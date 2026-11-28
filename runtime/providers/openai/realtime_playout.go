@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"strings"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio"
@@ -8,8 +9,8 @@ import (
 )
 
 // maxPendingTruncates bounds the truncate events awaiting the server's
-// answer; past it the oldest is forgotten (its rejection, if one still
-// came, would then surface as an ordinary server error).
+// answer; past it the oldest is forgotten (a rejection of its offset is still
+// recognized, any other rejection of it then surfaces as a server error).
 const maxPendingTruncates = 32
 
 // truncateTracker remembers the conversation.item.truncate events sent and
@@ -59,6 +60,74 @@ func (t *truncateTracker) remove(match func(pendingTruncate) bool) bool {
 // len is the number of truncates awaiting an answer.
 func (t *truncateTracker) len() int { return len(t.pending) }
 
+// forgetOldest forgets the oldest pending truncate, if there is one: the one
+// a rejection that does not name its event most likely answers. With several
+// pending it can be the wrong one; the one left pending then waits for an
+// answer that does not come until it is evicted, which costs nothing.
+func (t *truncateTracker) forgetOldest() {
+	if len(t.pending) > 0 {
+		t.pending = t.pending[1:]
+	}
+}
+
+// truncateParam is the truncate field the server names when it rejects the
+// offset, and truncateTooLong the wording of that rejection.
+const (
+	truncateParam   = "audio_end_ms"
+	truncateTooLong = "already shorter than"
+)
+
+// unnamedTruncateRejection reports whether e rejects a truncate's offset
+// without naming a truncate this session is waiting on: the server does not
+// always echo the event ID. The param names the offset; the wording alone
+// counts only while a truncate is pending. An error naming the response
+// request the session is waiting on answers that request, whatever it says.
+// Called with recvMu held.
+func (s *RealtimeSession) unnamedTruncateRejection(e *ErrorEvent) bool {
+	if p := s.pendingRequest; p != nil && e.Error.EventID != "" && e.Error.EventID == p.ev.EventID {
+		return false
+	}
+	return e.Error.Param == truncateParam ||
+		s.truncates.len() > 0 && strings.Contains(e.Error.Message, truncateTooLong)
+}
+
+// maxItemAudio bounds the items whose delivered audio the session remembers.
+const maxItemAudio = 64
+
+// itemAudio is how much audio the server delivered for each recent item, so
+// a truncate never asks to cut past the end of the item's audio: the server
+// rejects that, and the playout estimate cannot tell, since it counts audio
+// as the pipeline releases it. It remembers the most recent maxItemAudio
+// items; a truncate of an item older than those is not clamped. Guarded by
+// the session's recvMu.
+type itemAudio struct {
+	order []heldItemKey
+	dur   map[heldItemKey]time.Duration
+}
+
+// add records d more audio delivered for key.
+func (a *itemAudio) add(key heldItemKey, d time.Duration) {
+	if a.dur == nil {
+		a.dur = map[heldItemKey]time.Duration{}
+	}
+	if _, known := a.dur[key]; !known {
+		if len(a.order) == maxItemAudio {
+			delete(a.dur, a.order[0])
+			a.order = a.order[1:]
+		}
+		a.order = append(a.order, key)
+	}
+	a.dur[key] += d
+}
+
+// clamp is heard, cut to the audio delivered for key when that is known.
+func (a *itemAudio) clamp(key heldItemKey, heard time.Duration) time.Duration {
+	if d, known := a.dur[key]; known {
+		return min(heard, d)
+	}
+	return heard
+}
+
 var _ providers.PlayoutHolder = (*RealtimeSession)(nil)
 
 // HoldPlayout implements providers.PlayoutHolder: from now on a reply's audio
@@ -98,6 +167,7 @@ func (s *RealtimeSession) ReleaseAudio(chunk *providers.StreamChunk) bool {
 // the playout estimate as it is delivered, unless the pipeline holds it back
 // (HoldPlayout). Called with recvMu held.
 func (s *RealtimeSession) countDeliveredAudio(itemID string, contentIndex int, d time.Duration) {
+	s.itemAudio.add(heldItemKey{itemID: itemID, contentIndex: contentIndex}, d)
 	if s.playoutHeld {
 		s.holdItemAudio(itemID, contentIndex, d, false)
 		return
