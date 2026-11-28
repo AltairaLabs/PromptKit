@@ -30,6 +30,9 @@ type heldRun struct {
 	seconds, releaseN            int
 	release, speakAfter          time.Duration
 	dropped, midReply, dropAfter bool
+	// rerelease releases the released chunks a second time, so the playout
+	// estimate counts more audio than the server sent.
+	rerelease bool
 }
 
 // runHeldPlayout runs r and reports what the caller and the server saw.
@@ -73,6 +76,11 @@ func runHeldPlayout(t *testing.T, r heldRun) playoutRun {
 	for i := range held[:releaseN] {
 		session.ReleaseAudio(&held[i])
 	}
+	if r.rerelease {
+		for i := range held[:releaseN] {
+			session.ReleaseAudio(&held[i])
+		}
+	}
 	if dropped {
 		session.HeldAudioDropped(0)
 	}
@@ -115,6 +123,17 @@ func TestRealtimeHeldPlayout_HeardCountsFromRelease(t *testing.T) {
 		"type": "conversation.item.truncate", "item_id": "item_R1",
 		"content_index": float64(0), "audio_end_ms": float64(500),
 	}}, truncateEvents(run.clients), "cut to the 0.5 s heard since release")
+}
+
+// A playout estimate that counts more audio than the server sent for an item
+// (here every chunk is released twice, so 3 s reads as 6 s) never asks the
+// server to cut past the item's end: the caller speaking 4.5 s in cuts the
+// 3 s item at 3 s, which the server accepts, not at 4.5 s, which it rejects.
+func TestRealtimeHeldPlayout_TruncateNeverPassesTheItemsAudio(t *testing.T) {
+	run := runHeldPlayout(t, heldRun{seconds: 3, releaseN: 3, release: 0, speakAfter: 4500 * time.Millisecond,
+		rerelease: true})
+
+	assert.Equal(t, []map[string]any{truncateTo(3000)}, truncateEvents(run.clients))
 }
 
 // Audio released in full and played out waits for nothing: the caller

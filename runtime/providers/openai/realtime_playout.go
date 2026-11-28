@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"strings"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio"
@@ -59,6 +60,62 @@ func (t *truncateTracker) remove(match func(pendingTruncate) bool) bool {
 // len is the number of truncates awaiting an answer.
 func (t *truncateTracker) len() int { return len(t.pending) }
 
+// forgetOldest forgets the oldest pending truncate, if there is one: the one
+// a rejection that does not name its event most likely answers.
+func (t *truncateTracker) forgetOldest() {
+	if len(t.pending) > 0 {
+		t.pending = t.pending[1:]
+	}
+}
+
+// truncateParam is the truncate field the server names when it rejects the
+// offset, and truncateTooLong the wording of that rejection.
+const (
+	truncateParam   = "audio_end_ms"
+	truncateTooLong = "already shorter than"
+)
+
+// isTruncateRejection reports whether e rejects a truncate's offset, whether
+// or not it names the truncate's event: the server does not always echo it.
+func isTruncateRejection(e *ErrorEvent) bool {
+	return e.Error.Param == truncateParam || strings.Contains(e.Error.Message, truncateTooLong)
+}
+
+// maxItemAudio bounds the items whose delivered audio the session remembers.
+const maxItemAudio = 64
+
+// itemAudio is how much audio the server delivered for each recent item, so
+// a truncate never asks to cut past the end of the item's audio: the server
+// rejects that, and the playout estimate cannot tell, since it counts audio
+// as the pipeline releases it. Guarded by the session's recvMu.
+type itemAudio struct {
+	order []heldItemKey
+	dur   map[heldItemKey]time.Duration
+}
+
+// add records d more audio delivered for key.
+func (a *itemAudio) add(key heldItemKey, d time.Duration) {
+	if a.dur == nil {
+		a.dur = map[heldItemKey]time.Duration{}
+	}
+	if _, known := a.dur[key]; !known {
+		if len(a.order) == maxItemAudio {
+			delete(a.dur, a.order[0])
+			a.order = a.order[1:]
+		}
+		a.order = append(a.order, key)
+	}
+	a.dur[key] += d
+}
+
+// clamp is heard, cut to the audio delivered for key when that is known.
+func (a *itemAudio) clamp(key heldItemKey, heard time.Duration) time.Duration {
+	if d, known := a.dur[key]; known {
+		return min(heard, d)
+	}
+	return heard
+}
+
 var _ providers.PlayoutHolder = (*RealtimeSession)(nil)
 
 // HoldPlayout implements providers.PlayoutHolder: from now on a reply's audio
@@ -98,6 +155,7 @@ func (s *RealtimeSession) ReleaseAudio(chunk *providers.StreamChunk) bool {
 // the playout estimate as it is delivered, unless the pipeline holds it back
 // (HoldPlayout). Called with recvMu held.
 func (s *RealtimeSession) countDeliveredAudio(itemID string, contentIndex int, d time.Duration) {
+	s.itemAudio.add(heldItemKey{itemID: itemID, contentIndex: contentIndex}, d)
 	if s.playoutHeld {
 		s.holdItemAudio(itemID, contentIndex, d, false)
 		return

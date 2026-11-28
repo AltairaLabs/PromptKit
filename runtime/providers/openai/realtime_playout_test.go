@@ -291,6 +291,56 @@ func TestRealtimePlayout_TruncateAnswers(t *testing.T) {
 	assert.EqualError(t, (<-s.emitCh).Error, "server error: boom")
 }
 
+// The server can reject a truncate without naming it: OpenAI's "audio
+// content is already shorter" error arrives with no event_id. It is still a
+// rejected truncate, so the call goes on, and a response the client is
+// waiting for is not failed by it.
+func TestRealtimePlayout_UnnamedTruncateRejectionIsNotFatal(t *testing.T) {
+	const tooLong = "Audio content of 5100ms is already shorter than 5654ms"
+	for name, c := range map[string]struct {
+		eventID, param, message string
+		pending                 bool
+	}{
+		"no event_id":            {message: tooLong, param: "audio_end_ms", pending: true},
+		"unknown event_id":       {eventID: "evt_other", message: tooLong, param: "audio_end_ms", pending: true},
+		"wording only":           {message: tooLong, pending: true},
+		"param only":             {param: "audio_end_ms", message: "Invalid value", pending: true},
+		"no truncate is pending": {message: tooLong, param: "audio_end_ms"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &RealtimeSession{emitCh: make(chan providers.StreamChunk, 2)}
+			if c.pending {
+				s.truncates.sent("evt_7", "item_a")
+			}
+			s.pendingRequest = &responseRequest{ev: ResponseCreateEvent{ClientEvent: ClientEvent{EventID: "evt_8"}}}
+			s.handleMessage([]byte(`{"type":"error","error":{"type":"invalid_request_error",` +
+				`"code":"invalid_value","message":"` + c.message + `",` +
+				`"param":"` + c.param + `","event_id":"` + c.eventID + `"}}`))
+
+			assert.Empty(t, s.emitCh, "no error reaches Response()")
+			assert.Zero(t, s.truncates.len(), "the rejected truncate is forgotten")
+			assert.NotNil(t, s.pendingRequest, "the waiting response request is not failed")
+		})
+	}
+}
+
+// The record of delivered audio keeps the most recent items: past the bound,
+// the oldest is forgotten and its truncates are no longer clamped.
+func TestRealtimePlayout_ItemAudioIsBounded(t *testing.T) {
+	var a itemAudio
+	key := func(i int) heldItemKey { return heldItemKey{itemID: fmt.Sprintf("item_%d", i)} }
+	a.add(key(0), time.Second)
+	a.add(key(0), time.Second)
+	assert.Equal(t, 2*time.Second, a.clamp(key(0), 5*time.Second), "an item's deltas add up")
+	assert.Equal(t, time.Second, a.clamp(key(0), time.Second), "a heard part within the audio is kept")
+	for i := 1; i <= maxItemAudio; i++ {
+		a.add(key(i), time.Second)
+	}
+	assert.Len(t, a.order, maxItemAudio)
+	assert.Equal(t, 5*time.Second, a.clamp(key(0), 5*time.Second), "the oldest item was forgotten")
+	assert.Equal(t, time.Second, a.clamp(key(maxItemAudio), 5*time.Second))
+}
+
 func TestRealtimePlayout_PendingTruncatesAreBounded(t *testing.T) {
 	var tr truncateTracker
 	for i := 0; i <= maxPendingTruncates; i++ {
