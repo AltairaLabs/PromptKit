@@ -178,6 +178,17 @@ A stateless server (`a2aserver.NewStatelessServer`) answering `message/send` kep
 |---|---|---|
 | Call `message/send` on a stateless server whose handler emits `ReplacesText` | the artifact holds the replacement and the text after it, not the text it replaced | none |
 
+### Credentials
+
+#### Cloud credentials from a source you supply
+
+`credentials.NewAWSCredentialFromProvider`, `credentials.NewAzureCredentialFromTokenCredential` and `credentials.NewGCPCredentialFromTokenSource` build a Bedrock, Azure or Vertex credential from an `aws.CredentialsProvider`, an `azcore.TokenCredential` or an `oauth2.TokenSource` you supply, instead of the process environment. A process that calls many providers on one cloud can give each its own identity without changing the environment between them. Signing and token scoping are the same as for the default-chain constructors. See [Give each provider its own cloud identity](/runtime/how-to/providers/setup-providers/#give-each-provider-its-own-cloud-identity).
+
+| If you | You will see | Change |
+|---|---|---|
+| Set the process environment around each credential you build, so each provider gets its own identity | no change | build each credential from its own source instead; the environment no longer needs a lock |
+| Use `NewAWSCredential`, `NewAzureCredential` or `NewGCPCredential` | no change | none |
+
 ### OpenAI Realtime
 
 #### A barge-in no longer ends the call when the server rejects the cut

@@ -220,6 +220,44 @@ additional_config:
 
 `realtime: true` makes `SupportsStreamInput` report audio, and `realtime: false` withholds it from a name that contains `realtime`. A value that is not a boolean is ignored with a warning, and the name decides. The declaration does not add a platform: a provider on Bedrock or Vertex reports no stream input whatever it declares, because realtime sessions open only against OpenAI (no platform) and Azure.
 
+## Give each provider its own cloud identity
+
+`NewAWSCredential`, `NewAzureCredential` and `NewGCPCredential` read the process environment through each cloud SDK's default chain, so every provider built with them authenticates as the same identity. To give each provider its own, build the credential source yourself and pass it in:
+
+| Constructor | Takes | Authenticates with |
+|---|---|---|
+| `credentials.NewAWSCredentialFromProvider(region, p)` | an `aws.CredentialsProvider` | SigV4, with the credentials `p` retrieves, cached until they expire |
+| `credentials.NewAzureCredentialFromTokenCredential(endpoint, c)` | an `azcore.TokenCredential` | a bearer token from `c`, for the scope the endpoint takes |
+| `credentials.NewGCPCredentialFromTokenSource(project, region, ts)` | an `oauth2.TokenSource` for the `cloud-platform` scope | a bearer token from `ts`, reused while it is valid |
+
+Each returns `credentials.ErrNoCredentialSource` for a nil source. The AWS credential signs for the region you give it, so give it the region in `PlatformConfig.Region`. Pass the credential as `ProviderSpec.Credential`, or to `NewProviderWithCredential`:
+
+```go
+import (
+    "github.com/aws/aws-sdk-go-v2/credentials/stscreds"
+    "github.com/aws/aws-sdk-go-v2/service/sts"
+)
+
+// One web-identity role per tenant, each from its own token file.
+source := stscreds.NewWebIdentityRoleProvider(sts.NewFromConfig(awsCfg),
+    tenant.RoleARN, stscreds.IdentityTokenFile(tenant.TokenFile))
+cred, err := credentials.NewAWSCredentialFromProvider("eu-west-2", source)
+if err != nil {
+    log.Fatal(err)
+}
+
+provider, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
+    ID:             "judge-" + tenant.ID,
+    Type:           "claude",
+    Model:          "anthropic.claude-sonnet-4-20250514-v1:0",
+    Credential:     cred,
+    Platform:       "bedrock",
+    PlatformConfig: &providers.PlatformConfig{Type: "bedrock", Region: "eu-west-2"},
+})
+```
+
+On Azure, `azidentity.NewWorkloadIdentityCredential` takes a client ID and token file per tenant. On Google Cloud, the `TokenSource` of `google.CredentialsFromJSON` serves an external-account or service-account file per tenant.
+
 ## Use an OpenAI-compatible endpoint
 
 Pass the endpoint as the base URL:
