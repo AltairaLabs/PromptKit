@@ -9,8 +9,8 @@ import (
 )
 
 // maxPendingTruncates bounds the truncate events awaiting the server's
-// answer; past it the oldest is forgotten (its rejection, if one still
-// came, would then surface as an ordinary server error).
+// answer; past it the oldest is forgotten (a rejection of its offset is still
+// recognized, any other rejection of it then surfaces as a server error).
 const maxPendingTruncates = 32
 
 // truncateTracker remembers the conversation.item.truncate events sent and
@@ -61,7 +61,9 @@ func (t *truncateTracker) remove(match func(pendingTruncate) bool) bool {
 func (t *truncateTracker) len() int { return len(t.pending) }
 
 // forgetOldest forgets the oldest pending truncate, if there is one: the one
-// a rejection that does not name its event most likely answers.
+// a rejection that does not name its event most likely answers. With several
+// pending it can be the wrong one; the one left pending then waits for an
+// answer that does not come until it is evicted, which costs nothing.
 func (t *truncateTracker) forgetOldest() {
 	if len(t.pending) > 0 {
 		t.pending = t.pending[1:]
@@ -75,10 +77,18 @@ const (
 	truncateTooLong = "already shorter than"
 )
 
-// isTruncateRejection reports whether e rejects a truncate's offset, whether
-// or not it names the truncate's event: the server does not always echo it.
-func isTruncateRejection(e *ErrorEvent) bool {
-	return e.Error.Param == truncateParam || strings.Contains(e.Error.Message, truncateTooLong)
+// unnamedTruncateRejection reports whether e rejects a truncate's offset
+// without naming a truncate this session is waiting on: the server does not
+// always echo the event ID. The param names the offset; the wording alone
+// counts only while a truncate is pending. An error naming the response
+// request the session is waiting on answers that request, whatever it says.
+// Called with recvMu held.
+func (s *RealtimeSession) unnamedTruncateRejection(e *ErrorEvent) bool {
+	if p := s.pendingRequest; p != nil && e.Error.EventID != "" && e.Error.EventID == p.ev.EventID {
+		return false
+	}
+	return e.Error.Param == truncateParam ||
+		s.truncates.len() > 0 && strings.Contains(e.Error.Message, truncateTooLong)
 }
 
 // maxItemAudio bounds the items whose delivered audio the session remembers.
@@ -87,7 +97,9 @@ const maxItemAudio = 64
 // itemAudio is how much audio the server delivered for each recent item, so
 // a truncate never asks to cut past the end of the item's audio: the server
 // rejects that, and the playout estimate cannot tell, since it counts audio
-// as the pipeline releases it. Guarded by the session's recvMu.
+// as the pipeline releases it. It remembers the most recent maxItemAudio
+// items; a truncate of an item older than those is not clamped. Guarded by
+// the session's recvMu.
 type itemAudio struct {
 	order []heldItemKey
 	dur   map[heldItemKey]time.Duration

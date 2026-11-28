@@ -182,13 +182,14 @@ A stateless server (`a2aserver.NewStatelessServer`) answering `message/send` kep
 
 #### A barge-in no longer ends the call when the server rejects the cut
 
-When the caller speaks over a reply, the session cuts the model's copy of the reply to what the caller heard, with `conversation.item.truncate`. The heard part came from the session's playout estimate, which could run past the end of the audio the server sent for the item, and the server rejected the cut with `Audio content of 5100ms is already shorter than 5654ms`. That error arrived without the truncate's `event_id`, so the session did not recognize it as a rejected truncate: it sent `server error: ...` to `Response()` and the duplex pipeline ended the call. A truncate now never cuts past the audio the server sent for the item, and an error about a truncate's `audio_end_ms` is logged as a rejected truncate whether or not it names the truncate's event.
+When the caller speaks over a reply, the session cuts the model's copy of the reply to what the caller heard, with `conversation.item.truncate`. The heard part came from the session's playout estimate, which could run past the end of the audio the server sent for the item, and the server rejected the cut with `Audio content of 5100ms is already shorter than 5654ms`. That error arrived without the truncate's `event_id`, so the session did not recognize it as a rejected truncate: it sent `server error: ...` to `Response()` and the duplex pipeline ended the call. A truncate now cuts no further than the audio the server sent for the item (for the 64 most recent items), and an error about a truncate's `audio_end_ms` is logged as a rejected truncate whether or not it names the truncate's event. The same holds for the session's other cleanups: a `response.cancel` rejected with `response_cancel_not_active` (the reply had ended), and a `conversation.item.delete` rejected because the item was already gone, no longer end the call when the error names no event.
 
 | If you | You will see | Change |
 |---|---|---|
 | Run a duplex realtime session and the caller barges in | the call carries on, where a rejected truncate could end it | none |
 | Read the truncates a session sends | `audio_end_ms` is at most the audio the server sent for the item | none |
 | Watch `Response()` for errors | an `invalid_request_error` about a truncate's `audio_end_ms` no longer arrives there; it is a warning in the log | none |
+| Watch `Response()` for a rejected cancel or delete that names no event | it no longer arrives there; it is logged | none |
 
 ### Mock provider
 

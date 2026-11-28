@@ -13,6 +13,10 @@ import (
 // in progress.
 const realtimeEventResponseCancel = "response.cancel"
 
+// errCodeCancelNotActive is the code of the error rejecting a response.cancel
+// that arrived when no response was active.
+const errCodeCancelNotActive = "response_cancel_not_active"
+
 // InterruptResponse stops the reply on the caller's behalf
 // (providers.ResponseInterrupter), as a barge-in does: a response in progress
 // is canceled with response.cancel and its audio still queued or arriving is
@@ -103,9 +107,15 @@ func (s *RealtimeSession) cancelPending() {
 
 // cancelRejected reports whether a server error rejects a response.cancel
 // this session sent, logging it: the response it named had already ended.
+//
+// The server does not always name the event it rejects: an error with the
+// code of a cancel that found no active response is that, named or not.
 func (s *RealtimeSession) cancelRejected(e *ErrorEvent) bool {
 	if !s.cancels.rejected(e.Error.EventID) {
-		return false
+		if e.Error.Code != errCodeCancelNotActive {
+			return false
+		}
+		s.cancels.forgetOldest()
 	}
 	logger.Debug("OpenAI Realtime: the response had ended before the cancel arrived",
 		"code", e.Error.Code, "message", e.Error.Message)

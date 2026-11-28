@@ -889,7 +889,11 @@ func (s *RealtimeSession) truncateHeard() {
 // with conversation.item.truncate. The heard part is never longer than the
 // audio the server delivered for the item. Called with recvMu held.
 func (s *RealtimeSession) sendTruncate(itemID string, contentIndex int, heard time.Duration) {
-	heard = s.itemAudio.clamp(heldItemKey{itemID: itemID, contentIndex: contentIndex}, heard)
+	if clamped := s.itemAudio.clamp(heldItemKey{itemID: itemID, contentIndex: contentIndex}, heard); clamped != heard {
+		logger.Debug("OpenAI Realtime: the heard part ran past the item's audio; cut at its end",
+			"item_id", itemID, "heard_ms", heard.Milliseconds(), "audio_ms", clamped.Milliseconds())
+		heard = clamped
+	}
 	event := conversationItemTruncateEvent{
 		ClientEvent:  ClientEvent{EventID: s.nextEventID(), Type: realtimeEventItemTruncate},
 		ItemID:       itemID,
@@ -919,7 +923,7 @@ func (s *RealtimeSession) handleError(e *ErrorEvent) {
 	// The server does not always name the truncate it rejects: one whose
 	// error is about the truncate's offset is still not the call's end, and
 	// does not answer a response request waiting on its own event.
-	if isTruncateRejection(e) {
+	if s.unnamedTruncateRejection(e) {
 		s.truncates.forgetOldest()
 		logger.Warn("OpenAI Realtime: the server rejected truncating the interrupted reply",
 			"code", e.Error.Code, "message", e.Error.Message, "event_id", e.Error.EventID)

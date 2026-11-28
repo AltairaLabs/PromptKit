@@ -326,6 +326,34 @@ func TestRealtimePlayout_UnnamedTruncateRejectionIsNotFatal(t *testing.T) {
 
 // The record of delivered audio keeps the most recent items: past the bound,
 // the oldest is forgotten and its truncates are no longer clamped.
+// Errors that only look like an offset rejection still go where they belong:
+// one naming the waiting response request fails that request, and the
+// wording alone with no truncate pending is an ordinary server error.
+func TestRealtimePlayout_OffsetLookalikesAreNotTruncateRejections(t *testing.T) {
+	const tooLong = "Audio content of 5100ms is already shorter than 5654ms"
+	for name, c := range map[string]struct {
+		eventID, param string
+		truncate       bool
+	}{
+		"names the waiting request":         {eventID: "evt_8", param: "audio_end_ms", truncate: true},
+		"wording only, no truncate pending": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &RealtimeSession{emitCh: make(chan providers.StreamChunk, 2)}
+			if c.truncate {
+				s.truncates.sent("evt_7", "item_a")
+			}
+			s.pendingRequest = &responseRequest{ev: ResponseCreateEvent{ClientEvent: ClientEvent{EventID: "evt_8"}}}
+			s.handleMessage([]byte(`{"type":"error","error":{"type":"invalid_request_error",` +
+				`"message":"` + tooLong + `","param":"` + c.param + `","event_id":"` + c.eventID + `"}}`))
+
+			require.Len(t, s.emitCh, 1)
+			assert.EqualError(t, (<-s.emitCh).Error, "server error: "+tooLong)
+			assert.Nil(t, s.pendingRequest, "the error answered the waiting request")
+		})
+	}
+}
+
 func TestRealtimePlayout_ItemAudioIsBounded(t *testing.T) {
 	var a itemAudio
 	key := func(i int) heldItemKey { return heldItemKey{itemID: fmt.Sprintf("item_%d", i)} }

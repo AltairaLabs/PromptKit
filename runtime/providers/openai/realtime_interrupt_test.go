@@ -474,3 +474,40 @@ func TestRealtimeInterrupt_AfterTheReceiveLoopEnded(t *testing.T) {
 
 	assert.EqualError(t, session.InterruptResponse(context.Background(), 1), errSessionClosed)
 }
+
+// A cancel that found no active response, and a delete whose item was
+// already gone, are not the call's end when the server's error names no
+// event: neither reaches Response(), and neither fails a response the client
+// is waiting for. An error with neither code, still unnamed, does both.
+func TestRealtimeSession_UnnamedCleanupRejectionsAreNotFatal(t *testing.T) {
+	for name, c := range map[string]struct {
+		code    string
+		fatal   bool
+		pending func(s *RealtimeSession)
+	}{
+		"cancel, no active response": {code: "response_cancel_not_active",
+			pending: func(s *RealtimeSession) { s.cancels.sent("evt_c", "") }},
+		"cancel, nothing pending": {code: "response_cancel_not_active", pending: func(*RealtimeSession) {}},
+		"delete, item already gone": {code: errCodeItemNotFound,
+			pending: func(s *RealtimeSession) { s.turns.deletes = map[string]string{"evt_d": "item_u"} }},
+		"item not found, no delete pending": {code: errCodeItemNotFound, fatal: true, pending: func(*RealtimeSession) {}},
+		"another error":                     {code: "server_error", fatal: true, pending: func(*RealtimeSession) {}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &RealtimeSession{emitCh: make(chan providers.StreamChunk, 2)}
+			c.pending(s)
+			s.pendingRequest = &responseRequest{ev: ResponseCreateEvent{ClientEvent: ClientEvent{EventID: "evt_8"}}}
+			s.handleMessage([]byte(`{"type":"error","error":{"type":"invalid_request_error",` +
+				`"code":"` + c.code + `","message":"boom"}}`))
+
+			if c.fatal {
+				require.Len(t, s.emitCh, 1)
+				assert.EqualError(t, (<-s.emitCh).Error, "server error: boom")
+				return
+			}
+			assert.Empty(t, s.emitCh, "no error reaches Response()")
+			assert.Zero(t, s.cancels.len(), "the rejected cancel is forgotten")
+			assert.NotNil(t, s.pendingRequest, "the waiting response request is not failed")
+		})
+	}
+}

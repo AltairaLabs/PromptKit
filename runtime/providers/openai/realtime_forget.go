@@ -209,10 +209,16 @@ func (s *RealtimeSession) itemDeleted(item string) {
 // deleteRejected reports whether a server error only says that an item this
 // session asked to delete was already gone, which is what the delete wanted:
 // it is logged, not a session error. Any other rejection of a delete is.
+// The server does not always name the event it rejects: an item-not-found
+// error while a delete is pending is the delete's, named or not.
 func (s *RealtimeSession) deleteRejected(e *ErrorEvent) bool {
 	item, ours := s.turns.deletes[e.Error.EventID]
-	if !ours || e.Error.EventID == "" {
-		return false
+	if !ours {
+		if e.Error.Code != errCodeItemNotFound || len(s.turns.deletes) == 0 {
+			return false
+		}
+		logger.Debug("OpenAI Realtime: an item to delete was already gone", "event_id", e.Error.EventID)
+		return true
 	}
 	delete(s.turns.deletes, e.Error.EventID)
 	if e.Error.Code != errCodeItemNotFound {
