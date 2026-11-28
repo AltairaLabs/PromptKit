@@ -146,7 +146,49 @@ func TestExplicitSourceConstructors_RefuseANilSource(t *testing.T) {
 	_, awsErr := NewAWSCredentialFromProvider("eu-west-2", nil)
 	_, azErr := NewAzureCredentialFromTokenCredential("https://a.openai.azure.com", nil)
 	_, gcpErr := NewGCPCredentialFromTokenSource("p", "r", nil)
-	for _, err := range []error{awsErr, azErr, gcpErr} {
+	// A nil pointer inside the interface is nil too.
+	_, awsCacheErr := NewAWSCredentialFromProvider("eu-west-2", (*aws.CredentialsCache)(nil))
+	_, azPtrErr := NewAzureCredentialFromTokenCredential("https://a.openai.azure.com", (*scopeRecordingAzure)(nil))
+	_, gcpPtrErr := NewGCPCredentialFromTokenSource("p", "r", (*countingTokenSource)(nil))
+	for _, err := range []error{awsErr, azErr, gcpErr, awsCacheErr, azPtrErr, gcpPtrErr} {
 		assert.True(t, errors.Is(err, ErrNoCredentialSource), "got %v", err)
 	}
+}
+
+// countingTokenSource hands out tokens that never expire and counts how
+// often it is asked.
+type countingTokenSource struct {
+	mu    sync.Mutex
+	calls int
+}
+
+func (s *countingTokenSource) Token() (*oauth2.Token, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls++
+	return &oauth2.Token{AccessToken: "ya29.forever"}, nil
+}
+
+// A source whose tokens are still valid is asked once, however many requests
+// the credential signs, as the default chain's is.
+func TestNewGCPCredentialFromTokenSource_ReusesValidTokens(t *testing.T) {
+	ts := &countingTokenSource{}
+	cred, err := NewGCPCredentialFromTokenSource("p", "r", ts)
+	require.NoError(t, err)
+	for range 3 {
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, VertexEndpoint("p", "r"), http.NoBody)
+		require.NoError(t, err)
+		require.NoError(t, cred.Apply(context.Background(), req))
+		assert.Equal(t, "Bearer ya29.forever", req.Header.Get("Authorization"))
+	}
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	assert.Equal(t, 1, ts.calls)
+}
+
+// A source that is not a nilable kind is never mistaken for nil.
+func TestIsNilSource_OnlyNilIsNil(t *testing.T) {
+	assert.False(t, isNilSource(oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "x"})))
+	assert.False(t, isNilSource(aws.AnonymousCredentials{}), "a struct value is a source")
+	assert.True(t, isNilSource((func())(nil)))
 }

@@ -228,9 +228,9 @@ additional_config:
 |---|---|---|
 | `credentials.NewAWSCredentialFromProvider(region, p)` | an `aws.CredentialsProvider` | SigV4, with the credentials `p` retrieves, cached until they expire |
 | `credentials.NewAzureCredentialFromTokenCredential(endpoint, c)` | an `azcore.TokenCredential` | a bearer token from `c`, for the scope the endpoint takes |
-| `credentials.NewGCPCredentialFromTokenSource(project, region, ts)` | an `oauth2.TokenSource` for the `cloud-platform` scope | a bearer token from `ts` |
+| `credentials.NewGCPCredentialFromTokenSource(project, region, ts)` | an `oauth2.TokenSource` for the `cloud-platform` scope | a bearer token from `ts`, reused while it is valid |
 
-Each returns `credentials.ErrNoCredentialSource` for a nil source. Pass the credential as `ProviderSpec.Credential`, or to `NewProviderWithCredential`:
+Each returns `credentials.ErrNoCredentialSource` for a nil source. The AWS credential signs for the region you give it, so give it the region in `PlatformConfig.Region`. Pass the credential as `ProviderSpec.Credential`, or to `NewProviderWithCredential`:
 
 ```go
 import (
@@ -249,7 +249,7 @@ if err != nil {
 provider, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
     ID:             "judge-" + tenant.ID,
     Type:           "claude",
-    Model:          "claude-sonnet-4-20250514",
+    Model:          "anthropic.claude-sonnet-4-20250514-v1:0",
     Credential:     cred,
     Platform:       "bedrock",
     PlatformConfig: &providers.PlatformConfig{Type: "bedrock", Region: "eu-west-2"},
