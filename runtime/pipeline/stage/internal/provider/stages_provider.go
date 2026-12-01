@@ -27,6 +27,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tokenizer"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -126,6 +127,10 @@ type ProviderStage struct {
 	// per conversation and tool, across turns. A pointer for the same reason
 	// as offeredTools.
 	callRate *CallRateWindow
+
+	// toolLoadingWarned records that the stage logged that ToolLoading is
+	// ignored beside a toolset (warnToolLoadingIgnored).
+	toolLoadingWarned atomic.Bool
 }
 
 // turnIndex is the 0-based index of the turn being processed, as every host
@@ -345,8 +350,45 @@ type ProviderConfig struct {
 
 	// ToolLoading is how the tools array follows a change to what the model
 	// may call: rebuilt on each change (the default), or kept the same and
-	// narrowed per call. See ToolLoading.
+	// narrowed per call. See ToolLoading. Ignored with Toolset set, which
+	// logs a warning once.
 	ToolLoading ToolLoading
+
+	// Toolset, when set, is the session's tools (runtime/toolset), and the
+	// stage offers and runs tools from it alone:
+	//
+	//   - the tools array is the toolset's array, as DescribeTool describes
+	//     it. DescribeTool runs again only when the toolset's array changes,
+	//     on a state change or a skill activation. A tool it withholds is not
+	//     sent, and one it renames is sent under the new name and cannot be
+	//     called;
+	//   - what the model may call in a round is the toolset's active set,
+	//     narrowed by the turn: the ToolSelector's choice among the prompt's
+	//     tools, the tools excluded after repeated rejection, and none at all
+	//     under tool_choice none or once max_tool_calls_per_turn is spent. It
+	//     is sent beside the array (providers.PredictionRequest.ActiveTools),
+	//     with tool choice none when it is empty. None of these changes the
+	//     array;
+	//   - a call runs only when the model may call the tool in its round, on
+	//     the toolset entry's executor, its arguments checked against the
+	//     entry's definition, under the registry's rate limit, timeouts and
+	//     result checks (tools.Registry.ExecuteCallWith). Any other call is
+	//     refused (NotAvailableRefusal, or RevokedSkillRefusal for a tool
+	//     only a deactivated skill granted) and counts toward no call budget.
+	//     The registry's capability tools are neither offered nor run;
+	//   - the turn's offered tools (types.MetaToolsOffered) are what the model
+	//     could call in any of its rounds;
+	//   - ToolGrants and ToolLoading are ignored.
+	//
+	// The registry passed to the constructor may be nil.
+	Toolset *toolset.SessionToolset
+
+	// ToolsetHandoff, with Toolset set, is called after each round with the
+	// workflow state the resolver reports (WorkflowStateResolver), before the
+	// next round reads Toolset: the session owner recomputes Toolset there
+	// when the state changed (SessionToolset.Recompute). Nil leaves Toolset
+	// as the resolver left it.
+	ToolsetHandoff func(Handoff)
 }
 
 // CallParams returns c's sampling fields as one value.
@@ -410,8 +452,8 @@ func NewProviderCallID() string {
 }
 
 // RunsToolCalls reports whether the stage runs the model's tool calls itself:
-// it does whenever it has a tool registry (ToolCallRunner).
-func (s *ProviderStage) RunsToolCalls() bool { return s.toolRegistry != nil }
+// it does whenever it has a tool registry or a toolset (ToolCallRunner).
+func (s *ProviderStage) RunsToolCalls() bool { return s.toolRegistry != nil || s.toolsetMode() }
 
 // NewProviderStage creates a new provider stage for request/response mode.
 func NewProviderStage(
@@ -511,6 +553,9 @@ func (s *ProviderStage) runner() *ToolRunner {
 			ToolGrants:      s.config.ToolGrants,
 			DescribeTool:    s.config.DescribeTool,
 		}
+		if s.toolsetMode() {
+			cfg.ToolGrants = nil // the toolset holds the skills' grants
+		}
 	}
 	cfg.CallRate = s.callRate
 	r := &ToolRunner{
@@ -523,6 +568,9 @@ func (s *ProviderStage) runner() *ToolRunner {
 		StateResolver: s.stateResolver,
 		offers:        s.offerState(),
 	}
+	if s.toolsetMode() {
+		r.Toolset = s.config.Toolset
+	}
 	r.Availability = func(called []*tools.ToolDescriptor, _ map[string]bool) RoundRefusals {
 		return s.roundRefusals(r, called)
 	}
@@ -533,7 +581,7 @@ func (s *ProviderStage) runner() *ToolRunner {
 // whether there is one: a registry and a provider that takes tools. Without
 // one the provider is never sent tools.
 func (s *ProviderStage) toolCallingProvider() (providers.ToolSupport, bool) {
-	if s.toolRegistry == nil {
+	if s.toolRegistry == nil && !s.toolsetMode() {
 		return nil, false
 	}
 	toolProvider, ok := s.callProvider().(providers.ToolSupport)
@@ -556,6 +604,9 @@ func (s *ProviderStage) roundRefusals(r *ToolRunner, called []*tools.ToolDescrip
 	}
 	if active, ok := r.offers.stableActive(); ok {
 		return RefuseAmong(called, func(name string) (string, bool) {
+			if r.Toolset != nil {
+				return toolsetRefusal(r.Toolset, name), !active[name]
+			}
 			return NotAvailableRefusal(name), !active[name]
 		})
 	}
@@ -1390,6 +1441,11 @@ func (s *ProviderStage) applyStateHandoff(
 	if !handoff.Valid {
 		return false, nil
 	}
+	if s.toolsetMode() {
+		if recompute := s.config.ToolsetHandoff; recompute != nil {
+			recompute(handoff)
+		}
+	}
 	// What the model may call follows the state every round, whether or not
 	// the tools array is rebuilt below.
 	s.offerState().setAllowed(handoff.AllowedTools)
@@ -1658,7 +1714,7 @@ func sameProvider(a, b providers.Provider) bool {
 // user query is empty, the selector errors, or the selection result
 // is empty — fallback is always "use the full eligible list."
 func (s *ProviderStage) applyToolSelector(ctx context.Context, acc *providerInput) {
-	if s.config == nil || s.config.ToolSelector == nil || s.toolRegistry == nil {
+	if s.config == nil || s.config.ToolSelector == nil || (s.toolRegistry == nil && !s.toolsetMode()) {
 		return
 	}
 	query := lastUserMessageText(acc.messages)
@@ -1685,8 +1741,8 @@ func (s *ProviderStage) applyToolSelector(ctx context.Context, acc *providerInpu
 func (s *ProviderStage) toolCandidates(names []string) []selection.Candidate {
 	out := make([]selection.Candidate, 0, len(names))
 	for _, name := range names {
-		td, err := s.toolRegistry.GetTool(name)
-		if err != nil {
+		td := s.candidateTool(name)
+		if td == nil {
 			continue
 		}
 		out = append(out, selection.Candidate{
@@ -1696,6 +1752,18 @@ func (s *ProviderStage) toolCandidates(names []string) []selection.Candidate {
 		})
 	}
 	return out
+}
+
+// candidateTool is the tool a selector candidate describes: the toolset's
+// entry with a toolset, else the registry's tool. Nil when there is none.
+func (s *ProviderStage) candidateTool(name string) *tools.ToolDescriptor {
+	if s.toolsetMode() {
+		if e, ok := s.config.Toolset.Lookup(name); ok {
+			return e.Descriptor
+		}
+		return nil
+	}
+	return s.toolRegistry.Get(name)
 }
 
 // IntersectInOrder returns the elements of source that appear in keep,
@@ -2038,6 +2106,9 @@ func (tl *toolLoop) applyRound(
 	// stable mode the array stays, under tool choice none (stableChoiceNone).
 	if out.OfferExhausted && tl.stage.stableTools() {
 		tl.exhausted = true
+		if tl.stage.toolsetMode() {
+			tl.prepareToolsetActive() // the model may call nothing more
+		}
 		tl.chooseTool(true, out.Nudged)
 	} else if out.OfferExhausted {
 		tl.providerTools = nil

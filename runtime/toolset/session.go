@@ -41,7 +41,20 @@ func NewSessionToolset(cat *Catalog, in Inputs) *SessionToolset {
 func (s *SessionToolset) Recompute(in Inputs) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	array, active := Compute(s.cat, in)
+	s.install(Compute(s.cat, in))
+}
+
+// NewStepToolset returns the toolset for one composition step on cat,
+// computed from in ([ComputeStep]). Recompute replaces it with a session's
+// tools.
+func NewStepToolset(cat *Catalog, in StepInputs) *SessionToolset {
+	s := &SessionToolset{cat: cat}
+	s.install(ComputeStep(cat, in))
+	return s
+}
+
+// install makes array and active the session's tools.
+func (s *SessionToolset) install(array []Entry, active []string) {
 	byName := make(map[string]int, len(array))
 	for i, e := range array {
 		byName[e.Descriptor.Name] = i

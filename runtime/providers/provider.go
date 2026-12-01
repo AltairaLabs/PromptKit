@@ -91,7 +91,8 @@ type PredictionRequest struct {
 	// restrict a call to some of the tools it was sent (OpenAI's
 	// tool_choice allowed_tools) sends it; others ignore it, and the
 	// pipeline refuses a call outside it. Set only with a tools array, under
-	// tool_loading mode stable.
+	// tool_loading mode stable or for a session's toolset. Empty means no
+	// tool may be called.
 	ActiveTools []string `json:"active_tools,omitempty"`
 }
 

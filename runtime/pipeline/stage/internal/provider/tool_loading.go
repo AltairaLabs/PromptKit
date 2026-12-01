@@ -59,7 +59,7 @@ func (l ToolLoading) Stable() bool { return l.Mode == ToolLoadingStable }
 
 // stableTools reports whether the stage runs in tool_loading mode stable.
 func (s *ProviderStage) stableTools() bool {
-	return s.config != nil && s.config.ToolLoading.Stable()
+	return s.toolsetMode() || (s.config != nil && s.config.ToolLoading.Stable())
 }
 
 // catalogExtras is ToolLoading.Catalog's tools, or none.
@@ -80,6 +80,9 @@ func (s *ProviderStage) catalogOffer(acc *providerInput) ([]*tools.ToolDescripto
 	toolProvider, ok := s.toolCallingProvider()
 	if !ok {
 		return nil, nil
+	}
+	if s.toolsetMode() {
+		return s.toolsetOffer(), toolProvider
 	}
 	r := s.runner()
 	if r.ToolsDisabled() {
@@ -142,6 +145,10 @@ func (tl *toolLoop) syncStable() (bool, error) {
 // tool choice must fit (choiceFits), and what a round refuses calls outside
 // of (roundRefusals). A call sent no tools array may call none.
 func (tl *toolLoop) prepareActive() {
+	if tl.stage.toolsetMode() {
+		tl.prepareToolsetActive()
+		return
+	}
 	s := tl.stage
 	r := s.runner()
 	var offer []*tools.ToolDescriptor
@@ -191,6 +198,10 @@ func (tl *toolLoop) noteStableRoundOffer() {
 	o := s.offerLog()
 	in := s.offerInputsFor(tl.acc)
 	switch {
+	case s.toolsetMode():
+		// Within a turn only a recompute changes a toolset's array: a skill
+		// activation, as a host does it from the activating call.
+		o.noteCause(events.ToolOfferReasonSkillGrant)
 	case !slices.Equal(in.grants, o.lastInputs().grants):
 		o.noteCause(events.ToolOfferReasonSkillGrant)
 	case s.config.DescribeTool != nil:
@@ -208,6 +219,9 @@ func (s *ProviderStage) applyStableHandoff(
 	acc *providerInput, loop *toolLoop, handoff Handoff, providerChanged bool,
 ) error {
 	sameTools := s.runner().selectsSameTools(handoff.AllowedTools, acc.promptTools())
+	if s.toolsetMode() {
+		sameTools = slices.Equal(handoff.AllowedTools, acc.promptTools())
+	}
 	if !sameTools {
 		acc.allowedTools, acc.eligibleTools = handoff.AllowedTools, nil
 	}

@@ -820,7 +820,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L145>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L160>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1586,7 +1586,7 @@ type CompactionStrategy interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L66-L141>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L68-L156>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -1666,6 +1666,19 @@ type CompositionExecutorDeps struct {
     // agent step's reply with (ProviderConfig.BlockedMessage). Nil keeps the
     // guardrail's message.
     BlockedMessage BlockedMessageFunc
+
+    // ToolCatalog, when set, is the session's tool catalog (runtime/toolset).
+    // Each prompt and agent step is then offered, and may call, only the
+    // tools toolset.ComputeStep computes for it: the names on the step's
+    // tools list that its prompt's tools list selects, and each capability's
+    // OfferInStep. A step with no tools list is offered nothing. Tool steps
+    // still run on ToolRegistry. Nil offers each step the registry's tools.
+    ToolCatalog *toolset.Catalog
+
+    // ToolScope is the session's identity scope, as capabilities read it to
+    // decide a step's offer (capability.StepView.Scope). Used with
+    // ToolCatalog.
+    ToolScope map[string]string
 }
 ```
 
@@ -4675,7 +4688,7 @@ type ProviderBudgetedCompaction interface {
 ```
 
 <a name="ProviderConfig"></a>
-## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L191-L350>)
+## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L196-L392>)
 
 ProviderConfig contains configuration for the provider stage.
 
@@ -4837,13 +4850,50 @@ type ProviderConfig struct {
 
     // ToolLoading is how the tools array follows a change to what the model
     // may call: rebuilt on each change (the default), or kept the same and
-    // narrowed per call. See ToolLoading.
+    // narrowed per call. See ToolLoading. Ignored with Toolset set, which
+    // logs a warning once.
     ToolLoading ToolLoading
+
+    // Toolset, when set, is the session's tools (runtime/toolset), and the
+    // stage offers and runs tools from it alone:
+    //
+    //   - the tools array is the toolset's array, as DescribeTool describes
+    //     it. DescribeTool runs again only when the toolset's array changes,
+    //     on a state change or a skill activation. A tool it withholds is not
+    //     sent, and one it renames is sent under the new name and cannot be
+    //     called;
+    //   - what the model may call in a round is the toolset's active set,
+    //     narrowed by the turn: the ToolSelector's choice among the prompt's
+    //     tools, the tools excluded after repeated rejection, and none at all
+    //     under tool_choice none or once max_tool_calls_per_turn is spent. It
+    //     is sent beside the array (providers.PredictionRequest.ActiveTools),
+    //     with tool choice none when it is empty. None of these changes the
+    //     array;
+    //   - a call runs only when the model may call the tool in its round, on
+    //     the toolset entry's executor, its arguments checked against the
+    //     entry's definition, under the registry's rate limit, timeouts and
+    //     result checks (tools.Registry.ExecuteCallWith). Any other call is
+    //     refused (NotAvailableRefusal, or RevokedSkillRefusal for a tool
+    //     only a deactivated skill granted) and counts toward no call budget.
+    //     The registry's capability tools are neither offered nor run;
+    //   - the turn's offered tools (types.MetaToolsOffered) are what the model
+    //     could call in any of its rounds;
+    //   - ToolGrants and ToolLoading are ignored.
+    //
+    // The registry passed to the constructor may be nil.
+    Toolset *toolset.SessionToolset
+
+    // ToolsetHandoff, with Toolset set, is called after each round with the
+    // workflow state the resolver reports (WorkflowStateResolver), before the
+    // next round reads Toolset: the session owner recomputes Toolset there
+    // when the state changed (SessionToolset.Recompute). Nil leaves Toolset
+    // as the resolver left it.
+    ToolsetHandoff func(Handoff)
 }
 ```
 
 <a name="ProviderConfig.ApplyCallParams"></a>
-### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L363>)
+### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L405>)
 
 ```go
 func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
@@ -4852,7 +4902,7 @@ func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
 ApplyCallParams sets c's sampling fields from a prompt's resolved parameters \(prompt.Registry.CallParameters\).
 
 <a name="ProviderConfig.CallParams"></a>
-### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L353>)
+### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L395>)
 
 ```go
 func (c *ProviderConfig) CallParams() prompt.CallParams
@@ -4861,7 +4911,7 @@ func (c *ProviderConfig) CallParams() prompt.CallParams
 CallParams returns c's sampling fields as one value.
 
 <a name="ProviderStage"></a>
-## type [ProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L75-L129>)
+## type [ProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L76-L134>)
 
 ProviderStage executes LLM calls and handles tool execution.
 
@@ -4913,7 +4963,7 @@ func NewProviderStageWithTurnState(provider providers.Provider, toolRegistry *to
 NewProviderStageWithTurnState creates a provider stage that sources system\_prompt, allowed\_tools, and provider\-bound metadata from the shared \*TurnState. Pass nil for ad\-hoc / test usage where TurnState is not wired.
 
 <a name="ProviderStage.Process"></a>
-### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L722-L726>)
+### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L773-L777>)
 
 ```go
 func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -4922,16 +4972,16 @@ func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement,
 Process executes the LLM provider call and handles tool execution.
 
 <a name="ProviderStage.RunsToolCalls"></a>
-### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L414>)
+### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L456>)
 
 ```go
 func (s *ProviderStage) RunsToolCalls() bool
 ```
 
-RunsToolCalls reports whether the stage runs the model's tool calls itself: it does whenever it has a tool registry \(ToolCallRunner\).
+RunsToolCalls reports whether the stage runs the model's tool calls itself: it does whenever it has a tool registry or a toolset \(ToolCallRunner\).
 
 <a name="ProviderStage.SetWorkflowStateResolver"></a>
-### func \(\*ProviderStage\) [SetWorkflowStateResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L186>)
+### func \(\*ProviderStage\) [SetWorkflowStateResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L191>)
 
 ```go
 func (s *ProviderStage) SetWorkflowStateResolver(r WorkflowStateResolver)
