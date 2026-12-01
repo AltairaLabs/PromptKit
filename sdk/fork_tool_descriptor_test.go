@@ -1,0 +1,154 @@
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+)
+
+// toolResultRecorder is a caller-tool provider that keeps the content of the
+// tool result it is handed back, which is what the model would see.
+type toolResultRecorder struct {
+	*callerToolProvider
+	mu      sync.Mutex
+	content string
+}
+
+func (p *toolResultRecorder) PredictWithTools(
+	ctx context.Context, req providers.PredictionRequest, pt providers.ProviderTools, choice string,
+) (providers.PredictionResponse, []types.MessageToolCall, error) {
+	if n := len(req.Messages); n > 0 && req.Messages[n-1].Role == "tool" {
+		p.mu.Lock()
+		p.content = req.Messages[n-1].GetContent()
+		p.mu.Unlock()
+	}
+	return p.callerToolProvider.PredictWithTools(ctx, req, pt, choice)
+}
+
+func (p *toolResultRecorder) toolContent() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.content
+}
+
+const forkOutputSchema = `{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"]}`
+
+// forkOfConfiguredTool opens a conversation, replaces its lookup tool's
+// descriptor in the registry with a fully configured one (as a host does with
+// ToolRegistry().Register), and returns the parent, a fork of it, and the
+// provider that records what the model is told.
+func forkOfConfiguredTool(t *testing.T, timeoutMs int) (parent, fork *Conversation, prov *toolResultRecorder) {
+	t.Helper()
+	prov = &toolResultRecorder{callerToolProvider: newCallerToolProvider()}
+	parent, err := Open(createTestPackFile(t, callerToolsPack), "chat",
+		WithProvider(prov), WithSkipSchemaValidation())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = parent.Close() })
+	base := parent.ToolRegistry().Get("lookup")
+	require.NotNil(t, base)
+	require.NoError(t, parent.ToolRegistry().Register(&tools.ToolDescriptor{
+		Name:         base.Name,
+		Description:  base.Description,
+		InputSchema:  base.InputSchema,
+		Mode:         base.Mode,
+		Declaration:  base.Declaration,
+		OutputSchema: json.RawMessage(forkOutputSchema),
+		TimeoutMs:    timeoutMs,
+		Labels:       map[string]string{"tier": "gold"},
+		HTTPConfig: &tools.HTTPConfig{
+			URL: "http://parent.invalid", Method: http.MethodPost,
+			Headers: map[string]string{"X-Team": "a"}, Redact: []string{"secret"},
+			Request: &tools.RequestMapping{QueryParams: []string{"who"}},
+		},
+		A2AConfig: &tools.A2AConfig{
+			AgentURL: "http://agent.invalid", SkillID: "skill",
+			Auth:        &tools.A2AAuthConfig{Scheme: "Bearer", Token: "tok"},
+			Headers:     map[string]string{"X-Agent": "a"},
+			SkillFilter: &tools.A2ASkillFilter{Allowlist: []string{"skill"}},
+		},
+		ExecConfig:   &tools.ExecConfig{Command: "run", Args: []string{"-x"}},
+		ClientConfig: &tools.ClientConfig{Categories: []string{"gps"}},
+	}))
+	fork, err = parent.Fork()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = fork.Close() })
+	return parent, fork, prov
+}
+
+// A fork holds a tool's result to the output schema the tool had in the parent.
+func TestFork_ToolKeepsOutputSchema(t *testing.T) {
+	_, fork, prov := forkOfConfiguredTool(t, 0)
+	fork.OnToolCtx("lookup", func(context.Context, map[string]any) (any, error) {
+		return map[string]any{"n": "not an integer"}, nil
+	})
+
+	_, err := fork.Send(context.Background(), "ada")
+	require.NoError(t, err)
+	assert.Contains(t, prov.toolContent(), "result validation failed")
+}
+
+// A fork stops a tool call at the timeout the tool had in the parent.
+func TestFork_ToolKeepsTimeout(t *testing.T) {
+	_, fork, prov := forkOfConfiguredTool(t, 50)
+	fork.OnToolCtx("lookup", func(ctx context.Context, _ map[string]any) (any, error) {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(10 * time.Second):
+			return map[string]any{"n": 1}, nil
+		}
+	})
+
+	start := time.Now()
+	_, err := fork.Send(context.Background(), "ada")
+	require.NoError(t, err)
+	assert.Less(t, time.Since(start), 5*time.Second)
+	assert.Contains(t, prov.toolContent(), "lookup exceeded 50ms")
+}
+
+// A fork's descriptor carries every setting the parent's has, as a copy:
+// changing the fork's does not change the parent's.
+func TestFork_ToolDescriptorIsFullCopy(t *testing.T) {
+	parent, fork, _ := forkOfConfiguredTool(t, 750)
+
+	want := parent.ToolRegistry().Get("lookup")
+	got := fork.ToolRegistry().Get("lookup")
+	require.NotNil(t, got)
+	assert.NotSame(t, want, got)
+	assert.Equal(t, want, got, "the fork keeps every field of the descriptor")
+	assert.Equal(t, "tok", got.A2AConfig.Auth.Token, "a field the JSON codec skips is kept")
+
+	got.HTTPConfig.URL = "http://fork.invalid"
+	got.HTTPConfig.Headers["X-Team"] = "b"
+	got.HTTPConfig.Redact[0] = "other"
+	got.HTTPConfig.Request.QueryParams[0] = "whom"
+	got.A2AConfig.Auth.Scheme = "Basic"
+	got.A2AConfig.Headers["X-Agent"] = "b"
+	got.A2AConfig.SkillFilter.Allowlist[0] = "other"
+	got.ExecConfig.Args[0] = "-y"
+	got.ClientConfig.Categories[0] = "camera"
+	got.Labels["tier"] = "bronze"
+	got.OutputSchema[0] = 'X'
+
+	assert.Equal(t, "http://parent.invalid", want.HTTPConfig.URL)
+	assert.Equal(t, "a", want.HTTPConfig.Headers["X-Team"])
+	assert.Equal(t, []string{"secret"}, want.HTTPConfig.Redact)
+	assert.Equal(t, []string{"who"}, want.HTTPConfig.Request.QueryParams)
+	assert.Equal(t, "Bearer", want.A2AConfig.Auth.Scheme)
+	assert.Equal(t, "a", want.A2AConfig.Headers["X-Agent"])
+	assert.Equal(t, []string{"skill"}, want.A2AConfig.SkillFilter.Allowlist)
+	assert.Equal(t, []string{"-x"}, want.ExecConfig.Args)
+	assert.Equal(t, []string{"gps"}, want.ClientConfig.Categories)
+	assert.Equal(t, "gold", want.Labels["tier"])
+	assert.Equal(t, forkOutputSchema, string(want.OutputSchema))
+}

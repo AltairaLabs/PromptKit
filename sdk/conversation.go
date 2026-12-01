@@ -1707,17 +1707,9 @@ func (c *Conversation) Clear() error {
 func (c *Conversation) forkToolRegistry() *tools.Registry {
 	forkRegistry := tools.NewRegistry()
 	for _, desc := range c.toolRegistry.GetTools() {
-		_ = forkRegistry.Register(&tools.ToolDescriptor{
-			Name:        desc.Name,
-			Description: desc.Description,
-			InputSchema: desc.InputSchema,
-			Mode:        desc.Mode,
-			Namespace:   desc.Namespace,
-			// Copies, so a hook or executor in the fork cannot change what
-			// the parent's hooks and executors see (RFC 0016).
-			Declaration: packspec.Clone(desc.Declaration),
-			Agent:       packspec.Clone(desc.Agent),
-		})
+		// A full copy, so a hook or executor in the fork cannot change what
+		// the parent's hooks and executors see (RFC 0016).
+		_ = forkRegistry.Register(cloneToolDescriptor(desc))
 	}
 	return forkRegistry
 }

@@ -1908,7 +1908,7 @@ Clear removes all messages from the conversation history.
 This keeps the system prompt and variables but removes all user/assistant messages. Useful for starting fresh within the same conversation session. In duplex mode, this will close the session first if actively streaming.
 
 <a name="Conversation.Close"></a>
-### func \(\*Conversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1929>)
+### func \(\*Conversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1921>)
 
 ```go
 func (c *Conversation) Close() error
@@ -1923,7 +1923,7 @@ On a duplex session Close drains: it ends the session's input, lets the turn in 
 An event bus the SDK created is closed last, once this conversation and any forks of it are all closed. Before closing it, Close waits up to one second for pipeline executions still in flight, so the events a turn publishes after it returns \(pipeline.completed among them\) reach the bus's subscribers. A bus supplied via [WithEventBus](<#WithEventBus>) is left open for the caller to close.
 
 <a name="Conversation.Complete"></a>
-### func \(\*Conversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1948>)
+### func \(\*Conversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1940>)
 
 ```go
 func (c *Conversation) Complete() error
@@ -2009,7 +2009,7 @@ func (c *Conversation) Done() (<-chan struct{}, error)
 Done returns a channel that's closed when the duplex session ends. Only available when the conversation was opened with OpenDuplex\(\).
 
 <a name="Conversation.EventBus"></a>
-### func \(\*Conversation\) [EventBus](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2305>)
+### func \(\*Conversation\) [EventBus](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2297>)
 
 ```go
 func (c *Conversation) EventBus() events.Bus
@@ -2039,7 +2039,7 @@ FailClientTool reports that a deferred client tool failed.
 callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). partial, when not nil, is the output the tool produced before failing and must be JSON\-serializable. The model is told about the failure, the stored tool result carries err as its Error, and the tool.client.resolved event reports the call as an error. Call [Conversation.Resume](<#Conversation.Resume>) once every pending tool is resolved.
 
 <a name="Conversation.Fork"></a>
-### func \(\*Conversation\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1745>)
+### func \(\*Conversation\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1737>)
 
 ```go
 func (c *Conversation) Fork() (*Conversation, error)
@@ -2178,7 +2178,7 @@ Nothing in PromptKit acts on the result. A governance block describes and does n
 The result is a copy; adjusting it does not change the loaded pack.
 
 <a name="Conversation.ID"></a>
-### func \(\*Conversation\) [ID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2291>)
+### func \(\*Conversation\) [ID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2283>)
 
 ```go
 func (c *Conversation) ID() string
@@ -2622,7 +2622,7 @@ conv.OnTools(map[string]sdk.ToolHandler{
 ```
 
 <a name="Conversation.OwnSubscription"></a>
-### func \(\*Conversation\) [OwnSubscription](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2315>)
+### func \(\*Conversation\) [OwnSubscription](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2307>)
 
 ```go
 func (c *Conversation) OwnSubscription(unsubscribe func())
@@ -5957,7 +5957,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithToolDescriptorOverride"></a>
-### func [WithToolDescriptorOverride](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_descriptor_override.go#L115>)
+### func [WithToolDescriptorOverride](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_descriptor_override.go#L119>)
 
 ```go
 func WithToolDescriptorOverride(name string, fn ToolDescriptorPatchFn) Option
@@ -7929,7 +7929,7 @@ type ToolCall struct {
 ```
 
 <a name="ToolDescriptorPatchFn"></a>
-## type [ToolDescriptorPatchFn](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_descriptor_override.go#L25>)
+## type [ToolDescriptorPatchFn](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_descriptor_override.go#L29>)
 
 ToolDescriptorPatchFn mutates a tool descriptor in place.
 
