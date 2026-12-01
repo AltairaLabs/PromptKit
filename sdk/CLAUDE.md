@@ -8,6 +8,20 @@ The SDK is PromptKit's developer-facing API. It provides `Open()`, `Send()`, and
 
 **The SDK imports runtime but runtime never imports SDK.** The SDK translates developer intent (pack files, options, handlers) into runtime constructs (pipelines, executors, stages).
 
+**The SDK is configuration sugar over the runtime. It holds no behaviour.** PromptArena
+configures the same runtime directly, without the SDK. Any rule the SDK applies that
+Arena doesn't is a divergence between what a kit does in testing and in production.
+That has happened repeatedly (promptarena#579, #175, #477, #195), most recently with
+which tools the model is offered.
+
+In particular, the SDK never decides which tools are offered, registered or allowed
+to run. That includes per-state rules, skill grants, capability tool sets, and
+adding or removing descriptors when something happens in the session. That logic
+belongs in the runtime package that owns the tool (`runtime/workflow`,
+`runtime/skills`, `runtime/memory`, …). The SDK only passes configuration to it.
+If you find yourself writing an `if` about a tool, a state or a skill in `sdk/`, move
+it to the runtime. See #2953.
+
 ## Architecture Overview
 
 ```
@@ -113,12 +127,13 @@ Providers can be supplied three ways: programmatic instances (`WithProvider`, `W
 ## Adding New Functionality
 
 - **New SDK option**: Add to `options.go` config struct + `With*` function. Wire through `conversation.go` → `internal/pipeline/builder.go`.
-- **New capability**: Implement `Capability` interface. Add inference rule in `capability.go`. Register tools in `RegisterTools()`.
+- **New capability**: The tools it offers and when are decided in its runtime package. The SDK side is only the option and the inference rule in `capability.go` that configure it. (`RegisterTools()` is being removed; see the Key Invariant.)
 - **New tool handler type**: Add to `conversation.go` handler maps. Create executor in `tool_executors.go`. Register in `buildPipelineConfig()`.
-- **New workflow tool**: Descriptor belongs in `runtime/workflow/`. Handler wiring belongs here in `registerWorkflowTools()`.
+- **New workflow tool**: The descriptor, and the rule for which states offer it, belong in `runtime/workflow/`. Nothing about it belongs in the SDK.
 
 ## Common Mistakes to Avoid
 
+- **Don't put behaviour in the SDK.** In particular, don't decide which tools are offered, registered or allowed to run. If Arena would need the same rule, it belongs in the runtime.
 - **Don't duplicate runtime interfaces** — use `tools.Executor`, not a parallel dispatch mechanism
 - **Don't import `sdk/` from `runtime/`** — if both need it, it belongs in runtime
 - **Don't assume `Send()` rebuilds the pipeline** — it is built once at `Open()`, so anything that must see post-Open state needs a live accessor, not a build-time copy
