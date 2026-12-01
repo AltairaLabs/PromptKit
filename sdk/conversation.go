@@ -1705,7 +1705,7 @@ func (c *Conversation) Clear() error {
 // forkToolRegistry returns a new registry holding copies of this
 // conversation's tool descriptors.
 func (c *Conversation) forkToolRegistry() *tools.Registry {
-	forkRegistry := tools.NewRegistry()
+	forkRegistry := c.toolRegistry.Detached()
 	for _, desc := range c.toolRegistry.GetTools() {
 		// A full copy, so a hook or executor in the fork cannot change what
 		// the parent's hooks and executors see (RFC 0016).

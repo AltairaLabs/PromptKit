@@ -129,6 +129,7 @@ Tools load from YAML or JSON files with Registry.LoadToolFromBytes, or are regis
   - [func \(r \*Registry\) AdoptExecutors\(from \*Registry\)](<#Registry.AdoptExecutors>)
   - [func \(r \*Registry\) CheckResult\(toolName string, content json.RawMessage, parts \[\]types.ContentPart\) \(\*ToolExecutionResult, error\)](<#Registry.CheckResult>)
   - [func \(r \*Registry\) Child\(opts ...RegistryOption\) \*Registry](<#Registry.Child>)
+  - [func \(r \*Registry\) Detached\(\) \*Registry](<#Registry.Detached>)
   - [func \(r \*Registry\) Execute\(ctx context.Context, toolName string, args json.RawMessage\) \(\*ToolResult, error\)](<#Registry.Execute>)
   - [func \(r \*Registry\) ExecuteAsync\(ctx context.Context, toolName string, args json.RawMessage\) \(\*ToolExecutionResult, error\)](<#Registry.ExecuteAsync>)
   - [func \(r \*Registry\) ExecuteAsyncAdmitted\(ctx context.Context, toolName string, args json.RawMessage, admit func\(\) error\) \(\*ToolExecutionResult, error\)](<#Registry.ExecuteAsyncAdmitted>)
@@ -1461,7 +1462,7 @@ func (r *Registry) AdmitSettledRelease(toolName string, admit func() error) (rel
 AdmitSettledRelease is AdmitSettled, also returning release, which takes the registry's count of the call back: for a settled call whose result is then never used \(its turn was abandoned\). release is nil when the call is refused. It does not take back what admit counted.
 
 <a name="Registry.AdoptExecutors"></a>
-### func \(\*Registry\) [AdoptExecutors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L153>)
+### func \(\*Registry\) [AdoptExecutors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L172>)
 
 ```go
 func (r *Registry) AdoptExecutors(from *Registry)
@@ -1496,6 +1497,15 @@ Executors are keyed by name, one per name, and several hold per\-conversation st
 Executor lookup falls through to the parent only for names the child never registered, so a host's own custom executor is still used. Descriptor lookup is live, not a snapshot: a tool registered on the parent after the child was created is visible to the child.
 
 Child is nil\-receiver safe: a nil parent yields a standalone registry, so a caller can write reg = hostRegistry.Child\(\) without checking whether the host supplied one. The child takes the parent's default timeout, result size limit and rate limiter, and options passed to Child override them.
+
+<a name="Registry.Detached"></a>
+### func \(\*Registry\) [Detached](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L151>)
+
+```go
+func (r *Registry) Detached() *Registry
+```
+
+Detached returns an empty registry that behaves like r: it takes r's default timeout, result size limit and rate limiter \(the limiter is shared, so a call counts against both\), and adopts every executor visible from r \(see [Registry.AdoptExecutors](<#Registry.AdoptExecutors>)\). Unlike [Registry.Child](<#Registry.Child>) it has no parent: what is registered on it, descriptors included, stays on it. It is the registry for a fork of whatever owns r.
 
 <a name="Registry.Execute"></a>
 ### func \(\*Registry\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L468-L470>)

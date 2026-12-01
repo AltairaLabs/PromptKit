@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -200,4 +201,51 @@ func TestFork_RunsToolOnHostRegisteredExecutor(t *testing.T) {
 			assert.JSONEq(t, `{"via":"probe"}`, prov.toolContent())
 		})
 	}
+}
+
+// forkOfHostRegistry opens a conversation over a host registry built with
+// opts, and returns a fork of it and the provider that records the model's view.
+func forkOfHostRegistry(t *testing.T, opts ...tools.RegistryOption) (fork *Conversation, prov *toolResultRecorder) {
+	t.Helper()
+	prov = &toolResultRecorder{callerToolProvider: newCallerToolProvider()}
+	parent, err := Open(createTestPackFile(t, callerToolsPack), "chat",
+		WithProvider(prov), WithSkipSchemaValidation(), WithToolRegistry(tools.NewRegistry(opts...)))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = parent.Close() })
+	require.NoError(t, parent.ToolRegistry().Register(&tools.ToolDescriptor{
+		Name: "lookup", Description: "look up", Mode: "local",
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"who":{"type":"string"}}}`),
+	}))
+	fork, err = parent.Fork()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = fork.Close() })
+	return fork, prov
+}
+
+// A fork truncates a tool result at the size limit the host set on its registry.
+func TestFork_KeepsHostMaxToolResultSize(t *testing.T) {
+	fork, prov := forkOfHostRegistry(t, tools.WithMaxToolResultSize(20))
+	fork.OnToolCtx("lookup", func(context.Context, map[string]any) (any, error) {
+		return strings.Repeat("x", 500), nil
+	})
+
+	_, err := fork.Send(context.Background(), "ada")
+	require.NoError(t, err)
+	require.NotEmpty(t, prov.toolContent())
+	assert.Less(t, len(prov.toolContent()), 200, "the fork must cut the result at the host's limit")
+}
+
+// A fork refuses calls beyond the rate limit the host set on its registry.
+func TestFork_KeepsHostRateLimit(t *testing.T) {
+	fork, prov := forkOfHostRegistry(t, tools.WithRateLimit(1))
+	fork.OnToolCtx("lookup", func(context.Context, map[string]any) (any, error) {
+		return map[string]any{"ok": true}, nil
+	})
+
+	_, err := fork.Send(context.Background(), "ada")
+	require.NoError(t, err)
+	assert.Contains(t, prov.toolContent(), "ok", "the first call is within the limit")
+	_, err = fork.Send(context.Background(), "ada")
+	require.NoError(t, err)
+	assert.Contains(t, strings.ToLower(prov.toolContent()), "rate limit", "the second call is over it")
 }
