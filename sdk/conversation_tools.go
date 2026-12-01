@@ -311,9 +311,16 @@ func (c *Conversation) callerIdentity() types.Caller {
 }
 
 // packToolDescriptor is the descriptor OnToolExecutor hands its executor for
-// the pack tool name: the pack's name, description, parameters and
-// declaration.
+// the tool name: the one the conversation's registry holds, which the turn's
+// pipeline would run the call with (its HTTP, exec and A2A bindings, timeout,
+// output schema and mode). A tool the registry does not hold gets one built
+// from the pack: its name, description, parameters and declaration.
 func (c *Conversation) packToolDescriptor(name string) (*tools.ToolDescriptor, error) {
+	if c.toolRegistry != nil {
+		if desc := c.toolRegistry.Get(name); desc != nil {
+			return desc, nil
+		}
+	}
 	packTool := c.pack.GetTool(name)
 	if packTool == nil {
 		return nil, markSentinel(fmt.Errorf("tool %q not found in pack", name), ErrToolNotInPack)
