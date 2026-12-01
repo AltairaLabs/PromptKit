@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1495,7 +1496,11 @@ func wireA2ACapability(a2aCap *A2ACapability, cfg *config) {
 		a2aCap.bridges = slices.Clone(cfg.a2aBridges)
 	}
 	// Wire builder-based A2A agents as bridges.
-	if len(cfg.a2aAgents) > 0 && len(a2aCap.agentBridges) == 0 {
+	if shared := cfg.a2aShared; shared != nil && len(a2aCap.agentBridges) == 0 {
+		a2aCap.agentBridges = slices.Clone(shared.agentBridges)
+		a2aCap.agentSettings = maps.Clone(shared.agentSettings)
+		a2aCap.discoverFrom = shared
+	} else if len(cfg.a2aAgents) > 0 && len(a2aCap.agentBridges) == 0 {
 		for _, agentCfg := range cfg.a2aAgents {
 			addA2AAgentBridge(a2aCap, agentCfg, len(cfg.a2aAgents))
 		}

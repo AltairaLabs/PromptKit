@@ -33,6 +33,10 @@ type A2ACapability struct {
 	// a successful discovery is never repeated (RegisterAgent appends).
 	discovered map[*a2a.ToolBridge]bool
 	discoverMu sync.Mutex
+	// discoverFrom, when set, discovers the builder agents on behalf of this
+	// capability: the bridges are shared with it, so each card is fetched once
+	// however many conversations open (#2962).
+	discoverFrom *A2ACapability
 
 	// toolExecutor, when set, runs bridge tools in place of the SDK's own
 	// A2A executor (WithA2AToolExecutor).
@@ -106,11 +110,24 @@ func (c *A2ACapability) RegisterTools(registry *tools.Registry) {
 	c.registerAgentTools(registry)
 }
 
+// bridgeDescriptors returns the bridge's tool descriptors, read under the lock
+// of the capability that discovers it: a retried discovery on a shared bridge
+// appends to them while another conversation opens (#2962).
+func (c *A2ACapability) bridgeDescriptors(b *a2a.ToolBridge) []*tools.ToolDescriptor {
+	owner := c
+	if c.discoverFrom != nil {
+		owner = c.discoverFrom
+	}
+	owner.discoverMu.Lock()
+	defer owner.discoverMu.Unlock()
+	return slices.Clone(b.GetToolDescriptors())
+}
+
 // registerBridgeTools handles the bridge path (explicit WithA2ATools and WithA2AAgent).
 func (c *A2ACapability) registerBridgeTools(registry *tools.Registry) {
 	hasTools := false
 	for _, bridge := range c.allBridges() {
-		for _, td := range bridge.GetToolDescriptors() {
+		for _, td := range c.bridgeDescriptors(bridge) {
 			_ = registry.Register(td)
 			hasTools = true
 		}
@@ -149,7 +166,7 @@ func (c *A2ACapability) bridgeLabel(b *a2a.ToolBridge, td *tools.ToolDescriptor,
 func (c *A2ACapability) checkDuplicateTools() error {
 	owner := map[string]string{}
 	for i, b := range c.allBridges() {
-		for _, td := range b.GetToolDescriptors() {
+		for _, td := range c.bridgeDescriptors(b) {
 			label := c.bridgeLabel(b, td, i)
 			if prev, dup := owner[td.Name]; dup {
 				return fmt.Errorf("a2a tool %q is registered by both %s and %s; "+
@@ -237,6 +254,9 @@ func (e namedAsyncExecutor) ExecuteCallAsync(
 // discovered and turns its skills into tool descriptors. It returns an error
 // only when a Required agent fails; other failures are logged.
 func (c *A2ACapability) discoverAgents() error {
+	if c.discoverFrom != nil {
+		return c.discoverFrom.discoverAgents()
+	}
 	c.discoverMu.Lock()
 	defer c.discoverMu.Unlock()
 	if c.discovered == nil {

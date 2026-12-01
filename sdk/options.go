@@ -229,6 +229,9 @@ type config struct {
 	// A2A tool bridge for remote agent tools
 	a2aBridges []*a2a.ToolBridge
 	a2aAgents  []a2aAgentConfig // builder-based A2A agent registrations
+	// a2aShared holds the builder agents of one workflow, discovered once for
+	// every state conversation (#2962). Set by the workflow, never by a host.
+	a2aShared *A2ACapability
 	// a2aToolExecutor runs A2A bridge tools in place of the SDK's executor.
 	a2aToolExecutor tools.Executor
 
