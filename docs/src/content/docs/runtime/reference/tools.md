@@ -34,6 +34,7 @@ Tools load from YAML or JSON files with Registry.LoadToolFromBytes, or are regis
 - [func ContentTypeToMediaType\(contentType string\) string](<#ContentTypeToMediaType>)
 - [func DecodeArgsExtras\(args json.RawMessage, typed any, knownKeys ...string\) \(map\[string\]any, error\)](<#DecodeArgsExtras>)
 - [func ErrorResult\(id, name string, err error\) types.MessageToolResult](<#ErrorResult>)
+- [func ExecutorNameFor\(tool \*ToolDescriptor, has func\(name string\) bool\) string](<#ExecutorNameFor>)
 - [func FormatResultText\(raw json.RawMessage\) string](<#FormatResultText>)
 - [func IsBinaryContentType\(contentType string, acceptTypes \[\]string\) bool](<#IsBinaryContentType>)
 - [func IsImplicitTool\(name string\) bool](<#IsImplicitTool>)
@@ -364,6 +365,15 @@ func ErrorResult(id, name string, err error) types.MessageToolResult
 ```
 
 ErrorResult is the tool result the model is given for call id of tool name that failed with err: "Error: \<err\>" as its text, err as its error, and err's class \(ClassifyError\). The provider stage answers a failed call with it, and the SDK answers a result a host settled outside the turn with it when the result cannot be prepared.
+
+<a name="ExecutorNameFor"></a>
+## func [ExecutorNameFor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L802>)
+
+```go
+func ExecutorNameFor(tool *ToolDescriptor, has func(name string) bool) string
+```
+
+ExecutorNameFor returns the name of the executor that runs tool: the one its Mode routes to. "live" routes to "http", an empty Mode or "mock" to a mock executor, and any other Mode to the executor of that name. has reports whether an executor is available under a name. It decides only "client" mode, which routes to a "client" executor when has reports one and to a mock executor otherwise.
 
 <a name="FormatResultText"></a>
 ## func [FormatResultText](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L21>)
@@ -1474,7 +1484,7 @@ AdoptExecutors registers on r every executor visible from from \(its own and its
 It is for a registry that stands in for another, such as a fork's: the executors the host registered carry over, and the ones the new owner registered itself, which may hold per\-owner state, keep their place. The executors are shared, not copied, so they must be safe for both owners.
 
 <a name="Registry.CheckResult"></a>
-### func \(\*Registry\) [CheckResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L888-L890>)
+### func \(\*Registry\) [CheckResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L891-L893>)
 
 ```go
 func (r *Registry) CheckResult(toolName string, content json.RawMessage, parts []types.ContentPart) (*ToolExecutionResult, error)

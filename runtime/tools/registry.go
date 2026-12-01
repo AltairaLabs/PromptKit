@@ -782,44 +782,47 @@ func asyncEntryPoint(
 // calling lookupExecutor would re-enter the same RLock, which deadlocks the
 // moment a writer is queued.
 func (r *Registry) getExecutorForTool(tool *ToolDescriptor) (Executor, error) {
-	var executorName string
-
-	// First, handle built-in modes with their established mappings
-	switch tool.Mode {
-	case modeClient:
-		// Prefer registered "client" executor (SDK); fall back to mock
-		if _, ok := r.lookupExecutor("client"); ok {
-			executorName = "client"
-		} else if tool.MockTemplate != "" || tool.MockTemplateFile != "" {
-			executorName = executorMockScripted
-		} else {
-			executorName = executorMockStatic
-		}
-	case modeMock, "": // Empty/mock modes use mock executors
-		// Check for templated mock first
-		if tool.MockTemplate != "" || tool.MockTemplateFile != "" {
-			executorName = executorMockScripted
-		} else {
-			executorName = executorMockStatic
-		}
-	case modeLocal:
-		// "local" tools are handled by a registered executor (e.g. SDK's localExecutor)
-		executorName = modeLocal
-	case modeLive:
-		executorName = "http"
-	case modeMCP:
-		executorName = modeMCP
-	default:
-		// For non-built-in modes, use Mode as the executor name directly
-		// This enables custom executors by setting Mode to the executor's name
-		executorName = tool.Mode
-	}
-
+	executorName := ExecutorNameFor(tool, func(name string) bool {
+		_, ok := r.lookupExecutor(name)
+		return ok
+	})
 	executor, exists := r.lookupExecutor(executorName)
 	if !exists {
 		return nil, fmt.Errorf("executor %s not available for tool %s", executorName, tool.Name)
 	}
 	return executor, nil
+}
+
+// ExecutorNameFor returns the name of the executor that runs tool: the one
+// its Mode routes to. "live" routes to "http", an empty Mode or "mock" to a
+// mock executor, and any other Mode to the executor of that name. has reports
+// whether an executor is available under a name. It decides only "client"
+// mode, which routes to a "client" executor when has reports one and to a
+// mock executor otherwise.
+func ExecutorNameFor(tool *ToolDescriptor, has func(name string) bool) string {
+	switch tool.Mode {
+	case modeClient:
+		if has != nil && has(modeClient) {
+			return modeClient
+		}
+		return mockExecutorFor(tool)
+	case modeMock, "":
+		return mockExecutorFor(tool)
+	case modeLive:
+		return "http"
+	default:
+		// local, mcp and custom modes route to the executor of the same name.
+		return tool.Mode
+	}
+}
+
+// mockExecutorFor returns the mock executor for tool: the scripted one when
+// it has a template, the static one otherwise.
+func mockExecutorFor(tool *ToolDescriptor) string {
+	if tool.MockTemplate != "" || tool.MockTemplateFile != "" {
+		return executorMockScripted
+	}
+	return executorMockStatic
 }
 
 // executeWithAsyncExecutor executes a tool through an entry point that may
