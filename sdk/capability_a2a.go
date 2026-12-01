@@ -110,11 +110,24 @@ func (c *A2ACapability) RegisterTools(registry *tools.Registry) {
 	c.registerAgentTools(registry)
 }
 
+// bridgeDescriptors returns the bridge's tool descriptors, read under the lock
+// of the capability that discovers it: a retried discovery on a shared bridge
+// appends to them while another conversation opens (#2962).
+func (c *A2ACapability) bridgeDescriptors(b *a2a.ToolBridge) []*tools.ToolDescriptor {
+	owner := c
+	if c.discoverFrom != nil {
+		owner = c.discoverFrom
+	}
+	owner.discoverMu.Lock()
+	defer owner.discoverMu.Unlock()
+	return slices.Clone(b.GetToolDescriptors())
+}
+
 // registerBridgeTools handles the bridge path (explicit WithA2ATools and WithA2AAgent).
 func (c *A2ACapability) registerBridgeTools(registry *tools.Registry) {
 	hasTools := false
 	for _, bridge := range c.allBridges() {
-		for _, td := range bridge.GetToolDescriptors() {
+		for _, td := range c.bridgeDescriptors(bridge) {
 			_ = registry.Register(td)
 			hasTools = true
 		}
@@ -153,7 +166,7 @@ func (c *A2ACapability) bridgeLabel(b *a2a.ToolBridge, td *tools.ToolDescriptor,
 func (c *A2ACapability) checkDuplicateTools() error {
 	owner := map[string]string{}
 	for i, b := range c.allBridges() {
-		for _, td := range b.GetToolDescriptors() {
+		for _, td := range c.bridgeDescriptors(b) {
 			label := c.bridgeLabel(b, td, i)
 			if prev, dup := owner[td.Name]; dup {
 				return fmt.Errorf("a2a tool %q is registered by both %s and %s; "+

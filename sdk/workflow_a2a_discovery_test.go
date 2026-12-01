@@ -62,8 +62,8 @@ func agentToolNames(names []string) []string {
 	return out
 }
 
-// A host that passes its own A2ACapability shares it on purpose: the workflow
-// leaves it alone, and each workflow without one discovers for itself.
+// Two workflows opened with the same options share no discovery state: each
+// fetches the card once for itself.
 func TestWorkflow_A2AAgentDiscoveryIsNotSharedBetweenWorkflows(t *testing.T) {
 	var gets atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -88,4 +88,22 @@ func TestWorkflow_A2AAgentDiscoveryIsNotSharedBetweenWorkflows(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, int32(i), gets.Load(), "each workflow discovers once, independently")
 	}
+}
+
+// A Required agent whose card cannot be fetched fails OpenWorkflow with the
+// agent's error, through the discovery shared by the workflow's states.
+func TestWorkflow_RequiredA2AAgentDiscoveryFailureFailsOpen(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "down", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	_, err := OpenWorkflow(writeWorkflowTestPack(t, workflowPackJSON),
+		WithSkipSchemaValidation(),
+		WithProvider(mock.NewProvider("mock", "mock-model", false)),
+		WithA2AAgent(NewA2AAgent(srv.URL).Required()),
+	)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "a2a agent "+srv.URL)
+	assert.Contains(t, err.Error(), "discover")
 }
