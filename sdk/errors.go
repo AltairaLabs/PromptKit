@@ -48,7 +48,8 @@ var (
 	ErrToolNotRegistered = errors.New("tool handler not registered")
 
 	// ErrToolNotInPack is returned when a handler registered with
-	// OnToolExecutor is called for a tool the pack does not define (the model
+	// OnToolExecutor is called for a tool that is neither registered with the
+	// conversation's tool registry nor defined in the pack (the model
 	// receives the error's text as the tool result). The registration methods
 	// return no error, so the check happens when the tool is called.
 	ErrToolNotInPack = errors.New("tool not defined in pack")

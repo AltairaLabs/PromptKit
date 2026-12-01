@@ -182,3 +182,34 @@ func TestOnToolExecutor_EveryEntryPointGetsTheRegistryDescriptor(t *testing.T) {
 		})
 	}
 }
+
+// A tool registered on the conversation's registry but absent from the pack
+// runs through OnToolExecutor with the registry's descriptor.
+func TestOnToolExecutor_RegistryOnlyToolGetsTheRegistryDescriptor(t *testing.T) {
+	prov := &toolResultRecorder{callerToolProvider: newCallerToolProvider()}
+	conv, err := Open(createTestPackFile(t, callerToolsPack), "chat",
+		WithProvider(prov), WithSkipSchemaValidation())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conv.Close() })
+	require.NoError(t, conv.ToolRegistry().Register(&tools.ToolDescriptor{
+		Name:        "host_only",
+		Description: "registered by the host",
+		InputSchema: json.RawMessage(`{"type":"object"}`),
+		Mode:        "local",
+		TimeoutMs:   777,
+	}))
+	rec := &descriptorRecorder{}
+	conv.OnToolExecutor("host_only", rec)
+
+	_, err = conv.ToolRegistry().Execute(context.Background(), "host_only", json.RawMessage(`{}`))
+	require.NoError(t, err)
+
+	got := rec.descriptors()
+	require.Len(t, got, 1)
+	assert.Equal(t, "host_only", got[0].Name)
+	assert.Equal(t, "registered by the host", got[0].Description)
+	assert.JSONEq(t, `{"type":"object"}`, string(got[0].InputSchema))
+	assert.Equal(t, "local", got[0].Mode)
+	assert.Equal(t, 777, got[0].TimeoutMs)
+	assert.Nil(t, got[0].Declaration)
+}

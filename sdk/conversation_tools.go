@@ -140,7 +140,7 @@ func (c *Conversation) OnToolExecutor(name string, executor tools.Executor) {
 		c.callHandlers[name] = func(
 			ctx context.Context, call tools.ToolCall,
 		) (json.RawMessage, []types.ContentPart, error) {
-			desc, err := c.packToolDescriptor(name)
+			desc, err := c.toolDescriptorFor(name)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -154,7 +154,7 @@ func (c *Conversation) OnToolExecutor(name string, executor tools.Executor) {
 			return nil, fmt.Errorf("failed to marshal args: %w", err)
 		}
 
-		desc, err := c.packToolDescriptor(name)
+		desc, err := c.toolDescriptorFor(name)
 		if err != nil {
 			return nil, err
 		}
@@ -203,7 +203,7 @@ func (c *Conversation) registerExecutorAsyncLocked(name string, executor tools.E
 		c.asyncCallHandlers = make(map[string]toolAsyncCallHandler)
 	}
 	c.asyncCallHandlers[name] = func(ctx context.Context, call tools.ToolCall) (*tools.ToolExecutionResult, error) {
-		desc, err := c.packToolDescriptor(name)
+		desc, err := c.toolDescriptorFor(name)
 		if err != nil {
 			return nil, err
 		}
@@ -310,12 +310,12 @@ func (c *Conversation) callerIdentity() types.Caller {
 	return c.config.caller
 }
 
-// packToolDescriptor is the descriptor OnToolExecutor hands its executor for
+// toolDescriptorFor is the descriptor OnToolExecutor hands its executor for
 // the tool name: the one the conversation's registry holds, which the turn's
 // pipeline would run the call with (its HTTP, exec and A2A bindings, timeout,
 // output schema and mode). A tool the registry does not hold gets one built
 // from the pack: its name, description, parameters and declaration.
-func (c *Conversation) packToolDescriptor(name string) (*tools.ToolDescriptor, error) {
+func (c *Conversation) toolDescriptorFor(name string) (*tools.ToolDescriptor, error) {
 	if c.toolRegistry != nil {
 		if desc := c.toolRegistry.Get(name); desc != nil {
 			return desc, nil
