@@ -470,6 +470,8 @@ A turn whose selection differs from the previous turn's sends the provider a dif
 
 How the tools array sent to the provider follows a change to what the model may call. The tools array comes first in the prompt a provider caches, so a call sent a different array cannot reuse the cache. The same setting is the SDK option `sdk.WithToolLoading`, which wins when both are set, in either order.
 
+The key is deprecated. A provider stage that offers tools from a session's toolset ignores it and logs a warning, because its array stays the same and every turn-level change narrows only what the model may call. The SDK still reads it.
+
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `mode` | string | no | `rebuild` (default) or `stable`. Any other value fails validation. |

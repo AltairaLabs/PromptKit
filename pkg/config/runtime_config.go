@@ -132,7 +132,12 @@ type RuntimeConfigSpec struct {
 
 	// ToolLoading sets how the tools array sent to the provider follows a
 	// change to what the model may call. Omitted, the array is rebuilt on
-	// each change.
+	// each change. A provider stage that offers tools from a session's
+	// toolset ignores it and logs a warning: its tools array is the toolset's,
+	// and every turn-level change narrows only what the model may call.
+	//
+	// Deprecated: the key is still accepted. Remove it from the
+	// configuration; the toolset's array and active set replace both modes.
 	//nolint:lll // jsonschema tags require single line
 	ToolLoading *ToolLoadingConfig `yaml:"tool_loading,omitempty" json:"tool_loading,omitempty" jsonschema:"title=Tool Loading,description=How the tools array sent to the provider follows a change to what the model may call"`
 }

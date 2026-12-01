@@ -637,28 +637,83 @@ func (r *Registry) ExecuteAsyncAdmitted(
 func (r *Registry) ExecuteCallAsyncAdmitted(
 	ctx context.Context, call ToolCall, admit func() error,
 ) (*ToolExecutionResult, error) {
-	toolName, args := call.Name, call.Args
-	tool, err := r.GetTool(toolName)
+	tool, err := r.GetTool(call.Name)
 	if err != nil {
 		return nil, err
 	}
-
-	// Coerce string-encoded numbers/booleans to match schema types
-	if coerced, _, coerceErr := r.validator.CoerceArgs(tool, args); coerceErr == nil && coerced != nil {
-		args = coerced
+	args, err := r.checkArgs(tool, call.Args)
+	if err != nil {
+		return nil, err
 	}
-
-	// Validate arguments
-	if valErr := r.validator.ValidateArgs(tool, args); valErr != nil {
-		return nil, valErr
-	}
-
 	executor, err := r.getExecutorForTool(tool)
 	if err != nil {
 		return nil, err
 	}
-
 	call.Args = args
+	return r.runAdmitted(ctx, tool, executor, call, admit)
+}
+
+// ExecuteCallWith is ExecuteCallAsyncAdmitted for a tool the caller resolved
+// itself: tool is the definition the call is held to and executor the one
+// that runs it, so neither is looked up in the registry, and tool need not be
+// registered. The call's arguments are coerced toward and validated against
+// tool's input schema; the registry's rate limit, tool's TimeoutMs (the
+// registry's default timeout when it sets none) and the result checks apply
+// as they do to a registered tool. A nil tool or executor
+// returns an error.
+//
+// It is for a session that holds its own definition of a tool, such as one a
+// workflow state narrowed (runtime/toolset), and its own executor for it.
+func (r *Registry) ExecuteCallWith(
+	ctx context.Context, tool *ToolDescriptor, executor Executor, call ToolCall, admit func() error,
+) (*ToolExecutionResult, error) {
+	if tool == nil || executor == nil {
+		return nil, fmt.Errorf("tool %s: no definition or executor to run it with", call.Name)
+	}
+	tool = r.withDefaultTimeout(tool)
+	args, err := r.checkArgs(tool, call.Args)
+	if err != nil {
+		return nil, err
+	}
+	call.Args = args
+	return r.runAdmitted(ctx, tool, executor, call, admit)
+}
+
+// withDefaultTimeout returns tool with the registry's default timeout when it
+// sets none, as Register gives a registered tool: a copy, so tool is never
+// changed.
+func (r *Registry) withDefaultTimeout(tool *ToolDescriptor) *ToolDescriptor {
+	if tool.TimeoutMs > 0 {
+		return tool
+	}
+	r.mu.RLock()
+	ms := r.defaultTimeoutMs
+	r.mu.RUnlock()
+	withDefault := *tool
+	withDefault.TimeoutMs = ms
+	return &withDefault
+}
+
+// checkArgs coerces args toward tool's input schema and validates them,
+// returning the arguments to run the call with.
+func (r *Registry) checkArgs(tool *ToolDescriptor, args json.RawMessage) (json.RawMessage, error) {
+	// Coerce string-encoded numbers/booleans to match schema types
+	if coerced, _, coerceErr := r.validator.CoerceArgs(tool, args); coerceErr == nil && coerced != nil {
+		args = coerced
+	}
+	if valErr := r.validator.ValidateArgs(tool, args); valErr != nil {
+		return nil, valErr
+	}
+	return args, nil
+}
+
+// runAdmitted runs call, whose arguments are checked, on executor: deferred,
+// or under the rate limit and admit, then tool's timeout and the result
+// checks (ExecuteCallAsyncAdmitted).
+func (r *Registry) runAdmitted(
+	ctx context.Context, tool *ToolDescriptor, executor Executor, call ToolCall, admit func() error,
+) (*ToolExecutionResult, error) {
+	toolName := call.Name
 
 	// A call the executor defers is not run, and neither limit counts it now:
 	// both count it when the host settles it (AdmitSettled).

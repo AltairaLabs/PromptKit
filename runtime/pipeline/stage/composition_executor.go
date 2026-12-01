@@ -20,6 +20,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -138,6 +139,19 @@ type CompositionExecutorDeps struct {
 	// agent step's reply with (ProviderConfig.BlockedMessage). Nil keeps the
 	// guardrail's message.
 	BlockedMessage BlockedMessageFunc
+
+	// ToolCatalog, when set, is the session's tool catalog (runtime/toolset).
+	// Each prompt and agent step is then offered, and may call, only the
+	// tools toolset.ComputeStep computes for it: the names on the step's
+	// tools list that its prompt's tools list selects, and each capability's
+	// OfferInStep. A step with no tools list is offered nothing. Tool steps
+	// still run on ToolRegistry. Nil offers each step the registry's tools.
+	ToolCatalog *toolset.Catalog
+
+	// ToolScope is the session's identity scope, as capabilities read it to
+	// decide a step's offer (capability.StepView.Scope). Used with
+	// ToolCatalog.
+	ToolScope map[string]string
 }
 
 // NewCompositionStepExecutor returns an engine.StepExecutor that runs prompt/agent
@@ -240,7 +254,23 @@ func (deps CompositionExecutorDeps) stepProviderConfig(
 		return nil, err
 	}
 	cfg.ResponseFormat = rf
+	cfg.Toolset = deps.stepToolset(step)
 	return cfg, nil
+}
+
+// stepToolset is the toolset a prompt or agent step offers and runs its tools
+// from (ToolCatalog), or nil without a catalog.
+func (deps CompositionExecutorDeps) stepToolset(step *composition.Step) *toolset.SessionToolset {
+	if deps.ToolCatalog == nil {
+		return nil
+	}
+	var promptTools []string
+	if cfg, err := deps.PromptRegistry.LoadConfig(step.PromptTask); err == nil {
+		promptTools = cfg.Spec.AllowedTools
+	}
+	return toolset.NewStepToolset(deps.ToolCatalog, toolset.StepInputs{
+		StepTools: step.Tools, Scope: deps.ToolScope, PromptTools: promptTools,
+	})
 }
 
 // execLLM runs a prompt/agent step as a minimal PromptAssembly → Template →

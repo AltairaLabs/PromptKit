@@ -267,8 +267,9 @@ func applySelectorBindings(c *config, spec *pkgconfig.RuntimeConfigSpec) {
 		c.toolSelectorName = spec.ToolSelector
 	}
 	// Only if not already set: an explicit WithToolLoading wins, before or after.
-	if spec.ToolLoading != nil && spec.ToolLoading.Mode != "" && c.toolLoading.Mode == "" {
-		c.toolLoading = ToolLoading{Mode: ToolLoadingMode(spec.ToolLoading.Mode)}
+	//nolint:staticcheck // SA1019: spec.tool_loading is read until the SDK offers from its toolset (#2955)
+	if loading := spec.ToolLoading; loading != nil && loading.Mode != "" && c.toolLoading.Mode == "" {
+		c.toolLoading = ToolLoading{Mode: ToolLoadingMode(loading.Mode)}
 	}
 }
 

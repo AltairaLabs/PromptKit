@@ -20,6 +20,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -59,6 +60,14 @@ type ToolRunner struct {
 	// turn's exclusions. Nil refuses nothing: the provider is never sent
 	// tools.
 	Availability func(called []*tools.ToolDescriptor, excluded map[string]bool) RoundRefusals
+	// Toolset, when set, is the session's tools: a round's calls are resolved
+	// from it, and each runs on its entry's executor, held to its entry's
+	// definition, under Registry's limits (tools.Registry.ExecuteCallWith).
+	// Registry may then be nil.
+	Toolset *toolset.SessionToolset
+	// limits, when Registry is nil, is the registry whose limits a toolset
+	// call runs under (execRegistry).
+	limits *tools.Registry
 }
 
 // NotAvailableRefusal is the refusal of a call to a registered tool the
@@ -89,6 +98,9 @@ type RoundDecision struct {
 	// names; a name it lacks names no registered tool (or the decision is
 	// the zero value, which resolved nothing).
 	resolved map[string]*tools.ToolDescriptor
+	// entries holds, by name, the toolset entry each call runs on, when the
+	// runner has a toolset.
+	entries map[string]toolset.Entry
 }
 
 // refusal returns the refusal of a call to name, if the round refuses it.
@@ -113,23 +125,32 @@ func (d RoundDecision) tool(name string) *tools.ToolDescriptor {
 // given the turn's exclusions). A name the registry lacks is not refused
 // here: it keeps its not-found error.
 func (r *ToolRunner) ClassifyRound(calls []types.MessageToolCall, excluded map[string]bool) RoundDecision {
-	if r.Registry == nil {
+	if r.Registry == nil && r.Toolset == nil {
 		return RoundDecision{}
 	}
-	resolved := make(map[string]*tools.ToolDescriptor, len(calls))
-	seen := make(map[string]bool, len(calls))
-	called := make([]*tools.ToolDescriptor, 0, len(calls))
+	names := make([]string, 0, len(calls))
 	for _, tc := range calls {
-		if seen[tc.Name] {
-			continue
+		if !slices.Contains(names, tc.Name) {
+			names = append(names, tc.Name)
 		}
-		seen[tc.Name] = true
-		if tool := r.Registry.Get(tc.Name); tool != nil {
-			resolved[tc.Name] = tool
+	}
+	var d RoundDecision
+	if r.Toolset != nil {
+		d.resolved, d.entries = r.classifyToolset(names)
+	} else {
+		d.resolved = make(map[string]*tools.ToolDescriptor, len(names))
+		for _, name := range names {
+			if tool := r.Registry.Get(name); tool != nil {
+				d.resolved[name] = tool
+			}
+		}
+	}
+	called := make([]*tools.ToolDescriptor, 0, len(names))
+	for _, name := range names {
+		if tool := d.resolved[name]; tool != nil {
 			called = append(called, tool)
 		}
 	}
-	d := RoundDecision{resolved: resolved}
 	if r.Availability != nil {
 		d.Refused = r.Availability(called, excluded)
 	}
@@ -176,10 +197,15 @@ type toolCallResult struct {
 // toolLabels returns the Labels from the ToolDescriptor for the given tool name,
 // or nil if the tool is not found or has no labels.
 func (r *ToolRunner) toolLabels(name string) map[string]string {
-	if r.Registry == nil {
-		return nil
+	var desc *tools.ToolDescriptor
+	switch {
+	case r.Toolset != nil:
+		if e, ok := r.Toolset.Lookup(name); ok {
+			desc = e.Descriptor
+		}
+	case r.Registry != nil:
+		desc = r.Registry.Get(name)
 	}
-	desc := r.Registry.Get(name)
 	if desc == nil {
 		return nil
 	}
@@ -241,7 +267,7 @@ func (r *ToolRunner) executeToolCalls(
 func (r *ToolRunner) runToolCalls(
 	ctx context.Context, toolCalls []types.MessageToolCall, rr RoundRef, refused RoundDecision,
 ) ([]toolCallResult, error) {
-	if r.Registry == nil {
+	if r.Registry == nil && r.Toolset == nil {
 		return nil, errors.New("tool registry not configured but tool calls present")
 	}
 
@@ -413,6 +439,10 @@ func (r *ToolRunner) checkCallable(
 	if refused.tool(toolCall.Name) != nil {
 		return toolCallResult{}, false
 	}
+	if r.Toolset != nil {
+		r.emitToolStarted(ctx, toolCall, nil, rr) // paired with the failure, as on every other failure path
+		return r.toolCallFailed(ctx, toolCall, errNotHeld(toolCall.Name), time.Now(), nil, rr), true
+	}
 	// The registry's own error names the missing tool.
 	if _, err := r.Registry.GetTool(toolCall.Name); err != nil {
 		r.emitToolStarted(ctx, toolCall, nil, rr) // paired with the failure, as on every other failure path
@@ -456,7 +486,7 @@ func (r *ToolRunner) executeSingleToolCall(
 	// The registry admits the call under ToolPolicy.MaxCallsPerMinute once its
 	// own checks pass, immediately before the executor runs it.
 	admission := r.callRateAdmission(toolCall)
-	asyncResult, err := r.Registry.ExecuteCallAsyncAdmitted(ctx, r.registryCall(toolCall), admission.admit)
+	asyncResult, err := r.execute(ctx, toolCall, refused, admission.admit)
 	core.ResetIdleFromContext(ctx)
 	if refusal, limited := callRateRefusal(toolCall, err); limited {
 		r.emitToolFailed(ctx, toolCall, err, startTime, labels, rr)
@@ -495,6 +525,22 @@ func (r *ToolRunner) executeSingleToolCall(
 	r.runAfterToolHooks(ctx, toolReq, result, startTime)
 
 	return toolCallResult{message: resultMsg}
+}
+
+// execute runs toolCall, admitted by admit: on its toolset entry's executor
+// when the runner has a toolset (the round resolved it), else through the
+// registry.
+func (r *ToolRunner) execute(
+	ctx context.Context, toolCall types.MessageToolCall, refused RoundDecision, admit func() error,
+) (*tools.ToolExecutionResult, error) {
+	if r.Toolset == nil {
+		return r.Registry.ExecuteCallAsyncAdmitted(ctx, r.registryCall(toolCall), admit)
+	}
+	e, ok := refused.entries[toolCall.Name]
+	if !ok {
+		return nil, errNotHeld(toolCall.Name)
+	}
+	return r.execRegistry().ExecuteCallWith(ctx, e.Descriptor, e.Executor, r.registryCall(toolCall), admit)
 }
 
 // toolRequest is the hook request for a tool call, built once per call:
@@ -1204,6 +1250,9 @@ type ToolOffer struct {
 	// in the round being prepared and the names in the tools array; nil in
 	// rebuild mode (setStable).
 	stable *stableOffer
+	// toolset is what DescribeTool last made of a toolset's array, for a
+	// stage with a toolset (toolsetOffer).
+	toolset *toolsetView
 }
 
 // stableOffer is a stable-mode round's offer: the tools the model may call
@@ -1718,4 +1767,10 @@ func (r *ToolRunner) choiceFits(choice string) bool {
 		return len(sent) > 0
 	}
 	return sent[choice]
+}
+
+// RevokedSkillRefusal is the refusal of a call to a tool the model may no
+// longer call because skill, which granted it, was deactivated.
+func RevokedSkillRefusal(name, skill string) string {
+	return fmt.Sprintf("Tool %s was not run: skill %s, which granted it, is no longer active", name, skill)
 }

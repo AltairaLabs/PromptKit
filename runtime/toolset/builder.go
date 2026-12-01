@@ -125,7 +125,12 @@ func (b *builder) addCapabilityTools() {
 // addCapability adds c's Offer for view, with the executors its Bind returns.
 // A capability whose Bind fails adds nothing.
 func (b *builder) addCapability(c capability.Capability, view capability.SessionView) {
-	offered := c.Offer(view)
+	b.addOffered(c, c.Offer(view), view)
+}
+
+// addOffered adds offered, c's offer, with the executors c's Bind returns for
+// view. A capability whose Bind fails adds nothing.
+func (b *builder) addOffered(c capability.Capability, offered []*tools.ToolDescriptor, view capability.SessionView) {
 	if len(offered) == 0 {
 		return
 	}
@@ -271,4 +276,39 @@ func (b *builder) activeNames() []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// addStepTools adds each name on a step's tools list that the step prompt's
+// tools list selects.
+func (b *builder) addStepTools(in StepInputs) {
+	for _, name := range in.StepTools {
+		if !selectsName(in.PromptTools, name) {
+			continue
+		}
+		if d, source, ok := b.selectable(name); ok {
+			b.add(d, source, "", nil)
+		}
+	}
+}
+
+// addStepCapabilityTools adds each capability's OfferInStep for view, with
+// the executors its Bind returns for the enclosing state and scope.
+func (b *builder) addStepCapabilityTools(view capability.StepView) {
+	session := capability.SessionView{State: view.State, Scope: view.Scope, Templates: view.Templates}
+	for _, c := range b.cat.capabilities {
+		if c != nil {
+			b.addOffered(c, c.OfferInStep(view), session)
+		}
+	}
+}
+
+// selectsName reports whether a tools list entry names name: exactly, or as a
+// trailing-"*" pattern.
+func selectsName(entries []string, name string) bool {
+	for _, entry := range entries {
+		if tools.MatchToolPattern(entry, name) {
+			return true
+		}
+	}
+	return false
 }

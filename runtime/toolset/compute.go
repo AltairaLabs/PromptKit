@@ -2,6 +2,7 @@ package toolset
 
 import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 )
 
@@ -117,5 +118,56 @@ func Compute(cat *Catalog, in Inputs) (array []Entry, active []string) {
 	b.addClientTools()
 	b.sortBase()
 	b.addSkillGrants()
+	return b.array, b.activeNames()
+}
+
+// StepInputs is everything one composition step's tools are computed from.
+type StepInputs struct {
+	// State is the enclosing composition state, or nil.
+	State *packspec.WorkflowState
+
+	// StepTools is the step's tools list: its whole allowlist, as exact
+	// names.
+	StepTools []string
+
+	// Scope is the enclosing session's identity scope.
+	Scope map[string]string
+
+	// PromptTools is the step prompt's tools list (allowed_tools,
+	// trailing-"*" globs allowed).
+	PromptTools []string
+
+	// Executors are executors the enclosing session owns, found as
+	// Inputs.Executors are.
+	Executors []tools.Executor
+}
+
+// ComputeStep returns one composition step's tools array and active set for
+// in, on cat.
+//
+// The step's tools list is its whole allowlist. The array, sorted by name,
+// holds:
+//   - each name on the step's tools list that the step prompt's tools list
+//     also selects, from the catalog's pack, host and host MCP tools. A
+//     capability's tools are never selected this way;
+//   - each capability's OfferInStep for in.View.
+//
+// A step with an empty tools list is offered nothing. Every tool in the array
+// is active: no skill is activated inside a step. Executors are found as
+// Compute finds them. Capabilities see the step as a capability.StepView of
+// in's State, StepTools and Scope, with the catalog as Templates; a
+// capability's Bind is given a view of the enclosing state and scope only.
+//
+// ComputeStep changes neither cat nor in. A nil cat computes nothing.
+func ComputeStep(cat *Catalog, in StepInputs) (array []Entry, active []string) {
+	if cat == nil {
+		return nil, nil
+	}
+	b := newBuilder(cat, Inputs{Executors: in.Executors})
+	b.addStepTools(in)
+	b.addStepCapabilityTools(capability.StepView{
+		State: in.State, StepTools: in.StepTools, Scope: in.Scope, Templates: cat.Templates(),
+	})
+	b.sortBase()
 	return b.array, b.activeNames()
 }
