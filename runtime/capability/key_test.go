@@ -68,3 +68,8 @@ func TestMissingValue(t *testing.T) {
 	assert.True(t, errors.Is(err, ErrSessionValueMissing))
 	assert.Equal(t, `capability: session value missing: workflow needs "test.thing"`, err.Error())
 }
+
+func TestNewKey_PanicsOnAnEmptyName(t *testing.T) {
+	assert.PanicsWithValue(t, "capability: NewKey needs a non-empty name", func() { NewKey[int]("") })
+	assert.Equal(t, "x", NewKey[int]("x").Name())
+}

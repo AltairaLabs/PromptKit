@@ -18,8 +18,15 @@ var ErrSessionValueMissing = errors.New("capability: session value missing")
 type Key[T any] struct{ name string }
 
 // NewKey returns a Key for values of type T under name. Names must be unique
-// across capabilities; prefix them with the capability's Name.
-func NewKey[T any](name string) Key[T] { return Key[T]{name: name} }
+// across capabilities; prefix them with the capability's Name. NewKey panics
+// on an empty name: keys are package-level declarations, so an empty one is a
+// programming error that would otherwise collide with every other empty key.
+func NewKey[T any](name string) Key[T] {
+	if name == "" {
+		panic("capability: NewKey needs a non-empty name")
+	}
+	return Key[T]{name: name}
+}
 
 // Name returns the key's name.
 func (k Key[T]) Name() string { return k.name }

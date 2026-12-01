@@ -13,7 +13,12 @@ import (
 // capability.SessionView.Scope.
 type CapabilityConfig struct {
 	// Store holds the memories. A store that implements ToolProvider adds its
-	// own tools to the catalog.
+	// own tools to the catalog. RegisterTools runs once, on a scratch
+	// registry, and the executors it registers there are bound into every
+	// session: they are shared, so they must read the session's scope from
+	// the call (ScopeFromContext, set with WithScope), never hold one. A
+	// provider tool whose Mode has no executor in that registry gets none from
+	// Bind; its executor must come from the catalog.
 	Store Store
 	// SubjectKey names the scope entry that identifies the memory subject.
 	// The tools are offered only to a session whose scope has a non-empty
@@ -128,7 +133,8 @@ func (c *Capability) OfferInStep(s capability.StepView) []*tools.ToolDescriptor 
 
 // Bind implements capability.Capability, under the same gate as Offer: an
 // Executor over the store scoped to the session's Scope, then the executors a
-// ToolProvider store registered for its own tools. A provider executor whose
+// ToolProvider store registered for its own tools, shared by every session. A
+// provider tool without one is left to the catalog's executor for its Mode. A provider executor whose
 // Name is ExecutorMode replaces the scoped one, as it does when the store
 // registers into a conversation's registry after the base executor.
 func (c *Capability) Bind(s capability.SessionView) ([]tools.Executor, error) {

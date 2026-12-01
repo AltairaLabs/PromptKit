@@ -54,13 +54,18 @@ type Capability interface {
 
 	// Bind returns the executors that run this capability's tools for the
 	// session s describes. Each executor's Name is the Mode its tools route
-	// to. Nil with no error binds nothing, and then Offer offers nothing for
-	// the same view either.
+	// to.
+	//
+	// Every tool Offer or OfferInStep returns must have an executor: one from
+	// this capability's Bind, or one the catalog holds for the tool's Mode
+	// (registered by the host or another source). Bind may return nil when the
+	// catalog supplies the executors. The session toolset (#2955) leaves out,
+	// and logs at Warn, an offered tool that has neither.
 	//
 	// When the session lacks state an executor needs (a value the session
 	// owner was meant to set with [SetValue]), Bind returns an error wrapping
-	// [ErrSessionValueMissing] rather than leaving an offered tool with no
-	// executor. The session must not be offered the capability's tools then.
+	// [ErrSessionValueMissing], and the session must not be offered the
+	// capability's tools.
 	Bind(s SessionView) ([]tools.Executor, error)
 }
 

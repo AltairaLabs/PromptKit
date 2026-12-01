@@ -21,8 +21,9 @@ type Config struct {
 	// Bridges are the remote-agent tools (WithA2ATools, WithA2AAgent),
 	// already discovered.
 	Bridges []*tools.ToolDescriptor
-	// Executor runs every A2A tool; its Name must be ToolMode. Nil binds
-	// nothing.
+	// Executor runs every A2A tool; its Name must be ToolMode. When it is
+	// nil, Bind returns nothing and the tools' executor must come from the
+	// catalog: one the host registered under ToolMode.
 	Executor tools.Executor
 }
 
@@ -130,7 +131,9 @@ func (c *Capability) OfferInStep(s capability.StepView) []*tools.ToolDescriptor 
 	return capability.Named(s.Templates, c.own(), names)
 }
 
-// Bind implements capability.Capability: the configured Executor, if any.
+// Bind implements capability.Capability: the configured Executor. With none
+// configured it returns nil, and the offered tools run on the catalog's
+// executor for ToolMode.
 func (c *Capability) Bind(capability.SessionView) ([]tools.Executor, error) {
 	if c.cfg.Executor == nil {
 		return nil, nil

@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"bytes"
 	"path/filepath"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/capability/capabilitytest"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 )
@@ -188,4 +190,32 @@ func TestNarrowActivateDescriptor(t *testing.T) {
 	got, replaced = NarrowActivateDescriptor(nil, bothIndex, pciIndex)
 	assert.Nil(t, got)
 	assert.False(t, replaced)
+}
+
+// A skill discovered after the catalog was built changes the registry's index
+// but not the template's. Narrowing still finds the template's index, so it
+// narrows and logs no override warning.
+func TestCapability_DiscoveryAfterFirstUseIsNotAnOverride(t *testing.T) {
+	var logs bytes.Buffer
+	logger.SetOutput(&logs)
+	t.Cleanup(func() { logger.SetOutput(nil) })
+
+	root := t.TempDir()
+	exec := writeBillingAndOrders(t, root)
+	c := NewCapability(exec)
+	own, err := c.Tools(capability.CatalogConfig{})
+	require.NoError(t, err)
+	assert.Equal(t, activatePrefix+bothIndex, own[0].Description)
+
+	extra := filepath.Join(root, "extra")
+	writeSkillWithTools(t, extra, "zeta", "Zeta", "Z.", nil)
+	require.NoError(t, exec.registry.Discover([]SkillSource{{Dir: extra}}))
+	require.NotEqual(t, bothIndex, exec.SkillIndex(""), "the registry's index moved on")
+
+	got := c.Offer(capability.SessionView{
+		State:     &packspec.WorkflowState{Skills: filepath.Join(root, "skills", "billing")},
+		Templates: capabilitytest.TemplatesFrom(own),
+	})
+	assert.Equal(t, activatePrefix+pciIndex, offerOf(got).activate)
+	assert.NotContains(t, logs.String(), "description was replaced")
 }
