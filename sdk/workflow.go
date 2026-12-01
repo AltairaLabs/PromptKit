@@ -12,6 +12,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/workflow"
 	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/pack"
@@ -668,6 +669,7 @@ func (wc *WorkflowConversation) registerWorkflowTools() {
 	wc.transExec = workflow.NewTransitionExecutor(wc.machine, wc.workflowSpec)
 	registry.RegisterExecutor(wc.transExec)
 	wc.transExec.RegisterForState(registry, state)
+	wc.applyWorkflowToolOverrides(registry, state, workflow.TransitionToolName)
 	wc.transExec.SetOnCommit(wc.onTransitionCommitted)
 	// OnCommitError covers deferred ProcessEvent failures so
 	// max_visits_exceeded / budget_exhausted observability events fire.
@@ -679,6 +681,7 @@ func (wc *WorkflowConversation) registerWorkflowTools() {
 	wc.artifactExec = workflow.NewArtifactExecutor(wc.machine)
 	registry.RegisterExecutor(wc.artifactExec)
 	workflow.RegisterArtifactTool(registry, wc.workflowSpec)
+	wc.applyWorkflowToolOverrides(registry, nil, workflow.ArtifactToolName)
 
 	// Hand the provider tool loop a resolver so a transition applies mid-turn
 	// and the destination state generates the next round. The pipeline was
@@ -689,6 +692,29 @@ func (wc *WorkflowConversation) registerWorkflowTools() {
 			wc.machine, wc.workflowSpec, wc.transExec, wc.activeConv.promptRegistry,
 		).withConversation(wc.activeConv))
 	}
+}
+
+// applyWorkflowToolOverrides applies the host's descriptor overrides for the
+// named workflow tool to the descriptor just registered for state. Open applies
+// overrides before a workflow registers its tools, so each registration of a
+// workflow tool applies them again (#2963). Registration builds a fresh
+// descriptor every time, so the patch never lands on an already-patched one.
+// It does nothing where the registration left the previous descriptor in
+// place (an externally orchestrated state) or removed it (a terminal state).
+func (wc *WorkflowConversation) applyWorkflowToolOverrides(
+	registry *tools.Registry, state *workflow.State, toolName string,
+) {
+	if wc.activeConv == nil || (state != nil && (workflow.OrchestrationOf(state) == workflow.OrchestrationExternal ||
+		workflow.IsTerminal(state))) {
+		return
+	}
+	var overrides []toolDescriptorOverride
+	for _, ov := range wc.activeConv.config.toolDescriptorOverrides {
+		if ov.name == toolName {
+			overrides = append(overrides, ov)
+		}
+	}
+	applyToolDescriptorOverrides(registry, overrides)
 }
 
 // onTransitionCommitted runs the post-commit work after a deferred
@@ -705,7 +731,9 @@ func (wc *WorkflowConversation) onTransitionCommitted(result *workflow.Transitio
 	}
 	if wc.activeConv != nil && wc.transExec != nil {
 		if newState := wc.workflowSpec.States[result.To]; newState != nil {
-			wc.transExec.RegisterForState(wc.activeConv.ToolRegistry(), newState)
+			registry := wc.activeConv.ToolRegistry()
+			wc.transExec.RegisterForState(registry, newState)
+			wc.applyWorkflowToolOverrides(registry, newState, workflow.TransitionToolName)
 			// A mid-turn handoff runs the destination state's rounds in this
 			// same conversation, so its skills filter applies here, before
 			// those rounds, not only once reconcileActiveConv opens the next
