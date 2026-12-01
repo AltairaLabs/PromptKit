@@ -24,6 +24,14 @@ The package provides the Store, Retriever and Extractor interfaces, the memory\_
 - [func SaveFor\(ctx context.Context, store Store, m \*Memory, caller types.Caller\) error](<#SaveFor>)
 - [func ScopeFromContext\(ctx context.Context\) map\[string\]string](<#ScopeFromContext>)
 - [func WithScope\(ctx context.Context, scope map\[string\]string\) context.Context](<#WithScope>)
+- [type Capability](<#Capability>)
+  - [func NewCapability\(cfg CapabilityConfig\) \*Capability](<#NewCapability>)
+  - [func \(c \*Capability\) Bind\(s capability.SessionView\) \[\]tools.Executor](<#Capability.Bind>)
+  - [func \(c \*Capability\) Name\(\) string](<#Capability.Name>)
+  - [func \(c \*Capability\) Offer\(s capability.SessionView\) \[\]\*tools.ToolDescriptor](<#Capability.Offer>)
+  - [func \(c \*Capability\) OfferInStep\(s capability.StepView\) \[\]\*tools.ToolDescriptor](<#Capability.OfferInStep>)
+  - [func \(c \*Capability\) Tools\(capability.CatalogConfig\) \(\[\]\*tools.ToolDescriptor, error\)](<#Capability.Tools>)
+- [type CapabilityConfig](<#CapabilityConfig>)
 - [type ConsentCategory](<#ConsentCategory>)
   - [func KnownCategories\(\) \[\]ConsentCategory](<#KnownCategories>)
 - [type ContextFormatter](<#ContextFormatter>)
@@ -158,6 +166,94 @@ WithScope attaches a conversation's memory scope to the context. The [Executor](
 This is what lets a single memory executor, registered once into a shared tools.Registry, serve concurrent conversations without their memories crossing. A Registry keeps exactly one executor per name, so if the scope were captured at construction, the last conversation to register would own the memory tool for every conversation in flight \-\- one conversation's remember would land in another's scope and be invisible in its own. It mirrors tools.WithMCPRegistry, which exists for the same reason.
 
 An empty scope is ignored: installing one would silently widen or narrow every read rather than doing nothing.
+
+<a name="Capability"></a>
+## type [Capability](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/memory/capability.go#L32-L34>)
+
+Capability is the memory capability.Capability: the memory tools at every state, to a session with a memory subject, unless tools are disabled.
+
+It holds only its configuration, so one Capability serves every session concurrently.
+
+```go
+type Capability struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="NewCapability"></a>
+### func [NewCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/memory/capability.go#L39>)
+
+```go
+func NewCapability(cfg CapabilityConfig) *Capability
+```
+
+NewCapability returns the memory capability for cfg.
+
+<a name="Capability.Bind"></a>
+### func \(\*Capability\) [Bind](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/memory/capability.go#L112>)
+
+```go
+func (c *Capability) Bind(s capability.SessionView) []tools.Executor
+```
+
+Bind implements capability.Capability: an Executor over the store, scoped to the session's Scope, under the same gate as Offer. The executors a ToolProvider store registers are not bound here; they still reach a registry through the store's RegisterTools.
+
+<a name="Capability.Name"></a>
+### func \(\*Capability\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/memory/capability.go#L42>)
+
+```go
+func (c *Capability) Name() string
+```
+
+Name implements capability.Capability. It is ExecutorMode, "memory".
+
+<a name="Capability.Offer"></a>
+### func \(\*Capability\) [Offer](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/memory/capability.go#L84>)
+
+```go
+func (c *Capability) Offer(s capability.SessionView) []*tools.ToolDescriptor
+```
+
+Offer implements capability.Capability. It reads Scope only: memory is offered at every state.
+
+<a name="Capability.OfferInStep"></a>
+### func \(\*Capability\) [OfferInStep](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/memory/capability.go#L94>)
+
+```go
+func (c *Capability) OfferInStep(s capability.StepView) []*tools.ToolDescriptor
+```
+
+OfferInStep implements capability.Capability: the memory tools the step's tools list names, in its order, under the same gate as Offer.
+
+<a name="Capability.Tools"></a>
+### func \(\*Capability\) [Tools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/memory/capability.go#L48>)
+
+```go
+func (c *Capability) Tools(capability.CatalogConfig) ([]*tools.ToolDescriptor, error)
+```
+
+Tools implements capability.Capability: the base memory tools, each with Mode ExecutorMode, then any tools a ToolProvider store adds, sorted by name. The store's tools are read from a scratch registry made for the purpose, never a session's.
+
+<a name="CapabilityConfig"></a>
+## type [CapabilityConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/memory/capability.go#L13-L25>)
+
+CapabilityConfig configures the memory capability. The session's scope is not part of it: it belongs to the session, and arrives on capability.SessionView.Scope.
+
+```go
+type CapabilityConfig struct {
+    // Store holds the memories. A store that implements ToolProvider adds its
+    // own tools to the catalog.
+    Store Store
+    // SubjectKey names the scope entry that identifies the memory subject.
+    // The tools are offered only to a session whose scope has a non-empty
+    // value for it. Taken verbatim, with no default here; empty disables the
+    // gate.
+    SubjectKey string
+    // ToolsDisabled withholds every memory tool, leaving memory to ambient
+    // retrieval only.
+    ToolsDisabled bool
+}
+```
 
 <a name="ConsentCategory"></a>
 ## type [ConsentCategory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/memory/consent_category.go#L14>)

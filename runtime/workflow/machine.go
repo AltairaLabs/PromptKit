@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -199,14 +200,66 @@ func (sm *StateMachine) IncrementToolCalls(n int) {
 	sm.context.IncrementToolCalls(n)
 }
 
-// SetArtifact sets an artifact value on the workflow context.
-// The mode is looked up from the spec's artifact definitions for the
-// current state. Thread-safe.
+// SetArtifact sets an artifact value on the workflow context. It is the
+// host's write path and accepts any name: the mode is the current state's
+// declaration of the artifact, or replace when the current state does not
+// declare it. Another state's declaration is never consulted, since artifacts
+// belong to the state that declares them. The model's path,
+// workflow__set_artifact, goes through [StateMachine.SetDeclaredArtifact]
+// instead. Thread-safe.
 func (sm *StateMachine) SetArtifact(name, value string) {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
-	mode := sm.artifactMode(name)
+	mode := ArtifactModeReplace
+	if def := sm.currentArtifactDefLocked(name); def != nil {
+		mode = ArtifactMode(def)
+	}
 	sm.context.SetArtifact(name, value, mode)
+}
+
+// ArtifactNotDeclaredError is the error [StateMachine.SetDeclaredArtifact]
+// returns for an artifact the current state does not declare. It wraps
+// [ErrArtifactNotDeclared]. Its message is what the model is told.
+type ArtifactNotDeclaredError struct {
+	// Artifact is the name the write asked for.
+	Artifact string
+	// State is the state the write was made in.
+	State string
+	// Declared is the artifacts State declares, sorted; empty when none.
+	Declared []string
+}
+
+// Error returns the refusal, naming the state and what it declares.
+func (e *ArtifactNotDeclaredError) Error() string {
+	declared := "none"
+	if len(e.Declared) > 0 {
+		declared = strings.Join(e.Declared, ", ")
+	}
+	return fmt.Sprintf("artifact %q is not declared by the current state %q (it declares: %s): "+
+		"a state writes only its own artifacts", e.Artifact, e.State, declared)
+}
+
+// Unwrap returns ErrArtifactNotDeclared for errors.Is.
+func (e *ArtifactNotDeclaredError) Unwrap() error { return ErrArtifactNotDeclared }
+
+// SetDeclaredArtifact sets an artifact the current state declares, under its
+// declared mode. A name the current state does not declare, including one
+// another state declares, is refused with an [*ArtifactNotDeclaredError], and
+// nothing is stored. The check and the write happen under one
+// lock, so a concurrent transition cannot slip between them. Thread-safe.
+func (sm *StateMachine) SetDeclaredArtifact(name, value string) error {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	def := sm.currentArtifactDefLocked(name)
+	if def == nil {
+		return &ArtifactNotDeclaredError{
+			Artifact: name,
+			State:    sm.context.CurrentState,
+			Declared: sm.currentArtifactNamesLocked(),
+		}
+	}
+	sm.context.SetArtifact(name, value, ArtifactMode(def))
+	return nil
 }
 
 // Artifacts returns a snapshot of the current artifact values.
@@ -223,23 +276,39 @@ func (sm *StateMachine) Artifacts() map[string]string {
 	return cp
 }
 
-// artifactMode returns the mode for an artifact by searching the current
-// state's artifact defs first, then all states in the spec.
+// currentArtifactDefLocked returns the current state's declaration of the
+// named artifact, or nil when the current state does not declare it.
 // Caller must hold at least a read lock.
-func (sm *StateMachine) artifactMode(name string) string {
-	// Check current state first
-	if state := sm.spec.States[sm.context.CurrentState]; state != nil {
-		if def := state.Artifacts[name]; def != nil {
-			return ArtifactMode(def)
-		}
+func (sm *StateMachine) currentArtifactDefLocked(name string) *ArtifactDef {
+	state := sm.spec.States[sm.context.CurrentState]
+	if state == nil {
+		return nil
 	}
-	// Fall back to any state that declares this artifact
-	for _, state := range sm.spec.States {
-		if def := state.Artifacts[name]; def != nil {
-			return ArtifactMode(def)
-		}
+	return state.Artifacts[name]
+}
+
+// currentArtifactNamesLocked returns the current state's artifact names,
+// sorted. Caller must hold at least a read lock.
+func (sm *StateMachine) currentArtifactNamesLocked() []string {
+	state := sm.spec.States[sm.context.CurrentState]
+	if state == nil {
+		return nil
 	}
-	return ArtifactModeReplace
+	return StateArtifactNames(state)
+}
+
+// StateArtifactNames returns the names of the artifacts state declares,
+// sorted. Nil when state is nil or declares none.
+func StateArtifactNames(state *State) []string {
+	if state == nil || len(state.Artifacts) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(state.Artifacts))
+	for name := range state.Artifacts {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
 }
 
 // checkBudgetLocked checks workflow-level budget limits.

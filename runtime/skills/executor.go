@@ -279,7 +279,12 @@ func (e *Executor) admittedIn(set *ActiveSet) []SkillMetadata {
 	if set == nil {
 		set = e.own
 	}
-	filter := set.Filter()
+	return e.admittedFor(set.Filter())
+}
+
+// admittedFor returns the metadata of the registered skills filter admits,
+// sorted by name.
+func (e *Executor) admittedFor(filter string) []SkillMetadata {
 	listed := e.registry.listWithPaths()
 	out := make([]SkillMetadata, 0, len(listed))
 	for _, ls := range listed {
@@ -326,8 +331,17 @@ func (e *Executor) SkillIndexIn(set *ActiveSet, selected []string) (index string
 	if set == nil {
 		set = e.own
 	}
-	admitted := e.admittedIn(set)
-	if len(admitted) == 0 && set.Filter() != "" {
+	return e.SkillIndexForFilter(set.Filter(), selected)
+}
+
+// SkillIndexForFilter is [Executor.SkillIndexIn] for a filter rather than a
+// set: the skill__activate index of the skills filter admits, narrowed to
+// selected as SkillIndexIn narrows it. ok is false when filter is set and
+// admits no registered skill. It reads no ActiveSet, so a capability can
+// compute a state's offer from the state's spec alone.
+func (e *Executor) SkillIndexForFilter(filter string, selected []string) (index string, ok bool) {
+	admitted := e.admittedFor(filter)
+	if len(admitted) == 0 && filter != "" {
 		return "", false
 	}
 	if selected != nil {

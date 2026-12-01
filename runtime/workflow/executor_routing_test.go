@@ -14,8 +14,11 @@ func routingSpec() *Spec {
 		Version: 1,
 		Entry:   "start",
 		States: map[string]*State{
-			"start": {PromptTask: "t", OnEvent: map[string]string{"Go": "done"}},
-			"done":  {PromptTask: "t"},
+			"start": {
+				PromptTask: "t", OnEvent: map[string]string{"Go": "done"},
+				Artifacts: map[string]*ArtifactDef{"quote": {}},
+			},
+			"done": {PromptTask: "t"},
 		},
 	}
 }
