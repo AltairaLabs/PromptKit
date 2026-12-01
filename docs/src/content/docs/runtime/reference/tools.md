@@ -1468,7 +1468,7 @@ AdmitSettledRelease is AdmitSettled, also returning release, which takes the reg
 func (r *Registry) AdoptExecutors(from *Registry)
 ```
 
-AdoptExecutors registers on r every executor visible from from \(its own and its parent chain's, the nearest winning\) under a name r does not yet hold. An executor r holds already is left alone, and nothing is logged for it.
+AdoptExecutors registers on r every executor visible from from \(its own and its parent chain's, the nearest winning\) under a name r has no executor for. An executor r holds is left alone, and nothing is logged for it.
 
 It is for a registry that stands in for another, such as a fork's: the executors the host registered carry over, and the ones the new owner registered itself, which may hold per\-owner state, keep their place. The executors are shared, not copied, so they must be safe for both owners.
 

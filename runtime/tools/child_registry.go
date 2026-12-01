@@ -162,8 +162,8 @@ func (r *Registry) Detached() *Registry {
 }
 
 // AdoptExecutors registers on r every executor visible from from (its own and
-// its parent chain's, the nearest winning) under a name r does not yet hold.
-// An executor r holds already is left alone, and nothing is logged for it.
+// its parent chain's, the nearest winning) under a name r has no executor for.
+// An executor r holds is left alone, and nothing is logged for it.
 //
 // It is for a registry that stands in for another, such as a fork's: the
 // executors the host registered carry over, and the ones the new owner
