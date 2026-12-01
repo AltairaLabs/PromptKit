@@ -138,7 +138,8 @@ func (r *AgentToolResolver) isUnknownAgentReference(toolName string) bool {
 // descriptors. A name that carries the a2a namespace and matches no member is
 // a misconfiguration (a typo, or a renamed member) and is logged at Warn;
 // ordinary tool names pass through silently, as they are not agent references.
-// Each descriptor has Mode "a2a", an input schema with a required "query"
+// A member is one descriptor however many skills its card lists; the skill ID
+// is set only when the card has exactly one. Each descriptor has Mode "a2a", an input schema with a required "query"
 // field, and (if an EndpointResolver is set) an AgentURL in A2AConfig.
 func (r *AgentToolResolver) ResolveAgentTools(toolNames []string) []*tools.ToolDescriptor {
 	if r == nil {
@@ -159,26 +160,25 @@ func (r *AgentToolResolver) ResolveAgentTools(toolNames []string) []*tools.ToolD
 			continue
 		}
 		seen[name] = true
-		for i := range card.Skills {
-			agentURL := ""
-			if r.resolver != nil {
-				agentURL = r.resolver.Resolve(name)
-			}
-
-			desc := &tools.ToolDescriptor{
-				Name:         tools.QualifyToolName(nsA2A, name),
-				Description:  card.Skills[i].Description,
-				InputSchema:  agentInputSchema(),
-				OutputSchema: agentOutputSchema(),
-				Mode:         toolModeA2A,
-				A2AConfig: &tools.A2AConfig{
-					AgentURL: agentURL,
-					SkillID:  card.Skills[i].ID,
-				},
-				Agent: packspec.Clone(r.memberDef(name)),
-			}
-			descriptors = append(descriptors, desc)
+		if len(card.Skills) == 0 {
+			continue
 		}
+		agentURL := ""
+		if r.resolver != nil {
+			agentURL = r.resolver.Resolve(name)
+		}
+		descriptors = append(descriptors, &tools.ToolDescriptor{
+			Name:         tools.QualifyToolName(nsA2A, name),
+			Description:  memberToolDescription(card),
+			InputSchema:  agentInputSchema(),
+			OutputSchema: agentOutputSchema(),
+			Mode:         toolModeA2A,
+			A2AConfig: &tools.A2AConfig{
+				AgentURL: agentURL,
+				SkillID:  memberSkillID(card),
+			},
+			Agent: packspec.Clone(r.memberDef(name)),
+		})
 	}
 	return descriptors
 }
@@ -234,4 +234,40 @@ func (r *AgentToolResolver) memberDef(name string) *packspec.AgentDef {
 		return nil
 	}
 	return r.pack.Agents.Members[name]
+}
+
+// memberSkillID is the skill a member's calls name: the card's only skill. A
+// card with several leaves it empty and the remote agent routes, so the member
+// stays one tool whatever its card lists (#2961).
+func memberSkillID(card *a2a.AgentCard) string {
+	if len(card.Skills) == 1 {
+		return card.Skills[0].ID
+	}
+	return ""
+}
+
+// memberToolDescription is the one skill's description, or, for a card with
+// several skills, a line for each so the model sees everything the member does.
+func memberToolDescription(card *a2a.AgentCard) string {
+	if len(card.Skills) == 1 {
+		return card.Skills[0].Description
+	}
+	var b strings.Builder
+	if card.Description != "" {
+		b.WriteString(card.Description)
+		b.WriteString("\n")
+	}
+	b.WriteString("Skills:")
+	for i := range card.Skills {
+		sk := &card.Skills[i]
+		label := sk.Name
+		if label == "" {
+			label = sk.ID
+		}
+		b.WriteString("\n- " + label)
+		if sk.Description != "" {
+			b.WriteString(": " + sk.Description)
+		}
+	}
+	return b.String()
 }
