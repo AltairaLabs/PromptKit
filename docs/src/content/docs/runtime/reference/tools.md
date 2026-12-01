@@ -126,6 +126,7 @@ Tools load from YAML or JSON files with Registry.LoadToolFromBytes, or are regis
   - [func NewRegistryWithRepository\(repo ToolRepository, opts ...RegistryOption\) \*Registry](<#NewRegistryWithRepository>)
   - [func \(r \*Registry\) AdmitSettled\(toolName string, admit func\(\) error\) error](<#Registry.AdmitSettled>)
   - [func \(r \*Registry\) AdmitSettledRelease\(toolName string, admit func\(\) error\) \(release func\(\), err error\)](<#Registry.AdmitSettledRelease>)
+  - [func \(r \*Registry\) AdoptExecutors\(from \*Registry\)](<#Registry.AdoptExecutors>)
   - [func \(r \*Registry\) CheckResult\(toolName string, content json.RawMessage, parts \[\]types.ContentPart\) \(\*ToolExecutionResult, error\)](<#Registry.CheckResult>)
   - [func \(r \*Registry\) Child\(opts ...RegistryOption\) \*Registry](<#Registry.Child>)
   - [func \(r \*Registry\) Execute\(ctx context.Context, toolName string, args json.RawMessage\) \(\*ToolResult, error\)](<#Registry.Execute>)
@@ -1458,6 +1459,17 @@ func (r *Registry) AdmitSettledRelease(toolName string, admit func() error) (rel
 ```
 
 AdmitSettledRelease is AdmitSettled, also returning release, which takes the registry's count of the call back: for a settled call whose result is then never used \(its turn was abandoned\). release is nil when the call is refused. It does not take back what admit counted.
+
+<a name="Registry.AdoptExecutors"></a>
+### func \(\*Registry\) [AdoptExecutors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L153>)
+
+```go
+func (r *Registry) AdoptExecutors(from *Registry)
+```
+
+AdoptExecutors registers on r every executor visible from from \(its own and its parent chain's, the nearest winning\) under a name r does not yet hold. An executor r holds already is left alone, and nothing is logged for it.
+
+It is for a registry that stands in for another, such as a fork's: the executors the host registered carry over, and the ones the new owner registered itself, which may hold per\-owner state, keep their place. The executors are shared, not copied, so they must be safe for both owners.
 
 <a name="Registry.CheckResult"></a>
 ### func \(\*Registry\) [CheckResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L888-L890>)

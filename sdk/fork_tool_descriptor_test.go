@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -151,4 +152,52 @@ func TestFork_ToolDescriptorIsFullCopy(t *testing.T) {
 	assert.Equal(t, []string{"gps"}, want.ClientConfig.Categories)
 	assert.Equal(t, "gold", want.Labels["tier"])
 	assert.Equal(t, forkOutputSchema, string(want.OutputSchema))
+}
+
+// probeExecutor is a host executor for tools whose Mode is "probe".
+type probeExecutor struct{ called atomic.Int32 }
+
+func (e *probeExecutor) Name() string { return "probe" }
+
+func (e *probeExecutor) Execute(
+	_ context.Context, _ *tools.ToolDescriptor, _ json.RawMessage,
+) (json.RawMessage, error) {
+	e.called.Add(1)
+	return json.RawMessage(`{"via":"probe"}`), nil
+}
+
+// A fork runs a tool on the executor the host registered, whether it went on
+// the host's registry (WithToolRegistry) or on the conversation's.
+func TestFork_RunsToolOnHostRegisteredExecutor(t *testing.T) {
+	for name, onHostRegistry := range map[string]bool{"host registry": true, "conversation registry": false} {
+		t.Run(name, func(t *testing.T) {
+			exec := &probeExecutor{}
+			prov := &toolResultRecorder{callerToolProvider: newCallerToolProvider()}
+			opts := []Option{WithProvider(prov), WithSkipSchemaValidation()}
+			if onHostRegistry {
+				host := tools.NewRegistry()
+				host.RegisterExecutor(exec)
+				opts = append(opts, WithToolRegistry(host))
+			}
+			parent, err := Open(createTestPackFile(t, callerToolsPack), "chat", opts...)
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = parent.Close() })
+			if !onHostRegistry {
+				parent.ToolRegistry().RegisterExecutor(exec)
+			}
+			require.NoError(t, parent.ToolRegistry().Register(&tools.ToolDescriptor{
+				Name: "lookup", Description: "look up", Mode: "probe",
+				InputSchema: json.RawMessage(`{"type":"object","properties":{"who":{"type":"string"}}}`),
+			}))
+
+			fork, err := parent.Fork()
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = fork.Close() })
+			_, err = fork.Send(context.Background(), "ada")
+			require.NoError(t, err)
+
+			assert.Equal(t, int32(1), exec.called.Load())
+			assert.JSONEq(t, `{"via":"probe"}`, prov.toolContent())
+		})
+	}
 }

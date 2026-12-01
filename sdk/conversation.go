@@ -1835,6 +1835,13 @@ func (c *Conversation) Fork() (*Conversation, error) {
 	if err != nil {
 		return nil, fmt.Errorf("fork: failed to build pipeline: %w", err)
 	}
+	// Carry over the executors the host registered, for tools whose Mode names
+	// one. Taken after the build, so the executors the fork registered for
+	// itself (local, client, capabilities) keep their place.
+	forkRegistry.AdoptExecutors(c.toolRegistry)
+	// Carry over the executors the host registered, for tools whose Mode names
+	// one. Taken after the build, so the executors the fork registered for
+	// itself (local, client, capabilities) keep their place.
 
 	// Fork the session based on current mode
 	switch c.mode {

@@ -1,13 +1,10 @@
 package sdk
 
 import (
-	"encoding/json"
 	"errors"
-	"maps"
-	"slices"
+	"reflect"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 )
 
@@ -162,111 +159,76 @@ func applyToolDescriptorOverrides(
 }
 
 // cloneToolDescriptor returns a copy of d that shares no mutable state with
-// it: the schemas, labels and mock data are copied, and so is every config
-// struct (HTTP, A2A, client, exec) down to its slices, maps and nested structs.
-// Declaration and Agent are copied through packspec.Clone, so a hook, executor
-// or patch function working on the copy cannot change what the original's hooks
-// and executors see (RFC 0016). MockParts is copied one level: the parts
-// themselves are not mutated by the runtime.
+// it: every pointer, slice, map and interface value is copied recursively, so
+// a field added to tools.ToolDescriptor is cloned without a change here. A hook,
+// executor or patch function working on the copy cannot change what the
+// original's hooks and executors see (RFC 0016).
 func cloneToolDescriptor(d *tools.ToolDescriptor) *tools.ToolDescriptor {
 	if d == nil {
 		return nil
 	}
-	cp := *d
-	cp.InputSchema = cloneRawMessage(d.InputSchema)
-	cp.OutputSchema = cloneRawMessage(d.OutputSchema)
-	cp.MockResult = cloneRawMessage(d.MockResult)
-	cp.MockParts = slices.Clone(d.MockParts)
-	cp.Labels = maps.Clone(d.Labels)
-	cp.HTTPConfig = cloneHTTPConfig(d.HTTPConfig)
-	cp.A2AConfig = cloneA2AConfig(d.A2AConfig)
-	cp.ClientConfig = cloneClientConfig(d.ClientConfig)
-	cp.ExecConfig = cloneExecConfig(d.ExecConfig)
-	cp.Declaration = packspec.Clone(d.Declaration)
-	cp.Agent = packspec.Clone(d.Agent)
+	out := reflect.New(reflect.TypeOf(*d)).Elem()
+	deepCopyValue(out, reflect.ValueOf(*d))
+	cp := out.Interface().(tools.ToolDescriptor)
 	return &cp
 }
 
-func cloneRawMessage(m json.RawMessage) json.RawMessage {
-	if m == nil {
-		return nil
+// deepCopyValue copies src into dst, which must be settable and of src's type.
+// Unexported fields are copied as they are: the descriptor types have none.
+func deepCopyValue(dst, src reflect.Value) {
+	kind := src.Kind()
+	if kind == reflect.Struct {
+		dst.Set(src) // unexported fields and plain values
+		for i := 0; i < src.NumField(); i++ {
+			if src.Type().Field(i).IsExported() {
+				deepCopyValue(dst.Field(i), src.Field(i))
+			}
+		}
+		return
 	}
-	return append(json.RawMessage{}, m...)
+	if kind == reflect.Map {
+		deepCopyMap(dst, src)
+		return
+	}
+	if kind == reflect.Slice || kind == reflect.Pointer || kind == reflect.Interface {
+		deepCopyRef(dst, src)
+		return
+	}
+	dst.Set(src)
 }
 
-func cloneHTTPConfig(c *tools.HTTPConfig) *tools.HTTPConfig {
-	if c == nil {
-		return nil
+// deepCopyRef copies a pointer, interface or slice value.
+func deepCopyRef(dst, src reflect.Value) {
+	if src.IsNil() {
+		return
 	}
-	cp := *c
-	cp.HeadersFromEnv = slices.Clone(c.HeadersFromEnv)
-	cp.Redact = slices.Clone(c.Redact)
-	cp.Headers = maps.Clone(c.Headers)
-	if c.Request != nil {
-		req := *c.Request
-		req.QueryParams = slices.Clone(c.Request.QueryParams)
-		req.HeaderParams = maps.Clone(c.Request.HeaderParams)
-		req.Exclude = slices.Clone(c.Request.Exclude)
-		req.StaticQuery = maps.Clone(c.Request.StaticQuery)
-		req.StaticHeaders = maps.Clone(c.Request.StaticHeaders)
-		req.StaticBody = maps.Clone(c.Request.StaticBody)
-		cp.Request = &req
-	}
-	if c.Response != nil {
-		resp := *c.Response
-		cp.Response = &resp
-	}
-	if c.Multimodal != nil {
-		mm := *c.Multimodal
-		mm.AcceptTypes = slices.Clone(c.Multimodal.AcceptTypes)
-		cp.Multimodal = &mm
-	}
-	return &cp
-}
-
-func cloneA2AConfig(c *tools.A2AConfig) *tools.A2AConfig {
-	if c == nil {
-		return nil
-	}
-	cp := *c
-	cp.Headers = maps.Clone(c.Headers)
-	cp.HeadersFromEnv = slices.Clone(c.HeadersFromEnv)
-	if c.Auth != nil {
-		auth := *c.Auth
-		cp.Auth = &auth
-	}
-	if c.RetryPolicy != nil {
-		retry := *c.RetryPolicy
-		cp.RetryPolicy = &retry
-	}
-	if c.SkillFilter != nil {
-		cp.SkillFilter = &tools.A2ASkillFilter{
-			Allowlist: slices.Clone(c.SkillFilter.Allowlist),
-			Blocklist: slices.Clone(c.SkillFilter.Blocklist),
+	switch src.Kind() { //nolint:exhaustive // the caller passes only these three kinds
+	case reflect.Pointer:
+		dst.Set(reflect.New(src.Type().Elem()))
+		deepCopyValue(dst.Elem(), src.Elem())
+	case reflect.Interface:
+		inner := reflect.New(src.Elem().Type()).Elem()
+		deepCopyValue(inner, src.Elem())
+		dst.Set(inner)
+	default: // slice
+		dst.Set(reflect.MakeSlice(src.Type(), src.Len(), src.Len()))
+		for i := 0; i < src.Len(); i++ {
+			deepCopyValue(dst.Index(i), src.Index(i))
 		}
 	}
-	return &cp
 }
 
-func cloneClientConfig(c *tools.ClientConfig) *tools.ClientConfig {
-	if c == nil {
-		return nil
+func deepCopyMap(dst, src reflect.Value) {
+	if src.IsNil() {
+		return
 	}
-	cp := *c
-	cp.Categories = slices.Clone(c.Categories)
-	if c.Consent != nil {
-		consent := *c.Consent
-		cp.Consent = &consent
+	dst.Set(reflect.MakeMapWithSize(src.Type(), src.Len()))
+	iter := src.MapRange()
+	for iter.Next() {
+		k := reflect.New(src.Type().Key()).Elem()
+		deepCopyValue(k, iter.Key())
+		v := reflect.New(src.Type().Elem()).Elem()
+		deepCopyValue(v, iter.Value())
+		dst.SetMapIndex(k, v)
 	}
-	return &cp
-}
-
-func cloneExecConfig(c *tools.ExecConfig) *tools.ExecConfig {
-	if c == nil {
-		return nil
-	}
-	cp := *c
-	cp.Args = slices.Clone(c.Args)
-	cp.Env = slices.Clone(c.Env)
-	return &cp
 }
