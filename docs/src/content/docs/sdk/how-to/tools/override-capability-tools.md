@@ -13,6 +13,7 @@ verified:
     - sdk/conversation_tools.go
     - sdk/options.go
     - sdk/tool_descriptor_override.go
+    - sdk/workflow.go
 ---
 
 Capabilities such as memory, workflow and A2A register their tools with built-in descriptors (description, input schema, output schema). Use `WithToolDescriptorOverride` to patch a descriptor after the capability registers it, for example to add a domain-specific parameter or constrain a value with an `enum`.
@@ -92,6 +93,8 @@ Adding a field to the input schema makes the model send it. Whether your code ca
 | `workflow__set_artifact`, the skills tools | nowhere: the model sees the field but your code does not |
 
 [Memory and grounding](/sdk/how-to/conversations/use-memory/#backend-specific-arguments) walks through the memory case.
+
+A workflow registers `workflow__transition` and `workflow__set_artifact` after the conversation opens, and registers `workflow__transition` again for every state, so the override applies at each registration: the model sees your patched descriptor at the entry state and after every transition. Opening the workflow still logs the "tool not registered" warning below for these two tools. It is expected, and the override applies when the workflow registers them.
 
 Overrides change the descriptor only. The executor stays the one the capability registered, and other tools and the capability lifecycle are unaffected.
 
