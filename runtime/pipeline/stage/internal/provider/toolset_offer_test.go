@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 
@@ -359,8 +360,8 @@ func TestToolset_TransitionRunsOnTheSessionsExecutorWithTheNarrowedSchema(t *tes
 	calls := prov.sent()
 	require.Len(t, calls, 3)
 	assert.Equal(t, []string{"activate", "lookup_order", transitionTool}, calls[0].tools)
-	assert.Contains(t, calls[1].results["c1"], "event")
-	assert.NotEqual(t, `{"ok":true}`, calls[1].results["c1"])
+	assert.Equal(t, "Error: tool workflow__transition validation error (args_invalid): argument validation failed: "+
+		`[event: event must be one of the following: "escalate", "resolve"]`, calls[1].results["c1"])
 	require.NotNil(t, sess.te.Pending())
 	assert.Equal(t, "escalate", sess.te.Pending().Event)
 	assert.Empty(t, sess.ranTools(), "the registry's executor for the tool never ran")
@@ -613,35 +614,91 @@ func TestToolset_RefusedCallIsNotCounted(t *testing.T) {
 	assert.Equal(t, []string{"lookup_order"}, sess.ranTools())
 }
 
-// A workflow handoff mid-turn: the stage hands the resolved state to
-// ToolsetHandoff, where the session owner recomputes the toolset, and the
-// next round is sent the destination state's tools.
+// tsResolver is a session owner's workflow resolver: it commits a pending
+// transition, recomputes the toolset for the state it moved to, and reports
+// that state.
+type tsResolver struct {
+	sess  *tsSession
+	calls int
+}
+
+func (r *tsResolver) ResolveCurrentState(context.Context) (Handoff, error) {
+	r.calls++
+	s := r.sess
+	if s.te.Pending() != nil {
+		if _, err := s.te.CommitPending(); err != nil {
+			return Handoff{}, err
+		}
+		s.state = s.sm.CurrentState()
+		s.recompute()
+	}
+	return Handoff{Valid: true, SystemPrompt: strings.ToUpper(s.state), AllowedTools: s.prompt}, nil
+}
+
+func (r *tsResolver) CurrentStateMeta() map[string]any { return map[string]any{"state": r.sess.state} }
+
+// A workflow handoff mid-turn: the resolver commits the transition and
+// recomputes the toolset, and the next round is sent the destination state's
+// tools.
 func TestToolset_HandoffRecomputesBeforeTheNextRound(t *testing.T) {
 	sess := newTSSession(t, "triage")
 	prov := newTSProvider([]types.MessageToolCall{tsCallArgs("c1", transitionTool, `{"event":"escalate","context":"c"}`)})
-	resolver := &fakeResolver{sequence: []Handoff{
-		{Valid: true, SystemPrompt: "TRIAGE", AllowedTools: tsPromptTools},
-		{Valid: true, SystemPrompt: "HUMAN", AllowedTools: tsPromptTools},
-	}}
-	var seen []string
-	cfg := &ProviderConfig{ToolsetHandoff: func(h Handoff) {
-		seen = append(seen, h.SystemPrompt)
-		if h.SystemPrompt == "HUMAN" && sess.state != "human" {
-			_, err := sess.te.CommitPending()
-			require.NoError(t, err)
-			sess.state = "human"
-			sess.recompute()
-		}
-	}}
+	resolver := &tsResolver{sess: sess}
 
-	runTSTurn(t, sess.stage(prov, tsStageOpts{cfg: cfg, resolver: resolver}), "escalate")
+	msgs := runTSTurn(t, sess.stage(prov, tsStageOpts{resolver: resolver}), "escalate")
 
 	calls := prov.sent()
 	require.Len(t, calls, 2)
 	assert.Equal(t, []string{"activate", "lookup_order", transitionTool}, calls[0].tools)
 	assert.Equal(t, []string{"activate", "lookup_order"}, calls[1].tools)
-	assert.Equal(t, []string{"TRIAGE", "HUMAN"}, seen)
+	assert.Equal(t, 2, resolver.calls)
 	assert.Equal(t, "human", sess.sm.CurrentState())
+	require.NotEmpty(t, msgs)
+	assert.Equal(t, []string{"activate", "lookup_order", transitionTool}, msgs[len(msgs)-1].Meta[types.MetaToolsOffered])
+}
+
+// A state change that leaves the array byte-identical still describes it
+// again: DescribeTool may depend on the state.
+func TestToolset_DescribeToolRunsAgainOnAStateChangeWithTheSameArray(t *testing.T) {
+	sess := newTSSession(t, "triage")
+	sess.spec.States["review"] = &workflow.State{PromptTask: "t", OnEvent: sess.spec.States["triage"].OnEvent}
+	before := mustMarshalArray(t, sess.ts.Array())
+	prov := newTSProvider()
+	n := 0
+	describe := func(d *tools.ToolDescriptor) *tools.ToolDescriptor {
+		c := *d
+		if c.Name == "lookup_order" {
+			n++
+			c.Description = "described " + string(rune('0'+n))
+		}
+		return &c
+	}
+	st := sess.stage(prov, tsStageOpts{cfg: &ProviderConfig{DescribeTool: describe}, resolver: &tsResolver{sess: sess}})
+
+	runTSTurn(t, st, "first")
+	runTSTurn(t, st, "second")
+	sess.state = "review"
+	sess.recompute()
+	require.Equal(t, before, mustMarshalArray(t, sess.ts.Array()), "both states hold the same array")
+	runTSTurn(t, st, "third")
+
+	calls := prov.sent()
+	require.Len(t, calls, 3)
+	assert.Equal(t, calls[0].raw, calls[1].raw, "the same state is not described again")
+	assert.Contains(t, string(calls[1].raw), "described 1")
+	assert.Contains(t, string(calls[2].raw), "described 2")
+	assert.Equal(t, 2, n)
+}
+
+func mustMarshalArray(t *testing.T, array []toolset.Entry) string {
+	t.Helper()
+	ds := make([]*tools.ToolDescriptor, 0, len(array))
+	for _, e := range array {
+		ds = append(ds, e.Descriptor)
+	}
+	b, err := json.Marshal(ds)
+	require.NoError(t, err)
+	return string(b)
 }
 
 // tool_loading mode is ignored with a toolset, and saying so is logged once.
@@ -672,6 +729,7 @@ func TestToolset_WithoutARegistry(t *testing.T) {
 	})
 	st := sess.stage(prov, tsStageOpts{})
 	require.True(t, st.RunsToolCalls())
+	assert.Same(t, st.runner().execRegistry(), st.runner().execRegistry(), "one limits registry per stage")
 
 	runTSTurn(t, st, "go")
 
@@ -728,17 +786,3 @@ func TestToolset_ActiveSkillToolOverTheBudgetIsNotAvailable(t *testing.T) {
 	assert.Equal(t, NotAvailableRefusal("refund"), calls[2].results["c2"])
 }
 
-// A workflow handoff with no ToolsetHandoff leaves the toolset as the
-// resolver left it.
-func TestToolset_HandoffWithoutAHook(t *testing.T) {
-	sess := newTSSession(t, "triage")
-	prov := newTSProvider([]types.MessageToolCall{tsCallArgs("c1", "lookup_order", `{}`)})
-	resolver := &fakeResolver{sequence: []Handoff{{Valid: true, SystemPrompt: "TRIAGE", AllowedTools: sess.prompt}}}
-
-	runTSTurn(t, sess.stage(prov, tsStageOpts{resolver: resolver}), "go")
-
-	calls := prov.sent()
-	require.Len(t, calls, 2)
-	assert.Equal(t, calls[0].raw, calls[1].raw)
-	assert.Equal(t, []string{"lookup_order"}, sess.ranTools())
-}

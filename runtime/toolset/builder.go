@@ -281,7 +281,7 @@ func (b *builder) activeNames() []string {
 // addStepTools adds each name on a step's tools list that the step prompt's
 // tools list selects.
 func (b *builder) addStepTools(in StepInputs) {
-	for _, name := range in.View.StepTools {
+	for _, name := range in.StepTools {
 		if !selectsName(in.PromptTools, name) {
 			continue
 		}
@@ -294,7 +294,6 @@ func (b *builder) addStepTools(in StepInputs) {
 // addStepCapabilityTools adds each capability's OfferInStep for view, with
 // the executors its Bind returns for the enclosing state and scope.
 func (b *builder) addStepCapabilityTools(view capability.StepView) {
-	view.Templates = b.cat.Templates()
 	session := capability.SessionView{State: view.State, Scope: view.Scope, Templates: view.Templates}
 	for _, c := range b.cat.capabilities {
 		if c != nil {

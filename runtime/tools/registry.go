@@ -657,8 +657,9 @@ func (r *Registry) ExecuteCallAsyncAdmitted(
 // itself: tool is the definition the call is held to and executor the one
 // that runs it, so neither is looked up in the registry, and tool need not be
 // registered. The call's arguments are coerced toward and validated against
-// tool's input schema; the registry's rate limit, tool's TimeoutMs and the
-// result checks apply as they do to a registered tool. A nil tool or executor
+// tool's input schema; the registry's rate limit, tool's TimeoutMs (the
+// registry's default timeout when it sets none) and the result checks apply
+// as they do to a registered tool. A nil tool or executor
 // returns an error.
 //
 // It is for a session that holds its own definition of a tool, such as one a
@@ -669,12 +670,28 @@ func (r *Registry) ExecuteCallWith(
 	if tool == nil || executor == nil {
 		return nil, fmt.Errorf("tool %s: no definition or executor to run it with", call.Name)
 	}
+	tool = r.withDefaultTimeout(tool)
 	args, err := r.checkArgs(tool, call.Args)
 	if err != nil {
 		return nil, err
 	}
 	call.Args = args
 	return r.runAdmitted(ctx, tool, executor, call, admit)
+}
+
+// withDefaultTimeout returns tool with the registry's default timeout when it
+// sets none, as Register gives a registered tool: a copy, so tool is never
+// changed.
+func (r *Registry) withDefaultTimeout(tool *ToolDescriptor) *ToolDescriptor {
+	if tool.TimeoutMs > 0 {
+		return tool
+	}
+	r.mu.RLock()
+	ms := r.defaultTimeoutMs
+	r.mu.RUnlock()
+	withDefault := *tool
+	withDefault.TimeoutMs = ms
+	return &withDefault
 }
 
 // checkArgs coerces args toward tool's input schema and validates them,

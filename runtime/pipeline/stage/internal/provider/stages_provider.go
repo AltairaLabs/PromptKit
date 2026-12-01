@@ -131,6 +131,11 @@ type ProviderStage struct {
 	// toolLoadingWarned records that the stage logged that ToolLoading is
 	// ignored beside a toolset (warnToolLoadingIgnored).
 	toolLoadingWarned atomic.Bool
+
+	// toolsetLimits is the registry whose limits a toolset call runs under
+	// when the stage has no registry: one with no limits of its own, made on
+	// first use (runner).
+	toolsetLimits *tools.Registry
 }
 
 // turnIndex is the 0-based index of the turn being processed, as every host
@@ -369,26 +374,26 @@ type ProviderConfig struct {
 	//     is sent beside the array (providers.PredictionRequest.ActiveTools),
 	//     with tool choice none when it is empty. None of these changes the
 	//     array;
+	//   - DescribeTool also runs again when the workflow state the resolver
+	//     reports (WorkflowStateResolver.CurrentStateMeta) changes;
 	//   - a call runs only when the model may call the tool in its round, on
 	//     the toolset entry's executor, its arguments checked against the
 	//     entry's definition, under the registry's rate limit, timeouts and
 	//     result checks (tools.Registry.ExecuteCallWith). Any other call is
-	//     refused (NotAvailableRefusal, or RevokedSkillRefusal for a tool
-	//     only a deactivated skill granted) and counts toward no call budget.
-	//     The registry's capability tools are neither offered nor run;
+	//     refused without running, with a tool result naming the tool (and,
+	//     for a tool only a deactivated skill granted, that skill), and
+	//     counts toward no call budget. The registry's capability tools are
+	//     neither offered nor run;
 	//   - the turn's offered tools (types.MetaToolsOffered) are what the model
 	//     could call in any of its rounds;
 	//   - ToolGrants and ToolLoading are ignored.
 	//
-	// The registry passed to the constructor may be nil.
+	// The session owner recomputes Toolset (SessionToolset.Recompute) when
+	// an input changes. For a workflow state committed mid-turn, it does so
+	// in its WorkflowStateResolver: the stage reads Toolset after each
+	// ResolveCurrentState, before the next round. The registry passed to the
+	// constructor may be nil.
 	Toolset *toolset.SessionToolset
-
-	// ToolsetHandoff, with Toolset set, is called after each round with the
-	// workflow state the resolver reports (WorkflowStateResolver), before the
-	// next round reads Toolset: the session owner recomputes Toolset there
-	// when the state changed (SessionToolset.Recompute). Nil leaves Toolset
-	// as the resolver left it.
-	ToolsetHandoff func(Handoff)
 }
 
 // CallParams returns c's sampling fields as one value.
@@ -570,6 +575,12 @@ func (s *ProviderStage) runner() *ToolRunner {
 	}
 	if s.toolsetMode() {
 		r.Toolset = s.config.Toolset
+		if s.toolRegistry == nil {
+			if s.toolsetLimits == nil {
+				s.toolsetLimits = tools.NewRegistry()
+			}
+			r.limits = s.toolsetLimits
+		}
 	}
 	r.Availability = func(called []*tools.ToolDescriptor, _ map[string]bool) RoundRefusals {
 		return s.roundRefusals(r, called)
@@ -1440,11 +1451,6 @@ func (s *ProviderStage) applyStateHandoff(
 	providerChanged := handoff.Valid && s.applyHandoffCall(handoff.Call)
 	if !handoff.Valid {
 		return false, nil
-	}
-	if s.toolsetMode() {
-		if recompute := s.config.ToolsetHandoff; recompute != nil {
-			recompute(handoff)
-		}
 	}
 	// What the model may call follows the state every round, whether or not
 	// the tools array is rebuilt below.

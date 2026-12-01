@@ -2,6 +2,7 @@ package toolset
 
 import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 )
 
@@ -122,10 +123,15 @@ func Compute(cat *Catalog, in Inputs) (array []Entry, active []string) {
 
 // StepInputs is everything one composition step's tools are computed from.
 type StepInputs struct {
-	// View is the step as capabilities see it: the enclosing composition
-	// state, the step's tools list (its whole allowlist, exact names) and the
-	// identity scope. ComputeStep sets its Templates to the catalog's.
-	View capability.StepView
+	// State is the enclosing composition state, or nil.
+	State *packspec.WorkflowState
+
+	// StepTools is the step's tools list: its whole allowlist, as exact
+	// names.
+	StepTools []string
+
+	// Scope is the enclosing session's identity scope.
+	Scope map[string]string
 
 	// PromptTools is the step prompt's tools list (allowed_tools,
 	// trailing-"*" globs allowed).
@@ -148,8 +154,9 @@ type StepInputs struct {
 //
 // A step with an empty tools list is offered nothing. Every tool in the array
 // is active: no skill is activated inside a step. Executors are found as
-// Compute finds them; a capability's Bind is given a view of the enclosing
-// state and scope only.
+// Compute finds them. Capabilities see the step as a capability.StepView of
+// in's State, StepTools and Scope, with the catalog as Templates; a
+// capability's Bind is given a view of the enclosing state and scope only.
 //
 // ComputeStep changes neither cat nor in. A nil cat computes nothing.
 func ComputeStep(cat *Catalog, in StepInputs) (array []Entry, active []string) {
@@ -158,7 +165,9 @@ func ComputeStep(cat *Catalog, in StepInputs) (array []Entry, active []string) {
 	}
 	b := newBuilder(cat, Inputs{Executors: in.Executors})
 	b.addStepTools(in)
-	b.addStepCapabilityTools(in.View)
+	b.addStepCapabilityTools(capability.StepView{
+		State: in.State, StepTools: in.StepTools, Scope: in.Scope, Templates: cat.Templates(),
+	})
 	b.sortBase()
 	return b.array, b.activeNames()
 }

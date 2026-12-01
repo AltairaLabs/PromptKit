@@ -32,8 +32,8 @@ func (s *ProviderStage) warnToolLoadingIgnored() {
 // toolsetOffer returns the tools array for the session's toolset, as
 // DescribeTool describes it, and records which of its tools are offered
 // under their own names (the only ones the model may call). DescribeTool is
-// run again only when the toolset's array differs from the one last
-// described.
+// run again only when the toolset's array, or the workflow state the
+// resolver reports, differs from those last described.
 func (s *ProviderStage) toolsetOffer() []*tools.ToolDescriptor {
 	s.warnToolLoadingIgnored()
 	array := s.config.Toolset.Array()
@@ -42,36 +42,43 @@ func (s *ProviderStage) toolsetOffer() []*tools.ToolDescriptor {
 		raw[i] = array[i].Descriptor
 	}
 	o := s.offerState()
-	key := descriptorsKey(raw)
+	key := descriptorsKey(raw) + "\x00" + s.workflowStateKey()
 	if described, ok := o.describedFor(key); ok {
 		return described
 	}
-	described, kept := describeArray(raw, s.config.DescribeTool)
-	o.setDescribed(key, described, kept)
+	described := describeArray(raw, s.config.DescribeTool)
+	o.setDescribed(key, described)
 	return described
 }
 
+// workflowStateKey fingerprints the workflow state the resolver reports
+// active (CurrentStateMeta), or is empty without a resolver. fmt prints a
+// map's keys sorted, so the same state gives the same key.
+func (s *ProviderStage) workflowStateKey() string {
+	if s.stateResolver == nil {
+		return ""
+	}
+	return fmt.Sprint(s.stateResolver.CurrentStateMeta())
+}
+
 // describeArray applies describe to each of raw, in order: a nil result
-// withholds the tool. kept holds the names offered under their own names.
+// withholds the tool.
 func describeArray(
 	raw []*tools.ToolDescriptor, describe func(*tools.ToolDescriptor) *tools.ToolDescriptor,
-) (described []*tools.ToolDescriptor, kept map[string]bool) {
-	described = make([]*tools.ToolDescriptor, 0, len(raw))
-	kept = make(map[string]bool, len(raw))
+) []*tools.ToolDescriptor {
+	described := make([]*tools.ToolDescriptor, 0, len(raw))
 	for _, d := range raw {
-		name := d.Name
 		if describe != nil {
 			d = describe(d)
 			if d == nil {
 				continue
 			}
 		}
-		kept[name] = d.Name == name
 		described = append(described, &tools.ToolDescriptor{
 			Name: d.Name, Description: d.Description, InputSchema: d.InputSchema,
 		})
 	}
-	return described, kept
+	return described
 }
 
 // describedFor returns the described array recorded for the raw array key
@@ -85,41 +92,32 @@ func (o *ToolOffer) describedFor(key string) ([]*tools.ToolDescriptor, bool) {
 	return o.toolset.described, true
 }
 
-// setDescribed records described, and the names kept under their own names,
-// as what DescribeTool made of the raw array key fingerprints.
-func (o *ToolOffer) setDescribed(key string, described []*tools.ToolDescriptor, kept map[string]bool) {
+// setDescribed records described as what DescribeTool made of the raw
+// array key fingerprints.
+func (o *ToolOffer) setDescribed(key string, described []*tools.ToolDescriptor) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.toolset = &toolsetView{key: key, described: described, kept: kept}
-}
-
-// keptAsItself reports whether the array last described offers name under
-// its own name.
-func (o *ToolOffer) keptAsItself(name string) bool {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.toolset != nil && o.toolset.kept[name]
+	o.toolset = &toolsetView{key: key, described: described}
 }
 
 // toolsetView is what DescribeTool made of a toolset's array.
 type toolsetView struct {
-	key       string                  // descriptorsKey of the array as the toolset holds it
+	key       string                  // the array as the toolset holds it, and the workflow state
 	described []*tools.ToolDescriptor // the array as sent
-	kept      map[string]bool         // names offered under their own names
 }
 
 // toolsetActive returns, sorted, what the model may call in the next round:
 // the toolset's active set less what the turn takes from it. Only names in
-// the array the loop sends, offered under their own names, may be called.
+// the array the loop sends may be called, so a tool DescribeTool withheld or
+// renamed may not be called by its own name.
 func (tl *toolLoop) toolsetActive() []string {
 	s := tl.stage
 	if tl.providerTools == nil || tl.exhausted || s.runner().ToolsDisabled() {
 		return []string{}
 	}
-	o := s.offerState()
 	active := make([]string, 0, len(tl.catalog.names))
 	for _, name := range s.config.Toolset.Active() {
-		if !slices.Contains(tl.catalog.names, name) || !o.keptAsItself(name) || tl.Excluded[name] {
+		if !slices.Contains(tl.catalog.names, name) || tl.Excluded[name] {
 			continue
 		}
 		if !tl.selectorKeeps(name) {
@@ -217,10 +215,15 @@ func errNotHeld(name string) error {
 }
 
 // execRegistry is the registry whose limits a toolset call runs under: the
-// stage's, or one with no limits of its own.
+// stage's, else the one the stage made for it, else (a runner built by hand)
+// one with no limits of its own.
 func (r *ToolRunner) execRegistry() *tools.Registry {
-	if r.Registry != nil {
+	switch {
+	case r.Registry != nil:
 		return r.Registry
+	case r.limits != nil:
+		return r.limits
+	default:
+		return tools.NewRegistry()
 	}
-	return tools.NewRegistry()
 }

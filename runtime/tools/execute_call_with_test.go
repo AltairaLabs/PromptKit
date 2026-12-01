@@ -138,3 +138,18 @@ func TestExecuteCallWith_CoercesArguments(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"n":5}`, string(res.Content))
 }
+
+// A definition with no timeout of its own runs under the registry's default
+// timeout, as a registered tool does, and the definition is not changed.
+func TestExecuteCallWith_AppliesTheDefaultTimeout(t *testing.T) {
+	reg := tools.NewRegistry(tools.WithDefaultTimeout(5))
+	d := &tools.ToolDescriptor{Name: "slow", InputSchema: json.RawMessage(`{"type":"object"}`)}
+
+	res, err := reg.ExecuteCallWith(context.Background(), d, &echoExecutor{name: "session", wait: time.Second},
+		tools.ToolCall{Name: "slow", Args: json.RawMessage(`{}`)}, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, tools.ToolStatusFailed, res.Status)
+	assert.Equal(t, "tool execution timed out: slow exceeded 5ms timeout", res.Error)
+	assert.Equal(t, 0, d.TimeoutMs, "the caller's definition is not changed")
+}

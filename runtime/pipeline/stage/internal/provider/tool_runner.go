@@ -65,6 +65,9 @@ type ToolRunner struct {
 	// definition, under Registry's limits (tools.Registry.ExecuteCallWith).
 	// Registry may then be nil.
 	Toolset *toolset.SessionToolset
+	// limits, when Registry is nil, is the registry whose limits a toolset
+	// call runs under (execRegistry).
+	limits *tools.Registry
 }
 
 // NotAvailableRefusal is the refusal of a call to a registered tool the

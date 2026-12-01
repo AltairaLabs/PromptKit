@@ -11,7 +11,6 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 	providerstage "github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/provider"
 
-	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
@@ -270,8 +269,7 @@ func (deps CompositionExecutorDeps) stepToolset(step *composition.Step) *toolset
 		promptTools = cfg.Spec.AllowedTools
 	}
 	return toolset.NewStepToolset(deps.ToolCatalog, toolset.StepInputs{
-		View:        capability.StepView{StepTools: step.Tools, Scope: deps.ToolScope},
-		PromptTools: promptTools,
+		StepTools: step.Tools, Scope: deps.ToolScope, PromptTools: promptTools,
 	})
 }
 

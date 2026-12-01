@@ -27,10 +27,8 @@ func stepFixture(t *testing.T) *fixture {
 func TestComputeStep_StepToolsAreTheWholeAllowlist(t *testing.T) {
 	f := stepFixture(t)
 	in := toolset.StepInputs{
-		View: capability.StepView{
-			StepTools: []string{"search_kb", "refund", memory.RecallToolName, "workflow__transition", "mcp__crm__get"},
-			Scope:     map[string]string{"user_id": "u-1"},
-		},
+		StepTools:   []string{"search_kb", "refund", memory.RecallToolName, "workflow__transition", "mcp__crm__get"},
+		Scope:       map[string]string{"user_id": "u-1"},
 		PromptTools: promptTools,
 	}
 
@@ -57,7 +55,7 @@ func TestComputeStep_PromptStepWithNoToolsIsOfferedNothing(t *testing.T) {
 	require.Contains(t, names(sessionArray), memory.RecallToolName, "the session itself is offered memory")
 
 	array, active := toolset.ComputeStep(f.catalog, toolset.StepInputs{
-		View: capability.StepView{Scope: scope}, PromptTools: promptTools,
+		Scope: scope, PromptTools: promptTools,
 	})
 
 	assert.Empty(t, array)
@@ -69,8 +67,7 @@ func TestComputeStep_PromptStepWithNoToolsIsOfferedNothing(t *testing.T) {
 func TestComputeStep_CapabilityGateApplies(t *testing.T) {
 	f := stepFixture(t)
 	array, _ := toolset.ComputeStep(f.catalog, toolset.StepInputs{
-		View:        capability.StepView{StepTools: []string{memory.RecallToolName, "search_kb"}},
-		PromptTools: promptTools,
+		StepTools: []string{memory.RecallToolName, "search_kb"}, PromptTools: promptTools,
 	})
 	assert.Equal(t, []string{"search_kb"}, names(array))
 }
@@ -83,7 +80,7 @@ func TestComputeStep_NilCatalogAndStepToolset(t *testing.T) {
 
 	f := stepFixture(t)
 	ts := toolset.NewStepToolset(f.catalog, toolset.StepInputs{
-		View: capability.StepView{StepTools: []string{"search_kb", "lookup_order"}}, PromptTools: promptTools,
+		StepTools: []string{"search_kb", "lookup_order"}, PromptTools: promptTools,
 	})
 	assert.Equal(t, []string{"lookup_order", "search_kb"}, names(ts.Array()))
 	assert.Equal(t, []string{"lookup_order", "search_kb"}, ts.Active())
