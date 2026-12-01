@@ -152,6 +152,17 @@ type Config struct {
 	// start of each turn. Nil offers from ToolRegistry.
 	Toolset *toolset.SessionToolset
 
+	// RefreshTools, when set, brings Toolset up to date: the host tools and
+	// executors registered since, and the turn's inputs. A VAD pipeline runs
+	// it as each voice turn's message reaches the provider stage, since a
+	// voice session has no Send to start a turn.
+	RefreshTools func()
+
+	// ToolCatalogSource, when set, returns the conversation's catalog as it is
+	// now (stage.CompositionExecutorDeps.ToolCatalogSource), so a composition
+	// step sees a host tool registered after Open.
+	ToolCatalogSource func() *toolset.Catalog
+
 	// ToolCatalog is the catalog Toolset computes from. Each composition step
 	// is offered the tools toolset.ComputeStep computes on it
 	// (stage.CompositionExecutorDeps.ToolCatalog).
@@ -897,6 +908,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			Caller:                cfg.Caller,
 			BlockedMessage:        cfg.BlockedMessage,
 			ToolCatalog:           cfg.ToolCatalog,
+			ToolCatalogSource:     cfg.ToolCatalogSource,
 			ToolScope:             cfg.ToolScope,
 			// The steps' tool calls count toward the workflow's
 			// max_tool_calls, as its states' calls do (#1785).

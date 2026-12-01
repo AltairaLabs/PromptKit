@@ -16,7 +16,6 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/workflow"
 	"github.com/stretchr/testify/assert"
@@ -1046,76 +1045,42 @@ func TestRegisterWorkflowTools_InternalState(t *testing.T) {
 	assert.True(t, conv.toolset().Allows(workflow.TransitionToolName))
 }
 
+// Re-pointed (#2955): an externally orchestrated state's toolset holds no
+// transition tool, so the model may not call it; the host fires the events.
 func TestRegisterWorkflowTools_ExternalState(t *testing.T) {
-	spec := &workflow.Spec{
-		Version: 1,
-		Entry:   "intake",
-		States: map[string]*workflow.State{
-			"intake": {
-				PromptTask:    "gather_info",
-				OnEvent:       map[string]string{"InfoComplete": "processing"},
-				Orchestration: packspec.Ptr(workflow.OrchestrationExternal),
-			},
-			"processing": {PromptTask: "process"},
-		},
-	}
-	machine := workflow.NewStateMachine(spec)
+	wc, err := OpenWorkflow(writeWorkflowTestPack(t, orchExternalPackJSON),
+		WithSkipSchemaValidation(), WithProvider(mock.NewProvider("mock", "mock-model", false)))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
+	ts := wc.ActiveConversation().toolset()
 
-	conv := &Conversation{
-		toolRegistry: tools.NewRegistry(),
-		handlers:     make(map[string]ToolHandler),
-		config:       &config{},
-	}
-
-	wfCap := NewWorkflowCapability()
-
-	wc := &WorkflowConversation{
-		machine:      machine,
-		workflowSpec: spec,
-		activeConv:   conv,
-		workflowCap:  wfCap,
-	}
-
-	wc.registerWorkflowTools()
-
-	// The model gets no transition tool; the host drives the state's events.
-	tool := conv.ToolRegistry().Get(workflow.TransitionToolName)
-	assert.Nil(t, tool)
-	assert.Equal(t, []string{"InfoComplete"}, wc.AvailableEvents(), "the events stay the host's to fire")
+	_, held := ts.Lookup(workflow.TransitionToolName)
+	assert.False(t, held, "the external state is offered no transition tool")
+	assert.False(t, ts.Allows(workflow.TransitionToolName))
+	assert.Equal(t, []string{"Next"}, wc.AvailableEvents(), "the events stay the host's to fire")
 }
 
+// terminalOnlyPack is a workflow whose entry state is terminal.
+const terminalOnlyPack = `{
+	"id": "wf-terminal", "version": "1.0.0",
+	"template_engine": {"version": "v1", "syntax": "handlebars", "features": []},
+	"prompts": {"confirm": {"id": "confirm", "name": "c", "version": "1.0.0", "system_template": "Done."}},
+	"workflow": {"version": 1, "entry": "done", "states": {"done": {"prompt_task": "confirm"}}}
+}`
+
+// Re-pointed (#2955): a terminal state's toolset holds no transition tool.
 func TestRegisterWorkflowTools_TerminalState(t *testing.T) {
-	spec := &workflow.Spec{
-		Version: 1,
-		Entry:   "done",
-		States: map[string]*workflow.State{
-			"done": {PromptTask: "confirm"}, // No OnEvent = terminal
-		},
-	}
-	machine := workflow.NewStateMachine(spec)
+	wc, err := OpenWorkflow(writeWorkflowTestPack(t, terminalOnlyPack),
+		WithSkipSchemaValidation(), WithProvider(mock.NewProvider("mock", "mock-model", false)))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
+	ts := wc.ActiveConversation().toolset()
 
-	conv := &Conversation{
-		toolRegistry: tools.NewRegistry(),
-		handlers:     make(map[string]ToolHandler),
-		config:       &config{},
-	}
-
-	wfCap := NewWorkflowCapability()
-
-	wc := &WorkflowConversation{
-		machine:      machine,
-		workflowSpec: spec,
-		activeConv:   conv,
-		workflowCap:  wfCap,
-	}
-
-	wc.registerWorkflowTools()
-
-	// A terminal state has nowhere to go: no transition tool, no events.
-	tool := conv.ToolRegistry().Get(workflow.TransitionToolName)
-	assert.Nil(t, tool)
+	_, held := ts.Lookup(workflow.TransitionToolName)
+	assert.False(t, held, "a terminal state has nowhere to go")
+	assert.False(t, ts.Allows(workflow.TransitionToolName))
 	assert.True(t, wc.IsComplete(), "the workflow is complete in a terminal state")
-	_, err := wc.Transition("Anything")
+	_, err = wc.Transition("Anything")
 	assert.ErrorIs(t, err, ErrWorkflowTerminal)
 }
 

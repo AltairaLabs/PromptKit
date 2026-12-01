@@ -10,8 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -96,4 +98,30 @@ func TestCompositionExecutor_StepCallsWithoutARecorder(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, `"done"`, string(out))
 	assert.Equal(t, 2, prov.rounds)
+}
+
+// A step computes its tools from ToolCatalogSource's catalog when it returns
+// one, and from ToolCatalog when it returns nil.
+func TestCompositionExecutor_StepUsesTheCurrentCatalog(t *testing.T) {
+	deps, prov := stepToolsetDeps(t, true)
+	current := deps.ToolCatalog.WithHostTools([]*tools.ToolDescriptor{
+		{Name: "late", Mode: "mock", InputSchema: json.RawMessage(`{"type":"object"}`)},
+	}, nil)
+	var source *toolset.Catalog
+	deps.ToolCatalogSource = func() *toolset.Catalog { return source }
+	step := &composition.Step{ID: "ag", Kind: composition.KindAgent, PromptTask: "p", Tools: []string{"search_kb", "late"}}
+	require.NoError(t, deps.PromptRegistry.RegisterConfig("p", &prompt.Config{Spec: prompt.Spec{
+		TaskType: "p", SystemTemplate: "You help.", AllowedTools: []string{"search_kb", "late"},
+	}}))
+	exec := NewCompositionStepExecutor(deps)
+
+	_, err := exec(context.Background(), step, json.RawMessage(`"go"`))
+	require.NoError(t, err)
+	source = current
+	_, err = exec(context.Background(), step, json.RawMessage(`"go"`))
+	require.NoError(t, err)
+
+	require.Len(t, prov.sent, 2)
+	assert.Equal(t, []string{"search_kb"}, prov.sent[0], "nil from the source: the build-time catalog")
+	assert.Equal(t, []string{"late", "search_kb"}, prov.sent[1], "the source's current catalog")
 }

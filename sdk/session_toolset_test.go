@@ -310,3 +310,78 @@ func TestSessionToolset_ForkStartsFromTheParentsSkills(t *testing.T) {
 	assert.Equal(t, []string{"refund"}, skillGrantedTools(fork), "the fork starts with the parent's skills")
 	assert.True(t, fork.toolset().Allows("refund"))
 }
+
+// lateStepPack runs a composition whose agent step's tools list names
+// late_tool, a tool only the host supplies.
+const lateStepPack = `{
+	"id": "late-step", "version": "1.0.0",
+	"template_engine": {"version": "v1", "syntax": "handlebars", "features": []},
+	"prompts": {"work": {"id": "work", "name": "w", "version": "1.0.0", "system_template": "Work.",
+		"tools": ["late_tool"]}},
+	"workflow": {"version": 1, "entry": "compose", "states": {
+		"compose": {"orchestration": "composition", "composition": "flow", "terminal": true}}},
+	"compositions": {"flow": {"version": 1,
+		"steps": [{"id": "ag", "kind": "agent", "prompt_task": "work", "input": "${input}", "tools": ["late_tool"]}],
+		"output": "ag"}}
+}`
+
+// A composition step computes its tools from the conversation's catalog as
+// it is when the step runs: a tool the host registered after Open, which the
+// step's tools list names, is offered to the step and runs.
+func TestSessionToolset_CompositionStepSeesAHostToolRegisteredAfterOpen(t *testing.T) {
+	provider := newToolsetScriptProvider([]types.MessageToolCall{{ID: "s1", Name: "late_tool", Args: []byte(`{}`)}})
+	wc, err := OpenWorkflow(writeWorkflowTestPack(t, lateStepPack), WithProvider(provider), WithSkipSchemaValidation())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
+	exec := &lateExecutor{}
+	reg := wc.ActiveConversation().ToolRegistry()
+	reg.RegisterExecutor(exec)
+	require.NoError(t, reg.Register(&tools.ToolDescriptor{Name: "late_tool", Description: "Late",
+		Mode: "late", InputSchema: json.RawMessage(`{"type":"object"}`)}))
+
+	_, err = wc.Send(context.Background(), "go")
+	require.NoError(t, err)
+
+	rounds := provider.recorded()
+	require.NotEmpty(t, rounds)
+	assert.Equal(t, []string{"late_tool"}, rounds[0].tools, "the step is offered the host's tool")
+	assert.Equal(t, []string{"late_tool"}, exec.ran)
+}
+
+// A fork of a workflow state's conversation runs its own copy of the
+// workflow: a transition the fork's model makes moves the fork, not the
+// workflow it was forked from, and the workflow moving leaves the fork where
+// it was.
+func TestSessionToolset_ForkOfAWorkflowStateRunsItsOwnMachine(t *testing.T) {
+	provider := newToolsetScriptProvider(
+		[]types.MessageToolCall{transitionCall("f1", "Refund")},
+	)
+	wc, err := OpenWorkflow(createTestPackFile(t, twoWayOfferPack), WithProvider(provider), WithSkipSchemaValidation())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
+	fork, err := wc.ActiveConversation().Fork()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = fork.Close() })
+	stay, err := wc.ActiveConversation().Fork()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = stay.Close() })
+	ctx := context.Background()
+
+	_, err = fork.Send(ctx, "refund it")
+	require.NoError(t, err)
+	assert.Equal(t, "orders", wc.CurrentState(), "the fork's transition does not move the workflow")
+
+	_, err = wc.Transition("Refund")
+	require.NoError(t, err)
+	_, err = stay.Send(ctx, "where is my order")
+	require.NoError(t, err)
+
+	rounds := provider.recorded()
+	require.Len(t, rounds, 3)
+	assert.Equal(t, []string{"lookup_order", "workflow__transition"}, rounds[0].tools, "the fork at orders")
+	assert.Equal(t, []string{"refund", "workflow__transition"}, rounds[1].tools, "the fork moved to refunds")
+	assert.Equal(t, []string{"Orders"}, rounds[1].enums["workflow__transition"])
+	assert.Equal(t, []string{"lookup_order", "workflow__transition"}, rounds[2].tools,
+		"the other fork stays at orders though the workflow moved")
+	assert.Equal(t, []string{"Refund"}, rounds[2].enums["workflow__transition"])
+}

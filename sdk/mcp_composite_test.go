@@ -67,6 +67,9 @@ func TestMCP_HostAndSessionToolsRunInOneSession(t *testing.T) {
 		"chat", WithProvider(prov), WithSkipSchemaValidation(), WithToolRegistry(host))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conv.Close() })
+	// The conversation's own MCP servers are swapped for an in-process fake
+	// after Open, as TestMCPRouting_DoesNotLeakAcrossASharedRegistry does:
+	// WithMCP starts real server processes, and the test is about routing.
 	conv.mcpRegistry = newRecordingMCPRegistry("session", &hits)
 	conv.mcpExecutorsRegistered = false
 	conv.registerMCPExecutors()

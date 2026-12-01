@@ -189,7 +189,7 @@ func TestToolLoadingStable_IsIgnored_WorkflowStatesSendTheirOwnTools(t *testing.
 // Neither WithToolLoading nor RuntimeConfig's spec.tool_loading, in either
 // order, makes the conversation send a tool no skill granted: both are
 // ignored.
-func TestToolLoading_OptionWinsOverRuntimeConfig(t *testing.T) {
+func TestToolLoading_OptionAndRuntimeConfigAreBothIgnored(t *testing.T) {
 	rc := filepath.Join(t.TempDir(), "runtime.yaml")
 	require.NoError(t, os.WriteFile(rc, []byte("apiVersion: promptkit.altairalabs.ai/v1alpha1\n"+
 		"kind: RuntimeConfig\nspec:\n  tool_loading:\n    mode: stable\n"), 0o600))

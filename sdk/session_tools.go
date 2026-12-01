@@ -71,14 +71,14 @@ func (c *Conversation) initSessionTools() {
 		return
 	}
 	st := &sessionTools{conv: c}
+	// Each capability's Tools runs once: what tells host tools apart from
+	// capability tools here is what the catalog is built from.
 	caps := c.runtimeCapabilities()
 	st.capOwned = map[string]bool{}
-	for _, capab := range caps {
-		ds, err := capab.Tools(capability.CatalogConfig{})
-		if err != nil {
-			continue // NewCatalog reports it
-		}
-		for _, d := range ds {
+	for i, capab := range caps {
+		once := &toolsOnce{Capability: capab}
+		caps[i] = once
+		for _, d := range once.templates() {
 			if d != nil {
 				st.capOwned[d.Name] = true
 			}
@@ -100,6 +100,34 @@ func (c *Conversation) initSessionTools() {
 	st.catalog, st.hostKey = cat, key
 	st.ts = toolset.NewSessionToolset(cat, st.inputs())
 	c.tools = st
+}
+
+// toolsOnce is a capability whose Tools runs once: its result, error
+// included, is kept and returned to every later call.
+type toolsOnce struct {
+	capability.Capability
+	ds  []*tools.ToolDescriptor
+	err error
+	ran bool
+}
+
+// Tools implements capability.Capability.
+func (t *toolsOnce) Tools(cfg capability.CatalogConfig) ([]*tools.ToolDescriptor, error) {
+	if !t.ran {
+		t.ds, t.err = t.Capability.Tools(cfg)
+		t.ran = true
+	}
+	return t.ds, t.err
+}
+
+// templates returns Tools' result, nil when it failed: NewCatalog reports
+// the failure.
+func (t *toolsOnce) templates() []*tools.ToolDescriptor {
+	ds, err := t.Tools(capability.CatalogConfig{})
+	if err != nil {
+		return nil
+	}
+	return ds
 }
 
 // runtimeCapabilities returns the runtime capabilities the conversation's
@@ -309,6 +337,42 @@ func (c *Conversation) workflowToolsSnapshot() *workflowTools {
 	}
 	cp := *st.workflow
 	return &cp
+}
+
+// forkWorkflow gives a fork of a workflow state's conversation its own copy
+// of the workflow: a state machine over a copy of the parent's context, its
+// own TransitionExecutor and its own resolver, so a transition the fork's
+// model makes moves only the fork. A commit recomputes the fork's tools for
+// the destination state, as onTransitionCommitted does for a workflow.
+func (c *Conversation) forkWorkflow(parent *workflowTools) {
+	if parent.transExec == nil || c.pack == nil || c.pack.Workflow == nil {
+		return
+	}
+	spec := c.pack.Workflow
+	machine := workflow.NewStateMachineFromContext(spec, parent.transExec.StateMachine().Context())
+	transExec := workflow.NewTransitionExecutor(machine, spec)
+	transExec.SetCaller(c.callerIdentity())
+	if c.config != nil {
+		transExec.SetAuthorizer(c.config.transitionAuthorizer)
+	}
+	transExec.SetOnCommit(func(result *workflow.TransitionResult) {
+		if result == nil {
+			return
+		}
+		if state := spec.States[result.To]; state != nil {
+			c.applySkillFilter(result.To, state.Skills)
+			var promptTools []string
+			if p := c.pack.Prompts[state.PromptTask]; p != nil {
+				promptTools = p.Tools
+			} else {
+				promptTools = []string{}
+			}
+			c.setWorkflowState(transExec, state, promptTools)
+		}
+	})
+	c.workflowResolver.set(newWorkflowStateResolver(machine, spec, transExec, c.promptRegistry).
+		withConversation(c))
+	c.setWorkflowState(transExec, parent.state, parent.promptTools)
 }
 
 // toolset returns the conversation's session toolset, or nil before its

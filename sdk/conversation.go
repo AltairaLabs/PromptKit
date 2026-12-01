@@ -519,8 +519,8 @@ func (c *Conversation) initConversationState() {
 // applySkillFilter restricts which skills this conversation may activate to
 // those a workflow state's `skills` admits: a skill directory path, "none", or
 // "" for no restriction. Skills already active that the filter no longer
-// admits are deactivated — the tools they granted go with them, since
-// skillToolGrants reads the same set — and logged.
+// admits are deactivated — the tools they granted leave the conversation's
+// toolset, which is computed from the same set — and logged.
 //
 // Only this conversation's own set changes; see [skills.ActiveSet.SetFilter].
 func (c *Conversation) applySkillFilter(state, filter string) {
@@ -536,8 +536,9 @@ func (c *Conversation) applySkillFilter(state, filter string) {
 // refreshSelectorBoundCapabilities lets capabilities that depend on
 // per-turn context (currently only SkillsCapability) re-select before the
 // pipeline runs: the skills selector ranks this turn's user text, and its
-// choice is kept for describeTool to apply on each round. No-op when no
-// such capability is present or no selector is configured.
+// choice narrows skill__activate's index when the toolset is recomputed
+// (conversationSkills). It then brings the turn's tools up to date
+// (refreshTools).
 func (c *Conversation) refreshSelectorBoundCapabilities(ctx context.Context, query string) {
 	if sc := c.skillsCapability(); sc != nil {
 		selected := sc.selectSkills(ctx, query, c.skillSet)
@@ -840,7 +841,9 @@ func (c *Conversation) buildPipelineConfig(
 		CompactionRules:       c.config.compactionRules,
 		ToolSelector:          c.config.selectors[c.config.toolSelectorName],
 		Toolset:               c.toolset(),
+		RefreshTools:          c.refreshTools,
 		ToolCatalog:           c.toolCatalog(),
+		ToolCatalogSource:     c.toolCatalog,
 		ToolScope:             c.memoryScope,
 		ToolGrants:            c.realtimeToolGrants(streamProvider),
 		DescribeTool:          c.realtimeDescribeTool(streamProvider),
@@ -1735,6 +1738,11 @@ func (c *Conversation) forkToolRegistry() *tools.Registry {
 // copied, and the fork acts for the same caller (WithCaller). The fork shares the original's
 // providers, MCP servers, hooks and event bus, and the event bus stays open
 // until the original and every fork have closed.
+//
+// The fork starts with the original's active skills. A fork of a workflow
+// state's conversation runs its own copy of the workflow, from the state and
+// context the workflow is in: a transition the fork's model makes moves the
+// fork only, and the workflow moving does not move the fork.
 func (c *Conversation) Fork() (*Conversation, error) {
 	// Need write lock because buildPipelineWithParams mutates shared tool registry
 	c.mu.Lock()
@@ -1848,7 +1856,7 @@ func (c *Conversation) Fork() (*Conversation, error) {
 	// The fork's toolset is computed from the copied state: the workflow
 	// state the parent runs, its skills, and the executors just adopted.
 	if wf := c.workflowToolsSnapshot(); wf != nil {
-		fork.setWorkflowState(wf.transExec, wf.state, wf.promptTools)
+		fork.forkWorkflow(wf)
 	}
 	fork.refreshTools()
 

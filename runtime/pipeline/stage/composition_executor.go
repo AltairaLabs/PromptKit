@@ -149,6 +149,12 @@ type CompositionExecutorDeps struct {
 	// ToolRegistry. Nil offers each step the registry's tools.
 	ToolCatalog *toolset.Catalog
 
+	// ToolCatalogSource, when set, returns the session's catalog as it is
+	// when a step runs, used in place of ToolCatalog: a session whose catalog
+	// changes (a host tool registered after it started) gives its steps the
+	// current one. A nil result falls back to ToolCatalog.
+	ToolCatalogSource func() *toolset.Catalog
+
 	// ToolScope is the session's identity scope, as capabilities read it to
 	// decide a step's offer (capability.StepView.Scope). Used with
 	// ToolCatalog.
@@ -290,7 +296,13 @@ func (deps CompositionExecutorDeps) stepProviderConfig(
 // stepToolset is the toolset a prompt or agent step offers and runs its tools
 // from (ToolCatalog), or nil without a catalog.
 func (deps CompositionExecutorDeps) stepToolset(step *composition.Step) *toolset.SessionToolset {
-	if deps.ToolCatalog == nil {
+	cat := deps.ToolCatalog
+	if deps.ToolCatalogSource != nil {
+		if current := deps.ToolCatalogSource(); current != nil {
+			cat = current
+		}
+	}
+	if cat == nil {
 		return nil
 	}
 	var promptTools []string
@@ -299,7 +311,7 @@ func (deps CompositionExecutorDeps) stepToolset(step *composition.Step) *toolset
 	}
 	// The registry's executors run the step's tools as the session's own do:
 	// read now, so one registered after the session started is used.
-	return toolset.NewStepToolset(deps.ToolCatalog, toolset.StepInputs{
+	return toolset.NewStepToolset(cat, toolset.StepInputs{
 		StepTools: step.Tools, Scope: deps.ToolScope, PromptTools: promptTools,
 		Executors: deps.ToolRegistry.Executors(),
 	})

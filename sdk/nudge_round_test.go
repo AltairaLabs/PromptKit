@@ -380,9 +380,9 @@ const cancelOnlyPackJSON = `{
 	}
 }`
 
-// A required tool choice falls back to auto when the nudged round excluded
-// every tool: no call can be forced from an empty offer.
-func TestNudgeRound_RequiredChoiceWithNoToolsLeftFallsBackToAuto(t *testing.T) {
+// A required tool choice falls back to none when the nudged round excluded
+// every tool: no call can be forced when nothing may be called.
+func TestNudgeRound_RequiredChoiceWithNoToolsLeftFallsBackToNone(t *testing.T) {
 	provider := newNudgeScriptProvider(
 		[]types.MessageToolCall{cancel("c1", "A"), cancel("c2", "A"), cancel("c3", "B"), cancel("c4", "C")},
 	)

@@ -110,6 +110,12 @@ func buildVADPipelineStages(cfg *Config, turnState *stage.TurnState) ([]stage.St
 		// silently do nothing in a voice session (#1944): guardrails are
 		// provider hooks, and every hook path early-returns on a nil
 		// registry, so voice ran ungated while the docs said otherwise.
+		// A voice turn starts without a Send, so the conversation's tools are
+		// brought up to date as each turn's message reaches the provider
+		// stage: host tools and executors registered since are offered.
+		if cfg.RefreshTools != nil {
+			stages = append(stages, toolRefreshStage(cfg.RefreshTools))
+		}
 		stages = append(stages, stage.NewProviderStageWithTurnState(
 			cfg.Provider,
 			cfg.ToolRegistry,
@@ -130,6 +136,18 @@ func buildVADPipelineStages(cfg *Config, turnState *stage.TurnState) ([]stage.St
 	stages = append(stages, stage.NewTTSStageWithInterruption(cfg.TTSService, ttsConfig))
 
 	return stages, nil
+}
+
+// toolRefreshStage passes every element on, running refresh first for each
+// one that carries a message: a voice turn's message, before the provider
+// stage builds the turn's tools.
+func toolRefreshStage(refresh func()) stage.Stage {
+	return stage.NewMapStage("tool_refresh", func(e stage.StreamElement) (stage.StreamElement, error) {
+		if e.Message != nil {
+			refresh()
+		}
+		return e, nil
+	})
 }
 
 // vadProviderConfig builds the ProviderConfig for VAD mode's LLM stage.
