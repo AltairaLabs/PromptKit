@@ -141,3 +141,55 @@ func (r *Registry) visibleTools() map[string]*ToolDescriptor {
 	}
 	return out
 }
+
+// Detached returns an empty registry that behaves like r: it takes r's default
+// timeout, result size limit and rate limiter (the limiter is shared, so a
+// call counts against both), and adopts every executor visible from r (see
+// [Registry.AdoptExecutors]). Unlike [Registry.Child] it has no parent: what is
+// registered on it, descriptors included, stays on it. It is the registry for
+// a fork of whatever owns r.
+func (r *Registry) Detached() *Registry {
+	d := NewRegistry()
+	if r == nil {
+		return d
+	}
+	r.mu.RLock()
+	d.defaultTimeoutMs = r.defaultTimeoutMs
+	d.maxToolResultSize = r.maxToolResultSize
+	d.rateLimiter = r.rateLimiter
+	r.mu.RUnlock()
+	return d
+}
+
+// AdoptExecutors registers on r every executor visible from from (its own and
+// its parent chain's, the nearest winning) under a name r has no executor for.
+// An executor r holds is left alone, and nothing is logged for it.
+//
+// It is for a registry that stands in for another, such as a fork's: the
+// executors the host registered carry over, and the ones the new owner
+// registered itself, which may hold per-owner state, keep their place. The
+// executors are shared, not copied, so they must be safe for both owners.
+func (r *Registry) AdoptExecutors(from *Registry) {
+	if r == nil || from == nil {
+		return
+	}
+	visible := make(map[string]Executor)
+	var chain []*Registry
+	for reg := from; reg != nil; reg = reg.parent {
+		chain = append(chain, reg)
+	}
+	for i := len(chain) - 1; i >= 0; i-- { // farthest first, so the nearest wins
+		chain[i].mu.RLock()
+		for name, exec := range chain[i].executors {
+			visible[name] = exec
+		}
+		chain[i].mu.RUnlock()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for name, exec := range visible {
+		if _, held := r.executors[name]; !held {
+			r.executors[name] = exec
+		}
+	}
+}

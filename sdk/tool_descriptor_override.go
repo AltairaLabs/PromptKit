@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"errors"
+	"reflect"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
@@ -157,20 +158,77 @@ func applyToolDescriptorOverrides(
 	}
 }
 
-// cloneToolDescriptor returns a deep-enough copy of d so a patch fn can
-// mutate fields without affecting the original. JSON-typed schema fields
-// are cloned by byte-copy; slice fields are copied; pointer-typed fields
-// are not deep-copied (the pipeline does not mutate them in practice).
+// cloneToolDescriptor returns a copy of d that shares no mutable state with
+// it: every pointer, slice, map and interface value is copied recursively, so
+// a field added to tools.ToolDescriptor is cloned without a change here. A hook,
+// executor or patch function working on the copy cannot change what the
+// original's hooks and executors see (RFC 0016).
 func cloneToolDescriptor(d *tools.ToolDescriptor) *tools.ToolDescriptor {
 	if d == nil {
 		return nil
 	}
-	cp := *d
-	if d.InputSchema != nil {
-		cp.InputSchema = append([]byte(nil), d.InputSchema...)
-	}
-	if d.OutputSchema != nil {
-		cp.OutputSchema = append([]byte(nil), d.OutputSchema...)
-	}
+	out := reflect.New(reflect.TypeOf(*d)).Elem()
+	deepCopyValue(out, reflect.ValueOf(*d))
+	cp := out.Interface().(tools.ToolDescriptor)
 	return &cp
+}
+
+// deepCopyValue copies src into dst, which must be settable and of src's type.
+// Unexported fields are copied as they are: the descriptor types have none.
+func deepCopyValue(dst, src reflect.Value) {
+	kind := src.Kind()
+	if kind == reflect.Struct {
+		dst.Set(src) // unexported fields and plain values
+		for i := 0; i < src.NumField(); i++ {
+			if src.Type().Field(i).IsExported() {
+				deepCopyValue(dst.Field(i), src.Field(i))
+			}
+		}
+		return
+	}
+	if kind == reflect.Map {
+		deepCopyMap(dst, src)
+		return
+	}
+	if kind == reflect.Slice || kind == reflect.Pointer || kind == reflect.Interface {
+		deepCopyRef(dst, src)
+		return
+	}
+	dst.Set(src)
+}
+
+// deepCopyRef copies a pointer, interface or slice value.
+func deepCopyRef(dst, src reflect.Value) {
+	if src.IsNil() {
+		return
+	}
+	switch src.Kind() { //nolint:exhaustive // the caller passes only these three kinds
+	case reflect.Pointer:
+		dst.Set(reflect.New(src.Type().Elem()))
+		deepCopyValue(dst.Elem(), src.Elem())
+	case reflect.Interface:
+		inner := reflect.New(src.Elem().Type()).Elem()
+		deepCopyValue(inner, src.Elem())
+		dst.Set(inner)
+	default: // slice
+		dst.Set(reflect.MakeSlice(src.Type(), src.Len(), src.Len()))
+		for i := 0; i < src.Len(); i++ {
+			deepCopyValue(dst.Index(i), src.Index(i))
+		}
+	}
+}
+
+func deepCopyMap(dst, src reflect.Value) {
+	if src.IsNil() {
+		return
+	}
+	dst.Set(reflect.MakeMapWithSize(src.Type(), src.Len()))
+	iter := src.MapRange()
+	for iter.Next() {
+		k := reflect.New(src.Type().Key()).Elem()
+		deepCopyValue(k, iter.Key())
+		v := reflect.New(src.Type().Elem()).Elem()
+		deepCopyValue(v, iter.Value())
+		dst.SetMapIndex(k, v)
+	}
 }

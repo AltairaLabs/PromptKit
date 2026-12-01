@@ -149,3 +149,47 @@ func TestChild_NilParentGivesAStandaloneRegistry(t *testing.T) {
 	child.RegisterExecutor(&tagExec{name: "local", tag: "solo"})
 	assert.Equal(t, "solo", execTag(t, child, "do_thing"))
 }
+
+type adoptProbe struct{ name string }
+
+func (e *adoptProbe) Name() string { return e.name }
+func (e *adoptProbe) Execute(context.Context, *ToolDescriptor, json.RawMessage) (json.RawMessage, error) {
+	return json.RawMessage(`{}`), nil
+}
+
+func TestAdoptExecutors_TakesVisibleOnesTheRegistryLacks(t *testing.T) {
+	root := NewRegistry()
+	rootProbe, nearProbe := &adoptProbe{"probe"}, &adoptProbe{"probe"}
+	root.RegisterExecutor(rootProbe)
+	root.RegisterExecutor(&adoptProbe{"hostonly"})
+	child := root.Child()
+	child.RegisterExecutor(nearProbe)
+	own := &adoptProbe{"mock-static"} // a name the new registry already holds
+	dst := NewRegistry()
+	dst.RegisterExecutor(own)
+	held, _ := dst.lookupExecutor("mock-static")
+
+	dst.AdoptExecutors(child)
+
+	got, ok := dst.lookupExecutor("probe")
+	require.True(t, ok)
+	assert.Same(t, nearProbe, got, "the nearest registry's executor wins")
+	_, ok = dst.lookupExecutor("hostonly")
+	assert.True(t, ok, "a parent's executor carries over")
+	after, _ := dst.lookupExecutor("mock-static")
+	assert.Same(t, held, after, "an executor the registry holds is kept")
+	assert.Same(t, own, after)
+}
+
+func TestDetached_TakesSettingsAndStaysSeparate(t *testing.T) {
+	root := NewRegistry(WithDefaultTimeout(1234), WithMaxToolResultSize(77), WithRateLimit(3))
+	child := root.Child()
+
+	d := child.Detached()
+
+	assert.Equal(t, 1234, d.defaultTimeoutMs)
+	assert.Equal(t, 77, d.MaxToolResultSize())
+	assert.Same(t, child.rateLimiter, d.rateLimiter)
+	require.NoError(t, d.Register(&ToolDescriptor{Name: "only_here"}))
+	assert.Nil(t, root.Get("only_here"), "a descriptor registered on it stays off the original")
+}

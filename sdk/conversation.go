@@ -1705,19 +1705,11 @@ func (c *Conversation) Clear() error {
 // forkToolRegistry returns a new registry holding copies of this
 // conversation's tool descriptors.
 func (c *Conversation) forkToolRegistry() *tools.Registry {
-	forkRegistry := tools.NewRegistry()
+	forkRegistry := c.toolRegistry.Detached()
 	for _, desc := range c.toolRegistry.GetTools() {
-		_ = forkRegistry.Register(&tools.ToolDescriptor{
-			Name:        desc.Name,
-			Description: desc.Description,
-			InputSchema: desc.InputSchema,
-			Mode:        desc.Mode,
-			Namespace:   desc.Namespace,
-			// Copies, so a hook or executor in the fork cannot change what
-			// the parent's hooks and executors see (RFC 0016).
-			Declaration: packspec.Clone(desc.Declaration),
-			Agent:       packspec.Clone(desc.Agent),
-		})
+		// A full copy, so a hook or executor in the fork cannot change what
+		// the parent's hooks and executors see (RFC 0016).
+		_ = forkRegistry.Register(cloneToolDescriptor(desc))
 	}
 	return forkRegistry
 }
@@ -1843,6 +1835,10 @@ func (c *Conversation) Fork() (*Conversation, error) {
 	if err != nil {
 		return nil, fmt.Errorf("fork: failed to build pipeline: %w", err)
 	}
+	// Carry over the executors the host registered, for tools whose Mode names
+	// one. Taken after the build, so the executors the fork registered for
+	// itself (local, client, capabilities) keep their place.
+	forkRegistry.AdoptExecutors(c.toolRegistry)
 
 	// Fork the session based on current mode
 	switch c.mode {
