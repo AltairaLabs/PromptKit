@@ -537,3 +537,19 @@ func TestCompute_PromptCannotSelectACapabilityTool(t *testing.T) {
 	assert.Equal(t, []string{"search_kb"}, names(array))
 	assert.Equal(t, []string{"search_kb"}, active)
 }
+
+func TestCompute_SkillCannotGrantACapabilityToolThePackAlsoDeclares(t *testing.T) {
+	// The pack declares workflow__transition and the workflow capability's
+	// template replaces it, so the name is the capability's: no skill may
+	// grant it, even at a state whose capability withholds it.
+	f := newFixture(t, toolset.Sources{
+		PackTools: []*tools.ToolDescriptor{tool(workflow.TransitionToolName, "mock")},
+		Executors: []tools.Executor{&stubExecutor{name: workflow.TransitionExecutorMode}},
+	})
+	in, _ := f.inputs("human")
+	in.View.PromptTools = []string{"search_kb"}
+	in.Skills = []toolset.SkillActivation{{Name: "escalation", Tools: []string{workflow.TransitionToolName, "refund"}}}
+	array, active := toolset.Compute(f.catalog, in)
+	assert.Equal(t, []string{"search_kb", "refund"}, names(array))
+	assert.Equal(t, []string{"refund", "search_kb"}, active)
+}

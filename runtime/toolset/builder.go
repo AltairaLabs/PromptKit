@@ -65,7 +65,7 @@ func newBuilder(cat *Catalog, in Inputs) *builder {
 func (b *builder) selectable(name string) (*tools.ToolDescriptor, Source, bool) {
 	if e, ok := b.cat.entries[name]; ok {
 		switch {
-		case e.origin == OriginCapability:
+		case e.origin == originCapability:
 			return nil, "", false
 		case b.cat.packNames[name]:
 			return e.descriptor, SourcePrompt, true
@@ -202,8 +202,8 @@ func (b *builder) grant(skill SkillActivation, name string) {
 		return
 	}
 	if !b.held[name] {
-		d, _, _ := b.selectable(name)
-		if !b.add(d, SourceSkill, skill.Name, nil) {
+		d, _, ok := b.selectable(name)
+		if !ok || !b.add(d, SourceSkill, skill.Name, nil) {
 			return
 		}
 		// add made it callable; a revoked skill's grant is not.
@@ -215,13 +215,11 @@ func (b *builder) grant(skill SkillActivation, name string) {
 }
 
 // grantable reports whether a skill may grant name: a pack tool, a host MCP
-// tool or a session MCP tool.
+// tool or a session MCP tool. A name a capability's template holds in the
+// catalog is the capability's to offer, even when the pack also declares it.
 func (b *builder) grantable(name string) bool {
-	if b.cat.packNames[name] {
-		return true
-	}
 	if e, ok := b.cat.entries[name]; ok {
-		return e.origin == OriginHostMCP
+		return e.origin != originCapability && (b.cat.packNames[name] || e.origin == originHostMCP)
 	}
 	_, ok := b.sessionMCP[name]
 	return ok

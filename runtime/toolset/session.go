@@ -13,6 +13,10 @@ import (
 type SessionToolset struct {
 	cat *Catalog
 
+	// writeMu serializes Recompute calls, so a slower Compute never replaces
+	// the result of a later one.
+	writeMu sync.Mutex
+
 	mu     sync.RWMutex
 	array  []Entry
 	active []string
@@ -30,8 +34,13 @@ func NewSessionToolset(cat *Catalog, in Inputs) *SessionToolset {
 
 // Recompute replaces the session's tools with those [Compute] returns for in.
 // The session owner calls it whenever an input changes: a state commit, a
-// skill activation or deactivation, or the turn's client tools.
+// skill activation or deactivation, or the turn's client tools. Calls are
+// serialized: each one's result is computed and installed before the next
+// starts, and readers see either the whole previous result or the whole new
+// one.
 func (s *SessionToolset) Recompute(in Inputs) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	array, active := Compute(s.cat, in)
 	byName := make(map[string]int, len(array))
 	for i, e := range array {

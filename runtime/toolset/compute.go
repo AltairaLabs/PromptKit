@@ -69,8 +69,16 @@ type Inputs struct {
 	// the session started.
 	SessionMCPTools []*tools.ToolDescriptor
 
-	// Executors are executors the session owns, such as its client executor
-	// or its own MCP executor. Each is found by Name, ahead of the catalog's.
+	// Executors are executors the session owns, such as its client or local
+	// executor. A session executor serves every tool that routes to its Name
+	// (tools.ExecutorNameFor), catalog tools included: it is found ahead of
+	// the catalog's executor of the same Name, and only a capability's Bind
+	// executors are found ahead of it.
+	//
+	// Limitation: host MCP tools and session MCP tools both route to the one
+	// executor named "mcp", so a session "mcp" executor also serves the host's
+	// MCP tools. It must route each call by tool name to the server that
+	// listed the tool.
 	Executors []tools.Executor
 }
 

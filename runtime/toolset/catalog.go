@@ -27,18 +27,18 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 )
 
-// Origin is where a catalog entry's definition comes from.
-type Origin string
+// origin is where a catalog entry's definition comes from.
+type origin string
 
 const (
-	// OriginPack is a tool the pack declares.
-	OriginPack Origin = "pack"
-	// OriginCapability is a capability's template (capability.Capability.Tools).
-	OriginCapability Origin = "capability"
-	// OriginHost is a tool the host registers.
-	OriginHost Origin = "host"
-	// OriginHostMCP is a tool a host MCP server lists.
-	OriginHostMCP Origin = "host_mcp"
+	// originPack is a tool the pack declares.
+	originPack origin = "pack"
+	// originCapability is a capability's template (capability.Capability.Tools).
+	originCapability origin = "capability"
+	// originHost is a tool the host registers.
+	originHost origin = "host"
+	// originHostMCP is a tool a host MCP server lists.
+	originHostMCP origin = "host_mcp"
 )
 
 // serverRuntime is the ExecConfig.Runtime that runs a tool on a long-lived
@@ -99,7 +99,7 @@ var errNilPatch = errors.New("toolset: override has no patch")
 // catalogEntry is one tool the catalog holds.
 type catalogEntry struct {
 	descriptor *tools.ToolDescriptor
-	origin     Origin
+	origin     origin
 }
 
 // Catalog is the shared, read-only set of tool definitions and stateless
@@ -129,7 +129,7 @@ func NewCatalog(src Sources) (*Catalog, error) {
 			return nil, fmt.Errorf("%w: %q", errNilPatch, o.Name)
 		}
 	}
-	c.add(src.PackTools, OriginPack)
+	c.add(src.PackTools, originPack)
 	for _, d := range src.PackTools {
 		if d != nil {
 			c.packNames[d.Name] = true
@@ -143,10 +143,10 @@ func NewCatalog(src Sources) (*Catalog, error) {
 		if err != nil {
 			return nil, fmt.Errorf("toolset: capability %s: %w", capab.Name(), err)
 		}
-		c.add(ds, OriginCapability)
+		c.add(ds, originCapability)
 	}
-	c.add(src.HostTools, OriginHost)
-	c.add(src.HostMCPTools, OriginHostMCP)
+	c.add(src.HostTools, originHost)
+	c.add(src.HostMCPTools, originHostMCP)
 
 	for _, e := range src.Executors {
 		if e != nil {
@@ -162,12 +162,16 @@ func NewCatalog(src Sources) (*Catalog, error) {
 }
 
 // add records ds under origin, replacing any earlier definition of a name.
-func (c *Catalog) add(ds []*tools.ToolDescriptor, origin Origin) {
+func (c *Catalog) add(ds []*tools.ToolDescriptor, from origin) {
 	for _, d := range ds {
 		if d == nil || d.Name == "" {
 			continue
 		}
-		c.entries[d.Name] = catalogEntry{descriptor: d, origin: origin}
+		if prev, ok := c.entries[d.Name]; ok && prev.origin == originPack && from != originPack {
+			logger.Warn("toolset: a tool replaces the pack's definition of the same name",
+				"tool", d.Name, "replaced_by", string(from))
+		}
+		c.entries[d.Name] = catalogEntry{descriptor: d, origin: from}
 	}
 }
 
@@ -229,13 +233,6 @@ func (c *Catalog) applyOverrides(overrides []Override) {
 // modified.
 func (c *Catalog) Get(name string) *tools.ToolDescriptor {
 	return c.entries[name].descriptor
-}
-
-// OriginOf returns where the catalog's definition of name comes from, and
-// whether the catalog holds name.
-func (c *Catalog) OriginOf(name string) (Origin, bool) {
-	e, ok := c.entries[name]
-	return e.origin, ok
 }
 
 // Names returns every tool name the catalog holds, sorted.

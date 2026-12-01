@@ -114,31 +114,39 @@ func TestNewCatalog_OverrideOfCapabilityTemplateDoesNotChangeTheCapability(t *te
 	require.NoError(t, err)
 	assert.NotEqual(t, "patched", own[0].Description)
 	assert.Equal(t, "patched", cat.Get(workflow.TransitionToolName).Description)
-	origin, ok := cat.OriginOf(workflow.TransitionToolName)
-	require.True(t, ok)
-	assert.Equal(t, toolset.OriginCapability, origin)
 }
 
-func TestNewCatalog_LaterSourceReplacesEarlierAndOriginsAreKept(t *testing.T) {
+func TestNewCatalog_LaterSourceReplacesEarlierWithWarningAndKeepsSources(t *testing.T) {
+	buf := captureLog(t)
 	hostSearch := tool("search_kb", "local")
 	cat, err := toolset.NewCatalog(toolset.Sources{
-		PackTools:    []*tools.ToolDescriptor{tool("search_kb", "mock"), nil},
-		HostTools:    []*tools.ToolDescriptor{hostSearch, tool("ping", "local")},
+		PackTools:    []*tools.ToolDescriptor{tool("search_kb", "mock"), tool(workflow.TransitionToolName, "mock"), nil},
+		Capabilities: []capability.Capability{workflow.NewCapability(testSpec())},
+		// ping is registered twice by the host: a host tool replacing a host
+		// tool is not a pack tool being shadowed.
+		HostTools:    []*tools.ToolDescriptor{hostSearch, tool("ping", "local"), tool("ping", "local")},
 		HostMCPTools: []*tools.ToolDescriptor{tool("mcp__crm__get", "mcp")},
+		Executors:    []tools.Executor{&stubExecutor{name: "local"}, &stubExecutor{name: "mcp"}},
 	})
 	require.NoError(t, err)
 	assert.Same(t, hostSearch, cat.Get("search_kb"))
-	cases := map[string]toolset.Origin{
-		"search_kb": toolset.OriginHost, "ping": toolset.OriginHost, "mcp__crm__get": toolset.OriginHostMCP,
-	}
-	for name, want := range cases {
-		got, ok := cat.OriginOf(name)
-		require.True(t, ok, name)
-		assert.Equal(t, want, got, name)
-	}
-	_, ok := cat.OriginOf("absent")
-	assert.False(t, ok)
 	assert.Nil(t, cat.Get("absent"))
+	log := buf.String()
+	assert.Contains(t, log, "toolset: a tool replaces the pack's definition of the same name")
+	assert.Contains(t, log, "tool=search_kb replaced_by=host")
+	assert.Contains(t, log, "tool=workflow__transition replaced_by=capability")
+	assert.NotContains(t, log, "tool=ping")
+
+	array, _ := toolset.Compute(cat, toolset.Inputs{
+		View: capability.SessionView{PromptTools: []string{"search_kb", "ping", "mcp__crm__get"}},
+	})
+	got := map[string]toolset.Source{}
+	for _, e := range array {
+		got[e.Descriptor.Name] = e.Source
+	}
+	assert.Equal(t, map[string]toolset.Source{
+		"search_kb": toolset.SourcePrompt, "ping": toolset.SourceHost, "mcp__crm__get": toolset.SourceHost,
+	}, got)
 }
 
 func TestCompute_HostToolReplacingPackToolStaysPromptSourcedAndGrantable(t *testing.T) {

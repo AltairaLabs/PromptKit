@@ -1,6 +1,8 @@
 package toolset_test
 
 import (
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -49,4 +51,44 @@ func TestSessionToolset_ArrayIsACopy(t *testing.T) {
 	active := s.Active()
 	active[0] = "x"
 	assert.Equal(t, "lookup_order", s.Active()[0])
+}
+
+func TestSessionToolset_ConcurrentRecomputeAndReadsSeeWholeResults(t *testing.T) {
+	f := newFixture(t, toolset.Sources{})
+	triage, _ := f.inputs("triage")
+	human, _ := f.inputs("human")
+	s := toolset.NewSessionToolset(f.catalog, triage)
+
+	triageNames := []string{
+		"lookup_order", "mcp__crm__get", "mcp__crm__put", "search_kb",
+		"workflow__set_artifact", "workflow__transition",
+	}
+	humanNames := []string{"lookup_order", "mcp__crm__get", "mcp__crm__put", "search_kb"}
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(2)
+		go func(i int) {
+			defer wg.Done()
+			for j := 0; j < 50; j++ {
+				if (i+j)%2 == 0 {
+					s.Recompute(triage)
+				} else {
+					s.Recompute(human)
+				}
+			}
+		}(i)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 50; j++ {
+				got := names(s.Array())
+				if !slices.Equal(got, triageNames) && !slices.Equal(got, humanNames) {
+					t.Errorf("read a partial array: %v", got)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	s.Recompute(human)
+	assert.Equal(t, humanNames, s.Active())
 }
