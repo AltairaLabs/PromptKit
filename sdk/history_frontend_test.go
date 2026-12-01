@@ -563,7 +563,7 @@ func TestWithClientTools_ForkKeepsTheTurnsTools(t *testing.T) {
 	// Re-pointed (#2955): a client tool is an input of the fork's toolset, no
 	// longer registered on its registry.
 	assert.Nil(t, fork.ToolRegistry().Get("pick"))
-	assert.Equal(t, "Pick one", fork.turnTools.get("pick").Description)
+	assert.Equal(t, "Pick one", turnToolDescriptor(&fork.turnTools, "pick").Description)
 }
 
 // Every message a turn stores has a stable id, the same on every read of the
@@ -663,4 +663,11 @@ func TestWithClientTools_RefusesNamesThatAreNotFunctionNames(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{longest, "lookup"}, provider.recorded()[0].toolNames(),
 		"64 characters of [A-Za-z0-9_-] is a valid name, and is offered")
+}
+
+// turnToolDescriptor returns the registered descriptor of a turn tool, or nil.
+func turnToolDescriptor(t *turnTools, name string) *tools.ToolDescriptor {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	return t.byName[name]
 }

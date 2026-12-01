@@ -317,12 +317,9 @@ func (deps CompositionExecutorDeps) stepToolset(step *composition.Step) *toolset
 	})
 }
 
-// execLLM runs a prompt/agent step as a minimal PromptAssembly → Template →
-// Provider sub-pipeline. Agent steps pass their tools + termination bounds to the
-// tool loop; prompt steps run a single round with no tools.
-func (deps CompositionExecutorDeps) execLLM(
-	ctx context.Context, step *composition.Step, input json.RawMessage,
-) (json.RawMessage, error) {
+// stepProvider resolves the provider a step runs on: the step's own when a
+// resolver is configured, the composition's otherwise.
+func (deps CompositionExecutorDeps) stepProvider(step *composition.Step) (providers.Provider, error) {
 	provider := deps.Provider
 	if deps.ResolveProvider != nil {
 		resolved, err := deps.ResolveProvider(step)
@@ -334,26 +331,40 @@ func (deps CompositionExecutorDeps) execLLM(
 	if provider == nil || deps.PromptRegistry == nil {
 		return nil, fmt.Errorf("step %q: provider/prompt registry not configured", step.ID)
 	}
+	return provider, nil
+}
 
+// stepTurnState builds the step's own TurnState. It stamps the executing step
+// id so the mock provider can key per-step responses (Arena testability); the
+// id flows to PredictionRequest.Metadata, merged with BaseMetadata (e.g.
+// mock_scenario_id from Arena). Only the turn number and the conversation
+// carry across the sub-pipeline boundary: the conversation ID is what the
+// step's calls count under in the shared call-rate window, so they share a
+// limit with the conversation's own turns.
+func (deps CompositionExecutorDeps) stepTurnState(step *composition.Step) *TurnState {
 	meta := map[string]interface{}{compositionStepIDKey: step.ID}
 	for k, v := range deps.BaseMetadata {
 		meta[k] = v
 	}
-	turnState := &TurnState{
-		// Stamp the executing step id so the mock provider can key per-step
-		// responses (Arena testability); flows to PredictionRequest.Metadata.
-		// BaseMetadata (e.g. mock_scenario_id from Arena) is also merged here.
-		ProviderRequestMetadata: meta,
-	}
-	// Carry the turn number and the conversation across the sub-pipeline
-	// boundary; everything else about this TurnState is deliberately the
-	// step's own. The conversation ID is what the step's calls count under in
-	// the shared call-rate window, so they share a limit with the
-	// conversation's own turns.
+	turnState := &TurnState{ProviderRequestMetadata: meta}
 	turnState.SetTurnIndex(deps.ParentTurnState.TurnIndex())
 	if deps.ParentTurnState != nil {
 		turnState.ConversationID = deps.ParentTurnState.ConversationID
 	}
+	return turnState
+}
+
+// execLLM runs a prompt/agent step as a minimal PromptAssembly → Template →
+// Provider sub-pipeline. Agent steps pass their tools + termination bounds to the
+// tool loop; prompt steps run a single round with no tools.
+func (deps CompositionExecutorDeps) execLLM(
+	ctx context.Context, step *composition.Step, input json.RawMessage,
+) (json.RawMessage, error) {
+	provider, err := deps.stepProvider(step)
+	if err != nil {
+		return nil, err
+	}
+	turnState := deps.stepTurnState(step)
 	promptStage := NewPromptAssemblyStageWithTurnState(
 		deps.PromptRegistry, step.PromptTask, deps.BaseVariables, turnState,
 	).WithModel(provider.Model())

@@ -149,13 +149,6 @@ func (c *Conversation) turnToolList() []*tools.ToolDescriptor {
 	return out
 }
 
-// get returns the registered descriptor of a turn tool, or nil.
-func (t *turnTools) get(name string) *tools.ToolDescriptor {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	return t.byName[name]
-}
-
 // offeredNamesLocked returns the turn tools the model is offered, sorted:
 // those the registry holds no tool of the same name for, so a tool a host
 // registered under the same name since is not shadowed by the offer. The
