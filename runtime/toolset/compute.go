@@ -1,0 +1,113 @@
+package toolset
+
+import (
+	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+)
+
+// Source is why a session holds a tool.
+type Source string
+
+const (
+	// SourcePrompt is a pack tool the state's prompt selects (allowed_tools).
+	SourcePrompt Source = "prompt"
+	// SourceHost is a host tool or host MCP tool the state's prompt selects.
+	SourceHost Source = "host"
+	// SourceSessionMCP is a tool from the session's own MCP servers that the
+	// state's prompt selects.
+	SourceSessionMCP Source = "session_mcp"
+	// SourceCapability is a tool a capability offers (capability.Capability.Offer).
+	SourceCapability Source = "capability"
+	// SourceSkill is a tool an activated skill grants.
+	SourceSkill Source = "skill"
+	// SourceClient is a client tool the host supplies for the turn.
+	SourceClient Source = "client"
+)
+
+// Entry is one tool a session holds.
+type Entry struct {
+	// Descriptor is the tool as this session sees it: the catalog's definition,
+	// possibly narrowed by a capability. It may be shared with the catalog and
+	// with other sessions, and must not be modified.
+	Descriptor *tools.ToolDescriptor
+	// Executor runs the tool for this session.
+	Executor tools.Executor
+	// Source is why the session holds the tool.
+	Source Source
+	// Skill names the skill that granted the tool, for SourceSkill.
+	Skill string
+}
+
+// SkillActivation is one skill activated during the current state.
+type SkillActivation struct {
+	// Name is the skill's name.
+	Name string
+	// Tools are the tool names the skill grants (its allowed-tools), exact
+	// names only.
+	Tools []string
+	// Revoked reports that the skill was deactivated: its tools stay in the
+	// array and leave the active set.
+	Revoked bool
+}
+
+// Inputs is everything a session's tools are computed from.
+type Inputs struct {
+	// View is the session as capabilities see it: the current state, the
+	// prompt's tools list (allowed_tools, trailing-"*" globs allowed), the
+	// identity scope, and the session values capabilities bind executors from
+	// (capability.SetValue). Compute sets its Templates to the catalog's.
+	View capability.SessionView
+
+	// Skills are the skills activated during the current state, in
+	// activation order.
+	Skills []SkillActivation
+
+	// ClientTools are the client tools the host supplies for this turn.
+	ClientTools []*tools.ToolDescriptor
+
+	// SessionMCPTools are the tools the session's own MCP servers listed when
+	// the session started.
+	SessionMCPTools []*tools.ToolDescriptor
+
+	// Executors are executors the session owns, such as its client executor
+	// or its own MCP executor. Each is found by Name, ahead of the catalog's.
+	Executors []tools.Executor
+}
+
+// Compute returns a session's tools array and active set for in, on cat.
+//
+// The array is the state's base tools sorted by name, then each activated
+// skill's granted tools in activation order. The base tools are:
+//   - the tools the prompt's allowed_tools select (exact names, and
+//     trailing-"*" globs) from the catalog's pack, host and host MCP tools and
+//     the session's MCP tools. A capability's tools are never selected this
+//     way, even when named;
+//   - each capability's Offer for in.View;
+//   - the turn's client tools.
+//
+// A skill grants only exact names within its grant ceiling: the catalog's
+// pack tools, its host MCP tools and the session's MCP tools. A name the array
+// already holds is not repeated, so within a state an activation only appends
+// to the array.
+//
+// The active set, sorted, is every array tool except those held only by
+// revoked skills.
+//
+// Each entry's executor is, for a capability tool, one its Bind returns; then
+// one of in.Executors; then the catalog's, found by the Mode the tool routes
+// to (tools.ExecutorNameFor). A tool with none is left out and logged at
+// Warn, as are all of a capability's tools when its Bind fails.
+//
+// Compute changes neither cat nor in. A nil cat computes nothing.
+func Compute(cat *Catalog, in Inputs) (array []Entry, active []string) {
+	if cat == nil {
+		return nil, nil
+	}
+	b := newBuilder(cat, in)
+	b.addPromptTools()
+	b.addCapabilityTools()
+	b.addClientTools()
+	b.sortBase()
+	b.addSkillGrants()
+	return b.array, b.activeNames()
+}

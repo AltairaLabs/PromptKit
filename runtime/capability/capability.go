@@ -8,9 +8,9 @@
 // included, and may only narrow it (restrict an enum or an index); it never
 // builds a fresh descriptor and never drops a field an override added.
 //
-// Nothing in PromptKit consumes Offer yet. The session toolset (#2955) unions
-// every capability's Offer with the prompt's tools; until then the SDK and
-// Arena register capability tools as before.
+// runtime/toolset's Compute unions every capability's Offer with the prompt's
+// tools, and binds each offered tool's executor through Bind. The provider
+// stages and the SDK register capability tools on a tools.Registry.
 //
 // This package imports only runtime/tools, runtime/packspec, runtime/logger and
 // the standard library. Every capability package imports it; it imports none
@@ -59,7 +59,7 @@ type Capability interface {
 	// Every tool Offer or OfferInStep returns must have an executor: one from
 	// this capability's Bind, or one the catalog holds for the tool's Mode
 	// (registered by the host or another source). Bind may return nil when the
-	// catalog supplies the executors. The session toolset (#2955) leaves out,
+	// catalog supplies the executors. runtime/toolset's Compute leaves out,
 	// and logs at Warn, an offered tool that has neither.
 	//
 	// When the session lacks state an executor needs (a value the session
