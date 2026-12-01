@@ -820,7 +820,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L159>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L185>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1586,7 +1586,7 @@ type CompactionStrategy interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L67-L155>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L67-L164>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -1671,14 +1671,23 @@ type CompositionExecutorDeps struct {
     // Each prompt and agent step is then offered, and may call, only the
     // tools toolset.ComputeStep computes for it: the names on the step's
     // tools list that its prompt's tools list selects, and each capability's
-    // OfferInStep. A step with no tools list is offered nothing. Tool steps
-    // still run on ToolRegistry. Nil offers each step the registry's tools.
+    // OfferInStep. A step with no tools list is offered nothing. ToolRegistry's
+    // executors run them, ahead of the catalog's. Tool steps still run on
+    // ToolRegistry. Nil offers each step the registry's tools.
     ToolCatalog *toolset.Catalog
 
     // ToolScope is the session's identity scope, as capabilities read it to
     // decide a step's offer (capability.StepView.Scope). Used with
     // ToolCatalog.
     ToolScope map[string]string
+
+    // ToolCallRecorder, when set, is told of every tool call a step runs: a
+    // tool step's call, and each call an agent step's provider stage counts.
+    // The enclosing workflow's engine.budget.max_tool_calls counts them, as it
+    // counts the calls its states make. A composition is never stopped
+    // for it: the budget is checked at the next transition. Nil counts
+    // nothing.
+    ToolCallRecorder ToolCallRecorder
 }
 ```
 
@@ -4963,7 +4972,7 @@ func NewProviderStageWithTurnState(provider providers.Provider, toolRegistry *to
 NewProviderStageWithTurnState creates a provider stage that sources system\_prompt, allowed\_tools, and provider\-bound metadata from the shared \*TurnState. Pass nil for ad\-hoc / test usage where TurnState is not wired.
 
 <a name="ProviderStage.Process"></a>
-### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L784-L788>)
+### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L790-L794>)
 
 ```go
 func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error

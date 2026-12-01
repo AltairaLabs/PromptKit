@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	rtpipeline "github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
@@ -15,6 +16,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/selection"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -144,33 +146,24 @@ func TestVADProviderConfig_CarriesBlockedMessage(t *testing.T) {
 	assert.Nil(t, vadProviderConfig(&Config{}).BlockedMessage)
 }
 
-// Skill tool grants must reach VAD mode's provider stage.
-//
-// #1957/#1980 made a skill's allowed-tools extend the prompt baseline through
-// ProviderConfig.ToolGrants, wired as a live accessor because activation
-// happens mid-turn. The streaming sibling in builder.go sets it; VAD did not,
-// so a voice session saw a skill activate and then found none of the tools it
-// granted. Same silent-omission class as the message log above.
-func TestVADProviderConfig_CarriesToolGrants(t *testing.T) {
-	cfg := &Config{ToolGrants: func() []string { return []string{"refund"} }}
+// The conversation's toolset must reach VAD mode's provider stage. It is
+// what replaced ToolGrants, DescribeTool and ToolLoading here (#2955): a
+// skill activated by voice grants its tools (#1957/#1980) and the
+// skill__activate index follows the workflow state's filter (#2326) through
+// the toolset's recompute, so voice offers what text offers.
+func TestVADProviderConfig_CarriesToolset(t *testing.T) {
+	cat, err := toolset.NewCatalog(toolset.Sources{PackTools: []*tools.ToolDescriptor{
+		{Name: "refund", Mode: "mock", InputSchema: []byte(`{"type":"object"}`)},
+	}})
+	require.NoError(t, err)
+	ts := toolset.NewSessionToolset(cat, toolset.Inputs{View: capability.SessionView{PromptTools: []string{"refund"}}})
+	cfg := &Config{Toolset: ts}
 
 	got := vadProviderConfig(cfg)
 
-	require.NotNil(t, got.ToolGrants, "a skill activated by voice must grant its tools")
-	assert.Equal(t, []string{"refund"}, got.ToolGrants())
-}
-
-// The conversation's per-build tool view must reach VAD mode's provider stage,
-// or a voice session's skill__activate index ignores the workflow state's
-// skills filter (#2326).
-func TestVADProviderConfig_CarriesDescribeTool(t *testing.T) {
-	narrowed := &tools.ToolDescriptor{Name: "skill__activate", Description: "narrowed"}
-	cfg := &Config{DescribeTool: func(*tools.ToolDescriptor) *tools.ToolDescriptor { return narrowed }}
-
-	got := vadProviderConfig(cfg)
-
-	require.NotNil(t, got.DescribeTool, "voice must offer the same per-state skill index as text")
-	assert.Equal(t, "narrowed", got.DescribeTool(&tools.ToolDescriptor{Name: "skill__activate"}).Description)
+	require.Same(t, ts, got.Toolset, "voice must offer and run tools from the conversation's toolset")
+	assert.Equal(t, []string{"refund"}, got.Toolset.Active())
+	assert.Nil(t, vadProviderConfig(&Config{}).Toolset)
 }
 
 // The per-turn tool selector must reach VAD mode's provider stage.
@@ -371,17 +364,3 @@ func (*allowingVoiceHook) AfterCall(
 }
 
 var _ hooks.ProviderHook = (*allowingVoiceHook)(nil)
-
-// The conversation's tool loading mode reaches VAD mode's provider stage, so
-// a voice session keeps its tools array as a text one does.
-func TestVADProviderConfig_CarriesToolLoading(t *testing.T) {
-	cfg := &Config{ToolLoading: stage.ToolLoading{
-		Mode: stage.ToolLoadingStable, Catalog: func() []string { return []string{"refund"} },
-	}}
-
-	got := vadProviderConfig(cfg)
-
-	assert.Equal(t, stage.ToolLoadingStable, got.ToolLoading.Mode)
-	require.NotNil(t, got.ToolLoading.Catalog)
-	assert.Equal(t, []string{"refund"}, got.ToolLoading.Catalog())
-}

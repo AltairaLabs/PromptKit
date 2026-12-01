@@ -169,20 +169,18 @@ func vadProviderConfig(cfg *Config) *stage.ProviderConfig {
 		CallRate: cfg.CallRate,
 		// The conversation's tool offer history, as text's.
 		ToolOfferHistory: cfg.ToolOfferHistory,
-		// Voice keeps its tools array as text does.
-		ToolLoading: cfg.ToolLoading,
+		// Voice offers and runs tools from the conversation's toolset, as
+		// text does.
+		Toolset: cfg.Toolset,
 		// Voice tool calls act for the conversation's caller, as text ones do.
 		Caller: cfg.Caller,
 		// A blocked turn's text is the host's choice, as on text.
 		BlockedMessage: cfg.BlockedMessage,
-		// A skill activated mid-conversation extends the tool array, and
-		// selection narrows it per turn. Both are live reads on every tools
-		// build, so voice gets the same tools as text (#1957, #1980).
+		// Selection narrows what the model may call per turn, as on text
+		// (#1980). A skill activated mid-conversation extends the toolset,
+		// whose skill__activate index follows the workflow state's skills
+		// filter (#1957, #2326).
 		ToolSelector: cfg.ToolSelector,
-		ToolGrants:   cfg.ToolGrants,
-		// The skill__activate index follows the workflow state's skills
-		// filter per build, for voice as for text (#2326).
-		DescribeTool: cfg.DescribeTool,
 		// Run the continuous multi-turn loop: fire the tool loop per
 		// EndOfTurn, thread history across turns, and stay open for the next
 		// utterance — rather than the unary default that drains the whole

@@ -72,19 +72,26 @@ Consequences, and they bite:
   `localHandlersAccessor` that reads the conversation's handler maps under its
   mutex — the copy alone would fail post-Open registrations with "no handler
   registered". Any new build-time snapshot needs the same treatment.
-- **A tool absent from the registry at build time stays absent.** Registering a
-  handler is not enough; register a live executor on `conv.ToolRegistry()`
-  (see `TestComposition_EmbeddedState_RunsViaSend`).
-- **Skill tool grants are a live accessor, not a build-time list.** A skill's
-  `allowed-tools` extend the prompt's baseline on activation, capped by the
-  PACK's `tools` (not the prompt's — `SkillsCapability.Init` sets that
-  ceiling). Activation happens mid-turn via `skill__activate`, so the
-  `ProviderStage` reads `ProviderConfig.ToolGrants` (wired to
-  `Executor().ActiveTools` through `intpipeline.Config.ToolGrants`) on every
-  tools build and rebuilds the array after any tool round that changed it.
-  A rebuild busts the provider's cached prefix, so it happens only on a real
-  change. Compositions (RFC 0010) build their own provider stages and are not
-  wired. See #1957 and `sdk/skills_tool_grant_test.go`.
+- **Tools come from the conversation's session toolset, not the registry.**
+  The first build makes the conversation's catalog (`sdk/session_tools.go`):
+  the registry's pack and host tools plus the built-in capabilities as
+  runtime capabilities (workflow, skills, memory, a2a, media). The text and
+  VAD provider stages offer and run tools from `ProviderConfig.Toolset`.
+  Executors are read from `conv.ToolRegistry()` live, and a tool registered
+  on it after `Open` (with `Register`/`RegisterExecutor`) reaches a new
+  catalog (`Catalog.WithHostTools`) at the start of the next turn, offered
+  when the prompt's tools list selects it (see
+  `TestComposition_EmbeddedState_RunsViaSend`). Nothing a session does may
+  write to the registry: workflow tools and client tools are toolset
+  inputs only (#2955).
+- **The toolset is recomputed, never rebuilt per round.** It is recomputed
+  at the start of each turn (client tools, skills selection, host tools), on
+  a workflow commit (`onTransitionCommitted`, which runs inside the
+  resolver mid-turn), and after a skill activates or deactivates (the skills
+  capability's `ChangeKey` hook). A skill's grant is appended to the array,
+  capped by the pack's `tools`. Composition steps get
+  `toolset.ComputeStep`, and their calls count toward the workflow's
+  `max_tool_calls`. See #1957 and `sdk/session_toolset_test.go`.
 - **Duplex renders the system prompt once per session, not per turn.** The
   duplex pipeline's single `Process` run resolves variable providers once,
   renders once, and `DuplexProviderStage` creates the provider session with

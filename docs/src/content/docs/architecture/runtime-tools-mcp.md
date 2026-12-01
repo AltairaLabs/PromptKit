@@ -58,7 +58,7 @@ graph TB
     MCPX --> Srv
 ```
 
-The registry is the single store of tool descriptors. `NewRegistryWithRepository` reads a `ToolRepository` once, at construction, and copies every descriptor into the registry. Capability tools such as `skill__activate` and the per-state `workflow__transition` register into the same map, so `Unregister` removes a descriptor from every read path. A registry holds one executor per name, and registering a second executor under a name evicts the first. Each conversation therefore derives its own registry with `Child()`.
+The registry is the single store of tool descriptors. `NewRegistryWithRepository` reads a `ToolRepository` once, at construction, and copies every descriptor into the registry. Capability tools such as `skill__activate` register into the same map, so `Unregister` removes a descriptor from every read path. The SDK offers tools from each conversation's session toolset, not from the registry: workflow tools are never registered, and the registry is one source of the conversation's catalog. A registry holds one executor per name, and registering a second executor under a name evicts the first. Each conversation therefore derives its own registry with `Child()`.
 
 A `ToolDescriptor` carries the tool's name, description, JSON Schema for input and output, a `Mode`, a timeout and the mode-specific configuration. The namespace comes from the name: `mcp__fs__read` has namespace `mcp`. The namespaces `a2a`, `mcp`, `workflow`, `memory`, `skill`, `image` and `video` mark system tools.
 

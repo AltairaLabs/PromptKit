@@ -11,6 +11,7 @@ import (
 // concurrent use, so a provider stage can read it while the session owner
 // recomputes it.
 type SessionToolset struct {
+	// cat is guarded by writeMu for writes and mu for reads.
 	cat *Catalog
 
 	// writeMu serializes Recompute calls, so a slower Compute never replaces
@@ -41,7 +42,22 @@ func NewSessionToolset(cat *Catalog, in Inputs) *SessionToolset {
 func (s *SessionToolset) Recompute(in Inputs) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	s.install(Compute(s.cat, in))
+	s.install(Compute(s.Catalog(), in))
+}
+
+// RecomputeOn replaces the session's catalog with cat and its tools with
+// those [Compute] returns for in on it, as one Recompute. The session owner
+// calls it when the host changed the catalog, such as tools the host
+// registered after the session started ([Catalog.WithHostTools]); readers
+// holding the toolset see the new catalog from then on.
+func (s *SessionToolset) RecomputeOn(cat *Catalog, in Inputs) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	array, active := Compute(cat, in)
+	s.mu.Lock()
+	s.cat = cat
+	s.mu.Unlock()
+	s.install(array, active)
 }
 
 // NewStepToolset returns the toolset for one composition step on cat,
@@ -69,7 +85,11 @@ func (s *SessionToolset) install(array []Entry, active []string) {
 }
 
 // Catalog returns the catalog the session computes its tools from.
-func (s *SessionToolset) Catalog() *Catalog { return s.cat }
+func (s *SessionToolset) Catalog() *Catalog {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cat
+}
 
 // Array returns the session's tools array, in the order it is sent.
 func (s *SessionToolset) Array() []Entry {

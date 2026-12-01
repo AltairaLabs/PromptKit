@@ -37,9 +37,12 @@ func newAlwaysCallProvider() *alwaysCallProvider {
 func (p *alwaysCallProvider) SupportsStreaming() bool { return false }
 
 func (p *alwaysCallProvider) PredictWithTools(
-	_ context.Context, _ providers.PredictionRequest, tools providers.ProviderTools, _ string,
+	_ context.Context, _ providers.PredictionRequest, tools providers.ProviderTools, choice string,
 ) (providers.PredictionResponse, []types.MessageToolCall, error) {
-	if tools == nil {
+	// Under tool choice none a model cannot call a tool, as a real provider
+	// cannot: the toolset keeps the array and sends none once the turn's
+	// budget is spent (#2955).
+	if tools == nil || choice == "none" {
 		return providers.PredictionResponse{Content: "here is your answer"}, nil, nil
 	}
 	p.mu.Lock()

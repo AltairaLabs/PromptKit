@@ -32,10 +32,12 @@ type nudgeScriptProvider struct {
 	mu      sync.Mutex
 	script  [][]types.MessageToolCall
 	offered [][]string
-	choices []string
-	seen    [][]types.Message
-	active  [][]string          // PredictionRequest.ActiveTools, per call
-	descs   []map[string]string // each offered tool's description, per call
+	// sentOrder is each call's tool names in the order sent.
+	sentOrder [][]string
+	choices   []string
+	seen      [][]types.Message
+	active    [][]string          // PredictionRequest.ActiveTools, per call
+	descs     []map[string]string // each offered tool's description, per call
 }
 
 func newNudgeScriptProvider(script ...[]types.MessageToolCall) *nudgeScriptProvider {
@@ -58,6 +60,7 @@ func (p *nudgeScriptProvider) PredictWithTools(
 			described[d.Name] = d.Description
 		}
 	}
+	p.sentOrder = append(p.sentOrder, append([]string(nil), names...))
 	sort.Strings(names)
 	p.offered = append(p.offered, names)
 	p.descs = append(p.descs, described)
@@ -85,6 +88,27 @@ func (p *nudgeScriptProvider) offeredOn(t *testing.T, call int) []string {
 	defer p.mu.Unlock()
 	require.Greater(t, len(p.offered), call)
 	return p.offered[call]
+}
+
+// callableOn returns the tool names the model could call on the call-th
+// model call (0-based), sorted: the request's ActiveTools when it narrowed
+// the tools array, else the array. The toolset keeps the array across a
+// turn and narrows only what may be called (#2955), so a withdrawn tool is
+// read here, not from offeredOn.
+func (p *nudgeScriptProvider) callableOn(t *testing.T, call int) []string {
+	t.Helper()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	require.Greater(t, len(p.offered), call)
+	if p.active[call] == nil {
+		return p.offered[call]
+	}
+	out := append([]string{}, p.active[call]...)
+	sort.Strings(out)
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // resultsOn returns the text of each tool result the model was given on the
@@ -198,7 +222,7 @@ func TestNudgeRound_NewCallsCountTowardTheBudget(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.EqualValues(t, 2, lookups.Load(), "c1 and c3 ran; c4 is over the budget")
-	assert.Nil(t, provider.offeredOn(t, 2), "the budget spent in the nudged round withdraws the tools")
+	assert.Nil(t, provider.callableOn(t, 2), "the budget spent in the nudged round withdraws the tools")
 	texts, _ := provider.resultsOn(3)
 	assert.Equal(t, "Tool lookup_order not executed: the tool call limit for this turn is reached", texts["c4"])
 }
@@ -236,8 +260,8 @@ func TestNudgeRound_RejectionCountsTowardExclusion(t *testing.T) {
 	_, err := conv.Send(context.Background(), "cancel my orders")
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"cancel_order", "lookup_order"}, provider.offeredOn(t, 1), "one rejection does not exclude")
-	assert.Equal(t, []string{"lookup_order"}, provider.offeredOn(t, 2),
+	assert.Equal(t, []string{"cancel_order", "lookup_order"}, provider.callableOn(t, 1), "one rejection does not exclude")
+	assert.Equal(t, []string{"lookup_order"}, provider.callableOn(t, 2),
 		"the second rejection, in the nudged round, excludes")
 }
 
@@ -334,7 +358,7 @@ func TestNudgeRound_ForcedChoiceOfAnExcludedToolFallsBackToAuto(t *testing.T) {
 
 	_, err := conv.Send(context.Background(), "cancel my orders")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"lookup_order"}, provider.offeredOn(t, 1))
+	assert.Equal(t, []string{"lookup_order"}, provider.callableOn(t, 1))
 	assert.Equal(t, []string{"cancel_order", "auto"}, provider.choicesSeen())
 }
 
@@ -367,8 +391,10 @@ func TestNudgeRound_RequiredChoiceWithNoToolsLeftFallsBackToAuto(t *testing.T) {
 
 	_, err := conv.Send(context.Background(), "cancel my orders")
 	require.NoError(t, err)
-	assert.Nil(t, provider.offeredOn(t, 1), "every tool is excluded")
-	assert.Equal(t, []string{"required", "auto"}, provider.choicesSeen())
+	assert.Nil(t, provider.callableOn(t, 1), "every tool is excluded")
+	// Re-pointed (#2955): the array is kept, and with nothing callable the
+	// round is sent tool choice none rather than auto.
+	assert.Equal(t, []string{"required", "none"}, provider.choicesSeen())
 }
 
 // A nudged round's results are in the order the model made the calls, not

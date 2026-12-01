@@ -63,6 +63,10 @@ func (e *ArtifactExecutor) Execute(
 
 // RegisterArtifactTool registers the workflow__set_artifact tool in the given
 // registry. Only registers if the spec declares artifacts on any state.
+//
+// Deprecated: a session's workflow tools come from its toolset: add
+// workflow.NewCapability to the runtime/toolset catalog; Compute offers
+// workflow__set_artifact narrowed to the state's own artifacts.
 func RegisterArtifactTool(registry *tools.Registry, spec *Spec) {
 	if registry == nil || spec == nil {
 		return

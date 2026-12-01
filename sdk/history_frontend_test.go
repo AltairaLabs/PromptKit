@@ -504,7 +504,18 @@ func TestWithClientTools_HostToolRegisteredLaterWins(t *testing.T) {
 	calls := provider.recorded()
 	require.Len(t, calls, 2)
 	assert.Equal(t, []string{"lookup", "pick"}, calls[0].toolNames())
-	assert.Equal(t, []string{"lookup"}, calls[1].toolNames(), "the host's pick is not in the prompt, and the client's is withdrawn")
+	// Re-pointed (#2955): the turn's tools are computed when it starts, so a
+	// tool the host registers mid-turn takes effect from the next turn.
+	assert.Equal(t, []string{"lookup", "pick"}, calls[1].toolNames(), "the turn keeps the tools it started with")
+
+	_, err = conv.Send(context.Background(), "again", WithClientTools(&tools.ToolDescriptor{Name: "pick", Description: "client's"}))
+	require.Error(t, err, "the client's pick now collides with the host's")
+	assert.ErrorIs(t, err, ErrToolNameConflict)
+	_, err = conv.Send(context.Background(), "again")
+	require.NoError(t, err)
+	calls = provider.recorded()
+	assert.Equal(t, []string{"lookup"}, calls[len(calls)-1].toolNames(),
+		"the host's pick is not in the prompt, and the client's is withdrawn")
 }
 
 // Turns that overlap each offer only their own tools: the second waits for
@@ -549,7 +560,10 @@ func TestWithClientTools_ForkKeepsTheTurnsTools(t *testing.T) {
 	calls := provider.recorded()
 	require.Len(t, calls, 2)
 	assert.Equal(t, []string{"lookup", "pick"}, calls[1].toolNames())
-	assert.Equal(t, "Pick one", fork.ToolRegistry().Get("pick").Description)
+	// Re-pointed (#2955): a client tool is an input of the fork's toolset, no
+	// longer registered on its registry.
+	assert.Nil(t, fork.ToolRegistry().Get("pick"))
+	assert.Equal(t, "Pick one", fork.turnTools.get("pick").Description)
 }
 
 // Every message a turn stores has a stable id, the same on every read of the

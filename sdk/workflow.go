@@ -12,7 +12,6 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/workflow"
 	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/pack"
@@ -145,6 +144,7 @@ func openWorkflowAtState(packPath, startState string, opts ...Option) (*Workflow
 	// p.Workflow is already a *workflow.Spec (the pack types are runtime-owned),
 	// so use it directly — no lossy re-copy.
 	spec := p.Workflow
+	opts = withWorkflowToolCapability(opts, spec)
 	machine := workflow.NewStateMachine(spec)
 	if startState != "" {
 		machine = workflow.NewStateMachineFromContext(spec, workflow.NewContext(startState, time.Now()))
@@ -205,6 +205,18 @@ func withWorkflowCallRate(opts []Option) []Option {
 	window := stage.NewCallRateWindow().Scoped("workflow")
 	return append(append([]Option{}, opts...),
 		withCallRateWindow(window), withToolOfferHistory(stage.NewToolOfferHistory()))
+}
+
+// withWorkflowToolCapability returns opts with the workflow's runtime
+// capability for spec appended, built once for the whole workflow: every
+// state's conversation computes its workflow tools from it, offered for the
+// state the conversation runs (#2955).
+func withWorkflowToolCapability(opts []Option, spec *workflow.Spec) []Option {
+	capab := workflow.NewCapability(spec)
+	return append(append([]Option{}, opts...), func(c *config) error {
+		c.workflowCapability = capab
+		return nil
+	})
 }
 
 // withWorkflowA2ADiscovery returns opts with the workflow's WithA2AAgent
@@ -326,7 +338,8 @@ func ResumeWorkflow(workflowID, packPath string, opts ...Option) (*WorkflowConve
 	promptName := machine.CurrentPromptTask()
 	optsWithID := make([]Option, len(opts))
 	copy(optsWithID, opts)
-	optsWithID = append(withWorkflowCallRate(optsWithID), WithConversationID(workflowID))
+	optsWithID = append(withWorkflowToolCapability(withWorkflowCallRate(optsWithID), spec),
+		WithConversationID(workflowID))
 	// The artifacts are bound for this conversation only: wc.opts is reused
 	// for every later state, which binds the artifacts' values at that time.
 	convOpts := withArtifactVars(optsWithID, spec, machine.Artifacts())
@@ -668,21 +681,21 @@ func (wc *WorkflowConversation) Transition(event string) (string, error) {
 	return wc.transitionInternal(event, contextSummary)
 }
 
-// registerWorkflowTools registers the workflow tool executors and descriptors
-// for the current state on the active conversation's tool registry.
+// registerWorkflowTools binds the active conversation's tools to the current
+// state: a TransitionExecutor on the workflow's machine, and the state, from
+// which the conversation's toolset computes the workflow tools the state
+// offers (workflow.Capability). Nothing is registered on the conversation's
+// registry, so a host's registry never holds one state's tools (#2014).
 //
 // Also installs the OnCommit hook on the TransitionExecutor so post-commit
-// work (re-register transition tool for new state events, emit observability
-// events, persist workflow context) runs from a single place when the
-// deferred transition commits via CommitPending after Send.
+// work (the destination state's tools, observability events, workflow
+// context) runs from a single place when the deferred transition commits via
+// CommitPending, mid-turn in the provider tool loop or after Send.
 //
-// The hook updates the active conversation's tool registry in place; the
-// active conv itself stays unchanged for the rest of the Send so the
-// pipeline tool loop can keep looking up the same registry. The post-Send
-// reconcileActiveConv step opens a new conversation if the workflow has
-// moved on.
+// The active conv itself stays unchanged for the rest of the Send so the
+// pipeline tool loop keeps running on it. The post-Send reconcileActiveConv
+// step opens a new conversation if the workflow has moved on.
 func (wc *WorkflowConversation) registerWorkflowTools() {
-	registry := wc.activeConv.ToolRegistry()
 	state := wc.workflowSpec.States[wc.machine.CurrentState()]
 
 	// Every conversation opened for a state — on open, on resume, and after a
@@ -690,23 +703,17 @@ func (wc *WorkflowConversation) registerWorkflowTools() {
 	// skills filter (#2314).
 	wc.applyStateSkillFilter(wc.machine.CurrentState(), state)
 
-	// Create and register transition executor (deferred commit pattern)
+	// Create the transition executor (deferred commit pattern)
 	wc.transExec = workflow.NewTransitionExecutor(wc.machine, wc.workflowSpec)
-	registry.RegisterExecutor(wc.transExec)
-	wc.transExec.RegisterForState(registry, state)
-	wc.applyWorkflowToolOverrides(registry, state, workflow.TransitionToolName)
 	wc.transExec.SetOnCommit(wc.onTransitionCommitted)
 	// OnCommitError covers deferred ProcessEvent failures so
 	// max_visits_exceeded / budget_exhausted observability events fire.
 	wc.transExec.SetOnCommitError(wc.emitWorkflowError)
 	wc.transExec.SetAuthorizer(wc.transitionAuthorizer())
 	wc.transExec.SetCaller(wc.caller())
-
-	// Create and register artifact executor if spec declares artifacts
 	wc.artifactExec = workflow.NewArtifactExecutor(wc.machine)
-	registry.RegisterExecutor(wc.artifactExec)
-	workflow.RegisterArtifactTool(registry, wc.workflowSpec)
-	wc.applyWorkflowToolOverrides(registry, nil, workflow.ArtifactToolName)
+
+	wc.activeConv.setWorkflowState(wc.transExec, state, nil)
 
 	// Hand the provider tool loop a resolver so a transition applies mid-turn
 	// and the destination state generates the next round. The pipeline was
@@ -717,29 +724,6 @@ func (wc *WorkflowConversation) registerWorkflowTools() {
 			wc.machine, wc.workflowSpec, wc.transExec, wc.activeConv.promptRegistry,
 		).withConversation(wc.activeConv))
 	}
-}
-
-// applyWorkflowToolOverrides applies the host's descriptor overrides for the
-// named workflow tool to the descriptor just registered for state. Open applies
-// overrides before a workflow registers its tools, so each registration of a
-// workflow tool applies them again (#2963). Registration builds a fresh
-// descriptor every time, so the patch never lands on an already-patched one.
-// It does nothing where the registration left the previous descriptor in
-// place (an externally orchestrated state) or removed it (a terminal state).
-func (wc *WorkflowConversation) applyWorkflowToolOverrides(
-	registry *tools.Registry, state *workflow.State, toolName string,
-) {
-	if wc.activeConv == nil || (state != nil && (workflow.OrchestrationOf(state) == workflow.OrchestrationExternal ||
-		workflow.IsTerminal(state))) {
-		return
-	}
-	var overrides []toolDescriptorOverride
-	for _, ov := range wc.activeConv.config.toolDescriptorOverrides {
-		if ov.name == toolName {
-			overrides = append(overrides, ov)
-		}
-	}
-	applyToolDescriptorOverrides(registry, overrides)
 }
 
 // onTransitionCommitted runs the post-commit work after a deferred
@@ -756,14 +740,14 @@ func (wc *WorkflowConversation) onTransitionCommitted(result *workflow.Transitio
 	}
 	if wc.activeConv != nil && wc.transExec != nil {
 		if newState := wc.workflowSpec.States[result.To]; newState != nil {
-			registry := wc.activeConv.ToolRegistry()
-			wc.transExec.RegisterForState(registry, newState)
-			wc.applyWorkflowToolOverrides(registry, newState, workflow.TransitionToolName)
 			// A mid-turn handoff runs the destination state's rounds in this
-			// same conversation, so its skills filter applies here, before
-			// those rounds, not only once reconcileActiveConv opens the next
-			// conversation.
+			// same conversation, so its skills filter and its tools apply
+			// here, before those rounds, not only once reconcileActiveConv
+			// opens the next conversation. The commit runs inside the
+			// conversation's WorkflowStateResolver (or after Send), so the
+			// provider stage reads the recomputed toolset for the next round.
 			wc.applyStateSkillFilter(result.To, newState)
+			wc.activeConv.setWorkflowState(wc.transExec, newState, wc.statePromptTools(newState))
 		}
 	}
 	wc.emitTransitionEvents(result, result.To, wc.machine.CurrentPromptTask())
@@ -776,6 +760,18 @@ func (wc *WorkflowConversation) onTransitionCommitted(result *workflow.Transitio
 	if wc.activeConv != nil {
 		wc.activeConv.evalMW.recordWorkflowStep()
 	}
+}
+
+// statePromptTools returns the tools list of state's prompt, as the pack
+// declares it; nil for a state with no prompt.
+func (wc *WorkflowConversation) statePromptTools(state *workflow.State) []string {
+	if wc.sdkPack == nil || state == nil {
+		return nil
+	}
+	if p := wc.sdkPack.Prompts[state.PromptTask]; p != nil {
+		return p.Tools
+	}
+	return []string{}
 }
 
 // dispatchWorkflowStepEvals runs the active conversation's on_workflow_step

@@ -258,7 +258,8 @@ func applyMCPServerConfigs(c *config, specs []pkgconfig.MCPServerConfig) error {
 }
 
 // applySelectorBindings records which declared selectors drive skills and
-// tool selection, and how the tools array is loaded (spec.tool_loading).
+// tool selection. spec.tool_loading is deprecated and ignored: the tools
+// array is the conversation's toolset (#2955).
 func applySelectorBindings(c *config, spec *pkgconfig.RuntimeConfigSpec) {
 	if spec.Skills != nil && spec.Skills.Selector != "" {
 		c.skillsSelectorName = spec.Skills.Selector
@@ -266,10 +267,9 @@ func applySelectorBindings(c *config, spec *pkgconfig.RuntimeConfigSpec) {
 	if spec.ToolSelector != "" {
 		c.toolSelectorName = spec.ToolSelector
 	}
-	// Only if not already set: an explicit WithToolLoading wins, before or after.
-	//nolint:staticcheck // SA1019: spec.tool_loading is read until the SDK offers from its toolset (#2955)
-	if loading := spec.ToolLoading; loading != nil && loading.Mode != "" && c.toolLoading.Mode == "" {
-		c.toolLoading = ToolLoading{Mode: ToolLoadingMode(loading.Mode)}
+	//nolint:staticcheck // SA1019: read only to warn that it is ignored (#2955)
+	if loading := spec.ToolLoading; loading != nil && loading.Mode != "" {
+		warnToolLoadingIgnored(loading.Mode)
 	}
 }
 

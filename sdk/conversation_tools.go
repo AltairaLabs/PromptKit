@@ -866,7 +866,7 @@ func (c *Conversation) registerMCPExecutors() {
 	// to executor name "mcp", which only the runtime executor satisfies.
 	// It and the tracking come before the listing: tools that a retry
 	// lists later land in this registry and need the executor behind them.
-	c.toolRegistry.RegisterExecutor(tools.NewMCPExecutor(c.mcpRegistry))
+	c.toolRegistry.RegisterExecutor(c.mcpExecutor())
 	if c.mcpTools != nil {
 		c.mcpTools.track(c.toolRegistry)
 	}
@@ -892,6 +892,20 @@ func (c *Conversation) registerMCPExecutors() {
 		logger.Warn("mcp tools not registered for some servers: listing their tools failed; retrying in the background",
 			"servers", unlisted)
 	}
+}
+
+// mcpExecutor returns the executor the conversation's MCP tools run on: one
+// over the conversation's own servers, or, when the registry it was opened
+// with already has an "mcp" executor (the host's MCP servers), one that runs
+// each call on the executor whose servers listed the tool. Host and session
+// MCP tools both route to the one executor named "mcp" (#2955).
+func (c *Conversation) mcpExecutor() tools.Executor {
+	session := tools.NewMCPExecutor(c.mcpRegistry)
+	host, ok := c.toolRegistry.LookupExecutor(session.Name())
+	if !ok || host == nil {
+		return session
+	}
+	return &mcpRoutingExecutor{session: session, host: host, servers: c.mcpRegistry}
 }
 
 // retryUnlistedMCPServers has every server missing from listed retried in

@@ -103,9 +103,12 @@ func TestWorkflowArtifact_AnotherStatesArtifactIsRefusedToTheModel(t *testing.T)
 	require.Len(t, provider.rounds, 2)
 	refusal := provider.rounds[1].results["call-v"]
 	require.NotNil(t, refusal, "the model reads the set_artifact result back")
+	// Re-pointed (#2955): the state is offered workflow__set_artifact with its
+	// own artifacts only, so the call is refused against that schema before
+	// the state machine sees it.
 	assert.Equal(t,
-		`artifact "verdict" is not declared by the current state "intake" (it declares: summary): `+
-			`a state writes only its own artifacts`,
+		`tool workflow__set_artifact validation error (args_invalid): argument validation failed: `+
+			`[name: name must be one of the following: "summary"]`,
 		refusal.Error)
 	assert.Nil(t, wc.Context().Artifacts, "the refused write stored nothing")
 	assert.Equal(t, "intake", wc.CurrentState())

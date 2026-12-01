@@ -208,6 +208,10 @@ func (e *TransitionExecutor) ClearPending() {
 // the previous state's now-stale events. Externally orchestrated states
 // skip both register and unregister: the caller owns the descriptor's
 // lifecycle.
+//
+// Deprecated: a session's workflow tools come from its toolset: add
+// workflow.NewCapability to the runtime/toolset catalog and set this executor
+// under workflow.SessionKey; Compute offers the state's tools.
 func (e *TransitionExecutor) RegisterForState(registry *tools.Registry, state *State) {
 	if registry == nil || state == nil {
 		return

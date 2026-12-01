@@ -1029,45 +1029,21 @@ func TestHandleTransitionTool(t *testing.T) {
 	assert.Equal(t, "User wants billing help", pending.ContextSummary)
 }
 
+// Re-pointed (#2955): workflow tools are no longer registered on the
+// conversation's registry. The state's toolset holds workflow__transition,
+// run by the workflow's own TransitionExecutor.
 func TestRegisterWorkflowTools_InternalState(t *testing.T) {
-	spec := &workflow.Spec{
-		Version: 1,
-		Entry:   "intake",
-		States: map[string]*workflow.State{
-			"intake": {
-				PromptTask:    "gather_info",
-				OnEvent:       map[string]string{"InfoComplete": "processing"},
-				Orchestration: packspec.Ptr(workflow.OrchestrationInternal),
-			},
-			"processing": {PromptTask: "process"},
-		},
-	}
-	machine := workflow.NewStateMachine(spec)
+	wc, err := OpenWorkflow(writeWorkflowTestPack(t, descriptorOverrideWorkflowPack),
+		WithSkipSchemaValidation(), WithProvider(mock.NewProvider("mock", "mock-model", false)))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
+	conv := wc.ActiveConversation()
 
-	conv := &Conversation{
-		toolRegistry: tools.NewRegistry(),
-		handlers:     make(map[string]ToolHandler),
-		config:       &config{},
-	}
-
-	wfCap := NewWorkflowCapability()
-
-	wc := &WorkflowConversation{
-		machine:      machine,
-		workflowSpec: spec,
-		activeConv:   conv,
-		workflowCap:  wfCap,
-	}
-
-	wc.registerWorkflowTools()
-
-	// Tool should be registered with executor mode
-	tool := conv.ToolRegistry().Get(workflow.TransitionToolName)
-	assert.NotNil(t, tool)
-	assert.Equal(t, workflow.TransitionExecutorMode, tool.Mode)
-
-	// TransitionExecutor should be created
-	assert.NotNil(t, wc.transExec)
+	assert.Nil(t, conv.ToolRegistry().Get(workflow.TransitionToolName), "nothing is registered on the registry")
+	entry, ok := conv.toolset().Lookup(workflow.TransitionToolName)
+	require.True(t, ok, "the internal state's toolset holds the transition tool")
+	assert.Same(t, wc.transExec, entry.Executor, "run by the workflow's TransitionExecutor")
+	assert.True(t, conv.toolset().Allows(workflow.TransitionToolName))
 }
 
 func TestRegisterWorkflowTools_ExternalState(t *testing.T) {

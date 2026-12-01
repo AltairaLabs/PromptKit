@@ -209,6 +209,9 @@ func (tl *toolLoop) prepareToolsetActive() {
 		}
 	}
 	r.offers.setStable(active, tl.catalog.names)
+	if tl.exhausted {
+		r.offers.markSpent()
+	}
 	r.markSent(offer)
 	s.recordOffered(providerDescriptors(offer))
 }

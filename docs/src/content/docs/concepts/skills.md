@@ -96,9 +96,9 @@ Skills compose with the tool system in a hierarchy:
 
 When a skill activates, its `allowed-tools` extend the prompt's tool set, capped at the tools the pack declares. A skill cannot grant a tool the pack does not define. Deactivating a skill withdraws the tools it granted, unless another active skill still grants them.
 
-In the default tool loading mode, `rebuild`, a grant that changes the tool set changes the tools array the next round sends the provider. A provider that caches the prompt cannot reuse its cache for that round: Claude writes the whole prefix to its cache again. The conversation's event bus reports the change as `tool.offer.rebuilt` with the reason `skill_grant`.
+An activation appends the tools it grants to the end of the tools array the next round sends the provider. The rest of the array is unchanged, so a provider that caches the prompt keeps the part of its cache before the new tools. The conversation's event bus reports the change as `tool.offer.rebuilt` with the reason `skill_grant`. A deactivation removes the skill's tools from the array.
 
-`sdk.WithToolLoading(sdk.ToolLoading{Mode: sdk.ToolLoadingStable})` keeps the cache instead. Every call then carries the same tools array, which includes every pack tool a skill can grant, and a grant changes only which of those tools the model may call.
+`sdk.WithToolLoading` and RuntimeConfig's `spec.tool_loading.mode` are deprecated and ignored: no mode loads every grantable tool up front.
 
 Controlling which skills a conversation can activate therefore controls which extra tools the model can reach. A call to a skill's tool while the skill is not active is refused, with the result `Tool <name> was not run: it is not available this turn`, and the tool does not run. The check is made for every round, so a call in the round after `skill__activate` returns runs, and a call in the round after `skill__deactivate` returns is refused.
 

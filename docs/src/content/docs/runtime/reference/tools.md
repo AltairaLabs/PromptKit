@@ -137,6 +137,7 @@ Tools load from YAML or JSON files with Registry.LoadToolFromBytes, or are regis
   - [func \(r \*Registry\) ExecuteCall\(ctx context.Context, call ToolCall\) \(\*ToolResult, error\)](<#Registry.ExecuteCall>)
   - [func \(r \*Registry\) ExecuteCallAsyncAdmitted\(ctx context.Context, call ToolCall, admit func\(\) error\) \(\*ToolExecutionResult, error\)](<#Registry.ExecuteCallAsyncAdmitted>)
   - [func \(r \*Registry\) ExecuteCallWith\(ctx context.Context, tool \*ToolDescriptor, executor Executor, call ToolCall, admit func\(\) error\) \(\*ToolExecutionResult, error\)](<#Registry.ExecuteCallWith>)
+  - [func \(r \*Registry\) Executors\(\) \[\]Executor](<#Registry.Executors>)
   - [func \(r \*Registry\) Fork\(\) \*Registry](<#Registry.Fork>)
   - [func \(r \*Registry\) Get\(name string\) \*ToolDescriptor](<#Registry.Get>)
   - [func \(r \*Registry\) GetByNamespace\(ns string\) \[\]\*ToolDescriptor](<#Registry.GetByNamespace>)
@@ -1474,7 +1475,7 @@ func (r *Registry) AdmitSettledRelease(toolName string, admit func() error) (rel
 AdmitSettledRelease is AdmitSettled, also returning release, which takes the registry's count of the call back: for a settled call whose result is then never used \(its turn was abandoned\). release is nil when the call is refused. It does not take back what admit counted.
 
 <a name="Registry.AdoptExecutors"></a>
-### func \(\*Registry\) [AdoptExecutors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L178>)
+### func \(\*Registry\) [AdoptExecutors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L218>)
 
 ```go
 func (r *Registry) AdoptExecutors(from *Registry)
@@ -1496,7 +1497,7 @@ CheckResult holds content \(and parts\), a result produced for a call to toolNam
 It is for a host that runs a call itself, such as a held call it approved, so its result is held to the same contract as one the registry ran.
 
 <a name="Registry.Child"></a>
-### func \(\*Registry\) [Child](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L23>)
+### func \(\*Registry\) [Child](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L26>)
 
 ```go
 func (r *Registry) Child(opts ...RegistryOption) *Registry
@@ -1511,7 +1512,7 @@ Executor lookup falls through to the parent only for names the child never regis
 Child is nil\-receiver safe: a nil parent yields a standalone registry, so a caller can write reg = hostRegistry.Child\(\) without checking whether the host supplied one. The child takes the parent's default timeout, result size limit and rate limiter, and options passed to Child override them.
 
 <a name="Registry.Detached"></a>
-### func \(\*Registry\) [Detached](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L157>)
+### func \(\*Registry\) [Detached](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L197>)
 
 ```go
 func (r *Registry) Detached() *Registry
@@ -1574,6 +1575,15 @@ func (r *Registry) ExecuteCallWith(ctx context.Context, tool *ToolDescriptor, ex
 ExecuteCallWith is ExecuteCallAsyncAdmitted for a tool the caller resolved itself: tool is the definition the call is held to and executor the one that runs it, so neither is looked up in the registry, and tool need not be registered. The call's arguments are coerced toward and validated against tool's input schema; the registry's rate limit, tool's TimeoutMs \(the registry's default timeout when it sets none\) and the result checks apply as they do to a registered tool. A nil tool or executor returns an error.
 
 It is for a session that holds its own definition of a tool, such as one a workflow state narrowed \(runtime/toolset\), and its own executor for it.
+
+<a name="Registry.Executors"></a>
+### func \(\*Registry\) [Executors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L143>)
+
+```go
+func (r *Registry) Executors() []Executor
+```
+
+Executors returns every executor visible from this registry, sorted by name: its own and, for a registry made with Child, its parent chain's, the nearest registration of a name winning, as lookups resolve it.
 
 <a name="Registry.Fork"></a>
 ### func \(\*Registry\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L157>)
@@ -1661,7 +1671,7 @@ func (r *Registry) LoadToolFromBytes(filename string, data []byte) error
 LoadToolFromBytes loads a tool descriptor from raw bytes data. A filename ending in .yaml or .yml selects the YAML parser, which requires the Kubernetes manifest form \(apiVersion, kind: Tool, metadata, spec\); any other filename selects JSON. The descriptor must have a name, description, input schema, output schema and a valid mode, or an error is returned. A TimeoutMs of 0 is replaced with the registry default. The filename is used for the parser choice and in error messages.
 
 <a name="Registry.LookupExecutor"></a>
-### func \(\*Registry\) [LookupExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L127>)
+### func \(\*Registry\) [LookupExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L136>)
 
 ```go
 func (r *Registry) LookupExecutor(name string) (Executor, bool)
@@ -1701,7 +1711,7 @@ A registry holds exactly one executor per name, so registering a second one unde
 RegisterExecutor logs the replacement at Warn. Give each conversation its own executors with [Registry.Child](<#Registry.Child>). A nil executor is ignored.
 
 <a name="Registry.RegisterLocal"></a>
-### func \(\*Registry\) [RegisterLocal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L75>)
+### func \(\*Registry\) [RegisterLocal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L81>)
 
 ```go
 func (r *Registry) RegisterLocal(descriptor *ToolDescriptor) error
@@ -1710,6 +1720,8 @@ func (r *Registry) RegisterLocal(descriptor *ToolDescriptor) error
 RegisterLocal registers a descriptor on this registry alone: unlike Register, never on the parent of a registry made with Child, so it is invisible to the parent and to the parent's other children. Get, GetTool and tool execution resolve it, after every descriptor the registry and its parent chain hold, so one registered there under the same name, even later, wins over it. List, GetTools, IterateTools and GetByNamespace do not include it. It replaces a local descriptor of the same name, and sets its Namespace from its name.
 
 It is for a descriptor that belongs to one conversation's run, such as a tool an application offers the model at runtime.
+
+Deprecated: a tool one session offers belongs in that session's toolset: pass it as runtime/toolset Inputs.ClientTools, never on a registry.
 
 <a name="Registry.Unregister"></a>
 ### func \(\*Registry\) [Unregister](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L213>)
@@ -1725,13 +1737,15 @@ The workflow runtime uses it when a state machine transitions into a terminal st
 Removal is final for every read path: Get, GetTool and List all read the same store. There is no repository fallback that restores the descriptor. On a registry made with Child, the descriptor is removed from the parent.
 
 <a name="Registry.UnregisterLocal"></a>
-### func \(\*Registry\) [UnregisterLocal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L95>)
+### func \(\*Registry\) [UnregisterLocal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L104>)
 
 ```go
 func (r *Registry) UnregisterLocal(name string) bool
 ```
 
 UnregisterLocal removes a descriptor RegisterLocal registered, and reports whether there was one.
+
+Deprecated: see RegisterLocal; recompute the session's toolset without the tool instead.
 
 <a name="RegistryOption"></a>
 ## type [RegistryOption](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L48>)

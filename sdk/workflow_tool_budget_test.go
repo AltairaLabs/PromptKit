@@ -2,12 +2,14 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -163,4 +165,82 @@ func TestWorkflowResolverHolder_RecordToolCallsIsSafeWhenUnset(t *testing.T) {
 		empty.RecordToolCalls(1)
 		plain.RecordToolCalls(1)
 	})
+}
+
+// compositionBudgetPackJSON: the entry state is a composition whose agent
+// step calls note twice (budgetTurnRepo) and whose tool step calls it once,
+// under a workflow budget of 2 tool calls.
+const compositionBudgetPackJSON = `{
+	"id": "composition-budget-pack", "version": "1.0.0",
+	"template_engine": {"version": "v1", "syntax": "handlebars", "features": []},
+	"prompts": {
+		"work_prompt": {"id": "work_prompt", "name": "Work", "version": "1.0.0",
+			"system_template": "You work.", "tools": ["note"]},
+		"done_prompt": {"id": "done_prompt", "name": "Done", "version": "1.0.0", "system_template": "Done."}
+	},
+	"tools": {
+		"note": {"name": "note", "description": "record a note",
+			"parameters": {"type": "object", "properties": {"text": {"type": "string"}}}}
+	},
+	"workflow": {
+		"version": 1, "entry": "compose",
+		"engine": {"budget": {"max_tool_calls": 2}},
+		"states": {
+			"compose": {"orchestration": "composition", "composition": "flow", "on_event": {"Finish": "done"}},
+			"done": {"prompt_task": "done_prompt"}
+		}
+	},
+	"compositions": {"flow": {"version": 1,
+		"steps": [
+			{"id": "ag", "kind": "agent", "prompt_task": "work_prompt", "input": "${input}", "tools": ["note"]},
+			{"id": "t", "kind": "tool", "tool": "note", "args": {"text": "three"}, "depends_on": ["ag"]}
+		],
+		"output": "t"}}
+}`
+
+// noteExecutor runs note and records each call's text.
+type noteExecutor struct {
+	mu    sync.Mutex
+	texts []string
+}
+
+func (e *noteExecutor) Name() string { return "local" }
+
+func (e *noteExecutor) Execute(_ context.Context, _ *tools.ToolDescriptor, args json.RawMessage) (json.RawMessage, error) {
+	var in struct {
+		Text string `json:"text"`
+	}
+	_ = json.Unmarshal(args, &in)
+	e.mu.Lock()
+	e.texts = append(e.texts, in.Text)
+	e.mu.Unlock()
+	return json.RawMessage(`{"ok":true}`), nil
+}
+
+// The tool calls a composition's steps make count toward the enclosing
+// workflow's max_tool_calls (#1785, #2955): the agent step's and the tool
+// step's. The composition runs to completion; the next transition is refused.
+func TestWorkflow_CompositionStepCallsCountTowardBudget(t *testing.T) {
+	provider := mock.NewToolProviderWithRepository("mock", "mock-model", false, &budgetTurnRepo{})
+	wc, err := OpenWorkflow(createTestPackFile(t, compositionBudgetPackJSON),
+		WithSkipSchemaValidation(), WithProvider(provider))
+	require.NoError(t, err)
+	defer wc.Close()
+	exec := &noteExecutor{}
+	wc.ActiveConversation().ToolRegistry().RegisterExecutor(exec)
+
+	_, err = wc.Send(context.Background(), "go")
+	require.NoError(t, err, "a composition is never stopped for the budget")
+
+	exec.mu.Lock()
+	assert.ElementsMatch(t, []string{"one", "two", "three"}, exec.texts, "every step's call ran")
+	exec.mu.Unlock()
+	assert.Equal(t, 3, wc.Context().TotalToolCalls, "the steps' calls reach the workflow context")
+
+	_, err = wc.Transition("Finish")
+	var budgetErr *workflow.BudgetExhaustedError
+	require.ErrorAs(t, err, &budgetErr)
+	assert.Equal(t, 3, budgetErr.Current)
+	assert.Equal(t, 2, budgetErr.Max)
+	assert.Equal(t, "compose", wc.CurrentState())
 }

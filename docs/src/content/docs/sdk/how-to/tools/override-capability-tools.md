@@ -94,13 +94,13 @@ Adding a field to the input schema makes the model send it. Whether your code ca
 
 [Memory and grounding](/sdk/how-to/conversations/use-memory/#backend-specific-arguments) walks through the memory case.
 
-A workflow registers `workflow__transition` and `workflow__set_artifact` after the conversation opens, and registers `workflow__transition` again for every state, so the override applies at each registration: the model sees your patched descriptor at the entry state and after every transition. Opening the workflow still logs the "tool not registered" warning below for these two tools. It is expected, and the override applies when the workflow registers them.
+A workflow's `workflow__transition` and `workflow__set_artifact` are not registered on the conversation's registry. The override applies once, to the conversation's tool catalog, and each state narrows the patched descriptor: `workflow__transition` to the state's events, `workflow__set_artifact` to the state's own artifacts. The model sees your patched descriptor at the entry state and after every transition. Opening the workflow still logs the "tool not registered" warning below for these two tools, because the registry does not hold them; the override still applies.
 
 Overrides change the descriptor only. The executor stays the one the capability registered, and other tools and the capability lifecycle are unaffected.
 
 ## Verify
 
-Print the descriptor the conversation registered:
+For a capability that registers its tools on the conversation's registry, such as memory, print the descriptor it registered:
 
 ```go
 registry := conv.ToolRegistry()

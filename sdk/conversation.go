@@ -190,6 +190,11 @@ type Conversation struct {
 	// changes. Shared with forks, which share mcpRegistry.
 	mcpTools *mcpToolSync
 
+	// tools is the conversation's catalog and session toolset, built on the
+	// first pipeline build (initSessionTools). The provider stage offers and
+	// runs tools from the toolset.
+	tools *sessionTools
+
 	// Platform capabilities (workflow, a2a, memory, etc.)
 	capabilities           []Capability
 	capabilitiesRegistered bool // guards against re-registering capability tools on every pipeline build
@@ -464,18 +469,20 @@ func extractUserText(msg *types.Message) string {
 	return sb.String()
 }
 
-// skillToolGrants returns the pack tools the active skills currently grant
-// beyond the prompt's baseline. It is handed to the pipeline as a live
-// accessor (intpipeline.Config.ToolGrants) because the pipeline is built once
-// and skills activate mid-turn; the provider stage re-reads it on every tools
-// build. Nil when no skills capability is present (#1957).
-func (c *Conversation) skillToolGrants() []string {
-	for _, cap := range c.capabilities {
-		if sc, ok := cap.(*SkillsCapability); ok && sc.executor != nil {
+// realtimeToolGrants returns, for a realtime session's pipeline
+// (streamProvider set), the live accessor of the pack tools the active skills
+// grant: a realtime session offers its tools from the registry, not the
+// toolset. Nil for any other pipeline.
+func (c *Conversation) realtimeToolGrants(streamProvider providers.StreamInputSupport) func() []string {
+	if streamProvider == nil {
+		return nil
+	}
+	return func() []string {
+		if sc := c.skillsCapability(); sc != nil && sc.executor != nil {
 			return sc.executor.ToolsFor(c.skillSet)
 		}
+		return nil
 	}
-	return nil
 }
 
 // withConversationState attaches this conversation's share of the state that
@@ -536,6 +543,9 @@ func (c *Conversation) refreshSelectorBoundCapabilities(ctx context.Context, que
 		selected := sc.selectSkills(ctx, query, c.skillSet)
 		c.skillSelection.Store(&selected)
 	}
+	// The turn's tools: its client tools and skill selection, and any host
+	// tool registered since the last turn.
+	c.refreshTools()
 }
 
 // skillsCapability returns the conversation's skills capability, or nil.
@@ -559,41 +569,27 @@ func (c *Conversation) preloadedSkillInstructions() string {
 	return sc.preloadedInstructions(c.skillSet)
 }
 
-// describeTool gives the provider stage this conversation's view of a
-// registered tool on every tools build (intpipeline.Config.DescribeTool).
-// Today only skill__activate differs: its index lists just the skills this
-// conversation's workflow state admits, and it is withheld when the state
-// admits none (#2326). Read per build, not fixed at registration, because a
-// transition the model makes mid-turn changes the filter between rounds.
-func (c *Conversation) describeTool(d *tools.ToolDescriptor) *tools.ToolDescriptor {
-	return c.describeToolIn(d, c.stableTools())
-}
-
-// describeToolFor is the describe function of a pipeline built for
-// streamProvider: a realtime session's (streamProvider set) does not run tool
-// loading, so it keeps rebuild mode's view whatever the conversation's mode.
-func (c *Conversation) describeToolFor(
+// realtimeDescribeTool returns, for a realtime session's pipeline
+// (streamProvider set), this conversation's view of a registered tool on
+// every tools build (intpipeline.Config.DescribeTool): skill__activate's
+// index lists just the skills this conversation's workflow state admits, and
+// it is withheld when the state admits none (#2326). Nil for any other
+// pipeline, whose toolset narrows it (conversationSkills).
+func (c *Conversation) realtimeDescribeTool(
 	streamProvider providers.StreamInputSupport,
 ) func(*tools.ToolDescriptor) *tools.ToolDescriptor {
-	if streamProvider != nil {
-		return func(d *tools.ToolDescriptor) *tools.ToolDescriptor { return c.describeToolIn(d, false) }
+	if streamProvider == nil {
+		return nil
 	}
 	return c.describeTool
 }
 
-// describeToolIn is describeTool, with stable naming whether the stage it
-// describes for runs tool loading mode stable.
-func (c *Conversation) describeToolIn(d *tools.ToolDescriptor, stable bool) *tools.ToolDescriptor {
+// describeTool is realtimeDescribeTool's describe function.
+func (c *Conversation) describeTool(d *tools.ToolDescriptor) *tools.ToolDescriptor {
 	if d == nil {
 		return nil
 	}
 	if d.Name != skills.SkillActivateTool {
-		return d
-	}
-	if stable {
-		// Stable mode keeps the index of every skill, so the tools array is the
-		// same whatever the workflow state or the skills selector; activating
-		// a skill the state does not admit is still refused.
 		return d
 	}
 	sc := c.skillsCapability()
@@ -780,6 +776,9 @@ func (c *Conversation) buildPipelineConfig(
 	if !c.capabilitiesRegistered {
 		c.registerCapabilityToolsLocked()
 	}
+	// The catalog and toolset the provider stage offers and runs tools from,
+	// built once from what is registered now.
+	c.initSessionTools()
 	toolRegistry := c.toolRegistry
 	c.handlersMu.Unlock()
 
@@ -840,15 +839,17 @@ func (c *Conversation) buildPipelineConfig(
 		CompactionStrategy:    c.config.compactionStrategy,
 		CompactionRules:       c.config.compactionRules,
 		ToolSelector:          c.config.selectors[c.config.toolSelectorName],
-		ToolGrants:            c.toolGrants,
-		DescribeTool:          c.describeToolFor(streamProvider),
+		Toolset:               c.toolset(),
+		ToolCatalog:           c.toolCatalog(),
+		ToolScope:             c.memoryScope,
+		ToolGrants:            c.realtimeToolGrants(streamProvider),
+		DescribeTool:          c.realtimeDescribeTool(streamProvider),
 		SystemPromptSuffix:    c.preloadedSkillInstructions,
 		ApprovalGate:          c.newApprovalGate(),
 		Caller:                c.config.caller,
 		BlockedMessage:        c.blockedMessageFunc(),
 		CallRate:              c.callRateWindow(),
 		ToolOfferHistory:      c.toolOfferHistory(),
-		ToolLoading:           c.stageToolLoading(),
 		SkipContentValidation: c.config.skipContentValidation,
 		StreamHold:            c.config.streamHold,
 		ToolPolicy:            c.config.toolPolicy,
@@ -1824,8 +1825,13 @@ func (c *Conversation) Fork() (*Conversation, error) {
 	}
 	c.copyTurnTools(fork)
 	// A fork gets its own active skills and memory scope: what it activates
-	// must not reach the conversation it was forked from, and vice versa.
+	// must not reach the conversation it was forked from, and vice versa. Its
+	// skills start as the parent's are now, so its toolset is computed from
+	// the same state.
 	fork.initConversationState()
+	if c.skillSet != nil {
+		fork.skillSet = c.skillSet.Clone()
+	}
 
 	// Build the fork's pipeline from the FORK, not the parent. Building it from
 	// the parent wired the fork's tool execution to the parent's registry and
@@ -1839,6 +1845,12 @@ func (c *Conversation) Fork() (*Conversation, error) {
 	// one. Taken after the build, so the executors the fork registered for
 	// itself (local, client, capabilities) keep their place.
 	forkRegistry.AdoptExecutors(c.toolRegistry)
+	// The fork's toolset is computed from the copied state: the workflow
+	// state the parent runs, its skills, and the executors just adopted.
+	if wf := c.workflowToolsSnapshot(); wf != nil {
+		fork.setWorkflowState(wf.transExec, wf.state, wf.promptTools)
+	}
+	fork.refreshTools()
 
 	// Fork the session based on current mode
 	switch c.mode {
