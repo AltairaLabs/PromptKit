@@ -786,3 +786,45 @@ func TestToolset_ActiveSkillToolOverTheBudgetIsNotAvailable(t *testing.T) {
 	assert.Equal(t, NotAvailableRefusal("refund"), calls[2].results["c2"])
 }
 
+
+// DescribeTool renaming one tool to the name of another it withholds does not
+// make the withheld tool callable: a call to that name is refused and the
+// withheld tool does not run.
+func TestToolset_RenameOntoAWithheldToolDoesNotMakeItCallable(t *testing.T) {
+	sess := newTSSession(t, "triage")
+	prov := newTSProvider([]types.MessageToolCall{tsCallArgs("c1", "lookup_order", `{}`)})
+	describe := func(d *tools.ToolDescriptor) *tools.ToolDescriptor {
+		switch d.Name {
+		case "lookup_order":
+			return nil
+		case "activate":
+			c := *d
+			c.Name = "lookup_order"
+			return &c
+		}
+		return d
+	}
+
+	runTSTurn(t, sess.stage(prov, tsStageOpts{cfg: &ProviderConfig{DescribeTool: describe}}), "go")
+
+	calls := prov.sent()
+	require.Len(t, calls, 2)
+	assert.Equal(t, []string{"lookup_order", transitionTool}, calls[0].tools)
+	assert.Equal(t, []string{transitionTool}, calls[0].active)
+	assert.Equal(t, map[string]string{"c1": NotAvailableRefusal("lookup_order")}, calls[1].results)
+	assert.Empty(t, sess.ranTools())
+}
+
+// The workflow state key is the resolver's state metadata, sorted by key,
+// scalars as written and anything else as JSON.
+func TestToolset_WorkflowStateKeyIsDeterministic(t *testing.T) {
+	st := &ProviderStage{}
+	assert.Equal(t, "", st.workflowStateKey())
+	st.SetWorkflowStateResolver(&fakeResolver{meta: map[string]any{
+		"state": "triage", "visits": 2, "done": false, "path": map[string]any{"b": 1, "a": "x"},
+	}})
+	want := "done=false\x00path={\"a\":\"x\",\"b\":1}\x00state=triage\x00visits=2\x00"
+	for range 5 {
+		assert.Equal(t, want, st.workflowStateKey())
+	}
+}
