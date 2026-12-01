@@ -212,19 +212,45 @@ func TestCapability_Bind(t *testing.T) {
 	te := NewTransitionExecutor(sm, spec)
 	c := NewCapability(spec)
 
-	bound := c.Bind(capability.SessionView{Owned: map[string]any{CapabilityName: te}})
+	var view capability.SessionView
+	capability.SetValue(&view, SessionKey, te)
+	bound, err := c.Bind(view)
+	require.NoError(t, err)
 	require.Len(t, bound, 2)
 	assert.Same(t, te, bound[0])
 	assert.Equal(t, ArtifactExecutorMode, bound[1].Name())
 
-	_, err := bound[1].Execute(context.Background(), nil, json.RawMessage(`{"name":"summary","value":"s"}`))
+	_, err = bound[1].Execute(context.Background(), nil, json.RawMessage(`{"name":"summary","value":"s"}`))
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"summary": "s"}, sm.Artifacts())
+}
 
-	assert.Nil(t, c.Bind(capability.SessionView{}), "no session executor, nothing bound")
-	assert.Nil(t, c.Bind(capability.SessionView{Owned: map[string]any{CapabilityName: "wrong type"}}))
+// A session whose owner set no transition executor cannot run the tools Offer
+// gives it, so Bind refuses rather than leaving them unbound.
+func TestCapability_BindWithoutTheSessionExecutorIsAnError(t *testing.T) {
+	c := NewCapability(capabilitySpec())
 	var nilTE *TransitionExecutor
-	assert.Nil(t, c.Bind(capability.SessionView{Owned: map[string]any{CapabilityName: nilTE}}))
+	withNil := capability.SessionView{}
+	capability.SetValue(&withNil, SessionKey, nilTE)
+	for name, view := range map[string]capability.SessionView{"unset": {}, "nil": withNil} {
+		bound, err := c.Bind(view)
+		assert.Nil(t, bound, name)
+		assert.ErrorIs(t, err, capability.ErrSessionValueMissing, name)
+		assert.EqualError(t, err,
+			`capability: session value missing: workflow needs "workflow.transition_executor"`, name)
+	}
+}
+
+// A workflow with no events and no artifacts has no tools, and binds nothing
+// without needing a session executor.
+func TestCapability_BindWithNoToolsBindsNothing(t *testing.T) {
+	spec := &Spec{Version: 2, Entry: "only", States: map[string]*State{"only": {PromptTask: "t"}}}
+	bound, err := NewCapability(spec).Bind(capability.SessionView{})
+	require.NoError(t, err)
+	assert.Empty(t, bound)
+	own, err := NewCapability(spec).Tools(capability.CatalogConfig{})
+	require.NoError(t, err)
+	assert.Empty(t, own)
 }
 
 func TestStateArtifactNames(t *testing.T) {

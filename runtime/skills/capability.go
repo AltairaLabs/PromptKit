@@ -23,7 +23,9 @@ const CapabilityName = "skills"
 // It holds only the Executor, which carries no session state, so one
 // Capability serves every session concurrently.
 type Capability struct {
-	exec *Executor
+	exec    *Executor
+	ownOnce sync.Once
+	ownDefs []*tools.ToolDescriptor
 	// warned records that a replaced skill__activate description was logged,
 	// so the warning is given once per capability.
 	warned sync.Once
@@ -44,8 +46,15 @@ func (c *Capability) Tools(capability.CatalogConfig) ([]*tools.ToolDescriptor, e
 	return c.own(), nil
 }
 
-// own builds the capability's own definitions.
+// own returns the capability's own definitions, built once: the skill
+// registry does not change after discovery.
 func (c *Capability) own() []*tools.ToolDescriptor {
+	c.ownOnce.Do(func() { c.ownDefs = c.buildOwn() })
+	return c.ownDefs
+}
+
+// buildOwn builds the capability's own definitions.
+func (c *Capability) buildOwn() []*tools.ToolDescriptor {
 	if c.exec == nil {
 		return nil
 	}
@@ -57,7 +66,7 @@ func (c *Capability) own() []*tools.ToolDescriptor {
 }
 
 // Offer implements capability.Capability. It reads State.Skills (no filter
-// when State is nil) and SelectedSkills. See [Capability] for the rule.
+// when State is nil). See [Capability] for the rule.
 func (c *Capability) Offer(s capability.SessionView) []*tools.ToolDescriptor {
 	if c.exec == nil {
 		return nil
@@ -69,7 +78,7 @@ func (c *Capability) Offer(s capability.SessionView) []*tools.ToolDescriptor {
 		}
 		filter = s.State.Skills
 	}
-	index, ok := c.exec.SkillIndexForFilter(filter, s.SelectedSkills)
+	index, ok := c.exec.SkillIndexForFilter(filter, nil)
 	if !ok {
 		return nil
 	}
@@ -86,28 +95,37 @@ func (c *Capability) Offer(s capability.SessionView) []*tools.ToolDescriptor {
 // The workflow package names it, but skills cannot import workflow.
 const orchestrationComposition = "composition"
 
-// narrowActivate returns d with the full skill index in its description
-// replaced by index, on a copy. A description that no longer carries the full
-// index (a host override replaced it) is returned as written, and logged once.
+// narrowActivate narrows d to index with NarrowActivateDescriptor, and logs
+// once when a host override left no index to narrow.
 func (c *Capability) narrowActivate(d *tools.ToolDescriptor, index string) *tools.ToolDescriptor {
-	if d == nil {
-		return nil
-	}
-	full := c.exec.SkillIndex("")
-	if index == full {
-		return d
-	}
-	if !strings.Contains(d.Description, full) {
+	out, replaced := NarrowActivateDescriptor(d, c.exec.SkillIndex(""), index)
+	if replaced {
 		c.warned.Do(func() {
 			logger.Warn("skills: skill__activate description was replaced and carries no skill index; "+
 				"offering it as written, without narrowing to the state's skills",
 				"tool", SkillActivateTool)
 		})
-		return d
 	}
-	out := *d
-	out.Description = strings.Replace(d.Description, full, index, 1)
-	return &out
+	return out
+}
+
+// NarrowActivateDescriptor returns the skill__activate descriptor d with
+// fullIndex in its description replaced by index, on a copy; d is never
+// modified. When index is fullIndex it returns d. When d's description does
+// not carry fullIndex (a host override replaced it), it returns d as written
+// and replaced is true: the override wins over the narrowing.
+func NarrowActivateDescriptor(
+	d *tools.ToolDescriptor, fullIndex, index string,
+) (out *tools.ToolDescriptor, replaced bool) {
+	if d == nil || index == fullIndex {
+		return d, false
+	}
+	if !strings.Contains(d.Description, fullIndex) {
+		return d, true
+	}
+	narrowed := *d
+	narrowed.Description = strings.Replace(d.Description, fullIndex, index, 1)
+	return &narrowed, false
 }
 
 // OfferInStep implements capability.Capability. Composition steps do not load
@@ -117,9 +135,9 @@ func (c *Capability) OfferInStep(capability.StepView) []*tools.ToolDescriptor { 
 // Bind implements capability.Capability: the ToolExecutor over the
 // capability's Executor. It reads the session's ActiveSet from the call's
 // context ([WithActiveSet]) until the toolset passes it on the request (#2955).
-func (c *Capability) Bind(capability.SessionView) []tools.Executor {
+func (c *Capability) Bind(capability.SessionView) ([]tools.Executor, error) {
 	if c.exec == nil {
-		return nil
+		return nil, nil
 	}
-	return []tools.Executor{NewToolExecutor(c.exec)}
+	return []tools.Executor{NewToolExecutor(c.exec)}, nil
 }

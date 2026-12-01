@@ -147,9 +147,12 @@ func TestCapability_ToolsAndBind(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"a2a__summarizer", "a2a__translator", "a2a__remote__lookup"}, capability.Names(own))
 
-	assert.Nil(t, c.Bind(capability.SessionView{}), "no executor configured")
+	none, err := c.Bind(capability.SessionView{})
+	require.NoError(t, err)
+	assert.Nil(t, none, "no executor configured")
 	exec := &namedExec{}
-	bound := NewCapability(Config{Executor: exec}).Bind(capability.SessionView{})
+	bound, err := NewCapability(Config{Executor: exec}).Bind(capability.SessionView{})
+	require.NoError(t, err)
 	require.Len(t, bound, 1)
 	assert.Same(t, exec, bound[0])
 }

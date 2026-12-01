@@ -2,6 +2,7 @@ package mediagen
 
 import (
 	"slices"
+	"sync"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
@@ -15,10 +16,14 @@ const CapabilityName = "media"
 // provider pool holds an image provider, video__generate when it holds a
 // video provider, offered at every state. With neither, it offers nothing.
 //
-// The pool is read on every call, so a provider added to it after the
-// capability was built counts.
+// The pool is read once, the first time Tools, Offer, OfferInStep or Bind
+// runs, so Offer never returns a tool Tools did not list. A provider added to
+// the pool after that is not offered.
 type Capability struct {
 	pool *base.Registry
+
+	ownOnce sync.Once
+	ownDefs []*tools.ToolDescriptor
 }
 
 var _ capability.Capability = (*Capability)(nil)
@@ -36,8 +41,14 @@ func (c *Capability) Tools(capability.CatalogConfig) ([]*tools.ToolDescriptor, e
 	return c.own(), nil
 }
 
-// own builds the capability's own definitions.
+// own returns the capability's own definitions, read from the pool once.
 func (c *Capability) own() []*tools.ToolDescriptor {
+	c.ownOnce.Do(func() { c.ownDefs = c.buildOwn() })
+	return c.ownDefs
+}
+
+// buildOwn builds the capability's own definitions from the pool.
+func (c *Capability) buildOwn() []*tools.ToolDescriptor {
 	if c.pool == nil {
 		return nil
 	}
@@ -73,9 +84,9 @@ func (c *Capability) OfferInStep(s capability.StepView) []*tools.ToolDescriptor 
 
 // Bind implements capability.Capability: the mediagen Executor over the
 // pool, when the pool has a provider for either tool.
-func (c *Capability) Bind(capability.SessionView) []tools.Executor {
+func (c *Capability) Bind(capability.SessionView) ([]tools.Executor, error) {
 	if len(c.own()) == 0 {
-		return nil
+		return nil, nil
 	}
-	return []tools.Executor{NewExecutor(c.pool)}
+	return []tools.Executor{NewExecutor(c.pool)}, nil
 }

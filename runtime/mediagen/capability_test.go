@@ -66,7 +66,23 @@ func TestCapability_Offer(t *testing.T) {
 func TestCapability_NilPoolOffersNothing(t *testing.T) {
 	c := NewCapability(nil)
 	assert.Empty(t, c.Offer(capability.SessionView{}))
-	assert.Empty(t, c.Bind(capability.SessionView{}))
+	bound, err := c.Bind(capability.SessionView{})
+	require.NoError(t, err)
+	assert.Empty(t, bound)
+}
+
+// The pool is read once: a provider added afterwards is neither listed nor
+// offered, so Offer stays within Tools.
+func TestCapability_SnapshotsThePoolOnce(t *testing.T) {
+	pool := poolWith(t, true, false)
+	c := NewCapability(pool)
+	assert.Equal(t, []string{ImageGenerateToolName}, capability.Names(c.Offer(capability.SessionView{})))
+
+	mustRegister(t, pool, newFakeVideoProvider("vid", nil, "video/mp4"))
+	own, err := c.Tools(capability.CatalogConfig{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{ImageGenerateToolName}, capability.Names(own))
+	assert.Equal(t, []string{ImageGenerateToolName}, capability.Names(c.Offer(capability.SessionView{})))
 }
 
 func TestCapability_OfferInStep(t *testing.T) {
@@ -88,9 +104,11 @@ func TestCapability_ToolsAndBind(t *testing.T) {
 	require.Len(t, own, 1)
 	assert.Equal(t, ImageGenerateDescriptor(), own[0])
 
-	bound := c.Bind(capability.SessionView{})
+	bound, err := c.Bind(capability.SessionView{})
+	require.NoError(t, err)
 	require.Len(t, bound, 1)
 	assert.Equal(t, ExecutorMode, bound[0].Name())
-	assert.Empty(t, NewCapability(poolWith(t, false, false)).Bind(capability.SessionView{}),
-		"no media provider, nothing to run")
+	bound, err = NewCapability(poolWith(t, false, false)).Bind(capability.SessionView{})
+	require.NoError(t, err)
+	assert.Empty(t, bound, "no media provider, nothing to run")
 }

@@ -2,14 +2,20 @@ package workflow
 
 import (
 	"slices"
+	"sync"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 )
 
-// CapabilityName is the workflow capability's Name, and the key a session
-// owner puts its *TransitionExecutor under in capability.SessionView.Owned.
+// CapabilityName is the workflow capability's Name.
 const CapabilityName = "workflow"
+
+// SessionKey is the session value the workflow capability's Bind reads: the
+// session's TransitionExecutor, which holds the session's state machine. The
+// session owner builds it and wires its commit hooks, authorizer and caller,
+// then sets it with capability.SetValue.
+var SessionKey = capability.NewKey[*TransitionExecutor]("workflow.transition_executor")
 
 // Capability is the workflow's capability.Capability: it decides, per state,
 // which workflow tools the model is offered.
@@ -26,6 +32,9 @@ const CapabilityName = "workflow"
 // workflow concurrently.
 type Capability struct {
 	spec *Spec
+
+	ownOnce sync.Once
+	ownDefs []*tools.ToolDescriptor
 }
 
 var _ capability.Capability = (*Capability)(nil)
@@ -45,8 +54,15 @@ func (c *Capability) Tools(capability.CatalogConfig) ([]*tools.ToolDescriptor, e
 	return c.own(), nil
 }
 
-// own builds the capability's own definitions.
+// own returns the capability's own definitions, built once: the spec does
+// not change.
 func (c *Capability) own() []*tools.ToolDescriptor {
+	c.ownOnce.Do(func() { c.ownDefs = c.buildOwn() })
+	return c.ownDefs
+}
+
+// buildOwn builds the capability's own definitions.
+func (c *Capability) buildOwn() []*tools.ToolDescriptor {
 	if c.spec == nil {
 		return nil
 	}
@@ -122,13 +138,17 @@ func offersTransition(state *State) bool {
 func (c *Capability) OfferInStep(capability.StepView) []*tools.ToolDescriptor { return nil }
 
 // Bind implements capability.Capability. It reads the session's
-// *TransitionExecutor from s.Owned[CapabilityName], which the session owner
-// builds and wires (commit hooks, authorizer, caller), and returns it with an
-// ArtifactExecutor on the same state machine. Nil when there is none.
-func (c *Capability) Bind(s capability.SessionView) []tools.Executor {
-	te, ok := s.Owned[CapabilityName].(*TransitionExecutor)
-	if !ok || te == nil {
-		return nil
+// TransitionExecutor under SessionKey and returns it with an ArtifactExecutor
+// on the same state machine. A session without one gets an error wrapping
+// capability.ErrSessionValueMissing, never an offered tool with no executor.
+// A spec with no workflow tools binds nothing.
+func (c *Capability) Bind(s capability.SessionView) ([]tools.Executor, error) {
+	if len(c.own()) == 0 {
+		return nil, nil
 	}
-	return []tools.Executor{te, NewArtifactExecutor(te.StateMachine())}
+	te, ok := capability.Value(s, SessionKey)
+	if !ok || te == nil {
+		return nil, capability.MissingValue(CapabilityName, SessionKey)
+	}
+	return []tools.Executor{te, NewArtifactExecutor(te.StateMachine())}, nil
 }

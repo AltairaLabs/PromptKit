@@ -44,7 +44,8 @@ type Capability interface {
 	// Offer returns the tools to offer the model for the session as s
 	// describes it: a subset of Tools, each taken from s.Templates and
 	// possibly narrowed. Returned descriptors are copies or the templates
-	// themselves, never modified. Nil offers nothing.
+	// themselves, never modified; callers must not modify them either, since
+	// a template may be shared by every session. Nil offers nothing.
 	Offer(s SessionView) []*tools.ToolDescriptor
 
 	// OfferInStep returns the tools to offer inside one composition step
@@ -53,9 +54,14 @@ type Capability interface {
 
 	// Bind returns the executors that run this capability's tools for the
 	// session s describes. Each executor's Name is the Mode its tools route
-	// to. Nil binds nothing: the capability's tools are not runnable in that
-	// session, or another source supplies their executor.
-	Bind(s SessionView) []tools.Executor
+	// to. Nil with no error binds nothing, and then Offer offers nothing for
+	// the same view either.
+	//
+	// When the session lacks state an executor needs (a value the session
+	// owner was meant to set with [SetValue]), Bind returns an error wrapping
+	// [ErrSessionValueMissing] rather than leaving an offered tool with no
+	// executor. The session must not be offered the capability's tools then.
+	Bind(s SessionView) ([]tools.Executor, error)
 }
 
 // CatalogConfig is what the catalog hands each capability's Tools when it is
@@ -93,22 +99,17 @@ type SessionView struct {
 	// before any resolution. Agent members are selected from it.
 	PromptTools []string
 
-	// SelectedSkills is this turn's skills selector result. Nil means the
-	// selector did not narrow the choice.
-	SelectedSkills []string
-
 	// Scope is the session's identity scope, such as {"user_id": "u-1"}.
 	// Memory reads it to decide whether the session has a memory subject, and
 	// binds its executor to it.
 	Scope map[string]string
 
-	// Owned holds objects the session owner created for one capability, keyed
-	// by that capability's Name, for Bind to hand to its executors. Each
-	// capability documents the type it reads there. Offer never reads it.
-	Owned map[string]any
-
 	// Templates is the session's catalog lookup.
 	Templates Templates
+
+	// values holds session-owned objects for Bind, set with [SetValue] and
+	// read with [Value] under a typed [Key]. Offer never reads them.
+	values map[string]any
 }
 
 // StepView is the read-only state a capability decides its offer inside one

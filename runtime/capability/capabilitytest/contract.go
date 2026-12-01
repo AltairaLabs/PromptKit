@@ -19,28 +19,58 @@ type T interface {
 }
 
 // Contract asserts, for every view and step: each offered tool is named in
-// c.Tools, no name is offered twice, and offering leaves c.Tools and every
-// template the views look up unchanged.
+// c.Tools, no name is offered twice, and offering leaves every template the
+// view's Templates returns unchanged. A view or step with no Templates is
+// given one backed by c.Tools, so the templates Offer starts from are the
+// ones checked.
 func Contract(t T, c capability.Capability, views []capability.SessionView, steps []capability.StepView) {
 	t.Helper()
 	own, err := c.Tools(capability.CatalogConfig{})
 	if err != nil {
 		t.Fatalf("%s: Tools: %v", c.Name(), err)
+		return
 	}
 	known := make(map[string]bool, len(own))
+	names := make([]string, 0, len(own))
 	for _, d := range own {
 		known[d.Name] = true
+		names = append(names, d.Name)
 	}
-	before := snapshot(t, own)
-
 	for i, v := range views {
-		checkOffer(t, c.Name(), "view "+strconv.Itoa(i), known, c.Offer(v))
+		if v.Templates == nil {
+			v.Templates = TemplatesFrom(own)
+		}
+		where := "view " + strconv.Itoa(i)
+		before := snapshot(t, v.Templates, names)
+		checkOffer(t, c.Name(), where, known, c.Offer(v))
+		checkUnchanged(t, c.Name(), where, before, snapshot(t, v.Templates, names))
 	}
 	for i, s := range steps {
-		checkOffer(t, c.Name(), "step "+strconv.Itoa(i), known, c.OfferInStep(s))
+		if s.Templates == nil {
+			s.Templates = TemplatesFrom(own)
+		}
+		where := "step " + strconv.Itoa(i)
+		before := snapshot(t, s.Templates, names)
+		checkOffer(t, c.Name(), where, known, c.OfferInStep(s))
+		checkUnchanged(t, c.Name(), where, before, snapshot(t, s.Templates, names))
 	}
-	if after := snapshot(t, own); after != before {
-		t.Errorf("%s: offering changed the templates Tools returned", c.Name())
+}
+
+// TemplatesFrom returns a capability.Templates that looks names up in ds,
+// returning ds's own descriptors, so a change Offer makes to one shows.
+func TemplatesFrom(ds []*tools.ToolDescriptor) capability.Templates {
+	byName := make(map[string]*tools.ToolDescriptor, len(ds))
+	for _, d := range ds {
+		byName[d.Name] = d
+	}
+	return func(name string) *tools.ToolDescriptor { return byName[name] }
+}
+
+// checkUnchanged reports a template Offer changed.
+func checkUnchanged(t T, capName, where, before, after string) {
+	t.Helper()
+	if before != after {
+		t.Errorf("%s: %s changed a template it was offered from", capName, where)
 	}
 }
 
@@ -64,9 +94,14 @@ func checkOffer(t T, capName, where string, known map[string]bool, offered []*to
 	}
 }
 
-// snapshot serializes ds so a later change to any of them is detectable.
-func snapshot(t T, ds []*tools.ToolDescriptor) string {
+// snapshot serializes the templates names resolve to, so a later change to
+// any of them is detectable.
+func snapshot(t T, templates capability.Templates, names []string) string {
 	t.Helper()
+	ds := make([]*tools.ToolDescriptor, 0, len(names))
+	for _, name := range names {
+		ds = append(ds, templates(name))
+	}
 	raw, err := json.Marshal(ds)
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)

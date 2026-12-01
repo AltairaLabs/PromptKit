@@ -70,20 +70,81 @@ func TestCapability_ToolsCarryTheExecutorMode(t *testing.T) {
 	}
 }
 
-// graphStore is a store that adds a tool of its own.
-type graphStore struct{ *InMemoryStore }
-
-func (graphStore) RegisterTools(r *tools.Registry) {
-	_ = r.Register(&tools.ToolDescriptor{Name: "memory__graph", Description: "walk", Mode: ExecutorMode})
+// graphStore is a store that adds a tool of its own, run by an executor of
+// its own, and counts how often it was asked to.
+type graphStore struct {
+	*InMemoryStore
+	calls *int
 }
 
-func TestCapability_ToolProviderTools(t *testing.T) {
-	c := NewCapability(CapabilityConfig{Store: graphStore{NewInMemoryStore()}, SubjectKey: "user_id"})
+// graphExec runs memory__graph.
+type graphExec struct{}
+
+func (graphExec) Name() string { return "memory-graph" }
+func (graphExec) Execute(context.Context, *tools.ToolDescriptor, json.RawMessage) (json.RawMessage, error) {
+	return json.RawMessage(`{"walked":true}`), nil
+}
+
+func (g graphStore) RegisterTools(r *tools.Registry) {
+	*g.calls++
+	_ = r.Register(&tools.ToolDescriptor{Name: "memory__graph", Description: "walk", Mode: "memory-graph"})
+	r.RegisterExecutor(graphExec{})
+}
+
+// A ToolProvider store's tool is listed, offered and bound to the executor
+// the store registered for it, and the store is asked once, however many
+// sessions are offered and bound.
+func TestCapability_ToolProviderToolsAreOfferedAndBound(t *testing.T) {
+	calls := 0
+	c := NewCapability(CapabilityConfig{Store: graphStore{NewInMemoryStore(), &calls}, SubjectKey: "user_id"})
+	view := capability.SessionView{Scope: map[string]string{"user_id": "u"}}
+
 	own, err := c.Tools(capability.CatalogConfig{})
 	require.NoError(t, err)
 	want := append(append([]string{}, baseMemoryTools...), "memory__graph")
 	assert.Equal(t, want, capability.Names(own))
-	assert.Equal(t, want, capability.Names(c.Offer(capability.SessionView{Scope: map[string]string{"user_id": "u"}})))
+	assert.Equal(t, want, capability.Names(c.Offer(view)))
+
+	bound, err := c.Bind(view)
+	require.NoError(t, err)
+	names := make([]string, 0, len(bound))
+	for _, e := range bound {
+		names = append(names, e.Name())
+	}
+	assert.Equal(t, []string{ExecutorMode, "memory-graph"}, names)
+	res, err := bound[1].Execute(context.Background(), own[4], nil)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"walked":true}`, string(res))
+
+	c.Offer(view)
+	c.OfferInStep(capability.StepView{StepTools: want, Scope: view.Scope})
+	_, _ = c.Bind(view)
+	assert.Equal(t, 1, calls, "RegisterTools runs once")
+}
+
+// overrideStore registers its own executor under the base memory mode.
+type overrideStore struct{ *InMemoryStore }
+
+type memoryOverrideExec struct{}
+
+func (memoryOverrideExec) Name() string { return ExecutorMode }
+func (memoryOverrideExec) Execute(context.Context, *tools.ToolDescriptor, json.RawMessage) (json.RawMessage, error) {
+	return nil, nil
+}
+
+func (overrideStore) RegisterTools(r *tools.Registry) {
+	_ = r.Register(&tools.ToolDescriptor{Name: "memory__extra", Mode: ExecutorMode})
+	r.RegisterExecutor(memoryOverrideExec{})
+}
+
+// A store executor registered under the base mode replaces the scoped one, as
+// it does when the store registers into a conversation's registry.
+func TestCapability_ProviderExecutorUnderTheBaseModeReplacesIt(t *testing.T) {
+	c := NewCapability(CapabilityConfig{Store: overrideStore{NewInMemoryStore()}})
+	bound, err := c.Bind(capability.SessionView{})
+	require.NoError(t, err)
+	require.Len(t, bound, 1)
+	assert.IsType(t, memoryOverrideExec{}, bound[0])
 }
 
 func TestCapability_OfferInStep(t *testing.T) {
@@ -104,11 +165,12 @@ func TestCapability_BindUsesTheSessionScope(t *testing.T) {
 	c := NewCapability(CapabilityConfig{Store: store, SubjectKey: "user_id"})
 	scope := map[string]string{"user_id": "alice"}
 
-	bound := c.Bind(capability.SessionView{Scope: scope})
+	bound, err := c.Bind(capability.SessionView{Scope: scope})
+	require.NoError(t, err)
 	require.Len(t, bound, 1)
 	exec, ok := bound[0].(*Executor)
 	require.True(t, ok)
-	_, err := exec.Execute(context.Background(), &tools.ToolDescriptor{Name: RememberToolName},
+	_, err = exec.Execute(context.Background(), &tools.ToolDescriptor{Name: RememberToolName},
 		json.RawMessage(`{"content":"likes tea"}`))
 	require.NoError(t, err)
 
@@ -120,9 +182,13 @@ func TestCapability_BindUsesTheSessionScope(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, other)
 
-	assert.Nil(t, c.Bind(capability.SessionView{}), "no subject, nothing bound")
-	assert.Nil(t, NewCapability(CapabilityConfig{Store: store, ToolsDisabled: true}).
-		Bind(capability.SessionView{Scope: scope}))
+	none, err := c.Bind(capability.SessionView{})
+	require.NoError(t, err)
+	assert.Nil(t, none, "no subject, nothing bound")
+	none, err = NewCapability(CapabilityConfig{Store: store, ToolsDisabled: true}).
+		Bind(capability.SessionView{Scope: scope})
+	require.NoError(t, err)
+	assert.Nil(t, none)
 }
 
 // shadowStore registers a tool under a base memory tool's name.
@@ -140,4 +206,29 @@ func TestCapability_ToolProviderCannotDuplicateABaseTool(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, baseMemoryTools, capability.Names(own))
 	assert.NotEqual(t, "shadow", own[0].Description)
+}
+
+// pairStore adds two tools on one executor and a tool whose mode has no
+// executor of its own.
+type pairStore struct{ *InMemoryStore }
+
+func (pairStore) RegisterTools(r *tools.Registry) {
+	_ = r.Register(&tools.ToolDescriptor{Name: "memory__graph", Mode: "memory-graph"})
+	_ = r.Register(&tools.ToolDescriptor{Name: "memory__path", Mode: "memory-graph"})
+	_ = r.Register(&tools.ToolDescriptor{Name: "memory__time", Mode: "memory-time"})
+	r.RegisterExecutor(graphExec{})
+}
+
+// Each provider executor is bound once, and a provider tool with no executor
+// binds none (its executor comes from elsewhere, as it would in a registry).
+func TestCapability_ProviderExecutorsBoundOnceAndOnlyWhenPresent(t *testing.T) {
+	c := NewCapability(CapabilityConfig{Store: pairStore{NewInMemoryStore()}})
+	bound, err := c.Bind(capability.SessionView{})
+	require.NoError(t, err)
+	names := make([]string, 0, len(bound))
+	for _, e := range bound {
+		require.NotNil(t, e)
+		names = append(names, e.Name())
+	}
+	assert.Equal(t, []string{ExecutorMode, "memory-graph"}, names)
 }

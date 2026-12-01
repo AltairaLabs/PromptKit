@@ -1,8 +1,8 @@
 package sdk
 
 import (
+	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/mediagen"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 )
 
 // registerMediaGenTools wires the built-in image__generate and video__generate
@@ -24,17 +24,13 @@ func (c *Conversation) registerMediaGenTools() {
 	ensureProviderPool(c.config)
 	pool := c.config.providers.Base()
 
-	hasImage := len(pool.GetAll(base.ProviderTypeImage)) > 0
-	hasVideo := len(pool.GetAll(base.ProviderTypeVideo)) > 0
-	if !hasImage && !hasVideo {
-		return
+	media := mediagen.NewCapability(pool)
+	descs, _ := media.Tools(capability.CatalogConfig{})  // never fails
+	executors, _ := media.Bind(capability.SessionView{}) // never fails
+	for _, exec := range executors {
+		c.toolRegistry.RegisterExecutor(exec)
 	}
-
-	c.toolRegistry.RegisterExecutor(mediagen.NewExecutor(pool))
-	if hasImage {
-		_ = c.toolRegistry.Register(mediagen.ImageGenerateDescriptor())
-	}
-	if hasVideo {
-		_ = c.toolRegistry.Register(mediagen.VideoGenerateDescriptor())
+	for _, d := range descs {
+		_ = c.toolRegistry.Register(d)
 	}
 }

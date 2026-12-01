@@ -131,9 +131,9 @@ func (c *Capability) OfferInStep(s capability.StepView) []*tools.ToolDescriptor 
 }
 
 // Bind implements capability.Capability: the configured Executor, if any.
-func (c *Capability) Bind(capability.SessionView) []tools.Executor {
+func (c *Capability) Bind(capability.SessionView) ([]tools.Executor, error) {
 	if c.cfg.Executor == nil {
-		return nil
+		return nil, nil
 	}
-	return []tools.Executor{c.cfg.Executor}
+	return []tools.Executor{c.cfg.Executor}, nil
 }

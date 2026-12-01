@@ -83,12 +83,6 @@ func TestCapability_Offer(t *testing.T) {
 
 func boolPtr(b bool) *bool { return &b }
 
-func TestCapability_OfferSelected(t *testing.T) {
-	c := NewCapability(writeBillingAndOrders(t, t.TempDir()))
-	got := offerOf(c.Offer(capability.SessionView{SelectedSkills: []string{"track"}}))
-	assert.Equal(t, skillOffer{allSkillTools, activatePrefix + trackIndex}, got)
-}
-
 // A host override that replaced skill__activate's description has no index
 // left to narrow; the override wins and is offered as written.
 func TestCapability_OfferKeepsReplacedDescription(t *testing.T) {
@@ -139,7 +133,8 @@ func TestCapability_ToolsAndBind(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, skillOffer{allSkillTools, activatePrefix + bothIndex}, offerOf(own))
 
-	bound := c.Bind(capability.SessionView{})
+	bound, err := c.Bind(capability.SessionView{})
+	require.NoError(t, err)
 	require.Len(t, bound, 1)
 	assert.Equal(t, SkillExecutorName, bound[0].Name())
 
@@ -152,7 +147,9 @@ func TestCapability_NilExecutorOffersNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, own)
 	assert.Empty(t, c.Offer(capability.SessionView{}))
-	assert.Empty(t, c.Bind(capability.SessionView{}))
+	bound, err := c.Bind(capability.SessionView{})
+	require.NoError(t, err)
+	assert.Empty(t, bound)
 }
 
 // SkillIndexForFilter answers as SkillIndexIn does for a set with that filter.
@@ -169,4 +166,26 @@ func TestSkillIndexForFilter_MatchesSkillIndexIn(t *testing.T) {
 			assert.Equal(t, wantIndex, gotIndex, "filter %q selected %v", filter, selected)
 		}
 	}
+}
+
+func TestNarrowActivateDescriptor(t *testing.T) {
+	tmpl := BuildSkillActivateDescriptorWithIndex(bothIndex)
+
+	got, replaced := NarrowActivateDescriptor(tmpl, bothIndex, pciIndex)
+	assert.False(t, replaced)
+	assert.Equal(t, activatePrefix+pciIndex, got.Description)
+	assert.Equal(t, activatePrefix+bothIndex, tmpl.Description, "the template is never modified")
+
+	got, replaced = NarrowActivateDescriptor(tmpl, bothIndex, bothIndex)
+	assert.False(t, replaced)
+	assert.Same(t, tmpl, got, "nothing to narrow")
+
+	override := &tools.ToolDescriptor{Name: SkillActivateTool, Description: "pick one"}
+	got, replaced = NarrowActivateDescriptor(override, bothIndex, pciIndex)
+	assert.True(t, replaced)
+	assert.Same(t, override, got)
+
+	got, replaced = NarrowActivateDescriptor(nil, bothIndex, pciIndex)
+	assert.Nil(t, got)
+	assert.False(t, replaced)
 }

@@ -193,3 +193,25 @@ func TestDetached_TakesSettingsAndStaysSeparate(t *testing.T) {
 	require.NoError(t, d.Register(&ToolDescriptor{Name: "only_here"}))
 	assert.Nil(t, root.Get("only_here"), "a descriptor registered on it stays off the original")
 }
+
+// LookupExecutor finds an executor by name, the child's own before the
+// parent's, and reports a name neither holds as absent.
+func TestLookupExecutor(t *testing.T) {
+	parent := NewRegistry()
+	parent.RegisterExecutor(&tagExec{name: "x", tag: "parent"})
+	parent.RegisterExecutor(&tagExec{name: "y", tag: "parent-y"})
+	child := parent.Child()
+	child.RegisterExecutor(&tagExec{name: "x", tag: "child"})
+
+	got, ok := child.LookupExecutor("x")
+	require.True(t, ok)
+	assert.Equal(t, "child", got.(*tagExec).tag)
+	got, ok = child.LookupExecutor("y")
+	require.True(t, ok)
+	assert.Equal(t, "parent-y", got.(*tagExec).tag)
+	got, ok = parent.LookupExecutor("x")
+	require.True(t, ok)
+	assert.Equal(t, "parent", got.(*tagExec).tag)
+	_, ok = child.LookupExecutor("z")
+	assert.False(t, ok)
+}
