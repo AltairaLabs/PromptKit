@@ -1230,7 +1230,7 @@ type Agent interface {
 ```
 
 <a name="AgentToolResolver"></a>
-## type [AgentToolResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L69-L73>)
+## type [AgentToolResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L70-L74>)
 
 AgentToolResolver resolves agent member references in tool lists to A2A\-compatible tool descriptors.
 
@@ -1241,7 +1241,7 @@ type AgentToolResolver struct {
 ```
 
 <a name="NewAgentToolResolver"></a>
-### func [NewAgentToolResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L77>)
+### func [NewAgentToolResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L78>)
 
 ```go
 func NewAgentToolResolver(pack *prompt.Pack) *AgentToolResolver
@@ -1250,7 +1250,7 @@ func NewAgentToolResolver(pack *prompt.Pack) *AgentToolResolver
 NewAgentToolResolver creates a resolver from a compiled pack. Returns nil if the pack has no agents section.
 
 <a name="AgentToolResolver.IsAgentTool"></a>
-### func \(\*AgentToolResolver\) [IsAgentTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L97>)
+### func \(\*AgentToolResolver\) [IsAgentTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L98>)
 
 ```go
 func (r *AgentToolResolver) IsAgentTool(toolName string) bool
@@ -1259,7 +1259,7 @@ func (r *AgentToolResolver) IsAgentTool(toolName string) bool
 IsAgentTool checks if a tool name refers to an agent member. It accepts both bare member keys \("summarizer"\) and qualified names \("a2a\_\_summarizer"\).
 
 <a name="AgentToolResolver.MemberNames"></a>
-### func \(\*AgentToolResolver\) [MemberNames](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L187>)
+### func \(\*AgentToolResolver\) [MemberNames](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L184>)
 
 ```go
 func (r *AgentToolResolver) MemberNames() []string
@@ -1268,7 +1268,7 @@ func (r *AgentToolResolver) MemberNames() []string
 MemberNames returns the names of all agent members known to this resolver.
 
 <a name="AgentToolResolver.ResolveAgentTools"></a>
-### func \(\*AgentToolResolver\) [ResolveAgentTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L144>)
+### func \(\*AgentToolResolver\) [ResolveAgentTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L141>)
 
 ```go
 func (r *AgentToolResolver) ResolveAgentTools(toolNames []string) []*tools.ToolDescriptor
@@ -1277,7 +1277,7 @@ func (r *AgentToolResolver) ResolveAgentTools(toolNames []string) []*tools.ToolD
 ResolveAgentTools returns tool descriptors for all agent members that appear in the given tool names list, under either accepted spelling \(see IsAgentTool\). A member listed under both spellings yields one set of descriptors. A name that carries the a2a namespace and matches no member is a misconfiguration \(a typo, or a renamed member\) and is logged at Warn; ordinary tool names pass through silently, as they are not agent references. A member is one descriptor however many skills its card lists; the skill ID is set only when the card has exactly one. Each descriptor has Mode "a2a", an input schema with a required "query" field, and \(if an EndpointResolver is set\) an AgentURL in A2AConfig.
 
 <a name="AgentToolResolver.SetEndpointResolver"></a>
-### func \(\*AgentToolResolver\) [SetEndpointResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L88>)
+### func \(\*AgentToolResolver\) [SetEndpointResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L89>)
 
 ```go
 func (r *AgentToolResolver) SetEndpointResolver(er EndpointResolver)
@@ -3448,7 +3448,7 @@ CueClipCache keeps the rendered cue clips in cache, so a clip is rendered once a
 The default is one process\-wide in\-memory cache of \[cueclip.DefaultCacheBytes\], shared by every conversation the SDK opens.
 
 <a name="EndpointResolver"></a>
-## type [EndpointResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L36-L41>)
+## type [EndpointResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L37-L42>)
 
 EndpointResolver determines the A2A endpoint URL for a given agent member. Implementations can provide static URLs, service\-discovery lookups, or test\-friendly mock endpoints.
 
@@ -3822,7 +3822,7 @@ func (b *MCPServerBuilder) WithWorkingDir(dir string) *MCPServerBuilder
 WithWorkingDir sets the working directory for the MCP server process.
 
 <a name="MapEndpointResolver"></a>
-## type [MapEndpointResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L57-L59>)
+## type [MapEndpointResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L58-L60>)
 
 MapEndpointResolver maps each agent name to a specific endpoint URL. Unknown agents return an empty string and are silently skipped.
 
@@ -3833,7 +3833,7 @@ type MapEndpointResolver struct {
 ```
 
 <a name="MapEndpointResolver.Resolve"></a>
-### func \(\*MapEndpointResolver\) [Resolve](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L63>)
+### func \(\*MapEndpointResolver\) [Resolve](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L64>)
 
 ```go
 func (r *MapEndpointResolver) Resolve(agentName string) string
@@ -7624,7 +7624,7 @@ func (c *SkillsCapability) Close() error
 Close is a no\-op for SkillsCapability.
 
 <a name="SkillsCapability.Executor"></a>
-### func \(\*SkillsCapability\) [Executor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L318>)
+### func \(\*SkillsCapability\) [Executor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L313>)
 
 ```go
 func (c *SkillsCapability) Executor() *skills.Executor
@@ -7721,7 +7721,7 @@ type StatefulCapability interface {
 ```
 
 <a name="StaticEndpointResolver"></a>
-## type [StaticEndpointResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L46-L48>)
+## type [StaticEndpointResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L47-L49>)
 
 StaticEndpointResolver returns the same base URL for every agent. This is useful when all agents are behind a single gateway or when developing locally against a single A2A server.
 
@@ -7732,7 +7732,7 @@ type StaticEndpointResolver struct {
 ```
 
 <a name="StaticEndpointResolver.Resolve"></a>
-### func \(\*StaticEndpointResolver\) [Resolve](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L51>)
+### func \(\*StaticEndpointResolver\) [Resolve](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agent_resolver.go#L52>)
 
 ```go
 func (r *StaticEndpointResolver) Resolve(_ string) string

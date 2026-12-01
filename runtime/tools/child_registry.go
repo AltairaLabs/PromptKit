@@ -122,6 +122,12 @@ func (r *Registry) lookupExecutor(name string) (Executor, bool) {
 	return nil, false
 }
 
+// LookupExecutor returns the executor registered under name, on this
+// registry or, for a registry made with Child, its parent chain.
+func (r *Registry) LookupExecutor(name string) (Executor, bool) {
+	return r.lookupExecutor(name)
+}
+
 // visibleTools returns every descriptor visible from this registry: its own,
 // plus the parent chain's for names it does not shadow.
 func (r *Registry) visibleTools() map[string]*ToolDescriptor {

@@ -168,6 +168,24 @@ The pack compiler set the same `pipeline` block on every compiled prompt: `templ
 | Edited `pipeline` in a compiled pack to change a timeout or retries | no change in behavior; the block never had an effect | set the provider's own timeout or retry settings, or the host's |
 | Call `prompt.GetDefaultPipelineConfig` or use `pipeline.Config` | a staticcheck deprecation warning (SA1019); both still work | leave `PackPrompt.Pipeline` unset; nothing reads it |
 
+### Workflows
+
+#### A state writes only its own artifacts
+
+`workflow__set_artifact` accepted any artifact some state of the workflow declares, so a state could write another state's artifact, and took that state's `mode` for it. It now accepts only the artifacts the current state declares. Any other name, including another state's artifact, is refused, nothing is stored, and the model is told why with a tool error that names the current state and its artifacts:
+
+```text
+artifact "verdict" is not declared by the current state "intake" (it declares: summary): a state writes only its own artifacts
+```
+
+A state's own artifact still keeps its value across transitions and later visits, and every state's prompt can still read every artifact through `{{artifacts.name}}`. The tool's `name` enum still lists every state's artifacts.
+
+| If you | You will see | Change |
+|---|---|---|
+| Have a state's prompt tell the model to set an artifact another state declares | the call is refused with the error above, and the artifact keeps its old value | declare the artifact on the state that writes it, or set it from that state |
+| Write an artifact from a state that declares none | the same refusal, with `it declares: none` | declare the artifact on that state |
+| Call `StateMachine.SetArtifact` from host code | the write still succeeds for any name, but a name the current state does not declare is written with `replace`, not with the `mode` another state declares | call it while the declaring state is current, or use `StateMachine.SetDeclaredArtifact`, which applies the same rule as the tool and returns `*workflow.ArtifactNotDeclaredError` (wrapping `workflow.ErrArtifactNotDeclared`) |
+
 ### A2A server
 
 #### `message/send` drops text a guardrail replaced

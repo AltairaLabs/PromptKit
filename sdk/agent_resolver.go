@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/a2a"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/a2a/agenttools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
@@ -102,34 +103,30 @@ func (r *AgentToolResolver) IsAgentTool(toolName string) bool {
 	return ok
 }
 
-// lookupMember is the one rule for what names an agent member: the bare
-// member key, or that key qualified with the a2a namespace. It returns the
-// member key, its card, and whether either spelling matched. IsAgentTool and
+// lookupMember resolves a tool name to an agent member under the runtime's
+// one rule for what names a member, agenttools.ResolveMember: the bare member
+// key, or that key qualified with the a2a namespace. It returns the member
+// key, its card, and whether either spelling matched. IsAgentTool and
 // ResolveAgentTools both go through it, so the accepted vocabulary cannot
-// drift between them again (#1952).
+// drift between them, or from Arena's, again (#1952).
 func (r *AgentToolResolver) lookupMember(toolName string) (key string, card *a2a.AgentCard, ok bool) {
-	if card, ok = r.cards[toolName]; ok {
-		return toolName, card, true
+	key, ok = agenttools.ResolveMember(toolName, r.isMember)
+	if !ok {
+		return "", nil, false
 	}
-	if ns, local := tools.ParseToolName(toolName); ns == nsA2A {
-		if card, ok = r.cards[local]; ok {
-			return local, card, true
-		}
-	}
-	return "", nil, false
+	return key, r.cards[key], true
+}
+
+// isMember reports whether key is an agent member.
+func (r *AgentToolResolver) isMember(key string) bool {
+	_, ok := r.cards[key]
+	return ok
 }
 
 // isUnknownAgentReference reports whether a tool name claims to be a pack
-// agent reference — the a2a namespace over a single segment — but matches no
-// member. The bridge path names its tools a2a__{agent}__{skill}; that shape
-// is not a member reference and must not be reported here.
+// agent reference but matches no member (agenttools.IsUnknownMemberReference).
 func (r *AgentToolResolver) isUnknownAgentReference(toolName string) bool {
-	ns, local := tools.ParseToolName(toolName)
-	if ns != nsA2A || strings.Contains(local, tools.NamespaceSep) {
-		return false
-	}
-	_, ok := r.cards[local]
-	return !ok
+	return agenttools.IsUnknownMemberReference(toolName, r.isMember)
 }
 
 // ResolveAgentTools returns tool descriptors for all agent members

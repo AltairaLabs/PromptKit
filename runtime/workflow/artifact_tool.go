@@ -3,6 +3,7 @@ package workflow
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -14,6 +15,11 @@ const ArtifactToolName = "workflow__set_artifact"
 
 // ArtifactExecutorMode is the executor name for Mode-based routing.
 const ArtifactExecutorMode = "workflow-artifact"
+
+// ErrArtifactNotDeclared is returned, wrapped, when workflow__set_artifact
+// names an artifact the current state does not declare. A state writes only
+// its own artifacts, never another state's.
+var ErrArtifactNotDeclared = errors.New("artifact not declared by the current state")
 
 // ArtifactExecutor implements tools.Executor for workflow__set_artifact.
 // Unlike TransitionExecutor, artifact mutations are safe to apply immediately
@@ -45,7 +51,9 @@ func (e *ArtifactExecutor) Execute(
 		return nil, fmt.Errorf("artifact name is required")
 	}
 
-	e.sm.SetArtifact(a.Name, a.Value)
+	if err := e.sm.SetDeclaredArtifact(a.Name, a.Value); err != nil {
+		return nil, err
+	}
 
 	return json.Marshal(map[string]string{
 		"status":   "artifact_set",

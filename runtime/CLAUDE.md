@@ -57,11 +57,17 @@ The ProviderStage runs the LLM-tool loop:
 
 **Key config on ProviderConfig**: `Compactor CompactionStrategy`, `MessageLog`, `MessageLogConvID`
 
+## Capabilities
+
+Which capability tools (`workflow__*`, `skill__*`, `memory__*`, `a2a__*`, `image__*`, `video__*`) the model is offered is decided by each owning package's `capability.Capability` (`runtime/capability`): `workflow.NewCapability`, `skills.NewCapability`, `memory.NewCapability`, `mediagen.NewCapability`, `agenttools.NewCapability` (`runtime/a2a/agenttools`). `Offer(SessionView)` is pure and only narrows the catalog's templates (an enum, an index); it never builds a fresh descriptor or drops an override's fields. Each has a table test per state type. Nothing consumes `Offer` yet: the session toolset (#2955) wires it. Agent-member names are resolved in one place, `agenttools.ResolveMember`, which the SDK's resolver calls.
+
 ## Workflow State Machine
 
 `runtime/workflow/` owns the state machine, transitions, visit counting, budgets, and artifacts. The `workflow__transition` tool descriptor is built here (`transition_tool.go`), but **handlers are wired by consumers** (SDK, Arena) because they have different execution semantics.
 
 **ProcessEvent returns `(*TransitionResult, error)`** — redirects (max_visits) are successful transitions, not errors.
+
+**Artifacts belong to their state.** `workflow__set_artifact` writes only the current state's declared artifacts (`StateMachine.SetDeclaredArtifact`); any other name is refused with `*ArtifactNotDeclaredError`. There is no cross-state mode lookup.
 
 ## PromptKit reads the PromptPack spec. It does not extend it.
 

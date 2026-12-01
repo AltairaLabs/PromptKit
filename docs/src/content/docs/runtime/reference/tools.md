@@ -144,6 +144,7 @@ Tools load from YAML or JSON files with Registry.LoadToolFromBytes, or are regis
   - [func \(r \*Registry\) IterateTools\(fn func\(name string, tool \*ToolDescriptor\)\)](<#Registry.IterateTools>)
   - [func \(r \*Registry\) List\(\) \[\]string](<#Registry.List>)
   - [func \(r \*Registry\) LoadToolFromBytes\(filename string, data \[\]byte\) error](<#Registry.LoadToolFromBytes>)
+  - [func \(r \*Registry\) LookupExecutor\(name string\) \(Executor, bool\)](<#Registry.LookupExecutor>)
   - [func \(r \*Registry\) MaxToolResultSize\(\) int](<#Registry.MaxToolResultSize>)
   - [func \(r \*Registry\) Register\(descriptor \*ToolDescriptor\) error](<#Registry.Register>)
   - [func \(r \*Registry\) RegisterExecutor\(executor Executor\)](<#Registry.RegisterExecutor>)
@@ -1462,7 +1463,7 @@ func (r *Registry) AdmitSettledRelease(toolName string, admit func() error) (rel
 AdmitSettledRelease is AdmitSettled, also returning release, which takes the registry's count of the call back: for a settled call whose result is then never used \(its turn was abandoned\). release is nil when the call is refused. It does not take back what admit counted.
 
 <a name="Registry.AdoptExecutors"></a>
-### func \(\*Registry\) [AdoptExecutors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L172>)
+### func \(\*Registry\) [AdoptExecutors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L178>)
 
 ```go
 func (r *Registry) AdoptExecutors(from *Registry)
@@ -1499,7 +1500,7 @@ Executor lookup falls through to the parent only for names the child never regis
 Child is nil\-receiver safe: a nil parent yields a standalone registry, so a caller can write reg = hostRegistry.Child\(\) without checking whether the host supplied one. The child takes the parent's default timeout, result size limit and rate limiter, and options passed to Child override them.
 
 <a name="Registry.Detached"></a>
-### func \(\*Registry\) [Detached](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L151>)
+### func \(\*Registry\) [Detached](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L157>)
 
 ```go
 func (r *Registry) Detached() *Registry
@@ -1636,6 +1637,15 @@ func (r *Registry) LoadToolFromBytes(filename string, data []byte) error
 ```
 
 LoadToolFromBytes loads a tool descriptor from raw bytes data. A filename ending in .yaml or .yml selects the YAML parser, which requires the Kubernetes manifest form \(apiVersion, kind: Tool, metadata, spec\); any other filename selects JSON. The descriptor must have a name, description, input schema, output schema and a valid mode, or an error is returned. A TimeoutMs of 0 is replaced with the registry default. The filename is used for the parser choice and in error messages.
+
+<a name="Registry.LookupExecutor"></a>
+### func \(\*Registry\) [LookupExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L127>)
+
+```go
+func (r *Registry) LookupExecutor(name string) (Executor, bool)
+```
+
+LookupExecutor returns the executor registered under name, on this registry or, for a registry made with Child, its parent chain.
 
 <a name="Registry.MaxToolResultSize"></a>
 ### func \(\*Registry\) [MaxToolResultSize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L431>)

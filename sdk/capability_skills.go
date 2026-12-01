@@ -305,13 +305,8 @@ func (c *SkillsCapability) describeActivate(
 	if !ok {
 		return nil
 	}
-	full := c.executor.SkillIndex("")
-	if index == full || !strings.Contains(d.Description, full) {
-		return d
-	}
-	out := *d
-	out.Description = strings.Replace(d.Description, full, index, 1)
-	return &out
+	out, _ := skills.NarrowActivateDescriptor(d, c.executor.SkillIndex(""), index)
+	return out
 }
 
 // Executor returns the underlying skills executor for testing.
