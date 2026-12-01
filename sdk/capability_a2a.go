@@ -33,6 +33,10 @@ type A2ACapability struct {
 	// a successful discovery is never repeated (RegisterAgent appends).
 	discovered map[*a2a.ToolBridge]bool
 	discoverMu sync.Mutex
+	// discoverFrom, when set, discovers the builder agents on behalf of this
+	// capability: the bridges are shared with it, so each card is fetched once
+	// however many conversations open (#2962).
+	discoverFrom *A2ACapability
 
 	// toolExecutor, when set, runs bridge tools in place of the SDK's own
 	// A2A executor (WithA2AToolExecutor).
@@ -237,6 +241,9 @@ func (e namedAsyncExecutor) ExecuteCallAsync(
 // discovered and turns its skills into tool descriptors. It returns an error
 // only when a Required agent fails; other failures are logged.
 func (c *A2ACapability) discoverAgents() error {
+	if c.discoverFrom != nil {
+		return c.discoverFrom.discoverAgents()
+	}
 	c.discoverMu.Lock()
 	defer c.discoverMu.Unlock()
 	if c.discovered == nil {

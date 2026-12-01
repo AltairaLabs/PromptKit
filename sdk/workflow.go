@@ -124,6 +124,7 @@ func openWorkflowAtState(packPath, startState string, opts ...Option) (*Workflow
 		}
 	}
 	opts = withWorkflowCallRate(opts)
+	opts = withWorkflowA2ADiscovery(opts, cfg)
 
 	// Set custom logger before any logging occurs — only once
 	if cfg.logger != nil {
@@ -204,6 +205,30 @@ func withWorkflowCallRate(opts []Option) []Option {
 	window := stage.NewCallRateWindow().Scoped("workflow")
 	return append(append([]Option{}, opts...),
 		withCallRateWindow(window), withToolOfferHistory(stage.NewToolOfferHistory()))
+}
+
+// withWorkflowA2ADiscovery returns opts with the workflow's WithA2AAgent
+// agents built once and appended as a shared set, so every state's Open reuses
+// the first discovery instead of fetching each agent card again (#2962). A
+// capability the host passed with WithCapability is the host's to share, so
+// opts is returned as it is then; so it is when no agent was configured.
+func withWorkflowA2ADiscovery(opts []Option, cfg *config) []Option {
+	if len(cfg.a2aAgents) == 0 {
+		return opts
+	}
+	for _, c := range cfg.capabilities {
+		if c.Name() == capabilityNameA2A {
+			return opts
+		}
+	}
+	shared := NewA2ACapability()
+	for _, agentCfg := range cfg.a2aAgents {
+		addA2AAgentBridge(shared, agentCfg, len(cfg.a2aAgents))
+	}
+	return append(append([]Option{}, opts...), func(c *config) error {
+		c.a2aShared = shared
+		return nil
+	})
 }
 
 // resolveCompositionForState returns a withResolvedComposition Option when the
