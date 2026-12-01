@@ -17,15 +17,15 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
-// toolResultRecorder is a callerToolProvider that keeps the content of every
+// executorResultRecorder is a callerToolProvider that keeps the content of every
 // tool result message it is sent.
-type toolResultRecorder struct {
+type executorResultRecorder struct {
 	*callerToolProvider
 	mu      sync.Mutex
 	results []string
 }
 
-func (p *toolResultRecorder) PredictWithTools(
+func (p *executorResultRecorder) PredictWithTools(
 	ctx context.Context, req providers.PredictionRequest, pt providers.ProviderTools, choice string,
 ) (providers.PredictionResponse, []types.MessageToolCall, error) {
 	if n := len(req.Messages); n > 0 && req.Messages[n-1].Role == "tool" {
@@ -36,7 +36,7 @@ func (p *toolResultRecorder) PredictWithTools(
 	return p.callerToolProvider.PredictWithTools(ctx, req, pt, choice)
 }
 
-func (p *toolResultRecorder) seen() []string {
+func (p *executorResultRecorder) seen() []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return append([]string(nil), p.results...)
@@ -45,9 +45,9 @@ func (p *toolResultRecorder) seen() []string {
 // openHTTPLookup opens the lookup pack with the tool configured as an HTTP
 // tool at url, the way a host's descriptor configuration does. The tool stays
 // in the pack's local mode, which routes its calls to the SDK's handlers.
-func openHTTPLookup(t *testing.T, url string) (*Conversation, *toolResultRecorder) {
+func openHTTPLookup(t *testing.T, url string) (*Conversation, *executorResultRecorder) {
 	t.Helper()
-	prov := &toolResultRecorder{callerToolProvider: newCallerToolProvider()}
+	prov := &executorResultRecorder{callerToolProvider: newCallerToolProvider()}
 	conv, err := Open(createTestPackFile(t, callerToolsPack), "chat",
 		WithProvider(prov), WithSkipSchemaValidation(),
 		WithToolDescriptorOverride("lookup", func(d *tools.ToolDescriptor) {
@@ -153,7 +153,7 @@ func TestOnToolExecutor_EveryEntryPointGetsTheRegistryDescriptor(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			prov := &toolResultRecorder{callerToolProvider: newCallerToolProvider()}
+			prov := &executorResultRecorder{callerToolProvider: newCallerToolProvider()}
 			conv, err := Open(createTestPackFile(t, callerToolsPack), "chat",
 				WithProvider(prov), WithSkipSchemaValidation(),
 				WithToolDescriptorOverride("lookup", func(d *tools.ToolDescriptor) {
@@ -186,7 +186,7 @@ func TestOnToolExecutor_EveryEntryPointGetsTheRegistryDescriptor(t *testing.T) {
 // A tool registered on the conversation's registry but absent from the pack
 // runs through OnToolExecutor with the registry's descriptor.
 func TestOnToolExecutor_RegistryOnlyToolGetsTheRegistryDescriptor(t *testing.T) {
-	prov := &toolResultRecorder{callerToolProvider: newCallerToolProvider()}
+	prov := &executorResultRecorder{callerToolProvider: newCallerToolProvider()}
 	conv, err := Open(createTestPackFile(t, callerToolsPack), "chat",
 		WithProvider(prov), WithSkipSchemaValidation())
 	require.NoError(t, err)
