@@ -60,17 +60,16 @@ func writeSkillsFilterPack(t *testing.T) string {
 	return writeWorkflowTestPack(t, content)
 }
 
-// activateSkill calls skill__activate the way the tool loop does: through the
-// conversation's registry, carrying the conversation's own ActiveSet.
+// activateSkill calls skill__activate the way the tool loop does: on the
+// executor the conversation's toolset binds to its own ActiveSet. Re-pointed
+// (#2955): the set is no longer carried on the call's context, so the
+// registry's executor no longer reaches it.
 func activateSkill(t *testing.T, conv *Conversation, name string) error {
 	t.Helper()
-	res, err := conv.ToolRegistry().Execute(conv.withConversationState(context.Background()),
-		skills.SkillActivateTool, json.RawMessage(`{"name":`+fmt.Sprintf("%q", name)+`}`))
-	require.NoError(t, err)
-	if res.Error != "" {
-		return fmt.Errorf("%s", res.Error)
-	}
-	return nil
+	exec := skills.NewSessionToolExecutor(conv.skillsCapability().Executor(), conv.skillSet, nil)
+	_, err := exec.Execute(context.Background(), skills.BuildSkillActivateDescriptor(),
+		json.RawMessage(`{"name":`+fmt.Sprintf("%q", name)+`}`))
+	return err
 }
 
 func openSkillsFilterWorkflow(t *testing.T, packPath string, opts ...Option) *WorkflowConversation {

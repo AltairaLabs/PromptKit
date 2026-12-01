@@ -11,8 +11,9 @@ import (
 
 // Ensure RealtimeSession implements ToolResponseSupport and StreamToolUpdater.
 var (
-	_ providers.ToolResponseSupport = (*RealtimeSession)(nil)
-	_ providers.StreamToolUpdater   = (*RealtimeSession)(nil)
+	_ providers.ToolResponseSupport  = (*RealtimeSession)(nil)
+	_ providers.StreamToolUpdater    = (*RealtimeSession)(nil)
+	_ providers.StreamSessionUpdater = (*RealtimeSession)(nil)
 )
 
 // sessionToolsUpdate is a session.update that changes only the session's
@@ -28,6 +29,9 @@ type sessionToolsConfig struct {
 	Type       string            `json:"type"`
 	Tools      []RealtimeToolDef `json:"tools"`
 	ToolChoice interface{}       `json:"tool_choice,omitempty"`
+	// Instructions, when set, replace the session's instructions in the same
+	// update (UpdateSession).
+	Instructions string `json:"instructions,omitempty"`
 }
 
 // UpdateTools replaces the live session's tools with a session.update, keeping
@@ -37,6 +41,22 @@ type sessionToolsConfig struct {
 // later, as an error on the response stream. A done ctx sends nothing.
 // Implements providers.StreamToolUpdater.
 func (s *RealtimeSession) UpdateTools(ctx context.Context, tools []providers.StreamingToolDefinition) error {
+	return s.updateSessionTools(ctx, tools, "")
+}
+
+// UpdateSession replaces the live session's tools and instructions with one
+// session.update, so the model's next reply has both. Tool choice is kept or
+// reset as UpdateTools keeps it. An empty Instructions leaves the session's.
+// Implements providers.StreamSessionUpdater.
+func (s *RealtimeSession) UpdateSession(ctx context.Context, update providers.StreamSessionUpdate) error {
+	return s.updateSessionTools(ctx, update.Tools, update.Instructions)
+}
+
+// updateSessionTools sends the session.update UpdateTools and UpdateSession
+// send: tools, tool_choice, and instructions when set.
+func (s *RealtimeSession) updateSessionTools(
+	ctx context.Context, tools []providers.StreamingToolDefinition, instructions string,
+) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -59,9 +79,10 @@ func (s *RealtimeSession) UpdateTools(ctx context.Context, tools []providers.Str
 	event := sessionToolsUpdate{
 		ClientEvent: ClientEvent{EventID: s.nextEventID(), Type: realtimeEventSessionUpdate},
 		Session: sessionToolsConfig{
-			Type:       sessionTypeRealtime,
-			Tools:      defs,
-			ToolChoice: toolChoice,
+			Type:         sessionTypeRealtime,
+			Tools:        defs,
+			ToolChoice:   toolChoice,
+			Instructions: instructions,
 		},
 	}
 	if err := s.ws.Send(event); err != nil {

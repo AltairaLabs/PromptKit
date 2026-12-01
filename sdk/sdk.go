@@ -1025,6 +1025,9 @@ func (conv *Conversation) registerStreamingTools(cfg *providers.StreamingInputCo
 	}
 	for i := range cfg.Tools {
 		def := &cfg.Tools[i]
+		if def.Name != "" {
+			conv.streamingTools = append(conv.streamingTools, def.Name)
+		}
 		if def.Name == "" || conv.toolRegistry.Get(def.Name) != nil {
 			continue
 		}

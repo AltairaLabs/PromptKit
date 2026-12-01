@@ -190,6 +190,15 @@ type Conversation struct {
 	// changes. Shared with forks, which share mcpRegistry.
 	mcpTools *mcpToolSync
 
+	// duplexToolsFresh is set once a duplex conversation's tools were brought
+	// up to date for its first input (refreshDuplexTools).
+	duplexToolsFresh atomic.Bool
+
+	// streamingTools names the tools a realtime session declares on its
+	// streaming config (registerStreamingTools): the session holds them
+	// whatever the prompt selects, so they are inputs of the toolset.
+	streamingTools []string
+
 	// tools is the conversation's catalog and session toolset, built on the
 	// first pipeline build (initSessionTools). The provider stage offers and
 	// runs tools from the toolset.
@@ -469,34 +478,23 @@ func extractUserText(msg *types.Message) string {
 	return sb.String()
 }
 
-// realtimeToolGrants returns, for a realtime session's pipeline
-// (streamProvider set), the live accessor of the pack tools the active skills
-// grant: a realtime session offers its tools from the registry, not the
-// toolset. Nil for any other pipeline.
-func (c *Conversation) realtimeToolGrants(streamProvider providers.StreamInputSupport) func() []string {
-	if streamProvider == nil {
-		return nil
-	}
-	return func() []string {
-		if sc := c.skillsCapability(); sc != nil && sc.executor != nil {
-			return sc.executor.ToolsFor(c.skillSet)
-		}
-		return nil
+// refreshDuplexTools brings a duplex conversation's tools up to date before
+// its input reaches the session: before the first input, when the realtime
+// session is created with them, and before every text turn (turn). Audio is
+// sent in many small chunks, so a chunk after the first does not refresh;
+// a VAD pipeline refreshes at each voice turn itself (toolRefreshStage).
+func (c *Conversation) refreshDuplexTools(turn bool) {
+	if turn || c.duplexToolsFresh.CompareAndSwap(false, true) {
+		c.refreshTools()
 	}
 }
 
-// withConversationState attaches this conversation's share of the state that
-// the skills and memory executors deliberately do not hold.
-//
-// Executor *instances* are no longer shared between conversations -- each gets a
-// child registry (see sdk.initConversation and tools.Registry.Child) -- but
-// these two primitives are also driven directly by hosts that share one
-// executor on purpose, PromptArena among them, so their state stays on the call
-// rather than the object. A capability shared across opens via WithCapability
-// shares its skills executor too, and this is what keeps that honest. See
-// #2011.
+// withConversationState attaches the memory scope a memory store's own tool
+// executors read (memory.ToolProvider): they are shared by every
+// conversation, so the scope travels on the call. The skills ActiveSet does
+// not: every pipeline runs skill__ tools on the executor the conversation's
+// toolset binds to its own set (skills.SessionKey).
 func (c *Conversation) withConversationState(ctx context.Context) context.Context {
-	ctx = skills.WithActiveSet(ctx, c.skillSet)
 	return memory.WithScope(ctx, c.memoryScope)
 }
 
@@ -531,6 +529,9 @@ func (c *Conversation) applySkillFilter(state, filter string) {
 		logger.Info("skills: deactivated by workflow state filter",
 			"state", state, "filter", filter, "skills", dropped)
 	}
+	// The filter is an input of the toolset: skill__activate's index, and
+	// the tools the dropped skills granted.
+	c.recomputeTools()
 }
 
 // refreshSelectorBoundCapabilities lets capabilities that depend on
@@ -568,40 +569,6 @@ func (c *Conversation) preloadedSkillInstructions() string {
 		return ""
 	}
 	return sc.preloadedInstructions(c.skillSet)
-}
-
-// realtimeDescribeTool returns, for a realtime session's pipeline
-// (streamProvider set), this conversation's view of a registered tool on
-// every tools build (intpipeline.Config.DescribeTool): skill__activate's
-// index lists just the skills this conversation's workflow state admits, and
-// it is withheld when the state admits none (#2326). Nil for any other
-// pipeline, whose toolset narrows it (conversationSkills).
-func (c *Conversation) realtimeDescribeTool(
-	streamProvider providers.StreamInputSupport,
-) func(*tools.ToolDescriptor) *tools.ToolDescriptor {
-	if streamProvider == nil {
-		return nil
-	}
-	return c.describeTool
-}
-
-// describeTool is realtimeDescribeTool's describe function.
-func (c *Conversation) describeTool(d *tools.ToolDescriptor) *tools.ToolDescriptor {
-	if d == nil {
-		return nil
-	}
-	if d.Name != skills.SkillActivateTool {
-		return d
-	}
-	sc := c.skillsCapability()
-	if sc == nil {
-		return d
-	}
-	var selected []string
-	if p := c.skillSelection.Load(); p != nil {
-		selected = *p
-	}
-	return sc.describeActivate(d, c.skillSet, selected)
 }
 
 // maxMessageSize returns the configured maximum message size, falling back to the default.
@@ -845,8 +812,6 @@ func (c *Conversation) buildPipelineConfig(
 		ToolCatalog:           c.toolCatalog(),
 		ToolCatalogSource:     c.toolCatalog,
 		ToolScope:             c.memoryScope,
-		ToolGrants:            c.realtimeToolGrants(streamProvider),
-		DescribeTool:          c.realtimeDescribeTool(streamProvider),
 		SystemPromptSuffix:    c.preloadedSkillInstructions,
 		ApprovalGate:          c.newApprovalGate(),
 		Caller:                c.config.caller,
@@ -1430,6 +1395,7 @@ func (c *Conversation) SendChunk(ctx context.Context, chunk *providers.StreamChu
 		return err
 	}
 
+	c.refreshDuplexTools(false)
 	return c.duplexSession.SendChunk(c.withConversationState(ctx), chunk)
 }
 
@@ -1447,6 +1413,7 @@ func (c *Conversation) SendText(ctx context.Context, text string) error {
 		return err
 	}
 
+	c.refreshDuplexTools(true)
 	return c.duplexSession.SendText(c.withConversationState(ctx), text)
 }
 
@@ -1469,6 +1436,7 @@ func (c *Conversation) SendFrame(ctx context.Context, frame *session.ImageFrame)
 		return err
 	}
 
+	c.refreshDuplexTools(false)
 	return c.duplexSession.SendFrame(c.withConversationState(ctx), frame)
 }
 
@@ -1492,6 +1460,7 @@ func (c *Conversation) SendVideoChunk(ctx context.Context, chunk *session.VideoC
 		return err
 	}
 
+	c.refreshDuplexTools(false)
 	return c.duplexSession.SendVideoChunk(c.withConversationState(ctx), chunk)
 }
 
@@ -1514,6 +1483,7 @@ func (c *Conversation) TriggerStart(ctx context.Context, message string) error {
 		return err
 	}
 
+	c.refreshDuplexTools(true)
 	return c.duplexSession.SendText(c.withConversationState(ctx), message)
 }
 
@@ -1824,8 +1794,9 @@ func (c *Conversation) Fork() (*Conversation, error) {
 		// state -- but the fork must carry them, or nothing registers an
 		// executor into forkRegistry and its skill and memory tools resolve to
 		// descriptors with no executor behind them (#2011).
-		capabilities: c.capabilities,
-		sessionStore: store,
+		capabilities:   c.capabilities,
+		sessionStore:   store,
+		streamingTools: c.streamingTools,
 	}
 	fork.sessionHooks = newSessionHookDispatcher(fork.hookRegistry, fork.sessionInfo)
 	if c.config != nil {

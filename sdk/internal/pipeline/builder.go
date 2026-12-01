@@ -145,9 +145,9 @@ type Config struct {
 	// provider sees the full allowedTools list (existing behavior).
 	ToolSelector selection.Selector
 
-	// Toolset is the conversation's session toolset: the text and VAD
-	// provider stages offer and run tools from it
-	// (stage.ProviderConfig.Toolset). The conversation recomputes it when a
+	// Toolset is the conversation's session toolset: the text, VAD and
+	// realtime provider stages offer and run tools from it
+	// (stage.ProviderConfig.Toolset, stage.DuplexToolConfig.Toolset). The conversation recomputes it when a
 	// workflow state commits, a skill activates or deactivates, and at the
 	// start of each turn. Nil offers from ToolRegistry.
 	Toolset *toolset.SessionToolset
@@ -172,18 +172,6 @@ type Config struct {
 	// to decide a composition step's offer
 	// (stage.CompositionExecutorDeps.ToolScope).
 	ToolScope map[string]string
-
-	// ToolGrants, when set, is a live accessor for pack tools granted beyond
-	// the prompt's baseline — the union of active skills' allowed-tools — for
-	// the realtime provider stage, which offers from ToolRegistry
-	// (stage.DuplexToolConfig.ToolGrants).
-	ToolGrants func() []string
-
-	// DescribeTool, when set, gives the conversation's view of a registered
-	// tool on every tools build of the realtime provider stage, or nil to
-	// withhold it — the skill__activate index narrowed to what the current
-	// workflow state admits (#2326). See stage.DuplexToolConfig.DescribeTool.
-	DescribeTool func(*tools.ToolDescriptor) *tools.ToolDescriptor
 
 	// SystemPromptSuffix, when set, returns text appended to the rendered system
 	// prompt on every Send — the instructions of preloaded skills. Live because
@@ -943,8 +931,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			ApprovalGate: cfg.ApprovalGate,
 			CallRate:     cfg.CallRate,
 			Caller:       cfg.Caller,
-			ToolGrants:   cfg.ToolGrants,
-			DescribeTool: cfg.DescribeTool,
+			Toolset:      cfg.Toolset,
 		}, cfg.WorkflowStateResolver)
 		return []stage.Stage{duplexStage}, nil
 	}

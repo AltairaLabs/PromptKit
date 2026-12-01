@@ -43,6 +43,9 @@ type realtimeToolProvider struct {
 	failFirstUpdate bool
 	// partsSupport makes them providers.ToolResponsePartsSupport sessions.
 	partsSupport bool
+	// sessionUpdatable makes them providers.StreamSessionUpdaters (and
+	// StreamToolUpdaters), as OpenAI Realtime sessions are.
+	sessionUpdatable bool
 
 	mu      sync.Mutex
 	sess    *realtimeToolSession
@@ -74,6 +77,9 @@ func (p *realtimeToolProvider) CreateStreamSession(
 	}
 	if p.partsSupport {
 		return &partsToolSession{realtimeToolSession: s}, nil
+	}
+	if p.sessionUpdatable {
+		return &sessionUpdatingToolSession{updatingToolSession: &updatingToolSession{realtimeToolSession: s}}, nil
 	}
 	if p.updatable {
 		return &updatingToolSession{realtimeToolSession: s}, nil
@@ -113,6 +119,8 @@ type realtimeToolSession struct {
 	// session only); log is "update" and "responses" in the order they came.
 	updates [][]providers.StreamingToolDefinition
 	log     []string
+	// instructions are the instructions UpdateSession was called with.
+	instructions []string
 }
 
 // updatingToolSession is a realtimeToolSession whose tools can be changed.
@@ -126,6 +134,29 @@ func (s *updatingToolSession) UpdateTools(_ context.Context, defs []providers.St
 	s.updates = append(s.updates, defs)
 	s.log = append(s.log, "update")
 	return nil
+}
+
+// sessionUpdatingToolSession is an updatingToolSession that can also
+// replace its tools and instructions together, recording each such update
+// as "session_update".
+type sessionUpdatingToolSession struct {
+	*updatingToolSession
+}
+
+func (s *sessionUpdatingToolSession) UpdateSession(_ context.Context, u providers.StreamSessionUpdate) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.updates = append(s.updates, u.Tools)
+	s.instructions = append(s.instructions, u.Instructions)
+	s.log = append(s.log, "session_update")
+	return nil
+}
+
+// instructionUpdates returns the instructions each UpdateSession carried.
+func (s *realtimeToolSession) instructionUpdates() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.instructions...)
 }
 
 // partsToolSession is a realtimeToolSession that can send media parts.
@@ -345,6 +376,8 @@ type realtimeOpts struct {
 	hostToolChoice string
 	// partsSupport makes the session a providers.ToolResponsePartsSupport.
 	partsSupport bool
+	// sessionUpdatable makes the session a providers.StreamSessionUpdater.
+	sessionUpdatable bool
 	// hookReg is the stage's hook registry; nil for none.
 	hookReg *hooks.Registry
 	// finalWait and toolWaitLimit replace the stage's waits once input
@@ -372,6 +405,7 @@ func startRealtime(t *testing.T, o realtimeOpts) *realtimeHarness {
 		failUpdates:       o.failUpdates,
 		failFirstUpdate:   o.failFirstUpdate,
 		partsSupport:      o.partsSupport,
+		sessionUpdatable:  o.sessionUpdatable,
 	}
 	cfg := baseConfig()
 	cfg.Tools = o.sessionTools

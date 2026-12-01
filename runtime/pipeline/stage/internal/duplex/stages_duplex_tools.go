@@ -16,6 +16,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/provider"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -75,6 +76,10 @@ type DuplexToolConfig struct {
 	Caller types.Caller
 	// ToolGrants returns the tools granted beyond the prompt's
 	// (ProviderConfig.ToolGrants): exact names, never patterns.
+	// Ignored with Toolset set.
+	//
+	// Deprecated: set Toolset; a skill's grants are its activation in the
+	// toolset's inputs (toolset.Inputs.Skills).
 	ToolGrants func() []string
 	// DescribeTool shapes how a tool is described to the model
 	// (ProviderConfig.DescribeTool).
@@ -85,6 +90,9 @@ type DuplexToolConfig struct {
 	// Source is the origin of the provider calls: "agent" (default), "judge",
 	// "selfplay" (ProviderConfig.Source).
 	Source string
+	// Toolset, when set, is the session's tools (runtime/toolset): the
+	// session is given, and may call, only what its active set holds.
+	Toolset *toolset.SessionToolset
 }
 
 // SetToolExecution makes the stage run the session's tool calls through the
@@ -244,9 +252,13 @@ func (s *DuplexProviderStage) toolRunner() *provider.ToolRunner {
 			DescribeTool: dt.cfg.DescribeTool,
 		},
 		StateResolver: dt.resolver,
+		Toolset:       dt.cfg.Toolset,
 		// The session's syncs record what DescribeTool made of each tool they
 		// offered (descriptorCollector.view), so a round's check reuses it.
 		Views: &dt.view,
+	}
+	if r.Toolset != nil {
+		r.Config.ToolGrants = nil // the toolset holds the grants
 	}
 	r.Availability = func(called []*tools.ToolDescriptor, excluded map[string]bool) provider.RoundRefusals {
 		return s.roundRefusals(r, called, excluded)
@@ -283,16 +295,29 @@ func (s *DuplexProviderStage) roundRefusals(
 	o := &s.tools.offer
 	held := o.heldSet()
 	fixed := !s.sessionCanUpdateTools() || o.updateFailed.Load()
+	ts := s.tools.cfg.Toolset
 	return provider.RefuseAmong(called, func(name string) (string, bool) {
 		switch {
 		case wanted[name] && (held[name] || excluded[name]):
 			return "", false
 		case fixed && wanted[name] != held[name]:
 			return o.sessionSyncRefusal(name, wanted[name]), true
+		case ts != nil:
+			return toolsetRefusal(ts, name), true
 		default:
 			return provider.NotAvailableRefusal(name), true
 		}
 	})
+}
+
+// toolsetRefusal is the refusal of a call to name, a tool the toolset does
+// not let the model call: as a deactivated skill's tool when only revoked
+// skills granted it, else as not available.
+func toolsetRefusal(ts *toolset.SessionToolset, name string) string {
+	if e, ok := ts.Lookup(name); ok && !ts.Allows(name) {
+		return provider.RevokedSkillRefusal(name, e.Skill)
+	}
+	return provider.NotAvailableRefusal(name)
 }
 
 // sessionCanUpdateTools reports whether the session can change its tools
@@ -308,7 +333,15 @@ func (s *DuplexProviderStage) sessionCanUpdateTools() bool {
 // host's tools. Only called is resolved, and DescribeTool's outcome for a
 // tool is taken from the session's last sync where it described it.
 func (s *DuplexProviderStage) sessionOffers(r *provider.ToolRunner, called []*tools.ToolDescriptor) map[string]bool {
-	offered := r.OfferedAmong(s.allowedTools(), called)
+	var offered map[string]bool
+	if r.Toolset != nil {
+		offered = make(map[string]bool, len(called))
+		for _, d := range s.toolsetOffer(r.Toolset, nil) {
+			offered[d.Name] = true
+		}
+	} else {
+		offered = r.OfferedAmong(s.allowedTools(), called)
+	}
 	offer := make([]*tools.ToolDescriptor, 0, len(offered))
 	for _, tool := range called {
 		if offered[tool.Name] {
@@ -1003,6 +1036,7 @@ func (s *DuplexProviderStage) runToolJob(ctx context.Context, job *duplexToolJob
 // refusal cap (refuseStoppedTurn).
 func (s *DuplexProviderStage) runRound(ctx context.Context, job *duplexToolJob) *duplexToolResult {
 	out := job.turn.RunRoundPastPending(ctx, job.calls, job.rr)
+	s.applyStateChange(ctx)
 	s.syncSessionTools(ctx, job.turn, job.turn.Excluded, true)
 	if out.AllRefused {
 		if res, stopped := s.countRefusedRound(job); stopped {

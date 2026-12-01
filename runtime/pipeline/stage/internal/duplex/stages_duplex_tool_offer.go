@@ -13,6 +13,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/provider"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -60,6 +61,11 @@ type sessionOffer struct {
 	updateFailed atomic.Bool
 	// names are held's names, sorted, readable without mu.
 	names atomic.Pointer[[]string]
+	// instructions are the instructions the session holds, and
+	// wantInstructions those the workflow state calls for (applyStateChange).
+	// Guarded by mu.
+	instructions     string
+	wantInstructions string
 }
 
 // setHeldLocked records tools as what the session holds. Called with mu held,
@@ -128,7 +134,63 @@ func (s *DuplexProviderStage) allowedTools() []string {
 // the policy's tool choice is "none".
 func (s *DuplexProviderStage) wantedSessionTools(excluded map[string]bool) []providers.StreamingToolDefinition {
 	r := s.toolRunner()
+	if r.Toolset != nil {
+		return s.sessionTools(r, s.toolsetOffer(r.Toolset, excluded), excluded)
+	}
 	return s.sessionTools(r, r.Offer(s.allowedTools(), excluded), excluded)
+}
+
+// toolsetOffer is the conversation's offer from a toolset: the tools of its
+// array the model may call (its active set), in array order, so a skill's
+// grant comes last, less excluded, each as DescribeTool describes it. A tool
+// DescribeTool withholds or renames is not offered: the model may call a
+// tool only by its own name.
+func (s *DuplexProviderStage) toolsetOffer(
+	ts *toolset.SessionToolset, excluded map[string]bool,
+) []*tools.ToolDescriptor {
+	describe := s.tools.cfg.DescribeTool
+	var out []*tools.ToolDescriptor
+	for _, e := range ts.Array() {
+		name := e.Descriptor.Name
+		if !ts.Allows(name) || excluded[name] {
+			continue
+		}
+		d := e.Descriptor
+		if describe != nil {
+			if d = describe(d); d == nil || d.Name != name {
+				continue
+			}
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// applyStateChange brings the session in line with the workflow state the
+// resolver reports, after a tool round that may have changed it: the
+// resolver commits a pending transition, and the session owner recomputes
+// the toolset there. The state's instructions are recorded as what the
+// session should hold; syncSessionTools gives them to the session with its
+// tools. A session without a resolver, or with one that reports no state,
+// keeps its instructions.
+func (s *DuplexProviderStage) applyStateChange(ctx context.Context) {
+	dt := s.tools
+	if dt.resolver == nil || dt.cfg.Toolset == nil {
+		return
+	}
+	handoff, err := dt.resolver.ResolveCurrentState(ctx)
+	if err != nil {
+		logger.Warn("duplex provider stage: resolving the workflow state failed; the session keeps its state",
+			"error", err)
+		return
+	}
+	if !handoff.Valid || handoff.SystemPrompt == "" {
+		return
+	}
+	o := &dt.offer
+	o.mu.Lock()
+	o.wantInstructions = handoff.SystemPrompt
+	o.mu.Unlock()
 }
 
 // sessionTools is what the session is given of offer, the conversation's
@@ -225,6 +287,8 @@ func (s *DuplexProviderStage) initialSessionTools(cfg *providers.StreamingInputC
 	cfg.Tools = s.wantedSessionTools(nil)
 	cfg.ToolChoice = s.sessionToolChoice()
 	s.tools.offer.setHeldLocked(cfg.Tools, sessionToolsKey(cfg.Tools))
+	s.tools.offer.instructions = cfg.SystemInstruction
+	s.tools.offer.wantInstructions = cfg.SystemInstruction
 }
 
 // syncSessionTools builds the offer for turn, less excluded, and gives a
@@ -247,7 +311,8 @@ func (s *DuplexProviderStage) syncSessionTools(
 		return
 	}
 	want := s.wantedSessionTools(excluded)
-	if key := sessionToolsKey(want); key != o.heldKey {
+	key := sessionToolsKey(want)
+	if key != o.heldKey || o.wantInstructions != o.instructions {
 		s.updateSessionToolsLocked(ctx, want, key)
 	}
 	if record {
@@ -261,13 +326,20 @@ func (s *DuplexProviderStage) syncSessionTools(
 func (s *DuplexProviderStage) updateSessionToolsLocked(
 	ctx context.Context, want []providers.StreamingToolDefinition, key string,
 ) {
+	o := &s.tools.offer
+	if su, ok := s.session.(providers.StreamSessionUpdater); ok && s.tools.cfg.Toolset != nil {
+		s.updateSessionLocked(ctx, su, want, key)
+		return
+	}
+	if key == o.heldKey {
+		return // only the instructions differ, and the session cannot take them
+	}
 	updater, ok := s.session.(providers.StreamToolUpdater)
 	if !ok {
 		logger.Debug("duplex provider stage: the session cannot change its tools; keeping its offer",
 			"offered", toolDefNames(want))
 		return
 	}
-	o := &s.tools.offer
 	if err := updater.UpdateTools(ctx, want); err != nil {
 		logger.Warn("duplex provider stage: updating the session's tools failed; keeping its offer",
 			"error", err)
@@ -276,6 +348,26 @@ func (s *DuplexProviderStage) updateSessionToolsLocked(
 	}
 	o.updateFailed.Store(false) // the session holds the offer again
 	o.setHeldLocked(want, key)
+}
+
+// updateSessionLocked gives the session want and the instructions the
+// workflow state calls for in one update (providers.StreamSessionUpdater).
+// A failed update keeps what the session holds. Called with the offer's mu
+// held.
+func (s *DuplexProviderStage) updateSessionLocked(
+	ctx context.Context, su providers.StreamSessionUpdater, want []providers.StreamingToolDefinition, key string,
+) {
+	o := &s.tools.offer
+	err := su.UpdateSession(ctx, providers.StreamSessionUpdate{Tools: want, Instructions: o.wantInstructions})
+	if err != nil {
+		logger.Warn("duplex provider stage: updating the session's tools and instructions failed; "+
+			"keeping its offer", "error", err)
+		o.updateFailed.Store(true)
+		return
+	}
+	o.updateFailed.Store(false)
+	o.setHeldLocked(want, key)
+	o.instructions = o.wantInstructions
 }
 
 // isCurrent reports whether turn is the current tool turn.

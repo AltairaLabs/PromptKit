@@ -381,12 +381,7 @@ func (deps CompositionExecutorDeps) execLLM(
 	// the intersection of the prompt template's tools and the step's tools.
 	toolsOverride := &toolScopeStage{turnState: turnState, stepTools: step.Tools}
 
-	provStage := NewProviderStageWithTurnState(
-		provider, deps.ToolRegistry, policy, cfg, deps.Emitter, deps.stepHooks(step), turnState,
-	)
-	if deps.ToolCallRecorder != nil {
-		provStage.SetWorkflowStateResolver(stepCallRecorder{rec: deps.ToolCallRecorder})
-	}
+	provStage := deps.stepProviderStage(step, provider, policy, cfg, turnState)
 
 	pipe, err := NewPipelineBuilder().Chain(promptStage, templateStage, toolsOverride, provStage).Build()
 	if err != nil {
@@ -413,6 +408,21 @@ func (deps CompositionExecutorDeps) execLLM(
 		return nil, fmt.Errorf("step %q: sub-pipeline produced no response", step.ID)
 	}
 	return responseToJSON(res.Response, step.OutputSchema != "", step.ID)
+}
+
+// stepProviderStage builds a prompt or agent step's provider stage, counting
+// its tool calls in ToolCallRecorder when one is set.
+func (deps CompositionExecutorDeps) stepProviderStage(
+	step *composition.Step, provider providers.Provider, policy *pipeline.ToolPolicy,
+	cfg *ProviderConfig, turnState *TurnState,
+) *ProviderStage {
+	provStage := NewProviderStageWithTurnState(
+		provider, deps.ToolRegistry, policy, cfg, deps.Emitter, deps.stepHooks(step), turnState,
+	)
+	if deps.ToolCallRecorder != nil {
+		provStage.SetWorkflowStateResolver(stepCallRecorder{rec: deps.ToolCallRecorder})
+	}
+	return provStage
 }
 
 // stepHooks is the hook registry step runs: its prompt task's own, else the

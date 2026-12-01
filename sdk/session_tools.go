@@ -254,9 +254,26 @@ func (st *sessionTools) inputs() toolset.Inputs {
 	return toolset.Inputs{
 		View:        view,
 		Skills:      c.skillActivations(),
-		ClientTools: c.turnToolList(),
+		ClientTools: append(c.turnToolList(), c.streamingToolList(view.PromptTools)...),
 		Executors:   c.toolRegistry.Executors(),
 	}
+}
+
+// streamingToolList returns the tools a realtime session declares on its
+// streaming config (registerStreamingTools), as the registry holds them,
+// leaving out those the prompt's tools list names: the toolset holds those
+// already.
+func (c *Conversation) streamingToolList(promptTools []string) []*tools.ToolDescriptor {
+	var out []*tools.ToolDescriptor
+	for _, name := range c.streamingTools {
+		if slices.Contains(promptTools, name) {
+			continue
+		}
+		if d := c.toolRegistry.Get(name); d != nil {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 // skillActivations returns the skills active in the conversation's set, in
