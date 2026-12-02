@@ -822,7 +822,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L193>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L203>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1588,7 +1588,7 @@ type CompactionStrategy interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L68-L172>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L67-L182>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -1636,9 +1636,20 @@ type CompositionExecutorDeps struct {
     // prompt and agent step. False validates.
     SkipContentValidation bool
 
-    // ToolPolicy is the host's tool policy, the base of every prompt and agent
-    // step's (see stepToolPolicy). Nil: the step's bounds alone.
+    // ToolPolicy is the host's own tool policy, the base of every prompt and
+    // agent step's (see stepToolPolicy). Pass it raw, WITHOUT
+    // pipeline.ApplyLimits: the executor applies Limits to each step itself.
+    // A policy that already carries the tool loop's limit (ApplyLimits always
+    // sets MaxRounds) caps every agent step at it. Nil: Limits alone.
     ToolPolicy *pipeline.ToolPolicy
+
+    // Limits are the operator's resource limits (RFC 0020). An agent step's
+    // tool loop runs to the lower of ToolPolicy.MaxRounds (when set) and
+    // Limits.EffectiveAgentStepMaxRounds(). A step's
+    // termination.max_steps and its prompt's tool_policy caps narrow that only
+    // under Limits.UsePackLimits (or ToolPolicy.UsePackLimits). The zero value
+    // is the runtime's defaults.
+    Limits limits.Limits
 
     // ApprovalChecker is the conversation's human-in-the-loop approval gate
     // (ProviderConfig.ApprovalChecker). A tool call it holds inside an agent

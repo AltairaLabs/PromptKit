@@ -14,6 +14,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/inference"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/memory"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
@@ -70,8 +71,22 @@ type Config struct {
 	// VariableProviders for dynamic variable resolution (optional)
 	VariableProviders []variables.Provider
 
-	// ToolPolicy for tool usage constraints (optional)
+	// ToolPolicy for tool usage constraints (optional): the policy the turn's
+	// provider and duplex stages run under, with the operator's limits
+	// already applied (pipeline.ApplyLimits).
 	ToolPolicy *rtpipeline.ToolPolicy
+
+	// CompositionToolPolicy is the host's own policy (sdk.WithToolPolicy),
+	// without the limits applied: a composition's steps start from it
+	// (stage.CompositionExecutorDeps.ToolPolicy) and apply Limits themselves,
+	// so an agent step's limit is not capped by the tool loop's. Optional.
+	CompositionToolPolicy *rtpipeline.ToolPolicy
+
+	// Limits are the operator's resource limits (sdk.WithLimits). A
+	// composition's agent steps run to their agent-step round limit
+	// (stage.CompositionExecutorDeps.Limits); the tool loop's is already on
+	// ToolPolicy. The zero value is the runtime's defaults.
+	Limits limits.Limits
 
 	// WorkflowStateResolver applies workflow state changes between tool-loop
 	// rounds, so a transition's destination state generates the next round
@@ -896,14 +911,16 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			// turn as everything outside it.
 			ParentTurnState:       turnState,
 			SkipContentValidation: cfg.SkipContentValidation,
-			ToolPolicy:            cfg.ToolPolicy,
-			CallRate:              cfg.CallRate,
-			ApprovalGate:          cfg.ApprovalGate,
-			Caller:                cfg.Caller,
-			BlockedMessage:        cfg.BlockedMessage,
-			ToolCatalog:           cfg.ToolCatalog,
-			ToolCatalogSource:     cfg.ToolCatalogSource,
-			ToolScope:             cfg.ToolScope,
+			// The host's raw policy: the step applies Limits itself.
+			ToolPolicy:        cfg.CompositionToolPolicy,
+			Limits:            cfg.Limits,
+			CallRate:          cfg.CallRate,
+			ApprovalGate:      cfg.ApprovalGate,
+			Caller:            cfg.Caller,
+			BlockedMessage:    cfg.BlockedMessage,
+			ToolCatalog:       cfg.ToolCatalog,
+			ToolCatalogSource: cfg.ToolCatalogSource,
+			ToolScope:         cfg.ToolScope,
 			// The steps' tool calls count toward the workflow's
 			// max_tool_calls, as its states' calls do (#1785).
 			ToolCallRecorder: toolCallRecorder(cfg.WorkflowStateResolver),

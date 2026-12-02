@@ -192,7 +192,7 @@ The RFC 0010 composition checks never ran outside tests, so a pack with a broken
 
 | If you | You will see | Change |
 |---|---|---|
-| Open a pack whose composition breaks a rule, such as an agent step with no `termination`, a `parallel` step with one branch, a cycle, or a `${...}` reference in `args` to a step that does not exist | `Open`, `OpenWorkflow` and `OpenComposition` fail with `failed to load pack <path>: composition validation failed: <finding>`, or `composition validation failed with <n> errors: <first finding>` when there are several | fix the composition. The schema rejects some of these, but not references, cycles or `${...}` roots |
+| Open a pack whose composition breaks a rule, such as a `parallel` step with one branch, a cycle, or a `${...}` reference in `args` to a step that does not exist | `Open`, `OpenWorkflow` and `OpenComposition` fail with `failed to load pack <path>: composition validation failed: <finding>`, or `composition validation failed with <n> errors: <first finding>` when there are several | fix the composition. The schema rejects some of these, but not references, cycles or `${...}` roots |
 | Open a pack whose workflow state names a composition the pack does not define, or whose step names a prompt, eval or step it does not define | the same error | fix the reference |
 | Open a pack whose composition step calls a tool the pack does not define, or uses a vendor step kind or reduce strategy | the pack opens; `ValidatePack` reports a `composition` warning | none, if the host supplies it |
 | Call `Pack.Validate` or `Pack.ValidateDetailed` | composition errors among the findings; `ValidateDetailed` also lists composition warnings | treat them as you treat other pack errors |
@@ -211,11 +211,11 @@ A turn or a workflow run that stops at a resource limit now returns an error tha
 
 #### Pack fields that set resource limits are reported as deprecated
 
-RFC 0020 makes resource limits runtime policy rather than pack content, and deprecates the pack fields that set them: a prompt's `tool_policy.max_rounds` and `tool_policy.max_tool_calls_per_turn`, a composition step's `termination.max_steps` and `modifiers.retry.max_attempts`, and `workflow.engine.budget`. `Pack.DeprecatedFields` lists each one a pack sets, with its path, its name and a message such as `prompts["chat"].tool_policy.max_rounds is deprecated (RFC 0020): limits are runtime policy`, in path order. A step inside a `parallel` step's branches is included. The pack is still valid, and the fields still apply.
+RFC 0020 makes resource limits runtime policy rather than pack content, and deprecates the pack fields that set them: a prompt's `tool_policy.max_rounds` and `tool_policy.max_tool_calls_per_turn`, a composition step's `termination.max_steps` and `modifiers.retry.max_attempts`, and `workflow.engine.budget`. `Pack.DeprecatedFields` lists each one a pack sets, with its path, its name and a message such as `prompts["chat"].tool_policy.max_rounds is deprecated (RFC 0020): limits are runtime policy`, in path order. A step inside a `parallel` step's branches is included. The pack is still valid. `max_rounds`, `max_tool_calls_per_turn` and `max_steps` limit nothing unless the host sets `UsePackLimits` (see [Pack caps no longer limit loops](#pack-caps-no-longer-limit-loops)).
 
 | If you | You will see | Change |
 |---|---|---|
-| Call `sdk.ValidatePack` on a pack that sets one of these fields | a `warning` issue with `Kind` `deprecated` per field, its `Reason` the message above | none required. To clear it, remove the field; an agent step must still declare `termination.tool_called` if it drops `max_steps` |
+| Call `sdk.ValidatePack` on a pack that sets one of these fields | a `warning` issue with `Kind` `deprecated` per field, its `Reason` the message above | none required. To clear it, remove the field. An agent step needs no `termination` |
 | Call `Pack.ValidateDetailed` | the same messages among its warnings, after the others | none |
 | Call `Pack.Validate` | no change: it leaves them out, because its callers block on every finding | none |
 | Compare `ValidateDetailed` warnings or `ValidatePack` issues with an exact list | one more entry per deprecated field the pack sets | add them, or filter on `Kind` |
@@ -227,6 +227,18 @@ RFC 0020 makes resource limits runtime policy rather than pack content, and depr
 | If you | You will see | Change |
 |---|---|---|
 | Read `pipeline.failed` or `composition.step.completed` events, or recorded step snapshots | `error_kind` and `limit` on a stop at a resource limit | read them instead of matching the error message |
+
+#### Pack caps no longer limit loops
+
+A pack's `tool_policy.max_rounds` and `tool_policy.max_tool_calls_per_turn`, and a composition agent step's `termination.max_steps`, no longer limit anything. The host's runtime sets the limits: `sdk.WithLimits(sdk.Limits{...})`, or, for a host that builds pipelines from runtime pieces, `pipeline.ApplyLimits` on the provider or duplex stage's `ToolPolicy` and `stage.CompositionExecutorDeps.Limits`, with `CompositionExecutorDeps.ToolPolicy` left as the host's own policy, without `ApplyLimits`. A turn's tool loop runs at most `Limits.MaxRounds` rounds (default 50), or `ToolPolicy.MaxRounds` when that is lower. An agent step's loop runs at most `Limits.AgentStepMaxRounds` rounds, which defaults to `Limits.MaxRounds`, or `ToolPolicy.MaxRounds` when that is lower: the lower limit always wins. There is no default cap on tool calls per turn. A loop that reaches a round limit fails with an error that matches `ErrBudgetExhausted`. `ToolPolicy.UsePackLimits`, set directly or by `Limits.UsePackLimits`, honors the pack's caps again, and they can then only narrow the host's limits: a pack's `max_rounds` above the default of 50 does not raise it. An agent step's `termination` is optional, and `termination: {}` is the same as none: the step ends when the model replies without a tool call, at its `tool_called`, or at the agent-step limit.
+
+| If you | You will see | Change |
+|---|---|---|
+| Rely on a prompt's `max_rounds` to stop a tool loop early | the loop runs to 50 rounds, or the host's limit | set `sdk.WithLimits(sdk.Limits{MaxRounds: n})`, or `UsePackLimits: true` to keep the pack's value |
+| Rely on a prompt's `max_tool_calls_per_turn` | calls past it run | set `ToolPolicy.MaxToolCallsPerTurn` with `sdk.WithToolPolicy`, or `UsePackLimits: true` |
+| Rely on an agent step's `max_steps` | the step runs to the agent-step limit | set `Limits.AgentStepMaxRounds`, or `UsePackLimits: true` |
+| Open a pack with an agent step that has no `termination`, with `WithSkipSchemaValidation` | the pack opens; the step ends on the model's first reply without a tool call | none. Without `WithSkipSchemaValidation` the PromptPack v1.9 schema still requires `termination` |
+| Call `pipeline.MergeToolPolicy` yourself | the prompt's `max_rounds` and `max_tool_calls_per_turn` are ignored unless the caller policy sets `UsePackLimits` | set `UsePackLimits` on the caller policy to keep the old merge |
 
 ### Workflows
 

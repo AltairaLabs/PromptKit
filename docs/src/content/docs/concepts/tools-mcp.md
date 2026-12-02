@@ -153,7 +153,7 @@ if err := registry.Register(weatherTool); err != nil {
 
 ## Limiting Tool Use
 
-A prompt's `tool_policy` in the pack limits how it uses tools in one turn:
+A prompt's `tool_policy` in the pack shapes how it uses tools in one turn:
 
 ```json
 "prompts": {
@@ -169,14 +169,27 @@ A prompt's `tool_policy` in the pack limits how it uses tools in one turn:
 }
 ```
 
-- `max_rounds`: how many LLM → tool → LLM cycles one turn may take. Defaults to 50. A turn that still wants tools at the limit fails with `provider stage: max rounds (N) exceeded`. The error matches `stage.ErrMaxRoundsExceeded` and `limits.ErrBudgetExhausted` with `errors.Is`, and `errors.As` with `*stage.MaxRoundsError` gives the limit, so a host can tell it apart from other failures without matching the message.
-- `max_tool_calls_per_turn`: how many tool calls one turn may run, across all its rounds. A call over the limit is not run; the model gets an error result for it, and in the next round the model may call no tool, so it answers.
+- `max_rounds`: deprecated (RFC 0020). How many LLM → tool → LLM cycles one turn may take. It limits nothing unless the host sets `UsePackLimits` (see [Limits the host sets](#limits-the-host-sets)); then it can only lower the host's limit. A turn that still wants tools at its round limit fails with `provider stage: max rounds (N) exceeded`. The error matches `stage.ErrMaxRoundsExceeded` and `limits.ErrBudgetExhausted` with `errors.Is`, and `errors.As` with `*stage.MaxRoundsError` gives the limit, so a host can tell it apart from other failures without matching the message.
+- `max_tool_calls_per_turn`: deprecated (RFC 0020), and inert unless the host sets `UsePackLimits`. How many tool calls one turn may run, across all its rounds. A call over the limit is not run; the model gets an error result for it, and in the next round the model may call no tool, so it answers.
 - `tool_choice`: `auto`, `required` or `none`. With `none`, the model may call no tool.
 - `blocklist`: tools this prompt may not run, even when listed in `tools`.
 
 `tool_policy` can only be set on a prompt. There is no pack-level `tool_policy`. These four keys are the whole of it. Schema validation rejects any other key. With `sdk.WithSkipSchemaValidation` the key is ignored, and the load logs a warning that names the prompt and the key.
 
 ### Limits the host sets
+
+`sdk.WithLimits` sets the runtime's resource limits for a conversation's loops:
+
+```go
+conv, err := sdk.Open("./app.pack.json", "builder",
+    sdk.WithLimits(sdk.Limits{
+        MaxRounds:          20, // a turn's tool loop; default 50
+        AgentStepMaxRounds: 10, // a composition agent step's loop; default MaxRounds
+    }),
+)
+```
+
+Every loop runs to the lower of its `Limits` round limit and `ToolPolicy.MaxRounds` set with `sdk.WithToolPolicy`, when that is set: the lower limit always wins. `Limits.UsePackLimits` honors the pack's deprecated caps (`max_rounds`, `max_tool_calls_per_turn`, `termination.max_steps`), which can then only lower these limits. Without it they limit nothing. A host that builds pipelines from runtime pieces applies the same limits with `pipeline.ApplyLimits` on a provider or duplex stage's `ToolPolicy` and with `stage.CompositionExecutorDeps.Limits`. It passes `CompositionExecutorDeps.ToolPolicy` its own policy without `ApplyLimits`: the composition executor applies `Limits` to each step itself, and a policy that already carries the tool loop's limit caps every agent step at it.
 
 `sdk.WithToolPolicy` sets a `pipeline.ToolPolicy` from Go. It applies to every tool loop the conversation runs: text, voice in VAD mode, a realtime duplex session (`OpenDuplex` with a provider that streams audio itself), each workflow state, and each step of a composition. It carries the limits a pack cannot declare:
 
@@ -203,26 +216,26 @@ conv, err := sdk.Open("./app.pack.json", "builder",
 - `MaxParallelToolCalls`: how many of one round's calls run at once. Defaults to 10.
 - `StopOnTool`: the loop ends after the round that calls this tool.
 
-`MaxRounds`, `MaxToolCallsPerTurn`, `ToolChoice` and `Blocklist` can be set here too. For those, the turn runs under both this policy and the prompt's `tool_policy`:
+`MaxRounds`, `MaxToolCallsPerTurn`, `ToolChoice` and `Blocklist` can be set here too. `MaxRounds` combines with `WithLimits`' round limits as described above: the lower wins. For those fields, the turn runs under both this policy and the prompt's `tool_policy`:
 
 | Field | Result |
 |---|---|
-| `MaxRounds`, `MaxToolCallsPerTurn` | The lower of the two values that are set. Either side can tighten the limit; neither can loosen it. |
+| `MaxRounds`, `MaxToolCallsPerTurn` | This policy's. The prompt's value is ignored unless `UsePackLimits` is set; then the lower of the two values that are set applies, and an unset `MaxRounds` counts as the default of 50. |
 | `Blocklist` | Both lists. |
 | `ToolChoice` | The host's when set, otherwise the prompt's. |
 | Every other field | The host's. |
 
-In a composition, an agent step's `termination.max_steps` narrows `MaxRounds` the same way, and its `termination.tool_called` replaces `StopOnTool` for that step. A prompt step always runs one round.
+In a composition, an agent step runs to the lower of `Limits.AgentStepMaxRounds` and this policy's `MaxRounds`; under `UsePackLimits` its `termination.max_steps` narrows that the same way. Its `termination.tool_called` replaces `StopOnTool` for that step. A prompt step always runs one round.
 
 ### How other limits combine with it
 
 Three other limits can apply, and they work differently:
 
-- A composition agent step's `termination.max_steps` bounds the LLM-tool loop of that one step, counted in the same rounds as `max_rounds`. The step stops at the lower of `max_steps` and its prompt's `max_rounds`.
-- `workflow.engine.budget` (`max_tool_calls`, `max_total_visits`, `max_wall_time_sec`) and a state's `max_visits` bound the whole workflow run, across states and turns. They apply on top: each turn is still bounded by its prompt's `tool_policy`.
+- A composition agent step's loop is bounded by the host's agent-step limit, counted in the same rounds as `max_rounds`. Under `UsePackLimits`, its `termination.max_steps` and its prompt's `max_rounds` can lower that, and the lowest applies.
+- `workflow.engine.budget` (`max_tool_calls`, `max_total_visits`, `max_wall_time_sec`) and a state's `max_visits` bound the whole workflow run, across states and turns. They apply on top: each turn is still bounded by its own round limit.
 - Limits a host sets in code (`sdk.WithToolPolicy`, or the policy a test harness passes to the provider stage) combine with the prompt's as the table above shows.
 
-`max_steps` limits rounds inside one step, not how many steps run. A composition's steps form an acyclic graph, so no step runs twice. To loop, use workflow states with `max_visits`.
+An agent step's round limit counts rounds inside one step, not how many steps run. A composition's steps form an acyclic graph, so no step runs twice. To loop, use workflow states with `max_visits`.
 
 ## Model Context Protocol (MCP)
 

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
@@ -108,9 +107,20 @@ type CompositionExecutorDeps struct {
 	// prompt and agent step. False validates.
 	SkipContentValidation bool
 
-	// ToolPolicy is the host's tool policy, the base of every prompt and agent
-	// step's (see stepToolPolicy). Nil: the step's bounds alone.
+	// ToolPolicy is the host's own tool policy, the base of every prompt and
+	// agent step's (see stepToolPolicy). Pass it raw, WITHOUT
+	// pipeline.ApplyLimits: the executor applies Limits to each step itself.
+	// A policy that already carries the tool loop's limit (ApplyLimits always
+	// sets MaxRounds) caps every agent step at it. Nil: Limits alone.
 	ToolPolicy *pipeline.ToolPolicy
+
+	// Limits are the operator's resource limits (RFC 0020). An agent step's
+	// tool loop runs to the lower of ToolPolicy.MaxRounds (when set) and
+	// Limits.EffectiveAgentStepMaxRounds(). A step's
+	// termination.max_steps and its prompt's tool_policy caps narrow that only
+	// under Limits.UsePackLimits (or ToolPolicy.UsePackLimits). The zero value
+	// is the runtime's defaults.
+	Limits limits.Limits
 
 	// ApprovalChecker is the conversation's human-in-the-loop approval gate
 	// (ProviderConfig.ApprovalChecker). A tool call it holds inside an agent
@@ -225,41 +235,39 @@ func (deps CompositionExecutorDeps) executeTool(
 	return res.Result, nil
 }
 
-// stepToolPolicy returns the per-step tool policy: agent steps configure
-// MaxRounds/StopOnTool from Termination; prompt steps are always single-round.
+// stepToolPolicy returns the per-step tool policy: an agent step's tool loop
+// runs to the operator's agent-step limit and stops on its tool_called; a
+// prompt step is always single-round.
 //
-// termination.max_steps bounds THIS agent step's LLM-tool loop: it counts
-// the same rounds as the prompt's tool_policy.max_rounds. It is not a limit
-// on how many composition steps execute — the spec requires the step graph
-// to be acyclic (validate.go rejects cycles), so no step runs twice and
-// looping belongs to the workflow layer (max_visits, engine.budget). The
-// provider stage merges this policy with the step prompt's tool_policy and
-// runs to the LOWER of max_steps and max_rounds; a step that sets only
-// tool_called gets the prompt's max_rounds, or the default.
-// See pipeline.MergeToolPolicy.
-// Tool scoping is handled uniformly by toolScopeStage: it intersects the
-// prompt template's AllowedTools with step.Tools, so a prompt step (empty
-// Tools) yields no tools regardless of what the template declares.
+// The policy starts from base, the host's (CompositionExecutorDeps.ToolPolicy),
+// and l, the operator's limits (RFC 0020). An agent step's MaxRounds is the
+// lower of base.MaxRounds (when set) and l.EffectiveAgentStepMaxRounds(): the
+// lower limit always wins.
 //
-// base is the host's policy (CompositionExecutorDeps.ToolPolicy), which the
-// step starts from. MaxRounds is the lower of the two that are set, as
-// pipeline.MergeToolPolicy combines limits. A step's tool_called replaces the
-// host's StopOnTool for that step: it names the tool that completes the
-// step's output, and the step is the more specific context, as
-// MergeToolPolicy prefers the caller's ToolChoice over the prompt's.
-func stepToolPolicy(step *composition.Step, base *pipeline.ToolPolicy) *pipeline.ToolPolicy {
-	policy := &pipeline.ToolPolicy{}
-	if base != nil {
-		*policy = *base
-		policy.Blocklist = slices.Clone(base.Blocklist)
-	}
+// termination.max_steps bounds THIS agent step's LLM-tool loop, the same rounds
+// as the prompt's tool_policy.max_rounds. Both are deprecated pack caps: they
+// narrow the step's limit only under UsePackLimits (set on l or on base), and
+// then the provider stage runs to the LOWER of max_steps, max_rounds and the
+// operator's limit (see pipeline.MergeToolPolicy). It is not a limit on how
+// many composition steps execute — the spec requires the step graph to be
+// acyclic, so no step runs twice and looping belongs to the workflow layer.
+//
+// A step's tool_called replaces the host's StopOnTool for that step: it names
+// the tool that completes the step's output, and the step is the more specific
+// context. Tool scoping is handled by toolScopeStage, not here.
+func stepToolPolicy(step *composition.Step, base *pipeline.ToolPolicy, l limits.Limits) *pipeline.ToolPolicy {
+	policy := pipeline.ApplyLimits(base, l)
 	if step.Kind != composition.KindAgent {
 		policy.MaxRounds = 1
 		return policy
 	}
+	policy.MaxRounds = l.EffectiveAgentStepMaxRounds()
+	if base != nil && base.MaxRounds > 0 && base.MaxRounds < policy.MaxRounds {
+		policy.MaxRounds = base.MaxRounds
+	}
 	if step.Termination != nil {
-		if maxSteps := packspec.Deref(step.Termination.MaxSteps, 0); maxSteps > 0 &&
-			(policy.MaxRounds <= 0 || maxSteps < policy.MaxRounds) {
+		if maxSteps := packspec.Deref(step.Termination.MaxSteps, 0); policy.UsePackLimits &&
+			maxSteps > 0 && maxSteps < policy.MaxRounds {
 			policy.MaxRounds = maxSteps
 		}
 		if step.Termination.ToolCalled != "" {
@@ -408,7 +416,7 @@ func (deps CompositionExecutorDeps) execLLM(
 		return nil, fmt.Errorf("step %q: %w", step.ID, err)
 	}
 
-	policy := stepToolPolicy(step, deps.ToolPolicy)
+	policy := stepToolPolicy(step, deps.ToolPolicy, deps.Limits)
 
 	// toolScopeStage runs after PromptAssemblyStage and narrows AllowedTools to
 	// the intersection of the prompt template's tools and the step's tools.

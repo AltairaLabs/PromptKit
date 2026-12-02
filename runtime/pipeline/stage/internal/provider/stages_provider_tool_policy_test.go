@@ -46,20 +46,31 @@ func stageWithPromptPolicy(
 	return stage
 }
 
-// The prompt's tool_policy reaches the stage through TurnState — the path the
-// SDK depends on, since it passes no policy of its own (#2104).
+// The prompt's tool_policy reaches the stage through TurnState (#2104). Its
+// max_rounds is a deprecated pack cap (RFC 0020): it applies only under the
+// caller's UsePackLimits, and then only narrows.
 func TestProviderStage_PromptToolPolicyMaxRounds(t *testing.T) {
 	prompt200 := &prompt.ToolPolicyPack{MaxRounds: packspec.Ptr(200)}
+	usePack := &pipeline.ToolPolicy{UsePackLimits: true}
 
-	t.Run("prompt alone lifts the default", func(t *testing.T) {
-		assert.Equal(t, 200, stageWithPromptPolicy(t, nil, prompt200).getMaxRounds())
+	t.Run("inert without UsePackLimits", func(t *testing.T) {
+		assert.Equal(t, DefaultMaxRounds, stageWithPromptPolicy(t, nil, prompt200).getMaxRounds())
+		p10 := &prompt.ToolPolicyPack{MaxRounds: packspec.Ptr(10)}
+		assert.Equal(t, 30, stageWithPromptPolicy(t, &pipeline.ToolPolicy{MaxRounds: 30}, p10).getMaxRounds())
 	})
-	t.Run("a lower caller limit (composition max_steps) narrows it", func(t *testing.T) {
-		assert.Equal(t, 5, stageWithPromptPolicy(t, &pipeline.ToolPolicy{MaxRounds: 5}, prompt200).getMaxRounds())
+	t.Run("under UsePackLimits the prompt cannot lift the default", func(t *testing.T) {
+		assert.Equal(t, DefaultMaxRounds, stageWithPromptPolicy(t, usePack, prompt200).getMaxRounds())
+		p10 := &prompt.ToolPolicyPack{MaxRounds: packspec.Ptr(10)}
+		assert.Equal(t, 10, stageWithPromptPolicy(t, usePack, p10).getMaxRounds(), "it narrows the default")
+	})
+	t.Run("a lower caller limit narrows it", func(t *testing.T) {
+		caller := &pipeline.ToolPolicy{MaxRounds: 5, UsePackLimits: true}
+		assert.Equal(t, 5, stageWithPromptPolicy(t, caller, prompt200).getMaxRounds())
 	})
 	t.Run("a higher caller limit cannot widen it", func(t *testing.T) {
 		p10 := &prompt.ToolPolicyPack{MaxRounds: packspec.Ptr(10)}
-		assert.Equal(t, 10, stageWithPromptPolicy(t, &pipeline.ToolPolicy{MaxRounds: 30}, p10).getMaxRounds())
+		caller := &pipeline.ToolPolicy{MaxRounds: 30, UsePackLimits: true}
+		assert.Equal(t, 10, stageWithPromptPolicy(t, caller, p10).getMaxRounds())
 	})
 	t.Run("no policy anywhere is the default", func(t *testing.T) {
 		assert.Equal(t, DefaultMaxRounds, stageWithPromptPolicy(t, nil, nil).getMaxRounds())
@@ -105,7 +116,8 @@ func TestProviderStage_PromptToolChoiceNoneSendsNoTools(t *testing.T) {
 }
 
 func TestToolLoop_MaxToolCallsPerTurn(t *testing.T) {
-	stage := stageWithPromptPolicy(t, nil, &prompt.ToolPolicyPack{MaxToolCallsPerTurn: packspec.Ptr(3)}, "read_kit")
+	stage := stageWithPromptPolicy(t, &pipeline.ToolPolicy{UsePackLimits: true},
+		&prompt.ToolPolicyPack{MaxToolCallsPerTurn: packspec.Ptr(3)}, "read_kit")
 	loop, err := stage.newToolLoop(&providerInput{
 		allowedTools: []string{"read_kit"},
 		messages:     []types.Message{{Role: "user", Content: "hi"}},

@@ -846,7 +846,9 @@ func (c *Conversation) buildPipelineConfig(
 		ToolOfferHistory:      c.toolOfferHistory(),
 		SkipContentValidation: c.config.skipContentValidation,
 		StreamHold:            c.config.streamHold,
-		ToolPolicy:            c.config.toolPolicy,
+		ToolPolicy:            c.callerToolPolicy(),
+		CompositionToolPolicy: c.config.toolPolicy,
+		Limits:                c.limits(),
 		InferenceRegistry:     c.config.inferenceRegistry,
 		ProviderBinding:       newHostBinding(c.config),
 		// A bound audio session (OpenVoice) plays response audio to a realtime
@@ -990,6 +992,26 @@ func (c *Conversation) toolOfferHistory() *stage.ToolOfferHistory {
 		c.offerHistory = stage.NewToolOfferHistory()
 	}
 	return c.offerHistory
+}
+
+// callerToolPolicy is the policy every tool loop of the conversation runs
+// under, before the prompt's: WithToolPolicy's, with WithLimits' round limit
+// and UsePackLimits applied (pipeline.ApplyLimits). Without WithLimits it is
+// WithToolPolicy's alone, which may be nil.
+func (c *Conversation) callerToolPolicy() *rtpipeline.ToolPolicy {
+	if c.config.limits == nil {
+		return c.config.toolPolicy
+	}
+	return rtpipeline.ApplyLimits(c.config.toolPolicy, *c.config.limits)
+}
+
+// limits are the conversation's resource limits (WithLimits), or the
+// runtime's defaults (the zero value) without them.
+func (c *Conversation) limits() Limits {
+	if c.config.limits == nil {
+		return Limits{}
+	}
+	return *c.config.limits
 }
 
 // callRateLimit is the ToolPolicy.MaxCallsPerMinute the conversation's calls

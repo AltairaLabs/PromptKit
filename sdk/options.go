@@ -444,6 +444,10 @@ type config struct {
 	// with the prompt's tool_policy. Nil: the prompt's alone.
 	toolPolicy *rtpipeline.ToolPolicy
 
+	// limits are the operator's resource limits (WithLimits). Nil: the
+	// runtime's defaults.
+	limits *Limits
+
 	// Custom compaction strategy (replaces default ContextCompactor entirely)
 	compactionStrategy stage.CompactionStrategy
 
@@ -1542,14 +1546,17 @@ func WithStreamHold(cfg StreamHoldConfig) Option {
 // pack cannot declare: MaxCallsPerMinute, MaxCostUSD, MaxIdenticalToolCalls,
 // MaxParallelToolCalls and StopOnTool.
 //
-// The prompt's tool_policy still applies. Each turn runs under
-// pipeline.MergeToolPolicy of this policy and the prompt's: MaxRounds and
-// MaxToolCallsPerTurn take the lower of the two values that are set, so
-// either side can tighten a limit and neither can loosen the other's;
+// The prompt's tool_policy still applies, under pipeline.MergeToolPolicy:
 // Blocklist is the union; ToolChoice is this policy's when set, otherwise the
-// prompt's; every other field comes from this policy. A composition agent
-// step's termination.max_steps narrows MaxRounds the same way, and its
-// termination.tool_called replaces StopOnTool for that step.
+// prompt's; every other field comes from this policy. The prompt's max_rounds
+// and max_tool_calls_per_turn, and a composition agent step's
+// termination.max_steps, are deprecated pack caps (RFC 0020): they limit
+// nothing unless UsePackLimits is set (here or by WithLimits), and then they
+// only narrow this policy's MaxRounds and MaxToolCallsPerTurn. A composition
+// agent step's termination.tool_called replaces StopOnTool for that step.
+// MaxRounds combines with WithLimits' round limits: every loop, a turn's
+// tool loop and a composition agent step's alike, runs to the lower of
+// MaxRounds and the WithLimits limit for that loop.
 //
 // MaxCallsPerMinute counts each tool's calls in one window per conversation.
 // The window spans the conversation's turns, its composition steps, and, for
@@ -1583,6 +1590,32 @@ func WithToolPolicy(policy *rtpipeline.ToolPolicy) Option {
 		cp := *policy
 		cp.Blocklist = slices.Clone(policy.Blocklist)
 		c.toolPolicy = &cp
+		return nil
+	}
+}
+
+// WithLimits sets the resource limits the runtime applies to the
+// conversation's loops (RFC 0020), for every pipeline it builds, as
+// WithToolPolicy does:
+//
+//   - a turn's tool loop runs at most l.EffectiveMaxRounds() rounds
+//     (pipeline.ApplyLimits);
+//   - a composition agent step's loop runs at most
+//     l.EffectiveAgentStepMaxRounds() rounds
+//     (stage.CompositionExecutorDeps.Limits);
+//   - in both, WithToolPolicy's MaxRounds applies when it is lower: the
+//     lower limit always wins;
+//   - l.UsePackLimits (or WithToolPolicy's UsePackLimits) honors the pack's
+//     deprecated caps (a prompt's tool_policy.max_rounds and
+//     max_tool_calls_per_turn, an agent step's termination.max_steps),
+//     which can then only narrow these limits.
+//
+// A loop that reaches a round limit ends the turn with an error that matches
+// ErrBudgetExhausted. Without WithLimits the runtime's defaults apply and the
+// pack's caps limit nothing. The value is copied.
+func WithLimits(l Limits) Option {
+	return func(c *config) error {
+		c.limits = &l
 		return nil
 	}
 }
