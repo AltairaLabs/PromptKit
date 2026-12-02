@@ -638,6 +638,19 @@ func (ct *callTracker) endTurn(turn *duplexToolTurn) {
 	}
 }
 
+// endStoppedTurn ends turn, a tool turn a limit stopped, if it is still the
+// current tool turn and no provider call of it is open: a reply to it that is
+// still due must find it, so the calls the reply makes are refused under it
+// rather than run in a new tool turn. The input goroutine calls it, once a
+// batch's refusals are sent and no reply to an earlier batch is due.
+func (ct *callTracker) endStoppedTurn(turn *duplexToolTurn) {
+	ct.mu.Lock()
+	defer ct.mu.Unlock()
+	if ct.turn == turn && (ct.open == nil || ct.open.turn != turn) {
+		ct.turn = nil
+	}
+}
+
 // stop marks turn stopped by err, unless it already is, and reports whether
 // this call stopped it.
 func (ct *callTracker) stop(turn *duplexToolTurn, err error) bool {
@@ -1130,21 +1143,25 @@ func (s *DuplexProviderStage) refuseStoppedTurn(job *duplexToolJob, cause error)
 // model is not asked for another reply, so the turn costs at most the one
 // reply that followed the limit round (RFC 0020 rule 3). A session that can
 // take results without replying (providers.SilentToolResponder) is sent the
-// refusals so, and the tool turn ends. Any other is closed: the refusals are
-// recorded, not sent, and the close is reported. report is the stop's own
-// report, when this batch is the one that stopped the turn.
+// refusals so, and the tool turn ends once no reply to it is due
+// (sendToolRound). Any other is closed: the refusals are recorded, not sent,
+// and the close is reported. When another limit is closing the session
+// already, that limit's round closes it and reports it, so this batch's
+// refusals are only recorded. report is the stop's own report, when this
+// batch is the one that stopped the turn.
 func (s *DuplexProviderStage) refusePastLimit(job *duplexToolJob, cause, report error) *duplexToolResult {
 	res := toolRoundResult(refuseUnanswered(job.calls, nil, nil, cause), nil, report)
 	if _, ok := s.session.(providers.SilentToolResponder); ok {
 		res.noReply = true
-		s.calls.endTurn(job.turn)
 		return res
 	}
-	s.calls.setTerminal()
+	res.elem.Meta.ToolResponses = nil // recorded, not sent: the session closes instead
+	if !s.calls.setTerminal() {
+		return res
+	}
+	res.closeSession = true
 	res.err = fmt.Errorf("duplex provider stage: closing the session: "+
 		"the model called tools past its tool turn's limit, and refusing them would start another reply: %w", cause)
-	res.elem.Meta.ToolResponses = nil // recorded, not sent: the session closes instead
-	res.closeSession = true
 	return res
 }
 
@@ -1355,6 +1372,9 @@ func (s *DuplexProviderStage) sendToolRound(
 	}
 	if res.noReply {
 		s.sendToolResponsesWithoutReply(ctx, responses)
+		if !dt.replyDue.Load() {
+			s.calls.endStoppedTurn(res.turn)
+		}
 		return
 	}
 	if !res.closeSession && res.turn != nil {

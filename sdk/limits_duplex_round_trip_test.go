@@ -331,10 +331,12 @@ func TestDuplex_GeminiLiveRoundLimitBillsOneReplyPastTheLimit(t *testing.T) {
 	errs, closed := readUntil(t, ch, "")
 
 	require.True(t, closed, "the session closes at the post-limit batch")
-	require.NotEmpty(t, errs)
-	for _, err := range errs {
-		assertRoundLimitStop(t, err)
-	}
+	require.Len(t, errs, 2, "the stop, then the close that wraps it: %v", errs)
+	assertRoundLimitStop(t, errs[0])
+	assert.Equal(t, "provider stage: max rounds (2) exceeded", errs[0].Error())
+	assertRoundLimitStop(t, errs[1])
+	assert.Equal(t, "duplex provider stage: closing the session: the model called tools past its tool turn's "+
+		"limit, and refusing them would start another reply: provider stage: max rounds (2) exceeded", errs[1].Error())
 	assert.EqualValues(t, 2, executed.Load(), "the tool runs in the 2 limit rounds only")
 	assert.EqualValues(t, 2, model.toolAnswers.Load(), "the post-limit batch is not answered")
 	assert.EqualValues(t, 3, model.replies.Load(), "2 limit rounds and the one reply past the limit")
