@@ -258,7 +258,7 @@ var (
 	// ErrExecutionTimeout is the cause of a stage failure the pipeline's
 	// ExecutionTimeout produced. The turn's error wraps ErrExecutionTimeout,
 	// which also matches limits.ErrBudgetExhausted; limits.ExhaustedLimit
-	// reports limits.LimitMaxExecutionTime for it. It wraps
+	// reports limits.LimitMaxExecutionTime for it (RFC 0020). It wraps
 	// context.DeadlineExceeded only when the stage returned the context's own
 	// error. An HTTP provider returns the context's cause instead, so match
 	// ErrExecutionTimeout or limits.ErrBudgetExhausted, not
