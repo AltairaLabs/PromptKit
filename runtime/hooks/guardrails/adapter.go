@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -91,8 +92,10 @@ type GuardrailHookAdapter struct {
 	message   string // User-facing message when content is blocked
 
 	// emitter reports the validation lifecycle. Optional: a guardrail built
-	// without one behaves exactly as before, silently.
-	emitter *events.Emitter
+	// without one behaves exactly as before, silently. Atomic because the
+	// branches of a parallel composition step share the adapter: each
+	// branch's provider stage sets it while another evaluates.
+	emitter atomic.Pointer[events.Emitter]
 
 	// judge is the LLM judge a judge-backed handler evaluates through, seeded
 	// into the eval context's metadata on every call. Nil for handlers that do
@@ -178,7 +181,7 @@ var (
 // SetEmitter implements hooks.EmitterAware. The provider stage calls this with
 // the conversation's emitter, which is the only path by which a pack-compiled
 // guardrail becomes observable — WithEmitter covers direct construction.
-func (a *GuardrailHookAdapter) SetEmitter(e *events.Emitter) { a.emitter = e }
+func (a *GuardrailHookAdapter) SetEmitter(e *events.Emitter) { a.emitter.Store(e) }
 
 // Name returns the eval type identifier for this guardrail.
 func (a *GuardrailHookAdapter) Name() string { return a.evalType }
@@ -373,7 +376,7 @@ func (a *GuardrailHookAdapter) evaluateWith(
 	params, thresholds := a.evalParams()
 
 	lc := lifecycle{
-		emitter: a.emitter, name: a.evalType, valType: a.evalType, direction: a.direction,
+		emitter: a.emitter.Load(), name: a.evalType, valType: a.evalType, direction: a.direction,
 		turnIndex: turnIndexOf(evalCtx), validator: a.declaration,
 		segmentIndex: run.segmentIndex, segmentEnd: run.segmentEnd,
 	}
@@ -393,7 +396,7 @@ func (a *GuardrailHookAdapter) evaluateWith(
 
 	// Inference providers the guardrail's handler calls report through the
 	// adapter's emitter.
-	handlerCtx = inference.WithEmitter(handlerCtx, a.emitter)
+	handlerCtx = inference.WithEmitter(handlerCtx, a.emitter.Load())
 	// A guardrail judges the turn in progress, so a turn-level tool check sees
 	// only this turn's calls: one call on an earlier turn must not block every
 	// later reply (#2927).

@@ -82,8 +82,8 @@ func observedAdapter(t *testing.T, handler evals.EvalTypeHandler, evalType strin
 		evalType:  evalType,
 		params:    map[string]any{},
 		direction: DirectionOutput,
-		emitter:   events.NewEmitter(bus, "exec-1", "sess-1", "conv-1"),
 	}
+	adapter.SetEmitter(events.NewEmitter(bus, "exec-1", "sess-1", "conv-1"))
 	t.Cleanup(func() { bus.Close() })
 	return adapter, sink
 }
@@ -163,5 +163,5 @@ func TestWithEmitter_SetsTheAdaptersEmitter(t *testing.T) {
 
 	adapter, ok := hook.(*GuardrailHookAdapter)
 	require.True(t, ok)
-	assert.Same(t, emitter, adapter.emitter)
+	assert.Same(t, emitter, adapter.emitter.Load())
 }
