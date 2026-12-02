@@ -232,3 +232,22 @@ func TestHostCapability_StatefulRefreshesAtAMidTurnCommit(t *testing.T) {
 	assert.Equal(t, []string{"refresh_2_tool", "workflow__transition"}, rounds[2].tools,
 		"review, after the mid-turn commit")
 }
+
+// mockStaticNamed is a host executor that takes the mock-static name.
+type mockStaticNamed struct{ recordingToolExecutor }
+
+// A host capability's executor named like one of a registry's defaults is
+// kept: what it registered is told apart from the defaults by identity, not
+// by name.
+func TestScratchRegistration_KeepsAnExecutorNamedLikeADefault(t *testing.T) {
+	mine := &mockStaticNamed{recordingToolExecutor{name: tools.NewMockStaticExecutor().Name()}}
+	ds, execs := scratchRegistration(func(r *tools.Registry) {
+		r.RegisterExecutor(mine)
+		_ = r.Register(hostTool("base_tool", mine.name))
+	})
+
+	require.Len(t, ds, 1)
+	assert.Equal(t, "base_tool", ds[0].Name)
+	require.Len(t, execs, 1)
+	assert.Same(t, mine, execs[0])
+}

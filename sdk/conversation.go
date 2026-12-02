@@ -1743,11 +1743,10 @@ func (c *Conversation) Fork() (*Conversation, error) {
 
 	ctx := context.Background()
 
-	// The fork's registry is the runtime's copy of the parent's: full copies of
-	// its descriptors, so a change in the fork does not reach the parent's,
-	// and its executors, which the executors the fork registers for itself
-	// (local, client, MCP) then replace.
-	forkRegistry := c.toolRegistry.Copy()
+	// The fork's registry is the runtime's copy of the parent's descriptors:
+	// full copies, so a change in the fork does not reach the parent's. The
+	// parent's executors are adopted after the fork's build registers its own.
+	forkRegistry := c.toolRegistry.DetachedCopy()
 
 	// Create the forked conversation
 	forkPendingStore, forkOwnsPending := newPendingStore(c.config)
@@ -1806,8 +1805,11 @@ func (c *Conversation) Fork() (*Conversation, error) {
 	if err != nil {
 		return nil, fmt.Errorf("fork: failed to build pipeline: %w", err)
 	}
-	// The fork's toolset is computed from the copied state: the workflow
-	// state the parent runs, its skills, and the executors its registry holds.
+	// Carry over the executors the host registered, for tools whose Mode names
+	// one: after the build, so the fork's own (local, client, MCP) keep their
+	// place. The fork's toolset is then computed from the copied state: the
+	// workflow state the parent runs, its skills, and those executors.
+	fork.adoptParentExecutors(c.toolRegistry)
 	if wf := c.workflowToolsSnapshot(); wf != nil {
 		fork.forkWorkflow(wf)
 	}

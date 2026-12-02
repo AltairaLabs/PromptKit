@@ -36,7 +36,9 @@ type toolDescriptorOverride struct {
 // customize tool descriptions, extend input schemas, or relabel namespaces
 // without forking PromptKit. The conversation offers the patched definition;
 // read it back with [Conversation.Tools]. No tool registry is changed, so a
-// registry passed with WithToolRegistry reads back as the host left it.
+// registry passed with WithToolRegistry reads back as the host left it. A
+// tool a StatefulCapability's RefreshTools registers is not in the catalog,
+// so no override reaches it.
 //
 // Multiple overrides for the same tool compose in the order given — the
 // patch from the second WithToolDescriptorOverride sees the descriptor

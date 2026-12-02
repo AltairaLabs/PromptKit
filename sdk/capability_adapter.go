@@ -1,6 +1,7 @@
 package sdk
 
 import (
+	"slices"
 	"strings"
 	"sync"
 
@@ -84,13 +85,11 @@ func hostCapabilitySources(caps []Capability) hostCapabilityTools {
 
 // scratchRegistration runs register against a new registry and returns the
 // descriptors and executors it registered there, sorted by name. The
-// registry's own default executors are not returned.
+// registry's own default executors are not returned; one register put in
+// place of a default, under the same name, is.
 func scratchRegistration(register func(*tools.Registry)) ([]*tools.ToolDescriptor, []tools.Executor) {
 	scratch := tools.NewRegistry()
-	defaults := map[string]bool{}
-	for _, e := range scratch.Executors() {
-		defaults[e.Name()] = true
-	}
+	defaults := scratch.Executors()
 	register(scratch)
 	var ds []*tools.ToolDescriptor
 	for _, name := range scratch.List() {
@@ -100,7 +99,10 @@ func scratchRegistration(register func(*tools.Registry)) ([]*tools.ToolDescripto
 	}
 	var execs []tools.Executor
 	for _, e := range scratch.Executors() {
-		if !defaults[e.Name()] {
+		// The defaults are the registry's own pointers: one of another type
+		// is never equal to them, so the comparison never meets two values of
+		// a type that cannot be compared.
+		if !slices.ContainsFunc(defaults, func(d tools.Executor) bool { return d == e }) {
 			execs = append(execs, e)
 		}
 	}

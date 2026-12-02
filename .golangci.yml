@@ -177,10 +177,11 @@ linters:
           - forbidigo
       # conversation_executors.go: the conversation's own executors (local,
       # client, MCP) go on its own registry, a Child whose executors never
-      # reach a host's. An executor decides no offer: the registry runs calls
-      # by name for held-call resolution and composition tool steps.
+      # reach a host's, and a fork adopts its parent's after its build. An
+      # executor decides no offer: the registry runs calls by name for
+      # composition tool steps and a host's own ToolRegistry().ExecuteCall.
       - path: '^sdk/conversation_executors\.go$'
-        text: 'RegisterExecutor'
+        text: 'RegisterExecutor|AdoptExecutors'
         linters:
           - forbidigo
       # Exclude errcheck for defer Close() - it's idiomatic to ignore these errors

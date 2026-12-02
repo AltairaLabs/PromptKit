@@ -71,3 +71,29 @@ func TestRegistry_CheckResultRefusesAnUnknownTool(t *testing.T) {
 	_, err := renderRegistry(t, &binaryExecutor{}).CheckResult("missing", json.RawMessage(`{}`), nil)
 	assert.EqualError(t, err, "tool not found: missing")
 }
+
+// CheckResultWith holds a result to the definition it is given, not to the
+// registry's: an unregistered definition with an output schema fails a
+// result that does not match it, an mcp one passes it as it is, and no
+// definition is an error.
+func TestRegistry_CheckResultWithUsesTheGivenDefinition(t *testing.T) {
+	reg := tools.NewRegistry()
+	def := &tools.ToolDescriptor{Name: "render", Mode: "local",
+		OutputSchema: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"}}}`)}
+
+	failed, err := reg.CheckResultWith(def, json.RawMessage(`{"id":7}`), nil)
+	require.NoError(t, err)
+	assert.Equal(t, tools.ToolStatusFailed, failed.Status)
+	assert.Equal(t, "result validation failed: coercion failed: tool render validation error (result_invalid): "+
+		"result validation failed: [id: Invalid type. Expected: string, given: integer]", failed.Error)
+
+	mcpDef := *def
+	mcpDef.Mode = "mcp"
+	passed, err := reg.CheckResultWith(&mcpDef, json.RawMessage(`{"id":7}`), nil)
+	require.NoError(t, err)
+	assert.Equal(t, &tools.ToolExecutionResult{Status: tools.ToolStatusComplete, Content: json.RawMessage(`{"id":7}`)},
+		passed)
+
+	_, err = reg.CheckResultWith(nil, json.RawMessage(`{}`), nil)
+	assert.EqualError(t, err, "tool registry: no definition to check the result against")
+}

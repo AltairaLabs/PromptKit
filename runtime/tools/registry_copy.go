@@ -2,14 +2,19 @@ package tools
 
 import "reflect"
 
-// Copy returns a registry that stands in for r for a fork of whatever owns
-// r: [Registry.Detached], holding a deep copy of every descriptor
-// visible from r and every executor visible from r ([Registry.AdoptExecutors]).
-// What is registered on the copy stays on it, and a change to a descriptor it
-// holds changes none of r's, so one owner's hooks and executors cannot change
-// what the other's see (RFC 0016). Executors are shared, not copied, as
-// AdoptExecutors shares them.
-func (r *Registry) Copy() *Registry {
+// DetachedCopy returns [Registry.Detached] holding a deep copy of every
+// descriptor visible from r: r's own and, for a registry made with
+// [Registry.Child], its parent chain's, the nearest winning. It holds no
+// executor beyond the defaults every registry has; an owner registers its own
+// and then takes r's with [Registry.AdoptExecutors], so its own keep their
+// place without one replacing another. What is registered on the copy stays
+// on it, and a change to a descriptor it holds changes none of r's, so one
+// owner's hooks and executors cannot change what the other's see (RFC 0016).
+//
+// It differs from [Registry.Fork], which copies only r's own maps (no parent
+// chain), shares the descriptors themselves, and takes r's executors with
+// them.
+func (r *Registry) DetachedCopy() *Registry {
 	cp := r.Detached()
 	if r == nil {
 		return cp
@@ -17,9 +22,13 @@ func (r *Registry) Copy() *Registry {
 	for name, d := range r.visibleTools() {
 		cp.tools[name] = cloneDescriptor(d)
 	}
-	cp.AdoptExecutors(r)
 	return cp
 }
+
+// Clone returns a copy of d that shares no mutable state with it, at any
+// depth: a change to the copy, its schemas, labels or bindings included,
+// changes nothing of d's. A nil d returns nil.
+func (d *ToolDescriptor) Clone() *ToolDescriptor { return cloneDescriptor(d) }
 
 // cloneDescriptor returns a copy of d that shares no mutable state with
 // it: every pointer, slice, map and interface value is copied recursively, so

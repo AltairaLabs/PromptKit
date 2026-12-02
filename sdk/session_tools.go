@@ -466,8 +466,8 @@ func sortedDescriptors(m map[string]*tools.ToolDescriptor) []*tools.ToolDescript
 type OfferedTools struct {
 	// Array is the tools array the provider is sent, in order: the state's
 	// tools sorted by name, then each activated skill's grants in activation
-	// order. Descriptors carry descriptor overrides and exec bindings. They are
-	// shared with the conversation and must not be modified.
+	// order. Descriptors carry descriptor overrides and exec bindings. Each is
+	// a copy: changing it changes nothing the conversation offers.
 	Array []*tools.ToolDescriptor
 	// Active is the names in Array the model may call, sorted. A tool held
 	// only by a revoked skill is in Array and not in Active.
@@ -485,18 +485,17 @@ type OfferedTools struct {
 // or client tools, and its descriptors carry no descriptor override or exec
 // binding.
 //
-// Before the first pipeline build, and on a closed conversation's last
-// state, it returns what was computed last; a conversation that never built a
-// pipeline returns the zero value.
+// Array and Active come from one computation. A conversation that never
+// built a pipeline returns the zero value.
 func (c *Conversation) Tools() OfferedTools {
 	ts := c.toolset()
 	if ts == nil {
 		return OfferedTools{}
 	}
-	entries := ts.Array()
-	out := OfferedTools{Array: make([]*tools.ToolDescriptor, len(entries)), Active: ts.Active()}
+	entries, active := ts.Snapshot()
+	out := OfferedTools{Array: make([]*tools.ToolDescriptor, len(entries)), Active: active}
 	for i, e := range entries {
-		out.Array[i] = e.Descriptor
+		out.Array[i] = e.Descriptor.Clone()
 	}
 	return out
 }

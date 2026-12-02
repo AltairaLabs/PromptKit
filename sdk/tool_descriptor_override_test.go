@@ -112,3 +112,21 @@ func TestToolDescriptorOverride_ComposeOrder(t *testing.T) {
 
 	assert.Equal(t, "xyz", offeredTool(conv, "lookup").Description)
 }
+
+// Tools returns copies: changing what it returned changes neither what the
+// conversation offers nor what a later call returns.
+func TestConversationTools_ReturnsCopies(t *testing.T) {
+	conv := openOverrideConv(t)
+
+	first := conv.Tools()
+	require.Equal(t, []string{"lookup"}, first.Active)
+	first.Array[0].Description = "changed"
+	first.Array[0].InputSchema[0] = '['
+
+	again := conv.Tools()
+	assert.Equal(t, "original", again.Array[0].Description)
+	assert.JSONEq(t, `{"type":"object","properties":{}}`, string(again.Array[0].InputSchema))
+	entry, ok := conv.toolset().Lookup("lookup")
+	require.True(t, ok)
+	assert.Equal(t, "original", entry.Descriptor.Description)
+}

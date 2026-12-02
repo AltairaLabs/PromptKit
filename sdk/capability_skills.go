@@ -223,6 +223,12 @@ func (c *SkillsCapability) Close() error { return nil }
 // workflow state admits, without re-registering anything. This remains
 // for hosts that drive a tools.Registry directly; the index it writes
 // ignores any workflow state's skills filter.
+//
+// Deprecated: nothing in PromptKit calls it. A conversation's skill__activate
+// index comes from its session toolset (the runtime skills capability's
+// Offer, narrowed to the turn's selector choice). A host driving a
+// tools.Registry itself registers
+// skills.BuildSkillActivateDescriptorWithIndex(Executor().SkillIndexFiltered(ctx, query, "")).
 func (c *SkillsCapability) RefreshSkillIndex(ctx context.Context, query string, registry *tools.Registry) {
 	if c.executor == nil || registry == nil {
 		return

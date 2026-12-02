@@ -228,10 +228,12 @@ A conversation's tools come from a session toolset the runtime computes. The SDK
 | Run a capability's tool by name with `conv.ToolRegistry().Execute` | `tool not found` | let the model call it through `Send`, or register the tool yourself |
 | Pass your own `sdk.Capability` with `WithCapability` | `RegisterTools` runs once per conversation, at `Open`, against a registry of its own; the tools are offered when the prompt's tools list selects them, as before, and are not on `conv.ToolRegistry()` | none |
 | Register an executor from your capability under a conversation executor's name (`local`, `client`, `mcp`) | your executor no longer replaces the conversation's; its tools run on the conversation's executor | give the executor its own name and set it as the tools' `Mode` |
-| Implement `sdk.StatefulCapability` | `RefreshTools` is now called, with a registry of its own, each time a workflow conversation enters a state; what it registers is offered at that state | none, unless you relied on it never being called |
+| Implement `sdk.StatefulCapability` | `RefreshTools` is now called, with a registry of its own, each time a workflow conversation enters a state; what it registers is offered at that state, and no `WithToolDescriptorOverride` reaches it | none, unless you relied on it never being called |
 | Override a tool with `WithToolDescriptorOverride` | the warning for a missing name is now `toolset: descriptor override skipped: no tool of that name` | none |
 | Bind a tool with RuntimeConfig `spec.tools.<name>.exec` | the warning for a missing name is now `toolset: exec binding skipped: no tool of that name`; a composition tool step runs the bound definition | none |
 | Call `memory.RegisterMemoryTools` | a staticcheck deprecation warning (SA1019); it still works | add `memory.NewCapability` to the runtime/toolset catalog |
+| Call `SkillsCapability.RefreshSkillIndex` | a staticcheck deprecation warning (SA1019); it still works | a conversation narrows `skill__activate` itself; on your own registry, register `skills.BuildSkillActivateDescriptorWithIndex` with `Executor().SkillIndexFiltered` |
+| Validate an approved or settled result (`ResolveTool`) | it is held to the output schema the conversation offers the tool with, a descriptor override's included, and a capability tool's result is checked too | none |
 
 ### MCP
 

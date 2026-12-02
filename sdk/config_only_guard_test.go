@@ -53,7 +53,7 @@ var configOnlyRules = []configOnlyRule{
 // configOnlyAllowed reports whether a forbidden use is on the rule's
 // allowlist, as the .golangci.yml exclusions state it: the rule covers sdk/
 // but not sdk/examples/ (host code); capability_adapter.go may make any use,
-// and conversation_executors.go only RegisterExecutor.
+// and conversation_executors.go only RegisterExecutor and AdoptExecutors.
 func configOnlyAllowed(relPath, srcText string) bool {
 	switch {
 	case !strings.HasPrefix(relPath, "sdk/"), strings.HasPrefix(relPath, "sdk/examples/"):
@@ -61,11 +61,15 @@ func configOnlyAllowed(relPath, srcText string) bool {
 	case relPath == "sdk/capability_adapter.go":
 		return true
 	case relPath == "sdk/conversation_executors.go":
-		return strings.Contains(srcText, "RegisterExecutor")
+		return conversationExecutorsAllowed.MatchString(srcText)
 	default:
 		return false
 	}
 }
+
+// conversationExecutorsAllowed is the text the executors file's allowlist
+// entry admits, as .golangci.yml's exclusion matches it.
+var conversationExecutorsAllowed = regexp.MustCompile(`RegisterExecutor|AdoptExecutors`)
 
 // forbidigoName is the name forbidigo with analyze-types matches a selector
 // against, and the path of the package that declares what it selects: for a
@@ -345,7 +349,7 @@ func TestConfigOnlyGuard_RulesMatchGolangciConfig(t *testing.T) {
 		"- path-except: '^sdk/'",
 		"- path: '^sdk/examples/'",
 		"- path: '^sdk/capability_adapter\\.go$'",
-		"- path: '^sdk/conversation_executors\\.go$'\n        text: 'RegisterExecutor'",
+		"- path: '^sdk/conversation_executors\\.go$'\n        text: 'RegisterExecutor|AdoptExecutors'",
 	} {
 		assert.Contains(t, text, want)
 	}

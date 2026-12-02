@@ -100,6 +100,8 @@ The override applies once, to the conversation's tool catalog, after any exec bi
 
 Overrides change the descriptor only. The executor stays the one the capability binds, and other tools and the capability lifecycle are unaffected.
 
+A tool that your own `StatefulCapability` registers in `RefreshTools` is not in the catalog, so no override reaches it. Register it in `RefreshTools` as you want it offered.
+
 ## Verify
 
 Print the descriptor the conversation offers:

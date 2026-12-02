@@ -131,6 +131,8 @@ type parityCase struct {
 	name string
 	// escalate starts the run in human, the external state.
 	escalate bool
+	// plain opens the triage prompt with sdk.Open, outside the workflow.
+	plain bool
 	clients  []*tools.ToolDescriptor
 	// turns are the user turns; script is the model's calls, one entry per
 	// provider round across every turn.
@@ -160,6 +162,13 @@ var triageTools = []string{"lookup_order", skills.SkillActivateTool, skills.Skil
 	skills.SkillReadResourceTool, workflow.TransitionToolName}
 
 var parityCases = []parityCase{
+	{
+		name: "no workflow (sdk.Open)", plain: true, clients: []*tools.ToolDescriptor{pickSeat},
+		turns:  []string{"refund it"},
+		script: [][]types.MessageToolCall{{activateRefunds}, {callRefund}},
+		first: []string{"lookup_order", "pick_seat", skills.SkillActivateTool, skills.SkillDeactivateTool,
+			skills.SkillReadResourceTool},
+	},
 	{
 		name: "internal state", turns: []string{"hi"},
 		script: [][]types.MessageToolCall{{callLookup}}, first: triageTools,
@@ -243,6 +252,18 @@ func TestToolsetParity_MultiStateDiffersOnlyAcrossTurns(t *testing.T) {
 func runParitySDK(t *testing.T, tc parityCase, skillsDir string) []parityRound {
 	t.Helper()
 	prov := newToolsetScriptProvider(tc.script...)
+	if tc.plain {
+		conv, err := Open(writeWorkflowTestPack(t, parityPack), "triage", WithProvider(prov),
+			WithSkipSchemaValidation(), WithSkillsDir(skillsDir))
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = conv.Close() })
+		for _, text := range tc.turns {
+			onParityTools(conv)
+			_, err = conv.Send(context.Background(), text, WithClientTools(tc.clients...))
+			require.NoError(t, err)
+		}
+		return parityRounds(prov.recorded())
+	}
 	wc, err := OpenWorkflow(writeWorkflowTestPack(t, parityPack), WithProvider(prov),
 		WithSkipSchemaValidation(), WithSkillsDir(skillsDir))
 	require.NoError(t, err)
@@ -265,6 +286,8 @@ func runParitySDK(t *testing.T, tc parityCase, skillsDir string) []parityRound {
 // and runs tools from it. The session owner recomputes the toolset when its
 // inputs change: a skill activation (skills.ChangeKey) and a state commit.
 type parityRuntimeRun struct {
+	// plain runs the triage prompt with no workflow: no state, no resolver.
+	plain   bool
 	spec    *workflow.Spec
 	sm      *workflow.StateMachine
 	te      *workflow.TransitionExecutor
@@ -280,7 +303,7 @@ func runParityRuntime(t *testing.T, tc parityCase, skillsDir string) []parityRou
 		Workflow *workflow.Spec `json:"workflow"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(parityPack), &pack))
-	r := &parityRuntimeRun{spec: pack.Workflow, clients: clientToolsOf(tc.clients)}
+	r := &parityRuntimeRun{plain: tc.plain, spec: pack.Workflow, clients: clientToolsOf(tc.clients)}
 	r.sm = workflow.NewStateMachine(r.spec)
 	if tc.escalate {
 		_, err := r.sm.ProcessEvent("escalate")
@@ -305,10 +328,12 @@ func runParityRuntime(t *testing.T, tc parityCase, skillsDir string) []parityRou
 	prov := newToolsetScriptProvider(tc.script...)
 	for _, text := range tc.turns {
 		turn := stage.NewTurnState()
-		turn.AllowedTools = parityPromptTools[r.currentState().PromptTask]
+		turn.AllowedTools = parityPromptTools[r.promptTask()]
 		st := stage.NewProviderStageWithTurnState(prov, tools.NewRegistry(), nil,
 			&stage.ProviderConfig{Toolset: r.ts}, nil, nil, turn)
-		st.SetWorkflowStateResolver(parityResolver{r: r})
+		if !r.plain {
+			st.SetWorkflowStateResolver(parityResolver{r: r})
+		}
 		r.ts.Recompute(r.inputs())
 		runParityTurn(t, st, text)
 	}
@@ -326,7 +351,20 @@ func clientToolsOf(descs []*tools.ToolDescriptor) []*tools.ToolDescriptor {
 	return out
 }
 
-func (r *parityRuntimeRun) currentState() *workflow.State { return r.spec.States[r.sm.CurrentState()] }
+func (r *parityRuntimeRun) currentState() *workflow.State {
+	if r.plain {
+		return nil
+	}
+	return r.spec.States[r.sm.CurrentState()]
+}
+
+// promptTask is the prompt the run is on.
+func (r *parityRuntimeRun) promptTask() string {
+	if r.plain {
+		return "triage"
+	}
+	return r.currentState().PromptTask
+}
 
 // enterState applies the new state's skills filter and recomputes.
 func (r *parityRuntimeRun) enterState() {
@@ -335,8 +373,7 @@ func (r *parityRuntimeRun) enterState() {
 }
 
 func (r *parityRuntimeRun) inputs() toolset.Inputs {
-	state := r.currentState()
-	view := capability.SessionView{State: state, PromptTools: parityPromptTools[state.PromptTask]}
+	view := capability.SessionView{State: r.currentState(), PromptTools: parityPromptTools[r.promptTask()]}
 	capability.SetValue(&view, workflow.SessionKey, r.te)
 	capability.SetValue(&view, skills.SessionKey, r.set)
 	capability.SetValue(&view, skills.ChangeKey, func() { r.ts.Recompute(r.inputs()) })

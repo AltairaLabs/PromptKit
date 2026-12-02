@@ -641,13 +641,15 @@ func (c *Conversation) ResolveToolWithArgs(
 // the model is given, and the ToolResultRewriter hooks see, what they would
 // had the turn run the call: the result as coerced (Result and ResultJSON
 // both), or, when it does not match the tool's output schema, the validation
-// error in its place. A handler failure, or a tool the registry does not
+// error in its place. A handler failure, or a tool the conversation does not
 // know, is left as it is.
 func (c *Conversation) checkApprovedResult(name string, res *sdktools.ToolResolution) {
 	if res.Error != nil || c.toolRegistry == nil {
 		return
 	}
-	checked, err := c.toolRegistry.CheckResult(name, res.ResultJSON, res.Parts)
+	// The definition the conversation runs the tool with: an override's
+	// output schema applies, and a capability's tool is checked too.
+	checked, err := c.toolRegistry.CheckResultWith(c.toolDefinition(name), res.ResultJSON, res.Parts)
 	if err != nil {
 		return
 	}

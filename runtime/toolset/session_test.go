@@ -92,3 +92,20 @@ func TestSessionToolset_ConcurrentRecomputeAndReadsSeeWholeResults(t *testing.T)
 	s.Recompute(human)
 	assert.Equal(t, humanNames, s.Active())
 }
+
+// Snapshot returns the array and active set of one computation, as copies.
+func TestSessionToolset_SnapshotIsOneComputation(t *testing.T) {
+	f := newFixture(t, toolset.Sources{})
+	in, _ := f.inputs("triage")
+	in.Skills = []toolset.SkillActivation{revoked(refunds)}
+	s := toolset.NewSessionToolset(f.catalog, in)
+
+	array, active := s.Snapshot()
+
+	assert.Equal(t, names(s.Array()), names(array))
+	assert.Equal(t, s.Active(), active)
+	assert.Contains(t, names(array), "refund")
+	assert.NotContains(t, active, "refund", "a revoked skill's tool is in the array only")
+	active[0] = "changed"
+	assert.NotEqual(t, "changed", s.Active()[0], "the active set returned is a copy")
+}

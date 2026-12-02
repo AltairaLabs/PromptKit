@@ -953,6 +953,19 @@ func (r *Registry) CheckResult(
 	return r.checkResult(tool, content, parts), nil
 }
 
+// CheckResultWith is CheckResult for a tool the caller resolved itself, such
+// as a session's definition of it with a descriptor override applied (see
+// [Registry.ExecuteCallWith]): content and parts are held to tool's output
+// schema, by the same rules. A nil tool returns an error.
+func (r *Registry) CheckResultWith(
+	tool *ToolDescriptor, content json.RawMessage, parts []types.ContentPart,
+) (*ToolExecutionResult, error) {
+	if tool == nil {
+		return nil, errors.New("tool registry: no definition to check the result against")
+	}
+	return r.checkResult(tool, content, parts), nil
+}
+
 // checkResult is CheckResult for a resolved tool.
 func (r *Registry) checkResult(
 	tool *ToolDescriptor, content json.RawMessage, parts []types.ContentPart,

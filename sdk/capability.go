@@ -44,7 +44,9 @@ type Capability interface {
 // RefreshTools is called with a new registry each time the conversation
 // enters a state, the entry state included: the tools it registers there are
 // offered at that state whatever the prompt selects, and run on the executors
-// it registers with them. Outside a workflow it is not called.
+// it registers with them. Outside a workflow it is not called. Those tools
+// are not in the conversation's catalog, so WithToolDescriptorOverride does
+// not reach them: register them as you want them offered.
 type StatefulCapability interface {
 	Capability
 	RefreshTools(registry *tools.Registry)

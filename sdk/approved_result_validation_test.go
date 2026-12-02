@@ -37,11 +37,23 @@ func sendMessageRun(
 	t *testing.T, handler func(map[string]any) (any, error), held bool, opts ...Option,
 ) (*types.MessageToolResult, *sdktools.ToolResolution) {
 	t.Helper()
+	return sendMessageRunWith(t, handler, held, true, opts...)
+}
+
+// sendMessageRunWith is sendMessageRun; patchRegistry sets send_message's
+// output schema on the conversation's registry descriptor, as a host holding
+// it does. Without it the schema comes from opts, such as an override.
+func sendMessageRunWith(
+	t *testing.T, handler func(map[string]any) (any, error), held, patchRegistry bool, opts ...Option,
+) (*types.MessageToolResult, *sdktools.ToolResolution) {
+	t.Helper()
 	conv, provider := openSettlementConv(t, 1, []string{"Done."}, opts...)
-	desc, err := conv.ToolRegistry().GetTool("send_message")
-	require.NoError(t, err)
-	desc.OutputSchema = json.RawMessage(sendMessageOutputSchema)
-	desc.Labels = map[string]string{"team": "comms"}
+	if patchRegistry {
+		desc, err := conv.ToolRegistry().GetTool("send_message")
+		require.NoError(t, err)
+		desc.OutputSchema = json.RawMessage(sendMessageOutputSchema)
+		desc.Labels = map[string]string{"team": "comms"}
+	}
 	conv.OnToolAsync("send_message",
 		func(map[string]any) sdktools.PendingResult {
 			if held {
@@ -293,4 +305,26 @@ func TestResolveTool_ContinueAndResumeGiveTheSameApprovedResult(t *testing.T) {
 	continued := given(false)
 	assert.Equal(t, "{\n  \"sent\": \"yes\"\n}", continued)
 	assert.Equal(t, continued, given(true))
+}
+
+// An approved result is held to the output schema the conversation offers
+// the tool with: one a descriptor override sets, which the registry's
+// descriptor does not carry, fails it as a call the turn runs fails.
+func TestResolveTool_ResultIsCheckedAgainstAnOverriddenOutputSchema(t *testing.T) {
+	invalid := func(map[string]any) (any, error) { return map[string]any{"sent": "yes"}, nil }
+	override := WithToolDescriptorOverride("send_message", func(d *tools.ToolDescriptor) {
+		d.OutputSchema = json.RawMessage(sendMessageOutputSchema)
+	})
+	inTurn, _ := sendMessageRunWith(t, invalid, false, false, override)
+	approved, resolution := sendMessageRunWith(t, invalid, true, false, override)
+
+	const want = "result validation failed: coercion failed: tool send_message validation error (result_invalid): " +
+		"result validation failed: [sent: Invalid type. Expected: integer, given: string]"
+	assert.Equal(t, want, inTurn.Error)
+	assert.Equal(t, want, approved.Error)
+	var toolErr *ToolError
+	require.ErrorAs(t, resolution.Error, &toolErr)
+	assert.Equal(t, "send_message", toolErr.ToolName)
+	assert.Equal(t, want, toolErr.Cause.Error())
+	assert.Nil(t, resolution.ResultJSON)
 }
