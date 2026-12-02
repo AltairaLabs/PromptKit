@@ -2,6 +2,7 @@ package mock
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -141,5 +142,32 @@ func assertNoMoreChunks(t *testing.T, session *MockStreamSession) {
 	case chunk := <-session.Response():
 		t.Errorf("unexpected extra chunk on response channel: %+v", chunk)
 	default:
+	}
+}
+
+// Tool results sent without asking for a reply are recorded and start no
+// continuation: the next scripted turn waits for the next input.
+func TestMockStreamSession_SendToolResponsesWithoutReply_RecordsAndStartsNoTurn(t *testing.T) {
+	session := NewMockStreamSession().WithAutoRespond("a reply")
+	if err := session.SendText(context.Background(), "hi"); err != nil {
+		t.Fatalf("SendText: %v", err)
+	}
+	drainOne(t, session, "turn 1")
+
+	batch := []providers.ToolResponse{{ToolCallID: "call_0_a", Result: "refused", IsError: true}}
+	if err := session.SendToolResponsesWithoutReply(context.Background(), batch); err != nil {
+		t.Fatalf("SendToolResponsesWithoutReply: %v", err)
+	}
+	assertNoMoreChunks(t, session)
+
+	got := session.ReceivedToolResponses()
+	if !reflect.DeepEqual(got, batch) {
+		t.Fatalf("ReceivedToolResponses = %+v, want %+v", got, batch)
+	}
+	if err := session.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if err := session.SendToolResponsesWithoutReply(context.Background(), batch); err == nil {
+		t.Error("SendToolResponsesWithoutReply on a closed session should error")
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -116,14 +115,13 @@ func TestSendAndStream_PackMaxRoundsIsIgnored(t *testing.T) {
 }
 
 // roundLoopSession is a realtime session whose model calls lookup_order, with
-// fresh arguments each time, on "loop" and after every tool result that ran.
-// Told a call was not run, it says "gave up", unless it is persistent: then it
-// calls the tool again. replies counts every reply the model makes, text or
-// tool calls.
+// fresh arguments each time, on "loop" and after every tool result it is
+// asked to reply to; any other text gets "reply: <text>". replies counts every
+// reply the model makes, text or tool calls. Tool results sent without asking
+// for a reply (the mock's SendToolResponsesWithoutReply) start none.
 type roundLoopSession struct {
 	*mock.MockStreamSession
-	replies    *atomic.Int32
-	persistent bool
+	replies *atomic.Int32
 }
 
 func (s *roundLoopSession) SendText(_ context.Context, text string) error {
@@ -156,13 +154,7 @@ func (s *roundLoopSession) SendToolResponse(ctx context.Context, id, result stri
 	return s.SendToolResponses(ctx, []providers.ToolResponse{{ToolCallID: id, Result: result}})
 }
 
-func (s *roundLoopSession) SendToolResponses(_ context.Context, responses []providers.ToolResponse) error {
-	for _, r := range responses {
-		if !s.persistent && !strings.Contains(r.Result, "found-it") {
-			go s.say("gave up")
-			return nil
-		}
-	}
+func (s *roundLoopSession) SendToolResponses(context.Context, []providers.ToolResponse) error {
 	go s.callTool()
 	return nil
 }
@@ -170,16 +162,16 @@ func (s *roundLoopSession) SendToolResponses(_ context.Context, responses []prov
 // roundLoopProvider creates roundLoopSessions that share one reply counter.
 type roundLoopProvider struct {
 	*mock.StreamingProvider
-	replies    atomic.Int32
-	persistent bool
+	replies atomic.Int32
+	session atomic.Pointer[roundLoopSession]
 }
 
 func (p *roundLoopProvider) CreateStreamSession(
 	context.Context, *providers.StreamingInputConfig,
 ) (providers.StreamInputSession, error) {
-	return &roundLoopSession{
-		MockStreamSession: mock.NewMockStreamSession(), replies: &p.replies, persistent: p.persistent,
-	}, nil
+	s := &roundLoopSession{MockStreamSession: mock.NewMockStreamSession(), replies: &p.replies}
+	p.session.Store(s)
+	return s, nil
 }
 
 // duplexLimitRun is what one looping duplex tool turn produced.
@@ -187,17 +179,16 @@ type duplexLimitRun struct {
 	errs     []error // the error chunks the caller read
 	replies  int32   // every reply the model made: each one a paid provider turn
 	executed int32   // the tool's executions
-	closed   bool    // Response() closed
+	// silent are the tool results sent without asking for a reply.
+	silent []providers.ToolResponse
 }
 
 // duplexLimitTurn opens a duplex session on the tool-policy pack and runs one
-// looping tool turn. A model that gives up is read until its "gave up"; a
-// persistent one until Response() closes.
-func duplexLimitTurn(t *testing.T, persistent bool, packPolicy string, opts ...Option) duplexLimitRun {
+// looping tool turn until the batch past the limit is answered without a
+// reply, then sends "still there?" and reads until its reply.
+func duplexLimitTurn(t *testing.T, packPolicy string, opts ...Option) duplexLimitRun {
 	t.Helper()
-	provider := &roundLoopProvider{
-		StreamingProvider: mock.NewStreamingProvider("loop", "loop-model", false), persistent: persistent,
-	}
+	provider := &roundLoopProvider{StreamingProvider: mock.NewStreamingProvider("loop", "loop-model", false)}
 	opts = append([]Option{
 		WithProvider(provider), WithSkipSchemaValidation(),
 		WithStreamingConfig(&providers.StreamingInputConfig{
@@ -215,37 +206,38 @@ func duplexLimitTurn(t *testing.T, persistent bool, packPolicy string, opts ...O
 	responses, err := conv.Response()
 	require.NoError(t, err)
 	require.NoError(t, conv.SendText(context.Background(), "loop"))
+	require.Eventually(t, func() bool {
+		s := provider.session.Load()
+		return s != nil && len(s.ReceivedToolResponses()) > 0
+	}, 5*time.Second, time.Millisecond, "the batch past the limit was never answered")
+	require.NoError(t, conv.SendText(context.Background(), "still there?"))
 
 	var run duplexLimitRun
 	for {
 		select {
 		case c, ok := <-responses:
-			if !ok {
-				require.True(t, persistent, "the response closed before the model gave up (errors: %v)", run.errs)
-				run.closed = true
-				run.replies, run.executed = provider.replies.Load(), executed.Load()
-				return run
-			}
+			require.True(t, ok, "the response closed (errors: %v)", run.errs)
 			if c.Error != nil {
 				run.errs = append(run.errs, c.Error)
 			}
-			if c.Content == "gave up" {
+			if c.Content == "reply: still there?" {
 				run.replies, run.executed = provider.replies.Load(), executed.Load()
+				run.silent = provider.session.Load().ReceivedToolResponses()
 				return run
 			}
 		case <-time.After(5 * time.Second):
-			t.Fatalf("the turn did not end within 5s (errors: %v)", run.errs)
+			t.Fatalf("the reply to \"still there?\" never came (errors: %v)", run.errs)
 		}
 	}
 }
 
 // A duplex tool turn stops at the same limit round as on Send: that round's
 // calls run, and the stop is budget_exhausted. A realtime model answers the
-// limit round's results by itself, so it replies past the limit. A model that
-// then gives up has made 1 reply more than its limit rounds, plus its answer
-// to the refusal: 2 paid provider turns past the limit.
+// limit round's results by itself, so it replies once past the limit; the
+// calls of that reply run nothing and are answered without asking for
+// another reply (RFC 0020 rule 3). The session stays open for the next input.
 func TestDuplex_RoundLimitIsBudgetExhausted(t *testing.T) {
-	run := duplexLimitTurn(t, false, `{}`, WithLimits(Limits{MaxRounds: 2}))
+	run := duplexLimitTurn(t, `{}`, WithLimits(Limits{MaxRounds: 2}))
 
 	require.Len(t, run.errs, 1, "the stopped tool turn is reported once")
 	err := run.errs[0]
@@ -254,38 +246,27 @@ func TestDuplex_RoundLimitIsBudgetExhausted(t *testing.T) {
 	assert.Equal(t, limits.KindBudgetExhausted, limits.ErrorKind(err))
 	assert.Equal(t, limits.LimitMaxRounds, limits.ExhaustedLimit(err))
 	assert.EqualValues(t, 2, run.executed, "the tool runs once per round up to the limit, as on Send")
-	// 2 limit rounds, the reply to round 2's results (its call refused), and
-	// "gave up" in answer to the refusal.
+	// 2 limit rounds, the one reply past the limit, and the answer to
+	// "still there?".
 	assert.EqualValues(t, 4, run.replies)
-	assert.False(t, run.closed)
-}
-
-// The current worst case, which exceeds rule 3: a model that keeps calling
-// tools after the stop gets maxStoppedTurnRefusals (2) batches of refusals,
-// each drawing another paid reply, and its third batch past the limit closes
-// the session. That is 3 provider turns past the limit.
-func TestDuplex_PersistentModelPastTheRoundLimit(t *testing.T) {
-	run := duplexLimitTurn(t, true, `{}`, WithLimits(Limits{MaxRounds: 2}))
-
-	assert.True(t, run.closed, "the session closes")
-	assert.EqualValues(t, 2, run.executed, "no call past the limit round runs")
-	assert.EqualValues(t, 5, run.replies, "2 limit rounds and 3 refused replies")
-	require.Len(t, run.errs, 2, "got %v", run.errs)
-	assert.True(t, errors.Is(run.errs[0], ErrBudgetExhausted), "got %v", run.errs[0])
-	assert.Equal(t, limits.LimitMaxRounds, limits.ExhaustedLimit(run.errs[0]))
-	assert.Contains(t, run.errs[1].Error(), "the model kept calling tools after its tool turn was stopped")
+	require.Len(t, run.silent, 1)
+	assert.Equal(t, providers.ToolResponse{
+		ToolCallID: "call_3",
+		Result:     "Tool lookup_order not executed: the turn's tool calls were stopped: provider stage: max rounds (2) exceeded",
+		IsError:    true,
+	}, run.silent[0])
 }
 
 func TestDuplex_PackMaxRoundsIsIgnored(t *testing.T) {
 	t.Run("the operator's limit bounds the loop", func(t *testing.T) {
-		run := duplexLimitTurn(t, false, `{"max_rounds": 1}`, WithLimits(Limits{MaxRounds: 3}))
+		run := duplexLimitTurn(t, `{"max_rounds": 1}`, WithLimits(Limits{MaxRounds: 3}))
 		require.Len(t, run.errs, 1)
 		assert.True(t, errors.Is(run.errs[0], ErrBudgetExhausted), "got %v", run.errs[0])
 		assert.EqualValues(t, 3, run.executed)
 		assert.EqualValues(t, 5, run.replies)
 	})
 	t.Run("UsePackLimits restores the pack's cap", func(t *testing.T) {
-		run := duplexLimitTurn(t, false, `{"max_rounds": 1}`,
+		run := duplexLimitTurn(t, `{"max_rounds": 1}`,
 			WithLimits(Limits{MaxRounds: 3, UsePackLimits: true}))
 		require.Len(t, run.errs, 1)
 		assert.True(t, errors.Is(run.errs[0], ErrBudgetExhausted), "got %v", run.errs[0])

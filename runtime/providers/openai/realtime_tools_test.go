@@ -3,8 +3,10 @@ package openai
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -161,5 +163,48 @@ func TestSendToolResponse_ClosedSessionErrors(t *testing.T) {
 	err := session.SendToolResponses(context.Background(), []providers.ToolResponse{{ToolCallID: "call_1", Result: "x"}})
 	if err == nil {
 		t.Error("SendToolResponses on closed session should error")
+	}
+}
+
+// Tool results sent without a reply are function_call_output items with no
+// response.create: the next event the server reads is whatever the caller
+// sends next (here a context note).
+func TestSendToolResponsesWithoutReply_EmitsOutputsAndNoResponseCreate(t *testing.T) {
+	received := make(chan map[string]any, 16)
+	srv := newToolCaptureServer(t, received)
+	defer srv.Close()
+	session := openToolSession(t, srv)
+
+	responses := []providers.ToolResponse{
+		{ToolCallID: "call_a", Result: "refused a", IsError: true},
+		{ToolCallID: "call_b", Result: "refused b", IsError: true},
+	}
+	if err := session.SendToolResponsesWithoutReply(context.Background(), responses); err != nil {
+		t.Fatalf("SendToolResponsesWithoutReply: %v", err)
+	}
+	if err := session.AddContextNote(context.Background(), "marker"); err != nil {
+		t.Fatalf("AddContextNote: %v", err)
+	}
+
+	var got []string
+	for range 3 {
+		ev := recvEvent(t, received)
+		item, _ := ev["item"].(map[string]any)
+		got = append(got, fmt.Sprintf("%v:%v:%v", ev["type"], item["type"], item["call_id"]))
+	}
+	want := []string{
+		"conversation.item.create:function_call_output:call_a",
+		"conversation.item.create:function_call_output:call_b",
+		"conversation.item.create:message:<nil>",
+	}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+
+	if err := session.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if err := session.SendToolResponsesWithoutReply(context.Background(), responses); err == nil {
+		t.Error("SendToolResponsesWithoutReply on a closed session should error")
 	}
 }

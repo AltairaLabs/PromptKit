@@ -123,6 +123,25 @@ func (s *RealtimeSession) SendToolResponse(ctx context.Context, toolCallID, resu
 // message carrying each result's media (realtime_tool_media.go), then one
 // response.create to continue the conversation.
 func (s *RealtimeSession) SendToolResponses(ctx context.Context, responses []providers.ToolResponse) error {
+	if err := s.addToolRound(ctx, responses); err != nil {
+		return err
+	}
+	// The reply to the results is a new turn once it is requested: no pending
+	// cancel applies to it.
+	return s.requestResponse(ResponseCreateEvent{
+		ClientEvent: ClientEvent{EventID: s.nextEventID(), Type: realtimeEventResponseCreate},
+	})
+}
+
+// SendToolResponsesWithoutReply adds a round of tool results to the
+// conversation as SendToolResponses does, with no response.create: the model
+// replies next to the caller's next input (providers.SilentToolResponder).
+func (s *RealtimeSession) SendToolResponsesWithoutReply(ctx context.Context, responses []providers.ToolResponse) error {
+	return s.addToolRound(ctx, responses)
+}
+
+// addToolRound sends a round's function_call_output items, then its media.
+func (s *RealtimeSession) addToolRound(ctx context.Context, responses []providers.ToolResponse) error {
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -141,13 +160,10 @@ func (s *RealtimeSession) SendToolResponses(ctx context.Context, responses []pro
 			return fmt.Errorf("failed to send tool result media: %w", err)
 		}
 	}
-
-	// The reply to the results is a new turn once it is requested: no pending
-	// cancel applies to it.
-	return s.requestResponse(ResponseCreateEvent{
-		ClientEvent: ClientEvent{EventID: s.nextEventID(), Type: realtimeEventResponseCreate},
-	})
+	return nil
 }
+
+var _ providers.SilentToolResponder = (*RealtimeSession)(nil)
 
 // createItem sends a conversation.item.create for item.
 func (s *RealtimeSession) createItem(item ConversationItem) error {

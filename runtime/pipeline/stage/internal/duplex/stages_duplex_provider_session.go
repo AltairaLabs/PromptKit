@@ -1134,6 +1134,23 @@ func (s *DuplexProviderStage) sendToolResponses(ctx context.Context, toolRespons
 	}
 }
 
+// sendToolResponsesWithoutReply sends tool responses to a session that takes
+// them without replying (providers.SilentToolResponder); refusePastLimit
+// chose this path only for such a session. They start no reply, so the next
+// reply is not recorded as continuing them (callerTurns.toolResults).
+func (s *DuplexProviderStage) sendToolResponsesWithoutReply(
+	ctx context.Context, toolResponses []providers.ToolResponse,
+) {
+	silent, ok := s.session.(providers.SilentToolResponder)
+	if !ok {
+		return
+	}
+	toolResponses = s.prepareToolResponseText(silent, toolResponses)
+	if err := silent.SendToolResponsesWithoutReply(ctx, toolResponses); err != nil {
+		logger.Error("DuplexProviderStage: failed to send tool responses", "error", err)
+	}
+}
+
 // sendPendingSystemPrompt sends the TurnState system prompt as context, once,
 // when there is one.
 func (s *DuplexProviderStage) sendPendingSystemPrompt(ctx context.Context) {
