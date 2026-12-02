@@ -478,18 +478,29 @@ func (f *turnFailure) counts(err error) bool {
 	return f.caller.Err() == nil || !isContextError(err)
 }
 
-// withTimeoutCause adds the reason the execution's context ended to a stage's
-// context error when the error does not already carry it, so a stage cut off
-// by the idle timer reports ErrIdleTimeout, not a bare context.Canceled.
+// withTimeoutCause makes a stage's error carry both why the execution's
+// context ended and the context's own error. A bare context error gains the
+// cause, so a stage cut off by the idle timer reports ErrIdleTimeout, not a
+// bare context.Canceled. An error that names the cause but not the context's
+// error (net/http reads a body cut off mid-stream with context.Cause) gains
+// the deadline, so a turn cut off by ExecutionTimeout matches
+// context.DeadlineExceeded however the stage reported it. A stop by
+// cancellation (the idle timer) does not gain context.Canceled.
 func (f *turnFailure) withTimeoutCause(err error) error {
-	if f == nil || f.exec == nil || f.caller.Err() != nil || !isContextError(err) {
+	if f == nil || f.exec == nil || f.caller.Err() != nil || err == nil {
 		return err
 	}
-	cause := context.Cause(f.exec)
-	if cause == nil || errors.Is(err, cause) {
+	cause, ctxErr := context.Cause(f.exec), f.exec.Err()
+	if cause == nil || ctxErr == nil {
 		return err
 	}
-	return &timeoutCauseError{cause: cause, err: err}
+	switch {
+	case isContextError(err) && !errors.Is(err, cause):
+		return &timeoutCauseError{cause: cause, err: err}
+	case errors.Is(ctxErr, context.DeadlineExceeded) && errors.Is(err, cause) && !errors.Is(err, ctxErr):
+		return &timeoutCauseError{cause: ctxErr, err: err}
+	}
+	return err
 }
 
 // timeoutCauseError is a stage's context error with the reason the pipeline's

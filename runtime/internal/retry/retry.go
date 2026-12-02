@@ -199,8 +199,8 @@ func Do[T any](ctx context.Context, p Policy, op func(ctx context.Context) (T, e
 	var zero T
 	attempts := max(p.MaxAttempts, 1)
 	for attempt := 0; ; attempt++ {
-		if err := ctx.Err(); err != nil {
-			return zero, err
+		if ctx.Err() != nil {
+			return zero, stopError(ctx)
 		}
 		v, err := op(ctx)
 		if err == nil {
@@ -231,10 +231,16 @@ func afterContextEnded[T any](ctx context.Context, v T, err error) (T, error) {
 		return v, err
 	}
 	var zero T
-	if cause == ctx.Err() {
-		return zero, ctx.Err()
+	return zero, stopError(ctx)
+}
+
+// stopError is the error for an ended ctx: ctx.Err(), and the cause the
+// context ended with when that differs, so errors.Is matches both.
+func stopError(ctx context.Context) error {
+	if cause := context.Cause(ctx); cause != ctx.Err() {
+		return fmt.Errorf("%w: %w", ctx.Err(), cause)
 	}
-	return zero, fmt.Errorf("%w: %w", ctx.Err(), cause)
+	return ctx.Err()
 }
 
 // next decides what follows the given failed attempt (0-based) of attempts:
@@ -287,7 +293,7 @@ func Sleep(ctx context.Context, d time.Duration) error {
 	defer t.Stop()
 	select {
 	case <-ctx.Done():
-		return ctx.Err()
+		return stopError(ctx)
 	case <-t.C:
 		return nil
 	}

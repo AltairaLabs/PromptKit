@@ -194,19 +194,28 @@ func (e *Engine) runLeaf(ctx context.Context, step *composition.Step, scope Scop
 }
 
 // withLimitCause adds to a step's error the runtime limit that ended ctx, such
-// as the turn's ExecutionTimeout, when the error does not already carry it. A
-// step cut off by a limit returns the context's bare error, or a tool failure
-// that only describes it, and neither names the limit. Any other end of ctx,
-// such as the caller's cancellation, leaves the error as it is.
+// as the turn's ExecutionTimeout, when the error does not already carry it,
+// and the context's own error when it lacks that too. A step cut off by a
+// limit returns the context's bare error, a tool failure that only describes
+// it, or the cause alone, and the first two do not name the limit. Any other
+// end of ctx, such as the caller's cancellation, leaves the error as it is.
 func withLimitCause(ctx context.Context, err error) error {
 	if err == nil || ctx.Err() == nil {
 		return err
 	}
 	cause := context.Cause(ctx)
-	if !errors.Is(cause, limits.ErrBudgetExhausted) || errors.Is(err, cause) {
+	if !errors.Is(cause, limits.ErrBudgetExhausted) {
 		return err
 	}
-	return fmt.Errorf("%w: %w", err, cause)
+	if !errors.Is(err, cause) {
+		err = fmt.Errorf("%w: %w", err, cause)
+	}
+	// A stop by deadline (ExecutionTimeout) also names the deadline; a stop by
+	// cancellation (a cost budget) does not read as the caller's cancel.
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) && !errors.Is(err, ctx.Err()) {
+		err = fmt.Errorf("%w: %w", err, ctx.Err())
+	}
+	return err
 }
 
 // NonRetryable is implemented by a step error that another attempt cannot

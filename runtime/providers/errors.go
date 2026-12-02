@@ -70,13 +70,13 @@ func ContextStopError(ctx context.Context, err error) error {
 		return err
 	}
 	cause := context.Cause(ctx)
-	if errors.Is(err, ctx.Err()) && errors.Is(err, cause) {
-		return err
+	if !errors.Is(err, ctx.Err()) {
+		err = fmt.Errorf("%w: %w", err, ctx.Err())
 	}
-	if cause == ctx.Err() {
-		return fmt.Errorf("%w: %w", err, ctx.Err())
+	if !errors.Is(err, cause) {
+		err = fmt.Errorf("%w: %w", err, cause)
 	}
-	return fmt.Errorf("%w: %w: %w", err, ctx.Err(), cause)
+	return err
 }
 
 // NewTransportError is a ProviderTransportError for a request that failed with
