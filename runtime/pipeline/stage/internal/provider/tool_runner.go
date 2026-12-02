@@ -352,12 +352,17 @@ func (r *ToolRunner) runToolCalls(
 		return nil, nil, err
 	}
 
-	// Report what actually ran for the workflow's tool-call limit: not
-	// pending calls, which have not executed and are counted by whoever runs
-	// or answers them later; errored and policy-blocked calls are, since both consumed a
-	// round. A call to a tool the model may not call is not, nor one the
-	// workflow's limits stopped.
-	// A reserved call is counted by confirming its reservation instead.
+	r.countRound(resultSlots, gate)
+	return resultSlots, stop, nil
+}
+
+// countRound reports what actually ran for the workflow's tool-call limit:
+// not pending calls, which have not executed and are counted by whoever runs
+// or answers them later; errored and policy-blocked calls are, since both
+// consumed a round. A call to a tool the model may not call is not, nor one
+// the workflow's limits stopped. A reserved call is counted by confirming its
+// reservation instead.
+func (r *ToolRunner) countRound(resultSlots []toolCallResult, gate *callGate) {
 	ran := 0
 	for i := range resultSlots {
 		counted := resultSlots[i].pending == nil && !resultSlots[i].unavailable && !resultSlots[i].stopped
@@ -369,7 +374,6 @@ func (r *ToolRunner) runToolCalls(
 	if !gate.reserving() {
 		r.recordToolCalls(ran)
 	}
-	return resultSlots, stop, nil
 }
 
 // callGate admits a round's calls under the workflow's limits: by

@@ -662,7 +662,7 @@ func (c *Conversation) admitDeferredResults(
 }
 
 // admitWorkflowAndSettled admits a deferred call's answer under the
-// workflow's tool-call and wall-time limits, then as admitSettled does, and
+// workflow's tool-call and wall-time limits, then as admitSettledRelease does, and
 // counts it toward the workflow's tool-call limit when both admit it.
 func (c *Conversation) admitWorkflowAndSettled(name string, limit int) error {
 	slot, err := c.admitWorkflowAndSettledSlot(name, limit)
@@ -692,7 +692,7 @@ func (s settledSlot) release() {
 }
 
 // admitWorkflowAndSettledSlot reserves a deferred call's answer a slot under
-// the workflow's limits, then admits it as admitSettled does. The slot is
+// the workflow's limits, then admits it as admitSettledRelease does. The slot is
 // neither confirmed nor released: the caller settles it.
 func (c *Conversation) admitWorkflowAndSettledSlot(name string, limit int) (settledSlot, error) {
 	slot, err := c.reserveWorkflowToolCall()
@@ -707,17 +707,12 @@ func (c *Conversation) admitWorkflowAndSettledSlot(name string, limit int) (sett
 	return settledSlot{workflow: slot, rateRelease: rateRelease}, nil
 }
 
-// admitSettled admits the deferred call to tool name whose result is being
-// used: under the tool registry's own rate limit (tools.Registry.AdmitSettled,
-// which counts a deferred call only now) and under ToolPolicy.MaxCallsPerMinute
-// (limit, when set). Neither counts a call the other refuses.
-func (c *Conversation) admitSettled(name string, limit int) error {
-	_, err := c.admitSettledRelease(name, limit)
-	return err
-}
-
-// admitSettledRelease is admitSettled, also returning release, which takes
-// back what both limits counted, for an answer then discarded unused.
+// admitSettledRelease admits the deferred call to tool name whose result is
+// being used: under the tool registry's own rate limit
+// (tools.Registry.AdmitSettled, which counts a deferred call only now) and
+// under ToolPolicy.MaxCallsPerMinute (limit, when set). Neither counts a call
+// the other refuses. release takes back what both limits counted, for an
+// answer then discarded unused.
 func (c *Conversation) admitSettledRelease(name string, limit int) (release func(), err error) {
 	var windowRelease func()
 	var admit func() error

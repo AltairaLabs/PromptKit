@@ -12,6 +12,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/mcp"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -631,14 +632,7 @@ func (c *Conversation) ResolveToolWithArgs(
 	// any call a state's tool loop runs: past one, the call does not run and
 	// the limit's error takes the place of its result. A call that runs is
 	// counted toward the workflow's tool-call limit.
-	slot, stop := c.reserveWorkflowToolCall()
-	if stop != nil {
-		handler = func(map[string]any) (any, error) { return nil, stop }
-	} else if limitErr := c.callRate.Admit(call.ConversationID, call.Name, c.callRateLimit()); limitErr != nil {
-		handler = func(map[string]any) (any, error) { return nil, limitErr }
-		slot.Release()
-		slot = nil
-	}
+	slot, handler := c.admitApproved(call.ConversationID, call.Name, handler)
 	// The slot is released unless the call ran, a handler that panicked
 	// included.
 	ran := false
@@ -664,6 +658,24 @@ func (c *Conversation) ResolveToolWithArgs(
 		c.addResolution(resolution)
 	}
 	return resolution, nil
+}
+
+// admitApproved admits an approved call under the workflow's limits and
+// ToolPolicy.MaxCallsPerMinute. It returns the workflow slot the call holds
+// (nil when it holds none) and the handler to run: handler when admitted,
+// else one that answers with the limit's error, so the call does not run.
+func (c *Conversation) admitApproved(
+	conversationID, name string, handler sdktools.ExecFunc,
+) (stage.ToolCallReservation, sdktools.ExecFunc) {
+	slot, stop := c.reserveWorkflowToolCall()
+	if stop != nil {
+		return slot, func(map[string]any) (any, error) { return nil, stop }
+	}
+	if limitErr := c.callRate.Admit(conversationID, name, c.callRateLimit()); limitErr != nil {
+		slot.Release()
+		return nil, func(map[string]any) (any, error) { return nil, limitErr }
+	}
+	return slot, handler
 }
 
 // checkApprovedResult holds an approved call's result to the checks the

@@ -1420,7 +1420,7 @@ type CallRateWindow struct {
 ```
 
 <a name="NewCallRateWindow"></a>
-### func [NewCallRateWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L301>)
+### func [NewCallRateWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L330>)
 
 ```go
 func NewCallRateWindow() *CallRateWindow
@@ -6688,7 +6688,7 @@ const (
 ```
 
 <a name="ParseStructuredOutputMode"></a>
-### func [ParseStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L237>)
+### func [ParseStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L266>)
 
 ```go
 func ParseStructuredOutputMode(raw string) StructuredOutputMode
@@ -7047,13 +7047,13 @@ type ToolCallReservation interface {
 ```
 
 <a name="ReserveToolCallOn"></a>
-### func [ReserveToolCallOn](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L162>)
+### func [ReserveToolCallOn](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L187>)
 
 ```go
 func ReserveToolCallOn(target any) (ToolCallReservation, error)
 ```
 
-ReserveToolCallOn reserves one tool call on target, a resolver or a composition's recorder: by its ToolCallReserver when it is one, else by its ToolCallLimiter's check, with a reservation that records the call with its ToolCallRecorder when confirmed. See provider.ReserveToolCallOn.
+ReserveToolCallOn reserves one tool call on target, a resolver or a composition's recorder: by its ToolCallReserver when it is one; otherwise it checks its ToolCallLimiter, when it is one, and returns a reservation that holds no slot and, when confirmed, records the call with its ToolCallRecorder \(when it is one\). The error is the stop the check returned. A target that is none of these gets a reservation that does nothing.
 
 <a name="ToolCallReserver"></a>
 ## type [ToolCallReserver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/state_handoff.go#L150-L155>)
@@ -7150,7 +7150,7 @@ type ToolOfferHistory struct {
 ```
 
 <a name="NewToolOfferHistory"></a>
-### func [NewToolOfferHistory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L349>)
+### func [NewToolOfferHistory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L378>)
 
 ```go
 func NewToolOfferHistory() *ToolOfferHistory

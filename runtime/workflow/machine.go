@@ -239,9 +239,8 @@ func (sm *StateMachine) IncrementToolCalls(n int) {
 
 // CheckToolCall reports whether one more tool call may start in the current
 // state, so a state's tool loop stops at the run's limits before the call
-// that would go past them rather than at the next transition (RFC 0020 rule
-// 3). admitted is the number of calls the caller has already let start that
-// are not yet counted with IncrementToolCalls (the calls of the round in
+// that would go past them. admitted is the number of calls the caller has already let start that
+// IncrementToolCalls has not counted (the calls of the round in
 // progress); 0 at the start of a round.
 //
 // It returns a *BudgetExhaustedError, matching limits.ErrBudgetExhausted,
@@ -273,7 +272,7 @@ func (sm *StateMachine) checkToolCallLocked(admitted int) error {
 // parallel steps, several tool loops sharing the run): of two calls racing
 // for the last slot, one is reserved and the other gets the error. It
 // returns the error CheckToolCall(0) would, counting the calls reserved and
-// not yet confirmed or released; otherwise a reservation that holds the
+// unconfirmed and unreleased; otherwise a reservation that holds the
 // slot until the caller confirms it (the call ran: it is counted, as
 // IncrementToolCalls(1) counts it) or releases it (the call did not run).
 // Thread-safe.
