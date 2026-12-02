@@ -927,6 +927,7 @@ func (c *Conversation) takeSettlement(history []types.Message) []*sdktools.ToolR
 	if len(kept) < len(popped) {
 		c.dropPrepared(popped, kept)
 	}
+	c.takePrepared(kept)
 	return kept
 }
 

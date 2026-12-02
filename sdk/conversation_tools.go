@@ -834,6 +834,7 @@ func (c *Conversation) ContinueDuplex(ctx context.Context) error {
 	if len(resolutions) == 0 {
 		return fmt.Errorf("no resolved tools to continue with")
 	}
+	c.takePrepared(resolutions)
 	calls := callsIn(history)
 	c.admitDeferredResults(resolutions, callNamesOf(calls))
 

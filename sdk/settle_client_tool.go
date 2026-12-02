@@ -16,11 +16,14 @@ import (
 // gives the model, rewritten; release, which takes back the admissions the
 // answer took, its workflow slot included, when it is discarded unused; and
 // confirm, which counts it toward the workflow's tool-call limit when it is
-// given to the model. Both are nil when it took none.
+// given to the model. Both are nil when it took none. taken marks an answer
+// a Resume or Continue has taken to give the model: from then on it is
+// settled by that call (settled confirms it), never released by a close.
 type preparedAnswer struct {
 	result  types.MessageToolResult
 	release func()
 	confirm func()
+	taken   bool
 }
 
 // The AG-UI adapter settles answers through clienttool.SettlerOf, which keeps
@@ -157,6 +160,13 @@ func (c *Conversation) settle(
 	c.settleMu.Lock()
 	defer c.settleMu.Unlock()
 	c.settledMu.Lock()
+	if c.settledClosed {
+		// The conversation closed while the answer was prepared: no turn can
+		// give it to the model, so it is refused and its admissions are
+		// given back (the deferred release).
+		c.settledMu.Unlock()
+		return types.MessageToolResult{}, false, ErrConversationClosed
+	}
 	if c.prepared == nil {
 		c.prepared = make(map[*sdktools.ToolResolution]preparedAnswer)
 	}

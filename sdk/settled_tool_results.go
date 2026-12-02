@@ -193,17 +193,51 @@ func (c *Conversation) settled(resolutions []*sdktools.ToolResolution) {
 
 // forgetSettled forgets every approval and prepared answer not yet given to
 // the model: the turn it belongs to was abandoned. A prepared answer's
-// admissions are taken back, so it does not keep a slot it never used.
+// admissions are taken back, so it does not keep a slot it never used. An
+// answer a Resume or Continue has taken (takePrepared) is left to it: that
+// call gives it to the model and settled counts it.
 func (c *Conversation) forgetSettled() {
 	c.settledMu.Lock()
-	releases := make([]func(), 0, len(c.prepared))
-	for _, p := range c.prepared {
-		releases = append(releases, p.release)
+	c.forgetSettledLocked()
+}
+
+// closeSettled is forgetSettled for a conversation that is closing: an
+// answer a settle prepares after it is refused (settle), so none is left
+// holding a slot the closed conversation never gives back.
+func (c *Conversation) closeSettled() {
+	c.settledMu.Lock()
+	c.settledClosed = true
+	c.forgetSettledLocked()
+}
+
+// forgetSettledLocked is forgetSettled with settledMu held, which it unlocks.
+func (c *Conversation) forgetSettledLocked() {
+	var releases []func()
+	for res, p := range c.prepared {
+		if !p.taken {
+			releases = append(releases, p.release)
+			delete(c.prepared, res)
+		}
 	}
 	c.admitted = nil
-	c.prepared = nil
 	c.settledMu.Unlock()
 	runReleases(releases)
+}
+
+// takePrepared marks the prepared answers among resolutions as taken by the
+// Resume or Continue about to give them to the model, atomically: a close
+// that comes after leaves them to it (forgetSettled), and one that came
+// before has already released them, so they are admitted again as answers
+// that were never prepared.
+func (c *Conversation) takePrepared(resolutions []*sdktools.ToolResolution) {
+	c.settledMu.Lock()
+	defer c.settledMu.Unlock()
+	for _, res := range resolutions {
+		if p, ok := c.prepared[res]; ok {
+			p.taken = true
+			c.prepared[res] = p
+		}
+	}
 }
 
 // toolResponseOf is the response a realtime session is given for tr, with
