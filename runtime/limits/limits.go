@@ -36,6 +36,7 @@ const (
 	LimitMaxToolCalls       = "max_tool_calls"
 	LimitMaxWallTimeSec     = "max_wall_time_sec"
 	LimitMaxCostUSD         = "max_cost_usd"
+	LimitMaxExecutionTime   = "max_execution_time"
 )
 
 // Limits are the resource limits the runtime applies to a run. The zero value

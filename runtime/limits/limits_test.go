@@ -95,6 +95,7 @@ func TestExhaustedLimit(t *testing.T) {
 	assert.Equal(t, limits.LimitMaxToolCalls, workflow.BudgetLimitToolCalls)
 	assert.Equal(t, limits.LimitMaxWallTimeSec, workflow.BudgetLimitWallTimeSec)
 	assert.Equal(t, limits.LimitMaxCostUSD, "max_cost_usd")
+	assert.Equal(t, limits.LimitMaxExecutionTime, "max_execution_time")
 }
 
 func TestCostBudgetError(t *testing.T) {

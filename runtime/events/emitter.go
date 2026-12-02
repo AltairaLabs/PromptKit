@@ -7,6 +7,7 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -154,8 +155,10 @@ func (e *Emitter) PipelineCompleted(
 // PipelineFailed emits the pipeline.failed event.
 func (e *Emitter) PipelineFailed(err error, duration time.Duration) {
 	e.emit(EventPipelineFailed, &PipelineFailedData{
-		Error:    err,
-		Duration: duration,
+		Error:     err,
+		Duration:  duration,
+		ErrorKind: limits.ErrorKind(err),
+		Limit:     limits.ExhaustedLimit(err),
 	})
 }
 
@@ -895,12 +898,14 @@ func (e *Emitter) CompositionStepStartedCtx(ctx context.Context, stepID, kind st
 // err is converted to an error string; pass nil for successful steps.
 func (e *Emitter) CompositionStepCompleted(stepID, kind string, input, output json.RawMessage, attempt int, err error) {
 	e.emit(EventCompositionStepCompleted, &CompositionStepCompletedData{
-		StepID:  stepID,
-		Kind:    kind,
-		Input:   input,
-		Output:  output,
-		Attempt: attempt,
-		Error:   errString(err),
+		StepID:    stepID,
+		Kind:      kind,
+		Input:     input,
+		Output:    output,
+		Attempt:   attempt,
+		Error:     errString(err),
+		ErrorKind: limits.ErrorKind(err),
+		Limit:     limits.ExhaustedLimit(err),
 	})
 }
 

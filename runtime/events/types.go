@@ -255,6 +255,12 @@ type PipelineFailedData struct {
 	baseEventData
 	Error    error
 	Duration time.Duration
+	// ErrorKind is limits.ErrorKind(Error): "budget_exhausted" when the turn
+	// stopped at a resource limit, empty otherwise.
+	ErrorKind string `json:"error_kind,omitempty"`
+	// Limit is limits.ExhaustedLimit(Error): the name of the limit the turn
+	// stopped at (one of the limits.Limit* constants), empty otherwise.
+	Limit string `json:"limit,omitempty"`
 }
 
 // --- Middleware events (consolidated) ---
