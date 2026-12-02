@@ -322,6 +322,7 @@ Mock response from mock model mock-model
   - [func \(c \*Conversation\) StreamRaw\(ctx context.Context, message any\) \(\<\-chan streamPkg.Chunk, error\)](<#Conversation.StreamRaw>)
   - [func \(c \*Conversation\) StreamWithCallback\(ctx context.Context, message any, opts ...SendOption\) \(\*Response, error\)](<#Conversation.StreamWithCallback>)
   - [func \(c \*Conversation\) ToolRegistry\(\) \*tools.Registry](<#Conversation.ToolRegistry>)
+  - [func \(c \*Conversation\) Tools\(\) OfferedTools](<#Conversation.Tools>)
   - [func \(c \*Conversation\) TriggerStart\(ctx context.Context, message string\) error](<#Conversation.TriggerStart>)
 - [type CredentialOption](<#CredentialOption>)
   - [func WithCredentialAPIKey\(key string\) CredentialOption](<#WithCredentialAPIKey>)
@@ -377,6 +378,7 @@ Mock response from mock model mock-model
   - [func \(s \*MultiAgentSession\) Members\(\) map\[string\]Agent](<#MultiAgentSession.Members>)
   - [func \(s \*MultiAgentSession\) Send\(ctx context.Context, message any, opts ...SendOption\) \(\*Response, error\)](<#MultiAgentSession.Send>)
 - [type MultiTrackIngestionConfig](<#MultiTrackIngestionConfig>)
+- [type OfferedTools](<#OfferedTools>)
 - [type Option](<#Option>)
   - [func WithA2AAgent\(builder \*A2AAgentBuilder\) Option](<#WithA2AAgent>)
   - [func WithA2AToolExecutor\(executor tools.Executor\) Option](<#WithA2AToolExecutor>)
@@ -1000,7 +1002,7 @@ func (b *A2AAgentBuilder) WithTimeout(ms int) *A2AAgentBuilder
 WithTimeout sets the request timeout in milliseconds. It bounds agent card discovery and each non\-streaming request to the agent, as well as each tool call. Unset, discovery gives up after 10s and requests after 60s.
 
 <a name="A2ACapability"></a>
-## type [A2ACapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_a2a.go#L22-L52>)
+## type [A2ACapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_a2a.go#L23-L53>)
 
 A2ACapability provides A2A agent tools to conversations. It unifies both the bridge path \(explicit WithA2ATools\) and the pack path \(agents section in pack\) under a single capability.
 
@@ -1011,7 +1013,7 @@ type A2ACapability struct {
 ```
 
 <a name="NewA2ACapability"></a>
-### func [NewA2ACapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_a2a.go#L55>)
+### func [NewA2ACapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_a2a.go#L56>)
 
 ```go
 func NewA2ACapability() *A2ACapability
@@ -1020,7 +1022,7 @@ func NewA2ACapability() *A2ACapability
 NewA2ACapability creates a new A2ACapability.
 
 <a name="A2ACapability.Close"></a>
-### func \(\*A2ACapability\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_a2a.go#L323>)
+### func \(\*A2ACapability\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_a2a.go#L290>)
 
 ```go
 func (c *A2ACapability) Close() error
@@ -1029,7 +1031,7 @@ func (c *A2ACapability) Close() error
 Close is a no\-op for A2ACapability.
 
 <a name="A2ACapability.Init"></a>
-### func \(\*A2ACapability\) [Init](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_a2a.go#L82>)
+### func \(\*A2ACapability\) [Init](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_a2a.go#L83>)
 
 ```go
 func (c *A2ACapability) Init(ctx CapabilityContext) error
@@ -1038,7 +1040,7 @@ func (c *A2ACapability) Init(ctx CapabilityContext) error
 Init initializes the capability with pack context. If the pack has an agents section, it creates an AgentToolResolver. Builder agents \(WithA2AAgent\) are discovered here, so their skills are tools from the first turn. A failed discovery is logged and the conversation runs without that agent's tools, unless the agent was marked Required, in which case Init fails.
 
 <a name="A2ACapability.Name"></a>
-### func \(\*A2ACapability\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_a2a.go#L63>)
+### func \(\*A2ACapability\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_a2a.go#L64>)
 
 ```go
 func (c *A2ACapability) Name() string
@@ -1047,13 +1049,13 @@ func (c *A2ACapability) Name() string
 Name returns the capability identifier.
 
 <a name="A2ACapability.RegisterTools"></a>
-### func \(\*A2ACapability\) [RegisterTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_a2a.go#L108>)
+### func \(\*A2ACapability\) [RegisterTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_a2a.go#L111>)
 
 ```go
 func (c *A2ACapability) RegisterTools(registry *tools.Registry)
 ```
 
-RegisterTools registers A2A tools into the registry. Bridge path: registers bridge tool descriptors \+ A2A executor. Pack path: resolves agent tools from prompt tools list \+ registers executor.
+RegisterTools registers the capability's A2A tools, the pack agent members the prompt lists and every bridge's, and the executor they run on into registry. A conversation does not call it: it offers them from its session toolset. It is for a host that drives a tools.Registry itself.
 
 <a name="A2AConversationOpener"></a>
 ## type [A2AConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L26>)
@@ -1411,9 +1413,11 @@ type BlockedMessage struct {
 ```
 
 <a name="Capability"></a>
-## type [Capability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability.go#L19-L31>)
+## type [Capability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability.go#L28-L41>)
 
 Capability represents a platform feature that provides namespaced tools. Capabilities are auto\-inferred from pack structure or explicitly added via WithCapability.
+
+A conversation offers tools from a session toolset the runtime computes. The SDK's own capabilities \(workflow, skills, memory, a2a\) hand it their runtime capability and are never asked to register anything. A host's own capability runs through an adapter: RegisterTools is called once per conversation, at Open, with a new registry the adapter owns, and what it registers there becomes the conversation's host tools and executors, offered when the prompt's tools list selects them. Nothing it registers reaches the conversation's registry or one passed with WithToolRegistry.
 
 ```go
 type Capability interface {
@@ -1423,7 +1427,8 @@ type Capability interface {
     // Init initializes the capability with pack context.
     Init(ctx CapabilityContext) error
 
-    // RegisterTools registers the capability's tools into the registry.
+    // RegisterTools registers the capability's tools and executors into
+    // registry, a registry of its own: see the Capability doc.
     RegisterTools(registry *tools.Registry)
 
     // Close releases any resources held by the capability.
@@ -1432,7 +1437,7 @@ type Capability interface {
 ```
 
 <a name="CapabilityContext"></a>
-## type [CapabilityContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability.go#L40-L47>)
+## type [CapabilityContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability.go#L56-L63>)
 
 CapabilityContext provides read\-only access to pack and config during Init.
 
@@ -1593,7 +1598,7 @@ type ClientToolRequestEvent struct {
 ```
 
 <a name="Conversation"></a>
-## type [Conversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L89-L284>)
+## type [Conversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L89-L286>)
 
 Conversation represents an active LLM conversation.
 
@@ -1711,7 +1716,7 @@ true
 </details>
 
 <a name="OpenComposition"></a>
-### func [OpenComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1400>)
+### func [OpenComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1401>)
 
 ```go
 func OpenComposition(packPath, name string, opts ...Option) (*Conversation, error)
@@ -1820,7 +1825,7 @@ func OpenVoiceContext(ctx context.Context, packPath, promptName string, opts ...
 OpenVoiceContext is [OpenVoice](<#OpenVoice>) with a base context for the session, as [OpenDuplexContext](<#OpenDuplexContext>): the session's tool calls see ctx's values, which PromptKit does not read; the caller is [WithCaller](<#WithCaller>)'s. ctx bounds the open but not the session: the context passed to [Conversation.Start](<#Conversation.Start>) does that, and canceling it stops the session at once. Start's context does not reach tool calls.
 
 <a name="Resume"></a>
-### func [Resume](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1253>)
+### func [Resume](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1254>)
 
 ```go
 func Resume(conversationID, packPath, promptName string, opts ...Option) (*Conversation, error)
@@ -1848,7 +1853,7 @@ if errors.Is(err, sdk.ErrConversationNotFound) {
 Resume requires a state store to be configured. If no state store is provided, it returns [ErrNoStateStore](<#ErrConversationClosed>).
 
 <a name="ResumeDuplex"></a>
-### func [ResumeDuplex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1365>)
+### func [ResumeDuplex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1366>)
 
 ```go
 func ResumeDuplex(conversationID, packPath, promptName string, opts ...Option) (*Conversation, error)
@@ -1880,7 +1885,7 @@ ResumeDuplex requires a state store to be configured. If no state store is provi
 In a realtime \(ASM\) conversation the new provider session is given the persisted user and assistant turns before the caller's first input, through the provider's own mechanism \(OpenAI Realtime conversation.item.create items, Gemini Live client\_content turns\). A provider that cannot take them \(see \[providers.StreamHistorySupport\]\) makes ResumeDuplex return [ErrResumeHistoryUnsupported](<#ErrConversationClosed>) rather than continue without memory. In VAD mode each turn's request carries the history, as in a unary conversation.
 
 <a name="ResumeDuplexContext"></a>
-### func [ResumeDuplexContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1372-L1374>)
+### func [ResumeDuplexContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1373-L1375>)
 
 ```go
 func ResumeDuplexContext(ctx context.Context, conversationID, packPath, promptName string, opts ...Option) (*Conversation, error)
@@ -1900,7 +1905,7 @@ AudioMonitor returns the channel that carries the conversation's monitored audio
 Delivery never slows the conversation: the channel is buffered, and a frame that finds it full is dropped. Close closes the channel.
 
 <a name="Conversation.Clear"></a>
-### func \(\*Conversation\) [Clear](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1689>)
+### func \(\*Conversation\) [Clear](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1654>)
 
 ```go
 func (c *Conversation) Clear() error
@@ -1911,7 +1916,7 @@ Clear removes all messages from the conversation history.
 This keeps the system prompt and variables but removes all user/assistant messages. Useful for starting fresh within the same conversation session. In duplex mode, this will close the session first if actively streaming.
 
 <a name="Conversation.Close"></a>
-### func \(\*Conversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1946>)
+### func \(\*Conversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1900>)
 
 ```go
 func (c *Conversation) Close() error
@@ -1926,7 +1931,7 @@ On a duplex session Close drains: it ends the session's input, lets the turn in 
 An event bus the SDK created is closed last, once this conversation and any forks of it are all closed. Before closing it, Close waits up to one second for pipeline executions still in flight, so the events a turn publishes after it returns \(pipeline.completed among them\) reach the bus's subscribers. A bus supplied via [WithEventBus](<#WithEventBus>) is left open for the caller to close.
 
 <a name="Conversation.Complete"></a>
-### func \(\*Conversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1965>)
+### func \(\*Conversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1919>)
 
 ```go
 func (c *Conversation) Complete() error
@@ -2003,7 +2008,7 @@ resp, _ = conv.Resume(ctx)
 It is the same binding as OnClientTool\(name, nil\).
 
 <a name="Conversation.Done"></a>
-### func \(\*Conversation\) [Done](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1550>)
+### func \(\*Conversation\) [Done](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1515>)
 
 ```go
 func (c *Conversation) Done() (<-chan struct{}, error)
@@ -2012,7 +2017,7 @@ func (c *Conversation) Done() (<-chan struct{}, error)
 Done returns a channel that's closed when the duplex session ends. Only available when the conversation was opened with OpenDuplex\(\).
 
 <a name="Conversation.EventBus"></a>
-### func \(\*Conversation\) [EventBus](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2322>)
+### func \(\*Conversation\) [EventBus](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2276>)
 
 ```go
 func (c *Conversation) EventBus() events.Bus
@@ -2042,7 +2047,7 @@ FailClientTool reports that a deferred client tool failed.
 callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). partial, when not nil, is the output the tool produced before failing and must be JSON\-serializable. The model is told about the failure, the stored tool result carries err as its Error, and the tool.client.resolved event reports the call as an error. Call [Conversation.Resume](<#Conversation.Resume>) once every pending tool is resolved.
 
 <a name="Conversation.Fork"></a>
-### func \(\*Conversation\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1746>)
+### func \(\*Conversation\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1699>)
 
 ```go
 func (c *Conversation) Fork() (*Conversation, error)
@@ -2159,7 +2164,7 @@ Alice true
 </details>
 
 <a name="Conversation.GetVar"></a>
-### func \(\*Conversation\) [GetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1659>)
+### func \(\*Conversation\) [GetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1624>)
 
 ```go
 func (c *Conversation) GetVar(name string) (string, bool)
@@ -2183,7 +2188,7 @@ Nothing in PromptKit acts on the result. A governance block describes and does n
 The result is a copy; adjusting it does not change the loaded pack.
 
 <a name="Conversation.ID"></a>
-### func \(\*Conversation\) [ID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2308>)
+### func \(\*Conversation\) [ID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2262>)
 
 ```go
 func (c *Conversation) ID() string
@@ -2201,7 +2206,7 @@ func (c *Conversation) MCPTools() []string
 MCPTools returns the names of the tools the conversation's own MCP servers gave it, sorted: for each server, its tools as its first successful listing had them, after the server's ToolFilter. The model is offered those the prompt's tools list selects or an active skill grants. A list a server reports later reaches conversations that open afterwards, not this one.
 
 <a name="Conversation.Messages"></a>
-### func \(\*Conversation\) [Messages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1672>)
+### func \(\*Conversation\) [Messages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1637>)
 
 ```go
 func (c *Conversation) Messages(ctx context.Context) []types.Message
@@ -2387,7 +2392,7 @@ Mock response from mock model mock-model
 </details>
 
 <a name="Conversation.OnToolAsync"></a>
-### func \(\*Conversation\) [OnToolAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L372-L376>)
+### func \(\*Conversation\) [OnToolAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L370-L374>)
 
 ```go
 func (c *Conversation) OnToolAsync(name string, checkFunc func(args map[string]any) sdktools.PendingResult, execFunc ToolHandler)
@@ -2420,7 +2425,7 @@ A call the check lets through runs on the tool's handlers as any call does, by t
 Lock ordering contract: asyncHandlersMu is acquired first, then handlersMu. All code paths that acquire both locks must follow this order to avoid deadlock.
 
 <a name="Conversation.OnToolAsyncCall"></a>
-### func \(\*Conversation\) [OnToolAsyncCall](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L441-L445>)
+### func \(\*Conversation\) [OnToolAsyncCall](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L439-L443>)
 
 ```go
 func (c *Conversation) OnToolAsyncCall(name string, check func(ctx context.Context, call ToolCall) sdktools.PendingResult, exec func(ctx context.Context, call ToolCall) (any, error))
@@ -2446,7 +2451,7 @@ conv.OnToolAsyncCall("process_refund",
 ```
 
 <a name="Conversation.OnToolAsyncWithContext"></a>
-### func \(\*Conversation\) [OnToolAsyncWithContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L399>)
+### func \(\*Conversation\) [OnToolAsyncWithContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L397>)
 
 ```go
 func (c *Conversation) OnToolAsyncWithContext(name string, checkFunc sdktools.AsyncToolCheck, execFunc ToolHandler)
@@ -2636,7 +2641,7 @@ conv.OnTools(map[string]sdk.ToolHandler{
 ```
 
 <a name="Conversation.OwnSubscription"></a>
-### func \(\*Conversation\) [OwnSubscription](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2332>)
+### func \(\*Conversation\) [OwnSubscription](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2286>)
 
 ```go
 func (c *Conversation) OwnSubscription(unsubscribe func())
@@ -2747,7 +2752,7 @@ func (c *Conversation) RerankProviderIDs() []string
 RerankProviderIDs returns the configured rerank provider IDs in declaration order. The first is the one RerankProvider\(\) returns.
 
 <a name="Conversation.ResolveTool"></a>
-### func \(\*Conversation\) [ResolveTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L551>)
+### func \(\*Conversation\) [ResolveTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L549>)
 
 ```go
 func (c *Conversation) ResolveTool(ctx context.Context, id string) (*sdktools.ToolResolution, error)
@@ -2860,7 +2865,7 @@ func main() {
 </details>
 
 <a name="Conversation.ResolveToolWithArgs"></a>
-### func \(\*Conversation\) [ResolveToolWithArgs](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L589-L591>)
+### func \(\*Conversation\) [ResolveToolWithArgs](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L587-L589>)
 
 ```go
 func (c *Conversation) ResolveToolWithArgs(ctx context.Context, id string, overrides map[string]any) (*sdktools.ToolResolution, error)
@@ -2886,7 +2891,7 @@ resp, _ = conv.Continue(ctx)
 ```
 
 <a name="Conversation.Response"></a>
-### func \(\*Conversation\) [Response](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1537>)
+### func \(\*Conversation\) [Response](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1502>)
 
 ```go
 func (c *Conversation) Response() (<-chan providers.StreamChunk, error)
@@ -2937,7 +2942,7 @@ for chunk := range conv.ResumeStream(ctx) {
 As with [Conversation.Stream](<#Conversation.Stream>), drain the channel or cancel ctx: the stream holds the conversation's turn until it ends.
 
 <a name="Conversation.Send"></a>
-### func \(\*Conversation\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L360>)
+### func \(\*Conversation\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L362>)
 
 ```go
 func (c *Conversation) Send(ctx context.Context, message any, opts ...SendOption) (*Response, error)
@@ -3064,7 +3069,7 @@ Mock response from mock model mock-model
 </details>
 
 <a name="Conversation.SendChunk"></a>
-### func \(\*Conversation\) [SendChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1420>)
+### func \(\*Conversation\) [SendChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1385>)
 
 ```go
 func (c *Conversation) SendChunk(ctx context.Context, chunk *providers.StreamChunk) error
@@ -3075,7 +3080,7 @@ SendChunk sends a streaming chunk in duplex mode. Only available when the conver
 Once the session has ended \(Close, the idle timeout, a provider error, the provider closing the session\) it returns at once: with the error that ended the session, as SessionError reports it, else with [ErrSessionClosed](<#ErrSessionClosed>). SendText, SendFrame, SendVideoChunk and TriggerStart do the same.
 
 <a name="Conversation.SendFrame"></a>
-### func \(\*Conversation\) [SendFrame](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1461>)
+### func \(\*Conversation\) [SendFrame](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1426>)
 
 ```go
 func (c *Conversation) SendFrame(ctx context.Context, frame *session.ImageFrame) error
@@ -3095,7 +3100,7 @@ conv.SendFrame(ctx, frame)
 ```
 
 <a name="Conversation.SendText"></a>
-### func \(\*Conversation\) [SendText](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1438>)
+### func \(\*Conversation\) [SendText](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1403>)
 
 ```go
 func (c *Conversation) SendText(ctx context.Context, text string) error
@@ -3132,7 +3137,7 @@ callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) va
 After all pending tools have been resolved \(via SendToolResult, SendToolResultMultimodal, or RejectClientTool\), call [Conversation.Resume](<#Conversation.Resume>) to continue the pipeline.
 
 <a name="Conversation.SendVideoChunk"></a>
-### func \(\*Conversation\) [SendVideoChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1485>)
+### func \(\*Conversation\) [SendVideoChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1450>)
 
 ```go
 func (c *Conversation) SendVideoChunk(ctx context.Context, chunk *session.VideoChunk) error
@@ -3153,7 +3158,7 @@ conv.SendVideoChunk(ctx, chunk)
 ```
 
 <a name="Conversation.SessionError"></a>
-### func \(\*Conversation\) [SessionError](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1567>)
+### func \(\*Conversation\) [SessionError](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1532>)
 
 ```go
 func (c *Conversation) SessionError() error
@@ -3162,7 +3167,7 @@ func (c *Conversation) SessionError() error
 SessionError returns the error that ended the duplex session \(the idle timeout, a provider error\): nil while the session runs, and nil when it ended without one \(Close, or the provider closing the session\). The error is also delivered on Response\(\) before it closes. Only available when the conversation was opened with OpenDuplex\(\). Note: This is named SessionError to avoid conflict with the Error interface method.
 
 <a name="Conversation.SetVar"></a>
-### func \(\*Conversation\) [SetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1592>)
+### func \(\*Conversation\) [SetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1557>)
 
 ```go
 func (c *Conversation) SetVar(name, value string)
@@ -3181,7 +3186,7 @@ conv.SetVar("customer_name", "Alice")
 A unary conversation renders the system prompt on every Send, so a value changed between sends changes the next prompt. A duplex conversation \(OpenDuplex\) renders it once, when the first input starts the session, and the provider session is created with that render as its system instruction. Set duplex variables before the first SendChunk/SendText; a later SetVar is stored but never reaches the provider, and the first one is logged at Warn.
 
 <a name="Conversation.SetVars"></a>
-### func \(\*Conversation\) [SetVars](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1610>)
+### func \(\*Conversation\) [SetVars](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1575>)
 
 ```go
 func (c *Conversation) SetVars(vars map[string]any)
@@ -3198,7 +3203,7 @@ conv.SetVars(map[string]any{
 ```
 
 <a name="Conversation.SetVarsFromEnv"></a>
-### func \(\*Conversation\) [SetVarsFromEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1632>)
+### func \(\*Conversation\) [SetVarsFromEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1597>)
 
 ```go
 func (c *Conversation) SetVarsFromEnv(prefix string)
@@ -3385,8 +3390,21 @@ for name, desc := range conv.ToolRegistry().GetTools() {
 }
 ```
 
+<a name="Conversation.Tools"></a>
+### func \(\*Conversation\) [Tools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/session_tools.go#L490>)
+
+```go
+func (c *Conversation) Tools() OfferedTools
+```
+
+Tools returns the tools the conversation offers the model, as they were last computed: at Open, at the start of each turn, at each workflow state change and at each skill activation or deactivation. A tool registered on ToolRegistry after Open appears here from the next turn.
+
+It is the session's view of its tools. ToolRegistry holds the tools and executors a host registered; it does not hold the tools capabilities offer \(workflow, skills, memory, a2a, media\), the session's MCP tools \(MCPTools\) or client tools, and its descriptors carry no descriptor override or exec binding.
+
+Array and Active come from one computation. A conversation that never built a pipeline returns the zero value.
+
 <a name="Conversation.TriggerStart"></a>
-### func \(\*Conversation\) [TriggerStart](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1508>)
+### func \(\*Conversation\) [TriggerStart](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1473>)
 
 ```go
 func (c *Conversation) TriggerStart(ctx context.Context, message string) error
@@ -3877,7 +3895,7 @@ func (r *MapMCPEndpointResolver) Resolve(serverName string) MCPEndpoint
 Resolve returns the endpoint for the given name, or the zero value when the name is not in the map.
 
 <a name="MemoryCapability"></a>
-## type [MemoryCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L13-L27>)
+## type [MemoryCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L14-L28>)
 
 MemoryCapability registers memory tools and wires the memory executor.
 
@@ -3888,7 +3906,7 @@ type MemoryCapability struct {
 ```
 
 <a name="NewMemoryCapability"></a>
-### func [NewMemoryCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L35>)
+### func [NewMemoryCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L36>)
 
 ```go
 func NewMemoryCapability(store memory.Store, scope map[string]string) *MemoryCapability
@@ -3897,7 +3915,7 @@ func NewMemoryCapability(store memory.Store, scope map[string]string) *MemoryCap
 NewMemoryCapability creates a MemoryCapability with the given store and scope.
 
 <a name="MemoryCapability.Close"></a>
-### func \(\*MemoryCapability\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L125>)
+### func \(\*MemoryCapability\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L143>)
 
 ```go
 func (c *MemoryCapability) Close() error
@@ -3906,7 +3924,7 @@ func (c *MemoryCapability) Close() error
 Close implements Capability.
 
 <a name="MemoryCapability.Init"></a>
-### func \(\*MemoryCapability\) [Init](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L55>)
+### func \(\*MemoryCapability\) [Init](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L56>)
 
 ```go
 func (c *MemoryCapability) Init(_ CapabilityContext) error
@@ -3915,7 +3933,7 @@ func (c *MemoryCapability) Init(_ CapabilityContext) error
 Init implements Capability.
 
 <a name="MemoryCapability.Name"></a>
-### func \(\*MemoryCapability\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L52>)
+### func \(\*MemoryCapability\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L53>)
 
 ```go
 func (c *MemoryCapability) Name() string
@@ -3924,20 +3942,20 @@ func (c *MemoryCapability) Name() string
 Name implements Capability.
 
 <a name="MemoryCapability.RegisterTools"></a>
-### func \(\*MemoryCapability\) [RegisterTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L72>)
+### func \(\*MemoryCapability\) [RegisterTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L76>)
 
 ```go
 func (c *MemoryCapability) RegisterTools(registry *tools.Registry)
 ```
 
-RegisterTools implements Capability. Registers the memory executor and tool descriptors, plus any custom tools from ToolProvider stores.
+RegisterTools implements Capability. Registers the memory executor and tool descriptors, plus any custom tools from ToolProvider stores, into registry. A conversation does not call it: it offers memory tools from its session toolset. It is for a host that drives a tools.Registry itself.
 
 When the scope carries no value for the subject key \("user\_id" by default, or whatever [WithMemorySubjectKey](<#WithMemorySubjectKey>) declared\), tools are NOT registered: the LLM doesn't see memory as an option. This prevents confusing backend errors when the memory store rejects operations for an anonymous subject. The skip is logged at Warn naming both the key looked for and the keys the scope actually has, because the symptom otherwise surfaces three layers away as "tool not registered".
 
 When tools are disabled via [WithMemoryToolsDisabled](<#WithMemoryToolsDisabled>), no executor or tool descriptors are registered at all — the LLM never sees memory as an option, but ambient RAG injection still works because the retriever is wired separately from this method.
 
 <a name="MemoryCapability.WithExtractor"></a>
-### func \(\*MemoryCapability\) [WithExtractor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L40>)
+### func \(\*MemoryCapability\) [WithExtractor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L41>)
 
 ```go
 func (c *MemoryCapability) WithExtractor(e memory.Extractor) *MemoryCapability
@@ -3946,7 +3964,7 @@ func (c *MemoryCapability) WithExtractor(e memory.Extractor) *MemoryCapability
 WithExtractor sets the memory extractor for automatic extraction.
 
 <a name="MemoryCapability.WithRetriever"></a>
-### func \(\*MemoryCapability\) [WithRetriever](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L46>)
+### func \(\*MemoryCapability\) [WithRetriever](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_memory.go#L47>)
 
 ```go
 func (c *MemoryCapability) WithRetriever(r memory.Retriever) *MemoryCapability
@@ -4126,6 +4144,24 @@ type MultiTrackIngestionConfig struct {
     // hook for mirroring the live transcript to a UI without subscribing to
     // EventAudioTranscription.
     OnTranscript func(speaker, text string)
+}
+```
+
+<a name="OfferedTools"></a>
+## type [OfferedTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/session_tools.go#L466-L475>)
+
+OfferedTools is what a conversation offers the model: the tools array its provider is sent, and the names in it the model may call.
+
+```go
+type OfferedTools struct {
+    // Array is the tools array the provider is sent, in order: the state's
+    // tools sorted by name, then each activated skill's grants in activation
+    // order. Descriptors carry descriptor overrides and exec bindings. Each is
+    // a copy: changing it changes nothing the conversation offers.
+    Array []*tools.ToolDescriptor
+    // Active is the names in Array the model may call, sorted. A tool held
+    // only by a revoked skill is in Array and not in Active.
+    Active []string
 }
 ```
 
@@ -5990,19 +6026,19 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithToolDescriptorOverride"></a>
-### func [WithToolDescriptorOverride](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_descriptor_override.go#L116>)
+### func [WithToolDescriptorOverride](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_descriptor_override.go#L115>)
 
 ```go
 func WithToolDescriptorOverride(name string, fn ToolDescriptorPatchFn) Option
 ```
 
-WithToolDescriptorOverride patches a registered capability tool descriptor after capabilities have registered their defaults.
+WithToolDescriptorOverride patches a tool's definition in the conversation's tool catalog, after exec bindings are applied.
 
-This is a general\-purpose hook: it works for memory tools, workflow tools, A2A tools, skills, and any future capability that registers tools through the standard Capability.RegisterTools path. Use it to customize tool descriptions, extend input schemas, or relabel namespaces without forking PromptKit.
+This is a general\-purpose hook: it works for pack tools, host tools, memory tools, workflow tools, A2A tools, skills and media tools. Use it to customize tool descriptions, extend input schemas, or relabel namespaces without forking PromptKit. The conversation offers the patched definition; read it back with [Conversation.Tools](<#Conversation.Tools>). No tool registry is changed, so a registry passed with WithToolRegistry reads back as the host left it. A tool a StatefulCapability's RefreshTools registers is not in the catalog, so no override reaches it.
 
-Multiple overrides for the same tool compose in registration order — the patch from the second WithToolDescriptorOverride sees the descriptor already mutated by the first.
+Multiple overrides for the same tool compose in the order given — the patch from the second WithToolDescriptorOverride sees the descriptor already mutated by the first.
 
-If no tool with the given name is registered when overrides are applied, the override is logged and skipped. This makes the option tolerant of version skew \(a tool removed upstream does not break the consumer's override list\).
+If the catalog holds no tool with the given name, the override is logged and skipped. This makes the option tolerant of version skew \(a tool removed upstream does not break the consumer's override list\).
 
 #### Schema extension and host passthrough
 
@@ -7617,7 +7653,7 @@ At most 100 conversations are closed at a time.
 Errors from individual Close calls are collected and returned as a combined error using [errors.Join](<https://pkg.go.dev/errors/#Join>).
 
 <a name="SkillsCapability"></a>
-## type [SkillsCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L19-L32>)
+## type [SkillsCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L20-L33>)
 
 SkillsCapability provides skill activation/deactivation tools to conversations. Skills are loaded from directories or inline definitions and can be dynamically activated by the LLM via the skill\_\_activate tool.
 
@@ -7628,7 +7664,7 @@ type SkillsCapability struct {
 ```
 
 <a name="NewSkillsCapability"></a>
-### func [NewSkillsCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L54-L56>)
+### func [NewSkillsCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L55-L57>)
 
 ```go
 func NewSkillsCapability(sources []skills.SkillSource, opts ...SkillsOption) *SkillsCapability
@@ -7637,7 +7673,7 @@ func NewSkillsCapability(sources []skills.SkillSource, opts ...SkillsOption) *Sk
 NewSkillsCapability creates a new SkillsCapability from the given sources.
 
 <a name="SkillsCapability.Close"></a>
-### func \(\*SkillsCapability\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L216>)
+### func \(\*SkillsCapability\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L214>)
 
 ```go
 func (c *SkillsCapability) Close() error
@@ -7646,7 +7682,7 @@ func (c *SkillsCapability) Close() error
 Close is a no\-op for SkillsCapability.
 
 <a name="SkillsCapability.Executor"></a>
-### func \(\*SkillsCapability\) [Executor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L252>)
+### func \(\*SkillsCapability\) [Executor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L255>)
 
 ```go
 func (c *SkillsCapability) Executor() *skills.Executor
@@ -7655,7 +7691,7 @@ func (c *SkillsCapability) Executor() *skills.Executor
 Executor returns the underlying skills executor for testing.
 
 <a name="SkillsCapability.Init"></a>
-### func \(\*SkillsCapability\) [Init](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L117>)
+### func \(\*SkillsCapability\) [Init](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L118>)
 
 ```go
 func (c *SkillsCapability) Init(ctx CapabilityContext) error
@@ -7664,7 +7700,7 @@ func (c *SkillsCapability) Init(ctx CapabilityContext) error
 Init discovers skills from sources and creates an executor.
 
 <a name="SkillsCapability.Name"></a>
-### func \(\*SkillsCapability\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L114>)
+### func \(\*SkillsCapability\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L115>)
 
 ```go
 func (c *SkillsCapability) Name() string
@@ -7673,7 +7709,7 @@ func (c *SkillsCapability) Name() string
 Name returns the capability identifier.
 
 <a name="SkillsCapability.NewActiveSet"></a>
-### func \(\*SkillsCapability\) [NewActiveSet](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L192>)
+### func \(\*SkillsCapability\) [NewActiveSet](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L193>)
 
 ```go
 func (c *SkillsCapability) NewActiveSet() *skills.ActiveSet
@@ -7684,7 +7720,7 @@ NewActiveSet returns a fresh ActiveSet for one conversation, with the preloaded 
 Preloading is best\-effort — a skill that fails here can still be activated on first use, so a failure does not abort the open. It is reported, though: when the cause is MaxActive the "activate later" recovery does not hold, because the limit is as full at first use as it is now.
 
 <a name="SkillsCapability.RefreshSkillIndex"></a>
-### func \(\*SkillsCapability\) [RefreshSkillIndex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L228>)
+### func \(\*SkillsCapability\) [RefreshSkillIndex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L232>)
 
 ```go
 func (c *SkillsCapability) RefreshSkillIndex(ctx context.Context, query string, registry *tools.Registry)
@@ -7694,17 +7730,19 @@ RefreshSkillIndex re\-materializes the skill\_\_activate tool's description in r
 
 A Conversation does not call this: it runs the selector once per Send and narrows the index per provider round, to the skills its own workflow state admits, without re\-registering anything. This remains for hosts that drive a tools.Registry directly; the index it writes ignores any workflow state's skills filter.
 
+Deprecated: nothing in PromptKit calls it. A conversation's skill\_\_activate index comes from its session toolset \(the runtime skills capability's Offer, narrowed to the turn's selector choice\). A host driving a tools.Registry itself registers skills.BuildSkillActivateDescriptorWithIndex\(Executor\(\).SkillIndexFiltered\(ctx, query, ""\)\).
+
 <a name="SkillsCapability.RegisterTools"></a>
-### func \(\*SkillsCapability\) [RegisterTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L202>)
+### func \(\*SkillsCapability\) [RegisterTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L206>)
 
 ```go
 func (c *SkillsCapability) RegisterTools(registry *tools.Registry)
 ```
 
-RegisterTools registers the skill management tools into the registry.
+RegisterTools registers the skill management tools and their executor into the registry. A conversation does not call it: it offers them from its session toolset. It is for a host that drives a tools.Registry itself.
 
 <a name="SkillsOption"></a>
-## type [SkillsOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L35>)
+## type [SkillsOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L36>)
 
 SkillsOption configures a SkillsCapability.
 
@@ -7713,7 +7751,7 @@ type SkillsOption func(*SkillsCapability)
 ```
 
 <a name="WithMaxActiveSkills"></a>
-### func [WithMaxActiveSkills](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L47>)
+### func [WithMaxActiveSkills](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L48>)
 
 ```go
 func WithMaxActiveSkills(n int) SkillsOption
@@ -7722,7 +7760,7 @@ func WithMaxActiveSkills(n int) SkillsOption
 WithMaxActiveSkills sets the maximum number of concurrently active skills.
 
 <a name="WithSkillSelector"></a>
-### func [WithSkillSelector](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L40>)
+### func [WithSkillSelector](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_skills.go#L41>)
 
 ```go
 func WithSkillSelector(s skills.SkillSelector) SkillsOption
@@ -7731,9 +7769,9 @@ func WithSkillSelector(s skills.SkillSelector) SkillsOption
 WithSkillSelector sets a custom skill selector for filtering available skills. It narrows the skill\_\_activate index once per turn, as a selector bound in RuntimeConfig does; a RuntimeConfig selector takes precedence over it.
 
 <a name="StatefulCapability"></a>
-## type [StatefulCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability.go#L34-L37>)
+## type [StatefulCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability.go#L50-L53>)
 
-StatefulCapability can update tools dynamically \(e.g., after workflow state changes\).
+StatefulCapability can offer tools per workflow state. In a workflow, RefreshTools is called with a new registry each time the conversation enters a state, the entry state included: the tools it registers there are offered at that state whatever the prompt selects, and run on the executors it registers with them. Outside a workflow it is not called. Those tools are not in the conversation's catalog, so WithToolDescriptorOverride does not reach them: register them as you want them offered.
 
 ```go
 type StatefulCapability interface {
@@ -7952,11 +7990,11 @@ type ToolCall struct {
 ```
 
 <a name="ToolDescriptorPatchFn"></a>
-## type [ToolDescriptorPatchFn](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_descriptor_override.go#L26>)
+## type [ToolDescriptorPatchFn](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_descriptor_override.go#L23>)
 
 ToolDescriptorPatchFn mutates a tool descriptor in place.
 
-Patch functions receive a clone of the descriptor that the capability originally registered, so mutations cannot leak into other conversations or other consumers of the same registry.
+Patch functions receive a copy of the tool's definition, so mutations cannot leak into other conversations or into any tool registry.
 
 To replace the entire descriptor \(rare\), assign field\-by\-field. To wrap or augment the description, mutate d.Description. To extend the input schema, replace d.InputSchema with a new json.RawMessage.
 
@@ -7998,7 +8036,7 @@ func (e *ToolError) Unwrap() error
 Unwrap returns the underlying error.
 
 <a name="ToolHandler"></a>
-## type [ToolHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L320>)
+## type [ToolHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L322>)
 
 ToolHandler is a function that executes a tool call. It receives the parsed arguments from the LLM and returns a result.
 
@@ -8016,7 +8054,7 @@ type ToolHandler func(args map[string]any) (any, error)
 ```
 
 <a name="ToolHandlerCtx"></a>
-## type [ToolHandlerCtx](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L328>)
+## type [ToolHandlerCtx](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L330>)
 
 ToolHandlerCtx is like [ToolHandler](<#ToolHandler>) but receives a context. Use this when your tool implementation needs context for cancellation or deadlines.
 

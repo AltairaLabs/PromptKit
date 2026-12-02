@@ -311,15 +311,13 @@ func (c *Conversation) callerIdentity() types.Caller {
 }
 
 // toolDescriptorFor is the descriptor OnToolExecutor hands its executor for
-// the tool name: the one the conversation's registry holds, which the turn's
-// pipeline would run the call with (its HTTP, exec and A2A bindings, timeout,
+// the tool name: the definition the turn's pipeline runs the call with
+// (toolDefinition) (its HTTP, exec and A2A bindings, timeout,
 // output schema and mode). A tool the registry does not hold gets one built
 // from the pack: its name, description, parameters and declaration.
 func (c *Conversation) toolDescriptorFor(name string) (*tools.ToolDescriptor, error) {
-	if c.toolRegistry != nil {
-		if desc := c.toolRegistry.Get(name); desc != nil {
-			return desc, nil
-		}
+	if desc := c.toolDefinition(name); desc != nil {
+		return desc, nil
 	}
 	packTool := c.pack.GetTool(name)
 	if packTool == nil {
@@ -643,13 +641,15 @@ func (c *Conversation) ResolveToolWithArgs(
 // the model is given, and the ToolResultRewriter hooks see, what they would
 // had the turn run the call: the result as coerced (Result and ResultJSON
 // both), or, when it does not match the tool's output schema, the validation
-// error in its place. A handler failure, or a tool the registry does not
+// error in its place. A handler failure, or a tool the conversation does not
 // know, is left as it is.
 func (c *Conversation) checkApprovedResult(name string, res *sdktools.ToolResolution) {
 	if res.Error != nil || c.toolRegistry == nil {
 		return
 	}
-	checked, err := c.toolRegistry.CheckResult(name, res.ResultJSON, res.Parts)
+	// The definition the conversation runs the tool with: an override's
+	// output schema applies, and a capability's tool is checked too.
+	checked, err := c.toolRegistry.CheckResultWith(c.toolDefinition(name), res.ResultJSON, res.Parts)
 	if err != nil {
 		return
 	}
@@ -870,7 +870,7 @@ func (c *Conversation) registerMCPExecutors() {
 	// tools.Registry.getExecutorForTool resolves Mode="mcp" to executor name
 	// "mcp". It and the tracking come before the listing: tools that a
 	// retry lists later need the executor behind them.
-	c.toolRegistry.RegisterExecutor(c.mcpExecutor())
+	c.registerMCPExecutor()
 	if c.mcpTools != nil {
 		c.mcpTools.track(c)
 	}
@@ -940,10 +940,8 @@ func (c *Conversation) retryUnlistedMCPServers(listed map[string][]mcp.Tool) []s
 // so it is not re-copied on every call. A fresh copy of the pack entry covers a
 // conversation whose registry does not hold the tool.
 func (c *Conversation) toolDeclaration(name string, packTool *packspec.Tool) *packspec.Tool {
-	if c.toolRegistry != nil {
-		if desc := c.toolRegistry.Get(name); desc != nil && desc.Declaration != nil {
-			return desc.Declaration
-		}
+	if desc := c.toolDefinition(name); desc != nil && desc.Declaration != nil {
+		return desc.Declaration
 	}
 	return packspec.Clone(packTool)
 }

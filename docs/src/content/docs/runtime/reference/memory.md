@@ -128,13 +128,15 @@ func IsKnownCategory(s string) bool
 IsKnownCategory reports whether s exactly matches one of the canonical category strings. The storage layer does not reject unknown values, so this helper is for consumer validation.
 
 <a name="RegisterMemoryTools"></a>
-## func [RegisterMemoryTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/memory/tools.go#L289>)
+## func [RegisterMemoryTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/memory/tools.go#L293>)
 
 ```go
 func RegisterMemoryTools(registry *tools.Registry)
 ```
 
 RegisterMemoryTools registers the four base memory tools \(memory\_\_recall, memory\_\_remember, memory\_\_list and memory\_\_forget\) with executor routing. Register an Executor under ExecutorMode so the registry routes calls to it.
+
+Deprecated: a session's memory tools come from its toolset: add NewCapability to the runtime/toolset catalog, and Compute offers them with the executor its Bind returns. Nothing in PromptKit calls this.
 
 <a name="SaveFor"></a>
 ## func [SaveFor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/memory/store.go#L77>)

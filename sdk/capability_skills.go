@@ -7,6 +7,7 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/selection"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/skills"
@@ -198,18 +199,15 @@ func (c *SkillsCapability) NewActiveSet() *skills.ActiveSet {
 	return set
 }
 
-// RegisterTools registers the skill management tools into the registry.
+// RegisterTools registers the skill management tools and their executor into
+// the registry. A conversation does not call it: it offers them from its
+// session toolset. It is for a host that drives a tools.Registry
+// itself.
 func (c *SkillsCapability) RegisterTools(registry *tools.Registry) {
 	if c.executor == nil {
 		return
 	}
-
-	index := c.executor.SkillIndex("")
-	_ = registry.Register(skills.BuildSkillActivateDescriptorWithIndex(index))
-	_ = registry.Register(skills.BuildSkillDeactivateDescriptor())
-	_ = registry.Register(skills.BuildSkillReadResourceDescriptor())
-
-	registry.RegisterExecutor(skills.NewToolExecutor(c.executor))
+	registerCapabilityInto(registry, skills.NewCapability(c.executor), capability.SessionView{})
 }
 
 // Close is a no-op for SkillsCapability.
@@ -225,6 +223,12 @@ func (c *SkillsCapability) Close() error { return nil }
 // workflow state admits, without re-registering anything. This remains
 // for hosts that drive a tools.Registry directly; the index it writes
 // ignores any workflow state's skills filter.
+//
+// Deprecated: nothing in PromptKit calls it. A conversation's skill__activate
+// index comes from its session toolset (the runtime skills capability's
+// Offer, narrowed to the turn's selector choice). A host driving a
+// tools.Registry itself registers
+// skills.BuildSkillActivateDescriptorWithIndex(Executor().SkillIndexFiltered(ctx, query, "")).
 func (c *SkillsCapability) RefreshSkillIndex(ctx context.Context, query string, registry *tools.Registry) {
 	if c.executor == nil || registry == nil {
 		return
@@ -234,8 +238,7 @@ func (c *SkillsCapability) RefreshSkillIndex(ctx context.Context, query string, 
 		// full eligible index; avoid redundant re-registration.
 		return
 	}
-	index := c.executor.SkillIndexFiltered(ctx, query, "")
-	_ = registry.Register(skills.BuildSkillActivateDescriptorWithIndex(index))
+	registerSkillIndexInto(registry, c.executor.SkillIndexFiltered(ctx, query, ""))
 }
 
 // selectSkills runs the external selector, if any, over the skills set

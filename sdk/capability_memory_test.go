@@ -9,6 +9,8 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/memory"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMemoryCapability_RegisterTools(t *testing.T) {
@@ -280,4 +282,19 @@ func memoryToolNames() []string {
 		memory.ListToolName,
 		memory.ForgetToolName,
 	}
+}
+
+// Opening a conversation whose memory scope lacks the subject key logs why
+// the memory tools are not offered, and offers none.
+func TestMemoryCapability_OpenWithoutSubjectWarnsAndOffersNothing(t *testing.T) {
+	logs := captureLogs(t)
+	conv, err := Open(createTestPackFile(t, mediagenPack), "chat", WithProvider(newToolsetScriptProvider()),
+		WithSkipSchemaValidation(),
+		WithMemory(memory.NewInMemoryStore(), map[string]string{"workspace_id": "w1"}))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conv.Close() })
+
+	assert.Contains(t, logs.String(),
+		`level=WARN msg="memory tools skipped: scope has no subject key" expected_key=user_id scope_keys=[workspace_id]`)
+	assert.Empty(t, offeredNames(conv))
 }

@@ -10,6 +10,7 @@ linters:
     - dupl
     - errcheck
     - exhaustive
+    - forbidigo    # sdk/ only: the SDK never edits a tool registry (#2956)
     # - funlen     # Disabled - many legitimately complex functions
     - gochecknoinits
     - goconst
@@ -49,6 +50,27 @@ linters:
         - "PATCH"
     misspell:
       locale: US
+    # The SDK is configuration over the runtime (#2956): what a session is
+    # offered is computed by runtime/toolset, so no SDK code edits a tool
+    # registry or calls a capability's registry hooks. Scoped to sdk/ (and
+    # sdk/internal) by the exclusions below, which also hold its allowlist.
+    # sdk/config_only_guard_test.go runs the same patterns through go/types
+    # for runs without golangci-lint; keep the two in step.
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^tools\.Registry\.(Register|Unregister|RegisterLocal|UnregisterLocal|RegisterExecutor|LoadToolFromBytes|AdoptExecutors)$'
+          pkg: '^github\.com/AltairaLabs/PromptKit/runtime/v2/tools$'
+          msg: 'the SDK edits no tool registry: give the runtime catalog or session toolset the tool or executor (#2956)'
+        - pattern: '^workflow\.(RegisterTransitionTool|RegisterArtifactTool|TransitionExecutor\.RegisterForState)$'
+          pkg: '^github\.com/AltairaLabs/PromptKit/runtime/v2/workflow$'
+          msg: 'workflow tools are offered by the runtime workflow capability, not registered by the SDK (#2956)'
+        - pattern: '^memory\.(RegisterMemoryTools|ToolProvider\.RegisterTools)$'
+          pkg: '^github\.com/AltairaLabs/PromptKit/runtime/v2/memory$'
+          msg: 'memory tools are offered by the runtime memory capability, not registered by the SDK (#2956)'
+        - pattern: '^sdk\.[A-Za-z]*Capability\.(RegisterTools|RefreshTools|RegisterToolsForState|RefreshSkillIndex)$'
+          pkg: '^github\.com/AltairaLabs/PromptKit/sdk/v2$'
+          msg: 'a capability reaches the session through the runtime (capability_adapter.go), never through a registry (#2956)'
     lll:
       line-length: 120
     errcheck:
@@ -136,6 +158,32 @@ linters:
       - bin
       - out
     rules:
+      # forbidigo carries only the SDK rule above: everywhere else is exempt.
+      - path-except: '^sdk/'
+        linters:
+          - forbidigo
+      # sdk/examples is host code: a host registers its tools and executors.
+      - path: '^sdk/examples/'
+        linters:
+          - forbidigo
+      # The SDK rule's allowlist: the only places a registry edit is left,
+      # each with the reason it remains.
+      #
+      # capability_adapter.go: a host's own sdk.Capability runs against a
+      # scratch registry the adapter owns, and the built-in capabilities'
+      # exported RegisterTools write into a registry the host hands them.
+      - path: '^sdk/capability_adapter\.go$'
+        linters:
+          - forbidigo
+      # conversation_executors.go: the conversation's own executors (local,
+      # client, MCP) go on its own registry, a Child whose executors never
+      # reach a host's, and a fork adopts its parent's after its build. An
+      # executor decides no offer: the registry runs calls by name for
+      # composition tool steps and a host's own ToolRegistry().ExecuteCall.
+      - path: '^sdk/conversation_executors\.go$'
+        text: 'RegisterExecutor|AdoptExecutors'
+        linters:
+          - forbidigo
       # Exclude errcheck for defer Close() - it's idiomatic to ignore these errors
       - text: "Error return value of.*Close.*is not checked"
         linters:

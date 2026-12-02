@@ -587,10 +587,10 @@ func (c *Conversation) rejectionText(toolName, reason string) string {
 // declineStrategy is the decline strategy toolName's descriptor declares, or
 // "" when it declares none or the tool is unknown.
 func (c *Conversation) declineStrategy(toolName string) string {
-	if c.toolRegistry == nil || toolName == "" {
+	if toolName == "" {
 		return ""
 	}
-	desc := c.toolRegistry.Get(toolName)
+	desc := c.toolDefinition(toolName)
 	if desc == nil || desc.ClientConfig == nil || desc.ClientConfig.Consent == nil {
 		return ""
 	}
@@ -619,8 +619,8 @@ func (c *Conversation) validateDeferredResults(
 		if res.Rejected || res.Error != nil || len(res.Parts) > 0 || res.Arguments != nil || c.isPrepared(res) {
 			continue
 		}
-		desc, err := c.toolRegistry.GetTool(callNames()[res.ID])
-		if err != nil || desc.ClientConfig == nil || !desc.ClientConfig.ValidateOutput {
+		desc := c.toolDefinition(callNames()[res.ID])
+		if desc == nil || desc.ClientConfig == nil || !desc.ClientConfig.ValidateOutput {
 			continue
 		}
 		validated, _, err := clientResultValidator.CoerceResult(desc, res.ResultJSON)

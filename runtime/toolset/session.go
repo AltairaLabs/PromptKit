@@ -98,6 +98,15 @@ func (s *SessionToolset) Array() []Entry {
 	return slices.Clone(s.array)
 }
 
+// Snapshot returns the session's tools array and active set as one
+// computation left them: a Recompute running at the same time changes
+// neither, where Array then Active could straddle it.
+func (s *SessionToolset) Snapshot() (array []Entry, active []string) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.Clone(s.array), slices.Clone(s.active)
+}
+
 // Active returns the names the model may call, sorted.
 func (s *SessionToolset) Active() []string {
 	s.mu.RLock()

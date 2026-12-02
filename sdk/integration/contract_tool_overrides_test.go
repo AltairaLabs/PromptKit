@@ -21,8 +21,9 @@ import (
 var memoryScope = map[string]string{"user_id": "override-test-user"}
 
 // runWithMemoryAndRegistry opens a probed conversation with the memory
-// capability wired up via a test-owned registry, so the test can inspect
-// final descriptor state after capability + override registration runs.
+// capability over a test-owned registry. The conversation offers the
+// overridden definitions (conv.Tools); the registry holds none of the memory
+// tools, since no capability writes into it (#2956).
 func runWithMemoryAndRegistry(t *testing.T, extra ...sdk.Option) (*tools.Registry, *sdk.Conversation) {
 	t.Helper()
 	registry := tools.NewRegistry()
@@ -50,9 +51,10 @@ func TestContract_ToolDescriptorOverride_PatchesDescription(t *testing.T) {
 	_, err := conv.Send(context.Background(), "hi")
 	require.NoError(t, err)
 
-	desc := registry.Get(memory.RememberToolName)
-	require.NotNil(t, desc, "memory__remember should be registered")
+	desc := offeredDefinition(conv, memory.RememberToolName)
+	require.NotNil(t, desc, "memory__remember should be offered")
 	assert.Equal(t, customDesc, desc.Description)
+	assert.Nil(t, registry.Get(memory.RememberToolName), "the host's registry holds no memory tool")
 }
 
 // TestContract_ToolDescriptorOverride_InputSchemaReplacement covers the
@@ -67,7 +69,7 @@ func TestContract_ToolDescriptorOverride_InputSchemaReplacement(t *testing.T) {
 		"required": ["content", "category"]
 	}`)
 
-	registry, conv := runWithMemoryAndRegistry(t,
+	_, conv := runWithMemoryAndRegistry(t,
 		sdk.WithToolDescriptorOverride(memory.RememberToolName,
 			func(d *tools.ToolDescriptor) { d.InputSchema = customSchema }),
 	)
@@ -75,7 +77,7 @@ func TestContract_ToolDescriptorOverride_InputSchemaReplacement(t *testing.T) {
 	_, err := conv.Send(context.Background(), "hi")
 	require.NoError(t, err)
 
-	desc := registry.Get(memory.RememberToolName)
+	desc := offeredDefinition(conv, memory.RememberToolName)
 	require.NotNil(t, desc)
 	assert.Contains(t, string(desc.InputSchema), `"enum"`)
 	assert.Contains(t, string(desc.InputSchema), `"memory:health"`)
@@ -85,7 +87,7 @@ func TestContract_ToolDescriptorOverride_InputSchemaReplacement(t *testing.T) {
 // overrides for the same tool compose: the second sees the descriptor
 // already mutated by the first.
 func TestContract_ToolDescriptorOverride_ComposesInOrder(t *testing.T) {
-	registry, conv := runWithMemoryAndRegistry(t,
+	_, conv := runWithMemoryAndRegistry(t,
 		sdk.WithToolDescriptorOverride(memory.RememberToolName,
 			func(d *tools.ToolDescriptor) { d.Description = "step1" }),
 		sdk.WithToolDescriptorOverride(memory.RememberToolName,
@@ -95,7 +97,7 @@ func TestContract_ToolDescriptorOverride_ComposesInOrder(t *testing.T) {
 	_, err := conv.Send(context.Background(), "hi")
 	require.NoError(t, err)
 
-	desc := registry.Get(memory.RememberToolName)
+	desc := offeredDefinition(conv, memory.RememberToolName)
 	require.NotNil(t, desc)
 	assert.Equal(t, "step1 | step2", desc.Description)
 }
@@ -115,18 +117,19 @@ func TestContract_ToolDescriptorOverride_MissingToolWarnsAndSkips(t *testing.T) 
 	require.NoError(t, err)
 
 	// The valid override still applies.
-	desc := registry.Get(memory.RememberToolName)
+	desc := offeredDefinition(conv, memory.RememberToolName)
 	require.NotNil(t, desc)
 	assert.Equal(t, "this one applies", desc.Description)
-	// The invalid override is silently absent.
+	// The invalid override is absent.
+	assert.Nil(t, offeredDefinition(conv, "nonexistent__tool"))
 	assert.Nil(t, registry.Get("nonexistent__tool"))
 }
 
 // TestContract_ToolDescriptorOverride_DoesNotAffectOtherTools confirms a
-// patch on one descriptor doesn't leak into others — the cloning behavior
-// in applyToolDescriptorOverrides matters for shared registry state.
+// patch on one descriptor doesn't leak into others: the catalog patches a
+// copy of each definition.
 func TestContract_ToolDescriptorOverride_DoesNotAffectOtherTools(t *testing.T) {
-	registry, conv := runWithMemoryAndRegistry(t,
+	_, conv := runWithMemoryAndRegistry(t,
 		sdk.WithToolDescriptorOverride(memory.RememberToolName,
 			func(d *tools.ToolDescriptor) { d.Description = "PATCHED" }),
 	)
@@ -134,9 +137,19 @@ func TestContract_ToolDescriptorOverride_DoesNotAffectOtherTools(t *testing.T) {
 	_, err := conv.Send(context.Background(), "hi")
 	require.NoError(t, err)
 
-	other := registry.Get(memory.RecallToolName)
+	other := offeredDefinition(conv, memory.RecallToolName)
 	require.NotNil(t, other)
 	assert.NotEqual(t, "PATCHED", other.Description,
 		"recall tool description should be untouched")
 	assert.Contains(t, strings.ToLower(other.Description), "search")
+}
+
+// offeredDefinition returns the definition of name conv offers, or nil.
+func offeredDefinition(conv *sdk.Conversation, name string) *tools.ToolDescriptor {
+	for _, d := range conv.Tools().Array {
+		if d.Name == name {
+			return d
+		}
+	}
+	return nil
 }

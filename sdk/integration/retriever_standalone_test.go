@@ -55,13 +55,13 @@ func TestWithRetriever_RegistersNoMemoryTools(t *testing.T) {
 	)
 
 	for _, name := range toolNames {
-		assert.Nil(t, grounded.ToolRegistry().Get(name),
-			"want %s unregistered when only a retriever is configured", name)
+		assert.Nil(t, offeredDefinition(grounded, name),
+			"want %s not offered when only a retriever is configured", name)
 
-		registered := remembering.ToolRegistry().Get(name)
-		require.NotNil(t, registered, "control: %s must register under WithMemory", name)
-		assert.Equal(t, name, registered.Name,
-			"control: the registry lookup must resolve the tool it was asked for")
+		offered := offeredDefinition(remembering, name)
+		require.NotNil(t, offered, "control: %s must be offered under WithMemory", name)
+		assert.Equal(t, name, offered.Name,
+			"control: the lookup must resolve the tool it was asked for")
 	}
 }
 

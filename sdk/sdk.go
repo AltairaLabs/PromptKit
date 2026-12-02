@@ -981,7 +981,7 @@ func initDuplexSession(ctx context.Context, conv *Conversation, cfg *config) err
 	// The system instruction is not pre-loaded here — PromptAssemblyStage
 	// publishes it to TurnState and DuplexProviderStage reads from there.
 	streamConfig := cfg.streamingConfig
-	conv.registerStreamingTools(streamConfig)
+	conv.declareStreamingTools(streamConfig)
 
 	// Create duplex session with builder. Its pipeline runs on the session's
 	// context, tool calls included (a realtime session's run in the pipeline),
@@ -1012,37 +1012,38 @@ func initDuplexSession(ctx context.Context, conv *Conversation, cfg *config) err
 	return nil
 }
 
-// registerStreamingTools registers each tool a realtime session declares on
-// its streaming config (StreamingInputConfig.Tools) that the conversation's
-// registry does not hold, in local mode. The session's tool calls run through
-// the registry, so without this a host-declared tool could never run: with it,
-// the call reaches the handlers registered for it (OnTool, OnToolCall,
-// OnToolAsync, OnClientTool), before or after OpenDuplex. A tool the registry
-// already holds, a pack tool say, keeps its descriptor.
-func (conv *Conversation) registerStreamingTools(cfg *providers.StreamingInputConfig) {
-	if cfg == nil || conv.toolRegistry == nil {
+// declareStreamingTools records each tool a realtime session declares on its
+// streaming config (StreamingInputConfig.Tools) as an input of the
+// conversation's toolset, in local mode, so the call reaches the handlers
+// registered for it (OnTool, OnToolCall, OnToolAsync, OnClientTool), before or
+// after OpenDuplex. A tool the registry holds, a pack tool say, keeps its
+// descriptor. No registry is changed (#2956).
+func (conv *Conversation) declareStreamingTools(cfg *providers.StreamingInputConfig) {
+	if cfg == nil {
 		return
 	}
 	for i := range cfg.Tools {
 		def := &cfg.Tools[i]
-		if def.Name != "" {
-			conv.streamingTools = append(conv.streamingTools, def.Name)
+		if def.Name == "" {
+			continue
 		}
-		if def.Name == "" || conv.toolRegistry.Get(def.Name) != nil {
+		conv.streamingTools = append(conv.streamingTools, def.Name)
+		if conv.toolRegistry != nil && conv.toolRegistry.Get(def.Name) != nil {
 			continue
 		}
 		desc := &tools.ToolDescriptor{Name: def.Name, Description: def.Description, Mode: localToolMode}
 		if def.Parameters != nil {
 			schema, err := json.Marshal(def.Parameters)
 			if err != nil {
-				logger.Warn("streaming tool not registered: its parameters are not JSON", "tool", def.Name, "error", err)
+				logger.Warn("streaming tool not declared: its parameters are not JSON", "tool", def.Name, "error", err)
 				continue
 			}
 			desc.InputSchema = schema
 		}
-		if err := conv.toolRegistry.Register(desc); err != nil {
-			logger.Warn("streaming tool not registered", "tool", def.Name, "error", err)
+		if conv.streamingToolDefs == nil {
+			conv.streamingToolDefs = map[string]*tools.ToolDescriptor{}
 		}
+		conv.streamingToolDefs[def.Name] = desc
 	}
 }
 

@@ -22,6 +22,27 @@ belongs in the runtime package that owns the tool (`runtime/workflow`,
 If you find yourself writing an `if` about a tool, a state or a skill in `sdk/`, move
 it to the runtime. See #2953.
 
+**This is enforced (#2956).** A `forbidigo` rule in `.golangci.yml`, scoped to `sdk/`
+(including `sdk/internal`, not `sdk/examples`), forbids every registry edit
+(`tools.Registry` `Register`/`Unregister`/`RegisterLocal`/`UnregisterLocal`/
+`RegisterExecutor`/`LoadToolFromBytes`/`AdoptExecutors`), the workflow and memory
+registration helpers, and calling a capability's `RegisterTools`/`RefreshTools`.
+`config_only_guard_test.go` runs the same rule through `go/types` for runs without
+golangci-lint. The allowlist is two files:
+
+- `capability_adapter.go`: a host's own `Capability` runs against a scratch registry
+  the adapter owns; the built-in capabilities' exported `RegisterTools` write into a
+  registry the host hands them. The SDK never calls those.
+- `conversation_executors.go` (`RegisterExecutor` only): the conversation's own
+  local, client and MCP executors on its own registry, a `Child` that keeps them from
+  a host's.
+
+Anything else the SDK needs a session to offer is configuration of the runtime
+catalog (`toolset.Sources`: pack tools, capabilities, host tools, executors, exec
+bindings, overrides) or a session input (`toolset.Inputs`).
+`toolset_parity_test.go` runs one table through `sdk.OpenWorkflow` and through a
+runtime-only setup like Arena's and asserts the same offers and refusals.
+
 ## Architecture Overview
 
 ```
@@ -33,6 +54,8 @@ sdk/
 ├── capability.go                   # Capability interface, inference, lifecycle
 ├── capability_workflow.go          # WorkflowCapability
 ├── capability_a2a.go               # A2ACapability
+├── capability_adapter.go           # host capabilities → runtime; the only registry edits
+├── session_tools.go                # catalog + session toolset; conv.Tools()
 ├── options.go                      # With* option functions
 ├── tool_executors.go               # localExecutor, clientExecutor (wraps OnTool → Executor)
 ├── internal/
@@ -45,11 +68,11 @@ sdk/
 
 ### 1. OnTool Wraps in Executor
 
-SDK's `OnTool()` handlers are NOT a separate execution path. They're wrapped in a `localExecutor` implementing `tools.Executor` and registered in the runtime's `tools.Registry`:
+SDK's `OnTool()` handlers are NOT a separate execution path. They're wrapped in a `localExecutor` implementing `tools.Executor` and registered on the conversation's own `tools.Registry` (`conversation_executors.go`):
 
 ```go
 localExec := &localExecutor{handlers: handlersCopy}
-c.toolRegistry.RegisterExecutor(localExec)  // Name() = "local"
+c.registerHandlerExecutors(localExec, clientExec)  // Name() = "local", "client"
 ```
 
 The runtime's ProviderStage dispatches to it identically to any other executor. **Do not create parallel execution paths** — always go through `tools.Executor`.
@@ -64,8 +87,10 @@ does the same for the streaming pipeline.
 
 Consequences, and they bite:
 
-- **Capabilities register their tools during that single build** (guarded by
-  `capabilitiesRegistered`), so a capability added later never registers.
+- **The catalog is built from the capabilities once, in that single build**
+  (`initSessionTools`), so a capability added later is never offered. A
+  host's own capability's `RegisterTools` runs then, against a scratch
+  registry (`capability_adapter.go`).
 - **Build-time snapshots go stale.** `buildPipelineConfig` copies the handler
   maps into `localExecutor`, so an `OnTool()` call made after `Open()` would be
   invisible to it. That is why `localExecutor` also carries a `live`
@@ -74,8 +99,13 @@ Consequences, and they bite:
   registered". Any new build-time snapshot needs the same treatment.
 - **Tools come from the conversation's session toolset, not the registry.**
   The first build makes the conversation's catalog (`sdk/session_tools.go`):
-  the registry's pack and host tools plus the built-in capabilities as
-  runtime capabilities (workflow, skills, memory, a2a, media). The text, VAD
+  the registry's pack and host tools, the built-in capabilities as runtime
+  capabilities (workflow, skills, memory, a2a, media), a host capability's
+  tools and, for a `StatefulCapability`, a runtime capability whose offer is
+  what `RefreshTools` registers at each workflow state. Exec bindings and
+  descriptor overrides are catalog configuration: no registry descriptor is
+  patched. `conv.Tools()` returns the toolset's array and active set;
+  `conv.ToolRegistry()` holds only what the pack and the host put there. The text, VAD
   and realtime provider stages offer and run tools from it
   (`ProviderConfig.Toolset`, `DuplexToolConfig.Toolset`); a realtime
   session's `StreamingInputConfig.Tools` are toolset inputs. A duplex
@@ -139,7 +169,7 @@ Providers can be supplied three ways: programmatic instances (`WithProvider`, `W
 ## Adding New Functionality
 
 - **New SDK option**: Add to `options.go` config struct + `With*` function. Wire through `conversation.go` → `internal/pipeline/builder.go`.
-- **New capability**: The tools it offers and when are decided in its runtime package. The SDK side is only the option and the inference rule in `capability.go` that configure it. (`RegisterTools()` is being removed; see the Key Invariant.)
+- **New capability**: The tools it offers and when are decided in its runtime package (a `runtime/capability.Capability`). The SDK side is only the option and the inference rule in `capability.go` that configure it, and the case in `runtimeCapabilities` (`session_tools.go`) that hands the runtime capability to the catalog. Its exported `RegisterTools` exists only to satisfy `sdk.Capability`; write it with `registerCapabilityInto` (`capability_adapter.go`), and never call it from the SDK.
 - **New tool handler type**: Add to `conversation.go` handler maps. Create executor in `tool_executors.go`. Register in `buildPipelineConfig()`.
 - **New workflow tool**: The descriptor, and the rule for which states offer it, belong in `runtime/workflow/`. Nothing about it belongs in the SDK.
 

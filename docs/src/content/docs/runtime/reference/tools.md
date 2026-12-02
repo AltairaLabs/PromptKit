@@ -129,8 +129,10 @@ Tools load from YAML or JSON files with Registry.LoadToolFromBytes, or are regis
   - [func \(r \*Registry\) AdmitSettledRelease\(toolName string, admit func\(\) error\) \(release func\(\), err error\)](<#Registry.AdmitSettledRelease>)
   - [func \(r \*Registry\) AdoptExecutors\(from \*Registry\)](<#Registry.AdoptExecutors>)
   - [func \(r \*Registry\) CheckResult\(toolName string, content json.RawMessage, parts \[\]types.ContentPart\) \(\*ToolExecutionResult, error\)](<#Registry.CheckResult>)
+  - [func \(r \*Registry\) CheckResultWith\(tool \*ToolDescriptor, content json.RawMessage, parts \[\]types.ContentPart\) \(\*ToolExecutionResult, error\)](<#Registry.CheckResultWith>)
   - [func \(r \*Registry\) Child\(opts ...RegistryOption\) \*Registry](<#Registry.Child>)
   - [func \(r \*Registry\) Detached\(\) \*Registry](<#Registry.Detached>)
+  - [func \(r \*Registry\) DetachedCopy\(\) \*Registry](<#Registry.DetachedCopy>)
   - [func \(r \*Registry\) Execute\(ctx context.Context, toolName string, args json.RawMessage\) \(\*ToolResult, error\)](<#Registry.Execute>)
   - [func \(r \*Registry\) ExecuteAsync\(ctx context.Context, toolName string, args json.RawMessage\) \(\*ToolExecutionResult, error\)](<#Registry.ExecuteAsync>)
   - [func \(r \*Registry\) ExecuteAsyncAdmitted\(ctx context.Context, toolName string, args json.RawMessage, admit func\(\) error\) \(\*ToolExecutionResult, error\)](<#Registry.ExecuteAsyncAdmitted>)
@@ -184,6 +186,7 @@ Tools load from YAML or JSON files with Registry.LoadToolFromBytes, or are regis
 - [type ToolConfig](<#ToolConfig>)
   - [func \(c \*ToolConfig\) FunctionName\(\) string](<#ToolConfig.FunctionName>)
 - [type ToolDescriptor](<#ToolDescriptor>)
+  - [func \(d \*ToolDescriptor\) Clone\(\) \*ToolDescriptor](<#ToolDescriptor.Clone>)
   - [func \(d ToolDescriptor\) MarshalJSON\(\) \(\[\]byte, error\)](<#ToolDescriptor.MarshalJSON>)
 - [type ToolErrorData](<#ToolErrorData>)
 - [type ToolExecutionResult](<#ToolExecutionResult>)
@@ -1496,6 +1499,15 @@ CheckResult holds content \(and parts\), a result produced for a call to toolNam
 
 It is for a host that runs a call itself, such as a held call it approved, so its result is held to the same contract as one the registry ran.
 
+<a name="Registry.CheckResultWith"></a>
+### func \(\*Registry\) [CheckResultWith](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L960-L962>)
+
+```go
+func (r *Registry) CheckResultWith(tool *ToolDescriptor, content json.RawMessage, parts []types.ContentPart) (*ToolExecutionResult, error)
+```
+
+CheckResultWith is CheckResult for a tool the caller resolved itself, such as a session's definition of it with a descriptor override applied \(see [Registry.ExecuteCallWith](<#Registry.ExecuteCallWith>)\): content and parts are held to tool's output schema, by the same rules. A nil tool returns an error.
+
 <a name="Registry.Child"></a>
 ### func \(\*Registry\) [Child](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L26>)
 
@@ -1519,6 +1531,17 @@ func (r *Registry) Detached() *Registry
 ```
 
 Detached returns an empty registry that behaves like r: it takes r's default timeout, result size limit and rate limiter \(the limiter is shared, so a call counts against both\), and adopts every executor visible from r \(see [Registry.AdoptExecutors](<#Registry.AdoptExecutors>)\). Unlike [Registry.Child](<#Registry.Child>) it has no parent: what is registered on it, descriptors included, stays on it. It is the registry for a fork of whatever owns r.
+
+<a name="Registry.DetachedCopy"></a>
+### func \(\*Registry\) [DetachedCopy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry_copy.go#L17>)
+
+```go
+func (r *Registry) DetachedCopy() *Registry
+```
+
+DetachedCopy returns [Registry.Detached](<#Registry.Detached>) holding a deep copy of every descriptor visible from r: r's own and, for a registry made with [Registry.Child](<#Registry.Child>), its parent chain's, the nearest winning. It holds no executor beyond the defaults every registry has; an owner registers its own and then takes r's with [Registry.AdoptExecutors](<#Registry.AdoptExecutors>), so its own keep their place without one replacing another. What is registered on the copy stays on it, and a change to a descriptor it holds changes none of r's, so one owner's hooks and executors cannot change what the other's see \(RFC 0016\).
+
+It differs from [Registry.Fork](<#Registry.Fork>), which copies only r's own maps \(no parent chain\), shares the descriptors themselves, and takes r's executors with them.
 
 <a name="Registry.Execute"></a>
 ### func \(\*Registry\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L468-L470>)
@@ -2149,6 +2172,15 @@ type ToolDescriptor struct {
     Agent *packspec.AgentDef `json:"-" yaml:"-"`
 }
 ```
+
+<a name="ToolDescriptor.Clone"></a>
+### func \(\*ToolDescriptor\) [Clone](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry_copy.go#L31>)
+
+```go
+func (d *ToolDescriptor) Clone() *ToolDescriptor
+```
+
+Clone returns a copy of d that shares no mutable state with it, at any depth: a change to the copy, its schemas, labels or bindings included, changes nothing of d's. A nil d returns nil.
 
 <a name="ToolDescriptor.MarshalJSON"></a>
 ### func \(ToolDescriptor\) [MarshalJSON](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/raw_message_marshal.go#L16>)

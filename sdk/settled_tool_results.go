@@ -218,10 +218,8 @@ func (c *Conversation) settledFailure(
 		// The emitter the conversation's pipeline reports tool calls with.
 		emitter := events.NewEmitter(c.config.eventBus, "", c.ID(), c.ID()).WithUserID(c.config.userID)
 		var labels map[string]string
-		if c.toolRegistry != nil {
-			if desc := c.toolRegistry.Get(call.Name); desc != nil {
-				labels = desc.Labels
-			}
+		if desc := c.toolDefinition(call.Name); desc != nil {
+			labels = desc.Labels
 		}
 		emitter.ToolCallEventCtx(ctx, events.EventToolCallFailed, &events.ToolCallEventData{
 			ToolName: call.Name, CallID: call.ID, Error: err, Labels: labels,
@@ -269,10 +267,8 @@ func (c *Conversation) rewriterFor(
 			"the result of call %s was not delivered: no call it answers is known to rewrite it for", call.ID)
 	}
 	req := hooks.ToolRequest{Name: call.Name, Args: call.Args, CallID: call.ID, Caller: c.callerIdentity()}
-	if c.toolRegistry != nil {
-		if desc := c.toolRegistry.Get(call.Name); desc != nil {
-			req.Declaration = desc.Declaration
-		}
+	if desc := c.toolDefinition(call.Name); desc != nil {
+		req.Declaration = desc.Declaration
 	}
 	ctx = tools.WithCallID(ctx, call.ID)
 	return func(content string) (string, error) {

@@ -249,3 +249,29 @@ func TestFork_KeepsHostRateLimit(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, strings.ToLower(prov.toolContent()), "rate limit", "the second call is over it")
 }
+
+// A fork registers its own executors (local, client) on a registry that has
+// none of the parent's yet, and adopts the parent's only for the names left:
+// no executor of the fork replaces another, so nothing is logged about it.
+func TestFork_ReplacesNoExecutor(t *testing.T) {
+	exec := &probeExecutor{}
+	parent, err := Open(createTestPackFile(t, callerToolsPack), "chat",
+		WithProvider(newCallerToolProvider()), WithSkipSchemaValidation())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = parent.Close() })
+	parent.ToolRegistry().RegisterExecutor(exec)
+	logs := captureLogs(t)
+
+	fork, err := parent.Fork()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = fork.Close() })
+
+	assert.NotContains(t, logs.String(), "tool executor replaced")
+	got, ok := fork.ToolRegistry().LookupExecutor("probe")
+	require.True(t, ok, "the parent's host executor is adopted")
+	assert.Same(t, exec, got)
+	local, ok := fork.ToolRegistry().LookupExecutor("local")
+	require.True(t, ok)
+	parentLocal, _ := parent.ToolRegistry().LookupExecutor("local")
+	assert.NotSame(t, parentLocal, local, "the fork runs its own handlers")
+}

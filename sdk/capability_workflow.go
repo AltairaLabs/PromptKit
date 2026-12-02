@@ -40,7 +40,7 @@ func (w *WorkflowCapability) RegisterTools(_ *tools.Registry) {
 func (w *WorkflowCapability) RegisterToolsForState(
 	registry *tools.Registry, state *workflow.State,
 ) {
-	workflow.RegisterTransitionTool(registry, state)
+	registerStateToolsInto(registry, state)
 }
 
 // Close is a no-op for WorkflowCapability.

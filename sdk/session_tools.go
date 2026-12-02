@@ -10,7 +10,6 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/mediagen"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/memory"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/skills"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
@@ -51,6 +50,8 @@ type sessionTools struct {
 	capOwned  map[string]bool
 	// workflow is the workflow state the session runs, nil outside one.
 	workflow *workflowTools
+	// hostCaps is what the host's own capabilities contribute.
+	hostCaps hostCapabilityTools
 
 	ts *toolset.SessionToolset
 }
@@ -71,9 +72,11 @@ func (c *Conversation) initSessionTools() {
 		return
 	}
 	st := &sessionTools{conv: c}
+	// A host's own capabilities run once, against scratch registries.
+	st.hostCaps = hostCapabilitySources(c.capabilities)
 	// Each capability's Tools runs once: what tells host tools apart from
 	// capability tools here is what the catalog is built from.
-	caps := c.runtimeCapabilities()
+	caps := append(c.runtimeCapabilities(), st.hostCaps.stateful...)
 	st.capOwned = map[string]bool{}
 	for i, capab := range caps {
 		once := &toolsOnce{Capability: capab}
@@ -89,8 +92,10 @@ func (c *Conversation) initSessionTools() {
 	cat, err := toolset.NewCatalog(toolset.Sources{
 		PackTools:    sortedDescriptors(st.packTools),
 		Capabilities: caps,
-		HostTools:    host,
-		HostMCPTools: hostMCP,
+		HostTools:    append(host, st.hostCaps.hostTools...),
+		HostMCPTools: append(hostMCP, st.hostCaps.hostMCPTools...),
+		Executors:    append(c.execExecutors(), st.hostCaps.executors...),
+		ExecBindings: c.config.execToolConfigs,
 		Overrides:    st.catalogOverrides(),
 	})
 	if err != nil {
@@ -143,9 +148,8 @@ func (c *Conversation) runtimeCapabilities() []capability.Capability {
 				out = append(out, skills.NewCapability(typed.executor))
 			}
 		case *MemoryCapability:
-			out = append(out, memory.NewCapability(memory.CapabilityConfig{
-				Store: typed.store, SubjectKey: typed.subjectKey, ToolsDisabled: typed.toolsDisabled,
-			}))
+			typed.reportTools()
+			out = append(out, typed.runtimeCapability())
 		case *A2ACapability:
 			out = append(out, typed.runtimeCapability())
 		}
@@ -159,8 +163,8 @@ func (c *Conversation) runtimeCapabilities() []capability.Capability {
 }
 
 // runtimeCapability returns the a2a runtime capability for the agent members
-// and bridges this capability resolved. Its tools run on the registry's a2a
-// executor, which RegisterTools registered.
+// and bridges this capability resolved, with the executor they run on
+// (a2aExecutor).
 func (c *A2ACapability) runtimeCapability() *agenttools.Capability {
 	cfg := agenttools.Config{Members: map[string][]*tools.ToolDescriptor{}}
 	if c.agentResolver != nil {
@@ -171,7 +175,27 @@ func (c *A2ACapability) runtimeCapability() *agenttools.Capability {
 	for _, b := range c.allBridges() {
 		cfg.Bridges = append(cfg.Bridges, c.bridgeDescriptors(b)...)
 	}
+	if len(cfg.Members) > 0 || len(cfg.Bridges) > 0 {
+		cfg.Executor = c.a2aExecutor()
+	}
 	return agenttools.NewCapability(cfg)
+}
+
+// a2aExecutor returns the executor every a2a tool runs on: the local agent
+// executor when one is set and the opened prompt calls a pack agent member,
+// otherwise the bridge executor, the host's (WithA2AToolExecutor) when it gave
+// one, so pack agents cannot slip past its policy.
+func (c *A2ACapability) a2aExecutor() tools.Executor {
+	if c.localExecutor != nil && c.agentResolver != nil {
+		var promptTools []string
+		if c.prompt != nil {
+			promptTools = c.prompt.Tools
+		}
+		if len(c.agentResolver.ResolveAgentTools(promptTools)) > 0 {
+			return c.localExecutor
+		}
+	}
+	return c.bridgeExecutor()
 }
 
 // packToolDescriptors returns the pack's tools the registry holds, by name.
@@ -216,16 +240,13 @@ func (st *sessionTools) hostSources() (host, hostMCP []*tools.ToolDescriptor, ke
 	return host, hostMCP, sb.String()
 }
 
-// catalogOverrides returns the host's descriptor overrides for the tools the
-// capabilities own. The registry's descriptors carry the overrides already
-// (registerCapabilityToolsLocked); a capability's tools come from its
-// templates, which do not.
+// catalogOverrides returns the host's descriptor overrides: the
+// catalog applies them to every tool it holds, whatever its source, on a copy.
+// The registry's descriptors are never patched.
 func (st *sessionTools) catalogOverrides() []toolset.Override {
-	var out []toolset.Override
-	for _, ov := range st.conv.config.toolDescriptorOverrides {
-		if !st.capOwned[ov.name] {
-			continue
-		}
+	overrides := st.conv.config.toolDescriptorOverrides
+	out := make([]toolset.Override, 0, len(overrides))
+	for _, ov := range overrides {
 		out = append(out, toolset.Override{Name: ov.name, Patch: ov.fn})
 	}
 	return out
@@ -260,9 +281,9 @@ func (st *sessionTools) inputs() toolset.Inputs {
 }
 
 // streamingToolList returns the tools a realtime session declares on its
-// streaming config (registerStreamingTools), as the registry holds them,
-// leaving out those the prompt's tools list names: the toolset holds those
-// already.
+// streaming config (declareStreamingTools), as the registry holds them or
+// else as declared, leaving out those the prompt's tools list names: the
+// toolset holds those already.
 func (c *Conversation) streamingToolList(promptTools []string) []*tools.ToolDescriptor {
 	var out []*tools.ToolDescriptor
 	for _, name := range c.streamingTools {
@@ -270,6 +291,8 @@ func (c *Conversation) streamingToolList(promptTools []string) []*tools.ToolDesc
 			continue
 		}
 		if d := c.toolRegistry.Get(name); d != nil {
+			out = append(out, d)
+		} else if d := c.streamingToolDefs[name]; d != nil {
 			out = append(out, d)
 		}
 	}
@@ -302,7 +325,8 @@ func (c *Conversation) refreshTools() {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if host, hostMCP, key := st.hostSources(); key != st.hostKey {
-		st.catalog = st.catalog.WithHostTools(host, hostMCP)
+		st.catalog = st.catalog.WithHostTools(
+			append(host, st.hostCaps.hostTools...), append(hostMCP, st.hostCaps.hostMCPTools...))
 		st.hostKey = key
 		// The pipeline holds the conversation's toolset, so it moves to the
 		// new catalog in place.
@@ -392,6 +416,21 @@ func (c *Conversation) forkWorkflow(parent *workflowTools) {
 	c.setWorkflowState(transExec, parent.state, parent.promptTools)
 }
 
+// toolDefinition returns the definition of the tool name the conversation
+// runs: its catalog's (descriptor overrides and exec bindings applied), else
+// the registry's. Nil when neither holds it.
+func (c *Conversation) toolDefinition(name string) *tools.ToolDescriptor {
+	if cat := c.toolCatalog(); cat != nil {
+		if d := cat.Get(name); d != nil {
+			return d
+		}
+	}
+	if c.toolRegistry == nil {
+		return nil
+	}
+	return c.toolRegistry.Get(name)
+}
+
 // toolset returns the conversation's session toolset, or nil before its
 // first pipeline build.
 func (c *Conversation) toolset() *toolset.SessionToolset {
@@ -419,5 +458,44 @@ func sortedDescriptors(m map[string]*tools.ToolDescriptor) []*tools.ToolDescript
 		out = append(out, d)
 	}
 	slices.SortFunc(out, func(a, b *tools.ToolDescriptor) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+// OfferedTools is what a conversation offers the model: the tools
+// array its provider is sent, and the names in it the model may call.
+type OfferedTools struct {
+	// Array is the tools array the provider is sent, in order: the state's
+	// tools sorted by name, then each activated skill's grants in activation
+	// order. Descriptors carry descriptor overrides and exec bindings. Each is
+	// a copy: changing it changes nothing the conversation offers.
+	Array []*tools.ToolDescriptor
+	// Active is the names in Array the model may call, sorted. A tool held
+	// only by a revoked skill is in Array and not in Active.
+	Active []string
+}
+
+// Tools returns the tools the conversation offers the model, as they were last
+// computed: at Open, at the start of each turn, at each workflow state change
+// and at each skill activation or deactivation. A tool registered on
+// ToolRegistry after Open appears here from the next turn.
+//
+// It is the session's view of its tools. ToolRegistry holds the tools and
+// executors a host registered; it does not hold the tools capabilities offer
+// (workflow, skills, memory, a2a, media), the session's MCP tools (MCPTools)
+// or client tools, and its descriptors carry no descriptor override or exec
+// binding.
+//
+// Array and Active come from one computation. A conversation that never
+// built a pipeline returns the zero value.
+func (c *Conversation) Tools() OfferedTools {
+	ts := c.toolset()
+	if ts == nil {
+		return OfferedTools{}
+	}
+	entries, active := ts.Snapshot()
+	out := OfferedTools{Array: make([]*tools.ToolDescriptor, len(entries)), Active: active}
+	for i, e := range entries {
+		out.Array[i] = e.Descriptor.Clone()
+	}
 	return out
 }

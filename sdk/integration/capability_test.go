@@ -61,23 +61,32 @@ func (e *pingExecutor) Execute(_ context.Context, _ *tools.ToolDescriptor, _ jso
 	return json.RawMessage(`{"result":"pong"}`), nil
 }
 
+// pingPack's chat prompt selects test-cap__ping.
+const pingPack = `{
+  "id": "ping", "name": "ping", "version": "1.0.0",
+  "template_engine": {"version": "v1", "syntax": "{{variable}}"},
+  "prompts": {"chat": {"id": "chat", "name": "Chat", "version": "1.0.0",
+    "system_template": "Ping.", "tools": ["test-cap__ping"]}}
+}`
+
 // ---------------------------------------------------------------------------
 // 8.1 — Explicit capability registers and exposes tools
 // ---------------------------------------------------------------------------
 
 func TestCapability_ExplicitCapabilityRegistersTools(t *testing.T) {
 	cap := &testCapability{}
-	conv := openTestConv(t,
+	conv := openTestConvWithPack(t, pingPack, "chat",
+		sdk.WithSkipSchemaValidation(),
 		sdk.WithCapability(cap),
 	)
 
-	// Verify the tool was registered in the conversation's tool registry.
-	reg := conv.ToolRegistry()
-	require.NotNil(t, reg)
-
-	tool := reg.Get("test-cap__ping")
-	require.NotNil(t, tool, "capability tool test-cap__ping should be registered")
+	// A host capability's RegisterTools runs against a scratch registry: its
+	// tools are host tools, offered when the prompt selects them, and the
+	// conversation's registry holds none of them (#2956).
+	tool := offeredDefinition(conv, "test-cap__ping")
+	require.NotNil(t, tool, "capability tool test-cap__ping should be offered")
 	assert.Equal(t, "Returns pong", tool.Description)
+	assert.Nil(t, conv.ToolRegistry().Get("test-cap__ping"))
 }
 
 // ---------------------------------------------------------------------------

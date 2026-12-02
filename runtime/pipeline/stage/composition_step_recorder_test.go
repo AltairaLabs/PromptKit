@@ -69,7 +69,9 @@ func TestCompositionExecutor_StepCallsReachTheToolCallRecorder(t *testing.T) {
 	deps.ToolCallRecorder = rec
 	refund := &localRefund{}
 	deps.ToolRegistry.RegisterExecutor(refund)
-	require.NoError(t, deps.ToolRegistry.Register(&tools.ToolDescriptor{Name: "refund", Mode: "local",
+	// A tool only the registry holds: a tool step runs a catalog tool on the
+	// catalog's definition, which routes "refund" to the mock executor.
+	require.NoError(t, deps.ToolRegistry.Register(&tools.ToolDescriptor{Name: "refund_local", Mode: "local",
 		InputSchema: json.RawMessage(`{"type":"object"}`)}))
 	exec := NewCompositionStepExecutor(deps)
 
@@ -77,7 +79,7 @@ func TestCompositionExecutor_StepCallsReachTheToolCallRecorder(t *testing.T) {
 		ID: "ag", Kind: composition.KindAgent, PromptTask: "p", Tools: []string{"search_kb"},
 	}, json.RawMessage(`"go"`))
 	require.NoError(t, err)
-	_, err = exec(context.Background(), &composition.Step{ID: "t", Kind: composition.KindTool, Tool: "refund"},
+	_, err = exec(context.Background(), &composition.Step{ID: "t", Kind: composition.KindTool, Tool: "refund_local"},
 		json.RawMessage(`{}`))
 	require.NoError(t, err)
 

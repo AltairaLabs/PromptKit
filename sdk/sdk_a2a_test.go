@@ -13,6 +13,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/pack"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -304,8 +305,8 @@ func TestWithA2AAgent_DiscoversAndRegistersTools(t *testing.T) {
 	conv, err := openWithA2AAgent(t, WithA2AAgent(NewA2AAgent(srv.URL)))
 	require.NoError(t, err)
 
-	td := conv.ToolRegistry().Get("a2a__remote__summarize")
-	require.NotNil(t, td, "the agent's skill must be registered as a tool")
+	td := offeredTool(conv, "a2a__remote__summarize")
+	require.NotNil(t, td, "the agent's skill must be offered as a tool")
 	assert.Equal(t, "a2a", td.Mode)
 	require.NotNil(t, td.A2AConfig)
 	assert.Equal(t, "summarize", td.A2AConfig.SkillID)
@@ -440,18 +441,23 @@ func TestWithA2AToolExecutor_RoutesBridgeTools(t *testing.T) {
 	defer srv.Close()
 
 	host := &policyExecutor{next: a2a.NewExecutor()}
+	prov := newToolsetScriptProvider([]types.MessageToolCall{{ID: "c-a2a", Name: "a2a__remote__summarize",
+		Args: json.RawMessage(`{"query":"hi"}`)}})
 	conv, err := openWithA2AAgent(t,
 		WithA2AAgent(NewA2AAgent(srv.URL)),
 		WithA2AToolExecutor(host),
+		WithProvider(prov),
 	)
 	require.NoError(t, err)
 
-	res, err := conv.ToolRegistry().Execute(context.Background(), "a2a__remote__summarize",
-		json.RawMessage(`{"query":"hi"}`))
+	_, err = conv.Send(context.Background(), "summarize")
 	require.NoError(t, err)
+	rounds := prov.recorded()
+	require.Len(t, rounds, 2)
+	res := rounds[1].results["c-a2a"]
 	require.NotNil(t, res)
 	assert.Empty(t, res.Error)
-	assert.Contains(t, string(res.Result), "remote says hi")
+	assert.Contains(t, res.GetTextContent(), "remote says hi")
 	assert.Equal(t, int32(1), host.calls.Load(), "the host executor must see the call")
 }
 

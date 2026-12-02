@@ -2,9 +2,7 @@ package sdk
 
 import (
 	"errors"
-	"reflect"
 
-	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 )
 
@@ -16,9 +14,8 @@ var (
 
 // ToolDescriptorPatchFn mutates a tool descriptor in place.
 //
-// Patch functions receive a clone of the descriptor that the capability
-// originally registered, so mutations cannot leak into other conversations
-// or other consumers of the same registry.
+// Patch functions receive a copy of the tool's definition, so mutations
+// cannot leak into other conversations or into any tool registry.
 //
 // To replace the entire descriptor (rare), assign field-by-field. To wrap
 // or augment the description, mutate d.Description. To extend the input
@@ -31,23 +28,25 @@ type toolDescriptorOverride struct {
 	fn   ToolDescriptorPatchFn
 }
 
-// WithToolDescriptorOverride patches a registered capability tool descriptor
-// after capabilities have registered their defaults.
+// WithToolDescriptorOverride patches a tool's definition in the
+// conversation's tool catalog, after exec bindings are applied.
 //
-// This is a general-purpose hook: it works for memory tools, workflow tools,
-// A2A tools, skills, and any future capability that registers tools through
-// the standard Capability.RegisterTools path. Use it to customize tool
-// descriptions, extend input schemas, or relabel namespaces without forking
-// PromptKit.
+// This is a general-purpose hook: it works for pack tools, host tools,
+// memory tools, workflow tools, A2A tools, skills and media tools. Use it to
+// customize tool descriptions, extend input schemas, or relabel namespaces
+// without forking PromptKit. The conversation offers the patched definition;
+// read it back with [Conversation.Tools]. No tool registry is changed, so a
+// registry passed with WithToolRegistry reads back as the host left it. A
+// tool a StatefulCapability's RefreshTools registers is not in the catalog,
+// so no override reaches it.
 //
-// Multiple overrides for the same tool compose in registration order — the
+// Multiple overrides for the same tool compose in the order given — the
 // patch from the second WithToolDescriptorOverride sees the descriptor
 // already mutated by the first.
 //
-// If no tool with the given name is registered when overrides are applied,
-// the override is logged and skipped. This makes the option tolerant of
-// version skew (a tool removed upstream does not break the consumer's
-// override list).
+// If the catalog holds no tool with the given name, the override is logged
+// and skipped. This makes the option tolerant of version skew (a tool removed
+// upstream does not break the consumer's override list).
 //
 // # Schema extension and host passthrough
 //
@@ -126,109 +125,5 @@ func WithToolDescriptorOverride(name string, fn ToolDescriptorPatchFn) Option {
 			fn:   fn,
 		})
 		return nil
-	}
-}
-
-// applyToolDescriptorOverrides applies the configured patches to descriptors
-// already registered in the tool registry. Called once after all capabilities
-// have run RegisterTools, before the conversation marks capability registration
-// complete.
-//
-// Each override gets a clone of the descriptor; if the patch mutates the
-// clone, the new descriptor is re-registered (Registry.Register is
-// last-write-wins, so the patched descriptor replaces the original).
-func applyToolDescriptorOverrides(
-	registry *tools.Registry, overrides []toolDescriptorOverride,
-) {
-	for _, ov := range overrides {
-		desc := registry.Get(ov.name)
-		if desc == nil {
-			logger.Warn("tool descriptor override skipped: tool not registered",
-				"name", ov.name)
-			continue
-		}
-		patched := cloneToolDescriptor(desc)
-		ov.fn(patched)
-		if err := registry.Register(patched); err != nil {
-			logger.Warn("tool descriptor override failed to re-register",
-				"name", ov.name, "error", err)
-			continue
-		}
-		logger.Debug("tool descriptor override applied", "name", ov.name)
-	}
-}
-
-// cloneToolDescriptor returns a copy of d that shares no mutable state with
-// it: every pointer, slice, map and interface value is copied recursively, so
-// a field added to tools.ToolDescriptor is cloned without a change here. A hook,
-// executor or patch function working on the copy cannot change what the
-// original's hooks and executors see (RFC 0016).
-func cloneToolDescriptor(d *tools.ToolDescriptor) *tools.ToolDescriptor {
-	if d == nil {
-		return nil
-	}
-	out := reflect.New(reflect.TypeOf(*d)).Elem()
-	deepCopyValue(out, reflect.ValueOf(*d))
-	cp := out.Interface().(tools.ToolDescriptor)
-	return &cp
-}
-
-// deepCopyValue copies src into dst, which must be settable and of src's type.
-// Unexported fields are copied as they are: the descriptor types have none.
-func deepCopyValue(dst, src reflect.Value) {
-	kind := src.Kind()
-	if kind == reflect.Struct {
-		dst.Set(src) // unexported fields and plain values
-		for i := 0; i < src.NumField(); i++ {
-			if src.Type().Field(i).IsExported() {
-				deepCopyValue(dst.Field(i), src.Field(i))
-			}
-		}
-		return
-	}
-	if kind == reflect.Map {
-		deepCopyMap(dst, src)
-		return
-	}
-	if kind == reflect.Slice || kind == reflect.Pointer || kind == reflect.Interface {
-		deepCopyRef(dst, src)
-		return
-	}
-	dst.Set(src)
-}
-
-// deepCopyRef copies a pointer, interface or slice value.
-func deepCopyRef(dst, src reflect.Value) {
-	if src.IsNil() {
-		return
-	}
-	switch src.Kind() { //nolint:exhaustive // the caller passes only these three kinds
-	case reflect.Pointer:
-		dst.Set(reflect.New(src.Type().Elem()))
-		deepCopyValue(dst.Elem(), src.Elem())
-	case reflect.Interface:
-		inner := reflect.New(src.Elem().Type()).Elem()
-		deepCopyValue(inner, src.Elem())
-		dst.Set(inner)
-	default: // slice
-		dst.Set(reflect.MakeSlice(src.Type(), src.Len(), src.Len()))
-		for i := 0; i < src.Len(); i++ {
-			deepCopyValue(dst.Index(i), src.Index(i))
-		}
-	}
-}
-
-func deepCopyMap(dst, src reflect.Value) {
-	if src.IsNil() {
-		return
-	}
-	dst.Set(reflect.MakeMapWithSize(src.Type(), src.Len()))
-	iter := src.MapRange()
-	for iter.Next() {
-		k := reflect.New(src.Type().Key()).Elem()
-		deepCopyValue(k, iter.Key())
-		v := reflect.New(src.Type().Elem()).Elem()
-		deepCopyValue(v, iter.Value())
-		dst.SetMapIndex(k, v)
 	}
 }

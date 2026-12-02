@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/a2a"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -102,12 +103,17 @@ func (c *A2ACapability) Init(ctx CapabilityContext) error {
 	return nil
 }
 
-// RegisterTools registers A2A tools into the registry.
-// Bridge path: registers bridge tool descriptors + A2A executor.
-// Pack path: resolves agent tools from prompt tools list + registers executor.
+// RegisterTools registers the capability's A2A tools, the pack agent members
+// the prompt lists and every bridge's, and the executor they run on into
+// registry.
+// A conversation does not call it: it offers them from its session toolset.
+// It is for a host that drives a tools.Registry itself.
 func (c *A2ACapability) RegisterTools(registry *tools.Registry) {
-	c.registerBridgeTools(registry)
-	c.registerAgentTools(registry)
+	var view capability.SessionView
+	if c.prompt != nil {
+		view.PromptTools = c.prompt.Tools
+	}
+	registerCapabilityInto(registry, c.runtimeCapability(), view)
 }
 
 // bridgeDescriptors returns the bridge's tool descriptors, read under the lock
@@ -121,20 +127,6 @@ func (c *A2ACapability) bridgeDescriptors(b *a2a.ToolBridge) []*tools.ToolDescri
 	owner.discoverMu.Lock()
 	defer owner.discoverMu.Unlock()
 	return slices.Clone(b.GetToolDescriptors())
-}
-
-// registerBridgeTools handles the bridge path (explicit WithA2ATools and WithA2AAgent).
-func (c *A2ACapability) registerBridgeTools(registry *tools.Registry) {
-	hasTools := false
-	for _, bridge := range c.allBridges() {
-		for _, td := range c.bridgeDescriptors(bridge) {
-			_ = registry.Register(td)
-			hasTools = true
-		}
-	}
-	if hasTools {
-		registry.RegisterExecutor(c.bridgeExecutor())
-	}
 }
 
 // allBridges returns every non-nil bridge: explicit (WithA2ATools) first, then
@@ -292,31 +284,6 @@ func (c *A2ACapability) discoverAgents() error {
 		logger.Info("a2a agent tools registered", "agent", settings.url, "tools", len(registered))
 	}
 	return nil
-}
-
-// registerAgentTools handles the pack path (agents section).
-func (c *A2ACapability) registerAgentTools(registry *tools.Registry) {
-	if c.agentResolver == nil {
-		return
-	}
-	var toolNames []string
-	if c.prompt != nil {
-		toolNames = c.prompt.Tools
-	}
-	descriptors := c.agentResolver.ResolveAgentTools(toolNames)
-	if len(descriptors) == 0 {
-		return
-	}
-	for _, td := range descriptors {
-		_ = registry.Register(td)
-	}
-	if c.localExecutor != nil {
-		registry.RegisterExecutor(c.localExecutor)
-	} else {
-		// The same executor as bridge tools: the host's, when it gave one,
-		// so pack agents cannot slip past its policy by replacing it.
-		registry.RegisterExecutor(c.bridgeExecutor())
-	}
 }
 
 // Close is a no-op for A2ACapability.
