@@ -15,6 +15,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
@@ -430,7 +431,7 @@ func (deps CompositionExecutorDeps) execLLM(
 		return nil, fmt.Errorf("step %q: %w", step.ID, errors.Join(ctxErr, err))
 	}
 	if err != nil {
-		return nil, fmt.Errorf("step %q: %w", step.ID, err)
+		return nil, stepFailure(step, err)
 	}
 	if res != nil && len(res.PendingTools) > 0 {
 		return nil, fmt.Errorf("step %q: tool %q: %w",
@@ -441,6 +442,37 @@ func (deps CompositionExecutorDeps) execLLM(
 	}
 	return responseToJSON(res.Response, step.OutputSchema != "", step.ID)
 }
+
+// stepFailure wraps the error a prompt or agent step's sub-pipeline ended
+// with. An agent step whose tool loop reached its round limit fails with an
+// agentStepRoundsError, which names the agent step's limit (RFC 0020).
+func stepFailure(step *composition.Step, err error) error {
+	var maxRounds *MaxRoundsError
+	if step.Kind == composition.KindAgent && errors.As(err, &maxRounds) {
+		return &agentStepRoundsError{step: step.ID, err: err}
+	}
+	return fmt.Errorf("step %q: %w", step.ID, err)
+}
+
+// agentStepRoundsError ends an agent step whose tool loop reached its round
+// limit. It unwraps to the step's *MaxRoundsError, so it matches
+// ErrMaxRoundsExceeded and limits.ErrBudgetExhausted as that does, and
+// reports limits.LimitAgentStepMaxRounds as the limit it stopped at.
+type agentStepRoundsError struct {
+	step string
+	err  error
+}
+
+// Error returns the error message, as the step's other failures read.
+func (e *agentStepRoundsError) Error() string {
+	return fmt.Sprintf("step %q: %v", e.step, e.err)
+}
+
+// Unwrap returns the sub-pipeline's error.
+func (e *agentStepRoundsError) Unwrap() error { return e.err }
+
+// ExhaustedLimit returns limits.LimitAgentStepMaxRounds.
+func (e *agentStepRoundsError) ExhaustedLimit() string { return limits.LimitAgentStepMaxRounds }
 
 // stepProviderStage builds a prompt or agent step's provider stage, counting
 // its tool calls in ToolCallRecorder when one is set.

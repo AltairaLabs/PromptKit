@@ -220,6 +220,15 @@ RFC 0020 makes resource limits runtime policy rather than pack content, and depr
 | Call `Pack.Validate` | no change: it leaves them out, because its callers block on every finding | none |
 | Compare `ValidateDetailed` warnings or `ValidatePack` issues with an exact list | one more entry per deprecated field the pack sets | add them, or filter on `Kind` |
 
+#### Failure events and composition step records name the limit
+
+`pipeline.failed` and `composition.step.completed` events, and a composition's `CompositionStepRecord`, carry two new fields: `ErrorKind` (`error_kind`), `budget_exhausted` when the turn or step stopped at a resource limit, and `Limit` (`limit`), the name of that limit. Both are empty, and omitted from JSON, for any other failure. An agent step that stops at its round limit now reports the limit `agent_step_max_rounds`; its error still matches `stage.ErrMaxRoundsExceeded` and `limits.ErrBudgetExhausted`, and keeps its message. `limits.LimitMaxExecutionTime` (`max_execution_time`) is a new limit name.
+
+| If you | You will see | Change |
+|---|---|---|
+| Read `pipeline.failed` or `composition.step.completed` events, or recorded step snapshots | `error_kind` and `limit` on a stop at a resource limit | read them instead of matching the error message |
+| Call `limits.ExhaustedLimit` on the error of a composition whose agent step reached its round limit | `agent_step_max_rounds`, where it returned `max_rounds` | match `agent_step_max_rounds` too if you handled `max_rounds` |
+
 ### Workflows
 
 #### A state writes only its own artifacts

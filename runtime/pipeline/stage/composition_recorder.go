@@ -6,15 +6,23 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 )
 
 // CompositionStepRecord is one entry in a CompositionSnapshot, capturing the
-// completion order, kind, retry attempt, and output of a single step.
+// completion order, kind, retry attempt, and output of a single step, and,
+// for a step that stopped at a resource limit, which one.
 type CompositionStepRecord struct {
 	ID      string          `json:"id"`
 	Kind    string          `json:"kind"`
 	Attempt int             `json:"attempt"`
 	Output  json.RawMessage `json:"output,omitempty"`
+	// ErrorKind is limits.ErrorKind of the step's error: "budget_exhausted"
+	// when the step stopped at a resource limit, empty otherwise.
+	ErrorKind string `json:"error_kind,omitempty"`
+	// Limit is limits.ExhaustedLimit of the step's error: the name of the
+	// limit the step stopped at, empty otherwise.
+	Limit string `json:"limit,omitempty"`
 }
 
 // CompositionSnapshot is an ordered, richer per-turn view of composition
@@ -90,7 +98,10 @@ func (r *CompositionRecorder) RecordStepStarted(id, kind string, input json.RawM
 func (r *CompositionRecorder) RecordStepCompleted(id, kind string, input, output json.RawMessage, attempt int, err error) { //nolint:lll
 	r.mu.Lock()
 	r.steps[id] = output
-	r.stepRecords = append(r.stepRecords, CompositionStepRecord{ID: id, Kind: kind, Attempt: attempt, Output: output})
+	r.stepRecords = append(r.stepRecords, CompositionStepRecord{
+		ID: id, Kind: kind, Attempt: attempt, Output: output,
+		ErrorKind: limits.ErrorKind(err), Limit: limits.ExhaustedLimit(err),
+	})
 	em := r.emitter
 	r.mu.Unlock()
 	if em != nil {
