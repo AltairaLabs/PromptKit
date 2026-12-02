@@ -4,7 +4,7 @@ description: Open a duplex voice session in VAD mode, with a text LLM and separa
 sidebar:
   order: 1
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: 5831cdda86020026114f98e68b7a221ef385512b
   sources:
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go
@@ -14,6 +14,7 @@ verified:
     - runtime/providers/openai/streaming_support.go
     - sdk/conversation.go
     - sdk/examples/openai-realtime/main.go
+    - sdk/internal/pipeline/builder.go
     - sdk/internal/pipeline/builder_vad.go
     - sdk/options.go
     - sdk/sdk.go
@@ -162,7 +163,7 @@ In ASM mode the pipeline runs the model's tool calls and sends their results to 
 - An OpenAI or Azure realtime session is updated mid-session. A workflow state change sends one `session.update` with the new tools and the new state's instructions, and a skill activation appends the skill's tools. The toolset also refreshes as each tool turn begins, so a tool registered on the conversation mid-session reaches an audio-only session, and an unchanged refresh sends no update. Gemini and Vertex Live fix their tools when the session starts, so a call to a tool granted later is refused, and so is a call to a tool the conversation has since withdrawn, such as one whose skill grant was revoked.
 - The session is sent only `StreamingInputConfig.ToolChoice`. A tool policy `tool_choice` of `none` offers no tools; the policy's other choices are not sent, because they would force a tool call after every tool result.
 - The calls of one model turn run in parallel, up to the tool policy's `MaxParallelToolCalls`.
-- The tool policy (`sdk.WithToolPolicy` merged with the prompt's `tool_policy`) applies: `Blocklist`, `MaxToolCallsPerTurn`, `MaxIdenticalToolCalls`, `MaxCallsPerMinute` and `MaxRounds`. A call a limit stops gets a refusal result, and `Response()` carries the limit as a chunk with `Error` set. Every later call of the same tool turn is refused, and the session stays open.
+- The tool policy (`sdk.WithToolPolicy`, with the round limit `sdk.WithLimits` sets, merged with the prompt's `tool_policy`) applies: `Blocklist`, `MaxToolCallsPerTurn`, `MaxIdenticalToolCalls`, `MaxCallsPerMinute` and `MaxRounds`. A call a limit stops gets a refusal result, and `Response()` carries the limit as a chunk with `Error` set. Every later call of the same tool turn is refused, and the session stays open.
 - A realtime model answers the results of the limit round by itself, which is the one reply allowed past a runtime limit. When the turn was stopped by a runtime limit (`MaxRounds`, or a workflow's tool-call or wall-time limit), the calls in that reply are refused without asking the model for another reply. OpenAI and Azure realtime sessions add the refusals to the conversation with no `response.create`, the tool turn ends, and the model replies next to the caller's next input. A session that cannot do so (`providers.SilentToolResponder`), such as Gemini Live, is closed instead, with an error that matches `ErrBudgetExhausted`.
 - For any other stop, if the model calls tools twice more after its tool turn was stopped, both batches get refusals. A third batch closes the session.
 - A batch of calls that are all refused because their tools are not available counts the same way. The first two get their refusals; a third stops the tool turn and closes the session, with an error naming the tool. A batch in which any call runs does not count.

@@ -178,8 +178,9 @@ for serverName, tools := range serverTools {
 | `Blocklist` | `[]string` | none | Tool names the stage refuses to execute; the model receives a "blocked by policy" result |
 | `MaxIdenticalToolCalls` | `int` | 3 | The call that repeats the same tool and arguments this many times is skipped; the model receives a stop-repeating result; a second loop after that fails the turn |
 | `StopOnTool` | `string` | none | Ends the tool loop after the round in which this tool was called |
+| `UsePackLimits` | `bool` | `false` | Honors the prompt's deprecated `max_rounds` and `max_tool_calls_per_turn`, which can then only lower `MaxRounds` and `MaxToolCallsPerTurn` |
 
-A prompt's `tool_policy` narrows these limits. `MaxRounds` and `MaxToolCallsPerTurn` take the smaller non-zero value, `Blocklist` is the union, and the caller's `ToolChoice` wins when set.
+`pipeline.MergeToolPolicy` combines this policy with a prompt's `tool_policy`. `Blocklist` is the union, and the caller's `ToolChoice` wins when set. The prompt's `max_rounds` and `max_tool_calls_per_turn` are ignored unless `UsePackLimits` is set; then each field takes the smaller value that is set, and an unset `MaxRounds` counts as 50. `pipeline.ApplyLimits` returns a copy of a policy with the host's `limits.Limits` applied: `MaxRounds` becomes the lower of its own value and `Limits.MaxRounds` (default 50), and `UsePackLimits` is set when either sets it. See [Limits](/runtime/reference/limits/).
 
 ```go
 policy := &pipeline.ToolPolicy{

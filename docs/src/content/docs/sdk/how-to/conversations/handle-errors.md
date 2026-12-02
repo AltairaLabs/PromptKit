@@ -64,7 +64,7 @@ fmt.Println(resp.Text())
 
 `errors.Is(err, sdk.ErrPackNotFound)` still matches a missing pack file through `PackError`.
 
-`ValidatePack` returns an error for a malformed or schema-invalid pack. A semantic problem (an unknown validator or eval type, a duplicate eval id) comes back as a `[]sdk.PackIssue` with `Severity` set to `"error"` or `"warning"`. An eval with a trigger the runtime does not know is a `"warning"`: the pack is valid, and `Open` skips that eval. See [Checks](/reference/checks/) for the eval rules. `Kind` names the subsystem: `"validator"`, `"eval"`, `"governance"`, `"composition"` or `"deprecated"`. A `"deprecated"` warning names a resource limit the pack sets that RFC 0020 moves to runtime policy, such as `prompts["chat"].tool_policy.max_rounds is deprecated (RFC 0020): limits are runtime policy`; the pack is valid. A deprecated `max_rounds`, `max_tool_calls_per_turn` or `max_steps` limits nothing unless the host sets `sdk.Limits.UsePackLimits` with `sdk.WithLimits`. `prompt.Pack.DeprecatedFields` returns the same list without the SDK.
+`ValidatePack` returns an error for a malformed or schema-invalid pack. A semantic problem (an unknown validator or eval type, a duplicate eval id) comes back as a `[]sdk.PackIssue` with `Severity` set to `"error"` or `"warning"`. An eval with a trigger the runtime does not know is a `"warning"`: the pack is valid, and `Open` skips that eval. See [Checks](/reference/checks/) for the eval rules. `Kind` names the subsystem: `"validator"`, `"eval"`, `"governance"`, `"composition"` or `"deprecated"`. A `"deprecated"` warning names a resource limit the pack sets that RFC 0020 moves to runtime policy, such as `prompts["chat"].tool_policy.max_rounds is deprecated (RFC 0020): limits are runtime policy`; the pack is valid. A deprecated field limits nothing unless the host sets `UsePackLimits` on `sdk.Limits` (`sdk.WithLimits`) or on the `sdk.WithToolPolicy` policy. `prompt.Pack.DeprecatedFields` returns the same list without the SDK.
 
 When a tool handler fails during a turn, the model receives the handler's own error text. For a `*sdk.ToolError` it receives the `Cause` text alone, because it already knows which tool it called.
 
@@ -72,7 +72,8 @@ When a tool handler fails during a turn, the model receives the handler's own er
 
 | Sentinel | Meaning |
 |---|---|
-| `ErrConversationClosed` | `Send` or `Stream` on a closed conversation. |
+| `ErrConversationClosed` | `Send` or `Stream` on a closed conversation, or a turn whose conversation `Close` closed as the turn started. |
+| `ErrBudgetExhausted` | The turn or workflow run stopped at a resource limit: a round limit, `MaxCostUSD`, a workflow limit or the execution timeout. `limits.ExhaustedLimit(err)` names the limit. |
 | `ErrConversationNotFound` | `sdk.Resume` found no conversation with that ID. |
 | `ErrNoStateStore` | `sdk.Resume` with no state store configured. |
 | `ErrPromptNotFound` | The pack has no prompt with that name. |

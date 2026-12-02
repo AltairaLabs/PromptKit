@@ -2,13 +2,15 @@
 title: Upgrade Notes
 description: Changes that need action when moving between PromptKit versions.
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: 5831cdda86020026114f98e68b7a221ef385512b
   sources:
     - pkg/config/runtime_config.go
     - runtime/a2a/agenttools/capability.go
     - runtime/a2a/client.go
     - runtime/a2a/server_request.go
     - runtime/a2a/types.go
+    - runtime/composition/engine/engine.go
+    - runtime/composition/validate.go
     - runtime/credentials/azure.go
     - runtime/credentials/credential.go
     - runtime/credentials/gcp.go
@@ -22,6 +24,7 @@ verified:
     - runtime/evals/handlers/param_names.go
     - runtime/evals/handlers/sentence_count.go
     - runtime/evals/handlers/tool_efficiency.go
+    - runtime/evals/handlers/tool_exec.go
     - runtime/evals/handlers/topic_policy.go
     - runtime/evals/params.go
     - runtime/evals/registry.go
@@ -37,6 +40,7 @@ verified:
     - runtime/inference/openai/register.go
     - runtime/inference/provider.go
     - runtime/internal/retry/retry.go
+    - runtime/limits/limits.go
     - runtime/logger/logger.go
     - runtime/media/image.go
     - runtime/mediagen/capability.go
@@ -60,6 +64,9 @@ verified:
     - runtime/pipeline/stage/internal/provider/tool_runner.go
     - runtime/pipeline/stage/internal/provider/toolset_offer.go
     - runtime/pipeline/stage/pipeline.go
+    - runtime/pipeline/stage/stages_composition.go
+    - runtime/pipeline/types.go
+    - runtime/prompt/deprecated_fields.go
     - runtime/prompt/pack.go
     - runtime/prompt/registry.go
     - runtime/providers/base/factory.go
@@ -78,6 +85,7 @@ verified:
     - runtime/providers/imagen/factory.go
     - runtime/providers/internal/streaming/credential_headers.go
     - runtime/providers/mock/mock_config_check.go
+    - runtime/providers/mock/mock_streaming_tools.go
     - runtime/providers/ollama/embedding_register.go
     - runtime/providers/ollama/ollama_tools.go
     - runtime/providers/openai/context_window_table.go
@@ -93,6 +101,8 @@ verified:
     - runtime/providers/rejected_params.go
     - runtime/providers/retry.go
     - runtime/providers/stream_metrics.go
+    - runtime/providers/stream_retry.go
+    - runtime/providers/streaming_input.go
     - runtime/providers/vllm/factory.go
     - runtime/providers/vllm/vllm_tools.go
     - runtime/skills/active_set.go
@@ -115,8 +125,10 @@ verified:
     - runtime/tts/openai.go
     - runtime/workflow/artifact_tool.go
     - runtime/workflow/capability.go
+    - runtime/workflow/machine.go
     - runtime/workflow/transition_executor.go
     - runtime/workflow/transition_tool.go
+    - runtime/workflow/validate.go
     - sdk/agui/adapter.go
     - sdk/audio_monitor.go
     - sdk/azure_platform_integration_test.go
@@ -127,6 +139,7 @@ verified:
     - sdk/errors.go
     - sdk/internal/pipeline/builder.go
     - sdk/internal/pipeline/builder_vad.go
+    - sdk/limits.go
     - sdk/options.go
     - sdk/provider_refs.go
     - sdk/runtime_config.go
@@ -134,6 +147,7 @@ verified:
     - sdk/session_tools.go
     - sdk/tool_loading.go
     - sdk/workflow.go
+    - sdk/workflow_state_resolver.go
     - server/a2a/ownership.go
     - server/a2a/server.go
 ---
@@ -197,62 +211,81 @@ The RFC 0010 composition checks never ran outside tests, so a pack with a broken
 | Open a pack whose composition step calls a tool the pack does not define, or uses a vendor step kind or reduce strategy | the pack opens; `ValidatePack` reports a `composition` warning | none, if the host supplies it |
 | Call `Pack.Validate` or `Pack.ValidateDetailed` | composition errors among the findings; `ValidateDetailed` also lists composition warnings | treat them as you treat other pack errors |
 
-### Resource limits
+### Resource limits are runtime policy (RFC 0020)
+
+RFC 0020 makes resource limits runtime policy rather than pack content. The host's runtime sets every limit on a run, the pack fields that set limits are deprecated and limit nothing by default, and every stop at a limit matches `limits.ErrBudgetExhausted` and reports the error kind `budget_exhausted`.
+
+The limits are the fields of `limits.Limits` (`sdk.Limits`); the zero value is the runtime's defaults. `sdk.WithLimits(sdk.Limits{...})` applies them to every pipeline a conversation builds, and to `OpenWorkflow`, `ResumeWorkflow` and forks of a workflow state's conversation. A host that builds pipelines from runtime pieces applies them itself:
+
+| Where | Apply the limits with |
+|---|---|
+| A provider or duplex stage | `pipeline.ApplyLimits` on the stage's `ToolPolicy` |
+| A composition | `stage.CompositionExecutorDeps.Limits`. Leave `CompositionExecutorDeps.ToolPolicy` as the host's own policy, without `ApplyLimits`: the executor applies `Limits` to each step, and a policy that already carries the tool loop's limit caps every agent step at it |
+| A composition engine the host builds | `eng.SetLimits(stage.CompositionEngineLimits(deps))` |
+| A workflow state machine | `StateMachine.SetLimits`. A machine never given limits runs under the defaults |
+
+#### Where each pack field moved
+
+| Pack field | Runtime limit | Default |
+|---|---|---|
+| a prompt's `tool_policy.max_rounds` | `Limits.MaxRounds`, or `ToolPolicy.MaxRounds` (`sdk.WithToolPolicy`) when that is lower | 50 rounds |
+| a prompt's `tool_policy.max_tool_calls_per_turn` | `ToolPolicy.MaxToolCallsPerTurn` (`sdk.WithToolPolicy`) | no cap |
+| a composition agent step's `termination.max_steps` | `Limits.AgentStepMaxRounds`, or `ToolPolicy.MaxRounds` when that is lower | `Limits.MaxRounds` |
+| a composition step's `modifiers.retry.max_attempts` | `Limits.RetryAttempts` | 3 attempts |
+| `workflow.engine.budget.max_total_visits` | `Limits.WorkflowMaxVisits` | 100 visits |
+| `workflow.engine.budget.max_tool_calls` | `Limits.WorkflowMaxToolCalls` | no limit |
+| `workflow.engine.budget.max_wall_time_sec` | `Limits.WorkflowMaxWallTime` | no limit |
+
+`UsePackLimits` honors the pack's fields again. Set it on `Limits`, or on the `ToolPolicy` you pass to `sdk.WithToolPolicy` or set directly on a stage's policy. Each field can then only lower the matching runtime limit, never raise it: a `max_rounds` above 50 or an `engine.budget` above 100 total visits leaves the default in place. The lower limit always wins.
 
 #### PromptKit implements PromptPack v1.10.0
 
-The embedded schema is now PromptPack v1.10.0, which carries RFC 0020. An `agent` step's `termination` is optional, `termination: {}` is the same as none, and `TerminationPredicate` no longer requires one of `max_steps` or `tool_called`. The schema marks `tool_policy.max_rounds`, `tool_policy.max_tool_calls_per_turn`, `termination.max_steps`, `modifiers.retry.max_attempts` and `workflow.engine.budget` deprecated, and drops the `max_rounds` and `max_tool_calls_per_turn` defaults. A v1.9.0 pack is still valid.
+The embedded schema is now PromptPack v1.10.0, which carries RFC 0020. An `agent` step's `termination` is optional, `termination: {}` is the same as none, and `TerminationPredicate` no longer requires one of `max_steps` or `tool_called`. Such a step ends when the model replies without a tool call, at its `tool_called`, or at the agent-step limit. The schema marks `tool_policy.max_rounds`, `tool_policy.max_tool_calls_per_turn`, `termination.max_steps`, `modifiers.retry.max_attempts` and `workflow.engine.budget` deprecated, and drops the `max_rounds` and `max_tool_calls_per_turn` defaults. A v1.9.0 pack is still valid.
+
+`Pack.DeprecatedFields` lists each deprecated field a pack sets, with its path, its name and a message such as `prompts["chat"].tool_policy.max_rounds is deprecated (RFC 0020): limits are runtime policy`, in path order. A step inside a `parallel` step's branches is included. The pack is still valid.
 
 | If you | You will see | Change |
 |---|---|---|
-| Open a pack whose agent step has no `termination`, with schema validation on | the pack opens, where the v1.9.0 schema refused it | none |
-
-
-#### Every stop at a resource limit matches `ErrBudgetExhausted`
-
-A turn or a workflow run that stops at a resource limit now returns an error that matches `limits.ErrBudgetExhausted` (also `sdk.ErrBudgetExhausted`) with `errors.Is`. This covers the tool loop's round limit, a workflow's `max_total_visits`, `max_tool_calls` and `max_wall_time_sec` budgets, `ToolPolicy.MaxCostUSD`, and the pipeline's `ExecutionTimeout` (`sdk.WithExecutionTimeout`), a runtime cap on a turn's wall time. `limits.ErrorKind` returns `budget_exhausted` for such an error, and `limits.ExhaustedLimit` names the limit: `max_rounds`, `agent_step_max_rounds`, `max_total_visits`, `max_tool_calls`, `max_wall_time_sec`, `max_cost_usd` or `max_execution_time`. The errors keep their messages and their old matches: a round limit still matches `stage.ErrMaxRoundsExceeded`, a workflow budget still matches `workflow.ErrBudgetExhausted`, and an execution timeout still matches `stage.ErrExecutionTimeout` with the message `pipeline execution timeout`. A per-state `max_visits` stop, the idle timeout, the caller's cancellation or deadline, and the identical-call breaker do not match it. The round limit is the same on `Send`, `Stream` and a duplex session.
-
-| If you | You will see | Change |
-|---|---|---|
-| Match a round limit or a workflow budget with `errors.Is` or `errors.As` | the same matches as before, plus `limits.ErrBudgetExhausted` | none |
-| Exceed `MaxCostUSD` | the same message, `provider stage: cost budget exceeded (<spent> > <max> USD)`, now as a `*limits.CostBudgetError` with `Spent` and `Max` | use `errors.As` with `*limits.CostBudgetError` instead of matching the message |
-| Treat every error that matches `ErrBudgetExhausted` the same way | a round limit, a cost stop and an execution timeout now match it as well as a workflow budget | check `limits.ExhaustedLimit` to tell them apart |
-| Match `ErrBudgetExhausted` before `stage.ErrExecutionTimeout` | a turn the pipeline's `ExecutionTimeout` ended takes the budget branch, and its `pipeline.failed` event carries `error_kind: budget_exhausted` and `limit: max_execution_time` | match `stage.ErrExecutionTimeout` first if a timeout needs its own handling |
-
-#### Pack fields that set resource limits are reported as deprecated
-
-RFC 0020 makes resource limits runtime policy rather than pack content, and deprecates the pack fields that set them: a prompt's `tool_policy.max_rounds` and `tool_policy.max_tool_calls_per_turn`, a composition step's `termination.max_steps` and `modifiers.retry.max_attempts`, and `workflow.engine.budget`. `Pack.DeprecatedFields` lists each one a pack sets, with its path, its name and a message such as `prompts["chat"].tool_policy.max_rounds is deprecated (RFC 0020): limits are runtime policy`, in path order. A step inside a `parallel` step's branches is included. The pack is still valid. `max_rounds`, `max_tool_calls_per_turn`, `max_steps` and `engine.budget` limit nothing unless the host sets `UsePackLimits` (see [Pack caps no longer limit loops](#pack-caps-no-longer-limit-loops)).
-
-| If you | You will see | Change |
-|---|---|---|
-| Call `sdk.ValidatePack` on a pack that sets one of these fields | a `warning` issue with `Kind` `deprecated` per field, its `Reason` the message above | none required. To clear it, remove the field. An agent step needs no `termination` |
+| Open a pack whose agent step has no `termination` | the pack opens, also with schema validation on, where the v1.9.0 schema refused it; the step ends on the model's first reply without a tool call | none |
+| Call `sdk.ValidatePack` on a pack that sets a deprecated field | a `warning` issue with `Kind` `deprecated` per field, its `Reason` the message above | none required. To clear it, remove the field. An agent step needs no `termination` |
 | Call `Pack.ValidateDetailed` | the same messages among its warnings, after the others | none |
 | Call `Pack.Validate` | no change: it leaves them out, because its callers block on every finding | none |
 | Compare `ValidateDetailed` warnings or `ValidatePack` issues with an exact list | one more entry per deprecated field the pack sets | add them, or filter on `Kind` |
 
-#### Failure events and composition step records name the limit
+#### Pack fields no longer limit a turn or an agent step
 
-`pipeline.failed` and `composition.step.completed` events, and a composition's `CompositionStepRecord`, carry two new fields: `ErrorKind` (`error_kind`), `budget_exhausted` when the turn or step stopped at a resource limit, and `Limit` (`limit`), the name of that limit. Both are empty, and omitted from JSON, for any other failure. An agent step that stops at its round limit reports the limit `agent_step_max_rounds`; its error still matches `stage.ErrMaxRoundsExceeded` and `limits.ErrBudgetExhausted`, and keeps its message. `limits.LimitMaxExecutionTime` (`max_execution_time`) is a new limit name; a turn the pipeline's `ExecutionTimeout` ended reports it, and so does a composition step it cut off. Such a step's error gains the suffix `: pipeline execution timeout` when it did not already name the timeout, for example a tool step whose tool returned the context's error. The turn's error then names the step first, as `step "<id>": context deadline exceeded: pipeline execution timeout`, where it read `pipeline execution timeout: context deadline exceeded`; match it with `errors.Is`, not by text.
-
-| If you | You will see | Change |
-|---|---|---|
-| Read `pipeline.failed` or `composition.step.completed` events, or recorded step snapshots | `error_kind` and `limit` on a stop at a resource limit | read them instead of matching the error message |
-
-#### Pack caps no longer limit loops
-
-A pack's `tool_policy.max_rounds` and `tool_policy.max_tool_calls_per_turn`, and a composition agent step's `termination.max_steps`, no longer limit anything. The host's runtime sets the limits: `sdk.WithLimits(sdk.Limits{...})`, or, for a host that builds pipelines from runtime pieces, `pipeline.ApplyLimits` on the provider or duplex stage's `ToolPolicy` and `stage.CompositionExecutorDeps.Limits`, with `CompositionExecutorDeps.ToolPolicy` left as the host's own policy, without `ApplyLimits`. A turn's tool loop runs at most `Limits.MaxRounds` rounds (default 50), or `ToolPolicy.MaxRounds` when that is lower. An agent step's loop runs at most `Limits.AgentStepMaxRounds` rounds, which defaults to `Limits.MaxRounds`, or `ToolPolicy.MaxRounds` when that is lower: the lower limit always wins. There is no default cap on tool calls per turn. A loop that reaches a round limit fails with an error that matches `ErrBudgetExhausted`. `ToolPolicy.UsePackLimits`, set directly or by `Limits.UsePackLimits`, honors the pack's caps again, and they can then only narrow the host's limits: a pack's `max_rounds` above the default of 50 does not raise it. An agent step's `termination` is optional, and `termination: {}` is the same as none: the step ends when the model replies without a tool call, at its `tool_called`, or at the agent-step limit.
+A prompt's `tool_policy.max_rounds` and `tool_policy.max_tool_calls_per_turn`, and a composition agent step's `termination.max_steps`, limit nothing unless `UsePackLimits` is set. A turn's tool loop runs at most `Limits.MaxRounds` rounds (default 50), or `ToolPolicy.MaxRounds` when that is lower. An agent step's loop runs at most `Limits.AgentStepMaxRounds` rounds, which defaults to `Limits.MaxRounds`, or `ToolPolicy.MaxRounds` when that is lower. There is no default cap on tool calls per turn. A loop that reaches a round limit fails with an error that matches `ErrBudgetExhausted`. The round limit is the same on `Send`, `Stream` and a duplex session.
 
 | If you | You will see | Change |
 |---|---|---|
 | Rely on a prompt's `max_rounds` to stop a tool loop early | the loop runs to 50 rounds, or the host's limit | set `sdk.WithLimits(sdk.Limits{MaxRounds: n})`, or `UsePackLimits: true` to keep the pack's value |
 | Rely on a prompt's `max_tool_calls_per_turn` | calls past it run | set `ToolPolicy.MaxToolCallsPerTurn` with `sdk.WithToolPolicy`, or `UsePackLimits: true` |
 | Rely on an agent step's `max_steps` | the step runs to the agent-step limit | set `Limits.AgentStepMaxRounds`, or `UsePackLimits: true` |
-| Open a pack with an agent step that has no `termination` | the pack opens; the step ends on the model's first reply without a tool call | none. The PromptPack v1.10.0 schema no longer requires `termination` either |
 | Call `pipeline.MergeToolPolicy` yourself | the prompt's `max_rounds` and `max_tool_calls_per_turn` are ignored unless the caller policy sets `UsePackLimits` | set `UsePackLimits` on the caller policy to keep the old merge |
 
-#### A workflow run stops at 100 state visits; `engine.budget` is opt-in
+#### Step retries take their attempt count from the runtime
 
-Every workflow run now has a runtime limit of 100 total state visits, counting the entry state, even when its states declare `max_visits`. The transition that would make visit 101 is refused with a `*workflow.BudgetExhaustedError` (limit `max_total_visits`), and the SDK emits `workflow.budget_exhausted`. `Limits.WorkflowMaxVisits` changes it, and `Limits.WorkflowMaxToolCalls` and `Limits.WorkflowMaxWallTime` add tool-call and wall-time limits, which are unset by default. `sdk.WithLimits` applies them to `OpenWorkflow`, `ResumeWorkflow` and forks of a state's conversation; a host that builds a state machine calls `StateMachine.SetLimits`. A pack's `workflow.engine.budget` no longer limits anything unless `UsePackLimits` is set (by `Limits` or by the `WithToolPolicy` policy), and then each field can only lower the matching limit. An event in a terminal state, or one the state does not define, now reports `ErrTerminalState` or `ErrInvalidEvent` even when a limit has been reached, and a wall-time stop reports `Current` rounded up to whole seconds. Validation's warning about an agent-controlled cycle no longer names `engine.budget`, and a budget no longer silences it.
+A composition step with a `retry` modifier gets `Limits.RetryAttempts` attempts, 3 by default, so `retry: {}` now retries where it ran once. A step's `retry.max_attempts` counts only under `UsePackLimits`, and then only to lower the count. An attempt that fails with an error that matches `ErrBudgetExhausted`, such as an agent step at its round limit, is not retried, and neither is a prompt, agent or tool step whose tool call is held for approval, or any step error that implements `engine.NonRetryable` and reports true. A step without `retry` still runs once.
+
+A composition step's error named the step twice for a prompt or agent step, as `step "a": step "a": <cause>`, and a `parallel` step without a reducer as `step "p": parallel step "p": missing reducer`. It now names it once. The executor that `stage.NewCompositionStepExecutor` returns no longer adds the step's name to its errors; the engine does.
+
+| If you | You will see | Change |
+|---|---|---|
+| Write `retry: {}` | the step is attempted up to 3 times | set `Limits.RetryAttempts`, or remove `retry` for one attempt |
+| Rely on `retry.max_attempts` | the step is attempted the runtime's count, whatever the pack sets | set `Limits.RetryAttempts`, or `UsePackLimits: true` to let `max_attempts` lower it |
+| Set `max_attempts` above 3 with `UsePackLimits` | the step is attempted at most `Limits.RetryAttempts` times | raise `Limits.RetryAttempts` |
+| Retry a step whose agent loop reaches its round limit | one attempt; the error is returned at once | raise `Limits.AgentStepMaxRounds` if the step needs more rounds |
+| Retry a step whose tool call needs approval | one attempt; an agent step's error matches `stage.ErrCompositionToolNeedsApproval`, and a tool step's reads `a tool step cannot wait for approval` | approve the tool for the step's caller, or run it outside the composition |
+| Match a step's error message | `step "<id>": <cause>`, or `step "<par>": branch "<id>": <cause>` for a parallel branch, with each step named once | match the new message, or use `errors.Is` and `errors.As` |
+| Call the executor from `stage.NewCompositionStepExecutor` directly | its errors no longer start with `step "<id>": ` | add the step's name yourself if you need it |
+
+#### A workflow run stops at 100 state visits, and its other limits stop a turn inside a state
+
+Every workflow run has a runtime limit of 100 total state visits, counting the entry state, even when its states declare `max_visits`. The visit limit is checked at transitions: the transition that would make visit 101 is refused with a `*workflow.BudgetExhaustedError` (limit `max_total_visits`), and the SDK emits `workflow.budget_exhausted`. `Limits.WorkflowMaxVisits` changes it, and `Limits.WorkflowMaxToolCalls` and `Limits.WorkflowMaxWallTime` add tool-call and wall-time limits, which are unset by default. A pack's `workflow.engine.budget` applies only under `UsePackLimits`. An event in a terminal state, or one the state does not define, now reports `ErrTerminalState` or `ErrInvalidEvent` even when a limit has been reached, and a wall-time stop reports `Current` rounded up to whole seconds. Validation's warning about an agent-controlled cycle no longer names `engine.budget`, and a budget no longer silences it.
+
+The tool-call and wall-time limits, `engine.budget`'s included, were checked only at the next transition. Until then a state's turns ran any number of calls past them. Calls held for approval or answered by a client were never counted, and a composition state was never stopped. Now the tool loop checks the limits before each tool call, on `Send`, `Stream` and a realtime session, and so do a composition's agent and tool steps. The call that would go past a limit does not run: with a limit of N, exactly N calls run. That call and the round's later calls get the result `Tool <name> was not run: <error>`, and the turn ends with the state machine's `*workflow.BudgetExhaustedError` (`max_tool_calls` or `max_wall_time_sec`). The SDK emits `workflow.budget_exhausted` for the stop, in a fork of a state's conversation too. A text turn's calls held for approval in that round are answered the same way instead of being left pending. An approved call (`ResolveTool`) and a client tool's answer used by `Resume`, `Continue` or `ContinueDuplex` are checked and counted. Past a limit, the approved call does not run and the answer is replaced; either way the limit's error is the result. A turn that uses exactly N calls and then answers ends normally.
+
+`StateMachine.CheckToolCall`, `StateMachine.ReserveToolCall` (with `workflow.ToolCallReservation`), the optional `stage.ToolCallLimiter` and `stage.ToolCallReserver` interfaces, and `stage.ReserveToolCallOn` are new. `ReserveToolCallOn` reserves on a resolver that reserves, and checks and records with one that does not. A reservation checks the limits and holds a slot in one step, so calls running at the same time, such as a composition's parallel steps, never run more between them than the limit. The SDK's resolver implements both interfaces, and a step's resolver forwards them from `CompositionExecutorDeps.ToolCallRecorder`.
 
 | If you | You will see | Change |
 |---|---|---|
@@ -261,13 +294,6 @@ Every workflow run now has a runtime limit of 100 total state visits, counting t
 | Declare an `engine.budget` above 100 total visits with `UsePackLimits` | the run still stops at 100 | raise `Limits.WorkflowMaxVisits` |
 | Resume a workflow with `ResumeWorkflow` | it runs under the defaults unless you pass `WithLimits` again | pass the same `WithLimits` you opened it with |
 | Match the agent-controlled cycle warning's text | `...it runs until the runtime's total-visit limit stops the workflow with budget_exhausted (declare max_visits and on_max_visits on a state to end it deliberately)`, also for packs that declare an `engine.budget` | update the match |
-
-#### Workflow tool-call and wall-time limits stop the turn in the state
-
-`Limits.WorkflowMaxToolCalls` and `Limits.WorkflowMaxWallTime`, and `engine.budget`'s `max_tool_calls` and `max_wall_time_sec` under `UsePackLimits`, were checked only at the next transition. Until then a state's turns ran any number of calls past them. Calls held for approval or answered by a client were never counted, and a composition state was never stopped. Now the tool loop checks the limits before each tool call, on `Send`, `Stream` and a realtime session, and so do a composition's agent and tool steps. The call that would go past a limit does not run: with a limit of N, exactly N calls run. That call and the round's later calls get the result `Tool <name> was not run: <error>`, and the turn ends with the state machine's `*workflow.BudgetExhaustedError` (`max_tool_calls` or `max_wall_time_sec`), which matches `ErrBudgetExhausted`. The SDK emits `workflow.budget_exhausted` for the stop. A text turn's calls held for approval in that round are answered the same way instead of being left pending. An approved call (`ResolveTool`) and a client tool's answer used by `Resume`, `Continue` or `ContinueDuplex` are checked and counted. Past a limit, the approved call does not run and the answer is replaced; either way the limit's error is the result. A turn that uses exactly N calls and then answers ends normally. The visit limit is still checked only at transitions. `StateMachine.CheckToolCall`, `StateMachine.ReserveToolCall` (with `workflow.ToolCallReservation`), the optional `stage.ToolCallLimiter` and `stage.ToolCallReserver` interfaces, and `stage.ReserveToolCallOn` are new. `ReserveToolCallOn` reserves on a resolver that reserves, and checks and records with one that does not. A reservation checks the limits and holds a slot in one step, so calls running at the same time, such as a composition's parallel steps, never run more between them than the limit. The SDK's resolver implements both interfaces, and a step's resolver forwards them from `CompositionExecutorDeps.ToolCallRecorder`. A fork of a state's conversation emits `workflow.budget_exhausted` too.
-
-| If you | You will see | Change |
-|---|---|---|
 | Set `WorkflowMaxToolCalls` or `WorkflowMaxWallTime` | a turn in a state ends with `budget_exhausted` before the call that would go past the limit, where it ran on until a transition | none |
 | Approve held calls or answer client tools in a workflow with `WorkflowMaxToolCalls` | each one counts toward the limit; past the limits, an approved call does not run and an answer is replaced by the limit's error | none |
 | Run a composition state under `WorkflowMaxToolCalls` or `WorkflowMaxWallTime` | the composition fails with `budget_exhausted` at the call that would go past the limit, where it ran to completion | none, or raise the limit |
@@ -285,21 +311,19 @@ A realtime model answers the limit round's tool results with a reply of its own,
 | Script a mock duplex scenario that expects a reply to the refusal past the limit | no reply; the scripted turn waits for the next input | send the next input instead |
 | Implement a realtime session (`providers.StreamInputSession`) | it is closed at the first calls past a limit | implement `providers.SilentToolResponder` if the provider can add tool results without starting a reply |
 
-#### Step retries take their attempt count from the runtime
+#### Every stop at a resource limit matches `ErrBudgetExhausted`
 
-A composition step with a `retry` modifier gets `Limits.RetryAttempts` attempts (`sdk.WithLimits`, or `stage.CompositionExecutorDeps.Limits`), 3 by default, so `retry: {}` now retries where it ran once. A step's `retry.max_attempts` counts only under `UsePackLimits`, and then only to lower the count. An attempt that fails with an error that matches `ErrBudgetExhausted`, such as an agent step at its round limit, is not retried, and neither is a prompt, agent or tool step whose tool call is held for approval, or any step error that implements `engine.NonRetryable` and reports true. A step without `retry` still runs once. A host that builds the engine itself sets the limits with `eng.SetLimits(stage.CompositionEngineLimits(deps))`.
+A turn, a composition step or a workflow run that stops at a resource limit returns an error that matches `limits.ErrBudgetExhausted` (also `sdk.ErrBudgetExhausted`) with `errors.Is`. This covers the tool loop's and an agent step's round limits, a workflow's visit, tool-call and wall-time limits, `ToolPolicy.MaxCostUSD`, and the pipeline's `ExecutionTimeout` (`sdk.WithExecutionTimeout`), a runtime cap on a turn's wall time. `limits.ErrorKind` returns `budget_exhausted` for such an error, and `limits.ExhaustedLimit` names the limit: `max_rounds`, `agent_step_max_rounds`, `max_total_visits`, `max_tool_calls`, `max_wall_time_sec`, `max_cost_usd` or `max_execution_time` (`limits.LimitMaxExecutionTime`, new). An agent step at its round limit reports `agent_step_max_rounds`. The errors keep their messages and their old matches: a round limit, an agent step's included, still matches `stage.ErrMaxRoundsExceeded`, a workflow limit still matches `workflow.ErrBudgetExhausted`, and an execution timeout still matches `stage.ErrExecutionTimeout` with the message `pipeline execution timeout`. A per-state `max_visits` stop, the idle timeout, the caller's cancellation or deadline, and the identical-call breaker do not match it.
 
-A composition step's error named the step twice for a prompt or agent step, as `step "a": step "a": <cause>`, and a `parallel` step without a reducer as `step "p": parallel step "p": missing reducer`. It now names it once. The executor that `stage.NewCompositionStepExecutor` returns no longer adds the step's name to its errors; the engine does.
+`pipeline.failed` and `composition.step.completed` events, and a composition's `CompositionStepRecord`, carry two new fields: `ErrorKind` (`error_kind`), `budget_exhausted` when the turn or step stopped at a resource limit, and `Limit` (`limit`), the name of that limit. Both are empty, and omitted from JSON, for any other failure. A turn the pipeline's `ExecutionTimeout` ended reports `max_execution_time`, and so does a composition step it cut off. Such a step's error gains the suffix `: pipeline execution timeout` when it did not already name the timeout, for example a tool step whose tool returned the context's error. The turn's error then names the step first, as `step "<id>": context deadline exceeded: pipeline execution timeout`, where it read `pipeline execution timeout: context deadline exceeded`; match it with `errors.Is`, not by text.
 
 | If you | You will see | Change |
 |---|---|---|
-| Write `retry: {}` | the step is attempted up to 3 times | set `Limits.RetryAttempts`, or remove `retry` for one attempt |
-| Rely on `retry.max_attempts` | the step is attempted the runtime's count, whatever the pack sets | set `Limits.RetryAttempts`, or `UsePackLimits: true` to let `max_attempts` lower it |
-| Set `max_attempts` above 3 with `UsePackLimits` | the step is attempted at most `Limits.RetryAttempts` times | raise `Limits.RetryAttempts` |
-| Retry a step whose agent loop reaches its round limit | one attempt; the error is returned at once | raise `Limits.AgentStepMaxRounds` if the step needs more rounds |
-| Retry a step whose tool call needs approval | one attempt; an agent step's error matches `stage.ErrCompositionToolNeedsApproval`, and a tool step's reads `a tool step cannot wait for approval` | approve the tool for the step's caller, or run it outside the composition |
-| Match a step's error message | `step "<id>": <cause>`, or `step "<par>": branch "<id>": <cause>` for a parallel branch, with each step named once | match the new message, or use `errors.Is` and `errors.As` |
-| Call the executor from `stage.NewCompositionStepExecutor` directly | its errors no longer start with `step "<id>": ` | add the step's name yourself if you need it |
+| Match a round limit or a workflow budget with `errors.Is` or `errors.As` | the same matches as before, plus `limits.ErrBudgetExhausted` | none |
+| Exceed `MaxCostUSD` | the same message, `provider stage: cost budget exceeded (<spent> > <max> USD)`, now as a `*limits.CostBudgetError` with `Spent` and `Max` | use `errors.As` with `*limits.CostBudgetError` instead of matching the message |
+| Treat every error that matches `ErrBudgetExhausted` the same way | a round limit, a cost stop and an execution timeout now match it as well as a workflow budget | check `limits.ExhaustedLimit` to tell them apart |
+| Match `ErrBudgetExhausted` before `stage.ErrExecutionTimeout` | a turn the pipeline's `ExecutionTimeout` ended takes the budget branch, and its `pipeline.failed` event carries `error_kind: budget_exhausted` and `limit: max_execution_time` | match `stage.ErrExecutionTimeout` first if a timeout needs its own handling |
+| Read `pipeline.failed` or `composition.step.completed` events, or recorded step snapshots | `error_kind` and `limit` on a stop at a resource limit | read them instead of matching the error message |
 
 #### A call stopped by its context reports why
 

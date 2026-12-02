@@ -149,7 +149,7 @@ sequenceDiagram
 ```
 
 - Tool calls within a round run in parallel, up to 10 at a time by default.
-- A turn runs at most 50 rounds by default. `ToolPolicy.MaxRounds` and the prompt's own policy lower it. Reaching the limit returns a `MaxRoundsError` that matches `ErrMaxRoundsExceeded`.
+- A turn runs at most 50 rounds by default. `ToolPolicy.MaxRounds` lowers it, and `pipeline.ApplyLimits` caps it at the host's `limits.Limits.MaxRounds`. The prompt's `tool_policy.max_rounds` lowers it only when the policy sets `UsePackLimits`. Reaching the limit returns a `MaxRoundsError` that matches `ErrMaxRoundsExceeded` and `limits.ErrBudgetExhausted`.
 - `ToolPolicy` also carries a blocklist, a `ToolChoice`, `MaxCallsPerMinute`, which caps each tool's calls in any one-minute window of a conversation, and `MaxCostUSD`, which bounds the whole run rather than one turn.
 - A tool whose result carries an error twice is left out of the tool list for the remaining rounds.
 - A compactor folds stale tool results between rounds so the context does not overflow.
