@@ -155,6 +155,14 @@ type ToolCallReserver = provider.ToolCallReserver
 // ToolCallReservation is a slot a ToolCallReserver reserved.
 type ToolCallReservation = provider.ToolCallReservation
 
+// ReserveToolCallOn reserves one tool call on target, a resolver or a
+// composition's recorder: by its ToolCallReserver when it is one, else by
+// its ToolCallLimiter's check, with a reservation that records the call with
+// its ToolCallRecorder when confirmed. See provider.ReserveToolCallOn.
+func ReserveToolCallOn(target any) (ToolCallReservation, error) {
+	return provider.ReserveToolCallOn(target)
+}
+
 // StreamHoldConfig sizes the segments a stream_hold: segment output guardrail
 // judges a streamed reply in, and bounds its judging. It is per conversation,
 // not per guardrail: every segment guardrail judges the same segments. Zero

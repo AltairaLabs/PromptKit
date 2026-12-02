@@ -639,11 +639,22 @@ func (c *Conversation) ResolveToolWithArgs(
 		slot.Release()
 		slot = nil
 	}
+	// The slot is released unless the call ran, a handler that panicked
+	// included.
+	ran := false
+	defer func() {
+		if slot == nil {
+			return
+		}
+		if ran {
+			slot.Confirm()
+		} else {
+			slot.Release()
+		}
+	}()
 	c.admitCall(call.ID, call.Name, call.Arguments)
 	resolution := sdktools.ResolveApproved(call, handler, overrides)
-	if slot != nil {
-		slot.Confirm()
-	}
+	ran = true
 	c.checkApprovedResult(call.Name, resolution)
 	if resolution.Error != nil {
 		resolution.Error = &ToolError{ToolName: call.Name, Cause: resolution.Error}

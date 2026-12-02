@@ -469,6 +469,7 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
 - [type ToolCallLimiter](<#ToolCallLimiter>)
 - [type ToolCallRecorder](<#ToolCallRecorder>)
 - [type ToolCallReservation](<#ToolCallReservation>)
+  - [func ReserveToolCallOn\(target any\) \(ToolCallReservation, error\)](<#ReserveToolCallOn>)
 - [type ToolCallReserver](<#ToolCallReserver>)
 - [type ToolCallRunner](<#ToolCallRunner>)
 - [type ToolLoading](<#ToolLoading>)
@@ -838,7 +839,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L266>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L248>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1419,7 +1420,7 @@ type CallRateWindow struct {
 ```
 
 <a name="NewCallRateWindow"></a>
-### func [NewCallRateWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L293>)
+### func [NewCallRateWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L301>)
 
 ```go
 func NewCallRateWindow() *CallRateWindow
@@ -6687,7 +6688,7 @@ const (
 ```
 
 <a name="ParseStructuredOutputMode"></a>
-### func [ParseStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L229>)
+### func [ParseStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L237>)
 
 ```go
 func ParseStructuredOutputMode(raw string) StructuredOutputMode
@@ -7032,7 +7033,7 @@ type ToolCallRecorder interface {
 ```
 
 <a name="ToolCallReservation"></a>
-## type [ToolCallReservation](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/state_handoff.go#L159-L164>)
+## type [ToolCallReservation](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/state_handoff.go#L195-L200>)
 
 ToolCallReservation is a slot ToolCallReserver reserved. The first of Confirm and Release settles it.
 
@@ -7044,6 +7045,15 @@ type ToolCallReservation interface {
     Release()
 }
 ```
+
+<a name="ReserveToolCallOn"></a>
+### func [ReserveToolCallOn](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L162>)
+
+```go
+func ReserveToolCallOn(target any) (ToolCallReservation, error)
+```
+
+ReserveToolCallOn reserves one tool call on target, a resolver or a composition's recorder: by its ToolCallReserver when it is one, else by its ToolCallLimiter's check, with a reservation that records the call with its ToolCallRecorder when confirmed. See provider.ReserveToolCallOn.
 
 <a name="ToolCallReserver"></a>
 ## type [ToolCallReserver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/state_handoff.go#L150-L155>)
@@ -7140,7 +7150,7 @@ type ToolOfferHistory struct {
 ```
 
 <a name="NewToolOfferHistory"></a>
-### func [NewToolOfferHistory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L341>)
+### func [NewToolOfferHistory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L349>)
 
 ```go
 func NewToolOfferHistory() *ToolOfferHistory

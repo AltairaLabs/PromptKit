@@ -618,3 +618,100 @@ func TestWorkflowInState_PreparedClientAnswerCountsOnlyWhenUsed(t *testing.T) {
 		assert.Equal(t, 0, wc.Context().TotalToolCalls)
 	})
 }
+
+// offeredLoopProvider calls, every round it is offered tools, the first one
+// that is not a workflow tool, with fresh arguments; calls counts them.
+type offeredLoopProvider struct {
+	*mock.ToolProvider
+	calls atomic.Int32
+}
+
+func (p *offeredLoopProvider) SupportsStreaming() bool { return false }
+
+func (p *offeredLoopProvider) PredictWithTools(
+	_ context.Context, _ providers.PredictionRequest, offered providers.ProviderTools, _ string,
+) (providers.PredictionResponse, []types.MessageToolCall, error) {
+	descs, _ := offered.([]*providers.ToolDescriptor)
+	for _, d := range descs {
+		if strings.HasPrefix(d.Name, "workflow__") {
+			continue
+		}
+		n := p.calls.Add(1)
+		calls := []types.MessageToolCall{{
+			ID: fmt.Sprintf("o-%d", n), Name: d.Name, Args: []byte(fmt.Sprintf(`{"id":"%d"}`, n)),
+		}}
+		return providers.PredictionResponse{ToolCalls: calls}, calls, nil
+	}
+	return providers.PredictionResponse{Content: "done"}, nil, nil
+}
+
+// A client answer prepared in a state the host then leaves with Transition
+// gives its slot back: the next state runs the limit's full count.
+func TestWorkflowInState_TransitionReleasesPreparedAnswers(t *testing.T) {
+	ctx := context.Background()
+	wc, err := OpenWorkflow(createTestPackFile(t, twoWayOfferPack),
+		WithProvider(&offeredLoopProvider{ToolProvider: mock.NewToolProvider("o", "o-model", false, nil)}),
+		WithSkipSchemaValidation(), WithLimits(Limits{WorkflowMaxToolCalls: 2}))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
+	desc, err := wc.ActiveConversation().ToolRegistry().GetTool("lookup_order")
+	require.NoError(t, err)
+	desc.Mode = "client"
+	resp, err := wc.Send(ctx, "where is my order?")
+	require.NoError(t, err)
+	_, answered, err := wc.ActiveConversation().settleClientTool(ctx, resp.ClientTools()[0].CallID, "ok", nil)
+	require.NoError(t, err)
+	require.True(t, answered)
+
+	_, err = wc.Transition("Refund")
+	require.NoError(t, err)
+	var refunds atomic.Int32
+	wc.ActiveConversation().OnTool("refund", func(map[string]any) (any, error) {
+		refunds.Add(1)
+		return "refunded", nil
+	})
+	_, err = wc.Send(ctx, "refund it")
+
+	requireInStateBudgetError(t, err, workflow.BudgetExhaustedError{
+		Limit: limits.LimitMaxToolCalls, Current: 2, Max: 2, CurrentState: "refunds",
+	})
+	assert.Equal(t, int32(2), refunds.Load(), "the abandoned answer's slot is free again")
+	assert.Equal(t, 2, wc.Context().TotalToolCalls)
+}
+
+// An approved call whose handler panics gives its slot back: the host
+// recovers, and the next approval still gets the full limit.
+func TestWorkflowInState_PanickingApprovalReleasesItsSlot(t *testing.T) {
+	ctx := context.Background()
+	wc, err := OpenWorkflow(createTestPackFile(t, twoWayOfferPack), WithProvider(newAlwaysCallProvider()),
+		WithSkipSchemaValidation(), WithLimits(Limits{WorkflowMaxToolCalls: 1}))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
+	conv := wc.ActiveConversation()
+	var runs atomic.Int32
+	conv.OnToolAsync("lookup_order",
+		func(map[string]any) sdktools.PendingResult { return sdktools.PendingResult{Reason: "requires_approval"} },
+		func(map[string]any) (any, error) {
+			if runs.Add(1) == 1 {
+				panic("handler bug")
+			}
+			return "ok", nil
+		})
+	resp, err := wc.Send(ctx, "where is my order?")
+	require.NoError(t, err)
+	func() {
+		defer func() { assert.Equal(t, "handler bug", recover()) }()
+		_, _ = conv.ResolveTool(ctx, resp.PendingTools()[0].ID)
+	}()
+	assert.Equal(t, 0, wc.Context().TotalToolCalls)
+
+	resp, err = wc.Send(ctx, "try again")
+	require.NoError(t, err)
+	require.Len(t, resp.PendingTools(), 1)
+	res, err := conv.ResolveTool(ctx, resp.PendingTools()[0].ID)
+
+	require.NoError(t, err)
+	require.NoError(t, res.Error, "the panicked call's slot is free for this one")
+	assert.Equal(t, int32(2), runs.Load())
+	assert.Equal(t, 1, wc.Context().TotalToolCalls)
+}

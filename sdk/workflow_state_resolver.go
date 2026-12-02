@@ -93,39 +93,13 @@ func (h *workflowResolverHolder) CheckToolCall(admitted int) error {
 }
 
 // ReserveToolCall implements stage.ToolCallReserver, forwarding to the inner
-// resolver. An inner resolver that does not reserve is checked with its
-// ToolCallLimiter, when it is one, and its reservation records the call with
-// its ToolCallRecorder when confirmed. Without an inner resolver the
-// reservation does nothing.
+// resolver (stage.ReserveToolCallOn): an inner resolver that does not
+// reserve is checked with its ToolCallLimiter, and its reservation records
+// the call with its ToolCallRecorder when confirmed. Without an inner
+// resolver the reservation does nothing.
 func (h *workflowResolverHolder) ReserveToolCall() (stage.ToolCallReservation, error) {
-	inner := h.get()
-	if reserver, ok := inner.(stage.ToolCallReserver); ok {
-		return reserver.ReserveToolCall()
-	}
-	if lim, ok := inner.(stage.ToolCallLimiter); ok {
-		if err := lim.CheckToolCall(0); err != nil {
-			return nil, err
-		}
-	}
-	rec, _ := inner.(stage.ToolCallRecorder)
-	return recordOnConfirm{rec: rec}, nil
+	return stage.ReserveToolCallOn(h.get())
 }
-
-// recordOnConfirm is a reservation that holds no slot: Confirm records the
-// call with rec, when set, and Release does nothing.
-type recordOnConfirm struct {
-	rec stage.ToolCallRecorder
-}
-
-// Confirm records the call, when there is a recorder.
-func (r recordOnConfirm) Confirm() {
-	if r.rec != nil {
-		r.rec.RecordToolCalls(1)
-	}
-}
-
-// Release does nothing: no slot is held.
-func (recordOnConfirm) Release() {}
 
 // reserveWorkflowToolCall reserves a slot, under the workflow's tool-call
 // and wall-time limits, for a call the conversation runs outside the tool
@@ -261,7 +235,7 @@ func (r *workflowStateResolver) CheckToolCall(admitted int) error {
 // A stop is reported to onBudgetExhausted.
 func (r *workflowStateResolver) ReserveToolCall() (stage.ToolCallReservation, error) {
 	if r == nil || r.machine == nil {
-		return recordOnConfirm{}, nil
+		return stage.ReserveToolCallOn(nil)
 	}
 	res, err := r.machine.ReserveToolCall()
 	if err != nil {

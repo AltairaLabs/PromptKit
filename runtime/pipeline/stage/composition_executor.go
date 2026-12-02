@@ -226,32 +226,14 @@ func stepResolver(rec ToolCallRecorder) WorkflowStateResolver {
 	return stepCallRecorder{rec: rec}
 }
 
-// reserveToolCall reserves a tool call on rec: by its ToolCallReserver when
-// it is one, else by its ToolCallLimiter's check, with a reservation that
-// records the call with RecordToolCalls(1) when confirmed.
-func reserveToolCall(rec ToolCallRecorder) (ToolCallReservation, error) {
-	if reserver, ok := rec.(ToolCallReserver); ok {
-		return reserver.ReserveToolCall()
+// settleSlot confirms slot when its call ran and releases it when it did not.
+func settleSlot(slot ToolCallReservation, ran bool) {
+	if ran {
+		slot.Confirm()
+		return
 	}
-	if lim, ok := rec.(ToolCallLimiter); ok {
-		if err := lim.CheckToolCall(0); err != nil {
-			return nil, err
-		}
-	}
-	return recordOnConfirm{rec: rec}, nil
+	slot.Release()
 }
-
-// recordOnConfirm is the reservation reserveToolCall returns for a recorder
-// that reserves nothing: Confirm records the call, Release does nothing.
-type recordOnConfirm struct {
-	rec ToolCallRecorder
-}
-
-// Confirm records the call.
-func (r recordOnConfirm) Confirm() { r.rec.RecordToolCalls(1) }
-
-// Release does nothing: no slot is held.
-func (recordOnConfirm) Release() {}
 
 // CheckToolCall implements ToolCallLimiter: the recorder's, when it is one.
 func (r stepCallRecorder) CheckToolCall(admitted int) error {
@@ -290,22 +272,25 @@ func (deps CompositionExecutorDeps) executeTool(
 	// one (RFC 0020 rule 3).
 	var slot ToolCallReservation
 	if deps.ToolCallRecorder != nil {
-		reserved, err := reserveToolCall(deps.ToolCallRecorder)
+		reserved, err := ReserveToolCallOn(deps.ToolCallRecorder)
 		if err != nil {
 			return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
 		}
 		slot = reserved
 	}
+	// The slot is released unless the call ran, a call that panicked
+	// included.
+	ran := false
+	defer func() {
+		if slot != nil {
+			settleSlot(slot, ran)
+		}
+	}()
 	res, err := deps.runToolStep(ctx, tools.ToolCall{Name: step.Tool, Args: input, Caller: deps.Caller})
 	if err != nil {
-		if slot != nil {
-			slot.Release()
-		}
 		return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
 	}
-	if slot != nil {
-		slot.Confirm()
-	}
+	ran = true
 	if res.Error != "" {
 		return nil, fmt.Errorf("tool %q: %w: %s", step.Tool, errToolFailed, res.Error)
 	}

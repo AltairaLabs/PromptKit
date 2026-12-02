@@ -1969,6 +1969,10 @@ func (c *Conversation) end(complete bool) (bool, error) {
 	if !first {
 		return false, err
 	}
+	// Answers prepared for a turn that will never resume give back what they
+	// hold: their rate admissions and their workflow tool-call slots, which
+	// the workflow's machine outlives this conversation with.
+	c.forgetSettled()
 	// Outside c.mu: both steps wait on work that may call back into the
 	// conversation (a pipeline stage, or a subscriber draining the bus).
 	c.awaitPipelines()

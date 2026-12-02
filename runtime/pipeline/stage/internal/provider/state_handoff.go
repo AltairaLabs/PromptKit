@@ -154,6 +154,42 @@ type ToolCallReserver interface {
 	ReserveToolCall() (ToolCallReservation, error)
 }
 
+// ReserveToolCallOn reserves one tool call on target, a resolver or a
+// composition's recorder: by its ToolCallReserver when it is one; otherwise
+// it checks its ToolCallLimiter, when it is one, and returns a reservation
+// that holds no slot and, when confirmed, records the call with its
+// ToolCallRecorder (when it is one). The error is the stop the check
+// returned. A target that is none of these gets a reservation that does
+// nothing.
+func ReserveToolCallOn(target any) (ToolCallReservation, error) {
+	if reserver, ok := target.(ToolCallReserver); ok {
+		return reserver.ReserveToolCall()
+	}
+	if lim, ok := target.(ToolCallLimiter); ok {
+		if err := lim.CheckToolCall(0); err != nil {
+			return nil, err
+		}
+	}
+	rec, _ := target.(ToolCallRecorder)
+	return recordOnConfirm{rec: rec}, nil
+}
+
+// recordOnConfirm is the reservation ReserveToolCallOn returns for a target
+// that reserves nothing.
+type recordOnConfirm struct {
+	rec ToolCallRecorder
+}
+
+// Confirm records the call, when there is a recorder.
+func (r recordOnConfirm) Confirm() {
+	if r.rec != nil {
+		r.rec.RecordToolCalls(1)
+	}
+}
+
+// Release does nothing: no slot is held.
+func (recordOnConfirm) Release() {}
+
 // ToolCallReservation is a slot ToolCallReserver reserved. The first of
 // Confirm and Release settles it.
 type ToolCallReservation interface {
