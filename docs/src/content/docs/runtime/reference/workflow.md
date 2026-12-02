@@ -86,6 +86,7 @@ A workflow is an event\-driven state machine layered over a PromptPack's prompts
   - [func \(sm \*StateMachine\) ProcessEvent\(event string\) \(\*TransitionResult, error\)](<#StateMachine.ProcessEvent>)
   - [func \(sm \*StateMachine\) SetArtifact\(name, value string\)](<#StateMachine.SetArtifact>)
   - [func \(sm \*StateMachine\) SetDeclaredArtifact\(name, value string\) error](<#StateMachine.SetDeclaredArtifact>)
+  - [func \(sm \*StateMachine\) SetLimits\(l limits.Limits\)](<#StateMachine.SetLimits>)
   - [func \(sm \*StateMachine\) WithTimeFunc\(fn TimeFunc\) \*StateMachine](<#StateMachine.WithTimeFunc>)
 - [type StateTransition](<#StateTransition>)
 - [type TimeFunc](<#TimeFunc>)
@@ -373,7 +374,7 @@ func SortedEvents(onEvent map[string]string) []string
 SortedEvents returns a sorted copy of the event keys from an OnEvent map.
 
 <a name="StateArtifactNames"></a>
-## func [StateArtifactNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L302>)
+## func [StateArtifactNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L326>)
 
 ```go
 func StateArtifactNames(state *State) []string
@@ -433,7 +434,7 @@ func (e *ArtifactExecutor) Name() string
 Name implements tools.Executor.
 
 <a name="ArtifactNotDeclaredError"></a>
-## type [ArtifactNotDeclaredError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L223-L230>)
+## type [ArtifactNotDeclaredError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L247-L254>)
 
 ArtifactNotDeclaredError is the error [StateMachine.SetDeclaredArtifact](<#StateMachine.SetDeclaredArtifact>) returns for an artifact the current state does not declare. It wraps [ErrArtifactNotDeclared](<#ErrArtifactNotDeclared>). Its message is what the model is told.
 
@@ -449,7 +450,7 @@ type ArtifactNotDeclaredError struct {
 ```
 
 <a name="ArtifactNotDeclaredError.Error"></a>
-### func \(\*ArtifactNotDeclaredError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L233>)
+### func \(\*ArtifactNotDeclaredError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L257>)
 
 ```go
 func (e *ArtifactNotDeclaredError) Error() string
@@ -458,7 +459,7 @@ func (e *ArtifactNotDeclaredError) Error() string
 Error returns the refusal, naming the state and what it declares.
 
 <a name="ArtifactNotDeclaredError.Unwrap"></a>
-### func \(\*ArtifactNotDeclaredError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L243>)
+### func \(\*ArtifactNotDeclaredError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L267>)
 
 ```go
 func (e *ArtifactNotDeclaredError) Unwrap() error
@@ -816,7 +817,7 @@ type State = packspec.WorkflowState
 ```
 
 <a name="StateMachine"></a>
-## type [StateMachine](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L27-L34>)
+## type [StateMachine](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L28-L36>)
 
 StateMachine manages workflow state transitions.
 
@@ -827,25 +828,25 @@ type StateMachine struct {
 ```
 
 <a name="NewStateMachine"></a>
-### func [NewStateMachine](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L38>)
+### func [NewStateMachine](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L41>)
 
 ```go
 func NewStateMachine(spec *Spec) *StateMachine
 ```
 
-NewStateMachine creates a state machine from a workflow spec. It initializes the context to the entry state.
+NewStateMachine creates a state machine from a workflow spec. It initializes the context to the entry state. The machine runs under the runtime's default limits until SetLimits is called.
 
 <a name="NewStateMachineFromContext"></a>
-### func [NewStateMachineFromContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L47>)
+### func [NewStateMachineFromContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L52>)
 
 ```go
 func NewStateMachineFromContext(spec *Spec, ctx *Context) *StateMachine
 ```
 
-NewStateMachineFromContext restores a state machine from persisted context.
+NewStateMachineFromContext restores a state machine from persisted context. The machine runs under the runtime's default limits until SetLimits is called: limits are the host's, not part of the persisted context.
 
 <a name="StateMachine.Artifacts"></a>
-### func \(\*StateMachine\) [Artifacts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L266>)
+### func \(\*StateMachine\) [Artifacts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L290>)
 
 ```go
 func (sm *StateMachine) Artifacts() map[string]string
@@ -854,7 +855,7 @@ func (sm *StateMachine) Artifacts() map[string]string
 Artifacts returns a snapshot of the current artifact values.
 
 <a name="StateMachine.AvailableEvents"></a>
-### func \(\*StateMachine\) [AvailableEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L168>)
+### func \(\*StateMachine\) [AvailableEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L192>)
 
 ```go
 func (sm *StateMachine) AvailableEvents() []string
@@ -863,7 +864,7 @@ func (sm *StateMachine) AvailableEvents() []string
 AvailableEvents returns the set of valid events for the current state, sorted.
 
 <a name="StateMachine.Context"></a>
-### func \(\*StateMachine\) [Context](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L189>)
+### func \(\*StateMachine\) [Context](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L213>)
 
 ```go
 func (sm *StateMachine) Context() *Context
@@ -872,7 +873,7 @@ func (sm *StateMachine) Context() *Context
 Context returns a snapshot of the current workflow context for persistence.
 
 <a name="StateMachine.CurrentPromptTask"></a>
-### func \(\*StateMachine\) [CurrentPromptTask](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L71>)
+### func \(\*StateMachine\) [CurrentPromptTask](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L95>)
 
 ```go
 func (sm *StateMachine) CurrentPromptTask() string
@@ -881,7 +882,7 @@ func (sm *StateMachine) CurrentPromptTask() string
 CurrentPromptTask returns the prompt\_task for the current state.
 
 <a name="StateMachine.CurrentState"></a>
-### func \(\*StateMachine\) [CurrentState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L64>)
+### func \(\*StateMachine\) [CurrentState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L88>)
 
 ```go
 func (sm *StateMachine) CurrentState() string
@@ -890,7 +891,7 @@ func (sm *StateMachine) CurrentState() string
 CurrentState returns the name of the current state.
 
 <a name="StateMachine.IncrementToolCalls"></a>
-### func \(\*StateMachine\) [IncrementToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L197>)
+### func \(\*StateMachine\) [IncrementToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L221>)
 
 ```go
 func (sm *StateMachine) IncrementToolCalls(n int)
@@ -899,7 +900,7 @@ func (sm *StateMachine) IncrementToolCalls(n int)
 IncrementToolCalls adds n to the workflow\-wide tool call counter. Thread\-safe; intended to be called by the SDK after tool executions.
 
 <a name="StateMachine.IsTerminal"></a>
-### func \(\*StateMachine\) [IsTerminal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L157>)
+### func \(\*StateMachine\) [IsTerminal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L181>)
 
 ```go
 func (sm *StateMachine) IsTerminal() bool
@@ -908,7 +909,7 @@ func (sm *StateMachine) IsTerminal() bool
 IsTerminal returns true if the current state is terminal. A state is terminal when explicitly marked \(Terminal: true\) or when it has no outgoing transitions \(backward compatible\).
 
 <a name="StateMachine.ProcessEvent"></a>
-### func \(\*StateMachine\) [ProcessEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L86>)
+### func \(\*StateMachine\) [ProcessEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L110>)
 
 ```go
 func (sm *StateMachine) ProcessEvent(event string) (*TransitionResult, error)
@@ -917,7 +918,7 @@ func (sm *StateMachine) ProcessEvent(event string) (*TransitionResult, error)
 ProcessEvent applies an event and transitions to the target state. Returns a TransitionResult describing the transition \(including any max\_visits redirect\). Returns ErrMaxVisitsExceeded when the target state's visit limit is reached and no on\_max\_visits fallback is set. Returns ErrBudgetExhausted when a workflow\-level budget limit is reached.
 
 <a name="StateMachine.SetArtifact"></a>
-### func \(\*StateMachine\) [SetArtifact](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L210>)
+### func \(\*StateMachine\) [SetArtifact](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L234>)
 
 ```go
 func (sm *StateMachine) SetArtifact(name, value string)
@@ -926,7 +927,7 @@ func (sm *StateMachine) SetArtifact(name, value string)
 SetArtifact sets an artifact value on the workflow context. It is the host's write path and accepts any name: the mode is the current state's declaration of the artifact, or replace when the current state does not declare it. Another state's declaration is never consulted, since artifacts belong to the state that declares them. The model's path, workflow\_\_set\_artifact, goes through [StateMachine.SetDeclaredArtifact](<#StateMachine.SetDeclaredArtifact>) instead. Thread\-safe.
 
 <a name="StateMachine.SetDeclaredArtifact"></a>
-### func \(\*StateMachine\) [SetDeclaredArtifact](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L250>)
+### func \(\*StateMachine\) [SetDeclaredArtifact](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L274>)
 
 ```go
 func (sm *StateMachine) SetDeclaredArtifact(name, value string) error
@@ -934,8 +935,23 @@ func (sm *StateMachine) SetDeclaredArtifact(name, value string) error
 
 SetDeclaredArtifact sets an artifact the current state declares, under its declared mode. A name the current state does not declare, including one another state declares, is refused with an [\\\*ArtifactNotDeclaredError](<#ArtifactNotDeclaredError>), and nothing is stored. The check and the write happen under one lock, so a concurrent transition cannot slip between them. Thread\-safe.
 
+<a name="StateMachine.SetLimits"></a>
+### func \(\*StateMachine\) [SetLimits](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L81>)
+
+```go
+func (sm *StateMachine) SetLimits(l limits.Limits)
+```
+
+SetLimits sets the resource limits the machine applies to the run \(RFC 0020\). Before each transition ProcessEvent checks, in order:
+
+- total state visits against l.EffectiveWorkflowMaxVisits\(\) \(default 100\), always, whatever the states' max\_visits;
+- total tool calls against l.WorkflowMaxToolCalls \(0: no limit\);
+- wall time since the run started against l.WorkflowMaxWallTime \(0: no limit\), measured with the machine's clock.
+
+The spec's engine.budget applies only when l.UsePackLimits is set, and then each of its fields can only narrow the matching limit, never raise it. A stop at any of these limits is a \*BudgetExhaustedError, which matches limits.ErrBudgetExhausted. Thread\-safe.
+
 <a name="StateMachine.WithTimeFunc"></a>
-### func \(\*StateMachine\) [WithTimeFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L56>)
+### func \(\*StateMachine\) [WithTimeFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L61>)
 
 ```go
 func (sm *StateMachine) WithTimeFunc(fn TimeFunc) *StateMachine
@@ -958,7 +974,7 @@ type StateTransition struct {
 ```
 
 <a name="TimeFunc"></a>
-## type [TimeFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L24>)
+## type [TimeFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L25>)
 
 TimeFunc returns the current time. Override for deterministic tests.
 

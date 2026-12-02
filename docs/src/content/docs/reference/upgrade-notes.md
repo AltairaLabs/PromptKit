@@ -211,7 +211,7 @@ A turn or a workflow run that stops at a resource limit now returns an error tha
 
 #### Pack fields that set resource limits are reported as deprecated
 
-RFC 0020 makes resource limits runtime policy rather than pack content, and deprecates the pack fields that set them: a prompt's `tool_policy.max_rounds` and `tool_policy.max_tool_calls_per_turn`, a composition step's `termination.max_steps` and `modifiers.retry.max_attempts`, and `workflow.engine.budget`. `Pack.DeprecatedFields` lists each one a pack sets, with its path, its name and a message such as `prompts["chat"].tool_policy.max_rounds is deprecated (RFC 0020): limits are runtime policy`, in path order. A step inside a `parallel` step's branches is included. The pack is still valid. `max_rounds`, `max_tool_calls_per_turn` and `max_steps` limit nothing unless the host sets `UsePackLimits` (see [Pack caps no longer limit loops](#pack-caps-no-longer-limit-loops)).
+RFC 0020 makes resource limits runtime policy rather than pack content, and deprecates the pack fields that set them: a prompt's `tool_policy.max_rounds` and `tool_policy.max_tool_calls_per_turn`, a composition step's `termination.max_steps` and `modifiers.retry.max_attempts`, and `workflow.engine.budget`. `Pack.DeprecatedFields` lists each one a pack sets, with its path, its name and a message such as `prompts["chat"].tool_policy.max_rounds is deprecated (RFC 0020): limits are runtime policy`, in path order. A step inside a `parallel` step's branches is included. The pack is still valid. `max_rounds`, `max_tool_calls_per_turn`, `max_steps` and `engine.budget` limit nothing unless the host sets `UsePackLimits` (see [Pack caps no longer limit loops](#pack-caps-no-longer-limit-loops)).
 
 | If you | You will see | Change |
 |---|---|---|
@@ -239,6 +239,18 @@ A pack's `tool_policy.max_rounds` and `tool_policy.max_tool_calls_per_turn`, and
 | Rely on an agent step's `max_steps` | the step runs to the agent-step limit | set `Limits.AgentStepMaxRounds`, or `UsePackLimits: true` |
 | Open a pack with an agent step that has no `termination`, with `WithSkipSchemaValidation` | the pack opens; the step ends on the model's first reply without a tool call | none. Without `WithSkipSchemaValidation` the PromptPack v1.9 schema still requires `termination` |
 | Call `pipeline.MergeToolPolicy` yourself | the prompt's `max_rounds` and `max_tool_calls_per_turn` are ignored unless the caller policy sets `UsePackLimits` | set `UsePackLimits` on the caller policy to keep the old merge |
+
+#### A workflow run stops at 100 state visits; `engine.budget` is opt-in
+
+Every workflow run now has a runtime limit of 100 total state visits, counting the entry state, even when its states declare `max_visits`. The transition that would make visit 101 is refused with a `*workflow.BudgetExhaustedError` (limit `max_total_visits`), and the SDK emits `workflow.budget_exhausted`. `Limits.WorkflowMaxVisits` changes it, and `Limits.WorkflowMaxToolCalls` and `Limits.WorkflowMaxWallTime` add tool-call and wall-time limits, which are unset by default. `sdk.WithLimits` applies them to `OpenWorkflow`, `ResumeWorkflow` and forks of a state's conversation; a host that builds a state machine calls `StateMachine.SetLimits`. A pack's `workflow.engine.budget` no longer limits anything unless `Limits.UsePackLimits` is set, and then each field can only lower the matching limit. Validation's warning about an agent-controlled cycle no longer names `engine.budget`, and a budget no longer silences it.
+
+| If you | You will see | Change |
+|---|---|---|
+| Run a workflow that cycles more than 100 total visits | the transition that would make visit 101 fails with `budget_exhausted` | set `sdk.WithLimits(sdk.Limits{WorkflowMaxVisits: n})`, or `StateMachine.SetLimits` |
+| Rely on `engine.budget` (`max_total_visits`, `max_tool_calls`, `max_wall_time_sec`) to stop a workflow | the run continues past it, to the runtime's limits | set the matching `Limits` field, or `UsePackLimits: true` to keep the pack's values |
+| Declare an `engine.budget` above 100 total visits with `UsePackLimits` | the run still stops at 100 | raise `Limits.WorkflowMaxVisits` |
+| Resume a workflow with `ResumeWorkflow` | it runs under the defaults unless you pass `WithLimits` again | pass the same `WithLimits` you opened it with |
+| Match the agent-controlled cycle warning's text | `...it runs until the runtime's total-visit limit stops the workflow with budget_exhausted (declare max_visits and on_max_visits on a state to end it deliberately)`, also for packs that declare an `engine.budget` | update the match |
 
 ### Workflows
 
