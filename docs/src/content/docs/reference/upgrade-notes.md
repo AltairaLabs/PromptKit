@@ -254,7 +254,7 @@ Every workflow run now has a runtime limit of 100 total state visits, counting t
 
 #### Step retries take their attempt count from the runtime
 
-A composition step with a `retry` modifier gets `Limits.RetryAttempts` attempts (`sdk.WithLimits`, or `stage.CompositionExecutorDeps.Limits`), 3 by default, so `retry: {}` now retries where it ran once. A step's `retry.max_attempts` counts only under `UsePackLimits`, and then only to lower the count. An attempt that fails with an error that matches `ErrBudgetExhausted`, such as an agent step at its round limit, is not retried, and neither is a step whose tool call is held for approval (`stage.ErrCompositionToolNeedsApproval`), or any step error that implements `engine.NonRetryable` and reports true. A step without `retry` still runs once. A host that builds the engine itself sets the limits with `eng.SetLimits(stage.CompositionEngineLimits(deps))`.
+A composition step with a `retry` modifier gets `Limits.RetryAttempts` attempts (`sdk.WithLimits`, or `stage.CompositionExecutorDeps.Limits`), 3 by default, so `retry: {}` now retries where it ran once. A step's `retry.max_attempts` counts only under `UsePackLimits`, and then only to lower the count. An attempt that fails with an error that matches `ErrBudgetExhausted`, such as an agent step at its round limit, is not retried, and neither is a prompt, agent or tool step whose tool call is held for approval, or any step error that implements `engine.NonRetryable` and reports true. A step without `retry` still runs once. A host that builds the engine itself sets the limits with `eng.SetLimits(stage.CompositionEngineLimits(deps))`.
 
 A composition step's error named the step twice for a prompt or agent step, as `step "a": step "a": <cause>`, and a `parallel` step without a reducer as `step "p": parallel step "p": missing reducer`. It now names it once. The executor that `stage.NewCompositionStepExecutor` returns no longer adds the step's name to its errors; the engine does.
 
@@ -264,7 +264,7 @@ A composition step's error named the step twice for a prompt or agent step, as `
 | Rely on `retry.max_attempts` | the step is attempted the runtime's count, whatever the pack sets | set `Limits.RetryAttempts`, or `UsePackLimits: true` to let `max_attempts` lower it |
 | Set `max_attempts` above 3 with `UsePackLimits` | the step is attempted at most `Limits.RetryAttempts` times | raise `Limits.RetryAttempts` |
 | Retry a step whose agent loop reaches its round limit | one attempt; the error is returned at once | raise `Limits.AgentStepMaxRounds` if the step needs more rounds |
-| Retry a step whose tool call needs approval | one attempt; the error matches `stage.ErrCompositionToolNeedsApproval` | approve the tool for the step's caller, or run it outside the composition |
+| Retry a step whose tool call needs approval | one attempt; an agent step's error matches `stage.ErrCompositionToolNeedsApproval`, and a tool step's reads `a tool step cannot wait for approval` | approve the tool for the step's caller, or run it outside the composition |
 | Match a step's error message | `step "<id>": <cause>`, or `step "<par>": branch "<id>": <cause>` for a parallel branch, with each step named once | match the new message, or use `errors.Is` and `errors.As` |
 | Call the executor from `stage.NewCompositionStepExecutor` directly | its errors no longer start with `step "<id>": ` | add the step's name yourself if you need it |
 

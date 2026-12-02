@@ -335,7 +335,8 @@ func (deps CompositionExecutorDeps) runToolStep(ctx context.Context, call tools.
 				return nil, err
 			}
 			if res.Status == tools.ToolStatusPending {
-				return nil, fmt.Errorf("%w: a tool step cannot wait for approval", errToolFailed)
+				// Another attempt meets the same hold: not retried.
+				return nil, &toolStepHeldError{err: fmt.Errorf("%w: a tool step cannot wait for approval", errToolFailed)}
 			}
 			return &tools.ToolResult{Name: call.Name, Result: res.Content, Error: res.Error}, nil
 		}
@@ -477,6 +478,22 @@ func (e *approvalHeldError) Unwrap() error { return ErrCompositionToolNeedsAppro
 
 // NonRetryable implements engine.NonRetryable.
 func (e *approvalHeldError) NonRetryable() bool { return true }
+
+// toolStepHeldError fails a tool step whose tool held the call for approval.
+// It reads and matches as the error it wraps, and the engine does not retry
+// it (engine.NonRetryable).
+type toolStepHeldError struct {
+	err error
+}
+
+// Error returns the wrapped error's message.
+func (e *toolStepHeldError) Error() string { return e.err.Error() }
+
+// Unwrap returns the wrapped error.
+func (e *toolStepHeldError) Unwrap() error { return e.err }
+
+// NonRetryable implements engine.NonRetryable.
+func (e *toolStepHeldError) NonRetryable() bool { return true }
 
 // stepFailure is the error a prompt or agent step's sub-pipeline ended with.
 // An agent step whose tool loop reached its round limit fails with an
