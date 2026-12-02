@@ -510,7 +510,7 @@ func TestDuplexToolOffer_EarlierTurnsRoundDoesNotChangeTheNewTurnsOffer(t *testi
 // A host tool the turn excluded is withheld like a conversation tool.
 func TestMergeSessionTools_ExcludedHostToolIsWithheld(t *testing.T) {
 	host := []providers.StreamingToolDefinition{{Name: "lookup_order"}, {Name: "cancel_order"}}
-	got := mergeSessionTools(nil, host, map[string]bool{"cancel_order": true})
+	got := mergeSessionTools(nil, host, map[string]bool{"cancel_order": true}, true)
 	assert.Equal(t, []providers.StreamingToolDefinition{{Name: "lookup_order"}}, got)
 }
 

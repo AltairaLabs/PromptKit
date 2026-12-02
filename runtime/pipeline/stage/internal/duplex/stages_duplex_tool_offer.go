@@ -17,26 +17,31 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
-// This file holds the realtime session's tool offer: the tools a text turn
-// would offer the model (the prompt's allowed tools, the conversation's
-// grants and the capability tools, as DescribeTool describes them), merged
-// with the host's StreamingInputConfig.Tools.
+// This file holds the realtime session's tool offer: what the session is
+// given of the tools the model may call, built at its creation and again
+// after each tool round and when a new tool turn starts.
 //
-// The session is created with the offer. After each tool round, and when a
-// new tool turn starts, the offer is built again; when it changed (a grant,
-// an exclusion, DescribeTool) a session that implements
-// providers.StreamToolUpdater is given the new tools before the round's
-// responses. A session without it, or whose update failed, keeps the tools it
-// holds: a call to a tool the conversation offers but the session does not
-// hold is refused, and so is a call to a tool the session holds but the
-// conversation has withdrawn (a revoked grant). A tool excluded for one tool
-// turn after repeated rejections is not withdrawn: a call to it still runs.
-// A call to a registered tool the conversation does not offer at all (never
-// granted, or a grant revoked since the session was last updated) is refused
-// too. Each round decides these from the offer and the session's tools as
-// they are when it begins (DuplexProviderStage.roundRefusals). Every such
-// refusal is the tool runner's, after the blocklist and the tool hooks, as on
-// a text turn.
+// With a toolset (DuplexToolConfig.Toolset) the offer is the toolset's active
+// set, in its array's order, as DescribeTool describes each tool. A tool of
+// the host's StreamingInputConfig.Tools only supplies the definition of an
+// offered tool of the same name: one the toolset does not let the model call
+// is not given to the session. Without a toolset (the deprecated path) the
+// offer is the prompt's allowed tools, the conversation's grants and the
+// capability tools, merged with all of the host's tools.
+//
+// When the offer changed (a grant, an exclusion, a workflow state, DescribeTool)
+// a session that can change its tools (providers.StreamSessionUpdater with a
+// toolset, else providers.StreamToolUpdater) is given the new tools before
+// the round's responses. A session without one, or whose update failed, keeps
+// the tools it holds: a call to a tool the conversation offers but the
+// session does not hold is refused, and so is a call to a tool the session
+// holds but the conversation has withdrawn (a revoked grant). A tool excluded
+// for one tool turn after repeated rejections is not withdrawn: a call to it
+// still runs. A call to a tool the conversation does not offer at all is
+// refused too. Each round decides these from the offer and the session's
+// tools as they are when it begins (DuplexProviderStage.roundRefusals). Every
+// such refusal is the tool runner's, after the blocklist and the tool hooks,
+// as on a text turn.
 //
 // A spent max_tool_calls_per_turn budget does not change the offer: calls
 // over it are refused (overBudgetResults), and a session stripped of its
@@ -207,8 +212,10 @@ func (s *DuplexProviderStage) applyStateChange(ctx context.Context) {
 // sessionTools is what the session is given of offer, the conversation's
 // offer less excluded: offer merged with the host's tools
 // (mergeSessionTools), or nothing when the host's or the policy's tool
-// choice is "none". The session's sync (wantedSessionTools) and each
-// round's check (sessionOffers) both apply these rules through it.
+// choice is "none". With a toolset the host's tools only define tools of the
+// offer: the session is given exactly what the toolset lets the model call.
+// The session's sync (wantedSessionTools) and each round's check
+// (sessionOffers) both apply these rules through it.
 func (s *DuplexProviderStage) sessionTools(
 	r *provider.ToolRunner, offer []*tools.ToolDescriptor, excluded map[string]bool,
 ) []providers.StreamingToolDefinition {
@@ -219,15 +226,15 @@ func (s *DuplexProviderStage) sessionTools(
 	if s.baseConfig != nil {
 		host = s.baseConfig.Tools
 	}
-	return mergeSessionTools(offer, host, excluded)
+	return mergeSessionTools(offer, host, excluded, r.Toolset == nil)
 }
 
 // mergeSessionTools merges the conversation's offer with the host's tools:
 // the offer's order, with the host's definition in place of an offered tool
-// of the same name, then the host's other tools in their order, less
-// excluded.
+// of the same name, then, with appendHost, the host's other tools in their
+// order, less excluded.
 func mergeSessionTools(
-	offer []*tools.ToolDescriptor, host []providers.StreamingToolDefinition, excluded map[string]bool,
+	offer []*tools.ToolDescriptor, host []providers.StreamingToolDefinition, excluded map[string]bool, appendHost bool,
 ) []providers.StreamingToolDefinition {
 	hostByName := make(map[string]int, len(host))
 	for i := range host {
@@ -242,6 +249,9 @@ func mergeSessionTools(
 			continue
 		}
 		out = append(out, streamingToolDefinition(d))
+	}
+	if !appendHost {
+		return out
 	}
 	for i := range host {
 		if !used[host[i].Name] && !excluded[host[i].Name] {

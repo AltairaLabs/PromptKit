@@ -1534,10 +1534,11 @@ func WithStreamHold(cfg StreamHoldConfig) Option {
 }
 
 // WithToolPolicy sets the tool policy the conversation's tool loop runs under,
-// for every pipeline it builds: text, voice (VAD), each workflow state, and
-// each prompt and agent step of a composition. A realtime duplex session runs
-// its tool calls outside the tool loop, and the policy does not reach them.
-// It is how a host sets the limits a pack cannot declare: MaxCallsPerMinute,
+// for every pipeline it builds: text, voice (VAD), a realtime duplex session,
+// each workflow state, and each prompt and agent step of a composition. A
+// realtime session's tool calls run under it as a text turn's do, except that
+// its ToolChoice is not sent to the session (only "none" applies: the session
+// is offered no tools). It is how a host sets the limits a pack cannot declare: MaxCallsPerMinute,
 // MaxCostUSD, MaxIdenticalToolCalls, MaxParallelToolCalls and StopOnTool.
 //
 // The prompt's tool_policy still applies. Each turn runs under
