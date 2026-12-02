@@ -1803,7 +1803,7 @@ OpenDuplexContext is [OpenDuplex](<#OpenDuplex>) with a base context for the ses
 ctx supplies values; it does not set the session's lifetime. The open itself \(state store seeding, pipeline build\) runs on ctx, so a deadline on ctx bounds the open, but canceling ctx later does not end the session. [Conversation.Close](<#Conversation.Close>) ends it, gracefully: the turn in flight finishes and is saved. For a voice session, canceling the context passed to [Conversation.Start](<#Conversation.Start>) ends it at once. The session holds ctx's values for its whole life, so pass a context carrying what tool calls need, not a request\-scoped one whose span, logger or transaction ends with the request.
 
 <a name="OpenVoice"></a>
-### func [OpenVoice](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/voice.go#L54>)
+### func [OpenVoice](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/voice.go#L56>)
 
 ```go
 func OpenVoice(packPath, promptName string, opts ...Option) (*Conversation, error)
@@ -1824,7 +1824,7 @@ _ = conv.Start(ctx) // blocks: mic → LLM → speaker, until ctx is canceled
 ```
 
 <a name="OpenVoiceContext"></a>
-### func [OpenVoiceContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/voice.go#L64>)
+### func [OpenVoiceContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/voice.go#L66>)
 
 ```go
 func OpenVoiceContext(ctx context.Context, packPath, promptName string, opts ...Option) (*Conversation, error)
@@ -3228,7 +3228,7 @@ conv.SetVarsFromEnv("PROMPTKIT_")
 ```
 
 <a name="Conversation.Start"></a>
-### func \(\*Conversation\) [Start](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/voice.go#L114>)
+### func \(\*Conversation\) [Start](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/voice.go#L116>)
 
 ```go
 func (c *Conversation) Start(ctx context.Context) error
@@ -4370,7 +4370,7 @@ func main() {
 </details>
 
 <a name="WithAudioSession"></a>
-### func [WithAudioSession](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/voice.go#L31>)
+### func [WithAudioSession](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/voice.go#L33>)
 
 ```go
 func WithAudioSession(sess audio.Session) Option
@@ -6476,7 +6476,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithVoiceObserver"></a>
-### func [WithVoiceObserver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/voice.go#L90>)
+### func [WithVoiceObserver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/voice.go#L92>)
 
 ```go
 func WithVoiceObserver(fn func(providers.StreamChunk)) Option

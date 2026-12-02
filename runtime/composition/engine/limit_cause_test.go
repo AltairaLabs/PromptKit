@@ -56,12 +56,15 @@ func TestLimitCause_StepCutOffByALimitNamesIt(t *testing.T) {
 	assert.ErrorIs(t, got, limits.ErrBudgetExhausted)
 }
 
-// An error that already carries the limit is not wrapped again.
-func TestLimitCause_ErrorAlreadyNamingTheLimitIsKept(t *testing.T) {
+// An error that already carries the limit is not wrapped with it again; it
+// gains the context's own error so it matches both.
+func TestLimitCause_ErrorAlreadyNamingTheLimitGainsTheContextError(t *testing.T) {
 	limit := &limits.CostBudgetError{Spent: 2, Max: 1}
 	recorded, _ := runCutOff(t, limit, func(ctx context.Context) error { return context.Cause(ctx) })
 
-	assert.Equal(t, "provider stage: cost budget exceeded (2.0000 > 1.0000 USD)", recorded.Error())
+	assert.Equal(t, "provider stage: cost budget exceeded (2.0000 > 1.0000 USD): context canceled", recorded.Error())
+	assert.ErrorIs(t, recorded, limits.ErrBudgetExhausted)
+	assert.ErrorIs(t, recorded, context.Canceled)
 }
 
 // Any other end of the context, such as the caller's cancellation, leaves the

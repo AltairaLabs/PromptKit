@@ -19,6 +19,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/httputil"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/internal/retry"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
@@ -1081,7 +1082,8 @@ func (c *Client) WaitForTask(ctx context.Context, task *Task) (*Task, error) {
 // isTransientPollError reports whether a failed GetTask is worth repeating:
 // anything but an agent's JSON-RPC answer or the caller giving up.
 func isTransientPollError(err error) bool {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, limits.ErrBudgetExhausted) {
 		return false
 	}
 	var rpcErr *RPCError

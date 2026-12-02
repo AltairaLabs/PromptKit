@@ -970,7 +970,7 @@ func (p *ToolProvider) postJSON(ctx context.Context, url string, requestBytes []
 	resp, err := p.GetHTTPClient().Do(req)
 	if err != nil {
 		logger.APIResponse(providerNameLog, 0, "", err)
-		return nil, &providers.ProviderTransportError{Cause: err, Provider: p.ID()}
+		return nil, providers.NewTransportError(req.Context(), err, p.ID())
 	}
 	defer resp.Body.Close()
 

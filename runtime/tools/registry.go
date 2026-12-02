@@ -440,11 +440,34 @@ func (r *Registry) withTimeout(
 	ctx context.Context, tool *ToolDescriptor,
 ) (context.Context, context.CancelFunc) {
 	if tool.TimeoutMs > 0 {
-		return context.WithTimeout(
-			ctx, time.Duration(tool.TimeoutMs)*time.Millisecond,
+		return context.WithTimeoutCause(
+			ctx, time.Duration(tool.TimeoutMs)*time.Millisecond, errToolOwnTimeout,
 		)
 	}
 	return ctx, func() { /* no-op cancel: tool has no timeout */ }
+}
+
+// errToolOwnTimeout is the cause of a context withTimeout cancels: it tells
+// the tool's own timeout from its parent context stopping (a turn's
+// ExecutionTimeout, a caller's cancel), whose cause the context keeps.
+var errToolOwnTimeout = errors.New("tool timeout")
+
+// timedOut reports whether execCtx, the context withTimeout returned, ended
+// because the tool's own timeout fired.
+func timedOut(execCtx context.Context) bool {
+	return execCtx.Err() != nil && errors.Is(context.Cause(execCtx), errToolOwnTimeout)
+}
+
+// parentStopped returns the cause of a call whose context ended for a reason
+// other than the tool's own timeout, so callers can tell a turn timeout or a
+// cancel from a tool timeout with errors.Is; nil otherwise. The cause is
+// returned as it is, so the text a model sees for a canceled call stays the
+// context's own ("context canceled").
+func parentStopped(execCtx context.Context) error {
+	if execCtx.Err() == nil || timedOut(execCtx) {
+		return nil
+	}
+	return context.Cause(execCtx)
 }
 
 // invokeExecutor runs the call on its executor, preferring the call-taking
@@ -478,7 +501,10 @@ func (r *Registry) Execute(
 // sees the call ID and the caller. An unknown tool, invalid arguments, or a
 // missing executor return an error. An executor failure, a timeout, a
 // rate-limit refusal, or a result that fails the output schema is reported in
-// ToolResult.Error with a nil error. Results of tools in mcp mode are not
+// ToolResult.Error with a nil error, except that a call whose context ends for
+// a reason other than the tool's own timeout returns the context's cause as
+// the error (errors.Is matches a turn's ExecutionTimeout or
+// context.Canceled). Results of tools in mcp mode are not
 // validated against the output schema. The result's ID is the call's ID.
 func (r *Registry) ExecuteCall(ctx context.Context, call ToolCall) (*ToolResult, error) {
 	res, err := r.executeCall(ctx, call)
@@ -541,8 +567,13 @@ func (r *Registry) executeCall(ctx context.Context, call ToolCall) (*ToolResult,
 	latency := getCurrentTimeMs() - start
 
 	if err != nil {
+		if stopped := parentStopped(execCtx); stopped != nil {
+			logger.Debug("tool execution stopped by its context",
+				"tool", toolName, "latency_ms", latency, "error", stopped)
+			return nil, stopped
+		}
 		errMsg := err.Error()
-		if execCtx.Err() == context.DeadlineExceeded {
+		if timedOut(execCtx) {
 			errMsg = fmt.Sprintf(
 				errToolTimeoutFormat,
 				ErrToolTimeout, toolName, tool.TimeoutMs,
@@ -603,7 +634,9 @@ func (r *Registry) executeCall(ctx context.Context, call ToolCall) (*ToolResult,
 // ExecuteAsync is Execute for executors that may suspend a call. If the
 // tool's executor implements AsyncToolExecutor, the result can have status
 // ToolStatusPending; otherwise the call runs synchronously. Failures are
-// reported as status ToolStatusFailed with a nil error, as for Execute.
+// reported as status ToolStatusFailed with a nil error, as for Execute, except
+// that a call whose context ends for a reason other than the tool's own
+// timeout returns the context's cause as the error.
 func (r *Registry) ExecuteAsync(
 	ctx context.Context, toolName string, args json.RawMessage,
 ) (*ToolExecutionResult, error) {
@@ -744,7 +777,10 @@ func (r *Registry) runAdmitted(
 
 	// Try async execution if supported
 	if run, ok := asyncEntryPoint(executor, tool, call); ok {
-		result := r.executeWithAsyncExecutor(execCtx, run, tool)
+		result, err := r.executeWithAsyncExecutor(execCtx, run, tool)
+		if err != nil {
+			return nil, err
+		}
 		if result.Status == ToolStatusPending {
 			// The executor deferred the call: it counts when it is settled.
 			r.rateLimiter.withdraw(toolName, recordedAt)
@@ -885,12 +921,15 @@ func mockExecutorFor(tool *ToolDescriptor) string {
 // result.
 func (r *Registry) executeWithAsyncExecutor(
 	ctx context.Context, run func(context.Context) (*ToolExecutionResult, error), tool *ToolDescriptor,
-) *ToolExecutionResult {
+) (*ToolExecutionResult, error) {
 	result, err := run(ctx)
 
 	if err != nil {
+		if stopped := parentStopped(ctx); stopped != nil {
+			return nil, stopped
+		}
 		errMsg := err.Error()
-		if ctx.Err() == context.DeadlineExceeded {
+		if timedOut(ctx) {
 			errMsg = fmt.Sprintf(
 				errToolTimeoutFormat,
 				ErrToolTimeout, tool.Name, tool.TimeoutMs,
@@ -899,15 +938,15 @@ func (r *Registry) executeWithAsyncExecutor(
 		return &ToolExecutionResult{
 			Status: ToolStatusFailed,
 			Error:  errMsg,
-		}
+		}, nil
 	}
 
 	// Return immediately for pending or failed status
 	if result.Status == ToolStatusPending || result.Status == ToolStatusFailed {
-		return result
+		return result, nil
 	}
 
-	return r.checkResult(tool, result.Content, result.Parts)
+	return r.checkResult(tool, result.Content, result.Parts), nil
 }
 
 // executeSyncFallback executes a tool synchronously for non-async executors
@@ -916,8 +955,11 @@ func (r *Registry) executeSyncFallback(
 ) (*ToolExecutionResult, error) {
 	result, parts, err := invokeExecutor(ctx, executor, tool, call)
 	if err != nil {
+		if stopped := parentStopped(ctx); stopped != nil {
+			return nil, stopped
+		}
 		errMsg := err.Error()
-		if ctx.Err() == context.DeadlineExceeded {
+		if timedOut(ctx) {
 			errMsg = fmt.Sprintf(
 				errToolTimeoutFormat,
 				ErrToolTimeout, tool.Name, tool.TimeoutMs,

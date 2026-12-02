@@ -463,7 +463,7 @@ func (p *Provider) predictWithResponses(
 	resp, err := p.GetHTTPClient().Do(httpReq)
 	if err != nil {
 		predictResp.Latency = time.Since(start)
-		return predictResp, nil, &providers.ProviderTransportError{Cause: err, Provider: p.ID()}
+		return predictResp, nil, providers.NewTransportError(httpReq.Context(), err, p.ID())
 	}
 	defer resp.Body.Close()
 

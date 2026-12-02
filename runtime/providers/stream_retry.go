@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/internal/retry"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 )
 
 // HostFromURL extracts only the host portion (without scheme or path)
@@ -150,14 +151,19 @@ func (p StreamRetryPolicy) BackoffFor(attempt int) time.Duration {
 //
 // It accepts what IsTransient accepts, retryable network errors, and errors
 // whose text names an h2 stream reset, GOAWAY, TCP reset, broken pipe or
-// unexpected EOF. It never accepts context cancellation, a deadline, or
-// application-layer parse errors.
+// unexpected EOF. It never accepts context cancellation, a deadline, a stop at
+// a runtime limit (limits.ErrBudgetExhausted), or application-layer parse
+// errors.
 func IsRetryableStreamError(err error) bool {
 	if err == nil {
 		return false
 	}
 	// Never retry caller cancellation or deadline.
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	// A stop at a runtime limit is never retried.
+	if errors.Is(err, limits.ErrBudgetExhausted) {
 		return false
 	}
 	// Structured error types — preferred path.

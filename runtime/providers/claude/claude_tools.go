@@ -844,7 +844,7 @@ func (p *ToolProvider) makeRequest(ctx context.Context, request *claudeRequest) 
 
 	resp, err := p.GetHTTPClient().Do(httpReq)
 	if err != nil {
-		return nil, &providers.ProviderTransportError{Cause: err, Provider: p.ID()}
+		return nil, providers.NewTransportError(httpReq.Context(), err, p.ID())
 	}
 	defer resp.Body.Close()
 

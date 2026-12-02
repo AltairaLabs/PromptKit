@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -308,9 +311,9 @@ func TestSend_ExecutionTimeoutIsBudgetExhausted(t *testing.T) {
 	assert.Equal(t, limits.LimitMaxExecutionTime, limits.ExhaustedLimit(err))
 	// The existing match and message still hold.
 	assert.True(t, errors.Is(err, stage.ErrExecutionTimeout), "got %v", err)
-	// An HTTP provider returns the context's cause, not its error, so the
-	// turn's error does not match context.DeadlineExceeded.
-	assert.False(t, errors.Is(err, context.DeadlineExceeded), "got %v", err)
+	// An HTTP provider's transport error names the context's error as well as
+	// its cause, so every classifier sees a context stop.
+	assert.True(t, errors.Is(err, context.DeadlineExceeded), "got %v", err)
 	assert.Contains(t, err.Error(), "pipeline execution timeout")
 
 	data, ok := nextLimitEvent(t, failed).Data.(*events.PipelineFailedData)
@@ -333,6 +336,37 @@ func TestStream_ExecutionTimeoutIsBudgetExhausted(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrBudgetExhausted), "got %v", err)
 	assert.True(t, errors.Is(err, stage.ErrExecutionTimeout), "got %v", err)
+	assert.Equal(t, limits.LimitMaxExecutionTime, limits.ExhaustedLimit(err))
+}
+
+// A stream cut off mid-response by the ExecutionTimeout fails with net/http's
+// body read, which returns the context's cause alone; the turn's error still
+// matches the deadline.
+func TestStream_ExecutionTimeoutAfterFirstChunkMatchesDeadline(t *testing.T) {
+	stalled := &convWire{}
+	stalled.Server = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(rw, `data: {"id":"1","choices":[{"index":0,"delta":{"role":"assistant","content":"par"}}]}`+"\n\n")
+		rw.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(stalled.Close)
+	conv := openConv(t, stalled, WithExecutionTimeout(300*time.Millisecond))
+
+	var err error
+	var text string
+	for c := range conv.Stream(context.Background(), "hi") {
+		text += c.Text
+		if c.Error != nil {
+			err = c.Error
+		}
+	}
+
+	require.Error(t, err)
+	assert.Equal(t, "par", text, "the first chunk arrived before the cut-off")
+	assert.True(t, errors.Is(err, stage.ErrExecutionTimeout), "got %v", err)
+	assert.True(t, errors.Is(err, ErrBudgetExhausted), "got %v", err)
+	assert.True(t, errors.Is(err, context.DeadlineExceeded), "got %v", err)
 	assert.Equal(t, limits.LimitMaxExecutionTime, limits.ExhaustedLimit(err))
 }
 

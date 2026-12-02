@@ -115,7 +115,7 @@ func OpenStreamWithRetryRequest(ctx context.Context, req *StreamRetryRequest) (*
 
 		resp, doErr := req.Client.Do(httpReq)
 		result, retry, classifyErr := classifyStreamAttempt(
-			resp, doErr, req.IdleTimeout, req.FrameDetector, req.ProviderName, req.Host,
+			httpReq.Context(), resp, doErr, req.IdleTimeout, req.FrameDetector, req.ProviderName, req.Host,
 		)
 		if result != nil {
 			result.Attempts = attempt + 1
@@ -204,6 +204,7 @@ func retryAfterOf(err error) time.Duration {
 // downstream consumers. On any non-terminal failure the body is closed
 // before returning so connections are not leaked.
 func classifyStreamAttempt(
+	ctx context.Context,
 	resp *http.Response,
 	doErr error,
 	idleTimeout time.Duration,
@@ -212,7 +213,7 @@ func classifyStreamAttempt(
 	url string,
 ) (result *StreamRetryResult, retry bool, err error) {
 	if doErr != nil {
-		transportErr := &ProviderTransportError{Cause: doErr, Provider: providerName}
+		transportErr := NewTransportError(ctx, doErr, providerName)
 		return nil, IsTransient(transportErr), transportErr
 	}
 
@@ -248,7 +249,7 @@ func classifyStreamAttempt(
 	buffered, peekErr := detector.PeekFirstFrame(peekReader)
 	if peekErr != nil {
 		_ = resp.Body.Close()
-		transportErr := &ProviderTransportError{Cause: peekErr, Provider: providerName}
+		transportErr := NewTransportError(ctx, peekErr, providerName)
 		return nil, IsTransient(transportErr), transportErr
 	}
 

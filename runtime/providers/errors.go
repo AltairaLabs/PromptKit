@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 )
 
@@ -58,16 +59,52 @@ func (e *ProviderTransportError) Unwrap() error {
 	return e.Cause
 }
 
+// ContextStopError returns err as an error that names why ctx ended, when it
+// has: it matches both ctx.Err() and context.Cause(ctx). net/http reports a
+// request whose context ended with the context's cause, which may match
+// neither a deadline nor a cancellation (an idle timeout, a turn's
+// ExecutionTimeout, a stop at a limit); this puts the stop back in the chain.
+// It returns err unchanged while ctx is live or err already names both.
+func ContextStopError(ctx context.Context, err error) error {
+	if err == nil || ctx.Err() == nil {
+		return err
+	}
+	cause := context.Cause(ctx)
+	if !errors.Is(err, ctx.Err()) {
+		err = fmt.Errorf("%w: %w", err, ctx.Err())
+	}
+	if !errors.Is(err, cause) {
+		err = fmt.Errorf("%w: %w", err, cause)
+	}
+	return err
+}
+
+// NewTransportError is a ProviderTransportError for a request that failed with
+// cause. When the request's context ended, the cause names that stop too (see
+// ContextStopError), so IsTransient reports false for it.
+func NewTransportError(ctx context.Context, cause error, provider string) *ProviderTransportError {
+	return &ProviderTransportError{Cause: ContextStopError(ctx, cause), Provider: provider}
+}
+
 // IsTransient returns true if err represents a transient provider failure
 // (retryable HTTP status or connection-level error). Uses errors.As to
 // traverse wrapped error chains. Context cancellation and deadline errors
-// are never transient, and neither is a stream idle timeout.
+// are never transient, and neither is a stream idle timeout or a stop at a
+// runtime limit (an error matching limits.ErrBudgetExhausted, such as a turn's
+// ExecutionTimeout or a cost budget). A transport error built with
+// NewTransportError while its request's context had ended names that stop, so
+// it is not transient either.
 func IsTransient(err error) bool {
 	if err == nil {
 		return false
 	}
 	// Context cancellation/deadline is never transient.
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	// A stop at a runtime limit (a turn's ExecutionTimeout, a cost budget) is
+	// not an infra blip: retrying or skipping it would run past the limit.
+	if errors.Is(err, limits.ErrBudgetExhausted) {
 		return false
 	}
 	// A stream idle timeout is a deadline, not a retryable infra blip. Treating

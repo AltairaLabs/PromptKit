@@ -650,12 +650,10 @@ var (
     ErrShutdownTimeout = errors.New("shutdown timeout exceeded")
     // ErrExecutionTimeout is the cause of a stage failure the pipeline's
     // ExecutionTimeout produced. The turn's error wraps ErrExecutionTimeout,
-    // which also matches limits.ErrBudgetExhausted; limits.ExhaustedLimit
-    // reports limits.LimitMaxExecutionTime for it (RFC 0020). It wraps
-    // context.DeadlineExceeded only when the stage returned the context's own
-    // error. An HTTP provider returns the context's cause instead, so match
-    // ErrExecutionTimeout or limits.ErrBudgetExhausted, not
-    // context.DeadlineExceeded.
+    // which also matches limits.ErrBudgetExhausted and context.DeadlineExceeded;
+    // limits.ExhaustedLimit reports limits.LimitMaxExecutionTime for it (RFC
+    // 0020). Match ErrBudgetExhausted or ErrExecutionTimeout first to tell it
+    // apart from the caller's own deadline.
     ErrExecutionTimeout = error(&executionTimeoutError{msg: "pipeline execution timeout"})
     // ErrInvalidPipeline is returned when building an invalid pipeline.
     ErrInvalidPipeline = errors.New("invalid pipeline configuration")
@@ -886,7 +884,7 @@ func PutElement(elem *StreamElement)
 PutElement returns a StreamElement to the pool for reuse. The element is reset before being returned to the pool to prevent data leaks. After calling PutElement, the caller must not use the element again.
 
 <a name="ResetIdleFromContext"></a>
-## func [ResetIdleFromContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L354>)
+## func [ResetIdleFromContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L352>)
 
 ```go
 func ResetIdleFromContext(ctx context.Context)
@@ -1235,7 +1233,7 @@ type BaseStage struct {
 ```
 
 <a name="NewBaseStage"></a>
-### func [NewBaseStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L452>)
+### func [NewBaseStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L450>)
 
 ```go
 func NewBaseStage(name string, stageType StageType) BaseStage
@@ -2764,7 +2762,7 @@ type EndInputter interface {
 ```
 
 <a name="ExecutionResult"></a>
-## type [ExecutionResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/pipeline.go#L1477-L1484>)
+## type [ExecutionResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/pipeline.go#L1491-L1498>)
 
 ExecutionResult represents the final result of a pipeline execution. This matches the existing pipeline.ExecutionResult for compatibility.
 
@@ -2780,7 +2778,7 @@ type ExecutionResult struct {
 ```
 
 <a name="ExecutionTrace"></a>
-## type [ExecutionTrace](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/pipeline.go#L1496-L1500>)
+## type [ExecutionTrace](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/pipeline.go#L1510-L1514>)
 
 ExecutionTrace captures execution history \(for compatibility\).
 
@@ -2805,7 +2803,7 @@ type FilterStage struct {
 ```
 
 <a name="NewFilterStage"></a>
-### func [NewFilterStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L480>)
+### func [NewFilterStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L478>)
 
 ```go
 func NewFilterStage(name string, predicate func(StreamElement) bool) *FilterStage
@@ -3516,7 +3514,7 @@ TRANSFORMED: hello
 </details>
 
 <a name="NewMapStage"></a>
-### func [NewMapStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L488>)
+### func [NewMapStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L486>)
 
 ```go
 func NewMapStage(name string, mapFunc func(StreamElement) (StreamElement, error)) *MapStage
@@ -3534,7 +3532,7 @@ func (ms *MapStage) Process(ctx context.Context, input <-chan StreamElement, out
 Process transforms each element using the map function.
 
 <a name="MaxRoundsError"></a>
-## type [MaxRoundsError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L150-L153>)
+## type [MaxRoundsError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L148-L151>)
 
 MaxRoundsError is the error the provider stage returns when the tool loop reaches its round limit. It wraps ErrMaxRoundsExceeded and matches limits.ErrBudgetExhausted.
 
@@ -3546,7 +3544,7 @@ type MaxRoundsError struct {
 ```
 
 <a name="MaxRoundsError.Error"></a>
-### func \(\*MaxRoundsError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L156>)
+### func \(\*MaxRoundsError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L154>)
 
 ```go
 func (e *MaxRoundsError) Error() string
@@ -3555,7 +3553,7 @@ func (e *MaxRoundsError) Error() string
 Error returns the error message.
 
 <a name="MaxRoundsError.ExhaustedLimit"></a>
-### func \(\*MaxRoundsError\) [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L172>)
+### func \(\*MaxRoundsError\) [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L170>)
 
 ```go
 func (e *MaxRoundsError) ExhaustedLimit() string
@@ -3564,7 +3562,7 @@ func (e *MaxRoundsError) ExhaustedLimit() string
 ExhaustedLimit returns limits.LimitMaxRounds.
 
 <a name="MaxRoundsError.Is"></a>
-### func \(\*MaxRoundsError\) [Is](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L167>)
+### func \(\*MaxRoundsError\) [Is](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L165>)
 
 ```go
 func (e *MaxRoundsError) Is(target error) bool
@@ -3573,7 +3571,7 @@ func (e *MaxRoundsError) Is(target error) bool
 Is reports whether target is limits.ErrBudgetExhausted: a round limit is a stop at a resource limit \(RFC 0020\).
 
 <a name="MaxRoundsError.Unwrap"></a>
-### func \(\*MaxRoundsError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L161>)
+### func \(\*MaxRoundsError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L159>)
 
 ```go
 func (e *MaxRoundsError) Unwrap() error
@@ -4193,7 +4191,7 @@ type PassthroughStage struct {
 ```
 
 <a name="NewPassthroughStage"></a>
-### func [NewPassthroughStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L472>)
+### func [NewPassthroughStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L470>)
 
 ```go
 func NewPassthroughStage(name string) *PassthroughStage
@@ -5499,7 +5497,7 @@ type RelevanceConfig struct {
 ```
 
 <a name="Response"></a>
-## type [Response](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/pipeline.go#L1487-L1493>)
+## type [Response](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/pipeline.go#L1501-L1507>)
 
 Response represents a response message \(for compatibility with existing pipeline\).
 
@@ -5971,7 +5969,7 @@ An empty prefix returns s unchanged, which is the single\-branch case: the const
 The original stage is not mutated, so the same instance can be wrapped more than once. Wrapping shares the underlying stage, including any state it holds. Branches needing independent state must construct separate stages.
 
 <a name="StageError"></a>
-## type [StageError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L108-L112>)
+## type [StageError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L106-L110>)
 
 StageError wraps an error with stage information. The pipeline delivers a failed stage's error to the caller as a \*StageError, except for an error the stage already emitted as an error element before returning it, which the caller receives as emitted. errors.Is and errors.As see through it to the stage's error.
 
@@ -5984,7 +5982,7 @@ type StageError struct {
 ```
 
 <a name="NewStageError"></a>
-### func [NewStageError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L325>)
+### func [NewStageError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L323>)
 
 ```go
 func NewStageError(stageName string, stageType StageType, err error) *StageError
@@ -5993,7 +5991,7 @@ func NewStageError(stageName string, stageType StageType, err error) *StageError
 NewStageError creates a new StageError.
 
 <a name="StageError.Error"></a>
-### func \(\*StageError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L115>)
+### func \(\*StageError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L113>)
 
 ```go
 func (e *StageError) Error() string
@@ -6002,7 +6000,7 @@ func (e *StageError) Error() string
 Error returns the error message.
 
 <a name="StageError.Unwrap"></a>
-### func \(\*StageError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L120>)
+### func \(\*StageError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L118>)
 
 ```go
 func (e *StageError) Unwrap() error
@@ -6023,7 +6021,7 @@ type StageFunc struct {
 ```
 
 <a name="NewStageFunc"></a>
-### func [NewStageFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L463>)
+### func [NewStageFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L461>)
 
 ```go
 func NewStageFunc(name string, stageType StageType, fn func(context.Context, <-chan StreamElement, chan<- StreamElement) error) *StageFunc
@@ -6602,7 +6600,7 @@ Execute returns ErrPipelineShuttingDown if the pipeline is shutting down. When P
 When Shutdown has abandoned the execution and output had to be dropped because the reader fell behind \(see Shutdown\), the stream still ends in an error: one wrapping ErrOutputTruncated, and the turn's own error when the turn failed. It is delivered with one last bounded wait for the reader.
 
 <a name="StreamPipeline.ExecuteSync"></a>
-### func \(\*StreamPipeline\) [ExecuteSync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/pipeline.go#L1445>)
+### func \(\*StreamPipeline\) [ExecuteSync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/pipeline.go#L1459>)
 
 ```go
 func (p *StreamPipeline) ExecuteSync(ctx context.Context, input ...StreamElement) (*ExecutionResult, error)
@@ -6622,7 +6620,7 @@ func (p *StreamPipeline) RunsToolCalls() bool
 RunsToolCalls reports whether a stage of the pipeline runs the model's tool calls \(ToolCallRunner\), so that whatever drives the pipeline, such as a duplex session, must not run them again.
 
 <a name="StreamPipeline.Shutdown"></a>
-### func \(\*StreamPipeline\) [Shutdown](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/pipeline.go#L1572>)
+### func \(\*StreamPipeline\) [Shutdown](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/pipeline.go#L1586>)
 
 ```go
 func (p *StreamPipeline) Shutdown(ctx context.Context) error
@@ -7248,7 +7246,7 @@ type TurnState struct {
 ```
 
 <a name="NewTurnState"></a>
-### func [NewTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L523>)
+### func [NewTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L521>)
 
 ```go
 func NewTurnState() *TurnState

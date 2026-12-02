@@ -15,6 +15,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"strconv"
@@ -198,8 +199,8 @@ func Do[T any](ctx context.Context, p Policy, op func(ctx context.Context) (T, e
 	var zero T
 	attempts := max(p.MaxAttempts, 1)
 	for attempt := 0; ; attempt++ {
-		if err := ctx.Err(); err != nil {
-			return zero, err
+		if ctx.Err() != nil {
+			return zero, stopError(ctx)
 		}
 		v, err := op(ctx)
 		if err == nil {
@@ -222,14 +223,24 @@ func Do[T any](ctx context.Context, p Policy, op func(ctx context.Context) (T, e
 }
 
 // afterContextEnded is what Do returns for an attempt that failed once ctx had
-// ended: the attempt's own result when its error names that end, or else
-// ctx.Err().
+// ended: the attempt's own result when its error names that end (ctx.Err() and
+// context.Cause(ctx)), or else an error that matches both.
 func afterContextEnded[T any](ctx context.Context, v T, err error) (T, error) {
-	if errors.Is(err, ctx.Err()) {
+	cause := context.Cause(ctx)
+	if errors.Is(err, ctx.Err()) && errors.Is(err, cause) {
 		return v, err
 	}
 	var zero T
-	return zero, ctx.Err()
+	return zero, stopError(ctx)
+}
+
+// stopError is the error for an ended ctx: ctx.Err(), and the cause the
+// context ended with when that differs, so errors.Is matches both.
+func stopError(ctx context.Context) error {
+	if cause := context.Cause(ctx); cause != ctx.Err() {
+		return fmt.Errorf("%w: %w", ctx.Err(), cause)
+	}
+	return ctx.Err()
 }
 
 // next decides what follows the given failed attempt (0-based) of attempts:
@@ -282,7 +293,7 @@ func Sleep(ctx context.Context, d time.Duration) error {
 	defer t.Stop()
 	select {
 	case <-ctx.Done():
-		return ctx.Err()
+		return stopError(ctx)
 	case <-t.C:
 		return nil
 	}

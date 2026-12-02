@@ -278,6 +278,22 @@ A composition step's error named the step twice for a prompt or agent step, as `
 | Match a step's error message | `step "<id>": <cause>`, or `step "<par>": branch "<id>": <cause>` for a parallel branch, with each step named once | match the new message, or use `errors.Is` and `errors.As` |
 | Call the executor from `stage.NewCompositionStepExecutor` directly | its errors no longer start with `step "<id>": ` | add the step's name yourself if you need it |
 
+#### A call stopped by its context reports why
+
+A tool call whose context ends for a reason other than the tool's own timeout now returns the context's cause as the error, from `Registry.Execute`, `ExecuteCall`, `ExecuteCallWith`, `ExecuteAsync`, `ExecuteAsyncAdmitted` and `ExecuteCallAsyncAdmitted`, so `errors.Is(err, stage.ErrExecutionTimeout)` and `errors.Is(err, context.Canceled)` match. Before, a parent deadline was reported in the result as `tool execution timed out: <tool> exceeded <TimeoutMs>ms timeout`, which reads `0ms` when the tool has no `TimeoutMs`; a cancel already reported `context canceled`, in the result. The tool's own timeout keeps its `exceeded <n>ms timeout` result and `ErrToolTimeout`.
+
+In the provider stage, such a call now emits `tool.call.failed` instead of `tool.call.completed` with a failed status, the `AfterExecution` hooks do not run for it, and the persisted tool-result text is `Error: <cause>`. The `tool_exec` eval reports it as `tool_exec: "<tool>" failed: <cause>`, where it reported `reported error: ...`.
+
+`providers.IsTransient`, `IsRetryableStreamError` and `DoWithRetry` treat a context stop and a stop at a limit (an error matching `limits.ErrBudgetExhausted`, such as a turn's `ExecutionTimeout`) as final. A provider's transport error for a request whose context had ended now matches both `ctx.Err()` and `context.Cause(ctx)`, and `DoWithRetry` returns an error matching both.
+
+| If you | You will see | Change |
+|---|---|---|
+| Read `ToolResult.Error` for a call cut off by the turn's timeout | a Go error from the call, where the result held the text | handle the returned error; match it with `errors.Is` |
+| Match `exceeded 0ms timeout` | it no longer appears | match the cause with `errors.Is` |
+| Count `tool.call.completed` with a failed status for a cut-off call | `tool.call.failed` | count failed events |
+| Treat `context.Canceled` as "the caller gave up" | a turn the idle timeout, a cost budget or another runtime stop ended also matches `context.Canceled` (and `context.DeadlineExceeded` for the execution timeout), as it matches its own cause | test `stage.ErrIdleTimeout`, `limits.ErrBudgetExhausted` and `stage.ErrExecutionTimeout` first |
+| Retry or skip when `providers.IsTransient(err)` | a stop at a limit or a context stop is not retried or skipped | none |
+
 ### Workflows
 
 #### A state writes only its own artifacts
@@ -1738,7 +1754,7 @@ vLLM, Ollama and Imagen now use a resolved `credential:`. vLLM falls back to `ad
 
 | If you | You will see | Change |
 |---|---|---|
-| Hit the pipeline's `ExecutionTimeout` or `IdleTimeout` | the turn fails with an error wrapping `stage.ErrExecutionTimeout` (and `context.DeadlineExceeded` only when the stage returned the context's own error; an HTTP provider returns the cause instead), or `stage.ErrIdleTimeout`, where `ExecuteSync` returned a truncated result with a nil error | handle the error |
+| Hit the pipeline's `ExecutionTimeout` or `IdleTimeout` | the turn fails with an error wrapping `stage.ErrExecutionTimeout` (which also matches `limits.ErrBudgetExhausted` and `context.DeadlineExceeded`; match `ErrBudgetExhausted` or `ErrExecutionTimeout` first to tell it apart from the caller's own deadline), or `stage.ErrIdleTimeout`, where `ExecuteSync` returned a truncated result with a nil error | handle the error |
 | Stream into a pipeline and an upstream stage fails | the streaming provider stage drops the turn in progress instead of sending a half-received turn to the model | nothing |
 | Call `Shutdown` while a reader is slow | a reader that reads within the grace period gets every element and the error. About half of the elements were dropped before | nothing |
 | Stop reading an execution's output during `Shutdown` | the execution drops the rest of its output and its stream ends with `stage.ErrOutputTruncated`, which also wraps the turn's own error. `ExecuteSync` returns it | treat it as "the turn ran but its output was cut"; do not retry as for `ErrPipelineShuttingDown`, which means the turn never ran |

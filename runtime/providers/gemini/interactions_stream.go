@@ -120,7 +120,7 @@ func (p *ToolProvider) predictStreamWithInteractions(
 
 	resp, err := p.GetStreamingHTTPClient().Do(httpReq)
 	if err != nil {
-		return nil, &providers.ProviderTransportError{Cause: err, Provider: p.ID()}
+		return nil, providers.NewTransportError(httpReq.Context(), err, p.ID())
 	}
 
 	if resp.StatusCode != http.StatusOK {

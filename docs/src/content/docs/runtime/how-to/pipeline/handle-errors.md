@@ -141,7 +141,7 @@ for elem := range output {
 
 ## 6. Bound a turn (optional)
 
-Two pipeline settings bound a turn. When `ExecutionTimeout` passes, the turn's error wraps `stage.ErrExecutionTimeout`, which also matches `limits.ErrBudgetExhausted`; `limits.ExhaustedLimit` returns `max_execution_time`. It wraps `context.DeadlineExceeded` only when the stage returned the context's own error. An HTTP provider returns the context's cause instead, so match `stage.ErrExecutionTimeout` or `limits.ErrBudgetExhausted`, not `context.DeadlineExceeded`. When `IdleTimeout` fires, the error wraps `stage.ErrIdleTimeout`. Either way the turn fails and `ExecuteSync` returns the error. Only a cancellation of your own context ends a turn without one.
+Two pipeline settings bound a turn. When `ExecutionTimeout` passes, the turn's error wraps `stage.ErrExecutionTimeout`, which also matches `limits.ErrBudgetExhausted` and `context.DeadlineExceeded`; `limits.ExhaustedLimit` returns `max_execution_time`. Match `ErrBudgetExhausted` or `ErrExecutionTimeout` first to tell it apart from the caller's own deadline. When `IdleTimeout` fires, the error wraps `stage.ErrIdleTimeout` and also matches `context.Canceled`. A runtime stop always matches the context's own error as well as its cause, so test `stage.ErrIdleTimeout`, `limits.ErrBudgetExhausted` and `stage.ErrExecutionTimeout` before `context.Canceled` and `context.DeadlineExceeded`; a host that treats `context.Canceled` as "the caller gave up" should do the same. Either way the turn fails and `ExecuteSync` returns the error. Only a cancellation of your own context ends a turn without one.
 
 ```go
 cfg := stage.DefaultPipelineConfig().
