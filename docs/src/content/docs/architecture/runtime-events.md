@@ -166,7 +166,7 @@ bus.Subscribe(events.EventTemplateRendered, func(e *events.Event) {
 - `composition.step.started`, `composition.step.completed`
 - `composition.branch.evaluated`, `composition.parallel.completed`
 
-`composition.step.completed` (`CompositionStepCompletedData`) carries the step's ID, kind, input, output, attempt and error message, and the same `ErrorKind` and `Limit` fields as `pipeline.failed`, taken from the step's error. An agent step whose tool loop reached its round limit reports `budget_exhausted` and `agent_step_max_rounds`. The step's error still matches `stage.ErrMaxRoundsExceeded`, and `errors.As` still finds its `*stage.MaxRoundsError`. A `CompositionRecorder` stores the two fields on the step's `CompositionStepRecord` too.
+`composition.step.completed` (`CompositionStepCompletedData`) carries the step's ID, kind, input, output, attempt and error message, and the same `ErrorKind` and `Limit` fields as `pipeline.failed`, taken from the step's error. An agent step whose tool loop reached its round limit reports `budget_exhausted` and `agent_step_max_rounds`. A step cut off by the turn's `ExecutionTimeout` reports `budget_exhausted` and `max_execution_time`, even when what it returned was the context's own error or a tool failure; its error then ends with `: pipeline execution timeout`. The step's error still matches `stage.ErrMaxRoundsExceeded`, and `errors.As` still finds its `*stage.MaxRoundsError`. A `CompositionRecorder` stores the two fields on the step's `CompositionStepRecord` too.
 
 ### Streaming, conversation and reasoning
 
