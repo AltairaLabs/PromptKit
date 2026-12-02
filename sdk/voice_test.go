@@ -2,12 +2,16 @@ package sdk
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/stretchr/testify/assert"
@@ -268,4 +272,25 @@ func TestOpenVoice_StartPumpsMicFramesWhileAlive(t *testing.T) {
 
 	cancel()
 	<-done
+}
+
+// Start swallows only the caller's own cancel. A stop the runtime ended the
+// session with also matches context.Canceled, and is returned.
+func TestSessionEndError(t *testing.T) {
+	idle := fmt.Errorf("%w: %w", context.Canceled, stage.ErrIdleTimeout)
+	execTimeout := fmt.Errorf("%w: %w: %w", context.DeadlineExceeded, stage.ErrExecutionTimeout, limits.ErrBudgetExhausted)
+	cost := fmt.Errorf("%w: %w", context.Canceled, &limits.CostBudgetError{Spent: 2, Max: 1})
+	other := errors.New("device lost")
+
+	assert.NoError(t, sessionEndError(nil))
+	assert.NoError(t, sessionEndError(context.Canceled))
+	assert.NoError(t, sessionEndError(fmt.Errorf("send chunk: %w", context.Canceled)))
+	assert.Equal(t, idle, sessionEndError(idle))
+	assert.Equal(t, execTimeout, sessionEndError(execTimeout))
+	assert.Equal(t, cost, sessionEndError(cost))
+	assert.Equal(t, other, sessionEndError(other))
+	assert.True(t, isCallerCancel(context.Canceled))
+	assert.False(t, isCallerCancel(idle))
+	assert.False(t, isCallerCancel(cost))
+	assert.False(t, isCallerCancel(other))
 }

@@ -291,6 +291,7 @@ In the provider stage, such a call now emits `tool.call.failed` instead of `tool
 | Read `ToolResult.Error` for a call cut off by the turn's timeout | a Go error from the call, where the result held the text | handle the returned error; match it with `errors.Is` |
 | Match `exceeded 0ms timeout` | it no longer appears | match the cause with `errors.Is` |
 | Count `tool.call.completed` with a failed status for a cut-off call | `tool.call.failed` | count failed events |
+| Treat `context.Canceled` as "the caller gave up" | a turn the idle timeout, a cost budget or another runtime stop ended also matches `context.Canceled` (and `context.DeadlineExceeded` for the execution timeout), as it matches its own cause | test `stage.ErrIdleTimeout`, `limits.ErrBudgetExhausted` and `stage.ErrExecutionTimeout` first |
 | Retry or skip when `providers.IsTransient(err)` | a stop at a limit or a context stop is not retried or skipped | none |
 
 ### Workflows

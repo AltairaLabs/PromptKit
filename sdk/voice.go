@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 )
 
@@ -159,7 +161,7 @@ func (c *Conversation) Start(ctx context.Context) error {
 		defer wg.Done()
 		e := sess.Start(ctx)
 		logger.Info("voice device session.Start returned", "err", e)
-		if e != nil && !errors.Is(e, context.Canceled) {
+		if e != nil && !isCallerCancel(e) {
 			trySendErr(errCh, e)
 			cancel()
 		}
@@ -187,10 +189,26 @@ func (c *Conversation) Start(ctx context.Context) error {
 	case err = <-errCh:
 	default:
 	}
-	if err != nil && !errors.Is(err, context.Canceled) {
-		return err
+	return sessionEndError(err)
+}
+
+// isCallerCancel reports whether err is only the caller giving up: it matches
+// context.Canceled and no runtime stop. A stop the runtime ended the turn with
+// (the idle timeout, the execution timeout, a limit) also matches
+// context.Canceled or context.DeadlineExceeded, so it is told apart by its
+// own error.
+func isCallerCancel(err error) bool {
+	return errors.Is(err, context.Canceled) &&
+		!errors.Is(err, stage.ErrIdleTimeout) && !errors.Is(err, limits.ErrBudgetExhausted)
+}
+
+// sessionEndError is the error Start returns for the error that ended the
+// session: nil for the caller's own cancel, err otherwise.
+func sessionEndError(err error) error {
+	if err == nil || isCallerCancel(err) {
+		return nil
 	}
-	return nil
+	return err
 }
 
 // trySendErr does a non-blocking send of a non-nil error onto ch.

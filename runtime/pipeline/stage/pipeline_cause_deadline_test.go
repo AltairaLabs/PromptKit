@@ -52,12 +52,18 @@ func TestWithTimeoutCause_NamesTheDeadlineAndTheCause(t *testing.T) {
 
 		require.Equal(t, both, got)
 	})
-	t.Run("an idle-timeout cause does not gain context.Canceled", func(t *testing.T) {
+	t.Run("an idle-timeout cause alone gains context.Canceled", func(t *testing.T) {
 		raw := fmt.Errorf("read body: %w", ErrIdleTimeout)
 
 		got := failure(canceled(ErrIdleTimeout)).withTimeoutCause(raw)
 
-		assert.Equal(t, raw, got)
-		assert.NotErrorIs(t, got, context.Canceled)
+		assert.ErrorIs(t, got, ErrIdleTimeout)
+		assert.ErrorIs(t, got, context.Canceled)
+		assert.Equal(t, "context canceled: read body: "+ErrIdleTimeout.Error(), got.Error())
+	})
+	t.Run("a live execution context leaves the error alone", func(t *testing.T) {
+		raw := fmt.Errorf("read body: %w", ErrIdleTimeout)
+
+		assert.Equal(t, raw, failure(context.Background()).withTimeoutCause(raw))
 	})
 }
