@@ -21,6 +21,10 @@ const (
 // inputRefRoot is the special root token that refers to the composition's input.
 const inputRefRoot = "input"
 
+// extensionKind is the schema's pattern for a vendor-namespaced step kind
+// (ExtensionStep), such as "omnia.judge".
+var extensionKind = regexp.MustCompile(`^[a-z][a-z0-9_-]*\.[a-z][a-z0-9_.-]*$`)
+
 // minParallelBranches is the minimum number of branches a parallel step must have.
 const minParallelBranches = 2
 
@@ -35,11 +39,13 @@ type Available struct {
 	Prompts []string
 	Tools   []string
 	Evals   []string
-	// HostSuppliedTools reports a tool reference that does not resolve to
-	// Tools as a warning instead of an error: the host may register the tool
-	// itself (a tool executor, an MCP server, a tool added after the pack
-	// opens), so a pack need not carry every tool its compositions call.
-	HostSuppliedTools bool
+	// HostDefined reports, as warnings instead of errors, the findings about
+	// what a host or runtime may supply rather than the pack: a tool reference
+	// that does not resolve to Tools (the host may register the tool), a
+	// vendor-namespaced step kind such as "omnia.judge", and a reduce strategy
+	// outside append, replace and barrier. The schema allows the last two;
+	// this runtime cannot run them, so a step that uses one fails when it runs.
+	HostDefined bool
 }
 
 // stringSet converts a slice of strings to a presence map.
@@ -97,14 +103,14 @@ func Validate(name string, c *Composition, avail Available) *ValidationResult {
 	}
 	stepIDs := validateStepIDs(name, c, r)
 	prompts, tools, evals := stringSet(avail.Prompts), stringSet(avail.Tools), stringSet(avail.Evals)
-	toolFindings := &r.Errors
-	if avail.HostSuppliedTools {
-		toolFindings = &r.Warnings
+	hostDefined := &r.Errors
+	if avail.HostDefined {
+		hostDefined = &r.Warnings
 	}
 	forEachStep(c.Steps, func(s *Step) {
-		validateReferences(name, s, prompts, tools, evals, toolFindings, r)
+		validateReferences(name, s, prompts, tools, evals, hostDefined, r)
 		validateRefRoots(name, s, stepIDs, r)
-		validateKind(name, s, r)
+		validateKind(name, s, hostDefined, r)
 	})
 	validateGraphTargets(name, c, stepIDs, r)
 	validateAcyclic(name, c, r)
@@ -114,10 +120,10 @@ func Validate(name string, c *Composition, avail Available) *ValidationResult {
 }
 
 // validateReferences checks rule 3.
-// An unresolved tool reference is appended to toolFindings, which is the
-// result's Errors or, for host-supplied tools, its Warnings.
+// An unresolved tool reference is appended to hostDefined, which is the
+// result's Errors or, with Available.HostDefined, its Warnings.
 func validateReferences(
-	name string, s *Step, prompts, tools, evals map[string]bool, toolFindings *[]string, r *ValidationResult,
+	name string, s *Step, prompts, tools, evals map[string]bool, hostDefined *[]string, r *ValidationResult,
 ) {
 	pfx := fmt.Sprintf("compositions[%q].steps[%q]", name, s.ID)
 	switch s.Kind {
@@ -127,20 +133,20 @@ func validateReferences(
 		}
 	case KindTool:
 		if s.Tool != "" && !tools[s.Tool] {
-			*toolFindings = append(*toolFindings, fmt.Sprintf("%s: tool %q does not reference a valid tool", pfx, s.Tool))
+			*hostDefined = append(*hostDefined, fmt.Sprintf("%s: tool %q does not reference a valid tool", pfx, s.Tool))
 		}
 	case KindBranch, KindParallel:
 		// no key-set references for branch/parallel — tools and prompts are on child steps
 	}
-	validateAgentTools(pfx, s, tools, toolFindings)
+	validateAgentTools(pfx, s, tools, hostDefined)
 	validateModifierEvals(pfx, s, evals, r)
 }
 
 // validateAgentTools checks agent-step tool references (rule 3 sub-check).
-func validateAgentTools(pfx string, s *Step, tools map[string]bool, toolFindings *[]string) {
+func validateAgentTools(pfx string, s *Step, tools map[string]bool, hostDefined *[]string) {
 	for _, tname := range s.Tools {
 		if !tools[tname] {
-			*toolFindings = append(*toolFindings, fmt.Sprintf("%s: tool %q does not reference a valid tool", pfx, tname))
+			*hostDefined = append(*hostDefined, fmt.Sprintf("%s: tool %q does not reference a valid tool", pfx, tname))
 		}
 	}
 }
@@ -226,8 +232,9 @@ func predicatePaths(p *Predicate) []any {
 	return out
 }
 
-// validateKind checks rules 5, 6, 7, 11 for a single step.
-func validateKind(name string, s *Step, r *ValidationResult) {
+// validateKind checks rules 5, 6, 7, 11 for a single step. A vendor-namespaced
+// kind and an unknown reduce strategy go to hostDefined.
+func validateKind(name string, s *Step, hostDefined *[]string, r *ValidationResult) {
 	pfx := fmt.Sprintf("compositions[%q].steps[%q]", name, s.ID)
 	// depends_on and modifiers are cross-kind fields; intentionally absent so they
 	// are never flagged as "field not allowed".
@@ -240,7 +247,7 @@ func validateKind(name string, s *Step, r *ValidationResult) {
 	}
 	set, known := allowed[s.Kind]
 	if !known {
-		r.Errors = append(r.Errors, fmt.Sprintf("%s: unknown kind %q", pfx, s.Kind))
+		reportUnknownKind(pfx, s.Kind, hostDefined, r)
 		return
 	}
 	for _, f := range presentKindFields(s) {
@@ -259,7 +266,7 @@ func validateKind(name string, s *Step, r *ValidationResult) {
 		if len(s.Branches) < minParallelBranches {
 			r.Errors = append(r.Errors, fmt.Sprintf("%s: parallel step must have at least two branches", pfx))
 		}
-		validateReducer(pfx, s.Reduce, r)
+		validateReducer(pfx, s.Reduce, hostDefined, r)
 	case KindBranch:
 		if s.Then == "" {
 			r.Errors = append(r.Errors, fmt.Sprintf("%s: branch step must declare then", pfx))
@@ -310,8 +317,19 @@ func presentKindFields(s *Step) []string {
 	return f
 }
 
+// reportUnknownKind reports a kind outside the v1 set: to hostDefined when it is
+// vendor-namespaced, which the schema allows, and as an error otherwise.
+func reportUnknownKind(pfx string, kind StepKind, hostDefined *[]string, r *ValidationResult) {
+	finding := fmt.Sprintf("%s: unknown kind %q", pfx, kind)
+	if extensionKind.MatchString(kind) {
+		*hostDefined = append(*hostDefined, finding)
+		return
+	}
+	r.Errors = append(r.Errors, finding)
+}
+
 // validateReducer checks rule 6's reducer half.
-func validateReducer(pfx string, red *Reducer, r *ValidationResult) {
+func validateReducer(pfx string, red *Reducer, hostDefined *[]string, r *ValidationResult) {
 	if red == nil {
 		r.Errors = append(r.Errors, fmt.Sprintf("%s: parallel step must declare reduce", pfx))
 		return
@@ -319,7 +337,7 @@ func validateReducer(pfx string, red *Reducer, r *ValidationResult) {
 	switch red.Strategy {
 	case ReduceAppend, ReduceReplace, ReduceBarrier:
 	default:
-		r.Errors = append(r.Errors, fmt.Sprintf(
+		*hostDefined = append(*hostDefined, fmt.Sprintf(
 			"%s: reduce.strategy %q is not valid (append|replace|barrier)", pfx, red.Strategy))
 	}
 	if red.Into == "" {

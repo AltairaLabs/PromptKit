@@ -966,10 +966,12 @@ func LoadPack(filePath string) (*Pack, error) {
 // Among the errors are the eval definitions evals.ValidateEvals rejects, at
 // pack level and in each prompt.
 //
-// It leaves out two kinds of warning ValidateDetailed reports: undeclared
-// prompt tools, and eval triggers this runtime does not know. Callers have
-// treated every Validate finding as blocking, and both are legitimate in a
-// valid pack: a host may supply the tool, and the schema leaves trigger open.
+// It leaves out three kinds of warning ValidateDetailed reports: undeclared
+// prompt tools, eval triggers this runtime does not know, and composition
+// warnings. Callers have treated every Validate finding as blocking, and all
+// are legitimate in a valid pack: a host may supply a tool, the schema leaves
+// trigger open, and a composition may call a host's tool or step kind or be
+// run through OpenComposition rather than a workflow.
 // Use ValidateDetailed to see them and to tell errors from warnings.
 func (p *Pack) Validate() []string {
 	r := p.validateDetailed(false)
@@ -995,8 +997,9 @@ type PackValidationResult struct {
 //     values as examples, not an enum, but the SDK skips such an eval.
 //
 // Workflow, agents, governance and composition findings keep the severity
-// their own validators give them, except that a composition tool reference the
-// pack's tools do not define is a warning, as it is for a prompt.
+// their own validators give them, except that what a host may supply to a
+// composition (a tool, a vendor step kind, a reduce strategy) is a warning, as
+// a prompt's undeclared tool is. Validate reports composition errors only.
 func (p *Pack) ValidateDetailed() *PackValidationResult {
 	return p.validateDetailed(true)
 }
@@ -1031,7 +1034,9 @@ func (p *Pack) validateDetailed(detailed bool) *PackValidationResult {
 	if len(p.Compositions) > 0 || p.Workflow != nil {
 		comp := p.validateCompositions(true)
 		r.Errors = append(r.Errors, comp.Errors...)
-		r.Warnings = append(r.Warnings, comp.Warnings...)
+		if detailed {
+			r.Warnings = append(r.Warnings, comp.Warnings...)
+		}
 	}
 	return r
 }
@@ -1075,23 +1080,23 @@ func (p *Pack) ValidateCompositions() *composition.ValidationResult {
 	return p.validateCompositions(false)
 }
 
-// ValidateCompositionsAllowingHostTools is ValidateCompositions, except that a
-// tool reference the pack's tools do not define is a warning rather than an
-// error, because the host may supply that tool. Pack loaders use it.
-func (p *Pack) ValidateCompositionsAllowingHostTools() *composition.ValidationResult {
+// ValidateCompositionsForLoad is ValidateCompositions for a pack being opened:
+// what a host or runtime may supply rather than the pack is a warning, not an
+// error. That is a tool the pack's tools do not define, a vendor-namespaced
+// step kind and a reduce strategy outside the v1 set (see
+// composition.Available.HostDefined). Pack loaders use it.
+func (p *Pack) ValidateCompositionsForLoad() *composition.ValidationResult {
 	return p.validateCompositions(true)
 }
 
-// validateCompositions is ValidateCompositions, with hostTools reporting a tool
-// reference the pack's tools do not define as a warning: the load path and
-// ValidateDetailed treat it as they treat a prompt's undeclared tool, which a
-// host may supply.
-func (p *Pack) validateCompositions(hostTools bool) *composition.ValidationResult {
+// validateCompositions is ValidateCompositions, with hostDefined reporting the
+// host-defined findings as warnings.
+func (p *Pack) validateCompositions(hostDefined bool) *composition.ValidationResult {
 	avail := composition.Available{
-		Prompts:           p.ListPrompts(),
-		Tools:             p.toolKeys(),
-		Evals:             p.evalKeys(),
-		HostSuppliedTools: hostTools,
+		Prompts:     p.ListPrompts(),
+		Tools:       p.toolKeys(),
+		Evals:       p.evalKeys(),
+		HostDefined: hostDefined,
 	}
 	res := composition.ValidateAll(p.Compositions, avail)
 

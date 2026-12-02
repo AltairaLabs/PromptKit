@@ -45,9 +45,26 @@ func TestPack_ValidateDetailed_UndeclaredCompositionToolIsAWarning(t *testing.T)
 	assert.Empty(t, r.Errors)
 	assert.Equal(t, []string{toolT, toolA, "compositions defined but no workflow references them"}, r.Warnings)
 
-	host := p.ValidateCompositionsAllowingHostTools()
+	host := p.ValidateCompositionsForLoad()
 	assert.Empty(t, host.Errors)
 
 	strict := p.ValidateCompositions()
 	assert.Equal(t, []string{toolT, toolA}, strict.Errors)
+}
+
+// Validate reports composition errors but not composition warnings: its
+// callers block on every finding, and a composition calling a host's tool is
+// valid.
+func TestPack_Validate_KeepsCompositionErrorsAndDropsWarnings(t *testing.T) {
+	p := validPackForSeverity()
+	p.Compositions = map[string]*composition.Composition{
+		"flow": {Version: 1, Steps: []*composition.Step{
+			{ID: "t", Kind: composition.KindTool, Tool: "host_tool"},
+			{ID: "p", Kind: composition.KindPrompt, PromptTask: "missing"},
+		}},
+	}
+
+	assert.Equal(t,
+		[]string{`compositions["flow"].steps["p"]: prompt_task "missing" does not reference a valid prompt`},
+		p.Validate())
 }

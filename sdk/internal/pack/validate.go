@@ -303,16 +303,14 @@ func (e *CompositionValidationError) Error() string {
 
 // validateCompositionSection runs the RFC 0010 composition checks: each
 // composition's rules and references, and each workflow state's composition
-// reference. An error refuses the pack; a warning is logged. A tool reference
-// the pack's tools do not define is a warning, since the host may supply it.
+// reference. An error refuses the pack. Warnings, such as a tool the host may
+// supply, are not logged here (OpenComposition loads a pack twice);
+// sdk.ValidatePack reports them.
 func validateCompositionSection(p *Pack) error {
 	if len(p.Compositions) == 0 && p.Workflow == nil {
 		return nil
 	}
-	res := p.ValidateCompositionsAllowingHostTools()
-	for _, w := range res.Warnings {
-		logger.Warn("pack compositions", "warning", w)
-	}
+	res := p.ValidateCompositionsForLoad()
 	if res.HasErrors() {
 		return &CompositionValidationError{Errors: res.Errors, Warnings: res.Warnings}
 	}

@@ -188,13 +188,14 @@ The pack compiler set the same `pipeline` block on every compiled prompt: `templ
 
 #### Compositions are validated when a pack opens
 
-The RFC 0010 composition checks never ran outside tests, so a pack with a broken composition opened and failed only when the composition ran. They now run when a pack loads, next to the workflow, agents and governance checks, and in `Pack.Validate` and `Pack.ValidateDetailed`. A step tool that the pack's `tools` do not define is a warning, as it is for a prompt, because the host may register the tool. `Pack.ValidateCompositions` still reports it as an error; `Pack.ValidateCompositionsAllowingHostTools` reports it as a warning.
+The RFC 0010 composition checks never ran outside tests, so a pack with a broken composition opened and failed only when the composition ran. They now run when a pack loads, next to the workflow, agents and governance checks. `Pack.ValidateDetailed` reports their errors and warnings, and `Pack.Validate` reports their errors. What a host or runtime may supply rather than the pack is a warning, not an error: a step tool the pack's `tools` do not define, a vendor-namespaced step kind such as `omnia.judge`, and a `reduce.strategy` other than `append`, `replace` or `barrier`. A step that uses a kind or strategy this runtime does not implement still fails when it runs. `Pack.ValidateCompositions` keeps all three as errors, and `Pack.ValidateCompositionsForLoad` reports them as warnings.
 
 | If you | You will see | Change |
 |---|---|---|
-| Open a pack whose composition breaks a rule, such as an agent step with no `termination`, a `parallel` step with one branch, or a step id that does not resolve | `Open`, `OpenWorkflow` and `OpenComposition` fail with `*pack.CompositionValidationError`, listing every finding | fix the composition. The schema already rejects most of these, so only packs opened with `WithSkipSchemaValidation` reach this check |
-| Open a pack whose workflow state names a composition the pack does not define, or whose step names a prompt or eval it does not define | the same error | fix the reference |
-| Open a pack whose composition step calls a tool the pack does not define | a warning in the log; the pack opens | none, if the host registers the tool |
+| Open a pack whose composition breaks a rule, such as an agent step with no `termination`, a `parallel` step with one branch, a cycle, or a `${...}` reference in `args` to a step that does not exist | `Open`, `OpenWorkflow` and `OpenComposition` fail with `composition validation failed: <first finding>`, followed by the number of findings when there is more than one | fix the composition. The schema rejects some of these, but not references, cycles or `${...}` roots |
+| Open a pack whose workflow state names a composition the pack does not define, or whose step names a prompt, eval or step it does not define | the same error | fix the reference |
+| Open a pack whose composition step calls a tool the pack does not define, or uses a vendor step kind or reduce strategy | the pack opens; `ValidatePack` reports a `composition` warning | none, if the host supplies it |
+| Call `Pack.Validate` or `Pack.ValidateDetailed` | composition errors among the findings; `ValidateDetailed` also lists composition warnings | treat them as you treat other pack errors |
 
 ### Workflows
 

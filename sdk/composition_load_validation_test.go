@@ -59,3 +59,47 @@ func TestOpenWorkflow_OpensCompositionCallingAToolThePackLacks(t *testing.T) {
 	t.Cleanup(func() { _ = wc.Close() })
 	require.Equal(t, "compose", wc.CurrentState())
 }
+
+// vendorKindPackJSON is a schema-valid pack whose workflow runs one
+// composition and which carries a second that uses a vendor step kind.
+const vendorKindPackJSON = `{
+	"id": "vendor-kind",
+	"name": "vendor-kind",
+	"version": "1.0.0",
+	"template_engine": {"version": "v1", "syntax": "handlebars", "features": []},
+	"prompts": {
+		"placeholder": {"id": "placeholder", "name": "Placeholder", "version": "1.0.0", "system_template": "unused"}
+	},
+	"tools": {
+		"echo": {"name": "echo", "description": "Echoes its input.",
+			"parameters": {"type": "object", "properties": {"value": {"type": "string"}}, "required": ["value"]}}
+	},
+	"workflow": {"version": 1, "entry": "compose",
+		"states": {"compose": {"orchestration": "composition", "composition": "flow", "terminal": true}}},
+	"compositions": {
+		"flow": {"version": 1, "output": "a",
+			"steps": [{"id": "a", "kind": "tool", "tool": "echo", "args": {"value": "${input}"}}]},
+		"vendor": {"version": 1, "output": "j", "steps": [{"id": "j", "kind": "acme.judge"}]}
+	}
+}`
+
+// A composition may use a vendor-namespaced step kind, which the schema allows
+// and this runtime cannot run. A schema-valid pack carrying one still opens,
+// with full schema validation, and ValidatePack reports the kind as a
+// composition warning.
+func TestOpenWorkflow_OpensPackWithVendorStepKind(t *testing.T) {
+	path := createTestPackFile(t, vendorKindPackJSON)
+
+	wc, err := OpenWorkflow(path, WithProvider(mock.NewProvider("m", "m", false)))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
+
+	issues, err := ValidatePack(path, false)
+	require.NoError(t, err)
+	require.Equal(t, []PackIssue{
+		{Severity: "warning", Kind: "composition",
+			Reason: `compositions["vendor"].steps["j"]: unknown kind "acme.judge"`},
+		{Severity: "warning", Kind: "composition",
+			Reason: `composition "vendor" is not referenced by any workflow state`},
+	}, issues)
+}
