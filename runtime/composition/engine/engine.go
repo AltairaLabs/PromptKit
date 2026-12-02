@@ -42,7 +42,9 @@ type Engine struct {
 // SetLimits sets the resource limits the engine runs steps under (RFC 0020).
 // A step with a retry modifier is attempted l.EffectiveRetryAttempts() times;
 // its max_attempts narrows that only under l.UsePackLimits. Without a call
-// the runtime's defaults apply. Call it before Execute.
+// the runtime's defaults apply. Call it before Execute. A host that builds
+// the engine for a composition stage's deps passes
+// stage.CompositionEngineLimits(deps).
 func (e *Engine) SetLimits(l limits.Limits) { e.limits = l }
 
 // New builds an Engine around a StepExecutor.
@@ -190,10 +192,18 @@ func (e *Engine) runLeaf(ctx context.Context, step *composition.Step, scope Scop
 	return decodeOutput(out)
 }
 
+// NonRetryable is implemented by a step error that another attempt cannot
+// fix, such as a tool call held for an approval the step cannot wait for.
+// The engine does not retry an attempt whose error chain holds one that
+// reports true.
+type NonRetryable interface {
+	NonRetryable() bool
+}
+
 // execWithRetry invokes the executor, retrying per the step's retry modifier
 // (see retryAttempts). An attempt that fails as budget_exhausted
 // (limits.ErrBudgetExhausted) is never retried: another attempt would spend
-// past the limit (RFC 0020). Returns the raw output, the number of attempts
+// past the limit (RFC 0020). Nor is one whose error is NonRetryable. Returns the raw output, the number of attempts
 // actually made, and any error; the last error propagates. Used by runLeaf,
 // so parallel branches inherit retry too.
 func (e *Engine) execWithRetry(
@@ -209,12 +219,22 @@ func (e *Engine) execWithRetry(
 		if err == nil {
 			return out, i + 1, nil
 		}
-		if errors.Is(err, limits.ErrBudgetExhausted) {
+		if !retryable(err) {
 			return nil, i + 1, err
 		}
 		lastErr = err
 	}
 	return nil, attempts, lastErr
+}
+
+// retryable reports whether another attempt may fix err: it matches neither
+// limits.ErrBudgetExhausted nor a NonRetryable that reports true.
+func retryable(err error) bool {
+	if errors.Is(err, limits.ErrBudgetExhausted) {
+		return false
+	}
+	var nr NonRetryable
+	return !errors.As(err, &nr) || !nr.NonRetryable()
 }
 
 // retryAttempts is the total attempts a step gets: 1 without a retry
@@ -226,9 +246,8 @@ func (e *Engine) retryAttempts(step *composition.Step) int {
 		return 1
 	}
 	attempts := e.limits.EffectiveRetryAttempts()
-	if packMax := packspec.Deref(step.Modifiers.Retry.MaxAttempts, 0); e.limits.UsePackLimits &&
-		packMax > 0 && packMax < attempts {
-		attempts = packMax
+	if packMax := packspec.Deref(step.Modifiers.Retry.MaxAttempts, 0); e.limits.UsePackLimits && packMax > 0 {
+		attempts = min(attempts, packMax)
 	}
 	return attempts
 }
@@ -298,7 +317,7 @@ func (e *Engine) runBranch(step *composition.Step, scope Scope, status map[strin
 // depends on the injected executor honoring ctx (the engine does not poll it).
 func (e *Engine) runParallel(ctx context.Context, step *composition.Step, scope Scope) (any, error) {
 	if step.Reduce == nil {
-		return nil, fmt.Errorf("parallel step %q: missing reducer", step.ID)
+		return nil, errors.New("missing reducer")
 	}
 	outs := make([]NamedOutput, len(step.Branches))
 	errs := make([]error, len(step.Branches))

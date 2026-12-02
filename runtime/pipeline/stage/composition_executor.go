@@ -119,10 +119,11 @@ type CompositionExecutorDeps struct {
 	// Limits.EffectiveAgentStepMaxRounds(). A step's
 	// termination.max_steps and its prompt's tool_policy caps narrow that only
 	// under Limits.UsePackLimits (or ToolPolicy.UsePackLimits). The
-	// composition stage's engine runs under them too (engine.Engine.SetLimits):
-	// a step with a retry modifier is attempted
-	// Limits.EffectiveRetryAttempts() times. The zero value is the runtime's
-	// defaults.
+	// composition stage's engine runs under them too, as
+	// CompositionEngineLimits returns them: a step with a retry modifier is
+	// attempted Limits.EffectiveRetryAttempts() times. A host that builds the
+	// engine itself calls eng.SetLimits(stage.CompositionEngineLimits(deps)).
+	// The zero value is the runtime's defaults.
 	Limits limits.Limits
 
 	// ApprovalChecker is the conversation's human-in-the-loop approval gate
@@ -445,14 +446,37 @@ func (deps CompositionExecutorDeps) execLLM(
 	if err != nil {
 		return nil, stepFailure(step, err)
 	}
-	if res != nil && len(res.PendingTools) > 0 {
-		return nil, fmt.Errorf("tool %q: %w", res.PendingTools[0].ToolName, ErrCompositionToolNeedsApproval)
+	// Without an error ExecuteSync always returns a result.
+	if len(res.PendingTools) > 0 {
+		return nil, &approvalHeldError{tool: res.PendingTools[0].ToolName}
 	}
-	if res == nil || res.Response == nil {
+	// Defensive: the provider stage emits an assistant reply whenever it ends
+	// without an error or a held tool call, so this is not reached through
+	// the stages execLLM builds.
+	if res.Response == nil {
 		return nil, errors.New("sub-pipeline produced no response")
 	}
 	return responseToJSON(res.Response, step.OutputSchema != "", step.ID)
 }
+
+// approvalHeldError fails a step whose tool call is held for an approval the
+// step cannot wait for. It matches ErrCompositionToolNeedsApproval, and the
+// engine does not retry it (engine.NonRetryable): another attempt repeats the
+// step's rounds and meets the same hold.
+type approvalHeldError struct {
+	tool string
+}
+
+// Error names the held tool.
+func (e *approvalHeldError) Error() string {
+	return fmt.Sprintf("tool %q: %v", e.tool, ErrCompositionToolNeedsApproval)
+}
+
+// Unwrap returns ErrCompositionToolNeedsApproval.
+func (e *approvalHeldError) Unwrap() error { return ErrCompositionToolNeedsApproval }
+
+// NonRetryable implements engine.NonRetryable.
+func (e *approvalHeldError) NonRetryable() bool { return true }
 
 // stepFailure is the error a prompt or agent step's sub-pipeline ended with.
 // An agent step whose tool loop reached its round limit fails with an

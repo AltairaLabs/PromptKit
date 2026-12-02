@@ -233,3 +233,17 @@ func TestCompositionRecorder_OrdinaryStepFailureHasNoErrorKind(t *testing.T) {
 	require.NotNil(t, snap)
 	assert.Equal(t, []CompositionStepRecord{{ID: "t", Kind: composition.KindTool, Attempt: 1}}, snap.Steps)
 }
+
+// CompositionEngineLimits is deps.Limits, with ToolPolicy.UsePackLimits
+// also setting UsePackLimits.
+func TestCompositionEngineLimits(t *testing.T) {
+	l := limits.Limits{RetryAttempts: 2, AgentStepMaxRounds: 7}
+	assert.Equal(t, l, CompositionEngineLimits(CompositionExecutorDeps{Limits: l}))
+	assert.Equal(t, l, CompositionEngineLimits(CompositionExecutorDeps{Limits: l, ToolPolicy: &pipeline.ToolPolicy{}}))
+	want := l
+	want.UsePackLimits = true
+	assert.Equal(t, want, CompositionEngineLimits(CompositionExecutorDeps{
+		Limits: l, ToolPolicy: &pipeline.ToolPolicy{UsePackLimits: true},
+	}))
+	assert.Equal(t, want, CompositionEngineLimits(CompositionExecutorDeps{Limits: want}))
+}

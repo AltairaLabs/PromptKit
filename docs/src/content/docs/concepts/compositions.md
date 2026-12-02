@@ -182,11 +182,11 @@ modifiers:
   retry: {}
 ```
 
-A step with `retry` gets the number of attempts the host's runtime sets: `Limits.RetryAttempts` (`sdk.WithLimits`, or `stage.CompositionExecutorDeps.Limits`), 3 by default. A step without it runs once. The step runs again after an error, and the last error is returned when the attempts run out. An attempt that failed at a resource limit, an error that matches `limits.ErrBudgetExhausted` such as an agent step that reached its round limit, is not retried: another attempt would spend past the limit. Parallel branches retry independently.
+A step with `retry` gets the number of attempts the host's runtime sets: `Limits.RetryAttempts` (`sdk.WithLimits`, or `stage.CompositionExecutorDeps.Limits`), 3 by default. A step without it runs once. The step runs again after an error, and the last error is returned when the attempts run out. An attempt that failed at a resource limit, an error that matches `limits.ErrBudgetExhausted` such as an agent step that reached its round limit, is not retried: another attempt would spend past the limit. Nor is a step whose tool call is held for approval (`stage.ErrCompositionToolNeedsApproval`): another attempt repeats the step's rounds and meets the same hold. Parallel branches retry independently.
 
 `retry.max_attempts` is a deprecated pack cap (RFC 0020) and limits nothing by default. When the host sets `UsePackLimits` (on `Limits` or on `ToolPolicy`), it can lower the runtime's count but never raise it.
 
-A step's error names the step once, as `step "<id>": <cause>`.
+A step's error names the step once, as `step "<id>": <cause>`, and a parallel branch's as `step "<parallel id>": branch "<id>": <cause>`.
 
 ---
 

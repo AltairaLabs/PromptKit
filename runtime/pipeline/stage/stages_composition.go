@@ -10,6 +10,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -41,14 +42,22 @@ func NewCompositionStage(name string, comp *composition.Composition, deps Compos
 	}
 }
 
-// compositionEngine puts deps' limits on eng: Limits, with UsePackLimits also
-// set by ToolPolicy.UsePackLimits, as it is for the steps' tool loops.
-func compositionEngine(eng *engine.Engine, deps CompositionExecutorDeps) *engine.Engine {
+// CompositionEngineLimits returns the limits a composition engine runs deps'
+// steps under: deps.Limits, with UsePackLimits also set by
+// deps.ToolPolicy.UsePackLimits, as it is for the steps' tool loops. Both
+// composition stage constructors use it; a host that builds the engine itself
+// calls eng.SetLimits(stage.CompositionEngineLimits(deps)).
+func CompositionEngineLimits(deps CompositionExecutorDeps) limits.Limits {
 	l := deps.Limits
 	if deps.ToolPolicy != nil && deps.ToolPolicy.UsePackLimits {
 		l.UsePackLimits = true
 	}
-	eng.SetLimits(l)
+	return l
+}
+
+// compositionEngine puts CompositionEngineLimits(deps) on eng.
+func compositionEngine(eng *engine.Engine, deps CompositionExecutorDeps) *engine.Engine {
+	eng.SetLimits(CompositionEngineLimits(deps))
 	return eng
 }
 

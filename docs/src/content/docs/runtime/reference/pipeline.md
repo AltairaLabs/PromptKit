@@ -39,6 +39,7 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
 - [Variables](<#variables>)
 - [func BatchEmbeddingTexts\(texts \[\]string, batchSize int\) \[\]\[\]string](<#BatchEmbeddingTexts>)
 - [func BudgetTokensFor\(p providers.Provider\) int](<#BudgetTokensFor>)
+- [func CompositionEngineLimits\(deps CompositionExecutorDeps\) limits.Limits](<#CompositionEngineLimits>)
 - [func CosineSimilarity\(a, b \[\]float32\) float64](<#CosineSimilarity>)
 - [func DescribeCapabilities\(stage Stage\) string](<#DescribeCapabilities>)
 - [func ExcludeFromModelContext\(msgs \[\]types.Message\) \[\]types.Message](<#ExcludeFromModelContext>)
@@ -768,6 +769,15 @@ func BudgetTokensFor(p providers.Provider) int
 
 BudgetTokensFor returns p's context window, or DefaultBudgetTokens when it reports none.
 
+<a name="CompositionEngineLimits"></a>
+## func [CompositionEngineLimits](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L50>)
+
+```go
+func CompositionEngineLimits(deps CompositionExecutorDeps) limits.Limits
+```
+
+CompositionEngineLimits returns the limits a composition engine runs deps' steps under: deps.Limits, with UsePackLimits also set by deps.ToolPolicy.UsePackLimits, as it is for the steps' tool loops. Both composition stage constructors use it; a host that builds the engine itself calls eng.SetLimits\(stage.CompositionEngineLimits\(deps\)\).
+
 <a name="CosineSimilarity"></a>
 ## func [CosineSimilarity](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/compaction_aliases.go#L70>)
 
@@ -822,7 +832,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L206>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L207>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1588,7 +1598,7 @@ type CompactionStrategy interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L67-L185>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L67-L186>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -1648,10 +1658,11 @@ type CompositionExecutorDeps struct {
     // Limits.EffectiveAgentStepMaxRounds(). A step's
     // termination.max_steps and its prompt's tool_policy caps narrow that only
     // under Limits.UsePackLimits (or ToolPolicy.UsePackLimits). The
-    // composition stage's engine runs under them too (engine.Engine.SetLimits):
-    // a step with a retry modifier is attempted
-    // Limits.EffectiveRetryAttempts() times. The zero value is the runtime's
-    // defaults.
+    // composition stage's engine runs under them too, as
+    // CompositionEngineLimits returns them: a step with a retry modifier is
+    // attempted Limits.EffectiveRetryAttempts() times. A host that builds the
+    // engine itself calls eng.SetLimits(stage.CompositionEngineLimits(deps)).
+    // The zero value is the runtime's defaults.
     Limits limits.Limits
 
     // ApprovalChecker is the conversation's human-in-the-loop approval gate
@@ -1820,7 +1831,7 @@ type CompositionSnapshot struct {
 ```
 
 <a name="CompositionStage"></a>
-## type [CompositionStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L25-L31>)
+## type [CompositionStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L26-L32>)
 
 CompositionStage runs a composition to completion as a single pipeline stage: it reads the turn's input element, executes the composition's step DAG via the engine, and emits one assistant element carrying the structured output.
 
@@ -1831,7 +1842,7 @@ type CompositionStage struct {
 ```
 
 <a name="NewCompositionStage"></a>
-### func [NewCompositionStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L35>)
+### func [NewCompositionStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L36>)
 
 ```go
 func NewCompositionStage(name string, comp *composition.Composition, deps CompositionExecutorDeps) *CompositionStage
@@ -1840,7 +1851,7 @@ func NewCompositionStage(name string, comp *composition.Composition, deps Compos
 NewCompositionStage builds a CompositionStage from a composition spec and the runtime collaborators its steps need.
 
 <a name="NewCompositionStageWithRecorder"></a>
-### func [NewCompositionStageWithRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L59-L62>)
+### func [NewCompositionStageWithRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L68-L71>)
 
 ```go
 func NewCompositionStageWithRecorder(name string, comp *composition.Composition, deps CompositionExecutorDeps, rec *CompositionRecorder) *CompositionStage
@@ -1849,7 +1860,7 @@ func NewCompositionStageWithRecorder(name string, comp *composition.Composition,
 NewCompositionStageWithRecorder builds a CompositionStage that records step\-level execution data via rec for Arena observability. rec.Reset\(\) is called before each composition execution so that each turn's metadata is independent. A nil rec is equivalent to calling NewCompositionStage.
 
 <a name="CompositionStage.Name"></a>
-### func \(\*CompositionStage\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L73>)
+### func \(\*CompositionStage\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L82>)
 
 ```go
 func (s *CompositionStage) Name() string
@@ -1858,7 +1869,7 @@ func (s *CompositionStage) Name() string
 Name returns the stage name.
 
 <a name="CompositionStage.Process"></a>
-### func \(\*CompositionStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L84>)
+### func \(\*CompositionStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L93>)
 
 ```go
 func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement, out chan<- StreamElement) error
@@ -1867,7 +1878,7 @@ func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement,
 Process reads the first non\-history message element as the composition input \(its message Content bytes are the input JSON\), runs the composition, and emits one assistant element whose Content is the composition's structured output. History elements \(elem.Meta.FromHistory == true\), non\-message/EndOfStream elements, and any elements after the first live message are forwarded unchanged.
 
 <a name="CompositionStage.Type"></a>
-### func \(\*CompositionStage\) [Type](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L76>)
+### func \(\*CompositionStage\) [Type](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L85>)
 
 ```go
 func (s *CompositionStage) Type() StageType

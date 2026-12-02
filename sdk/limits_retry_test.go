@@ -119,6 +119,7 @@ func TestLimitsRetry_MaxAttemptsOnlyUnderUsePackLimits(t *testing.T) {
 func TestLimitsRetry_WithLimitsSetsAttempts(t *testing.T) {
 	_, calls, err := sendRetry(t, `{}`, 2, WithLimits(Limits{RetryAttempts: 2}))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "flaky: not yet")
+	assert.Equal(t, `stage 'flow' (transform) failed: composition "flow": step "a": tool "flaky": `+
+		`tool reported failure: flaky: not yet`, err.Error())
 	assert.Equal(t, 2, calls)
 }

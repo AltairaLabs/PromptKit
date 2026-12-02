@@ -189,8 +189,8 @@ func TestExecute_ParallelMissingReducer(t *testing.T) {
 	}
 	fe := newFakeExec(nil)
 	_, err := New(fe.exec).Execute(context.Background(), comp, nil)
-	if err == nil {
-		t.Fatal("expected error from parallel step with missing reducer")
+	if err == nil || err.Error() != `step "p": missing reducer` {
+		t.Fatalf("err = %v, want %q", err, `step "p": missing reducer`)
 	}
 }
 

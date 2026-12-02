@@ -130,3 +130,47 @@ func TestRetryLimits_StepErrorNamesStepOnce(t *testing.T) {
 		t.Errorf("err = %v, want %q", err, `step "flaky": `+errInjected.Error())
 	}
 }
+
+// UsePackLimits with `retry: {}` and no max_attempts keeps the runtime's
+// count: an absent max_attempts never lowers it.
+func TestRetryLimits_UsePackLimitsWithoutMaxAttempts(t *testing.T) {
+	out, attempts, err := runFlaky(t, &composition.RetryModifier{}, &limits.Limits{UsePackLimits: true}, 2)
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if out != `"ok"` || attempts != 3 {
+		t.Errorf("output = %s, attempts = %d; want \"ok\" from attempt 3", out, attempts)
+	}
+}
+
+// heldErr is an error that reports itself NonRetryable.
+type heldErr struct{ retryable bool }
+
+func (heldErr) Error() string        { return "held" }
+func (e heldErr) NonRetryable() bool { return !e.retryable }
+
+// An attempt whose error is NonRetryable is not retried; one that reports
+// false is.
+func TestRetryLimits_NonRetryableIsNotRetried(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		retryable bool
+		want      int
+	}{{"non-retryable", false, 1}, {"retryable", true, 3}} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			exec := func(context.Context, *composition.Step, json.RawMessage) (json.RawMessage, error) {
+				calls++
+				return nil, fmt.Errorf("wrapped: %w", heldErr{retryable: tc.retryable})
+			}
+			_, err := New(exec).Execute(context.Background(), retryComp(&composition.RetryModifier{}),
+				mustJSON(t, map[string]any{"x": 1}))
+			if err == nil || err.Error() != `step "flaky": wrapped: held` {
+				t.Errorf("err = %v, want %q", err, `step "flaky": wrapped: held`)
+			}
+			if calls != tc.want {
+				t.Errorf("calls = %d, want %d", calls, tc.want)
+			}
+		})
+	}
+}
