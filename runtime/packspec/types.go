@@ -82,9 +82,9 @@ type AgentStep struct {
 	// step's prompt_task. Absent means the prompt's provider (RFC 0017).
 	Provider string `json:"provider,omitempty" yaml:"provider,omitempty"`
 
-	// Termination REQUIRED. The condition under which the bounded loop exits. Without an explicit
-	// termination predicate, an agent step is invalid.
-	Termination *TerminationPredicate `json:"termination" yaml:"termination"`
+	// Termination optional condition under which the loop exits. Absent, or '{}', the step ends when the
+	// model returns a response with no tool calls. The runtime bounds the loop (RFC 0020).
+	Termination *TerminationPredicate `json:"termination,omitempty" yaml:"termination,omitempty"`
 
 	// Tools subset of the pack's tools available to this agent step. Acts as a per-step scoped tool
 	// registry.
@@ -2117,8 +2117,8 @@ type Step struct {
 
 	Reduce *Reducer `json:"reduce,omitempty" yaml:"reduce,omitempty"`
 
-	// Termination REQUIRED. The condition under which the bounded loop exits. Without an explicit
-	// termination predicate, an agent step is invalid.
+	// Termination optional condition under which the loop exits. Absent, or '{}', the step ends when the
+	// model returns a response with no tool calls. The runtime bounds the loop (RFC 0020).
 	Termination *TerminationPredicate `json:"termination,omitempty" yaml:"termination,omitempty"`
 
 	// Then step ID to execute when the predicate evaluates true.
@@ -2284,6 +2284,9 @@ type StepModifiers struct {
 	// execute these inline or post-Send.
 	Eval []string `json:"eval,omitempty" yaml:"eval,omitempty"`
 
+	// Retry declares that the step may be retried. The number of attempts is runtime policy; 'retry:
+	// {}' is valid. A runtime MUST NOT retry an attempt that failed as 'budget_exhausted' (RFC
+	// 0020).
 	Retry *StepModifiersRetry `json:"retry,omitempty" yaml:"retry,omitempty"`
 
 	// Extra carries properties the schema allows but does not name.
@@ -2365,12 +2368,12 @@ func (v StepModifiers) MarshalYAML() (any, error) {
 	return EncodeYAMLViaJSON(v)
 }
 
-// TerminationPredicate termination condition for an agent step's bounded loop (RFC 0010).
-//
-// Flattened from a oneOf/anyOf union: every field any variant can present,
-// all optional. Which combination is legal for a given discriminator is a
-// validation concern the schema enforces, not a shape this type can express.
+// TerminationPredicate termination condition for an agent step's loop (RFC 0010). '{}' is the same as no
+// termination (RFC 0020).
 type TerminationPredicate struct {
+	// MaxSteps DEPRECATED as of v1.10.0, removed in v2.0.0 (RFC 0020). Resource limits are runtime
+	// policy: runtimes bound every loop and report a stop at a limit as 'budget_exhausted'.
+	// Runtimes MUST NOT use this value as a limit unless an operator setting tells them to.
 	MaxSteps *int `json:"max_steps,omitempty" yaml:"max_steps,omitempty"`
 
 	// ToolCalled tool name; agent terminates when the LLM successfully invokes this tool.
@@ -2509,10 +2512,16 @@ type ToolPolicy struct {
 	// Blocklist list of tool names that are not allowed for this prompt (overrides tools list)
 	Blocklist []string `json:"blocklist,omitempty" yaml:"blocklist,omitempty"`
 
-	// MaxRounds maximum number of LLM → tool → LLM cycles allowed per turn
+	// MaxRounds DEPRECATED as of v1.10.0, removed in v2.0.0 (RFC 0020). Resource limits are runtime
+	// policy: runtimes bound every loop and report a stop at a limit as 'budget_exhausted'.
+	// Runtimes MUST NOT use this value as a limit unless an operator setting tells them to.
+	// Formerly: maximum number of LLM → tool → LLM cycles allowed per turn.
 	MaxRounds *int `json:"max_rounds,omitempty" yaml:"max_rounds,omitempty"`
 
-	// MaxToolCallsPerTurn maximum number of tool calls allowed in a single turn
+	// MaxToolCallsPerTurn DEPRECATED as of v1.10.0, removed in v2.0.0 (RFC 0020). Resource limits are runtime
+	// policy: runtimes bound every loop and report a stop at a limit as 'budget_exhausted'.
+	// Runtimes MUST NOT use this value as a limit unless an operator setting tells them to.
+	// Formerly: maximum number of tool calls allowed in a single turn.
 	MaxToolCallsPerTurn *int `json:"max_tool_calls_per_turn,omitempty" yaml:"max_tool_calls_per_turn,omitempty"`
 
 	// ToolChoice 'auto' lets the LLM decide when to use tools, 'required' forces tool use, 'none' disables
@@ -2689,9 +2698,10 @@ type VideoConfig struct {
 	RequireMetadata *bool `json:"require_metadata,omitempty" yaml:"require_metadata,omitempty"`
 }
 
-// WorkflowBudget resource budget for workflow execution. Provides a safety net to prevent unbounded loops.
-// When any budget limit is reached, the workflow terminates with a budget-exhausted status.
-// All fields are optional — omitting a field means no limit for that resource.
+// WorkflowBudget DEPRECATED as of v1.10.0, removed in v2.0.0 (RFC 0020). Resource limits are runtime
+// policy: runtimes bound every loop and report a stop at a limit as 'budget_exhausted'.
+// Runtimes MUST NOT use this value as a limit unless an operator setting tells them to.
+// Formerly: resource budget for workflow execution.
 type WorkflowBudget struct {
 	// MaxToolCalls maximum total tool calls across all states in the workflow.
 	MaxToolCalls *int `json:"max_tool_calls,omitempty" yaml:"max_tool_calls,omitempty"`
@@ -2707,9 +2717,8 @@ type WorkflowBudget struct {
 // WorkflowConfig state-machine workflow over the pack's prompts. Defines an entry state and event-driven
 // transitions between states, where each state references a prompt key.
 type WorkflowConfig struct {
-	// Engine optional runtime engine configuration for workflow execution. Hosts standardized fields
-	// like 'budget' for resource limits, alongside runtime-specific hints (timeout,
-	// concurrency, etc.).
+	// Engine optional runtime engine configuration for workflow execution: runtime-specific hints
+	// (timeout, concurrency, etc.). The 'budget' field is deprecated (RFC 0020).
 	Engine *WorkflowConfigEngine `json:"engine,omitempty" yaml:"engine,omitempty"`
 
 	// Entry name of the initial state. Must match a key in the states object.
@@ -2811,7 +2820,9 @@ type WorkflowState struct {
 // controls that discharge them, recurring reviews, and independence requirements; policy
 // decision points carry an opaque 'extensions' slot (RFC 0016). Prompts and composition
 // prompt/agent steps may name the provider requirement that runs them via 'provider' (RFC
-// 0017).
+// 0017). Resource limits are runtime policy: WorkflowBudget, tool_policy.max_rounds,
+// tool_policy.max_tool_calls_per_turn, TerminationPredicate.max_steps and
+// retry.max_attempts are deprecated, and agent-step 'termination' is optional (RFC 0020).
 type Pack struct {
 	// Schema JSON Schema reference for validation and IDE support
 	Schema *string `json:"$schema,omitempty" yaml:"$schema,omitempty"`
@@ -3329,7 +3340,13 @@ type PackTemplateEngine struct {
 }
 
 // StepModifiersRetry is an inline object hoisted from the spec so its fields stay named.
+// StepModifiersRetry declares that the step may be retried. The number of attempts is runtime policy; 'retry:
+// {}' is valid. A runtime MUST NOT retry an attempt that failed as 'budget_exhausted' (RFC
+// 0020).
 type StepModifiersRetry struct {
+	// MaxAttempts DEPRECATED as of v1.10.0, removed in v2.0.0 (RFC 0020). Resource limits are runtime
+	// policy: runtimes bound every loop and report a stop at a limit as 'budget_exhausted'.
+	// Runtimes MUST NOT use this value as a limit unless an operator setting tells them to.
 	MaxAttempts *int `json:"max_attempts,omitempty" yaml:"max_attempts,omitempty"`
 
 	// Extra carries properties the schema allows but does not name.
@@ -3544,11 +3561,12 @@ type VariableValidation struct {
 }
 
 // WorkflowConfigEngine is an inline object hoisted from the spec so its fields stay named.
-// WorkflowConfigEngine optional runtime engine configuration for workflow execution. Hosts standardized fields
-// like 'budget' for resource limits, alongside runtime-specific hints (timeout,
-// concurrency, etc.).
+// WorkflowConfigEngine optional runtime engine configuration for workflow execution: runtime-specific hints
+// (timeout, concurrency, etc.). The 'budget' field is deprecated (RFC 0020).
 type WorkflowConfigEngine struct {
-	// Budget resource budget for workflow execution. Provides safety limits to prevent unbounded loops.
+	// Budget DEPRECATED as of v1.10.0, removed in v2.0.0 (RFC 0020). Resource limits are runtime
+	// policy: runtimes bound every loop and report a stop at a limit as 'budget_exhausted'.
+	// Runtimes MUST NOT use this value as a limit unless an operator setting tells them to.
 	Budget *WorkflowBudget `json:"budget,omitempty" yaml:"budget,omitempty"`
 
 	// Extra carries properties the schema allows but does not name.
