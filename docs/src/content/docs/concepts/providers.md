@@ -4,7 +4,7 @@ description: How PromptKit models LLM providers, their roles, hosting platforms,
 sidebar:
   order: 3
 verified:
-  commit: 871dab9b182c410568ed21bad890a9d87d74b2c2
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - pkg/config/role.go
     - pkg/config/types.go
@@ -41,7 +41,6 @@ verified:
     - runtime/providers/gemini/gemini.go
     - runtime/providers/gemini/gemini_tools.go
     - runtime/providers/gemini/pricing_table.go
-    - runtime/providers/gemini/usage_modality.go
     - runtime/providers/imagen/factory.go
     - runtime/providers/ollama/ollama_tools.go
     - runtime/providers/openai/openai.go

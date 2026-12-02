@@ -4,7 +4,7 @@ description: Declarative step graphs the runtime executes for a workflow state i
 sidebar:
   order: 9
 verified:
-  commit: ffbed7c4b0fff266953352be5e73d4e308a97acf
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/composition/engine/engine.go
     - runtime/composition/engine/predicate.go

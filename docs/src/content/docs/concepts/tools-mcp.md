@@ -4,7 +4,7 @@ description: How the runtime lets a model call functions, how the Model Context 
 sidebar:
   order: 6
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/events/types.go
     - runtime/mcp/client.go
@@ -14,17 +14,29 @@ verified:
     - runtime/pipeline/stage/composition_executor.go
     - runtime/pipeline/stage/internal/core/errors.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
+    - runtime/pipeline/stage/internal/provider/tool_call_rate.go
+    - runtime/pipeline/stage/internal/provider/tool_loading.go
+    - runtime/pipeline/stage/internal/provider/tool_runner.go
+    - runtime/pipeline/stage/internal/provider/toolset_offer.go
     - runtime/pipeline/types.go
     - runtime/prompt/schema/promptpack.schema.json
+    - runtime/skills/capability.go
+    - runtime/skills/parser.go
     - runtime/tools/mcp_executor.go
     - runtime/tools/registry.go
     - runtime/tools/types.go
+    - runtime/toolset/compute.go
+    - runtime/workflow/capability.go
     - runtime/workflow/machine.go
     - sdk/conversation.go
+    - sdk/conversation_tools.go
     - sdk/integration/duplex_tool_parity_test.go
     - sdk/internal/pack/tool_policy_keys.go
     - sdk/internal/pipeline/builder.go
+    - sdk/mcp_session_tools.go
+    - sdk/mcp_tool_sync.go
     - sdk/options.go
+    - sdk/session_tools.go
 ---
 Tools let a model call code you write. MCP lets it call code that runs in another process.
 
@@ -54,6 +66,19 @@ sequenceDiagram
 ```
 
 Each pass through "model, tool, model" is one round. The provider stage repeats rounds until the model answers without calling a tool or a limit stops the turn.
+
+### What the model is offered
+
+An SDK conversation builds one tool catalog and one toolset per session. The catalog holds the pack's tools, the host's tools, host MCP tools and every tool a capability (workflow, skills, memory, A2A, media) can offer, with descriptor overrides and exec bindings applied. The toolset is what the session holds now, as two lists:
+
+- The array is what the provider is sent: the state's tools sorted by name, then each activated skill's grants in activation order. Within a state the array only grows, so a provider that caches the prompt keeps its cached prefix.
+- The active set is the names in the array the model may call. Deactivating a skill removes its tools from the active set and leaves them in the array. A provider that can restrict calls, such as OpenAI with `allowed_tools`, receives the active set with each request.
+
+Each capability decides its own offer for the session. The workflow capability offers `workflow__transition`, narrowed to the state's events, except at external, terminal and composition states. It offers `workflow__set_artifact` only where the state declares artifacts, listing that state's names. A write to an artifact the state does not declare fails with `workflow.ArtifactNotDeclaredError`. The skills capability offers `skill__activate` with the skills the state's filter allows, and `skill__deactivate` and `skill__read_resource` only where some skill is allowed.
+
+A turn's filters narrow the active set and leave the array unchanged: a tool selector, a tool excluded after repeated rejection, `tool_choice: none` and an exhausted `max_tool_calls_per_turn`. The stage checks every call against the active set before it runs. A call to a tool outside it is refused, and a tool that only a deactivated skill granted is refused with a message naming the skill.
+
+A host tool registered on `conv.ToolRegistry()` after `Open` is offered from the next turn. `conv.Tools()` returns an `sdk.OfferedTools` with the `Array` and `Active` lists as of the last computation, and `conv.MCPTools()` returns the names of the conversation's MCP tools.
 
 ## Tools in PromptKit
 
@@ -145,8 +170,8 @@ A prompt's `tool_policy` in the pack limits how it uses tools in one turn:
 ```
 
 - `max_rounds`: how many LLM → tool → LLM cycles one turn may take. Defaults to 50. A turn that still wants tools at the limit fails with `provider stage: max rounds (N) exceeded`. The error matches `stage.ErrMaxRoundsExceeded` with `errors.Is`, and `errors.As` with `*stage.MaxRoundsError` gives the limit, so a host can tell it apart from other failures without matching the message.
-- `max_tool_calls_per_turn`: how many tool calls one turn may run, across all its rounds. A call over the limit is not run; the model gets an error result for it, and the next round offers no tools, so the model answers.
-- `tool_choice`: `auto`, `required` or `none`. With `none`, no tools are sent.
+- `max_tool_calls_per_turn`: how many tool calls one turn may run, across all its rounds. A call over the limit is not run; the model gets an error result for it, and in the next round the model may call no tool, so it answers.
+- `tool_choice`: `auto`, `required` or `none`. With `none`, the model may call no tool.
 - `blocklist`: tools this prompt may not run, even when listed in `tools`.
 
 `tool_policy` can only be set on a prompt. There is no pack-level `tool_policy`. These four keys are the whole of it. Schema validation rejects any other key. With `sdk.WithSkipSchemaValidation` the key is ignored, and the load logs a warning that names the prompt and the key.
@@ -257,6 +282,14 @@ if err != nil {
     log.Fatal(err)
 }
 ```
+
+### MCP tools in a conversation
+
+A conversation's own MCP servers (`sdk.WithMCP`, `sdk.WithMCPServer`) give it a snapshot of their tools: each server's first successful listing, after the server's `ToolFilter`. A server that fails at open and answers on a retry gives its snapshot then. The model is offered the snapshot's tools that the prompt's `tools` list selects or an active skill grants.
+
+A skill grants an MCP tool by its exact name, such as `mcp__filesystem__read_file`. The skill loader rejects a `*` in an `allowed-tools` entry. A grant that no server lists is not offered, and the runtime emits `skill.grant.unknown`.
+
+A session keeps the list it started with. When a server reports a changed list, the change applies to conversations that open afterwards, and the runtime emits `mcp.tools.changed`. A call to a tool its server has removed gets a refusal that says so, and does not reach the server. Conversations that share one `sdk.WithToolRegistry` registry do not see each other's MCP tools.
 
 ## Common Tools
 

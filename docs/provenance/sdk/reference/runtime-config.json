@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/reference/runtime-config.md",
- "commit": "871dab9b182c410568ed21bad890a9d87d74b2c2",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "The Go types backing RuntimeConfig schema live in `pkg/config/runtime_config.go` and `pkg/config/types.go`",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:18",
+    "pkg/config/runtime_config.go:16",
     "pkg/config/types.go:150"
    ]
   },
@@ -16,8 +16,8 @@
    "claim": "apiVersion must be `promptkit.altairalabs.ai/v1alpha1`",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:18",
-    "pkg/config/runtime_config.go:320"
+    "pkg/config/runtime_config.go:16",
+    "pkg/config/runtime_config.go:371"
    ]
   },
   {
@@ -25,7 +25,7 @@
    "claim": "kind must be `RuntimeConfig`",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:327"
+    "pkg/config/runtime_config.go:378"
    ]
   },
   {
@@ -52,7 +52,7 @@
    "claim": "Provider id defaults to type value",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:419",
+    "pkg/config/runtime_config.go:508",
     "sdk/provider_file.go:45-48"
    ]
   },
@@ -62,9 +62,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/all/all.go",
-    "runtime/providers/mock/mock.go:65",
+    "runtime/providers/mock/mock.go:66",
     "sdk/internal/provider/detect.go:59",
-    "sdk/runtime_config.go:32-33"
+    "sdk/runtime_config.go:33-34"
    ]
   },
   {
@@ -73,7 +73,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/imagen/factory.go:15-16",
-    "sdk/runtime_config.go:31"
+    "sdk/runtime_config.go:32"
    ]
   },
   {
@@ -88,7 +88,7 @@
     "runtime/providers/openai/embedding_register.go:7",
     "runtime/providers/vertex/embedding_register.go:9",
     "runtime/providers/voyageai/embedding_register.go:7",
-    "sdk/runtime_config.go:27-35"
+    "sdk/runtime_config.go:28-36"
    ]
   },
   {
@@ -99,7 +99,7 @@
     "runtime/providers/cohere/rerank_register.go:7",
     "runtime/providers/rerank_mock.go:129",
     "runtime/providers/voyageai/rerank_register.go:7",
-    "sdk/runtime_config.go:28"
+    "sdk/runtime_config.go:29"
    ]
   },
   {
@@ -112,7 +112,7 @@
     "runtime/inference/openai/register.go:33",
     "runtime/inference/openai/register.go:48",
     "runtime/inference/systemone/register.go:18",
-    "sdk/runtime_config.go:26"
+    "sdk/runtime_config.go:27"
    ]
   },
   {
@@ -147,7 +147,7 @@
     "runtime/credentials/resolver.go:119",
     "runtime/credentials/resolver.go:126",
     "runtime/credentials/resolver.go:137",
-    "sdk/runtime_config.go:606-630"
+    "sdk/runtime_config.go:619-643"
    ]
   },
   {
@@ -157,7 +157,7 @@
    "evidence": [
     "pkg/config/provider_tuning.go:48",
     "pkg/config/types.go:327",
-    "runtime/providers/stream_retry.go:43"
+    "runtime/providers/stream_retry.go:45"
    ]
   },
   {
@@ -174,8 +174,8 @@
    "claim": "stream_retry max_attempts default: 2",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/stream_retry.go:27",
-    "runtime/providers/stream_retry.go:96"
+    "runtime/providers/stream_retry.go:29",
+    "runtime/providers/stream_retry.go:98"
    ]
   },
   {
@@ -183,7 +183,7 @@
    "claim": "stream_retry initial_delay default: `250ms` (Go duration string)",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/stream_retry.go:28"
+    "runtime/providers/stream_retry.go:30"
    ]
   },
   {
@@ -193,7 +193,7 @@
    "evidence": [
     "pkg/config/provider_tuning.go:47",
     "pkg/config/types.go:324",
-    "runtime/providers/stream_retry.go:29"
+    "runtime/providers/stream_retry.go:31"
    ]
   },
   {
@@ -201,7 +201,7 @@
    "claim": "StreamRetryPolicy.MaxRetryAfter can be changed in code to adjust 60-second cap",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/stream_retry.go:32",
+    "runtime/providers/stream_retry.go:34",
     "runtime/providers/stream_retry_driver.go"
    ]
   },
@@ -251,7 +251,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/types.go:396",
-    "sdk/runtime_config.go:512-526"
+    "sdk/runtime_config.go:525-539"
    ]
   },
   {
@@ -259,8 +259,8 @@
    "claim": "Tool spec requires description field",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:343",
-    "sdk/runtime_config.go:512-526"
+    "pkg/config/runtime_config.go:394",
+    "sdk/runtime_config.go:525-539"
    ]
   },
   {
@@ -268,8 +268,8 @@
    "claim": "Tool spec requires input_schema (JSON Schema Draft-07)",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:343",
-    "sdk/runtime_config.go:512-526"
+    "pkg/config/runtime_config.go:394",
+    "sdk/runtime_config.go:525-539"
    ]
   },
   {
@@ -277,8 +277,8 @@
    "claim": "Tool spec requires output_schema (JSON Schema Draft-07)",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:343",
-    "sdk/runtime_config.go:512-526"
+    "pkg/config/runtime_config.go:394",
+    "sdk/runtime_config.go:525-539"
    ]
   },
   {
@@ -286,18 +286,18 @@
    "claim": "Tool spec requires mode field",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:343",
-    "sdk/runtime_config.go:512-526"
+    "pkg/config/runtime_config.go:394",
+    "sdk/runtime_config.go:525-539"
    ]
   },
   {
    "id": 32,
-   "claim": "Exec tool runtime default: `exec` (one-shot), or `server` (long-running JSON-RPC)",
+   "claim": "An exec tool's runtime is `exec` (one-shot, default) or `server` (long-running JSON-RPC).",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/execconfig/execconfig.go:44",
-    "runtime/hooks/execconfig/execconfig.go:51",
-    "sdk/exec_tools.go"
+    "runtime/hooks/execconfig/execconfig.go:42",
+    "runtime/toolset/catalog.go:231",
+    "sdk/exec_tools.go:15"
    ]
   },
   {
@@ -314,7 +314,7 @@
    "claim": "Hook mode values: filter (synchronous, can modify/deny; default) or observe (the runtime waits for the process, bounded by timeout_ms or 10 seconds when unset, then discards its output and any failure)",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:102",
+    "runtime/hooks/exec_hooks.go:109",
     "runtime/hooks/exec_hooks.go:14",
     "runtime/hooks/execconfig/execconfig.go:81"
    ]
@@ -324,8 +324,8 @@
    "claim": "Provider hook valid phases: before_call, after_call",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:191",
-    "runtime/hooks/exec_hooks.go:206"
+    "runtime/hooks/exec_hooks.go:198",
+    "runtime/hooks/exec_hooks.go:213"
    ]
   },
   {
@@ -333,8 +333,8 @@
    "claim": "Tool hook valid phases: before_execution, after_execution",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:237",
-    "runtime/hooks/exec_hooks.go:250"
+    "runtime/hooks/exec_hooks.go:244",
+    "runtime/hooks/exec_hooks.go:257"
    ]
   },
   {
@@ -342,9 +342,9 @@
    "claim": "Session hook valid phases: `session_start`, `session_update`, `session_end`",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:275",
-    "runtime/hooks/exec_hooks.go:280",
-    "runtime/hooks/exec_hooks.go:285"
+    "runtime/hooks/exec_hooks.go:282",
+    "runtime/hooks/exec_hooks.go:287",
+    "runtime/hooks/exec_hooks.go:292"
    ]
   },
   {
@@ -352,7 +352,7 @@
    "claim": "MCP server config requires name field",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:639"
+    "pkg/config/runtime_config.go:728"
    ]
   },
   {
@@ -360,8 +360,8 @@
    "claim": "MCP server needs exactly one transport: command (stdio) or url; command is conditional",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:645-650",
-    "pkg/config/runtime_config.go:699-725"
+    "pkg/config/runtime_config.go:734-739",
+    "pkg/config/runtime_config.go:788-814"
    ]
   },
   {
@@ -370,7 +370,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/mcp/types.go:312",
-    "sdk/mcp_tool_sync.go:157"
+    "sdk/mcp_tool_sync.go:194"
    ]
   },
   {
@@ -378,8 +378,8 @@
    "claim": "state_store type values: `memory` (default), `redis`, or `file`",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:442",
-    "sdk/runtime_config.go:666-693"
+    "pkg/config/runtime_config.go:531",
+    "sdk/runtime_config.go:679-706"
    ]
   },
   {
@@ -388,7 +388,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/types.go:96",
-    "sdk/runtime_config.go:673-676"
+    "sdk/runtime_config.go:686-689"
    ]
   },
   {
@@ -398,7 +398,7 @@
    "evidence": [
     "runtime/statestore/redis.go:80",
     "runtime/statestore/types.go:16",
-    "sdk/runtime_config.go:678-684"
+    "sdk/runtime_config.go:691-697"
    ]
   },
   {
@@ -407,7 +407,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/statestore/redis.go:81",
-    "sdk/runtime_config.go:685-687"
+    "sdk/runtime_config.go:698-700"
    ]
   },
   {
@@ -416,7 +416,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/types.go:80",
-    "sdk/runtime_config.go:703-712"
+    "sdk/runtime_config.go:716-725"
    ]
   },
   {
@@ -426,7 +426,7 @@
    "evidence": [
     "pkg/config/types.go:84",
     "runtime/statestore/file/store.go:86",
-    "sdk/runtime_config.go:717"
+    "sdk/runtime_config.go:730"
    ]
   },
   {
@@ -435,7 +435,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/logging.go:21",
-    "sdk/runtime_config.go:554"
+    "sdk/runtime_config.go:567"
    ]
   },
   {
@@ -444,7 +444,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/logging.go:27",
-    "sdk/runtime_config.go:559"
+    "sdk/runtime_config.go:572"
    ]
   },
   {
@@ -453,7 +453,7 @@
    "verdict": "dead",
    "evidence": [
     "runtime/logger/config.go:117",
-    "sdk/runtime_config.go:553-575"
+    "sdk/runtime_config.go:566-588"
    ]
   },
   {
@@ -461,8 +461,8 @@
    "claim": "Example RuntimeConfig uses apiVersion `promptkit.altairalabs.ai/v1alpha1` and kind `RuntimeConfig`",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:320",
-    "pkg/config/runtime_config.go:327"
+    "pkg/config/runtime_config.go:371",
+    "pkg/config/runtime_config.go:378"
    ]
   },
   {
@@ -488,7 +488,7 @@
    "claim": "Example tool mode `exec` with runtime `server`",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:292"
+    "runtime/tools/types.go:299"
    ]
   },
   {
@@ -497,7 +497,7 @@
    "verdict": "dead",
    "evidence": [
     "pkg/config/types.go:396",
-    "sdk/runtime_config.go:512-526"
+    "sdk/runtime_config.go:525-539"
    ]
   },
   {
@@ -505,8 +505,8 @@
    "claim": "Example hook type provider with phases before_call, after_call",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:191",
-    "runtime/hooks/exec_hooks.go:206"
+    "runtime/hooks/exec_hooks.go:198",
+    "runtime/hooks/exec_hooks.go:213"
    ]
   },
   {
@@ -514,7 +514,7 @@
    "claim": "Example hook type tool with phase after_execution",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:250"
+    "runtime/hooks/exec_hooks.go:257"
    ]
   },
   {
@@ -522,8 +522,8 @@
    "claim": "Example MCP server uses npx command with @modelcontextprotocol/server-filesystem args",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:621",
-    "sdk/runtime_config.go:238-252"
+    "pkg/config/runtime_config.go:710",
+    "sdk/runtime_config.go:239-253"
    ]
   },
   {
@@ -532,7 +532,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/mcp/types.go:310",
-    "sdk/mcp_tool_sync.go:157"
+    "sdk/mcp_tool_sync.go:194"
    ]
   },
   {
@@ -540,7 +540,7 @@
    "claim": "Example state_store type `redis` with database `1`",
    "verdict": "true",
    "evidence": [
-    "sdk/runtime_config.go:668-676"
+    "sdk/runtime_config.go:681-689"
    ]
   },
   {
@@ -549,7 +549,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/logging.go:21",
-    "sdk/runtime_config.go:554-559"
+    "sdk/runtime_config.go:567-572"
    ]
   },
   {
@@ -566,7 +566,7 @@
    "claim": "type field is required on every provider entry",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:405"
+    "pkg/config/runtime_config.go:494"
    ]
   },
   {
@@ -574,8 +574,8 @@
    "claim": "model field required for completion roles (llm, image, video)",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:386",
-    "pkg/config/runtime_config.go:412"
+    "pkg/config/runtime_config.go:475",
+    "pkg/config/runtime_config.go:501"
    ]
   },
   {
@@ -699,12 +699,12 @@
   },
   {
    "id": 77,
-   "claim": "Pricing fields are optional; the provider prices from its built-in table unless both rates are positive",
+   "claim": "Pricing fields are optional; the provider prices from its built-in table unless both rates are positive.",
    "verdict": "true",
    "evidence": [
     "pkg/config/types.go:364",
-    "runtime/providers/base/llmpricing.go:25",
-    "runtime/providers/base/llmpricing.go:32"
+    "runtime/providers/base/llmpricing.go:41",
+    "runtime/providers/base/llmpricing.go:63"
    ]
   },
   {
@@ -713,7 +713,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/types.go:379",
-    "runtime/providers/provider.go:92"
+    "runtime/providers/provider.go:103"
    ]
   },
   {
@@ -722,7 +722,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/execconfig/execconfig.go:51",
-    "runtime/tools/types.go:292"
+    "runtime/tools/types.go:299"
    ]
   },
   {
@@ -730,19 +730,19 @@
    "claim": "",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:47-51",
-    "runtime/providers/gemini/gemini_tools.go:934-935",
-    "runtime/providers/openai/openai.go:562-567",
+    "runtime/providers/claude/claude.go:49-53",
+    "runtime/providers/gemini/gemini_tools.go:1104-1105",
+    "runtime/providers/openai/openai.go:571-576",
     "runtime/providers/registry.go:612"
    ]
   },
   {
    "id": 81,
-   "claim": "",
+   "claim": "A duplex session runs on azure for openai (Realtime) and on vertex for gemini (Live).",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/gemini/streaming_support.go:93-108",
-    "runtime/providers/openai/realtime_platform.go:26-33"
+    "runtime/providers/gemini/streaming_support.go:104",
+    "runtime/providers/openai/realtime_platform.go:27"
    ]
   },
   {
@@ -762,7 +762,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/stt/openai_register.go:7",
-    "runtime/tts/openai_register.go:7"
+    "runtime/tts/openai_register.go:11"
    ]
   },
   {
@@ -776,13 +776,13 @@
   },
   {
    "id": 85,
-   "claim": "",
-   "verdict": "true",
+   "claim": "Azure audio requests use api-version from additional_config.api_version (default 2024-12-01-preview); a Foundry project endpoint uses the project's /openai/v1 route with no api-version and keeps the project path on the Realtime route.",
+   "verdict": "false",
    "evidence": [
-    "runtime/credentials/azure.go:19",
-    "runtime/providers/base/platform_transport.go:63-103",
-    "runtime/stt/openai.go:25",
-    "runtime/tts/openai.go:26"
+    "runtime/credentials/azure.go:49",
+    "runtime/credentials/azure.go:94",
+    "runtime/providers/base/platform_transport.go:67",
+    "runtime/providers/openai/realtime_platform.go:68"
    ]
   },
   {
@@ -791,7 +791,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/base/platform_transport.go:37",
-    "runtime/providers/openai/realtime_platform.go:14"
+    "runtime/providers/openai/realtime_platform.go:15"
    ]
   },
   {
@@ -804,19 +804,20 @@
   },
   {
    "id": 88,
-   "claim": "",
+   "claim": "On Vertex, region is the location (a region, global, or the us and eu multi-regions, each on its own host), and a Gemini Live session connects to the location's LlmBidiService/BidiGenerateContent endpoint and names the model projects/<project>/locations/<location>/publishers/google/models/<model>.",
    "verdict": "true",
    "evidence": [
-    "runtime/credentials/gcp.go:94-106",
-    "runtime/providers/gemini/streaming_support.go:90-115"
+    "runtime/credentials/gcp.go:73",
+    "runtime/credentials/gcp.go:98",
+    "runtime/providers/gemini/streaming_support.go:104"
    ]
   },
   {
    "id": 89,
-   "claim": "",
+   "claim": "The Vertex location must be one where Vertex offers the Live model.",
    "verdict": "unverified",
    "evidence": [
-    "runtime/providers/gemini/streaming_support.go:93-108"
+    "runtime/providers/gemini/streaming_support.go:104"
    ]
   },
   {
@@ -826,7 +827,7 @@
    "evidence": [
     "runtime/providers/base/factory.go:136-141",
     "runtime/providers/registry.go:639-647",
-    "sdk/runtime_config.go:623-626"
+    "sdk/runtime_config.go:636-639"
    ]
   },
   {
@@ -835,6 +836,95 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/rerank_factory.go:133-138"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "On gemini, additional_config.live_url is the ws:// or wss:// URL Live sessions connect to, used as given; base_url does not move Live.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/gemini/gemini_tools.go:1122",
+    "runtime/providers/gemini/streaming_support.go:124",
+    "runtime/providers/gemini/streaming_support.go:139"
+   ]
+  },
+  {
+   "id": "n2",
+   "claim": "A realtime session takes the toolset's tools the model may call, in array order, so a skill's tools come last.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:151",
+    "runtime/providers/openai/realtime_tools_integration.go:43",
+    "runtime/providers/openai/realtime_tools_integration.go:51"
+   ]
+  },
+  {
+   "id": "n3",
+   "claim": "When the workflow state changes, an OpenAI or Azure realtime session receives one session.update with the new tools and the new state's instructions, before the round's tool responses.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:179",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:344"
+   ]
+  },
+  {
+   "id": "n4",
+   "claim": "The toolset refreshes as each tool turn begins (DuplexToolConfig.RefreshTools), so a tool registered mid-session reaches the session, and an unchanged refresh sends no update.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:340",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:491",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:99"
+   ]
+  },
+  {
+   "id": "n5",
+   "claim": "A Gemini or Vertex Live session keeps the tools it was created with, and a call to a tool the toolset has withdrawn is refused.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:98",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:298",
+    "runtime/providers/openai/realtime_tools_integration.go:43"
+   ]
+  },
+  {
+   "id": "n6",
+   "claim": "With both pricing rates set, cache-written input bills at input_cost_per_1k.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/base/llmpricing.go:41",
+    "runtime/providers/base/llmpricing.go:57"
+   ]
+  },
+  {
+   "id": "n7",
+   "claim": "spec.tool_loading is deprecated and ignored: the key is accepted, the SDK logs a warning when mode is set, sdk.WithToolLoading is deprecated and ignored, and an unknown mode fails validation.",
+   "verdict": "true",
+   "evidence": [
+    "pkg/config/runtime_config.go:456",
+    "sdk/runtime_config.go:264",
+    "sdk/tool_loading.go:47",
+    "sdk/tool_loading.go:61"
+   ]
+  },
+  {
+   "id": "n8",
+   "claim": "spec.skills.deactivate is revoke (default), noop or revoke_and_forget; any other value fails validation.",
+   "verdict": "true",
+   "evidence": [
+    "pkg/config/runtime_config.go:440",
+    "runtime/skills/deactivate.go:31",
+    "sdk/runtime_config.go:264"
+   ]
+  },
+  {
+   "id": "r1",
+   "claim": "At a state change, workflow__transition and workflow__set_artifact are offered at neither an external, terminal nor composition state",
+   "verdict": "true",
+   "evidence": [
+    "runtime/workflow/capability.go:103",
+    "runtime/workflow/capability.go:125",
+    "runtime/workflow/capability.go:22-28"
    ]
   }
  ]

@@ -3,7 +3,7 @@ title: Observability
 sidebar:
   order: 2
 verified:
-  commit: 040ffc2791cf0cc1f5f6a5ad26cef1ce77092b9f
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/events/blob_store.go
     - runtime/events/bus.go

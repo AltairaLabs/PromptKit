@@ -4,7 +4,7 @@ description: Enforce your own policy over a pack's governance declarations at ad
 sidebar:
   order: 9
 verified:
-  commit: ffbed7c4b0fff266953352be5e73d4e308a97acf
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/evals/hooks.go
     - runtime/evals/runner.go
@@ -13,14 +13,18 @@ verified:
     - runtime/hooks/types.go
     - runtime/packspec/types.go
     - runtime/prompt/pack.go
+    - runtime/tools/child_registry.go
+    - runtime/tools/registry_copy.go
     - runtime/tools/types.go
     - runtime/workflow/authorizer.go
     - runtime/workflow/transition_executor.go
     - sdk/agent_resolver.go
+    - sdk/conversation.go
     - sdk/conversation_tools.go
     - sdk/governance.go
     - sdk/internal/pack/validate.go
     - sdk/options.go
+    - sdk/sdk.go
     - sdk/template.go
     - sdk/validate_pack.go
 ---
@@ -93,6 +97,8 @@ func (e *policyExecutor) Execute(
 ```
 
 Register it with `sdk.WithToolExecutor(name, executor)` or `Conversation.OnToolExecutor`.
+
+A conversation from `Conversation.Fork` runs the same executor and receives the same declarations on its own copies of the descriptors.
 
 To allow or deny every tool in one place, use a tool hook instead. `hooks.ToolRequest.Declaration` carries the same value the executor receives:
 

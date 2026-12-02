@@ -4,7 +4,7 @@ description: Why the runtime builds pipelines from composable streaming stages, 
 sidebar:
   order: 3
 verified:
-  commit: dc6d6f37cfabc0079dd9af47c52502e83f2a85af
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/evals/handlers/content_excludes.go
     - runtime/evals/handlers/register.go
@@ -13,17 +13,22 @@ verified:
     - runtime/pipeline/stage/config.go
     - runtime/pipeline/stage/internal/core/element.go
     - runtime/pipeline/stage/internal/core/stage.go
+    - runtime/pipeline/stage/internal/duplex/stages_duplex_provider_session.go
     - runtime/pipeline/stage/internal/persist/stages_message_broadcast.go
     - runtime/pipeline/stage/internal/persist/stages_recording.go
     - runtime/pipeline/stage/internal/persist/stages_save.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/pipeline/stage/internal/provider/structured_output_mode.go
+    - runtime/pipeline/stage/internal/provider/tool_runner.go
+    - runtime/pipeline/stage/internal/provider/toolset_offer.go
     - runtime/pipeline/stage/internal/voice/stages_speech.go
     - runtime/pipeline/stage/internal/voice/stages_tts.go
     - runtime/pipeline/stage/pipeline.go
     - runtime/pipeline/stage/stages_advanced.go
     - runtime/pipeline/stage/stages_core.go
     - runtime/pipeline/stage/stages_utilities.go
+    - runtime/providers/gemini/schema_with_tools.go
+    - runtime/tools/registry.go
     - sdk/options.go
     - sdk/sdk.go
 ---
@@ -50,7 +55,7 @@ flowchart LR
     B -->|channel| C[Stage C]
 ```
 
-A `StreamElement` carries one content type (text, audio, video, image, a complete message, a tool call) plus metadata and control signals such as `EndOfStream`, `EndOfTurn` and `Interrupt`.
+A `StreamElement` usually carries one content type (text, audio, video, image, a complete message, a tool call) plus metadata and control signals such as `EndOfStream`, `EndOfTurn` and `Interrupt`.
 
 ## Why stages
 
@@ -98,6 +103,8 @@ pipeline, err := stage.NewPipelineBuilder().
 Validation is not a stage. It runs as `ProviderHook` and `ToolHook` chains that `ProviderStage` invokes (`BeforeCall`, `AfterCall`, and `ChunkInterceptor` for streaming). Pack-declared validators, guardrails added with `WithGuardrail`, and hooks added with `WithProviderHook` or `WithToolHook` all register on one `hooks.Registry`. A hook sees the request, the response and each streamed chunk, which a separate stage placed before or after the provider could not.
 
 `ProviderStage` also decides how a response schema applies to a tool loop. When a turn has tools and a `ResponseFormat`, the stage withholds the schema from the tool-calling rounds and re-asks the closing answer under it, because a schema sent on every round suppresses tool calls. The turn costs one extra provider call. `WithStructuredOutputMode("every_round")` restores per-round schemas; it is an escape hatch, and it is the configuration that loses tool calls. Gemini cannot carry a schema on a round with tools on either of its APIs, so its provider applies the final-turn rule itself: under `every_round` a Gemini round that answers still costs two calls. On a streaming turn the provider holds each tool round back until it ends, so a round that calls tools arrives in one burst and the answer starts streaming only after the second call.
+
+When `ProviderConfig.Toolset` holds the session's `toolset.SessionToolset`, `ProviderStage` offers and runs tools from it. The toolset has an array, which the stage sends as the request's tools, and an active set, which is what the model may call. The turn narrows the active set without changing the array: the tool selector's choice, tools excluded after repeated rejection, and an exhausted `max_tool_calls_per_turn` each remove names from it, and the stage sends the result beside the array. A call outside the active set is refused with a tool result and does not run. A permitted call runs on its toolset entry's executor through `tools.Registry.ExecuteCallWith`, under the registry's rate limit, timeouts and result checks. `ProviderConfig.ToolGrants` and `ProviderConfig.ToolLoading` are deprecated, and the stage ignores both when `Toolset` is set.
 
 ### Composability
 

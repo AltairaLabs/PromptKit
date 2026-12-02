@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/architecture/system-overview.md",
- "commit": "004b9cbbd4d40f770a2e3c76053b600a55189355",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": "c1",
@@ -10,10 +10,12 @@
   },
   {
    "id": "c2",
-   "claim": "sdk/agui imports sdk and runtime; sdk/hooks imports runtime",
+   "claim": "sdk/agui imports sdk and runtime; sdk/hooks imports runtime.",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:14-16"
+    "sdk/agui/adapter.go:16",
+    "sdk/agui/adapter.go:18",
+    "sdk/hooks/events.go:4"
    ]
   },
   {
@@ -27,8 +29,8 @@
    "claim": "Conversation has Send and Stream",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:275",
-    "sdk/streaming.go:121"
+    "sdk/conversation.go:362",
+    "sdk/streaming.go:245"
    ]
   },
   {

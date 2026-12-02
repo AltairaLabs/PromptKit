@@ -4,7 +4,7 @@ description: Run exec hook subprocesses in a container, a Kubernetes sidecar, or
 sidebar:
   order: 18
 verified:
-  commit: 004b9cbbd4d40f770a2e3c76053b600a55189355
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - pkg/config/runtime_config.go
     - runtime/hooks/exec_build.go

@@ -4,8 +4,9 @@ description: Give a conversation knowledge from outside the current chat, by inj
 sidebar:
   order: 6
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
+    - runtime/memory/capability.go
     - runtime/memory/corpus/corpus.go
     - runtime/memory/formatter.go
     - runtime/memory/memory_store.go
@@ -21,6 +22,9 @@ verified:
     - sdk/conversation.go
     - sdk/internal/pipeline/builder.go
     - sdk/options.go
+    - sdk/sdk.go
+    - sdk/session/duplex_session.go
+    - sdk/session_tools.go
     - sdk/voice.go
 ---
 Give a conversation knowledge it did not get from the current chat, either by injecting retrieved content into the system prompt (ambient grounding) or by giving the model tools to manage facts about its subject (memory tools).
@@ -115,9 +119,9 @@ To change what the model sees for a tool, patch its descriptor with [`WithToolDe
 
 ### Scope
 
-The scope map is the isolation boundary: every store operation takes it, so `memory__recall` sees only what was saved under the same scope. The keys are yours to choose.
+The scope map is the isolation boundary: every store operation takes it, so `memory__recall` sees only what was saved under the same scope. The keys are yours to choose. A fork offers the same memory tools under the same scope.
 
-The capability registers no tools unless the scope has a non-empty subject key (`user_id` by default). Without one, it logs a warning and skips the tools:
+The memory capability offers no tools unless the scope has a non-empty subject key (`user_id` by default). Without one, it logs a warning and the model sees no memory tools:
 
 ```text
 WARN memory tools skipped: scope has no subject key  expected_key=user_id scope_keys=[]
@@ -148,7 +152,7 @@ sdk.WithMemory(store, scope,
 )
 ```
 
-`WithMemoryRetriever` alone injects `{{memory_context}}` every turn and leaves the tools registered. `WithMemoryToolsDisabled` without a retriever disables memory entirely. `WithMemoryContextFormatter` is the formatter for this path. When both `WithRetriever` and a capability retriever are set, `WithRetriever` wins.
+`WithMemoryRetriever` alone injects `{{memory_context}}` every turn and still offers the tools. `WithMemoryToolsDisabled` without a retriever disables memory entirely. `WithMemoryContextFormatter` is the formatter for this path. When both `WithRetriever` and a capability retriever are set, `WithRetriever` wins.
 
 ### Backend-specific arguments
 
@@ -207,7 +211,7 @@ Keep the sources separate. Pointing grounding at the memory store surfaces the s
 
 ## Troubleshoot
 
-`OpenDuplex` and `OpenVoice` return an error when a retriever is configured, because the retrieval stage waits for the turn's input to close and a duplex session's input stays open:
+`OpenDuplex`, `OpenDuplexContext`, `OpenVoice` and `OpenVoiceContext` return an error when a retriever is configured, because the retrieval stage waits for the turn's input to close and a duplex session's input stays open:
 
 ```text
 ambient grounding (a memory retriever) is not supported with a duplex provider: ...
@@ -220,8 +224,7 @@ The model never sees retrieved text if `{{memory_context}}` is missing from `sys
 A turn fails when `{{memory_context}}` cannot be resolved, for instance with no retriever configured:
 
 ```text
-stage 'template' (transform) failed: system prompt has unresolved variables:
-support: unresolved template placeholders: [{{memory_context}}] (variables available: customer_name)
+stage 'template' (transform) failed: system prompt has unresolved variables: support: unresolved template placeholders: [{{memory_context}}] (variables available: customer_name)
 ```
 
 Your retriever receives user text verbatim, including any `{{...}}` the user typed.

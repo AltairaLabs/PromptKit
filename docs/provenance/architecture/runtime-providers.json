@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/architecture/runtime-providers.md",
- "commit": "ffbed7c4b0fff266953352be5e73d4e308a97acf",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": "36",
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/base_provider.go:981-1011",
-    "runtime/providers/registry.go:231-256"
+    "runtime/providers/registry.go:237-262"
    ]
   },
   {
@@ -17,8 +17,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/base_provider.go:650-656",
-    "runtime/providers/streaming.go:112-118",
-    "runtime/providers/streaming.go:155-180"
+    "runtime/providers/streaming.go:140-146",
+    "runtime/providers/streaming.go:219-244"
    ]
   },
   {
@@ -27,7 +27,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/errors.go:78-84",
-    "runtime/providers/retry.go:67-72"
+    "runtime/providers/retry.go:56"
    ]
   },
   {
@@ -35,7 +35,7 @@
    "claim": "Provider embeds base.Provider and adds ID, Model, Predict, PredictStream, SupportsStreaming, ShouldIncludeRawOutput, CalculateCost",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:253-273"
+    "runtime/providers/provider.go:264-284"
    ]
   },
   {
@@ -51,7 +51,7 @@
    "claim": "PredictionResponse fields incl Reasoning and FinishReason",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:190-205"
+    "runtime/providers/provider.go:201-216"
    ]
   },
   {
@@ -59,7 +59,7 @@
    "claim": "StreamChunk fields Reasoning, FinishReason nil until end, CostInfo final chunk, Reset",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/streaming.go:54-135"
+    "runtime/providers/streaming.go:54-199"
    ]
   },
   {
@@ -75,7 +75,7 @@
    "claim": "CreateProviderFromSpec applies timeouts, stream retry, concurrency, transport, headers, media store after factory",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/registry.go:397-545"
+    "runtime/providers/registry.go:403-551"
    ]
   },
   {
@@ -91,8 +91,8 @@
    "claim": "OpenAI sends seed on Chat Completions not Responses",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/openai.go:542",
-    "runtime/providers/openai/openai_responses_integration.go:236"
+    "runtime/providers/openai/openai.go:551",
+    "runtime/providers/openai/openai_responses_integration.go:324"
    ]
   },
   {
@@ -100,7 +100,7 @@
    "claim": "Claude falls back to 4096 max tokens; factory rejects unlimited",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:669-700"
+    "runtime/providers/claude/claude.go:732-763"
    ]
   },
   {
@@ -108,7 +108,7 @@
    "claim": "Claude prompt caching on unless DisablePromptCaching",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:580-583"
+    "runtime/providers/claude/claude.go:671-674"
    ]
   },
   {
@@ -116,9 +116,9 @@
    "claim": "Gemini systemInstruction and function_declarations; Interactions mode",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/gemini/gemini.go:211",
-    "runtime/providers/gemini/gemini_tools.go:74",
-    "runtime/providers/gemini/interactions_mode.go:28"
+    "runtime/providers/gemini/gemini.go:218",
+    "runtime/providers/gemini/gemini_tools.go:88",
+    "runtime/providers/gemini/interactions_mode.go:26"
    ]
   },
   {
@@ -126,7 +126,7 @@
    "claim": "ToolSupport adds BuildTooling, PredictWithTools, PredictStreamWithTools",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:329-353"
+    "runtime/providers/provider.go:340-364"
    ]
   },
   {
@@ -134,7 +134,7 @@
    "claim": "Ollama and vllm default base URLs are localhost",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/registry.go:455-458"
+    "runtime/providers/registry.go:461-464"
    ]
   },
   {
@@ -142,10 +142,11 @@
    "claim": "MediaContent sources and per-provider encoding",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude_multimodal.go:178",
-    "runtime/providers/gemini/gemini_multimodal.go:234",
-    "runtime/providers/openai/openai_multimodal.go:187-193",
-    "runtime/types/content.go:29-52"
+    "runtime/providers/claude/claude_multimodal.go:133",
+    "runtime/providers/gemini/gemini_tools.go:426",
+    "runtime/providers/media_loader.go:31",
+    "runtime/providers/openai/openai_multimodal.go:190",
+    "runtime/types/content.go:29"
    ]
   },
   {
@@ -153,7 +154,7 @@
    "claim": "SSEScanner yields data: payloads; Bedrock event-stream scanner behind StreamScanner",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude_streaming.go:60",
+    "runtime/providers/claude/claude_streaming.go:66",
     "runtime/providers/sse.go:18-68"
    ]
   },
@@ -170,7 +171,7 @@
    "claim": "Request timeout does not apply to SSE streams",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/registry.go:181-190"
+    "runtime/providers/registry.go:187-196"
    ]
   },
   {
@@ -178,7 +179,7 @@
    "claim": "Stream retry defaults, pre_first_chunk vs always with Reset, Retry-After cap, full jitter",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/stream_retry.go:27-83"
+    "runtime/providers/stream_retry.go:29-85"
    ]
   },
   {
@@ -186,7 +187,7 @@
    "claim": "StreamMaxConcurrent and retry budget",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/registry.go:197-215"
+    "runtime/providers/registry.go:203-221"
    ]
   },
   {
@@ -194,7 +195,10 @@
    "claim": "DoWithRetry defaults: 3 retries, exponential 500ms, cap 60s, jitter up to 50%, Retry-After replaces delay",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/retry.go:20-32"
+    "runtime/internal/retry/retry.go:91",
+    "runtime/providers/retry.go:117",
+    "runtime/providers/retry.go:16",
+    "runtime/providers/retry.go:94"
    ]
   },
   {
@@ -202,7 +206,9 @@
    "claim": "Retryable statuses 429/502/503/504 and network errors; 500 and ctx errors not",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/retry.go:60-90"
+    "runtime/providers/retry.go:117",
+    "runtime/providers/retry.go:49",
+    "runtime/providers/retry.go:60"
    ]
   },
   {
@@ -211,7 +217,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/errors.go:15-60",
-    "runtime/providers/retry.go:358"
+    "runtime/providers/retry.go:154"
    ]
   },
   {
@@ -219,7 +225,7 @@
    "claim": "StreamInputSupport adds CreateStreamSession, SupportsStreamInput, GetStreamingCapabilities",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/streaming_input.go:191-206"
+    "runtime/providers/streaming_input.go:236-251"
    ]
   },
   {
@@ -243,7 +249,7 @@
    "claim": "ResolveMaxTokens order and MaxTokensUnlimited",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:215-248"
+    "runtime/providers/provider.go:226-259"
    ]
   },
   {
@@ -251,7 +257,7 @@
    "claim": "Pricing precedence descriptor > flat > table",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/openai.go:836-842"
+    "runtime/providers/openai/openai.go:846-852"
    ]
   },
   {
@@ -259,9 +265,9 @@
    "claim": "Mock: in-memory and file repositories, interruption and closure simulation, estimated tokens",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/mock/mock.go:128-139",
-    "runtime/providers/mock/mock_repository.go:148",
-    "runtime/providers/mock/mock_streaming.go:176-185"
+    "runtime/providers/mock/mock.go:144-155",
+    "runtime/providers/mock/mock_repository.go:189",
+    "runtime/providers/mock/mock_streaming.go:223-232"
    ]
   },
   {
@@ -269,8 +275,8 @@
    "claim": "The file-backed mock repository decodes YAML strictly: an unread key is an error naming the key and the valid ones",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/mock/mock_config_check.go:41",
-    "runtime/providers/mock/mock_repository.go:154"
+    "runtime/providers/mock/mock_config_check.go:48",
+    "runtime/providers/mock/mock_repository.go:195"
    ]
   },
   {
@@ -278,7 +284,7 @@
    "claim": "Example program output",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/mock/mock.go:36"
+    "runtime/providers/mock/mock.go:38"
    ]
   },
   {
@@ -286,9 +292,9 @@
    "claim": "gemini, openai and mock implement stream input",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/gemini/streaming_support.go:50",
-    "runtime/providers/mock/mock_streaming.go",
-    "runtime/providers/openai/streaming_support_integration.go:51"
+    "runtime/providers/gemini/streaming_support.go:65",
+    "runtime/providers/mock/mock_streaming.go:906",
+    "runtime/providers/openai/streaming_support_integration.go:50"
    ]
   },
   {
@@ -296,8 +302,8 @@
    "claim": "ContextWindowProvider MaxContextTokens sizes the compactor",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/compaction/compactor.go",
-    "runtime/providers/provider.go:294-298"
+    "runtime/pipeline/stage/internal/compaction/compactor.go:102",
+    "runtime/providers/provider.go:305"
    ]
   },
   {
@@ -305,16 +311,18 @@
    "claim": "MessageMetadataTemplater and MediaScoped interfaces",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:304",
-    "runtime/providers/registry.go:368"
+    "runtime/providers/provider.go:315",
+    "runtime/providers/registry.go:374"
    ]
   },
   {
    "id": "c7",
-   "claim": "PredictionRequest fields",
+   "claim": "PredictionRequest carries System, Messages, Temperature (TemperatureSet), TopP, MaxTokens, TopK, FrequencyPenalty, PresencePenalty, Seed, ResponseFormat, Metadata and ActiveTools",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:65-86"
+    "runtime/providers/openai/allowed_tools.go:25",
+    "runtime/providers/provider.go:65",
+    "runtime/providers/provider.go:87"
    ]
   },
   {
@@ -322,7 +330,7 @@
    "claim": "NormalizeMessages moves system-role messages into System",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:154-187"
+    "runtime/providers/provider.go:165-198"
    ]
   },
   {
@@ -330,7 +338,17 @@
    "claim": "WarnUnsentParams logs once per provider and parameter",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:109-125"
+    "runtime/providers/provider.go:120-136"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "ActiveTools names the tools in the request's tools array the model may call; nil means every tool; OpenAI's own API sends it as tool_choice allowed_tools; other providers ignore it; the pipeline refuses a call outside it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_loading.go:171",
+    "runtime/providers/openai/allowed_tools.go:25",
+    "runtime/providers/provider.go:87"
    ]
   }
  ]

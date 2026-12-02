@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/state/manage-state.md",
- "commit": "956bd4a211f40367ac162754370cb41c84f8fc3f",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -50,7 +50,7 @@
    "claim": "pipeline.StateStoreConfig has Store, ConversationID, UserID",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/types.go:193"
+    "runtime/pipeline/types.go:198"
    ]
   },
   {
@@ -58,9 +58,9 @@
    "claim": "NewStateStoreLoadStage, NewProviderStage(provider,nil,nil,nil), NewIncrementalSaveStage(&IncrementalSaveConfig{StateStoreConfig}) chain loads and appends history",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_save.go:18",
-    "runtime/pipeline/stage/internal/persist/stages_save.go:67",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:402",
+    "runtime/pipeline/stage/internal/persist/stages_save.go:19",
+    "runtime/pipeline/stage/internal/persist/stages_save.go:68",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:489",
     "runtime/pipeline/stage/stages_core.go:203"
    ]
   },

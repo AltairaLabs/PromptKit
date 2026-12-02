@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/hooks/sandbox-hooks.md",
- "commit": "004b9cbbd4d40f770a2e3c76053b600a55189355",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": "c1",
@@ -24,7 +24,7 @@
    "claim": "ExecHookConfig.Sandbox with NewExecProviderHook/ToolHook/SessionHook bypasses registry",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:25-34"
+    "runtime/hooks/exec_hooks.go:31-40"
    ]
   },
   {
@@ -54,7 +54,7 @@
    "claim": "direct mode is built in, default, registered by init",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:75-78",
+    "runtime/hooks/exec_hooks.go:82-85",
     "runtime/hooks/sandbox/direct/direct.go:41-54"
    ]
   },
@@ -76,10 +76,12 @@
   },
   {
    "id": "c5",
-   "claim": "Old page: ${POD_NAME} in runtime config is expanded",
-   "verdict": "false",
+   "claim": "RuntimeConfig does not expand environment variables, so a sandbox's pod is a literal name.",
+   "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:309-340"
+    "pkg/config/runtime_config.go:360",
+    "pkg/config/runtime_config.go:366",
+    "sdk/runtime_config.go:166"
    ]
   },
   {
@@ -88,7 +90,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/sandbox/registry.go:29-43",
-    "sdk/options.go:1904-1908"
+    "sdk/options.go:2272-2276"
    ]
   },
   {
@@ -98,7 +100,7 @@
    "evidence": [
     "runtime/hooks/exec_build.go:31-34",
     "runtime/hooks/sandbox/registry.go:68",
-    "sdk/runtime_config.go:163-168"
+    "sdk/runtime_config.go:166-171"
    ]
   },
   {
@@ -106,7 +108,7 @@
    "claim": "Hook naming an undeclared sandbox fails config validation",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:869-874"
+    "pkg/config/runtime_config.go:958-963"
    ]
   },
   {

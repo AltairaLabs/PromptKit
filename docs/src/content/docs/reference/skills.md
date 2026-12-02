@@ -4,7 +4,7 @@ description: Complete reference for SKILL.md format, pack configuration, skill t
 sidebar:
   order: 4
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - pkg/config/runtime_config.go
     - runtime/evals/handlers/register.go
@@ -14,6 +14,7 @@ verified:
     - runtime/prompt/schema/promptpack.schema.json
     - runtime/selection/selector.go
     - runtime/skills/active_set.go
+    - runtime/skills/capability.go
     - runtime/skills/deactivate.go
     - runtime/skills/executor.go
     - runtime/skills/installer.go
@@ -22,6 +23,7 @@ verified:
     - runtime/skills/selector.go
     - runtime/skills/tool_executor.go
     - runtime/skills/types.go
+    - runtime/toolset/builder.go
     - sdk/capability.go
     - sdk/capability_skills.go
     - sdk/conversation.go
@@ -62,7 +64,7 @@ Markdown body returned when the skill activates.
 | `description` | string | yes | At most 1024 characters. Appears in the `skill__activate` index. |
 | `license` | string | no | Free-form license name. The runtime does not interpret it. |
 | `compatibility` | string | no | Free-form string. The runtime does not interpret it. |
-| `allowed-tools` | string[] | no | Tools the skill grants on activation, by exact name: pack tools and MCP tools (`mcp__<server>__<tool>`). An entry with a `*` fails discovery. |
+| `allowed-tools` | string[] | no | Tools the skill grants on activation, by exact name: pack tools and MCP tools (`mcp__<server>__<tool>`). An entry with a `*` fails discovery, and `Open` returns the error. |
 | `metadata` | map of string to string | no | Arbitrary key-value pairs. |
 
 A file that does not start with `---`, lacks the closing `---`, or fails the constraints above fails discovery with an error naming the file.
@@ -71,7 +73,7 @@ A file that does not start with `---`, lacks the closing `---`, or fails the con
 
 On activation, a skill grants the tools in `allowed-tools` that the pack declares under `tools`, and the MCP tools in it that the session's MCP servers list (`Executor.RegisteredGrants` lists every skill's grants). Other names are ignored. A grant naming an MCP tool no server lists is logged at WARN, `skill grants an MCP tool no MCP server lists; it is not offered`, and reported as a `skill.grant.unknown` event (`events.SkillGrantUnknownData`), once every one of the session's MCP servers has listed its tools. A server that never lists its tools defers the check for the whole session. Tools the prompt already lists stay available without a grant. `skill__activate` returns the granted names in `added_tools`.
 
-Deactivating a skill stops the model calling a granted tool only when no other active skill still grants it. The tool stays in the tools array until the workflow state changes.
+Under `revoke` and `revoke_and_forget`, deactivating a skill stops the model calling a granted tool only when no other active skill still grants it. The tool stays in the tools array until the workflow state changes.
 
 ## Pack configuration
 
@@ -194,7 +196,7 @@ The skills capability registers three tools in the `skill__` namespace.
 Behavior:
 
 - Activating an active skill returns its instructions again and is not an error.
-- Activation fails when the skill does not exist, the state's filter excludes it, the turn's skills selector did not choose it, or the maximum active skills limit is reached.
+- Activation fails when the skill does not exist, the state's filter excludes it, the turn's skills selector did not choose it, or the maximum active skills limit is reached. A skill revoked by `skill__deactivate` does not count toward the limit, and activating it again needs a free slot.
 - Activating a skill deactivated earlier in the same state puts its tools back in the place they held in the tools array.
 - Deactivating a skill that is not active fails, in every `skills.deactivate` mode.
 - What a deactivation does follows `skills.deactivate` (see [Deactivate mode](#deactivate-mode)). Under `noop`, `removed_tools` is empty.
@@ -302,6 +304,15 @@ conv, err := sdk.Open("base.pack.json", "assistant", sdk.WithCapability(cap))
 ```
 
 You can pass one capability to many `Open` calls, including concurrent ones. The SDK never modifies it. An `Open` runs on its own copy when it adds something the capability lacks: skill sources, `WithSkillSelectorOption`, `WithMaxActiveSkillsOption`, `WithSkillsDeactivate` (or `spec.skills.deactivate`), or a skills selector bound by the runtime config (`spec.skills.selector`). Those settings reach only that conversation.
+
+### Deprecated runtime APIs
+
+| Deprecated | Use instead |
+|------------|-------------|
+| `skills.Executor.SkillIndexIn` | `skills.Executor.SkillIndexForFilter` with the set's filter and a nil selection |
+| `skills.ActiveSet.Instructions` | `skills.Executor.PreloadedInstructions` |
+| `SkillsCapability.RefreshSkillIndex` | Nothing in a conversation: its `skill__activate` index comes from its toolset. On your own `tools.Registry`, register `skills.BuildSkillActivateDescriptorWithIndex(Executor().SkillIndexFiltered(ctx, query, ""))` |
+| `skills.WithActiveSet` | Set the `ActiveSet` under `skills.SessionKey` for the skills capability's `Bind`, or build the executor with `skills.NewSessionToolExecutor` |
 
 ## Eval types
 

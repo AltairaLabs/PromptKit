@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/shut-down-gracefully.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -16,9 +16,9 @@
    "claim": "WithShutdownManager makes Open and OpenDuplex register the conversation, and Close deregisters it",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1874",
-    "sdk/options.go:4044",
-    "sdk/sdk.go:368"
+    "sdk/conversation.go:2252",
+    "sdk/options.go:4410",
+    "sdk/sdk.go:406"
    ]
   },
   {
@@ -26,7 +26,7 @@
    "claim": "After Shutdown, Register returns ErrShutdownManagerClosed and Open closes the conversation and returns an error wrapping it",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:369",
+    "sdk/sdk.go:407",
     "sdk/shutdown.go:17",
     "sdk/shutdown.go:50"
    ]

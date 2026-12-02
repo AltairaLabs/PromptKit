@@ -1,15 +1,15 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/voice/choose-voice-mode.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
-   "claim": "ASM works with providers implementing StreamInputSupport: Gemini Live and OpenAI Realtime",
+   "claim": "ASM mode works with providers implementing StreamInputSupport: Gemini Live and OpenAI Realtime.",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/gemini/streaming_support.go:50",
-    "runtime/providers/openai/streaming_support.go:136",
-    "sdk/sdk.go:327"
+    "runtime/providers/gemini/streaming_support.go:335",
+    "runtime/providers/openai/streaming_support.go:145",
+    "sdk/sdk.go:360"
    ]
   },
   {
@@ -17,7 +17,7 @@
    "claim": "VAD pipeline stages",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder_vad.go:41"
+    "sdk/internal/pipeline/builder_vad.go:42"
    ]
   },
   {
@@ -25,7 +25,7 @@
    "claim": "non-streaming provider refused unless VAD or ingestion",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:327"
+    "sdk/sdk.go:360"
    ]
   },
   {
@@ -33,7 +33,7 @@
    "claim": "nil VADModeConfig uses DefaultVADModeConfig",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3242"
+    "sdk/options.go:3513"
    ]
   },
   {
@@ -41,8 +41,8 @@
    "claim": "Zero-valued VADModeConfig fields take defaults: 800ms silence, 200ms minimum speech, 30s maximum turn, 16000 Hz, voice alloy",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3198",
-    "sdk/options.go:51"
+    "sdk/options.go:3470",
+    "sdk/options.go:54"
    ]
   },
   {
@@ -50,7 +50,7 @@
    "claim": "VAD mode has no resample stage",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder_vad.go:89"
+    "sdk/internal/pipeline/builder_vad.go:90"
    ]
   },
   {
@@ -58,8 +58,8 @@
    "claim": "ASM config with WithModel and WithStreamingConfig",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/gemini/setup.go:70",
-    "sdk/options.go:3147"
+    "runtime/providers/gemini/setup.go:75",
+    "sdk/options.go:3403"
    ]
   },
   {
@@ -75,7 +75,7 @@
    "claim": "first SendChunk starts pipeline",
    "verdict": "true",
    "evidence": [
-    "sdk/session/duplex_session.go:214"
+    "sdk/session/duplex_session.go:273"
    ]
   },
   {
@@ -83,27 +83,66 @@
    "claim": "ingestion and VAD mutually exclusive",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:982"
+    "sdk/conversation.go:1078"
    ]
   },
   {
    "id": 11,
-   "claim": "A nil STT or TTS service passed to WithVADMode keeps the one an earlier WithSTTProvider, WithTTS or WithTTSProvider option configured",
+   "claim": "A nil STT or TTS service passed to WithVADMode keeps the one an earlier WithSTTProvider, WithTTS or WithTTSProvider option configured.",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2695",
-    "sdk/options.go:2954",
-    "sdk/options.go:2992",
-    "sdk/options.go:3242"
+    "sdk/options.go:3203",
+    "sdk/options.go:3241",
+    "sdk/options.go:3513"
    ]
   },
   {
    "id": 12,
-   "claim": "A realtime session is offered the conversation's tools (prompt, capability, granted) merged with StreamingInputConfig.Tools, the host's definition winning on a name clash; a policy tool_choice none offers none and other policy choices are not sent (only the host's ToolChoice is); OpenAI Realtime is updated mid-session, and a call to a tool granted after setup on a session that cannot update is refused",
+   "claim": "A realtime session is offered the conversation's tools merged with StreamingInputConfig.Tools, the host's definition winning on a name clash; a policy tool_choice none offers none and only the host's ToolChoice is sent; OpenAI Realtime is updated mid-session, and a call to a tool granted after setup on a session that cannot update is refused.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go",
-    "runtime/providers/openai/realtime_tools_integration.go:37"
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:151",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:210",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:298",
+    "runtime/providers/openai/realtime_tools_integration.go:43"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "An OpenAI model name without realtime takes streaming input when the provider's additional_config.realtime is true.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/openai/streaming_support.go:145",
+    "runtime/providers/openai/streaming_support.go:164"
+   ]
+  },
+  {
+   "id": "n2",
+   "claim": "An OpenAI or Azure realtime session gets one session.update with the new tools and the new state's instructions on a workflow state change, and a skill activation appends the skill's tools.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:179",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:344",
+    "runtime/providers/openai/realtime_tools_integration.go:51"
+   ]
+  },
+  {
+   "id": "n3",
+   "claim": "The toolset refreshes as each tool turn begins, so a tool registered mid-session reaches an audio-only session, and an unchanged refresh sends no update.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:491",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:99",
+    "sdk/conversation.go:836"
+   ]
+  },
+  {
+   "id": "n4",
+   "claim": "Gemini and Vertex Live fix their tools when the session starts, so a call to a tool granted later or since withdrawn is refused.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:98",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:298"
    ]
   }
  ]

@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/glossary.md",
- "commit": "ebf8d92f226c18ca12b790f73b09a762bd8d2512",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": "g1",
@@ -10,10 +10,11 @@
   },
   {
    "id": "g10",
-   "claim": "Middleware term describes a removed architecture",
-   "verdict": "dead",
+   "claim": "The glossary does not define a middleware term; the pipeline is stage-based",
+   "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/stage.go"
+    "runtime/pipeline/stage/internal/core/stage.go:11",
+    "runtime/pipeline/types.go:2"
    ]
   },
   {
@@ -43,10 +44,12 @@
   },
   {
    "id": "g3",
-   "claim": "Stages: ProviderStage, STTStage, TTSStage exist; LLMStage/VADStage do not",
-   "verdict": "false",
+   "claim": "ProviderStage, STTStage and TTSStage exist; LLMStage and VADStage do not",
+   "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/voice/stages_speech.go"
+    "runtime/pipeline/stage/provider_aliases.go:54",
+    "runtime/pipeline/stage/voice_aliases.go:186",
+    "runtime/pipeline/stage/voice_aliases.go:94"
    ]
   },
   {
@@ -83,7 +86,7 @@
    "claim": "Hook kinds ProviderHook, ToolHook, ToolResultRewriter, SessionHook",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/hooks.go:9-47"
+    "runtime/hooks/hooks.go:9-61"
    ]
   },
   {
@@ -99,10 +102,19 @@
    "claim": "HITL via OnToolAsync, PendingTools, ResolveTool, RejectTool",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:172",
-    "sdk/conversation_tools.go:236",
-    "sdk/conversation_tools.go:321",
-    "sdk/conversation_tools.go:476"
+    "sdk/conversation_tools.go:370",
+    "sdk/conversation_tools.go:549",
+    "sdk/conversation_tools.go:687",
+    "sdk/conversation_tools.go:831"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "In VAD mode the TTSStageWithInterruption turns the model's reply into audio",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/voice_aliases.go:136",
+    "sdk/internal/pipeline/builder_vad.go:136"
    ]
   }
  ]

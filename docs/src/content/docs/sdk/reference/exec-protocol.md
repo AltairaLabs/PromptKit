@@ -4,11 +4,11 @@ description: Wire protocol reference for subprocess tools, evals, and hooks
 sidebar:
   order: 9
 verified:
-  commit: ffbed7c4b0fff266953352be5e73d4e308a97acf
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/evals/exec_hook.go
     - runtime/evals/handlers/exec_handler.go
-    - runtime/evals/handlers/external_eval.go
+    - runtime/evals/handlers/exec_handler_test.go
     - runtime/evals/handlers/tool_call_views.go
     - runtime/evals/runner.go
     - runtime/evals/wrappers.go
@@ -23,7 +23,9 @@ verified:
     - runtime/tools/exec_executor.go
     - runtime/tools/registry.go
     - runtime/tools/server_executor.go
+    - runtime/types/caller.go
     - sdk/exec_tools.go
+    - sdk/options.go
 ---
 
 The exec protocol is the JSON contract between the runtime and the subprocesses declared in a [RuntimeConfig](/sdk/reference/runtime-config/): exec tools, exec evals, and exec hooks. It is implemented in `runtime/tools` (`exec_executor.go`, `server_executor.go`), `runtime/evals` and `runtime/hooks`.
@@ -177,6 +179,7 @@ The synchronous `ExecExecutor.Execute` cannot hold a call, so it returns an erro
 | `context.metadata` | object | Metadata the host attached to the eval context. Entries that cannot be encoded as JSON (live objects such as a tool registry) are dropped; the rest pass through unchanged. Omitted when empty. |
 | `context.session_id` | string | Session identifier (omitted when empty) |
 | `context.prompt_id` | string | Prompt identifier (omitted when empty) |
+| `context.caller` | object | Who the conversation acts for, as set with `sdk.WithCaller`: `{"ID": "...", "Claims": {...}}` with PascalCase keys. Omitted when no caller was set. |
 
 `context.tool_calls` items are a `toolCallView` (`runtime/evals/handlers/tool_call_views.go`), which has no `json` tags. Populated entries serialize with PascalCase keys (`Name`, `Args`, `Result`, `Error`, `Index`), not snake_case, for example `{"Name": "db_query", "Args": {...}, "Result": "...", "Error": "", "Index": 0}`. `Index` is the turn index of the call.
 

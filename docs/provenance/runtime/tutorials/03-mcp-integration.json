@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/tutorials/03-mcp-integration.md",
- "commit": "956bd4a211f40367ac162754370cb41c84f8fc3f",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -37,7 +37,7 @@
    "claim": "stage.NewProviderStage(provider, toolReg, &pipeline.ToolPolicy{ToolChoice,MaxRounds}, &ProviderConfig); MaxRounds caps tool rounds",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:402",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:489",
     "runtime/pipeline/types.go:16"
    ]
   },
@@ -57,7 +57,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/mcp/registry.go:428",
-    "sdk/mcp_tool_sync.go:157"
+    "runtime/mcp/types.go:359",
+    "sdk/mcp_tool_sync.go:185"
    ]
   },
   {
@@ -79,10 +80,10 @@
    "claim": "Tutorial 2 pipeline stages NewStateStoreLoadStage and NewIncrementalSaveStage, pipeline.StateStoreConfig, ExecuteSync, result.Response.Content",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_save.go:67",
+    "runtime/pipeline/stage/internal/persist/stages_save.go:68",
     "runtime/pipeline/stage/stages_core.go:203",
     "runtime/pipeline/stage/stages_core.go:218",
-    "runtime/pipeline/types.go:193"
+    "runtime/pipeline/types.go:198"
    ]
   },
   {
@@ -90,7 +91,7 @@
    "claim": "SDK equivalent documented at sdk/how-to/tools/configure-mcp",
    "verdict": "true",
    "evidence": [
-    "sdk/mcp_tool_sync.go:157"
+    "sdk/mcp_tool_sync.go:194"
    ]
   }
  ]

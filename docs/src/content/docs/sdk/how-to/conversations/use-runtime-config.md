@@ -4,8 +4,9 @@ description: Load providers, tools, MCP servers, hooks, state store and logging 
 sidebar:
   order: 15
 verified:
-  commit: 871dab9b182c410568ed21bad890a9d87d74b2c2
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
+    - pkg/config/loader.go
     - pkg/config/logging.go
     - pkg/config/runtime_config.go
     - pkg/config/types.go
@@ -15,12 +16,14 @@ verified:
     - runtime/hooks/exec_hooks.go
     - runtime/hooks/execconfig/execconfig.go
     - runtime/providers/claude/pricing_table.go
+    - runtime/toolset/catalog.go
     - sdk/conversation.go
     - sdk/exec_tools.go
     - sdk/options.go
     - sdk/provider_file.go
     - sdk/runtime_config.go
     - sdk/sdk.go
+    - sdk/tool_loading.go
 ---
 
 Configure providers, tools, MCP servers, hooks, state store and logging from a single YAML file instead of programmatic options.
@@ -77,7 +80,9 @@ This registers the same provider as `sdk.WithProvider(...)` with the same settin
 
 ## Full Config
 
-See [RuntimeConfig Reference](/sdk/reference/runtime-config/) for every section: tools, evals, MCP servers, hooks, state store and logging. Each section is optional.
+See [RuntimeConfig Reference](/sdk/reference/runtime-config/) for every section: tools, evals, MCP servers, hooks, skills, state store and logging. Each section is optional.
+
+The loader rejects a key that is not a RuntimeConfig field, and a `spec.skills.deactivate` value other than `revoke`, `noop` or `revoke_and_forget`. `spec.tool_loading` is deprecated and ignored: the SDK accepts the key and logs a warning when it sets a `mode`.
 
 ---
 

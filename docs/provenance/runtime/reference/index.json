@@ -1,16 +1,16 @@
 {
  "page": "docs/src/content/docs/runtime/reference/index.md",
- "commit": "ffbed7c4b0fff266953352be5e73d4e308a97acf",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "Provider integration covers OpenAI, Anthropic, Google Gemini",
    "verdict": "false",
    "evidence": [
-    "runtime/providers/claude/claude.go:137",
-    "runtime/providers/gemini/gemini.go:107",
-    "runtime/providers/ollama/ollama.go:60",
-    "runtime/providers/openai/openai.go:199",
+    "runtime/providers/claude/claude.go:145",
+    "runtime/providers/gemini/gemini.go:112",
+    "runtime/providers/ollama/ollama.go:61",
+    "runtime/providers/openai/openai.go:206",
     "runtime/providers/vllm/vllm.go:49"
    ]
   },
@@ -27,9 +27,9 @@
    "claim": "openai.NewProvider(id, model, baseURL, ProviderDefaults, includeRawOutput); provider.Close(); provider.Predict(ctx, PredictionRequest{Messages, Temperature, MaxTokens}); resp.Content",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/openai.go:199",
-    "runtime/providers/provider.go:190",
-    "runtime/providers/provider.go:262"
+    "runtime/providers/openai/openai.go:206",
+    "runtime/providers/provider.go:201",
+    "runtime/providers/provider.go:273"
    ]
   },
   {
@@ -49,7 +49,7 @@
    "claim": "PredictStream returns channel of chunks with Error, Delta, FinishReason *string",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:265",
+    "runtime/providers/provider.go:276",
     "runtime/providers/streaming.go:54",
     "runtime/providers/streaming.go:90"
    ]
@@ -59,8 +59,8 @@
    "claim": "ProviderDefaults fields Temperature, TopP, MaxTokens, Pricing{InputCostPer1K, OutputCostPer1K}",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:210",
-    "runtime/providers/provider.go:225"
+    "runtime/providers/provider.go:221",
+    "runtime/providers/provider.go:236"
    ]
   },
   {
@@ -76,15 +76,18 @@
    "claim": "MaxRounds default 50",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1862",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:36"
    ]
   },
   {
    "id": 9,
-   "claim": "MaxToolCallsPerTurn caps tool calls per LLM response",
+   "claim": "MaxToolCallsPerTurn caps tool calls across all rounds of a turn; 0 is no cap",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1009",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:843",
+    "runtime/pipeline/types.go:18"
    ]
   },
   {
@@ -92,15 +95,16 @@
    "claim": "MaxParallelToolCalls default 10",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:37",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:229"
    ]
   },
   {
    "id": 11,
-   "claim": "MaxCostUSD stops after budget; 0 = unlimited",
+   "claim": "MaxCostUSD: the turn fails once cumulative cost exceeds it; 0 is unlimited",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:937",
     "runtime/pipeline/types.go:37"
    ]
   },
@@ -131,7 +135,7 @@
    "claim": "Pipeline creates a fresh ExecutionContext per call",
    "verdict": "false",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:99"
+    "runtime/pipeline/stage/pipeline.go:123"
    ]
   },
   {
@@ -162,18 +166,20 @@
    "claim": "Pipeline reference describes Stage and pipeline interfaces",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/stage.go",
-    "runtime/pipeline/stage/pipeline.go:99"
+    "runtime/pipeline/stage/internal/core/stage.go:48",
+    "runtime/pipeline/stage/pipeline.go:123"
    ]
   },
   {
    "id": 20,
-   "claim": "ToolPolicy MaxIdenticalToolCalls default 3 (a second identical-call loop after the self-correction nudge fails the turn), StopOnTool, and prompt tool_policy merge rules (smaller non-zero MaxRounds/MaxToolCallsPerTurn, union Blocklist, caller ToolChoice wins)",
+   "claim": "ToolPolicy MaxIdenticalToolCalls default 3 (a second identical-call loop after the self-correction nudge fails the turn), StopOnTool, and prompt tool_policy merge rules",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/pipeline/types.go:39-48",
-    "runtime/pipeline/types.go:86-101"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:38",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1185",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:852",
+    "runtime/pipeline/types.go:39",
+    "runtime/pipeline/types.go:86"
    ]
   },
   {
@@ -181,9 +187,9 @@
    "claim": "MaxTokens zero or MaxTokensUnlimited sends no limit, except Claude where zero falls back to 4096",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:673",
-    "runtime/providers/provider.go:215",
-    "runtime/providers/provider.go:224"
+    "runtime/providers/claude/claude.go:736",
+    "runtime/providers/provider.go:226",
+    "runtime/providers/provider.go:235"
    ]
   },
   {
@@ -191,9 +197,10 @@
    "claim": "ToolPolicy.MaxCallsPerMinute caps each tool's calls in a one-minute window of a conversation; 0 is unlimited; a call over the limit is not executed and the model is told the limit is reached",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/pipeline/stage/internal/provider/tool_call_rate.go",
-    "runtime/pipeline/types.go:21-36"
+    "runtime/pipeline/stage/internal/provider/tool_call_rate.go:14",
+    "runtime/pipeline/stage/internal/provider/tool_call_rate.go:41",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:827",
+    "runtime/pipeline/types.go:21"
    ]
   }
  ]

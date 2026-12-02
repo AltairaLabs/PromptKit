@@ -4,18 +4,22 @@ description: Keep long conversations inside the model's context window with a to
 sidebar:
   order: 5
 verified:
-  commit: 871dab9b182c410568ed21bad890a9d87d74b2c2
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
+    - runtime/events/emitter.go
     - runtime/events/types.go
     - runtime/pipeline/stage/internal/compaction/compactor.go
     - runtime/pipeline/stage/internal/compaction/compactor_fold.go
-    - runtime/pipeline/stage/internal/compaction/relevance_embedding_cache.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/pipeline/stage/stages_utilities.go
+    - runtime/providers/base/contextwindow.go
     - runtime/providers/claude/context_window_table.go
+    - runtime/providers/gemini/context_window_table.go
     - runtime/providers/gemini/embedding.go
     - runtime/providers/ollama/context_window.go
+    - runtime/providers/openai/context_window_table.go
     - runtime/providers/openai/embedding.go
+    - runtime/providers/vllm/context_window.go
     - runtime/providers/voyageai/embedding.go
     - runtime/statestore/interface.go
     - runtime/statestore/memory.go
@@ -143,7 +147,7 @@ func openLongConversation(
 
 During multi-round tool execution, the context compactor runs between rounds and folds stale tool results into summaries such as `[file_read: package main... — 12000 bytes compacted]`. It is on by default:
 
-- It triggers when the estimated context exceeds 70% of the provider's context window. The window comes from the provider when it implements `providers.ContextWindowProvider`, otherwise 128,000 tokens. The Claude, OpenAI and Gemini providers report a limit for each model in their pricing tables, and `additional_config.context_window` overrides it. Ollama and vLLM report a limit only through that setting. A dated snapshot ID uses its alias's entry. A model the table does not list reports 0, so the compactor keeps the 128,000 default, and the runtime logs `no built-in context window for model` once for that model.
+- It triggers when the estimated context exceeds 70% of the provider's context window. The window comes from the provider when it implements `providers.ContextWindowProvider`, otherwise 128,000 tokens. The Claude, OpenAI and Gemini providers report a limit for each model in a built-in context window table, and `additional_config.context_window` overrides it. Ollama and vLLM report a limit only through that setting. A dated snapshot ID uses its alias's entry. A model the table does not list reports 0, so the compactor keeps the 128,000 default, and the runtime logs `no built-in context window for model` once for that model.
 - It folds the oldest tool results first and keeps the 4 most recent messages as written.
 - It leaves error results, system messages and non-tool messages unchanged.
 - It emits a `context.compacted` event with the token counts.

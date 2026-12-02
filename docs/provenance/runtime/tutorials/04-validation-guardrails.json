@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/runtime/tutorials/04-validation-guardrails.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "guardrails.NewGuardrailHook(type, params, opts...) builds a ProviderHook; WithMessage sets the blocked message",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:162",
-    "runtime/hooks/guardrails/factory.go:60"
+    "runtime/hooks/guardrails/factory.go:185",
+    "runtime/hooks/guardrails/factory.go:68"
    ]
   },
   {
@@ -16,29 +16,32 @@
    "claim": "direction param 'input' gates the user message before the model call; default direction is output",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:345",
-    "runtime/hooks/guardrails/factory.go:383",
-    "runtime/hooks/types.go:48"
+    "runtime/hooks/guardrails/factory.go:368",
+    "runtime/hooks/guardrails/factory.go:406",
+    "runtime/hooks/types.go:65"
    ]
   },
   {
    "id": 3,
-   "claim": "hooks.NewRegistry(hooks.WithProviderHook(h)) and stage.NewProviderStageWithHooks(provider,nil,nil,cfg,nil,registry)",
+   "claim": "hooks.NewRegistry(hooks.WithProviderHook(h)) and stage.NewProviderStageWithHooks(provider, nil, nil, cfg, nil, registry) run the hooks around each model call.",
    "verdict": "true",
    "evidence": [
     "runtime/hooks/registry.go:52",
     "runtime/hooks/registry.go:79",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:514",
+    "runtime/pipeline/stage/provider_aliases.go:74"
    ]
   },
   {
    "id": 4,
-   "claim": "Guardrail enforcement does not return an error; the reply message's Validations records the firing",
+   "claim": "Guardrail enforcement does not return an error; the reply message's Validations records the firing.",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/types.go:37",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/types/message.go:46"
+    "runtime/hooks/types.go:54",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3557",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3575",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3659",
+    "runtime/types/message.go:49"
    ]
   },
   {
@@ -47,7 +50,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/normalize.go:68",
-    "runtime/hooks/guardrails/factory.go:123"
+    "runtime/hooks/guardrails/factory.go:131"
    ]
   },
   {
@@ -56,7 +59,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/length.go:73",
-    "runtime/hooks/guardrails/adapter.go:230"
+    "runtime/hooks/guardrails/adapter.go:242"
    ]
   },
   {
@@ -64,19 +67,21 @@
    "claim": "guardrails.InputFunc(name, fn).Hook(); in.Replacement chooses the text; validator_type metadata makes the firing appear in Validations",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/spec.go:31",
-    "runtime/hooks/guardrails/spec.go:90",
-    "runtime/hooks/types.go:37"
+    "runtime/hooks/guardrails/spec.go:32",
+    "runtime/hooks/guardrails/spec.go:91",
+    "runtime/hooks/types.go:54"
    ]
   },
   {
    "id": 10,
-   "claim": "Custom hook implements hooks.ProviderHook (Name, BeforeCall, AfterCall); hooks.Deny makes ExecuteSync return an error; errors.As finds *hooks.HookDeniedError with Reason",
+   "claim": "A custom hook implements hooks.ProviderHook (Name, BeforeCall, AfterCall); hooks.Deny makes ExecuteSync return an error, and errors.As finds *hooks.HookDeniedError with Reason.",
    "verdict": "true",
    "evidence": [
     "runtime/hooks/errors.go:11",
-    "runtime/hooks/types.go:26",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/hooks/types.go:43",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1318",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3577",
+    "runtime/pipeline/stage/pipeline.go:1558"
    ]
   },
   {
@@ -84,9 +89,9 @@
    "claim": "guardrails.CompileValidators([]prompt.ValidatorConfig) returns hooks; Message sets the blocked text",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:213",
-    "runtime/hooks/guardrails/factory.go:291",
-    "runtime/prompt/registry.go:192"
+    "runtime/hooks/guardrails/factory.go:236",
+    "runtime/hooks/guardrails/factory.go:314",
+    "runtime/prompt/registry.go:196"
    ]
   },
   {
@@ -94,7 +99,7 @@
    "claim": "A validator checks the response unless its direction param is input",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:345"
+    "runtime/hooks/guardrails/factory.go:368"
    ]
   },
   {

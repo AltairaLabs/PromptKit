@@ -4,7 +4,7 @@ description: Why RuntimeConfig exists and how it separates what an agent does fr
 sidebar:
   order: 3
 verified:
-  commit: ffbed7c4b0fff266953352be5e73d4e308a97acf
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - pkg/config/logging.go
     - pkg/config/runtime_config.go
@@ -16,6 +16,7 @@ verified:
     - runtime/tools/exec_executor.go
     - runtime/tools/registry.go
     - runtime/tools/server_executor.go
+    - runtime/toolset/catalog.go
     - sdk/exec_tools.go
     - sdk/options.go
     - sdk/provider_file.go

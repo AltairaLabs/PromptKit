@@ -4,7 +4,7 @@ description: Give a stage-pipeline chatbot file tools by connecting an MCP serve
 sidebar:
   order: 3
 verified:
-  commit: 956bd4a211f40367ac162754370cb41c84f8fc3f
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/mcp/registry.go
     - runtime/mcp/types.go

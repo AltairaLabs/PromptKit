@@ -4,10 +4,8 @@ description: What a prompt is, how messages and roles shape a model's behavior, 
 sidebar:
   order: 1
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
-    - runtime/pipeline/stage/internal/persist/stages_save.go
-    - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/pipeline/stage/stages_core.go
     - runtime/pipeline/stage/stages_utilities.go
     - runtime/prompt/pack.go
@@ -15,6 +13,7 @@ verified:
     - runtime/types/message.go
     - sdk/conversation.go
     - sdk/examples/hello/hello.pack.json
+    - sdk/internal/pipeline/builder.go
     - sdk/options.go
     - sdk/response.go
     - sdk/sdk.go

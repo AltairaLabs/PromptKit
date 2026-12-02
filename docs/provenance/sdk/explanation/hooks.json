@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/explanation/hooks.md",
- "commit": "040ffc2791cf0cc1f5f6a5ad26cef1ce77092b9f",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -16,44 +16,50 @@
    "claim": "Session hook error logged and discarded",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/registry.go:245",
-    "runtime/hooks/registry.go:271",
-    "sdk/session_hooks.go:93"
+    "runtime/hooks/registry.go:391",
+    "runtime/hooks/registry.go:417",
+    "sdk/session_hooks.go:114"
    ]
   },
   {
    "id": 3,
-   "claim": "ToolHook can mutate (enforcement) and deny",
-   "verdict": "false",
+   "claim": "ToolHook cannot mutate; a non-Allow decision from BeforeExecution blocks the call and the model sees a blocked-by-hook tool error",
+   "verdict": "true",
    "evidence": [
-    "runtime/hooks/hooks.go:42",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/hooks/registry.go:329",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:332",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:334",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:696"
    ]
   },
   {
    "id": 4,
-   "claim": "Deny produces HookDeniedError and fails the turn: the provider stage returns the error, delivered to the caller as the last output element",
+   "claim": "On a provider call Deny produces HookDeniedError and fails the turn: the provider stage returns the error, delivered to the caller as the last output element",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/pipeline/stage/pipeline.go:99"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3577",
+    "runtime/pipeline/stage/pipeline.go:123"
    ]
   },
   {
    "id": 5,
-   "claim": "AfterCall Enforced picks up rewritten resp.Message; tool calls dropped",
+   "claim": "AfterCall Enforced picks up the rewritten resp.Message as the round's response; tool calls are dropped",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/hooks/registry.go:182",
+    "runtime/hooks/registry.go:195",
+    "runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go:108",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3585"
    ]
   },
   {
    "id": 6,
-   "claim": "BeforeCall Enforced skips call; Replacement, metadata.replacement, default; FinishReason safety; Meta; Validations",
+   "claim": "BeforeCall Enforced skips the provider call; req.Replacement, metadata.replacement, else default blocked message; FinishReason safety; decision metadata on Meta; ValidationResult on Validations",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/types.go:75",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/hooks/types.go:95",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3669",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3863"
    ]
   },
   {
@@ -61,16 +67,19 @@
    "claim": "Enforcement does not fail the turn; Deny does",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3553",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3614",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3660"
    ]
   },
   {
    "id": 8,
-   "claim": "Built-in guardrails always use Enforced",
-   "verdict": "false",
+   "claim": "Built-in guardrails return Enforced when a check fires, and when a handler errors or times out (fail closed), streamed chunks included",
+   "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/adapter.go:385",
-    "runtime/hooks/guardrails/adapter.go:434"
+    "runtime/hooks/guardrails/adapter.go:429",
+    "runtime/hooks/guardrails/adapter.go:518",
+    "runtime/hooks/guardrails/adapter.go:698"
    ]
   },
   {
@@ -78,8 +87,8 @@
    "claim": "Eval hooks mutate result directly, recover per hook, result still emitted",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:206",
-    "runtime/evals/runner.go:404"
+    "runtime/evals/runner.go:249",
+    "runtime/evals/runner.go:460"
    ]
   },
   {
@@ -87,18 +96,20 @@
    "claim": "Provider/tool/session hooks do not recover panics",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/registry.go:127"
+    "runtime/hooks/registry.go:159"
    ]
   },
   {
    "id": 11,
-   "claim": "Execution ordering diagram; session start at Open, update after turn, end at Close",
+   "claim": "Execution ordering diagram: session start at Open, update after each turn, end at Close",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "sdk/conversation.go:1792",
-    "sdk/conversation.go:348",
-    "sdk/sdk.go:386"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:332",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:482",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:525",
+    "sdk/conversation.go:2107",
+    "sdk/conversation.go:433",
+    "sdk/sdk.go:425"
    ]
   },
   {
@@ -109,11 +120,13 @@
   },
   {
    "id": 13,
-   "claim": "Composition step builds its own provider stage sharing the hook registry",
+   "claim": "Each composition step builds its own provider stage with its own round loop; a prompt or agent step runs the conversation's hooks plus its own prompt's validators",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:264",
-    "runtime/pipeline/stage/composition_executor.go:73"
+    "runtime/pipeline/stage/composition_executor.go:452",
+    "runtime/pipeline/stage/composition_executor.go:462",
+    "sdk/composition_validators.go:62",
+    "sdk/conversation.go:958"
    ]
   },
   {
@@ -121,8 +134,8 @@
    "claim": "First non-Allow short-circuits; eval hooks all run",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:396",
-    "runtime/hooks/registry.go:132"
+    "runtime/evals/runner.go:452",
+    "runtime/hooks/registry.go:164"
    ]
   },
   {
@@ -130,7 +143,7 @@
    "claim": "Nil registry is no-op",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/registry.go:128"
+    "runtime/hooks/registry.go:160"
    ]
   },
   {
@@ -138,8 +151,8 @@
    "claim": "Exec hook timeout: filter mode denies, observe continues",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:141",
-    "runtime/hooks/exec_hooks.go:171"
+    "runtime/hooks/exec_hooks.go:148",
+    "runtime/hooks/exec_hooks.go:178"
    ]
   },
   {
@@ -147,7 +160,7 @@
    "claim": "BannedWordsHook, LengthHook, MaxSentencesHook, RequiredFieldsHook",
    "verdict": "false",
    "evidence": [
-    "runtime/evals/handlers/content_excludes.go:92",
+    "runtime/evals/handlers/content_excludes.go:97",
     "runtime/evals/handlers/length.go:130",
     "runtime/evals/handlers/register.go:145"
    ]
@@ -158,8 +171,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/normalize.go:33",
-    "sdk/options.go:1943",
-    "sdk/options.go:1973"
+    "sdk/options.go:2150",
+    "sdk/options.go:2180"
    ]
   },
   {
@@ -167,23 +180,29 @@
    "claim": "Exec hooks configurable via RuntimeConfig YAML",
    "verdict": "true",
    "evidence": [
-    "sdk/runtime_config.go:72"
+    "sdk/runtime_config.go:73"
    ]
   },
   {
    "id": 20,
-   "claim": "Realtime duplex: BeforeCall runs on text bound for the session; enforcing hook blocks it and the blocked turn follows any in-progress reply; Deny ends the session",
-   "verdict": "true",
+   "claim": "Realtime duplex: BeforeCall runs on text bound for the session; an enforcing hook blocks it and the blocked turn follows any in-progress reply; a Deny from any of the three hooks ends the turn with the default blocked message and the session goes on",
+   "verdict": "false",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go"
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:1075",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:328",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:361",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:455"
    ]
   },
   {
    "id": 21,
-   "claim": "Realtime duplex: OnChunk runs on assistant text/transcript with the turn's text so far in Content; once enforced the rest of the turn's text and audio is dropped; AfterCall rewrites the completed turn; enforced turn drops tool calls and finishes with safety",
+   "claim": "Realtime duplex: OnChunk runs on assistant text/transcript with the turn's text so far in Content; once enforced the rest of the turn's text and audio is dropped; AfterCall rewrites the completed turn; an enforced turn drops tool calls and finishes with safety",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go"
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:1075",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:1114",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:572",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:589"
    ]
   },
   {
@@ -191,7 +210,7 @@
    "claim": "VAD voice sessions run the text path's provider stage",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:312-322"
+    "sdk/sdk.go:345-355"
    ]
   }
  ]

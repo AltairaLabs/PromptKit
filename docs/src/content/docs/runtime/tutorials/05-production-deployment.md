@@ -4,7 +4,7 @@ description: Build an HTTP chat server with provider fallback, guardrail hooks, 
 sidebar:
   order: 5
 verified:
-  commit: ffbed7c4b0fff266953352be5e73d4e308a97acf
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/evals/handlers/register.go
     - runtime/hooks/guardrails/adapter.go
@@ -117,7 +117,7 @@ func (m *Metrics) Report() map[string]any {
 
 ## Step 3: Create the server
 
-In `NewServer` we build two guardrail hooks, two providers and an in-memory state store. An empty base URL selects the provider's default endpoint, and each provider reads its API key from the environment. The `banned_words` hook replaces a reply that contains a listed word with a policy message, and the `length` hook truncates a reply at 2,000 characters.
+In `NewServer` we build two guardrail hooks, two providers and an in-memory state store. An empty base URL selects the provider's default endpoint, and each provider reads its API key from the environment. The `banned_words` hook replaces a reply that contains a listed word with a policy message, and the `length` hook truncates a reply at 2,000 bytes.
 
 ```go
 type Server struct {

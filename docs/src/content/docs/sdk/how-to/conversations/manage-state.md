@@ -4,7 +4,7 @@ description: Set, read and load template variables on a conversation, and see wh
 sidebar:
   order: 4
 verified:
-  commit: 040ffc2791cf0cc1f5f6a5ad26cef1ce77092b9f
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - sdk/conversation.go
     - sdk/internal/pipeline/builder.go

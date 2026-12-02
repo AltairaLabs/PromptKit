@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/observability/monitor-costs.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "stage.StreamPipeline.ExecuteSync(ctx, elems...) returns *ExecutionResult with CostInfo types.CostInfo",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1377-1394",
-    "runtime/pipeline/stage/pipeline.go:1409-1416"
+    "runtime/pipeline/stage/pipeline.go:1443-1460",
+    "runtime/pipeline/stage/pipeline.go:1475-1482"
    ]
   },
   {
@@ -16,7 +16,7 @@
    "claim": "CostInfo has InputTokens, OutputTokens, CachedTokens, InputCostUSD, OutputCostUSD, CachedCostUSD, TotalCost, Quantities, Breakdown",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:242-263"
+    "runtime/types/message.go:353-375"
    ]
   },
   {
@@ -42,8 +42,8 @@
    "claim": "Breakdown lines carry Provider, Capability, Unit, Quantity, USD",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/base/aggregate.go:91",
-    "runtime/types/message.go:268-275"
+    "runtime/providers/base/aggregate.go:92",
+    "runtime/types/message.go:395-402"
    ]
   },
   {
@@ -59,7 +59,7 @@
    "claim": "base.AggregateCost merges CostInfo values, sums quantities and breakdown lines and re-derives headlines; callers should not sum by hand",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/base/aggregate.go:41-88"
+    "runtime/providers/base/aggregate.go:41-89"
    ]
   },
   {
@@ -67,18 +67,18 @@
    "claim": "Pipeline result aggregates assistant-message cost with AggregateCost",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1448-1452"
+    "runtime/pipeline/stage/pipeline.go:1514-1518"
    ]
   },
   {
    "id": 9,
-   "claim": "metrics.Collector attached via sdk.WithMetrics increments a provider_cost_total counter per provider call, plus tts/stt/embedding/image_gen/inference cost counters",
+   "claim": "A metrics.Collector attached with sdk.WithMetrics increments a provider_cost_total counter per provider call, plus per-capability counters for TTS, STT, embeddings, image generation and inference.",
    "verdict": "true",
    "evidence": [
-    "runtime/metrics/collector.go:332-334",
-    "runtime/metrics/collector.go:386-485",
-    "runtime/metrics/collector.go:660-662",
-    "sdk/options.go:1332"
+    "runtime/metrics/collector.go:354",
+    "runtime/metrics/collector.go:684",
+    "runtime/metrics/collector.go:692",
+    "sdk/options.go:1407"
    ]
   },
   {
@@ -86,8 +86,8 @@
    "claim": "OTel listener sets promptkit.provider.cost on provider spans and promptkit.pipeline.cost on the pipeline span",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:386",
-    "runtime/telemetry/listener.go:432"
+    "runtime/telemetry/listener.go:410",
+    "runtime/telemetry/listener.go:499"
    ]
   },
   {
@@ -113,7 +113,7 @@
    "claim": "providers.ProviderDefaults has a MaxTokens field",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:225"
+    "runtime/providers/provider.go:236"
    ]
   },
   {
@@ -121,16 +121,20 @@
    "claim": "mock.NewProvider reports nonzero tokens and cost per call",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/mock/mock.go:128-152"
+    "runtime/providers/mock/mock.go:168"
    ]
   },
   {
    "id": 15,
-   "claim": "Snippets (steps 1-4) compile and run against mock provider and a pipeline; budget check stops after the limit",
+   "claim": "The snippets in steps 1-4 use Response.InputTokens, OutputTokens, TokensUsed and Cost, StreamPipeline.ExecuteSync with stage.NewMessageElement, types.CostInfo fields and base.AggregateCost.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/builder.go:20",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/core_aliases.go:148",
+    "runtime/pipeline/stage/pipeline.go:1443",
+    "runtime/providers/base/aggregate.go:53",
+    "runtime/types/message.go:353",
+    "sdk/response.go:164",
+    "sdk/response.go:180"
    ]
   },
   {
@@ -138,21 +142,21 @@
    "claim": "Original: result.CostInfo has InputTokens/OutputTokens ('token counts and costs are on CostInfo')",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:242-249"
+    "runtime/types/message.go:353-360"
    ]
   },
   {
    "id": 17,
-   "claim": "Original: complete example calls openai.NewProvider(id, model, baseURL, defaults, includeRawOutput) and stage.NewProviderStage(provider, nil, nil, &stage.ProviderConfig{})",
+   "claim": "openai.NewProvider takes (id, model, baseURL, defaults, includeRawOutput) and stage.NewProviderStage takes (provider, toolRegistry, toolPolicy, config).",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/providers/openai/openai.go:199"
+    "runtime/pipeline/stage/provider_aliases.go:60",
+    "runtime/providers/openai/openai.go:206"
    ]
   },
   {
    "id": 18,
-   "claim": "Original: 'Output costs ~3x more' / 'Cheapest: GPT-4o-mini' / 'Balanced: Claude Haiku' model-ranking claims",
+   "claim": "No model-ranking claim is stated.",
    "verdict": "unverified",
    "evidence": [
     "runtime/providers/openai/pricing_table.go"

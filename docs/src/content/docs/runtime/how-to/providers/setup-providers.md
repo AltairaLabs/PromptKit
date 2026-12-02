@@ -4,12 +4,13 @@ description: Connect the runtime to OpenAI, Claude, Gemini, Azure OpenAI, Ollama
 sidebar:
   order: 2
 verified:
-  commit: dc6d6f37cfabc0079dd9af47c52502e83f2a85af
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/credentials/azure.go
     - runtime/credentials/azure_integration.go
     - runtime/credentials/credential.go
     - runtime/providers/base/llmpricing.go
+    - runtime/providers/base/platform_transport.go
     - runtime/providers/claude/claude.go
     - runtime/providers/claude/claude_tools.go
     - runtime/providers/claude/pricing_table.go
@@ -23,9 +24,6 @@ verified:
     - runtime/providers/openai/openai.go
     - runtime/providers/openai/openai_tools.go
     - runtime/providers/openai/pricing_table.go
-    - runtime/providers/openai/responses_convert.go
-    - runtime/providers/openai/responses_learning.go
-    - runtime/providers/openai/streaming_support.go
     - runtime/providers/provider.go
     - runtime/providers/vllm/vllm.go
     - runtime/providers/vllm/vllm_tools.go

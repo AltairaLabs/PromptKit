@@ -4,16 +4,16 @@ description: Core framework powering all PromptKit tools
 sidebar:
   order: 0
 verified:
-  commit: 040ffc2791cf0cc1f5f6a5ad26cef1ce77092b9f
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/credentials/resolver.go
     - runtime/pipeline/stage/builder.go
+    - runtime/pipeline/stage/core_aliases.go
     - runtime/pipeline/stage/internal/core/element.go
     - runtime/pipeline/stage/internal/core/stage.go
-    - runtime/pipeline/stage/internal/duplex/stages_duplex_provider_session.go
-    - runtime/pipeline/stage/internal/persist/stages_save.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/pipeline/stage/pipeline.go
+    - runtime/pipeline/stage/provider_aliases.go
     - runtime/providers/openai/openai.go
     - runtime/providers/provider.go
     - runtime/storage/instrumented.go

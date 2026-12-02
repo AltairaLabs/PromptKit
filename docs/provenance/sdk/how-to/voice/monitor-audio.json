@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/voice/monitor-audio.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/audio_monitor.go:62",
-    "sdk/options.go:1284"
+    "sdk/options.go:1359"
    ]
   },
   {
@@ -18,7 +18,7 @@
    "evidence": [
     "sdk/audio_monitor.go:55",
     "sdk/audio_monitor.go:78",
-    "sdk/options.go:1242"
+    "sdk/options.go:1317"
    ]
   },
   {
@@ -44,8 +44,8 @@
    "verdict": "true",
    "evidence": [
     "sdk/audio_monitor.go:30",
-    "sdk/internal/pipeline/builder.go:549",
-    "sdk/internal/pipeline/builder.go:596"
+    "sdk/internal/pipeline/builder.go:721",
+    "sdk/internal/pipeline/builder.go:778"
    ]
   },
   {
@@ -71,8 +71,8 @@
    "claim": "LocalSink and SSEPlayback are hints for the host; the SDK has no audio device and runs no HTTP server",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1252",
-    "sdk/options.go:1256"
+    "sdk/options.go:1327",
+    "sdk/options.go:1331"
    ]
   },
   {
@@ -90,7 +90,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/audio_monitor.go:147",
-    "sdk/conversation.go:1647"
+    "sdk/conversation.go:1937"
    ]
   }
  ]

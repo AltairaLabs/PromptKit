@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/tutorials/06-advanced-patterns.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -10,10 +10,13 @@
   },
   {
    "id": 2,
-   "claim": "ask/runPipeline: NewProviderStage, ProviderConfig{MaxTokens}, StreamElement Message output with Role assistant",
+   "claim": "The tutorial's ask/runPipeline build a one-stage pipeline with NewProviderStage(p, nil, nil, &ProviderConfig{MaxTokens: 500}); the stage emits the assistant reply as a Message element (Role assistant, Meta.FromHistory false).",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1356",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:203",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:489",
+    "runtime/pipeline/stage/provider_aliases.go:60"
    ]
   },
   {
@@ -21,15 +24,17 @@
    "claim": "ResponseCache over *types.Message compiles and works",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:309"
+    "runtime/types/message.go:436"
    ]
   },
   {
    "id": 4,
-   "claim": "NewMapStage wraps a function transforming one element at a time",
+   "claim": "NewMapStage wraps a function transforming one element at a time.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/stage.go"
+    "runtime/pipeline/stage/core_aliases.go:481",
+    "runtime/pipeline/stage/internal/core/stage.go:259",
+    "runtime/pipeline/stage/internal/core/stage.go:267"
    ]
   },
   {
@@ -37,7 +42,7 @@
    "claim": "The assistant message carries CostInfo after the provider stage",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:242"
+    "runtime/types/message.go:353"
    ]
   },
   {
@@ -45,7 +50,7 @@
    "claim": "elem.Meta.FromHistory is true for messages replayed from a state store",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_core.go:295"
+    "runtime/pipeline/stage/stages_core.go:312"
    ]
   },
   {
@@ -53,8 +58,8 @@
    "claim": "Provider.PredictStream returns chan StreamChunk with Delta and Error",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:265",
-    "runtime/providers/streaming.go:110",
+    "runtime/providers/provider.go:276",
+    "runtime/providers/streaming.go:138",
     "runtime/providers/streaming.go:59"
    ]
   },
@@ -63,24 +68,25 @@
    "claim": "processBatch compiles and is called from main; results come back in prompt order",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:25"
+    "runtime/pipeline/stage/pipeline.go:34"
    ]
   },
   {
    "id": 10,
-   "claim": "provider.Close() releases a provider (deferred in main)",
+   "claim": "provider.Close() releases a provider (deferred in main).",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/providers/base_provider.go:292"
+    "runtime/providers/base_provider.go:307",
+    "runtime/providers/openai/openai.go:206"
    ]
   },
   {
    "id": 11,
-   "claim": "Repeated prompt hits cache; log shows one reply cost line per provider request",
+   "claim": "A repeated prompt is answered from the cache; the log shows one reply cost line per request that reached the provider.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1356",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2537"
    ]
   },
   {

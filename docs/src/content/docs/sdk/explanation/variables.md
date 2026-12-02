@@ -4,14 +4,18 @@ description: Where variables apply, when they are read, and which source wins.
 sidebar:
   order: 4
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/events/bus.go
     - runtime/events/types.go
+    - runtime/memory/formatter.go
+    - runtime/pipeline/stage/core_aliases.go
     - runtime/pipeline/stage/internal/core/errors.go
     - runtime/pipeline/stage/internal/persist/stages_memory.go
     - runtime/pipeline/stage/stages_utilities.go
+    - runtime/template/renderer.go
     - sdk/conversation.go
+    - sdk/internal/pipeline/builder.go
     - sdk/options.go
     - sdk/sdk.go
     - sdk/session/duplex_session.go

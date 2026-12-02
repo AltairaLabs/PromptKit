@@ -4,7 +4,7 @@ description: Add input and output guardrails to a stage-pipeline chatbot with gu
 sidebar:
   order: 4
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/evals/handlers/length.go
     - runtime/evals/normalize.go
@@ -15,6 +15,8 @@ verified:
     - runtime/hooks/registry.go
     - runtime/hooks/types.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
+    - runtime/pipeline/stage/pipeline.go
+    - runtime/pipeline/stage/provider_aliases.go
     - runtime/prompt/registry.go
     - runtime/types/message.go
 ---

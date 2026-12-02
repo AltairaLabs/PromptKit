@@ -4,8 +4,9 @@ description: Connect a Model Context Protocol server and make its tools availabl
 sidebar:
   order: 3
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
+    - runtime/internal/retry/retry.go
     - runtime/mcp/auth.go
     - runtime/mcp/client.go
     - runtime/mcp/client_test.go
@@ -13,7 +14,7 @@ verified:
     - runtime/mcp/options.go
     - runtime/mcp/registry.go
     - runtime/mcp/types.go
-    - runtime/pipeline/stage/internal/provider/stages_provider.go
+    - runtime/pipeline/stage/provider_aliases.go
     - runtime/pipeline/types.go
     - runtime/tools/mcp_executor.go
     - runtime/tools/registry.go

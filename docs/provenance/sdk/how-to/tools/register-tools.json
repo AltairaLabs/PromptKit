@@ -1,24 +1,23 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/tools/register-tools.md",
- "commit": "871dab9b182c410568ed21bad890a9d87d74b2c2",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": "c1",
    "claim": "OnTool handler signature is func(args map[string]any) (any, error)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:262",
-    "sdk/conversation_tools.go:40"
+    "sdk/conversation.go:322",
+    "sdk/conversation_tools.go:41"
    ]
   },
   {
    "id": "c10",
-   "claim": "OnToolAsync takes a check func and exec func; a non-empty PendingResult holds the call",
+   "claim": "OnToolAsync takes a check func and an exec func; a non-empty PendingResult holds the call",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:178-199",
-    "sdk/sdk.go:1046-1085",
-    "sdk/sdk.go:967-1000"
+    "sdk/conversation_tools.go:370",
+    "sdk/tools/pending.go:63"
    ]
   },
   {
@@ -32,10 +31,10 @@
    "claim": "ResolveTool/RejectTool/Continue/ResolveToolWithArgs semantics; overrides shallow-merge",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:261",
-    "sdk/conversation_tools.go:293",
-    "sdk/conversation_tools.go:363",
-    "sdk/conversation_tools.go:395"
+    "sdk/conversation_tools.go:549",
+    "sdk/conversation_tools.go:587",
+    "sdk/conversation_tools.go:687",
+    "sdk/conversation_tools.go:719"
    ]
   },
   {
@@ -43,8 +42,8 @@
    "claim": "Default pending store is in-process; WithPendingStore injects a durable one",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:224-232",
-    "sdk/options.go:999"
+    "sdk/conversation_tools.go:482-490",
+    "sdk/options.go:1067"
    ]
   },
   {
@@ -52,8 +51,8 @@
    "claim": "A resolving process must register the same OnToolAsync handler; recovered by tool name",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:238",
-    "sdk/conversation_tools.go:293"
+    "sdk/conversation_tools.go:507",
+    "sdk/conversation_tools.go:587"
    ]
   },
   {
@@ -70,7 +69,7 @@
    "claim": "conv.PendingTools(ctx) lists held calls from the store, surviving restarts",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:525-530"
+    "sdk/conversation_tools.go:831-836"
    ]
   },
   {
@@ -84,9 +83,9 @@
    "claim": "An approval counts toward ToolPolicy.MaxCallsPerMinute; at the limit the handler does not run and the model receives the limit error as the call's result",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_call_rate.go",
+    "runtime/pipeline/stage/internal/provider/tool_call_rate.go:53",
     "runtime/pipeline/types.go:36",
-    "sdk/conversation_tools.go:293"
+    "sdk/conversation_tools.go:623"
    ]
   },
   {
@@ -94,7 +93,7 @@
    "claim": "",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:31-40",
+    "sdk/conversation_tools.go:32-41",
     "sdk/turn_gate.go:9-18"
    ]
   },
@@ -109,8 +108,8 @@
    "claim": "OnToolCtx passes a context.Context",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:270",
-    "sdk/conversation_tools.go:54"
+    "sdk/conversation.go:330",
+    "sdk/conversation_tools.go:55"
    ]
   },
   {
@@ -118,7 +117,7 @@
    "claim": "OnTools registers a map of handlers",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:70-76"
+    "sdk/conversation_tools.go:73-79"
    ]
   },
   {
@@ -143,7 +142,7 @@
    "claim": "OnToolHTTP registers an HTTP tool from NewHTTPToolConfig with WithMethod/WithHeader",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:91-98"
+    "sdk/conversation_tools.go:94-103"
    ]
   },
   {
@@ -151,7 +150,7 @@
    "claim": "OnToolExecutor registers a runtime tools.Executor",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:109"
+    "sdk/conversation_tools.go:128"
    ]
   },
   {
@@ -159,8 +158,38 @@
    "claim": "WithToolExecutor is OnToolExecutor applied at open time; works with A2AOpener and any constructor taking options",
    "verdict": "true",
    "evidence": [
-    "sdk/a2a.go:12",
-    "sdk/options.go:1102"
+    "sdk/a2a.go:18",
+    "sdk/options.go:1173"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "OnToolExecutor's executor receives the descriptor the conversation runs the tool with (registry's, exec bindings and overrides applied), else one built from the pack; a registry-only tool reaches its executor; ErrToolNotInPack only when neither has it",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go:318",
+    "sdk/errors.go:55",
+    "sdk/session_tools.go:422"
+   ]
+  },
+  {
+   "id": "n2",
+   "claim": "Tools registered on conv.ToolRegistry() after Open are offered from the next turn; conv.Tools() returns OfferedTools{Array, Active} with copied descriptors",
+   "verdict": "true",
+   "evidence": [
+    "sdk/session_tools.go:318",
+    "sdk/session_tools.go:327",
+    "sdk/session_tools.go:490"
+   ]
+  },
+  {
+   "id": "n3",
+   "claim": "An approved handler's result is checked against the output_schema of the definition the conversation offers, overrides included, capability tools too",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/registry.go:960",
+    "sdk/conversation_tools.go:646",
+    "sdk/conversation_tools.go:652"
    ]
   }
  ]

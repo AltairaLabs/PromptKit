@@ -4,7 +4,7 @@ description: The hook contracts, what each can deny or change, the order hooks r
 sidebar:
   order: 20
 verified:
-  commit: 040ffc2791cf0cc1f5f6a5ad26cef1ce77092b9f
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/evals/handlers/content_excludes.go
     - runtime/evals/handlers/length.go
@@ -19,8 +19,11 @@ verified:
     - runtime/hooks/types.go
     - runtime/pipeline/stage/composition_executor.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go
+    - runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
+    - runtime/pipeline/stage/internal/provider/tool_runner.go
     - runtime/pipeline/stage/pipeline.go
+    - sdk/composition_validators.go
     - sdk/conversation.go
     - sdk/options.go
     - sdk/runtime_config.go
@@ -38,7 +41,7 @@ Different parts of the runtime have different contracts with the caller. One "ho
 |---|---|---|---|---|
 | `ProviderHook` | Request/response around an LLM call | Yes | Yes: the request before the call, the response after (via enforcement) | Each round, before and after the call |
 | `ChunkInterceptor` | Each streaming chunk (opt-in extension of `ProviderHook`) | Yes (ends the reply with the blocked message) | Yes (enforcement) | Each chunk |
-| `ToolHook` | Request/response around a tool call | Before execution only; the model sees a blocked-by-policy tool error | No | Each tool call |
+| `ToolHook` | Request/response around a tool call | Before execution only; the model sees a blocked-by-hook tool error | No | Each tool call |
 | `ToolResultRewriter` | Rewrites a tool result's text (opt-in extension of `ToolHook`) | An error fails the tool call | Yes: the result text | Each tool result |
 | `SessionHook` | Session lifecycle | No (the SDK discards the error) | No | Session start, each turn, session end |
 | `EvalHook` | Eval result | No (observational) | Yes (direct result mutation) | Each eval result |
@@ -49,7 +52,7 @@ Pick the hook whose contract matches your intent. A PII redactor gates content: 
 
 Hooks that modify behavior take one of two shapes.
 
-Provider, chunk and tool hooks are decision-based: the hook returns a `Decision`. To mutate, the hook returns `hooks.Enforced(...)` and either sets `Decision.Content` to the text its enforcement leaves, or modifies the chunk or response in place. The alternative is `hooks.Deny(...)`. On a provider call, `Deny` produces a `HookDeniedError` and fails the turn: the provider stage returns the error, which reaches the caller as the last output element. A chunk interceptor's `Deny` ends the streamed reply with the default blocked message instead, on a text stream and in a realtime session alike, and the turn does not fail. In a realtime voice session, a `Deny` on typed text, on the caller's spoken input or on the reply also ends the turn with the default blocked message, and the session goes on (see [Guardrails in realtime voice](/sdk/how-to/voice/choose-voice-mode/#guardrails-in-realtime-voice)). Built-in guardrails return `Enforced` when a check fires. A guardrail whose handler errors or runs past the guardrail timeout also returns `Enforced`, with the validator's message, so it fails closed. This holds for a check of a streamed chunk too.
+Provider, chunk and tool hooks are decision-based: the hook returns a `Decision`. To mutate, a provider or chunk hook returns `hooks.Enforced(...)` and either sets `Decision.Content` to the text its enforcement leaves, or modifies the chunk or response in place. The alternative is `hooks.Deny(...)`. On a provider call, `Deny` produces a `HookDeniedError` and fails the turn: the provider stage returns the error, which reaches the caller as the last output element. A chunk interceptor's `Deny` ends the streamed reply with the default blocked message instead, on a text stream and in a realtime session alike, and the turn does not fail. In a realtime voice session, a `Deny` on typed text, on the caller's spoken input or on the reply also ends the turn with the default blocked message, and the session goes on (see [Guardrails in realtime voice](/sdk/how-to/voice/choose-voice-mode/#guardrails-in-realtime-voice)). Built-in guardrails return `Enforced` when a check fires. A guardrail whose handler errors or runs past the guardrail timeout also returns `Enforced`, with the validator's message, so it fails closed. This holds for a check of a streamed chunk too.
 
 `Enforced` means something different at each of the two `ProviderHook` seams:
 
@@ -99,7 +102,7 @@ flowchart TD
 Four consequences that a flat list hides:
 
 - `BeforeCall` and `AfterCall` fire once per round, not once per turn. A turn that uses tools runs several rounds, so a hook doing expensive or billable work must decide whether it wants per-round or per-turn semantics. Built-in input guardrails evaluate only when the last message is a user message, because later rounds end in a tool result.
-- A turn can involve more than one provider. Each composition step builds its own provider stage with its own round loop, and shares the same hook registry.
+- A turn can involve more than one provider. Each composition step builds its own provider stage with its own round loop. A prompt or agent step runs the conversation's hooks, plus the validators its own prompt declares.
 - Retries happen below the hook boundary. One round is one `BeforeCall`/`AfterCall` pair even if the transport retried the HTTP request several times. Hooks never see retries.
 - On the streaming path, `OnChunk` fires before `provider.call.completed`. Chunks are consumed as they arrive, and the completion event carries the totals (tokens, cost, finish reason) that are known only once the stream closes. A chunk interceptor that aborts a stream runs before any completion event for that call. When an interceptor enforces (a guardrail cuts the reply), the turn ends at once: the provider is still generating the reply, and its usage arrives only when it finishes. The stage waits up to 250 ms for that usage to put it on the completion event. After that the stage reads the rest of the stream in the background and reports the usage as `provider.call.usage` for the call's `CallID`. A call's total is its completion plus its usage events.
 
@@ -113,7 +116,7 @@ A realtime duplex conversation (`OpenDuplex` with a streaming config, on a provi
 - `OnChunk` runs on each chunk of assistant text before it is forwarded: the model's text, or the transcript of its spoken reply. The chunk the interceptor sees carries the turn's text so far in `Content`. Once an interceptor enforces, the turn's text is the enforced text and the rest of the turn's text and audio is dropped.
 - `AfterCall` runs on the completed assistant turn. An enforcing hook rewrites it, as on the text path.
 
-An enforced turn's tool calls are dropped and not executed. Its finish reason is `safety`, and an SDK `Response()` reader sees that as the `finish_reason` of the chunk marked `assistant_turn_complete`. A `Deny` from any of the three ends the session with the error.
+An enforced turn's tool calls are dropped and not executed. Its finish reason is `safety`, and an SDK `Response()` reader sees that as the `finish_reason` of the chunk marked `assistant_turn_complete`. A `Deny` from any of the three ends the turn with the default blocked message, as an enforcing hook does, and the session goes on.
 
 Two guarantees the text path gives do not hold in a realtime session:
 

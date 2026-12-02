@@ -4,15 +4,17 @@ description: "The pack-first Go SDK: open a pack, send messages, register tools,
 sidebar:
   order: 0
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
-    - runtime/a2a/types.go
     - runtime/evals/handlers/skill_activated.go
     - runtime/events/types.go
     - runtime/prompt/schema/promptpack.schema.json
     - runtime/skills/types.go
     - runtime/workflow/types.go
+    - sdk/a2a.go
     - sdk/a2a_exports.go
+    - sdk/client_tools.go
+    - sdk/conversation.go
     - sdk/conversation_tools.go
     - sdk/errors.go
     - sdk/errors_wrap.go
@@ -20,8 +22,10 @@ verified:
     - sdk/options.go
     - sdk/response.go
     - sdk/sdk.go
+    - sdk/session/duplex_session.go
     - sdk/streaming.go
     - sdk/tools/http.go
+    - sdk/tools/pending.go
     - sdk/workflow.go
 ---
 
@@ -203,8 +207,11 @@ for _, pending := range resp.PendingTools() {
     fmt.Printf("Pending: %s - %s\n", pending.Name, pending.Message)
     
     // Approve or reject
-    result, _ := conv.ResolveTool(ctx, pending.ID)  // Approve
-    // result, _ := conv.RejectTool(ctx, pending.ID, "Not authorized")  // Reject
+    _, err := conv.ResolveTool(ctx, pending.ID)  // Approve
+    // _, err := conv.RejectTool(ctx, pending.ID, "Not authorized")  // Reject
+    if err != nil {
+        log.Fatal(err)
+    }
 }
 ```
 
@@ -272,6 +279,8 @@ if err != nil {
 
 A tool handler approved with `ResolveTool` that fails sets a `*sdk.ToolError` as the resolution's `Error`. `ResolveTool` returns an error matching `sdk.ErrToolNotRegistered` when the held call's tool has no handler.
 
+`ResolveTool`, `ResolveToolWithArgs`, `RejectTool` and `SendToolResult` return an error matching `sdk.ErrToolCallNotAwaited` for a held call that a later `Send` has superseded by starting a new turn. A duplex conversation's input methods return `sdk.ErrSessionClosed` once the session has ended. `ResumeDuplex` returns `sdk.ErrResumeHistoryUnsupported` when the realtime provider cannot replay the persisted history into a new session.
+
 ---
 
 ## Examples
@@ -338,6 +347,16 @@ Restore a saved workflow:
 
 ```go
 wf, err := sdk.ResumeWorkflow("workflow-id", "./support.pack.json")
+```
+
+### Closing and Completing
+
+`Close` suspends the workflow so `ResumeWorkflow` can continue it: the active state's `on_session_complete` evals run, and its `on_conversation_complete` evals do not. Call `Complete` when the workflow is finished. It runs both sets of evals for the active state, then closes the workflow. A closed workflow returns `sdk.ErrWorkflowClosed` from `Complete`.
+
+```go
+if err := wf.Complete(); err != nil {
+    log.Fatal(err)
+}
 ```
 
 ### Context Carry-Forward

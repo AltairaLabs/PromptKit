@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/pipeline-architecture.md",
- "commit": "ffbed7c4b0fff266953352be5e73d4e308a97acf",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
-   "claim": "StreamElement fields (incl. Reasoning)",
-   "verdict": "true",
+   "claim": "StreamElement struct shows content fields, metadata, Reasoning, Cue and control signals; an element usually carries one content type",
+   "verdict": "false",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/element.go"
+    "runtime/pipeline/stage/internal/core/element.go:73-114"
    ]
   },
   {
@@ -15,15 +15,15 @@
    "claim": "Stage interface Name/Type/Process",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/stage.go"
+    "runtime/pipeline/stage/internal/core/stage.go:48-65"
    ]
   },
   {
    "id": 3,
-   "claim": "Stage types: 5 StageType values; no Observe type",
-   "verdict": "false",
+   "claim": "Stage types: 5 StageType values (Transform, Accumulate, Generate, Sink, Bidirectional)",
+   "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/stage.go"
+    "runtime/pipeline/stage/internal/core/stage.go:96-124"
    ]
   },
   {
@@ -32,7 +32,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/persist/stages_message_broadcast.go",
-    "runtime/pipeline/stage/stages_utilities.go:166"
+    "runtime/pipeline/stage/stages_utilities.go:167"
    ]
   },
   {
@@ -40,15 +40,17 @@
    "claim": "Text-mode order includes recording_input after template and recording_output after provider",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:491-551"
+    "sdk/internal/pipeline/builder.go:570-695"
    ]
   },
   {
    "id": 6,
-   "claim": "VAD stage order audio_turn, stt, provider, tts_interruptible",
-   "verdict": "true",
+   "claim": "VAD stage order audio_turn, stt, tool_refresh, provider, tts_interruptible",
+   "verdict": "false",
    "evidence": [
-    "sdk/internal/pipeline/builder_vad.go:93-123"
+    "sdk/internal/pipeline/builder.go:155-160",
+    "sdk/internal/pipeline/builder_vad.go:141-151",
+    "sdk/internal/pipeline/builder_vad.go:94-139"
    ]
   },
   {
@@ -57,7 +59,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/config.go:17",
-    "runtime/pipeline/stage/pipeline.go:1029"
+    "runtime/pipeline/stage/pipeline.go:1068"
    ]
   },
   {
@@ -66,7 +68,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/config.go:78-80",
-    "runtime/pipeline/stage/pipeline.go:1496-1560"
+    "runtime/pipeline/stage/pipeline.go:1562-1626"
    ]
   },
   {
@@ -74,7 +76,7 @@
    "claim": "Execute returns ErrPipelineShuttingDown after shutdown",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1569-1580"
+    "runtime/pipeline/stage/pipeline.go:1635-1646"
    ]
   },
   {
@@ -99,8 +101,10 @@
    "claim": "A stage error ends the turn without canceling other stages; downstream stages get the error in-band; the caller gets a *StageError unless the stage emitted it as an error element",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/stage.go",
-    "runtime/pipeline/stage/pipeline.go:75-100"
+    "runtime/pipeline/stage/internal/core/errors.go:101-113",
+    "runtime/pipeline/stage/internal/core/stage.go:60-64",
+    "runtime/pipeline/stage/pipeline.go:666-675",
+    "runtime/pipeline/stage/pipeline.go:99-124"
    ]
   },
   {
@@ -108,16 +112,16 @@
    "claim": "Pipeline events emitted per stage and pipeline",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:18-60",
-    "runtime/pipeline/stage/pipeline.go:1003-1030"
+    "runtime/events/types.go:18-64",
+    "runtime/pipeline/stage/pipeline.go:1042-1069"
    ]
   },
   {
    "id": 14,
-   "claim": "RecordingStage re-captures history each turn (N copies)",
-   "verdict": "false",
+   "claim": "Replayed history counts toward the message index but is recorded once, on the turn it is new",
+   "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_recording.go"
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:282-295"
    ]
   },
   {
@@ -125,7 +129,12 @@
    "claim": "RecordingStage event mapping message/audio/image/video/toolcall/error",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_recording.go"
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:187-217",
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:260",
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:315",
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:335",
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:473",
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:487"
    ]
   },
   {
@@ -134,23 +143,25 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/message_created_data.go:30-39",
-    "sdk/internal/pipeline/builder.go:565-567"
+    "sdk/internal/pipeline/builder.go:635"
    ]
   },
   {
    "id": 17,
-   "claim": "ProviderStage copies ProviderRequestMetadata each call",
+   "claim": "ProviderStage copies TurnState.ProviderRequestMetadata into the request metadata each call",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:899-901",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:927-931"
    ]
   },
   {
    "id": 18,
-   "claim": "IncrementalSave merges metadata (only on full-save fallback)",
-   "verdict": "false",
+   "claim": "IncrementalSaveStage merges ProviderRequestMetadata into saved state metadata only on the full-save fallback",
+   "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_save.go"
+    "runtime/pipeline/stage/internal/persist/stages_save.go:176-190",
+    "runtime/pipeline/stage/internal/persist/stages_save.go:310-314"
    ]
   },
   {
@@ -158,12 +169,12 @@
    "claim": "Load stages copy ConversationID/UserID to TurnState",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_core.go:198-199"
+    "runtime/pipeline/stage/stages_core.go:226-227"
    ]
   },
   {
    "id": 20,
-   "claim": "Latency targets table (<10ms, <50ms, ~1-2ms)",
+   "claim": "Latency targets table is not on the page",
    "verdict": "dead",
    "evidence": [
     "runtime/pipeline/stage/pipeline.go"
@@ -175,7 +186,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/config.go:42-62",
-    "runtime/pipeline/stage/pipeline.go:1220-1226"
+    "runtime/pipeline/stage/pipeline.go:1259-1265"
    ]
   },
   {
@@ -191,8 +202,10 @@
    "claim": "Voice chain snippet constructors and signatures",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/pipeline/stage/internal/voice/stages_speech.go"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:489",
+    "runtime/pipeline/stage/internal/voice/stages_speech.go:1053",
+    "runtime/pipeline/stage/internal/voice/stages_speech.go:117",
+    "runtime/pipeline/stage/internal/voice/stages_speech.go:790"
    ]
   },
   {
@@ -208,7 +221,7 @@
    "claim": "RouterStage routes by returned names; MergeStage fans in",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_advanced.go:20-130"
+    "runtime/pipeline/stage/stages_advanced.go:22-134"
    ]
   },
   {
@@ -217,7 +230,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/config.go:36-80",
-    "runtime/pipeline/stage/pipeline.go:115-135"
+    "runtime/pipeline/stage/pipeline.go:184-204"
    ]
   },
   {
@@ -225,12 +238,12 @@
    "claim": "BroadcastRouter copies every element to every downstream stage; Content/RoundRobin/Weighted/Hash/Random pick one destination by name and drop elements bound for unregistered names; the pipeline registers a per-edge channel per downstream stage and every router closes all of them when Process returns",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1056-1069",
+    "runtime/pipeline/stage/pipeline.go:1095-1108",
     "runtime/pipeline/stage/router_strategies.go:103-142",
     "runtime/pipeline/stage/router_strategies.go:180-204",
     "runtime/pipeline/stage/router_strategies.go:455-480",
     "runtime/pipeline/stage/router_strategies_pipeline_test.go",
-    "runtime/pipeline/stage/stages_advanced.go:94-120"
+    "runtime/pipeline/stage/stages_advanced.go:96-124"
    ]
   },
   {
@@ -238,7 +251,57 @@
    "claim": "RecordingStage records every content field an element carries (streaming first, Message last) and does not skip elements for a control flag; a bare control signal records nothing",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_recording.go"
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:160-217"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "The SDK sets ProviderConfig.Toolset to the conversation's SessionToolset on the text provider stage",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go:836",
+    "sdk/internal/pipeline/builder.go:971"
+   ]
+  },
+  {
+   "id": "n2",
+   "claim": "The toolset's array is the tools sent each call, its active set is what the model may call in a round; the stage refuses other calls without running and runs permitted calls through ExecuteCallWith",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:369-403",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:643-650",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:536-543",
+    "runtime/pipeline/stage/internal/provider/toolset_offer.go:156-174"
+   ]
+  },
+  {
+   "id": "n3",
+   "claim": "ProviderConfig.ToolGrants and ToolLoading are deprecated and ignored when Toolset is set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:281-283",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:365-367",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:586-588"
+   ]
+  },
+  {
+   "id": "n4",
+   "claim": "The SDK adds a tool_refresh stage before provider in VAD mode that refreshes the toolset as each turn's message arrives, so the turn offers host tools and executors registered since the previous turn",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go:836",
+    "sdk/internal/pipeline/builder_vad.go:113-118",
+    "sdk/internal/pipeline/builder_vad.go:141-151",
+    "sdk/session_tools.go:320-337"
+   ]
+  },
+  {
+   "id": "n5",
+   "claim": "A duplex provider puts a realtime assistant turn's message and last audio chunk on the element that carries EndOfStream",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:160-165",
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:178-183"
    ]
   }
  ]

@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/use-runtime-config.md",
- "commit": "871dab9b182c410568ed21bad890a9d87d74b2c2",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -13,7 +13,7 @@
    "claim": "sdk.Open function exists and accepts packPath string and promptName string",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:90"
+    "sdk/sdk.go:92"
    ]
   },
   {
@@ -21,8 +21,8 @@
    "claim": "sdk.WithRuntimeConfig option function exists",
    "verdict": "true",
    "evidence": [
-    "sdk/runtime_config.go:105",
-    "sdk/runtime_config.go:99"
+    "sdk/runtime_config.go:100",
+    "sdk/runtime_config.go:106"
    ]
   },
   {
@@ -30,7 +30,7 @@
    "claim": "Conversation type has Close() method",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1675"
+    "sdk/conversation.go:1900"
    ]
   },
   {
@@ -38,11 +38,11 @@
    "claim": "WithRuntimeConfig loads YAML file and applies every section as if individual With* options were called",
    "verdict": "true",
    "evidence": [
-    "sdk/runtime_config.go:119",
-    "sdk/runtime_config.go:160",
-    "sdk/runtime_config.go:163",
-    "sdk/runtime_config.go:171",
-    "sdk/runtime_config.go:99"
+    "sdk/runtime_config.go:100",
+    "sdk/runtime_config.go:120",
+    "sdk/runtime_config.go:161",
+    "sdk/runtime_config.go:164",
+    "sdk/runtime_config.go:172"
    ]
   },
   {
@@ -50,8 +50,8 @@
    "claim": "apiVersion must be promptkit.altairalabs.ai/v1alpha1",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:20",
-    "pkg/config/runtime_config.go:320"
+    "pkg/config/runtime_config.go:18",
+    "pkg/config/runtime_config.go:371"
    ]
   },
   {
@@ -59,8 +59,8 @@
    "claim": "kind must be RuntimeConfig",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:21",
-    "pkg/config/runtime_config.go:327"
+    "pkg/config/runtime_config.go:19",
+    "pkg/config/runtime_config.go:378"
    ]
   },
   {
@@ -68,7 +68,7 @@
    "claim": "metadata field exists in RuntimeConfig",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:23"
+    "pkg/config/runtime_config.go:21"
    ]
   },
   {
@@ -76,8 +76,8 @@
    "claim": "spec field exists in RuntimeConfig",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:25",
-    "sdk/runtime_config.go:105"
+    "pkg/config/runtime_config.go:23",
+    "sdk/runtime_config.go:106"
    ]
   },
   {
@@ -85,8 +85,8 @@
    "claim": "providers field exists in RuntimeConfigSpec",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:32",
-    "sdk/runtime_config.go:130"
+    "pkg/config/runtime_config.go:30",
+    "sdk/runtime_config.go:131"
    ]
   },
   {
@@ -112,7 +112,7 @@
    "claim": "Provider has model field",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:412",
+    "pkg/config/runtime_config.go:501",
     "pkg/config/types.go:143"
    ]
   },
@@ -122,7 +122,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/types.go:190",
-    "sdk/runtime_config.go:609"
+    "sdk/runtime_config.go:622"
    ]
   },
   {
@@ -147,10 +147,10 @@
    "claim": "WithRuntimeConfig is equivalent to calling sdk.WithProvider(...) with same settings",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:508",
+    "sdk/options.go:576",
     "sdk/provider_file.go:51",
     "sdk/provider_file.go:63",
-    "sdk/runtime_config.go:130"
+    "sdk/runtime_config.go:131"
    ]
   },
   {
@@ -158,8 +158,8 @@
    "claim": "tools section exists in RuntimeConfigSpec",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:76",
-    "sdk/runtime_config.go:160"
+    "pkg/config/runtime_config.go:74",
+    "sdk/runtime_config.go:161"
    ]
   },
   {
@@ -167,18 +167,19 @@
    "claim": "tool entry has name as key",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:76",
-    "sdk/runtime_config.go:512"
+    "pkg/config/runtime_config.go:74",
+    "sdk/runtime_config.go:525"
    ]
   },
   {
    "id": 20,
-   "claim": "tool has exec section",
+   "claim": "A tool binding has an exec section (spec.tools.<name>.exec).",
    "verdict": "true",
    "evidence": [
-    "pkg/config/types.go:403",
-    "sdk/exec_tools.go:40",
-    "sdk/runtime_config.go:513"
+    "pkg/config/types.go:402",
+    "runtime/toolset/catalog.go:218",
+    "sdk/exec_tools.go:15",
+    "sdk/runtime_config.go:530"
    ]
   },
   {
@@ -187,7 +188,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/execconfig/execconfig.go:41",
-    "sdk/runtime_config.go:521"
+    "sdk/runtime_config.go:534"
    ]
   },
   {
@@ -196,7 +197,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/execconfig/execconfig.go:57",
-    "sdk/runtime_config.go:525"
+    "sdk/runtime_config.go:538"
    ]
   },
   {
@@ -205,7 +206,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/execconfig/execconfig.go:51",
-    "sdk/runtime_config.go:524"
+    "sdk/runtime_config.go:537"
    ]
   },
   {
@@ -213,8 +214,8 @@
    "claim": "evals section exists in RuntimeConfigSpec",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:93",
-    "sdk/runtime_config.go:163"
+    "pkg/config/runtime_config.go:91",
+    "sdk/runtime_config.go:164"
    ]
   },
   {
@@ -223,7 +224,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/execconfig/execconfig.go:41",
-    "sdk/runtime_config.go:539"
+    "sdk/runtime_config.go:552"
    ]
   },
   {
@@ -231,9 +232,9 @@
    "claim": "mcp_servers section exists in RuntimeConfigSpec",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:80",
-    "sdk/runtime_config.go:141",
-    "sdk/runtime_config.go:228"
+    "pkg/config/runtime_config.go:78",
+    "sdk/runtime_config.go:142",
+    "sdk/runtime_config.go:229"
    ]
   },
   {
@@ -242,7 +243,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/types.go:40",
-    "sdk/runtime_config.go:239"
+    "sdk/runtime_config.go:240"
    ]
   },
   {
@@ -251,7 +252,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/types.go:41",
-    "sdk/runtime_config.go:240"
+    "sdk/runtime_config.go:241"
    ]
   },
   {
@@ -260,7 +261,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/types.go:42",
-    "sdk/runtime_config.go:241"
+    "sdk/runtime_config.go:242"
    ]
   },
   {
@@ -268,8 +269,8 @@
    "claim": "hooks section exists in RuntimeConfigSpec",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:97",
-    "sdk/runtime_config.go:171"
+    "pkg/config/runtime_config.go:95",
+    "sdk/runtime_config.go:172"
    ]
   },
   {
@@ -277,7 +278,7 @@
    "claim": "hook has name as key",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:97",
+    "pkg/config/runtime_config.go:95",
     "runtime/hooks/exec_build.go:70"
    ]
   },
@@ -295,7 +296,7 @@
    "claim": "hook has hook field (provider, tool, session or eval)",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:862",
+    "pkg/config/runtime_config.go:951",
     "runtime/hooks/exec_build.go:12-15",
     "runtime/hooks/execconfig/execconfig.go:74"
    ]
@@ -305,8 +306,8 @@
    "claim": "hook has phases field with values before_call, after_call",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:191",
-    "runtime/hooks/exec_hooks.go:206",
+    "runtime/hooks/exec_hooks.go:198",
+    "runtime/hooks/exec_hooks.go:213",
     "runtime/hooks/execconfig/execconfig.go:77"
    ]
   },
@@ -315,7 +316,7 @@
    "claim": "hook has mode field with value filter",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:102",
+    "runtime/hooks/exec_hooks.go:109",
     "runtime/hooks/execconfig/execconfig.go:81"
    ]
   },
@@ -333,8 +334,8 @@
    "claim": "state_store section exists in RuntimeConfigSpec",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:84",
-    "sdk/runtime_config.go:146"
+    "pkg/config/runtime_config.go:82",
+    "sdk/runtime_config.go:147"
    ]
   },
   {
@@ -343,7 +344,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/types.go:62",
-    "sdk/runtime_config.go:665"
+    "sdk/runtime_config.go:678"
    ]
   },
   {
@@ -351,9 +352,9 @@
    "claim": "state_store type can be redis",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:304",
+    "pkg/config/runtime_config.go:349",
     "pkg/config/types.go:62",
-    "sdk/runtime_config.go:668"
+    "sdk/runtime_config.go:681"
    ]
   },
   {
@@ -362,7 +363,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/types.go:65",
-    "sdk/runtime_config.go:672"
+    "sdk/runtime_config.go:685"
    ]
   },
   {
@@ -371,7 +372,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/types.go:90",
-    "sdk/runtime_config.go:673"
+    "sdk/runtime_config.go:686"
    ]
   },
   {
@@ -380,7 +381,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/types.go:89",
-    "sdk/runtime_config.go:673"
+    "sdk/runtime_config.go:686"
    ]
   },
   {
@@ -389,7 +390,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/types.go:99",
-    "sdk/runtime_config.go:679"
+    "sdk/runtime_config.go:692"
    ]
   },
   {
@@ -397,8 +398,8 @@
    "claim": "logging section exists in RuntimeConfigSpec",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:88",
-    "sdk/runtime_config.go:155"
+    "pkg/config/runtime_config.go:86",
+    "sdk/runtime_config.go:156"
    ]
   },
   {
@@ -407,7 +408,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/logging.go:21",
-    "sdk/runtime_config.go:554"
+    "sdk/runtime_config.go:567"
    ]
   },
   {
@@ -425,7 +426,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/logging.go:27",
-    "sdk/runtime_config.go:559"
+    "sdk/runtime_config.go:572"
    ]
   },
   {
@@ -434,7 +435,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/logging.go:27",
-    "sdk/runtime_config.go:559"
+    "sdk/runtime_config.go:572"
    ]
   },
   {
@@ -442,10 +443,10 @@
    "claim": "Programmatic options applied after WithRuntimeConfig take precedence over YAML config",
    "verdict": "true",
    "evidence": [
-    "sdk/runtime_config.go:146",
-    "sdk/runtime_config.go:155",
-    "sdk/runtime_config.go:84",
-    "sdk/sdk.go:561"
+    "sdk/runtime_config.go:147",
+    "sdk/runtime_config.go:156",
+    "sdk/runtime_config.go:85",
+    "sdk/sdk.go:602"
    ]
   },
   {
@@ -453,9 +454,9 @@
    "claim": "sdk.WithProvider can override YAML provider setting",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:510",
+    "sdk/options.go:578",
     "sdk/provider_file.go:58",
-    "sdk/sdk.go:562"
+    "sdk/sdk.go:603"
    ]
   },
   {
@@ -463,8 +464,27 @@
    "claim": "Each RuntimeConfigSpec section is optional",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:29",
-    "pkg/config/runtime_config.go:343"
+    "pkg/config/runtime_config.go:27",
+    "pkg/config/runtime_config.go:394"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "The loader rejects a key that is not a RuntimeConfig field, and a spec.skills.deactivate value other than revoke, noop or revoke_and_forget.",
+   "verdict": "true",
+   "evidence": [
+    "pkg/config/loader.go:103",
+    "pkg/config/runtime_config.go:440"
+   ]
+  },
+  {
+   "id": "n2",
+   "claim": "spec.tool_loading is deprecated and ignored: the SDK accepts the key and logs a warning when it sets a mode.",
+   "verdict": "true",
+   "evidence": [
+    "pkg/config/runtime_config.go:142",
+    "sdk/runtime_config.go:264",
+    "sdk/tool_loading.go:61"
    ]
   }
  ]

@@ -3,7 +3,7 @@ title: Checks Reference
 sidebar:
   order: 1
 verified:
-  commit: 040ffc2791cf0cc1f5f6a5ad26cef1ce77092b9f
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/evals/handlers/a2a_eval.go
     - runtime/evals/handlers/agent_invoked.go
@@ -20,7 +20,6 @@ verified:
     - runtime/evals/handlers/external_eval.go
     - runtime/evals/handlers/guardrail_triggered.go
     - runtime/evals/handlers/image_dimensions.go
-    - runtime/evals/handlers/image_moderation.go
     - runtime/evals/handlers/json_path.go
     - runtime/evals/handlers/judge_defaults.go
     - runtime/evals/handlers/latency_budget.go
@@ -67,6 +66,7 @@ verified:
     - runtime/hooks/guardrails/factory.go
     - runtime/inference/openai/register.go
     - runtime/inference/systemone/register.go
+    - runtime/types/message.go
     - sdk/sdk.go
 ---
 
@@ -824,7 +824,7 @@ Behavior:
 - Declaring `topic_policy` as a `validators:` entry is the normal form. Wrapping it in `type: guardrail` or `type: assertion` behaves identically: the wrapper applies the inner check's `direction: input` default and param validation.
 - Unknown keys are rejected, and so are `min_score` and `max_score`. A pack whose `topic_policy` params fail validation (a misspelled `dissallowed:`, an empty `allowed:`, a bad enum value) fails to load.
 - A user message with only image, audio or video parts has no text to judge. It resolves through `on_unknown`.
-- Tool-result messages are dropped from the `recent_turns` window before it is applied. Assistant messages that finished for `safety` (this check's replacement text, and provider-side content filtering) or were interrupted are dropped too. The denied user message is kept.
+- Tool-result messages are dropped from the `recent_turns` window before it is applied. Assistant messages that finished for `safety` (this check's replacement text, and provider-side content filtering) are dropped too, and so are interrupted replies, except the part of a spoken reply a caller heard before cutting it off, which is kept. The denied user message is kept.
 - `on_unknown` and `on_error` are separate params that describe the same events for the label-emitting backends: any response that is not one of the two labels falls to `on_unknown`; network errors, non-2xx responses and malformed JSON fall to `on_error`.
 - `Details.policy_digest` is a SHA-256 hash of the normalized `description`, `allowed`, `disallowed`, `small_talk` and `examples`. It changes on any wording edit to `description` and does not say what changed.
 

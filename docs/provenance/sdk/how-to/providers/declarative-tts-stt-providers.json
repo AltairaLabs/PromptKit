@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/providers/declarative-tts-stt-providers.md",
- "commit": "871dab9b182c410568ed21bad890a9d87d74b2c2",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -32,9 +32,9 @@
    "claim": "First declared tts/stt entry becomes the default ttsService/sttService unless WithTTS or WithVADMode set one",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2984",
-    "sdk/options.go:3022",
-    "sdk/options.go:3262-3269"
+    "sdk/options.go:3229",
+    "sdk/options.go:3267",
+    "sdk/options.go:3529-3536"
    ]
   },
   {
@@ -42,10 +42,10 @@
    "claim": "WithTTS and WithVADMode win over the YAML default",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2699-2703",
-    "sdk/options.go:2984",
-    "sdk/options.go:3022",
-    "sdk/options.go:3246-3262"
+    "sdk/options.go:2944-2948",
+    "sdk/options.go:3229",
+    "sdk/options.go:3267",
+    "sdk/options.go:3513-3529"
    ]
   },
   {
@@ -53,9 +53,9 @@
    "claim": "The tts_providers/stt_providers blocks behave identically, are deprecated and removed in v3",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:209",
-    "pkg/config/runtime_config.go:236",
-    "sdk/runtime_config.go:193"
+    "pkg/config/runtime_config.go:252",
+    "pkg/config/runtime_config.go:279",
+    "sdk/runtime_config.go:194"
    ]
   },
   {
@@ -63,8 +63,8 @@
    "claim": "The same ID in both spellings is rejected",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2960",
-    "sdk/runtime_config.go:411"
+    "sdk/options.go:3205",
+    "sdk/runtime_config.go:424"
    ]
   },
   {
@@ -74,8 +74,8 @@
    "evidence": [
     "runtime/stt/openai_register.go:7",
     "runtime/tts/cartesia_register.go:7",
-    "runtime/tts/elevenlabs_register.go:7",
-    "runtime/tts/openai_register.go:7"
+    "runtime/tts/elevenlabs_register.go:12",
+    "runtime/tts/openai_register.go:11"
    ]
   },
   {
@@ -83,7 +83,7 @@
    "claim": "LoadRuntimeConfig rejects a missing type",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:405"
+    "pkg/config/runtime_config.go:494"
    ]
   },
   {
@@ -92,7 +92,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/role.go:66",
-    "pkg/config/runtime_config.go:398"
+    "pkg/config/runtime_config.go:487"
    ]
   },
   {
@@ -100,9 +100,9 @@
    "claim": "LoadRuntimeConfig rejects duplicate effective IDs within a role; the same ID under two roles is allowed",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:419",
-    "pkg/config/runtime_config.go:423",
-    "pkg/config/runtime_config.go:426"
+    "pkg/config/runtime_config.go:508",
+    "pkg/config/runtime_config.go:512",
+    "pkg/config/runtime_config.go:515"
    ]
   },
   {
@@ -110,8 +110,8 @@
    "claim": "model is optional for role tts and stt",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:386",
-    "pkg/config/runtime_config.go:412"
+    "pkg/config/runtime_config.go:475",
+    "pkg/config/runtime_config.go:501"
    ]
   },
   {
@@ -119,7 +119,7 @@
    "claim": "An unsupported type is caught at construction, not by a hardcoded list in the config loader",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:405",
+    "pkg/config/runtime_config.go:494",
     "runtime/providers/base/factory.go:130"
    ]
   },
@@ -137,10 +137,10 @@
    "claim": "The deprecated blocks check type against a fixed allowlist at load time",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:510",
-    "pkg/config/runtime_config.go:524",
-    "pkg/config/runtime_config.go:547",
-    "pkg/config/runtime_config.go:561"
+    "pkg/config/runtime_config.go:599",
+    "pkg/config/runtime_config.go:613",
+    "pkg/config/runtime_config.go:636",
+    "pkg/config/runtime_config.go:650"
    ]
   },
   {
@@ -159,27 +159,28 @@
    "verdict": "true",
    "evidence": [
     "runtime/stt/openai_register.go:7",
-    "runtime/tts/openai_register.go:7"
+    "runtime/tts/openai_register.go:11"
    ]
   },
   {
    "id": 18,
-   "claim": "",
+   "claim": "An Azure platform entry sends requests to <endpoint>/openai/deployments/<model> under /audio/speech or /audio/transcriptions; a Foundry project endpoint takes <endpoint>/openai/v1 with the deployment as model and a token for https://ai.azure.com/.default",
    "verdict": "true",
    "evidence": [
-    "runtime/credentials/azure.go:38",
-    "runtime/providers/base/platform_transport.go:88-105",
+    "runtime/credentials/azure.go:68",
+    "runtime/credentials/azure.go:94",
+    "runtime/providers/base/platform_transport.go:94",
     "runtime/stt/openai.go:25",
     "runtime/tts/openai.go:26"
    ]
   },
   {
    "id": 19,
-   "claim": "",
+   "claim": "additional_config.api_version sets the api-version query parameter and defaults to 2024-12-01-preview; a Foundry project endpoint sends none unless it is set",
    "verdict": "true",
    "evidence": [
-    "runtime/credentials/azure.go:19",
-    "runtime/providers/base/platform_transport.go:65-72"
+    "runtime/credentials/azure.go:20",
+    "runtime/providers/base/platform_transport.go:67"
    ]
   },
   {
@@ -187,7 +188,7 @@
    "claim": "",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/base/platform_transport.go:89-94"
+    "runtime/providers/base/platform_transport.go:95-100"
    ]
   },
   {
@@ -197,7 +198,7 @@
    "evidence": [
     "runtime/credentials/resolver.go:93",
     "runtime/providers/base/factory.go:88-102",
-    "runtime/providers/base/platform_transport.go:112-121"
+    "runtime/providers/base/platform_transport.go:118-127"
    ]
   },
   {
@@ -205,7 +206,7 @@
    "claim": "",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/base/platform_transport.go:98"
+    "runtime/providers/base/platform_transport.go:104"
    ]
   },
   {

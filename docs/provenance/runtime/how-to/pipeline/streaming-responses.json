@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/pipeline/streaming-responses.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "provider.SupportsStreaming() reports whether a provider streams",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:267"
+    "runtime/providers/provider.go:278"
    ]
   },
   {
@@ -15,7 +15,9 @@
    "claim": "ProviderStage streams on its own when its provider supports streaming, emitting each fragment as a text element then the complete assistant message",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1294",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1350",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3415"
    ]
   },
   {
@@ -23,8 +25,8 @@
    "claim": "Execute(ctx, input <-chan StreamElement) returns the output channel without waiting for the reply",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:72-74",
-    "runtime/pipeline/stage/pipeline.go:99-102"
+    "runtime/pipeline/stage/pipeline.go:123-126",
+    "runtime/pipeline/stage/pipeline.go:96-98"
    ]
   },
   {
@@ -32,27 +34,27 @@
    "claim": "stage.NewMessageElement(&types.Message{...}) builds an input element",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/element.go"
+    "runtime/pipeline/stage/core_aliases.go:148",
+    "runtime/pipeline/stage/internal/core/element.go:358"
    ]
   },
   {
    "id": 5,
-   "claim": "elem.Text carries one fragment, not the accumulated reply; elem.Message carries the complete assistant message with token counts and cost",
+   "claim": "elem.Text carries one fragment; elem.Message carries the complete assistant message with token counts and cost",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/pipeline/stage/pipeline.go:1436",
-    "runtime/types/message.go:35"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1350",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3415",
+    "runtime/types/message.go:38"
    ]
   },
   {
    "id": 6,
-   "claim": "Execute returns an error only when the pipeline is shutting down; a failure during the call arrives as an element with Error set",
+   "claim": "Execute returns an error only when the execution cannot start; a failure during the call arrives as an element with Error set",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/pipeline/stage/pipeline.go:109-116",
-    "runtime/pipeline/stage/pipeline.go:90-93"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1318",
+    "runtime/pipeline/stage/pipeline.go:177"
    ]
   },
   {
@@ -60,8 +62,8 @@
    "claim": "The output channel closes when the pipeline ends; the pipeline blocks on an output channel nobody reads",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go",
-    "runtime/pipeline/stage/pipeline.go:1330"
+    "runtime/pipeline/stage/pipeline.go:1390",
+    "runtime/pipeline/stage/pipeline.go:316"
    ]
   },
   {
@@ -69,8 +71,8 @@
    "claim": "Complete streamReply function compiles against the stage API",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/element.go",
-    "runtime/pipeline/stage/pipeline.go:99"
+    "runtime/pipeline/stage/internal/core/element.go:76",
+    "runtime/pipeline/stage/pipeline.go:123"
    ]
   },
   {
@@ -78,8 +80,8 @@
    "claim": "Cancelling the context passed to Execute stops the stages and closes the output channel after in-flight elements",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:184-194",
-    "runtime/pipeline/stage/pipeline.go:82-84"
+    "runtime/pipeline/stage/pipeline.go:106-108",
+    "runtime/pipeline/stage/pipeline.go:253-263"
    ]
   },
   {
@@ -87,7 +89,7 @@
    "claim": "Cancel-early snippet compiles",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:99"
+    "runtime/pipeline/stage/pipeline.go:123"
    ]
   },
   {
@@ -96,18 +98,19 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/config.go:65-76",
-    "runtime/pipeline/stage/pipeline.go:118-152"
+    "runtime/pipeline/stage/pipeline.go:187-221"
    ]
   },
   {
    "id": 12,
-   "claim": "Timeout snippet: DefaultPipelineConfig().WithIdleTimeout().WithExecutionTimeout(), builder WithConfig, NewProviderStage(provider, nil, nil, &ProviderConfig{MaxTokens})",
+   "claim": "Timeout snippet: DefaultPipelineConfig().WithIdleTimeout().WithExecutionTimeout(), builder WithConfig, NewProviderStage(provider, nil, nil, &ProviderConfig{MaxTokens}); default idle timeout 30s, no execution timeout",
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/builder.go:41",
-    "runtime/pipeline/stage/config.go:101-109",
-    "runtime/pipeline/stage/config.go:149-159",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/config.go:101",
+    "runtime/pipeline/stage/config.go:150",
+    "runtime/pipeline/stage/config.go:156",
+    "runtime/pipeline/stage/provider_aliases.go:60"
    ]
   },
   {
@@ -125,7 +128,7 @@
    "claim": "A context.WithTimeout on the context passed to Execute also ends the stream",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:82-84"
+    "runtime/pipeline/stage/pipeline.go:106-108"
    ]
   },
   {
@@ -133,7 +136,7 @@
    "claim": "HTTP SSE handler snippet compiles",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:99"
+    "runtime/pipeline/stage/pipeline.go:123"
    ]
   },
   {
@@ -141,18 +144,20 @@
    "claim": "r.Context() ends when the client disconnects, which cancels the stream",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:82-84"
+    "runtime/pipeline/stage/pipeline.go:106-108"
    ]
   },
   {
    "id": 17,
-   "claim": "PredictStream returns a channel of providers.StreamChunk with Delta (new text), Content (text so far), Error; final chunk has FinishReason and CostInfo",
+   "claim": "PredictStream returns a channel of providers.StreamChunk with Delta, Content, Error; the final chunk has FinishReason and CostInfo",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:265",
-    "runtime/providers/streaming.go:110-122",
-    "runtime/providers/streaming.go:54-60",
-    "runtime/providers/streaming.go:83-90"
+    "runtime/providers/provider.go:276",
+    "runtime/providers/streaming.go:138",
+    "runtime/providers/streaming.go:149",
+    "runtime/providers/streaming.go:56",
+    "runtime/providers/streaming.go:59",
+    "runtime/providers/streaming.go:90"
    ]
   },
   {
@@ -160,7 +165,7 @@
    "claim": "PredictStream snippet with PredictionRequest{Messages, MaxTokens} compiles",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:265",
+    "runtime/providers/provider.go:276",
     "runtime/providers/provider.go:65"
    ]
   },
@@ -169,8 +174,8 @@
    "claim": "A provider called directly bypasses the pipeline: idle timeout, history and hooks do not apply",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/pipeline/stage/pipeline.go:133-141"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2836",
+    "runtime/pipeline/stage/pipeline.go:187"
    ]
   },
   {
@@ -178,7 +183,8 @@
    "claim": "With a non-streaming provider no text elements precede the message; elem.Message.Content holds the reply",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1294",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1350"
    ]
   }
  ]

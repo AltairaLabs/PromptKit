@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/11-ag-ui-integration.md",
- "commit": "ebf8d92f226c18ca12b790f73b09a762bd8d2512",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -21,9 +21,9 @@
    "claim": "Conversation.DeferClientTool binds a tool on one conversation as a client tool; a call to it suspends the turn until the application answers",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:117",
-    "sdk/client_tools.go:220",
-    "sdk/tool_executors.go:36"
+    "sdk/client_tools.go:121",
+    "sdk/client_tools.go:233",
+    "sdk/tool_executors.go:95"
    ]
   },
   {
@@ -31,19 +31,19 @@
    "claim": "model offered only tools the pack's prompt declares",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:49",
+    "runtime/pipeline/stage/composition_executor.go:53",
     "sdk/inference_integration_test.go:65"
    ]
   },
   {
    "id": 5,
-   "claim": "resume -> RunContinue; tool messages -> ToolResultsFromAGUI + RunResume; else RunSend; repeated server tool results ignored",
+   "claim": "A resume entry selects RunContinue; trailing tool messages go through ToolResultsFromAGUI and RunResume; otherwise RunSend; repeated server tool results are ignored by the conversation",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:291",
-    "sdk/agui/adapter.go:310",
-    "sdk/agui/adapter.go:331",
-    "sdk/agui/convert.go:240"
+    "sdk/agui/adapter.go:436-476",
+    "sdk/agui/adapter.go:490-498",
+    "sdk/agui/convert.go:282-296",
+    "sdk/client_tools.go:835-846"
    ]
   },
   {
@@ -51,10 +51,10 @@
    "claim": "step snippets and full server compile (NewEventAdapter, WithThreadID, WithRunID, Events, sse.NewSSEWriter, ResolveTool, RejectTool, DeferClientTool)",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:199",
-    "sdk/client_tools.go:117",
-    "sdk/conversation_tools.go:236",
-    "sdk/conversation_tools.go:321"
+    "sdk/agui/adapter.go:313",
+    "sdk/client_tools.go:121",
+    "sdk/conversation_tools.go:549",
+    "sdk/conversation_tools.go:687"
    ]
   },
   {
@@ -62,19 +62,21 @@
    "claim": "Events channel holds 64; run waits when full; channel closes when run ends",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:20",
-    "sdk/agui/adapter.go:233",
-    "sdk/agui/adapter.go:369",
-    "sdk/agui/adapter.go:828"
+    "sdk/agui/adapter.go:1192",
+    "sdk/agui/adapter.go:22",
+    "sdk/agui/adapter.go:347",
+    "sdk/agui/adapter.go:533"
    ]
   },
   {
    "id": 8,
-   "claim": "curl stream: RUN_STARTED, TEXT_MESSAGE_START, one TEXT_MESSAGE_CONTENT with whole reply, TEXT_MESSAGE_END, RUN_FINISHED",
+   "claim": "The curl run streams RUN_STARTED, TEXT_MESSAGE_START, a TEXT_MESSAGE_CONTENT per chunk, TEXT_MESSAGE_END, RUN_FINISHED",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:373",
-    "sdk/agui/adapter.go:547"
+    "sdk/agui/adapter.go:436-448",
+    "sdk/agui/adapter.go:537-541",
+    "sdk/agui/adapter_state.go:32-59",
+    "sdk/agui/adapter_stream.go:133-150"
    ]
   },
   {
@@ -82,9 +84,9 @@
    "claim": "StateProvider Snapshot(Sender) emits STATE_SNAPSHOT after RUN_STARTED; WithStateProvider",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:130",
-    "sdk/agui/adapter.go:376",
-    "sdk/agui/adapter.go:90"
+    "sdk/agui/adapter.go:116",
+    "sdk/agui/adapter.go:179",
+    "sdk/agui/adapter.go:540"
    ]
   },
   {
@@ -92,6 +94,41 @@
    "claim": "@ag-ui/client HttpAgent: threadId on agent, addMessage, runAgent(params, subscriber) returns promise; onTextMessageEndEvent textMessageBuffer; onRunFinishedEvent",
    "verdict": "unverified",
    "evidence": []
+  },
+  {
+   "id": "f1",
+   "claim": "agui.WithFrontendTools offers the input's tools to the model for one run, as client tools; call ends run with call pending",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agui/adapter_input.go:123",
+    "sdk/frontend_tools.go:80"
+   ]
+  },
+  {
+   "id": "f2",
+   "claim": "Tools are offered for the turn the run starts, so each run passes its own input's tools",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agui/adapter_input.go:114",
+    "sdk/frontend_tools.go:57"
+   ]
+  },
+  {
+   "id": "f3",
+   "claim": "A tool named like a pack-declared tool fails the run, so a client cannot replace a server tool",
+   "verdict": "true",
+   "evidence": [
+    "sdk/frontend_tools.go:126",
+    "sdk/frontend_tools.go:19"
+   ]
+  },
+  {
+   "id": "f4",
+   "claim": "ToolResultsFromAGUI extracts tool messages; RunResume hands them to the conversation (frontend part of step 112)",
+   "verdict": "unverified",
+   "evidence": [
+    "sdk/agui/convert.go:282"
+   ]
   }
  ]
 }

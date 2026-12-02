@@ -4,15 +4,16 @@ description: Register remote A2A agents as tools, with authentication, headers, 
 sidebar:
   order: 7
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
+    - runtime/a2a/agenttools/capability.go
     - runtime/a2a/bridge.go
     - runtime/a2a/client.go
-    - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/tools/types.go
     - sdk/capability_a2a.go
     - sdk/options.go
     - sdk/sdk.go
+    - sdk/session_tools.go
 ---
 
 Connect remote [A2A](https://a2a-protocol.org) agents to a conversation so the model can delegate tasks to them. `Open` fetches each agent's card and registers every skill as a tool.

@@ -4,7 +4,7 @@ description: "Background on how the SDK is built and why: the pack-first design,
 sidebar:
   order: 0
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/events/types.go
     - sdk/conversation.go

@@ -4,7 +4,7 @@ description: Run tools on the caller's device, answering a tool call with a hand
 sidebar:
   order: 5
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/a2a/types.go
     - runtime/tools/registry.go
@@ -14,6 +14,7 @@ verified:
     - sdk/response.go
     - sdk/streaming.go
     - sdk/tool_descriptor_override.go
+    - sdk/tool_executors.go
     - server/a2a/server.go
 ---
 
@@ -87,6 +88,8 @@ conv.OnClientTool("get_location", func(ctx context.Context, req sdk.ClientToolRe
 resp, err := conv.Send(ctx, "Where am I?")
 fmt.Println(resp.Text())
 ```
+
+The `ClientToolRequest` carries `ToolName`, `CallID`, `Args`, `ConsentMsg`, `Categories`, `Descriptor` and `Caller`. `Caller` is who the conversation acts for (see [Act for a caller](/sdk/how-to/tools/act-for-a-caller/)); it is the zero `types.Caller` when you set none.
 
 To answer later, bind the tool with `DeferClientTool`, which takes no handler. The turn suspends and `Send` returns the pending calls:
 
@@ -237,7 +240,7 @@ To reject a call, set `"rejected": "reason"` in the part's metadata instead of a
 
 | Symptom | Cause |
 |---|---|
-| The handler never runs and the model never sees the result | The tool still has mode `local`. Apply the override from step 2. |
+| The handler never runs and the model never sees the result | The tool is not bound as a client tool. Bind it with `OnClientTool` or `DeferClientTool` (step 3). |
 | `no resolved tool results to resume with` | `Resume` ran before `SendToolResult`, `SendToolResultMultimodal` or `RejectClientTool`. |
 | The model does not call the tool | The prompt's `tools` list does not include it. |
 

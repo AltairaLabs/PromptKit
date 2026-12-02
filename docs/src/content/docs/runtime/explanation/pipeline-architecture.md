@@ -4,7 +4,7 @@ description: How the runtime's stage-based streaming pipeline executes LLM reque
 sidebar:
   order: 1
 verified:
-  commit: ffbed7c4b0fff266953352be5e73d4e308a97acf
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/events/message_created_data.go
     - runtime/events/types.go
@@ -12,11 +12,14 @@ verified:
     - runtime/pipeline/stage/config.go
     - runtime/pipeline/stage/internal/core/element.go
     - runtime/pipeline/stage/internal/core/element_pool.go
+    - runtime/pipeline/stage/internal/core/errors.go
     - runtime/pipeline/stage/internal/core/stage.go
     - runtime/pipeline/stage/internal/persist/stages_message_broadcast.go
     - runtime/pipeline/stage/internal/persist/stages_recording.go
     - runtime/pipeline/stage/internal/persist/stages_save.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
+    - runtime/pipeline/stage/internal/provider/tool_runner.go
+    - runtime/pipeline/stage/internal/provider/toolset_offer.go
     - runtime/pipeline/stage/internal/voice/stages_speech.go
     - runtime/pipeline/stage/pipeline.go
     - runtime/pipeline/stage/router_strategies.go
@@ -24,8 +27,10 @@ verified:
     - runtime/pipeline/stage/stages_advanced.go
     - runtime/pipeline/stage/stages_core.go
     - runtime/pipeline/stage/stages_utilities.go
+    - sdk/conversation.go
     - sdk/internal/pipeline/builder.go
     - sdk/internal/pipeline/builder_vad.go
+    - sdk/session_tools.go
 ---
 The runtime processes LLM requests with a stage-based streaming pipeline. This page explains the design: what a stage is, how elements flow, how execution, errors and shutdown behave, and why the pipeline uses channels.
 
@@ -80,7 +85,7 @@ pipeline, err := stage.NewPipelineBuilder().
 
 ```go
 type StreamElement struct {
-    // Content types (at most one is set)
+    // Content types (one per element by convention)
     Text      *string
     Audio     *AudioData
     Video     *VideoData
@@ -100,6 +105,9 @@ type StreamElement struct {
     // Non-content: incremental model reasoning for live display
     Reasoning *ReasoningDelta
 
+    // Non-content: asks a cue stage downstream to play a pre-rendered clip
+    Cue *Cue
+
     // Control signals
     EndOfStream bool
     EndOfTurn   bool
@@ -108,7 +116,7 @@ type StreamElement struct {
 }
 ```
 
-Each element carries one content type, so a stage can route on type.
+An element usually carries one content type, so a stage can route on type. A duplex provider puts a realtime assistant turn's message and last audio chunk on the element that carries `EndOfStream`.
 
 ### Provider request metadata
 
@@ -228,6 +236,8 @@ flowchart LR
 
 Hooks (guardrails, tool hooks) run inside `ProviderStage`; they are not separate stages. Provider hooks run before and after each LLM call, and chunk interceptors run on each streaming chunk.
 
+The SDK sets `ProviderConfig.Toolset` to the conversation's `toolset.SessionToolset`, so `provider` offers and runs tools from it. The toolset's array is the tools sent on each call, and its active set is what the model may call in a round. `provider` refuses a call to any other tool without running it, and runs a permitted call on its toolset entry's executor through `tools.Registry.ExecuteCallWith`. `ProviderConfig.ToolGrants` and `ProviderConfig.ToolLoading` are deprecated and ignored when `Toolset` is set.
+
 Use it for chat applications and content generation.
 
 ### VAD mode (voice activity detection)
@@ -236,8 +246,10 @@ For voice applications that use a text LLM:
 
 ```mermaid
 flowchart LR
-    Audio --> statestore_load --> variable_provider --> prompt_assembly --> template --> audio_turn --> stt --> provider --> tts_interruptible --> incremental_save --> Out[Audio]
+    Audio --> statestore_load --> variable_provider --> prompt_assembly --> template --> audio_turn --> stt --> tool_refresh --> provider --> tts_interruptible --> incremental_save --> Out[Audio]
 ```
+
+A voice turn starts without a `Send`, so the SDK adds a `tool_refresh` stage before `provider`. It refreshes the toolset as each turn's message arrives, so the turn offers host tools and executors registered since the previous turn.
 
 Use it for voice assistants and telephony integrations.
 

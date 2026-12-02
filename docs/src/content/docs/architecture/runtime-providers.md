@@ -4,27 +4,29 @@ description: How the runtime puts OpenAI, Claude, Gemini and other LLM APIs behi
 sidebar:
   order: 6
 verified:
-  commit: ffbed7c4b0fff266953352be5e73d4e308a97acf
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
+    - runtime/internal/retry/retry.go
     - runtime/pipeline/stage/internal/compaction/compactor.go
+    - runtime/pipeline/stage/internal/provider/tool_loading.go
     - runtime/providers/base_provider.go
     - runtime/providers/claude/claude.go
     - runtime/providers/claude/claude_multimodal.go
     - runtime/providers/claude/claude_streaming.go
     - runtime/providers/errors.go
     - runtime/providers/gemini/gemini.go
-    - runtime/providers/gemini/gemini_multimodal.go
     - runtime/providers/gemini/gemini_tools.go
     - runtime/providers/gemini/interactions_mode.go
     - runtime/providers/gemini/streaming_support.go
+    - runtime/providers/media_loader.go
     - runtime/providers/mock/mock.go
     - runtime/providers/mock/mock_config_check.go
     - runtime/providers/mock/mock_repository.go
     - runtime/providers/mock/mock_streaming.go
+    - runtime/providers/openai/allowed_tools.go
     - runtime/providers/openai/openai.go
     - runtime/providers/openai/openai_multimodal.go
     - runtime/providers/openai/openai_responses_integration.go
-    - runtime/providers/openai/openai_tools.go
     - runtime/providers/openai/streaming_support_integration.go
     - runtime/providers/provider.go
     - runtime/providers/registry.go
@@ -124,7 +126,7 @@ The program prints `supports tools`, `supports streaming input` and `Mock respon
 
 ## Requests and responses
 
-`PredictionRequest` carries `System`, `Messages`, `Temperature` (with `TemperatureSet`), `TopP`, `MaxTokens`, `TopK`, `FrequencyPenalty`, `PresencePenalty`, `Seed`, `ResponseFormat` and `Metadata`. Three behaviors of the shared layer keep adapters thin:
+`PredictionRequest` carries `System`, `Messages`, `Temperature` (with `TemperatureSet`), `TopP`, `MaxTokens`, `TopK`, `FrequencyPenalty`, `PresencePenalty`, `Seed`, `ResponseFormat`, `Metadata` and `ActiveTools`. `ActiveTools` names the tools in the request's tools array that the model may call. The array stays whole, so a provider that caches the prompt keeps its cached prefix. A nil value means every tool in the array. OpenAI's own API sends the restriction as a `tool_choice` of type `allowed_tools`; other providers ignore it, and the pipeline refuses a call outside it. Three behaviors of the shared layer keep adapters thin:
 
 - `NormalizeMessages` moves system-role messages into `System` before the adapter runs, because some APIs reject or drop a `system` role.
 - A parameter the API does not take is dropped, and `WarnUnsentParams` logs it once per provider and parameter.

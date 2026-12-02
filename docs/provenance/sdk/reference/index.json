@@ -1,19 +1,21 @@
 {
  "page": "docs/src/content/docs/sdk/reference/index.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": "c1",
    "claim": "The generated sdk page covers Open, Conversation (Send, Stream, OnTool, Fork, EventBus), Response, StreamChunk, every With* option and the exported error values.",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1472",
-    "sdk/conversation.go:1898",
-    "sdk/conversation_tools.go:34",
-    "sdk/errors.go:20",
+    "sdk/conversation.go:1699",
+    "sdk/conversation.go:2276",
+    "sdk/conversation.go:362",
+    "sdk/conversation_tools.go:41",
+    "sdk/errors.go:35",
     "sdk/response.go:31",
-    "sdk/sdk.go:89",
-    "sdk/streaming.go:19"
+    "sdk/sdk.go:92",
+    "sdk/streaming.go:20",
+    "sdk/streaming.go:245"
    ]
   },
   {
@@ -21,7 +23,7 @@
    "claim": "RuntimeConfig page documents providers, tools, evals, hooks, sandboxes, selectors, skills, MCP servers, state store and logging.",
    "verdict": "false",
    "evidence": [
-    "sdk/runtime_config.go:510-550"
+    "sdk/runtime_config.go:523-563"
    ]
   },
   {

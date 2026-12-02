@@ -4,15 +4,17 @@ description: Give the model Go functions to call with OnTool, custom executors a
 sidebar:
   order: 3
 verified:
-  commit: 871dab9b182c410568ed21bad890a9d87d74b2c2
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/pipeline/stage/internal/provider/tool_call_rate.go
     - runtime/pipeline/types.go
+    - runtime/tools/registry.go
     - sdk/a2a.go
     - sdk/conversation.go
     - sdk/conversation_tools.go
+    - sdk/errors.go
     - sdk/options.go
-    - sdk/sdk.go
+    - sdk/session_tools.go
     - sdk/tools/pending.go
     - sdk/tools/redis.go
     - sdk/tools/typed.go
@@ -140,6 +142,10 @@ conv.OnToolExecutor("custom_tool", &MyCustomExecutor{})
 
 An executor that implements `tools.CallExecutor` is given each call through `ExecuteCall`; otherwise one that implements `tools.MultimodalExecutor` is given it through `ExecuteMultimodal`. The content parts either returns, such as an image, go to the model with the result. An executor that implements `tools.AsyncCallExecutor` or `tools.AsyncToolExecutor` is given each call through `ExecuteCallAsync` or `ExecuteAsync`: the content parts of its result go to the model, and a `tools.ToolStatusPending` result holds the call (see [When someone other than the client approves](#when-someone-other-than-the-client-approves)). `ExecuteCallAsync` is used when the executor has it. `ExecuteAsync` takes no call, so an executor reached through it, even one that also implements `tools.CallExecutor`, does not see the caller; it reads the call ID with `tools.CallIDFromContext`. A `tools.ExecExecutor` implements `ExecuteAsync`, so a subprocess that answers `{"pending": ...}` holds the call rather than failing it.
 
+The executor receives the descriptor the conversation runs the tool with: the one the registry holds (HTTP, exec and A2A bindings, timeout, output schema, mode), with exec bindings and descriptor overrides applied. A tool the registry does not hold gets a descriptor built from the pack. A tool the registry holds and the pack does not define reaches its executor too, and `sdk.ErrToolNotInPack` is returned only when neither has it.
+
+Tools you register on `conv.ToolRegistry()` after `Open` are offered from the next turn. `conv.Tools()` returns what the conversation offers as `OfferedTools`: `Array`, the tools array the provider receives, and `Active`, the names in it the model may call. Each descriptor in `Array` is a copy.
+
 `OnToolExecutor` needs a conversation. Constructors that open conversations internally, such as `sdk.A2AOpener` (one per context ID), never return one. Pass the executor as an option instead:
 
 ```go
@@ -189,7 +195,7 @@ for _, pending := range resp.PendingTools() {
 resp, _ = conv.Continue(ctx)
 ```
 
-The approved handler's result is checked against the tool's `output_schema`, as the result of a call the turn runs is. A result that does not match never reaches the model: the resolution's `Error` carries the validation error, and `Continue` gives the model that error as the call's result. A failed approved call, whether its handler returned an error or its result did not match, reaches the model as a failed call the turn runs does: `Tool execution failed: <error>`.
+The approved handler's result is checked against the `output_schema` of the definition the conversation offers, descriptor overrides included, as the result of a call the turn runs is. This holds for a capability's tools too. A result that does not match never reaches the model: the resolution's `Error` carries the validation error, and `Continue` gives the model that error as the call's result. A failed approved call, whether its handler returned an error or its result did not match, reaches the model as a failed call the turn runs does: `Tool execution failed: <error>`.
 
 Settle every held call before you continue. `conv.Continue(ctx)` gives the model every result of the round in one request and returns its reply. A `Continue` with calls still unanswered carries on without them, and the conversation then stops waiting on those calls.
 
@@ -298,6 +304,8 @@ The reply uses the value your handler returned.
 
 ## Related
 
+- [Act for a caller](/sdk/how-to/tools/act-for-a-caller/): `OnToolCall`, `OnToolAsyncCall` and `A2ACallerOpener`
+- [Override capability tool definitions](/sdk/how-to/tools/override-capability-tools/): patch the descriptors the conversation offers
 - [HTTP tools](/sdk/how-to/tools/http-tools/): builder API for HTTP tool handlers
 - [Exec tools](/sdk/how-to/tools/exec-tools/): bind tools to external subprocesses
 - [Client-side tools](/sdk/how-to/tools/client-tools/): tools that run on the caller's device

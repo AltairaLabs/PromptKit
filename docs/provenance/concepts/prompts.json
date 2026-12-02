@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/concepts/prompts.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "types.Message has Role and Content; roles system/user/assistant/tool",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:12"
+    "runtime/types/message.go:14"
    ]
   },
   {
@@ -15,7 +15,7 @@
    "claim": "pack prompt has system_template, variables, template_engine {{variable}}",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:554",
+    "runtime/prompt/pack.go:626",
     "sdk/examples/hello/hello.pack.json:1"
    ]
   },
@@ -33,10 +33,10 @@
    "claim": "sdk.Open(packPath, promptName, opts...), WithModel, Conversation.Send, Response.Text, Close",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:288",
-    "sdk/options.go:478",
+    "sdk/conversation.go:362",
+    "sdk/options.go:548",
     "sdk/response.go:99",
-    "sdk/sdk.go:89"
+    "sdk/sdk.go:92"
    ]
   },
   {
@@ -44,20 +44,19 @@
    "claim": "prompt.LoadPack(path) returns (*Pack, error)",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:630"
+    "runtime/prompt/pack.go:950"
    ]
   },
   {
    "id": 6,
-   "claim": "pipeline stages PromptAssembly -> Template -> Provider",
+   "claim": "The pipeline runs prompt assembly, then the template stage, then the provider stage.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_save.go",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/pipeline/stage/stages_core.go:19",
-    "runtime/pipeline/stage/stages_core.go:51",
-    "runtime/pipeline/stage/stages_utilities.go:134",
-    "runtime/pipeline/stage/stages_utilities.go:186"
+    "runtime/pipeline/stage/stages_core.go:20",
+    "runtime/pipeline/stage/stages_utilities.go:135",
+    "sdk/internal/pipeline/builder.go:607",
+    "sdk/internal/pipeline/builder.go:843",
+    "sdk/internal/pipeline/builder.go:855"
    ]
   },
   {

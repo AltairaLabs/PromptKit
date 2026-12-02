@@ -2,16 +2,14 @@
 title: CI/CD quick reference
 description: Commands for running PromptKit's CI checks locally, watching workflow runs and triggering workflows.
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - .github/workflows/ci.yml
     - .github/workflows/docs.yml
-    - .github/workflows/downstream-canary.yml
     - .github/workflows/release.yml
     - .golangci.yml
     - Makefile
     - scripts/check-new-deprecations.sh
-    - scripts/downstream-canary.sh
 ---
 Commands for the CI/CD tasks you repeat most. The [pipelines reference](/devops/ci-cd-pipelines/) describes each workflow.
 

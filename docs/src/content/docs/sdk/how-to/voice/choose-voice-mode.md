@@ -4,22 +4,14 @@ description: Open a duplex voice session in VAD mode, with a text LLM and separa
 sidebar:
   order: 1
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
-    - runtime/pipeline/stage/internal/cue/cue_bank.go
-    - runtime/pipeline/stage/internal/cue/cue_sources.go
-    - runtime/pipeline/stage/internal/cue/stages_cue.go
-    - runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go
-    - runtime/pipeline/stage/internal/voice/stages_speech.go
-    - runtime/providers/gemini/finish_reason.go
+    - runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go
     - runtime/providers/gemini/setup.go
     - runtime/providers/gemini/streaming_support.go
-    - runtime/providers/openai/realtime_interrupt.go
     - runtime/providers/openai/realtime_tools_integration.go
     - runtime/providers/openai/streaming_support.go
-    - runtime/stt/cartesia.go
-    - runtime/stt/elevenlabs.go
     - sdk/conversation.go
     - sdk/examples/openai-realtime/main.go
     - sdk/internal/pipeline/builder_vad.go
@@ -137,7 +129,7 @@ func main() {
 
 To pick the voice, set `Metadata: map[string]interface{}{"voice": "Kore"}` on the `StreamingInputConfig`. Gemini Live takes one of Gemini's prebuilt voices (`tts.NewGemini(...).SupportedVoices()` lists them) and speaks Puck when the key is unset; OpenAI Realtime reads the same key. Gemini Live sessions connect to Google's Live endpoint whatever the provider's `base_url`. To send them through a gateway, set the provider's `additional_config.live_url` to the gateway's full WebSocket URL, path included. It must be `wss://` or `ws://`, and a `ws://` URL is logged as a warning because it sends the API key in plaintext.
 
-For OpenAI Realtime, use `sdk.WithModel("gpt-realtime")` and a `SampleRate` of 24000. The [`openai-realtime` example](https://github.com/AltairaLabs/PromptKit/tree/main/sdk/examples/openai-realtime) shows the full configuration.
+For OpenAI Realtime, use `sdk.WithModel("gpt-realtime")` and a `SampleRate` of 24000. An OpenAI model name without `realtime`, such as a deployment or proxy alias, takes streaming input when the provider's `additional_config.realtime` is `true`. The [`openai-realtime` example](https://github.com/AltairaLabs/PromptKit/tree/main/sdk/examples/openai-realtime) shows the full configuration.
 
 ## Step 3: Pass the caller and host context to tool calls
 
@@ -164,9 +156,9 @@ The session also ends without `conv.Close`: when nothing happens in it for the i
 
 In ASM mode the pipeline runs the model's tool calls and sends their results to the session, as a text turn does:
 
-- The session is offered the tools a text turn would be: the prompt's tools, capability tools such as `memory__recall`, and tools a skill grants. Tools in `StreamingInputConfig.Tools` are added, and a tool declared there replaces a conversation tool of the same name.
+- The session takes its tools from the conversation's session toolset, the tools a text turn would offer: the prompt's tools, capability tools such as `memory__recall`, and tools a skill grants. Tools in `StreamingInputConfig.Tools` are added, and a tool declared there replaces a conversation tool of the same name.
 - A call to a registered tool the conversation does not offer, such as a pack tool the prompt does not list or a tool whose skill grant was revoked, is refused: it gets the result `Tool <name> was not run: it is not available this turn` and its handler does not run. Tools in `StreamingInputConfig.Tools` are offered. This and the refusals of tools the session lacks or still holds come after the tool policy's `Blocklist` and the tool hooks, in the order of the calls. These checks are made where the pipeline runs the calls: in SDK sessions, and in a host pipeline whose `DuplexProviderStage` was given `SetToolExecution`. A session learns from its pipeline whether a stage runs the calls, so a host pipeline given `SetToolExecution` runs each call once even when the session also has a `ToolRegistry`. A host pipeline without it, whose session runs the calls from `DuplexSessionConfig.ToolRegistry`, is not checked. A tool excluded after repeated failures still runs.
-- OpenAI Realtime is given new tools mid-session when a skill grants them. Gemini Live fixes its tools when the session starts, so a call to a tool granted later is refused, and so is a call to a tool the conversation has since withdrawn, such as one whose skill grant was revoked.
+- An OpenAI or Azure realtime session is updated mid-session. A workflow state change sends one `session.update` with the new tools and the new state's instructions, and a skill activation appends the skill's tools. The toolset also refreshes as each tool turn begins, so a tool registered on the conversation mid-session reaches an audio-only session, and an unchanged refresh sends no update. Gemini and Vertex Live fix their tools when the session starts, so a call to a tool granted later is refused, and so is a call to a tool the conversation has since withdrawn, such as one whose skill grant was revoked.
 - The session is sent only `StreamingInputConfig.ToolChoice`. A tool policy `tool_choice` of `none` offers no tools; the policy's other choices are not sent, because they would force a tool call after every tool result.
 - The calls of one model turn run in parallel, up to the tool policy's `MaxParallelToolCalls`.
 - The tool policy (`sdk.WithToolPolicy` merged with the prompt's `tool_policy`) applies: `Blocklist`, `MaxToolCallsPerTurn`, `MaxIdenticalToolCalls`, `MaxCallsPerMinute` and `MaxRounds`. A call a limit stops gets a refusal result, and `Response()` carries the limit as a chunk with `Error` set. Every later call of the same tool turn is refused, and the session stays open.

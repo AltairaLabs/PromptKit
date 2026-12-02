@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/reference/exec-protocol.md",
- "commit": "ffbed7c4b0fff266953352be5e73d4e308a97acf",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": "c1",
@@ -9,7 +9,7 @@
    "evidence": [
     "runtime/hooks/exec_build.go:50-88",
     "runtime/tools/server_executor.go:30",
-    "sdk/exec_tools.go:13-34"
+    "sdk/exec_tools.go:15-37"
    ]
   },
   {
@@ -17,7 +17,7 @@
    "claim": "Eval response fields and Value/Details/MetricValue mapping; error makes the result an error.",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/exec_handler.go:92-157"
+    "runtime/evals/handlers/exec_handler.go:96-161"
    ]
   },
   {
@@ -27,7 +27,7 @@
    "evidence": [
     "runtime/evals/wrappers.go:191-203",
     "runtime/evals/wrappers.go:336-351",
-    "runtime/hooks/guardrails/adapter.go:388"
+    "runtime/hooks/guardrails/adapter.go:432"
    ]
   },
   {
@@ -35,8 +35,8 @@
    "claim": "Hook envelope fields are tagged; payload structs have no json tags so Go field names are used; ProviderRequest includes TurnIndex, Prompt, Replacement; ToolRequest includes Declaration.",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/types.go:56",
-    "runtime/hooks/types.go:73"
+    "runtime/hooks/types.go:73",
+    "runtime/hooks/types.go:93"
    ]
   },
   {
@@ -44,8 +44,8 @@
    "claim": "A hook with no phases never runs; phase names before_call/after_call/before_execution/after_execution/session_start/session_update/session_end.",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:191-292",
-    "runtime/hooks/exec_hooks.go:66-100"
+    "runtime/hooks/exec_hooks.go:198-299",
+    "runtime/hooks/exec_hooks.go:73-107"
    ]
   },
   {
@@ -53,8 +53,8 @@
    "claim": "mode is optional and defaults to filter; observe waits for the process and discards stdout.",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:162-172",
-    "runtime/hooks/exec_hooks.go:71-74"
+    "runtime/hooks/exec_hooks.go:169-179",
+    "runtime/hooks/exec_hooks.go:78-81"
    ]
   },
   {
@@ -62,7 +62,7 @@
    "claim": "Session hooks in filter mode wait for the process, do not read stdout, and return an error on process failure; ack is never read.",
    "verdict": "false",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:288-311"
+    "runtime/hooks/exec_hooks.go:295-318"
    ]
   },
   {
@@ -70,16 +70,18 @@
    "claim": "Provider/tool filter hook: missing allow counts false; failure, timeout or invalid JSON denies.",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:126-159"
+    "runtime/hooks/exec_hooks.go:133-166"
    ]
   },
   {
    "id": "c17",
-   "claim": "enforced applies to provider hooks only; metadata.replacement supplies the before_call replacement text.",
+   "claim": "enforced applies to provider hooks only; on before_call, metadata.replacement supplies the assistant text returned in place of the blocked call.",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/registry.go:127-153",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/hooks/registry.go:159",
+    "runtime/hooks/registry.go:174",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3659",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3869"
    ]
   },
   {
@@ -133,7 +135,7 @@
    "claim": "Exec tool with env set gets only the listed vars; empty env inherits host env; other bindings get host env plus listed vars.",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/exec_handler.go:217-225",
+    "runtime/evals/handlers/exec_handler.go:225-233",
     "runtime/hooks/sandbox/direct/direct.go:93-130",
     "runtime/tools/exec_executor.go:163-173",
     "runtime/tools/server_executor.go:189-196"
@@ -145,7 +147,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/exec_hook.go:16",
-    "runtime/evals/handlers/exec_handler.go:18",
+    "runtime/evals/handlers/exec_handler.go:19",
     "runtime/hooks/exec_hooks.go:14",
     "runtime/tools/registry.go:29"
    ]
@@ -155,8 +157,8 @@
    "claim": "Eval runner gives an exec eval its binding timeout plus a 5 second grace period.",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/exec_handler.go:102-104",
-    "runtime/evals/runner.go:291-305"
+    "runtime/evals/handlers/exec_handler.go:106-108",
+    "runtime/evals/runner.go:347-361"
    ]
   },
   {
@@ -170,12 +172,25 @@
   },
   {
    "id": "c9",
-   "claim": "Eval request fields and omitempty behavior; toolCallView serializes PascalCase keys; Index is the turn index.",
+   "claim": "Eval request fields (type, params, content, context.messages/turn_index/tool_calls/variables/metadata/session_id/prompt_id/caller), omitempty behavior; toolCallView serializes PascalCase keys; Index is the turn index.",
+   "verdict": "false",
+   "evidence": [
+    "runtime/evals/handlers/exec_handler.go:67",
+    "runtime/evals/handlers/exec_handler.go:75",
+    "runtime/evals/handlers/exec_handler.go:85",
+    "runtime/evals/handlers/tool_call_views.go:44"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "context.caller is who the conversation acts for, set with sdk.WithCaller, serialized as {\"ID\": ..., \"Claims\": ...} with PascalCase keys, omitted when no caller was set.",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/exec_handler.go:65-82",
-    "runtime/evals/handlers/external_eval.go:31-34",
-    "runtime/evals/handlers/tool_call_views.go:44-50"
+    "runtime/evals/handlers/exec_handler.go:177",
+    "runtime/evals/handlers/exec_handler.go:85",
+    "runtime/evals/handlers/exec_handler_test.go:326",
+    "runtime/types/caller.go:13",
+    "sdk/options.go:2372"
    ]
   }
  ]

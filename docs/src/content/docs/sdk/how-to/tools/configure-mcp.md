@@ -4,19 +4,16 @@ description: Connect MCP tool servers to a conversation with WithMCP and the MCP
 sidebar:
   order: 6
 verified:
-  commit: fab3a060a311bd1abcad2ed0ca9669b3a89c203a
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/mcp/client.go
     - runtime/mcp/registry.go
     - runtime/mcp/types.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
-    - runtime/pipeline/stage/internal/provider/tool_runner.go
-    - runtime/tools/registry.go
-    - runtime/events/types.go
-    - runtime/skills/executor.go
-    - runtime/skills/parser.go
+    - runtime/pipeline/stage/internal/provider/toolset_offer.go
     - runtime/tools/types.go
     - sdk/conversation_tools.go
+    - sdk/mcp_routing_executor.go
     - sdk/mcp_session_tools.go
     - sdk/mcp_tool_sync.go
     - sdk/options.go
@@ -148,7 +145,7 @@ conv.EventBus().Subscribe(events.EventMCPToolsChanged, func(e *events.Event) {
 })
 ```
 
-A tool the server removed stays offered until the conversation ends. A call to it does not reach the server, and the model gets `Tool execution failed: MCP tool <name> is no longer available: server "<server>" removed it after this conversation started`. This refusal covers the servers added with `WithMCP` and `WithMCPServer`; a tool of an MCP server the host wired into a registry passed with `WithToolRegistry` runs on the host's executor, which decides.
+A tool the server removed stays offered until the conversation ends. A call to it does not reach the server, and the model gets `Tool execution failed: MCP tool <name> is no longer available: server "<server>" removed it after this conversation started`. This refusal covers the servers added with `WithMCP` and `WithMCPServer`; a tool of an MCP server the host wired into a registry passed with `WithToolRegistry` runs on the host's executor, which decides. When the host registry has an MCP executor, the conversation routes each call by the server name in the tool name: a tool of the conversation's own servers runs on the conversation's executor, any other on the host's.
 
 A fork (`conv.Fork()`) lists the servers again when it is created, so it takes each server's latest list, not the parent's snapshot.
 
