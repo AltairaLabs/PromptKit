@@ -46,6 +46,9 @@ type realtimeToolProvider struct {
 	// sessionUpdatable makes them providers.StreamSessionUpdaters (and
 	// StreamToolUpdaters), as OpenAI Realtime sessions are.
 	sessionUpdatable bool
+	// sessionOnlyUpdatable makes them providers.StreamSessionUpdaters that
+	// are not StreamToolUpdaters.
+	sessionOnlyUpdatable bool
 
 	mu      sync.Mutex
 	sess    *realtimeToolSession
@@ -77,6 +80,9 @@ func (p *realtimeToolProvider) CreateStreamSession(
 	}
 	if p.partsSupport {
 		return &partsToolSession{realtimeToolSession: s}, nil
+	}
+	if p.sessionOnlyUpdatable {
+		return &sessionOnlyUpdatingToolSession{realtimeToolSession: s}, nil
 	}
 	if p.sessionUpdatable {
 		return &sessionUpdatingToolSession{updatingToolSession: &updatingToolSession{realtimeToolSession: s}}, nil
@@ -144,6 +150,21 @@ type sessionUpdatingToolSession struct {
 }
 
 func (s *sessionUpdatingToolSession) UpdateSession(_ context.Context, u providers.StreamSessionUpdate) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.updates = append(s.updates, u.Tools)
+	s.instructions = append(s.instructions, u.Instructions)
+	s.log = append(s.log, "session_update")
+	return nil
+}
+
+// sessionOnlyUpdatingToolSession can replace its tools and instructions
+// together, and has no UpdateTools.
+type sessionOnlyUpdatingToolSession struct {
+	*realtimeToolSession
+}
+
+func (s *sessionOnlyUpdatingToolSession) UpdateSession(_ context.Context, u providers.StreamSessionUpdate) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.updates = append(s.updates, u.Tools)
@@ -378,6 +399,8 @@ type realtimeOpts struct {
 	partsSupport bool
 	// sessionUpdatable makes the session a providers.StreamSessionUpdater.
 	sessionUpdatable bool
+	// sessionOnlyUpdatable makes it a StreamSessionUpdater only.
+	sessionOnlyUpdatable bool
 	// hookReg is the stage's hook registry; nil for none.
 	hookReg *hooks.Registry
 	// finalWait and toolWaitLimit replace the stage's waits once input
@@ -397,15 +420,16 @@ type realtimeOpts struct {
 func startRealtime(t *testing.T, o realtimeOpts) *realtimeHarness {
 	t.Helper()
 	p := &realtimeToolProvider{
-		StreamingProvider: providersmock.NewStreamingProvider("rt", "rt-model", false),
-		script:            o.script,
-		onClose:           o.onClose,
-		replyDelay:        o.replyDelay,
-		updatable:         o.updatable,
-		failUpdates:       o.failUpdates,
-		failFirstUpdate:   o.failFirstUpdate,
-		partsSupport:      o.partsSupport,
-		sessionUpdatable:  o.sessionUpdatable,
+		StreamingProvider:    providersmock.NewStreamingProvider("rt", "rt-model", false),
+		script:               o.script,
+		onClose:              o.onClose,
+		replyDelay:           o.replyDelay,
+		updatable:            o.updatable,
+		failUpdates:          o.failUpdates,
+		failFirstUpdate:      o.failFirstUpdate,
+		partsSupport:         o.partsSupport,
+		sessionUpdatable:     o.sessionUpdatable,
+		sessionOnlyUpdatable: o.sessionOnlyUpdatable,
 	}
 	cfg := baseConfig()
 	cfg.Tools = o.sessionTools

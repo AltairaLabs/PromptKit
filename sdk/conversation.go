@@ -479,12 +479,12 @@ func extractUserText(msg *types.Message) string {
 }
 
 // refreshDuplexTools brings a duplex conversation's tools up to date before
-// its input reaches the session: before the first input, when the realtime
-// session is created with them, and before every text turn (turn). Audio is
-// sent in many small chunks, so a chunk after the first does not refresh;
-// a VAD pipeline refreshes at each voice turn itself (toolRefreshStage).
-func (c *Conversation) refreshDuplexTools(turn bool) {
-	if turn || c.duplexToolsFresh.CompareAndSwap(false, true) {
+// its first input, which creates the realtime session with them. The realtime
+// stage refreshes them itself as each later tool turn begins
+// (DuplexToolConfig.RefreshTools), and a VAD pipeline before each voice turn
+// (toolRefreshStage).
+func (c *Conversation) refreshDuplexTools() {
+	if c.duplexToolsFresh.CompareAndSwap(false, true) {
 		c.refreshTools()
 	}
 }
@@ -1395,7 +1395,7 @@ func (c *Conversation) SendChunk(ctx context.Context, chunk *providers.StreamChu
 		return err
 	}
 
-	c.refreshDuplexTools(false)
+	c.refreshDuplexTools()
 	return c.duplexSession.SendChunk(c.withConversationState(ctx), chunk)
 }
 
@@ -1413,7 +1413,7 @@ func (c *Conversation) SendText(ctx context.Context, text string) error {
 		return err
 	}
 
-	c.refreshDuplexTools(true)
+	c.refreshDuplexTools()
 	return c.duplexSession.SendText(c.withConversationState(ctx), text)
 }
 
@@ -1436,7 +1436,7 @@ func (c *Conversation) SendFrame(ctx context.Context, frame *session.ImageFrame)
 		return err
 	}
 
-	c.refreshDuplexTools(false)
+	c.refreshDuplexTools()
 	return c.duplexSession.SendFrame(c.withConversationState(ctx), frame)
 }
 
@@ -1460,7 +1460,7 @@ func (c *Conversation) SendVideoChunk(ctx context.Context, chunk *session.VideoC
 		return err
 	}
 
-	c.refreshDuplexTools(false)
+	c.refreshDuplexTools()
 	return c.duplexSession.SendVideoChunk(c.withConversationState(ctx), chunk)
 }
 
@@ -1483,7 +1483,7 @@ func (c *Conversation) TriggerStart(ctx context.Context, message string) error {
 		return err
 	}
 
-	c.refreshDuplexTools(true)
+	c.refreshDuplexTools()
 	return c.duplexSession.SendText(c.withConversationState(ctx), message)
 }
 

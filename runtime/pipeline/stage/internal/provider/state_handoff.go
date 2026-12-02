@@ -66,9 +66,11 @@ type WorkflowStateResolver interface {
 	// transition tool, then reports the prompt and tools for the state the
 	// workflow is now in.
 	//
-	// It is called at the start of each pipeline execution and after each
-	// round's tool results, and must be safe to call repeatedly: callers rely
-	// on it being idempotent when nothing has changed.
+	// The text and VAD provider stages call it at the start of each pipeline
+	// execution and after each round's tool results; the realtime provider
+	// stage calls it after each tool round. It must be safe to call
+	// repeatedly: callers rely on it being idempotent when nothing has
+	// changed.
 	ResolveCurrentState(ctx context.Context) (Handoff, error)
 
 	// CurrentStateMeta returns metadata describing the state that is active

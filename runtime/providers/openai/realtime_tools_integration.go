@@ -88,7 +88,29 @@ func (s *RealtimeSession) updateSessionTools(
 	if err := s.ws.Send(event); err != nil {
 		return fmt.Errorf("failed to update session tools: %w", err)
 	}
+	// The session's config follows what it was sent, so Config() rebuilds
+	// the session as it is now.
+	s.mu.Lock()
+	s.config.Tools = realtimeToolDefinitions(tools)
+	if instructions != "" {
+		s.config.Instructions = instructions
+	}
+	s.mu.Unlock()
 	return nil
+}
+
+// realtimeToolDefinitions converts tools to the session config's form.
+func realtimeToolDefinitions(tools []providers.StreamingToolDefinition) []RealtimeToolDefinition {
+	if len(tools) == 0 {
+		return nil
+	}
+	out := make([]RealtimeToolDefinition, len(tools))
+	for i, tool := range tools {
+		out[i] = RealtimeToolDefinition{
+			Type: typeFunction, Name: tool.Name, Description: tool.Description, Parameters: tool.Parameters,
+		}
+	}
+	return out
 }
 
 // SendToolResponse sends the result of a tool execution back to the model.

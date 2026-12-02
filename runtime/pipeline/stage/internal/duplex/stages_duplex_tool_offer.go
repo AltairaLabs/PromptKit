@@ -66,6 +66,9 @@ type sessionOffer struct {
 	// Guarded by mu.
 	instructions     string
 	wantInstructions string
+	// stateKey fingerprints the workflow state the session's instructions
+	// were set for (the resolver's CurrentStateMeta). Guarded by mu.
+	stateKey string
 }
 
 // setHeldLocked records tools as what the session holds. Called with mu held,
@@ -187,10 +190,18 @@ func (s *DuplexProviderStage) applyStateChange(ctx context.Context) {
 	if !handoff.Valid || handoff.SystemPrompt == "" {
 		return
 	}
+	// Only a state change replaces the instructions: the session was created
+	// with the state's prompt as the stage rendered it, which a resolver's
+	// render of the same state need not match byte for byte.
+	key := fmt.Sprint(dt.resolver.CurrentStateMeta())
 	o := &dt.offer
 	o.mu.Lock()
+	defer o.mu.Unlock()
+	if key == o.stateKey {
+		return
+	}
+	o.stateKey = key
 	o.wantInstructions = handoff.SystemPrompt
-	o.mu.Unlock()
 }
 
 // sessionTools is what the session is given of offer, the conversation's
@@ -289,6 +300,9 @@ func (s *DuplexProviderStage) initialSessionTools(cfg *providers.StreamingInputC
 	s.tools.offer.setHeldLocked(cfg.Tools, sessionToolsKey(cfg.Tools))
 	s.tools.offer.instructions = cfg.SystemInstruction
 	s.tools.offer.wantInstructions = cfg.SystemInstruction
+	if s.tools.resolver != nil {
+		s.tools.offer.stateKey = fmt.Sprint(s.tools.resolver.CurrentStateMeta())
+	}
 }
 
 // syncSessionTools builds the offer for turn, less excluded, and gives a

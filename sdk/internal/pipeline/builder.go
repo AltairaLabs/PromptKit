@@ -154,8 +154,10 @@ type Config struct {
 
 	// RefreshTools, when set, brings Toolset up to date: the host tools and
 	// executors registered since, and the turn's inputs. A VAD pipeline runs
-	// it as each voice turn's message reaches the provider stage, since a
-	// voice session has no Send to start a turn.
+	// it as each voice turn's message reaches the provider stage, and the
+	// realtime stage as each tool turn begins
+	// (stage.DuplexToolConfig.RefreshTools), since neither has a Send to
+	// start a turn.
 	RefreshTools func()
 
 	// ToolCatalogSource, when set, returns the conversation's catalog as it is
@@ -932,6 +934,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			CallRate:     cfg.CallRate,
 			Caller:       cfg.Caller,
 			Toolset:      cfg.Toolset,
+			RefreshTools: cfg.RefreshTools,
 		}, cfg.WorkflowStateResolver)
 		return []stage.Stage{duplexStage}, nil
 	}

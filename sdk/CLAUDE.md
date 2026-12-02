@@ -79,8 +79,9 @@ Consequences, and they bite:
   and realtime provider stages offer and run tools from it
   (`ProviderConfig.Toolset`, `DuplexToolConfig.Toolset`); a realtime
   session's `StreamingInputConfig.Tools` are toolset inputs. A duplex
-  conversation refreshes the toolset before its first input and each text
-  turn; a VAD pipeline before each voice turn.
+  conversation refreshes the toolset before its first input; the realtime
+  stage before each tool turn it begins (`DuplexToolConfig.RefreshTools`);
+  a VAD pipeline before each voice turn.
   Executors are read from `conv.ToolRegistry()` live, and a tool registered
   on it after `Open` (with `Register`/`RegisterExecutor`) reaches a new
   catalog (`Catalog.WithHostTools`) at the start of the next turn, offered

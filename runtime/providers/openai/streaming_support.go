@@ -135,15 +135,7 @@ func (p *Provider) applyStreamTools(req *providers.StreamingInputConfig, config 
 		return
 	}
 
-	config.Tools = make([]RealtimeToolDefinition, len(tools))
-	for i, tool := range tools {
-		config.Tools[i] = RealtimeToolDefinition{
-			Type:        typeFunction,
-			Name:        tool.Name,
-			Description: tool.Description,
-			Parameters:  tool.Parameters,
-		}
-	}
+	config.Tools = realtimeToolDefinitions(tools)
 	logger.Debug("CreateStreamSession: tools configured", "tool_count", len(config.Tools))
 }
 

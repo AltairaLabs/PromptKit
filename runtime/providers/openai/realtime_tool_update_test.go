@@ -155,6 +155,10 @@ func TestRealtimeUpdateSession_SendsToolsAndInstructionsInOneUpdate(t *testing.T
 		"tool_choice":  "auto",
 		"instructions": "You are the human state.",
 	}, ev["session"])
+	cfg := session.(*realtimeSessionBookkeeping).Config()
+	assert.Equal(t, "You are the human state.", cfg.Instructions, "Config rebuilds the session as it is now")
+	require.Len(t, cfg.Tools, 1)
+	assert.Equal(t, "lookup_order", cfg.Tools[0].Name)
 }
 
 // A closed session refuses the update.

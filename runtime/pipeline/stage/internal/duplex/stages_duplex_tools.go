@@ -91,8 +91,17 @@ type DuplexToolConfig struct {
 	// "selfplay" (ProviderConfig.Source).
 	Source string
 	// Toolset, when set, is the session's tools (runtime/toolset): the
-	// session is given, and may call, only what its active set holds.
+	// session is given, and may call, only what its active set holds. A tool
+	// of the host's StreamingInputConfig.Tools is given to the session, and
+	// runs, only when the toolset holds it too: put it in the toolset's
+	// inputs (toolset.Inputs.ClientTools).
 	Toolset *toolset.SessionToolset
+	// RefreshTools, when set, brings Toolset up to date before a tool turn
+	// begins (a user turn, or a reply the session starts on its own), so a
+	// tool the host registered since, or a changed definition, reaches the
+	// session in that turn's update. It is called with no lock of the
+	// stage's held.
+	RefreshTools func()
 }
 
 // SetToolExecution makes the stage run the session's tool calls through the
@@ -320,18 +329,25 @@ func toolsetRefusal(ts *toolset.SessionToolset, name string) string {
 	return provider.NotAvailableRefusal(name)
 }
 
-// sessionCanUpdateTools reports whether the session can change its tools
-// (providers.StreamToolUpdater).
+// sessionCanUpdateTools reports whether the session can change its tools:
+// a providers.StreamToolUpdater, or with a toolset a
+// providers.StreamSessionUpdater, which the sync then uses.
 func (s *DuplexProviderStage) sessionCanUpdateTools() bool {
-	_, ok := s.session.(providers.StreamToolUpdater)
-	return ok
+	if _, ok := s.session.(providers.StreamToolUpdater); ok {
+		return true
+	}
+	_, ok := s.session.(providers.StreamSessionUpdater)
+	return ok && s.tools.cfg.Toolset != nil
 }
 
 // sessionOffers reports which of called the session is offered, by the
-// rules its sync applies (sessionTools): the called tools the conversation
-// offers (provider.ToolRunner.OfferedAmong, without the turn's exclusions), merged with the
-// host's tools. Only called is resolved, and DescribeTool's outcome for a
-// tool is taken from the session's last sync where it described it.
+// rules its sync applies (sessionTools): the conversation's offer, without
+// the turn's exclusions, merged with the host's tools. With a toolset the
+// offer is its active set as DescribeTool describes it (toolsetOffer);
+// otherwise it is the called tools the conversation offers
+// (provider.ToolRunner.OfferedAmong), only called resolved, and DescribeTool's
+// outcome for a tool taken from the session's last sync where it described
+// it.
 func (s *DuplexProviderStage) sessionOffers(r *provider.ToolRunner, called []*tools.ToolDescriptor) map[string]bool {
 	var offered map[string]bool
 	if r.Toolset != nil {
@@ -422,6 +438,7 @@ func (s *DuplexProviderStage) beginToolUserTurn(ctx context.Context) {
 	opened := ct.openRoundLocked()
 	ct.newTurnDue = false
 	ct.mu.Unlock()
+	s.refreshTools()
 	s.syncSessionTools(ctx, turn, nil, true)
 	s.emitRoundStarted(ctx, opened)
 }
@@ -466,7 +483,15 @@ func (s *DuplexProviderStage) openToolRoundIfIdle(ctx context.Context) {
 // started with, so nothing more is recorded as offered. Nil-safe on turn.
 func (s *DuplexProviderStage) syncStartedTurn(ctx context.Context, turn *duplexToolTurn) {
 	if turn != nil {
+		s.refreshTools()
 		s.syncSessionTools(ctx, turn, nil, false)
+	}
+}
+
+// refreshTools runs the host's RefreshTools, when it set one.
+func (s *DuplexProviderStage) refreshTools() {
+	if s.tools != nil && s.tools.cfg.RefreshTools != nil {
+		s.tools.cfg.RefreshTools()
 	}
 }
 
