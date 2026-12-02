@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 )
 
 func TestStageError_Error(t *testing.T) {
@@ -47,4 +49,16 @@ func TestMaxRoundsError(t *testing.T) {
 	var mre *MaxRoundsError
 	require.ErrorAs(t, fmt.Errorf("turn: %w", err), &mre)
 	assert.Equal(t, 7, mre.Rounds)
+}
+
+// A round limit is a stop at a resource limit (RFC 0020): it matches
+// limits.ErrBudgetExhausted and names the limit, and matches no unrelated
+// sentinel.
+func TestMaxRoundsError_IsBudgetExhausted(t *testing.T) {
+	err := fmt.Errorf("turn: %w", &MaxRoundsError{Rounds: 7})
+	assert.ErrorIs(t, err, limits.ErrBudgetExhausted)
+	assert.NotErrorIs(t, err, ErrStageNotFound)
+	assert.NotErrorIs(t, err, ErrExecutionTimeout)
+	assert.Equal(t, limits.LimitMaxRounds, limits.ExhaustedLimit(err))
+	assert.Equal(t, limits.KindBudgetExhausted, limits.ErrorKind(err))
 }

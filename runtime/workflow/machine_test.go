@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 )
 
@@ -826,6 +827,42 @@ func TestBudget_ReturnsStructuredError(t *testing.T) {
 	}
 	if bErr.CurrentState == "" {
 		t.Error("CurrentState should be populated")
+	}
+}
+
+// A workflow budget is a stop at a resource limit (RFC 0020): the error a
+// host gets from ProcessEvent matches limits.ErrBudgetExhausted, names the
+// limit, and matches no unrelated sentinel.
+func TestBudget_ErrorIsBudgetExhausted(t *testing.T) {
+	spec := &Spec{
+		Version: 2,
+		Entry:   "a",
+		States: map[string]*State{
+			"a": {PromptTask: "t", OnEvent: map[string]string{"Go": "b"}},
+			"b": {PromptTask: "t", OnEvent: map[string]string{"Back": "a"}},
+		},
+		Engine: &packspec.WorkflowConfigEngine{
+			Budget: &packspec.WorkflowBudget{MaxTotalVisits: packspec.Ptr(2)},
+		},
+	}
+	sm := NewStateMachine(spec)
+	_, _ = sm.ProcessEvent("Go")
+	_, err := sm.ProcessEvent("Back")
+
+	if !errors.Is(err, limits.ErrBudgetExhausted) {
+		t.Fatalf("errors.Is(err, limits.ErrBudgetExhausted) = false for %v", err)
+	}
+	if !errors.Is(err, ErrBudgetExhausted) {
+		t.Error("the workflow sentinel should still match")
+	}
+	if errors.Is(err, ErrMaxVisitsExceeded) {
+		t.Error("a workflow budget must not match ErrMaxVisitsExceeded")
+	}
+	if got := limits.ExhaustedLimit(err); got != limits.LimitMaxTotalVisits {
+		t.Errorf("ExhaustedLimit = %q, want %q", got, limits.LimitMaxTotalVisits)
+	}
+	if got := limits.ErrorKind(err); got != limits.KindBudgetExhausted {
+		t.Errorf("ErrorKind = %q, want %q", got, limits.KindBudgetExhausted)
 	}
 }
 

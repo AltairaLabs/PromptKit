@@ -1,0 +1,140 @@
+// Package limits holds the runtime's resource limits (RFC 0020): the bounds a
+// host's runtime places on a run, and the error kind every stop at one of them
+// reports. It imports only the standard library, so every runtime package can
+// use it.
+package limits
+
+import (
+	"errors"
+	"fmt"
+	"time"
+)
+
+// ErrBudgetExhausted matches, with errors.Is, every error that ends a run
+// because it reached a resource limit: the tool loop's or an agent step's round
+// limit, a workflow's visit, tool-call or wall-time budget, and MaxCostUSD. The
+// identical-call breaker, timeouts and context cancellation keep their own
+// errors and do not match it.
+var ErrBudgetExhausted = errors.New("budget exhausted")
+
+// KindBudgetExhausted is the error kind ErrorKind reports for an error that
+// matches ErrBudgetExhausted.
+const KindBudgetExhausted = "budget_exhausted"
+
+// Defaults applied when a Limits field is zero.
+const (
+	DefaultMaxRounds         = 50
+	DefaultRetryAttempts     = 3
+	DefaultWorkflowMaxVisits = 100
+)
+
+// Limit names, reported by ExhaustedLimit for the limit a run stopped at.
+const (
+	LimitMaxRounds          = "max_rounds"
+	LimitAgentStepMaxRounds = "agent_step_max_rounds"
+	LimitMaxTotalVisits     = "max_total_visits"
+	LimitMaxToolCalls       = "max_tool_calls"
+	LimitMaxWallTimeSec     = "max_wall_time_sec"
+	LimitMaxCostUSD         = "max_cost_usd"
+)
+
+// Limits are the resource limits the runtime applies to a run. The zero value
+// is the runtime's defaults.
+type Limits struct {
+	// MaxRounds bounds the tool loop of a turn; 0 means DefaultMaxRounds.
+	MaxRounds int
+	// AgentStepMaxRounds bounds the loop of a composition's agent step; 0
+	// means MaxRounds' effective value.
+	AgentStepMaxRounds int
+	// RetryAttempts is the attempts a step with a retry modifier gets; 0
+	// means DefaultRetryAttempts.
+	RetryAttempts int
+	// WorkflowMaxVisits bounds the total state visits of a workflow run; 0
+	// means DefaultWorkflowMaxVisits.
+	WorkflowMaxVisits int
+	// WorkflowMaxToolCalls bounds the total tool calls of a workflow run; 0
+	// means no limit.
+	WorkflowMaxToolCalls int
+	// WorkflowMaxWallTime bounds the wall time of a workflow run; 0 means no
+	// limit.
+	WorkflowMaxWallTime time.Duration
+	// UsePackLimits honors the pack's deprecated caps (RFC 0020 rule 4). They
+	// can only narrow these limits.
+	UsePackLimits bool
+}
+
+// EffectiveMaxRounds returns MaxRounds, or DefaultMaxRounds when it is unset.
+func (l Limits) EffectiveMaxRounds() int {
+	return orDefault(l.MaxRounds, DefaultMaxRounds)
+}
+
+// EffectiveAgentStepMaxRounds returns AgentStepMaxRounds, or
+// EffectiveMaxRounds when it is unset.
+func (l Limits) EffectiveAgentStepMaxRounds() int {
+	return orDefault(l.AgentStepMaxRounds, l.EffectiveMaxRounds())
+}
+
+// EffectiveRetryAttempts returns RetryAttempts, or DefaultRetryAttempts when
+// it is unset.
+func (l Limits) EffectiveRetryAttempts() int {
+	return orDefault(l.RetryAttempts, DefaultRetryAttempts)
+}
+
+// EffectiveWorkflowMaxVisits returns WorkflowMaxVisits, or
+// DefaultWorkflowMaxVisits when it is unset.
+func (l Limits) EffectiveWorkflowMaxVisits() int {
+	return orDefault(l.WorkflowMaxVisits, DefaultWorkflowMaxVisits)
+}
+
+func orDefault(v, def int) int {
+	if v > 0 {
+		return v
+	}
+	return def
+}
+
+// ErrorKind returns KindBudgetExhausted when err matches ErrBudgetExhausted,
+// and "" otherwise.
+func ErrorKind(err error) string {
+	if errors.Is(err, ErrBudgetExhausted) {
+		return KindBudgetExhausted
+	}
+	return ""
+}
+
+// Exhausted is implemented by an error that reports a stop at a limit.
+type Exhausted interface {
+	// ExhaustedLimit returns the name of the limit, one of the Limit*
+	// constants.
+	ExhaustedLimit() string
+}
+
+// ExhaustedLimit returns the limit name of the first error in err's chain that
+// implements Exhausted, or "".
+func ExhaustedLimit(err error) string {
+	var ex Exhausted
+	if errors.As(err, &ex) {
+		return ex.ExhaustedLimit()
+	}
+	return ""
+}
+
+// CostBudgetError ends a run whose spend exceeded ToolPolicy.MaxCostUSD. It
+// matches ErrBudgetExhausted.
+type CostBudgetError struct {
+	// Spent is the run's spend, in USD, when the limit tripped.
+	Spent float64
+	// Max is the configured MaxCostUSD.
+	Max float64
+}
+
+// Error returns the error message.
+func (e *CostBudgetError) Error() string {
+	return fmt.Sprintf("provider stage: cost budget exceeded (%.4f > %.4f USD)", e.Spent, e.Max)
+}
+
+// Unwrap returns ErrBudgetExhausted.
+func (e *CostBudgetError) Unwrap() error { return ErrBudgetExhausted }
+
+// ExhaustedLimit returns LimitMaxCostUSD.
+func (e *CostBudgetError) ExhaustedLimit() string { return LimitMaxCostUSD }

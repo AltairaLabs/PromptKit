@@ -49,6 +49,8 @@ Index of the PromptKit runtime API reference. The runtime is the Go module `gith
 | TTS | Text-to-speech service interface and providers | [TTS](/runtime/reference/tts/) |
 | Audio | VAD, turn detection, interruption handling | [Audio](/runtime/reference/audio/) |
 | Variables | Dynamic variable resolution for prompt templates | [Variables](/runtime/reference/variables/) |
+| Limits | Resource limits and the `budget_exhausted` error kind | [Limits](/runtime/reference/limits/) |
+| Workflow | Workflow state machine, budgets and their errors | [Workflow](/runtime/reference/workflow/) |
 
 ## Import paths
 

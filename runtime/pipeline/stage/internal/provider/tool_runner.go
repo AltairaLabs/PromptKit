@@ -15,6 +15,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
@@ -925,9 +926,10 @@ func SumHistoryCost(messages []types.Message) float64 {
 	return total
 }
 
-// AddCost charges a provider call's cost to the run and returns the budget
-// error once the run's spend exceeds ToolPolicy.MaxCostUSD. A nil cost adds
-// nothing but is still checked; a nil turn tracks nothing.
+// AddCost charges a provider call's cost to the run and returns a
+// *limits.CostBudgetError, which matches limits.ErrBudgetExhausted, once the
+// run's spend exceeds ToolPolicy.MaxCostUSD. A nil cost adds nothing but is
+// still checked; a nil turn tracks nothing.
 func (t *ToolTurn) AddCost(c *types.CostInfo) error {
 	if t == nil {
 		return nil
@@ -936,8 +938,7 @@ func (t *ToolTurn) AddCost(c *types.CostInfo) error {
 		t.CumulativeCost += c.TotalCost
 	}
 	if p := t.r.Policy(); p != nil && p.MaxCostUSD > 0 && t.CumulativeCost > p.MaxCostUSD {
-		return fmt.Errorf(
-			"provider stage: cost budget exceeded (%.4f > %.4f USD)", t.CumulativeCost, p.MaxCostUSD)
+		return &limits.CostBudgetError{Spent: t.CumulativeCost, Max: p.MaxCostUSD}
 	}
 	return nil
 }

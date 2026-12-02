@@ -202,8 +202,8 @@ func (e *TransitionExecutor) ClearPending() {
 // registry for the specified state, with Mode set for executor routing.
 //
 // When called with a terminal state (Terminal: true OR no on_event), the
-// previous descriptor — if any — is removed from the registry instead of
-// re-registered. Without this, the LLM would still see workflow__transition
+// previous descriptor, if there is one, is removed from the registry instead
+// of re-registered. Without this, the LLM would still see workflow__transition
 // in the tool list after entering a terminal state and could call it with
 // the previous state's now-stale events. Externally orchestrated states
 // skip both register and unregister: the caller owns the descriptor's

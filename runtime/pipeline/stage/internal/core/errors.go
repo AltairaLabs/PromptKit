@@ -3,6 +3,8 @@ package core
 import (
 	"errors"
 	"fmt"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 )
 
 // Common errors
@@ -133,11 +135,13 @@ var ErrTemplateUnresolved = errors.New("system prompt has unresolved variables")
 // ended because the model was still calling tools when the tool loop reached
 // its round limit. Unlike a provider's own error it carries nothing secret,
 // and it is recoverable: the model was working, and another message lets it
-// continue. errors.As with *MaxRoundsError gives the limit.
+// continue. errors.As with *MaxRoundsError gives the limit. The
+// *MaxRoundsError also matches limits.ErrBudgetExhausted.
 var ErrMaxRoundsExceeded = errors.New("max rounds exceeded")
 
 // MaxRoundsError is the error the provider stage returns when the tool loop
-// reaches its round limit. It wraps ErrMaxRoundsExceeded.
+// reaches its round limit. It wraps ErrMaxRoundsExceeded and matches
+// limits.ErrBudgetExhausted.
 type MaxRoundsError struct {
 	// Rounds is the limit that was reached.
 	Rounds int
@@ -151,4 +155,15 @@ func (e *MaxRoundsError) Error() string {
 // Unwrap returns ErrMaxRoundsExceeded.
 func (e *MaxRoundsError) Unwrap() error {
 	return ErrMaxRoundsExceeded
+}
+
+// Is reports whether target is limits.ErrBudgetExhausted: a round limit is a
+// stop at a resource limit (RFC 0020).
+func (e *MaxRoundsError) Is(target error) bool {
+	return target == limits.ErrBudgetExhausted
+}
+
+// ExhaustedLimit returns limits.LimitMaxRounds.
+func (e *MaxRoundsError) ExhaustedLimit() string {
+	return limits.LimitMaxRounds
 }

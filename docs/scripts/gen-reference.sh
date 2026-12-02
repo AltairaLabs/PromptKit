@@ -43,6 +43,8 @@ MAP=(
   "./variables|variables|Variables|17"
   "./memory|memory|Memory|18"
   "./memory/corpus|memory-corpus|Memory Corpus|19"
+  "./limits|limits|Limits|21"
+  "./workflow|workflow|Workflow|22"
 )
 
 # Facade packages: their page also renders the types they re-export as aliases
