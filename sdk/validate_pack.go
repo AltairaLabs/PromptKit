@@ -24,11 +24,13 @@ type PackIssue struct {
 	// issue, which Open() does not act on either. An eval whose trigger
 	// this runtime does not know is also a "warning": the schema leaves
 	// trigger open, so the pack is valid, but Open() skips the eval because
-	// it can never run.
+	// it can never run. A field RFC 0020 deprecates is a "warning" too: the
+	// pack is valid, but the limit belongs in runtime policy.
 	Severity string
 
-	// Kind identifies the subsystem: "validator", "eval", "governance" or
-	// "composition".
+	// Kind identifies the subsystem: "validator", "eval", "governance",
+	// "composition" or "deprecated" (a pack field RFC 0020 deprecates, whose
+	// Reason names its path; see prompt.Pack.DeprecatedFields).
 	// A governance issue's Reason carries its own location.
 	Kind string
 
@@ -88,7 +90,10 @@ func (p PackIssue) String() string {
 // the caller should address, governance warnings (an undeclared CURIE
 // prefix), or composition warnings (what the host may supply, such as a step
 // tool the pack does not define or a vendor step kind, and a composition no
-// workflow state references).
+// workflow state references), and "deprecated" warnings for each resource
+// limit the pack sets that RFC 0020 deprecates (tool_policy.max_rounds and
+// max_tool_calls_per_turn, a step's termination.max_steps and
+// modifiers.retry.max_attempts, workflow.engine.budget).
 // A governance reference that does not resolve, and a composition that
 // breaks an RFC 0010 rule or reference, fail the load, so they are returned
 // as an error.
@@ -198,6 +203,12 @@ func validatePack(
 	// the pack does not define. Composition errors fail the load above.
 	for _, w := range loaded.ValidateCompositionsForLoad().Warnings {
 		issues = append(issues, PackIssue{Severity: packIssueSeverityWarning, Kind: "composition", Reason: w})
+	}
+
+	// Limits RFC 0020 deprecates (tool_policy.max_rounds, termination.max_steps,
+	// workflow.engine.budget, ...): the pack is valid, the author should move them.
+	for _, d := range loaded.DeprecatedFields() {
+		issues = append(issues, PackIssue{Severity: packIssueSeverityWarning, Kind: "deprecated", Reason: d.Message})
 	}
 
 	return issues, nil

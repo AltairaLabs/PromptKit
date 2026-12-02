@@ -966,12 +966,13 @@ func LoadPack(filePath string) (*Pack, error) {
 // Among the errors are the eval definitions evals.ValidateEvals rejects, at
 // pack level and in each prompt.
 //
-// It leaves out three kinds of warning ValidateDetailed reports: undeclared
-// prompt tools, eval triggers this runtime does not know, and composition
-// warnings. Callers have treated every Validate finding as blocking, and all
-// are legitimate in a valid pack: a host may supply a tool, the schema leaves
-// trigger open, and a composition may call a host's tool or step kind or be
-// run through OpenComposition rather than a workflow.
+// It leaves out four kinds of warning ValidateDetailed reports: undeclared
+// prompt tools, eval triggers this runtime does not know, composition
+// warnings and fields RFC 0020 deprecates. Callers have treated every Validate
+// finding as blocking, and all are legitimate in a valid pack: a host may
+// supply a tool, the schema leaves trigger open, a composition may call a
+// host's tool or step kind or be run through OpenComposition rather than a
+// workflow, and a deprecated field is still part of the schema.
 // Use ValidateDetailed to see them and to tell errors from warnings.
 func (p *Pack) Validate() []string {
 	r := p.validateDetailed(false)
@@ -1000,6 +1001,9 @@ type PackValidationResult struct {
 // their own validators give them, except that what a host may supply to a
 // composition (a tool, a vendor step kind, a reduce strategy) is a warning, as
 // a prompt's undeclared tool is. Validate reports composition errors only.
+//
+// Each field RFC 0020 deprecates that the pack sets (see DeprecatedFields) is
+// also a warning, after the others, in path order.
 func (p *Pack) ValidateDetailed() *PackValidationResult {
 	return p.validateDetailed(true)
 }
@@ -1036,6 +1040,11 @@ func (p *Pack) validateDetailed(detailed bool) *PackValidationResult {
 		r.Errors = append(r.Errors, comp.Errors...)
 		if detailed {
 			r.Warnings = append(r.Warnings, comp.Warnings...)
+		}
+	}
+	if detailed {
+		for _, d := range p.DeprecatedFields() {
+			r.Warnings = append(r.Warnings, d.Message)
 		}
 	}
 	return r
