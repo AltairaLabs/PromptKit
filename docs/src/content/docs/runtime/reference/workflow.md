@@ -248,7 +248,7 @@ var SessionKey = capability.NewKey[*TransitionExecutor]("workflow.transition_exe
 ```
 
 <a name="ArtifactMode"></a>
-## func [ArtifactMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L209>)
+## func [ArtifactMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L212>)
 
 ```go
 func ArtifactMode(def *ArtifactDef) string
@@ -295,7 +295,7 @@ func CheckTransitionAs(ctx context.Context, a TransitionAuthorizer, sm *StateMac
 CheckTransitionAs is CheckTransition for a conversation acting for caller: the request the authorizer receives carries it.
 
 <a name="HoldsFloor"></a>
-## func [HoldsFloor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L188>)
+## func [HoldsFloor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L191>)
 
 ```go
 func HoldsFloor(s *State) bool
@@ -312,7 +312,7 @@ RFC 0014 defaults an absent control to "user". This runtime treats an absent con
 A nil state yields: there is nothing to run on into.
 
 <a name="IsTerminal"></a>
-## func [IsTerminal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L143>)
+## func [IsTerminal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L146>)
 
 ```go
 func IsTerminal(s *State) bool
@@ -323,7 +323,7 @@ IsTerminal reports whether a state ends the workflow.
 terminal is \*bool on the generated type because the spec makes it optional, and absent means "not terminal" rather than "unset". A state with no outgoing events is terminal regardless of the flag.
 
 <a name="MaxVisitsOf"></a>
-## func [MaxVisitsOf](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L151>)
+## func [MaxVisitsOf](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L154>)
 
 ```go
 func MaxVisitsOf(s *State) int
@@ -332,7 +332,7 @@ func MaxVisitsOf(s *State) int
 MaxVisitsOf returns a state's visit cap, or 0 when uncapped.
 
 <a name="OrchestrationOf"></a>
-## func [OrchestrationOf](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L160>)
+## func [OrchestrationOf](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L163>)
 
 ```go
 func OrchestrationOf(s *State) string
@@ -374,7 +374,7 @@ func SortedEvents(onEvent map[string]string) []string
 SortedEvents returns a sorted copy of the event keys from an OnEvent map.
 
 <a name="StateArtifactNames"></a>
-## func [StateArtifactNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L326>)
+## func [StateArtifactNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L332>)
 
 ```go
 func StateArtifactNames(state *State) []string
@@ -383,7 +383,7 @@ func StateArtifactNames(state *State) []string
 StateArtifactNames returns the names of the artifacts state declares, sorted. Nil when state is nil or declares none.
 
 <a name="ArtifactDef"></a>
-## type [ArtifactDef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L205>)
+## type [ArtifactDef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L208>)
 
 ArtifactDef declares a named artifact slot on a workflow state.
 
@@ -434,7 +434,7 @@ func (e *ArtifactExecutor) Name() string
 Name implements tools.Executor.
 
 <a name="ArtifactNotDeclaredError"></a>
-## type [ArtifactNotDeclaredError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L247-L254>)
+## type [ArtifactNotDeclaredError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L253-L260>)
 
 ArtifactNotDeclaredError is the error [StateMachine.SetDeclaredArtifact](<#StateMachine.SetDeclaredArtifact>) returns for an artifact the current state does not declare. It wraps [ErrArtifactNotDeclared](<#ErrArtifactNotDeclared>). Its message is what the model is told.
 
@@ -450,7 +450,7 @@ type ArtifactNotDeclaredError struct {
 ```
 
 <a name="ArtifactNotDeclaredError.Error"></a>
-### func \(\*ArtifactNotDeclaredError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L257>)
+### func \(\*ArtifactNotDeclaredError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L263>)
 
 ```go
 func (e *ArtifactNotDeclaredError) Error() string
@@ -459,7 +459,7 @@ func (e *ArtifactNotDeclaredError) Error() string
 Error returns the refusal, naming the state and what it declares.
 
 <a name="ArtifactNotDeclaredError.Unwrap"></a>
-### func \(\*ArtifactNotDeclaredError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L267>)
+### func \(\*ArtifactNotDeclaredError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L273>)
 
 ```go
 func (e *ArtifactNotDeclaredError) Unwrap() error
@@ -468,7 +468,7 @@ func (e *ArtifactNotDeclaredError) Unwrap() error
 Unwrap returns ErrArtifactNotDeclared for errors.Is.
 
 <a name="ArtifactSnapshot"></a>
-## type [ArtifactSnapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L284-L290>)
+## type [ArtifactSnapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L287-L293>)
 
 ArtifactSnapshot captures artifact values at a specific state transition.
 
@@ -483,7 +483,7 @@ type ArtifactSnapshot struct {
 ```
 
 <a name="Budget"></a>
-## type [Budget](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L103>)
+## type [Budget](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L106>)
 
 Budget defines workflow\-level resource limits from the engine block. Generated from the schema: an ALIAS for packspec.WorkflowBudget. Optional limits are pointers so "no limit" is distinct from a limit of zero.
 
@@ -492,7 +492,7 @@ type Budget = packspec.WorkflowBudget
 ```
 
 <a name="BudgetExhaustedError"></a>
-## type [BudgetExhaustedError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L70-L80>)
+## type [BudgetExhaustedError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L70-L83>)
 
 BudgetExhaustedError is the structured error returned from ProcessEvent when a workflow\-level budget is reached. It wraps ErrBudgetExhausted so errors.Is still matches, and it matches limits.ErrBudgetExhausted too.
 
@@ -501,9 +501,12 @@ type BudgetExhaustedError struct {
     // Limit is one of BudgetLimitTotalVisits, BudgetLimitToolCalls,
     // BudgetLimitWallTimeSec.
     Limit string
-    // Current is the observed value at the time the limit was hit.
+    // Current is the observed value at the time the limit was hit. For
+    // BudgetLimitWallTimeSec it is the elapsed time in whole seconds, rounded
+    // up.
     Current int
-    // Max is the configured limit.
+    // Max is the configured limit. For BudgetLimitWallTimeSec it is in whole
+    // seconds, rounded up.
     Max int
     // CurrentState is the state the workflow was in when the budget tripped.
     CurrentState string
@@ -511,7 +514,7 @@ type BudgetExhaustedError struct {
 ```
 
 <a name="BudgetExhaustedError.Error"></a>
-### func \(\*BudgetExhaustedError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L83>)
+### func \(\*BudgetExhaustedError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L86>)
 
 ```go
 func (e *BudgetExhaustedError) Error() string
@@ -520,7 +523,7 @@ func (e *BudgetExhaustedError) Error() string
 Error returns a human\-readable description.
 
 <a name="BudgetExhaustedError.ExhaustedLimit"></a>
-### func \(\*BudgetExhaustedError\) [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L98>)
+### func \(\*BudgetExhaustedError\) [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L101>)
 
 ```go
 func (e *BudgetExhaustedError) ExhaustedLimit() string
@@ -529,7 +532,7 @@ func (e *BudgetExhaustedError) ExhaustedLimit() string
 ExhaustedLimit returns Limit, which is one of the runtime/limits names.
 
 <a name="BudgetExhaustedError.Is"></a>
-### func \(\*BudgetExhaustedError\) [Is](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L93>)
+### func \(\*BudgetExhaustedError\) [Is](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L96>)
 
 ```go
 func (e *BudgetExhaustedError) Is(target error) bool
@@ -538,7 +541,7 @@ func (e *BudgetExhaustedError) Is(target error) bool
 Is reports whether target is limits.ErrBudgetExhausted: a workflow budget is a stop at a resource limit \(RFC 0020\).
 
 <a name="BudgetExhaustedError.Unwrap"></a>
-### func \(\*BudgetExhaustedError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L89>)
+### func \(\*BudgetExhaustedError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L92>)
 
 ```go
 func (e *BudgetExhaustedError) Unwrap() error
@@ -617,7 +620,7 @@ func (c *Capability) Tools(capability.CatalogConfig) ([]*tools.ToolDescriptor, e
 Tools implements capability.Capability: workflow\_\_transition with every state's events, when any state has one, then workflow\_\_set\_artifact with every state's artifacts, when any state declares one. Each carries the Mode its executor is registered under.
 
 <a name="Context"></a>
-## type [Context](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L271-L281>)
+## type [Context](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L274-L284>)
 
 Context holds the runtime state of a workflow execution.
 
@@ -755,7 +758,7 @@ func (e *MaxVisitsExceededError) Unwrap() error
 Unwrap returns the sentinel for errors.Is.
 
 <a name="Orchestration"></a>
-## type [Orchestration](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L245>)
+## type [Orchestration](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L248>)
 
 Orchestration is the control mode for a workflow state.
 
@@ -777,7 +780,7 @@ type PendingTransition struct {
 ```
 
 <a name="Persistence"></a>
-## type [Persistence](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L236>)
+## type [Persistence](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L239>)
 
 Persistence is the storage hint for a workflow state.
 
@@ -786,7 +789,7 @@ type Persistence string
 ```
 
 <a name="Spec"></a>
-## type [Spec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L127>)
+## type [Spec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L130>)
 
 Spec is a pack's workflow state\-machine specification.
 
@@ -797,7 +800,7 @@ type Spec = packspec.WorkflowConfig
 ```
 
 <a name="ParseConfig"></a>
-### func [ParseConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L108>)
+### func [ParseConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L111>)
 
 ```go
 func ParseConfig(raw interface{}) (*Spec, error)
@@ -806,7 +809,7 @@ func ParseConfig(raw interface{}) (*Spec, error)
 ParseConfig parses an untyped workflow config \(typically from config.Workflow which is stored as interface\{\}\) into a typed Spec. Returns nil, nil when raw is nil.
 
 <a name="State"></a>
-## type [State](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L136>)
+## type [State](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L139>)
 
 State is a single state within a workflow.
 
@@ -846,7 +849,7 @@ func NewStateMachineFromContext(spec *Spec, ctx *Context) *StateMachine
 NewStateMachineFromContext restores a state machine from persisted context. The machine runs under the runtime's default limits until SetLimits is called: limits are the host's, not part of the persisted context.
 
 <a name="StateMachine.Artifacts"></a>
-### func \(\*StateMachine\) [Artifacts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L290>)
+### func \(\*StateMachine\) [Artifacts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L296>)
 
 ```go
 func (sm *StateMachine) Artifacts() map[string]string
@@ -855,7 +858,7 @@ func (sm *StateMachine) Artifacts() map[string]string
 Artifacts returns a snapshot of the current artifact values.
 
 <a name="StateMachine.AvailableEvents"></a>
-### func \(\*StateMachine\) [AvailableEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L192>)
+### func \(\*StateMachine\) [AvailableEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L198>)
 
 ```go
 func (sm *StateMachine) AvailableEvents() []string
@@ -864,7 +867,7 @@ func (sm *StateMachine) AvailableEvents() []string
 AvailableEvents returns the set of valid events for the current state, sorted.
 
 <a name="StateMachine.Context"></a>
-### func \(\*StateMachine\) [Context](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L213>)
+### func \(\*StateMachine\) [Context](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L219>)
 
 ```go
 func (sm *StateMachine) Context() *Context
@@ -891,7 +894,7 @@ func (sm *StateMachine) CurrentState() string
 CurrentState returns the name of the current state.
 
 <a name="StateMachine.IncrementToolCalls"></a>
-### func \(\*StateMachine\) [IncrementToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L221>)
+### func \(\*StateMachine\) [IncrementToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L227>)
 
 ```go
 func (sm *StateMachine) IncrementToolCalls(n int)
@@ -900,7 +903,7 @@ func (sm *StateMachine) IncrementToolCalls(n int)
 IncrementToolCalls adds n to the workflow\-wide tool call counter. Thread\-safe; intended to be called by the SDK after tool executions.
 
 <a name="StateMachine.IsTerminal"></a>
-### func \(\*StateMachine\) [IsTerminal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L181>)
+### func \(\*StateMachine\) [IsTerminal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L187>)
 
 ```go
 func (sm *StateMachine) IsTerminal() bool
@@ -909,16 +912,16 @@ func (sm *StateMachine) IsTerminal() bool
 IsTerminal returns true if the current state is terminal. A state is terminal when explicitly marked \(Terminal: true\) or when it has no outgoing transitions \(backward compatible\).
 
 <a name="StateMachine.ProcessEvent"></a>
-### func \(\*StateMachine\) [ProcessEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L110>)
+### func \(\*StateMachine\) [ProcessEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L115>)
 
 ```go
 func (sm *StateMachine) ProcessEvent(event string) (*TransitionResult, error)
 ```
 
-ProcessEvent applies an event and transitions to the target state. Returns a TransitionResult describing the transition \(including any max\_visits redirect\). Returns ErrMaxVisitsExceeded when the target state's visit limit is reached and no on\_max\_visits fallback is set. Returns ErrBudgetExhausted when a workflow\-level budget limit is reached.
+ProcessEvent applies an event and transitions to the target state. Returns a TransitionResult describing the transition \(including any max\_visits redirect\). Returns ErrMaxVisitsExceeded when the target state's visit limit is reached and no on\_max\_visits fallback is set. Returns a \*BudgetExhaustedError \(matching ErrBudgetExhausted and limits.ErrBudgetExhausted\) when the transition would go past one of the run's limits \(see SetLimits\): the total\-visit limit, default 100, applies whether or not the spec declares an engine.budget. A terminal state or an event the current state does not define is reported as such, before the limits are checked.
 
 <a name="StateMachine.SetArtifact"></a>
-### func \(\*StateMachine\) [SetArtifact](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L234>)
+### func \(\*StateMachine\) [SetArtifact](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L240>)
 
 ```go
 func (sm *StateMachine) SetArtifact(name, value string)
@@ -927,7 +930,7 @@ func (sm *StateMachine) SetArtifact(name, value string)
 SetArtifact sets an artifact value on the workflow context. It is the host's write path and accepts any name: the mode is the current state's declaration of the artifact, or replace when the current state does not declare it. Another state's declaration is never consulted, since artifacts belong to the state that declares them. The model's path, workflow\_\_set\_artifact, goes through [StateMachine.SetDeclaredArtifact](<#StateMachine.SetDeclaredArtifact>) instead. Thread\-safe.
 
 <a name="StateMachine.SetDeclaredArtifact"></a>
-### func \(\*StateMachine\) [SetDeclaredArtifact](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L274>)
+### func \(\*StateMachine\) [SetDeclaredArtifact](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/machine.go#L280>)
 
 ```go
 func (sm *StateMachine) SetDeclaredArtifact(name, value string) error
@@ -960,7 +963,7 @@ func (sm *StateMachine) WithTimeFunc(fn TimeFunc) *StateMachine
 WithTimeFunc sets a custom time function for deterministic tests.
 
 <a name="StateTransition"></a>
-## type [StateTransition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L293-L298>)
+## type [StateTransition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L296-L301>)
 
 StateTransition records a single state transition.
 
@@ -1158,7 +1161,7 @@ type TransitionRequest struct {
 ```
 
 <a name="TransitionResult"></a>
-## type [TransitionResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L225-L233>)
+## type [TransitionResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L228-L236>)
 
 TransitionResult is returned by ProcessEvent to communicate what happened. Redirects \(e.g., max\_visits exceeded → on\_max\_visits\) are successful transitions, not errors.
 

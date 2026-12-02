@@ -12,6 +12,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/workflow"
@@ -118,6 +119,27 @@ func TestWorkflowLimits_PackBudgetNeedsUsePackLimits(t *testing.T) {
 		assert.Equal(t, "refunds", wc.CurrentState())
 		assert.Equal(t, 2, wc.Context().TotalVisits())
 	})
+}
+
+// WithToolPolicy's UsePackLimits honors engine.budget too, as it does through
+// pipeline.ApplyLimits for the prompt's caps.
+func TestWorkflowLimits_ToolPolicyUsePackLimitsEnforcesPackBudget(t *testing.T) {
+	pack := strings.Replace(twoWayOfferPack, `"workflow": {"version": 1, "entry": "orders",`,
+		`"workflow": {"version": 1, "entry": "orders", "engine": {"budget": {"max_total_visits": 2}},`, 1)
+	require.NotEqual(t, twoWayOfferPack, pack, "the splice must apply")
+	wc, err := OpenWorkflow(createTestPackFile(t, pack), WithProvider(pingPongScript()),
+		WithSkipSchemaValidation(), WithToolPolicy(&pipeline.ToolPolicy{UsePackLimits: true}))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
+
+	_, err = wc.Send(context.Background(), "go")
+
+	var bErr *workflow.BudgetExhaustedError
+	require.ErrorAs(t, err, &bErr)
+	assert.Equal(t, workflow.BudgetExhaustedError{
+		Limit: limits.LimitMaxTotalVisits, Current: 2, Max: 2, CurrentState: "refunds",
+	}, *bErr)
+	assert.Equal(t, "refunds", wc.CurrentState())
 }
 
 // A resumed workflow runs under the WithLimits it is resumed with: limits are

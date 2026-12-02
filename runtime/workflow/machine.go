@@ -106,15 +106,15 @@ func (sm *StateMachine) CurrentPromptTask() string {
 // Returns a TransitionResult describing the transition (including any
 // max_visits redirect). Returns ErrMaxVisitsExceeded when the target
 // state's visit limit is reached and no on_max_visits fallback is set.
-// Returns ErrBudgetExhausted when a workflow-level budget limit is reached.
+// Returns a *BudgetExhaustedError (matching ErrBudgetExhausted and
+// limits.ErrBudgetExhausted) when the transition would go past one of the
+// run's limits (see SetLimits): the total-visit limit, default 100, applies
+// whether or not the spec declares an engine.budget. A terminal state or an
+// event the current state does not define is reported as such, before the
+// limits are checked.
 func (sm *StateMachine) ProcessEvent(event string) (*TransitionResult, error) {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
-
-	// Budget check runs before event resolution.
-	if err := sm.checkBudgetLocked(); err != nil {
-		return nil, err
-	}
 
 	state := sm.spec.States[sm.context.CurrentState]
 	if state == nil {
@@ -131,6 +131,12 @@ func (sm *StateMachine) ProcessEvent(event string) (*TransitionResult, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: event %q not defined for state %q (available: %v)",
 			ErrInvalidEvent, event, sm.context.CurrentState, sm.availableEventsLocked())
+	}
+
+	// The limits are checked only for a transition that would otherwise run,
+	// and before max_visits redirects it.
+	if err := sm.checkBudgetLocked(); err != nil {
+		return nil, err
 	}
 
 	fromState := sm.context.CurrentState
@@ -348,7 +354,7 @@ func (sm *StateMachine) checkBudgetLocked() error {
 	if maxWall > 0 {
 		if elapsed := sm.now().Sub(sm.context.StartedAt); elapsed >= maxWall {
 			return sm.budgetErrorLocked(BudgetLimitWallTimeSec,
-				int(elapsed.Seconds()), int(math.Ceil(maxWall.Seconds())))
+				ceilSeconds(elapsed), ceilSeconds(maxWall))
 		}
 	}
 	return nil
@@ -374,6 +380,12 @@ func (sm *StateMachine) effectiveLimitsLocked() (visits, toolCalls int, wall tim
 	packWall := time.Duration(packspec.Deref(sm.budget.MaxWallTimeSec, 0)) * time.Second
 	wall = narrow(wall, packWall)
 	return visits, toolCalls, wall
+}
+
+// ceilSeconds returns d in whole seconds, rounded up, so a tripped wall-time
+// limit always reports Current >= Max.
+func ceilSeconds(d time.Duration) int {
+	return int(math.Ceil(d.Seconds()))
 }
 
 // narrow returns the lower of two limits, where 0 (or less) is no limit.

@@ -272,3 +272,60 @@ func TestLimits_PackWallTimeBudgetNarrows(t *testing.T) {
 		})
 	}
 }
+
+// A finished or misdirected run reports what is wrong with it, not the
+// limit: the limit is checked only for a transition that would otherwise run.
+func TestLimits_CheckOrderAtTheVisitCap(t *testing.T) {
+	spec := &Spec{
+		Version: 2,
+		Entry:   "a",
+		States: map[string]*State{
+			"a":    {PromptTask: "t", OnEvent: map[string]string{"Go": "b", "End": "done"}},
+			"b":    {PromptTask: "t", OnEvent: map[string]string{"Back": "a"}},
+			"done": {PromptTask: "t"},
+		},
+	}
+	atCap := func(t *testing.T, event string) *StateMachine {
+		t.Helper()
+		sm := NewStateMachine(spec)
+		sm.SetLimits(limits.Limits{WorkflowMaxVisits: 2})
+		if _, err := sm.ProcessEvent(event); err != nil {
+			t.Fatalf("ProcessEvent(%s): %v", event, err)
+		}
+		return sm
+	}
+
+	t.Run("terminal state", func(t *testing.T) {
+		sm := atCap(t, "End")
+		_, err := sm.ProcessEvent("Anything")
+		if !errors.Is(err, ErrTerminalState) || errors.Is(err, limits.ErrBudgetExhausted) {
+			t.Fatalf("err = %v, want ErrTerminalState and not budget_exhausted", err)
+		}
+	})
+	t.Run("invalid event", func(t *testing.T) {
+		sm := atCap(t, "Go")
+		_, err := sm.ProcessEvent("Nope")
+		if !errors.Is(err, ErrInvalidEvent) || errors.Is(err, limits.ErrBudgetExhausted) {
+			t.Fatalf("err = %v, want ErrInvalidEvent and not budget_exhausted", err)
+		}
+	})
+	t.Run("valid event", func(t *testing.T) {
+		sm := atCap(t, "Go")
+		_, err := sm.ProcessEvent("Back")
+		requireBudgetError(t, err, limits.LimitMaxTotalVisits, 2, 2)
+	})
+}
+
+// Wall-time values are whole seconds, rounded up, so Current >= Max holds
+// when a sub-second limit trips.
+func TestLimits_SubSecondWallTime(t *testing.T) {
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	sm := NewStateMachine(pingPongSpec(nil)).
+		WithTimeFunc(func() time.Time { return base.Add(600 * time.Millisecond) })
+	sm.context.StartedAt = base
+	sm.SetLimits(limits.Limits{WorkflowMaxWallTime: 500 * time.Millisecond})
+
+	_, err := sm.ProcessEvent("Go")
+
+	requireBudgetError(t, err, limits.LimitMaxWallTimeSec, 1, 1)
+}

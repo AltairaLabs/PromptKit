@@ -1012,13 +1012,22 @@ func (c *Conversation) limits() Limits {
 }
 
 // workflowLimits are the resource limits WithLimits set, or the runtime's
-// defaults (the zero value) without them. Every workflow state machine the
-// SDK builds runs under them (StateMachine.SetLimits).
+// defaults (the zero value) without them, with UsePackLimits also set when
+// WithToolPolicy's policy sets it, as pipeline.ApplyLimits does. Every
+// workflow state machine the SDK builds runs under them
+// (StateMachine.SetLimits), and so does a composition.
 func (c *config) workflowLimits() Limits {
-	if c == nil || c.limits == nil {
+	if c == nil {
 		return Limits{}
 	}
-	return *c.limits
+	var l Limits
+	if c.limits != nil {
+		l = *c.limits
+	}
+	if c.toolPolicy != nil && c.toolPolicy.UsePackLimits {
+		l.UsePackLimits = true
+	}
+	return l
 }
 
 // callRateLimit is the ToolPolicy.MaxCallsPerMinute the conversation's calls

@@ -220,7 +220,7 @@ The runtime bounds every workflow run, whatever the pack declares. Before each t
 | Total tool calls in the run | none | `Limits.WorkflowMaxToolCalls` |
 | Wall time since the run started | none | `Limits.WorkflowMaxWallTime` |
 
-The visit limit is always on, including in a workflow whose states declare `max_visits`. A transition that would go past a limit is refused, the workflow stays where it is, and the error is a `*workflow.BudgetExhaustedError` that names the limit (`max_total_visits`, `max_tool_calls` or `max_wall_time_sec`) and matches `limits.ErrBudgetExhausted` and `workflow.ErrBudgetExhausted`. The SDK emits `workflow.budget_exhausted` with the same values. When the model requested the transition, the turn ends with that error.
+The visit limit is always on, including in a workflow whose states declare `max_visits`. The limits are checked only for a transition that would otherwise run: an event in a terminal state still fails with `workflow.ErrTerminalState`, and an event the state does not define with `workflow.ErrInvalidEvent`. A transition that would go past a limit is refused, the workflow stays where it is, and the error is a `*workflow.BudgetExhaustedError` that names the limit (`max_total_visits`, `max_tool_calls` or `max_wall_time_sec`) and matches `limits.ErrBudgetExhausted` and `workflow.ErrBudgetExhausted`. For wall time, its `Current` and `Max` are whole seconds, rounded up. The SDK emits `workflow.budget_exhausted` with the same values. When the model requested the transition, the turn ends with that error.
 
 `sdk.WithLimits` sets these limits for `OpenWorkflow`, `ResumeWorkflow` and every fork of a workflow state's conversation:
 
@@ -234,9 +234,9 @@ wf, err := sdk.OpenWorkflow("./support.pack.json",
 )
 ```
 
-The limits are not saved with the workflow context, so pass the same `WithLimits` to `ResumeWorkflow`. A host that builds a state machine itself calls `StateMachine.SetLimits`; a machine never given limits runs under the defaults.
+The limits are not saved with the workflow context, so pass the same `WithLimits` to `ResumeWorkflow`. Wall time counts from the run's original start, across resumes. A host that builds a state machine itself calls `StateMachine.SetLimits`; a machine never given limits runs under the defaults.
 
-The pack's `workflow.engine.budget` (`max_total_visits`, `max_tool_calls`, `max_wall_time_sec`) is deprecated (RFC 0020) and limits nothing unless the limits set `UsePackLimits`. Then each of its fields can only lower the matching limit: a `max_total_visits` of 500 does not raise the default of 100. A state's `max_visits` and `on_max_visits` are authored behavior, not a resource limit, and apply as before.
+The pack's `workflow.engine.budget` (`max_total_visits`, `max_tool_calls`, `max_wall_time_sec`) is deprecated (RFC 0020) and limits nothing unless `UsePackLimits` is set, by `Limits` or by the `sdk.WithToolPolicy` policy. Then each of its fields can only lower the matching limit: a `max_total_visits` of 500 does not raise the default of 100. A state's `max_visits` and `on_max_visits` are authored behavior, not a resource limit, and apply as before.
 
 ### Workflow context
 
