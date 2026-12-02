@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
@@ -484,10 +485,10 @@ func TestValidateAgentLoops(t *testing.T) {
 	})
 }
 
-func TestValidateAgentLoops_BudgetBoundsTheLoop(t *testing.T) {
-	// A workflow budget is enforced on every transition, so a pack that
-	// declares one has already bounded its loops deliberately. Warning anyway
-	// would be a false positive on exactly the packs that did the right thing.
+func TestValidateAgentLoops_BudgetDoesNotSilenceIt(t *testing.T) {
+	// engine.budget is deprecated and limits nothing unless the host opts in
+	// with UsePackLimits (RFC 0020), so declaring one does not bound the loop:
+	// the warning still fires, and points at the authored bound instead.
 	agentCycle := func() *Spec {
 		return &Spec{
 			Version: 1,
@@ -498,39 +499,37 @@ func TestValidateAgentLoops_BudgetBoundsTheLoop(t *testing.T) {
 			},
 		}
 	}
-
-	assertNoLoopWarning := func(t *testing.T, spec *Spec) {
-		t.Helper()
-		for _, w := range Validate(spec, []string{"p"}).Warnings {
-			if contains(w, "agent-controlled cycle") {
-				t.Errorf("a declared budget bounds the loop; got %q", w)
-			}
-		}
+	budgets := map[string]*packspec.WorkflowBudget{
+		"max_total_visits":  {MaxTotalVisits: packspec.Ptr(20)},
+		"max_wall_time_sec": {MaxWallTimeSec: packspec.Ptr(30)},
+		"max_tool_calls":    {MaxToolCalls: packspec.Ptr(10)},
 	}
+	for name, budget := range budgets {
+		t.Run(name, func(t *testing.T) {
+			spec := agentCycle()
+			spec.Engine = &packspec.WorkflowConfigEngine{Budget: budget}
+			assertContains(t, Validate(spec, []string{"p"}).Warnings, "agent-controlled cycle")
+		})
+	}
+}
 
-	t.Run("max_total_visits bounds it", func(t *testing.T) {
-		spec := agentCycle()
-		spec.Engine = &packspec.WorkflowConfigEngine{
-			Budget: &packspec.WorkflowBudget{MaxTotalVisits: packspec.Ptr(20)},
-		}
-		assertNoLoopWarning(t, spec)
-	})
+func TestValidateAgentLoops_WarningText(t *testing.T) {
+	spec := &Spec{
+		Version: 1,
+		Entry:   "a",
+		States: map[string]*State{
+			"a": {PromptTask: "p", Control: packspec.Ptr(ControlAgent), OnEvent: map[string]string{"Next": "b"}},
+			"b": {PromptTask: "p", Control: packspec.Ptr(ControlAgent), OnEvent: map[string]string{"Back": "a"}},
+		},
+	}
+	want := "workflow states [a b] form an agent-controlled cycle with no state that yields to the user, " +
+		"no terminal state and no max_visits: it runs until the runtime's total-visit limit stops the " +
+		"workflow with budget_exhausted (declare max_visits and on_max_visits on a state to end it deliberately)"
 
-	t.Run("max_wall_time_sec bounds it", func(t *testing.T) {
-		spec := agentCycle()
-		spec.Engine = &packspec.WorkflowConfigEngine{
-			Budget: &packspec.WorkflowBudget{MaxWallTimeSec: packspec.Ptr(30)},
-		}
-		assertNoLoopWarning(t, spec)
-	})
+	r := Validate(spec, []string{"p"})
 
-	t.Run("max_tool_calls alone still warns", func(t *testing.T) {
-		// Its per-round counting is #1785, so a pack relying on it alone is
-		// not demonstrably bounded.
-		spec := agentCycle()
-		spec.Engine = &packspec.WorkflowConfigEngine{
-			Budget: &packspec.WorkflowBudget{MaxToolCalls: packspec.Ptr(10)},
-		}
-		assertContains(t, Validate(spec, []string{"p"}).Warnings, "agent-controlled cycle")
-	})
+	want = "workflow contains a cycle: b -> a|" + want
+	if got := strings.Join(r.Warnings, "|"); got != want {
+		t.Fatalf("Warnings = %q, want %q", got, want)
+	}
 }

@@ -742,6 +742,8 @@ func TestBudget_MaxTotalVisitsExhausted(t *testing.T) {
 		},
 	}
 	sm := NewStateMachine(spec)
+	// engine.budget limits a run only under UsePackLimits (RFC 0020).
+	sm.SetLimits(limits.Limits{UsePackLimits: true})
 	// Entry = "a" (visit 1). Budget = 3 total visits.
 	if _, err := sm.ProcessEvent("Go"); err != nil { // → b (visit 2)
 		t.Fatalf("ProcessEvent(Go): %v", err)
@@ -808,6 +810,8 @@ func TestBudget_ReturnsStructuredError(t *testing.T) {
 		},
 	}
 	sm := NewStateMachine(spec)
+	// engine.budget limits a run only under UsePackLimits (RFC 0020).
+	sm.SetLimits(limits.Limits{UsePackLimits: true})
 	_, _ = sm.ProcessEvent("Go")
 	_, _ = sm.ProcessEvent("Back")
 	_, err := sm.ProcessEvent("Go")
@@ -846,6 +850,8 @@ func TestBudget_ErrorIsBudgetExhausted(t *testing.T) {
 		},
 	}
 	sm := NewStateMachine(spec)
+	// engine.budget limits a run only under UsePackLimits (RFC 0020).
+	sm.SetLimits(limits.Limits{UsePackLimits: true})
 	_, _ = sm.ProcessEvent("Go")
 	_, err := sm.ProcessEvent("Back")
 
@@ -922,6 +928,8 @@ func TestBudget_MaxToolCallsExhausted(t *testing.T) {
 		},
 	}
 	sm := NewStateMachine(spec)
+	// engine.budget limits a run only under UsePackLimits (RFC 0020).
+	sm.SetLimits(limits.Limits{UsePackLimits: true})
 	sm.IncrementToolCalls(5) // hit the limit
 
 	_, err := sm.ProcessEvent("Go")
@@ -947,6 +955,8 @@ func TestBudget_MaxWallTimeExhausted(t *testing.T) {
 		return baseTime.Add(11 * time.Second)
 	})
 	sm.context.StartedAt = baseTime
+	// engine.budget limits a run only under UsePackLimits (RFC 0020).
+	sm.SetLimits(limits.Limits{UsePackLimits: true})
 
 	_, err := sm.ProcessEvent("Go")
 	if !errors.Is(err, ErrBudgetExhausted) {
@@ -987,6 +997,8 @@ func TestBudget_PrecedesMaxVisits(t *testing.T) {
 		},
 	}
 	sm := NewStateMachine(spec)
+	// engine.budget limits a run only under UsePackLimits (RFC 0020).
+	sm.SetLimits(limits.Limits{UsePackLimits: true})
 	// Entry = "a" (visit 1). Budget = 2 total visits.
 	if _, err := sm.ProcessEvent("Go"); err != nil { // → a (visit 2, at budget)
 		t.Fatalf("ProcessEvent(Go): %v", err)

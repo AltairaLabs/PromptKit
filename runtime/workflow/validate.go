@@ -157,9 +157,11 @@ func validateControl(name string, state *State, r *ValidationResult) {
 // validateAgentLoops implements RFC 0014 rule 4: warn when a cycle of
 // agent-controlled states can never hand the turn back.
 //
-// Not an error — the workflow budget and max rounds still bound it at runtime —
-// but an author who writes one has built a loop that talks to itself until a
-// budget stops it, which is worth knowing before it runs.
+// Not an error — the runtime's total-visit limit always bounds it (RFC 0020) —
+// but an author who writes one has built a loop that talks to itself until
+// that limit stops the workflow with budget_exhausted, which is worth knowing
+// before it runs. engine.budget does not silence the warning: it is deprecated
+// and limits nothing unless the host opts in with UsePackLimits.
 //
 // Only states that DECLARE control: agent start a check. HoldsFloor also
 // returns true for an absent control — that is this runtime's pre-RFC
@@ -171,15 +173,6 @@ func validateControl(name string, state *State, r *ValidationResult) {
 // A state is reported when it can reach itself and nothing in everything it can
 // reach yields the floor, ends the workflow, or caps visits.
 func validateAgentLoops(spec *Spec, r *ValidationResult) {
-	// A workflow-level budget already bounds every loop in the pack, so there
-	// is nothing to warn about: checkBudgetLocked runs on each transition and
-	// max_total_visits / max_wall_time_sec stop it. Only max_tool_calls is left
-	// out — its per-round counting is the subject of #1785, so a pack relying
-	// on it alone is not demonstrably bounded.
-	if budgetBoundsWorkflow(spec) {
-		return
-	}
-
 	var offenders []string
 	for name, state := range spec.States {
 		if !declaresAgentControl(state) {
@@ -207,20 +200,9 @@ func validateAgentLoops(spec *Spec, r *ValidationResult) {
 	sort.Strings(offenders)
 	r.Warnings = append(r.Warnings, fmt.Sprintf(
 		"workflow states %v form an agent-controlled cycle with no state that yields to the user, "+
-			"no terminal state and no max_visits: it will run until the tool loop's round cap stops it "+
-			"(declare max_visits on a state, or engine.budget.max_total_visits, to bound it deliberately)",
+			"no terminal state and no max_visits: it runs until the runtime's total-visit limit stops the "+
+			"workflow with budget_exhausted (declare max_visits and on_max_visits on a state to end it deliberately)",
 		offenders))
-}
-
-// budgetBoundsWorkflow reports whether the pack declares a workflow-level
-// budget that is actually enforced on every transition, which bounds any loop
-// without needing per-state guards.
-func budgetBoundsWorkflow(spec *Spec) bool {
-	if spec.Engine == nil || spec.Engine.Budget == nil {
-		return false
-	}
-	b := spec.Engine.Budget
-	return packspec.Deref(b.MaxTotalVisits, 0) > 0 || packspec.Deref(b.MaxWallTimeSec, 0) > 0
 }
 
 // declaresAgentControl reports whether a state explicitly asks to keep the

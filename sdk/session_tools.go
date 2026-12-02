@@ -391,6 +391,7 @@ func (c *Conversation) forkWorkflow(parent *workflowTools) {
 	}
 	spec := c.pack.Workflow
 	machine := workflow.NewStateMachineFromContext(spec, parent.transExec.StateMachine().Context())
+	machine.SetLimits(c.limits())
 	transExec := workflow.NewTransitionExecutor(machine, spec)
 	transExec.SetCaller(c.callerIdentity())
 	if c.config != nil {

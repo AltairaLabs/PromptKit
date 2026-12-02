@@ -97,7 +97,9 @@ func TestWorkflow_ToolCallsCountTowardBudget(t *testing.T) {
 	// so a budget test built on it would pass by measuring nothing.
 	provider := mock.NewToolProviderWithRepository("mock", "mock-model", false, &budgetTurnRepo{})
 
-	wc, err := OpenWorkflow(packPath, WithSkipSchemaValidation(), WithProvider(provider))
+	// engine.budget limits a run only under UsePackLimits (RFC 0020).
+	wc, err := OpenWorkflow(packPath, WithSkipSchemaValidation(), WithProvider(provider),
+		WithLimits(Limits{UsePackLimits: true}))
 	require.NoError(t, err)
 	defer wc.Close()
 
@@ -222,8 +224,9 @@ func (e *noteExecutor) Execute(_ context.Context, _ *tools.ToolDescriptor, args 
 // step's. The composition runs to completion; the next transition is refused.
 func TestWorkflow_CompositionStepCallsCountTowardBudget(t *testing.T) {
 	provider := mock.NewToolProviderWithRepository("mock", "mock-model", false, &budgetTurnRepo{})
+	// engine.budget limits a run only under UsePackLimits (RFC 0020).
 	wc, err := OpenWorkflow(createTestPackFile(t, compositionBudgetPackJSON),
-		WithSkipSchemaValidation(), WithProvider(provider))
+		WithSkipSchemaValidation(), WithProvider(provider), WithLimits(Limits{UsePackLimits: true}))
 	require.NoError(t, err)
 	defer wc.Close()
 	exec := &noteExecutor{}

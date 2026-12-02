@@ -149,6 +149,7 @@ func openWorkflowAtState(packPath, startState string, opts ...Option) (*Workflow
 	if startState != "" {
 		machine = workflow.NewStateMachineFromContext(spec, workflow.NewContext(startState, time.Now()))
 	}
+	machine.SetLimits(cfg.workflowLimits())
 
 	// Open initial conversation for the current state's prompt_task.
 	// For composition states (RFC 0010), promptName is empty and a composition
@@ -331,6 +332,7 @@ func ResumeWorkflow(workflowID, packPath string, opts ...Option) (*WorkflowConve
 
 	spec := p.Workflow
 	machine := workflow.NewStateMachineFromContext(spec, wfCtx)
+	machine.SetLimits(cfg.workflowLimits())
 
 	// Open conversation for current state's prompt_task.
 	// For composition states (RFC 0010) promptName is empty; a composition

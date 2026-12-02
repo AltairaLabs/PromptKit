@@ -208,7 +208,35 @@ A state declares who holds the turn once the workflow enters it with `control`:
 The PromptPack specification defaults `control` to `user`. PromptKit treats an absent `control` as `agent`, so routing states in packs that never declared the field keep running on. A declared `control` follows the specification exactly. Declare `control` explicitly on any state where turn-taking matters.
 :::
 
-Validation warns about two combinations. `control: agent` on a terminal state has no effect, because the workflow ends there. A cycle of `control: agent` states with no state that yields to the user, no terminal state, no `max_visits`, and no `engine.budget` limit on total visits or wall time runs until the tool loop's round cap stops it.
+Validation warns about two combinations. `control: agent` on a terminal state has no effect, because the workflow ends there. A cycle of `control: agent` states with no state that yields to the user, no terminal state and no `max_visits` runs until the runtime's total-visit limit stops the workflow (see [Limits on a workflow run](#limits-on-a-workflow-run)). An `engine.budget` does not silence the warning, because it limits nothing by default.
+
+### Limits on a workflow run
+
+The runtime bounds every workflow run, whatever the pack declares. Before each transition the state machine checks these limits, in this order:
+
+| Limit | Default | Set with |
+|---|---|---|
+| Total state visits, counting the entry state as visit 1 | 100 | `Limits.WorkflowMaxVisits` |
+| Total tool calls in the run | none | `Limits.WorkflowMaxToolCalls` |
+| Wall time since the run started | none | `Limits.WorkflowMaxWallTime` |
+
+The visit limit is always on, including in a workflow whose states declare `max_visits`. The limits are checked only for a transition that would otherwise run: an event in a terminal state still fails with `workflow.ErrTerminalState`, and an event the state does not define with `workflow.ErrInvalidEvent`. A transition that would go past a limit is refused, the workflow stays where it is, and the error is a `*workflow.BudgetExhaustedError` that names the limit (`max_total_visits`, `max_tool_calls` or `max_wall_time_sec`) and matches `limits.ErrBudgetExhausted` and `workflow.ErrBudgetExhausted`. For wall time, its `Current` and `Max` are whole seconds, rounded up. The SDK emits `workflow.budget_exhausted` with the same values. When the model requested the transition, the turn ends with that error.
+
+`sdk.WithLimits` sets these limits for `OpenWorkflow`, `ResumeWorkflow` and every fork of a workflow state's conversation:
+
+```go
+wf, err := sdk.OpenWorkflow("./support.pack.json",
+    sdk.WithLimits(sdk.Limits{
+        WorkflowMaxVisits:    30,
+        WorkflowMaxToolCalls: 200,
+        WorkflowMaxWallTime:  10 * time.Minute,
+    }),
+)
+```
+
+The limits are not saved with the workflow context, so pass the same `WithLimits` to `ResumeWorkflow`. Wall time counts from the run's original start, across resumes. A host that builds a state machine itself calls `StateMachine.SetLimits`; a machine never given limits runs under the defaults.
+
+The pack's `workflow.engine.budget` (`max_total_visits`, `max_tool_calls`, `max_wall_time_sec`) is deprecated (RFC 0020) and limits nothing unless `UsePackLimits` is set, by `Limits` or by the `sdk.WithToolPolicy` policy. Then each of its fields can only lower the matching limit: a `max_total_visits` of 500 does not raise the default of 100. A state's `max_visits` and `on_max_visits` are authored behavior, not a resource limit, and apply as before.
 
 ### Workflow context
 

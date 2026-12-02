@@ -3,14 +3,15 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
-
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 )
 
 var (
@@ -31,10 +32,12 @@ type StateMachine struct {
 	now        TimeFunc
 	budget     *Budget
 	budgetOnce sync.Once
+	limits     limits.Limits
 }
 
 // NewStateMachine creates a state machine from a workflow spec.
-// It initializes the context to the entry state.
+// It initializes the context to the entry state. The machine runs under the
+// runtime's default limits until SetLimits is called.
 func NewStateMachine(spec *Spec) *StateMachine {
 	return &StateMachine{
 		spec:    spec,
@@ -44,6 +47,8 @@ func NewStateMachine(spec *Spec) *StateMachine {
 }
 
 // NewStateMachineFromContext restores a state machine from persisted context.
+// The machine runs under the runtime's default limits until SetLimits is
+// called: limits are the host's, not part of the persisted context.
 func NewStateMachineFromContext(spec *Spec, ctx *Context) *StateMachine {
 	return &StateMachine{
 		spec:    spec,
@@ -58,6 +63,25 @@ func (sm *StateMachine) WithTimeFunc(fn TimeFunc) *StateMachine {
 	defer sm.mu.Unlock()
 	sm.now = fn
 	return sm
+}
+
+// SetLimits sets the resource limits the machine applies to the run (RFC
+// 0020). Before each transition ProcessEvent checks, in order:
+//
+//   - total state visits against l.EffectiveWorkflowMaxVisits() (default
+//     100), always, whatever the states' max_visits;
+//   - total tool calls against l.WorkflowMaxToolCalls (0: no limit);
+//   - wall time since the run started against l.WorkflowMaxWallTime (0: no
+//     limit), measured with the machine's clock.
+//
+// The spec's engine.budget applies only when l.UsePackLimits is set, and then
+// each of its fields can only narrow the matching limit, never raise it. A
+// stop at any of these limits is a *BudgetExhaustedError, which matches
+// limits.ErrBudgetExhausted. Thread-safe.
+func (sm *StateMachine) SetLimits(l limits.Limits) {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	sm.limits = l
 }
 
 // CurrentState returns the name of the current state.
@@ -82,15 +106,15 @@ func (sm *StateMachine) CurrentPromptTask() string {
 // Returns a TransitionResult describing the transition (including any
 // max_visits redirect). Returns ErrMaxVisitsExceeded when the target
 // state's visit limit is reached and no on_max_visits fallback is set.
-// Returns ErrBudgetExhausted when a workflow-level budget limit is reached.
+// Returns a *BudgetExhaustedError (matching ErrBudgetExhausted and
+// limits.ErrBudgetExhausted) when the transition would go past one of the
+// run's limits (see SetLimits): the total-visit limit, default 100, applies
+// whether or not the spec declares an engine.budget. A terminal state or an
+// event the current state does not define is reported as such, before the
+// limits are checked.
 func (sm *StateMachine) ProcessEvent(event string) (*TransitionResult, error) {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
-
-	// Budget check runs before event resolution.
-	if err := sm.checkBudgetLocked(); err != nil {
-		return nil, err
-	}
 
 	state := sm.spec.States[sm.context.CurrentState]
 	if state == nil {
@@ -107,6 +131,12 @@ func (sm *StateMachine) ProcessEvent(event string) (*TransitionResult, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: event %q not defined for state %q (available: %v)",
 			ErrInvalidEvent, event, sm.context.CurrentState, sm.availableEventsLocked())
+	}
+
+	// The limits are checked only for a transition that would otherwise run,
+	// and before max_visits redirects it.
+	if err := sm.checkBudgetLocked(); err != nil {
+		return nil, err
 	}
 
 	fromState := sm.context.CurrentState
@@ -311,47 +341,68 @@ func StateArtifactNames(state *State) []string {
 	return names
 }
 
-// checkBudgetLocked checks workflow-level budget limits.
+// checkBudgetLocked checks the run's resource limits (see SetLimits).
 // Caller must hold the write lock.
 func (sm *StateMachine) checkBudgetLocked() error {
-	sm.budgetOnce.Do(func() { sm.budget = sm.parseBudgetFromSpec() })
-	if sm.budget == nil {
-		return nil
-	}
-	budget := sm.budget
-	// Budget limits are pointers: nil means "no limit", which is a different
-	// fact from a limit of zero. Deref to 0 preserves the prior meaning, since
-	// the checks below already treat 0 as unlimited.
-	maxVisits := packspec.Deref(budget.MaxTotalVisits, 0)
-	maxToolCalls := packspec.Deref(budget.MaxToolCalls, 0)
-	if maxVisits > 0 && sm.context.TotalVisits() >= maxVisits {
-		return &BudgetExhaustedError{
-			Limit:        BudgetLimitTotalVisits,
-			Current:      sm.context.TotalVisits(),
-			Max:          maxVisits,
-			CurrentState: sm.context.CurrentState,
-		}
+	maxVisits, maxToolCalls, maxWall := sm.effectiveLimitsLocked()
+	if visits := sm.context.TotalVisits(); visits >= maxVisits {
+		return sm.budgetErrorLocked(BudgetLimitTotalVisits, visits, maxVisits)
 	}
 	if maxToolCalls > 0 && sm.context.TotalToolCalls >= maxToolCalls {
-		return &BudgetExhaustedError{
-			Limit:        BudgetLimitToolCalls,
-			Current:      sm.context.TotalToolCalls,
-			Max:          maxToolCalls,
-			CurrentState: sm.context.CurrentState,
-		}
+		return sm.budgetErrorLocked(BudgetLimitToolCalls, sm.context.TotalToolCalls, maxToolCalls)
 	}
-	if maxWall := packspec.Deref(budget.MaxWallTimeSec, 0); maxWall > 0 {
-		elapsed := sm.now().Sub(sm.context.StartedAt)
-		if int(elapsed.Seconds()) >= maxWall {
-			return &BudgetExhaustedError{
-				Limit:        BudgetLimitWallTimeSec,
-				Current:      int(elapsed.Seconds()),
-				Max:          maxWall,
-				CurrentState: sm.context.CurrentState,
-			}
+	if maxWall > 0 {
+		if elapsed := sm.now().Sub(sm.context.StartedAt); elapsed >= maxWall {
+			return sm.budgetErrorLocked(BudgetLimitWallTimeSec,
+				ceilSeconds(elapsed), ceilSeconds(maxWall))
 		}
 	}
 	return nil
+}
+
+// effectiveLimitsLocked returns the run's visit, tool-call and wall-time
+// limits: the runtime's, narrowed by engine.budget when UsePackLimits is set.
+// A tool-call or wall-time limit of 0 is no limit.
+func (sm *StateMachine) effectiveLimitsLocked() (visits, toolCalls int, wall time.Duration) {
+	visits = sm.limits.EffectiveWorkflowMaxVisits()
+	toolCalls = sm.limits.WorkflowMaxToolCalls
+	wall = sm.limits.WorkflowMaxWallTime
+	if !sm.limits.UsePackLimits {
+		return visits, toolCalls, wall
+	}
+	sm.budgetOnce.Do(func() { sm.budget = sm.parseBudgetFromSpec() })
+	if sm.budget == nil {
+		return visits, toolCalls, wall
+	}
+	// Budget limits are pointers: nil, like 0, is no limit.
+	visits = narrow(visits, packspec.Deref(sm.budget.MaxTotalVisits, 0))
+	toolCalls = narrow(toolCalls, packspec.Deref(sm.budget.MaxToolCalls, 0))
+	packWall := time.Duration(packspec.Deref(sm.budget.MaxWallTimeSec, 0)) * time.Second
+	wall = narrow(wall, packWall)
+	return visits, toolCalls, wall
+}
+
+// ceilSeconds returns d in whole seconds, rounded up, so a tripped wall-time
+// limit always reports Current >= Max.
+func ceilSeconds(d time.Duration) int {
+	return int(math.Ceil(d.Seconds()))
+}
+
+// narrow returns the lower of two limits, where 0 (or less) is no limit.
+func narrow[T int | time.Duration](limit, pack T) T {
+	if pack > 0 && (limit <= 0 || pack < limit) {
+		return pack
+	}
+	return limit
+}
+
+func (sm *StateMachine) budgetErrorLocked(limit string, current, maxVal int) error {
+	return &BudgetExhaustedError{
+		Limit:        limit,
+		Current:      current,
+		Max:          maxVal,
+		CurrentState: sm.context.CurrentState,
+	}
 }
 
 // parseBudgetFromSpec extracts the Budget from Spec.Engine["budget"], if present.

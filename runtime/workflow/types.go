@@ -71,9 +71,12 @@ type BudgetExhaustedError struct {
 	// Limit is one of BudgetLimitTotalVisits, BudgetLimitToolCalls,
 	// BudgetLimitWallTimeSec.
 	Limit string
-	// Current is the observed value at the time the limit was hit.
+	// Current is the observed value at the time the limit was hit. For
+	// BudgetLimitWallTimeSec it is the elapsed time in whole seconds, rounded
+	// up.
 	Current int
-	// Max is the configured limit.
+	// Max is the configured limit. For BudgetLimitWallTimeSec it is in whole
+	// seconds, rounded up.
 	Max int
 	// CurrentState is the state the workflow was in when the budget tripped.
 	CurrentState string
