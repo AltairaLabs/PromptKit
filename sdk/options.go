@@ -1537,9 +1537,10 @@ func WithStreamHold(cfg StreamHoldConfig) Option {
 // for every pipeline it builds: text, voice (VAD), a realtime duplex session,
 // each workflow state, and each prompt and agent step of a composition. A
 // realtime session's tool calls run under it as a text turn's do, except that
-// its ToolChoice is not sent to the session (only "none" applies: the session
-// is offered no tools). It is how a host sets the limits a pack cannot declare: MaxCallsPerMinute,
-// MaxCostUSD, MaxIdenticalToolCalls, MaxParallelToolCalls and StopOnTool.
+// the policy's ToolChoice is not sent to the session: only "none" applies, and
+// then the session is offered no tools. It is how a host sets the limits a
+// pack cannot declare: MaxCallsPerMinute, MaxCostUSD, MaxIdenticalToolCalls,
+// MaxParallelToolCalls and StopOnTool.
 //
 // The prompt's tool_policy still applies. Each turn runs under
 // pipeline.MergeToolPolicy of this policy and the prompt's: MaxRounds and
@@ -3379,12 +3380,12 @@ func WithRerankProvider(spec ProviderSpec) Option {
 // Gemini Live models).
 // VAD mode is for standard text-based models with audio transcription.
 //
-// In ASM mode the session's tool calls run through the conversation's tool
-// registry, under its tool policy, hooks and approval gate. A tool declared
-// only in streamingConfig.Tools, not in the pack, is registered there in local
-// mode at OpenDuplex, so the handlers registered for it (OnTool, OnToolCall,
-// OnToolAsync, OnClientTool) run its calls. With [WithToolRegistry] the
-// descriptor lands in the registry passed in (or its parent).
+// In ASM mode the session's tool calls run under the conversation's tool
+// policy, hooks and approval gate. A tool declared only in
+// streamingConfig.Tools, not in the pack, joins the conversation's session
+// toolset as a client tool at OpenDuplex, so the handlers registered for it
+// (OnTool, OnToolCall, OnToolAsync, OnClientTool) run its calls. No tool
+// registry is changed, including one passed with [WithToolRegistry].
 //
 // Example for ASM mode:
 //
