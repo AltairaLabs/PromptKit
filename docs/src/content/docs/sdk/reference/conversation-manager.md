@@ -115,7 +115,7 @@ Key runtime types: \[types.Message\], \[types.ContentPart\], \[types.MediaConten
 
 ### Schema Reference
 
-All pack examples conform to the PromptPack Specification v1.9.0: https://github.com/AltairaLabs/promptpack-spec/blob/main/schema/promptpack.schema.json
+All pack examples conform to the PromptPack Specification v1.10.0: https://github.com/AltairaLabs/promptpack-spec/blob/main/schema/promptpack.schema.json
 
 <details><summary>Example</summary>
 <p>

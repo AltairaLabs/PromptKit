@@ -199,6 +199,15 @@ The RFC 0010 composition checks never ran outside tests, so a pack with a broken
 
 ### Resource limits
 
+#### PromptKit implements PromptPack v1.10.0
+
+The embedded schema is now PromptPack v1.10.0, which carries RFC 0020. An `agent` step's `termination` is optional, `termination: {}` is the same as none, and `TerminationPredicate` no longer requires one of `max_steps` or `tool_called`. The schema marks `tool_policy.max_rounds`, `tool_policy.max_tool_calls_per_turn`, `termination.max_steps`, `modifiers.retry.max_attempts` and `workflow.engine.budget` deprecated, and drops the `max_rounds` and `max_tool_calls_per_turn` defaults. A v1.9.0 pack is still valid.
+
+| If you | You will see | Change |
+|---|---|---|
+| Open a pack whose agent step has no `termination`, with schema validation on | the pack opens, where the v1.9.0 schema refused it | none |
+
+
 #### Every stop at a resource limit matches `ErrBudgetExhausted`
 
 A turn or a workflow run that stops at a resource limit now returns an error that matches `limits.ErrBudgetExhausted` (also `sdk.ErrBudgetExhausted`) with `errors.Is`. This covers the tool loop's round limit, a workflow's `max_total_visits`, `max_tool_calls` and `max_wall_time_sec` budgets, `ToolPolicy.MaxCostUSD`, and the pipeline's `ExecutionTimeout` (`sdk.WithExecutionTimeout`), a runtime cap on a turn's wall time. `limits.ErrorKind` returns `budget_exhausted` for such an error, and `limits.ExhaustedLimit` names the limit: `max_rounds`, `agent_step_max_rounds`, `max_total_visits`, `max_tool_calls`, `max_wall_time_sec`, `max_cost_usd` or `max_execution_time`. The errors keep their messages and their old matches: a round limit still matches `stage.ErrMaxRoundsExceeded`, a workflow budget still matches `workflow.ErrBudgetExhausted`, and an execution timeout still matches `stage.ErrExecutionTimeout` with the message `pipeline execution timeout`. A per-state `max_visits` stop, the idle timeout, the caller's cancellation or deadline, and the identical-call breaker do not match it. The round limit is the same on `Send`, `Stream` and a duplex session.
@@ -238,7 +247,7 @@ A pack's `tool_policy.max_rounds` and `tool_policy.max_tool_calls_per_turn`, and
 | Rely on a prompt's `max_rounds` to stop a tool loop early | the loop runs to 50 rounds, or the host's limit | set `sdk.WithLimits(sdk.Limits{MaxRounds: n})`, or `UsePackLimits: true` to keep the pack's value |
 | Rely on a prompt's `max_tool_calls_per_turn` | calls past it run | set `ToolPolicy.MaxToolCallsPerTurn` with `sdk.WithToolPolicy`, or `UsePackLimits: true` |
 | Rely on an agent step's `max_steps` | the step runs to the agent-step limit | set `Limits.AgentStepMaxRounds`, or `UsePackLimits: true` |
-| Open a pack with an agent step that has no `termination`, with `WithSkipSchemaValidation` | the pack opens; the step ends on the model's first reply without a tool call | none. Without `WithSkipSchemaValidation` the PromptPack v1.9 schema still requires `termination` |
+| Open a pack with an agent step that has no `termination` | the pack opens; the step ends on the model's first reply without a tool call | none. The PromptPack v1.10.0 schema no longer requires `termination` either |
 | Call `pipeline.MergeToolPolicy` yourself | the prompt's `max_rounds` and `max_tool_calls_per_turn` are ignored unless the caller policy sets `UsePackLimits` | set `UsePackLimits` on the caller policy to keep the old merge |
 
 #### A workflow run stops at 100 state visits; `engine.budget` is opt-in
