@@ -121,11 +121,14 @@ type WorkflowStateResolver = provider.WorkflowStateResolver
 // ToolCallRecorder is an optional interface a WorkflowStateResolver may
 // implement to receive the number of tool calls each round executed.
 //
-// The workflow engine's tool-call budget (engine.budget.max_tool_calls) needs a per-round count, and the tool
-// loop is the only place that sees every call on every path (unary, streaming,
-// and resumed-after-HITL). Counting here rather than in each consumer keeps one
-// counting site, so the SDK's and Arena's totals cannot drift apart; consumers
-// only forward the number to the workflow context they own.
+// The workflow's tool-call limit (Limits.WorkflowMaxToolCalls, or
+// engine.budget.max_tool_calls under UsePackLimits) needs a per-round count,
+// and the tool loop sees every call it runs on every path (unary, streaming
+// and realtime). Consumers forward the number to the workflow context they
+// own. A call the tool loop holds pending does not run in the loop: whoever
+// runs it later (an approval the host executes, a client tool's answer)
+// counts it there. The SDK does, in ResolveTool and when it uses a client
+// tool's answer.
 //
 // It is separate from WorkflowStateResolver and type-asserted at
 // the call site: adding a method to that interface would break every existing

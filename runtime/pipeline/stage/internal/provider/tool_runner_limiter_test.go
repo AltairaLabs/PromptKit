@@ -2,11 +2,15 @@ package provider
 
 import (
 	"context"
+	"sort"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
@@ -97,18 +101,56 @@ func holdAll(context.Context, string, string, map[string]any) *tools.PendingTool
 }
 
 // A text turn the limits stop does not suspend on the round's held calls: it
-// is over, so they are refused too.
+// is over, so they are refused too, each in its call's position. The held
+// call was reported held, so its refusal is reported only as a failure.
 func TestToolTurn_LimiterStopRefusesHeldCallsOnAText(t *testing.T) {
 	runner, _ := limitedRunner(t, 1, ToolRunnerConfig{ApprovalChecker: holdAll})
+	bus := events.NewEventBus()
+	var mu sync.Mutex
+	got := map[events.EventType][]string{}
+	bus.SubscribeAll(func(e *events.Event) {
+		var id string
+		switch d := e.Data.(type) {
+		case *events.ToolCallEventData:
+			id = d.CallID
+		case *events.ClientToolRequestData:
+			id = d.CallID
+		default:
+			return
+		}
+		mu.Lock()
+		got[e.Type] = append(got[e.Type], id)
+		mu.Unlock()
+	})
+	runner.Emitter = events.NewEmitter(bus, "run", "sess", "conv")
 
 	out := runner.NewTurn(nil, 10).RunRound(context.Background(),
 		[]types.MessageToolCall{limitCall("c1"), limitCall("c2")}, RoundRef{Round: 1})
 
 	stop := limitStopErr(1, 1)
 	assert.Equal(t, RoundOutcome{
-		Results: []types.Message{limitRefusalMsg("c2", stop), limitRefusalMsg("c1", stop)},
+		Results: []types.Message{limitRefusalMsg("c1", stop), limitRefusalMsg("c2", stop)},
 		Stop:    true, Err: stop,
 	}, out)
+	want := map[events.EventType][]string{
+		events.EventClientToolRequest: {"c1"},
+		events.EventToolCallCompleted: {"c1"}, // pending
+		events.EventToolCallStarted:   {"c2"},
+		events.EventToolCallFailed:    {"c1", "c2"},
+	}
+	require.Eventually(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(got[events.EventToolCallFailed]) == 2 && len(got[events.EventClientToolRequest]) == 1 &&
+			len(got[events.EventToolCallCompleted]) == 1 && len(got[events.EventToolCallStarted]) == 1
+	}, 2*time.Second, time.Millisecond)
+	time.Sleep(20 * time.Millisecond) // let any extra event arrive
+	mu.Lock()
+	defer mu.Unlock()
+	for typ := range got {
+		sort.Strings(got[typ])
+	}
+	assert.Equal(t, want, got)
 }
 
 // A realtime turn keeps the held calls pending, as for any stop.

@@ -3,6 +3,7 @@ package stage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"testing"
 
@@ -126,4 +127,49 @@ func TestCompositionExecutor_StepUsesTheCurrentCatalog(t *testing.T) {
 	require.Len(t, prov.sent, 2)
 	assert.Equal(t, []string{"search_kb"}, prov.sent[0], "nil from the source: the build-time catalog")
 	assert.Equal(t, []string{"late", "search_kb"}, prov.sent[1], "the source's current catalog")
+}
+
+// limitingRecorder is countingRecorder that also stops a call once max are
+// counted (ToolCallLimiter), as a host's workflow resolver does.
+type limitingRecorder struct {
+	countingRecorder
+	max int
+}
+
+var errLimitReached = errors.New("tool-call limit reached")
+
+func (r *limitingRecorder) CheckToolCall(admitted int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.total+admitted >= r.max {
+		return errLimitReached
+	}
+	return nil
+}
+
+// A recorder that is also a ToolCallLimiter stops a composition's steps at
+// its limit: the agent step's second call and a tool step past it do not run.
+func TestCompositionExecutor_StepCallsStopAtTheLimiter(t *testing.T) {
+	deps, base := stepToolsetDeps(t, true)
+	deps.Provider = &searchTwiceProvider{stepToolsProvider: base}
+	rec := &limitingRecorder{max: 1}
+	deps.ToolCallRecorder = rec
+	refund := &localRefund{}
+	deps.ToolRegistry.RegisterExecutor(refund)
+	require.NoError(t, deps.ToolRegistry.Register(&tools.ToolDescriptor{Name: "refund_local", Mode: "local",
+		InputSchema: json.RawMessage(`{"type":"object"}`)}))
+	exec := NewCompositionStepExecutor(deps)
+
+	_, err := exec(context.Background(), &composition.Step{
+		ID: "ag", Kind: composition.KindAgent, PromptTask: "p", Tools: []string{"search_kb"},
+	}, json.RawMessage(`"go"`))
+	require.ErrorIs(t, err, errLimitReached, "the agent step's second call is stopped")
+	assert.Equal(t, 1, rec.total)
+
+	_, err = exec(context.Background(), &composition.Step{ID: "t", Kind: composition.KindTool, Tool: "refund_local"},
+		json.RawMessage(`{}`))
+	require.ErrorIs(t, err, errLimitReached)
+	assert.Equal(t, `tool "refund_local": tool-call limit reached`, err.Error())
+	assert.Equal(t, 0, refund.runs, "the tool step does not run")
+	assert.Equal(t, 1, rec.total)
 }

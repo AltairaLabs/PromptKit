@@ -92,6 +92,20 @@ func (h *workflowResolverHolder) CheckToolCall(admitted int) error {
 	return nil
 }
 
+// checkWorkflowToolCall returns the error that stops a call the conversation
+// runs outside the tool loop (an approved call, a client tool's answer) at
+// its workflow's tool-call and wall-time limits, or nil. Nil outside a
+// workflow.
+func (c *Conversation) checkWorkflowToolCall() error {
+	return c.workflowResolver.CheckToolCall(0)
+}
+
+// recordWorkflowToolCall counts one such call toward the workflow's
+// tool-call limit. A no-op outside a workflow.
+func (c *Conversation) recordWorkflowToolCall() {
+	c.workflowResolver.RecordToolCalls(1)
+}
+
 // workflowStateResolver implements stage.WorkflowStateResolver for the SDK.
 //
 // It commits the transition the workflow tool left pending and renders the
@@ -127,6 +141,11 @@ type workflowStateResolver struct {
 	// loaded, and a render without the suffix never matches, so the suffix was
 	// stripped before every round of a workflow conversation.
 	systemPromptSuffix func() string
+
+	// onBudgetExhausted, when set, is told of each stop CheckToolCall
+	// reports, so workflow.budget_exhausted is emitted for a stop inside a
+	// state as for one at a transition.
+	onBudgetExhausted func(error)
 
 	// turnState returns the conversation's TurnState, whose Variables hold
 	// every variable the turn renders with (WithVariables, SetVar, variable
@@ -181,8 +200,8 @@ func (r *workflowStateResolver) callFor(task string) (*stage.HandoffCall, error)
 	return call, nil
 }
 
-// RecordToolCalls implements stage.ToolCallRecorder, feeding RFC 0009's
-// engine.budget.max_tool_calls. The runtime tool loop counts what executed;
+// RecordToolCalls implements stage.ToolCallRecorder, feeding the workflow's
+// tool-call limit. The runtime tool loop counts what executed;
 // this forwards it to the workflow context, where CheckToolCall reads it
 // before the next call and checkBudgetLocked on the next ProcessEvent.
 // Before this existed the counter had no production caller at all, so the
@@ -197,11 +216,17 @@ func (r *workflowStateResolver) RecordToolCalls(n int) {
 // CheckToolCall implements stage.ToolCallLimiter: the workflow's tool-call
 // and wall-time limits stop a turn inside the state, before the call that
 // would go past them (workflow.StateMachine.CheckToolCall).
+// Each stop is reported to onBudgetExhausted, once: the caller does not ask
+// again after a stop.
 func (r *workflowStateResolver) CheckToolCall(admitted int) error {
 	if r == nil || r.machine == nil {
 		return nil
 	}
-	return r.machine.CheckToolCall(admitted)
+	err := r.machine.CheckToolCall(admitted)
+	if err != nil && r.onBudgetExhausted != nil {
+		r.onBudgetExhausted(err)
+	}
+	return err
 }
 
 // ResolveCurrentState implements stage.WorkflowStateResolver.

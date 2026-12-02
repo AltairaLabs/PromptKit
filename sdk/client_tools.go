@@ -633,8 +633,9 @@ func (c *Conversation) validateDeferredResults(
 	}
 }
 
-// admitDeferredResults admits, under ToolPolicy.MaxCallsPerMinute and the
-// tool registry's own rate limit, each deferred call (a client tool, or any
+// admitDeferredResults admits, under the workflow's tool-call and wall-time
+// limits, ToolPolicy.MaxCallsPerMinute and the tool registry's own rate
+// limit, each deferred call (a client tool, or any
 // call its executor left pending) whose result or failure is being used. A result over the limit is refused: the
 // limit error replaces it, and the model is told the call was not executed.
 // A rejection is never counted. An approval is skipped, because
@@ -652,10 +653,32 @@ func (c *Conversation) admitDeferredResults(
 		if name == "" {
 			continue
 		}
-		if err := c.admitSettled(name, limit); err != nil {
+		if err := c.admitWorkflowAndSettled(name, limit); err != nil {
 			res.Result, res.ResultJSON, res.Parts, res.Error = nil, nil, nil, err
 		}
 	}
+}
+
+// admitWorkflowAndSettled admits a deferred call's answer under the
+// workflow's tool-call and wall-time limits, then as admitSettled does, and
+// counts it toward the workflow's tool-call limit when both admit it.
+func (c *Conversation) admitWorkflowAndSettled(name string, limit int) error {
+	_, err := c.admitWorkflowAndSettledRelease(name, limit)
+	return err
+}
+
+// admitWorkflowAndSettledRelease is admitWorkflowAndSettled, also returning
+// admitSettledRelease's release. The workflow count is not taken back.
+func (c *Conversation) admitWorkflowAndSettledRelease(name string, limit int) (func(), error) {
+	if stop := c.checkWorkflowToolCall(); stop != nil {
+		return nil, stop
+	}
+	release, err := c.admitSettledRelease(name, limit)
+	if err != nil {
+		return nil, err
+	}
+	c.recordWorkflowToolCall()
+	return release, nil
 }
 
 // admitSettled admits the deferred call to tool name whose result is being

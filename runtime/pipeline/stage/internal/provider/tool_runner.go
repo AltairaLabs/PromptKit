@@ -244,10 +244,15 @@ func (r *ToolRunner) toolCallLimiter() ToolCallLimiter {
 func (r *ToolRunner) limitRefusal(
 	ctx context.Context, toolCall types.MessageToolCall, stop error, rr RoundRef,
 ) toolCallResult {
-	errMsg := fmt.Sprintf("Tool %s was not run: %v", toolCall.Name, stop)
-	result := r.refuseCall(ctx, toolCall, errMsg, stop, rr)
+	result := r.refuseCall(ctx, toolCall, limitRefusalText(toolCall.Name, stop), stop, rr)
 	result.stopped = true
 	return result
+}
+
+// limitRefusalText is what the model is told about a call to tool name that
+// the workflow's limits stopped with stop.
+func limitRefusalText(name string, stop error) string {
+	return fmt.Sprintf("Tool %s was not run: %v", name, stop)
 }
 
 // getMaxParallelToolCalls returns the max concurrency for parallel tool execution.
@@ -348,9 +353,9 @@ func (r *ToolRunner) runToolCalls(
 		return nil, nil, err
 	}
 
-	// Report what actually ran for the workflow's max_tool_calls budget: not
-	// pending calls, which have not executed and are counted when they run on
-	// resume; errored and policy-blocked calls are, since both consumed a
+	// Report what actually ran for the workflow's tool-call limit: not
+	// pending calls, which have not executed and are counted by whoever runs
+	// or answers them later; errored and policy-blocked calls are, since both consumed a
 	// round. A call to a tool the model may not call is not, nor one the
 	// workflow's limits stopped.
 	ran := 0
@@ -1039,6 +1044,12 @@ func (t *ToolTurn) runRound(
 	for i := range refusals {
 		slots[overAt[i]] = &refusals[i]
 	}
+	if stop != nil && !pastPending {
+		// A text turn the workflow's limits stopped is over: it does not
+		// suspend on the round's held calls, which are refused in place.
+		t.r.refuseHeld(ctx, calls, held, slots, stop, rr)
+		held = nil
+	}
 	results := make([]types.Message, 0, len(calls))
 	for _, m := range slots {
 		if m != nil {
@@ -1046,7 +1057,8 @@ func (t *ToolTurn) runRound(
 		}
 	}
 	if stop != nil {
-		return t.limitStop(ctx, results, held, rr, stop, pastPending)
+		// A realtime turn returns its held calls in Pending, as for any stop.
+		return RoundOutcome{Results: results, Pending: held, Stop: true, Err: stop}
 	}
 	if len(held) > 0 && !pastPending {
 		return RoundOutcome{Results: results, Pending: held}
@@ -1065,23 +1077,26 @@ func (t *ToolTurn) runRound(
 	return out
 }
 
-// limitStop is the outcome of a round the workflow's limits stopped
-// (ToolCallLimiter): the turn stops with stop. A text turn does not suspend
-// on the round's held calls: it is over, so each is answered with a refusal
-// naming stop; a realtime turn returns them in Pending, as it does for any
-// stop.
-func (t *ToolTurn) limitStop(
-	ctx context.Context, results []types.Message, held []tools.PendingToolExecution,
-	rr RoundRef, stop error, pastPending bool,
-) RoundOutcome {
-	if pastPending {
-		return RoundOutcome{Results: results, Pending: held, Stop: true, Err: stop}
-	}
+// refuseHeld answers each of held, the round's calls held pending, with a
+// refusal naming stop, in its call's slot. The call was already reported held
+// (tool.client.request and a pending tool.call.completed), so only
+// tool.call.failed reports the refusal.
+func (r *ToolRunner) refuseHeld(
+	ctx context.Context, calls []types.MessageToolCall, held []tools.PendingToolExecution,
+	slots []*types.Message, stop error, rr RoundRef,
+) {
+	isHeld := make(map[string]bool, len(held))
 	for i := range held {
-		call := types.MessageToolCall{ID: held[i].CallID, Name: held[i].ToolName, Args: held[i].RawArgs}
-		results = append(results, t.r.limitRefusal(ctx, call, stop, rr).message)
+		isHeld[held[i].CallID] = true
 	}
-	return RoundOutcome{Results: results, Stop: true, Err: stop}
+	for i, tc := range calls {
+		if !isHeld[tc.ID] {
+			continue
+		}
+		msg := ToolRefusal(tc, limitRefusalText(tc.Name, stop))
+		r.emitToolFailed(ctx, tc, stop, time.Now(), r.toolLabels(tc.Name), rr)
+		slots[i] = &msg
+	}
 }
 
 // runPlanned runs the calls plan lets run, putting each result in slots at

@@ -216,7 +216,7 @@ func (c *Conversation) admitPrepared(res *sdktools.ToolResolution, name string) 
 	if res.Rejected || name == "" {
 		return nil
 	}
-	release, err := c.admitSettledRelease(name, c.callRateLimit())
+	release, err := c.admitWorkflowAndSettledRelease(name, c.callRateLimit())
 	if err != nil {
 		res.Result, res.ResultJSON, res.Parts, res.Error = nil, nil, nil, err
 		return nil

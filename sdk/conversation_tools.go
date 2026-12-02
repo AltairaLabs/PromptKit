@@ -570,6 +570,12 @@ func (c *Conversation) ResolveTool(ctx context.Context, id string) (*sdktools.To
 // *stage.CallRateLimitError, which Continue passes to the model as the call's
 // result.
 //
+// In a workflow, the approval is checked against the workflow's tool-call and
+// wall-time limits first (RFC 0020): past one, the handler is not called and
+// the resolution's Error wraps the limit's *workflow.BudgetExhaustedError,
+// which Continue passes to the model as the call's result. A call that runs
+// counts toward the workflow's tool-call limit.
+//
 // The handler's result is held to the tool's output schema as the result of
 // a call the turn runs is (tools.Registry.CheckResult): coerced, or, when it
 // does not match, replaced by the validation error, which the resolution's
@@ -620,11 +626,22 @@ func (c *Conversation) ResolveToolWithArgs(
 	// The approval admits the call under ToolPolicy.MaxCallsPerMinute. Over the
 	// limit, the call does not run: the limit error takes the place of its
 	// result.
-	if limitErr := c.callRate.Admit(call.ConversationID, call.Name, c.callRateLimit()); limitErr != nil {
-		handler = func(map[string]any) (any, error) { return nil, limitErr }
+	//
+	// The workflow's tool-call and wall-time limits are checked first, as for
+	// any call a state's tool loop runs: past one, the call does not run and
+	// the limit's error takes the place of its result. A call that runs is
+	// counted toward the workflow's tool-call limit.
+	refused := false
+	if stop := c.checkWorkflowToolCall(); stop != nil {
+		handler, refused = func(map[string]any) (any, error) { return nil, stop }, true
+	} else if limitErr := c.callRate.Admit(call.ConversationID, call.Name, c.callRateLimit()); limitErr != nil {
+		handler, refused = func(map[string]any) (any, error) { return nil, limitErr }, true
 	}
 	c.admitCall(call.ID, call.Name, call.Arguments)
 	resolution := sdktools.ResolveApproved(call, handler, overrides)
+	if !refused {
+		c.recordWorkflowToolCall()
+	}
 	c.checkApprovedResult(call.Name, resolution)
 	if resolution.Error != nil {
 		resolution.Error = &ToolError{ToolName: call.Name, Cause: resolution.Error}

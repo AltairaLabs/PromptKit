@@ -18,6 +18,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/workflow"
+	sdktools "github.com/AltairaLabs/PromptKit/sdk/v2/tools"
 )
 
 // RFC 0020 rule 3: a workflow's tool-call and wall-time limits stop the turn
@@ -185,6 +186,7 @@ func TestWorkflowInState_ToolCallLimitReportsEvents(t *testing.T) {
 	bus := events.NewEventBus()
 	failed := limitEventsOf(t, bus, events.EventPipelineFailed)
 	toolFailed := limitEventsOf(t, bus, events.EventToolCallFailed)
+	waitBudget := budgetEvents(t, bus)
 	err, _, _ := inStateTurn(t, false, Limits{WorkflowMaxToolCalls: 1}, nil, 0, WithEventBus(bus))
 	require.ErrorIs(t, err, ErrBudgetExhausted)
 
@@ -192,6 +194,10 @@ func TestWorkflowInState_ToolCallLimitReportsEvents(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, limits.KindBudgetExhausted, data.ErrorKind)
 	assert.Equal(t, limits.LimitMaxToolCalls, data.Limit)
+
+	assert.Equal(t, []events.WorkflowBudgetExhaustedData{{
+		Limit: limits.LimitMaxToolCalls, Current: 1, Max: 1, CurrentState: "orders",
+	}}, waitBudget(1), "the in-state stop emits workflow.budget_exhausted once")
 
 	call, ok := nextLimitEvent(t, toolFailed).Data.(*events.ToolCallEventData)
 	require.True(t, ok)
@@ -340,4 +346,99 @@ func TestWorkflowInState_CheckToolCallWithoutAMachine(t *testing.T) {
 	assert.Equal(t, &workflow.BudgetExhaustedError{
 		Limit: limits.LimitMaxToolCalls, Current: 1, Max: 1, CurrentState: "a",
 	}, holder.CheckToolCall(1))
+}
+
+// openInStateHITL opens twoWayOfferPack's workflow on a model that calls
+// lookup_order every round, under l. Each lookup_order call is held for
+// approval; ran counts the approved calls that run.
+func openInStateHITL(t *testing.T, l Limits) (wc *WorkflowConversation, ran *atomic.Int32) {
+	t.Helper()
+	wc, err := OpenWorkflow(createTestPackFile(t, twoWayOfferPack), WithProvider(newAlwaysCallProvider()),
+		WithSkipSchemaValidation(), WithLimits(l))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
+	ran = &atomic.Int32{}
+	wc.ActiveConversation().OnToolAsync("lookup_order",
+		func(map[string]any) sdktools.PendingResult { return sdktools.PendingResult{Reason: "requires_approval"} },
+		func(map[string]any) (any, error) {
+			ran.Add(1)
+			return "ok", nil
+		})
+	return wc, ran
+}
+
+// Approved calls count toward the workflow's tool-call limit: cycling Send,
+// ResolveTool and Continue runs exactly the limit's calls, and the next call
+// stops the turn.
+func TestWorkflowInState_ApprovedCallsCountTowardTheLimit(t *testing.T) {
+	wc, ran := openInStateHITL(t, Limits{WorkflowMaxToolCalls: 2})
+	conv := wc.ActiveConversation()
+	ctx := context.Background()
+
+	resp, err := wc.Send(ctx, "where is my order?")
+	for i := 0; i < 2; i++ {
+		require.NoError(t, err)
+		require.Len(t, resp.PendingTools(), 1, "approval %d", i+1)
+		res, resolveErr := conv.ResolveTool(ctx, resp.PendingTools()[0].ID)
+		require.NoError(t, resolveErr)
+		require.NoError(t, res.Error)
+		resp, err = conv.Continue(ctx)
+	}
+
+	requireInStateBudgetError(t, err, workflow.BudgetExhaustedError{
+		Limit: limits.LimitMaxToolCalls, Current: 2, Max: 2, CurrentState: "orders",
+	})
+	assert.Equal(t, int32(2), ran.Load(), "exactly the limit's approved calls run")
+	assert.Equal(t, 2, wc.Context().TotalToolCalls)
+}
+
+// An approval past the workflow's limits does not run the call: the limit's
+// error is its result.
+func TestWorkflowInState_ApprovalPastTheLimitIsRefused(t *testing.T) {
+	clock := &inStateClock{}
+	wc, ran := openInStateHITL(t, Limits{WorkflowMaxWallTime: 10 * time.Second})
+	clock.now = wc.Context().StartedAt
+	wc.machine.WithTimeFunc(clock.Now)
+	ctx := context.Background()
+	resp, err := wc.Send(ctx, "where is my order?")
+	require.NoError(t, err)
+	require.Len(t, resp.PendingTools(), 1)
+
+	clock.advance(10 * time.Second)
+	res, err := wc.ActiveConversation().ResolveTool(ctx, resp.PendingTools()[0].ID)
+
+	require.NoError(t, err)
+	var bErr *workflow.BudgetExhaustedError
+	require.ErrorAs(t, res.Error, &bErr)
+	assert.Equal(t, workflow.BudgetExhaustedError{
+		Limit: limits.LimitMaxWallTimeSec, Current: 10, Max: 10, CurrentState: "orders",
+	}, *bErr)
+	assert.Equal(t, int32(0), ran.Load(), "the refused approval does not run")
+	assert.Equal(t, 0, wc.Context().TotalToolCalls)
+}
+
+// A client tool's answers count toward the workflow's tool-call limit too.
+func TestWorkflowInState_ClientToolAnswersCountTowardTheLimit(t *testing.T) {
+	wc, err := OpenWorkflow(createTestPackFile(t, twoWayOfferPack), WithProvider(newAlwaysCallProvider()),
+		WithSkipSchemaValidation(), WithLimits(Limits{WorkflowMaxToolCalls: 2}))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
+	conv := wc.ActiveConversation()
+	desc, err := conv.ToolRegistry().GetTool("lookup_order")
+	require.NoError(t, err)
+	desc.Mode = "client"
+	ctx := context.Background()
+
+	resp, err := wc.Send(ctx, "where is my order?")
+	for i := 0; i < 2; i++ {
+		require.NoError(t, err)
+		require.Len(t, resp.ClientTools(), 1, "answer %d", i+1)
+		require.NoError(t, conv.SendToolResult(ctx, resp.ClientTools()[0].CallID, "ok"))
+		resp, err = conv.Resume(ctx)
+	}
+
+	requireInStateBudgetError(t, err, workflow.BudgetExhaustedError{
+		Limit: limits.LimitMaxToolCalls, Current: 2, Max: 2, CurrentState: "orders",
+	})
+	assert.Equal(t, 2, wc.Context().TotalToolCalls)
 }

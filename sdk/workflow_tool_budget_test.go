@@ -3,13 +3,18 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -220,9 +225,10 @@ func (e *noteExecutor) Execute(_ context.Context, _ *tools.ToolDescriptor, args 
 }
 
 // The tool calls a composition's steps make count toward the enclosing
-// workflow's max_tool_calls (#1785, #2955): the agent step's and the tool
-// step's. The composition runs to completion; the next transition is refused.
-func TestWorkflow_CompositionStepCallsCountTowardBudget(t *testing.T) {
+// workflow's tool-call limit (#1785, #2955), and stop the composition at it
+// (RFC 0020 rule 3): the agent step's two calls run, and the tool step, which
+// would be the third, fails with the limit's error without running.
+func TestWorkflow_CompositionStepCallsStopAtTheLimit(t *testing.T) {
 	provider := mock.NewToolProviderWithRepository("mock", "mock-model", false, &budgetTurnRepo{})
 	// engine.budget limits a run only under UsePackLimits (RFC 0020).
 	wc, err := OpenWorkflow(createTestPackFile(t, compositionBudgetPackJSON),
@@ -233,17 +239,63 @@ func TestWorkflow_CompositionStepCallsCountTowardBudget(t *testing.T) {
 	wc.ActiveConversation().ToolRegistry().RegisterExecutor(exec)
 
 	_, err = wc.Send(context.Background(), "go")
-	require.NoError(t, err, "a composition is never stopped for the budget")
 
-	exec.mu.Lock()
-	assert.ElementsMatch(t, []string{"one", "two", "three"}, exec.texts, "every step's call ran")
-	exec.mu.Unlock()
-	assert.Equal(t, 3, wc.Context().TotalToolCalls, "the steps' calls reach the workflow context")
-
-	_, err = wc.Transition("Finish")
 	var budgetErr *workflow.BudgetExhaustedError
 	require.ErrorAs(t, err, &budgetErr)
-	assert.Equal(t, 3, budgetErr.Current)
-	assert.Equal(t, 2, budgetErr.Max)
+	assert.Equal(t, workflow.BudgetExhaustedError{
+		Limit: workflow.BudgetLimitToolCalls, Current: 2, Max: 2, CurrentState: "compose",
+	}, *budgetErr)
+	assert.ErrorIs(t, err, ErrBudgetExhausted)
+	exec.mu.Lock()
+	assert.ElementsMatch(t, []string{"one", "two"}, exec.texts, "the tool step did not run")
+	exec.mu.Unlock()
+	assert.Equal(t, 2, wc.Context().TotalToolCalls)
 	assert.Equal(t, "compose", wc.CurrentState())
+}
+
+// noteLoopProvider calls note, with fresh arguments, every round it is
+// offered tools.
+type noteLoopProvider struct {
+	*mock.ToolProvider
+	rounds atomic.Int32
+}
+
+func (p *noteLoopProvider) SupportsStreaming() bool { return false }
+
+func (p *noteLoopProvider) PredictWithTools(
+	_ context.Context, _ providers.PredictionRequest, offered providers.ProviderTools, _ string,
+) (providers.PredictionResponse, []types.MessageToolCall, error) {
+	if offered == nil {
+		return providers.PredictionResponse{Content: "done"}, nil, nil
+	}
+	n := p.rounds.Add(1)
+	calls := []types.MessageToolCall{{
+		ID: fmt.Sprintf("n-%d", n), Name: "note", Args: []byte(fmt.Sprintf(`{"text":"%d"}`, n)),
+	}}
+	return providers.PredictionResponse{ToolCalls: calls}, calls, nil
+}
+
+// A composition state whose agent step loops stops at exactly the
+// workflow's tool-call limit, with budget_exhausted.
+func TestWorkflow_CompositionLoopingAgentStepStopsAtTheLimit(t *testing.T) {
+	provider := &noteLoopProvider{ToolProvider: mock.NewToolProvider("loop", "loop-model", false, nil)}
+	wc, err := OpenWorkflow(createTestPackFile(t, compositionBudgetPackJSON),
+		WithSkipSchemaValidation(), WithProvider(provider), WithLimits(Limits{WorkflowMaxToolCalls: 3}))
+	require.NoError(t, err)
+	defer wc.Close()
+	exec := &noteExecutor{}
+	wc.ActiveConversation().ToolRegistry().RegisterExecutor(exec)
+
+	_, err = wc.Send(context.Background(), "go")
+
+	var budgetErr *workflow.BudgetExhaustedError
+	require.ErrorAs(t, err, &budgetErr, "got %v", err)
+	assert.Equal(t, workflow.BudgetExhaustedError{
+		Limit: workflow.BudgetLimitToolCalls, Current: 3, Max: 3, CurrentState: "compose",
+	}, *budgetErr)
+	assert.Equal(t, limits.LimitMaxToolCalls, limits.ExhaustedLimit(err))
+	exec.mu.Lock()
+	assert.Equal(t, []string{"1", "2", "3"}, exec.texts, "exactly the limit's calls run")
+	exec.mu.Unlock()
+	assert.Equal(t, 3, wc.Context().TotalToolCalls)
 }

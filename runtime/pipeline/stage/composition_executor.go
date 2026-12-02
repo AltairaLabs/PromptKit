@@ -178,10 +178,11 @@ type CompositionExecutorDeps struct {
 
 	// ToolCallRecorder, when set, is told of every tool call a step runs: a
 	// tool step's call, and each call an agent step's provider stage counts.
-	// The enclosing workflow's engine.budget.max_tool_calls counts them, as it
-	// counts the calls its states make. A composition is never stopped
-	// for it: the budget is checked at the next transition. Nil counts
-	// nothing.
+	// The enclosing workflow's tool-call limit counts them, as it counts the
+	// calls its states make. When it also implements ToolCallLimiter, it is
+	// asked before each of those calls, and a non-nil error stops the step:
+	// a tool step fails with it without running, and an agent step's turn
+	// ends with it (RFC 0020 rule 3). Nil counts nothing.
 	ToolCallRecorder ToolCallRecorder
 }
 
@@ -201,6 +202,14 @@ func (stepCallRecorder) CurrentStateMeta() map[string]any { return nil }
 
 // RecordToolCalls implements ToolCallRecorder.
 func (r stepCallRecorder) RecordToolCalls(n int) { r.rec.RecordToolCalls(n) }
+
+// CheckToolCall implements ToolCallLimiter: the recorder's, when it is one.
+func (r stepCallRecorder) CheckToolCall(admitted int) error {
+	if lim, ok := r.rec.(ToolCallLimiter); ok {
+		return lim.CheckToolCall(admitted)
+	}
+	return nil
+}
 
 // NewCompositionStepExecutor returns an engine.StepExecutor that runs prompt/agent
 // steps as sub-pipelines and tool steps via the registry.
@@ -225,6 +234,11 @@ func (deps CompositionExecutorDeps) executeTool(
 ) (json.RawMessage, error) {
 	if deps.ToolRegistry == nil {
 		return nil, fmt.Errorf("tool %q: tool registry not configured", step.Tool)
+	}
+	if lim, ok := deps.ToolCallRecorder.(ToolCallLimiter); ok {
+		if err := lim.CheckToolCall(0); err != nil {
+			return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
+		}
 	}
 	res, err := deps.runToolStep(ctx, tools.ToolCall{Name: step.Tool, Args: input, Caller: deps.Caller})
 	if err != nil {
