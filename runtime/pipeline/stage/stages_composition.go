@@ -36,9 +36,20 @@ func NewCompositionStage(name string, comp *composition.Composition, deps Compos
 	return &CompositionStage{
 		name:    name,
 		comp:    comp,
-		eng:     engine.New(NewCompositionStepExecutor(deps)),
+		eng:     compositionEngine(engine.New(NewCompositionStepExecutor(deps)), deps),
 		emitter: deps.Emitter,
 	}
+}
+
+// compositionEngine puts deps' limits on eng: Limits, with UsePackLimits also
+// set by ToolPolicy.UsePackLimits, as it is for the steps' tool loops.
+func compositionEngine(eng *engine.Engine, deps CompositionExecutorDeps) *engine.Engine {
+	l := deps.Limits
+	if deps.ToolPolicy != nil && deps.ToolPolicy.UsePackLimits {
+		l.UsePackLimits = true
+	}
+	eng.SetLimits(l)
+	return eng
 }
 
 // NewCompositionStageWithRecorder builds a CompositionStage that records
@@ -52,7 +63,7 @@ func NewCompositionStageWithRecorder(
 	return &CompositionStage{
 		name:     name,
 		comp:     comp,
-		eng:      engine.NewWithRecorder(NewCompositionStepExecutor(deps), rec),
+		eng:      compositionEngine(engine.NewWithRecorder(NewCompositionStepExecutor(deps), rec), deps),
 		recorder: rec,
 		emitter:  deps.Emitter,
 	}

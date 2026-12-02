@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
@@ -250,10 +251,12 @@ func TestCompositionExecutor_ResolveProviderError(t *testing.T) {
 			return nil, fmt.Errorf("no provider bound to drafter")
 		},
 	})
-	_, err := exec(context.Background(),
-		&composition.Step{ID: "s", Kind: composition.KindPrompt, PromptTask: "p"}, json.RawMessage(`"x"`))
+	comp := &composition.Composition{Version: 1, Output: "s", Steps: []*composition.Step{
+		{ID: "s", Kind: composition.KindPrompt, PromptTask: "p"},
+	}}
+	_, err := engine.New(exec).Execute(context.Background(), comp, json.RawMessage(`"x"`))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), `step "s": no provider bound to drafter`)
+	assert.Equal(t, `step "s": no provider bound to drafter`, err.Error())
 }
 
 func TestCompositionExecutor_AgentStepUsesTermination(t *testing.T) {
@@ -468,8 +471,13 @@ func TestCompositionExecutor_CancelledContext(t *testing.T) {
 	cancel()
 	out, err := exec(ctx, step, json.RawMessage(`"hello"`))
 	require.ErrorIs(t, err, context.Canceled)
-	assert.Contains(t, err.Error(), `step "s"`)
 	assert.Nil(t, out)
+
+	// The engine names the step.
+	comp := &composition.Composition{Version: 1, Output: "s", Steps: []*composition.Step{step}}
+	_, err = engine.New(exec).Execute(ctx, comp, json.RawMessage(`"hello"`))
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, `step "s": context canceled`, err.Error())
 }
 
 func TestCompositionExecutor_ResponseJSONPassthrough(t *testing.T) {

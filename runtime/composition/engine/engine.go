@@ -10,6 +10,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 )
 
 // StepExecutor runs one leaf step (prompt|agent|tool) and returns its raw output.
@@ -35,7 +36,14 @@ type Recorder interface {
 type Engine struct {
 	exec     StepExecutor
 	recorder Recorder
+	limits   limits.Limits
 }
+
+// SetLimits sets the resource limits the engine runs steps under (RFC 0020).
+// A step with a retry modifier is attempted l.EffectiveRetryAttempts() times;
+// its max_attempts narrows that only under l.UsePackLimits. Without a call
+// the runtime's defaults apply. Call it before Execute.
+func (e *Engine) SetLimits(l limits.Limits) { e.limits = l }
 
 // New builds an Engine around a StepExecutor.
 func New(exec StepExecutor) *Engine { return &Engine{exec: exec} }
@@ -182,18 +190,16 @@ func (e *Engine) runLeaf(ctx context.Context, step *composition.Step, scope Scop
 	return decodeOutput(out)
 }
 
-// execWithRetry invokes the executor, retrying per the step's retry modifier.
-// max_attempts is the total attempt count (a missing/zero/one modifier means a
-// single attempt). Returns the raw output, the number of attempts actually made,
-// and any error. The last error propagates when the budget is exhausted. Used
-// by runLeaf, so parallel branches inherit retry too.
+// execWithRetry invokes the executor, retrying per the step's retry modifier
+// (see retryAttempts). An attempt that fails as budget_exhausted
+// (limits.ErrBudgetExhausted) is never retried: another attempt would spend
+// past the limit (RFC 0020). Returns the raw output, the number of attempts
+// actually made, and any error; the last error propagates. Used by runLeaf,
+// so parallel branches inherit retry too.
 func (e *Engine) execWithRetry(
 	ctx context.Context, step *composition.Step, input json.RawMessage,
 ) (json.RawMessage, int, error) {
-	attempts := 1
-	if step.Modifiers != nil && step.Modifiers.Retry != nil && packspec.Deref(step.Modifiers.Retry.MaxAttempts, 0) > 1 {
-		attempts = packspec.Deref(step.Modifiers.Retry.MaxAttempts, 0)
-	}
+	attempts := e.retryAttempts(step)
 	var lastErr error
 	for i := 0; i < attempts; i++ {
 		if err := ctx.Err(); err != nil {
@@ -203,9 +209,28 @@ func (e *Engine) execWithRetry(
 		if err == nil {
 			return out, i + 1, nil
 		}
+		if errors.Is(err, limits.ErrBudgetExhausted) {
+			return nil, i + 1, err
+		}
 		lastErr = err
 	}
 	return nil, attempts, lastErr
+}
+
+// retryAttempts is the total attempts a step gets: 1 without a retry
+// modifier, otherwise the engine's Limits.EffectiveRetryAttempts(). The
+// modifier's max_attempts is a deprecated pack cap (RFC 0020): it counts only
+// under Limits.UsePackLimits, and then only to lower the count.
+func (e *Engine) retryAttempts(step *composition.Step) int {
+	if step.Modifiers == nil || step.Modifiers.Retry == nil {
+		return 1
+	}
+	attempts := e.limits.EffectiveRetryAttempts()
+	if packMax := packspec.Deref(step.Modifiers.Retry.MaxAttempts, 0); e.limits.UsePackLimits &&
+		packMax > 0 && packMax < attempts {
+		attempts = packMax
+	}
+	return attempts
 }
 
 // decodeOutput turns a step's raw JSON output into a scope value. Empty output and

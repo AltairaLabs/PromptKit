@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
+
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 )
 
 // errInjected is the canned failure fakeExec returns for simulated step errors.
@@ -594,7 +596,9 @@ func TestExecute_RetryExhaustedPropagatesError(t *testing.T) {
 	}
 	fe := newFakeExec(map[string]any{"flaky": "ok"})
 	fe.errOn["flaky"] = 5 // always fails within the 2-attempt budget
-	if _, err := New(fe.exec).Execute(context.Background(), comp, mustJSON(t, map[string]any{"x": 1})); err == nil {
+	eng := New(fe.exec)
+	eng.SetLimits(limits.Limits{UsePackLimits: true}) // max_attempts is a pack cap (RFC 0020)
+	if _, err := eng.Execute(context.Background(), comp, mustJSON(t, map[string]any{"x": 1})); err == nil {
 		t.Fatal("expected error after retries exhausted")
 	}
 	if fe.attempt["flaky"] != 2 {

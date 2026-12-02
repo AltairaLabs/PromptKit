@@ -252,6 +252,21 @@ Every workflow run now has a runtime limit of 100 total state visits, counting t
 | Resume a workflow with `ResumeWorkflow` | it runs under the defaults unless you pass `WithLimits` again | pass the same `WithLimits` you opened it with |
 | Match the agent-controlled cycle warning's text | `...it runs until the runtime's total-visit limit stops the workflow with budget_exhausted (declare max_visits and on_max_visits on a state to end it deliberately)`, also for packs that declare an `engine.budget` | update the match |
 
+#### Step retries take their attempt count from the runtime
+
+A composition step with a `retry` modifier gets `Limits.RetryAttempts` attempts (`sdk.WithLimits`, or `stage.CompositionExecutorDeps.Limits`), 3 by default, so `retry: {}` now retries where it ran once. A step's `retry.max_attempts` counts only under `UsePackLimits`, and then only to lower the count. An attempt that fails with an error that matches `ErrBudgetExhausted`, such as an agent step at its round limit, is not retried. A step without `retry` still runs once. A host that builds the engine itself sets the limits with `engine.Engine.SetLimits`.
+
+A composition step's error named the step twice for a prompt or agent step, as `step "a": step "a": <cause>`. It now names it once. The executor that `stage.NewCompositionStepExecutor` returns no longer adds the step's name to its errors; the engine does.
+
+| If you | You will see | Change |
+|---|---|---|
+| Write `retry: {}` | the step is attempted up to 3 times | set `Limits.RetryAttempts`, or remove `retry` for one attempt |
+| Rely on `retry.max_attempts` | the step is attempted the runtime's count, whatever the pack sets | set `Limits.RetryAttempts`, or `UsePackLimits: true` to let `max_attempts` lower it |
+| Set `max_attempts` above 3 with `UsePackLimits` | the step is attempted at most `Limits.RetryAttempts` times | raise `Limits.RetryAttempts` |
+| Retry a step whose agent loop reaches its round limit | one attempt; the error is returned at once | raise `Limits.AgentStepMaxRounds` if the step needs more rounds |
+| Match a prompt or agent step's error message | `step "<id>": <cause>`, with the step named once | match the new message, or use `errors.Is` and `errors.As` |
+| Call the executor from `stage.NewCompositionStepExecutor` directly | its errors no longer start with `step "<id>": ` | add the step's name yourself if you need it |
+
 ### Workflows
 
 #### A state writes only its own artifacts

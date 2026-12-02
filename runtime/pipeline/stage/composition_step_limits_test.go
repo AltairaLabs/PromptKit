@@ -13,6 +13,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -57,7 +58,7 @@ func TestCompositionRecorder_AgentStepRoundLimitIsRecorded(t *testing.T) {
 	require.True(t, errors.As(err, &maxErr))
 	assert.Equal(t, 2, maxErr.Rounds)
 	assert.Equal(t, limits.LimitAgentStepMaxRounds, limits.ExhaustedLimit(err))
-	assert.Contains(t, err.Error(), `step "ag": provider stage: max rounds (2) exceeded`)
+	assert.Equal(t, `step "ag": provider stage: max rounds (2) exceeded`, err.Error())
 
 	snap := rec.Snapshot()
 	require.NotNil(t, snap)
@@ -68,7 +69,76 @@ func TestCompositionRecorder_AgentStepRoundLimitIsRecorded(t *testing.T) {
 	}, snap.Steps[0])
 }
 
-// The agent step's round stop reads as the step's other failures do.
+// Spec rule 5 (RFC 0020): an agent step that stops at its round limit is not
+// retried, even with `retry: {}`, and the stage's engine runs under
+// deps.Limits.
+func TestCompositionStage_AgentStepRoundLimitIsNotRetried(t *testing.T) {
+	deps, base := stepToolsetDeps(t, true)
+	prov := &searchForeverProvider{stepToolsProvider: base}
+	deps.Provider = prov
+	deps.Limits = limits.Limits{AgentStepMaxRounds: 2, RetryAttempts: 4}
+	rec := NewCompositionRecorder()
+	comp := &composition.Composition{Version: 1, Output: "ag", Steps: []*composition.Step{
+		{ID: "ag", Kind: composition.KindAgent, PromptTask: "p", Tools: []string{"search_kb"},
+			Modifiers: &composition.StepModifiers{Retry: &composition.RetryModifier{}}},
+	}}
+
+	_, err := NewCompositionStageWithRecorder("c", comp, deps, rec).eng.
+		Execute(context.Background(), comp, json.RawMessage(`"go"`))
+	require.Error(t, err)
+	assert.Equal(t, `step "ag": provider stage: max rounds (2) exceeded`, err.Error())
+	assert.Equal(t, 2, prov.rounds)
+	snap := rec.Snapshot()
+	require.NotNil(t, snap)
+	require.Len(t, snap.Steps, 1)
+	assert.Equal(t, 1, snap.Steps[0].Attempt)
+}
+
+// An ordinary step failure is retried RetryAttempts times by the stage's
+// engine (deps.Limits), and names the step once.
+func TestCompositionStage_StepRetriesUnderDepsLimits(t *testing.T) {
+	deps, base := stepToolsetDeps(t, true)
+	deps.Provider = downProvider{base}
+	deps.Limits = limits.Limits{RetryAttempts: 2}
+	rec := NewCompositionRecorder()
+	comp := &composition.Composition{Version: 1, Output: "s", Steps: []*composition.Step{
+		{ID: "s", Kind: composition.KindPrompt, PromptTask: "p",
+			Modifiers: &composition.StepModifiers{Retry: &composition.RetryModifier{}}},
+	}}
+
+	_, err := NewCompositionStageWithRecorder("c", comp, deps, rec).eng.
+		Execute(context.Background(), comp, json.RawMessage(`"go"`))
+	require.Error(t, err)
+	assert.Equal(t, `step "s": provider call failed: provider down`, err.Error())
+	snap := rec.Snapshot()
+	require.NotNil(t, snap)
+	require.Len(t, snap.Steps, 1)
+	assert.Equal(t, 2, snap.Steps[0].Attempt)
+}
+
+// A ToolPolicy with UsePackLimits honors max_attempts, as it honors the
+// pack's other caps.
+func TestCompositionStage_ToolPolicyUsePackLimitsNarrowsRetry(t *testing.T) {
+	deps, base := stepToolsetDeps(t, true)
+	deps.Provider = downProvider{base}
+	deps.ToolPolicy = &pipeline.ToolPolicy{UsePackLimits: true}
+	rec := NewCompositionRecorder()
+	comp := &composition.Composition{Version: 1, Output: "s", Steps: []*composition.Step{
+		{ID: "s", Kind: composition.KindPrompt, PromptTask: "p",
+			Modifiers: &composition.StepModifiers{Retry: &composition.RetryModifier{MaxAttempts: packspec.Ptr(1)}}},
+	}}
+
+	_, err := NewCompositionStageWithRecorder("c", comp, deps, rec).eng.
+		Execute(context.Background(), comp, json.RawMessage(`"go"`))
+	require.Error(t, err)
+	snap := rec.Snapshot()
+	require.NotNil(t, snap)
+	require.Len(t, snap.Steps, 1)
+	assert.Equal(t, 1, snap.Steps[0].Attempt)
+}
+
+// The executor reports an agent step's round stop without the step's name:
+// the engine names the step.
 func TestCompositionExecutor_AgentStepRoundLimitMessage(t *testing.T) {
 	deps, base := stepToolsetDeps(t, true)
 	deps.Provider = &searchForeverProvider{stepToolsProvider: base}
@@ -78,7 +148,7 @@ func TestCompositionExecutor_AgentStepRoundLimitMessage(t *testing.T) {
 		&composition.Step{ID: "ag", Kind: composition.KindAgent, PromptTask: "p", Tools: []string{"search_kb"}},
 		json.RawMessage(`"go"`))
 	require.Error(t, err)
-	assert.Equal(t, `step "ag": provider stage: max rounds (2) exceeded`, err.Error())
+	assert.Equal(t, `provider stage: max rounds (2) exceeded`, err.Error())
 	assert.Equal(t, limits.LimitAgentStepMaxRounds, limits.ExhaustedLimit(err))
 }
 
