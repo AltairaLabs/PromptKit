@@ -841,6 +841,11 @@ func (c *Conversation) PendingTools(ctx context.Context) ([]*sdktools.PendingToo
 // are loaded from the pack; this allows inspecting them or registering
 // custom executors.
 //
+// The tools of the conversation's own MCP servers (WithMCP, WithMCPServer)
+// are not held here: they belong to the conversation alone, so a registry
+// shared through WithToolRegistry never sees them. Use
+// [Conversation.MCPTools] to list them.
+//
 //	for name, desc := range conv.ToolRegistry().GetTools() {
 //	    fmt.Printf("Tool: %s (%s)\n", name, desc.Description)
 //	}

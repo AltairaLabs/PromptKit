@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/mcp"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 )
@@ -175,4 +176,52 @@ func TestMCPToolSync_CloseStopsRetries(t *testing.T) {
 	sync.mu.Lock()
 	assert.Empty(t, sync.retrying, "no retry starts after close")
 	sync.mu.Unlock()
+}
+
+// The held-change contract against a real MCP server (go-sdk over Streamable
+// HTTP): its notifications/tools/list_changed reaches the running
+// conversation as mcp.tools.changed and leaves its tools array as it was; a
+// conversation opened afterwards is offered the added tool (#2958).
+func TestMCPSnapshot_RealServerListChangeIsHeldForTheNextSession(t *testing.T) {
+	server := gosdk.NewServer(&gosdk.Implementation{Name: "docs", Version: "1"}, nil)
+	noop := func(context.Context, *gosdk.CallToolRequest, struct{}) (*gosdk.CallToolResult, any, error) {
+		return &gosdk.CallToolResult{}, nil, nil
+	}
+	gosdk.AddTool(server, &gosdk.Tool{Name: "search"}, noop)
+	srv := httptest.NewServer(gosdk.NewStreamableHTTPHandler(func(*http.Request) *gosdk.Server { return server }, nil))
+	// A cleanup, registered first so it runs last: the conversations' MCP
+	// connections close before the server waits for them.
+	t.Cleanup(srv.Close)
+
+	bus := events.NewEventBus()
+	t.Cleanup(bus.Close)
+	changed := subscribe(bus, events.EventMCPToolsChanged)
+	open := func(prov *mcpScriptProvider) *Conversation {
+		conv, err := Open(mcpPack(t, `["mcp__docs__*"]`), "chat", WithProvider(prov), WithSkipSchemaValidation(),
+			WithMCPServer(NewMCPServerByName("docs")), WithMCPEndpoints(&StaticMCPEndpointResolver{URL: srv.URL}),
+			WithEventBus(bus))
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = conv.Close() })
+		return conv
+	}
+	prov := newMCPScriptProvider(nil)
+	conv := open(prov)
+	_, err := conv.Send(context.Background(), "one")
+	require.NoError(t, err)
+
+	gosdk.AddTool(server, &gosdk.Tool{Name: "fetch"}, noop)
+
+	e := nextEvent(t, changed)
+	assert.Equal(t, &events.MCPToolsChangedData{
+		Server: "docs", Added: []string{"mcp__docs__fetch"}, GlobAdmitted: []string{"mcp__docs__fetch"},
+	}, e.Data)
+	assert.Equal(t, conv.ID(), e.SessionID)
+	_, err = conv.Send(context.Background(), "two")
+	require.NoError(t, err)
+	assert.Equal(t, [][]string{{"mcp__docs__search"}, {"mcp__docs__search"}}, prov.offered())
+
+	later := newMCPScriptProvider(nil)
+	_, err = open(later).Send(context.Background(), "three")
+	require.NoError(t, err)
+	assert.Equal(t, [][]string{{"mcp__docs__fetch", "mcp__docs__search"}}, later.offered())
 }

@@ -148,7 +148,9 @@ conv.EventBus().Subscribe(events.EventMCPToolsChanged, func(e *events.Event) {
 })
 ```
 
-A tool the server removed stays offered until the conversation ends. A call to it does not reach the server, and the model gets `Tool execution failed: MCP tool <name> is no longer available: server "<server>" removed it after this conversation started`.
+A tool the server removed stays offered until the conversation ends. A call to it does not reach the server, and the model gets `Tool execution failed: MCP tool <name> is no longer available: server "<server>" removed it after this conversation started`. This refusal covers the servers added with `WithMCP` and `WithMCPServer`; a tool of an MCP server the host wired into a registry passed with `WithToolRegistry` runs on the host's executor, which decides.
+
+A fork (`conv.Fork()`) lists the servers again when it is created, so it takes each server's latest list, not the parent's snapshot.
 
 ## Verify
 
@@ -168,7 +170,7 @@ Each MCP tool appears as `mcp__{serverName}__{toolName}`. They belong to this co
 |---|---|
 | `MCPTools` lacks a server's tools | The server could not list its tools when the conversation opened. The SDK logs a warning and retries in the background until the server answers; the conversation offers the tools from the turn after. |
 | A tool the server added is never offered | The conversation keeps the list it opened with. Open a new conversation to get the new list. |
-| Tools are registered but the model never calls them | The prompt does not list them. Add the names or an `mcp__{serverName}__*` entry (step 4). |
+| `MCPTools` lists the tools but the model never calls them | The prompt does not list them. Add the names or an `mcp__{serverName}__*` entry (step 4). |
 | A tool is missing | The server's `ToolFilter` excludes it. |
 
 ## Related

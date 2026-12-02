@@ -3367,7 +3367,7 @@ If no handler has been registered via [Conversation.OnStreamEvent](<#Conversatio
 Returns the complete Response or an error.
 
 <a name="Conversation.ToolRegistry"></a>
-### func \(\*Conversation\) [ToolRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L847>)
+### func \(\*Conversation\) [ToolRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L852>)
 
 ```go
 func (c *Conversation) ToolRegistry() *tools.Registry
@@ -3376,6 +3376,8 @@ func (c *Conversation) ToolRegistry() *tools.Registry
 ToolRegistry returns the underlying tool registry.
 
 This is a power\-user method for direct registry access. Tool descriptors are loaded from the pack; this allows inspecting them or registering custom executors.
+
+The tools of the conversation's own MCP servers \(WithMCP, WithMCPServer\) are not held here: they belong to the conversation alone, so a registry shared through WithToolRegistry never sees them. Use [Conversation.MCPTools](<#Conversation.MCPTools>) to list them.
 
 ```
 for name, desc := range conv.ToolRegistry().GetTools() {
