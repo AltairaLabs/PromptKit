@@ -259,9 +259,10 @@ func writeRefundSkillDir(t *testing.T) string {
 
 // A skill the realtime model activates grants its tools to this
 // conversation: the session is given them before the activation's result.
-// The session's tool calls run on the session's context, which must carry the
-// conversation's active skills, or the activation lands on a set the
-// conversation never reads and nothing is granted.
+// The session's tool calls run on the executor the conversation's toolset
+// binds to its own active skills, so the activation lands on the set the
+// conversation reads. Re-pointed (#2955): the grant is appended to the
+// session's tools, after the tools it held.
 func TestDuplexToolOffer_SkillActivationGivesTheSessionTheGrantedTool(t *testing.T) {
 	provider := &updatingToolProvider{toolAwareStreamingProvider: newToolAwareStreamingProvider(
 		[]types.MessageToolCall{{ID: "call_1", Name: "skill__activate",
@@ -285,8 +286,8 @@ func TestDuplexToolOffer_SkillActivationGivesTheSessionTheGrantedTool(t *testing
 	created := provider.createdWith()
 	require.Len(t, created, 1)
 	assert.NotContains(t, toolDefNamesOf(created[0].Tools), "refund", "refund is offered only once granted")
-	assert.Equal(t, [][]string{{"lookup_order", "refund", "skill__activate", "skill__deactivate",
-		"skill__read_resource"}}, provider.created().toolUpdates())
+	assert.Equal(t, [][]string{{"lookup_order", "skill__activate", "skill__deactivate",
+		"skill__read_resource", "refund"}}, provider.created().toolUpdates())
 }
 
 func toolDefNamesOf(defs []providers.StreamingToolDefinition) []string {

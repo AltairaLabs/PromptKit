@@ -53,7 +53,9 @@ func TestMCP_HostAndSessionToolsRunInOneSession(t *testing.T) {
 	_ = hostMCP.RegisterServer(mcp.ServerConfig{Name: "hostsrv", URL: "http://host"})
 	hostMCP.tools = map[string][]mcp.Tool{"hostsrv": {{Name: "hping", InputSchema: json.RawMessage(`{"type":"object"}`)}}}
 	hostMCP.callFunc = func(string, json.RawMessage) (*mcp.ToolCallResponse, error) {
+		recordingHitsMu.Lock()
 		hits = append(hits, "host")
+		recordingHitsMu.Unlock()
 		return &mcp.ToolCallResponse{Content: []mcp.Content{{Type: "text", Text: "host"}}}, nil
 	}
 	host := tools.NewRegistry()

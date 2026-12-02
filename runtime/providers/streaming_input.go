@@ -207,6 +207,29 @@ type StreamToolUpdater interface {
 	UpdateTools(ctx context.Context, tools []StreamingToolDefinition) error
 }
 
+// StreamSessionUpdate is a change of a live session's tools and
+// instructions, applied together.
+type StreamSessionUpdate struct {
+	// Tools replace the session's tools; an empty list leaves it none.
+	Tools []StreamingToolDefinition
+	// Instructions replace the session's instructions (its system prompt).
+	Instructions string
+}
+
+// StreamSessionUpdater is an optional interface for streaming sessions whose
+// tools and instructions can be replaced together, in one update, so the
+// model never answers with one changed and the other not: a workflow state
+// change gives the session the new state's tools and prompt at once.
+// OpenAI Realtime (and Azure, which is the same session) implements it with
+// one session.update. A nil error means the update was sent, as for
+// StreamToolUpdater.
+//
+// A session without it keeps its instructions; one that is a
+// StreamToolUpdater still has its tools changed.
+type StreamSessionUpdater interface {
+	UpdateSession(ctx context.Context, update StreamSessionUpdate) error
+}
+
 // StreamInputSupport extends the Provider interface for bidirectional streaming.
 // Providers that implement this interface can handle streaming media input
 // (e.g., real-time audio) and provide streaming responses.

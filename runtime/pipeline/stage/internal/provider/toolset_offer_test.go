@@ -786,7 +786,6 @@ func TestToolset_ActiveSkillToolOverTheBudgetIsRefusedForTheBudget(t *testing.T)
 	assert.Equal(t, "Tool refund not executed: the tool call limit for this turn is reached", calls[2].results["c2"])
 }
 
-
 // DescribeTool renaming one tool to the name of another it withholds does not
 // make the withheld tool callable: a call to that name is refused and the
 // withheld tool does not run.

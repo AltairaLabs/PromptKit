@@ -200,6 +200,10 @@ type activeSetKey struct{}
 // tools.Registry, serve concurrent conversations without their activations
 // reaching each other. It mirrors tools.WithMCPRegistry, which exists for the
 // same reason.
+//
+// Deprecated: pass the session's set to the executor instead of on the
+// context: set it under SessionKey for the skills Capability's Bind, or use
+// NewSessionToolExecutor.
 func WithActiveSet(ctx context.Context, set *ActiveSet) context.Context {
 	if set == nil {
 		return ctx

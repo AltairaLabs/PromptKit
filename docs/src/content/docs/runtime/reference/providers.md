@@ -390,6 +390,8 @@ The package provides:
   - [func \(s \*StreamSemaphore\) Acquire\(ctx context.Context\) error](<#StreamSemaphore.Acquire>)
   - [func \(s \*StreamSemaphore\) Limit\(\) int](<#StreamSemaphore.Limit>)
   - [func \(s \*StreamSemaphore\) Release\(\)](<#StreamSemaphore.Release>)
+- [type StreamSessionUpdate](<#StreamSessionUpdate>)
+- [type StreamSessionUpdater](<#StreamSessionUpdater>)
 - [type StreamToolUpdater](<#StreamToolUpdater>)
 - [type StreamingCapabilities](<#StreamingCapabilities>)
 - [type StreamingInputConfig](<#StreamingInputConfig>)
@@ -1343,7 +1345,7 @@ func WithoutAssistantAudio(msg types.Message) types.Message
 WithoutAssistantAudio returns msg without its audio parts when msg is an assistant message, for an API that takes no audio there: a realtime session stores each spoken reply with its audio and its transcript, and the transcript is what such a model is sent. Any other message is returned unchanged, so user audio meets the provider's own rule. The caller's message is not modified. An assistant message left with no parts keeps its Content.
 
 <a name="AudioStreamingCapabilities"></a>
-## type [AudioStreamingCapabilities](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L427-L449>)
+## type [AudioStreamingCapabilities](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L450-L472>)
 
 AudioStreamingCapabilities describes audio streaming support.
 
@@ -2229,7 +2231,7 @@ func (BedrockEventStreamFrameDetector) PeekFirstFrame(r io.Reader) ([]byte, erro
 PeekFirstFrame reads one complete event\-stream message from r and returns the raw bytes. The reader must be positioned at the start of a message boundary.
 
 <a name="ContextNoter"></a>
-## type [ContextNoter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L338-L340>)
+## type [ContextNoter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L361-L363>)
 
 ContextNoter is an optional StreamInputSession interface for a session that can add a note to the model's conversation: an instruction the model reads with the turns that follow, that asks for no reply and that the caller neither hears nor sees. The duplex pipeline adds one when a guardrail blocks a turn, since the guardrail's message is spoken outside the model's conversation and the model would otherwise not know its reply, or the caller's input, was withheld.
 
@@ -2744,7 +2746,7 @@ func (r *JitterHealthReporter) Report(m *StreamMetrics, jb jitterHealthCounters,
 Report emits the counter deltas since the last call to m \(nil\-safe\) for the given direction \("input"/"output"\). jb is the live jitter buffer. This is a DIRECT\-UPDATE path: it never publishes to the event bus \(see the off\-bus invariant on StreamMetrics\).
 
 <a name="LateInputTranscriber"></a>
-## type [LateInputTranscriber](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L377-L381>)
+## type [LateInputTranscriber](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L400-L404>)
 
 LateInputTranscriber is an optional interface a StreamInputSupport provider implements to declare that it delivers the user's input transcription AFTER the assistant response has already begun — e.g. OpenAI Realtime, whose Whisper transcription arrives asynchronously, after the model has started replying.
 
@@ -2759,7 +2761,7 @@ type LateInputTranscriber interface {
 ```
 
 <a name="LateUsageReporter"></a>
-## type [LateUsageReporter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L394-L398>)
+## type [LateUsageReporter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L417-L421>)
 
 LateUsageReporter is an optional interface a StreamInputSupport provider implements to declare that its sessions can report a call's usage after the call has ended: Gemini Live reports a tool\-call turn's usage, and an interrupted reply's, on the turn completion that follows.
 
@@ -3133,7 +3135,7 @@ type OutOfBandSpeech struct {
 ```
 
 <a name="OutputAudio"></a>
-## type [OutputAudio](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L358-L366>)
+## type [OutputAudio](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L381-L389>)
 
 OutputAudio describes a session's spoken output.
 
@@ -3150,7 +3152,7 @@ type OutputAudio struct {
 ```
 
 <a name="OutputAudioReporter"></a>
-## type [OutputAudioReporter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L353-L355>)
+## type [OutputAudioReporter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L376-L378>)
 
 OutputAudioReporter is an optional StreamInputSession interface reporting the session's spoken output, so audio the pipeline plays alongside the session's replies \(a cue's clip\) matches their voice and format. ok is false for a session whose replies are not spoken.
 
@@ -3185,7 +3187,7 @@ type PlatformEmbeddingSpec struct {
 ```
 
 <a name="PlayoutHolder"></a>
-## type [PlayoutHolder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L275-L285>)
+## type [PlayoutHolder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L298-L308>)
 
 PlayoutHolder is an optional StreamInputSession interface for a session that estimates how much of a reply's audio the caller has heard from the audio it delivers: to tell a caller speaking over a reply that still plays \(barge\-in\) from one starting a new turn, and to cut its own copy of an interrupted reply to what was heard.
 
@@ -4071,7 +4073,7 @@ const (
 ```
 
 <a name="ResponseInterrupter"></a>
-## type [ResponseInterrupter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L250-L252>)
+## type [ResponseInterrupter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L273-L275>)
 
 ResponseInterrupter is an optional StreamInputSession interface for a session that can stop a reply on the caller's behalf, the way a barge\-in stops it. The duplex pipeline calls it when a guardrail blocks the reply.
 
@@ -4567,7 +4569,7 @@ type StreamInputSession interface {
 ```
 
 <a name="StreamInputSupport"></a>
-## type [StreamInputSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L213-L228>)
+## type [StreamInputSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L236-L251>)
 
 StreamInputSupport extends the Provider interface for bidirectional streaming. Providers that implement this interface can handle streaming media input \(e.g., real\-time audio\) and provide streaming responses.
 
@@ -5243,6 +5245,33 @@ Release returns one slot to the semaphore. Nil\-safe.
 
 Release of a token that was not acquired will cause semaphore.Weighted to panic — callers must pair each successful Acquire with exactly one Release, typically via defer.
 
+<a name="StreamSessionUpdate"></a>
+## type [StreamSessionUpdate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L212-L217>)
+
+StreamSessionUpdate is a change of a live session's tools and instructions, applied together.
+
+```go
+type StreamSessionUpdate struct {
+    // Tools replace the session's tools; an empty list leaves it none.
+    Tools []StreamingToolDefinition
+    // Instructions replace the session's instructions (its system prompt).
+    Instructions string
+}
+```
+
+<a name="StreamSessionUpdater"></a>
+## type [StreamSessionUpdater](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L229-L231>)
+
+StreamSessionUpdater is an optional interface for streaming sessions whose tools and instructions can be replaced together, in one update, so the model never answers with one changed and the other not: a workflow state change gives the session the new state's tools and prompt at once. OpenAI Realtime \(and Azure, which is the same session\) implements it with one session.update. A nil error means the update was sent, as for StreamToolUpdater.
+
+A session without it keeps its instructions; one that is a StreamToolUpdater still has its tools changed.
+
+```go
+type StreamSessionUpdater interface {
+    UpdateSession(ctx context.Context, update StreamSessionUpdate) error
+}
+```
+
 <a name="StreamToolUpdater"></a>
 ## type [StreamToolUpdater](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L206-L208>)
 
@@ -5257,7 +5286,7 @@ type StreamToolUpdater interface {
 ```
 
 <a name="StreamingCapabilities"></a>
-## type [StreamingCapabilities](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L401-L424>)
+## type [StreamingCapabilities](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L424-L447>)
 
 StreamingCapabilities describes what streaming features a provider supports.
 
@@ -5326,7 +5355,7 @@ type StreamingInputConfig struct {
 ```
 
 <a name="StreamingInputConfig.Validate"></a>
-### func \(\*StreamingInputConfig\) [Validate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L486>)
+### func \(\*StreamingInputConfig\) [Validate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L509>)
 
 ```go
 func (r *StreamingInputConfig) Validate() error
@@ -5388,7 +5417,7 @@ type ToolDescriptor struct {
 ```
 
 <a name="ToolResponse"></a>
-## type [ToolResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L514-L524>)
+## type [ToolResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L537-L547>)
 
 ToolResponse represents a single tool execution result.
 
@@ -5407,7 +5436,7 @@ type ToolResponse struct {
 ```
 
 <a name="ToolResponsePartsSupport"></a>
-## type [ToolResponsePartsSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L530-L532>)
+## type [ToolResponsePartsSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L553-L555>)
 
 ToolResponsePartsSupport is an optional interface for streaming sessions that can send a tool result's media parts \(ToolResponse.Parts\) to the model. A session without it, or returning false, is sent the same responses and sends only their text Result.
 
@@ -5418,7 +5447,7 @@ type ToolResponsePartsSupport interface {
 ```
 
 <a name="ToolResponseSupport"></a>
-## type [ToolResponseSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L500-L511>)
+## type [ToolResponseSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L523-L534>)
 
 ToolResponseSupport is an optional interface for streaming sessions that support tool calling. When the model returns a tool call, the caller can execute the tool and send the result back using this interface. The session will then continue generating a response based on the tool result.
 
@@ -5488,7 +5517,7 @@ type ToolSupport interface {
 ```
 
 <a name="TranscriptLagger"></a>
-## type [TranscriptLagger](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L294-L298>)
+## type [TranscriptLagger](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L317-L321>)
 
 TranscriptLagger is an optional StreamInputSession interface for a session whose transcript of a reply's audio can arrive after that audio. A pipeline that releases a reply's audio as the guardrails pass its transcript would otherwise release audio whose words were not judged yet, so it holds back OutputTranscriptLag of the audio received most recently. A session that does not implement it delivers each piece of transcript no later than the last of its audio.
 
@@ -5501,7 +5530,7 @@ type TranscriptLagger interface {
 ```
 
 <a name="TurnForgetter"></a>
-## type [TurnForgetter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L318-L320>)
+## type [TurnForgetter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L341-L343>)
 
 TurnForgetter is an optional StreamInputSession interface for a session that can take a turn out of the model's conversation. The duplex pipeline calls it when an input guardrail blocks a spoken turn: the model heard the audio before its transcript existed, so cutting the reply leaves the caller's turn, and what was said back, in the model's context, and a later turn can revive what the guardrail blocked.
 
@@ -5602,7 +5631,7 @@ func (e *ValidationAbortError) Error() string
 Error returns the error message for this validation abort error.
 
 <a name="VideoResolution"></a>
-## type [VideoResolution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L475-L478>)
+## type [VideoResolution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L498-L501>)
 
 VideoResolution represents a video resolution.
 
@@ -5614,7 +5643,7 @@ type VideoResolution struct {
 ```
 
 <a name="VideoResolution.String"></a>
-### func \(VideoResolution\) [String](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L481>)
+### func \(VideoResolution\) [String](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L504>)
 
 ```go
 func (r VideoResolution) String() string
@@ -5623,7 +5652,7 @@ func (r VideoResolution) String() string
 String returns a string representation of the resolution \(e.g., "1920x1080"\)
 
 <a name="VideoStreamingCapabilities"></a>
-## type [VideoStreamingCapabilities](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L452-L472>)
+## type [VideoStreamingCapabilities](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L475-L495>)
 
 VideoStreamingCapabilities describes video streaming support.
 

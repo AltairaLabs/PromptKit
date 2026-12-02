@@ -16,6 +16,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/provider"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -75,6 +76,10 @@ type DuplexToolConfig struct {
 	Caller types.Caller
 	// ToolGrants returns the tools granted beyond the prompt's
 	// (ProviderConfig.ToolGrants): exact names, never patterns.
+	// Ignored with Toolset set.
+	//
+	// Deprecated: set Toolset; a skill's grants are its activation in the
+	// toolset's inputs (toolset.Inputs.Skills).
 	ToolGrants func() []string
 	// DescribeTool shapes how a tool is described to the model
 	// (ProviderConfig.DescribeTool).
@@ -85,6 +90,18 @@ type DuplexToolConfig struct {
 	// Source is the origin of the provider calls: "agent" (default), "judge",
 	// "selfplay" (ProviderConfig.Source).
 	Source string
+	// Toolset, when set, is the session's tools (runtime/toolset): the
+	// session is given, and may call, only what its active set holds. A tool
+	// of the host's StreamingInputConfig.Tools is given to the session, and
+	// runs, only when the toolset holds it too: put it in the toolset's
+	// inputs (toolset.Inputs.ClientTools).
+	Toolset *toolset.SessionToolset
+	// RefreshTools, when set, brings Toolset up to date before a tool turn
+	// begins (a user turn, or a reply the session starts on its own), so a
+	// tool the host registered since, or a changed definition, reaches the
+	// session in that turn's update. It is called with no lock of the
+	// stage's held.
+	RefreshTools func()
 }
 
 // SetToolExecution makes the stage run the session's tool calls through the
@@ -244,9 +261,13 @@ func (s *DuplexProviderStage) toolRunner() *provider.ToolRunner {
 			DescribeTool: dt.cfg.DescribeTool,
 		},
 		StateResolver: dt.resolver,
+		Toolset:       dt.cfg.Toolset,
 		// The session's syncs record what DescribeTool made of each tool they
 		// offered (descriptorCollector.view), so a round's check reuses it.
 		Views: &dt.view,
+	}
+	if r.Toolset != nil {
+		r.Config.ToolGrants = nil // the toolset holds the grants
 	}
 	r.Availability = func(called []*tools.ToolDescriptor, excluded map[string]bool) provider.RoundRefusals {
 		return s.roundRefusals(r, called, excluded)
@@ -283,32 +304,60 @@ func (s *DuplexProviderStage) roundRefusals(
 	o := &s.tools.offer
 	held := o.heldSet()
 	fixed := !s.sessionCanUpdateTools() || o.updateFailed.Load()
+	ts := s.tools.cfg.Toolset
 	return provider.RefuseAmong(called, func(name string) (string, bool) {
 		switch {
 		case wanted[name] && (held[name] || excluded[name]):
 			return "", false
 		case fixed && wanted[name] != held[name]:
 			return o.sessionSyncRefusal(name, wanted[name]), true
+		case ts != nil:
+			return toolsetRefusal(ts, name), true
 		default:
 			return provider.NotAvailableRefusal(name), true
 		}
 	})
 }
 
-// sessionCanUpdateTools reports whether the session can change its tools
-// (providers.StreamToolUpdater).
+// toolsetRefusal is the refusal of a call to name, a tool the toolset does
+// not let the model call: as a deactivated skill's tool when only revoked
+// skills granted it, else as not available.
+func toolsetRefusal(ts *toolset.SessionToolset, name string) string {
+	if e, ok := ts.Lookup(name); ok && !ts.Allows(name) {
+		return provider.RevokedSkillRefusal(name, e.Skill)
+	}
+	return provider.NotAvailableRefusal(name)
+}
+
+// sessionCanUpdateTools reports whether the session can change its tools:
+// a providers.StreamToolUpdater, or with a toolset a
+// providers.StreamSessionUpdater, which the sync then uses.
 func (s *DuplexProviderStage) sessionCanUpdateTools() bool {
-	_, ok := s.session.(providers.StreamToolUpdater)
-	return ok
+	if _, ok := s.session.(providers.StreamToolUpdater); ok {
+		return true
+	}
+	_, ok := s.session.(providers.StreamSessionUpdater)
+	return ok && s.tools.cfg.Toolset != nil
 }
 
 // sessionOffers reports which of called the session is offered, by the
-// rules its sync applies (sessionTools): the called tools the conversation
-// offers (provider.ToolRunner.OfferedAmong, without the turn's exclusions), merged with the
-// host's tools. Only called is resolved, and DescribeTool's outcome for a
-// tool is taken from the session's last sync where it described it.
+// rules its sync applies (sessionTools): the conversation's offer, without
+// the turn's exclusions, merged with the host's tools. With a toolset the
+// offer is its active set as DescribeTool describes it (toolsetOffer);
+// otherwise it is the called tools the conversation offers
+// (provider.ToolRunner.OfferedAmong), only called resolved, and DescribeTool's
+// outcome for a tool taken from the session's last sync where it described
+// it.
 func (s *DuplexProviderStage) sessionOffers(r *provider.ToolRunner, called []*tools.ToolDescriptor) map[string]bool {
-	offered := r.OfferedAmong(s.allowedTools(), called)
+	var offered map[string]bool
+	if r.Toolset != nil {
+		offered = make(map[string]bool, len(called))
+		for _, d := range s.toolsetOffer(r.Toolset, nil) {
+			offered[d.Name] = true
+		}
+	} else {
+		offered = r.OfferedAmong(s.allowedTools(), called)
+	}
 	offer := make([]*tools.ToolDescriptor, 0, len(offered))
 	for _, tool := range called {
 		if offered[tool.Name] {
@@ -389,6 +438,7 @@ func (s *DuplexProviderStage) beginToolUserTurn(ctx context.Context) {
 	opened := ct.openRoundLocked()
 	ct.newTurnDue = false
 	ct.mu.Unlock()
+	s.refreshTools()
 	s.syncSessionTools(ctx, turn, nil, true)
 	s.emitRoundStarted(ctx, opened)
 }
@@ -433,7 +483,15 @@ func (s *DuplexProviderStage) openToolRoundIfIdle(ctx context.Context) {
 // started with, so nothing more is recorded as offered. Nil-safe on turn.
 func (s *DuplexProviderStage) syncStartedTurn(ctx context.Context, turn *duplexToolTurn) {
 	if turn != nil {
+		s.refreshTools()
 		s.syncSessionTools(ctx, turn, nil, false)
+	}
+}
+
+// refreshTools runs the host's RefreshTools, when it set one.
+func (s *DuplexProviderStage) refreshTools() {
+	if s.tools != nil && s.tools.cfg.RefreshTools != nil {
+		s.tools.cfg.RefreshTools()
 	}
 }
 
@@ -1003,6 +1061,7 @@ func (s *DuplexProviderStage) runToolJob(ctx context.Context, job *duplexToolJob
 // refusal cap (refuseStoppedTurn).
 func (s *DuplexProviderStage) runRound(ctx context.Context, job *duplexToolJob) *duplexToolResult {
 	out := job.turn.RunRoundPastPending(ctx, job.calls, job.rr)
+	s.applyStateChange(ctx)
 	s.syncSessionTools(ctx, job.turn, job.turn.Excluded, true)
 	if out.AllRefused {
 		if res, stopped := s.countRefusedRound(job); stopped {

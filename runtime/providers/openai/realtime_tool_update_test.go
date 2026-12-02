@@ -133,6 +133,34 @@ func TestRealtimeUpdateTools_EmptyClearsTheTools(t *testing.T) {
 	assert.Equal(t, map[string]any{"type": "realtime", "tools": []any{}, "tool_choice": "auto"}, ev["session"])
 }
 
+// UpdateSession sends the tools and the instructions in one session.update,
+// so the model's next reply has both (a workflow state change).
+func TestRealtimeUpdateSession_SendsToolsAndInstructionsInOneUpdate(t *testing.T) {
+	received := make(chan map[string]any, 16)
+	srv := newClientEventServer(t, received)
+	session := openProviderSession(t, srv, audioStreamRequest())
+	recvEvent(t, received)
+
+	updater, ok := session.(providers.StreamSessionUpdater)
+	require.True(t, ok, "the OpenAI realtime session can change its tools and instructions together")
+	require.NoError(t, updater.UpdateSession(context.Background(), providers.StreamSessionUpdate{
+		Tools: []providers.StreamingToolDefinition{lookupOrderTool()}, Instructions: "You are the human state.",
+	}))
+
+	ev := recvEvent(t, received)
+	assert.Equal(t, "session.update", ev["type"])
+	assert.Equal(t, map[string]any{
+		"type":         "realtime",
+		"tools":        []any{lookupOrderWire()},
+		"tool_choice":  "auto",
+		"instructions": "You are the human state.",
+	}, ev["session"])
+	cfg := session.(*realtimeSessionBookkeeping).Config()
+	assert.Equal(t, "You are the human state.", cfg.Instructions, "Config rebuilds the session as it is now")
+	require.Len(t, cfg.Tools, 1)
+	assert.Equal(t, "lookup_order", cfg.Tools[0].Name)
+}
+
 // A closed session refuses the update.
 func TestRealtimeUpdateTools_ClosedSessionErrors(t *testing.T) {
 	received := make(chan map[string]any, 16)

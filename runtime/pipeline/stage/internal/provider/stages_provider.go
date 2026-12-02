@@ -275,7 +275,11 @@ type ProviderConfig struct {
 	// applied after ToolSelector narrowing, so a selector never hides a tool
 	// the model was just told it gained. Each grant is a tool name, matched
 	// exactly: unlike an allowed_tools entry, a trailing "*" is not a
-	// wildcard, so a grant offers at most the one tool it names.
+	// wildcard, so a grant offers at most the one tool it names. Ignored with
+	// Toolset set.
+	//
+	// Deprecated: set Toolset; a skill's grants are its activation in the
+	// toolset's inputs (toolset.Inputs.Skills), appended to the array.
 	ToolGrants func() []string
 
 	// DescribeTool, when set, returns the descriptor to offer the model for a
@@ -357,6 +361,9 @@ type ProviderConfig struct {
 	// may call: rebuilt on each change (the default), or kept the same and
 	// narrowed per call. See ToolLoading. Ignored with Toolset set, which
 	// logs a warning once.
+	//
+	// Deprecated: set Toolset, whose array is kept and whose active set is
+	// narrowed per call, as ToolLoadingStable did.
 	ToolLoading ToolLoading
 
 	// Toolset, when set, is the session's tools (runtime/toolset), and the

@@ -2370,7 +2370,7 @@ If no session is pre\-configured, the session is created lazily when the first e
 With tool execution \(SetToolExecution\), a tool call still running when the session ends is canceled and waited for up to the input grace period, and before output closes each tool call message it carries is followed by a result for each of its calls, but a call held for approval, which the caller answers.
 
 <a name="DuplexProviderStage.RunsToolCalls"></a>
-### func \(\*DuplexProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L119>)
+### func \(\*DuplexProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L136>)
 
 ```go
 func (s *DuplexProviderStage) RunsToolCalls() bool
@@ -2433,7 +2433,7 @@ func (s *DuplexProviderStage) SetStreamHold(cfg StreamHoldConfig)
 SetStreamHold sets how the stage holds a spoken reply for the output guardrails whose stream\_hold holds it \(StreamHoldConfig.Realtime\), and how segments are sized and judged. Must be called before the stage runs.
 
 <a name="DuplexProviderStage.SetToolExecution"></a>
-### func \(\*DuplexProviderStage\) [SetToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L96-L98>)
+### func \(\*DuplexProviderStage\) [SetToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L113-L115>)
 
 ```go
 func (s *DuplexProviderStage) SetToolExecution(registry *tools.Registry, policy *pipeline.ToolPolicy, cfg DuplexToolConfig, resolver WorkflowStateResolver)
@@ -2442,7 +2442,7 @@ func (s *DuplexProviderStage) SetToolExecution(registry *tools.Registry, policy 
 SetToolExecution makes the stage run the session's tool calls through the registry, under policy merged with the prompt's tool\_policy, recording executed calls and stamping workflow state through resolver \(nil for none\). A nil registry, the default, leaves tool calls to the host: they are forwarded downstream on the assistant message and nothing runs them here. Must be called before the stage runs.
 
 <a name="DuplexToolConfig"></a>
-## type [DuplexToolConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L67-L88>)
+## type [DuplexToolConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L68-L105>)
 
 DuplexToolConfig is what a DuplexProviderStage's tool calls run with, as the matching ProviderConfig fields are for ProviderStage.
 
@@ -2458,6 +2458,10 @@ type DuplexToolConfig struct {
     Caller types.Caller
     // ToolGrants returns the tools granted beyond the prompt's
     // (ProviderConfig.ToolGrants): exact names, never patterns.
+    // Ignored with Toolset set.
+    //
+    // Deprecated: set Toolset; a skill's grants are its activation in the
+    // toolset's inputs (toolset.Inputs.Skills).
     ToolGrants func() []string
     // DescribeTool shapes how a tool is described to the model
     // (ProviderConfig.DescribeTool).
@@ -2468,6 +2472,18 @@ type DuplexToolConfig struct {
     // Source is the origin of the provider calls: "agent" (default), "judge",
     // "selfplay" (ProviderConfig.Source).
     Source string
+    // Toolset, when set, is the session's tools (runtime/toolset): the
+    // session is given, and may call, only what its active set holds. A tool
+    // of the host's StreamingInputConfig.Tools is given to the session, and
+    // runs, only when the toolset holds it too: put it in the toolset's
+    // inputs (toolset.Inputs.ClientTools).
+    Toolset *toolset.SessionToolset
+    // RefreshTools, when set, brings Toolset up to date before a tool turn
+    // begins (a user turn, or a reply the session starts on its own), so a
+    // tool the host registered since, or a changed definition, reaches the
+    // session in that turn's update. It is called with no lock of the
+    // stage's held.
+    RefreshTools func()
 }
 ```
 
@@ -4703,7 +4719,7 @@ type ProviderBudgetedCompaction interface {
 ```
 
 <a name="ProviderConfig"></a>
-## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L201-L397>)
+## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L201-L404>)
 
 ProviderConfig contains configuration for the provider stage.
 
@@ -4785,7 +4801,11 @@ type ProviderConfig struct {
     // applied after ToolSelector narrowing, so a selector never hides a tool
     // the model was just told it gained. Each grant is a tool name, matched
     // exactly: unlike an allowed_tools entry, a trailing "*" is not a
-    // wildcard, so a grant offers at most the one tool it names.
+    // wildcard, so a grant offers at most the one tool it names. Ignored with
+    // Toolset set.
+    //
+    // Deprecated: set Toolset; a skill's grants are its activation in the
+    // toolset's inputs (toolset.Inputs.Skills), appended to the array.
     ToolGrants func() []string
 
     // DescribeTool, when set, returns the descriptor to offer the model for a
@@ -4867,6 +4887,9 @@ type ProviderConfig struct {
     // may call: rebuilt on each change (the default), or kept the same and
     // narrowed per call. See ToolLoading. Ignored with Toolset set, which
     // logs a warning once.
+    //
+    // Deprecated: set Toolset, whose array is kept and whose active set is
+    // narrowed per call, as ToolLoadingStable did.
     ToolLoading ToolLoading
 
     // Toolset, when set, is the session's tools (runtime/toolset), and the
@@ -4908,7 +4931,7 @@ type ProviderConfig struct {
 ```
 
 <a name="ProviderConfig.ApplyCallParams"></a>
-### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L410>)
+### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L417>)
 
 ```go
 func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
@@ -4917,7 +4940,7 @@ func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
 ApplyCallParams sets c's sampling fields from a prompt's resolved parameters \(prompt.Registry.CallParameters\).
 
 <a name="ProviderConfig.CallParams"></a>
-### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L400>)
+### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L407>)
 
 ```go
 func (c *ProviderConfig) CallParams() prompt.CallParams
@@ -4978,7 +5001,7 @@ func NewProviderStageWithTurnState(provider providers.Provider, toolRegistry *to
 NewProviderStageWithTurnState creates a provider stage that sources system\_prompt, allowed\_tools, and provider\-bound metadata from the shared \*TurnState. Pass nil for ad\-hoc / test usage where TurnState is not wired.
 
 <a name="ProviderStage.Process"></a>
-### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L790-L794>)
+### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L797-L801>)
 
 ```go
 func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -4987,7 +5010,7 @@ func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement,
 Process executes the LLM provider call and handles tool execution.
 
 <a name="ProviderStage.RunsToolCalls"></a>
-### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L461>)
+### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L468>)
 
 ```go
 func (s *ProviderStage) RunsToolCalls() bool
@@ -6898,7 +6921,7 @@ func (s *TokenBudgetStage) Process(ctx context.Context, input <-chan StreamEleme
 Process reads all messages, enforces the token budget, and forwards the \(possibly truncated\) messages downstream.
 
 <a name="ToolCallRecorder"></a>
-## type [ToolCallRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/state_handoff.go#L92-L98>)
+## type [ToolCallRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/state_handoff.go#L94-L100>)
 
 ToolCallRecorder is an optional interface a WorkflowStateResolver may implement to receive the number of tool calls each round executed.
 
@@ -7514,7 +7537,7 @@ func (r *WeightedRouter) RegisterOutput(name string, output chan<- StreamElement
 RegisterOutput registers an output channel with a name.
 
 <a name="WorkflowStateResolver"></a>
-## type [WorkflowStateResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/state_handoff.go#L64-L78>)
+## type [WorkflowStateResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/state_handoff.go#L64-L80>)
 
 WorkflowStateResolver lets a workflow consumer keep a turn aligned with the workflow's current state.
 
@@ -7528,9 +7551,11 @@ type WorkflowStateResolver interface {
     // transition tool, then reports the prompt and tools for the state the
     // workflow is now in.
     //
-    // It is called at the start of each pipeline execution and after each
-    // round's tool results, and must be safe to call repeatedly: callers rely
-    // on it being idempotent when nothing has changed.
+    // The text and VAD provider stages call it at the start of each pipeline
+    // execution and after each round's tool results; the realtime provider
+    // stage calls it after each tool round. It must be safe to call
+    // repeatedly: callers rely on it being idempotent when nothing has
+    // changed.
     ResolveCurrentState(ctx context.Context) (Handoff, error)
 
     // CurrentStateMeta returns metadata describing the state that is active

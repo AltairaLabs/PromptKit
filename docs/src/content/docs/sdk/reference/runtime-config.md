@@ -484,7 +484,7 @@ A text or VAD conversation sends the provider its session toolset. The tools arr
 | A skill is activated | Its tools are appended to the array and may be called from the next round. |
 | A workflow state change | The array is the new state's: `workflow__transition` narrowed to the state's events, `workflow__set_artifact` to the state's own artifacts, neither at an externally orchestrated or terminal state. |
 
-A call to a tool the model may not call gets the tool result `Tool <name> was not run: it is not available this turn`, and the tool does not run. A realtime session (`OpenDuplex` with a streaming provider) offers its tools from the conversation's registry.
+A call to a tool the model may not call gets the tool result `Tool <name> was not run: it is not available this turn`, and the tool does not run. A realtime session (`OpenDuplex` with a streaming provider) is given the toolset's tools the model may call, with a skill's tools appended as it activates. An OpenAI or Azure realtime session is updated as they change; a Gemini or Vertex Live session keeps the tools it was created with.
 
 OpenAI's own API (`api.openai.com`, Chat Completions and Responses) is also sent what the model may call as `tool_choice` `allowed_tools`, so the model does not try the other tools. Azure, Bedrock, Vertex and an `openai` provider whose `base_url` names another host (vLLM, OpenRouter, LiteLLM and other OpenAI-compatible servers) are not sent it. They, and every other provider, see every tool in the array and rely on the refusal.
 
