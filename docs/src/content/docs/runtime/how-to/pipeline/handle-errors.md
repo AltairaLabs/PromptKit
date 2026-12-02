@@ -141,7 +141,7 @@ for elem := range output {
 
 ## 6. Bound a turn (optional)
 
-Two pipeline settings bound a turn. When `ExecutionTimeout` passes, the running stage fails with an error that wraps both `stage.ErrExecutionTimeout` and `context.DeadlineExceeded`. `ExecutionTimeout` is a resource limit, so the error also matches `limits.ErrBudgetExhausted`, and `limits.ExhaustedLimit` returns `max_execution_time`. When `IdleTimeout` fires, the error wraps `stage.ErrIdleTimeout`. Either way the turn fails and `ExecuteSync` returns the error. Only a cancellation of your own context ends a turn without one.
+Two pipeline settings bound a turn. When `ExecutionTimeout` passes, the turn's error wraps `stage.ErrExecutionTimeout`, which also matches `limits.ErrBudgetExhausted`; `limits.ExhaustedLimit` returns `max_execution_time`. It wraps `context.DeadlineExceeded` only when the stage returned the context's own error. An HTTP provider returns the context's cause instead, so match `stage.ErrExecutionTimeout` or `limits.ErrBudgetExhausted`, not `context.DeadlineExceeded`. When `IdleTimeout` fires, the error wraps `stage.ErrIdleTimeout`. Either way the turn fails and `ExecuteSync` returns the error. Only a cancellation of your own context ends a turn without one.
 
 ```go
 cfg := stage.DefaultPipelineConfig().

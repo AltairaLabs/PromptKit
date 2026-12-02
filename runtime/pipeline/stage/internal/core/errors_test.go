@@ -75,6 +75,8 @@ func TestErrExecutionTimeout_IsBudgetExhausted(t *testing.T) {
 	assert.Equal(t, limits.LimitMaxExecutionTime, limits.ExhaustedLimit(err))
 	assert.Equal(t, limits.KindBudgetExhausted, limits.ErrorKind(err))
 
+	// Documents intent rather than guarding this change: these errors do not
+	// match today, and the loop fails only if one of them is made to.
 	for _, other := range []error{ErrIdleTimeout, context.Canceled, context.DeadlineExceeded} {
 		assert.NotErrorIs(t, other, limits.ErrBudgetExhausted, "%v", other)
 		assert.Equal(t, "", limits.ExhaustedLimit(other), "%v", other)

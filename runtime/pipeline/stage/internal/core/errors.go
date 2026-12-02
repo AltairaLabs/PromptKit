@@ -22,12 +22,14 @@ var (
 	ErrShutdownTimeout = errors.New("shutdown timeout exceeded")
 
 	// ErrExecutionTimeout is the cause of a stage failure the pipeline's
-	// ExecutionTimeout produced. The turn's error wraps both it and
-	// context.DeadlineExceeded. ExecutionTimeout is a runtime cap on the
-	// turn's wall time, so ErrExecutionTimeout also matches
-	// limits.ErrBudgetExhausted, and limits.ExhaustedLimit reports
-	// limits.LimitMaxExecutionTime for it (RFC 0020).
-	ErrExecutionTimeout error = &executionTimeoutError{msg: "pipeline execution timeout"}
+	// ExecutionTimeout produced. The turn's error wraps ErrExecutionTimeout,
+	// which also matches limits.ErrBudgetExhausted; limits.ExhaustedLimit
+	// reports limits.LimitMaxExecutionTime for it (RFC 0020). It wraps
+	// context.DeadlineExceeded only when the stage returned the context's own
+	// error. An HTTP provider returns the context's cause instead, so match
+	// ErrExecutionTimeout or limits.ErrBudgetExhausted, not
+	// context.DeadlineExceeded.
+	ErrExecutionTimeout = error(&executionTimeoutError{msg: "pipeline execution timeout"})
 
 	// ErrInvalidPipeline is returned when building an invalid pipeline.
 	ErrInvalidPipeline = errors.New("invalid pipeline configuration")
