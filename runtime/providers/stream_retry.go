@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/internal/retry"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 )
 
 // HostFromURL extracts only the host portion (without scheme or path)
@@ -158,6 +159,10 @@ func IsRetryableStreamError(err error) bool {
 	}
 	// Never retry caller cancellation or deadline.
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	// A stop at a runtime limit is never retried.
+	if errors.Is(err, limits.ErrBudgetExhausted) {
 		return false
 	}
 	// Structured error types — preferred path.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 )
 
@@ -68,6 +69,11 @@ func IsTransient(err error) bool {
 	}
 	// Context cancellation/deadline is never transient.
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	// A stop at a runtime limit (a turn's ExecutionTimeout, a cost budget) is
+	// not an infra blip: retrying or skipping it would run past the limit.
+	if errors.Is(err, limits.ErrBudgetExhausted) {
 		return false
 	}
 	// A stream idle timeout is a deadline, not a retryable infra blip. Treating

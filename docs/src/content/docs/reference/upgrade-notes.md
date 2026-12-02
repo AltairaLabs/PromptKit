@@ -278,6 +278,14 @@ A composition step's error named the step twice for a prompt or agent step, as `
 | Match a step's error message | `step "<id>": <cause>`, or `step "<par>": branch "<id>": <cause>` for a parallel branch, with each step named once | match the new message, or use `errors.Is` and `errors.As` |
 | Call the executor from `stage.NewCompositionStepExecutor` directly | its errors no longer start with `step "<id>": ` | add the step's name yourself if you need it |
 
+#### A stop at a limit is not transient
+
+`providers.IsTransient`, the stream-open retry and `DoWithRetry` treat an error that matches `limits.ErrBudgetExhausted` as final. A `ProviderTransportError` wrapping such a stop used to report as transient, so a host could retry or skip it.
+
+| If you | You will see | Change |
+|---|---|---|
+| Retry or skip when `providers.IsTransient(err)` | a stop at a limit is no longer retried or skipped | none |
+
 #### A tool stopped by its context reports why
 
 `Registry.Execute`, `ExecuteCall` and `ExecuteAsync` reported a tool call cut off by its parent context (a turn's `ExecutionTimeout`, a caller's cancel) as `tool execution timed out: <tool> exceeded 0ms timeout`, with no error chain. They now return the context's cause as the error (`context canceled`, or the cause the turn set), so `errors.Is(err, stage.ErrExecutionTimeout)` and `errors.Is(err, context.Canceled)` match. The tool's own timeout keeps its `exceeded <n>ms timeout` result and `ErrToolTimeout`.

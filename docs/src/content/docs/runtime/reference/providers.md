@@ -711,7 +711,7 @@ func ClampTopN(topN, available int) int
 ClampTopN returns the number of results to keep: TopN when it is set and smaller than what came back, otherwise everything. Vendors that honor top\_n server\-side still call this, because a provider is free to return more than asked and the interface promises it never does.
 
 <a name="DefaultRetryPolicy"></a>
-## func [DefaultRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L25>)
+## func [DefaultRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L26>)
 
 ```go
 func DefaultRetryPolicy() pipeline.RetryPolicy
@@ -731,7 +731,7 @@ DoAncillaryJSONRequest POSTs a JSON body for one of the ancillary provider roles
 A transport failure returns a \*ProviderTransportError, whose Error\(\) redacts credential\-bearing query parameters and which IsTransient classifies as transient. A non\-200 status returns a \*ProviderHTTPError. The request sets Authorization to "Bearer \<apiKey\>" only when cfg.UseAPIKey is true and apiKey is not empty.
 
 <a name="DoWithRetry"></a>
-## func [DoWithRetry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L117-L122>)
+## func [DoWithRetry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L119-L124>)
 
 ```go
 func DoWithRetry(ctx context.Context, policy pipeline.RetryPolicy, providerName string, doFn DoRequestFunc) (*http.Response, error)
@@ -814,7 +814,7 @@ func HasVideoSupport(p Provider) bool
 HasVideoSupport checks if a provider supports video inputs
 
 <a name="HostFromURL"></a>
-## func [HostFromURL](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L18>)
+## func [HostFromURL](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L19>)
 
 ```go
 func HostFromURL(raw string) string
@@ -850,7 +850,7 @@ func IsFormatSupported(p Provider, contentType, mimeType string) bool
 IsFormatSupported checks if a provider supports a specific media format \(MIME type\)
 
 <a name="IsRetryableStreamError"></a>
-## func [IsRetryableStreamError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L155>)
+## func [IsRetryableStreamError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L156>)
 
 ```go
 func IsRetryableStreamError(err error) bool
@@ -861,7 +861,7 @@ IsRetryableStreamError returns true if the error looks like a transient streamin
 It accepts what IsTransient accepts, retryable network errors, and errors whose text names an h2 stream reset, GOAWAY, TCP reset, broken pipe or unexpected EOF. It never accepts context cancellation, a deadline, or application\-layer parse errors.
 
 <a name="IsRetryableStreamStatus"></a>
-## func [IsRetryableStreamStatus](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L199>)
+## func [IsRetryableStreamStatus](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L204>)
 
 ```go
 func IsRetryableStreamStatus(code int) bool
@@ -879,7 +879,7 @@ func IsStreamIdleTimeout(err error) bool
 IsStreamIdleTimeout checks if an error is \(or wraps\) a stream idle timeout.
 
 <a name="IsTransient"></a>
-## func [IsTransient](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L65>)
+## func [IsTransient](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L66>)
 
 ```go
 func IsTransient(err error) bool
@@ -1020,7 +1020,7 @@ func NormalizeOpenAIFinishReason(raw string) string
 NormalizeOpenAIFinishReason maps an OpenAI\-wire finish\_reason onto the canonical vocabulary in runtime/types. Unknown \(and empty\) values pass through verbatim so a new provider reason is never silently swallowed. Shared by the OpenAI, vLLM, and Ollama providers, which speak this vocabulary.
 
 <a name="ParsePlatformHTTPError"></a>
-## func [ParsePlatformHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L96>)
+## func [ParsePlatformHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L102>)
 
 ```go
 func ParsePlatformHTTPError(platform string, statusCode int, body []byte) error
@@ -2279,7 +2279,7 @@ func HeaderKeyCredential(key, header, prefix string) Credential
 HeaderKeyCredential returns a credential that sends key in header, after prefix \(for example "Bearer "\). An empty key returns nil, which sends no credential. Providers that authenticate with a static key use it with SetCredential.
 
 <a name="DoRequestFunc"></a>
-## type [DoRequestFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L104>)
+## type [DoRequestFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L106>)
 
 DoRequestFunc is a function that performs an HTTP request. It is called by DoWithRetry on each attempt.
 
@@ -3512,7 +3512,7 @@ func RejectPlatforms(rejected map[string]bool, inner ProviderFactory) ProviderFa
 RejectPlatforms wraps a ProviderFactory so it returns an UnsupportedProviderPlatformError when spec.Platform is in rejected. Per\-provider init\(\) functions use it to fail fast on \(provider, platform\) pairs the underlying vendor does not host.
 
 <a name="ProviderHTTPError"></a>
-## type [ProviderHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L19-L27>)
+## type [ProviderHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L20-L28>)
 
 ProviderHTTPError wraps a non\-2xx HTTP response from a provider API. Use errors.As to extract the status code for classification.
 
@@ -3529,7 +3529,7 @@ type ProviderHTTPError struct {
 ```
 
 <a name="ProviderHTTPError.Error"></a>
-### func \(\*ProviderHTTPError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L32>)
+### func \(\*ProviderHTTPError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L33>)
 
 ```go
 func (e *ProviderHTTPError) Error() string
@@ -3670,7 +3670,7 @@ type ProviderTools = any
 ```
 
 <a name="ProviderTransportError"></a>
-## type [ProviderTransportError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L40-L43>)
+## type [ProviderTransportError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L41-L44>)
 
 ProviderTransportError wraps a connection\-level failure \(http2 reset, TCP reset, dial timeout, etc.\). IsTransient reports it as transient.
 
@@ -3682,7 +3682,7 @@ type ProviderTransportError struct {
 ```
 
 <a name="ProviderTransportError.Error"></a>
-### func \(\*ProviderTransportError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L53>)
+### func \(\*ProviderTransportError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L54>)
 
 ```go
 func (e *ProviderTransportError) Error() string
@@ -3693,7 +3693,7 @@ Error redacts credential\-bearing query parameters. The cause is typically a \*u
 Unwrap returns the raw cause, so errors.Is and errors.As work against the original \*url.Error. Code that formats the unwrapped cause directly bypasses the redaction.
 
 <a name="ProviderTransportError.Unwrap"></a>
-### func \(\*ProviderTransportError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L57>)
+### func \(\*ProviderTransportError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L58>)
 
 ```go
 func (e *ProviderTransportError) Unwrap() error
@@ -4154,7 +4154,7 @@ func (b *RetryBudget) TryAcquire() bool
 TryAcquire attempts to take one token from the bucket without blocking. Returns true if a token was consumed \(retry is permitted\), false if the bucket is empty \(retry must be rejected\). A nil budget always returns true so provider code can call TryAcquire unconditionally.
 
 <a name="RetryableHTTPError"></a>
-## type [RetryableHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L154-L157>)
+## type [RetryableHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L156-L159>)
 
 RetryableHTTPError is returned when all retries are exhausted for a retryable HTTP status code.
 
@@ -4166,7 +4166,7 @@ type RetryableHTTPError struct {
 ```
 
 <a name="RetryableHTTPError.Error"></a>
-### func \(\*RetryableHTTPError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L160>)
+### func \(\*RetryableHTTPError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L162>)
 
 ```go
 func (e *RetryableHTTPError) Error() string
@@ -4989,7 +4989,7 @@ func (p *StreamPump) Wait()
 Wait blocks until the pump has finished draining and closed Response\(\). Call it from the receive loop's exit, after closing the input channel and before canceling the context, so any terminal chunk is delivered first.
 
 <a name="StreamRetryPolicy"></a>
-## type [StreamRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L63-L83>)
+## type [StreamRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L64-L84>)
 
 StreamRetryPolicy governs bounded retry behavior for streaming requests. With the default window \(StreamRetryWindowPreFirstChunk\) it retries only failures that occur before any content chunk has been forwarded downstream.
 
@@ -5020,7 +5020,7 @@ type StreamRetryPolicy struct {
 ```
 
 <a name="DisabledStreamRetryPolicy"></a>
-### func [DisabledStreamRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L87>)
+### func [DisabledStreamRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L88>)
 
 ```go
 func DisabledStreamRetryPolicy() StreamRetryPolicy
@@ -5029,7 +5029,7 @@ func DisabledStreamRetryPolicy() StreamRetryPolicy
 DisabledStreamRetryPolicy returns a zero\-value policy \(retry off\). Used as the BaseProvider default so callers never see nil.
 
 <a name="StreamRetryPolicy.Attempts"></a>
-### func \(StreamRetryPolicy\) [Attempts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L93>)
+### func \(StreamRetryPolicy\) [Attempts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L94>)
 
 ```go
 func (p StreamRetryPolicy) Attempts() int
@@ -5038,7 +5038,7 @@ func (p StreamRetryPolicy) Attempts() int
 Attempts returns the normalized number of attempts \(\>=1\). Returns 1 when retry is disabled so callers can use it unconditionally in a for loop.
 
 <a name="StreamRetryPolicy.BackoffFor"></a>
-### func \(StreamRetryPolicy\) [BackoffFor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L144>)
+### func \(StreamRetryPolicy\) [BackoffFor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L145>)
 
 ```go
 func (p StreamRetryPolicy) BackoffFor(attempt int) time.Duration
@@ -5047,7 +5047,7 @@ func (p StreamRetryPolicy) BackoffFor(attempt int) time.Duration
 BackoffFor computes the delay for the given attempt index \(0\-based\) using full jitter: uniform random in \[0, min\(maxDelay, initialDelay \* 2^attempt\)\]. It uses full jitter \(as opposed to equal or decorrelated jitter\) because when a single h2 connection reset kills \~100 streams, equal jitter still synchronizes the retries into narrow buckets; full jitter smears them.
 
 <a name="StreamRetryPolicy.InitialDelayOrDefault"></a>
-### func \(StreamRetryPolicy\) [InitialDelayOrDefault](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L104>)
+### func \(StreamRetryPolicy\) [InitialDelayOrDefault](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L105>)
 
 ```go
 func (p StreamRetryPolicy) InitialDelayOrDefault() time.Duration
@@ -5056,7 +5056,7 @@ func (p StreamRetryPolicy) InitialDelayOrDefault() time.Duration
 InitialDelayOrDefault returns the configured initial delay or the default.
 
 <a name="StreamRetryPolicy.MaxDelayOrDefault"></a>
-### func \(StreamRetryPolicy\) [MaxDelayOrDefault](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L112>)
+### func \(StreamRetryPolicy\) [MaxDelayOrDefault](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L113>)
 
 ```go
 func (p StreamRetryPolicy) MaxDelayOrDefault() time.Duration
@@ -5065,7 +5065,7 @@ func (p StreamRetryPolicy) MaxDelayOrDefault() time.Duration
 MaxDelayOrDefault returns the configured max delay or the default.
 
 <a name="StreamRetryPolicy.MaxRetryAfterOrDefault"></a>
-### func \(StreamRetryPolicy\) [MaxRetryAfterOrDefault](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L120>)
+### func \(StreamRetryPolicy\) [MaxRetryAfterOrDefault](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L121>)
 
 ```go
 func (p StreamRetryPolicy) MaxRetryAfterOrDefault() time.Duration
@@ -5074,7 +5074,7 @@ func (p StreamRetryPolicy) MaxRetryAfterOrDefault() time.Duration
 MaxRetryAfterOrDefault returns the configured Retry\-After cap or the default.
 
 <a name="StreamRetryPolicy.RetryDelay"></a>
-### func \(StreamRetryPolicy\) [RetryDelay](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L132>)
+### func \(StreamRetryPolicy\) [RetryDelay](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L133>)
 
 ```go
 func (p StreamRetryPolicy) RetryDelay(attempt int, retryAfter time.Duration) (delay time.Duration, ok bool)
@@ -5151,7 +5151,7 @@ func OpenStreamWithRetryRequest(ctx context.Context, req *StreamRetryRequest) (*
 OpenStreamWithRetryRequest is the full form of OpenStreamWithRetry that accepts a budget and host label. Retries beyond the initial attempt must acquire a token from req.Budget \(if non\-nil\) before re\-dialing; an empty budget causes the function to return the last error immediately rather than waiting for token refill. It returns an error when req is nil.
 
 <a name="StreamRetryWindow"></a>
-## type [StreamRetryWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L39>)
+## type [StreamRetryWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L40>)
 
 StreamRetryWindow enumerates the points at which a streaming request may still be retried.
 

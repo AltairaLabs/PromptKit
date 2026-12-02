@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/internal/retry"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 )
@@ -53,7 +54,8 @@ func isRetryableError(err error) bool {
 
 	// Check for context cancellation -- never retry these. Nor a credential
 	// that could not be applied: the next attempt would fail the same way.
-	if retry.IsContextError(err) || errors.Is(err, base.ErrRequestAuthorization) {
+	if retry.IsContextError(err) || errors.Is(err, base.ErrRequestAuthorization) ||
+		errors.Is(err, limits.ErrBudgetExhausted) {
 		return false
 	}
 
