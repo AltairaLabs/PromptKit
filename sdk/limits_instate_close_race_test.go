@@ -160,16 +160,17 @@ func TestWorkflowInState_AnswerResumedDuringTransitionIsCountedOnce(t *testing.T
 	require.True(t, answered)
 	require.NoError(t, conv.SendToolResult(ctx, resp.ClientTools()[1].CallID, "gate"))
 
-	resumed := make(chan struct{})
+	resumed := make(chan error, 1)
 	go func() {
-		defer close(resumed)
-		_, _ = conv.Resume(ctx)
+		_, resumeErr := conv.Resume(ctx)
+		resumed <- resumeErr
 	}()
 	<-rw.entered // Resume holds both answers and is rewriting the second
 	_, err = wc.Transition("Refund")
 	require.NoError(t, err)
 	close(rw.release)
-	<-resumed
+	// The transition closed the conversation before Resume's turn ran.
+	requireClosedTurnError(t, <-resumed, "resume failed: conversation is closed")
 
 	assert.Equal(t, 2, wc.Context().TotalToolCalls, "both answers given to the model are counted")
 	refunds, err := refundsRun(t, wc)

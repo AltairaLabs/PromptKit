@@ -110,6 +110,10 @@ type duplexSession struct {
 	// Pipeline execution control
 	executionStarted bool
 	executionMu      sync.Mutex
+	// beforeStart, when set, runs in executePipeline before it starts the
+	// pipeline. It is a test seam: tests close the session from it, to land a
+	// Close between the first send and the pipeline's start.
+	beforeStart func()
 	// warnedLateVar guards the one-time warning for a SetVar made after the
 	// pipeline started, when the value can no longer reach the provider.
 	warnedLateVar atomic.Bool
@@ -419,11 +423,12 @@ func (s *duplexSession) executePipeline(ctx context.Context) {
 	defer close(s.streamOutput)
 
 	// Start the stage pipeline with our input channel
+	if s.beforeStart != nil {
+		s.beforeStart()
+	}
 	exec, err := s.pipeline.Start(ctx, s.stageInput)
 	if err != nil {
-		s.endErr = err
-		finishReason := "error"
-		s.offerChunk(providers.StreamChunk{Error: err, FinishReason: &finishReason})
+		s.endOnStartFailure(ctx, err)
 		return
 	}
 
@@ -455,6 +460,20 @@ func (s *duplexSession) executePipeline(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// endOnStartFailure ends a session whose pipeline would not start. When
+// Close ended the session before the pipeline started (its pipeline shut down
+// after it, as Conversation.Close does), the session ended by Close, as a
+// session closed mid-run does, not on the pipeline's refusal.
+func (s *duplexSession) endOnStartFailure(ctx context.Context, err error) {
+	if ctx.Err() != nil {
+		s.offerChunk(providers.StreamChunk{Error: ctx.Err()})
+		return
+	}
+	s.endErr = err
+	finishReason := "error"
+	s.offerChunk(providers.StreamChunk{Error: err, FinishReason: &finishReason})
 }
 
 // endForwarding ends the forwarding loop on an element it could not hand on:

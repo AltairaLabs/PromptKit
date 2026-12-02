@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 )
 
@@ -25,12 +26,22 @@ func packLoadError(path string, err error) error {
 
 // wrapTurnError gives a failed turn's error its SDK type: a hook or guardrail
 // denial becomes a *ValidationError and a provider API or connection failure a
-// *ProviderError, each wrapping the runtime error. Any other error is returned
-// unchanged. fallbackProvider names the provider when the runtime error does
-// not.
+// *ProviderError, each wrapping the runtime error. A pipeline that refused the
+// turn because it is shutting down becomes ErrConversationClosed. Any other
+// error is returned unchanged. fallbackProvider names the provider when the
+// runtime error does not.
 func wrapTurnError(err error, fallbackProvider string) error {
 	if err == nil {
 		return nil
+	}
+	// Only Close shuts a conversation's pipelines down, and it marks the
+	// conversation closed first. A turn checks that mark before it starts its
+	// pipeline execution, without holding it off: a Close landing between the
+	// check and the execution is seen only by the pipeline, which refuses the
+	// execution atomically. That refusal is the turn finding the conversation
+	// closed, so it is reported as one (a Send racing a workflow Transition).
+	if errors.Is(err, stage.ErrPipelineShuttingDown) {
+		return ErrConversationClosed
 	}
 	var ve *ValidationError
 	var pe *ProviderError
