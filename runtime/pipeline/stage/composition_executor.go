@@ -426,9 +426,10 @@ func (deps CompositionExecutorDeps) execLLM(
 	// A caller cancel is silent in the sub-pipeline: it ends with whatever it
 	// produced, which may be nothing or a partial turn. Report the cancel
 	// itself, so the caller can tell it from a failed step.
-	// A real sub-pipeline error that arrives with the cancel is kept alongside it.
+	// A real sub-pipeline error that arrives with the cancel is kept alongside
+	// it, and a round stop among them still names the agent step's limit.
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, fmt.Errorf("step %q: %w", step.ID, errors.Join(ctxErr, err))
+		return nil, stepFailure(step, errors.Join(ctxErr, err))
 	}
 	if err != nil {
 		return nil, stepFailure(step, err)

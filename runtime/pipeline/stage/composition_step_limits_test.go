@@ -51,8 +51,8 @@ func TestCompositionRecorder_AgentStepRoundLimitIsRecorded(t *testing.T) {
 	_, err := engine.NewWithRecorder(NewCompositionStepExecutor(deps), rec).
 		Execute(context.Background(), comp, json.RawMessage(`"go"`))
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, limits.ErrBudgetExhausted))
-	assert.True(t, errors.Is(err, ErrMaxRoundsExceeded))
+	assert.ErrorIs(t, err, limits.ErrBudgetExhausted)
+	assert.ErrorIs(t, err, ErrMaxRoundsExceeded)
 	var maxErr *MaxRoundsError
 	require.True(t, errors.As(err, &maxErr))
 	assert.Equal(t, 2, maxErr.Rounds)
@@ -80,6 +80,41 @@ func TestCompositionExecutor_AgentStepRoundLimitMessage(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, `step "ag": provider stage: max rounds (2) exceeded`, err.Error())
 	assert.Equal(t, limits.LimitAgentStepMaxRounds, limits.ExhaustedLimit(err))
+}
+
+// cancelingProvider cancels the step's context in the round it calls
+// search_kb, so the round limit and the caller's cancel end the step together.
+type cancelingProvider struct {
+	*searchForeverProvider
+	cancel context.CancelFunc
+}
+
+func (p *cancelingProvider) PredictWithTools(
+	ctx context.Context, req providers.PredictionRequest, offered providers.ProviderTools, choice string,
+) (providers.PredictionResponse, []types.MessageToolCall, error) {
+	p.cancel()
+	return p.searchForeverProvider.PredictWithTools(ctx, req, offered, choice)
+}
+
+// A cancel that arrives with the agent step's round stop is reported with
+// it, and the stop still names the agent step's limit.
+func TestCompositionExecutor_AgentStepRoundLimitWithCancel(t *testing.T) {
+	deps, base := stepToolsetDeps(t, true)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	deps.Provider = &cancelingProvider{searchForeverProvider: &searchForeverProvider{stepToolsProvider: base}, cancel: cancel}
+	deps.ToolPolicy = &pipeline.ToolPolicy{MaxRounds: 1}
+
+	_, err := NewCompositionStepExecutor(deps)(ctx,
+		&composition.Step{ID: "ag", Kind: composition.KindAgent, PromptTask: "p", Tools: []string{"search_kb"}},
+		json.RawMessage(`"go"`))
+	require.Error(t, err)
+	assert.ErrorIs(t, err, context.Canceled)
+	var maxErr *MaxRoundsError
+	require.True(t, errors.As(err, &maxErr), "got %v", err)
+	assert.Equal(t, 1, maxErr.Rounds)
+	assert.Equal(t, limits.LimitAgentStepMaxRounds, limits.ExhaustedLimit(err))
+	assert.Equal(t, limits.KindBudgetExhausted, limits.ErrorKind(err))
 }
 
 // downProvider fails every call with an ordinary provider error.

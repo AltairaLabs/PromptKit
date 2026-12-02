@@ -112,8 +112,8 @@ func TestCompositionStepCompleted_AgentStepRoundLimit(t *testing.T) {
 	require.Error(t, err)
 	// The step's stop is still the round limit to a caller matching the
 	// existing sentinels, and names the agent step's limit.
-	assert.True(t, errors.Is(err, ErrBudgetExhausted), "got %v", err)
-	assert.True(t, errors.Is(err, stage.ErrMaxRoundsExceeded), "got %v", err)
+	assert.ErrorIs(t, err, ErrBudgetExhausted)
+	assert.ErrorIs(t, err, stage.ErrMaxRoundsExceeded)
 	var maxErr *stage.MaxRoundsError
 	require.True(t, errors.As(err, &maxErr))
 	assert.Equal(t, 1, maxErr.Rounds)

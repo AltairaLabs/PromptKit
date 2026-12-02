@@ -201,7 +201,7 @@ The RFC 0010 composition checks never ran outside tests, so a pack with a broken
 
 #### Every stop at a resource limit matches `ErrBudgetExhausted`
 
-A turn or a workflow run that stops at a resource limit now returns an error that matches `limits.ErrBudgetExhausted` (also `sdk.ErrBudgetExhausted`) with `errors.Is`. This covers the tool loop's round limit, a workflow's `max_total_visits`, `max_tool_calls` and `max_wall_time_sec` budgets, and `ToolPolicy.MaxCostUSD`. `limits.ErrorKind` returns `budget_exhausted` for such an error, and `limits.ExhaustedLimit` names the limit: `max_rounds`, `max_total_visits`, `max_tool_calls`, `max_wall_time_sec` or `max_cost_usd`. The errors keep their messages and their old matches: a round limit still matches `stage.ErrMaxRoundsExceeded`, and a workflow budget still matches `workflow.ErrBudgetExhausted`. A per-state `max_visits` stop, the identical-call breaker, timeouts and cancellation do not match it.
+A turn or a workflow run that stops at a resource limit now returns an error that matches `limits.ErrBudgetExhausted` (also `sdk.ErrBudgetExhausted`) with `errors.Is`. This covers the tool loop's round limit, a workflow's `max_total_visits`, `max_tool_calls` and `max_wall_time_sec` budgets, and `ToolPolicy.MaxCostUSD`. `limits.ErrorKind` returns `budget_exhausted` for such an error, and `limits.ExhaustedLimit` names the limit: `max_rounds`, `agent_step_max_rounds`, `max_total_visits`, `max_tool_calls`, `max_wall_time_sec` or `max_cost_usd`. The errors keep their messages and their old matches: a round limit still matches `stage.ErrMaxRoundsExceeded`, and a workflow budget still matches `workflow.ErrBudgetExhausted`. A per-state `max_visits` stop, the identical-call breaker, timeouts and cancellation do not match it.
 
 | If you | You will see | Change |
 |---|---|---|
@@ -222,12 +222,11 @@ RFC 0020 makes resource limits runtime policy rather than pack content, and depr
 
 #### Failure events and composition step records name the limit
 
-`pipeline.failed` and `composition.step.completed` events, and a composition's `CompositionStepRecord`, carry two new fields: `ErrorKind` (`error_kind`), `budget_exhausted` when the turn or step stopped at a resource limit, and `Limit` (`limit`), the name of that limit. Both are empty, and omitted from JSON, for any other failure. An agent step that stops at its round limit now reports the limit `agent_step_max_rounds`; its error still matches `stage.ErrMaxRoundsExceeded` and `limits.ErrBudgetExhausted`, and keeps its message. `limits.LimitMaxExecutionTime` (`max_execution_time`) is a new limit name.
+`pipeline.failed` and `composition.step.completed` events, and a composition's `CompositionStepRecord`, carry two new fields: `ErrorKind` (`error_kind`), `budget_exhausted` when the turn or step stopped at a resource limit, and `Limit` (`limit`), the name of that limit. Both are empty, and omitted from JSON, for any other failure. An agent step that stops at its round limit reports the limit `agent_step_max_rounds`; its error still matches `stage.ErrMaxRoundsExceeded` and `limits.ErrBudgetExhausted`, and keeps its message. `limits.LimitMaxExecutionTime` (`max_execution_time`) is a new limit name.
 
 | If you | You will see | Change |
 |---|---|---|
 | Read `pipeline.failed` or `composition.step.completed` events, or recorded step snapshots | `error_kind` and `limit` on a stop at a resource limit | read them instead of matching the error message |
-| Call `limits.ExhaustedLimit` on the error of a composition whose agent step reached its round limit | `agent_step_max_rounds`, where it returned `max_rounds` | match `agent_step_max_rounds` too if you handled `max_rounds` |
 
 ### Workflows
 
