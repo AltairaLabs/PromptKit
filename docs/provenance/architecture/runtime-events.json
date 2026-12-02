@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/architecture/runtime-events.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5831cdda86020026114f98e68b7a221ef385512b",
  "claims": [
   {
    "id": "19",
@@ -41,10 +41,10 @@
    "claim": "MaxEvalValueBytes, ValueOmitted, SetValue; Kind/Passed/TurnIndex semantics (TurnIndex 0-based)",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:1130",
-    "runtime/events/types.go:1183",
-    "runtime/events/types.go:1451",
-    "runtime/events/types.go:1459"
+    "runtime/events/types.go:1136",
+    "runtime/events/types.go:1189",
+    "runtime/events/types.go:1457",
+    "runtime/events/types.go:1465"
    ]
   },
   {
@@ -53,7 +53,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/hooks/events.go:41-53",
-    "sdk/options.go:1200",
+    "sdk/options.go:1204",
     "sdk/sdk.go:756-764"
    ]
   },
@@ -120,7 +120,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/events/bus.go:586-587",
-    "runtime/events/emitter.go:75-88"
+    "runtime/events/emitter.go:76-89"
    ]
   },
   {
@@ -128,7 +128,7 @@
    "claim": "NewEmitter(bus, executionID, sessionID, conversationID)",
    "verdict": "true",
    "evidence": [
-    "runtime/events/emitter.go:24"
+    "runtime/events/emitter.go:25"
    ]
   },
   {
@@ -137,7 +137,7 @@
    "verdict": "dead",
    "evidence": [
     "runtime/events/types.go:25-40",
-    "runtime/pipeline/stage/pipeline.go:267"
+    "runtime/pipeline/stage/pipeline.go:269"
    ]
   },
   {
@@ -145,8 +145,8 @@
    "claim": "stage.started/completed/failed emitted per stage",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1206",
-    "runtime/pipeline/stage/pipeline.go:1234"
+    "runtime/pipeline/stage/pipeline.go:1222",
+    "runtime/pipeline/stage/pipeline.go:1250"
    ]
   },
   {
@@ -154,7 +154,7 @@
    "claim": "EmitCustom signature (eventType, middlewareName, eventName, data, message)",
    "verdict": "false",
    "evidence": [
-    "runtime/events/emitter.go:615-627"
+    "runtime/events/emitter.go:618-630"
    ]
   },
   {
@@ -163,6 +163,16 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/bus.go:606-613"
+   ]
+  },
+  {
+   "id": "w1",
+   "claim": "The SDK emits workflow.transitioned, workflow.completed, workflow.max_visits_exceeded (redirect or stop) and workflow.budget_exhausted with Limit, Current, Max, CurrentState and TransitionCount",
+   "verdict": "true",
+   "evidence": [
+    "runtime/events/types.go:1394-1410",
+    "runtime/events/types.go:170-180",
+    "sdk/workflow_events.go:10-90"
    ]
   }
  ]

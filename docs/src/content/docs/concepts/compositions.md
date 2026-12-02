@@ -269,7 +269,7 @@ Other errors:
 - Step ids are not unique, or do not match `^[a-zA-Z_][a-zA-Z0-9_]*$`.
 - A `prompt_task`, `tool`, step `tools` entry or `modifiers.eval` entry names something the pack does not define.
 - A `${...}` reference starts with anything other than `input` or a step id.
-- A step carries a field its kind does not allow, an `agent` step has no `termination`, a `parallel` step has fewer than two branches or no `reduce`, or a `branch` has no `then` or no valid predicate.
+- A step carries a field its kind does not allow, a `parallel` step has fewer than two branches or no `reduce`, or a `branch` has no `then` or no valid predicate.
 - `then`, `else`, `depends_on` or `output` names a step that does not exist.
 - The graph, including `then`, `else` and `depends_on` edges, contains a cycle.
 

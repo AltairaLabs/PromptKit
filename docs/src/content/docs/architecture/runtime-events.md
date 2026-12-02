@@ -3,7 +3,7 @@ title: Runtime Event System
 sidebar:
   order: 3
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 5831cdda86020026114f98e68b7a221ef385512b
   sources:
     - runtime/events/bus.go
     - runtime/events/emitter.go
@@ -19,6 +19,7 @@ verified:
     - sdk/hooks/events.go
     - sdk/options.go
     - sdk/sdk.go
+    - sdk/workflow_events.go
 ---
 
 The runtime reports what it does through events: pipeline and stage lifecycle, provider calls, tool calls, validation, evals and messages. Events carry metadata about execution progress, performance and errors. They do not carry the content stream of an LLM response.
@@ -167,6 +168,14 @@ bus.Subscribe(events.EventTemplateRendered, func(e *events.Event) {
 - `composition.branch.evaluated`, `composition.parallel.completed`
 
 `composition.step.completed` (`CompositionStepCompletedData`) carries the step's ID, kind, input, output, attempt and error message, and the same `ErrorKind` and `Limit` fields as `pipeline.failed`, taken from the step's error. An agent step whose tool loop reached its round limit reports `budget_exhausted` and `agent_step_max_rounds`. A step cut off by the turn's `ExecutionTimeout` reports `budget_exhausted` and `max_execution_time`, even when what it returned was the context's own error or a tool failure; its error then ends with `: pipeline execution timeout`. The step's error still matches `stage.ErrMaxRoundsExceeded`, and `errors.As` still finds its `*stage.MaxRoundsError`. A `CompositionRecorder` stores the two fields on the step's `CompositionStepRecord` too.
+
+### Workflows
+
+The SDK emits these for a workflow run (`sdk.OpenWorkflow`):
+
+- `workflow.transitioned`, `workflow.completed`
+- `workflow.max_visits_exceeded`: a state reached its `max_visits`, and the workflow redirected to `on_max_visits` or stopped (`WorkflowMaxVisitsExceededData`).
+- `workflow.budget_exhausted`: the run reached a resource limit (`WorkflowBudgetExhaustedData`). `Limit` is `max_total_visits`, `max_tool_calls` or `max_wall_time_sec`, with `Current`, `Max`, `CurrentState` and `TransitionCount`.
 
 ### Streaming, conversation and reasoning
 
