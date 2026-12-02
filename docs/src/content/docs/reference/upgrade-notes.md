@@ -1753,7 +1753,7 @@ vLLM, Ollama and Imagen now use a resolved `credential:`. vLLM falls back to `ad
 
 | If you | You will see | Change |
 |---|---|---|
-| Hit the pipeline's `ExecutionTimeout` or `IdleTimeout` | the turn fails with an error wrapping `stage.ErrExecutionTimeout` (and `context.DeadlineExceeded` only when the stage returned the context's own error; an HTTP provider returns the cause instead), or `stage.ErrIdleTimeout`, where `ExecuteSync` returned a truncated result with a nil error | handle the error |
+| Hit the pipeline's `ExecutionTimeout` or `IdleTimeout` | the turn fails with an error wrapping `stage.ErrExecutionTimeout` (which also matches `limits.ErrBudgetExhausted` and `context.DeadlineExceeded`; match `ErrBudgetExhausted` or `ErrExecutionTimeout` first to tell it apart from the caller's own deadline), or `stage.ErrIdleTimeout`, where `ExecuteSync` returned a truncated result with a nil error | handle the error |
 | Stream into a pipeline and an upstream stage fails | the streaming provider stage drops the turn in progress instead of sending a half-received turn to the model | nothing |
 | Call `Shutdown` while a reader is slow | a reader that reads within the grace period gets every element and the error. About half of the elements were dropped before | nothing |
 | Stop reading an execution's output during `Shutdown` | the execution drops the rest of its output and its stream ends with `stage.ErrOutputTruncated`, which also wraps the turn's own error. `ExecuteSync` returns it | treat it as "the turn ran but its output was cut"; do not retry as for `ErrPipelineShuttingDown`, which means the turn never ran |
