@@ -192,7 +192,7 @@ const compositionBudgetPackJSON = `{
 	},
 	"compositions": {"flow": {"version": 1,
 		"steps": [
-			{"id": "ag", "kind": "agent", "prompt_task": "work_prompt", "input": "${input}", "tools": ["note"]},
+			{"id": "ag", "kind": "agent", "prompt_task": "work_prompt", "input": "${input}", "tools": ["note"], "termination": {"max_steps": 50}},
 			{"id": "t", "kind": "tool", "tool": "note", "args": {"text": "three"}, "depends_on": ["ag"]}
 		],
 		"output": "t"}}

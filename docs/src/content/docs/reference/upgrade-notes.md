@@ -186,6 +186,16 @@ The pack compiler set the same `pipeline` block on every compiled prompt: `templ
 | Edited `pipeline` in a compiled pack to change a timeout or retries | no change in behavior; the block never had an effect | set the provider's own timeout or retry settings, or the host's |
 | Call `prompt.GetDefaultPipelineConfig` or use `pipeline.Config` | a staticcheck deprecation warning (SA1019); both still work | leave `PackPrompt.Pipeline` unset; nothing reads it |
 
+#### Compositions are validated when a pack opens
+
+The RFC 0010 composition checks never ran outside tests, so a pack with a broken composition opened and failed only when the composition ran. They now run when a pack loads, next to the workflow, agents and governance checks, and in `Pack.Validate` and `Pack.ValidateDetailed`. A step tool that the pack's `tools` do not define is a warning, as it is for a prompt, because the host may register the tool. `Pack.ValidateCompositions` still reports it as an error; `Pack.ValidateCompositionsAllowingHostTools` reports it as a warning.
+
+| If you | You will see | Change |
+|---|---|---|
+| Open a pack whose composition breaks a rule, such as an agent step with no `termination`, a `parallel` step with one branch, or a step id that does not resolve | `Open`, `OpenWorkflow` and `OpenComposition` fail with `*pack.CompositionValidationError`, listing every finding | fix the composition. The schema already rejects most of these, so only packs opened with `WithSkipSchemaValidation` reach this check |
+| Open a pack whose workflow state names a composition the pack does not define, or whose step names a prompt or eval it does not define | the same error | fix the reference |
+| Open a pack whose composition step calls a tool the pack does not define | a warning in the log; the pack opens | none, if the host registers the tool |
+
 ### Workflows
 
 #### A state writes only its own artifacts

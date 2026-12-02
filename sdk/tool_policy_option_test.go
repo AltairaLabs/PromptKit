@@ -273,7 +273,7 @@ const compositionAgentPack = `{
 	"workflow": {"version": 1, "entry": "compose",
 		"states": {"compose": {"orchestration": "composition", "composition": "flow", "terminal": true}}},
 	"compositions": {"flow": {"version": 1,
-		"steps": [{"id": "ag", "kind": "agent", "prompt_task": "chat", "input": "${input}", "tools": ["lookup_order"]}],
+		"steps": [{"id": "ag", "kind": "agent", "prompt_task": "chat", "input": "${input}", "tools": ["lookup_order"], "termination": {"max_steps": 50}}],
 		"output": "ag"}}
 }`
 

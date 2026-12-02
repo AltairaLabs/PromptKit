@@ -285,3 +285,36 @@ func validateGovernanceSection(p *Pack) error {
 	}
 	return nil
 }
+
+// CompositionValidationError reports RFC 0010 composition findings that make a
+// pack unusable: a step or state reference that does not resolve, or a broken
+// composition rule. Warnings are the non-blocking findings reported with them.
+type CompositionValidationError struct {
+	Errors   []string
+	Warnings []string
+}
+
+func (e *CompositionValidationError) Error() string {
+	if len(e.Errors) == 1 {
+		return fmt.Sprintf("composition validation failed: %s", e.Errors[0])
+	}
+	return fmt.Sprintf("composition validation failed with %d errors: %s", len(e.Errors), e.Errors[0])
+}
+
+// validateCompositionSection runs the RFC 0010 composition checks: each
+// composition's rules and references, and each workflow state's composition
+// reference. An error refuses the pack; a warning is logged. A tool reference
+// the pack's tools do not define is a warning, since the host may supply it.
+func validateCompositionSection(p *Pack) error {
+	if len(p.Compositions) == 0 && p.Workflow == nil {
+		return nil
+	}
+	res := p.ValidateCompositionsAllowingHostTools()
+	for _, w := range res.Warnings {
+		logger.Warn("pack compositions", "warning", w)
+	}
+	if res.HasErrors() {
+		return &CompositionValidationError{Errors: res.Errors, Warnings: res.Warnings}
+	}
+	return nil
+}

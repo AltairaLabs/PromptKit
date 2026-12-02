@@ -35,6 +35,11 @@ type Available struct {
 	Prompts []string
 	Tools   []string
 	Evals   []string
+	// HostSuppliedTools reports a tool reference that does not resolve to
+	// Tools as a warning instead of an error: the host may register the tool
+	// itself (a tool executor, an MCP server, a tool added after the pack
+	// opens), so a pack need not carry every tool its compositions call.
+	HostSuppliedTools bool
 }
 
 // stringSet converts a slice of strings to a presence map.
@@ -92,8 +97,12 @@ func Validate(name string, c *Composition, avail Available) *ValidationResult {
 	}
 	stepIDs := validateStepIDs(name, c, r)
 	prompts, tools, evals := stringSet(avail.Prompts), stringSet(avail.Tools), stringSet(avail.Evals)
+	toolFindings := &r.Errors
+	if avail.HostSuppliedTools {
+		toolFindings = &r.Warnings
+	}
 	forEachStep(c.Steps, func(s *Step) {
-		validateReferences(name, s, prompts, tools, evals, r)
+		validateReferences(name, s, prompts, tools, evals, toolFindings, r)
 		validateRefRoots(name, s, stepIDs, r)
 		validateKind(name, s, r)
 	})
@@ -105,7 +114,11 @@ func Validate(name string, c *Composition, avail Available) *ValidationResult {
 }
 
 // validateReferences checks rule 3.
-func validateReferences(name string, s *Step, prompts, tools, evals map[string]bool, r *ValidationResult) {
+// An unresolved tool reference is appended to toolFindings, which is the
+// result's Errors or, for host-supplied tools, its Warnings.
+func validateReferences(
+	name string, s *Step, prompts, tools, evals map[string]bool, toolFindings *[]string, r *ValidationResult,
+) {
 	pfx := fmt.Sprintf("compositions[%q].steps[%q]", name, s.ID)
 	switch s.Kind {
 	case KindPrompt, KindAgent:
@@ -114,20 +127,20 @@ func validateReferences(name string, s *Step, prompts, tools, evals map[string]b
 		}
 	case KindTool:
 		if s.Tool != "" && !tools[s.Tool] {
-			r.Errors = append(r.Errors, fmt.Sprintf("%s: tool %q does not reference a valid tool", pfx, s.Tool))
+			*toolFindings = append(*toolFindings, fmt.Sprintf("%s: tool %q does not reference a valid tool", pfx, s.Tool))
 		}
 	case KindBranch, KindParallel:
 		// no key-set references for branch/parallel — tools and prompts are on child steps
 	}
-	validateAgentTools(pfx, s, tools, r)
+	validateAgentTools(pfx, s, tools, toolFindings)
 	validateModifierEvals(pfx, s, evals, r)
 }
 
 // validateAgentTools checks agent-step tool references (rule 3 sub-check).
-func validateAgentTools(pfx string, s *Step, tools map[string]bool, r *ValidationResult) {
+func validateAgentTools(pfx string, s *Step, tools map[string]bool, toolFindings *[]string) {
 	for _, tname := range s.Tools {
 		if !tools[tname] {
-			r.Errors = append(r.Errors, fmt.Sprintf("%s: tool %q does not reference a valid tool", pfx, tname))
+			*toolFindings = append(*toolFindings, fmt.Sprintf("%s: tool %q does not reference a valid tool", pfx, tname))
 		}
 	}
 }

@@ -994,8 +994,9 @@ type PackValidationResult struct {
 //   - an eval trigger this runtime does not know. The schema lists trigger
 //     values as examples, not an enum, but the SDK skips such an eval.
 //
-// Workflow, agents and governance findings keep the severity their own
-// validators give them.
+// Workflow, agents, governance and composition findings keep the severity
+// their own validators give them, except that a composition tool reference the
+// pack's tools do not define is a warning, as it is for a prompt.
 func (p *Pack) ValidateDetailed() *PackValidationResult {
 	return p.validateDetailed(true)
 }
@@ -1027,6 +1028,11 @@ func (p *Pack) validateDetailed(detailed bool) *PackValidationResult {
 	gov := p.ValidateGovernance()
 	r.Errors = append(r.Errors, gov.Errors...)
 	r.Warnings = append(r.Warnings, gov.Warnings...)
+	if len(p.Compositions) > 0 || p.Workflow != nil {
+		comp := p.validateCompositions(true)
+		r.Errors = append(r.Errors, comp.Errors...)
+		r.Warnings = append(r.Warnings, comp.Warnings...)
+	}
 	return r
 }
 
@@ -1066,16 +1072,33 @@ func (p *Pack) ValidateWorkflow() *workflow.ValidationResult {
 // composition's internal rules + reference resolution against the pack's
 // prompts/tools/evals, plus pack-level cross-checks against the workflow.
 func (p *Pack) ValidateCompositions() *composition.ValidationResult {
+	return p.validateCompositions(false)
+}
+
+// ValidateCompositionsAllowingHostTools is ValidateCompositions, except that a
+// tool reference the pack's tools do not define is a warning rather than an
+// error, because the host may supply that tool. Pack loaders use it.
+func (p *Pack) ValidateCompositionsAllowingHostTools() *composition.ValidationResult {
+	return p.validateCompositions(true)
+}
+
+// validateCompositions is ValidateCompositions, with hostTools reporting a tool
+// reference the pack's tools do not define as a warning: the load path and
+// ValidateDetailed treat it as they treat a prompt's undeclared tool, which a
+// host may supply.
+func (p *Pack) validateCompositions(hostTools bool) *composition.ValidationResult {
 	avail := composition.Available{
-		Prompts: p.ListPrompts(),
-		Tools:   p.toolKeys(),
-		Evals:   p.evalKeys(),
+		Prompts:           p.ListPrompts(),
+		Tools:             p.toolKeys(),
+		Evals:             p.evalKeys(),
+		HostSuppliedTools: hostTools,
 	}
 	res := composition.ValidateAll(p.Compositions, avail)
 
 	referenced := map[string]bool{}
 	if p.Workflow != nil {
-		for name, st := range p.Workflow.States {
+		for _, name := range slices.Sorted(maps.Keys(p.Workflow.States)) {
+			st := p.Workflow.States[name]
 			if workflow.OrchestrationOf(st) != workflow.OrchestrationComposition {
 				continue
 			}
@@ -1092,7 +1115,7 @@ func (p *Pack) ValidateCompositions() *composition.ValidationResult {
 		res.Warnings = append(res.Warnings, "compositions defined but no workflow references them")
 		return res
 	}
-	for name := range p.Compositions {
+	for _, name := range slices.Sorted(maps.Keys(p.Compositions)) {
 		if !referenced[name] {
 			res.Warnings = append(res.Warnings,
 				fmt.Sprintf("composition %q is not referenced by any workflow state", name))

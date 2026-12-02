@@ -383,6 +383,7 @@ conversation_assertions:
 
 - The step graph is acyclic, so there are no loops.
 - The step kinds are `prompt`, `agent`, `tool`, `branch` and `parallel`. Any other kind fails validation.
+- These checks run when the pack opens. A composition that breaks one fails the open, except that a step tool the pack does not define is a warning, since the host may register it.
 - A branch of a `parallel` step is a leaf step.
 - `output_schema` constrains the provider's response format. The runtime does not validate step output against it.
 
