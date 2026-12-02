@@ -274,7 +274,7 @@ func (p *Provider) createCachedContent(ctx context.Context, prefix cachedPrefix,
 
 	resp, err := p.GetHTTPClient().Do(httpReq)
 	if err != nil {
-		return "", &providers.ProviderTransportError{Cause: err, Provider: p.ID()}
+		return "", providers.NewTransportError(httpReq.Context(), err, p.ID())
 	}
 	defer resp.Body.Close()
 

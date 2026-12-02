@@ -704,7 +704,7 @@ func (p *ToolProvider) makeCredentialRequest(ctx context.Context, url string, re
 	}
 	resp, doErr := p.GetHTTPClient().Do(httpReq)
 	if doErr != nil {
-		return nil, &providers.ProviderTransportError{Cause: doErr, Provider: p.ID()}
+		return nil, providers.NewTransportError(httpReq.Context(), doErr, p.ID())
 	}
 	defer resp.Body.Close()
 	body, readErr := providers.ReadResponseBody(resp.Body)

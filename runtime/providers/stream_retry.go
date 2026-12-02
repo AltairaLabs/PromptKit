@@ -151,8 +151,9 @@ func (p StreamRetryPolicy) BackoffFor(attempt int) time.Duration {
 //
 // It accepts what IsTransient accepts, retryable network errors, and errors
 // whose text names an h2 stream reset, GOAWAY, TCP reset, broken pipe or
-// unexpected EOF. It never accepts context cancellation, a deadline, or
-// application-layer parse errors.
+// unexpected EOF. It never accepts context cancellation, a deadline, a stop at
+// a runtime limit (limits.ErrBudgetExhausted), or application-layer parse
+// errors.
 func IsRetryableStreamError(err error) bool {
 	if err == nil {
 		return false

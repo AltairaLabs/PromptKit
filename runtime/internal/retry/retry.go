@@ -15,6 +15,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"strconv"
@@ -222,14 +223,18 @@ func Do[T any](ctx context.Context, p Policy, op func(ctx context.Context) (T, e
 }
 
 // afterContextEnded is what Do returns for an attempt that failed once ctx had
-// ended: the attempt's own result when its error names that end, or else
-// ctx.Err().
+// ended: the attempt's own result when its error names that end (ctx.Err() and
+// context.Cause(ctx)), or else an error that matches both.
 func afterContextEnded[T any](ctx context.Context, v T, err error) (T, error) {
-	if errors.Is(err, ctx.Err()) {
+	cause := context.Cause(ctx)
+	if errors.Is(err, ctx.Err()) && errors.Is(err, cause) {
 		return v, err
 	}
 	var zero T
-	return zero, ctx.Err()
+	if cause == ctx.Err() {
+		return zero, ctx.Err()
+	}
+	return zero, fmt.Errorf("%w: %w", ctx.Err(), cause)
 }
 
 // next decides what follows the given failed attempt (0-based) of attempts:

@@ -41,7 +41,7 @@ func parentStopCases() []struct {
 			name: "caller cancel",
 			stop: func() (context.Context, context.CancelFunc) {
 				ctx, cancel := context.WithCancel(context.Background())
-				time.AfterFunc(20*time.Millisecond, cancel)
+				cancel()
 				return ctx, cancel
 			},
 			cause:   context.Canceled,
@@ -114,4 +114,22 @@ func TestExecute_OwnTimeoutKeepsItsMessage(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "tool execution timed out: own_tool exceeded 20ms timeout", result.Error)
+}
+
+// The tool's own timeout keeps its message on the async and sync-fallback paths.
+func TestExecuteAsync_OwnTimeoutKeepsItsMessage(t *testing.T) {
+	for _, exec := range []tools.Executor{
+		&slowAsyncExecutor{delay: 5 * time.Second}, &slowExecutor{delay: 5 * time.Second},
+	} {
+		t.Run(exec.Name(), func(t *testing.T) {
+			registry := tools.NewRegistry()
+			registerToolWithExecutor(t, registry, exec, "own_tool", 20)
+
+			result, err := registry.ExecuteAsync(context.Background(), "own_tool", json.RawMessage(`{}`))
+
+			require.NoError(t, err)
+			assert.Equal(t, tools.ToolStatusFailed, result.Status)
+			assert.Equal(t, "tool execution timed out: own_tool exceeded 20ms timeout", result.Error)
+		})
+	}
 }

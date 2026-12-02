@@ -501,7 +501,10 @@ func (r *Registry) Execute(
 // sees the call ID and the caller. An unknown tool, invalid arguments, or a
 // missing executor return an error. An executor failure, a timeout, a
 // rate-limit refusal, or a result that fails the output schema is reported in
-// ToolResult.Error with a nil error. Results of tools in mcp mode are not
+// ToolResult.Error with a nil error, except that a call whose context ends for
+// a reason other than the tool's own timeout returns the context's cause as
+// the error (errors.Is matches a turn's ExecutionTimeout or
+// context.Canceled). Results of tools in mcp mode are not
 // validated against the output schema. The result's ID is the call's ID.
 func (r *Registry) ExecuteCall(ctx context.Context, call ToolCall) (*ToolResult, error) {
 	res, err := r.executeCall(ctx, call)
@@ -631,7 +634,9 @@ func (r *Registry) executeCall(ctx context.Context, call ToolCall) (*ToolResult,
 // ExecuteAsync is Execute for executors that may suspend a call. If the
 // tool's executor implements AsyncToolExecutor, the result can have status
 // ToolStatusPending; otherwise the call runs synchronously. Failures are
-// reported as status ToolStatusFailed with a nil error, as for Execute.
+// reported as status ToolStatusFailed with a nil error, as for Execute, except
+// that a call whose context ends for a reason other than the tool's own
+// timeout returns the context's cause as the error.
 func (r *Registry) ExecuteAsync(
 	ctx context.Context, toolName string, args json.RawMessage,
 ) (*ToolExecutionResult, error) {

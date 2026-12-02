@@ -822,7 +822,7 @@ func (p *Provider) makeClaudeHTTPRequest(
 	resp, err := p.GetHTTPClient().Do(httpReq)
 	if err != nil {
 		predictResp.Latency = time.Since(start)
-		return nil, predictResp, &providers.ProviderTransportError{Cause: err, Provider: p.ID()}
+		return nil, predictResp, providers.NewTransportError(httpReq.Context(), err, p.ID())
 	}
 	defer resp.Body.Close()
 

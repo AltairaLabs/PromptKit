@@ -108,7 +108,9 @@ type DoRequestFunc func() (*http.Response, error)
 // DoWithRetry executes doFn with retry logic according to the given
 // policy. It retries on retryable HTTP status codes (429, 502, 503,
 // 504) and transient network errors, and never after context
-// cancellation. A Retry-After header on a retryable response replaces the
+// cancellation or a stop at a runtime limit (limits.ErrBudgetExhausted). When
+// the context ends, the error returned matches both ctx.Err() and
+// context.Cause(ctx). A Retry-After header on a retryable response replaces the
 // computed backoff delay; one asking for more than a minute is not waited,
 // and that response is returned as though retries had run out. The body of a retryable response is closed before
 // retrying. The caller closes the body of a successful response.

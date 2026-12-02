@@ -12,6 +12,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
@@ -155,8 +156,12 @@ func executeDuplexToolCalls(
 
 // addToolError appends an error result for a tool that failed to execute.
 func addToolError(result *duplexToolExecutionResult, tc types.MessageToolCall, err error) {
-	logger.Error("duplexToolExecutor: tool execution failed",
-		"name", tc.Name, "error", err)
+	if errors.Is(err, context.Canceled) {
+		logger.Debug("duplexToolExecutor: tool execution canceled", "name", tc.Name, "error", err)
+	} else {
+		logger.Error("duplexToolExecutor: tool execution failed",
+			"name", tc.Name, "error", err)
+	}
 	errMsg := fmt.Sprintf("tool execution failed: %s", err.Error())
 	result.Completed.ProviderResponses = append(result.Completed.ProviderResponses, providers.ToolResponse{
 		ToolCallID: tc.ID,

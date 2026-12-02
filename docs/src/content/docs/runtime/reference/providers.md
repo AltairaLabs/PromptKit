@@ -34,6 +34,7 @@ The package provides:
 - [func CapabilitySet\(capabilities \[\]string\) map\[string\]bool](<#CapabilitySet>)
 - [func CheckHTTPError\(resp \*http.Response, url string\) error](<#CheckHTTPError>)
 - [func ClampTopN\(topN, available int\) int](<#ClampTopN>)
+- [func ContextStopError\(ctx context.Context, err error\) error](<#ContextStopError>)
 - [func DefaultRetryPolicy\(\) pipeline.RetryPolicy](<#DefaultRetryPolicy>)
 - [func DoAncillaryJSONRequest\(ctx context.Context, client \*http.Client, providerID, apiKey string, cfg HTTPRequestConfig\) \(\[\]byte, error\)](<#DoAncillaryJSONRequest>)
 - [func DoWithRetry\(ctx context.Context, policy pipeline.RetryPolicy, providerName string, doFn DoRequestFunc\) \(\*http.Response, error\)](<#DoWithRetry>)
@@ -280,6 +281,7 @@ The package provides:
   - [func \(s \*ProviderSpec\) HasCredential\(\) bool](<#ProviderSpec.HasCredential>)
 - [type ProviderTools](<#ProviderTools>)
 - [type ProviderTransportError](<#ProviderTransportError>)
+  - [func NewTransportError\(ctx context.Context, cause error, provider string\) \*ProviderTransportError](<#NewTransportError>)
   - [func \(e \*ProviderTransportError\) Error\(\) string](<#ProviderTransportError.Error>)
   - [func \(e \*ProviderTransportError\) Unwrap\(\) error](<#ProviderTransportError.Unwrap>)
 - [type RankedDocument](<#RankedDocument>)
@@ -710,6 +712,15 @@ func ClampTopN(topN, available int) int
 
 ClampTopN returns the number of results to keep: TopN when it is set and smaller than what came back, otherwise everything. Vendors that honor top\_n server\-side still call this, because a provider is free to return more than asked and the interface promises it never does.
 
+<a name="ContextStopError"></a>
+## func [ContextStopError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L68>)
+
+```go
+func ContextStopError(ctx context.Context, err error) error
+```
+
+ContextStopError returns err as an error that names why ctx ended, when it has: it matches both ctx.Err\(\) and context.Cause\(ctx\). net/http reports a request whose context ended with the context's cause, which may match neither a deadline nor a cancellation \(an idle timeout, a turn's ExecutionTimeout, a stop at a limit\); this puts the stop back in the chain. It returns err unchanged while ctx is live or err already names both.
+
 <a name="DefaultRetryPolicy"></a>
 ## func [DefaultRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L26>)
 
@@ -731,13 +742,13 @@ DoAncillaryJSONRequest POSTs a JSON body for one of the ancillary provider roles
 A transport failure returns a \*ProviderTransportError, whose Error\(\) redacts credential\-bearing query parameters and which IsTransient classifies as transient. A non\-200 status returns a \*ProviderHTTPError. The request sets Authorization to "Bearer \<apiKey\>" only when cfg.UseAPIKey is true and apiKey is not empty.
 
 <a name="DoWithRetry"></a>
-## func [DoWithRetry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L119-L124>)
+## func [DoWithRetry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L121-L126>)
 
 ```go
 func DoWithRetry(ctx context.Context, policy pipeline.RetryPolicy, providerName string, doFn DoRequestFunc) (*http.Response, error)
 ```
 
-DoWithRetry executes doFn with retry logic according to the given policy. It retries on retryable HTTP status codes \(429, 502, 503, 504\) and transient network errors, and never after context cancellation. A Retry\-After header on a retryable response replaces the computed backoff delay; one asking for more than a minute is not waited, and that response is returned as though retries had run out. The body of a retryable response is closed before retrying. The caller closes the body of a successful response.
+DoWithRetry executes doFn with retry logic according to the given policy. It retries on retryable HTTP status codes \(429, 502, 503, 504\) and transient network errors, and never after context cancellation or a stop at a runtime limit \(limits.ErrBudgetExhausted\). When the context ends, the error returned matches both ctx.Err\(\) and context.Cause\(ctx\). A Retry\-After header on a retryable response replaces the computed backoff delay; one asking for more than a minute is not waited, and that response is returned as though retries had run out. The body of a retryable response is closed before retrying. The caller closes the body of a successful response.
 
 When every attempt fails with a retryable status, DoWithRetry returns the last response, whose body is already closed, together with a \*RetryableHTTPError.
 
@@ -850,7 +861,7 @@ func IsFormatSupported(p Provider, contentType, mimeType string) bool
 IsFormatSupported checks if a provider supports a specific media format \(MIME type\)
 
 <a name="IsRetryableStreamError"></a>
-## func [IsRetryableStreamError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L156>)
+## func [IsRetryableStreamError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L157>)
 
 ```go
 func IsRetryableStreamError(err error) bool
@@ -858,10 +869,10 @@ func IsRetryableStreamError(err error) bool
 
 IsRetryableStreamError returns true if the error looks like a transient streaming failure that is safe to retry from the pre\-first\-chunk window.
 
-It accepts what IsTransient accepts, retryable network errors, and errors whose text names an h2 stream reset, GOAWAY, TCP reset, broken pipe or unexpected EOF. It never accepts context cancellation, a deadline, or application\-layer parse errors.
+It accepts what IsTransient accepts, retryable network errors, and errors whose text names an h2 stream reset, GOAWAY, TCP reset, broken pipe or unexpected EOF. It never accepts context cancellation, a deadline, a stop at a runtime limit \(limits.ErrBudgetExhausted\), or application\-layer parse errors.
 
 <a name="IsRetryableStreamStatus"></a>
-## func [IsRetryableStreamStatus](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L204>)
+## func [IsRetryableStreamStatus](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L205>)
 
 ```go
 func IsRetryableStreamStatus(code int) bool
@@ -879,13 +890,13 @@ func IsStreamIdleTimeout(err error) bool
 IsStreamIdleTimeout checks if an error is \(or wraps\) a stream idle timeout.
 
 <a name="IsTransient"></a>
-## func [IsTransient](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L66>)
+## func [IsTransient](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L97>)
 
 ```go
 func IsTransient(err error) bool
 ```
 
-IsTransient returns true if err represents a transient provider failure \(retryable HTTP status or connection\-level error\). Uses errors.As to traverse wrapped error chains. Context cancellation and deadline errors are never transient, and neither is a stream idle timeout.
+IsTransient returns true if err represents a transient provider failure \(retryable HTTP status or connection\-level error\). Uses errors.As to traverse wrapped error chains. Context cancellation and deadline errors are never transient, and neither is a stream idle timeout or a stop at a runtime limit \(an error matching limits.ErrBudgetExhausted, such as a turn's ExecutionTimeout or a cost budget\). A transport error built with NewTransportError while its request's context had ended names that stop, so it is not transient either.
 
 <a name="IsValidationAbort"></a>
 ## func [IsValidationAbort](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L267>)
@@ -1020,7 +1031,7 @@ func NormalizeOpenAIFinishReason(raw string) string
 NormalizeOpenAIFinishReason maps an OpenAI\-wire finish\_reason onto the canonical vocabulary in runtime/types. Unknown \(and empty\) values pass through verbatim so a new provider reason is never silently swallowed. Shared by the OpenAI, vLLM, and Ollama providers, which speak this vocabulary.
 
 <a name="ParsePlatformHTTPError"></a>
-## func [ParsePlatformHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L102>)
+## func [ParsePlatformHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L133>)
 
 ```go
 func ParsePlatformHTTPError(platform string, statusCode int, body []byte) error
@@ -3681,6 +3692,15 @@ type ProviderTransportError struct {
 }
 ```
 
+<a name="NewTransportError"></a>
+### func [NewTransportError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L85>)
+
+```go
+func NewTransportError(ctx context.Context, cause error, provider string) *ProviderTransportError
+```
+
+NewTransportError is a ProviderTransportError for a request that failed with cause. When the request's context ended, the cause names that stop too \(see ContextStopError\), so IsTransient reports false for it.
+
 <a name="ProviderTransportError.Error"></a>
 ### func \(\*ProviderTransportError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L54>)
 
@@ -4154,7 +4174,7 @@ func (b *RetryBudget) TryAcquire() bool
 TryAcquire attempts to take one token from the bucket without blocking. Returns true if a token was consumed \(retry is permitted\), false if the bucket is empty \(retry must be rejected\). A nil budget always returns true so provider code can call TryAcquire unconditionally.
 
 <a name="RetryableHTTPError"></a>
-## type [RetryableHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L156-L159>)
+## type [RetryableHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L158-L161>)
 
 RetryableHTTPError is returned when all retries are exhausted for a retryable HTTP status code.
 
@@ -4166,7 +4186,7 @@ type RetryableHTTPError struct {
 ```
 
 <a name="RetryableHTTPError.Error"></a>
-### func \(\*RetryableHTTPError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L162>)
+### func \(\*RetryableHTTPError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/retry.go#L164>)
 
 ```go
 func (e *RetryableHTTPError) Error() string

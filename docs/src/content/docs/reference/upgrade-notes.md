@@ -278,22 +278,20 @@ A composition step's error named the step twice for a prompt or agent step, as `
 | Match a step's error message | `step "<id>": <cause>`, or `step "<par>": branch "<id>": <cause>` for a parallel branch, with each step named once | match the new message, or use `errors.Is` and `errors.As` |
 | Call the executor from `stage.NewCompositionStepExecutor` directly | its errors no longer start with `step "<id>": ` | add the step's name yourself if you need it |
 
-#### A stop at a limit is not transient
+#### A call stopped by its context reports why
 
-`providers.IsTransient`, the stream-open retry and `DoWithRetry` treat an error that matches `limits.ErrBudgetExhausted` as final. A `ProviderTransportError` wrapping such a stop used to report as transient, so a host could retry or skip it.
+A tool call whose context ends for a reason other than the tool's own timeout now returns the context's cause as the error, from `Registry.Execute`, `ExecuteCall`, `ExecuteCallWith`, `ExecuteAsync`, `ExecuteAsyncAdmitted` and `ExecuteCallAsyncAdmitted`, so `errors.Is(err, stage.ErrExecutionTimeout)` and `errors.Is(err, context.Canceled)` match. Before, a parent deadline was reported in the result as `tool execution timed out: <tool> exceeded <TimeoutMs>ms timeout`, which reads `0ms` when the tool has no `TimeoutMs`; a cancel already reported `context canceled`, in the result. The tool's own timeout keeps its `exceeded <n>ms timeout` result and `ErrToolTimeout`.
 
-| If you | You will see | Change |
-|---|---|---|
-| Retry or skip when `providers.IsTransient(err)` | a stop at a limit is no longer retried or skipped | none |
+In the provider stage, such a call now emits `tool.call.failed` instead of `tool.call.completed` with a failed status, the `AfterExecution` hooks do not run for it, and the persisted tool-result text is `Error: <cause>`. The `tool_exec` eval reports it as `tool_exec: "<tool>" failed: <cause>`, where it reported `reported error: ...`.
 
-#### A tool stopped by its context reports why
-
-`Registry.Execute`, `ExecuteCall` and `ExecuteAsync` reported a tool call cut off by its parent context (a turn's `ExecutionTimeout`, a caller's cancel) as `tool execution timed out: <tool> exceeded 0ms timeout`, with no error chain. They now return the context's cause as the error (`context canceled`, or the cause the turn set), so `errors.Is(err, stage.ErrExecutionTimeout)` and `errors.Is(err, context.Canceled)` match. The tool's own timeout keeps its `exceeded <n>ms timeout` result and `ErrToolTimeout`.
+`providers.IsTransient`, `IsRetryableStreamError` and `DoWithRetry` treat a context stop and a stop at a limit (an error matching `limits.ErrBudgetExhausted`, such as a turn's `ExecutionTimeout`) as final. A provider's transport error for a request whose context had ended now matches both `ctx.Err()` and `context.Cause(ctx)`, and `DoWithRetry` returns an error matching both.
 
 | If you | You will see | Change |
 |---|---|---|
-| Read `ToolResult.Error` for a call cut off by the turn's timeout or a cancel | a Go error from the call, where the result held the text | handle the returned error; match it with `errors.Is` |
+| Read `ToolResult.Error` for a call cut off by the turn's timeout | a Go error from the call, where the result held the text | handle the returned error; match it with `errors.Is` |
 | Match `exceeded 0ms timeout` | it no longer appears | match the cause with `errors.Is` |
+| Count `tool.call.completed` with a failed status for a cut-off call | `tool.call.failed` | count failed events |
+| Retry or skip when `providers.IsTransient(err)` | a stop at a limit or a context stop is not retried or skipped | none |
 
 ### Workflows
 

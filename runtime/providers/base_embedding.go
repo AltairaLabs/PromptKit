@@ -251,7 +251,7 @@ func DoAncillaryJSONRequest(
 
 	resp, err := client.Do(httpReq)
 	if err != nil {
-		return nil, &ProviderTransportError{Cause: err, Provider: providerID}
+		return nil, NewTransportError(httpReq.Context(), err, providerID)
 	}
 	defer resp.Body.Close()
 

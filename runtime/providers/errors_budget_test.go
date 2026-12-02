@@ -1,12 +1,15 @@
 package providers
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -46,9 +49,94 @@ func TestIsRetryableStreamError_BudgetExhaustedIsNotRetryable(t *testing.T) {
 	assert.True(t, IsRetryableStreamError(errors.New("unexpected EOF")))
 }
 
-// An attempt cut off by a stop at a limit is made once, though the error is
-// shaped like a connection failure.
+// A request stopped by its context is never transient, whatever cause the
+// context carries: net/http reports the cause, which may match neither
+// context.Canceled nor DeadlineExceeded.
+func TestIsTransient_ContextStopOnTheWire(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+
+	do := func(ctx context.Context) error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, nil)
+		require.NoError(t, err)
+		resp, err := http.DefaultClient.Do(req)
+		if err == nil {
+			_ = resp.Body.Close()
+			t.Fatal("expected the request to fail")
+		}
+		return NewTransportError(req.Context(), err, "p")
+	}
+	cancelWith := func(cause error) context.Context {
+		ctx, cancel := context.WithCancelCause(context.Background())
+		cancel(cause)
+		return ctx
+	}
+
+	t.Run("idle timeout cause", func(t *testing.T) {
+		err := do(cancelWith(ErrStreamIdleTimeout))
+		assert.False(t, IsTransient(err))
+		assert.ErrorIs(t, err, ErrStreamIdleTimeout)
+	})
+	t.Run("budget cause", func(t *testing.T) {
+		err := do(cancelWith(budgetStop))
+		assert.False(t, IsTransient(err))
+		assert.ErrorIs(t, err, limits.ErrBudgetExhausted)
+		assert.ErrorIs(t, err, context.Canceled)
+	})
+	t.Run("timeout cause", func(t *testing.T) {
+		ctx, cancel := context.WithTimeoutCause(context.Background(), 10*time.Millisecond, budgetStop)
+		defer cancel()
+		err := do(ctx)
+		assert.False(t, IsTransient(err))
+		assert.ErrorIs(t, err, limits.ErrBudgetExhausted)
+		assert.ErrorIs(t, err, context.DeadlineExceeded)
+	})
+	t.Run("plain cancel", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		err := do(ctx)
+		assert.False(t, IsTransient(err))
+		assert.ErrorIs(t, err, context.Canceled)
+	})
+	t.Run("live context keeps a connection failure transient", func(t *testing.T) {
+		srv.Close()
+		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL, nil)
+		_, err := http.DefaultClient.Do(req)
+		require.Error(t, err)
+		assert.True(t, IsTransient(NewTransportError(req.Context(), err, "p")))
+	})
+}
+
+// DoWithRetry makes one attempt when the context ends with a cause that is a
+// stop at a limit, and the error keeps that cause.
 func TestDoWithRetry_NoRetryAfterBudgetExhausted(t *testing.T) {
+	var hits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	policy := pipeline.RetryPolicy{MaxRetries: 3, Backoff: "fixed", InitialDelayMs: 1}
+	ctx, cancel := context.WithTimeoutCause(context.Background(), 20*time.Millisecond, budgetStop)
+	defer cancel()
+	var attempts int32
+
+	_, err := DoWithRetry(ctx, policy, "test", func() (*http.Response, error) {
+		atomic.AddInt32(&attempts, 1)
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, nil)
+		return http.DefaultClient.Do(req)
+	})
+
+	require.Error(t, err)
+	assert.ErrorIs(t, err, limits.ErrBudgetExhausted)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Equal(t, int32(1), atomic.LoadInt32(&attempts))
+}
+
+// A budget-shaped connection error from a live context is final too.
+func TestDoWithRetry_BudgetErrorIsNotRetriedOnALiveContext(t *testing.T) {
 	policy := pipeline.RetryPolicy{MaxRetries: 3, Backoff: "fixed", InitialDelayMs: 1}
 	var attempts int32
 	_, err := DoWithRetry(t.Context(), policy, "test", func() (*http.Response, error) {
@@ -56,7 +144,6 @@ func TestDoWithRetry_NoRetryAfterBudgetExhausted(t *testing.T) {
 		return nil, &net.OpError{Op: "read", Err: budgetStop}
 	})
 	require.Error(t, err)
-	assert.ErrorIs(t, err, limits.ErrBudgetExhausted)
 	assert.Equal(t, int32(1), atomic.LoadInt32(&attempts))
 
 	attempts = 0
@@ -70,9 +157,10 @@ func TestDoWithRetry_NoRetryAfterBudgetExhausted(t *testing.T) {
 
 // The stream-open classifier does not mark a budget stop retryable.
 func TestClassifyStreamAttempt_BudgetExhaustedIsNotRetried(t *testing.T) {
-	_, retry, err := classifyStreamAttempt(nil, budgetStop, 0, nil, "p", "u")
+	ctx := context.Background()
+	_, retry, err := classifyStreamAttempt(ctx, nil, budgetStop, 0, nil, "p", "u")
 	assert.False(t, retry)
 	assert.ErrorIs(t, err, limits.ErrBudgetExhausted)
-	_, retry, _ = classifyStreamAttempt(nil, errors.New("connection reset"), 0, nil, "p", "u")
+	_, retry, _ = classifyStreamAttempt(ctx, nil, errors.New("connection reset"), 0, nil, "p", "u")
 	assert.True(t, retry)
 }

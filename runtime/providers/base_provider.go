@@ -1104,7 +1104,7 @@ func (b *BaseProvider) DoAndReadResponse(
 	resp, err := b.client.Do(req) //nolint:gosec // G704: req targets the provider's configured endpoint
 	if err != nil {
 		predictResp.Latency = time.Since(start)
-		return nil, 0, &ProviderTransportError{Cause: err, Provider: b.id}
+		return nil, 0, NewTransportError(req.Context(), err, b.id)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
