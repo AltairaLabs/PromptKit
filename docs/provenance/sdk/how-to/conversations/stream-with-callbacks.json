@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/stream-with-callbacks.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
    "claim": "OnStreamEvent stores one handler on the conversation; a second call replaces it",
    "verdict": "true",
    "evidence": [
-    "sdk/stream_events.go:66"
+    "sdk/stream_events.go:82"
    ]
   },
   {
@@ -15,8 +15,8 @@
    "claim": "StreamWithCallback streams, calls the handler per event, and returns the complete response; returns nil and the error when a chunk carries one",
    "verdict": "true",
    "evidence": [
-    "sdk/stream_events.go:80",
-    "sdk/stream_events.go:87"
+    "sdk/stream_events.go:103",
+    "sdk/stream_events.go:96"
    ]
   },
   {
@@ -25,8 +25,8 @@
    "verdict": "true",
    "evidence": [
     "sdk/stream_events.go:12",
-    "sdk/stream_events.go:21",
-    "sdk/stream_events.go:41"
+    "sdk/stream_events.go:25",
+    "sdk/stream_events.go:55"
    ]
   },
   {
@@ -34,8 +34,34 @@
    "claim": "Tool-call and media chunks produce no event; with no handler chunks are discarded and the final response returned",
    "verdict": "true",
    "evidence": [
-    "sdk/stream_events.go:112",
-    "sdk/stream_events.go:92"
+    "sdk/stream_events.go:108",
+    "sdk/stream_events.go:147"
+   ]
+  },
+  {
+   "id": "x1",
+   "claim": "TextDeltaEvent has ReplacesText; true means Delta replaces all text streamed before it in the turn",
+   "verdict": "true",
+   "evidence": [
+    "sdk/stream_events.go:128",
+    "sdk/stream_events.go:15-18"
+   ]
+  },
+  {
+   "id": "x2",
+   "claim": "ToolApprovalEvent{Tool PendingTool} is emitted before StreamDoneEvent for each call an OnToolAsync check holds; resolve with ResolveTool or RejectTool then Continue",
+   "verdict": "true",
+   "evidence": [
+    "sdk/stream_events.go:139-146",
+    "sdk/stream_events.go:44-52"
+   ]
+  },
+  {
+   "id": "x3",
+   "claim": "Tool-call, tool-result, reasoning, media and provider-call-end chunks produce no event",
+   "verdict": "true",
+   "evidence": [
+    "sdk/stream_events.go:147"
    ]
   }
  ]

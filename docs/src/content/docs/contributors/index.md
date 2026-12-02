@@ -2,6 +2,11 @@
 title: Contributing to PromptKit
 sidebar:
   order: 0
+verified:
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  sources:
+    - scripts/install-hooks.sh
+    - scripts/pre-commit.sh
 ---
 
 This section holds the guidelines for contributing to PromptKit, the Go SDK and runtime libraries.

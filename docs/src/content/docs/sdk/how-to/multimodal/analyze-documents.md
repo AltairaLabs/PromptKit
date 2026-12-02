@@ -4,11 +4,10 @@ description: How to send PDF documents to an LLM for analysis
 sidebar:
   order: 50
 verified:
-  commit: dc6d6f37cfabc0079dd9af47c52502e83f2a85af
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/providers/base_provider.go
     - runtime/providers/claude/claude_multimodal.go
-    - runtime/providers/gemini/gemini.go
     - runtime/providers/gemini/gemini_multimodal.go
     - runtime/providers/gemini/gemini_tools.go
     - runtime/providers/gemini/interactions_convert.go

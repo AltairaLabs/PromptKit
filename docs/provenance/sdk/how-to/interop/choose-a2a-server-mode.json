@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/interop/choose-a2a-server-mode.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
    "claim": "NewServer takes a ConversationOpener; NewStatelessServer takes a MessageHandler",
    "verdict": "true",
    "evidence": [
-    "server/a2a/handler.go:97",
-    "server/a2a/server.go:276"
+    "server/a2a/handler.go:103",
+    "server/a2a/server.go:395"
    ]
   },
   {
@@ -16,8 +16,8 @@
    "claim": "NewServer opens a conversation per contextID, caches it, reuses it, expires it on a TTL",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1225",
-    "server/a2a/server.go:173"
+    "server/a2a/server.go:1580",
+    "server/a2a/server.go:240"
    ]
   },
   {
@@ -41,10 +41,10 @@
    "claim": "sdk.A2AOpener(pack, prompt) returns an opener; WithCard, WithPort, WithTaskStore options",
    "verdict": "true",
    "evidence": [
-    "sdk/a2a.go:12",
-    "server/a2a/server.go:102",
-    "server/a2a/server.go:112",
-    "server/a2a/server.go:117"
+    "sdk/a2a.go:18",
+    "server/a2a/server.go:121",
+    "server/a2a/server.go:158",
+    "server/a2a/server.go:170"
    ]
   },
   {
@@ -52,7 +52,8 @@
    "claim": "Two callers presenting the same contextID share a conversation unless WithTaskOwner scopes tasks",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1231-1237"
+    "server/a2a/server.go:1654",
+    "server/a2a/server.go:1671"
    ]
   },
   {
@@ -60,8 +61,8 @@
    "claim": "sdk.NewA2AServer and sdk.WithA2A* options wrap NewServer and its options",
    "verdict": "false",
    "evidence": [
-    "sdk/a2a_exports.go:22",
-    "sdk/a2a_exports.go:44-87"
+    "sdk/a2a_exports.go:23",
+    "sdk/a2a_exports.go:61-104"
    ]
   },
   {
@@ -69,8 +70,8 @@
    "claim": "Tasks live in memory by default; implement a2aserver.TaskStore (sdk.A2ATaskStore) and pass WithTaskStore",
    "verdict": "true",
    "evidence": [
-    "sdk/a2a_exports.go:13",
-    "server/a2a/server.go:117"
+    "sdk/a2a_exports.go:14",
+    "server/a2a/server.go:170"
    ]
   },
   {
@@ -78,7 +79,7 @@
    "claim": "Handler() returns http.Handler serving agent card, POST /a2a, /healthz, /readyz",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:328-335"
+    "server/a2a/server.go:482"
    ]
   },
   {
@@ -86,8 +87,8 @@
    "claim": "Card at /.well-known/agent-card.json; a card with no interfaces points at /a2a on that host",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:277",
-    "server/a2a/protocol.go:129-140"
+    "runtime/a2a/client.go:331",
+    "server/a2a/protocol.go:204"
    ]
   },
   {
@@ -95,7 +96,7 @@
    "claim": "WithCardProvider option exists",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:107"
+    "server/a2a/server.go:126"
    ]
   },
   {
@@ -103,9 +104,9 @@
    "claim": "Event kinds EventText, EventMedia, EventClientTool, EventPending, EventDone; Error set fails the turn; EventClientTool moves task to input_required",
    "verdict": "true",
    "evidence": [
-    "server/a2a/conversation.go:57-93",
-    "server/a2a/server.go:1012-1018",
-    "server/a2a/server_stream.go:262-276"
+    "server/a2a/conversation.go:60-102",
+    "server/a2a/server.go:1347-1353",
+    "server/a2a/server_stream.go:276-290"
    ]
   },
   {
@@ -113,7 +114,7 @@
    "claim": "message/send: text is concatenation of text events; parts one per text run and one per media event",
    "verdict": "true",
    "evidence": [
-    "server/a2a/handler.go:192-213"
+    "server/a2a/handler.go:204-225"
    ]
   },
   {
@@ -121,7 +122,7 @@
    "claim": "ToolResultHandler lets caller tool results come back; stateless server without it refuses tool-result messages",
    "verdict": "true",
    "evidence": [
-    "server/a2a/handler.go:56-64",
+    "server/a2a/handler.go:59-67",
     "server/a2a/handler_send.go:25-29"
    ]
   },
@@ -130,9 +131,9 @@
    "claim": "WithTaskOwner: GetTask, CancelTask, SubscribeToTask answer TaskNotFound for others; ListTasks returns caller's tasks, works without contextId; empty owner refused with 401",
    "verdict": "true",
    "evidence": [
-    "server/a2a/ownership.go:39-48",
-    "server/a2a/server.go:1155-1164",
-    "server/a2a/server.go:583-588"
+    "server/a2a/ownership.go:65-74",
+    "server/a2a/server.go:1498",
+    "server/a2a/server.go:783-794"
    ]
   },
   {
@@ -140,7 +141,7 @@
    "claim": "Without WithTaskOwner ListTasks requires a contextId",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1156-1160"
+    "server/a2a/server.go:1498-1502"
    ]
   },
   {
@@ -148,8 +149,8 @@
    "claim": "With NewServer another caller naming a contextId is refused, also after cache eviction while tasks remain",
    "verdict": "true",
    "evidence": [
-    "server/a2a/ownership.go:112-132",
-    "server/a2a/server.go:1232"
+    "server/a2a/ownership.go:112",
+    "server/a2a/server.go:1654"
    ]
   },
   {
@@ -165,9 +166,9 @@
    "claim": "NewServer panics if WithTaskOwner is given a store that cannot record owners",
    "verdict": "false",
    "evidence": [
-    "server/a2a/handler.go:97-100",
-    "server/a2a/ownership.go:68-75",
-    "server/a2a/server.go:303"
+    "server/a2a/handler.go:103-106",
+    "server/a2a/ownership.go:94-101",
+    "server/a2a/server.go:452"
    ]
   },
   {
@@ -175,8 +176,8 @@
    "claim": "CancelTask marks canceled in store then stops turn via TaskCanceler; SubscribeToTask via TaskEventBus; both default in-process",
    "verdict": "true",
    "evidence": [
-    "server/a2a/ownership.go:140-164",
-    "server/a2a/server.go:1116-1133"
+    "server/a2a/ownership.go:188-212",
+    "server/a2a/server.go:1451-1468"
    ]
   },
   {
@@ -184,8 +185,8 @@
    "claim": "WithTaskEventBus, WithTaskCanceler options; TaskCanceler.Listen called once at start-up with a function that is a no-op for tasks not running locally",
    "verdict": "true",
    "evidence": [
-    "server/a2a/ownership.go:154-176",
-    "server/a2a/server.go:310"
+    "server/a2a/ownership.go:202-224",
+    "server/a2a/server.go:459"
    ]
   },
   {
@@ -193,7 +194,7 @@
    "claim": "TaskEvent is version-neutral JSON, each subscriber encodes it for its own protocol version and request id",
    "verdict": "true",
    "evidence": [
-    "server/a2a/task_events.go:21-30"
+    "server/a2a/task_events.go:22-31"
    ]
   },
   {
@@ -207,7 +208,42 @@
    "claim": "Go snippets compile against current API",
    "verdict": "true",
    "evidence": [
-    "sdk/a2a_exports.go:38"
+    "sdk/a2a_exports.go:43"
+   ]
+  },
+  {
+   "id": "x1",
+   "claim": "NewServerFor/sdk.NewA2AServerFor: caller function + request-aware opener; no identity is refused with 401; opener called once per contextID; tasks scoped by same identity, WithTaskOwner overrides",
+   "verdict": "true",
+   "evidence": [
+    "server/a2a/server.go:418",
+    "server/a2a/server.go:786"
+   ]
+  },
+  {
+   "id": "x2",
+   "claim": "WithCompleteOnEviction ends an evicted CompletableConversation with Complete (runs on_conversation_complete evals), Close otherwise",
+   "verdict": "true",
+   "evidence": [
+    "server/a2a/conversation.go:114",
+    "server/a2a/server.go:244"
+   ]
+  },
+  {
+   "id": "x3",
+   "claim": "EventText with ReplacesText replaces all text sent before it",
+   "verdict": "true",
+   "evidence": [
+    "server/a2a/conversation.go:90"
+   ]
+  },
+  {
+   "id": "x4",
+   "claim": "MessageRequest.Tenant and ToolResultRequest.Tenant carry the A2A 1.0 tenant; key sessions by tenant and context",
+   "verdict": "true",
+   "evidence": [
+    "server/a2a/handler.go:55",
+    "server/a2a/handler.go:79"
    ]
   }
  ]

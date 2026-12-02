@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/state-management.md",
- "commit": "956bd4a211f40367ac162754370cb41c84f8fc3f",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
    "claim": "StateStoreConfig{Store, ConversationID, UserID} selects the conversation",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/types.go:193"
+    "runtime/pipeline/types.go:198"
    ]
   },
   {
@@ -24,7 +24,7 @@
    "claim": "IncrementalSaveStage persists only new messages",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_save.go:203"
+    "runtime/pipeline/stage/internal/persist/stages_save.go:208"
    ]
   },
   {
@@ -32,8 +32,8 @@
    "claim": "Without a state store each Open creates private memory store",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1053",
-    "sdk/sdk.go:887"
+    "sdk/options.go:1084",
+    "sdk/sdk.go:889"
    ]
   },
   {
@@ -41,8 +41,8 @@
    "claim": "WithStateStore, WithConversationID options",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1013",
-    "sdk/options.go:1062"
+    "sdk/options.go:1044",
+    "sdk/options.go:1093"
    ]
   },
   {
@@ -151,7 +151,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/stages_context.go:66",
-    "sdk/options.go:2007"
+    "sdk/options.go:2040"
    ]
   },
   {
@@ -169,8 +169,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/stages_utilities.go:675",
-    "sdk/options.go:1885",
-    "sdk/options.go:1912"
+    "sdk/options.go:1918",
+    "sdk/options.go:1945"
    ]
   },
   {

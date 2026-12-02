@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/pipeline/streaming-responses.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
@@ -25,7 +25,7 @@
    "claim": "Execute(ctx, input <-chan StreamElement) returns the output channel without waiting for the reply",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:123-126",
+    "runtime/pipeline/stage/pipeline.go:125-128",
     "runtime/pipeline/stage/pipeline.go:96-98"
    ]
   },
@@ -54,7 +54,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_provider.go:1318",
-    "runtime/pipeline/stage/pipeline.go:177"
+    "runtime/pipeline/stage/pipeline.go:179"
    ]
   },
   {
@@ -62,8 +62,8 @@
    "claim": "The output channel closes when the pipeline ends; the pipeline blocks on an output channel nobody reads",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1390",
-    "runtime/pipeline/stage/pipeline.go:316"
+    "runtime/pipeline/stage/pipeline.go:1392",
+    "runtime/pipeline/stage/pipeline.go:318"
    ]
   },
   {
@@ -72,7 +72,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/core/element.go:76",
-    "runtime/pipeline/stage/pipeline.go:123"
+    "runtime/pipeline/stage/pipeline.go:125"
    ]
   },
   {
@@ -80,8 +80,8 @@
    "claim": "Cancelling the context passed to Execute stops the stages and closes the output channel after in-flight elements",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:106-108",
-    "runtime/pipeline/stage/pipeline.go:253-263"
+    "runtime/pipeline/stage/pipeline.go:106",
+    "runtime/pipeline/stage/pipeline.go:460-470"
    ]
   },
   {
@@ -89,7 +89,7 @@
    "claim": "Cancel-early snippet compiles",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:123"
+    "runtime/pipeline/stage/pipeline.go:125"
    ]
   },
   {
@@ -98,7 +98,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/config.go:65-76",
-    "runtime/pipeline/stage/pipeline.go:187-221"
+    "runtime/pipeline/stage/pipeline.go:189-223"
    ]
   },
   {
@@ -128,7 +128,8 @@
    "claim": "A context.WithTimeout on the context passed to Execute also ends the stream",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:106-108"
+    "runtime/pipeline/stage/pipeline.go:106",
+    "runtime/pipeline/stage/pipeline.go:460-470"
    ]
   },
   {
@@ -136,7 +137,7 @@
    "claim": "HTTP SSE handler snippet compiles",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:123"
+    "runtime/pipeline/stage/pipeline.go:125"
    ]
   },
   {
@@ -144,7 +145,8 @@
    "claim": "r.Context() ends when the client disconnects, which cancels the stream",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:106-108"
+    "runtime/pipeline/stage/pipeline.go:106",
+    "runtime/pipeline/stage/pipeline.go:460-470"
    ]
   },
   {
@@ -175,7 +177,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_provider.go:2836",
-    "runtime/pipeline/stage/pipeline.go:187"
+    "runtime/pipeline/stage/pipeline.go:189"
    ]
   },
   {
@@ -185,6 +187,15 @@
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_provider.go:1294",
     "runtime/pipeline/stage/internal/provider/stages_provider.go:1350"
+   ]
+  },
+  {
+   "id": "x1",
+   "claim": "Cancelling ctx, or its deadline passing, ends the stream without an error element; the pipeline's own IdleTimeout and ExecutionTimeout deliver one.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/pipeline.go:460-470",
+    "runtime/pipeline/stage/pipeline.go:505-515"
    ]
   }
  ]

@@ -4,7 +4,7 @@ description: How the runtime lets a model call functions, how the Model Context 
 sidebar:
   order: 6
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/events/types.go
     - runtime/mcp/client.go

@@ -3,7 +3,7 @@ title: DevOps & Infrastructure
 sidebar:
   order: 5
 verified:
-  commit: 004b9cbbd4d40f770a2e3c76053b600a55189355
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - .github/workflows/ci.yml
     - .github/workflows/release.yml

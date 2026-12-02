@@ -3,6 +3,23 @@ title: Pre-warm guardrail message clips
 description: Render a pack's guardrail messages into the cue clip cache at startup or deploy, so realtime sessions speak them with no TTS call.
 sidebar:
   order: 6
+verified:
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  sources:
+    - runtime/audio/cueclip/dir.go
+    - runtime/pipeline/stage/cue_aliases.go
+    - runtime/pipeline/stage/internal/core/cue.go
+    - runtime/pipeline/stage/internal/cue/cue_bank.go
+    - runtime/pipeline/stage/internal/cue/cue_prewarm.go
+    - runtime/pipeline/stage/internal/cue/cue_sources.go
+    - runtime/providers/openai/realtime_out_of_band.go
+    - runtime/tts/openai.go
+    - sdk/cue_prewarm.go
+    - sdk/cue_voice.go
+    - sdk/examples/realtime-showcase/eventlog.go
+    - sdk/options.go
+    - sdk/sdk.go
+    - sdk/voice.go
 ---
 Render a pack's guardrail messages before any session needs them, so a realtime voice session speaks a blocked reply's message at once and makes no TTS call for it.
 
@@ -59,6 +76,7 @@ On OpenAI Realtime the session speaks guardrail messages itself, outside the con
 `cueclip.NewDirCache` keeps clips as files, so you can render them once and ship or check in the directory. Pre-warm into a writable directory:
 
 ```go
+// import "github.com/AltairaLabs/PromptKit/runtime/v2/audio/cueclip"
 cache, err := cueclip.NewDirCache("./cues")
 if err != nil {
 	log.Fatal(err)

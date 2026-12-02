@@ -3,6 +3,36 @@ title: Act for a caller
 description: Set who a conversation acts for with WithCaller and read it in tool handlers, executors, hooks, retrievers, memory stores, evals and workflow authorizers.
 sidebar:
   order: 17
+verified:
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  sources:
+    - runtime/evals/handlers/tool_exec.go
+    - runtime/hooks/exec_hooks.go
+    - runtime/hooks/hooks.go
+    - runtime/hooks/registry.go
+    - runtime/hooks/types.go
+    - runtime/memory/extractor.go
+    - runtime/memory/retriever.go
+    - runtime/memory/store.go
+    - runtime/memory/tools.go
+    - runtime/memory/types.go
+    - runtime/tools/repository_executor.go
+    - runtime/tools/types.go
+    - runtime/types/caller.go
+    - runtime/workflow/authorizer.go
+    - sdk/a2a.go
+    - sdk/a2a_exports.go
+    - sdk/capability_memory.go
+    - sdk/client_tools.go
+    - sdk/conversation.go
+    - sdk/conversation_tools.go
+    - sdk/eval_middleware.go
+    - sdk/evaluate.go
+    - sdk/options.go
+    - sdk/sdk.go
+    - sdk/workflow.go
+    - sdk/workflow_transition.go
+    - server/a2a/server.go
 ---
 Tell a conversation who it acts for, so your tool code, hooks, retrieval, memory, evals and workflow policy can authorize on that identity.
 

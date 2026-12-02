@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/provider-system.md",
- "commit": "871dab9b182c410568ed21bad890a9d87d74b2c2",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/base/types.go:60",
-    "runtime/providers/provider.go:250-273"
+    "runtime/providers/provider.go:261-284"
    ]
   },
   {
@@ -24,12 +24,12 @@
    "claim": "Registered chat types are claude, openai, gemini, ollama, vllm, mock, replay; imagen registers an image provider",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude_tools.go:992",
-    "runtime/providers/gemini/gemini_tools.go:934",
+    "runtime/providers/claude/claude_tools.go:1149",
+    "runtime/providers/gemini/gemini_tools.go:1104",
     "runtime/providers/imagen/factory.go:15",
-    "runtime/providers/mock/mock.go:65",
-    "runtime/providers/ollama/ollama_tools.go:415",
-    "runtime/providers/openai/openai_tools.go:709",
+    "runtime/providers/mock/mock.go:66",
+    "runtime/providers/ollama/ollama_tools.go:421",
+    "runtime/providers/openai/openai_tools.go:889",
     "runtime/providers/registry.go:49",
     "runtime/providers/replay/factory.go:12",
     "runtime/providers/vllm/factory.go:12"
@@ -49,7 +49,7 @@
    "claim": "NormalizeMessages folds system-role messages into System",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:154"
+    "runtime/providers/provider.go:165"
    ]
   },
   {
@@ -57,7 +57,7 @@
    "claim": "A provider that cannot send top_k/penalties drops them and logs one warning per provider and param",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:109"
+    "runtime/providers/provider.go:120"
    ]
   },
   {
@@ -65,8 +65,8 @@
    "claim": "OpenAI Responses API drops seed with a warning; Chat Completions sends it",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/openai.go:542",
-    "runtime/providers/openai/openai_responses_integration.go:256"
+    "runtime/providers/openai/openai.go:551",
+    "runtime/providers/openai/openai_responses_integration.go:324"
    ]
   },
   {
@@ -74,10 +74,10 @@
    "claim": "Defaults resolve request, then ProviderDefaults, then no limit; Claude sends 4096 and rejects MaxTokensUnlimited at construction",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:671",
-    "runtime/providers/claude/claude.go:690",
-    "runtime/providers/provider.go:215",
-    "runtime/providers/provider.go:240"
+    "runtime/providers/claude/claude.go:736",
+    "runtime/providers/claude/claude.go:755",
+    "runtime/providers/provider.go:226",
+    "runtime/providers/provider.go:251"
    ]
   },
   {
@@ -85,11 +85,12 @@
    "claim": "Translation table: assistant->model for Gemini with parts; Claude content blocks; Claude top-level system; Gemini systemInstruction; OpenAI system message",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:350",
-    "runtime/providers/claude/claude.go:521",
-    "runtime/providers/gemini/gemini.go:209",
-    "runtime/providers/gemini/gemini.go:415",
-    "runtime/providers/openai/openai.go:705"
+    "runtime/providers/claude/claude.go:361",
+    "runtime/providers/claude/claude.go:560",
+    "runtime/providers/claude/claude_tools.go:120",
+    "runtime/providers/gemini/gemini.go:218",
+    "runtime/providers/gemini/gemini_tools.go:692",
+    "runtime/providers/openai/openai_tools.go:469"
    ]
   },
   {
@@ -97,8 +98,8 @@
    "claim": "Tool wire shapes: OpenAI type/function/parameters; Claude input_schema; Gemini function_declarations",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude_tools.go:86",
-    "runtime/providers/gemini/gemini_tools.go:74",
+    "runtime/providers/claude/claude_tools.go:88",
+    "runtime/providers/gemini/gemini_tools.go:88",
     "runtime/providers/openai/openai_tools.go:57"
    ]
   },
@@ -116,7 +117,7 @@
    "claim": "Providers retry transient HTTP failures",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/retry.go:193"
+    "runtime/providers/retry.go:117"
    ]
   },
   {
@@ -124,7 +125,7 @@
    "claim": "mock.NewProvider(id, model, false) returns 'Mock response from <id> model <model>'",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/mock/mock.go:36"
+    "runtime/providers/mock/mock.go:37"
    ]
   },
   {
@@ -160,7 +161,7 @@
    "evidence": [
     "runtime/providers/base/factory.go:170-173",
     "runtime/providers/imagen/factory.go:15-16",
-    "runtime/providers/ollama/ollama_tools.go:415",
+    "runtime/providers/ollama/ollama_tools.go:421",
     "runtime/providers/registry.go:612-648",
     "runtime/providers/vllm/factory.go:12"
    ]

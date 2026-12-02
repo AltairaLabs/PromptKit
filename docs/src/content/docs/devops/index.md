@@ -4,7 +4,7 @@ description: How PromptKit's CI/CD workflows, branch protection and releases wor
 sidebar:
   order: 0
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - .github/workflows/docs.yml
     - .github/workflows/release.yml

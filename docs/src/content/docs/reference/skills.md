@@ -4,7 +4,7 @@ description: Complete reference for SKILL.md format, pack configuration, skill t
 sidebar:
   order: 4
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - pkg/config/runtime_config.go
     - runtime/evals/handlers/register.go

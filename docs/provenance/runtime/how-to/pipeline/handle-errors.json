@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/pipeline/handle-errors.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
    "claim": "A stage that returns an error ends the turn; ExecuteSync returns it with a result holding what was emitted before the failure, and a nil result only when the pipeline could not start",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1436-1460",
-    "runtime/pipeline/stage/pipeline.go:96-122"
+    "runtime/pipeline/stage/pipeline.go:1438-1462",
+    "runtime/pipeline/stage/pipeline.go:96-124"
    ]
   },
   {
@@ -68,8 +68,8 @@
    "claim": "Execute returns an error only when it cannot start (ErrPipelineShuttingDown); failures arrive as the last output element",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:178",
-    "runtime/pipeline/stage/pipeline.go:184",
+    "runtime/pipeline/stage/pipeline.go:180",
+    "runtime/pipeline/stage/pipeline.go:186",
     "runtime/pipeline/stage/pipeline.go:96"
    ]
   },
@@ -89,7 +89,7 @@
    "evidence": [
     "runtime/pipeline/stage/internal/core/errors.go",
     "runtime/pipeline/stage/pipeline.go:108-110",
-    "runtime/pipeline/stage/pipeline.go:482-501"
+    "runtime/pipeline/stage/pipeline.go:484-503"
    ]
   },
   {
@@ -114,7 +114,7 @@
    "claim": "StreamPipeline.Shutdown(ctx) releases in-flight executions",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1570"
+    "runtime/pipeline/stage/pipeline.go:1572"
    ]
   },
   {
@@ -122,7 +122,7 @@
    "claim": "Page snippets (send, classify, sendWithRetry, sendWithFallback, stream) compile and behave as described against mock provider",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1443-1460"
+    "runtime/pipeline/stage/pipeline.go:1445-1462"
    ]
   }
  ]

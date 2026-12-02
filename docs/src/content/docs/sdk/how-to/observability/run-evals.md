@@ -4,7 +4,7 @@ description: Score a conversation snapshot with sdk.Evaluate(), supply judges, a
 sidebar:
   order: 7
 verified:
-  commit: 040ffc2791cf0cc1f5f6a5ad26cef1ce77092b9f
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/evals/handlers/audio_emotion.go
     - runtime/evals/handlers/exec_handler.go
@@ -37,7 +37,7 @@ Score a conversation snapshot against the evals in a pack with `sdk.Evaluate()`.
 ## Prerequisites
 
 - A pack with `evals`, or a list of `evals.EvalDef` values.
-- The conversation to score as `[]types.Message`.
+- The conversation to score as `[]types.Message`. For turn evals, end it with the turn you are judging: turn-level tool checks and `when` conditions count only the tool calls from its last user message on.
 - For judge-backed evals, a judge provider (see [Supply a judge](#supply-a-judge)).
 
 ## Run the evals
@@ -99,6 +99,8 @@ Score a conversation snapshot against the evals in a pack with `sdk.Evaluate()`.
    | `evals.TriggerOnWorkflowStep` | `on_workflow_step`: after each workflow state transition, against the turn that made it |
 
    Sampled triggers hash `SessionID`.
+
+   Set `Caller` to the `types.Caller` the evaluated conversation acts for, as `sdk.WithCaller` does for a conversation. It reaches eval handlers on `evals.EvalContext.Caller` and, through `tool_exec`, the host's tool executor. PromptKit never persists, logs or emits it.
 
 3. Filter by group with `EvalGroups`. An eval with no explicit `groups` belongs to `default` plus the classification groups of its type:
 

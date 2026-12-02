@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/devops/ci-cd-diagrams.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
@@ -28,9 +28,9 @@
    "verdict": "true",
    "evidence": [
     ".github/workflows/ci.yml:161",
-    ".github/workflows/ci.yml:228",
-    ".github/workflows/ci.yml:332",
-    ".github/workflows/ci.yml:364"
+    ".github/workflows/ci.yml:250",
+    ".github/workflows/ci.yml:417",
+    ".github/workflows/test-gates.yml:8-12"
    ]
   },
   {
@@ -64,13 +64,12 @@
    "claim": "release job order and phase gating",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/release.yml:234-238",
-    ".github/workflows/release.yml:34-38",
-    ".github/workflows/release.yml:381-394",
-    ".github/workflows/release.yml:553-557",
-    ".github/workflows/release.yml:655-659",
-    ".github/workflows/release.yml:705-713",
-    ".github/workflows/release.yml:787-791"
+    ".github/workflows/release.yml:254-255",
+    ".github/workflows/release.yml:401-412",
+    ".github/workflows/release.yml:574-575",
+    ".github/workflows/release.yml:676-677",
+    ".github/workflows/release.yml:730-731",
+    ".github/workflows/release.yml:808-809"
    ]
   },
   {

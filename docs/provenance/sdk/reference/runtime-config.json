@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/reference/runtime-config.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
@@ -853,7 +853,7 @@
    "claim": "A realtime session takes the toolset's tools the model may call, in array order, so a skill's tools come last.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:151",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:156",
     "runtime/providers/openai/realtime_tools_integration.go:43",
     "runtime/providers/openai/realtime_tools_integration.go:51"
    ]
@@ -863,8 +863,8 @@
    "claim": "When the workflow state changes, an OpenAI or Azure realtime session receives one session.update with the new tools and the new state's instructions, before the round's tool responses.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:179",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:344"
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:184",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:354"
    ]
   },
   {
@@ -872,9 +872,9 @@
    "claim": "The toolset refreshes as each tool turn begins (DuplexToolConfig.RefreshTools), so a tool registered mid-session reaches the session, and an unchanged refresh sends no update.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:340",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:491",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:99"
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:350",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:101",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:493"
    ]
   },
   {
@@ -882,8 +882,8 @@
    "claim": "A Gemini or Vertex Live session keeps the tools it was created with, and a call to a tool the toolset has withdrawn is refused.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:98",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:298",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:103",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:300",
     "runtime/providers/openai/realtime_tools_integration.go:43"
    ]
   },

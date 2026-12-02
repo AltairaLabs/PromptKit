@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/retrieval-architecture.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
    "claim": "Pipeline retrieval writes the memory_context template variable the system template renders",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_memory.go",
-    "sdk/options.go:1478-1484"
+    "runtime/pipeline/stage/internal/persist/stages_memory.go:127",
+    "sdk/options.go:1642"
    ]
   },
   {
@@ -16,7 +16,9 @@
    "claim": "Retriever error is logged and the turn proceeds with empty context",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_memory.go"
+    "runtime/memory/formatter.go:19",
+    "runtime/pipeline/stage/internal/persist/stages_memory.go:102",
+    "runtime/pipeline/stage/internal/persist/stages_memory.go:94"
    ]
   },
   {
@@ -24,7 +26,7 @@
    "claim": "Stage runs between prompt assembly and template stage; retriever sees messages before substitution",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:500-525"
+    "sdk/internal/pipeline/builder.go:579-604"
    ]
   },
   {
@@ -32,7 +34,7 @@
    "claim": "Duplex sessions with a retriever are refused",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:514-516"
+    "sdk/internal/pipeline/builder.go:593-595"
    ]
   },
   {
@@ -48,7 +50,7 @@
    "claim": "Memory tool path goes to the store directly",
    "verdict": "true",
    "evidence": [
-    "runtime/memory/tools.go:62"
+    "runtime/memory/tools.go:63"
    ]
   },
   {
@@ -58,6 +60,17 @@
    "evidence": [
     "runtime/memory/corpus/corpus.go:63",
     "runtime/memory/retriever.go:13"
+   ]
+  },
+  {
+   "id": "x1",
+   "claim": "A retriever that implements memory.ContextRequestRetriever receives the scope, messages and Caller on a memory.ContextRequest.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/memory/retriever.go:21",
+    "runtime/memory/retriever.go:30",
+    "runtime/pipeline/stage/internal/persist/stages_memory.go:91",
+    "sdk/internal/pipeline/builder.go:871"
    ]
   }
  ]

@@ -4,7 +4,7 @@ description: Intercept provider calls, tool executions, and session events with 
 sidebar:
   order: 17
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - pkg/config/runtime_config.go
     - runtime/evals/exec_hook.go

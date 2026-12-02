@@ -2,7 +2,7 @@
 title: Configuration schema validation
 description: What PromptKit checks when it loads config files, and the JSON schemas this site hosts for editors and CI
 verified:
-  commit: 004b9cbbd4d40f770a2e3c76053b600a55189355
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - Makefile
     - pkg/config/loader.go

@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/contributors/devops.md",
- "commit": "004b9cbbd4d40f770a2e3c76053b600a55189355",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": "d1",
    "claim": "Release command is gh workflow run release.yml with version and phase=full; inputs are documented in ci-cd-pipelines",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/release.yml:3-26"
+    ".github/workflows/release.yml:3-31"
    ]
   },
   {

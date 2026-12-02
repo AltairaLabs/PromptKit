@@ -1,16 +1,12 @@
 {
  "page": "docs/src/content/docs/devops/ci-cd-pipelines.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
    "claim": "Twelve workflows exist in .github/workflows",
-   "verdict": "true",
-   "evidence": [
-    ".github/workflows/ci.yml",
-    ".github/workflows/deprecation-gate.yml:9-27",
-    ".github/workflows/docs.yml"
-   ]
+   "verdict": "false",
+   "evidence": []
   },
   {
    "id": 2,
@@ -23,9 +19,16 @@
   {
    "id": 3,
    "claim": "ci.yml jobs: test, sonarcloud, integration-tests, lint, build, weak-assertions, perf-regression",
-   "verdict": "true",
+   "verdict": "false",
    "evidence": [
-    ".github/workflows/ci.yml:35-361"
+    ".github/workflows/ci.yml:157",
+    ".github/workflows/ci.yml:193",
+    ".github/workflows/ci.yml:229",
+    ".github/workflows/ci.yml:247",
+    ".github/workflows/ci.yml:311",
+    ".github/workflows/ci.yml:355",
+    ".github/workflows/ci.yml:36",
+    ".github/workflows/ci.yml:414"
    ]
   },
   {
@@ -73,7 +76,7 @@
    "claim": "lint uses golangci-lint v2.14.0 across four modules, skipped for dependabot",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/ci.yml:225-287"
+    ".github/workflows/ci.yml:247-309"
    ]
   },
   {
@@ -89,7 +92,7 @@
    "claim": "build runs make build and four guard scripts",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/ci.yml:289-324"
+    ".github/workflows/ci.yml:311-346"
    ]
   },
   {
@@ -97,7 +100,7 @@
    "claim": "weak-assertions runs on pull requests only against the base sha",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/ci.yml:326-359",
+    ".github/workflows/test-gates.yml:15-61",
     "scripts/check-weak-assertions.sh"
    ]
   },
@@ -106,7 +109,7 @@
    "claim": "perf-regression builds base revision on the same runner and interleaves runs",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/ci.yml:361-409",
+    ".github/workflows/ci.yml:414-462",
     "scripts/perf-interleave.sh:1-80"
    ]
   },
@@ -115,7 +118,7 @@
    "claim": "fails when head median under 85% of base or under 600 rps; fallback floor 1300",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/ci.yml:418-421",
+    ".github/workflows/ci.yml:471-474",
     "scripts/perf-compare.sh:1-48",
     "scripts/perf-interleave.sh:5-27"
    ]
@@ -134,8 +137,8 @@
    "claim": "RSS ceiling 512 MB, CPU ceiling 150% (plain), 175% (event store), floor 1100 with event store",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/ci.yml:423-439",
-    ".github/workflows/ci.yml:449-496"
+    ".github/workflows/ci.yml:476-492",
+    ".github/workflows/ci.yml:502-549"
    ]
   },
   {
@@ -143,7 +146,7 @@
    "claim": "event-store run fails on lost events, <90% started, >=2000 goroutines",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/ci.yml:459-482"
+    ".github/workflows/ci.yml:512-535"
    ]
   },
   {
@@ -176,7 +179,7 @@
    "verdict": "true",
    "evidence": [
     ".github/workflows/docs.yml:49-130",
-    "Makefile:362-372"
+    "Makefile:395-405"
    ]
   },
   {
@@ -191,9 +194,9 @@
   {
    "id": 23,
    "claim": "docs-checks runs docs script tests, voice check, stale report on every PR",
-   "verdict": "true",
+   "verdict": "false",
    "evidence": [
-    ".github/workflows/docs-checks.yml:12-69"
+    ".github/workflows/docs-checks.yml:14-74"
    ]
   },
   {
@@ -201,7 +204,7 @@
    "claim": "docs-freshness weekly Monday 07:00 UTC, issue label docs-freshness",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/docs-freshness.yml:7-60"
+    ".github/workflows/docs-freshness.yml:9-68"
    ]
   },
   {
@@ -209,7 +212,7 @@
    "claim": "reference-drift runs make docs-reference-check and docs-sdk-reference-check",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/reference-drift.yml:40-60"
+    ".github/workflows/reference-drift.yml:46-71"
    ]
   },
   {
@@ -249,7 +252,7 @@
    "claim": "validate: version format, newer than latest runtime tag, previous go.mod check, tests, dep skew, standalone, API compat",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/release.yml:34-232"
+    ".github/workflows/release.yml:39-237"
    ]
   },
   {
@@ -257,7 +260,7 @@
    "claim": "tag-dependencies tags root and runtime from main, pkg from release/libs branch with replace dropped, verifies go proxy",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/release.yml:234-379"
+    ".github/workflows/release.yml:251-396"
    ]
   },
   {
@@ -265,7 +268,7 @@
    "claim": "update-tools tags server/a2a and sdk from release/tools branch, drops replaces",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/release.yml:381-551"
+    ".github/workflows/release.yml:398-569"
    ]
   },
   {
@@ -273,7 +276,7 @@
    "claim": "create-release draft release, SPDX SBOM, attestation",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/release.yml:553-653"
+    ".github/workflows/release.yml:571-671"
    ]
   },
   {
@@ -281,7 +284,7 @@
    "claim": "verify-docs publishes release using HOMEBREW_TAP_TOKEN and waits for docs.yml run",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/release.yml:655-703"
+    ".github/workflows/release.yml:673-721"
    ]
   },
   {
@@ -289,7 +292,7 @@
    "claim": "notify-downstream waits for Go proxy then dispatches promptkit-release to four adapter repos with DOWNSTREAM_DISPATCH_TOKEN",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/release.yml:705-785"
+    ".github/workflows/release.yml:723-803"
    ]
   },
   {
@@ -297,7 +300,7 @@
    "claim": "summary runs always and prints go get commands",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/release.yml:787-832"
+    ".github/workflows/release.yml:805-853"
    ]
   },
   {
@@ -308,8 +311,8 @@
     ".github/workflows/ci.yml:191",
     ".github/workflows/cla.yml:24-27",
     ".github/workflows/docs.yml",
-    ".github/workflows/release.yml:664",
-    ".github/workflows/release.yml:759"
+    ".github/workflows/release.yml:682",
+    ".github/workflows/release.yml:777"
    ]
   },
   {

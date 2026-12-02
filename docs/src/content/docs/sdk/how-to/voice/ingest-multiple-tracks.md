@@ -4,7 +4,7 @@ description: Feed named audio tracks, such as a caller and a customer, to one ag
 sidebar:
   order: 5
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - sdk/conversation.go
     - sdk/ingestion_multitrack.go

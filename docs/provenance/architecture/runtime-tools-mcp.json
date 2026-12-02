@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/architecture/runtime-tools-mcp.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
@@ -230,7 +230,7 @@
    "claim": "sdk.WithMCP snippet compiles",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2481",
+    "sdk/options.go:2483",
     "sdk/sdk.go:87-98"
    ]
   },
@@ -279,7 +279,7 @@
    "claim": "MCP tools are selected by the prompt's tools list (exact or trailing-* pattern) or an exact-name skill grant; each capability decides its own tools and the prompt's list never selects them.",
    "verdict": "false",
    "evidence": [
-    "runtime/capability/capability.go:46",
+    "runtime/capability/capability.go:49",
     "runtime/toolset/builder.go:115",
     "runtime/toolset/builder.go:65",
     "runtime/toolset/builder.go:83"
@@ -461,10 +461,11 @@
   {
    "id": "n14",
    "claim": "A realtime stage given a toolset gives the session the active set merged with the host's tools, calls RefreshTools at each tool turn, recomputes on a workflow state change and sends one UpdateSession (session.update) to a StreamSessionUpdater (OpenAI Realtime and Azure); Gemini Live and Vertex Live keep their tools and refuse a withdrawn tool's call.",
-   "verdict": "true",
+   "verdict": "false",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:172",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:340",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:143",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:24",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:354",
     "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:93",
     "runtime/providers/openai/realtime_tools_integration.go:51"
    ]
@@ -520,8 +521,8 @@
    "claim": "Capability Offer reads a SessionView and returns a narrowed subset of its templates; OfferInStep does the same for a composition step; Bind returns the executors that run the offered tools.",
    "verdict": "true",
    "evidence": [
-    "runtime/capability/capability.go:33",
-    "runtime/capability/capability.go:98",
+    "runtime/capability/capability.go:101",
+    "runtime/capability/capability.go:36",
     "runtime/capability/narrow.go:1"
    ]
   },

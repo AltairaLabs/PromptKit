@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/concepts/ag-ui.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
@@ -203,7 +203,7 @@
    "evidence": [
     "sdk/agui/adapter_input.go:123",
     "sdk/agui/adapter_input.go:148",
-    "sdk/frontend_tools.go:80"
+    "sdk/frontend_tools.go:81"
    ]
   },
   {
@@ -276,7 +276,7 @@
    "claim": "RunResume/RunContinue still offer the turn's tools; next RunSend offers its own input's tools",
    "verdict": "true",
    "evidence": [
-    "sdk/frontend_tools.go:132",
+    "sdk/frontend_tools.go:133",
     "sdk/frontend_tools.go:57",
     "sdk/history.go:161"
    ]
@@ -303,7 +303,7 @@
    "claim": "Name must be 1 to 64 of A-Za-z0-9_-",
    "verdict": "true",
    "evidence": [
-    "sdk/frontend_tools.go:114",
+    "sdk/frontend_tools.go:115",
     "sdk/frontend_tools.go:32"
    ]
   },
@@ -312,8 +312,8 @@
    "claim": "Name conflict with existing/system tool fails before model call with sdk.ErrToolNameConflict",
    "verdict": "true",
    "evidence": [
-    "sdk/frontend_tools.go:123",
-    "sdk/frontend_tools.go:126",
+    "sdk/frontend_tools.go:124",
+    "sdk/frontend_tools.go:127",
     "sdk/frontend_tools.go:19",
     "sdk/history.go:152"
    ]
@@ -323,8 +323,8 @@
    "claim": "A host-registered tool under an offered name later wins; model not offered client tool",
    "verdict": "true",
    "evidence": [
-    "sdk/frontend_tools.go:142",
-    "sdk/frontend_tools.go:156"
+    "sdk/frontend_tools.go:143",
+    "sdk/frontend_tools.go:157"
    ]
   },
   {
@@ -332,10 +332,10 @@
    "claim": "At most 128 frontend tools, description+schema at most 64 KiB",
    "verdict": "true",
    "evidence": [
-    "sdk/frontend_tools.go:120",
+    "sdk/frontend_tools.go:121",
     "sdk/frontend_tools.go:24",
     "sdk/frontend_tools.go:27",
-    "sdk/frontend_tools.go:90"
+    "sdk/frontend_tools.go:91"
    ]
   },
   {
@@ -343,7 +343,7 @@
    "claim": "ToolResultProvider never asked to answer a frontend tool call",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter_input.go:120",
+    "sdk/agui/adapter_input.go:121",
     "sdk/agui/adapter_input.go:174"
    ]
   }

@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/reference/upgrade-notes.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": "c1",
@@ -69,7 +69,7 @@
    "claim": "WithTransitionAuthorizer and the governance validation failed error exist",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2341"
+    "sdk/options.go:2343"
    ]
   },
   {
@@ -126,7 +126,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/runner.go:16",
-    "sdk/options.go:1837"
+    "sdk/options.go:1839"
    ]
   },
   {
@@ -161,7 +161,7 @@
    "claim": "Checks name their provider via requires; WithNamedProvider exists; EvaluateOpts carries ProviderBinding and JudgeTargets",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3153"
+    "sdk/options.go:3155"
    ]
   },
   {
@@ -169,7 +169,7 @@
    "claim": "sdk.JudgeProviderKey is gone",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3153"
+    "sdk/options.go:3155"
    ]
   },
   {
@@ -211,8 +211,8 @@
    "claim": "A failing stage ends the turn; Send returns its error; errors.Is(err, stage.ErrTemplateUnresolved) holds for an unresolved system-prompt variable.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/core_aliases.go:324-328",
-    "runtime/pipeline/stage/internal/core/errors.go:22-25",
+    "runtime/pipeline/stage/core_aliases.go:328",
+    "runtime/pipeline/stage/internal/core/errors.go:130",
     "runtime/pipeline/stage/pipeline.go:100-110"
    ]
   },
@@ -289,7 +289,7 @@
    "claim": "A realtime duplex session runs its tool calls under the conversation's tool policy.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:238-262",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:240-264",
     "sdk/internal/pipeline/builder.go:936-943"
    ]
   },
@@ -342,7 +342,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/skills/capability.go:88-110",
-    "sdk/capability_skills.go:227-232"
+    "sdk/capability_skills.go:221-232"
    ]
   },
   {
@@ -395,8 +395,8 @@
    "claim": "In an OpenAI or Azure realtime session a state change sends one session.update with tools and instructions, skill activation appends tools, tools refresh at each tool turn, and Config() reflects what was sent; Gemini/Vertex Live tools are fixed and a disallowed call is refused.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:308-372",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:99-104",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:318-345",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:92-110",
     "runtime/providers/openai/realtime_tools_integration.go:51-97"
    ]
   },
@@ -411,9 +411,10 @@
   {
    "id": "u1",
    "claim": "WithToolPolicy sets the tool policy for every tool loop; each turn merges it with the prompt's tool_policy under MergeToolPolicy; realtime duplex is not covered",
-   "verdict": "true",
+   "verdict": "false",
    "evidence": [
-    "sdk/options.go:1536-1576"
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:50-54",
+    "sdk/options.go:1536-1544"
    ]
   },
   {
@@ -469,7 +470,7 @@
    "claim": "ValidatePackWithOptions applies Open's options; a configured retrieval provider defaults top-k to 3; A2A bridges accumulate and duplicate tool names fail Open",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2042-2070"
+    "sdk/options.go:2044-2072"
    ]
   },
   {
@@ -520,9 +521,8 @@
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_provider.go:309-315",
     "runtime/pipeline/stage/internal/provider/tool_call_rate.go:32-42",
-    "runtime/tools/registry.go:624",
-    "sdk/options.go:1536-1576",
-    "sdk/workflow.go:204-207"
+    "runtime/tools/registry.go:615-624",
+    "sdk/workflow.go:200-207"
    ]
   },
   {
@@ -561,11 +561,12 @@
    "claim": "Pipeline timeouts fail the turn with ErrExecutionTimeout or ErrIdleTimeout; Shutdown ends a truncated stream with ErrOutputTruncated; MaxConcurrentPipelines makes Execute wait; stages built without a TurnState fail Build.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/errors.go:22-25",
-    "runtime/pipeline/stage/internal/core/errors.go:89-94",
+    "runtime/pipeline/stage/internal/core/errors.go:17",
+    "runtime/pipeline/stage/internal/core/errors.go:25",
+    "runtime/pipeline/stage/internal/core/errors.go:94",
     "runtime/pipeline/stage/internal/core/idle_timeout.go:12",
     "runtime/pipeline/stage/pipeline.go:108-124",
-    "runtime/pipeline/stage/pipeline.go:1562-1573"
+    "runtime/pipeline/stage/pipeline.go:1603-1620"
    ]
   },
   {

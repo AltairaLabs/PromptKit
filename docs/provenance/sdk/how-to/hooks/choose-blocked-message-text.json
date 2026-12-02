@@ -1,0 +1,98 @@
+{
+ "page": "docs/src/content/docs/sdk/how-to/hooks/choose-blocked-message-text.md",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "claims": [
+  {
+   "id": 1,
+   "claim": "sdk.WithBlockedMessage(func(ctx, sdk.BlockedMessage) string)",
+   "verdict": "true",
+   "evidence": [
+    "sdk/blocked_message.go:49"
+   ]
+  },
+  {
+   "id": 2,
+   "claim": "BlockedMessage fields ValidatorType, ValidatorID, Direction, Reason, Text, TurnIndex, Caller, ConversationID with stated semantics",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:16",
+    "sdk/blocked_message.go:12"
+   ]
+  },
+  {
+   "id": 3,
+   "claim": "returned text replaces turn; empty or panic keeps b.Text",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:125",
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:76"
+   ]
+  },
+  {
+   "id": 4,
+   "claim": "Details key blocked_message",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:51"
+   ]
+  },
+  {
+   "id": 5,
+   "claim": "called once per firing; realtime one message per turn, first text stands",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:681",
+    "runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go:97"
+   ]
+  },
+  {
+   "id": 6,
+   "claim": "call sites: input block, streaming cut, completed reply; Send, Stream, composition steps, VAD, realtime; truncation not called",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:283",
+    "sdk/conversation.go:844",
+    "sdk/internal/pipeline/builder.go:903",
+    "sdk/internal/pipeline/builder.go:930",
+    "sdk/internal/pipeline/builder_vad.go:199"
+   ]
+  },
+  {
+   "id": 7,
+   "claim": "1.5s cue on-demand budget, ctx canceled then b.Text used; text/VAD run on turn goroutine",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/stages_cue.go:55",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:740",
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:98"
+   ]
+  },
+  {
+   "id": 8,
+   "claim": "cue stage speaks; pack messages rendered at session start; others on demand, earcon fallback, clip cached",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:252",
+    "runtime/pipeline/stage/internal/duplex/cue_duplex.go:77"
+   ]
+  },
+  {
+   "id": 9,
+   "claim": "example snippet: sdk.Open(pack,'chat',WithBlockedMessage); import sdk/v2",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:2374"
+   ]
+  },
+  {
+   "id": 10,
+   "claim": "verify: resp.Text(), Interrupted chunk then text chunk, conv.Messages(ctx), finish reason safety",
+   "verdict": "unverified",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go:112",
+    "sdk/conversation.go:1637",
+    "sdk/response.go:99"
+   ]
+  }
+ ]
+}

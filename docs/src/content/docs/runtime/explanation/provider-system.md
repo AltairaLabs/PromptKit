@@ -4,7 +4,7 @@ description: How Runtime abstracts LLM services behind one interface, what each 
 sidebar:
   order: 2
 verified:
-  commit: 871dab9b182c410568ed21bad890a9d87d74b2c2
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/providers/base/factory.go
     - runtime/providers/base/types.go

@@ -4,9 +4,10 @@ description: Build a chatbot that remembers earlier turns by adding a state stor
 sidebar:
   order: 2
 verified:
-  commit: 885cafa787a84bfba66f158fe51cda15a077ec23
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/pipeline/stage/internal/persist/stages_save.go
+    - runtime/pipeline/stage/persist_aliases.go
     - runtime/pipeline/stage/pipeline.go
     - runtime/pipeline/stage/stages_core.go
     - runtime/pipeline/stage/stages_utilities.go

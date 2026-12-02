@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/11-ag-ui-integration.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
@@ -101,7 +101,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/agui/adapter_input.go:123",
-    "sdk/frontend_tools.go:80"
+    "sdk/frontend_tools.go:81"
    ]
   },
   {
@@ -118,7 +118,7 @@
    "claim": "A tool named like a pack-declared tool fails the run, so a client cannot replace a server tool",
    "verdict": "true",
    "evidence": [
-    "sdk/frontend_tools.go:126",
+    "sdk/frontend_tools.go:127",
     "sdk/frontend_tools.go:19"
    ]
   },
