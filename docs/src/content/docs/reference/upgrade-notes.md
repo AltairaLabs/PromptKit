@@ -201,13 +201,14 @@ The RFC 0010 composition checks never ran outside tests, so a pack with a broken
 
 #### Every stop at a resource limit matches `ErrBudgetExhausted`
 
-A turn or a workflow run that stops at a resource limit now returns an error that matches `limits.ErrBudgetExhausted` (also `sdk.ErrBudgetExhausted`) with `errors.Is`. This covers the tool loop's round limit, a workflow's `max_total_visits`, `max_tool_calls` and `max_wall_time_sec` budgets, and `ToolPolicy.MaxCostUSD`. `limits.ErrorKind` returns `budget_exhausted` for such an error, and `limits.ExhaustedLimit` names the limit: `max_rounds`, `agent_step_max_rounds`, `max_total_visits`, `max_tool_calls`, `max_wall_time_sec` or `max_cost_usd`. The errors keep their messages and their old matches: a round limit still matches `stage.ErrMaxRoundsExceeded`, and a workflow budget still matches `workflow.ErrBudgetExhausted`. A per-state `max_visits` stop, the identical-call breaker, timeouts and cancellation do not match it.
+A turn or a workflow run that stops at a resource limit now returns an error that matches `limits.ErrBudgetExhausted` (also `sdk.ErrBudgetExhausted`) with `errors.Is`. This covers the tool loop's round limit, a workflow's `max_total_visits`, `max_tool_calls` and `max_wall_time_sec` budgets, `ToolPolicy.MaxCostUSD`, and the pipeline's `ExecutionTimeout` (`sdk.WithExecutionTimeout`), a runtime cap on a turn's wall time. `limits.ErrorKind` returns `budget_exhausted` for such an error, and `limits.ExhaustedLimit` names the limit: `max_rounds`, `agent_step_max_rounds`, `max_total_visits`, `max_tool_calls`, `max_wall_time_sec`, `max_cost_usd` or `max_execution_time`. The errors keep their messages and their old matches: a round limit still matches `stage.ErrMaxRoundsExceeded`, a workflow budget still matches `workflow.ErrBudgetExhausted`, and an execution timeout still matches `stage.ErrExecutionTimeout` with the message `pipeline execution timeout`. A per-state `max_visits` stop, the idle timeout, the caller's cancellation or deadline, and the identical-call breaker do not match it. The round limit is the same on `Send`, `Stream` and a duplex session.
 
 | If you | You will see | Change |
 |---|---|---|
 | Match a round limit or a workflow budget with `errors.Is` or `errors.As` | the same matches as before, plus `limits.ErrBudgetExhausted` | none |
 | Exceed `MaxCostUSD` | the same message, `provider stage: cost budget exceeded (<spent> > <max> USD)`, now as a `*limits.CostBudgetError` with `Spent` and `Max` | use `errors.As` with `*limits.CostBudgetError` instead of matching the message |
-| Treat every error that matches `ErrBudgetExhausted` the same way | a round limit and a cost stop now match it as well as a workflow budget | check `limits.ExhaustedLimit` to tell them apart |
+| Treat every error that matches `ErrBudgetExhausted` the same way | a round limit, a cost stop and an execution timeout now match it as well as a workflow budget | check `limits.ExhaustedLimit` to tell them apart |
+| Match `ErrBudgetExhausted` before `stage.ErrExecutionTimeout` | a turn the pipeline's `ExecutionTimeout` ended takes the budget branch, and its `pipeline.failed` event carries `error_kind: budget_exhausted` and `limit: max_execution_time` | match `stage.ErrExecutionTimeout` first if a timeout needs its own handling |
 
 #### Pack fields that set resource limits are reported as deprecated
 
@@ -222,7 +223,7 @@ RFC 0020 makes resource limits runtime policy rather than pack content, and depr
 
 #### Failure events and composition step records name the limit
 
-`pipeline.failed` and `composition.step.completed` events, and a composition's `CompositionStepRecord`, carry two new fields: `ErrorKind` (`error_kind`), `budget_exhausted` when the turn or step stopped at a resource limit, and `Limit` (`limit`), the name of that limit. Both are empty, and omitted from JSON, for any other failure. An agent step that stops at its round limit reports the limit `agent_step_max_rounds`; its error still matches `stage.ErrMaxRoundsExceeded` and `limits.ErrBudgetExhausted`, and keeps its message. `limits.LimitMaxExecutionTime` (`max_execution_time`) is a new limit name.
+`pipeline.failed` and `composition.step.completed` events, and a composition's `CompositionStepRecord`, carry two new fields: `ErrorKind` (`error_kind`), `budget_exhausted` when the turn or step stopped at a resource limit, and `Limit` (`limit`), the name of that limit. Both are empty, and omitted from JSON, for any other failure. An agent step that stops at its round limit reports the limit `agent_step_max_rounds`; its error still matches `stage.ErrMaxRoundsExceeded` and `limits.ErrBudgetExhausted`, and keeps its message. `limits.LimitMaxExecutionTime` (`max_execution_time`) is a new limit name; a turn the pipeline's `ExecutionTimeout` ended reports it, and so does a composition step it cut off. Such a step's error gains the suffix `: pipeline execution timeout` when it did not already name the timeout, for example a tool step whose tool returned the context's error. The turn's error then names the step first, as `step "<id>": context deadline exceeded: pipeline execution timeout`, where it read `pipeline execution timeout: context deadline exceeded`; match it with `errors.Is`, not by text.
 
 | If you | You will see | Change |
 |---|---|---|
@@ -1728,7 +1729,7 @@ vLLM, Ollama and Imagen now use a resolved `credential:`. vLLM falls back to `ad
 
 | If you | You will see | Change |
 |---|---|---|
-| Hit the pipeline's `ExecutionTimeout` or `IdleTimeout` | the turn fails with an error wrapping `stage.ErrExecutionTimeout` and `context.DeadlineExceeded`, or `stage.ErrIdleTimeout`, where `ExecuteSync` returned a truncated result with a nil error | handle the error |
+| Hit the pipeline's `ExecutionTimeout` or `IdleTimeout` | the turn fails with an error wrapping `stage.ErrExecutionTimeout` (and `context.DeadlineExceeded` only when the stage returned the context's own error; an HTTP provider returns the cause instead), or `stage.ErrIdleTimeout`, where `ExecuteSync` returned a truncated result with a nil error | handle the error |
 | Stream into a pipeline and an upstream stage fails | the streaming provider stage drops the turn in progress instead of sending a half-received turn to the model | nothing |
 | Call `Shutdown` while a reader is slow | a reader that reads within the grace period gets every element and the error. About half of the elements were dropped before | nothing |
 | Stop reading an execution's output during `Shutdown` | the execution drops the rest of its output and its stream ends with `stage.ErrOutputTruncated`, which also wraps the turn's own error. `ExecuteSync` returns it | treat it as "the turn ran but its output was cut"; do not retry as for `ErrPipelineShuttingDown`, which means the turn never ran |

@@ -272,7 +272,7 @@ Use it for Gemini Live and other real-time voice conversations.
 
 `PipelineConfig.MaxConcurrentPipelines` (default 100) bounds how many executions of one pipeline run at once. A zero value removes the limit. When the limit is reached, `Execute` waits for a running execution to finish. It returns the context's error if the context ends first, and `ErrPipelineShuttingDown` if `Shutdown` is called first.
 
-`PipelineConfig.IdleTimeout` (default 30 seconds) cancels an execution after that long without activity; tool calls in flight count as activity. `PipelineConfig.ExecutionTimeout` (default 0, disabled) sets a hard ceiling on one execution. A turn that ends this way fails with an error that wraps `ErrIdleTimeout` or `ErrExecutionTimeout`. Cancellation by the caller's own context is not a stage failure.
+`PipelineConfig.IdleTimeout` (default 30 seconds) cancels an execution after that long without activity; tool calls in flight count as activity. `PipelineConfig.ExecutionTimeout` (default 0, disabled) sets a hard ceiling on one execution. A turn that ends this way fails with an error that wraps `ErrIdleTimeout` or `ErrExecutionTimeout`. The execution timeout is a resource limit: its error also matches `limits.ErrBudgetExhausted`, with the limit `max_execution_time`. The idle timeout's does not. Cancellation by the caller's own context is not a stage failure.
 
 ### Backpressure
 
