@@ -251,7 +251,7 @@ The channel buffer holds 32 elements by default. The execution timeout is off by
 
 ## When a stage fails
 
-A stage fails the turn by returning an error from `Process`. The pipeline emits a stage-failed event and records the first failure. The caller receives the error wrapped in a `StageError` that names the stage, except when the stage already emitted it as an error element (the provider stage does), in which case the caller receives it as emitted. A context error that comes from the caller's own cancellation is not a failure. The pipeline's own `ExecutionTimeout` or `IdleTimeout` is: it fails the turn with an error that wraps `ErrExecutionTimeout` or `ErrIdleTimeout`.
+A stage fails the turn by returning an error from `Process`. The pipeline emits a stage-failed event and records the first failure. The caller receives the error wrapped in a `StageError` that names the stage, except when the stage already emitted it as an error element (the provider stage does), in which case the caller receives it as emitted. A context error that comes from the caller's own cancellation is not a failure. The pipeline's own `ExecutionTimeout` or `IdleTimeout` is: it fails the turn with an error that wraps `ErrExecutionTimeout` or `ErrIdleTimeout`. `ErrExecutionTimeout` also matches `limits.ErrBudgetExhausted` (limit `max_execution_time`); `ErrIdleTimeout` does not.
 
 The pipeline does not cancel anything. The other stages keep running and drain, so the messages the turn already produced still reach `IncrementalSaveStage` and persist.
 

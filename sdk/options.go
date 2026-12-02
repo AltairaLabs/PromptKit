@@ -1823,7 +1823,9 @@ func WithMemoryContextFormatter(fn memory.ContextFormatter) MemoryOption {
 // WithExecutionTimeout sets a hard limit on how long one pipeline execution may
 // run. By default there is no execution limit and the idle timeout
 // ([WithIdleTimeout]) is the liveness check. Pass 0 to remove a limit set
-// earlier. Duplex sessions (ASM mode) never apply this limit.
+// earlier. Duplex sessions (ASM mode) never apply this limit. A turn that
+// reaches it fails with an error that matches stage.ErrExecutionTimeout and
+// [ErrBudgetExhausted], with the limit "max_execution_time".
 //
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
 //	    sdk.WithExecutionTimeout(120 * time.Second),

@@ -65,14 +65,14 @@ const KindBudgetExhausted = "budget_exhausted"
 
 ## Variables
 
-<a name="ErrBudgetExhausted"></a>ErrBudgetExhausted matches, with errors.Is, every error that ends a run because it reached a resource limit: the tool loop's or an agent step's round limit, a workflow's visit, tool\-call or wall\-time budget, and MaxCostUSD. The identical\-call breaker, timeouts and context cancellation keep their own errors and do not match it.
+<a name="ErrBudgetExhausted"></a>ErrBudgetExhausted matches, with errors.Is, every error that ends a run because it reached a resource limit: the tool loop's or an agent step's round limit, a workflow's visit, tool\-call or wall\-time budget, MaxCostUSD, and the pipeline's ExecutionTimeout, a runtime cap on a turn's wall time. The idle timeout, context cancellation and deadlines, and the identical\-call breaker keep their own errors and do not match it.
 
 ```go
 var ErrBudgetExhausted = errors.New("budget exhausted")
 ```
 
 <a name="ErrorKind"></a>
-## func [ErrorKind](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L99>)
+## func [ErrorKind](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L100>)
 
 ```go
 func ErrorKind(err error) string
@@ -81,7 +81,7 @@ func ErrorKind(err error) string
 ErrorKind returns KindBudgetExhausted when err matches ErrBudgetExhausted, and "" otherwise.
 
 <a name="ExhaustedLimit"></a>
-## func [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L115>)
+## func [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L116>)
 
 ```go
 func ExhaustedLimit(err error) string
@@ -90,7 +90,7 @@ func ExhaustedLimit(err error) string
 ExhaustedLimit returns the limit name of the first error in err's chain that implements Exhausted, or "".
 
 <a name="CostBudgetError"></a>
-## type [CostBudgetError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L125-L130>)
+## type [CostBudgetError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L126-L131>)
 
 CostBudgetError ends a run whose spend exceeded ToolPolicy.MaxCostUSD. It matches ErrBudgetExhausted.
 
@@ -104,7 +104,7 @@ type CostBudgetError struct {
 ```
 
 <a name="CostBudgetError.Error"></a>
-### func \(\*CostBudgetError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L133>)
+### func \(\*CostBudgetError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L134>)
 
 ```go
 func (e *CostBudgetError) Error() string
@@ -113,7 +113,7 @@ func (e *CostBudgetError) Error() string
 Error returns the error message.
 
 <a name="CostBudgetError.ExhaustedLimit"></a>
-### func \(\*CostBudgetError\) [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L141>)
+### func \(\*CostBudgetError\) [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L142>)
 
 ```go
 func (e *CostBudgetError) ExhaustedLimit() string
@@ -122,7 +122,7 @@ func (e *CostBudgetError) ExhaustedLimit() string
 ExhaustedLimit returns LimitMaxCostUSD.
 
 <a name="CostBudgetError.Unwrap"></a>
-### func \(\*CostBudgetError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L138>)
+### func \(\*CostBudgetError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L139>)
 
 ```go
 func (e *CostBudgetError) Unwrap() error
@@ -131,7 +131,7 @@ func (e *CostBudgetError) Unwrap() error
 Unwrap returns ErrBudgetExhausted.
 
 <a name="Exhausted"></a>
-## type [Exhausted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L107-L111>)
+## type [Exhausted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L108-L112>)
 
 Exhausted is implemented by an error that reports a stop at a limit.
 
@@ -144,7 +144,7 @@ type Exhausted interface {
 ```
 
 <a name="Limits"></a>
-## type [Limits](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L44-L65>)
+## type [Limits](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L45-L66>)
 
 Limits are the resource limits the runtime applies to a run. The zero value is the runtime's defaults.
 
@@ -174,7 +174,7 @@ type Limits struct {
 ```
 
 <a name="Limits.EffectiveAgentStepMaxRounds"></a>
-### func \(Limits\) [EffectiveAgentStepMaxRounds](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L74>)
+### func \(Limits\) [EffectiveAgentStepMaxRounds](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L75>)
 
 ```go
 func (l Limits) EffectiveAgentStepMaxRounds() int
@@ -183,7 +183,7 @@ func (l Limits) EffectiveAgentStepMaxRounds() int
 EffectiveAgentStepMaxRounds returns AgentStepMaxRounds, or EffectiveMaxRounds when it is unset.
 
 <a name="Limits.EffectiveMaxRounds"></a>
-### func \(Limits\) [EffectiveMaxRounds](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L68>)
+### func \(Limits\) [EffectiveMaxRounds](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L69>)
 
 ```go
 func (l Limits) EffectiveMaxRounds() int
@@ -192,7 +192,7 @@ func (l Limits) EffectiveMaxRounds() int
 EffectiveMaxRounds returns MaxRounds, or DefaultMaxRounds when it is unset.
 
 <a name="Limits.EffectiveRetryAttempts"></a>
-### func \(Limits\) [EffectiveRetryAttempts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L80>)
+### func \(Limits\) [EffectiveRetryAttempts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L81>)
 
 ```go
 func (l Limits) EffectiveRetryAttempts() int
@@ -201,7 +201,7 @@ func (l Limits) EffectiveRetryAttempts() int
 EffectiveRetryAttempts returns RetryAttempts, or DefaultRetryAttempts when it is unset.
 
 <a name="Limits.EffectiveWorkflowMaxVisits"></a>
-### func \(Limits\) [EffectiveWorkflowMaxVisits](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L86>)
+### func \(Limits\) [EffectiveWorkflowMaxVisits](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L87>)
 
 ```go
 func (l Limits) EffectiveWorkflowMaxVisits() int

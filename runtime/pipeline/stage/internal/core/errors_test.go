@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -61,4 +62,21 @@ func TestMaxRoundsError_IsBudgetExhausted(t *testing.T) {
 	assert.NotErrorIs(t, err, ErrExecutionTimeout)
 	assert.Equal(t, limits.LimitMaxRounds, limits.ExhaustedLimit(err))
 	assert.Equal(t, limits.KindBudgetExhausted, limits.ErrorKind(err))
+}
+
+// The pipeline's ExecutionTimeout is a runtime cap on the turn's wall time
+// (RFC 0020 R6): its error matches limits.ErrBudgetExhausted and names
+// max_execution_time. The idle timeout and a context's own errors do not.
+func TestErrExecutionTimeout_IsBudgetExhausted(t *testing.T) {
+	err := fmt.Errorf("turn: %w", ErrExecutionTimeout)
+	assert.ErrorIs(t, err, ErrExecutionTimeout)
+	assert.ErrorIs(t, err, limits.ErrBudgetExhausted)
+	assert.Equal(t, "turn: pipeline execution timeout", err.Error())
+	assert.Equal(t, limits.LimitMaxExecutionTime, limits.ExhaustedLimit(err))
+	assert.Equal(t, limits.KindBudgetExhausted, limits.ErrorKind(err))
+
+	for _, other := range []error{ErrIdleTimeout, context.Canceled, context.DeadlineExceeded} {
+		assert.NotErrorIs(t, other, limits.ErrBudgetExhausted, "%v", other)
+		assert.Equal(t, "", limits.ExhaustedLimit(other), "%v", other)
+	}
 }

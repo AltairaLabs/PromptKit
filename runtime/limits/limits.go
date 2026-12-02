@@ -12,9 +12,10 @@ import (
 
 // ErrBudgetExhausted matches, with errors.Is, every error that ends a run
 // because it reached a resource limit: the tool loop's or an agent step's round
-// limit, a workflow's visit, tool-call or wall-time budget, and MaxCostUSD. The
-// identical-call breaker, timeouts and context cancellation keep their own
-// errors and do not match it.
+// limit, a workflow's visit, tool-call or wall-time budget, MaxCostUSD, and the
+// pipeline's ExecutionTimeout, a runtime cap on a turn's wall time. The idle
+// timeout, context cancellation and deadlines, and the identical-call breaker
+// keep their own errors and do not match it.
 var ErrBudgetExhausted = errors.New("budget exhausted")
 
 // KindBudgetExhausted is the error kind ErrorKind reports for an error that

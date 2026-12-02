@@ -23,8 +23,11 @@ var (
 
 	// ErrExecutionTimeout is the cause of a stage failure the pipeline's
 	// ExecutionTimeout produced. The turn's error wraps both it and
-	// context.DeadlineExceeded.
-	ErrExecutionTimeout = errors.New("pipeline execution timeout")
+	// context.DeadlineExceeded. ExecutionTimeout is a runtime cap on the
+	// turn's wall time, so ErrExecutionTimeout also matches
+	// limits.ErrBudgetExhausted, and limits.ExhaustedLimit reports
+	// limits.LimitMaxExecutionTime for it (RFC 0020).
+	ErrExecutionTimeout error = &executionTimeoutError{msg: "pipeline execution timeout"}
 
 	// ErrInvalidPipeline is returned when building an invalid pipeline.
 	ErrInvalidPipeline = errors.New("invalid pipeline configuration")
@@ -167,3 +170,16 @@ func (e *MaxRoundsError) Is(target error) bool {
 func (e *MaxRoundsError) ExhaustedLimit() string {
 	return limits.LimitMaxRounds
 }
+
+// executionTimeoutError is ErrExecutionTimeout: a stop at the pipeline's
+// ExecutionTimeout, which is budget_exhausted.
+type executionTimeoutError struct{ msg string }
+
+// Error returns the error message.
+func (e *executionTimeoutError) Error() string { return e.msg }
+
+// Is reports whether target is limits.ErrBudgetExhausted.
+func (*executionTimeoutError) Is(target error) bool { return target == limits.ErrBudgetExhausted }
+
+// ExhaustedLimit returns limits.LimitMaxExecutionTime.
+func (*executionTimeoutError) ExhaustedLimit() string { return limits.LimitMaxExecutionTime }

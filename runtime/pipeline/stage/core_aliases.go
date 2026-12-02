@@ -257,7 +257,8 @@ var (
 	ErrShutdownTimeout = core.ErrShutdownTimeout
 	// ErrExecutionTimeout is the cause of a stage failure the pipeline's
 	// ExecutionTimeout produced. The turn's error wraps both it and
-	// context.DeadlineExceeded.
+	// context.DeadlineExceeded. It also matches limits.ErrBudgetExhausted,
+	// and limits.ExhaustedLimit reports limits.LimitMaxExecutionTime for it.
 	ErrExecutionTimeout = core.ErrExecutionTimeout
 	// ErrInvalidPipeline is returned when building an invalid pipeline.
 	ErrInvalidPipeline = core.ErrInvalidPipeline

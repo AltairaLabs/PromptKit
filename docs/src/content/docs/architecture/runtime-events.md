@@ -84,7 +84,7 @@ An `Event` has these fields:
 - `pipeline.started`, `pipeline.completed`, `pipeline.failed`
 - `stage.started`, `stage.completed`, `stage.failed`
 
-`pipeline.failed` (`PipelineFailedData`) carries the error, the duration, and two fields that say whether the turn stopped at a resource limit. `ErrorKind` (`error_kind`) is `limits.ErrorKind` of the error: `budget_exhausted` for a stop at a limit, empty otherwise. `Limit` (`limit`) is `limits.ExhaustedLimit` of the error, the name of the limit, such as `max_rounds` or `agent_step_max_rounds`; it is empty when `ErrorKind` is. Both are omitted from the JSON when empty.
+`pipeline.failed` (`PipelineFailedData`) carries the error, the duration, and two fields that say whether the turn stopped at a resource limit. `ErrorKind` (`error_kind`) is `limits.ErrorKind` of the error: `budget_exhausted` for a stop at a limit, empty otherwise. `Limit` (`limit`) is `limits.ExhaustedLimit` of the error, the name of the limit, such as `max_rounds`, `agent_step_max_rounds` or `max_execution_time`; it is empty when `ErrorKind` is. Both are omitted from the JSON when empty.
 
 The `middleware.started`, `middleware.completed` and `middleware.failed` types and the `Emitter.Middleware*` methods are deprecated, and nothing emits them. Subscribe to the stage events instead. Recorded middleware events still load.
 

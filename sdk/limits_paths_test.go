@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
@@ -243,5 +244,84 @@ func TestDuplex_PackMaxRoundsIsIgnored(t *testing.T) {
 		assert.True(t, errors.Is(errs[0], ErrBudgetExhausted), "got %v", errs[0])
 		assert.EqualValues(t, 1, executed)
 		assert.EqualValues(t, 2, rounds)
+	})
+}
+
+// RFC 0020 R6: the pipeline's ExecutionTimeout is a runtime wall-time cap on
+// the turn, so its stop is budget_exhausted (max_execution_time). The idle
+// timeout and the caller's own deadline are not.
+
+func TestSend_ExecutionTimeoutIsBudgetExhausted(t *testing.T) {
+	bus := events.NewEventBus()
+	failed := limitEventsOf(t, bus, events.EventPipelineFailed)
+	slow := newConvWire(t, convWireReply{Text: "late", Delay: 5 * time.Second})
+	conv := openConv(t, slow, WithExecutionTimeout(30*time.Millisecond), WithEventBus(bus))
+
+	_, err := conv.Send(context.Background(), "hi")
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, ErrBudgetExhausted), "got %v", err)
+	assert.Equal(t, limits.KindBudgetExhausted, limits.ErrorKind(err))
+	assert.Equal(t, limits.LimitMaxExecutionTime, limits.ExhaustedLimit(err))
+	// The existing match and message still hold.
+	assert.True(t, errors.Is(err, stage.ErrExecutionTimeout), "got %v", err)
+	assert.Contains(t, err.Error(), "pipeline execution timeout")
+
+	data, ok := nextLimitEvent(t, failed).Data.(*events.PipelineFailedData)
+	require.True(t, ok)
+	assert.Equal(t, "budget_exhausted", data.ErrorKind)
+	assert.Equal(t, "max_execution_time", data.Limit)
+}
+
+// A streamed turn stops at the ExecutionTimeout the same way.
+func TestStream_ExecutionTimeoutIsBudgetExhausted(t *testing.T) {
+	slow := newConvWire(t, convWireReply{Text: "late", Delay: 5 * time.Second})
+	conv := openConv(t, slow, WithExecutionTimeout(30*time.Millisecond))
+
+	var err error
+	for c := range conv.Stream(context.Background(), "hi") {
+		if c.Error != nil {
+			err = c.Error
+		}
+	}
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, ErrBudgetExhausted), "got %v", err)
+	assert.True(t, errors.Is(err, stage.ErrExecutionTimeout), "got %v", err)
+	assert.Equal(t, limits.LimitMaxExecutionTime, limits.ExhaustedLimit(err))
+}
+
+func TestSend_OtherTimeoutsAreNotBudgetExhausted(t *testing.T) {
+	t.Run("idle timeout", func(t *testing.T) {
+		slow := newConvWire(t, convWireReply{Text: "late", Delay: 5 * time.Second})
+		conv := openConv(t, slow, WithIdleTimeout(30*time.Millisecond))
+
+		_, err := conv.Send(context.Background(), "hi")
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, stage.ErrIdleTimeout), "got %v", err)
+		assert.False(t, errors.Is(err, ErrBudgetExhausted), "got %v", err)
+		assert.Equal(t, "", limits.ExhaustedLimit(err))
+	})
+	t.Run("caller's deadline", func(t *testing.T) {
+		slow := newConvWire(t, convWireReply{Text: "late", Delay: 5 * time.Second})
+		conv := openConv(t, slow, WithExecutionTimeout(10*time.Second))
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+		defer cancel()
+
+		_, err := conv.Send(ctx, "hi")
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, context.DeadlineExceeded), "got %v", err)
+		assert.False(t, errors.Is(err, ErrBudgetExhausted), "got %v", err)
+		assert.Equal(t, "", limits.ExhaustedLimit(err))
+	})
+	t.Run("caller's cancellation", func(t *testing.T) {
+		slow := newConvWire(t, convWireReply{Text: "late", Delay: 5 * time.Second})
+		conv := openConv(t, slow, WithExecutionTimeout(10*time.Second))
+		ctx, cancel := context.WithCancel(context.Background())
+		time.AfterFunc(30*time.Millisecond, cancel)
+		defer cancel()
+
+		_, err := conv.Send(ctx, "hi")
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, context.Canceled), "got %v", err)
+		assert.False(t, errors.Is(err, ErrBudgetExhausted), "got %v", err)
 	})
 }
