@@ -262,6 +262,16 @@ Every workflow run now has a runtime limit of 100 total state visits, counting t
 | Resume a workflow with `ResumeWorkflow` | it runs under the defaults unless you pass `WithLimits` again | pass the same `WithLimits` you opened it with |
 | Match the agent-controlled cycle warning's text | `...it runs until the runtime's total-visit limit stops the workflow with budget_exhausted (declare max_visits and on_max_visits on a state to end it deliberately)`, also for packs that declare an `engine.budget` | update the match |
 
+#### Workflow tool-call and wall-time limits stop the turn in the state
+
+`Limits.WorkflowMaxToolCalls` and `Limits.WorkflowMaxWallTime`, and `engine.budget`'s `max_tool_calls` and `max_wall_time_sec` under `UsePackLimits`, were checked only at the next transition, so a state's tool loop could run up to a turn's round limit of calls past them. Now the tool loop checks them before each tool call, on `Send`, `Stream` and a realtime session. The call that would go past a limit does not run: with a limit of N, exactly N calls run. That call and the round's later calls get the result `Tool <name> was not run: <error>`, and the turn ends with the state machine's `*workflow.BudgetExhaustedError` (`max_tool_calls` or `max_wall_time_sec`), which matches `ErrBudgetExhausted`. A text turn's calls held for approval in that round are answered the same way rather than left pending. A turn that uses exactly N calls and then answers ends normally. The visit limit is still checked only at transitions, and a composition state's steps are still not stopped. `StateMachine.CheckToolCall` and the optional `stage.ToolCallLimiter` interface are new; the SDK's resolver implements it.
+
+| If you | You will see | Change |
+|---|---|---|
+| Set `WorkflowMaxToolCalls` or `WorkflowMaxWallTime` | a turn in a state ends with `budget_exhausted` before the call that would go past the limit, where it ran on until a transition | none |
+| Implement `stage.WorkflowStateResolver` over a `workflow.StateMachine` (a host that builds its own pipelines) | the limits still stop only at transitions | implement `CheckToolCall(admitted int) error` on the resolver and return `machine.CheckToolCall(admitted)` |
+| Count tool calls with `stage.ToolCallRecorder` | a call the limits stopped is not counted | none |
+
 #### Step retries take their attempt count from the runtime
 
 A composition step with a `retry` modifier gets `Limits.RetryAttempts` attempts (`sdk.WithLimits`, or `stage.CompositionExecutorDeps.Limits`), 3 by default, so `retry: {}` now retries where it ran once. A step's `retry.max_attempts` counts only under `UsePackLimits`, and then only to lower the count. An attempt that fails with an error that matches `ErrBudgetExhausted`, such as an agent step at its round limit, is not retried, and neither is a prompt, agent or tool step whose tool call is held for approval, or any step error that implements `engine.NonRetryable` and reports true. A step without `retry` still runs once. A host that builds the engine itself sets the limits with `eng.SetLimits(stage.CompositionEngineLimits(deps))`.

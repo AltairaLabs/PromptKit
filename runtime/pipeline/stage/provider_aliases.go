@@ -132,6 +132,15 @@ type WorkflowStateResolver = provider.WorkflowStateResolver
 // implementer, and a resolver with no budget to enforce need not implement this.
 type ToolCallRecorder = provider.ToolCallRecorder
 
+// ToolCallLimiter is an optional interface a WorkflowStateResolver may
+// implement so the tool loop stops a turn inside a workflow state at the
+// run's tool-call and wall-time limits, before the call that would go past
+// them, rather than at the next transition (RFC 0020 rule 3). The text,
+// streaming and realtime provider stages type-assert it, as they do
+// ToolCallRecorder; a host forwards it to its machine's
+// workflow.StateMachine.CheckToolCall. See provider.ToolCallLimiter.
+type ToolCallLimiter = provider.ToolCallLimiter
+
 // StreamHoldConfig sizes the segments a stream_hold: segment output guardrail
 // judges a streamed reply in, and bounds its judging. It is per conversation,
 // not per guardrail: every segment guardrail judges the same segments. Zero

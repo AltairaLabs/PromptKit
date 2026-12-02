@@ -65,7 +65,7 @@ const KindBudgetExhausted = "budget_exhausted"
 
 ## Variables
 
-<a name="ErrBudgetExhausted"></a>ErrBudgetExhausted matches, with errors.Is, every error that ends a run because it reached a resource limit: the tool loop's or an agent step's round limit, a workflow's visit, tool\-call or wall\-time budget, MaxCostUSD, and the pipeline's ExecutionTimeout, a runtime cap on a turn's wall time. The idle timeout, context cancellation and deadlines, and the identical\-call breaker keep their own errors and do not match it.
+<a name="ErrBudgetExhausted"></a>ErrBudgetExhausted matches, with errors.Is, every error that ends a run because it reached a resource limit: the tool loop's or an agent step's round limit, a workflow's visit, tool\-call or wall\-time budget, and MaxCostUSD. The identical\-call breaker, timeouts and context cancellation keep their own errors and do not match it.
 
 ```go
 var ErrBudgetExhausted = errors.New("budget exhausted")
@@ -144,7 +144,7 @@ type Exhausted interface {
 ```
 
 <a name="Limits"></a>
-## type [Limits](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L45-L66>)
+## type [Limits](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L44-L66>)
 
 Limits are the resource limits the runtime applies to a run. The zero value is the runtime's defaults.
 
@@ -162,10 +162,11 @@ type Limits struct {
     // means DefaultWorkflowMaxVisits.
     WorkflowMaxVisits int
     // WorkflowMaxToolCalls bounds the total tool calls of a workflow run; 0
-    // means no limit.
+    // means no limit. It is checked before each tool call, so it stops a
+    // turn inside a state, and at each transition.
     WorkflowMaxToolCalls int
     // WorkflowMaxWallTime bounds the wall time of a workflow run; 0 means no
-    // limit.
+    // limit. It is checked before each tool call and at each transition.
     WorkflowMaxWallTime time.Duration
     // UsePackLimits honors the pack's deprecated caps (RFC 0020 rule 4). They
     // can only narrow these limits.

@@ -466,6 +466,7 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
   - [func NewTokenBudgetStage\(config \*TokenBudgetConfig\) \*TokenBudgetStage](<#NewTokenBudgetStage>)
   - [func NewTokenBudgetStageWithTurnState\(config \*TokenBudgetConfig, turnState \*TurnState\) \*TokenBudgetStage](<#NewTokenBudgetStageWithTurnState>)
   - [func \(s \*TokenBudgetStage\) Process\(ctx context.Context, input \<\-chan StreamElement, output chan\<\- StreamElement\) error](<#TokenBudgetStage.Process>)
+- [type ToolCallLimiter](<#ToolCallLimiter>)
 - [type ToolCallRecorder](<#ToolCallRecorder>)
 - [type ToolCallRunner](<#ToolCallRunner>)
 - [type ToolLoading](<#ToolLoading>)
@@ -1416,7 +1417,7 @@ type CallRateWindow struct {
 ```
 
 <a name="NewCallRateWindow"></a>
-### func [NewCallRateWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L270>)
+### func [NewCallRateWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L279>)
 
 ```go
 func NewCallRateWindow() *CallRateWindow
@@ -6681,7 +6682,7 @@ const (
 ```
 
 <a name="ParseStructuredOutputMode"></a>
-### func [ParseStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L206>)
+### func [ParseStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L215>)
 
 ```go
 func ParseStructuredOutputMode(raw string) StructuredOutputMode
@@ -6986,6 +6987,25 @@ func (s *TokenBudgetStage) Process(ctx context.Context, input <-chan StreamEleme
 
 Process reads all messages, enforces the token budget, and forwards the \(possibly truncated\) messages downstream.
 
+<a name="ToolCallLimiter"></a>
+## type [ToolCallLimiter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/state_handoff.go#L118-L124>)
+
+ToolCallLimiter is an optional interface a WorkflowStateResolver may implement so a workflow's tool\-call and wall\-time limits stop a turn inside the state, before the call that would go past them, rather than at the next transition \(RFC 0020 rule 3\).
+
+The tool runner asks it before each tool call of a round, Send, Stream and realtime alike; a call to a tool the model may not call is not asked about, as it is not counted. A non\-nil error stops the turn: the call and the round's calls after it are not run, each is answered with a refusal naming the error, and the turn ends with the error itself, which should be the workflow machine's \*workflow.BudgetExhaustedError \(matching limits.ErrBudgetExhausted\). A host forwards it to workflow.StateMachine.CheckToolCall.
+
+It is separate from WorkflowStateResolver for the reason ToolCallRecorder is, and is type\-asserted at the call site.
+
+```go
+type ToolCallLimiter interface {
+    // CheckToolCall returns the error that stops the turn before one more
+    // tool call starts, or nil. admitted is the number of the current
+    // round's calls already let start: they are reported with
+    // RecordToolCalls only when the round ends.
+    CheckToolCall(admitted int) error
+}
+```
+
 <a name="ToolCallRecorder"></a>
 ## type [ToolCallRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/state_handoff.go#L94-L100>)
 
@@ -7084,7 +7104,7 @@ type ToolOfferHistory struct {
 ```
 
 <a name="NewToolOfferHistory"></a>
-### func [NewToolOfferHistory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L318>)
+### func [NewToolOfferHistory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L327>)
 
 ```go
 func NewToolOfferHistory() *ToolOfferHistory

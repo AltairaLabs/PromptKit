@@ -329,3 +329,59 @@ func TestLimits_SubSecondWallTime(t *testing.T) {
 
 	requireBudgetError(t, err, limits.LimitMaxWallTimeSec, 1, 1)
 }
+
+// CheckToolCall stops the call that would go past the tool-call limit: with
+// admitted calls already let run this round, beyond those recorded.
+func TestCheckToolCall_ToolCallLimit(t *testing.T) {
+	sm := NewStateMachine(pingPongSpec(nil))
+	sm.SetLimits(limits.Limits{WorkflowMaxToolCalls: 3})
+	sm.IncrementToolCalls(1)
+
+	if err := sm.CheckToolCall(1); err != nil {
+		t.Fatalf("CheckToolCall(1) with 1 recorded = %v, want nil (2 of 3 run)", err)
+	}
+	requireBudgetError(t, sm.CheckToolCall(2), limits.LimitMaxToolCalls, 3, 3)
+
+	sm.IncrementToolCalls(2)
+	requireBudgetError(t, sm.CheckToolCall(0), limits.LimitMaxToolCalls, 3, 3)
+	var bErr *BudgetExhaustedError
+	if errors.As(sm.CheckToolCall(0), &bErr); bErr.CurrentState != "a" {
+		t.Errorf("CurrentState = %q, want a", bErr.CurrentState)
+	}
+}
+
+// CheckToolCall checks no visit limit: a turn in the state the visit limit
+// let it enter runs its calls.
+func TestCheckToolCall_IgnoresVisitLimitAndNoLimit(t *testing.T) {
+	sm := NewStateMachine(pingPongSpec(nil))
+	sm.SetLimits(limits.Limits{WorkflowMaxVisits: 1})
+	sm.IncrementToolCalls(1000)
+	if err := sm.CheckToolCall(5); err != nil {
+		t.Fatalf("CheckToolCall at the visit limit, no tool-call limit = %v, want nil", err)
+	}
+}
+
+func TestCheckToolCall_PackBudgetNarrows(t *testing.T) {
+	sm := NewStateMachine(pingPongSpec(&packspec.WorkflowBudget{MaxToolCalls: packspec.Ptr(2)}))
+	sm.SetLimits(limits.Limits{WorkflowMaxToolCalls: 5})
+	if err := sm.CheckToolCall(2); err != nil {
+		t.Fatalf("pack budget without UsePackLimits = %v, want nil", err)
+	}
+	sm.SetLimits(limits.Limits{WorkflowMaxToolCalls: 5, UsePackLimits: true})
+	requireBudgetError(t, sm.CheckToolCall(2), limits.LimitMaxToolCalls, 2, 2)
+}
+
+func TestCheckToolCall_WallTime(t *testing.T) {
+	start := time.Unix(1000, 0)
+	now := start
+	sm := NewStateMachineFromContext(pingPongSpec(nil), NewContext("a", start)).
+		WithTimeFunc(func() time.Time { return now })
+	sm.SetLimits(limits.Limits{WorkflowMaxWallTime: 25 * time.Second})
+
+	now = start.Add(24 * time.Second)
+	if err := sm.CheckToolCall(0); err != nil {
+		t.Fatalf("CheckToolCall at 24s of 25s = %v, want nil", err)
+	}
+	now = start.Add(25 * time.Second)
+	requireBudgetError(t, sm.CheckToolCall(0), limits.LimitMaxWallTimeSec, 25, 25)
+}
