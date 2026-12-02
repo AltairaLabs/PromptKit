@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -40,6 +41,9 @@ func (p *mcpToolCallProvider) PredictWithTools(
 	return providers.PredictionResponse{Content: "done"}, nil, nil
 }
 
+// recordingHitsMu guards the hits slices newRecordingMCPRegistry appends to.
+var recordingHitsMu sync.Mutex
+
 // newRecordingMCPRegistry returns a registry serving one "ping" tool that
 // records the tag of whichever registry actually handled the call.
 func newRecordingMCPRegistry(tag string, hits *[]string) *mockMCPRegistry {
@@ -53,7 +57,10 @@ func newRecordingMCPRegistry(tag string, hits *[]string) *mockMCPRegistry {
 		}},
 	}
 	reg.callFunc = func(string, json.RawMessage) (*mcp.ToolCallResponse, error) {
+		// Registries sharing one hits slice serve parallel tool calls.
+		recordingHitsMu.Lock()
 		*hits = append(*hits, tag)
+		recordingHitsMu.Unlock()
 		return &mcp.ToolCallResponse{Content: []mcp.Content{{Type: "text", Text: tag}}}, nil
 	}
 	return reg
