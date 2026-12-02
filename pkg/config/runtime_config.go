@@ -189,7 +189,23 @@ type SkillsConfig struct {
 	// When empty, all eligible skills are surfaced (current behavior).
 	//nolint:lll // jsonschema tags require single line
 	Selector string `yaml:"selector,omitempty" json:"selector,omitempty" jsonschema:"title=Selector,description=Name of a selector declared under spec.selectors"`
+
+	// Deactivate is what skill__deactivate does: "revoke" (the default) takes
+	// the skill out of the active set, so its tools stop being callable while
+	// the tools array and the history stay as they are until the next state
+	// change; "noop" succeeds and changes nothing; "revoke_and_forget" also
+	// strips the skill's instructions from what the model is sent, which loses
+	// the prompt cache from that point.
+	//nolint:lll // jsonschema tags require single line
+	Deactivate string `yaml:"deactivate,omitempty" json:"deactivate,omitempty" jsonschema:"title=Deactivate,enum=revoke,enum=noop,enum=revoke_and_forget,description=What skill__deactivate does"`
 }
+
+// The skills.deactivate modes (SkillsConfig.Deactivate).
+const (
+	SkillsDeactivateRevoke          = "revoke"
+	SkillsDeactivateNoop            = "noop"
+	SkillsDeactivateRevokeAndForget = "revoke_and_forget"
+)
 
 // EmbeddingProviderConfig declares an embedding provider — the
 // declarative analog of programmatic providers.NewEmbeddingProvider
@@ -414,7 +430,26 @@ func (s *RuntimeConfigSpec) Validate() error {
 	if err := s.validateToolLoading(); err != nil {
 		return err
 	}
+	if err := s.validateSkillsDeactivate(); err != nil {
+		return err
+	}
 	return s.validateSelectors()
+}
+
+// validateSkillsDeactivate checks spec.skills.deactivate names a mode.
+func (s *RuntimeConfigSpec) validateSkillsDeactivate() error {
+	if s.Skills == nil {
+		return nil
+	}
+	switch s.Skills.Deactivate {
+	case "", SkillsDeactivateRevoke, SkillsDeactivateNoop, SkillsDeactivateRevokeAndForget:
+		return nil
+	}
+	return &ValidationError{
+		Field:   "skills.deactivate",
+		Message: `must be "revoke", "noop" or "revoke_and_forget"`,
+		Value:   s.Skills.Deactivate,
+	}
 }
 
 // validateToolLoading checks spec.tool_loading.mode names a mode.

@@ -128,4 +128,11 @@ func TestSelectSkillsIn(t *testing.T) {
 
 	sel.selected = []string{"alpha", "beta", "gamma"}
 	assert.Nil(t, exec.SelectSkillsIn(context.Background(), "q", set), "a choice of everything narrows nothing")
+
+	sel.selected = []string{"not-a-skill"}
+	assert.Nil(t, exec.SelectSkillsIn(context.Background(), "q", set), "a choice of no admitted skill narrows nothing")
+
+	set.SetFilter("none")
+	sel.selected = []string{"beta"}
+	assert.Nil(t, exec.SelectSkillsIn(context.Background(), "q", set), "nothing admitted, nothing to narrow")
 }

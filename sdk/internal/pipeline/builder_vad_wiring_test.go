@@ -166,6 +166,20 @@ func TestVADProviderConfig_CarriesToolset(t *testing.T) {
 	assert.Nil(t, vadProviderConfig(&Config{}).Toolset)
 }
 
+// What rewrites each round's messages (skills.deactivate revoke_and_forget)
+// reaches VAD mode's provider stage, so voice strips a deactivated skill's
+// instructions as text does.
+func TestVADProviderConfig_CarriesRequestMessages(t *testing.T) {
+	cfg := &Config{RequestMessages: func(msgs []types.Message) []types.Message { return msgs[1:] }}
+
+	got := vadProviderConfig(cfg)
+
+	require.NotNil(t, got.RequestMessages)
+	assert.Equal(t, []types.Message{{Role: "user", Content: "b"}},
+		got.RequestMessages([]types.Message{{Role: "user", Content: "a"}, {Role: "user", Content: "b"}}))
+	assert.Nil(t, vadProviderConfig(&Config{}).RequestMessages)
+}
+
 // The per-turn tool selector must reach VAD mode's provider stage.
 func TestVADProviderConfig_CarriesToolSelector(t *testing.T) {
 	sel := &stubSelector{}

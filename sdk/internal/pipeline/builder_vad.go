@@ -190,6 +190,9 @@ func vadProviderConfig(cfg *Config) *stage.ProviderConfig {
 		// Voice offers and runs tools from the conversation's toolset, as
 		// text does.
 		Toolset: cfg.Toolset,
+		// What each round sends the model is rewritten as on text, for
+		// skills.deactivate revoke_and_forget.
+		RequestMessages: cfg.RequestMessages,
 		// Voice tool calls act for the conversation's caller, as text ones do.
 		Caller: cfg.Caller,
 		// A blocked turn's text is the host's choice, as on text.

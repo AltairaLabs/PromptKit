@@ -192,10 +192,12 @@ func TestSkillToolGrant_PersistsAcrossSends(t *testing.T) {
 	assert.Contains(t, builds[before], "refund", "the skill is still active, so its tool is still offered")
 }
 
-// TestSkillToolGrant_DeactivationRetractsTools pins the reverse: after
-// skill__deactivate the next round no longer offers the tool, and the
-// baseline is untouched.
-func TestSkillToolGrant_DeactivationRetractsTools(t *testing.T) {
+// TestSkillToolGrant_DeactivationRevokesTools pins the reverse: after
+// skill__deactivate the model may no longer call the tool. Since #2957 the
+// default skills.deactivate (revoke) leaves the tools array as it is, so the
+// prompt cache is kept: the tool stays in the array, uncallable, until the
+// state changes. The baseline is untouched.
+func TestSkillToolGrant_DeactivationRevokesTools(t *testing.T) {
 	provider := newToolGrantProvider()
 	provider.deactivateOnRound = 3 // first round of the second Send
 	conv := openToolGrantConv(t, provider)
@@ -207,8 +209,11 @@ func TestSkillToolGrant_DeactivationRetractsTools(t *testing.T) {
 
 	builds := provider.buildsSeen()
 	last := builds[len(builds)-1]
-	assert.NotContains(t, last, "refund", "the round after skill__deactivate must retract the tool")
-	assert.Contains(t, last, "lookup_order", "retracting a grant must not drop the baseline")
+	assert.Equal(t, []string{"lookup_order", "skill__activate", "skill__deactivate", "skill__read_resource", "refund"},
+		last, "the array keeps the revoked grant")
+	assert.Equal(t, []string{"refund-processing"}, conv.skillSet.Revoked())
+	assert.False(t, conv.toolset().Allows("refund"), "the revoked grant is not callable")
+	assert.True(t, conv.toolset().Allows("lookup_order"), "revoking a grant must not drop the baseline")
 }
 
 // TestSkillToolGrant_PackIsTheCeiling pins that a skill cannot grant a tool

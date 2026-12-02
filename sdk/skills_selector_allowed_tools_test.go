@@ -112,10 +112,12 @@ func writeGrantingSkill(t *testing.T, root, name string, tools ...string) {
 }
 
 // A SkillSelector sees each skill's allowed-tools. One that keeps the skills
-// granting refund narrows the index to refund-processing, so that is the only
-// skill the model can see and activate: refund is offered after activation,
-// and cancel_order, which only the other skill grants, never is. A streamed
-// turn selects the same way as a sent one.
+// granting refund leaves refund-processing the only skill the model can
+// activate. Since #2957 the index still lists both skills (it is the state's,
+// so it does not change per turn) and the selection is enforced on the call:
+// the model tries both, cancellations is refused, refund is offered after
+// activation, and cancel_order, which only the other skill grants, never is.
+// A streamed turn selects the same way as a sent one.
 func TestSkillSelector_ChoosesByAllowedTools(t *testing.T) {
 	for name, run := range map[string]func(*Conversation) error{
 		"Send": func(conv *Conversation) error {
@@ -158,8 +160,10 @@ func checkSelectorChoosesByAllowedTools(t *testing.T, run func(*Conversation) er
 
 	provider.mu.Lock()
 	defer provider.mu.Unlock()
-	assert.Equal(t, "Activate a skill to load its instructions and tools.\n\nAvailable skills:\n- refund-processing: refund-processing policy", provider.index)
-	assert.Equal(t, []string{"refund-processing"}, provider.activated)
+	assert.Equal(t, "Activate a skill to load its instructions and tools.\n\nAvailable skills:\n"+
+		"- cancellations: cancellations policy\n- refund-processing: refund-processing policy", provider.index)
+	assert.Equal(t, []string{"cancellations", "refund-processing"}, provider.activated, "the model tried both")
+	assert.Equal(t, []string{"refund-processing"}, conv.skillSet.Names(), "only the selected skill activated")
 	require.GreaterOrEqual(t, len(provider.offered), 2, "activation rebuilds the tools")
 	last := provider.offered[len(provider.offered)-1]
 	assert.Contains(t, last, "refund")

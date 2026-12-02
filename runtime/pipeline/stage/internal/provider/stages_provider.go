@@ -401,6 +401,24 @@ type ProviderConfig struct {
 	// ResolveCurrentState, before the next round. The registry passed to the
 	// constructor may be nil.
 	Toolset *toolset.SessionToolset
+
+	// RequestMessages, when set, rewrites the messages each round sends the
+	// model, after interrupted replies and blocked turns are left out and
+	// before the request is built. It is given a slice it may not modify, and
+	// returns the messages to send. The turn's messages, what is stored and
+	// what hooks see are not rewritten. Set it to
+	// skills.WithoutForgottenInstructions for skills.deactivate
+	// revoke_and_forget.
+	RequestMessages func([]types.Message) []types.Message
+}
+
+// requestMessages returns msgs as config's RequestMessages rewrites them, or
+// msgs when it sets none.
+func (s *ProviderStage) requestMessages(msgs []types.Message) []types.Message {
+	if s.config == nil || s.config.RequestMessages == nil {
+		return msgs
+	}
+	return s.config.RequestMessages(msgs)
 }
 
 // CallParams returns c's sampling fields as one value.
@@ -2440,7 +2458,7 @@ func (s *ProviderStage) executeRound(
 	req := providers.PredictionRequest{
 		System: systemPrompt,
 		Messages: hist.WithRenderedMessageMetadata(
-			hist.WithoutMasked(messages, blockedTurns), hist.MessageMetadataTemplate(prov)),
+			s.requestMessages(hist.WithoutMasked(messages, blockedTurns)), hist.MessageMetadataTemplate(prov)),
 		Seed:           s.config.Seed,
 		ResponseFormat: s.roundResponseFormat(providerTools),
 		Metadata:       metadata,
@@ -2576,7 +2594,7 @@ func (s *ProviderStage) executeStreamingRound(
 	req := providers.PredictionRequest{
 		System: params.systemPrompt,
 		Messages: hist.WithRenderedMessageMetadata(
-			hist.WithoutMasked(params.messages, blockedTurns), hist.MessageMetadataTemplate(prov)),
+			s.requestMessages(hist.WithoutMasked(params.messages, blockedTurns)), hist.MessageMetadataTemplate(prov)),
 		Seed:           s.config.Seed,
 		Metadata:       params.metadata,
 		ResponseFormat: s.roundResponseFormat(params.providerTools),

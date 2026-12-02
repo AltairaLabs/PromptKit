@@ -139,9 +139,7 @@ func (c *Conversation) runtimeCapabilities() []capability.Capability {
 		switch typed := sc.(type) {
 		case *SkillsCapability:
 			if typed.executor != nil {
-				out = append(out, &conversationSkills{
-					Capability: skills.NewCapability(typed.executor), sc: typed, conv: c,
-				})
+				out = append(out, skills.NewCapability(typed.executor))
 			}
 		case *MemoryCapability:
 			out = append(out, memory.NewCapability(memory.CapabilityConfig{
@@ -286,7 +284,7 @@ func (c *Conversation) skillActivations() []toolset.SkillActivation {
 	grants := sc.executor.GrantsIn(c.skillSet)
 	out := make([]toolset.SkillActivation, len(grants))
 	for i, g := range grants {
-		out[i] = toolset.SkillActivation{Name: g.Name, Tools: g.Tools}
+		out[i] = toolset.SkillActivation{Name: g.Name, Tools: g.Tools, Revoked: g.Revoked}
 	}
 	return out
 }
@@ -420,44 +418,4 @@ func sortedDescriptors(m map[string]*tools.ToolDescriptor) []*tools.ToolDescript
 	}
 	slices.SortFunc(out, func(a, b *tools.ToolDescriptor) int { return strings.Compare(a.Name, b.Name) })
 	return out
-}
-
-// conversationSkills is the skills runtime capability as one conversation
-// offers it: skill__activate's index narrowed to the skills the
-// conversation's set admits and the turn's skills selector chose, as
-// describeTool narrowed it per round before the toolset.
-type conversationSkills struct {
-	*skills.Capability
-	sc   *SkillsCapability
-	conv *Conversation
-}
-
-// Offer implements capability.Capability.
-func (w *conversationSkills) Offer(s capability.SessionView) []*tools.ToolDescriptor {
-	offered := w.Capability.Offer(s)
-	out := make([]*tools.ToolDescriptor, 0, len(offered))
-	for _, d := range offered {
-		if d.Name == skills.SkillActivateTool {
-			d = w.describe(s)
-			if d == nil {
-				continue
-			}
-		}
-		out = append(out, d)
-	}
-	return out
-}
-
-// describe returns skill__activate narrowed for the conversation, from the
-// catalog's template (host overrides applied), or nil to withhold it.
-func (w *conversationSkills) describe(s capability.SessionView) *tools.ToolDescriptor {
-	tmpl := capability.Template(s.Templates, nil, skills.SkillActivateTool)
-	if tmpl == nil {
-		return nil
-	}
-	var selected []string
-	if p := w.conv.skillSelection.Load(); p != nil {
-		selected = *p
-	}
-	return w.sc.describeActivate(tmpl, w.conv.skillSet, selected)
 }

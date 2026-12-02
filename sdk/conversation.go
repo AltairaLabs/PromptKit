@@ -216,12 +216,6 @@ type Conversation struct {
 	skillSet    *skills.ActiveSet
 	memoryScope map[string]string
 
-	// skillSelection is the skills selector's choice for the current Send
-	// (nil inside: no narrowing). Written before the pipeline runs and read
-	// by describeTool on each round, which may run on the pipeline's own
-	// goroutine, hence atomic.
-	skillSelection atomic.Pointer[[]string]
-
 	// Hook registry for policy enforcement (nil = no hooks)
 	hookRegistry *hooks.Registry
 
@@ -525,7 +519,16 @@ func (c *Conversation) applySkillFilter(state, filter string) {
 	if c == nil || c.skillSet == nil {
 		return
 	}
-	if dropped := c.skillSet.SetFilter(filter); len(dropped) > 0 {
+	var dropped []string
+	if sc := c.skillsCapability(); sc != nil && sc.executor != nil {
+		// A state change: the skills revoked in the previous state are
+		// dropped, and the preloaded skills the filter admits are active
+		// again from its start (#2957).
+		dropped = sc.executor.EnterState(c.skillSet, filter)
+	} else {
+		dropped = c.skillSet.SetFilter(filter)
+	}
+	if len(dropped) > 0 {
 		logger.Info("skills: deactivated by workflow state filter",
 			"state", state, "filter", filter, "skills", dropped)
 	}
@@ -537,13 +540,13 @@ func (c *Conversation) applySkillFilter(state, filter string) {
 // refreshSelectorBoundCapabilities lets capabilities that depend on
 // per-turn context (currently only SkillsCapability) re-select before the
 // pipeline runs: the skills selector ranks this turn's user text, and its
-// choice narrows skill__activate's index when the toolset is recomputed
-// (conversationSkills). It then brings the turn's tools up to date
-// (refreshTools).
+// choice narrows which skills skill__activate may activate this turn
+// (skills.ActiveSet.SetSelection). skill__activate's index still lists every
+// skill the state allows, so the tools array does not change per turn
+// (#2957). It then brings the turn's tools up to date (refreshTools).
 func (c *Conversation) refreshSelectorBoundCapabilities(ctx context.Context, query string) {
-	if sc := c.skillsCapability(); sc != nil {
-		selected := sc.selectSkills(ctx, query, c.skillSet)
-		c.skillSelection.Store(&selected)
+	if sc := c.skillsCapability(); sc != nil && c.skillSet != nil {
+		c.skillSet.SetSelection(sc.selectSkills(ctx, query, c.skillSet))
 	}
 	// The turn's tools: its client tools and skill selection, and any host
 	// tool registered since the last turn.
@@ -561,14 +564,27 @@ func (c *Conversation) skillsCapability() *SkillsCapability {
 }
 
 // preloadedSkillInstructions is the text appended to this conversation's system
-// prompt on every Send: the instructions of the skills marked preload that are
-// still active (intpipeline.Config.SystemPromptSuffix).
+// prompt on every Send: the instructions of the skills marked preload, as
+// skills.Executor.PreloadedInstructions renders them for the state
+// (intpipeline.Config.SystemPromptSuffix).
 func (c *Conversation) preloadedSkillInstructions() string {
 	sc := c.skillsCapability()
-	if sc == nil {
+	if sc == nil || sc.executor == nil {
 		return ""
 	}
-	return sc.preloadedInstructions(c.skillSet)
+	return sc.executor.PreloadedInstructions(c.skillSet)
+}
+
+// requestMessages returns what rewrites the messages each provider round
+// sends the model (stage.ProviderConfig.RequestMessages): under
+// skills.deactivate revoke_and_forget, the instructions of the skills the
+// conversation deactivated are stripped. Nil otherwise.
+func (c *Conversation) requestMessages() func([]types.Message) []types.Message {
+	sc := c.skillsCapability()
+	if sc == nil || sc.executor == nil || sc.executor.DeactivateMode() != skills.DeactivateRevokeAndForget {
+		return nil
+	}
+	return skills.WithoutForgottenInstructions
 }
 
 // maxMessageSize returns the configured maximum message size, falling back to the default.
@@ -813,6 +829,7 @@ func (c *Conversation) buildPipelineConfig(
 		ToolCatalogSource:     c.toolCatalog,
 		ToolScope:             c.memoryScope,
 		SystemPromptSuffix:    c.preloadedSkillInstructions,
+		RequestMessages:       c.requestMessages(),
 		ApprovalGate:          c.newApprovalGate(),
 		Caller:                c.config.caller,
 		BlockedMessage:        c.blockedMessageFunc(),

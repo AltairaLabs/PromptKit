@@ -91,8 +91,9 @@ func TestSharedSkillsCapability_ConcurrentOpens(t *testing.T) {
 }
 
 // openSharedIndex opens a conversation on sc, sends one message and returns the
-// skill__activate description its first round offered.
-func openSharedIndex(t *testing.T, sc *SkillsCapability, extra ...Option) string {
+// skill__activate description its first round offered and the skills the
+// turn's selector left activatable (nil: every skill).
+func openSharedIndex(t *testing.T, sc *SkillsCapability, extra ...Option) (string, []string) {
 	t.Helper()
 	provider := newSystemRecorder()
 	opts := append([]Option{WithProvider(provider), WithSkipSchemaValidation(), WithCapability(sc)}, extra...)
@@ -104,7 +105,7 @@ func openSharedIndex(t *testing.T, sc *SkillsCapability, extra ...Option) string
 	provider.mu.Lock()
 	defer provider.mu.Unlock()
 	require.NotEmpty(t, provider.descs)
-	return provider.descs[0]
+	return provider.descs[0], conv.skillSet.Selection()
 }
 
 // withRuntimeSkillsSelector binds a selector the way a RuntimeConfig's
@@ -116,27 +117,31 @@ func withRuntimeSkillsSelector(name string, selected ...string) []Option {
 	}
 }
 
-// Each open's RuntimeConfig selector narrows its own conversation's index, even
-// when the capability is shared and was already built by an earlier open.
+// Each open's RuntimeConfig selector narrows what its own conversation may
+// activate, even when the capability is shared and was already built by an
+// earlier open. Since #2957 the selector no longer narrows the index, which
+// lists every skill on every open: it narrows activation (the conversation's
+// selection), which skill__activate enforces.
 func TestSharedSkillsCapability_RuntimeSelectorIsPerOpen(t *testing.T) {
 	sc := NewSkillsCapability([]skills.SkillSource{
 		{Name: "alpha", Description: "a", Instructions: "A"},
 		{Name: "beta", Description: "b", Instructions: "B"},
 	})
+	const index = "Activate a skill to load its instructions and tools.\n\nAvailable skills:\n- alpha: a\n- beta: b"
 
-	plain := openSharedIndex(t, sc)
-	assert.Contains(t, plain, "- alpha:")
-	assert.Contains(t, plain, "- beta:")
+	plain, sel := openSharedIndex(t, sc)
+	assert.Equal(t, index, plain)
+	assert.Nil(t, sel)
 
-	chooseAlpha := openSharedIndex(t, sc, withRuntimeSkillsSelector("s", "alpha")...)
-	assert.Contains(t, chooseAlpha, "- alpha:")
-	assert.NotContains(t, chooseAlpha, "- beta:", "this open's selector chose alpha")
+	chooseAlpha, sel := openSharedIndex(t, sc, withRuntimeSkillsSelector("s", "alpha")...)
+	assert.Equal(t, index, chooseAlpha)
+	assert.Equal(t, []string{"alpha"}, sel, "this open's selector chose alpha")
 
-	chooseBeta := openSharedIndex(t, sc, withRuntimeSkillsSelector("s", "beta")...)
-	assert.Contains(t, chooseBeta, "- beta:")
-	assert.NotContains(t, chooseBeta, "- alpha:", "this open's selector chose beta")
+	chooseBeta, sel := openSharedIndex(t, sc, withRuntimeSkillsSelector("s", "beta")...)
+	assert.Equal(t, index, chooseBeta)
+	assert.Equal(t, []string{"beta"}, sel, "this open's selector chose beta")
 
-	again := openSharedIndex(t, sc)
-	assert.Contains(t, again, "- alpha:")
-	assert.Contains(t, again, "- beta:", "an earlier open's selector must not stick to the shared capability")
+	again, sel := openSharedIndex(t, sc)
+	assert.Equal(t, index, again)
+	assert.Nil(t, sel, "an earlier open's selector must not stick to the shared capability")
 }

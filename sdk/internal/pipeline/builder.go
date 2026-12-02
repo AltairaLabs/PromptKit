@@ -181,6 +181,10 @@ type Config struct {
 	// changes afterwards. See stage.TemplateStage.WithSystemPromptSuffix.
 	SystemPromptSuffix func() string
 
+	// RequestMessages, when set, rewrites the messages each provider round
+	// sends the model (stage.ProviderConfig.RequestMessages).
+	RequestMessages func([]types.Message) []types.Message
+
 	// ApprovalGate, when set, gates tool execution for human-in-the-loop
 	// approval on the standard ProviderStage: a tool the gate holds is
 	// surfaced as pending instead of executing, and a tool it refuses does not
@@ -965,6 +969,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			MessageLogConvID: cfg.ConversationID,
 			ToolSelector:     cfg.ToolSelector,
 			Toolset:          cfg.Toolset,
+			RequestMessages:  cfg.RequestMessages,
 			ApprovalGate:     cfg.ApprovalGate,
 			CallRate:         cfg.CallRate,
 			ToolOfferHistory: cfg.ToolOfferHistory,
