@@ -43,7 +43,10 @@ func TestPack_ValidateDetailed_UndeclaredCompositionToolIsAWarning(t *testing.T)
 
 	r := p.ValidateDetailed()
 	assert.Empty(t, r.Errors)
-	assert.Equal(t, []string{toolT, toolA, "compositions defined but no workflow references them"}, r.Warnings)
+	maxSteps := `compositions["flow"].steps["a"].termination.max_steps is deprecated (RFC 0020): ` +
+		`limits are runtime policy`
+	assert.Equal(t, []string{toolT, toolA, "compositions defined but no workflow references them", maxSteps},
+		r.Warnings)
 
 	host := p.ValidateCompositionsForLoad()
 	assert.Empty(t, host.Errors)

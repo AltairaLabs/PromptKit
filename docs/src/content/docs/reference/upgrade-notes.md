@@ -209,6 +209,17 @@ A turn or a workflow run that stops at a resource limit now returns an error tha
 | Exceed `MaxCostUSD` | the same message, `provider stage: cost budget exceeded (<spent> > <max> USD)`, now as a `*limits.CostBudgetError` with `Spent` and `Max` | use `errors.As` with `*limits.CostBudgetError` instead of matching the message |
 | Treat every error that matches `ErrBudgetExhausted` the same way | a round limit and a cost stop now match it as well as a workflow budget | check `limits.ExhaustedLimit` to tell them apart |
 
+#### Pack fields that set resource limits are reported as deprecated
+
+RFC 0020 makes resource limits runtime policy rather than pack content, and deprecates the pack fields that set them: a prompt's `tool_policy.max_rounds` and `tool_policy.max_tool_calls_per_turn`, a composition step's `termination.max_steps` and `modifiers.retry.max_attempts`, and `workflow.engine.budget`. `Pack.DeprecatedFields` lists each one a pack sets, with its path, its name and a message such as `prompts["chat"].tool_policy.max_rounds is deprecated (RFC 0020): limits are runtime policy`, in path order. A step inside a `parallel` step's branches is included. The pack is still valid, and the fields still apply.
+
+| If you | You will see | Change |
+|---|---|---|
+| Call `sdk.ValidatePack` on a pack that sets one of these fields | a `warning` issue with `Kind` `deprecated` per field, its `Reason` the message above | none required. To clear it, remove the field; an agent step must still declare `termination.tool_called` if it drops `max_steps` |
+| Call `Pack.ValidateDetailed` | the same messages among its warnings, after the others | none |
+| Call `Pack.Validate` | no change: it leaves them out, because its callers block on every finding | none |
+| Compare `ValidateDetailed` warnings or `ValidatePack` issues with an exact list | one more entry per deprecated field the pack sets | add them, or filter on `Kind` |
+
 ### Workflows
 
 #### A state writes only its own artifacts

@@ -6518,7 +6518,7 @@ func (e *PackError) Unwrap() error
 Unwrap returns the underlying error.
 
 <a name="PackIssue"></a>
-## type [PackIssue](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L19-L50>)
+## type [PackIssue](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L19-L52>)
 
 PackIssue describes a single semantic problem with a loaded pack. Structural issues \(malformed JSON, missing required fields, schema violations\) are returned as an error from ValidatePack, not as PackIssues.
 
@@ -6531,11 +6531,13 @@ type PackIssue struct {
     // issue, which Open() does not act on either. An eval whose trigger
     // this runtime does not know is also a "warning": the schema leaves
     // trigger open, so the pack is valid, but Open() skips the eval because
-    // it can never run.
+    // it can never run. A field RFC 0020 deprecates is a "warning" too: the
+    // pack is valid, but the limit belongs in runtime policy.
     Severity string
 
-    // Kind identifies the subsystem: "validator", "eval", "governance" or
-    // "composition".
+    // Kind identifies the subsystem: "validator", "eval", "governance",
+    // "composition" or "deprecated" (a pack field RFC 0020 deprecates, whose
+    // Reason names its path; see prompt.Pack.DeprecatedFields).
     // A governance issue's Reason carries its own location.
     Kind string
 
@@ -6558,7 +6560,7 @@ type PackIssue struct {
 ```
 
 <a name="ValidatePack"></a>
-### func [ValidatePack](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L106>)
+### func [ValidatePack](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L111>)
 
 ```go
 func ValidatePack(path string, skipSchemaValidation bool) ([]PackIssue, error)
@@ -6568,14 +6570,14 @@ ValidatePack loads the pack at path and reports any semantic issues \(unknown va
 
 When skipSchemaValidation is false \(the default for callers who pass the zero value\), ValidatePack runs strict promptpack JSON schema validation against the embedded schema. A pack that fails schema validation \(for example, a validator declaring a forbidden field like "monitor"\) is returned as a non\-nil error, not as PackIssues, because the file itself is non\-spec. Pass true to bypass this and check only handler\-level issues.
 
-Returns \(nil, nil\) if the pack is fully valid. Returns \(nil, err\) if the pack file is missing, unreadable, fails JSON parse, or fails schema validation \(when strict\). These are considered fatal and distinct from semantic issues. Returns \(issues, nil\) if the pack loads cleanly but has semantic problems \(unknown validator/eval types, missing required params\) the caller should address, governance warnings \(an undeclared CURIE prefix\), or composition warnings \(what the host may supply, such as a step tool the pack does not define or a vendor step kind, and a composition no workflow state references\). A governance reference that does not resolve, and a composition that breaks an RFC 0010 rule or reference, fail the load, so they are returned as an error.
+Returns \(nil, nil\) if the pack is fully valid. Returns \(nil, err\) if the pack file is missing, unreadable, fails JSON parse, or fails schema validation \(when strict\). These are considered fatal and distinct from semantic issues. Returns \(issues, nil\) if the pack loads cleanly but has semantic problems \(unknown validator/eval types, missing required params\) the caller should address, governance warnings \(an undeclared CURIE prefix\), or composition warnings \(what the host may supply, such as a step tool the pack does not define or a vendor step kind, and a composition no workflow state references\), and "deprecated" warnings for each resource limit the pack sets that RFC 0020 deprecates \(tool\_policy.max\_rounds and max\_tool\_calls\_per\_turn, a step's termination.max\_steps and modifiers.retry.max\_attempts, workflow.engine.budget\). A governance reference that does not resolve, and a composition that breaks an RFC 0010 rule or reference, fail the load, so they are returned as an error.
 
 This is a pre\-flight check for CI gates and operator tools. It runs the same handler\-level validation the SDK runs internally during Open\(\), exposed as a standalone function.
 
 Validator and eval types are resolved against the built\-in eval registry. Callers who supply their own handlers to Open\(\) via WithEvalRegistry must use ValidatePackWithRegistry instead, or preflight will report those types as unknown. Likewise a judge\-backed validator that relies on the host's default judge \(WithJudgeProvider\) is reported as needing one; use ValidatePackWithOptions to supply it.
 
 <a name="ValidatePackWithOptions"></a>
-### func [ValidatePackWithOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L140>)
+### func [ValidatePackWithOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L145>)
 
 ```go
 func ValidatePackWithOptions(path string, skipSchemaValidation bool, opts ...Option) ([]PackIssue, error)
@@ -6586,7 +6588,7 @@ ValidatePackWithOptions is ValidatePack taking the same host configuration Open\
 Options other than those two are accepted and ignored. An option that returns an error fails the call. Everything else is as documented on ValidatePack.
 
 <a name="ValidatePackWithRegistry"></a>
-### func [ValidatePackWithRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L124-L126>)
+### func [ValidatePackWithRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L129-L131>)
 
 ```go
 func ValidatePackWithRegistry(path string, skipSchemaValidation bool, registry *evals.EvalTypeRegistry) ([]PackIssue, error)
@@ -6599,7 +6601,7 @@ Without this a pack validator or eval naming a custom eval type is reported as a
 Everything else \(the error/issue split, strict schema validation, the \(nil, nil\) fully\-valid result\) is exactly as documented on ValidatePack.
 
 <a name="PackIssue.String"></a>
-### func \(PackIssue\) [String](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L53>)
+### func \(PackIssue\) [String](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L55>)
 
 ```go
 func (p PackIssue) String() string
