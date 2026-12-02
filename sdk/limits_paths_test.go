@@ -308,9 +308,9 @@ func TestSend_ExecutionTimeoutIsBudgetExhausted(t *testing.T) {
 	assert.Equal(t, limits.LimitMaxExecutionTime, limits.ExhaustedLimit(err))
 	// The existing match and message still hold.
 	assert.True(t, errors.Is(err, stage.ErrExecutionTimeout), "got %v", err)
-	// An HTTP provider returns the context's cause, not its error, so the
-	// turn's error does not match context.DeadlineExceeded.
-	assert.False(t, errors.Is(err, context.DeadlineExceeded), "got %v", err)
+	// An HTTP provider's transport error names the context's error as well as
+	// its cause, so every classifier sees a context stop.
+	assert.True(t, errors.Is(err, context.DeadlineExceeded), "got %v", err)
 	assert.Contains(t, err.Error(), "pipeline execution timeout")
 
 	data, ok := nextLimitEvent(t, failed).Data.(*events.PipelineFailedData)
