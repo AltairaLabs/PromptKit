@@ -4,14 +4,13 @@ description: Pick a TTS service (OpenAI, ElevenLabs, Cartesia or Gemini), set th
 sidebar:
   order: 3
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/audio/chunk.go
     - runtime/tts/cartesia.go
     - runtime/tts/cartesia_interactive.go
     - runtime/tts/elevenlabs.go
     - runtime/tts/errors.go
-    - runtime/tts/gemini.go
     - runtime/tts/http_helpers.go
     - runtime/tts/openai.go
     - runtime/tts/service.go

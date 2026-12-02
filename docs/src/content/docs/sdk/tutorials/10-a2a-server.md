@@ -3,7 +3,7 @@ title: 'Tutorial 10: A2A server'
 sidebar:
   order: 10
 verified:
-  commit: dc6d6f37cfabc0079dd9af47c52502e83f2a85af
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/a2a/client.go
     - runtime/credentials/resolver.go

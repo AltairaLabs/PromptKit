@@ -4,7 +4,7 @@ description: Read a model reply as it is generated, from a stage pipeline or str
 sidebar:
   order: 6
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/pipeline/stage/builder.go
     - runtime/pipeline/stage/config.go
@@ -131,7 +131,7 @@ pipe, err := stage.NewPipelineBuilder().
 	Build()
 ```
 
-`DefaultPipelineConfig` sets a 30-second idle timeout and no execution timeout. A `context.WithTimeout` on the context passed to `Execute` also ends the stream.
+`DefaultPipelineConfig` sets a 30-second idle timeout and no execution timeout. A `context.WithTimeout` on the context passed to `Execute` also ends the stream. Cancelling `ctx`, or its deadline passing, ends the stream without an error element. The pipeline's own `IdleTimeout` and `ExecutionTimeout` deliver one.
 
 ## Serve a stream over HTTP
 

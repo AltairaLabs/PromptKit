@@ -4,7 +4,7 @@ description: The A2A wire format, agent cards, task lifecycle and streaming as P
 sidebar:
   order: 7
 verified:
-  commit: dc6d6f37cfabc0079dd9af47c52502e83f2a85af
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/a2a/bridge.go
     - runtime/a2a/client.go
@@ -17,14 +17,15 @@ verified:
     - runtime/a2a/wire.go
     - runtime/httputil/egress.go
     - runtime/providers/claude/claude_multimodal.go
-    - runtime/providers/gemini/gemini_multimodal.go
+    - runtime/providers/gemini/gemini_tool_media.go
     - runtime/providers/media_loader.go
     - runtime/providers/ollama/ollama_multimodal.go
     - runtime/providers/openai/openai_multimodal.go
     - sdk/a2a_exports.go
     - sdk/options.go
+    - server/a2a/card_cache.go
+    - server/a2a/conversation.go
     - server/a2a/handler.go
-    - server/a2a/ownership.go
     - server/a2a/protocol.go
     - server/a2a/server.go
     - server/a2a/server_stream.go
@@ -309,6 +310,7 @@ A task can produce several artifacts, such as a text response and a generated im
 
 1. **The Task** comes first, already `working`.
 2. **Artifact updates** follow as the agent produces output. A run of text is a single artifact: the first chunk opens it, later chunks carry `append: true`, and the last carries `lastChunk: true`. Media parts are artifacts of their own.
+   When an output guardrail cuts the reply, the replacement text restarts the artifact: its update goes out without `append`, so the client replaces the artifact's text, and the finished task keeps only the replacement. A blocking `SendMessage` drops the cut text the same way.
 3. **A status update** ends the stream when the task finishes (`completed`, `failed`, `canceled`) or needs the caller (`input-required`).
 
 In 1.0 each result is wrapped by what it is:

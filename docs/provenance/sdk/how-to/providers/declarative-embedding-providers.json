@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/providers/declarative-embedding-providers.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/provider_file.go:69",
-    "sdk/runtime_config.go:130"
+    "sdk/runtime_config.go:131"
    ]
   },
   {
@@ -16,7 +16,7 @@
    "claim": "credential.credential_env names the env var holding the key",
    "verdict": "true",
    "evidence": [
-    "runtime/credentials/resolver.go:135"
+    "runtime/credentials/resolver.go:137"
    ]
   },
   {
@@ -24,9 +24,9 @@
    "claim": "The first declared entry becomes the default RAG provider unless WithContextRetrieval set one",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1893",
-    "sdk/options.go:3062",
-    "sdk/runtime_config.go:382"
+    "sdk/options.go:2103",
+    "sdk/options.go:3313",
+    "sdk/runtime_config.go:395"
    ]
   },
   {
@@ -34,10 +34,10 @@
    "claim": "Declaring the provider in YAML gives RAG retrieval without passing an instance to WithContextRetrieval",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_context.go:210",
-    "sdk/options.go:1843-1866",
-    "sdk/runtime_config.go:382-383",
-    "sdk/sdk.go:409-412"
+    "runtime/pipeline/stage/stages_context.go:208-210",
+    "sdk/options.go:2053-2076",
+    "sdk/runtime_config.go:395-396",
+    "sdk/sdk.go:448-451"
    ]
   },
   {
@@ -45,8 +45,8 @@
    "claim": "The same instance reaches selectors as SelectorContext.Embeddings on Init",
    "verdict": "true",
    "evidence": [
-    "sdk/runtime_config.go:282",
-    "sdk/runtime_config.go:283"
+    "sdk/runtime_config.go:295",
+    "sdk/runtime_config.go:296"
    ]
   },
   {
@@ -54,10 +54,10 @@
    "claim": "The embedding_providers block still works identically, is deprecated and removed in v3",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:174",
-    "pkg/config/runtime_config.go:40-43",
-    "sdk/runtime_config.go:193",
-    "sdk/runtime_config.go:198"
+    "pkg/config/runtime_config.go:217",
+    "pkg/config/runtime_config.go:38-41",
+    "sdk/runtime_config.go:194",
+    "sdk/runtime_config.go:199"
    ]
   },
   {
@@ -65,8 +65,8 @@
    "claim": "The same ID in both spellings is rejected",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3034",
-    "sdk/runtime_config.go:354"
+    "sdk/options.go:3285",
+    "sdk/runtime_config.go:367"
    ]
   },
   {
@@ -87,9 +87,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/base_embedding.go:96",
-    "runtime/providers/gemini/embedding.go:190",
-    "runtime/providers/openai/embedding.go:219",
-    "runtime/providers/voyageai/embedding.go:211"
+    "runtime/providers/gemini/embedding.go:192",
+    "runtime/providers/openai/embedding.go:221",
+    "runtime/providers/voyageai/embedding.go:213"
    ]
   },
   {
@@ -97,7 +97,7 @@
    "claim": "VoyageAI input_type accepts query or document",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/voyageai/embedding.go:120",
+    "runtime/providers/voyageai/embedding.go:122",
     "runtime/providers/voyageai/embedding_register.go:42"
    ]
   },
@@ -115,8 +115,8 @@
    "claim": "WithContextRetrieval(provider, topK) wins over the YAML default",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1893",
-    "sdk/options.go:3062"
+    "sdk/options.go:2103",
+    "sdk/options.go:3313"
    ]
   },
   {
@@ -124,7 +124,7 @@
    "claim": "LoadRuntimeConfig rejects a missing type",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:405"
+    "pkg/config/runtime_config.go:494"
    ]
   },
   {
@@ -132,8 +132,8 @@
    "claim": "LoadRuntimeConfig rejects a type outside the supported set",
    "verdict": "false",
    "evidence": [
-    "pkg/config/runtime_config.go:405",
-    "pkg/config/runtime_config.go:473",
+    "pkg/config/runtime_config.go:494",
+    "pkg/config/runtime_config.go:562",
     "runtime/providers/embedding_factory.go:95"
    ]
   },
@@ -142,8 +142,8 @@
    "claim": "LoadRuntimeConfig rejects two entries with the same effective ID",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:419",
-    "pkg/config/runtime_config.go:426"
+    "pkg/config/runtime_config.go:508",
+    "pkg/config/runtime_config.go:515"
    ]
   },
   {

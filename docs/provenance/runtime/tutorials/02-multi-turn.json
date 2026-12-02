@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/runtime/tutorials/02-multi-turn.md",
- "commit": "885cafa787a84bfba66f158fe51cda15a077ec23",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
    "claim": "StateStoreLoadStage loads saved history and emits it before the new message",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_core.go:166"
+    "runtime/pipeline/stage/stages_core.go:203"
    ]
   },
   {
@@ -15,7 +15,7 @@
    "claim": "stage.NewStateStoreLoadStage(*pipeline.StateStoreConfig)",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_core.go:166"
+    "runtime/pipeline/stage/stages_core.go:203"
    ]
   },
   {
@@ -23,7 +23,7 @@
    "claim": "pipeline.StateStoreConfig has Store and ConversationID",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/types.go:175"
+    "runtime/pipeline/types.go:198"
    ]
   },
   {
@@ -39,7 +39,8 @@
    "claim": "stage.NewIncrementalSaveStage(&stage.IncrementalSaveConfig{StateStoreConfig: ...}) saves new messages",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_save.go"
+    "runtime/pipeline/stage/internal/persist/stages_save.go:19",
+    "runtime/pipeline/stage/persist_aliases.go:183"
    ]
   },
   {
@@ -47,8 +48,8 @@
    "claim": "stage.NewContextBuilderStage(&ContextBuilderPolicy{TokenBudget, ReserveForOutput, Strategy})",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:655",
-    "runtime/pipeline/stage/stages_utilities.go:716"
+    "runtime/pipeline/stage/stages_utilities.go:738",
+    "runtime/pipeline/stage/stages_utilities.go:809"
    ]
   },
   {
@@ -56,7 +57,7 @@
    "claim": "stage.TruncateOldest drops the oldest messages when the budget is exceeded",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:599"
+    "runtime/pipeline/stage/stages_utilities.go:671"
    ]
   },
   {
@@ -64,7 +65,7 @@
    "claim": "available history = TokenBudget - ReserveForOutput (7,500 for 8000/500)",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:683"
+    "runtime/pipeline/stage/stages_utilities.go:766"
    ]
   },
   {
@@ -72,7 +73,7 @@
    "claim": "TokenBudget 800 with ReserveForOutput 500 truncates after a few long turns; store keeps every message",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:655"
+    "runtime/pipeline/stage/stages_utilities.go:738"
    ]
   },
   {
@@ -80,7 +81,7 @@
    "claim": "last message in result.Messages is this turn's assistant reply with CostInfo for the turn",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:585"
+    "runtime/pipeline/stage/pipeline.go:1504"
    ]
   },
   {
@@ -88,7 +89,7 @@
    "claim": "result.CostInfo.TotalCost is the conversation total across history",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:585"
+    "runtime/pipeline/stage/pipeline.go:1504"
    ]
   },
   {
@@ -132,7 +133,7 @@
    "claim": "the program compiles with openai provider as written",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/openai.go:199"
+    "runtime/providers/openai/openai.go:206"
    ]
   },
   {
@@ -154,7 +155,7 @@
    "claim": "diagram: load -> context builder -> provider -> save; load and save use statestore.Store",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_save.go",
+    "runtime/pipeline/stage/internal/persist/stages_save.go:19",
     "runtime/pipeline/stage/stages_core.go:166"
    ]
   }

@@ -2,15 +2,15 @@
 title: CI/CD diagrams
 description: Mermaid diagrams of PromptKit's GitHub Actions workflows, job dependencies, required checks and release flow.
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - .github/workflows/ci.yml
     - .github/workflows/cla.yml
     - .github/workflows/dependabot-gate.yml
     - .github/workflows/deprecation-gate.yml
     - .github/workflows/docs.yml
-    - .github/workflows/downstream-canary.yml
     - .github/workflows/release.yml
+    - .github/workflows/test-gates.yml
 ---
 Diagrams of how the workflows in `.github/workflows/` relate. The [pipelines reference](/devops/ci-cd-pipelines/) has the details behind each node.
 
@@ -36,18 +36,23 @@ flowchart LR
     PR --> drift[reference-drift.yml]
     PR --> schemas[schemas.yml]
     PR --> mcp[mcp-conformance.yml]
+    PR --> a2a[a2a-conformance.yml]
+    PR --> a2am[a2a-spec-mirror.yml]
     PR --> canary[downstream-canary.yml]
 
     PUSH --> ci
     PUSH --> drift
     PUSH --> schemas
     PUSH --> mcp
+    PUSH --> a2a
+    PUSH --> a2am
 
     REL --> docsdeploy[docs.yml: build and deploy]
 
     CRON --> schemas
     CRON --> sync[promptpack-schema-sync.yml]
     CRON --> fresh[docs-freshness.yml]
+    CRON --> a2am
 
     DISP --> release[release.yml]
     DISP --> docsdeploy
@@ -56,10 +61,12 @@ flowchart LR
     DISP --> schemas
     DISP --> sync
     DISP --> mcp
+    DISP --> a2a
+    DISP --> a2am
     DISP --> canary
 ```
 
-`ci.yml`, `docs.yml`, `reference-drift.yml`, `schemas.yml`, `mcp-conformance.yml` and `downstream-canary.yml` filter by changed paths. `release.yml` also calls `downstream-canary.yml`. `cla.yml` also reacts to issue comments, and `promptpack-schema-sync.yml` also reacts to a `promptpack-release` repository dispatch.
+`ci.yml`, `docs.yml`, `reference-drift.yml`, `schemas.yml`, `mcp-conformance.yml`, `a2a-conformance.yml`, `a2a-spec-mirror.yml` and `downstream-canary.yml` filter by changed paths. `release.yml` also calls `downstream-canary.yml`. `cla.yml` also reacts to issue comments, and `promptpack-schema-sync.yml` also reacts to a `promptpack-release` repository dispatch.
 
 ## CI job dependencies
 
@@ -73,13 +80,14 @@ flowchart TD
     integ["integration-tests: SDK Integration Tests"]
     e2e["e2e-mock: SDK E2E Tests (mock)"]
     build["build: Build"]
+    stage["stage-api: Stage API Compatibility"]
     perf["perf-regression: Performance Regression Check"]
 
     test --> sonar
     lint --> sonar
 ```
 
-`integration-tests`, `e2e-mock`, `build` and `perf-regression` have no dependencies. `lint`, `sonarcloud` and `perf-regression` skip Dependabot pull requests.
+`integration-tests`, `e2e-mock`, `build`, `stage-api` and `perf-regression` have no dependencies. `stage-api` runs on pull requests only. `lint`, `sonarcloud` and `perf-regression` skip Dependabot pull requests.
 
 ## Coverage and lint data flow
 

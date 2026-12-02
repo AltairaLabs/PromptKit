@@ -4,9 +4,10 @@ description: Why retrieval has two shapes in an agent, what each costs, and why 
 sidebar:
   order: 6
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/memory/corpus/corpus.go
+    - runtime/memory/formatter.go
     - runtime/memory/retriever.go
     - runtime/memory/tools.go
     - runtime/pipeline/stage/internal/persist/stages_memory.go
@@ -63,7 +64,7 @@ Separate sources keep the responsibilities legible: the corpus grounds answers, 
 
 Relevance is a property of a corpus. What counts as the right document depends on how your content is chunked, what embedding model indexed it, whether the domain wants recall or precision, and how the answer must be cited. A default would be wrong for most corpora while looking authoritative, and hosts would build around it before discovering that.
 
-What PromptKit owns instead is the seam: when retrieval runs, what it is handed, and how its output reaches the prompt. `corpus.Retriever` exists to make that seam testable and to give a working example — term overlap over a fixed document set, adequate for development and nothing more.
+What PromptKit owns instead is the seam: when retrieval runs, what it is handed, and how its output reaches the prompt. A retriever receives the scope and the turn's messages. One that also implements `memory.ContextRequestRetriever` receives them on a `memory.ContextRequest` together with the `Caller` the conversation acts for, so a per-tenant retriever sees whose turn it is. `corpus.Retriever` exists to make that seam testable and to give a working example — term overlap over a fixed document set, adequate for development and nothing more.
 
 The same reasoning applies to `memory.Store` and `memory.Extractor`. Persistence, ranking, and deciding what is worth remembering are all domain judgments; the interfaces are the contract, and platform layers implement them.
 

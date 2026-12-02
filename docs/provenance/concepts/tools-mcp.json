@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/concepts/tools-mcp.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
@@ -309,7 +309,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/types.go:16",
-    "sdk/options.go:1540"
+    "sdk/options.go:1542"
    ]
   },
   {
@@ -320,7 +320,7 @@
     "runtime/pipeline/stage/internal/provider/tool_call_rate.go:50",
     "runtime/pipeline/types.go:21",
     "runtime/tools/registry.go:619",
-    "sdk/options.go:1552"
+    "sdk/options.go:1554"
    ]
   },
   {

@@ -1,15 +1,15 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/voice/configure-tts.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
    "claim": "NewOpenAI, NewElevenLabs, NewCartesia take an API key",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/cartesia.go:117",
-    "runtime/tts/elevenlabs.go:76",
-    "runtime/tts/openai.go:95"
+    "runtime/tts/cartesia.go:124",
+    "runtime/tts/elevenlabs.go:97",
+    "runtime/tts/openai.go:114"
    ]
   },
   {
@@ -17,7 +17,7 @@
    "claim": "tts.Service methods",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/service.go:48"
+    "runtime/tts/service.go:49"
    ]
   },
   {
@@ -25,9 +25,9 @@
    "claim": "empty Voice uses provider default",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/cartesia.go:196",
-    "runtime/tts/elevenlabs.go:128",
-    "runtime/tts/openai.go:147"
+    "runtime/tts/cartesia.go:203",
+    "runtime/tts/elevenlabs.go:153",
+    "runtime/tts/openai.go:164"
    ]
   },
   {
@@ -35,9 +35,9 @@
    "claim": "per-service formats",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/cartesia.go:414",
-    "runtime/tts/elevenlabs.go:274",
-    "runtime/tts/openai.go:337"
+    "runtime/tts/cartesia.go:480",
+    "runtime/tts/elevenlabs.go:310",
+    "runtime/tts/openai.go:372"
    ]
   },
   {
@@ -45,7 +45,7 @@
    "claim": "OpenAI model constants, tts-1 default",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/openai.go:101",
+    "runtime/tts/openai.go:120",
     "runtime/tts/openai.go:32"
    ]
   },
@@ -56,7 +56,7 @@
    "evidence": [
     "runtime/audio/chunk.go:6",
     "runtime/tts/cartesia_interactive.go:32",
-    "runtime/tts/service.go:80"
+    "runtime/tts/service.go:81"
    ]
   },
   {
@@ -64,10 +64,10 @@
    "claim": "ErrEmptyText; SynthesisError Retryable and Unwrap",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/errors.go:56",
-    "runtime/tts/http_helpers.go:21",
-    "runtime/tts/openai.go:143",
-    "runtime/tts/openai.go:207"
+    "runtime/tts/errors.go:67",
+    "runtime/tts/http_helpers.go:24",
+    "runtime/tts/openai.go:160",
+    "runtime/tts/openai.go:224"
    ]
   }
  ]

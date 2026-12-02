@@ -1,0 +1,347 @@
+{
+ "page": "docs/src/content/docs/sdk/how-to/tools/act-for-a-caller.md",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "claims": [
+  {
+   "id": 1,
+   "claim": "types.Caller has ID and Claims map; PromptKit never reads either",
+   "verdict": "true",
+   "evidence": [
+    "runtime/types/caller.go"
+   ]
+  },
+  {
+   "id": 2,
+   "claim": "Step 1 snippet compiles (sdk.Open, sdk.WithCaller)",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go"
+   ]
+  },
+  {
+   "id": 3,
+   "claim": "WithCaller works on OpenDuplex and OpenWorkflow; Fork copies caller",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go",
+    "sdk/sdk.go",
+    "sdk/workflow.go"
+   ]
+  },
+  {
+   "id": 4,
+   "claim": "WithCaller in sdk.A2AOpener options makes every conversation act for one caller",
+   "verdict": "true",
+   "evidence": [
+    "sdk/a2a.go"
+   ]
+  },
+  {
+   "id": 5,
+   "claim": "Exec hooks get caller JSON; unencodable Claims make exec filter hook deny",
+   "verdict": "true",
+   "evidence": [
+    "runtime/hooks/exec_hooks.go",
+    "runtime/types/caller.go"
+   ]
+  },
+  {
+   "id": 6,
+   "claim": "Claims shared by parallel calls, forks, hooks",
+   "verdict": "true",
+   "evidence": [
+    "runtime/types/caller.go"
+   ]
+  },
+  {
+   "id": 7,
+   "claim": "OnToolCall handler receives sdk.ToolCall with Caller",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go"
+   ]
+  },
+  {
+   "id": 8,
+   "claim": "OnTool/OnToolCtx handlers do not receive caller",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go"
+   ]
+  },
+  {
+   "id": 9,
+   "claim": "OnClientTool handler reads ClientToolRequest.Caller",
+   "verdict": "true",
+   "evidence": [
+    "sdk/client_tools.go"
+   ]
+  },
+  {
+   "id": 10,
+   "claim": "OnToolAsyncCall check and exec receive whole call incl. caller",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go"
+   ]
+  },
+  {
+   "id": 11,
+   "claim": "ResolveTool runs exec with held call ID and resolving conversation's caller",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go:509"
+   ]
+  },
+  {
+   "id": 12,
+   "claim": "Approved held call always runs this handler despite later registration",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go"
+   ]
+  },
+  {
+   "id": 13,
+   "claim": "tools.CallExecutor gets tools.ToolCall with Caller; AsyncCallExecutor for ToolStatusPending",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/types.go"
+   ]
+  },
+  {
+   "id": 14,
+   "claim": "accountExecutor snippet compiles",
+   "verdict": "true",
+   "evidence": []
+  },
+  {
+   "id": 15,
+   "claim": "WithToolExecutor and OnToolExecutor register it; WithA2AToolExecutor receives caller",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go"
+   ]
+  },
+  {
+   "id": 16,
+   "claim": "RepositoryToolExecutor passes whole call to wrapped CallExecutor, else Execute, never suspends",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/repository_executor.go"
+   ]
+  },
+  {
+   "id": 17,
+   "claim": "AsyncToolExecutor-only executor gets no caller; Async+Call without AsyncCall gets caller sync only",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/types.go:497"
+   ]
+  },
+  {
+   "id": 18,
+   "claim": "hooks.ToolRequest.Caller and SessionEvent.Caller",
+   "verdict": "true",
+   "evidence": [
+    "runtime/hooks/types.go"
+   ]
+  },
+  {
+   "id": 19,
+   "claim": "Hook snippet compiles (BeforeExecution/AfterExecution, Deny, Allow)",
+   "verdict": "true",
+   "evidence": []
+  },
+  {
+   "id": 20,
+   "claim": "sdk.WithToolHook",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:2317"
+   ]
+  },
+  {
+   "id": 21,
+   "claim": "Exec hook stdin has Caller {ID, Claims} in request/event",
+   "verdict": "true",
+   "evidence": [
+    "runtime/hooks/exec_hooks.go"
+   ]
+  },
+  {
+   "id": 22,
+   "claim": "ProviderRequest.Caller in BeforeCall/AfterCall; InputRequest/OutputRequest Caller; EvalContext.Caller; PartialEvalRequest.Caller",
+   "verdict": "true",
+   "evidence": [
+    "runtime/hooks/types.go"
+   ]
+  },
+  {
+   "id": 23,
+   "claim": "ChunkRequestInterceptor.InterceptChunk called in place of OnChunk",
+   "verdict": "true",
+   "evidence": [
+    "runtime/hooks/hooks.go"
+   ]
+  },
+  {
+   "id": 24,
+   "claim": "ChunkInterceptor-only hook keeps OnChunk without caller",
+   "verdict": "true",
+   "evidence": [
+    "runtime/hooks/registry.go:203"
+   ]
+  },
+  {
+   "id": 25,
+   "claim": "Realtime duplex runs same tool/provider hooks and chunk interceptors with caller",
+   "verdict": "true",
+   "evidence": []
+  },
+  {
+   "id": 26,
+   "claim": "workflow.TransitionRequest.Caller set for model-fired and code-fired transitions; sdk.WithTransitionAuthorizer",
+   "verdict": "true",
+   "evidence": [
+    "runtime/workflow/authorizer.go",
+    "sdk/workflow_transition.go"
+   ]
+  },
+  {
+   "id": 27,
+   "claim": "Authorizer snippet compiles",
+   "verdict": "true",
+   "evidence": []
+  },
+  {
+   "id": 28,
+   "claim": "WithRetriever/WithMemoryRetriever; ContextRequestRetriever.RetrieveContextRequest replaces RetrieveContext",
+   "verdict": "true",
+   "evidence": [
+    "runtime/memory/retriever.go"
+   ]
+  },
+  {
+   "id": 29,
+   "claim": "Retriever snippet compiles",
+   "verdict": "true",
+   "evidence": []
+  },
+  {
+   "id": 30,
+   "claim": "WithMemoryExtractor; ContextRequestExtractor",
+   "verdict": "true",
+   "evidence": [
+    "runtime/memory/extractor.go"
+   ]
+  },
+  {
+   "id": 31,
+   "claim": "Store receives caller on RetrieveOptions/ListOptions Caller",
+   "verdict": "true",
+   "evidence": [
+    "runtime/memory/types.go"
+   ]
+  },
+  {
+   "id": 32,
+   "claim": "OptionsSaver: remember and extractor saved via SaveWithOptions with SaveOptions.Caller",
+   "verdict": "true",
+   "evidence": [
+    "runtime/memory/store.go"
+   ]
+  },
+  {
+   "id": 33,
+   "claim": "ExtrasDeleter: forget via DeleteWithOptions with DeleteOptions.Caller",
+   "verdict": "true",
+   "evidence": [
+    "runtime/memory/tools.go"
+   ]
+  },
+  {
+   "id": 34,
+   "claim": "Warning logged at memory tool registration; DeleteAll never called",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_memory.go"
+   ]
+  },
+  {
+   "id": 35,
+   "claim": "EvalContext.Caller per turn and session end; sdk.Evaluate passes EvaluateOpts.Caller",
+   "verdict": "true",
+   "evidence": [
+    "sdk/eval_middleware.go",
+    "sdk/evaluate.go"
+   ]
+  },
+  {
+   "id": 36,
+   "claim": "tool_exec passes caller; exec eval gets context.caller",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/handlers/tool_exec.go"
+   ]
+  },
+  {
+   "id": 37,
+   "claim": "A2ACallerOpener and NewA2AServerFor",
+   "verdict": "true",
+   "evidence": [
+    "sdk/a2a.go",
+    "sdk/a2a_exports.go"
+   ]
+  },
+  {
+   "id": 38,
+   "claim": "A2A snippet compiles",
+   "verdict": "true",
+   "evidence": [
+    "sdk/a2a.go"
+   ]
+  },
+  {
+   "id": 39,
+   "claim": "Context belongs to opener; other caller refused invalid-params; no identity unauthorized; task scoping; WithTaskOwner; OwnedTaskStore; non-blocking open",
+   "verdict": "true",
+   "evidence": [
+    "server/a2a/server.go"
+   ]
+  },
+  {
+   "id": 40,
+   "claim": "Nil callerOf returns error; caller replaces WithCaller; NewServerFor opener gets request",
+   "verdict": "true",
+   "evidence": [
+    "sdk/a2a.go",
+    "server/a2a/server.go:418"
+   ]
+  },
+  {
+   "id": 41,
+   "claim": "PromptKit never persists/logs/emits caller; not on context",
+   "verdict": "true",
+   "evidence": [
+    "runtime/types/caller.go"
+   ]
+  },
+  {
+   "id": 42,
+   "claim": "WithUserID/WithSessionMetadata persisted",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go"
+   ]
+  },
+  {
+   "id": 43,
+   "claim": "Zero Caller when unset; IsZero",
+   "verdict": "true",
+   "evidence": [
+    "runtime/types/caller.go"
+   ]
+  }
+ ]
+}

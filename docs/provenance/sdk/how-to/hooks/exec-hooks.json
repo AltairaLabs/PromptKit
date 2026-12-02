@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/hooks/exec-hooks.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": "c1",
    "claim": "Hook payload keys inside request/response/event are PascalCase Go field names; envelope keys lowercase",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:37-43",
-    "runtime/hooks/types.go:56-59"
+    "runtime/hooks/exec_hooks.go:44-50",
+    "runtime/hooks/types.go:73-76"
    ]
   },
   {
@@ -16,8 +16,8 @@
    "claim": "enforced:true response continues pipeline with metadata attached",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:152-157",
-    "runtime/hooks/types.go:37"
+    "runtime/hooks/exec_hooks.go:159-164",
+    "runtime/hooks/types.go:54"
    ]
   },
   {
@@ -25,7 +25,7 @@
    "claim": "Session hook filter mode returns error on process failure; stdout ignored",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:288-311"
+    "runtime/hooks/exec_hooks.go:295-318"
    ]
   },
   {
@@ -57,7 +57,7 @@
    "claim": "Old page: ack:true session response is meaningful",
    "verdict": "false",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:46-52"
+    "runtime/hooks/exec_hooks.go:53-59"
    ]
   },
   {
@@ -66,7 +66,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/exec_build.go:50-88",
-    "runtime/hooks/exec_hooks.go:135-142"
+    "runtime/hooks/exec_hooks.go:142-149"
    ]
   },
   {
@@ -74,7 +74,7 @@
    "claim": "Old examples used snake_case keys (messages, name, args, session_id) inside request/event",
    "verdict": "false",
    "evidence": [
-    "runtime/hooks/types.go:56-152"
+    "runtime/hooks/types.go:73-215"
    ]
   },
   {
@@ -82,8 +82,8 @@
    "claim": "mode is optional and defaults to filter",
    "verdict": "false",
    "evidence": [
-    "pkg/config/runtime_config.go:845-866",
-    "runtime/hooks/exec_hooks.go:71-74"
+    "pkg/config/runtime_config.go:934-955",
+    "runtime/hooks/exec_hooks.go:78-81"
    ]
   },
   {
@@ -100,7 +100,7 @@
    "claim": "Filter mode denies on allow:false, crash, timeout, invalid JSON",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:126-158"
+    "runtime/hooks/exec_hooks.go:133-165"
    ]
   },
   {
@@ -108,7 +108,7 @@
    "claim": "Observe mode swallows failures and continues",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:162-172"
+    "runtime/hooks/exec_hooks.go:169-179"
    ]
   },
   {
@@ -116,7 +116,7 @@
    "claim": "Hook with no phases never fires",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:98-100"
+    "runtime/hooks/exec_hooks.go:105-107"
    ]
   },
   {
@@ -124,7 +124,7 @@
    "claim": "Phases per hook type",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_hooks.go:191"
+    "runtime/hooks/exec_hooks.go:198"
    ]
   },
   {
@@ -133,7 +133,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/exec_hook.go:85",
-    "runtime/evals/runner.go:184-185"
+    "runtime/evals/runner.go:227-228"
    ]
   }
  ]

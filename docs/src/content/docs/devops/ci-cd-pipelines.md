@@ -2,7 +2,7 @@
 title: CI/CD pipelines
 description: Every GitHub Actions workflow in the PromptKit repository, what triggers it and what it checks.
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - .github/workflows/ci.yml
     - .github/workflows/cla.yml
@@ -11,29 +11,27 @@ verified:
     - .github/workflows/docs-checks.yml
     - .github/workflows/docs-freshness.yml
     - .github/workflows/docs.yml
-    - .github/workflows/downstream-canary.yml
     - .github/workflows/mcp-conformance.yml
     - .github/workflows/promptpack-schema-sync.yml
     - .github/workflows/reference-drift.yml
     - .github/workflows/release.yml
     - .github/workflows/schemas.yml
+    - .github/workflows/test-gates.yml
     - Makefile
     - scripts/check-new-deprecations.sh
     - scripts/check-no-audio-device-leak.sh
     - scripts/check-weak-assertions.sh
-    - scripts/downstream-canary.sh
     - scripts/perf-compare.sh
     - scripts/perf-interleave.sh
     - scripts/perf-run.sh
-    - scripts/run-e2e-tests.sh
 ---
-PromptKit ships four Go modules: `runtime`, `pkg`, `sdk` and `server/a2a`. Fourteen workflows in `.github/workflows/` test them, check generated artifacts, deploy the documentation and release the modules. The CLIs and their binaries release from the `promptarena` repository.
+PromptKit ships four Go modules: `runtime`, `pkg`, `sdk` and `server/a2a`. Sixteen workflows in `.github/workflows/` test them, check generated artifacts, deploy the documentation and release the modules. The CLIs and their binaries release from the `promptarena` repository.
 
 ## Workflows
 
 | File | Triggers | Jobs |
 |---|---|---|
-| `ci.yml` | Push to `main` and pull requests to `main`, except changes that touch only the ignored paths below | `test`, `sonarcloud`, `integration-tests`, `e2e-mock`, `lint`, `build`, `perf-regression` |
+| `ci.yml` | Push to `main` and pull requests to `main`, except changes that touch only the ignored paths below | `test`, `sonarcloud`, `integration-tests`, `e2e-mock`, `lint`, `build`, `stage-api`, `perf-regression` |
 | `test-gates.yml` | Pull requests to `main` | `weak-assertions`, `mutation` |
 | `dependabot-gate.yml` | Pull requests to `main` | `sonarcloud` |
 | `cla.yml` | Pull request opened, closed or synchronized; issue comments | `CLAAssistant` |
@@ -46,16 +44,18 @@ PromptKit ships four Go modules: `runtime`, `pkg`, `sdk` and `server/a2a`. Fourt
 | `schemas.yml` | Daily 06:00 UTC, manual dispatch, push and pull requests touching the PromptPack schema or any `go.mod` | `check-promptpack-schema`, `check-packspec` |
 | `promptpack-schema-sync.yml` | Daily 06:00 UTC, manual dispatch, `promptpack-release` repository dispatch | `sync` |
 | `mcp-conformance.yml` | Push and pull requests touching the MCP client, manual dispatch | `spec-parity`, `mirror`, `official-suite` |
+| `a2a-conformance.yml` | Push and pull requests touching `runtime/a2a/`, the A2A spec fetch script, the `Makefile` or the workflow; manual dispatch | `spec-parity` |
+| `a2a-spec-mirror.yml` | Push and pull requests touching the mirrored A2A spec, the fetch script or the workflow; Mondays 06:17 UTC; manual dispatch | `mirror` |
 | `release.yml` | Manual dispatch | `validate`, `downstream-canary`, `tag-dependencies`, `update-tools`, `create-release`, `verify-docs`, `notify-downstream`, `summary` |
 
 `ci.yml` ignores `docs/**`, `*.md`, `LICENSE`, `.gitignore`, `.github/workflows/docs.yml`, `.github/workflows/release.yml` and `.github/CODEOWNERS`.
 
 ## Test gates (`test-gates.yml`)
 
-Both jobs are required checks on `main` and run on every pull request to `main`, docs-only ones included. Each first diffs the pull request against its base commit; when no `.go`, `go.mod` or `go.sum` file changed, the job passes without building anything.
+Both gates are required checks on `main` and run on every pull request to `main`, docs-only ones included. The guard job and each shard first diff the pull request against its base commit; when no `.go`, `go.mod` or `go.sum` file changed, they pass without building anything.
 
 - `weak-assertions` (reported as `Weak Assertion Guard`) runs `scripts/check-weak-assertions.sh` against the base commit and fails on new tests whose assertions cannot fail. Tests that already existed at the base do not count.
-- `mutation` (reported as `Mutation Gate`) runs `scripts/check-mutation-diff.sh` against the base commit. It mutates the changed lines in `runtime`, `sdk`, `pkg` and `server/a2a` with gremlins v0.6.0 and fails when the tests catch fewer than 75% of the mutants.
+- `mutation` (reported as `Mutation Gate`) runs `scripts/check-mutation-diff.sh` against the base commit. Four `mutation-shard` jobs (`Mutation Gate shard 1/4` to `4/4`) split the changed files between them and mutate the changed lines in `runtime`, `sdk`, `pkg` and `server/a2a` with gremlins v0.6.0. The `mutation` job then scores all the shards' mutants together and fails when the tests catch fewer than 75% of them, or when a shard did not finish.
 
 ## CI (`ci.yml`)
 
@@ -118,6 +118,10 @@ The job then applies absolute ceilings to the worst head run:
 
 The event-store run also fails when any started pipeline lacks a completed or failed event, when fewer than 90% of the requests start a pipeline, or when 2000 or more goroutines remain after the run.
 
+### Stage API compatibility
+
+`stage-api` (reported as `Stage API Compatibility`) runs on pull requests only. It guards the move of `runtime/pipeline/stage` into `stage/internal` packages behind aliases. When the pull request touches `runtime/pipeline/stage`, the stage alias generator, the check scripts or `ci.yml`, it runs `scripts/check-stage-api.sh` against the merge base, which compares the API of `stage` and the packages that expose its types. It then tests the alias generator in `tools/stage-aliases-gen` and runs `scripts/check-stage-aliases.sh` to catch a hand edit of the generated aliases. Otherwise the job passes without doing anything.
+
 ## Dependabot gate (`dependabot-gate.yml`)
 
 The job is named `SonarCloud Analysis` to match the required status check. It runs only when the pull request branch starts with `dependabot/` and does nothing but report success, because `ci.yml` skips SonarCloud for Dependabot.
@@ -171,7 +175,13 @@ The site is served at `https://promptkit.altairalabs.ai`. To publish without a r
 
 ### Checks (`docs-checks.yml`)
 
-`docs-checks` runs on every pull request. It runs the voice check (`make docs-voice`, which fails only for directories listed in `scripts/docs-voice-enforced.txt`) and lists in the job summary the pages that cite code the pull request changes. The staleness list is a warning. Both checks are the `docs-kit` tool from the `docs-review` plugin, configured by `docs-kit.toml`.
+`docs-checks` runs on every pull request. It runs three checks:
+
+- The voice check, which fails only for directories listed in `scripts/docs-voice-enforced.txt`.
+- The cited-sources check (`scripts/check-docs-sources.sh`, after its own fixture tests), which fails when a page cites a file that does not exist.
+- A staleness report in the job summary, listing the pages that cite code the pull request changes. This one is a warning.
+
+The voice and staleness checks are the `docs-kit` tool from the `docs-review` plugin, configured by `docs-kit.toml`.
 
 ### Freshness (`docs-freshness.yml`)
 
@@ -201,6 +211,13 @@ The site is served at `https://promptkit.altairalabs.ai`. To publish without a r
 | `spec-parity` | `TestMCPSpec*` in `runtime/mcp`: wire types and the "Spec support" section of the MCP how-to match the claimed protocol revision |
 | `mirror` | `make mcp-schema-check`: the mirrored MCP schemas equal the published ones |
 | `official-suite` | `make mcp-conformance`: the MCP client against `@modelcontextprotocol/conformance` |
+
+### A2A conformance (`a2a-conformance.yml`, `a2a-spec-mirror.yml`)
+
+| Job | Checks |
+|---|---|
+| `spec-parity` | `TestA2ASpec*` and `TestA2AWire*` in `runtime/a2a`: the wire types match the mirrored `a2a.proto` (1.0) and `a2a.json` (0.3), and fixtures of both versions round-trip |
+| `mirror` | `make a2a-spec-check`: the mirrored spec documents equal the published ones at the pinned release tags. It is not a required check |
 
 ## Releases (`release.yml`)
 

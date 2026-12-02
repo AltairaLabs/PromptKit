@@ -1,15 +1,15 @@
 {
  "page": "docs/src/content/docs/devops/index.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
    "claim": "PromptKit ships runtime, pkg, sdk, server/a2a Go modules; release.yml tags them and creates the GitHub release",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/release.yml:234-379",
-    ".github/workflows/release.yml:381-551",
-    ".github/workflows/release.yml:553-653"
+    ".github/workflows/release.yml:251-396",
+    ".github/workflows/release.yml:398-569",
+    ".github/workflows/release.yml:571-671"
    ]
   },
   {
@@ -17,8 +17,8 @@
    "claim": "CLIs release from promptarena repository",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/release.yml:572-575",
-    ".github/workflows/release.yml:819-820"
+    ".github/workflows/release.yml:590-593",
+    ".github/workflows/release.yml:840-841"
    ]
   },
   {

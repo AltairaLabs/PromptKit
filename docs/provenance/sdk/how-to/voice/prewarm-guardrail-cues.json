@@ -1,0 +1,387 @@
+{
+ "page": "docs/src/content/docs/sdk/how-to/voice/prewarm-guardrail-cues.md",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "claims": [
+  {
+   "id": 1,
+   "claim": "sdk.OpenDuplex and sdk.OpenVoice open a realtime (ASM) voice conversation whose guardrail messages are spoken",
+   "verdict": "true",
+   "evidence": [
+    "sdk/cue_voice.go:65",
+    "sdk/sdk.go:144",
+    "sdk/voice.go:54"
+   ]
+  },
+  {
+   "id": 2,
+   "claim": "sdk.WithCueVoice gives a tts.Service to the conversation as its cue voice",
+   "verdict": "true",
+   "evidence": [
+    "sdk/cue_voice.go:49"
+   ]
+  },
+  {
+   "id": 3,
+   "claim": "The cue TTS service must render PCM",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:106",
+    "sdk/cue_voice.go:44"
+   ]
+  },
+  {
+   "id": 4,
+   "claim": "sdk.PrewarmCueClips(ctx, packPath, voice, opts...) pre-warms a pack's messages",
+   "verdict": "true",
+   "evidence": [
+    "sdk/cue_prewarm.go:47"
+   ]
+  },
+  {
+   "id": 5,
+   "claim": "Snippet: tts.NewOpenAI(apiKey) builds a service; sdk.PrewarmCueClips(ctx, path, \"alloy\", sdk.WithCueVoice(speech)) returns error; imports compile",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tts/openai.go:114",
+    "sdk/cue_prewarm.go:47",
+    "sdk/cue_voice.go:49"
+   ]
+  },
+  {
+   "id": 6,
+   "claim": "It renders every prompt's validator messages",
+   "verdict": "true",
+   "evidence": [
+    "sdk/cue_prewarm.go:59",
+    "sdk/cue_prewarm.go:73"
+   ]
+  },
+  {
+   "id": 7,
+   "claim": "It renders the messages of guardrails passed with sdk.WithGuardrail",
+   "verdict": "true",
+   "evidence": [
+    "sdk/cue_prewarm.go:69",
+    "sdk/options.go:2182"
+   ]
+  },
+  {
+   "id": 8,
+   "claim": "It renders the default blocked message",
+   "verdict": "true",
+   "evidence": [
+    "sdk/cue_prewarm.go:84"
+   ]
+  },
+  {
+   "id": 9,
+   "claim": "Each message renders once",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:107"
+   ]
+  },
+  {
+   "id": 10,
+   "claim": "Clips render as PCM16 mono at 24 kHz, the rate OpenAI Realtime and Gemini Live speak at",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:89",
+    "sdk/cue_prewarm.go:18",
+    "sdk/cue_prewarm.go:63"
+   ]
+  },
+  {
+   "id": 11,
+   "claim": "The voice is matched to the service's voices by ID or name, ignoring case",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:106"
+   ]
+  },
+  {
+   "id": 12,
+   "claim": "Pre-warm one TTS service per voice: a message already pre-warmed for the voice with another service's audio is refused",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:122",
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:54"
+   ]
+  },
+  {
+   "id": 13,
+   "claim": "The refusal error is stage.ErrVoicePrewarmedByAnotherService",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/cue_aliases.go:21",
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:28"
+   ]
+  },
+  {
+   "id": 14,
+   "claim": "A message the service fails to render is named in the returned error, and the other messages are still cached",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:127",
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:77"
+   ]
+  },
+  {
+   "id": 15,
+   "claim": "A failed pre-warm does not stop a session working: a message not in the cache is rendered when the session starts",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:230",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:252"
+   ]
+  },
+  {
+   "id": 16,
+   "claim": "PrewarmCueClips takes the options passed to Open",
+   "verdict": "true",
+   "evidence": [
+    "sdk/cue_prewarm.go:48"
+   ]
+  },
+  {
+   "id": 17,
+   "claim": "It reads the TTS service and clip cache from sdk.WithCueVoice",
+   "verdict": "true",
+   "evidence": [
+    "sdk/cue_prewarm.go:64",
+    "sdk/cue_voice.go:55",
+    "sdk/cue_voice.go:56"
+   ]
+  },
+  {
+   "id": 18,
+   "claim": "It applies sdk.WithEvalRegistry, WithGuardrail, WithJudgeProvider and WithSkipSchemaValidation as Open does",
+   "verdict": "true",
+   "evidence": [
+    "sdk/cue_prewarm.go:73",
+    "sdk/options.go:2182",
+    "sdk/options.go:2408",
+    "sdk/options.go:4120",
+    "sdk/options.go:4177"
+   ]
+  },
+  {
+   "id": 19,
+   "claim": "It ignores the other options",
+   "verdict": "true",
+   "evidence": [
+    "sdk/cue_prewarm.go:48",
+    "sdk/cue_prewarm.go:64"
+   ]
+  },
+  {
+   "id": 20,
+   "claim": "Without sdk.CueClipCache both the pre-warm and every conversation use the process-wide in-memory cache",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:77",
+    "sdk/cue_voice.go:25"
+   ]
+  },
+  {
+   "id": 21,
+   "claim": "Snippet: sdk.OpenDuplex(path, prompt, sdk.WithProvider(realtime), sdk.WithCueVoice(speech)) compiles",
+   "verdict": "true",
+   "evidence": [
+    "sdk/cue_voice.go:49",
+    "sdk/options.go:578",
+    "sdk/sdk.go:144"
+   ]
+  },
+  {
+   "id": 22,
+   "claim": "A cueclip.Cache (package runtime/audio/cueclip) is shared by passing it to the pre-warm and each conversation via sdk.WithCueVoice(speech, sdk.CueClipCache(cache))",
+   "verdict": "true",
+   "evidence": [
+    "sdk/cue_voice.go:30",
+    "sdk/cue_voice.go:49"
+   ]
+  },
+  {
+   "id": 23,
+   "claim": "A clip plays for a session whose voice and output rate match what was pre-warmed",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:51",
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:143"
+   ]
+  },
+  {
+   "id": 24,
+   "claim": "A session with a TTS service plays a clip when that service rendered it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:246",
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:143"
+   ]
+  },
+  {
+   "id": 25,
+   "claim": "On OpenAI Realtime the session speaks guardrail messages itself, outside the conversation, in its exact voice",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:191",
+    "runtime/providers/openai/realtime_out_of_band.go:99"
+   ]
+  },
+  {
+   "id": 26,
+   "claim": "That source comes before the TTS service and the pre-warmed clips",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:240",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:243",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:250"
+   ]
+  },
+  {
+   "id": 27,
+   "claim": "OpenAI Realtime plays a pre-warmed clip only for a message its own audio failed to render",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:240",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:252"
+   ]
+  },
+  {
+   "id": 28,
+   "claim": "Pre-warming pays off on providers without their own out-of-band audio, such as Gemini Live",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/openai/realtime_out_of_band.go:99"
+   ]
+  },
+  {
+   "id": 29,
+   "claim": "cueclip.NewDirCache keeps clips as files",
+   "verdict": "true",
+   "evidence": [
+    "runtime/audio/cueclip/dir.go:49"
+   ]
+  },
+  {
+   "id": 30,
+   "claim": "Snippet: cueclip.NewDirCache(\"./cues\") returns (Cache, error); sdk.PrewarmCueClips accepts sdk.WithCueVoice(speech, sdk.CueClipCache(cache)); compiles",
+   "verdict": "true",
+   "evidence": [
+    "runtime/audio/cueclip/dir.go:49",
+    "sdk/cue_prewarm.go:47",
+    "sdk/cue_voice.go:30"
+   ]
+  },
+  {
+   "id": 31,
+   "claim": "Conversations open on the directory read-only (cueclip.ReadOnly())",
+   "verdict": "true",
+   "evidence": [
+    "runtime/audio/cueclip/dir.go:27"
+   ]
+  },
+  {
+   "id": 32,
+   "claim": "A session with no cue voice (sdk.WithCueVoice(nil, ...)) plays the clips pre-warmed for its voice and makes no TTS call",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:250",
+    "sdk/cue_voice.go:45"
+   ]
+  },
+  {
+   "id": 33,
+   "claim": "A session whose TTS service renders no PCM does not use the pre-warmed clips",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:237",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:250"
+   ]
+  },
+  {
+   "id": 34,
+   "claim": "When the pre-warming service has no voice matching, it renders in its default voice, the clips are not kept for sessions without a TTS service, and a warning names the voice",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:101",
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:99",
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:112"
+   ]
+  },
+  {
+   "id": 35,
+   "claim": "Snippet: cueclip.NewDirCache(\"./cues\", cueclip.ReadOnly()) and sdk.OpenDuplex(..., sdk.WithProvider(realtime), sdk.WithCueVoice(nil, sdk.CueClipCache(cues))) compile",
+   "verdict": "true",
+   "evidence": [
+    "runtime/audio/cueclip/dir.go:27",
+    "runtime/audio/cueclip/dir.go:49",
+    "sdk/cue_voice.go:49",
+    "sdk/sdk.go:144"
+   ]
+  },
+  {
+   "id": 36,
+   "claim": "A message the directory does not hold plays the earcon, a short tone",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:252",
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:72"
+   ]
+  },
+  {
+   "id": 37,
+   "claim": "Response() chunks whose Metadata[\"cue\"] is guardrail_message carry the pre-warmed audio",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/core/cue.go:8",
+    "sdk/examples/realtime-showcase/eventlog.go:371"
+   ]
+  },
+  {
+   "id": 38,
+   "claim": "The TTS service is not called after a pre-warm",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:130",
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:51"
+   ]
+  },
+  {
+   "id": 39,
+   "claim": "Error `no TTS service; pass WithCueVoice` arises when the options have no WithCueVoice or give a nil service",
+   "verdict": "true",
+   "evidence": [
+    "sdk/cue_prewarm.go:53"
+   ]
+  },
+  {
+   "id": 40,
+   "claim": "Error `the clip source is session-bound` arises when a live session is passed as the service",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:21",
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:86"
+   ]
+  },
+  {
+   "id": 41,
+   "claim": "Error `renders no PCM` arises when the service lists no pcm format",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:95",
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:99"
+   ]
+  },
+  {
+   "id": 42,
+   "claim": "The session still calls the TTS service when its voice or output rate differs from the pre-warm's",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_prewarm.go:51",
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:143"
+   ]
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/reference/skills.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": "n1",
@@ -31,7 +31,7 @@
     "runtime/skills/capability.go:19",
     "runtime/skills/executor.go:441",
     "runtime/skills/tool_executor.go:177",
-    "sdk/capability_skills.go:236"
+    "sdk/capability_skills.go:237"
    ]
   },
   {
@@ -47,7 +47,7 @@
    "claim": "RefreshSkillIndex replacement on a host registry: skills.BuildSkillActivateDescriptorWithIndex(Executor().SkillIndexFiltered(ctx, query, \"\"))",
    "verdict": "true",
    "evidence": [
-    "sdk/capability_skills.go:224-231"
+    "sdk/capability_skills.go:232"
    ]
   },
   {
@@ -125,7 +125,7 @@
    "claim": "WithMaxActiveSkillsOption default is unlimited and n must be positive; WithSkillSelectorOption narrows the index once per turn",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:4346-4398"
+    "sdk/options.go:4348-4400"
    ]
   },
   {
@@ -188,7 +188,7 @@
    "claim": "default max active skills is 5 (old page)",
    "verdict": "false",
    "evidence": [
-    "sdk/options.go:4353-4359"
+    "sdk/options.go:4355-4361"
    ]
   },
   {

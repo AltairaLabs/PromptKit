@@ -4,7 +4,7 @@ description: How the PromptKit modules, pipeline, providers, tools and event sys
 sidebar:
   order: 0
 verified:
-  commit: ebf8d92f226c18ca12b790f73b09a762bd8d2512
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/events/bus.go
     - runtime/pipeline/stage/pipeline.go

@@ -1,0 +1,21 @@
+{
+ "page": "docs/src/content/docs/contributors/index.md",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "claims": [
+  {
+   "id": 3,
+   "claim": "Pre-commit hooks run checks on every commit",
+   "verdict": "true",
+   "evidence": [
+    "scripts/install-hooks.sh",
+    "scripts/pre-commit.sh"
+   ]
+  },
+  {
+   "id": 5,
+   "claim": "Contributions are licensed under the Apache License 2.0",
+   "verdict": "true",
+   "evidence": []
+  }
+ ]
+}

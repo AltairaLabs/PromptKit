@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/manage-context.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
    "claim": "sdk.WithTokenBudget(n) sets the max tokens for context",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1916"
+    "sdk/options.go:1918"
    ]
   },
   {
@@ -25,7 +25,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/internal/pipeline/builder.go:1068",
-    "sdk/options.go:1928"
+    "sdk/options.go:1930"
    ]
   },
   {
@@ -33,7 +33,7 @@
    "claim": "sdk.WithTruncation(\"sliding\")",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1943"
+    "sdk/options.go:1945"
    ]
   },
   {
@@ -41,7 +41,7 @@
    "claim": "sdk.WithRelevanceTruncation(&sdk.RelevanceConfig{...}) sets strategy to relevance",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2015"
+    "sdk/options.go:2017"
    ]
   },
   {
@@ -140,7 +140,7 @@
    "claim": "sdk.WithContextWindow(n) requires WithStateStore",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2038",
+    "sdk/options.go:2040",
     "sdk/sdk.go:446"
    ]
   },
@@ -169,8 +169,8 @@
    "claim": "sdk.WithContextRetrieval(embProvider, topK) requires WithContextWindow and WithStateStore; a declared embedding provider enables retrieval with top-k 3",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2065",
-    "sdk/options.go:2093",
+    "sdk/options.go:2067",
+    "sdk/options.go:2095",
     "sdk/sdk.go:449"
    ]
   },
@@ -179,7 +179,7 @@
    "claim": "retrieved messages inserted chronologically between summaries and the hot window",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2079"
+    "sdk/options.go:2081"
    ]
   },
   {
@@ -187,7 +187,7 @@
    "claim": "sdk.WithAutoSummarize(provider, threshold, batchSize) requires WithContextWindow",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2120",
+    "sdk/options.go:2122",
     "sdk/sdk.go:454"
    ]
   },
@@ -196,7 +196,7 @@
    "claim": "summaries are prepended to context as system messages",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2111"
+    "sdk/options.go:2113"
    ]
   },
   {
@@ -214,7 +214,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/internal/pipeline/builder.go:986",
-    "sdk/options.go:1592"
+    "sdk/options.go:1594"
    ]
   },
   {
@@ -274,7 +274,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/internal/pipeline/builder.go:986",
-    "sdk/options.go:1592"
+    "sdk/options.go:1594"
    ]
   },
   {
@@ -366,7 +366,7 @@
     "runtime/pipeline/stage/stages_utilities.go:1012",
     "runtime/pipeline/stage/stages_utilities.go:1213",
     "sdk/internal/pipeline/builder.go:1068",
-    "sdk/options.go:1943"
+    "sdk/options.go:1945"
    ]
   },
   {
@@ -375,7 +375,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/stages_utilities.go:1333",
-    "sdk/options.go:1964"
+    "sdk/options.go:1966"
    ]
   }
  ]

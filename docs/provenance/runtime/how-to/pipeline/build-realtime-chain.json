@@ -1,0 +1,425 @@
+{
+ "page": "docs/src/content/docs/runtime/how-to/pipeline/build-realtime-chain.md",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "claims": [
+  {
+   "id": 1,
+   "claim": "stage.NewRealtimeChain builds the provider-side stages of a duplex pipeline in slot order",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:140",
+    "runtime/pipeline/stage/realtime_chain.go:163"
+   ]
+  },
+  {
+   "id": 2,
+   "claim": "OpenAI Realtime and Gemini Live implement providers.StreamInputSupport",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/openai/streaming_support.go:14",
+    "runtime/providers/streaming_input.go:233"
+   ]
+  },
+  {
+   "id": 3,
+   "claim": "One TurnState is shared by front stages and the duplex provider stage",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/core_aliases.go:516",
+    "runtime/pipeline/stage/duplex_aliases.go:123"
+   ]
+  },
+  {
+   "id": 4,
+   "claim": "stage.NewTurnState() creates a TurnState",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/core_aliases.go:516"
+   ]
+  },
+  {
+   "id": 5,
+   "claim": "stage.NewDuplexProviderStageWithTurnState(provider, *StreamingInputConfig, emitter, turnState) signature",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/duplex_aliases.go:123",
+    "runtime/providers/streaming_input.go:134"
+   ]
+  },
+  {
+   "id": 6,
+   "claim": "duplex.SetHookRegistry(guardrails) exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:71"
+   ]
+  },
+  {
+   "id": 7,
+   "claim": "Hooks, tool execution and caller are configured on the stage before NewRealtimeChain",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:88",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:115"
+   ]
+  },
+  {
+   "id": 8,
+   "claim": "Each successful call wires the provider's cues to the cue stage it returns; an earlier chain for the same provider stage plays no cues",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/duplex/cue_duplex.go:68",
+    "runtime/pipeline/stage/realtime_chain.go:156",
+    "runtime/pipeline/stage/realtime_chain.go:177"
+   ]
+  },
+  {
+   "id": 9,
+   "claim": "RealtimeChainConfig struct type with fields Cue, ReorderInputTranscript, PlayoutHold, RecordingStore, Recording, MessageBroadcast, Save, Pacing",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:100",
+    "runtime/pipeline/stage/realtime_chain.go:102",
+    "runtime/pipeline/stage/realtime_chain.go:108",
+    "runtime/pipeline/stage/realtime_chain.go:112",
+    "runtime/pipeline/stage/realtime_chain.go:116",
+    "runtime/pipeline/stage/realtime_chain.go:82",
+    "runtime/pipeline/stage/realtime_chain.go:85",
+    "runtime/pipeline/stage/realtime_chain.go:89",
+    "runtime/pipeline/stage/realtime_chain.go:96"
+   ]
+  },
+  {
+   "id": 10,
+   "claim": "stage.CueOptions has Voice and Cache fields",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/cue_aliases.go:48",
+    "runtime/pipeline/stage/internal/cue/stages_cue.go:112"
+   ]
+  },
+  {
+   "id": 11,
+   "claim": "RecordingStageConfig has SessionID and IncludeAudio",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:46",
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:61",
+    "runtime/pipeline/stage/persist_aliases.go:130"
+   ]
+  },
+  {
+   "id": 12,
+   "claim": "stage.NewIncrementalSaveStage(&IncrementalSaveConfig{StateStoreConfig, FlushEachTurn})",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/persist/stages_save.go:21",
+    "runtime/pipeline/stage/internal/persist/stages_save.go:48",
+    "runtime/pipeline/stage/persist_aliases.go:183"
+   ]
+  },
+  {
+   "id": 13,
+   "claim": "stage.RealtimePacingFlushOnCut is a Pacing value",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:74"
+   ]
+  },
+  {
+   "id": 14,
+   "claim": "NewRealtimeChain returns stages in slot order; an unset slot holds no stage",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:178",
+    "runtime/pipeline/stage/realtime_chain.go:187",
+    "runtime/pipeline/stage/realtime_chain.go:50"
+   ]
+  },
+  {
+   "id": 15,
+   "claim": "RealtimeSlotProvider holds the duplex provider stage, always present",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:21",
+    "runtime/pipeline/stage/realtime_chain.go:262"
+   ]
+  },
+  {
+   "id": 16,
+   "claim": "RealtimeSlotCue holds the cue stage (NewDuplexCueStage) using Cue, present unless dropped",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/duplex_aliases.go:39",
+    "runtime/pipeline/stage/realtime_chain.go:24",
+    "runtime/pipeline/stage/realtime_chain.go:264"
+   ]
+  },
+  {
+   "id": 17,
+   "claim": "RealtimeSlotTranscriptReorder holds TranscriptReorderStage with InputTranscriptPlaceholder when ReorderInputTranscript is set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/duplex_aliases.go:177",
+    "runtime/pipeline/stage/realtime_chain.go:266",
+    "runtime/pipeline/stage/realtime_chain.go:27"
+   ]
+  },
+  {
+   "id": 18,
+   "claim": "RealtimeSlotPlayoutHold holds PlayoutHoldStage when PlayoutHold is set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/duplex_aliases.go:76",
+    "runtime/pipeline/stage/realtime_chain.go:270",
+    "runtime/pipeline/stage/realtime_chain.go:30"
+   ]
+  },
+  {
+   "id": 19,
+   "claim": "RealtimeSlotRecording holds RecordingStage at RecordingPositionOutput configured by Recording when RecordingStore is set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/persist_aliases.go:126",
+    "runtime/pipeline/stage/realtime_chain.go:274",
+    "runtime/pipeline/stage/realtime_chain.go:33"
+   ]
+  },
+  {
+   "id": 20,
+   "claim": "RealtimeSlotAudioTap holds the AudioTap stage when set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:280",
+    "runtime/pipeline/stage/realtime_chain.go:35"
+   ]
+  },
+  {
+   "id": 21,
+   "claim": "RealtimeSlotMemoryExtraction holds the MemoryExtraction stage when set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:282",
+    "runtime/pipeline/stage/realtime_chain.go:37"
+   ]
+  },
+  {
+   "id": 22,
+   "claim": "RealtimeSlotMessageBroadcast holds MessageBroadcastStage when MessageBroadcast is set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/persist_aliases.go:115",
+    "runtime/pipeline/stage/realtime_chain.go:284",
+    "runtime/pipeline/stage/realtime_chain.go:40"
+   ]
+  },
+  {
+   "id": 23,
+   "claim": "RealtimeSlotSave holds the Save stage when set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:288",
+    "runtime/pipeline/stage/realtime_chain.go:42"
+   ]
+  },
+  {
+   "id": 24,
+   "claim": "RealtimeSlotPacing holds AudioPacingStage named audio-pacing-output when Pacing is not RealtimePacingNone",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:297",
+    "runtime/pipeline/stage/realtime_chain.go:312",
+    "runtime/pipeline/stage/realtime_chain.go:46",
+    "runtime/pipeline/stage/voice_aliases.go:34"
+   ]
+  },
+  {
+   "id": 25,
+   "claim": "The chain sets the recording stage's position to output regardless of Recording.Position",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:276",
+    "runtime/pipeline/stage/realtime_chain.go:277"
+   ]
+  },
+  {
+   "id": 26,
+   "claim": "A nil AudioTap, MemoryExtraction or Save, including typed nil, leaves its slot empty",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:161",
+    "runtime/pipeline/stage/realtime_chain.go:181",
+    "runtime/pipeline/stage/realtime_chain.go:191"
+   ]
+  },
+  {
+   "id": 27,
+   "claim": "Pacing takes one of three values",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:204",
+    "runtime/pipeline/stage/realtime_chain.go:70",
+    "runtime/pipeline/stage/realtime_chain.go:74",
+    "runtime/pipeline/stage/realtime_chain.go:77"
+   ]
+  },
+  {
+   "id": 28,
+   "claim": "RealtimePacingNone adds no pacing stage; audio leaves as fast as the provider sends it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:303",
+    "runtime/pipeline/stage/realtime_chain.go:67"
+   ]
+  },
+  {
+   "id": 29,
+   "claim": "RealtimePacingFlushOnCut paces to real time and drops queued audio of a cut reply",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/voice/stages_pacing.go:138",
+    "runtime/pipeline/stage/realtime_chain.go:300",
+    "runtime/pipeline/stage/realtime_chain.go:71"
+   ]
+  },
+  {
+   "id": 30,
+   "claim": "RealtimePacingPlayThrough paces to real time and plays a cut reply's queued audio out",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:302",
+    "runtime/pipeline/stage/realtime_chain.go:75"
+   ]
+  },
+  {
+   "id": 31,
+   "claim": "After inserts stages directly after a slot, keeping the given order; type map[RealtimeSlot][]Stage",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:120",
+    "runtime/pipeline/stage/realtime_chain.go:185"
+   ]
+  },
+  {
+   "id": 32,
+   "claim": "A slot that holds no stage still places After stages at its position",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:118",
+    "runtime/pipeline/stage/realtime_chain.go:185"
+   ]
+  },
+  {
+   "id": 33,
+   "claim": "An avatar stage after RealtimeSlotCue sees cue audio as reply audio",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:146",
+    "runtime/pipeline/stage/realtime_chain.go:22"
+   ]
+  },
+  {
+   "id": 34,
+   "claim": "Drop is []RealtimeSlot listing slots to remove",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:124",
+    "runtime/pipeline/stage/realtime_chain.go:180"
+   ]
+  },
+  {
+   "id": 35,
+   "claim": "A dropped slot keeps the stages inserted after it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:180",
+    "runtime/pipeline/stage/realtime_chain.go:185"
+   ]
+  },
+  {
+   "id": 36,
+   "claim": "A dropped cue stage is never wired to the provider stage, so cues play nowhere",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:156",
+    "runtime/pipeline/stage/realtime_chain.go:159",
+    "runtime/pipeline/stage/realtime_chain.go:177"
+   ]
+  },
+  {
+   "id": 37,
+   "claim": "Execution timeout is disabled with DefaultPipelineConfig().WithExecutionTimeout(0); NewPipelineBuilderWithConfig(...).Chain(...).Build()",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/builder.go:29",
+    "runtime/pipeline/stage/config.go:101",
+    "runtime/pipeline/stage/config.go:150"
+   ]
+  },
+  {
+   "id": 38,
+   "claim": "NewVariableProviderStageWithVarsAndTurnState(vars, nil, turnState); NewPromptAssemblyStageWithTurnState(registry,\"voice\",vars,turnState); NewTemplateStageWithTurnState(nil, turnState)",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/stages_core.go:52",
+    "runtime/pipeline/stage/stages_utilities.go:187",
+    "runtime/pipeline/stage/stages_utilities.go:413"
+   ]
+  },
+  {
+   "id": 39,
+   "claim": "Stage names are duplex_provider, cue, transcript-reorder, playout-hold, recording_output, message_broadcast, incremental_save, audio-pacing-output",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/stages_cue.go:108",
+    "runtime/pipeline/stage/internal/duplex/playout_hold.go:59",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_session.go:355",
+    "runtime/pipeline/stage/internal/duplex/transcript_reorder.go:99",
+    "runtime/pipeline/stage/internal/persist/stages_message_broadcast.go:81",
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:120",
+    "runtime/pipeline/stage/internal/persist/stages_save.go:70",
+    "runtime/pipeline/stage/realtime_chain.go:312"
+   ]
+  },
+  {
+   "id": 40,
+   "claim": "NewRealtimeChain errors wrap ErrRealtimeChainProvider for nil provider stage or dropped provider slot",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:131",
+    "runtime/pipeline/stage/realtime_chain.go:165",
+    "runtime/pipeline/stage/realtime_chain.go:218"
+   ]
+  },
+  {
+   "id": 41,
+   "claim": "Errors wrap ErrRealtimeChainSlot for unknown slot in After or Drop, or nil stage in After",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:134",
+    "runtime/pipeline/stage/realtime_chain.go:221",
+    "runtime/pipeline/stage/realtime_chain.go:239",
+    "runtime/pipeline/stage/realtime_chain.go:243"
+   ]
+  },
+  {
+   "id": 42,
+   "claim": "Error wraps ErrRealtimeChainPacing for an unlisted Pacing value; an error leaves the provider stage unchanged",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/realtime_chain.go:137",
+    "runtime/pipeline/stage/realtime_chain.go:175",
+    "runtime/pipeline/stage/realtime_chain.go:177"
+   ]
+  },
+  {
+   "id": 43,
+   "claim": "The pipeline builder rejects duplicate stage names",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/builder.go:129",
+    "runtime/pipeline/stage/builder.go:233"
+   ]
+  }
+ ]
+}

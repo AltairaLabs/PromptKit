@@ -4,7 +4,7 @@ description: Open a duplex voice session in VAD mode, with a text LLM and separa
 sidebar:
   order: 1
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go
@@ -18,6 +18,7 @@ verified:
     - sdk/options.go
     - sdk/sdk.go
     - sdk/session/duplex_session.go
+    - sdk/session_tools.go
 ---
 Open a duplex voice session in the mode that fits your model: VAD mode for a text LLM, ASM mode for a model that takes audio directly.
 
@@ -156,8 +157,8 @@ The session also ends without `conv.Close`: when nothing happens in it for the i
 
 In ASM mode the pipeline runs the model's tool calls and sends their results to the session, as a text turn does:
 
-- The session takes its tools from the conversation's session toolset, the tools a text turn would offer: the prompt's tools, capability tools such as `memory__recall`, and tools a skill grants. Tools in `StreamingInputConfig.Tools` are added, and a tool declared there replaces a conversation tool of the same name.
-- A call to a registered tool the conversation does not offer, such as a pack tool the prompt does not list or a tool whose skill grant was revoked, is refused: it gets the result `Tool <name> was not run: it is not available this turn` and its handler does not run. Tools in `StreamingInputConfig.Tools` are offered. This and the refusals of tools the session lacks or still holds come after the tool policy's `Blocklist` and the tool hooks, in the order of the calls. These checks are made where the pipeline runs the calls: in SDK sessions, and in a host pipeline whose `DuplexProviderStage` was given `SetToolExecution`. A session learns from its pipeline whether a stage runs the calls, so a host pipeline given `SetToolExecution` runs each call once even when the session also has a `ToolRegistry`. A host pipeline without it, whose session runs the calls from `DuplexSessionConfig.ToolRegistry`, is not checked. A tool excluded after repeated failures still runs.
+- The session takes its tools from the conversation's session toolset, the tools a text turn would offer: the prompt's tools, capability tools such as `memory__recall`, and tools a skill grants. A tool declared in `StreamingInputConfig.Tools` supplies the definition the session is given for an offered tool of the same name. A declared tool the toolset does not offer is not given to the session, and a call to it does not run.
+- A call to a registered tool the conversation does not offer, such as a pack tool the prompt does not list or a tool whose skill grant was revoked, is refused: it gets the result `Tool <name> was not run: it is not available this turn` and its handler does not run. This and the refusals of tools the session lacks or still holds come after the tool policy's `Blocklist` and the tool hooks, in the order of the calls. These checks are made where the pipeline runs the calls: in SDK sessions, and in a host pipeline whose `DuplexProviderStage` was given `SetToolExecution`. A session learns from its pipeline whether a stage runs the calls, so a host pipeline given `SetToolExecution` runs each call once even when the session also has a `ToolRegistry`. A host pipeline without it, whose session runs the calls from `DuplexSessionConfig.ToolRegistry`, is not checked. A tool excluded after repeated failures still runs.
 - An OpenAI or Azure realtime session is updated mid-session. A workflow state change sends one `session.update` with the new tools and the new state's instructions, and a skill activation appends the skill's tools. The toolset also refreshes as each tool turn begins, so a tool registered on the conversation mid-session reaches an audio-only session, and an unchanged refresh sends no update. Gemini and Vertex Live fix their tools when the session starts, so a call to a tool granted later is refused, and so is a call to a tool the conversation has since withdrawn, such as one whose skill grant was revoked.
 - The session is sent only `StreamingInputConfig.ToolChoice`. A tool policy `tool_choice` of `none` offers no tools; the policy's other choices are not sent, because they would force a tool call after every tool result.
 - The calls of one model turn run in parallel, up to the tool policy's `MaxParallelToolCalls`.

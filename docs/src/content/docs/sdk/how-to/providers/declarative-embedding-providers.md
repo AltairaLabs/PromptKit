@@ -4,20 +4,18 @@ description: Declare embedding providers in RuntimeConfig YAML and wire them int
 sidebar:
   order: 19
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - pkg/config/runtime_config.go
     - runtime/credentials/resolver.go
     - runtime/pipeline/stage/stages_context.go
     - runtime/providers/base_embedding.go
-    - runtime/providers/bedrock/embedding.go
     - runtime/providers/bedrock/embedding_register.go
     - runtime/providers/embedding_factory.go
     - runtime/providers/embedding_platform.go
     - runtime/providers/gemini/embedding.go
     - runtime/providers/huggingface/embedding_register.go
     - runtime/providers/openai/embedding.go
-    - runtime/providers/vertex/embedding.go
     - runtime/providers/vertex/embedding_register.go
     - runtime/providers/voyageai/embedding.go
     - runtime/providers/voyageai/embedding_register.go

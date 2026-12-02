@@ -2,7 +2,7 @@
 title: Redact secrets from logs
 description: Keep provider API keys and bearer tokens out of debug logs
 verified:
-  commit: dc6d6f37cfabc0079dd9af47c52502e83f2a85af
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/logger/logger.go
 ---
@@ -44,6 +44,8 @@ fmt.Println(logger.RedactSensitiveData("Authorization: Bearer abc123"))
 | OpenAI keys | `sk-` followed by 32 or more letters or digits | first 4 characters + `...[REDACTED]` |
 | Google keys | `AIza` followed by 35 letters, digits, `_` or `-` | first 4 characters + `...[REDACTED]` |
 | Bearer tokens | `Bearer`, whitespace, then an opaque, base64 or dotted JWT token | `Bearer [REDACTED]` |
+
+Bearer tokens are matched first, so a key sent as `Bearer sk-...` redacts to `Bearer [REDACTED]`.
 
 ## Troubleshoot
 

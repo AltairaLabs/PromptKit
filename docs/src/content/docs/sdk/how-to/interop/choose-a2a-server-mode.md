@@ -4,7 +4,7 @@ description: Decide whether the A2A server owns conversations or your platform d
 sidebar:
   order: 8
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/a2a/client.go
     - sdk/a2a.go
@@ -60,7 +60,7 @@ Otherwise `NewServer` is less to write.
    )
    ```
 
-   The server caches each conversation under the `contextID` the caller sends. Two callers presenting the same `contextID` share a conversation unless you scope tasks by caller with `WithTaskOwner` (see [Callers and replicas](#callers-and-replicas)).
+   The server caches each conversation under the `contextID` the caller sends. Two callers presenting the same `contextID` share a conversation unless you scope tasks by caller with `WithTaskOwner` or build the server with `NewServerFor` (see [Callers and replicas](#callers-and-replicas)).
 
    `sdk.NewA2AServer` wraps this constructor, and the `sdk.WithA2A*` options wrap the card, port, task store, timeout, body-size and TTL options. Pass options that have no wrapper, such as `a2aserver.WithTaskOwner`, to `sdk.NewA2AServer` directly. The [server reference](/sdk/reference/a2a-server/) lists every option, and the [A2A server tutorial](/sdk/tutorials/10-a2a-server/) builds one end to end.
 
@@ -73,6 +73,8 @@ Otherwise `NewServer` is less to write.
        a2aserver.WithTaskStore(myStore),
    )
    ```
+
+   An idle conversation is closed when `WithConversationTTL` expires. If the opener starts a fresh conversation for each `contextID`, add `a2aserver.WithCompleteOnEviction()`: the server then ends an evicted conversation that implements `CompletableConversation` with `Complete`, which runs an SDK conversation's `on_conversation_complete` evals, and calls `Close` on any other. Leave it off when the opener restores stored state, where eviction is only a pause.
 
 3. Start it with `srv.ListenAndServe()`, or mount it on an existing HTTP server. `Handler()` returns an `http.Handler` serving the agent card, `POST /a2a`, `/healthz` and `/readyz`. Mount it at the root of your mux:
 
@@ -115,12 +117,14 @@ Otherwise `NewServer` is less to write.
 
    | Event | Meaning |
    |---|---|
-   | `EventText` | a chunk of the reply |
+   | `EventText` | a chunk of the reply; with `ReplacesText` set, the chunk replaces all the text sent before it, as when an output guardrail cuts the reply |
    | `EventMedia` | a media part of the reply |
    | `EventClientTool` | you need the caller to run a tool; the task goes to `input_required` |
    | `EventPending` | you are waiting on something the server cannot see, such as a human approval; the task goes to `input_required` |
    | `EventDone` | the turn is complete |
    | `Error` set | the turn failed |
+
+   A handler also receives the A2A 1.0 tenant the request names in `MessageRequest.Tenant` and `ToolResultRequest.Tenant`, empty when it names none. Two tenants may send the same `contextID`, so key your sessions by tenant and context together.
 
    For `message/send`, the server drains your stream and builds the result. The text is the concatenation of your text events, and the parts are one per text run and one per media event, text first. To get a distinct part, emit a distinct event.
 
@@ -156,7 +160,21 @@ With `WithTaskOwner`, every task records the caller that created it. For anyone 
 
 Without `WithTaskOwner`, the server cannot tell callers apart, so `ListTasks` requires a `contextId`.
 
-With `NewServer`, a conversation belongs to the caller that opened it, and another caller naming its `contextId` is refused. That holds after the conversation leaves the cache, for as long as the caller's tasks in that context remain. With `NewStatelessServer`, your handler owns contexts and decides what a shared one means. An opener that restores conversation state from a store shared across replicas should key that state on the caller as well as the context.
+With `NewServer` and `WithTaskOwner`, a conversation belongs to the caller that opened it, and another caller naming its `contextId` is refused. That holds after the conversation leaves the cache, for as long as the caller's tasks in that context remain. With `NewStatelessServer`, your handler owns contexts and decides what a shared one means. An opener that restores conversation state from a store shared across replicas should key that state on the caller as well as the context.
+
+If the conversation itself must act for the caller, such as calling tools with that caller's credentials, use `NewServerFor` (`sdk.NewA2AServerFor`). It takes a function that names the caller of a request and an opener that receives that request, so the opener can read what your authentication middleware put on it:
+
+```go
+srv := a2aserver.NewServerFor(
+    func(r *http.Request) string { return auth.IdentityFromContext(r.Context()).Subject },
+    func(r *http.Request, contextID string) (a2aserver.Conversation, error) {
+        return openFor(auth.IdentityFromContext(r.Context()), contextID)
+    },
+    a2aserver.WithCard(&card),
+)
+```
+
+A request the function gives no identity is refused with 401. The server calls the opener once per `contextID`, with the request that first names it, and caches the conversation for the caller who opened it. Tasks are scoped by the same identity as with `WithTaskOwner`, which overrides it if you pass both.
 
 The task store must implement `OwnedTaskStore` (`CreateOwned`, `Owner`). The in-memory store does. A store that also implements `TaskQuerier` must filter by `TaskQuery.Owner`. Both constructors panic if `WithTaskOwner` is given a store that cannot record owners.
 

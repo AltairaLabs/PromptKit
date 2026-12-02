@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/reference/schema-validation.md",
- "commit": "004b9cbbd4d40f770a2e3c76053b600a55189355",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": "v1",
    "claim": "SDK provider-file load fails on non-mapping, missing apiVersion/kind/spec, unknown key",
    "verdict": "true",
    "evidence": [
-    "pkg/config/loader.go:74-108"
+    "pkg/config/loader.go:77-131"
    ]
   },
   {
@@ -27,7 +27,7 @@
    "claim": "spec.type required; unknown role is an error",
    "verdict": "true",
    "evidence": [
-    "pkg/config/loader.go:133-137"
+    "pkg/config/loader.go:156-160"
    ]
   },
   {
@@ -35,7 +35,7 @@
    "claim": "top-level $schema key allowed and ignored",
    "verdict": "true",
    "evidence": [
-    "pkg/config/loader.go:83-85"
+    "pkg/config/loader.go:119-125"
    ]
   },
   {
@@ -52,7 +52,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/prompt/schema/schema.go:5",
-    "sdk/internal/pack/validate.go:38-43"
+    "sdk/internal/pack/validate.go:40-45"
    ]
   },
   {
@@ -60,7 +60,7 @@
    "claim": "docs build fetches schemas via make schemas-host",
    "verdict": "true",
    "evidence": [
-    "Makefile:348-351"
+    "Makefile:381-384"
    ]
   },
   {
@@ -84,7 +84,7 @@
    "claim": "WithProvidersDir loads every *.provider.yaml",
    "verdict": "true",
    "evidence": [
-    "sdk/provider_file.go:97-100"
+    "sdk/provider_file.go:98-101"
    ]
   }
  ]

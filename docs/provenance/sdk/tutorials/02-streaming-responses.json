@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/02-streaming-responses.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
    "claim": "`conv.Stream()` returns a channel of chunks",
    "verdict": "true",
    "evidence": [
-    "sdk/streaming.go:121"
+    "sdk/streaming.go:245"
    ]
   },
   {
@@ -15,8 +15,8 @@
    "claim": "for chunk := range conv.Stream(ctx, \"Tell me a short story\")",
    "verdict": "true",
    "evidence": [
-    "sdk/streaming.go:121",
-    "sdk/streaming.go:59"
+    "sdk/streaming.go:127",
+    "sdk/streaming.go:245"
    ]
   },
   {
@@ -24,8 +24,8 @@
    "claim": "Each chunk carries a `Type`, the `Text` of a text chunk, and an `Error`",
    "verdict": "true",
    "evidence": [
-    "sdk/streaming.go:19",
-    "sdk/streaming.go:59"
+    "sdk/streaming.go:127",
+    "sdk/streaming.go:20"
    ]
   },
   {
@@ -33,7 +33,7 @@
    "claim": "The story appears a few words at a time",
    "verdict": "true",
    "evidence": [
-    "sdk/streaming.go:121"
+    "sdk/streaming.go:245"
    ]
   },
   {
@@ -41,7 +41,7 @@
    "claim": "fullText += chunk.Text",
    "verdict": "true",
    "evidence": [
-    "sdk/streaming.go:19"
+    "sdk/streaming.go:20"
    ]
   },
   {
@@ -49,8 +49,8 @@
    "claim": "Canceling the context ends the stream, and the failure arrives as a chunk with `Error` set",
    "verdict": "true",
    "evidence": [
-    "sdk/streaming.go:392",
-    "sdk/streaming.go:410"
+    "sdk/streaming.go:544",
+    "sdk/streaming.go:570"
    ]
   },
   {
@@ -58,7 +58,7 @@
    "claim": "errors.Is(chunk.Error, context.DeadlineExceeded)",
    "verdict": "true",
    "evidence": [
-    "sdk/streaming.go:392"
+    "sdk/streaming.go:544"
    ]
   },
   {

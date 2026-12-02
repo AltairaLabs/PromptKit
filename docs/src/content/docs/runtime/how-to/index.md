@@ -4,7 +4,7 @@ description: Task-focused guides for building and operating applications on the 
 sidebar:
   order: 0
 verified:
-  commit: fab3a060a311bd1abcad2ed0ca9669b3a89c203a
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/a2a/bridge.go
     - runtime/a2a/mock/mock.go

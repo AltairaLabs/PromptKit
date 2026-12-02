@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/pipeline-architecture.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
@@ -59,7 +59,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/config.go:17",
-    "runtime/pipeline/stage/pipeline.go:1068"
+    "runtime/pipeline/stage/pipeline.go:1070"
    ]
   },
   {
@@ -68,7 +68,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/config.go:78-80",
-    "runtime/pipeline/stage/pipeline.go:1562-1626"
+    "runtime/pipeline/stage/pipeline.go:1564-1628"
    ]
   },
   {
@@ -76,7 +76,7 @@
    "claim": "Execute returns ErrPipelineShuttingDown after shutdown",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1635-1646"
+    "runtime/pipeline/stage/pipeline.go:1637-1648"
    ]
   },
   {
@@ -103,8 +103,8 @@
    "evidence": [
     "runtime/pipeline/stage/internal/core/errors.go:101-113",
     "runtime/pipeline/stage/internal/core/stage.go:60-64",
-    "runtime/pipeline/stage/pipeline.go:666-675",
-    "runtime/pipeline/stage/pipeline.go:99-124"
+    "runtime/pipeline/stage/pipeline.go:668-677",
+    "runtime/pipeline/stage/pipeline.go:99-126"
    ]
   },
   {
@@ -113,7 +113,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/types.go:18-64",
-    "runtime/pipeline/stage/pipeline.go:1042-1069"
+    "runtime/pipeline/stage/pipeline.go:1044-1071"
    ]
   },
   {
@@ -186,7 +186,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/config.go:42-62",
-    "runtime/pipeline/stage/pipeline.go:1259-1265"
+    "runtime/pipeline/stage/pipeline.go:1261-1267"
    ]
   },
   {
@@ -230,7 +230,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/config.go:36-80",
-    "runtime/pipeline/stage/pipeline.go:184-204"
+    "runtime/pipeline/stage/pipeline.go:186-206"
    ]
   },
   {
@@ -238,7 +238,7 @@
    "claim": "BroadcastRouter copies every element to every downstream stage; Content/RoundRobin/Weighted/Hash/Random pick one destination by name and drop elements bound for unregistered names; the pipeline registers a per-edge channel per downstream stage and every router closes all of them when Process returns",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1095-1108",
+    "runtime/pipeline/stage/pipeline.go:1097-1110",
     "runtime/pipeline/stage/router_strategies.go:103-142",
     "runtime/pipeline/stage/router_strategies.go:180-204",
     "runtime/pipeline/stage/router_strategies.go:455-480",

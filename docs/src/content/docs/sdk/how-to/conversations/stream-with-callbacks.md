@@ -1,10 +1,10 @@
 ---
 title: Stream with typed event callbacks
-description: Receive text deltas, client tool requests and the final response as typed events with OnStreamEvent and StreamWithCallback.
+description: Receive text deltas, client tool requests, tool approvals and the final response as typed events with OnStreamEvent and StreamWithCallback.
 sidebar:
   order: 9
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - sdk/stream_events.go
 ---
@@ -25,9 +25,14 @@ Handle a streamed response through a callback that receives typed events, instea
 conv.OnStreamEvent(func(event sdk.StreamEvent) {
 	switch e := event.(type) {
 	case sdk.TextDeltaEvent:
+		if e.ReplacesText {
+			fmt.Print("\r\033[K") // discard what was shown of this turn
+		}
 		fmt.Print(e.Delta)
 	case sdk.ClientToolRequestEvent:
 		fmt.Printf("\ntool %s needs fulfillment\n", e.ToolName)
+	case sdk.ToolApprovalEvent:
+		fmt.Printf("\ntool %s awaits approval\n", e.Tool.Name)
 	case sdk.StreamDoneEvent:
 		fmt.Println("\ndone")
 	}
@@ -52,11 +57,16 @@ It returns `nil` and the stream's error when a chunk carries one.
 
 | Event | Emitted when | Fields |
 |---|---|---|
-| `TextDeltaEvent` | A text chunk arrives. | `Delta` |
+| `TextDeltaEvent` | A text chunk arrives. | `Delta`, `ReplacesText` |
 | `ClientToolRequestEvent` | The model calls a client tool that your code must fulfill. | `CallID`, `ToolName`, `Args`, `ConsentMsg`, `Categories` |
+| `ToolApprovalEvent` | A call held by an `OnToolAsync` check awaits approval. The event precedes `StreamDoneEvent`, and the turn is paused, not finished. | `Tool` (a `PendingTool`) |
 | `StreamDoneEvent` | The stream completes. | `Response` |
 
-Tool-call and media chunks produce no event. Read them with `Stream` when you need them.
+When `ReplacesText` is true, `Delta` replaces all the text streamed before it in the turn: an output guardrail cut the reply and `Delta` is its message. Discard what you showed and render `Delta` instead of appending it.
+
+To act on a `ToolApprovalEvent`, call `ResolveTool` or `RejectTool` with `e.Tool.ID`, then `Continue`.
+
+Tool-call, tool-result, reasoning, media and provider-call-end chunks produce no event. Read them with `Stream` when you need them.
 
 With no handler registered, `StreamWithCallback` discards every chunk and returns the final response.
 

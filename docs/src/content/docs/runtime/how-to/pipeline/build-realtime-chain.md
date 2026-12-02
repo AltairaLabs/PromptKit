@@ -3,6 +3,32 @@ title: Build a Realtime Chain
 description: Assemble the stages of a realtime (duplex) pipeline from the provider stage on with stage.NewRealtimeChain, and insert or drop stages at named slots
 sidebar:
   order: 4
+verified:
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  sources:
+    - runtime/pipeline/stage/builder.go
+    - runtime/pipeline/stage/config.go
+    - runtime/pipeline/stage/core_aliases.go
+    - runtime/pipeline/stage/cue_aliases.go
+    - runtime/pipeline/stage/duplex_aliases.go
+    - runtime/pipeline/stage/internal/cue/stages_cue.go
+    - runtime/pipeline/stage/internal/duplex/cue_duplex.go
+    - runtime/pipeline/stage/internal/duplex/playout_hold.go
+    - runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go
+    - runtime/pipeline/stage/internal/duplex/stages_duplex_provider_session.go
+    - runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go
+    - runtime/pipeline/stage/internal/duplex/transcript_reorder.go
+    - runtime/pipeline/stage/internal/persist/stages_message_broadcast.go
+    - runtime/pipeline/stage/internal/persist/stages_recording.go
+    - runtime/pipeline/stage/internal/persist/stages_save.go
+    - runtime/pipeline/stage/internal/voice/stages_pacing.go
+    - runtime/pipeline/stage/persist_aliases.go
+    - runtime/pipeline/stage/realtime_chain.go
+    - runtime/pipeline/stage/stages_core.go
+    - runtime/pipeline/stage/stages_utilities.go
+    - runtime/pipeline/stage/voice_aliases.go
+    - runtime/providers/openai/streaming_support.go
+    - runtime/providers/streaming_input.go
 ---
 
 Build the provider-side stages of a realtime (duplex) voice pipeline with `stage.NewRealtimeChain`, in the order the SDK uses, and add or remove stages at named slots.

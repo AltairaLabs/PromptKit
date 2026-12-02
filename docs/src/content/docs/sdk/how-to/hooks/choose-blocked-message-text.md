@@ -3,6 +3,22 @@ title: Choose the text of a blocked message
 description: Replace a guardrail's blocked message with your own text, such as a localized string, on the text path and in realtime voice alike.
 sidebar:
   order: 10
+verified:
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  sources:
+    - runtime/pipeline/stage/composition_executor.go
+    - runtime/pipeline/stage/internal/cue/cue_bank.go
+    - runtime/pipeline/stage/internal/cue/stages_cue.go
+    - runtime/pipeline/stage/internal/duplex/cue_duplex.go
+    - runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go
+    - runtime/pipeline/stage/internal/provider/stages_blocked_message.go
+    - runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go
+    - sdk/blocked_message.go
+    - sdk/conversation.go
+    - sdk/internal/pipeline/builder.go
+    - sdk/internal/pipeline/builder_vad.go
+    - sdk/options.go
+    - sdk/response.go
 ---
 Choose the text a caller sees and hears when a guardrail blocks a turn, for example to localize it or to include the check's reason.
 

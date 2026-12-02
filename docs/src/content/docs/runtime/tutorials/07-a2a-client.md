@@ -4,7 +4,7 @@ description: Discover an A2A agent from its agent card and send it blocking and 
 sidebar:
   order: 7
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/a2a/client.go
     - runtime/a2a/types.go

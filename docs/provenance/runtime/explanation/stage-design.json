@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/stage-design.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
@@ -15,7 +15,7 @@
    "claim": "Each stage runs in its own goroutine",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:571-611"
+    "runtime/pipeline/stage/pipeline.go:573-613"
    ]
   },
   {
@@ -61,7 +61,7 @@
    "claim": "Pack validators, WithGuardrail and WithProviderHook/WithToolHook converge on one hooks.Registry",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2180",
+    "sdk/options.go:2182",
     "sdk/options.go:517",
     "sdk/sdk.go:1598",
     "sdk/sdk.go:1607-1609"
@@ -75,7 +75,7 @@
     "runtime/pipeline/stage/internal/provider/structured_output_mode.go:100-110",
     "runtime/pipeline/stage/internal/provider/structured_output_mode.go:44-56",
     "runtime/providers/gemini/schema_with_tools.go:34",
-    "sdk/options.go:3693"
+    "sdk/options.go:3695"
    ]
   },
   {
@@ -117,8 +117,8 @@
    "claim": "Type is used for events and errors only",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1206",
-    "runtime/pipeline/stage/pipeline.go:1245"
+    "runtime/pipeline/stage/pipeline.go:1208",
+    "runtime/pipeline/stage/pipeline.go:1247"
    ]
   },
   {
@@ -218,7 +218,7 @@
    "claim": "Slow consumers throttle producers via channel blocking; stages run concurrently",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:571-611"
+    "runtime/pipeline/stage/pipeline.go:573-613"
    ]
   },
   {
@@ -227,7 +227,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/core/element.go:394",
-    "runtime/pipeline/stage/pipeline.go:174-179"
+    "runtime/pipeline/stage/pipeline.go:176-181"
    ]
   },
   {
@@ -241,8 +241,8 @@
    "claim": "A stage that returns an error fails the turn; the error reaches the caller as the last output element",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:274-335",
-    "runtime/pipeline/stage/pipeline.go:99-124"
+    "runtime/pipeline/stage/pipeline.go:276-337",
+    "runtime/pipeline/stage/pipeline.go:99-126"
    ]
   },
   {

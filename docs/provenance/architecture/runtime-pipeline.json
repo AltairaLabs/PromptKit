@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/architecture/runtime-pipeline.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
@@ -57,9 +57,9 @@
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_provider.go:830-838",
     "runtime/pipeline/stage/internal/provider/stages_provider.go:880-883",
-    "runtime/pipeline/stage/pipeline.go:253",
-    "runtime/pipeline/stage/pipeline.go:458",
-    "runtime/pipeline/stage/pipeline.go:656-694"
+    "runtime/pipeline/stage/pipeline.go:255",
+    "runtime/pipeline/stage/pipeline.go:460",
+    "runtime/pipeline/stage/pipeline.go:658-696"
    ]
   },
   {
@@ -67,7 +67,7 @@
    "claim": "ExecuteSync returns last error element and collected messages",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1522"
+    "runtime/pipeline/stage/pipeline.go:1524"
    ]
   },
   {
@@ -102,7 +102,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/core/stage.go:78-93",
-    "runtime/pipeline/stage/pipeline.go:1087-1103"
+    "runtime/pipeline/stage/pipeline.go:1089-1105"
    ]
   },
   {
@@ -124,7 +124,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/types.go:23",
-    "runtime/pipeline/stage/pipeline.go:1042"
+    "runtime/pipeline/stage/pipeline.go:1044"
    ]
   },
   {
@@ -136,8 +136,8 @@
     "runtime/pipeline/stage/internal/core/errors.go:97-105",
     "runtime/pipeline/stage/internal/core/idle_timeout.go:12",
     "runtime/pipeline/stage/internal/core/idle_timeout.go:88-100",
-    "runtime/pipeline/stage/pipeline.go:195",
-    "runtime/pipeline/stage/pipeline.go:656-694"
+    "runtime/pipeline/stage/pipeline.go:197",
+    "runtime/pipeline/stage/pipeline.go:658-696"
    ]
   },
   {
@@ -148,9 +148,9 @@
     "runtime/pipeline/stage/config.go:22",
     "runtime/pipeline/stage/config.go:40-62",
     "runtime/pipeline/stage/internal/core/errors.go:13-17",
-    "runtime/pipeline/stage/pipeline.go:114-123",
-    "runtime/pipeline/stage/pipeline.go:1570",
-    "runtime/pipeline/stage/pipeline.go:449-451"
+    "runtime/pipeline/stage/pipeline.go:116-125",
+    "runtime/pipeline/stage/pipeline.go:1572",
+    "runtime/pipeline/stage/pipeline.go:451-453"
    ]
   },
   {

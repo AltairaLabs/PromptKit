@@ -1,15 +1,15 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/observability/run-evals.md",
- "commit": "040ffc2791cf0cc1f5f6a5ad26cef1ce77092b9f",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
    "claim": "sdk.Evaluate takes EvalDefs, then PackData, then PackPath (in order), with PromptName merging prompt-level evals with pack-level",
    "verdict": "true",
    "evidence": [
-    "sdk/evaluate.go:233",
-    "sdk/evaluate.go:241",
-    "sdk/evaluate.go:265"
+    "sdk/evaluate.go:283",
+    "sdk/evaluate.go:291",
+    "sdk/evaluate.go:315"
    ]
   },
   {
@@ -17,8 +17,8 @@
    "claim": "Evaluate returns no results and no error when no definition survives the trigger and group filters",
    "verdict": "true",
    "evidence": [
-    "sdk/evaluate.go:161",
-    "sdk/evaluate.go:163"
+    "sdk/evaluate.go:172",
+    "sdk/evaluate.go:174"
    ]
   },
   {
@@ -26,8 +26,8 @@
    "claim": "Trigger default is every_turn; every_turn and sample_turns run under TriggerEveryTurn; on_session_complete and sample_sessions under TriggerOnSessionComplete; on_conversation_complete under TriggerOnConversationComplete",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:110-177",
-    "sdk/evaluate.go:291-300"
+    "runtime/evals/runner.go:141-212",
+    "sdk/evaluate.go:344-353"
    ]
   },
   {
@@ -35,9 +35,9 @@
    "claim": "on_workflow_step evals run through Evaluate when Trigger is TriggerOnWorkflowStep, after each workflow state transition",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:140-160",
+    "runtime/evals/runner.go:175-195",
     "runtime/evals/trigger.go:27",
-    "sdk/evaluate.go:296-297"
+    "sdk/evaluate.go:349-350"
    ]
   },
   {
@@ -45,8 +45,8 @@
    "claim": "Sampled triggers hash SessionID",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:235",
-    "sdk/evaluate.go:44"
+    "runtime/evals/runner.go:278",
+    "sdk/evaluate.go:47"
    ]
   },
   {
@@ -54,11 +54,11 @@
    "claim": "Default groups: default plus fast-running, long-running or external; handlers declare groups through GroupDeclarer; a wrapper takes the groups of the eval it wraps; an alias takes its target's groups",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/exec_handler.go:52",
+    "runtime/evals/handlers/exec_handler.go:53",
     "runtime/evals/handlers/groups.go:25-109",
-    "runtime/evals/types.go:110-125",
-    "runtime/evals/types.go:190-215",
-    "runtime/evals/types.go:290-306"
+    "runtime/evals/types.go:121-136",
+    "runtime/evals/types.go:201-226",
+    "runtime/evals/types.go:301-317"
    ]
   },
   {
@@ -66,7 +66,7 @@
    "claim": "Explicit groups on an eval replace the classification",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/types.go:295-297"
+    "runtime/evals/types.go:306-308"
    ]
   },
   {
@@ -75,7 +75,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/judge_required.go:57",
-    "sdk/options.go:3875"
+    "sdk/options.go:4164"
    ]
   },
   {
@@ -93,7 +93,7 @@
    "claim": "EvaluateOpts.JudgeTargets keyed by pack logical name with providers.ProviderSpec values resolves a check's provider",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/llm_judge.go:117",
+    "runtime/evals/handlers/llm_judge.go:118",
     "sdk/evaluate_binding.go:22",
     "sdk/evaluate_binding.go:35"
    ]
@@ -112,8 +112,8 @@
    "claim": "sdk.WithNamedProvider registers the grader without replacing the conversation's agent",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2905",
-    "sdk/options.go:2923"
+    "sdk/options.go:3155",
+    "sdk/options.go:3173"
    ]
   },
   {
@@ -121,10 +121,10 @@
    "claim": "Nothing falls back to the conversation's own provider; WithJudgeProvider / EvaluateOpts.JudgeProvider set a default judge; a check that names a provider ignores the default",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/llm_judge.go:117",
-    "sdk/eval_middleware.go:546",
-    "sdk/evaluate.go:65",
-    "sdk/options.go:3875"
+    "runtime/evals/handlers/llm_judge.go:118",
+    "sdk/eval_middleware.go:682",
+    "sdk/evaluate.go:68",
+    "sdk/options.go:4164"
    ]
   },
   {
@@ -132,7 +132,7 @@
    "claim": "Open() reports: check names a provider the pack does not declare (names check, name, declared names); declared but host bound nothing (names the key); bound an inference provider to a judge name (needs completions); judge-backed guardrail names nothing and no default judge (add params.provider)",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:163",
+    "runtime/hooks/guardrails/factory.go:177",
     "sdk/binding.go:43",
     "sdk/provider_keys.go:33-71",
     "sdk/provider_refs.go:131"
@@ -144,7 +144,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/metrics/collector.go:292",
-    "sdk/evaluate.go:223"
+    "sdk/evaluate.go:262"
    ]
   },
   {
@@ -199,10 +199,10 @@
    "claim": "TracerProvider emits span promptkit.eval.{evalID}; Metrics as promptkit.eval.metric.<name> attributes, at most 32 in name order, promptkit.eval.metrics_truncated when dropped",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:691",
-    "runtime/telemetry/listener.go:721",
-    "runtime/telemetry/listener.go:727",
-    "runtime/telemetry/listener.go:730"
+    "runtime/telemetry/listener.go:758",
+    "runtime/telemetry/listener.go:788",
+    "runtime/telemetry/listener.go:794",
+    "runtime/telemetry/listener.go:797"
    ]
   },
   {
@@ -210,9 +210,9 @@
    "claim": "EventBus receives eval.completed and eval.failed events with *events.EvalEventData",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:469",
-    "runtime/events/types.go:873",
-    "runtime/events/types.go:951"
+    "runtime/evals/runner.go:525",
+    "runtime/events/types.go:1125",
+    "runtime/events/types.go:1207"
    ]
   },
   {
@@ -221,8 +221,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/hooks.go:7",
-    "runtime/evals/runner.go:359",
-    "runtime/evals/runner.go:370"
+    "runtime/evals/runner.go:415",
+    "runtime/evals/runner.go:426"
    ]
   },
   {
@@ -230,8 +230,8 @@
    "claim": "Passed is nil for a plain eval and set only under type assertion or guardrail",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:467",
-    "runtime/evals/types.go:418-425"
+    "runtime/evals/runner.go:523",
+    "runtime/evals/types.go:429-436"
    ]
   },
   {
@@ -247,8 +247,8 @@
    "claim": "Skipped and SkipReason explain an eval that did not run",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:255",
-    "runtime/evals/types.go:460"
+    "runtime/evals/runner.go:302",
+    "runtime/evals/types.go:471"
    ]
   },
   {
@@ -256,9 +256,9 @@
    "claim": "ValidateEvalTypes returns the eval defs whose type has no registered handler; RuntimeConfigPath registers exec handlers",
    "verdict": "true",
    "evidence": [
-    "sdk/evaluate.go:390",
-    "sdk/evaluate.go:408",
-    "sdk/evaluate.go:416"
+    "sdk/evaluate.go:443",
+    "sdk/evaluate.go:461",
+    "sdk/evaluate.go:469"
    ]
   },
   {
@@ -267,7 +267,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/runner.go:16",
-    "sdk/evaluate.go:123"
+    "sdk/evaluate.go:134"
    ]
   },
   {
@@ -278,7 +278,7 @@
     "runtime/evals/handlers/audio_emotion.go:280-287",
     "runtime/evals/handlers/llm_judge.go:55-65",
     "runtime/evals/handlers/rag_helpers.go:157-160",
-    "runtime/evals/handlers/rag_helpers.go:193-195"
+    "runtime/evals/handlers/rag_helpers.go:194-196"
    ]
   },
   {
@@ -286,7 +286,7 @@
    "claim": "All Go snippets compile; example printing results shows Score values",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/types.go:427"
+    "runtime/evals/types.go:438"
    ]
   },
   {
@@ -294,8 +294,26 @@
    "claim": "A histogram eval metric with range.min and range.max gets ten equal-width buckets across it; one with no range uses prometheus.DefBuckets, which CollectorOpts.EvalHistogramBuckets replaces",
    "verdict": "true",
    "evidence": [
-    "runtime/metrics/collector.go:1158-1175",
+    "runtime/metrics/collector.go:1175-1192",
     "runtime/metrics/collector.go:130-141"
+   ]
+  },
+  {
+   "id": "x1",
+   "claim": "For turn evals, Messages ends with the turn being judged: turn-level tool checks and when conditions count only tool calls from its last user message on.",
+   "verdict": "true",
+   "evidence": [
+    "sdk/evaluate.go:41-43"
+   ]
+  },
+  {
+   "id": "x2",
+   "claim": "EvaluateOpts.Caller reaches eval handlers on evals.EvalContext.Caller and, through tool_exec, the host's tool executor; PromptKit never persists, logs or emits it.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/types.go:523-529",
+    "sdk/evaluate.go:188",
+    "sdk/evaluate.go:76-82"
    ]
   }
  ]

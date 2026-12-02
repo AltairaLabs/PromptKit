@@ -1,15 +1,15 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/providers/use-cloud-platforms.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
  "claims": [
   {
    "id": 1,
    "claim": "WithBedrock, WithVertex and WithAzure signatures",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:898",
-    "sdk/options.go:922",
-    "sdk/options.go:947"
+    "sdk/options.go:1019",
+    "sdk/options.go:970",
+    "sdk/options.go:994"
    ]
   },
   {
@@ -17,8 +17,8 @@
    "claim": "Bedrock credential: role ARN beats profile beats the default chain",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:820",
-    "sdk/options.go:835",
+    "sdk/options.go:891",
+    "sdk/options.go:906",
     "sdk/platform_credential.go:37"
    ]
   },
@@ -27,7 +27,7 @@
    "claim": "Vertex credential: service account key file, else Application Default Credentials",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:850",
+    "sdk/options.go:921",
     "sdk/platform_credential.go:58"
    ]
   },
@@ -36,8 +36,8 @@
    "claim": "Azure credential: client secret beats managed identity client ID beats the default chain; an empty client ID selects nothing",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:866",
-    "sdk/options.go:880",
+    "sdk/options.go:938",
+    "sdk/options.go:952",
     "sdk/platform_credential.go:77"
    ]
   },
@@ -56,10 +56,10 @@
    "claim": "WithPlatformRegion, WithPlatformProject, WithPlatformEndpoint; Bedrock/Vertex endpoint replaces the base URL; Azure defers to the openai factory",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:791",
-    "sdk/options.go:798",
-    "sdk/options.go:805",
-    "sdk/sdk.go:678"
+    "sdk/options.go:862",
+    "sdk/options.go:869",
+    "sdk/options.go:876",
+    "sdk/sdk.go:720"
    ]
   },
   {
@@ -67,8 +67,8 @@
    "claim": "Bedrock model names are mapped through the Bedrock model mapping; Vertex base URL differs by provider type",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:620",
-    "sdk/sdk.go:696"
+    "sdk/sdk.go:662",
+    "sdk/sdk.go:738"
    ]
   },
   {

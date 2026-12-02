@@ -3,7 +3,7 @@ title: 'Tutorial 2: Streaming responses'
 sidebar:
   order: 2
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - sdk/examples/streaming/main_interactive.go
     - sdk/streaming.go

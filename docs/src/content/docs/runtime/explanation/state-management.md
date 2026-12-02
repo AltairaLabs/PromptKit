@@ -4,7 +4,7 @@ description: How the runtime keeps conversation history across turns, how the me
 sidebar:
   order: 4
 verified:
-  commit: 956bd4a211f40367ac162754370cb41c84f8fc3f
+  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
   sources:
     - runtime/pipeline/stage/internal/persist/stages_save.go
     - runtime/pipeline/stage/stages_context.go
