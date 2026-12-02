@@ -69,9 +69,12 @@ func TestOpen_PackMaxToolCallsPerTurnIsIgnored(t *testing.T) {
 		name         string
 		usePack      bool
 		wantExecuted int
+		wantBudget   bool
 	}{
-		{"inert by default", false, 3},
-		{"UsePackLimits restores it", true, 1},
+		// Inert: every round's call runs, and the round limit ends the turn.
+		{"inert by default", false, 3, true},
+		// Restored: the spent budget withdraws the tools and the model answers.
+		{"UsePackLimits restores it", true, 1, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			conv, err := Open(writeWorkflowTestPack(t, toolPolicyTestPack(`{"max_tool_calls_per_turn": 1}`)), "chat",
@@ -88,7 +91,12 @@ func TestOpen_PackMaxToolCallsPerTurnIsIgnored(t *testing.T) {
 				return "ok", nil
 			})
 
-			_, _ = conv.Send(context.Background(), "where is my order?")
+			_, err = conv.Send(context.Background(), "where is my order?")
+			if tt.wantBudget {
+				assert.True(t, errors.Is(err, ErrBudgetExhausted), "got %v", err)
+			} else {
+				assert.NoError(t, err)
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			assert.Equal(t, tt.wantExecuted, executed)
@@ -122,6 +130,48 @@ func TestWithLimits_LowerRoundLimitWins(t *testing.T) {
 			assert.Equal(t, tt.wantRounds, provider.roundsSeen())
 		})
 	}
+}
+
+// A host's WithToolPolicy UsePackLimits survives WithLimits, which does not
+// set it: the pack's cap still applies.
+func TestWithLimits_KeepsToolPolicyUsePackLimits(t *testing.T) {
+	provider := newAlwaysCallProvider()
+	conv := openPackCapsConv(t, `{"max_rounds": 1}`, provider,
+		WithToolPolicy(&pipeline.ToolPolicy{UsePackLimits: true}), WithLimits(Limits{AgentStepMaxRounds: 10}))
+
+	_, err := conv.Send(context.Background(), "where is my order?")
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, ErrBudgetExhausted), "got %v", err)
+	assert.Equal(t, 1, provider.roundsSeen())
+}
+
+// packCapsWorkflowPack is a one-state workflow whose prompt offers
+// lookup_order and declares a (deprecated, inert) max_rounds of 1.
+const packCapsWorkflowPack = `{
+	"id": "pack-caps-workflow", "version": "1.0.0",
+	"template_engine": {"version": "v1", "syntax": "{{variable}}"},
+	"prompts": {"chat": {"id": "chat", "name": "Chat", "version": "1.0.0",
+		"system_template": "You help.", "tools": ["lookup_order"], "tool_policy": {"max_rounds": 1}}},
+	"tools": {"lookup_order": {"name": "lookup_order", "description": "Look up an order",
+		"mode": "local", "parameters": {"type": "object", "properties": {"id": {"type": "string"}}}}},
+	"workflow": {"version": 1, "entry": "help", "states": {"help": {"prompt_task": "chat"}}}
+}`
+
+// WithLimits reaches each workflow state's pipeline: its round limit, not the
+// prompt's inert max_rounds, stops the state's tool loop.
+func TestWithLimits_AppliesToWorkflowStates(t *testing.T) {
+	provider := newAlwaysCallProvider()
+	wc, err := OpenWorkflow(createTestPackFile(t, packCapsWorkflowPack), WithProvider(provider),
+		WithSkipSchemaValidation(), WithLimits(Limits{MaxRounds: 3}))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
+	wc.ActiveConversation().OnTool("lookup_order", func(map[string]any) (any, error) { return "ok", nil })
+
+	_, err = wc.Send(context.Background(), "where is my order?")
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, ErrBudgetExhausted), "got %v", err)
+	assert.Equal(t, limits.LimitMaxRounds, limits.ExhaustedLimit(err))
+	assert.Equal(t, 3, provider.roundsSeen())
 }
 
 // WithLimits copies its value: changing the host's variable afterwards does
@@ -177,6 +227,7 @@ func TestComposition_AgentStepMaxStepsIgnored(t *testing.T) {
 		_, err := conv.Send(context.Background(), "find my order")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, ErrBudgetExhausted), "got %v", err)
+		assert.Equal(t, limits.LimitAgentStepMaxRounds, limits.ExhaustedLimit(err))
 		assert.Equal(t, 2, provider.roundsSeen())
 	})
 	t.Run("UsePackLimits restores max_steps", func(t *testing.T) {
@@ -187,6 +238,7 @@ func TestComposition_AgentStepMaxStepsIgnored(t *testing.T) {
 		_, err := conv.Send(context.Background(), "find my order")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, ErrBudgetExhausted), "got %v", err)
+		assert.Equal(t, limits.LimitAgentStepMaxRounds, limits.ExhaustedLimit(err))
 		assert.Equal(t, 1, provider.roundsSeen())
 	})
 	t.Run("an unset agent-step limit is the tool-loop limit", func(t *testing.T) {
@@ -195,7 +247,17 @@ func TestComposition_AgentStepMaxStepsIgnored(t *testing.T) {
 
 		_, err := conv.Send(context.Background(), "find my order")
 		require.Error(t, err)
+		assert.Equal(t, limits.LimitAgentStepMaxRounds, limits.ExhaustedLimit(err))
 		assert.Equal(t, 3, provider.roundsSeen())
+	})
+	t.Run("the lower of the host policy and the agent-step limit wins", func(t *testing.T) {
+		provider := newAlwaysCallProvider()
+		conv := openPackCapsComposition(t, `{"max_steps": 1}`, provider,
+			WithToolPolicy(&pipeline.ToolPolicy{MaxRounds: 2}), WithLimits(Limits{AgentStepMaxRounds: 70}))
+
+		_, err := conv.Send(context.Background(), "find my order")
+		require.Error(t, err)
+		assert.Equal(t, 2, provider.roundsSeen())
 	})
 }
 

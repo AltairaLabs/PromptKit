@@ -112,8 +112,8 @@ type CompositionExecutorDeps struct {
 	ToolPolicy *pipeline.ToolPolicy
 
 	// Limits are the operator's resource limits (RFC 0020). An agent step's
-	// tool loop runs to Limits.AgentStepMaxRounds; when that is unset, to the
-	// lower of ToolPolicy.MaxRounds and Limits.EffectiveMaxRounds(). A step's
+	// tool loop runs to the lower of ToolPolicy.MaxRounds (when set) and
+	// Limits.EffectiveAgentStepMaxRounds(). A step's
 	// termination.max_steps and its prompt's tool_policy caps narrow that only
 	// under Limits.UsePackLimits (or ToolPolicy.UsePackLimits). The zero value
 	// is the runtime's defaults.
@@ -237,9 +237,9 @@ func (deps CompositionExecutorDeps) executeTool(
 // prompt step is always single-round.
 //
 // The policy starts from base, the host's (CompositionExecutorDeps.ToolPolicy),
-// and l, the operator's limits (RFC 0020). An agent step's MaxRounds is
-// l.AgentStepMaxRounds when set, otherwise pipeline.ApplyLimits' round limit:
-// the lower of base.MaxRounds and l.EffectiveMaxRounds().
+// and l, the operator's limits (RFC 0020). An agent step's MaxRounds is the
+// lower of base.MaxRounds (when set) and l.EffectiveAgentStepMaxRounds(): the
+// lower limit always wins.
 //
 // termination.max_steps bounds THIS agent step's LLM-tool loop, the same rounds
 // as the prompt's tool_policy.max_rounds. Both are deprecated pack caps: they
@@ -254,13 +254,13 @@ func (deps CompositionExecutorDeps) executeTool(
 // context. Tool scoping is handled by toolScopeStage, not here.
 func stepToolPolicy(step *composition.Step, base *pipeline.ToolPolicy, l limits.Limits) *pipeline.ToolPolicy {
 	policy := pipeline.ApplyLimits(base, l)
-	policy.UsePackLimits = l.UsePackLimits || (base != nil && base.UsePackLimits)
 	if step.Kind != composition.KindAgent {
 		policy.MaxRounds = 1
 		return policy
 	}
-	if l.AgentStepMaxRounds > 0 {
-		policy.MaxRounds = l.AgentStepMaxRounds
+	policy.MaxRounds = l.EffectiveAgentStepMaxRounds()
+	if base != nil && base.MaxRounds > 0 && base.MaxRounds < policy.MaxRounds {
+		policy.MaxRounds = base.MaxRounds
 	}
 	if step.Termination != nil {
 		if maxSteps := packspec.Deref(step.Termination.MaxSteps, 0); policy.UsePackLimits &&

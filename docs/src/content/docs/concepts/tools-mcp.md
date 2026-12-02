@@ -189,7 +189,7 @@ conv, err := sdk.Open("./app.pack.json", "builder",
 )
 ```
 
-`Limits.UsePackLimits` honors the pack's deprecated caps (`max_rounds`, `max_tool_calls_per_turn`, `termination.max_steps`), which can then only lower these limits. Without it they limit nothing. A host that builds pipelines from runtime pieces applies the same limits with `pipeline.ApplyLimits` on a provider or duplex stage's `ToolPolicy` and with `stage.CompositionExecutorDeps.Limits`.
+Every loop runs to the lower of its `Limits` round limit and `ToolPolicy.MaxRounds` set with `sdk.WithToolPolicy`, when that is set: the lower limit always wins. `Limits.UsePackLimits` honors the pack's deprecated caps (`max_rounds`, `max_tool_calls_per_turn`, `termination.max_steps`), which can then only lower these limits. Without it they limit nothing. A host that builds pipelines from runtime pieces applies the same limits with `pipeline.ApplyLimits` on a provider or duplex stage's `ToolPolicy` and with `stage.CompositionExecutorDeps.Limits`.
 
 `sdk.WithToolPolicy` sets a `pipeline.ToolPolicy` from Go. It applies to every tool loop the conversation runs: text, voice in VAD mode, a realtime duplex session (`OpenDuplex` with a provider that streams audio itself), each workflow state, and each step of a composition. It carries the limits a pack cannot declare:
 
@@ -216,16 +216,16 @@ conv, err := sdk.Open("./app.pack.json", "builder",
 - `MaxParallelToolCalls`: how many of one round's calls run at once. Defaults to 10.
 - `StopOnTool`: the loop ends after the round that calls this tool.
 
-`MaxRounds`, `MaxToolCallsPerTurn`, `ToolChoice` and `Blocklist` can be set here too. `MaxRounds` combines with `WithLimits`' round limit: the lower applies. For those fields, the turn runs under both this policy and the prompt's `tool_policy`:
+`MaxRounds`, `MaxToolCallsPerTurn`, `ToolChoice` and `Blocklist` can be set here too. `MaxRounds` combines with `WithLimits`' round limits as described above: the lower wins. For those fields, the turn runs under both this policy and the prompt's `tool_policy`:
 
 | Field | Result |
 |---|---|
-| `MaxRounds`, `MaxToolCallsPerTurn` | This policy's. The prompt's value is ignored unless `UsePackLimits` is set; then the lower of the two values that are set applies. |
+| `MaxRounds`, `MaxToolCallsPerTurn` | This policy's. The prompt's value is ignored unless `UsePackLimits` is set; then the lower of the two values that are set applies, and an unset `MaxRounds` counts as the default of 50. |
 | `Blocklist` | Both lists. |
 | `ToolChoice` | The host's when set, otherwise the prompt's. |
 | Every other field | The host's. |
 
-In a composition, an agent step runs to `Limits.AgentStepMaxRounds`; under `UsePackLimits` its `termination.max_steps` narrows that the same way. Its `termination.tool_called` replaces `StopOnTool` for that step. A prompt step always runs one round.
+In a composition, an agent step runs to the lower of `Limits.AgentStepMaxRounds` and this policy's `MaxRounds`; under `UsePackLimits` its `termination.max_steps` narrows that the same way. Its `termination.tool_called` replaces `StopOnTool` for that step. A prompt step always runs one round.
 
 ### How other limits combine with it
 

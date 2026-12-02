@@ -92,7 +92,7 @@ In the SDK, a `prompt` or `agent` step runs its `prompt_task`'s `validators` as 
 
 ### `agent`
 
-Runs a sub-pipeline with tools and an LLM tool loop. The loop ends when the model replies without a tool call, when `tool_called` fires, or at the host's agent-step round limit (`sdk.Limits.AgentStepMaxRounds`, default 50). `termination` is optional, and `termination: {}` is the same as none.
+Runs a sub-pipeline with tools and an LLM tool loop. The loop ends when the model replies without a tool call, when `tool_called` fires, or at the host's agent-step round limit, `sdk.Limits.AgentStepMaxRounds`, which defaults to the tool-loop limit (`sdk.Limits.MaxRounds`, default 50). A lower `MaxRounds` set with `sdk.WithToolPolicy` wins. `termination` is optional, and `termination: {}` is the same as none.
 
 ```yaml
 - id: synthesize
@@ -100,11 +100,10 @@ Runs a sub-pipeline with tools and an LLM tool loop. The loop ends when the mode
   prompt_task: doc_analyzer
   input: ${meta.output.metadata}
   tools: [doc.section_lookup, ref.search]
-  termination: { max_steps: 10 }
   output_schema: schemas/analysis.json
 ```
 
-`max_steps` is deprecated (RFC 0020) and limits nothing unless the host sets `UsePackLimits`. Then it narrows the step's round limit, like the prompt's `tool_policy.max_rounds`, and the lowest of the three applies. A step that reaches its round limit fails with an error that matches `sdk.ErrBudgetExhausted`. Tool access for an `agent` step is the intersection of the prompt template's allowed tools and the step's `tools:` list. A `prompt` step has no tools.
+`termination: { max_steps: n }` is deprecated (RFC 0020) and limits nothing unless the host sets `UsePackLimits`. Then it narrows the step's round limit, like the prompt's `tool_policy.max_rounds`, and the lowest of the three applies. A step that reaches its round limit fails with an error that matches `sdk.ErrBudgetExhausted`. Tool access for an `agent` step is the intersection of the prompt template's allowed tools and the step's `tools:` list. A `prompt` step has no tools.
 
 ### `tool`
 
@@ -250,7 +249,6 @@ spec:
           prompt_task: doc_analyzer
           input: ${meta.output.metadata}
           tools: [doc.section_lookup, ref.search]
-          termination: { max_steps: 10 }
           output_schema: schemas/analysis.json
 ```
 

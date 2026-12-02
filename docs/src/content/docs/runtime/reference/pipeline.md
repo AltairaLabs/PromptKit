@@ -1641,8 +1641,8 @@ type CompositionExecutorDeps struct {
     ToolPolicy *pipeline.ToolPolicy
 
     // Limits are the operator's resource limits (RFC 0020). An agent step's
-    // tool loop runs to Limits.AgentStepMaxRounds; when that is unset, to the
-    // lower of ToolPolicy.MaxRounds and Limits.EffectiveMaxRounds(). A step's
+    // tool loop runs to the lower of ToolPolicy.MaxRounds (when set) and
+    // Limits.EffectiveAgentStepMaxRounds(). A step's
     // termination.max_steps and its prompt's tool_policy caps narrow that only
     // under Limits.UsePackLimits (or ToolPolicy.UsePackLimits). The zero value
     // is the runtime's defaults.

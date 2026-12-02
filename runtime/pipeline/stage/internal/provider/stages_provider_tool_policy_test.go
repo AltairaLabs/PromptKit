@@ -58,8 +58,10 @@ func TestProviderStage_PromptToolPolicyMaxRounds(t *testing.T) {
 		p10 := &prompt.ToolPolicyPack{MaxRounds: packspec.Ptr(10)}
 		assert.Equal(t, 30, stageWithPromptPolicy(t, &pipeline.ToolPolicy{MaxRounds: 30}, p10).getMaxRounds())
 	})
-	t.Run("under UsePackLimits the prompt alone lifts the default", func(t *testing.T) {
-		assert.Equal(t, 200, stageWithPromptPolicy(t, usePack, prompt200).getMaxRounds())
+	t.Run("under UsePackLimits the prompt cannot lift the default", func(t *testing.T) {
+		assert.Equal(t, DefaultMaxRounds, stageWithPromptPolicy(t, usePack, prompt200).getMaxRounds())
+		p10 := &prompt.ToolPolicyPack{MaxRounds: packspec.Ptr(10)}
+		assert.Equal(t, 10, stageWithPromptPolicy(t, usePack, p10).getMaxRounds(), "it narrows the default")
 	})
 	t.Run("a lower caller limit narrows it", func(t *testing.T) {
 		caller := &pipeline.ToolPolicy{MaxRounds: 5, UsePackLimits: true}

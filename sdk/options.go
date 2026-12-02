@@ -1554,7 +1554,9 @@ func WithStreamHold(cfg StreamHoldConfig) Option {
 // nothing unless UsePackLimits is set (here or by WithLimits), and then they
 // only narrow this policy's MaxRounds and MaxToolCallsPerTurn. A composition
 // agent step's termination.tool_called replaces StopOnTool for that step.
-// MaxRounds combines with WithLimits' round limit: the lower wins.
+// MaxRounds combines with WithLimits' round limits: every loop, a turn's
+// tool loop and a composition agent step's alike, runs to the lower of
+// MaxRounds and the WithLimits limit for that loop.
 //
 // MaxCallsPerMinute counts each tool's calls in one window per conversation.
 // The window spans the conversation's turns, its composition steps, and, for
@@ -1596,15 +1598,17 @@ func WithToolPolicy(policy *rtpipeline.ToolPolicy) Option {
 // conversation's loops (RFC 0020), for every pipeline it builds, as
 // WithToolPolicy does:
 //
-//   - a turn's tool loop runs at most l.EffectiveMaxRounds() rounds, or
-//     WithToolPolicy's MaxRounds when that is lower
+//   - a turn's tool loop runs at most l.EffectiveMaxRounds() rounds
 //     (pipeline.ApplyLimits);
 //   - a composition agent step's loop runs at most
 //     l.EffectiveAgentStepMaxRounds() rounds
 //     (stage.CompositionExecutorDeps.Limits);
-//   - l.UsePackLimits honors the pack's deprecated caps (a prompt's
-//     tool_policy.max_rounds and max_tool_calls_per_turn, an agent step's
-//     termination.max_steps), which can then only narrow these limits.
+//   - in both, WithToolPolicy's MaxRounds applies when it is lower: the
+//     lower limit always wins;
+//   - l.UsePackLimits (or WithToolPolicy's UsePackLimits) honors the pack's
+//     deprecated caps (a prompt's tool_policy.max_rounds and
+//     max_tool_calls_per_turn, an agent step's termination.max_steps),
+//     which can then only narrow these limits.
 //
 // A loop that reaches a round limit ends the turn with an error that matches
 // ErrBudgetExhausted. Without WithLimits the runtime's defaults apply and the

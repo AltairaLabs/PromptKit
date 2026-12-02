@@ -57,8 +57,8 @@ type ToolPolicy struct {
 
 // ApplyLimits returns a copy of p with the runtime limits l applied: MaxRounds
 // is the lower of p.MaxRounds (when set) and l.EffectiveMaxRounds(), and
-// UsePackLimits is l.UsePackLimits. A nil p is treated as an empty policy. p
-// is not modified.
+// UsePackLimits is set when either p or l sets it. A nil p is treated as an
+// empty policy. p is not modified.
 //
 // It is how a host that builds provider or duplex stages itself (rather than
 // through the SDK's WithLimits) puts its limits on the policy those stages run
@@ -70,7 +70,7 @@ func ApplyLimits(p *ToolPolicy, l limits.Limits) *ToolPolicy {
 		out.Blocklist = slices.Clone(p.Blocklist)
 	}
 	out.MaxRounds = minPositive(out.MaxRounds, l.EffectiveMaxRounds())
-	out.UsePackLimits = l.UsePackLimits
+	out.UsePackLimits = out.UsePackLimits || l.UsePackLimits
 	return out
 }
 
@@ -81,8 +81,10 @@ func ApplyLimits(p *ToolPolicy, l limits.Limits) *ToolPolicy {
 // MaxToolCallsPerTurn are the operator's limits (see ApplyLimits); the
 // prompt's max_rounds and max_tool_calls_per_turn are deprecated pack caps and
 // limit nothing unless caller.UsePackLimits is set. With it, they can only
-// narrow the caller's: each takes the smaller of the values that are set (0
-// means unset). A composition agent step's termination.max_steps follows the
+// narrow the caller's: each takes the smaller of the values that are set. A
+// caller MaxRounds of 0 counts as limits.DefaultMaxRounds, so a pack cap never
+// lifts the runtime's bound; MaxToolCallsPerTurn has no default (0 is
+// unlimited). A composition agent step's termination.max_steps follows the
 // same rule (the composition executor applies it). Workflow budgets
 // (engine.budget, max_visits) bound the whole run and are enforced by the
 // workflow state machine, never merged here.
@@ -106,7 +108,9 @@ func MergeToolPolicy(caller *ToolPolicy, prompt *packspec.ToolPolicy) *ToolPolic
 		merged = *caller
 	}
 	if merged.UsePackLimits {
-		merged.MaxRounds = minPositive(merged.MaxRounds, packspec.Deref(prompt.MaxRounds, 0))
+		// The runtime always bounds the loop (RFC 0020 rule 1): an unset
+		// caller round limit is the default, which a pack cap can only narrow.
+		merged.MaxRounds = minPositive(orDefaultRounds(merged.MaxRounds), packspec.Deref(prompt.MaxRounds, 0))
 		merged.MaxToolCallsPerTurn = minPositive(merged.MaxToolCallsPerTurn, packspec.Deref(prompt.MaxToolCallsPerTurn, 0))
 	}
 	if merged.ToolChoice == "" {
@@ -114,6 +118,14 @@ func MergeToolPolicy(caller *ToolPolicy, prompt *packspec.ToolPolicy) *ToolPolic
 	}
 	merged.Blocklist = unionStrings(merged.Blocklist, prompt.Blocklist)
 	return &merged
+}
+
+// orDefaultRounds returns n, or limits.DefaultMaxRounds when n is unset.
+func orDefaultRounds(n int) int {
+	if n > 0 {
+		return n
+	}
+	return limits.DefaultMaxRounds
 }
 
 // minPositive returns the smaller of a and b, treating a non-positive value as

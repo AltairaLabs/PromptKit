@@ -24,7 +24,7 @@ func TestMergeToolPolicy_PromptOnly(t *testing.T) {
 		Blocklist:           []string{"delete_kit"},
 	})
 	require.NotNil(t, got)
-	assert.Equal(t, 200, got.MaxRounds)
+	assert.Equal(t, limits.DefaultMaxRounds, got.MaxRounds, "a pack cap cannot lift the runtime's default")
 	assert.Equal(t, 40, got.MaxToolCallsPerTurn)
 	assert.Equal(t, "required", got.ToolChoice)
 	assert.Equal(t, []string{"delete_kit"}, got.Blocklist)
@@ -102,6 +102,13 @@ func TestMergeToolPolicy_UsePackLimitsNarrows(t *testing.T) {
 	assert.Equal(t, 5, got.MaxRounds)
 	assert.Equal(t, 3, got.MaxToolCallsPerTurn)
 	assert.True(t, got.UsePackLimits)
+
+	// Rule 1: the runtime always bounds the loop, so with no caller round
+	// limit the pack's cap narrows the default and never lifts it.
+	unset := &ToolPolicy{UsePackLimits: true}
+	assert.Equal(t, limits.DefaultMaxRounds,
+		MergeToolPolicy(unset, &packspec.ToolPolicy{MaxRounds: packspec.Ptr(200)}).MaxRounds)
+	assert.Equal(t, 7, MergeToolPolicy(unset, &packspec.ToolPolicy{MaxRounds: packspec.Ptr(7)}).MaxRounds)
 }
 
 func TestApplyLimits_LowerRoundLimitWins(t *testing.T) {
@@ -140,6 +147,7 @@ func TestApplyLimits_CopiesAndCarriesUsePackLimits(t *testing.T) {
 	assert.False(t, policy.UsePackLimits)
 	assert.Equal(t, []string{"x"}, policy.Blocklist, "the blocklist is copied")
 
-	assert.False(t, ApplyLimits(&ToolPolicy{UsePackLimits: true}, limits.Limits{}).UsePackLimits,
-		"UsePackLimits comes from the limits")
+	assert.True(t, ApplyLimits(&ToolPolicy{UsePackLimits: true}, limits.Limits{}).UsePackLimits,
+		"the policy's own UsePackLimits survives")
+	assert.False(t, ApplyLimits(&ToolPolicy{}, limits.Limits{}).UsePackLimits)
 }

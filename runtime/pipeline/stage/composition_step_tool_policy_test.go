@@ -65,8 +65,12 @@ func TestStepToolPolicy_AgentStepLimit(t *testing.T) {
 	assert.Equal(t, 9, stepToolPolicy(step, nil, limits.Limits{MaxRounds: 9}).MaxRounds,
 		"unset agent-step limit: the tool-loop limit")
 	host := &pipeline.ToolPolicy{MaxRounds: 5}
-	assert.Equal(t, 70, stepToolPolicy(step, host, limits.Limits{AgentStepMaxRounds: 70}).MaxRounds,
-		"an explicit agent-step limit is the step's, not the turn's")
+	assert.Equal(t, 5, stepToolPolicy(step, host, limits.Limits{AgentStepMaxRounds: 70}).MaxRounds,
+		"the lower limit wins: the host policy's MaxRounds")
+	assert.Equal(t, 3, stepToolPolicy(step, host, limits.Limits{AgentStepMaxRounds: 3}).MaxRounds,
+		"the lower limit wins: the agent-step limit")
+	assert.Equal(t, 70, stepToolPolicy(step, nil, limits.Limits{AgentStepMaxRounds: 70}).MaxRounds,
+		"an agent-step limit above the tool-loop default applies")
 	prompt := &composition.Step{Kind: composition.KindPrompt}
 	assert.Equal(t, 1, stepToolPolicy(prompt, nil, limits.Limits{AgentStepMaxRounds: 7}).MaxRounds,
 		"a prompt step stays single-round")
