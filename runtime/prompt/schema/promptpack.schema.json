@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://promptpack.org/schema/latest/promptpack.schema.json",
   "title": "PromptPack Specification",
-  "description": "Schema for packaging, testing, and running multi-prompt conversational systems with multimodal, workflow, agent, agent-loop, skills, and composition support. Agents may be backed by a workflow state (AgentDef.state) to expose stateful, looping behavior. Workflow states may use 'composition' orchestration to run a declarative step graph (RFC 0010). A pack may declare the model providers it needs to run via the optional 'requires.providers' block (RFC 0012). Packs may declare governance facts (metadata.governance) and per-tool action scope (Tool.action_scope) so consequence is recorded alongside capability. Workflow states may declare who holds the next turn via 'control' (RFC 0014). Validator.fail_on_violation is deprecated — validators always enforce (RFC 0015). Governance may record the obligations a declaration triggers and the controls that discharge them, recurring reviews, and independence requirements; policy decision points carry an opaque 'extensions' slot (RFC 0016). Prompts and composition prompt/agent steps may name the provider requirement that runs them via 'provider' (RFC 0017).",
-  "version": "1.9.0",
+  "description": "Schema for packaging, testing, and running multi-prompt conversational systems with multimodal, workflow, agent, agent-loop, skills, and composition support. Agents may be backed by a workflow state (AgentDef.state) to expose stateful, looping behavior. Workflow states may use 'composition' orchestration to run a declarative step graph (RFC 0010). A pack may declare the model providers it needs to run via the optional 'requires.providers' block (RFC 0012). Packs may declare governance facts (metadata.governance) and per-tool action scope (Tool.action_scope) so consequence is recorded alongside capability. Workflow states may declare who holds the next turn via 'control' (RFC 0014). Validator.fail_on_violation is deprecated — validators always enforce (RFC 0015). Governance may record the obligations a declaration triggers and the controls that discharge them, recurring reviews, and independence requirements; policy decision points carry an opaque 'extensions' slot (RFC 0016). Prompts and composition prompt/agent steps may name the provider requirement that runs them via 'provider' (RFC 0017). Resource limits are runtime policy: WorkflowBudget, tool_policy.max_rounds, tool_policy.max_tool_calls_per_turn, TerminationPredicate.max_steps and retry.max_attempts are deprecated, and agent-step 'termination' is optional (RFC 0020).",
+  "version": "1.10.0",
   "type": "object",
   "required": ["id", "name", "version", "template_engine", "prompts"],
   "additionalProperties": false,
@@ -888,18 +888,16 @@
         
         "max_rounds": {
           "type": "integer",
-          "description": "Maximum number of LLM → tool → LLM cycles allowed per turn",
-          "minimum": 1,
-          "default": 5,
-          "examples": [3, 5, 10]
+          "deprecated": true,
+          "description": "DEPRECATED as of v1.10.0, removed in v2.0.0 (RFC 0020). Resource limits are runtime policy: runtimes bound every loop and report a stop at a limit as 'budget_exhausted'. Runtimes MUST NOT use this value as a limit unless an operator setting tells them to. Formerly: maximum number of LLM → tool → LLM cycles allowed per turn.",
+          "minimum": 1
         },
         
         "max_tool_calls_per_turn": {
           "type": "integer",
-          "description": "Maximum number of tool calls allowed in a single turn",
-          "minimum": 1,
-          "default": 10,
-          "examples": [1, 5, 10]
+          "deprecated": true,
+          "description": "DEPRECATED as of v1.10.0, removed in v2.0.0 (RFC 0020). Resource limits are runtime policy: runtimes bound every loop and report a stop at a limit as 'budget_exhausted'. Runtimes MUST NOT use this value as a limit unless an operator setting tells them to. Formerly: maximum number of tool calls allowed in a single turn.",
+          "minimum": 1
         },
         
         "blocklist": {
@@ -1686,11 +1684,12 @@
         },
         "engine": {
           "type": "object",
-          "description": "Optional runtime engine configuration for workflow execution. Hosts standardized fields like 'budget' for resource limits, alongside runtime-specific hints (timeout, concurrency, etc.).",
+          "description": "Optional runtime engine configuration for workflow execution: runtime-specific hints (timeout, concurrency, etc.). The 'budget' field is deprecated (RFC 0020).",
           "properties": {
             "budget": {
               "$ref": "#/$defs/WorkflowBudget",
-              "description": "Resource budget for workflow execution. Provides safety limits to prevent unbounded loops."
+              "deprecated": true,
+              "description": "DEPRECATED as of v1.10.0, removed in v2.0.0 (RFC 0020). Resource limits are runtime policy: runtimes bound every loop and report a stop at a limit as 'budget_exhausted'. Runtimes MUST NOT use this value as a limit unless an operator setting tells them to."
             }
           },
           "additionalProperties": true
@@ -1824,7 +1823,8 @@
 
     "WorkflowBudget": {
       "type": "object",
-      "description": "Resource budget for workflow execution. Provides a safety net to prevent unbounded loops. When any budget limit is reached, the workflow terminates with a budget-exhausted status. All fields are optional — omitting a field means no limit for that resource.",
+      "deprecated": true,
+      "description": "DEPRECATED as of v1.10.0, removed in v2.0.0 (RFC 0020). Resource limits are runtime policy: runtimes bound every loop and report a stop at a limit as 'budget_exhausted'. Runtimes MUST NOT use this value as a limit unless an operator setting tells them to. Formerly: resource budget for workflow execution.",
       "additionalProperties": false,
       "properties": {
         "max_total_visits": {
@@ -2121,11 +2121,11 @@
         },
         "termination": {
           "$ref": "#/$defs/TerminationPredicate",
-          "description": "REQUIRED. The condition under which the bounded loop exits. Without an explicit termination predicate, an agent step is invalid."
+          "description": "Optional condition under which the loop exits. Absent, or '{}', the step ends when the model returns a response with no tool calls. The runtime bounds the loop (RFC 0020)."
         },
         "output_schema": { "type": "string" }
       },
-      "required": ["kind", "prompt_task", "termination"]
+      "required": ["kind", "prompt_task"]
     },
 
     "ToolStep": {
@@ -2252,8 +2252,9 @@
       "properties": {
         "retry": {
           "type": "object",
+          "description": "Declares that the step may be retried. The number of attempts is runtime policy; 'retry: {}' is valid. A runtime MUST NOT retry an attempt that failed as 'budget_exhausted' (RFC 0020).",
           "properties": {
-            "max_attempts": { "type": "integer", "minimum": 1 }
+            "max_attempts": { "type": "integer", "minimum": 1, "deprecated": true, "description": "DEPRECATED as of v1.10.0, removed in v2.0.0 (RFC 0020). Resource limits are runtime policy: runtimes bound every loop and report a stop at a limit as 'budget_exhausted'. Runtimes MUST NOT use this value as a limit unless an operator setting tells them to." }
           }
         },
         "eval": {
@@ -2266,18 +2267,14 @@
 
     "TerminationPredicate": {
       "type": "object",
-      "description": "Termination condition for an agent step's bounded loop (RFC 0010).",
+      "description": "Termination condition for an agent step's loop (RFC 0010). '{}' is the same as no termination (RFC 0020).",
       "properties": {
-        "max_steps": { "type": "integer", "minimum": 1 },
+        "max_steps": { "type": "integer", "minimum": 1, "deprecated": true, "description": "DEPRECATED as of v1.10.0, removed in v2.0.0 (RFC 0020). Resource limits are runtime policy: runtimes bound every loop and report a stop at a limit as 'budget_exhausted'. Runtimes MUST NOT use this value as a limit unless an operator setting tells them to." },
         "tool_called": {
           "type": "string",
           "description": "Tool name; agent terminates when the LLM successfully invokes this tool."
         }
-      },
-      "anyOf": [
-        { "required": ["max_steps"] },
-        { "required": ["tool_called"] }
-      ]
+      }
     },
 
     "StepInput": {
