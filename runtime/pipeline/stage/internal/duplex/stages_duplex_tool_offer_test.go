@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -422,12 +423,17 @@ func TestDuplexToolOffer_ToolsOfferedIsPerTurn(t *testing.T) {
 	// update) would wait for a reply this test sends only after it.
 	h.awaitToolTurnEnded()
 	exec.revoke()
-	user := types.Message{Role: core.RoleUser, Content: "next"}
-	h.input <- core.StreamElement{Message: &user}
+	// The user types; the session replies only once it has the text. The
+	// stage begins the user's tool turn (the second update, then recording
+	// what the session holds as the turn's offer) before it sends the text
+	// on, so a reply sent sooner, as soon as the update shows, would answer
+	// input the session does not have yet, and could end before the turn has
+	// recorded its offer.
+	next := "next"
+	h.input <- core.StreamElement{Text: &next}
 	require.Eventually(t, func() bool {
-		updates, _ := h.sess().toolUpdates()
-		return len(updates) == 2
-	}, 2*time.Second, time.Millisecond, "the new turn withdraws the revoked tool")
+		return slices.Contains(h.sess().GetTexts(), next)
+	}, 2*time.Second, time.Millisecond, "the user's text never reached the session")
 	h.emit(textTurn("done", nil))
 	require.Eventually(t, func() bool { return len(h.output) >= 5 }, 2*time.Second, time.Millisecond)
 	elems := h.finish()
