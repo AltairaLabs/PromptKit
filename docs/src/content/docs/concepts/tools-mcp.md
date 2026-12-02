@@ -189,7 +189,7 @@ conv, err := sdk.Open("./app.pack.json", "builder",
 )
 ```
 
-Every loop runs to the lower of its `Limits` round limit and `ToolPolicy.MaxRounds` set with `sdk.WithToolPolicy`, when that is set: the lower limit always wins. `Limits.UsePackLimits` honors the pack's deprecated caps (`max_rounds`, `max_tool_calls_per_turn`, `termination.max_steps`), which can then only lower these limits. Without it they limit nothing. A host that builds pipelines from runtime pieces applies the same limits with `pipeline.ApplyLimits` on a provider or duplex stage's `ToolPolicy` and with `stage.CompositionExecutorDeps.Limits`.
+Every loop runs to the lower of its `Limits` round limit and `ToolPolicy.MaxRounds` set with `sdk.WithToolPolicy`, when that is set: the lower limit always wins. `Limits.UsePackLimits` honors the pack's deprecated caps (`max_rounds`, `max_tool_calls_per_turn`, `termination.max_steps`), which can then only lower these limits. Without it they limit nothing. A host that builds pipelines from runtime pieces applies the same limits with `pipeline.ApplyLimits` on a provider or duplex stage's `ToolPolicy` and with `stage.CompositionExecutorDeps.Limits`. It passes `CompositionExecutorDeps.ToolPolicy` its own policy without `ApplyLimits`: the composition executor applies `Limits` to each step itself, and a policy that already carries the tool loop's limit caps every agent step at it.
 
 `sdk.WithToolPolicy` sets a `pipeline.ToolPolicy` from Go. It applies to every tool loop the conversation runs: text, voice in VAD mode, a realtime duplex session (`OpenDuplex` with a provider that streams audio itself), each workflow state, and each step of a composition. It carries the limits a pack cannot declare:
 

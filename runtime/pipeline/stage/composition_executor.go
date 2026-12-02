@@ -107,8 +107,11 @@ type CompositionExecutorDeps struct {
 	// prompt and agent step. False validates.
 	SkipContentValidation bool
 
-	// ToolPolicy is the host's tool policy, the base of every prompt and agent
-	// step's (see stepToolPolicy). Nil: the step's bounds alone.
+	// ToolPolicy is the host's own tool policy, the base of every prompt and
+	// agent step's (see stepToolPolicy). Pass it raw, WITHOUT
+	// pipeline.ApplyLimits: the executor applies Limits to each step itself.
+	// A policy that already carries the tool loop's limit (ApplyLimits always
+	// sets MaxRounds) caps every agent step at it. Nil: Limits alone.
 	ToolPolicy *pipeline.ToolPolicy
 
 	// Limits are the operator's resource limits (RFC 0020). An agent step's

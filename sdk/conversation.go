@@ -847,6 +847,7 @@ func (c *Conversation) buildPipelineConfig(
 		SkipContentValidation: c.config.skipContentValidation,
 		StreamHold:            c.config.streamHold,
 		ToolPolicy:            c.callerToolPolicy(),
+		CompositionToolPolicy: c.config.toolPolicy,
 		Limits:                c.limits(),
 		InferenceRegistry:     c.config.inferenceRegistry,
 		ProviderBinding:       newHostBinding(c.config),

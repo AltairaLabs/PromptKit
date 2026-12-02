@@ -3,6 +3,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 
@@ -132,6 +133,18 @@ func TestWithLimits_LowerRoundLimitWins(t *testing.T) {
 	}
 }
 
+// The same limits leave a plain turn at its tool-loop limit: the agent-step
+// limit is only an agent step's.
+func TestWithLimits_TurnKeepsItsOwnRoundLimit(t *testing.T) {
+	provider := newAlwaysCallProvider()
+	conv := openPackCapsConv(t, `{}`, provider, WithLimits(Limits{MaxRounds: 2, AgentStepMaxRounds: 4}))
+
+	_, err := conv.Send(context.Background(), "where is my order?")
+	require.Error(t, err)
+	assert.Equal(t, limits.LimitMaxRounds, limits.ExhaustedLimit(err))
+	assert.Equal(t, 2, provider.roundsSeen())
+}
+
 // A host's WithToolPolicy UsePackLimits survives WithLimits, which does not
 // set it: the pack's cap still applies.
 func TestWithLimits_KeepsToolPolicyUsePackLimits(t *testing.T) {
@@ -250,6 +263,25 @@ func TestComposition_AgentStepMaxStepsIgnored(t *testing.T) {
 		assert.Equal(t, limits.LimitAgentStepMaxRounds, limits.ExhaustedLimit(err))
 		assert.Equal(t, 3, provider.roundsSeen())
 	})
+	t.Run("the agent-step limit is not capped by the tool-loop limit", func(t *testing.T) {
+		provider := newAlwaysCallProvider()
+		conv := openPackCapsComposition(t, ``, provider, WithLimits(Limits{MaxRounds: 2, AgentStepMaxRounds: 4}))
+
+		_, err := conv.Send(context.Background(), "find my order")
+		require.Error(t, err)
+		assert.Equal(t, limits.LimitAgentStepMaxRounds, limits.ExhaustedLimit(err))
+		assert.Equal(t, 4, provider.roundsSeen())
+	})
+	for _, rounds := range []int{6, limits.DefaultMaxRounds + 10} {
+		t.Run(fmt.Sprintf("agent-step limit %d with the default tool-loop limit", rounds), func(t *testing.T) {
+			provider := newAlwaysCallProvider()
+			conv := openPackCapsComposition(t, ``, provider, WithLimits(Limits{AgentStepMaxRounds: rounds}))
+
+			_, err := conv.Send(context.Background(), "find my order")
+			require.Error(t, err)
+			assert.Equal(t, rounds, provider.roundsSeen())
+		})
+	}
 	t.Run("the lower of the host policy and the agent-step limit wins", func(t *testing.T) {
 		provider := newAlwaysCallProvider()
 		conv := openPackCapsComposition(t, `{"max_steps": 1}`, provider,
