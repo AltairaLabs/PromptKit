@@ -15,6 +15,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
@@ -49,6 +50,11 @@ type realtimeToolProvider struct {
 	// sessionOnlyUpdatable makes them providers.StreamSessionUpdaters that
 	// are not StreamToolUpdaters.
 	sessionOnlyUpdatable bool
+	// replyOnly gives the stage sessions that cannot take tool responses
+	// without replying (no providers.SilentToolResponder), as Gemini Live's.
+	replyOnly bool
+	// silentErr is what the sessions' SendToolResponsesWithoutReply returns.
+	silentErr error
 
 	mu      sync.Mutex
 	sess    *realtimeToolSession
@@ -67,11 +73,15 @@ func (p *realtimeToolProvider) CreateStreamSession(
 		script:            p.script,
 		onClose:           p.onClose,
 		replyDelay:        p.replyDelay,
+		silentErr:         p.silentErr,
 	}
 	p.mu.Lock()
 	p.sess = s
 	p.created = append(p.created, *req)
 	p.mu.Unlock()
+	if p.replyOnly {
+		return replyOnlyToolSession{StreamInputSession: s, ToolResponseSupport: s}, nil
+	}
 	if p.failUpdates {
 		return &failingUpdateSession{realtimeToolSession: s}, nil
 	}
@@ -115,10 +125,12 @@ type realtimeToolSession struct {
 	onClose    func()
 	closeOnce  sync.Once
 	replyDelay time.Duration
+	silentErr  error
 
 	mu             sync.Mutex
 	closed         bool
 	sent           [][]providers.ToolResponse
+	silent         [][]providers.ToolResponse
 	sentAfterClose int
 	script         [][]providers.StreamChunk
 	// updates are the tool lists UpdateTools was called with (an updating
@@ -127,6 +139,13 @@ type realtimeToolSession struct {
 	log     []string
 	// instructions are the instructions UpdateSession was called with.
 	instructions []string
+}
+
+// replyOnlyToolSession is a realtimeToolSession that can only answer tool
+// calls with responses that start a reply.
+type replyOnlyToolSession struct {
+	providers.StreamInputSession
+	providers.ToolResponseSupport
 }
 
 // updatingToolSession is a realtimeToolSession whose tools can be changed.
@@ -224,6 +243,26 @@ func (s *realtimeToolSession) SendToolResponses(_ context.Context, resp []provid
 	s.log = append(s.log, "responses")
 	s.mu.Unlock()
 	return nil
+}
+
+// SendToolResponsesWithoutReply records a batch sent without asking the
+// model for a reply: no scripted reply follows it.
+func (s *realtimeToolSession) SendToolResponsesWithoutReply(_ context.Context, resp []providers.ToolResponse) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		s.sentAfterClose++
+		return errors.New("session closed")
+	}
+	s.silent = append(s.silent, resp)
+	s.log = append(s.log, "silent_responses")
+	return s.silentErr
+}
+
+func (s *realtimeToolSession) silentResponses() [][]providers.ToolResponse {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([][]providers.ToolResponse(nil), s.silent...)
 }
 
 // EmitChunk emits a chunk on the session, counting it.
@@ -401,6 +440,10 @@ type realtimeOpts struct {
 	sessionUpdatable bool
 	// sessionOnlyUpdatable makes it a StreamSessionUpdater only.
 	sessionOnlyUpdatable bool
+	// replyOnly makes it a session with no providers.SilentToolResponder.
+	replyOnly bool
+	// silentErr is what its SendToolResponsesWithoutReply returns.
+	silentErr error
 	// hookReg is the stage's hook registry; nil for none.
 	hookReg *hooks.Registry
 	// finalWait and toolWaitLimit replace the stage's waits once input
@@ -430,6 +473,8 @@ func startRealtime(t *testing.T, o realtimeOpts) *realtimeHarness {
 		partsSupport:         o.partsSupport,
 		sessionUpdatable:     o.sessionUpdatable,
 		sessionOnlyUpdatable: o.sessionOnlyUpdatable,
+		replyOnly:            o.replyOnly,
+		silentErr:            o.silentErr,
 	}
 	cfg := baseConfig()
 	cfg.Tools = o.sessionTools
@@ -538,6 +583,15 @@ func (h *realtimeHarness) awaitSent(n int) [][]providers.ToolResponse {
 	require.Eventually(h.t, func() bool { return len(h.sess().sentResponses()) >= n },
 		2*time.Second, time.Millisecond, "expected %d tool response batches", n)
 	return h.sess().sentResponses()
+}
+
+// awaitSilent waits until the session has been sent n batches of tool
+// responses that ask for no reply, and returns them.
+func (h *realtimeHarness) awaitSilent(n int) [][]providers.ToolResponse {
+	h.t.Helper()
+	require.Eventually(h.t, func() bool { return len(h.sess().silentResponses()) >= n },
+		2*time.Second, time.Millisecond, "expected %d tool response batches sent without a reply", n)
+	return h.sess().silentResponses()
 }
 
 // finish ends the session from the provider side and returns everything the
@@ -776,39 +830,44 @@ func TestDuplexTools_ParallelLimit(t *testing.T) {
 	}
 }
 
-func TestDuplexTools_MaxRoundsRefusesUntilTheNextTurn(t *testing.T) {
+// The limit round's results start the one reply allowed past the limit
+// (RFC 0020 rule 3). Its calls run nothing and are answered without asking
+// the model for another reply; the tool turn ends there, and the next user
+// turn's calls run.
+func TestDuplexTools_MaxRoundsAnswersPastLimitCallsWithoutAReply(t *testing.T) {
 	exec := &realtimeToolExec{result: json.RawMessage(`{"temp":21}`)}
 	h := startRealtime(t, realtimeOpts{
 		registry: newWeatherRegistry(t, exec),
 		policy:   &pipeline.ToolPolicy{MaxRounds: 2},
 		script: [][]providers.StreamChunk{
 			toolCallTurn(weatherCall("c2")), // round 2: runs, and reaches the limit
-			toolCallTurn(weatherCall("c3")), // round 3: refused
-			textTurn("giving up", nil),
+			toolCallTurn(weatherCall("c3")), // the reply past the limit: refused
+			textTurn("it is 21 degrees", nil),
 		},
 	})
 
 	h.emit(toolCallTurn(weatherCall("c1")))
-	sent := h.awaitSent(3)
+	silent := h.awaitSilent(1)
 	refusal := "Tool weather not executed: the turn's tool calls were stopped: provider stage: max rounds (2) exceeded"
+	assert.Equal(t, [][]providers.ToolResponse{{{ToolCallID: "c3", Result: refusal, IsError: true}}}, silent)
 	assert.Equal(t, [][]providers.ToolResponse{
 		{{ToolCallID: "c1", Result: weatherResult}},
 		{{ToolCallID: "c2", Result: weatherResult}},
-		{{ToolCallID: "c3", Result: refusal, IsError: true}},
-	}, sent)
+	}, h.sess().sentResponses(), "only the 2 limit rounds' results ask for a reply")
 	assert.Equal(t, []string{"weather", "weather"}, exec.calls(), "the refused call never ran")
+	h.awaitToolTurnEnded()
 
 	// The next user turn starts a new tool turn: its call runs.
-	h.awaitToolTurnEnded() // by "giving up"
 	user := types.Message{Role: core.RoleUser, Content: "and tomorrow?"}
 	h.input <- core.StreamElement{Message: &user}
 	h.awaitNewToolTurn(nil)
 	h.emit(toolCallTurn(weatherCall("c4")))
-	sent = h.awaitSent(4)
-	assert.Equal(t, []providers.ToolResponse{{ToolCallID: "c4", Result: weatherResult}}, sent[3])
+	sent := h.awaitSent(3)
+	assert.Equal(t, []providers.ToolResponse{{ToolCallID: "c4", Result: weatherResult}}, sent[2])
 	assert.Equal(t, []string{"weather", "weather", "weather"}, exec.calls())
 
 	elems := h.finish()
+	assert.Equal(t, 0, h.sess().sendsAfterClose())
 	errs := streamErrors(elems)
 	require.Len(t, errs, 1, "the limit is reported once")
 	var maxRounds *core.MaxRoundsError
@@ -848,18 +907,44 @@ func TestDuplexTools_CostBudgetRefusesTheRound(t *testing.T) {
 	assert.Equal(t, budget, errs[0].Error())
 }
 
-// A model that answers every refusal of a stopped tool turn with another tool
-// call gets two refusals; the next call closes the session.
-func TestDuplexTools_RefusalLoopClosesTheSession(t *testing.T) {
+// A failed send of the refusals past the limit is logged with its error; a
+// send that succeeds logs nothing.
+func TestDuplexTools_FailedSendPastTheLimitIsLogged(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{{"fails", errors.New("socket gone"), true}, {"succeeds", nil, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := captureLogSync(t)
+			h := startRealtime(t, realtimeOpts{
+				registry:  newWeatherRegistry(t, &realtimeToolExec{result: json.RawMessage(`{"temp":21}`)}),
+				policy:    &pipeline.ToolPolicy{MaxRounds: 1},
+				silentErr: tc.err,
+				script:    [][]providers.StreamChunk{toolCallTurn(weatherCall("c2"))},
+			})
+			h.emit(toolCallTurn(weatherCall("c1")))
+			h.awaitSilent(1)
+			h.finish()
+			logged := strings.Contains(logs.String(),
+				`msg="DuplexProviderStage: failed to send tool responses" error="socket gone"`)
+			assert.Equal(t, tc.want, logged, "logs: %s", logs.String())
+		})
+	}
+}
+
+// A session that cannot take tool responses without replying is closed at
+// the first batch of calls past the limit: the refusal is recorded, not sent,
+// so the reply that followed the limit round is the last paid one.
+func TestDuplexTools_PastLimitCallsCloseASessionThatAlwaysReplies(t *testing.T) {
 	exec := &realtimeToolExec{result: json.RawMessage(`{"temp":21}`)}
 	h := startRealtime(t, realtimeOpts{
-		registry: newWeatherRegistry(t, exec),
-		policy:   &pipeline.ToolPolicy{MaxRounds: 1},
+		registry:  newWeatherRegistry(t, exec),
+		policy:    &pipeline.ToolPolicy{MaxRounds: 1},
+		replyOnly: true,
 		script: [][]providers.StreamChunk{
 			toolCallTurn(weatherCall("c2")),
 			toolCallTurn(weatherCall("c3")),
-			toolCallTurn(weatherCall("c4")),
-			toolCallTurn(weatherCall("c5")),
 		},
 	})
 
@@ -867,27 +952,24 @@ func TestDuplexTools_RefusalLoopClosesTheSession(t *testing.T) {
 	elems := drainUntilClosed(t, h.output)
 	require.NoError(t, <-h.done)
 
-	refusal := func(id string) []providers.ToolResponse {
-		return []providers.ToolResponse{{
-			ToolCallID: id,
-			Result:     "Tool weather not executed: the turn's tool calls were stopped: provider stage: max rounds (1) exceeded",
-			IsError:    true,
-		}}
-	}
-	assert.Equal(t, [][]providers.ToolResponse{
-		{{ToolCallID: "c1", Result: weatherResult}},
-		refusal("c2"),
-		refusal("c3"),
-	}, h.sess().sentResponses(), "two refusal batches, then nothing")
+	assert.Equal(t, [][]providers.ToolResponse{{{ToolCallID: "c1", Result: weatherResult}}},
+		h.sess().sentResponses(), "only the limit round's results are sent")
+	assert.Empty(t, h.sess().silentResponses())
 	assert.True(t, h.sess().isClosed())
+	assert.Equal(t, 0, h.sess().sendsAfterClose())
 	assert.Equal(t, []string{"weather"}, exec.calls())
+	results := toolResultMessages(elems)
+	require.Len(t, results, 2, "the refusal is recorded downstream")
+	assert.Equal(t, "c2", results[1].ID)
+	assert.Equal(t, "Tool weather not executed: the turn's tool calls were stopped: "+
+		"provider stage: max rounds (1) exceeded", results[1].Error)
 	errs := streamErrors(elems)
 	require.Len(t, errs, 2)
 	assert.Equal(t, "provider stage: max rounds (1) exceeded", errs[0].Error())
-	assert.Equal(t, "duplex provider stage: closing the session: the model kept calling tools "+
-		"after its tool turn was stopped: provider stage: max rounds (1) exceeded", errs[1].Error())
-	var maxRounds *core.MaxRoundsError
-	assert.ErrorAs(t, errs[1], &maxRounds)
+	assert.Equal(t, "duplex provider stage: closing the session: the model called tools past its tool turn's "+
+		"limit, and refusing them would start another reply: provider stage: max rounds (1) exceeded",
+		errs[1].Error())
+	assert.True(t, errors.Is(errs[1], limits.ErrBudgetExhausted))
 }
 
 // A round queued while an earlier round of the same tool turn runs is
@@ -906,15 +988,13 @@ func TestDuplexTools_RoundQueuedBehindAStoppingRoundIsRefused(t *testing.T) {
 		"the second round is queued behind the first")
 	close(exec.gate)
 
-	sent := h.awaitSent(2)
-	assert.Equal(t, [][]providers.ToolResponse{
-		{{ToolCallID: "c1", Result: weatherResult}},
-		{{
-			ToolCallID: "c2",
-			Result:     "Tool weather not executed: the turn's tool calls were stopped: provider stage: max rounds (1) exceeded",
-			IsError:    true,
-		}},
-	}, sent)
+	silent := h.awaitSilent(1)
+	assert.Equal(t, [][]providers.ToolResponse{{{ToolCallID: "c1", Result: weatherResult}}}, h.sess().sentResponses())
+	assert.Equal(t, [][]providers.ToolResponse{{{
+		ToolCallID: "c2",
+		Result:     "Tool weather not executed: the turn's tool calls were stopped: provider stage: max rounds (1) exceeded",
+		IsError:    true,
+	}}}, silent, "past the limit: answered without asking for a reply")
 	assert.Equal(t, []string{"weather"}, exec.calls(), "the queued round never ran")
 	h.finish()
 }
@@ -933,12 +1013,13 @@ func TestDuplexTools_RoundPastTheLimitIsRefused(t *testing.T) {
 	// Round 1 repeats a call: the repeat is fed back, not run, and the round
 	// limit stops the turn after it, as after any round.
 	h.emit(toolCallTurn(weatherCall("c1"), weatherCall("c2")))
-	sent := h.awaitSent(2)
+	silent := h.awaitSilent(1)
+	assert.Len(t, h.sess().sentResponses(), 1, "only round 1's results ask for a reply")
 	assert.Equal(t, []providers.ToolResponse{{
 		ToolCallID: "c3",
 		Result:     "Tool weather not executed: the turn's tool calls were stopped: provider stage: max rounds (1) exceeded",
 		IsError:    true,
-	}}, sent[1])
+	}}, silent[0])
 	elems := h.finish()
 	assert.Equal(t, []string{"weather"}, exec.calls(),
 		"round 1 ran only its first call (the repeat was fed back); round 2, past the limit, ran nothing")

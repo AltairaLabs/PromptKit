@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
@@ -47,7 +48,12 @@ import (
 // and every later call of the same tool turn is refused without running. The
 // session stays open and the next tool turn starts fresh, unless the model
 // keeps calling tools: past maxStoppedTurnRefusals refused batches the session
-// is closed. The cost budget is different: MaxCostUSD bounds the whole
+// is closed. A runtime limit (budget_exhausted: the round limit, a workflow
+// limit) allows one model reply past it, the reply to the limit round's
+// results: calls in that reply are refused without asking the model for
+// another reply where the session can take them so, and the tool turn ends;
+// any other session is closed (refusePastLimit). The cost budget is
+// different: MaxCostUSD bounds the whole
 // session, so once the spend passes it the calls are refused (the refusals are
 // recorded downstream but not sent: a tool response starts another paid
 // reply) and the session is closed.
@@ -235,6 +241,9 @@ type duplexToolResult struct {
 	// time the round finished: the session is ending, and the round's
 	// responses (a canceled tool's error among them) are not sent.
 	stopped bool
+	// noReply is set when the responses are sent without asking the model
+	// for a reply (refusePastLimit).
+	noReply bool
 }
 
 // toolPolicy is the policy in force: the stage's merged with the prompt's
@@ -1038,6 +1047,9 @@ func (s *DuplexProviderStage) runToolJob(ctx context.Context, job *duplexToolJob
 		return res
 	}
 	if err := s.calls.stopped(job.turn); err != nil {
+		if errors.Is(err, limits.ErrBudgetExhausted) {
+			return s.refusePastLimit(job, err, nil)
+		}
 		return s.refuseStoppedTurn(job, err)
 	}
 	if limit := job.turn.MaxRounds; job.rr.Round > limit {
@@ -1048,7 +1060,7 @@ func (s *DuplexProviderStage) runToolJob(ctx context.Context, job *duplexToolJob
 		if s.calls.stop(job.turn, err) {
 			report = err
 		}
-		return toolRoundResult(refuseUnanswered(job.calls, nil, nil, err), nil, report)
+		return s.refusePastLimit(job, err, report)
 	}
 	return s.runRound(ctx, job)
 }
@@ -1108,6 +1120,29 @@ func (s *DuplexProviderStage) refuseStoppedTurn(job *duplexToolJob, cause error)
 	res := toolRoundResult(refusals, nil, fmt.Errorf(
 		"duplex provider stage: closing the session: the model kept calling tools after its tool turn was stopped: %w",
 		cause))
+	res.elem.Meta.ToolResponses = nil // recorded, not sent: the session closes instead
+	res.closeSession = true
+	return res
+}
+
+// refusePastLimit answers the calls of a batch made once a runtime limit
+// (cause, budget_exhausted) stopped its tool turn: no tool runs, and the
+// model is not asked for another reply, so the turn costs at most the one
+// reply that followed the limit round (RFC 0020 rule 3). A session that can
+// take results without replying (providers.SilentToolResponder) is sent the
+// refusals so, and the tool turn ends. Any other is closed: the refusals are
+// recorded, not sent, and the close is reported. report is the stop's own
+// report, when this batch is the one that stopped the turn.
+func (s *DuplexProviderStage) refusePastLimit(job *duplexToolJob, cause, report error) *duplexToolResult {
+	res := toolRoundResult(refuseUnanswered(job.calls, nil, nil, cause), nil, report)
+	if _, ok := s.session.(providers.SilentToolResponder); ok {
+		res.noReply = true
+		s.calls.endTurn(job.turn)
+		return res
+	}
+	s.calls.setTerminal()
+	res.err = fmt.Errorf("duplex provider stage: closing the session: "+
+		"the model called tools past its tool turn's limit, and refusing them would start another reply: %w", cause)
 	res.elem.Meta.ToolResponses = nil // recorded, not sent: the session closes instead
 	res.closeSession = true
 	return res
@@ -1316,6 +1351,10 @@ func (s *DuplexProviderStage) sendToolRound(
 	dt.sendMu.Lock()
 	defer dt.sendMu.Unlock()
 	if dt.closed || res.stopped || ctx.Err() != nil {
+		return
+	}
+	if res.noReply {
+		s.sendToolResponsesWithoutReply(ctx, responses)
 		return
 	}
 	if !res.closeSession && res.turn != nil {

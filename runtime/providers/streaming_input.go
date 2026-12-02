@@ -546,6 +546,22 @@ type ToolResponse struct {
 	Parts []types.ContentPart `json:"parts,omitempty"`
 }
 
+// SilentToolResponder is an optional interface for streaming sessions that
+// can answer the model's tool calls without asking it for a reply: the
+// results join the conversation, and the model replies next to the caller's
+// next input. The duplex pipeline uses it for the calls of a tool turn a
+// runtime limit stopped, so the stop costs no further paid reply. A session
+// without it is closed instead of being sent those results.
+//
+// OpenAI Realtime adds the function_call_output items with no
+// response.create. Gemini Live cannot: a blocking call's response always
+// starts a reply.
+type SilentToolResponder interface {
+	// SendToolResponsesWithoutReply adds responses to the conversation and
+	// asks for no reply.
+	SendToolResponsesWithoutReply(ctx context.Context, responses []ToolResponse) error
+}
+
 // ToolResponsePartsSupport is an optional interface for streaming sessions
 // that can send a tool result's media parts (ToolResponse.Parts) to the model.
 // A session without it, or returning false, is sent the same responses and

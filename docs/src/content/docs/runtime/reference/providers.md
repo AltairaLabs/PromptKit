@@ -326,6 +326,7 @@ The package provides:
   - [func \(s \*SSEScanner\) Err\(\) error](<#SSEScanner.Err>)
   - [func \(s \*SSEScanner\) Scan\(\) bool](<#SSEScanner.Scan>)
 - [type SendableContentProvider](<#SendableContentProvider>)
+- [type SilentToolResponder](<#SilentToolResponder>)
 - [type StreamChunk](<#StreamChunk>)
   - [func BargeMarker\(\) StreamChunk](<#BargeMarker>)
 - [type StreamConsumer](<#StreamConsumer>)
@@ -4292,6 +4293,21 @@ type SendableContentProvider interface {
 }
 ```
 
+<a name="SilentToolResponder"></a>
+## type [SilentToolResponder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L559-L563>)
+
+SilentToolResponder is an optional interface for streaming sessions that can answer the model's tool calls without asking it for a reply: the results join the conversation, and the model replies next to the caller's next input. The duplex pipeline uses it for the calls of a tool turn a runtime limit stopped, so the stop costs no further paid reply. A session without it is closed instead of being sent those results.
+
+OpenAI Realtime adds the function\_call\_output items with no response.create. Gemini Live cannot: a blocking call's response always starts a reply.
+
+```go
+type SilentToolResponder interface {
+    // SendToolResponsesWithoutReply adds responses to the conversation and
+    // asks for no reply.
+    SendToolResponsesWithoutReply(ctx context.Context, responses []ToolResponse) error
+}
+```
+
 <a name="StreamChunk"></a>
 ## type [StreamChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L54-L170>)
 
@@ -5456,7 +5472,7 @@ type ToolResponse struct {
 ```
 
 <a name="ToolResponsePartsSupport"></a>
-## type [ToolResponsePartsSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L553-L555>)
+## type [ToolResponsePartsSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L569-L571>)
 
 ToolResponsePartsSupport is an optional interface for streaming sessions that can send a tool result's media parts \(ToolResponse.Parts\) to the model. A session without it, or returning false, is sent the same responses and sends only their text Result.
 

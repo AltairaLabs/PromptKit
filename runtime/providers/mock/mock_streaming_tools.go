@@ -74,6 +74,21 @@ func (m *MockStreamSession) SendToolResponses(_ context.Context, responses []pro
 	return nil
 }
 
+// SendToolResponsesWithoutReply records a batch of tool results and starts
+// no continuation, as OpenAI Realtime adds function_call_output items with no
+// response.create (providers.SilentToolResponder).
+func (m *MockStreamSession) SendToolResponsesWithoutReply(_ context.Context, responses []providers.ToolResponse) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closeCalled {
+		return errors.New(errSessionClosed)
+	}
+	m.toolResponses = append(m.toolResponses, responses...)
+	return nil
+}
+
+var _ providers.SilentToolResponder = (*MockStreamSession)(nil)
+
 // ReceivedToolResponses returns a snapshot of every tool response the
 // session has received via SendToolResponse/SendToolResponses. Tests
 // use this to verify the runtime sent back the expected payload for a
