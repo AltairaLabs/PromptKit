@@ -144,6 +144,17 @@ type ToolCallRecorder = provider.ToolCallRecorder
 // workflow.StateMachine.CheckToolCall. See provider.ToolCallLimiter.
 type ToolCallLimiter = provider.ToolCallLimiter
 
+// ToolCallReserver is an optional interface a WorkflowStateResolver, or a
+// composition's ToolCallRecorder, may implement so concurrent calls against
+// one workflow check and hold a tool-call slot in one step (a host forwards
+// it to workflow.StateMachine.ReserveToolCall). The tool runner and a
+// composition's tool steps prefer it to ToolCallLimiter and ToolCallRecorder.
+// See provider.ToolCallReserver.
+type ToolCallReserver = provider.ToolCallReserver
+
+// ToolCallReservation is a slot a ToolCallReserver reserved.
+type ToolCallReservation = provider.ToolCallReservation
+
 // StreamHoldConfig sizes the segments a stream_hold: segment output guardrail
 // judges a streamed reply in, and bounds its judging. It is per conversation,
 // not per guardrail: every segment guardrail judges the same segments. Zero

@@ -175,13 +175,20 @@ func (c *Conversation) rewriteAnswer(
 
 // settled forgets the approvals recorded for resolutions, now given to the
 // model.
+// A prepared answer delivered now is counted toward the workflow's tool-call
+// limit.
 func (c *Conversation) settled(resolutions []*sdktools.ToolResolution) {
 	c.settledMu.Lock()
-	defer c.settledMu.Unlock()
+	var confirms []func()
 	for _, res := range resolutions {
 		delete(c.admitted, res.ID)
+		if p, ok := c.prepared[res]; ok && p.confirm != nil {
+			confirms = append(confirms, p.confirm)
+		}
 		delete(c.prepared, res) // delivered: its admissions stand
 	}
+	c.settledMu.Unlock()
+	runReleases(confirms)
 }
 
 // forgetSettled forgets every approval and prepared answer not yet given to

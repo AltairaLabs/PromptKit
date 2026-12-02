@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
@@ -296,6 +298,69 @@ func TestWorkflow_CompositionLoopingAgentStepStopsAtTheLimit(t *testing.T) {
 	assert.Equal(t, limits.LimitMaxToolCalls, limits.ExhaustedLimit(err))
 	exec.mu.Lock()
 	assert.Equal(t, []string{"1", "2", "3"}, exec.texts, "exactly the limit's calls run")
+	exec.mu.Unlock()
+	assert.Equal(t, 3, wc.Context().TotalToolCalls)
+}
+
+// parallelToolStepsPackJSON: the entry state is a composition whose parallel
+// step runs six note tool steps at once.
+const parallelToolStepsPackJSON = `{
+	"id": "parallel-budget-pack", "version": "1.0.0",
+	"template_engine": {"version": "v1", "syntax": "handlebars", "features": []},
+	"prompts": {"done_prompt": {"id": "done_prompt", "name": "Done", "version": "1.0.0", "system_template": "Done."}},
+	"tools": {
+		"note": {"name": "note", "description": "record a note",
+			"parameters": {"type": "object", "properties": {"text": {"type": "string"}}}}
+	},
+	"workflow": {
+		"version": 1, "entry": "compose",
+		"states": {
+			"compose": {"orchestration": "composition", "composition": "flow", "on_event": {"Finish": "done"}},
+			"done": {"prompt_task": "done_prompt"}
+		}
+	},
+	"compositions": {"flow": {"version": 1, "output": "p",
+		"steps": [{"id": "p", "kind": "parallel",
+			"branches": [
+				{"id": "b1", "kind": "tool", "tool": "note", "args": {"text": "1"}},
+				{"id": "b2", "kind": "tool", "tool": "note", "args": {"text": "2"}},
+				{"id": "b3", "kind": "tool", "tool": "note", "args": {"text": "3"}},
+				{"id": "b4", "kind": "tool", "tool": "note", "args": {"text": "4"}},
+				{"id": "b5", "kind": "tool", "tool": "note", "args": {"text": "5"}},
+				{"id": "b6", "kind": "tool", "tool": "note", "args": {"text": "6"}}],
+			"reduce": {"strategy": "barrier", "into": "out"}}]}}
+}`
+
+// slowNoteExecutor is noteExecutor taking a moment per call, so parallel
+// steps overlap.
+type slowNoteExecutor struct{ noteExecutor }
+
+func (e *slowNoteExecutor) Execute(
+	ctx context.Context, d *tools.ToolDescriptor, args json.RawMessage,
+) (json.RawMessage, error) {
+	time.Sleep(2 * time.Millisecond)
+	return e.noteExecutor.Execute(ctx, d, args)
+}
+
+// Parallel tool steps cannot both take the workflow's last tool-call slot:
+// exactly the limit's steps run, and the others fail with budget_exhausted.
+func TestWorkflow_ParallelToolStepsNeverOverrunTheLimit(t *testing.T) {
+	wc, err := OpenWorkflow(createTestPackFile(t, parallelToolStepsPackJSON), WithSkipSchemaValidation(),
+		WithProvider(mock.NewToolProvider("mock", "mock-model", false, nil)),
+		WithLimits(Limits{WorkflowMaxToolCalls: 3}))
+	require.NoError(t, err)
+	defer wc.Close()
+	exec := &slowNoteExecutor{}
+	wc.ActiveConversation().ToolRegistry().RegisterExecutor(exec)
+
+	_, err = wc.Send(context.Background(), "go")
+
+	require.ErrorIs(t, err, ErrBudgetExhausted)
+	assert.Equal(t, limits.LimitMaxToolCalls, limits.ExhaustedLimit(err))
+	assert.Equal(t, 3, strings.Count(err.Error(), "workflow budget exhausted: max_tool_calls 3 reached limit 3"),
+		"each of the three refused steps fails at the limit: %v", err)
+	exec.mu.Lock()
+	assert.Len(t, exec.texts, 3, "exactly the limit's steps run")
 	exec.mu.Unlock()
 	assert.Equal(t, 3, wc.Context().TotalToolCalls)
 }

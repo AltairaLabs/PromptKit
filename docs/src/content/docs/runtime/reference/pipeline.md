@@ -468,6 +468,8 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
   - [func \(s \*TokenBudgetStage\) Process\(ctx context.Context, input \<\-chan StreamElement, output chan\<\- StreamElement\) error](<#TokenBudgetStage.Process>)
 - [type ToolCallLimiter](<#ToolCallLimiter>)
 - [type ToolCallRecorder](<#ToolCallRecorder>)
+- [type ToolCallReservation](<#ToolCallReservation>)
+- [type ToolCallReserver](<#ToolCallReserver>)
 - [type ToolCallRunner](<#ToolCallRunner>)
 - [type ToolLoading](<#ToolLoading>)
   - [func \(l ToolLoading\) Stable\(\) bool](<#ToolLoading.Stable>)
@@ -836,7 +838,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L216>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L266>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1417,7 +1419,7 @@ type CallRateWindow struct {
 ```
 
 <a name="NewCallRateWindow"></a>
-### func [NewCallRateWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L282>)
+### func [NewCallRateWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L293>)
 
 ```go
 func NewCallRateWindow() *CallRateWindow
@@ -1602,7 +1604,7 @@ type CompactionStrategy interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L67-L187>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L67-L189>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -1722,8 +1724,10 @@ type CompositionExecutorDeps struct {
     // ToolCallRecorder, when set, is told of every tool call a step runs: a
     // tool step's call, and each call an agent step's provider stage counts.
     // The enclosing workflow's tool-call limit counts them, as it counts the
-    // calls its states make. When it also implements ToolCallLimiter, it is
-    // asked before each of those calls, and a non-nil error stops the step:
+    // calls its states make. When it also implements ToolCallReserver, each
+    // of those calls reserves its slot before it runs, so parallel steps
+    // cannot both take the last one; otherwise, when it implements
+    // ToolCallLimiter, it is asked before each call. A stop fails the step:
     // a tool step fails with it without running, and an agent step's turn
     // ends with it (RFC 0020 rule 3). Nil counts nothing.
     ToolCallRecorder ToolCallRecorder
@@ -6683,7 +6687,7 @@ const (
 ```
 
 <a name="ParseStructuredOutputMode"></a>
-### func [ParseStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L218>)
+### func [ParseStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L229>)
 
 ```go
 func ParseStructuredOutputMode(raw string) StructuredOutputMode
@@ -7027,6 +7031,36 @@ type ToolCallRecorder interface {
 }
 ```
 
+<a name="ToolCallReservation"></a>
+## type [ToolCallReservation](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/state_handoff.go#L159-L164>)
+
+ToolCallReservation is a slot ToolCallReserver reserved. The first of Confirm and Release settles it.
+
+```go
+type ToolCallReservation interface {
+    // Confirm counts the call as run toward the tool-call limit.
+    Confirm()
+    // Release frees the slot without counting a call.
+    Release()
+}
+```
+
+<a name="ToolCallReserver"></a>
+## type [ToolCallReserver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/state_handoff.go#L150-L155>)
+
+ToolCallReserver is an optional interface a WorkflowStateResolver \(or a composition's ToolCallRecorder\) may implement in place of the check and count ToolCallLimiter and ToolCallRecorder make, for calls that may run concurrently against one workflow: several tool loops, or a composition's parallel steps, sharing a run. CheckToolCall and RecordToolCalls are two steps, so two concurrent calls can both pass the check for the last slot; a reservation checks and holds the slot in one step.
+
+When the resolver implements it, the tool runner reserves each call before it starts, instead of asking CheckToolCall, confirms the reservation of each call that ran and releases the rest \(a call held pending, or one that did not start\), and does not report the calls it confirmed with RecordToolCalls. A host forwards it to workflow.StateMachine.ReserveToolCall.
+
+```go
+type ToolCallReserver interface {
+    // ReserveToolCall returns the error that stops the turn before one more
+    // tool call starts, as CheckToolCall(0) does, or a reservation of a slot
+    // for the call.
+    ReserveToolCall() (ToolCallReservation, error)
+}
+```
+
 <a name="ToolCallRunner"></a>
 ## type [ToolCallRunner](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/pipeline.go#L26-L29>)
 
@@ -7106,7 +7140,7 @@ type ToolOfferHistory struct {
 ```
 
 <a name="NewToolOfferHistory"></a>
-### func [NewToolOfferHistory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L330>)
+### func [NewToolOfferHistory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L341>)
 
 ```go
 func NewToolOfferHistory() *ToolOfferHistory

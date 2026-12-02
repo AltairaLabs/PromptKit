@@ -320,21 +320,19 @@ func (r *ToolRunner) runToolCalls(
 	// counting the round's calls already let start: the call that would go
 	// past a limit does not run (RFC 0020 rule 3). A call the round refuses
 	// as unavailable is neither asked about nor counted.
-	limiter := r.toolCallLimiter()
-	admitted := 0
+	gate := r.newCallGate(len(toolCalls))
 	for i, tc := range toolCalls {
 		idx := i
 		toolCall := tc
-		if _, no := refused.refusal(toolCall.Name); !no && limiter != nil {
+		if _, no := refused.refusal(toolCall.Name); !no && gate != nil {
 			if stop == nil {
-				stop = limiter.CheckToolCall(admitted)
+				stop = gate.admit(idx)
 			}
 			if stop != nil {
 				resultSlots[idx] = r.limitRefusal(ctx, toolCall, stop, rr)
 				resultSlots[idx].index = idx
 				continue
 			}
-			admitted++
 		}
 
 		g.Go(func() error {
@@ -350,6 +348,7 @@ func (r *ToolRunner) runToolCalls(
 
 	// errgroup goroutines always return nil, so this only errors on ctx cancel.
 	if err := g.Wait(); err != nil {
+		gate.releaseAll()
 		return nil, nil, err
 	}
 
@@ -358,14 +357,87 @@ func (r *ToolRunner) runToolCalls(
 	// or answers them later; errored and policy-blocked calls are, since both consumed a
 	// round. A call to a tool the model may not call is not, nor one the
 	// workflow's limits stopped.
+	// A reserved call is counted by confirming its reservation instead.
 	ran := 0
 	for i := range resultSlots {
-		if resultSlots[i].pending == nil && !resultSlots[i].unavailable && !resultSlots[i].stopped {
+		counted := resultSlots[i].pending == nil && !resultSlots[i].unavailable && !resultSlots[i].stopped
+		if counted {
 			ran++
 		}
+		gate.settle(i, counted)
 	}
-	r.recordToolCalls(ran)
+	if !gate.reserving() {
+		r.recordToolCalls(ran)
+	}
 	return resultSlots, stop, nil
+}
+
+// callGate admits a round's calls under the workflow's limits: by
+// reservation when the resolver is a ToolCallReserver, else by
+// ToolCallLimiter.CheckToolCall with the round's calls already admitted. A
+// nil gate admits every call.
+type callGate struct {
+	limiter      ToolCallLimiter
+	reserver     ToolCallReserver
+	admitted     int
+	reservations []ToolCallReservation // by call position
+}
+
+// newCallGate returns the gate for a round of n calls, or nil when the
+// resolver enforces no limits.
+func (r *ToolRunner) newCallGate(n int) *callGate {
+	if reserver, ok := r.StateResolver.(ToolCallReserver); ok {
+		return &callGate{reserver: reserver, reservations: make([]ToolCallReservation, n)}
+	}
+	if limiter := r.toolCallLimiter(); limiter != nil {
+		return &callGate{limiter: limiter}
+	}
+	return nil
+}
+
+// admit admits the call at position idx, or returns the error that stops it.
+func (g *callGate) admit(idx int) error {
+	if g.reserver == nil {
+		if err := g.limiter.CheckToolCall(g.admitted); err != nil {
+			return err
+		}
+		g.admitted++
+		return nil
+	}
+	res, err := g.reserver.ReserveToolCall()
+	if err != nil {
+		return err
+	}
+	g.reservations[idx] = res
+	return nil
+}
+
+// reserving reports whether the gate counts calls by reservation.
+func (g *callGate) reserving() bool {
+	return g != nil && g.reserver != nil
+}
+
+// settle confirms the reservation of the call at idx when it ran, and
+// releases it when it did not. Nothing for a call the gate did not reserve.
+func (g *callGate) settle(idx int, ran bool) {
+	if !g.reserving() || g.reservations[idx] == nil {
+		return
+	}
+	if ran {
+		g.reservations[idx].Confirm()
+	} else {
+		g.reservations[idx].Release()
+	}
+}
+
+// releaseAll releases every reservation the gate holds.
+func (g *callGate) releaseAll() {
+	if !g.reserving() {
+		return
+	}
+	for i := range g.reservations {
+		g.settle(i, false)
+	}
 }
 
 // preExecCheck runs policy and hook checks before tool execution.

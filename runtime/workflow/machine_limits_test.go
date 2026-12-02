@@ -2,6 +2,8 @@ package workflow
 
 import (
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -384,4 +386,76 @@ func TestCheckToolCall_WallTime(t *testing.T) {
 	}
 	now = start.Add(25 * time.Second)
 	requireBudgetError(t, sm.CheckToolCall(0), limits.LimitMaxWallTimeSec, 25, 25)
+}
+
+// Reservations hold their slots: the reservation past the limit is refused,
+// a released slot is free again, and a confirmed one is counted.
+func TestReserveToolCall_HoldsAndSettlesSlots(t *testing.T) {
+	sm := NewStateMachine(pingPongSpec(nil))
+	sm.SetLimits(limits.Limits{WorkflowMaxToolCalls: 2})
+
+	a, err := sm.ReserveToolCall()
+	if err != nil {
+		t.Fatalf("first reservation: %v", err)
+	}
+	b, err := sm.ReserveToolCall()
+	if err != nil {
+		t.Fatalf("second reservation: %v", err)
+	}
+	_, err = sm.ReserveToolCall()
+	requireBudgetError(t, err, limits.LimitMaxToolCalls, 2, 2)
+	requireBudgetError(t, sm.CheckToolCall(0), limits.LimitMaxToolCalls, 2, 2)
+
+	b.Release()
+	b.Confirm() // settled already: no effect
+	if got := sm.Context().TotalToolCalls; got != 0 {
+		t.Fatalf("TotalToolCalls after a release = %d, want 0", got)
+	}
+	a.Confirm()
+	a.Confirm()
+	if got := sm.Context().TotalToolCalls; got != 1 {
+		t.Fatalf("TotalToolCalls after a confirm = %d, want 1", got)
+	}
+	c, err := sm.ReserveToolCall()
+	if err != nil {
+		t.Fatalf("reservation after a release: %v", err)
+	}
+	c.Confirm()
+	_, err = sm.ReserveToolCall()
+	requireBudgetError(t, err, limits.LimitMaxToolCalls, 2, 2)
+}
+
+// Of many calls racing for the slots, exactly the limit's are reserved.
+func TestReserveToolCall_ConcurrentReservationsNeverOverrun(t *testing.T) {
+	sm := NewStateMachine(pingPongSpec(nil))
+	sm.SetLimits(limits.Limits{WorkflowMaxToolCalls: 7})
+	var wg sync.WaitGroup
+	var granted atomic.Int32
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if r, err := sm.ReserveToolCall(); err == nil {
+				granted.Add(1)
+				r.Confirm()
+			}
+		}()
+	}
+	wg.Wait()
+	if got := granted.Load(); got != 7 {
+		t.Fatalf("reservations granted = %d, want 7", got)
+	}
+	if got := sm.Context().TotalToolCalls; got != 7 {
+		t.Fatalf("TotalToolCalls = %d, want 7", got)
+	}
+}
+
+// The wall-time limit refuses a reservation too.
+func TestReserveToolCall_WallTime(t *testing.T) {
+	start := time.Unix(1000, 0)
+	sm := NewStateMachineFromContext(pingPongSpec(nil), NewContext("a", start)).
+		WithTimeFunc(func() time.Time { return start.Add(5 * time.Second) })
+	sm.SetLimits(limits.Limits{WorkflowMaxWallTime: 5 * time.Second})
+	_, err := sm.ReserveToolCall()
+	requireBudgetError(t, err, limits.LimitMaxWallTimeSec, 5, 5)
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	sdktools "github.com/AltairaLabs/PromptKit/sdk/v2/tools"
@@ -663,22 +664,46 @@ func (c *Conversation) admitDeferredResults(
 // workflow's tool-call and wall-time limits, then as admitSettled does, and
 // counts it toward the workflow's tool-call limit when both admit it.
 func (c *Conversation) admitWorkflowAndSettled(name string, limit int) error {
-	_, err := c.admitWorkflowAndSettledRelease(name, limit)
-	return err
+	slot, err := c.admitWorkflowAndSettledSlot(name, limit)
+	if err != nil {
+		return err
+	}
+	slot.confirm()
+	return nil
 }
 
-// admitWorkflowAndSettledRelease is admitWorkflowAndSettled, also returning
-// admitSettledRelease's release. The workflow count is not taken back.
-func (c *Conversation) admitWorkflowAndSettledRelease(name string, limit int) (func(), error) {
-	if stop := c.checkWorkflowToolCall(); stop != nil {
-		return nil, stop
+// settledSlot is a deferred answer's admission: confirm counts it toward the
+// workflow's tool-call limit; release takes back what it holds, the
+// workflow's slot and the rate limits' admissions, for an answer discarded
+// unused.
+type settledSlot struct {
+	workflow    stage.ToolCallReservation
+	rateRelease func()
+}
+
+func (s settledSlot) confirm() { s.workflow.Confirm() }
+
+func (s settledSlot) release() {
+	s.workflow.Release()
+	if s.rateRelease != nil {
+		s.rateRelease()
 	}
-	release, err := c.admitSettledRelease(name, limit)
+}
+
+// admitWorkflowAndSettledSlot reserves a deferred call's answer a slot under
+// the workflow's limits, then admits it as admitSettled does. The slot is
+// neither confirmed nor released: the caller settles it.
+func (c *Conversation) admitWorkflowAndSettledSlot(name string, limit int) (settledSlot, error) {
+	slot, err := c.reserveWorkflowToolCall()
 	if err != nil {
-		return nil, err
+		return settledSlot{}, err
 	}
-	c.recordWorkflowToolCall()
-	return release, nil
+	rateRelease, err := c.admitSettledRelease(name, limit)
+	if err != nil {
+		slot.Release()
+		return settledSlot{}, err
+	}
+	return settledSlot{workflow: slot, rateRelease: rateRelease}, nil
 }
 
 // admitSettled admits the deferred call to tool name whose result is being

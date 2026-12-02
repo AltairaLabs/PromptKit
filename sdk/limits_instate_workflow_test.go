@@ -285,20 +285,7 @@ func (p *inStateLoopProvider) CreateStreamSession(
 // exactly the limit's calls run, and the stop is reported once.
 func TestWorkflowInState_DuplexToolCallLimitStopsTheTurn(t *testing.T) {
 	provider := &inStateLoopProvider{StreamingProvider: mock.NewStreamingProvider("loop", "loop-model", false)}
-	conv, err := OpenDuplex(createTestPackFile(t, twoWayOfferPack), "orders",
-		WithProvider(provider), WithSkipSchemaValidation(), WithStreamingConfig(convDuplexAudio))
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = conv.Close() })
-
-	// The conversation runs as the workflow's entry state, as a host running
-	// a realtime workflow state wires it.
-	spec := conv.pack.Workflow
-	machine := workflow.NewStateMachine(spec)
-	machine.SetLimits(Limits{WorkflowMaxToolCalls: 3})
-	transExec := workflow.NewTransitionExecutor(machine, spec)
-	conv.setWorkflowState(transExec, spec.States["orders"], nil)
-	conv.workflowResolver.set(newWorkflowStateResolver(machine, spec, transExec, conv.promptRegistry).
-		withConversation(conv))
+	conv, machine := openInStateDuplex(t, provider, Limits{WorkflowMaxToolCalls: 3})
 
 	var executed atomic.Int32
 	conv.OnTool("lookup_order", func(map[string]any) (any, error) {
@@ -441,4 +428,193 @@ func TestWorkflowInState_ClientToolAnswersCountTowardTheLimit(t *testing.T) {
 		Limit: limits.LimitMaxToolCalls, Current: 2, Max: 2, CurrentState: "orders",
 	})
 	assert.Equal(t, 2, wc.Context().TotalToolCalls)
+}
+
+// inStateBatchSession is a realtime session whose model calls lookup_order
+// three times at once (A, B, C) on "batch", and says "done" to any tool
+// result.
+type inStateBatchSession struct {
+	*mock.MockStreamSession
+}
+
+func (s *inStateBatchSession) SendText(_ context.Context, text string) error {
+	if text != "batch" {
+		return nil
+	}
+	fr := "tool_calls"
+	var calls []types.MessageToolCall
+	for _, id := range []string{"A", "B", "C"} {
+		calls = append(calls, types.MessageToolCall{
+			ID: strings.ToLower(id), Name: "lookup_order", Args: []byte(`{"id":"` + id + `"}`),
+		})
+	}
+	go s.EmitChunk(&providers.StreamChunk{ToolCalls: calls, FinishReason: &fr})
+	return nil
+}
+
+func (s *inStateBatchSession) SendToolResponse(ctx context.Context, id, result string) error {
+	return s.SendToolResponses(ctx, []providers.ToolResponse{{ToolCallID: id, Result: result}})
+}
+
+func (s *inStateBatchSession) SendToolResponses(context.Context, []providers.ToolResponse) error {
+	fr := "stop"
+	go s.EmitChunk(&providers.StreamChunk{Content: "done", Delta: "done", FinishReason: &fr})
+	return nil
+}
+
+type inStateBatchProvider struct {
+	*mock.StreamingProvider
+}
+
+func (p *inStateBatchProvider) CreateStreamSession(
+	context.Context, *providers.StreamingInputConfig,
+) (providers.StreamInputSession, error) {
+	return &inStateBatchSession{MockStreamSession: mock.NewMockStreamSession()}, nil
+}
+
+// openInStateDuplex opens a duplex conversation on twoWayOfferPack's orders
+// prompt and runs it as the workflow's entry state under l, as a host
+// running a realtime workflow state wires it.
+func openInStateDuplex(
+	t *testing.T, provider providers.Provider, l Limits,
+) (*Conversation, *workflow.StateMachine) {
+	t.Helper()
+	conv, err := OpenDuplex(createTestPackFile(t, twoWayOfferPack), "orders",
+		WithProvider(provider), WithSkipSchemaValidation(), WithStreamingConfig(convDuplexAudio))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conv.Close() })
+	spec := conv.pack.Workflow
+	machine := workflow.NewStateMachine(spec)
+	machine.SetLimits(l)
+	transExec := workflow.NewTransitionExecutor(machine, spec)
+	conv.setWorkflowState(transExec, spec.States["orders"], nil)
+	conv.workflowResolver.set(newWorkflowStateResolver(machine, spec, transExec, conv.promptRegistry).
+		withConversation(conv))
+	return conv, machine
+}
+
+// A call a realtime stop left held is checked and counted when the host
+// approves it, as any approved call is: with a limit of 2, A runs, B is held,
+// C is stopped, and approving B runs it as the second call.
+func TestWorkflowInState_DuplexHeldCallIsCountedWhenApproved(t *testing.T) {
+	conv, machine := openInStateDuplex(t,
+		&inStateBatchProvider{StreamingProvider: mock.NewStreamingProvider("b", "b-model", false)},
+		Limits{WorkflowMaxToolCalls: 2})
+	var mu sync.Mutex
+	var ran []string
+	conv.OnToolAsync("lookup_order",
+		func(args map[string]any) sdktools.PendingResult {
+			if args["id"] == "B" {
+				return sdktools.PendingResult{Reason: "requires_approval"}
+			}
+			return sdktools.PendingResult{}
+		},
+		func(args map[string]any) (any, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			ran = append(ran, args["id"].(string))
+			return "found", nil
+		})
+	responses, err := conv.Response()
+	require.NoError(t, err)
+	require.NoError(t, conv.SendText(context.Background(), "batch"))
+
+	var stop error
+	for stop == nil {
+		select {
+		case c, ok := <-responses:
+			require.True(t, ok, "the response closed before the stop was reported")
+			stop = c.Error
+		case <-time.After(5 * time.Second):
+			t.Fatal("the stop was not reported within 5s")
+		}
+	}
+	requireInStateBudgetError(t, stop, workflow.BudgetExhaustedError{
+		Limit: limits.LimitMaxToolCalls, Current: 2, Max: 2, CurrentState: "orders",
+	})
+	assert.Equal(t, 1, machine.Context().TotalToolCalls, "only A has run")
+
+	var res *sdktools.ToolResolution
+	require.Eventually(t, func() bool {
+		res, err = conv.ResolveTool(context.Background(), "b")
+		return err == nil
+	}, 2*time.Second, 5*time.Millisecond, "B is held for approval: %v", err)
+	require.NoError(t, res.Error)
+
+	mu.Lock()
+	assert.Equal(t, []string{"A", "B"}, ran, "B runs when approved; C never runs")
+	mu.Unlock()
+	assert.Equal(t, 2, machine.Context().TotalToolCalls)
+}
+
+// A forked workflow conversation is a workflow of its own: a stop at its
+// limits inside a state emits workflow.budget_exhausted.
+func TestWorkflowInState_ForkEmitsBudgetExhausted(t *testing.T) {
+	bus := events.NewEventBus()
+	waitBudget := budgetEvents(t, bus)
+	wc, err := OpenWorkflow(createTestPackFile(t, twoWayOfferPack), WithProvider(newAlwaysCallProvider()),
+		WithSkipSchemaValidation(), WithEventBus(bus), WithLimits(Limits{WorkflowMaxToolCalls: 1}))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
+	fork, err := wc.ActiveConversation().Fork()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = fork.Close() })
+	fork.OnTool("lookup_order", func(map[string]any) (any, error) { return "ok", nil })
+
+	_, err = fork.Send(context.Background(), "where is my order?")
+
+	require.ErrorIs(t, err, ErrBudgetExhausted)
+	assert.Equal(t, []events.WorkflowBudgetExhaustedData{{
+		Limit: limits.LimitMaxToolCalls, Current: 1, Max: 1, CurrentState: "orders",
+	}}, waitBudget(1))
+	assert.Equal(t, 0, wc.Context().TotalToolCalls, "the fork's calls do not count toward the workflow")
+}
+
+// openInStateClientTools opens twoWayOfferPack's workflow under l, with
+// lookup_order a client tool, on a model that calls it every round.
+func openInStateClientTools(t *testing.T, l Limits) *WorkflowConversation {
+	t.Helper()
+	wc, err := OpenWorkflow(createTestPackFile(t, twoWayOfferPack), WithProvider(newAlwaysCallProvider()),
+		WithSkipSchemaValidation(), WithLimits(l))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
+	desc, err := wc.ActiveConversation().ToolRegistry().GetTool("lookup_order")
+	require.NoError(t, err)
+	desc.Mode = "client"
+	return wc
+}
+
+// An answer prepared ahead of Resume (settleClientTool) holds its slot: it
+// is counted when the model is given it, and gives the slot back uncounted
+// when the turn is abandoned.
+func TestWorkflowInState_PreparedClientAnswerCountsOnlyWhenUsed(t *testing.T) {
+	ctx := context.Background()
+	t.Run("used", func(t *testing.T) {
+		wc := openInStateClientTools(t, Limits{WorkflowMaxToolCalls: 1})
+		conv := wc.ActiveConversation()
+		resp, err := wc.Send(ctx, "where is my order?")
+		require.NoError(t, err)
+		_, answered, err := conv.settleClientTool(ctx, resp.ClientTools()[0].CallID, "ok", nil)
+		require.NoError(t, err)
+		require.True(t, answered)
+		assert.Equal(t, 0, wc.Context().TotalToolCalls, "not counted before the model is given it")
+
+		_, err = conv.Resume(ctx)
+
+		require.ErrorIs(t, err, ErrBudgetExhausted, "the model's next call is past the limit")
+		assert.Equal(t, 1, wc.Context().TotalToolCalls)
+	})
+	t.Run("discarded", func(t *testing.T) {
+		wc := openInStateClientTools(t, Limits{WorkflowMaxToolCalls: 1})
+		resp, err := wc.Send(ctx, "where is my order?")
+		require.NoError(t, err)
+		_, _, err = wc.ActiveConversation().settleClientTool(ctx, resp.ClientTools()[0].CallID, "ok", nil)
+		require.NoError(t, err)
+
+		resp, err = wc.Send(ctx, "never mind")
+
+		require.NoError(t, err, "the abandoned answer gave its slot back")
+		assert.Len(t, resp.ClientTools(), 1)
+		assert.Equal(t, 0, wc.Context().TotalToolCalls)
+	})
 }

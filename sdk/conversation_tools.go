@@ -631,16 +631,18 @@ func (c *Conversation) ResolveToolWithArgs(
 	// any call a state's tool loop runs: past one, the call does not run and
 	// the limit's error takes the place of its result. A call that runs is
 	// counted toward the workflow's tool-call limit.
-	refused := false
-	if stop := c.checkWorkflowToolCall(); stop != nil {
-		handler, refused = func(map[string]any) (any, error) { return nil, stop }, true
+	slot, stop := c.reserveWorkflowToolCall()
+	if stop != nil {
+		handler = func(map[string]any) (any, error) { return nil, stop }
 	} else if limitErr := c.callRate.Admit(call.ConversationID, call.Name, c.callRateLimit()); limitErr != nil {
-		handler, refused = func(map[string]any) (any, error) { return nil, limitErr }, true
+		handler = func(map[string]any) (any, error) { return nil, limitErr }
+		slot.Release()
+		slot = nil
 	}
 	c.admitCall(call.ID, call.Name, call.Arguments)
 	resolution := sdktools.ResolveApproved(call, handler, overrides)
-	if !refused {
-		c.recordWorkflowToolCall()
+	if slot != nil {
+		slot.Confirm()
 	}
 	c.checkApprovedResult(call.Name, resolution)
 	if resolution.Error != nil {

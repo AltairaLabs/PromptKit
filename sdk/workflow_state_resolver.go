@@ -92,18 +92,48 @@ func (h *workflowResolverHolder) CheckToolCall(admitted int) error {
 	return nil
 }
 
-// checkWorkflowToolCall returns the error that stops a call the conversation
-// runs outside the tool loop (an approved call, a client tool's answer) at
-// its workflow's tool-call and wall-time limits, or nil. Nil outside a
-// workflow.
-func (c *Conversation) checkWorkflowToolCall() error {
-	return c.workflowResolver.CheckToolCall(0)
+// ReserveToolCall implements stage.ToolCallReserver, forwarding to the inner
+// resolver. An inner resolver that does not reserve is checked with its
+// ToolCallLimiter, when it is one, and its reservation records the call with
+// its ToolCallRecorder when confirmed. Without an inner resolver the
+// reservation does nothing.
+func (h *workflowResolverHolder) ReserveToolCall() (stage.ToolCallReservation, error) {
+	inner := h.get()
+	if reserver, ok := inner.(stage.ToolCallReserver); ok {
+		return reserver.ReserveToolCall()
+	}
+	if lim, ok := inner.(stage.ToolCallLimiter); ok {
+		if err := lim.CheckToolCall(0); err != nil {
+			return nil, err
+		}
+	}
+	rec, _ := inner.(stage.ToolCallRecorder)
+	return recordOnConfirm{rec: rec}, nil
 }
 
-// recordWorkflowToolCall counts one such call toward the workflow's
-// tool-call limit. A no-op outside a workflow.
-func (c *Conversation) recordWorkflowToolCall() {
-	c.workflowResolver.RecordToolCalls(1)
+// recordOnConfirm is a reservation that holds no slot: Confirm records the
+// call with rec, when set, and Release does nothing.
+type recordOnConfirm struct {
+	rec stage.ToolCallRecorder
+}
+
+// Confirm records the call, when there is a recorder.
+func (r recordOnConfirm) Confirm() {
+	if r.rec != nil {
+		r.rec.RecordToolCalls(1)
+	}
+}
+
+// Release does nothing: no slot is held.
+func (recordOnConfirm) Release() {}
+
+// reserveWorkflowToolCall reserves a slot, under the workflow's tool-call
+// and wall-time limits, for a call the conversation runs outside the tool
+// loop (an approved call, a client tool's answer), or returns the error that
+// stops it. Confirming the reservation counts the call. Outside a workflow
+// it always succeeds and counts nothing.
+func (c *Conversation) reserveWorkflowToolCall() (stage.ToolCallReservation, error) {
+	return c.workflowResolver.ReserveToolCall()
 }
 
 // workflowStateResolver implements stage.WorkflowStateResolver for the SDK.
@@ -222,7 +252,27 @@ func (r *workflowStateResolver) CheckToolCall(admitted int) error {
 	if r == nil || r.machine == nil {
 		return nil
 	}
-	err := r.machine.CheckToolCall(admitted)
+	return r.reportStop(r.machine.CheckToolCall(admitted))
+}
+
+// ReserveToolCall implements stage.ToolCallReserver: CheckToolCall and a
+// reservation in one step (workflow.StateMachine.ReserveToolCall), so calls
+// running concurrently against the workflow cannot both take its last slot.
+// A stop is reported to onBudgetExhausted.
+func (r *workflowStateResolver) ReserveToolCall() (stage.ToolCallReservation, error) {
+	if r == nil || r.machine == nil {
+		return recordOnConfirm{}, nil
+	}
+	res, err := r.machine.ReserveToolCall()
+	if err != nil {
+		return nil, r.reportStop(err)
+	}
+	return res, nil
+}
+
+// reportStop reports err, a stop at the workflow's limits, to
+// onBudgetExhausted, and returns it. Nil is returned as it is.
+func (r *workflowStateResolver) reportStop(err error) error {
 	if err != nil && r.onBudgetExhausted != nil {
 		r.onBudgetExhausted(err)
 	}

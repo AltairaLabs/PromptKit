@@ -412,8 +412,14 @@ func (c *Conversation) forkWorkflow(parent *workflowTools) {
 			c.setWorkflowState(transExec, state, promptTools)
 		}
 	})
-	c.workflowResolver.set(newWorkflowStateResolver(machine, spec, transExec, c.promptRegistry).
-		withConversation(c))
+	resolver := newWorkflowStateResolver(machine, spec, transExec, c.promptRegistry).withConversation(c)
+	// The fork is a workflow conversation of its own: a stop at its limits
+	// is reported as the workflow's is.
+	if c.config != nil {
+		emitter := c.newEmitter(c.config.eventBus)
+		resolver.onBudgetExhausted = func(err error) { emitBudgetExhausted(emitter, machine, err) }
+	}
+	c.workflowResolver.set(resolver)
 	c.setWorkflowState(transExec, parent.state, parent.promptTools)
 }
 

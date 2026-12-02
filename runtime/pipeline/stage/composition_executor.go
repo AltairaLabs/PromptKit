@@ -179,8 +179,10 @@ type CompositionExecutorDeps struct {
 	// ToolCallRecorder, when set, is told of every tool call a step runs: a
 	// tool step's call, and each call an agent step's provider stage counts.
 	// The enclosing workflow's tool-call limit counts them, as it counts the
-	// calls its states make. When it also implements ToolCallLimiter, it is
-	// asked before each of those calls, and a non-nil error stops the step:
+	// calls its states make. When it also implements ToolCallReserver, each
+	// of those calls reserves its slot before it runs, so parallel steps
+	// cannot both take the last one; otherwise, when it implements
+	// ToolCallLimiter, it is asked before each call. A stop fails the step:
 	// a tool step fails with it without running, and an agent step's turn
 	// ends with it (RFC 0020 rule 3). Nil counts nothing.
 	ToolCallRecorder ToolCallRecorder
@@ -202,6 +204,54 @@ func (stepCallRecorder) CurrentStateMeta() map[string]any { return nil }
 
 // RecordToolCalls implements ToolCallRecorder.
 func (r stepCallRecorder) RecordToolCalls(n int) { r.rec.RecordToolCalls(n) }
+
+// stepCallReserver is stepCallRecorder for a recorder that is also a
+// ToolCallReserver: a step's tool loop reserves each call on it.
+type stepCallReserver struct {
+	stepCallRecorder
+	reserver ToolCallReserver
+}
+
+// ReserveToolCall implements ToolCallReserver: the recorder's.
+func (r stepCallReserver) ReserveToolCall() (ToolCallReservation, error) {
+	return r.reserver.ReserveToolCall()
+}
+
+// stepResolver is the resolver a step's provider stage runs with for rec:
+// a stepCallReserver when rec reserves calls, else a stepCallRecorder.
+func stepResolver(rec ToolCallRecorder) WorkflowStateResolver {
+	if reserver, ok := rec.(ToolCallReserver); ok {
+		return stepCallReserver{stepCallRecorder: stepCallRecorder{rec: rec}, reserver: reserver}
+	}
+	return stepCallRecorder{rec: rec}
+}
+
+// reserveToolCall reserves a tool call on rec: by its ToolCallReserver when
+// it is one, else by its ToolCallLimiter's check, with a reservation that
+// records the call with RecordToolCalls(1) when confirmed.
+func reserveToolCall(rec ToolCallRecorder) (ToolCallReservation, error) {
+	if reserver, ok := rec.(ToolCallReserver); ok {
+		return reserver.ReserveToolCall()
+	}
+	if lim, ok := rec.(ToolCallLimiter); ok {
+		if err := lim.CheckToolCall(0); err != nil {
+			return nil, err
+		}
+	}
+	return recordOnConfirm{rec: rec}, nil
+}
+
+// recordOnConfirm is the reservation reserveToolCall returns for a recorder
+// that reserves nothing: Confirm records the call, Release does nothing.
+type recordOnConfirm struct {
+	rec ToolCallRecorder
+}
+
+// Confirm records the call.
+func (r recordOnConfirm) Confirm() { r.rec.RecordToolCalls(1) }
+
+// Release does nothing: no slot is held.
+func (recordOnConfirm) Release() {}
 
 // CheckToolCall implements ToolCallLimiter: the recorder's, when it is one.
 func (r stepCallRecorder) CheckToolCall(admitted int) error {
@@ -235,17 +285,26 @@ func (deps CompositionExecutorDeps) executeTool(
 	if deps.ToolRegistry == nil {
 		return nil, fmt.Errorf("tool %q: tool registry not configured", step.Tool)
 	}
-	if lim, ok := deps.ToolCallRecorder.(ToolCallLimiter); ok {
-		if err := lim.CheckToolCall(0); err != nil {
+	// The call holds a slot under the workflow's limits from before it runs
+	// until it is counted, so parallel tool steps cannot both take the last
+	// one (RFC 0020 rule 3).
+	var slot ToolCallReservation
+	if deps.ToolCallRecorder != nil {
+		reserved, err := reserveToolCall(deps.ToolCallRecorder)
+		if err != nil {
 			return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
 		}
+		slot = reserved
 	}
 	res, err := deps.runToolStep(ctx, tools.ToolCall{Name: step.Tool, Args: input, Caller: deps.Caller})
 	if err != nil {
+		if slot != nil {
+			slot.Release()
+		}
 		return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
 	}
-	if deps.ToolCallRecorder != nil {
-		deps.ToolCallRecorder.RecordToolCalls(1)
+	if slot != nil {
+		slot.Confirm()
 	}
 	if res.Error != "" {
 		return nil, fmt.Errorf("tool %q: %w: %s", step.Tool, errToolFailed, res.Error)
@@ -549,7 +608,7 @@ func (deps CompositionExecutorDeps) stepProviderStage(
 		provider, deps.ToolRegistry, policy, cfg, deps.Emitter, deps.stepHooks(step), turnState,
 	)
 	if deps.ToolCallRecorder != nil {
-		provStage.SetWorkflowStateResolver(stepCallRecorder{rec: deps.ToolCallRecorder})
+		provStage.SetWorkflowStateResolver(stepResolver(deps.ToolCallRecorder))
 	}
 	return provStage
 }

@@ -133,6 +133,36 @@ type ToolCallLimiter interface {
 	CheckToolCall(admitted int) error
 }
 
+// ToolCallReserver is an optional interface a WorkflowStateResolver (or a
+// composition's ToolCallRecorder) may implement in place of the check and
+// count ToolCallLimiter and ToolCallRecorder make, for calls that may run
+// concurrently against one workflow: several tool loops, or a composition's
+// parallel steps, sharing a run. CheckToolCall and RecordToolCalls are two
+// steps, so two concurrent calls can both pass the check for the last slot;
+// a reservation checks and holds the slot in one step.
+//
+// When the resolver implements it, the tool runner reserves each call
+// before it starts, instead of asking CheckToolCall, confirms the
+// reservation of each call that ran and releases the rest (a call held
+// pending, or one that did not start), and does not report the calls it
+// confirmed with RecordToolCalls. A host forwards it to
+// workflow.StateMachine.ReserveToolCall.
+type ToolCallReserver interface {
+	// ReserveToolCall returns the error that stops the turn before one more
+	// tool call starts, as CheckToolCall(0) does, or a reservation of a slot
+	// for the call.
+	ReserveToolCall() (ToolCallReservation, error)
+}
+
+// ToolCallReservation is a slot ToolCallReserver reserved. The first of
+// Confirm and Release settles it.
+type ToolCallReservation interface {
+	// Confirm counts the call as run toward the tool-call limit.
+	Confirm()
+	// Release frees the slot without counting a call.
+	Release()
+}
+
 // WorkflowStateMetaKey is the message metadata key under which the active
 // workflow state is recorded for each assistant message. Consumers read it to
 // attribute output to the state that generated it; a turn may span several

@@ -2,8 +2,10 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -211,3 +213,84 @@ type noLimitResolver struct{}
 
 func (noLimitResolver) ResolveCurrentState(context.Context) (Handoff, error) { return Handoff{}, nil }
 func (noLimitResolver) CurrentStateMeta() map[string]any                     { return nil }
+
+// reservingResolver is a host's resolver that reserves each call on its
+// machine (ToolCallReserver). RecordToolCalls counts what the runner reports
+// with it, which should be nothing: a reserved call is counted by its
+// confirmation.
+type reservingResolver struct {
+	noLimitResolver
+	machine  *workflow.StateMachine
+	recorded atomic.Int32
+}
+
+func (r *reservingResolver) RecordToolCalls(n int)            { r.recorded.Add(int32(n)) }
+func (r *reservingResolver) CheckToolCall(admitted int) error { return r.machine.CheckToolCall(admitted) }
+func (r *reservingResolver) ReserveToolCall() (ToolCallReservation, error) {
+	res, err := r.machine.ReserveToolCall()
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+func reservingRunner(t *testing.T, maxCalls int, cfg ToolRunnerConfig) (*ToolRunner, *reservingResolver) {
+	t.Helper()
+	runner, machine := limitedRunner(t, maxCalls, cfg)
+	resolver := &reservingResolver{machine: machine}
+	runner.StateResolver = resolver
+	return runner, resolver
+}
+
+// With a reserving resolver the round stops at the limit as with a limiter,
+// and the calls that ran are counted by their reservations alone.
+func TestToolTurn_ReserverStopsTheRoundAtTheLimit(t *testing.T) {
+	runner, resolver := reservingRunner(t, 2, ToolRunnerConfig{})
+
+	out := runner.NewTurn(nil, 10).RunRound(context.Background(),
+		[]types.MessageToolCall{limitCall("c1"), limitCall("c2"), limitCall("c3")}, RoundRef{Round: 1})
+
+	stop := limitStopErr(2, 2)
+	require.Len(t, out.Results, 3)
+	assert.Empty(t, out.Results[0].ToolResult.Error)
+	assert.Empty(t, out.Results[1].ToolResult.Error)
+	assert.Equal(t, limitRefusalMsg("c3", stop), out.Results[2])
+	assert.Equal(t, stop, out.Err)
+	assert.Equal(t, 2, resolver.machine.Context().TotalToolCalls)
+	assert.Equal(t, int32(0), resolver.recorded.Load(), "no call is counted twice")
+}
+
+// A realtime turn's held call gives its slot back: it has not run, and is
+// counted when the host approves and runs it.
+func TestToolTurn_ReserverReleasesHeldCalls(t *testing.T) {
+	runner, resolver := reservingRunner(t, 1, ToolRunnerConfig{ApprovalChecker: holdAll})
+
+	out := runner.NewTurn(nil, 10).RunRoundPastPending(context.Background(),
+		[]types.MessageToolCall{limitCall("c1"), limitCall("c2")}, RoundRef{Round: 1})
+
+	require.Len(t, out.Pending, 1)
+	assert.Equal(t, "c1", out.Pending[0].CallID)
+	assert.Equal(t, limitStopErr(1, 1), out.Err, "c2 was stopped while c1 held the slot")
+	assert.Equal(t, 0, resolver.machine.Context().TotalToolCalls)
+	assert.NoError(t, resolver.machine.CheckToolCall(0), "c1's slot is free for its approval")
+}
+
+// Two turns sharing one workflow (parallel agent steps) never run more calls
+// between them than the limit.
+func TestToolTurn_ReserverHoldsAcrossConcurrentTurns(t *testing.T) {
+	runner, resolver := reservingRunner(t, 4, ToolRunnerConfig{})
+	var wg sync.WaitGroup
+	for turn := 0; turn < 3; turn++ {
+		wg.Add(1)
+		go func(turn int) {
+			defer wg.Done()
+			calls := make([]types.MessageToolCall, 3)
+			for i := range calls {
+				calls[i] = limitCall(fmt.Sprintf("t%d-c%d", turn, i))
+			}
+			runner.NewTurn(nil, 10).RunRound(context.Background(), calls, RoundRef{Round: 1})
+		}(turn)
+	}
+	wg.Wait()
+	assert.Equal(t, 4, resolver.machine.Context().TotalToolCalls)
+}
