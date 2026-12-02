@@ -6542,7 +6542,7 @@ type PackIssue struct {
 ```
 
 <a name="ValidatePack"></a>
-### func [ValidatePack](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L104>)
+### func [ValidatePack](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L106>)
 
 ```go
 func ValidatePack(path string, skipSchemaValidation bool) ([]PackIssue, error)
@@ -6552,14 +6552,14 @@ ValidatePack loads the pack at path and reports any semantic issues \(unknown va
 
 When skipSchemaValidation is false \(the default for callers who pass the zero value\), ValidatePack runs strict promptpack JSON schema validation against the embedded schema. A pack that fails schema validation \(for example, a validator declaring a forbidden field like "monitor"\) is returned as a non\-nil error, not as PackIssues, because the file itself is non\-spec. Pass true to bypass this and check only handler\-level issues.
 
-Returns \(nil, nil\) if the pack is fully valid. Returns \(nil, err\) if the pack file is missing, unreadable, fails JSON parse, or fails schema validation \(when strict\). These are considered fatal and distinct from semantic issues. Returns \(issues, nil\) if the pack loads cleanly but has semantic problems \(unknown validator/eval types, missing required params\) the caller should address, governance warnings \(an undeclared CURIE prefix\), or composition warnings \(a step tool the pack does not define\). A governance reference that does not resolve, and a composition that breaks an RFC 0010 rule or reference, fail the load, so they are returned as an error.
+Returns \(nil, nil\) if the pack is fully valid. Returns \(nil, err\) if the pack file is missing, unreadable, fails JSON parse, or fails schema validation \(when strict\). These are considered fatal and distinct from semantic issues. Returns \(issues, nil\) if the pack loads cleanly but has semantic problems \(unknown validator/eval types, missing required params\) the caller should address, governance warnings \(an undeclared CURIE prefix\), or composition warnings \(what the host may supply, such as a step tool the pack does not define or a vendor step kind, and a composition no workflow state references\). A governance reference that does not resolve, and a composition that breaks an RFC 0010 rule or reference, fail the load, so they are returned as an error.
 
 This is a pre\-flight check for CI gates and operator tools. It runs the same handler\-level validation the SDK runs internally during Open\(\), exposed as a standalone function.
 
 Validator and eval types are resolved against the built\-in eval registry. Callers who supply their own handlers to Open\(\) via WithEvalRegistry must use ValidatePackWithRegistry instead, or preflight will report those types as unknown. Likewise a judge\-backed validator that relies on the host's default judge \(WithJudgeProvider\) is reported as needing one; use ValidatePackWithOptions to supply it.
 
 <a name="ValidatePackWithOptions"></a>
-### func [ValidatePackWithOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L138>)
+### func [ValidatePackWithOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L140>)
 
 ```go
 func ValidatePackWithOptions(path string, skipSchemaValidation bool, opts ...Option) ([]PackIssue, error)
@@ -6570,7 +6570,7 @@ ValidatePackWithOptions is ValidatePack taking the same host configuration Open\
 Options other than those two are accepted and ignored. An option that returns an error fails the call. Everything else is as documented on ValidatePack.
 
 <a name="ValidatePackWithRegistry"></a>
-### func [ValidatePackWithRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L122-L124>)
+### func [ValidatePackWithRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/validate_pack.go#L124-L126>)
 
 ```go
 func ValidatePackWithRegistry(path string, skipSchemaValidation bool, registry *evals.EvalTypeRegistry) ([]PackIssue, error)

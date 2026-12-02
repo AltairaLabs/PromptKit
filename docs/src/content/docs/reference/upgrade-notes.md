@@ -192,7 +192,7 @@ The RFC 0010 composition checks never ran outside tests, so a pack with a broken
 
 | If you | You will see | Change |
 |---|---|---|
-| Open a pack whose composition breaks a rule, such as an agent step with no `termination`, a `parallel` step with one branch, a cycle, or a `${...}` reference in `args` to a step that does not exist | `Open`, `OpenWorkflow` and `OpenComposition` fail with `composition validation failed: <first finding>`, followed by the number of findings when there is more than one | fix the composition. The schema rejects some of these, but not references, cycles or `${...}` roots |
+| Open a pack whose composition breaks a rule, such as an agent step with no `termination`, a `parallel` step with one branch, a cycle, or a `${...}` reference in `args` to a step that does not exist | `Open`, `OpenWorkflow` and `OpenComposition` fail with `failed to load pack <path>: composition validation failed: <finding>`, or `composition validation failed with <n> errors: <first finding>` when there are several | fix the composition. The schema rejects some of these, but not references, cycles or `${...}` roots |
 | Open a pack whose workflow state names a composition the pack does not define, or whose step names a prompt, eval or step it does not define | the same error | fix the reference |
 | Open a pack whose composition step calls a tool the pack does not define, or uses a vendor step kind or reduce strategy | the pack opens; `ValidatePack` reports a `composition` warning | none, if the host supplies it |
 | Call `Pack.Validate` or `Pack.ValidateDetailed` | composition errors among the findings; `ValidateDetailed` also lists composition warnings | treat them as you treat other pack errors |

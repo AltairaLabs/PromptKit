@@ -86,7 +86,9 @@ func (p PackIssue) String() string {
 // Returns (issues, nil) if the pack loads cleanly but has semantic
 // problems (unknown validator/eval types, missing required params)
 // the caller should address, governance warnings (an undeclared CURIE
-// prefix), or composition warnings (a step tool the pack does not define).
+// prefix), or composition warnings (what the host may supply, such as a step
+// tool the pack does not define or a vendor step kind, and a composition no
+// workflow state references).
 // A governance reference that does not resolve, and a composition that
 // breaks an RFC 0010 rule or reference, fail the load, so they are returned
 // as an error.
