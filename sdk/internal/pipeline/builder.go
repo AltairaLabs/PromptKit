@@ -14,6 +14,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/inference"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/memory"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
@@ -72,6 +73,12 @@ type Config struct {
 
 	// ToolPolicy for tool usage constraints (optional)
 	ToolPolicy *rtpipeline.ToolPolicy
+
+	// Limits are the operator's resource limits (sdk.WithLimits). A
+	// composition's agent steps run to their agent-step round limit
+	// (stage.CompositionExecutorDeps.Limits); the tool loop's is already on
+	// ToolPolicy. The zero value is the runtime's defaults.
+	Limits limits.Limits
 
 	// WorkflowStateResolver applies workflow state changes between tool-loop
 	// rounds, so a transition's destination state generates the next round
@@ -897,6 +904,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			ParentTurnState:       turnState,
 			SkipContentValidation: cfg.SkipContentValidation,
 			ToolPolicy:            cfg.ToolPolicy,
+			Limits:                cfg.Limits,
 			CallRate:              cfg.CallRate,
 			ApprovalGate:          cfg.ApprovalGate,
 			Caller:                cfg.Caller,

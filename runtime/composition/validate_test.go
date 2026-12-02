@@ -164,13 +164,19 @@ func TestValidate_PredicateAllOfAnyOfPaths(t *testing.T) {
 	}
 }
 
-func TestValidate_AgentNeedsTermination(t *testing.T) {
-	c := &Composition{Version: 1, Steps: []*Step{
-		{ID: "a", Kind: KindAgent, PromptTask: "p"},
-	}}
-	r := Validate("comp", c, av([]string{"p"}, nil, nil))
-	if !hasErr(r, "agent step") || !hasErr(r, "termination") {
-		t.Fatalf("want termination error, got %v", r.Errors)
+// RFC 0020: an agent step's termination is optional, and termination: {} is
+// the same as none; the step runs to the runtime's agent-step limit.
+func TestValidate_AgentTerminationIsOptional(t *testing.T) {
+	for name, term := range map[string]*Termination{"absent": nil, "empty": {}} {
+		t.Run(name, func(t *testing.T) {
+			c := &Composition{Version: 1, Steps: []*Step{
+				{ID: "a", Kind: KindAgent, PromptTask: "p", Termination: term},
+			}}
+			r := Validate("comp", c, av([]string{"p"}, nil, nil))
+			if len(r.Errors) != 0 {
+				t.Fatalf("want no errors, got %v", r.Errors)
+			}
+		})
 	}
 }
 

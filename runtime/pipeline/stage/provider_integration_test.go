@@ -14,6 +14,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
@@ -413,17 +414,20 @@ type loopingToolProvider struct {
 	rounds atomic.Int64
 }
 
-// An agent step's termination.max_steps and its prompt's tool_policy.max_rounds
-// bound the same loop, so the step runs to the lower of the two — in either
-// direction. See pipeline.MergeToolPolicy.
+// Under UsePackLimits, an agent step's termination.max_steps and its prompt's
+// tool_policy.max_rounds bound the same loop, so the step runs to the lower of
+// the two — in either direction. Without it (RFC 0020) both are inert and the
+// step runs to the operator's agent-step limit. See pipeline.MergeToolPolicy.
 func TestCompositionExecutor_AgentStepRunsToLowerOfMaxStepsAndMaxRounds(t *testing.T) {
 	tests := []struct {
 		name                string
 		maxSteps, maxRounds int
+		limits              limits.Limits
 		wantRounds          int64
 	}{
-		{"prompt max_rounds lower", 10, 4, 4},
-		{"step max_steps lower", 3, 10, 3},
+		{"prompt max_rounds lower", 10, 4, limits.Limits{UsePackLimits: true}, 4},
+		{"step max_steps lower", 3, 10, limits.Limits{UsePackLimits: true}, 3},
+		{"pack caps inert: the agent-step limit", 3, 4, limits.Limits{AgentStepMaxRounds: 6}, 6},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -439,7 +443,7 @@ func TestCompositionExecutor_AgentStepRunsToLowerOfMaxStepsAndMaxRounds(t *testi
 			prov := &loopingToolProvider{ToolProvider: mock.NewToolProvider("loop", "m", false, nil)}
 
 			exec := NewCompositionStepExecutor(CompositionExecutorDeps{
-				PromptRegistry: reg, Provider: prov, ToolRegistry: toolReg,
+				PromptRegistry: reg, Provider: prov, ToolRegistry: toolReg, Limits: tt.limits,
 			})
 			_, err := exec(context.Background(), &composition.Step{
 				ID: "s", Kind: composition.KindAgent, PromptTask: "a", Tools: []string{"echo"},

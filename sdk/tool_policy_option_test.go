@@ -205,19 +205,21 @@ func TestWithToolPolicy_StopOnTool(t *testing.T) {
 }
 
 // Where the option and the pack's tool_policy set the same field, the turn
-// runs under pipeline.MergeToolPolicy: limits only narrow, either side can
-// tighten one, and the blocklists combine.
+// runs under pipeline.MergeToolPolicy: under UsePackLimits limits only narrow,
+// either side can tighten one, and the blocklists combine.
 func TestWithToolPolicy_PrecedenceWithPackToolPolicy(t *testing.T) {
 	t.Run("the pack's lower max_rounds wins", func(t *testing.T) {
 		provider := newAlwaysCallProvider()
-		conv, _ := openWithToolPolicy(t, `{"max_rounds": 3}`, &pipeline.ToolPolicy{MaxRounds: 10}, provider)
+		conv, _ := openWithToolPolicy(t, `{"max_rounds": 3}`,
+			&pipeline.ToolPolicy{MaxRounds: 10, UsePackLimits: true}, provider)
 		_, err := conv.Send(context.Background(), "go")
 		require.Error(t, err)
 		assert.Equal(t, 3, provider.roundsSeen())
 	})
 	t.Run("the option's lower max_rounds wins", func(t *testing.T) {
 		provider := newAlwaysCallProvider()
-		conv, _ := openWithToolPolicy(t, `{"max_rounds": 5}`, &pipeline.ToolPolicy{MaxRounds: 2}, provider)
+		conv, _ := openWithToolPolicy(t, `{"max_rounds": 5}`,
+			&pipeline.ToolPolicy{MaxRounds: 2, UsePackLimits: true}, provider)
 		_, err := conv.Send(context.Background(), "go")
 		require.Error(t, err)
 		assert.Equal(t, 2, provider.roundsSeen())

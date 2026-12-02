@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
-
-	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 )
 
 var stepIDRe = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
@@ -256,12 +254,10 @@ func validateKind(name string, s *Step, hostDefined *[]string, r *ValidationResu
 		}
 	}
 	switch s.Kind {
-	case KindPrompt, KindTool:
-		// no additional structural checks beyond the allowed-field set
-	case KindAgent:
-		if s.Termination == nil || (packspec.Deref(s.Termination.MaxSteps, 0) == 0 && s.Termination.ToolCalled == "") {
-			r.Errors = append(r.Errors, fmt.Sprintf("%s: agent step must declare termination (max_steps or tool_called)", pfx))
-		}
+	case KindPrompt, KindTool, KindAgent:
+		// no additional structural checks beyond the allowed-field set. An
+		// agent step's termination is optional (RFC 0020): without one, or
+		// with termination: {}, it runs to the runtime's agent-step limit.
 	case KindParallel:
 		if len(s.Branches) < minParallelBranches {
 			r.Errors = append(r.Errors, fmt.Sprintf("%s: parallel step must have at least two branches", pfx))

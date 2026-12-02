@@ -92,7 +92,7 @@ In the SDK, a `prompt` or `agent` step runs its `prompt_task`'s `validators` as 
 
 ### `agent`
 
-Runs a sub-pipeline with tools and an LLM tool loop. The loop ends at `max_steps` or when `tool_called` fires. An agent step must declare one of them.
+Runs a sub-pipeline with tools and an LLM tool loop. The loop ends when the model replies without a tool call, when `tool_called` fires, or at the host's agent-step round limit (`sdk.Limits.AgentStepMaxRounds`, default 50). `termination` is optional, and `termination: {}` is the same as none.
 
 ```yaml
 - id: synthesize
@@ -104,7 +104,7 @@ Runs a sub-pipeline with tools and an LLM tool loop. The loop ends at `max_steps
   output_schema: schemas/analysis.json
 ```
 
-`max_steps` bounds the step's tool-loop rounds, like the prompt's `tool_policy.max_rounds`; the lower of the two applies. Tool access for an `agent` step is the intersection of the prompt template's allowed tools and the step's `tools:` list. A `prompt` step has no tools.
+`max_steps` is deprecated (RFC 0020) and limits nothing unless the host sets `UsePackLimits`. Then it narrows the step's round limit, like the prompt's `tool_policy.max_rounds`, and the lowest of the three applies. A step that reaches its round limit fails with an error that matches `sdk.ErrBudgetExhausted`. Tool access for an `agent` step is the intersection of the prompt template's allowed tools and the step's `tools:` list. A `prompt` step has no tools.
 
 ### `tool`
 

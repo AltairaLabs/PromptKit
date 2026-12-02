@@ -85,11 +85,15 @@ func toolPolicyTestPack(policy string) string {
 }`
 }
 
+// openToolPolicyConv opens the pack with UsePackLimits, so the prompt's
+// deprecated caps (max_rounds, max_tool_calls_per_turn) apply: RFC 0020 makes
+// them inert otherwise (see limits_pack_caps_test.go).
 func openToolPolicyConv(t *testing.T, policy string, provider providers.Provider) (*Conversation, *int) {
 	t.Helper()
 	conv, err := Open(writeWorkflowTestPack(t, toolPolicyTestPack(policy)), "chat",
 		WithProvider(provider),
 		WithSkipSchemaValidation(),
+		WithLimits(Limits{UsePackLimits: true}),
 	)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conv.Close() })

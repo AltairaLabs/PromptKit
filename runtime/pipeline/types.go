@@ -5,8 +5,10 @@ package pipeline
 
 import (
 	"errors"
+	"slices"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -46,35 +48,47 @@ type ToolPolicy struct {
 	// StopOnTool, when non-empty, stops the agent tool loop at the end of any round
 	// in which a tool with this name was called (RFC 0010 termination.tool_called).
 	StopOnTool string `json:"stop_on_tool,omitempty"`
+	// UsePackLimits honors the prompt's deprecated tool_policy caps
+	// (max_rounds, max_tool_calls_per_turn) and, in a composition, an agent
+	// step's termination.max_steps (RFC 0020 rule 4). They can only narrow
+	// this policy's limits. False, the default: they do not limit anything.
+	UsePackLimits bool `json:"use_pack_limits,omitempty"`
+}
+
+// ApplyLimits returns a copy of p with the runtime limits l applied: MaxRounds
+// is the lower of p.MaxRounds (when set) and l.EffectiveMaxRounds(), and
+// UsePackLimits is l.UsePackLimits. A nil p is treated as an empty policy. p
+// is not modified.
+//
+// It is how a host that builds provider or duplex stages itself (rather than
+// through the SDK's WithLimits) puts its limits on the policy those stages run
+// under.
+func ApplyLimits(p *ToolPolicy, l limits.Limits) *ToolPolicy {
+	out := &ToolPolicy{}
+	if p != nil {
+		*out = *p
+		out.Blocklist = slices.Clone(p.Blocklist)
+	}
+	out.MaxRounds = minPositive(out.MaxRounds, l.EffectiveMaxRounds())
+	out.UsePackLimits = l.UsePackLimits
+	return out
 }
 
 // MergeToolPolicy combines the policy a caller configured for a provider stage
 // with the tool_policy declared on the prompt that stage is running.
 //
-// Where the limits come from. Each layer bounds something different; only the
-// first two bound the same thing, which is why they are merged here:
+// Resource limits are runtime policy (RFC 0020). The caller's MaxRounds and
+// MaxToolCallsPerTurn are the operator's limits (see ApplyLimits); the
+// prompt's max_rounds and max_tool_calls_per_turn are deprecated pack caps and
+// limit nothing unless caller.UsePackLimits is set. With it, they can only
+// narrow the caller's: each takes the smaller of the values that are set (0
+// means unset). A composition agent step's termination.max_steps follows the
+// same rule (the composition executor applies it). Workflow budgets
+// (engine.budget, max_visits) bound the whole run and are enforced by the
+// workflow state machine, never merged here.
 //
-//   - prompts.<task>.tool_policy (PromptPack spec) bounds ONE turn of that
-//     prompt: max_rounds is LLM → tool → LLM cycles, max_tool_calls_per_turn is
-//     tool calls, across all of the turn's rounds.
-//   - compositions.<name>.steps[].termination.max_steps (RFC 0010) bounds the
-//     LLM-tool loop of ONE agent step — the same unit as max_rounds, not a count
-//     of composition steps. The spec requires a composition's step graph to be
-//     acyclic, so a composition never re-executes a step and has no "steps
-//     executed" limit; its total is the sum of its steps' loops. The composition
-//     executor passes max_steps in as the caller's MaxRounds.
-//   - workflow.engine.budget (max_tool_calls, max_total_visits,
-//     max_wall_time_sec) and per-state max_visits bound the WHOLE workflow run,
-//     across states and turns. That is where looping lives (the spec says to
-//     encode loops there, not in a composition), and it is enforced by the
-//     workflow state machine on top of each turn's limits, never merged here.
+// The rest of the prompt's policy is authored behavior and always applies:
 //
-// The merge only ever narrows: every layer can tighten a limit, none can widen
-// one another layer set. So:
-//
-//   - MaxRounds and MaxToolCallsPerTurn: the smaller of the values that are set
-//     (0 means unset). An agent step's max_steps therefore runs until the lower
-//     of max_steps and the prompt's max_rounds.
 //   - Blocklist: the union.
 //   - ToolChoice: the caller's when set, otherwise the prompt's. It is a mode,
 //     not a limit, and the caller (a composition step, an Arena scenario) is the
@@ -91,8 +105,10 @@ func MergeToolPolicy(caller *ToolPolicy, prompt *packspec.ToolPolicy) *ToolPolic
 	if caller != nil {
 		merged = *caller
 	}
-	merged.MaxRounds = minPositive(merged.MaxRounds, packspec.Deref(prompt.MaxRounds, 0))
-	merged.MaxToolCallsPerTurn = minPositive(merged.MaxToolCallsPerTurn, packspec.Deref(prompt.MaxToolCallsPerTurn, 0))
+	if merged.UsePackLimits {
+		merged.MaxRounds = minPositive(merged.MaxRounds, packspec.Deref(prompt.MaxRounds, 0))
+		merged.MaxToolCallsPerTurn = minPositive(merged.MaxToolCallsPerTurn, packspec.Deref(prompt.MaxToolCallsPerTurn, 0))
+	}
 	if merged.ToolChoice == "" {
 		merged.ToolChoice = packspec.Deref(prompt.ToolChoice, "")
 	}
