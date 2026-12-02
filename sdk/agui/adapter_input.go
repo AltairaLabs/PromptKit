@@ -115,11 +115,11 @@ func WithInputContext(entries []aguitypes.Context) AdapterOption {
 // RunContinue of the turn offers them still, whatever its own options, and
 // the next RunSend offers its own input's tools, so pass the option on every
 // RunSend of the thread. Two runs on one conversation never offer each
-// other's tools. Each tool is registered on the conversation's own tool
-// registry, never on a shared host registry, and a call's arguments are
-// checked against the client's schema. A ToolResultProvider is never asked
-// to answer a call to one of them. It needs an *sdk.Conversation; for any
-// other conversation, RunSend fails.
+// other's tools. Each tool is an input of the conversation's own toolset and
+// is never registered on a tool registry, the conversation's or a shared host
+// registry, and a call's arguments are checked against the client's schema.
+// A ToolResultProvider is never asked to answer a call to one of them. It
+// needs an *sdk.Conversation; for any other conversation, RunSend fails.
 func WithFrontendTools(frontend []aguitypes.Tool) AdapterOption {
 	return func(c *adapterConfig) {
 		c.frontendTools = frontend

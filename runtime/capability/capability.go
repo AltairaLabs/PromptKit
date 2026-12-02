@@ -10,7 +10,10 @@
 //
 // runtime/toolset's Compute unions every capability's Offer with the prompt's
 // tools, and binds each offered tool's executor through Bind. The provider
-// stages and the SDK register capability tools on a tools.Registry.
+// stages offer and run capability tools from that toolset; neither they nor an
+// SDK conversation register them on a tools.Registry. Only the SDK
+// capabilities' exported RegisterTools write a capability's offer into a
+// registry, for a host that drives one directly.
 //
 // This package imports only runtime/tools, runtime/packspec, runtime/logger and
 // the standard library. Every capability package imports it; it imports none

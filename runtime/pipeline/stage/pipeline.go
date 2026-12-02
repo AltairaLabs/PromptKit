@@ -107,9 +107,11 @@ func (p *StreamPipeline) RunsToolCalls() bool {
 // that comes from the caller's own cancellation is not treated as a stage failure.
 // One from the pipeline's own ExecutionTimeout or IdleTimeout is: it fails the
 // turn, and its error wraps ErrExecutionTimeout or ErrIdleTimeout. The caller must
-// read the output to its end or cancel ctx: an execution whose output nobody reads
-// blocks until ctx ends, or until Shutdown's grace period runs out.
-// The output closes once the terminal stages have returned.
+// read the output to its end, even after canceling ctx: once the output's buffer
+// (ChannelBufferSize) is full, the next element waits for the reader whether or
+// not ctx has ended, so an execution whose output nobody reads blocks until
+// Shutdown is called and its grace period runs out. The output closes once the terminal stages
+// have returned.
 //
 // Execute returns ErrPipelineShuttingDown if the pipeline is shutting down.
 // When PipelineConfig.MaxConcurrentPipelines executions are already running,

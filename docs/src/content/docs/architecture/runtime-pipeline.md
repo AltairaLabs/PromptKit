@@ -284,7 +284,7 @@ Stages react to the signal as follows:
 - `IncrementalSaveStage` saves what it collected and forwards the error, and `RecordingStage` does not record it as content.
 - Any other stage forwards an error element like any other element.
 
-The caller receives the failure as the last element of the output channel, with the error in `Error`. `ExecuteSync` returns it as its error, together with the messages collected so far. The caller must read the output to its end or cancel the context: an execution whose output nobody reads blocks until the context ends or `Shutdown`'s grace period runs out. For a stage that did not emit its own error, `errors.As` finds the `*StageError` and `errors.Is` reaches the cause. The pipeline reports `pipeline.failed` instead of `pipeline.completed`.
+The caller receives the failure as the last element of the output channel, with the error in `Error`. `ExecuteSync` returns it as its error, together with the messages collected so far. The caller must read the output to its end, even after canceling the context. Once the output's buffer is full, the next element waits for the reader whether or not the context has ended, so an execution whose output nobody reads blocks until `Shutdown` is called and its grace period runs out. For a stage that did not emit its own error, `errors.As` finds the `*StageError` and `errors.Is` reaches the cause. The pipeline reports `pipeline.failed` instead of `pipeline.completed`.
 
 A stage can also report a problem without failing the turn by sending `NewErrorElement` and carrying on. The consumer sees the element, and `ExecuteSync` returns the last error element it saw as its error.
 

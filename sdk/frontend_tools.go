@@ -40,7 +40,7 @@ const toolModeClientName = "client"
 // registry sees them.
 type turnTools struct {
 	mu sync.RWMutex
-	// byName holds each tool as registered.
+	// byName holds each tool as offered (checkClientTools).
 	byName map[string]*tools.ToolDescriptor
 }
 
@@ -61,9 +61,10 @@ type turnTools struct {
 // against that schema, and the tools are recorded in tools_offered like any
 // other.
 //
-// The tools belong to the conversation alone: they are registered on its own
-// tool registry, never on a host registry passed with WithToolRegistry, so
-// two conversations can offer the same name with different schemas.
+// The tools belong to the conversation alone: they are inputs of its own
+// toolset and are never registered on a tool registry, its own or a host
+// registry passed with WithToolRegistry, so two conversations can offer the
+// same name with different schemas.
 //
 // A tool whose name the conversation already has (a pack tool, a host or MCP
 // tool) or that is in a system namespace (skill__, workflow__, a2a__,
@@ -164,8 +165,8 @@ func (c *Conversation) offeredNamesLocked() []string {
 	return out
 }
 
-// copyTurnTools gives a fork the turn tools of its parent, registered on the
-// fork's registry.
+// copyTurnTools gives a fork copies of its parent's turn tools, as the
+// fork's own turn tools.
 func (c *Conversation) copyTurnTools(fork *Conversation) {
 	c.turnTools.mu.RLock()
 	defer c.turnTools.mu.RUnlock()

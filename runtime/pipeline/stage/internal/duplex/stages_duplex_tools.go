@@ -92,9 +92,11 @@ type DuplexToolConfig struct {
 	Source string
 	// Toolset, when set, is the session's tools (runtime/toolset): the
 	// session is given, and may call, only what its active set holds. A tool
-	// of the host's StreamingInputConfig.Tools is given to the session, and
-	// runs, only when the toolset holds it too: put it in the toolset's
-	// inputs (toolset.Inputs.ClientTools).
+	// of the host's StreamingInputConfig.Tools only supplies the definition
+	// the session is given of a tool the active set holds: one the active set
+	// does not hold is not given to the session, and a call to it does not
+	// run. Put a host tool in the toolset's inputs
+	// (toolset.Inputs.ClientTools) to offer it.
 	Toolset *toolset.SessionToolset
 	// RefreshTools, when set, brings Toolset up to date before a tool turn
 	// begins (a user turn, or a reply the session starts on its own), so a
@@ -277,11 +279,11 @@ func (s *DuplexProviderStage) toolRunner() *provider.ToolRunner {
 
 // roundRefusals refuses each called tool the model may not call this round
 // on the session. What the conversation offers the session (wanted: the
-// tools a text turn would offer, without the turn's exclusions, and the
-// host's StreamingInputConfig.Tools; none under a tool_choice of none) and
-// what the session holds are both taken now, so a grant or a revocation
-// since the session's tools were last brought in line is judged as it stands
-// when the round begins.
+// tools a text turn would offer, without the turn's exclusions, and, without
+// a toolset, the host's StreamingInputConfig.Tools; none under a tool_choice
+// of none) and what the session holds are both taken now, so a grant or a
+// revocation since the session's tools were last brought in line is judged
+// as it stands when the round begins.
 //
 // A wanted tool runs when the session holds it, or when the turn excluded
 // it and the session dropped it for that (an exclusion is not a

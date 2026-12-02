@@ -218,16 +218,17 @@ func (c *SkillsCapability) Close() error { return nil }
 // ranked against query. When no selector is configured or the query is
 // empty, the registered descriptor is left as it is.
 //
-// A Conversation does not call this: it runs the selector once per Send
-// and narrows the index per provider round, to the skills its own
-// workflow state admits, without re-registering anything. This remains
-// for hosts that drive a tools.Registry directly; the index it writes
-// ignores any workflow state's skills filter.
+// A Conversation does not call this: it runs the selector once per Send and
+// holds skill__activate to the selector's choice, and its index lists the
+// skills its own workflow state admits, without re-registering anything.
+// This remains for hosts that drive a tools.Registry directly; the index it
+// writes ignores any workflow state's skills filter.
 //
 // Deprecated: nothing in PromptKit calls it. A conversation's skill__activate
 // index comes from its session toolset (the runtime skills capability's
-// Offer, narrowed to the turn's selector choice). A host driving a
-// tools.Registry itself registers
+// Offer): every skill the workflow state's skills filter admits, not
+// narrowed by the selector, whose choice is enforced when a skill is
+// activated. A host driving a tools.Registry itself registers
 // skills.BuildSkillActivateDescriptorWithIndex(Executor().SkillIndexFiltered(ctx, query, "")).
 func (c *SkillsCapability) RefreshSkillIndex(ctx context.Context, query string, registry *tools.Registry) {
 	if c.executor == nil || registry == nil {

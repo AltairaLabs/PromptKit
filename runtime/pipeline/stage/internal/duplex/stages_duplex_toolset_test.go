@@ -255,6 +255,37 @@ func TestDuplexToolset_RevokedSkillsToolIsWithheldAndRefused(t *testing.T) {
 	assert.Empty(t, w.exec.calls())
 }
 
+// With a toolset, the host's StreamingInputConfig.Tools only define tools the
+// toolset lets the model call: one it does not hold (host_only), or holds only
+// for a deactivated skill (refund), is not given to the session, and a call
+// to it does not run. A host tool the toolset allows keeps the host's
+// definition.
+func TestDuplexToolset_HostToolsOutsideTheToolsetAreNotOffered(t *testing.T) {
+	w := newRTWorkflow(t, "triage")
+	w.mu.Lock()
+	w.skill = []toolset.SkillActivation{{Name: "refunds", Tools: []string{"refund"}, Revoked: true}}
+	w.mu.Unlock()
+	w.recompute()
+	hostLookup := providers.StreamingToolDefinition{Name: "lookup_order", Description: "host lookup"}
+	h := w.start(t, realtimeOpts{sessionUpdatable: true, sessionTools: []providers.StreamingToolDefinition{
+		{Name: "refund", Description: "host refund"}, {Name: "host_only", Description: "host only"}, hostLookup,
+	}})
+
+	h.emit(toolCallTurn(rtCall("c1", "refund", `{}`), rtCall("c2", "host_only", `{}`)))
+	sent := h.awaitSent(1)
+	h.finish()
+
+	created := h.provider.createdWith()
+	require.Len(t, created, 1)
+	assert.Equal(t, []string{"activate", "lookup_order", rtTransition}, toolNamesOf(created[0].Tools))
+	assert.Equal(t, hostLookup, created[0].Tools[1], "an allowed host tool keeps the host's definition")
+	assert.Equal(t, []providers.ToolResponse{
+		{ToolCallID: "c1", Result: provider.RevokedSkillRefusal("refund", "refunds"), IsError: true},
+		{ToolCallID: "c2", Result: "Error: tool not found: host_only", IsError: true},
+	}, sent[0])
+	assert.Empty(t, w.exec.calls(), "neither call ran")
+}
+
 // DescribeTool shapes the session's tools from the toolset: a tool it
 // withholds or renames is not given to the session, and may not be called.
 func TestDuplexToolset_DescribeToolWithholdsAndRenames(t *testing.T) {
