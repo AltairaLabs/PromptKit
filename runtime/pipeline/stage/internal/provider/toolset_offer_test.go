@@ -511,7 +511,7 @@ func TestToolset_ExclusionNarrowsOnlyTheActiveSet(t *testing.T) {
 
 // max_tool_calls_per_turn spent: the next round keeps the array, may call
 // nothing, and is sent tool choice none; a call it makes anyway is refused
-// without running.
+// without running, as over the turn's budget.
 func TestToolset_ExhaustedBudgetNarrowsOnlyTheActiveSet(t *testing.T) {
 	sess := newTSSession(t, "triage")
 	prov := newTSProvider(
@@ -527,7 +527,7 @@ func TestToolset_ExhaustedBudgetNarrowsOnlyTheActiveSet(t *testing.T) {
 	assert.Equal(t, calls[0].raw, calls[2].raw)
 	assert.Equal(t, ToolChoiceNone, calls[1].choice)
 	assert.Equal(t, []string{}, calls[1].active)
-	assert.Equal(t, NotAvailableRefusal("activate"), calls[2].results["c2"])
+	assert.Equal(t, "Tool activate not executed: the tool call limit for this turn is reached", calls[2].results["c2"])
 	assert.Equal(t, []string{"lookup_order"}, sess.ranTools())
 }
 
@@ -768,9 +768,9 @@ func TestToolset_DescribeToolRenameIsSentButNotCallable(t *testing.T) {
 }
 
 // A tool an active skill granted, which the model may not call because the
-// turn's max_tool_calls_per_turn is spent, is refused as unavailable, not as
-// a revoked skill's.
-func TestToolset_ActiveSkillToolOverTheBudgetIsNotAvailable(t *testing.T) {
+// turn's max_tool_calls_per_turn is spent, is refused as over the budget, not
+// as a revoked skill's.
+func TestToolset_ActiveSkillToolOverTheBudgetIsRefusedForTheBudget(t *testing.T) {
 	sess := newTSSession(t, "triage")
 	sess.skills = []toolset.SkillActivation{{Name: "refunds", Tools: []string{"refund"}}}
 	sess.recompute()
@@ -783,7 +783,7 @@ func TestToolset_ActiveSkillToolOverTheBudgetIsNotAvailable(t *testing.T) {
 
 	calls := prov.sent()
 	require.Len(t, calls, 3)
-	assert.Equal(t, NotAvailableRefusal("refund"), calls[2].results["c2"])
+	assert.Equal(t, "Tool refund not executed: the tool call limit for this turn is reached", calls[2].results["c2"])
 }
 
 

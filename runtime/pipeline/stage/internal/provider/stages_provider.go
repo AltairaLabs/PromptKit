@@ -616,6 +616,12 @@ func (s *ProviderStage) roundRefusals(r *ToolRunner, called []*tools.ToolDescrip
 	if active, ok := r.offers.stableActive(); ok {
 		return RefuseAmong(called, func(name string) (string, bool) {
 			if r.Toolset != nil {
+				if !active[name] && r.offers.spent() && r.Toolset.Allows(name) {
+					// The session allows it; the turn's budget is what is
+					// spent. The turn's budget check answers it, after the
+					// loop breaker, as it does once the array is withdrawn.
+					return "", false
+				}
 				return toolsetRefusal(r.Toolset, name), !active[name]
 			}
 			return NotAvailableRefusal(name), !active[name]

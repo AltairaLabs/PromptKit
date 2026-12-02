@@ -35,8 +35,9 @@ var clientToolName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 const toolModeClientName = "client"
 
 // turnTools are the client tools the current turn offers the model
-// (WithClientTools), each registered on the conversation's own registry with
-// RegisterLocal, so no other conversation over a shared host registry sees it.
+// (WithClientTools). They are inputs of the conversation's own toolset, never
+// registered on a registry, so no other conversation over a shared host
+// registry sees them.
 type turnTools struct {
 	mu sync.RWMutex
 	// byName holds each tool as registered.
@@ -122,42 +123,40 @@ func (c *Conversation) checkClientTool(d *tools.ToolDescriptor, offered map[stri
 	if tools.IsSystemTool(d.Name) {
 		return fmt.Errorf("client tools: %q is in a system namespace: %w", d.Name, ErrToolNameConflict)
 	}
-	if existing := c.toolRegistry.Get(d.Name); existing != nil && existing != c.turnTools.get(d.Name) {
+	if existing := c.toolRegistry.Get(d.Name); existing != nil {
 		return fmt.Errorf("client tools: %q: %w", d.Name, ErrToolNameConflict)
 	}
 	return nil
 }
 
 // setTurnTools makes offered the turn's client tools, replacing the previous
-// turn's, on the conversation's own registry.
+// turn's. The toolset takes them when the turn starts (refreshTools).
 func (c *Conversation) setTurnTools(offered map[string]*tools.ToolDescriptor) {
 	c.turnTools.mu.Lock()
 	defer c.turnTools.mu.Unlock()
-	for name := range c.turnTools.byName {
-		c.toolRegistry.UnregisterLocal(name)
-	}
-	for _, d := range offered {
-		_ = c.toolRegistry.RegisterLocal(d) // named: cannot fail
-	}
 	c.turnTools.byName = offered
 }
 
-// get returns the registered descriptor of a turn tool, or nil.
-func (t *turnTools) get(name string) *tools.ToolDescriptor {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	return t.byName[name]
-}
-
-// offeredNames returns the turn tools the model is offered, sorted: those the
-// registry still resolves to the turn's own descriptor, so a tool a host
-// registered under the same name since is not granted by the offer.
-func (c *Conversation) offeredNames() []string {
+// turnToolList returns the turn's client tools, sorted by name, leaving out
+// one the registry now holds a tool of the same name for.
+func (c *Conversation) turnToolList() []*tools.ToolDescriptor {
 	c.turnTools.mu.RLock()
 	defer c.turnTools.mu.RUnlock()
+	out := make([]*tools.ToolDescriptor, 0, len(c.turnTools.byName))
+	for _, name := range c.offeredNamesLocked() {
+		out = append(out, c.turnTools.byName[name])
+	}
+	return out
+}
+
+// offeredNamesLocked returns the turn tools the model is offered, sorted:
+// those the registry holds no tool of the same name for, so a tool a host
+// registered under the same name since is not shadowed by the offer. The
+// caller holds c.turnTools.mu.
+func (c *Conversation) offeredNamesLocked() []string {
 	var out []string
-	for name, d := range c.turnTools.byName {
-		if c.toolRegistry.Get(name) == d {
+	for name := range c.turnTools.byName {
+		if c.toolRegistry == nil || c.toolRegistry.Get(name) == nil {
 			out = append(out, name)
 		}
 	}
@@ -179,16 +178,4 @@ func (c *Conversation) copyTurnTools(fork *Conversation) {
 		copied[name] = &cp
 	}
 	fork.setTurnTools(copied)
-}
-
-// toolGrants returns the tools the conversation offers beyond the prompt's
-// on this tools build: the active skills' grants and the turn's client tools
-// (intpipeline.Config.ToolGrants).
-func (c *Conversation) toolGrants() []string {
-	skillGrants := c.skillToolGrants()
-	offered := c.offeredNames()
-	if len(offered) == 0 {
-		return skillGrants
-	}
-	return append(append(make([]string, 0, len(skillGrants)+len(offered)), skillGrants...), offered...)
 }

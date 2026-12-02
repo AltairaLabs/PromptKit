@@ -1591,7 +1591,7 @@ type ClientToolRequestEvent struct {
 ```
 
 <a name="Conversation"></a>
-## type [Conversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L89-L266>)
+## type [Conversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L89-L271>)
 
 Conversation represents an active LLM conversation.
 
@@ -1898,7 +1898,7 @@ AudioMonitor returns the channel that carries the conversation's monitored audio
 Delivery never slows the conversation: the channel is buffered, and a frame that finds it full is dropped. Close closes the channel.
 
 <a name="Conversation.Clear"></a>
-### func \(\*Conversation\) [Clear](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1685>)
+### func \(\*Conversation\) [Clear](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1689>)
 
 ```go
 func (c *Conversation) Clear() error
@@ -1909,7 +1909,7 @@ Clear removes all messages from the conversation history.
 This keeps the system prompt and variables but removes all user/assistant messages. Useful for starting fresh within the same conversation session. In duplex mode, this will close the session first if actively streaming.
 
 <a name="Conversation.Close"></a>
-### func \(\*Conversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1925>)
+### func \(\*Conversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1945>)
 
 ```go
 func (c *Conversation) Close() error
@@ -1924,7 +1924,7 @@ On a duplex session Close drains: it ends the session's input, lets the turn in 
 An event bus the SDK created is closed last, once this conversation and any forks of it are all closed. Before closing it, Close waits up to one second for pipeline executions still in flight, so the events a turn publishes after it returns \(pipeline.completed among them\) reach the bus's subscribers. A bus supplied via [WithEventBus](<#WithEventBus>) is left open for the caller to close.
 
 <a name="Conversation.Complete"></a>
-### func \(\*Conversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1944>)
+### func \(\*Conversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1964>)
 
 ```go
 func (c *Conversation) Complete() error
@@ -2001,7 +2001,7 @@ resp, _ = conv.Resume(ctx)
 It is the same binding as OnClientTool\(name, nil\).
 
 <a name="Conversation.Done"></a>
-### func \(\*Conversation\) [Done](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1546>)
+### func \(\*Conversation\) [Done](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1550>)
 
 ```go
 func (c *Conversation) Done() (<-chan struct{}, error)
@@ -2010,7 +2010,7 @@ func (c *Conversation) Done() (<-chan struct{}, error)
 Done returns a channel that's closed when the duplex session ends. Only available when the conversation was opened with OpenDuplex\(\).
 
 <a name="Conversation.EventBus"></a>
-### func \(\*Conversation\) [EventBus](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2301>)
+### func \(\*Conversation\) [EventBus](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2321>)
 
 ```go
 func (c *Conversation) EventBus() events.Bus
@@ -2040,7 +2040,7 @@ FailClientTool reports that a deferred client tool failed.
 callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). partial, when not nil, is the output the tool produced before failing and must be JSON\-serializable. The model is told about the failure, the stored tool result carries err as its Error, and the tool.client.resolved event reports the call as an error. Call [Conversation.Resume](<#Conversation.Resume>) once every pending tool is resolved.
 
 <a name="Conversation.Fork"></a>
-### func \(\*Conversation\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1737>)
+### func \(\*Conversation\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1746>)
 
 ```go
 func (c *Conversation) Fork() (*Conversation, error)
@@ -2062,6 +2062,8 @@ branch.Send(ctx, "Tell me about Kyoto")   // Branch path
 ```
 
 The fork gets a copy of the message history and variables, its own session ID \(the original's with a "\-fork" suffix\), tool registry, pending tool calls, active skills and memory scope. Handlers registered with OnTool, OnToolCtx, OnToolHTTP, OnToolExecutor, OnToolAsync and the client tool handlers are copied, and the fork acts for the same caller \(WithCaller\). The fork shares the original's providers, MCP servers, hooks and event bus, and the event bus stays open until the original and every fork have closed.
+
+The fork starts with the original's active skills. A fork of a workflow state's conversation runs its own copy of the workflow, from the state and context the workflow is in: a transition the fork's model makes moves the fork only, and the workflow moving does not move the fork.
 
 <details><summary>Example</summary>
 <p>
@@ -2155,7 +2157,7 @@ Alice true
 </details>
 
 <a name="Conversation.GetVar"></a>
-### func \(\*Conversation\) [GetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1655>)
+### func \(\*Conversation\) [GetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1659>)
 
 ```go
 func (c *Conversation) GetVar(name string) (string, bool)
@@ -2179,7 +2181,7 @@ Nothing in PromptKit acts on the result. A governance block describes and does n
 The result is a copy; adjusting it does not change the loaded pack.
 
 <a name="Conversation.ID"></a>
-### func \(\*Conversation\) [ID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2287>)
+### func \(\*Conversation\) [ID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2307>)
 
 ```go
 func (c *Conversation) ID() string
@@ -2188,7 +2190,7 @@ func (c *Conversation) ID() string
 ID returns the conversation's unique identifier.
 
 <a name="Conversation.Messages"></a>
-### func \(\*Conversation\) [Messages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1668>)
+### func \(\*Conversation\) [Messages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1672>)
 
 ```go
 func (c *Conversation) Messages(ctx context.Context) []types.Message
@@ -2623,7 +2625,7 @@ conv.OnTools(map[string]sdk.ToolHandler{
 ```
 
 <a name="Conversation.OwnSubscription"></a>
-### func \(\*Conversation\) [OwnSubscription](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2311>)
+### func \(\*Conversation\) [OwnSubscription](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2331>)
 
 ```go
 func (c *Conversation) OwnSubscription(unsubscribe func())
@@ -2873,7 +2875,7 @@ resp, _ = conv.Continue(ctx)
 ```
 
 <a name="Conversation.Response"></a>
-### func \(\*Conversation\) [Response](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1533>)
+### func \(\*Conversation\) [Response](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1537>)
 
 ```go
 func (c *Conversation) Response() (<-chan providers.StreamChunk, error)
@@ -2924,7 +2926,7 @@ for chunk := range conv.ResumeStream(ctx) {
 As with [Conversation.Stream](<#Conversation.Stream>), drain the channel or cancel ctx: the stream holds the conversation's turn until it ends.
 
 <a name="Conversation.Send"></a>
-### func \(\*Conversation\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L342>)
+### func \(\*Conversation\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L347>)
 
 ```go
 func (c *Conversation) Send(ctx context.Context, message any, opts ...SendOption) (*Response, error)
@@ -3051,7 +3053,7 @@ Mock response from mock model mock-model
 </details>
 
 <a name="Conversation.SendChunk"></a>
-### func \(\*Conversation\) [SendChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1421>)
+### func \(\*Conversation\) [SendChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1425>)
 
 ```go
 func (c *Conversation) SendChunk(ctx context.Context, chunk *providers.StreamChunk) error
@@ -3062,7 +3064,7 @@ SendChunk sends a streaming chunk in duplex mode. Only available when the conver
 Once the session has ended \(Close, the idle timeout, a provider error, the provider closing the session\) it returns at once: with the error that ended the session, as SessionError reports it, else with [ErrSessionClosed](<#ErrSessionClosed>). SendText, SendFrame, SendVideoChunk and TriggerStart do the same.
 
 <a name="Conversation.SendFrame"></a>
-### func \(\*Conversation\) [SendFrame](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1460>)
+### func \(\*Conversation\) [SendFrame](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1464>)
 
 ```go
 func (c *Conversation) SendFrame(ctx context.Context, frame *session.ImageFrame) error
@@ -3082,7 +3084,7 @@ conv.SendFrame(ctx, frame)
 ```
 
 <a name="Conversation.SendText"></a>
-### func \(\*Conversation\) [SendText](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1438>)
+### func \(\*Conversation\) [SendText](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1442>)
 
 ```go
 func (c *Conversation) SendText(ctx context.Context, text string) error
@@ -3119,7 +3121,7 @@ callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) va
 After all pending tools have been resolved \(via SendToolResult, SendToolResultMultimodal, or RejectClientTool\), call [Conversation.Resume](<#Conversation.Resume>) to continue the pipeline.
 
 <a name="Conversation.SendVideoChunk"></a>
-### func \(\*Conversation\) [SendVideoChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1483>)
+### func \(\*Conversation\) [SendVideoChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1487>)
 
 ```go
 func (c *Conversation) SendVideoChunk(ctx context.Context, chunk *session.VideoChunk) error
@@ -3140,7 +3142,7 @@ conv.SendVideoChunk(ctx, chunk)
 ```
 
 <a name="Conversation.SessionError"></a>
-### func \(\*Conversation\) [SessionError](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1563>)
+### func \(\*Conversation\) [SessionError](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1567>)
 
 ```go
 func (c *Conversation) SessionError() error
@@ -3149,7 +3151,7 @@ func (c *Conversation) SessionError() error
 SessionError returns the error that ended the duplex session \(the idle timeout, a provider error\): nil while the session runs, and nil when it ended without one \(Close, or the provider closing the session\). The error is also delivered on Response\(\) before it closes. Only available when the conversation was opened with OpenDuplex\(\). Note: This is named SessionError to avoid conflict with the Error interface method.
 
 <a name="Conversation.SetVar"></a>
-### func \(\*Conversation\) [SetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1588>)
+### func \(\*Conversation\) [SetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1592>)
 
 ```go
 func (c *Conversation) SetVar(name, value string)
@@ -3168,7 +3170,7 @@ conv.SetVar("customer_name", "Alice")
 A unary conversation renders the system prompt on every Send, so a value changed between sends changes the next prompt. A duplex conversation \(OpenDuplex\) renders it once, when the first input starts the session, and the provider session is created with that render as its system instruction. Set duplex variables before the first SendChunk/SendText; a later SetVar is stored but never reaches the provider, and the first one is logged at Warn.
 
 <a name="Conversation.SetVars"></a>
-### func \(\*Conversation\) [SetVars](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1606>)
+### func \(\*Conversation\) [SetVars](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1610>)
 
 ```go
 func (c *Conversation) SetVars(vars map[string]any)
@@ -3185,7 +3187,7 @@ conv.SetVars(map[string]any{
 ```
 
 <a name="Conversation.SetVarsFromEnv"></a>
-### func \(\*Conversation\) [SetVarsFromEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1628>)
+### func \(\*Conversation\) [SetVarsFromEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1632>)
 
 ```go
 func (c *Conversation) SetVarsFromEnv(prefix string)
@@ -3371,7 +3373,7 @@ for name, desc := range conv.ToolRegistry().GetTools() {
 ```
 
 <a name="Conversation.TriggerStart"></a>
-### func \(\*Conversation\) [TriggerStart](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1505>)
+### func \(\*Conversation\) [TriggerStart](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1509>)
 
 ```go
 func (c *Conversation) TriggerStart(ctx context.Context, message string) error
@@ -6060,25 +6062,15 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithToolLoading"></a>
-### func [WithToolLoading](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_loading.go#L66>)
+### func [WithToolLoading](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_loading.go#L47>)
 
 ```go
 func WithToolLoading(loading ToolLoading) Option
 ```
 
-WithToolLoading sets how the conversation builds the tools array it sends the provider. The tools array comes first in the prompt a provider caches, so a change to it costs the cached prefix \(tool.offer.rebuilt reports each one\).
+WithToolLoading accepted how the conversation built the tools array it sends the provider. It is ignored, and logs a warning when Mode is set: the tools array is the conversation's toolset, which holds the state's tools, with skill tools appended as skills activate, and what the model may call is narrowed beside it on every call, as ToolLoadingStable did. An unknown mode is still an error.
 
-ToolLoadingRebuild, the default, sends each call the tools the model may call on it: a ToolSelector's choice, a skill grant, a tool excluded after repeated rejection, a workflow state's tools, and none once max\_tool\_calls\_per\_turn is spent, each rebuild the array.
-
-ToolLoadingStable sends every call the same array: the prompt's tools, every pack tool a skill can grant, the tools of every workflow state's prompt, and the capability tools. What the model may call on a call is what rebuild mode would have sent; a call to any other tool gets the result "Tool \<name\> was not run: it is not available this turn" and does not run. OpenAI is also told the narrower set through tool\_choice allowed\_tools, so the model does not try; other providers see every tool and rely on the refusal. Once max\_tool\_calls\_per\_turn is spent, the rest of the turn keeps the array under tool choice none. The skill\_\_activate index lists every skill, whatever a workflow state's skills filter or a skills selector chose; activating a skill the state does not admit is refused, as it always is, but the model can activate a skill the selector did not choose. The array still changes when an MCP server's tool list or a client's frontend tools change, and on a provider switch.
-
-A realtime session \(OpenDuplex with a streaming provider\) does not use the setting: its tools, and the skill\_\_activate index, are those of rebuild mode. A VAD voice session uses it, as a text conversation does.
-
-The same setting is RuntimeConfig's spec.tool\_loading.mode; this option wins over it, before or after WithRuntimeConfig. An unknown mode is an error.
-
-```
-sdk.WithToolLoading(sdk.ToolLoading{Mode: sdk.ToolLoadingStable})
-```
+Deprecated: the tools array is always the conversation's toolset; remove the option.
 
 <a name="WithToolPolicy"></a>
 ### func [WithToolPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1567>)
@@ -7282,7 +7274,7 @@ func WithAudioStorageRef(ref, mimeType string) SendOption
 WithAudioStorageRef attaches audio by durable storage reference.
 
 <a name="WithClientTools"></a>
-### func [WithClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/frontend_tools.go#L79>)
+### func [WithClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/frontend_tools.go#L80>)
 
 ```go
 func WithClientTools(descs ...*tools.ToolDescriptor) SendOption
@@ -7976,7 +7968,7 @@ func (e *ToolError) Unwrap() error
 Unwrap returns the underlying error.
 
 <a name="ToolHandler"></a>
-## type [ToolHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L302>)
+## type [ToolHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L307>)
 
 ToolHandler is a function that executes a tool call. It receives the parsed arguments from the LLM and returns a result.
 
@@ -7994,7 +7986,7 @@ type ToolHandler func(args map[string]any) (any, error)
 ```
 
 <a name="ToolHandlerCtx"></a>
-## type [ToolHandlerCtx](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L310>)
+## type [ToolHandlerCtx](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L315>)
 
 ToolHandlerCtx is like [ToolHandler](<#ToolHandler>) but receives a context. Use this when your tool implementation needs context for cancellation or deadlines.
 
@@ -8009,9 +8001,11 @@ type ToolHandlerCtx func(ctx context.Context, args map[string]any) (any, error)
 ```
 
 <a name="ToolLoading"></a>
-## type [ToolLoading](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_loading.go#L27-L30>)
+## type [ToolLoading](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_loading.go#L33-L36>)
 
-ToolLoading configures how the conversation builds the tools array it sends the provider \(WithToolLoading\).
+ToolLoading configured how the conversation built the tools array it sent the provider \(WithToolLoading\).
+
+Deprecated: WithToolLoading is ignored; see it.
 
 ```go
 type ToolLoading struct {
@@ -8021,9 +8015,11 @@ type ToolLoading struct {
 ```
 
 <a name="ToolLoadingMode"></a>
-## type [ToolLoadingMode](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_loading.go#L12>)
+## type [ToolLoadingMode](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_loading.go#L13>)
 
-ToolLoadingMode is how a conversation's tools array follows a change to what the model may call.
+ToolLoadingMode is how a conversation's tools array followed a change to what the model may call.
+
+Deprecated: WithToolLoading is ignored; see it.
 
 ```go
 type ToolLoadingMode string
@@ -8033,13 +8029,16 @@ type ToolLoadingMode string
 
 ```go
 const (
-    // ToolLoadingRebuild sends each provider call the tools the model may
-    // call on it, so the tools array changes whenever they do. It is the
-    // default.
+    // ToolLoadingRebuild sent each provider call the tools the model may
+    // call on it.
+    //
+    // Deprecated: WithToolLoading is ignored; see it.
     ToolLoadingRebuild ToolLoadingMode = "rebuild"
-    // ToolLoadingStable sends every provider call of the conversation the
-    // same tools array, and narrows what the model may call on each call
+    // ToolLoadingStable sent every provider call of the conversation the
+    // same tools array, and narrowed what the model may call on each call
     // without changing it.
+    //
+    // Deprecated: WithToolLoading is ignored; see it.
     ToolLoadingStable ToolLoadingMode = "stable"
 )
 ```
@@ -8316,7 +8315,7 @@ func NewWorkflowCapability() *WorkflowCapability
 NewWorkflowCapability creates a new WorkflowCapability.
 
 <a name="WorkflowCapability.Close"></a>
-### func \(\*WorkflowCapability\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_workflow.go#L44>)
+### func \(\*WorkflowCapability\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_workflow.go#L47>)
 
 ```go
 func (w *WorkflowCapability) Close() error
@@ -8352,16 +8351,18 @@ func (w *WorkflowCapability) RegisterTools(_ *tools.Registry)
 RegisterTools is a no\-op at conversation level. WorkflowConversation calls RegisterToolsForState per\-state.
 
 <a name="WorkflowCapability.RegisterToolsForState"></a>
-### func \(\*WorkflowCapability\) [RegisterToolsForState](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_workflow.go#L37-L39>)
+### func \(\*WorkflowCapability\) [RegisterToolsForState](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_workflow.go#L40-L42>)
 
 ```go
 func (w *WorkflowCapability) RegisterToolsForState(registry *tools.Registry, state *workflow.State)
 ```
 
-RegisterToolsForState registers workflow\_\_transition for a specific state. Called by WorkflowConversation when opening a conversation for a state.
+RegisterToolsForState registers workflow\_\_transition for a specific state.
+
+Deprecated: a WorkflowConversation's state conversations offer the state's workflow tools from their toolset, and nothing calls this; use OpenWorkflow.
 
 <a name="WorkflowConversation"></a>
-## type [WorkflowConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L63-L92>)
+## type [WorkflowConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L62-L91>)
 
 WorkflowConversation manages a stateful workflow that transitions between different prompts in a pack based on events.
 
@@ -8390,7 +8391,7 @@ type WorkflowConversation struct {
 ```
 
 <a name="OpenWorkflow"></a>
-### func [OpenWorkflow](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L105>)
+### func [OpenWorkflow](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L104>)
 
 ```go
 func OpenWorkflow(packPath string, opts ...Option) (*WorkflowConversation, error)
@@ -8407,7 +8408,7 @@ wc, err := sdk.OpenWorkflow("./support.pack.json",
 ```
 
 <a name="ResumeWorkflow"></a>
-### func [ResumeWorkflow](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L268>)
+### func [ResumeWorkflow](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L280>)
 
 ```go
 func ResumeWorkflow(workflowID, packPath string, opts ...Option) (*WorkflowConversation, error)
@@ -8424,7 +8425,7 @@ wc, err := sdk.ResumeWorkflow("workflow-123", "./support.pack.json",
 ```
 
 <a name="WorkflowConversation.ActiveConversation"></a>
-### func \(\*WorkflowConversation\) [ActiveConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L881>)
+### func \(\*WorkflowConversation\) [ActiveConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L877>)
 
 ```go
 func (wc *WorkflowConversation) ActiveConversation() *Conversation
@@ -8433,7 +8434,7 @@ func (wc *WorkflowConversation) ActiveConversation() *Conversation
 ActiveConversation returns the current state's Conversation. Use this to access conversation\-specific methods like SetVar, OnTool, etc.
 
 <a name="WorkflowConversation.AvailableEvents"></a>
-### func \(\*WorkflowConversation\) [AvailableEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L848>)
+### func \(\*WorkflowConversation\) [AvailableEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L844>)
 
 ```go
 func (wc *WorkflowConversation) AvailableEvents() []string
@@ -8442,7 +8443,7 @@ func (wc *WorkflowConversation) AvailableEvents() []string
 AvailableEvents returns the events available in the current state, sorted alphabetically.
 
 <a name="WorkflowConversation.Close"></a>
-### func \(\*WorkflowConversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L892>)
+### func \(\*WorkflowConversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L888>)
 
 ```go
 func (wc *WorkflowConversation) Close() error
@@ -8451,7 +8452,7 @@ func (wc *WorkflowConversation) Close() error
 Close closes the active conversation and marks the workflow as closed. Like [Conversation.Close](<#Conversation.Close>), it ends a session: the active state's on\_session\_complete evals run, its on\_conversation\_complete evals do not, since the workflow may be resumed in that state. Call [WorkflowConversation.Complete](<#WorkflowConversation.Complete>) when the workflow is finished.
 
 <a name="WorkflowConversation.Complete"></a>
-### func \(\*WorkflowConversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L908>)
+### func \(\*WorkflowConversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L904>)
 
 ```go
 func (wc *WorkflowConversation) Complete() error
@@ -8462,7 +8463,7 @@ Complete finishes the workflow: it completes the active state's conversation \([
 Complete on a workflow that is already closed or completed runs no evals and returns [ErrWorkflowClosed](<#ErrConversationClosed>).
 
 <a name="WorkflowConversation.Context"></a>
-### func \(\*WorkflowConversation\) [Context](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L856>)
+### func \(\*WorkflowConversation\) [Context](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L852>)
 
 ```go
 func (wc *WorkflowConversation) Context() *workflow.Context
@@ -8471,7 +8472,7 @@ func (wc *WorkflowConversation) Context() *workflow.Context
 Context returns a snapshot of the workflow execution context including transition history and metadata.
 
 <a name="WorkflowConversation.CurrentPromptTask"></a>
-### func \(\*WorkflowConversation\) [CurrentPromptTask](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L834>)
+### func \(\*WorkflowConversation\) [CurrentPromptTask](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L830>)
 
 ```go
 func (wc *WorkflowConversation) CurrentPromptTask() string
@@ -8480,7 +8481,7 @@ func (wc *WorkflowConversation) CurrentPromptTask() string
 CurrentPromptTask returns the prompt\_task for the current state.
 
 <a name="WorkflowConversation.CurrentState"></a>
-### func \(\*WorkflowConversation\) [CurrentState](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L827>)
+### func \(\*WorkflowConversation\) [CurrentState](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L823>)
 
 ```go
 func (wc *WorkflowConversation) CurrentState() string
@@ -8489,7 +8490,7 @@ func (wc *WorkflowConversation) CurrentState() string
 CurrentState returns the current workflow state name.
 
 <a name="WorkflowConversation.IsComplete"></a>
-### func \(\*WorkflowConversation\) [IsComplete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L841>)
+### func \(\*WorkflowConversation\) [IsComplete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L837>)
 
 ```go
 func (wc *WorkflowConversation) IsComplete() bool
@@ -8498,7 +8499,7 @@ func (wc *WorkflowConversation) IsComplete() bool
 IsComplete returns true if the workflow is in a terminal state \(no outgoing transitions\).
 
 <a name="WorkflowConversation.OrchestrationMode"></a>
-### func \(\*WorkflowConversation\) [OrchestrationMode](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L865>)
+### func \(\*WorkflowConversation\) [OrchestrationMode](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L861>)
 
 ```go
 func (wc *WorkflowConversation) OrchestrationMode() workflow.Orchestration
@@ -8507,7 +8508,7 @@ func (wc *WorkflowConversation) OrchestrationMode() workflow.Orchestration
 OrchestrationMode returns the orchestration mode of the current state. External orchestration means transitions are driven by outside callers \(e.g., HTTP handlers, message queues\) rather than from within the conversation loop.
 
 <a name="WorkflowConversation.Send"></a>
-### func \(\*WorkflowConversation\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L385>)
+### func \(\*WorkflowConversation\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L398>)
 
 ```go
 func (wc *WorkflowConversation) Send(ctx context.Context, message any, opts ...SendOption) (*Response, error)
@@ -8521,7 +8522,7 @@ fmt.Println(resp.Text())
 ```
 
 <a name="WorkflowConversation.Transition"></a>
-### func \(\*WorkflowConversation\) [Transition](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L650>)
+### func \(\*WorkflowConversation\) [Transition](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L663>)
 
 ```go
 func (wc *WorkflowConversation) Transition(event string) (string, error)

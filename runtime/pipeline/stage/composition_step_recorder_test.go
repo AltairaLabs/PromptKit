@@ -1,0 +1,127 @@
+package stage
+
+import (
+	"context"
+	"encoding/json"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+)
+
+// countingRecorder sums the counts it is told of.
+type countingRecorder struct {
+	mu    sync.Mutex
+	total int
+}
+
+func (r *countingRecorder) RecordToolCalls(n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.total += n
+}
+
+// searchTwiceProvider calls search_kb twice in its first round, then answers.
+type searchTwiceProvider struct {
+	*stepToolsProvider
+	rounds int
+}
+
+func (p *searchTwiceProvider) PredictWithTools(
+	ctx context.Context, req providers.PredictionRequest, offered providers.ProviderTools, choice string,
+) (providers.PredictionResponse, []types.MessageToolCall, error) {
+	p.record(offered)
+	p.rounds++
+	if p.rounds == 1 {
+		calls := []types.MessageToolCall{
+			{ID: "a", Name: "search_kb", Args: json.RawMessage(`{}`)},
+			{ID: "b", Name: "search_kb", Args: json.RawMessage(`{}`)},
+		}
+		return providers.PredictionResponse{ToolCalls: calls}, calls, nil
+	}
+	return providers.PredictionResponse{Content: "done"}, nil, nil
+}
+
+// localRefund runs refund, the step's tool on the registry.
+type localRefund struct{ runs int }
+
+func (e *localRefund) Name() string { return "local" }
+func (e *localRefund) Execute(context.Context, *tools.ToolDescriptor, json.RawMessage) (json.RawMessage, error) {
+	e.runs++
+	return json.RawMessage(`{"ok":true}`), nil
+}
+
+// Every tool call a composition's steps run is told to ToolCallRecorder: an
+// agent step's, counted by its provider stage, and a tool step's (#1785).
+func TestCompositionExecutor_StepCallsReachTheToolCallRecorder(t *testing.T) {
+	deps, base := stepToolsetDeps(t, true)
+	prov := &searchTwiceProvider{stepToolsProvider: base}
+	deps.Provider = prov
+	rec := &countingRecorder{}
+	deps.ToolCallRecorder = rec
+	refund := &localRefund{}
+	deps.ToolRegistry.RegisterExecutor(refund)
+	require.NoError(t, deps.ToolRegistry.Register(&tools.ToolDescriptor{Name: "refund", Mode: "local",
+		InputSchema: json.RawMessage(`{"type":"object"}`)}))
+	exec := NewCompositionStepExecutor(deps)
+
+	_, err := exec(context.Background(), &composition.Step{
+		ID: "ag", Kind: composition.KindAgent, PromptTask: "p", Tools: []string{"search_kb"},
+	}, json.RawMessage(`"go"`))
+	require.NoError(t, err)
+	_, err = exec(context.Background(), &composition.Step{ID: "t", Kind: composition.KindTool, Tool: "refund"},
+		json.RawMessage(`{}`))
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, refund.runs)
+	assert.Equal(t, 3, rec.total, "two agent-step calls and one tool-step call")
+}
+
+// Without a recorder, the steps run and count nothing anywhere.
+func TestCompositionExecutor_StepCallsWithoutARecorder(t *testing.T) {
+	deps, base := stepToolsetDeps(t, true)
+	prov := &searchTwiceProvider{stepToolsProvider: base}
+	deps.Provider = prov
+	exec := NewCompositionStepExecutor(deps)
+
+	out, err := exec(context.Background(), &composition.Step{
+		ID: "ag", Kind: composition.KindAgent, PromptTask: "p", Tools: []string{"search_kb"},
+	}, json.RawMessage(`"go"`))
+	require.NoError(t, err)
+	assert.Equal(t, `"done"`, string(out))
+	assert.Equal(t, 2, prov.rounds)
+}
+
+// A step computes its tools from ToolCatalogSource's catalog when it returns
+// one, and from ToolCatalog when it returns nil.
+func TestCompositionExecutor_StepUsesTheCurrentCatalog(t *testing.T) {
+	deps, prov := stepToolsetDeps(t, true)
+	current := deps.ToolCatalog.WithHostTools([]*tools.ToolDescriptor{
+		{Name: "late", Mode: "mock", InputSchema: json.RawMessage(`{"type":"object"}`)},
+	}, nil)
+	var source *toolset.Catalog
+	deps.ToolCatalogSource = func() *toolset.Catalog { return source }
+	step := &composition.Step{ID: "ag", Kind: composition.KindAgent, PromptTask: "p", Tools: []string{"search_kb", "late"}}
+	require.NoError(t, deps.PromptRegistry.RegisterConfig("p", &prompt.Config{Spec: prompt.Spec{
+		TaskType: "p", SystemTemplate: "You help.", AllowedTools: []string{"search_kb", "late"},
+	}}))
+	exec := NewCompositionStepExecutor(deps)
+
+	_, err := exec(context.Background(), step, json.RawMessage(`"go"`))
+	require.NoError(t, err)
+	source = current
+	_, err = exec(context.Background(), step, json.RawMessage(`"go"`))
+	require.NoError(t, err)
+
+	require.Len(t, prov.sent, 2)
+	assert.Equal(t, []string{"search_kb"}, prov.sent[0], "nil from the source: the build-time catalog")
+	assert.Equal(t, []string{"late", "search_kb"}, prov.sent[1], "the source's current catalog")
+}

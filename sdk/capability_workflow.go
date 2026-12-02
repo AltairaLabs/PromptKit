@@ -33,7 +33,10 @@ func (w *WorkflowCapability) RegisterTools(_ *tools.Registry) {
 }
 
 // RegisterToolsForState registers workflow__transition for a specific state.
-// Called by WorkflowConversation when opening a conversation for a state.
+//
+// Deprecated: a WorkflowConversation's state conversations offer the
+// state's workflow tools from their toolset, and nothing calls this; use
+// OpenWorkflow.
 func (w *WorkflowCapability) RegisterToolsForState(
 	registry *tools.Registry, state *workflow.State,
 ) {

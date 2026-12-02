@@ -24,6 +24,8 @@ type ActiveSet struct {
 	mu     sync.RWMutex
 	active map[string]activeEntry
 	filter string
+	// seq numbers activations, so Activated can list them in order.
+	seq uint64
 }
 
 // activeEntry is an active skill plus the path filters match against. The path
@@ -32,6 +34,8 @@ type ActiveSet struct {
 type activeEntry struct {
 	skill   *Skill
 	relPath string
+	// seq is the activation's place in the order skills were activated.
+	seq uint64
 }
 
 // NewActiveSet returns an empty, unfiltered ActiveSet.
@@ -82,6 +86,41 @@ func (s *ActiveSet) Names() []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// Activated returns the active skill names in the order they were activated,
+// earliest first.
+func (s *ActiveSet) Activated() []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	names := make([]string, 0, len(s.active))
+	for name := range s.active {
+		names = append(names, name)
+	}
+	sort.Slice(names, func(i, j int) bool { return s.active[names[i]].seq < s.active[names[j]].seq })
+	return names
+}
+
+// Clone returns a new ActiveSet holding the same active skills, in the same
+// activation order, under the same filter. Activating into one does not
+// change the other.
+func (s *ActiveSet) Clone() *ActiveSet {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	out := &ActiveSet{active: make(map[string]activeEntry, len(s.active)), filter: s.filter, seq: s.seq}
+	for name, entry := range s.active {
+		out.active[name] = entry
+	}
+	return out
+}
+
+// add records skill as active under name, after every skill activated before
+// it. The caller holds s.mu.
+func (s *ActiveSet) add(name string, skill *Skill, relPath string) {
+	s.seq++
+	s.active[name] = activeEntry{skill: skill, relPath: relPath, seq: s.seq}
 }
 
 // Instructions returns the instructions of the named skill when it is active

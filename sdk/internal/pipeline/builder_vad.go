@@ -110,6 +110,12 @@ func buildVADPipelineStages(cfg *Config, turnState *stage.TurnState) ([]stage.St
 		// silently do nothing in a voice session (#1944): guardrails are
 		// provider hooks, and every hook path early-returns on a nil
 		// registry, so voice ran ungated while the docs said otherwise.
+		// A voice turn starts without a Send, so the conversation's tools are
+		// brought up to date as each turn's message reaches the provider
+		// stage: host tools and executors registered since are offered.
+		if cfg.RefreshTools != nil {
+			stages = append(stages, toolRefreshStage(cfg.RefreshTools))
+		}
 		stages = append(stages, stage.NewProviderStageWithTurnState(
 			cfg.Provider,
 			cfg.ToolRegistry,
@@ -130,6 +136,18 @@ func buildVADPipelineStages(cfg *Config, turnState *stage.TurnState) ([]stage.St
 	stages = append(stages, stage.NewTTSStageWithInterruption(cfg.TTSService, ttsConfig))
 
 	return stages, nil
+}
+
+// toolRefreshStage passes every element on, running refresh first for each
+// one that carries a message: a voice turn's message, before the provider
+// stage builds the turn's tools.
+func toolRefreshStage(refresh func()) stage.Stage {
+	return stage.NewMapStage("tool_refresh", func(e stage.StreamElement) (stage.StreamElement, error) {
+		if e.Message != nil {
+			refresh()
+		}
+		return e, nil
+	})
 }
 
 // vadProviderConfig builds the ProviderConfig for VAD mode's LLM stage.
@@ -169,20 +187,18 @@ func vadProviderConfig(cfg *Config) *stage.ProviderConfig {
 		CallRate: cfg.CallRate,
 		// The conversation's tool offer history, as text's.
 		ToolOfferHistory: cfg.ToolOfferHistory,
-		// Voice keeps its tools array as text does.
-		ToolLoading: cfg.ToolLoading,
+		// Voice offers and runs tools from the conversation's toolset, as
+		// text does.
+		Toolset: cfg.Toolset,
 		// Voice tool calls act for the conversation's caller, as text ones do.
 		Caller: cfg.Caller,
 		// A blocked turn's text is the host's choice, as on text.
 		BlockedMessage: cfg.BlockedMessage,
-		// A skill activated mid-conversation extends the tool array, and
-		// selection narrows it per turn. Both are live reads on every tools
-		// build, so voice gets the same tools as text (#1957, #1980).
+		// Selection narrows what the model may call per turn, as on text
+		// (#1980). A skill activated mid-conversation extends the toolset,
+		// whose skill__activate index follows the workflow state's skills
+		// filter (#1957, #2326).
 		ToolSelector: cfg.ToolSelector,
-		ToolGrants:   cfg.ToolGrants,
-		// The skill__activate index follows the workflow state's skills
-		// filter per build, for voice as for text (#2326).
-		DescribeTool: cfg.DescribeTool,
 		// Run the continuous multi-turn loop: fire the tool loop per
 		// EndOfTurn, thread history across turns, and stay open for the next
 		// utterance — rather than the unary default that drains the whole

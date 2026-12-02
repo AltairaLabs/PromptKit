@@ -156,11 +156,26 @@ func BuildSkillReadResourceDescriptor() *tools.ToolDescriptor {
 // ToolExecutor handles execution of skill__ tools by delegating to the Executor.
 type ToolExecutor struct {
 	executor *Executor
+	// set, when not nil, is the session's ActiveSet, which every call
+	// activates into ahead of one on the context.
+	set *ActiveSet
+	// onChange, when not nil, runs after a call activates or deactivates a
+	// skill in set.
+	onChange func()
 }
 
 // NewToolExecutor creates a new ToolExecutor wrapping the given skills Executor.
 func NewToolExecutor(exec *Executor) *ToolExecutor {
 	return &ToolExecutor{executor: exec}
+}
+
+// NewSessionToolExecutor returns a ToolExecutor that serves one session: it
+// activates into and deactivates from set, and runs onChange, when not nil,
+// after each call that activated or deactivated a skill, so the session's
+// owner can recompute the session's tools. The session's state is passed
+// here, never read from the call's context.
+func NewSessionToolExecutor(exec *Executor, set *ActiveSet, onChange func()) *ToolExecutor {
+	return &ToolExecutor{executor: exec, set: set, onChange: onChange}
 }
 
 // Name returns the executor name used for mode matching.
@@ -187,9 +202,13 @@ func (e *ToolExecutor) Execute(
 	}
 }
 
-// activeSet returns the conversation's set from the context, falling back to
-// the Executor's own set for hosts that have not adopted [WithActiveSet].
+// activeSet returns the session's set: the one the executor was built for,
+// else the one on the context, falling back to the Executor's own set for
+// hosts that have adopted neither.
 func (e *ToolExecutor) activeSet(ctx context.Context) *ActiveSet {
+	if e.set != nil {
+		return e.set
+	}
 	if set := ActiveSetFromContext(ctx); set != nil {
 		return set
 	}
@@ -208,6 +227,7 @@ func (e *ToolExecutor) executeActivate(ctx context.Context, args json.RawMessage
 	if err != nil {
 		return nil, err
 	}
+	e.changed()
 
 	addedTools := act.AddedTools
 	if addedTools == nil {
@@ -234,6 +254,7 @@ func (e *ToolExecutor) executeDeactivate(
 	if err != nil {
 		return nil, err
 	}
+	e.changed()
 
 	if removedTools == nil {
 		removedTools = []string{}
@@ -242,6 +263,13 @@ func (e *ToolExecutor) executeDeactivate(
 		resultRemovedTools: removedTools,
 	}
 	return json.Marshal(result)
+}
+
+// changed runs onChange, when set.
+func (e *ToolExecutor) changed() {
+	if e.onChange != nil {
+		e.onChange()
+	}
 }
 
 func (e *ToolExecutor) executeReadResource(args json.RawMessage) (json.RawMessage, error) {

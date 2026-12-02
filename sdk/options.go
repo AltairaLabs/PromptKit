@@ -232,6 +232,9 @@ type config struct {
 	// a2aShared holds the builder agents of one workflow, discovered once for
 	// every state conversation (#2962). Set by the workflow, never by a host.
 	a2aShared *A2ACapability
+	// workflowCapability offers each state conversation of one workflow its
+	// state's workflow tools (#2955). Set by the workflow, never by a host.
+	workflowCapability *workflow.Capability
 	// a2aToolExecutor runs A2A bridge tools in place of the SDK's executor.
 	a2aToolExecutor tools.Executor
 
@@ -359,9 +362,6 @@ type config struct {
 	selectors          map[string]selection.Selector
 	skillsSelectorName string
 	toolSelectorName   string
-	// toolLoading is how the conversation builds its tools array
-	// (WithToolLoading, RuntimeConfig spec.tool_loading).
-	toolLoading ToolLoading
 
 	// Telemetry: OTel TracerProvider for distributed tracing
 	tracerProvider trace.TracerProvider

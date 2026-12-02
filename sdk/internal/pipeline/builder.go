@@ -25,6 +25,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/selection"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tts"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/variables"
@@ -144,17 +145,44 @@ type Config struct {
 	// provider sees the full allowedTools list (existing behavior).
 	ToolSelector selection.Selector
 
+	// Toolset is the conversation's session toolset: the text and VAD
+	// provider stages offer and run tools from it
+	// (stage.ProviderConfig.Toolset). The conversation recomputes it when a
+	// workflow state commits, a skill activates or deactivates, and at the
+	// start of each turn. Nil offers from ToolRegistry.
+	Toolset *toolset.SessionToolset
+
+	// RefreshTools, when set, brings Toolset up to date: the host tools and
+	// executors registered since, and the turn's inputs. A VAD pipeline runs
+	// it as each voice turn's message reaches the provider stage, since a
+	// voice session has no Send to start a turn.
+	RefreshTools func()
+
+	// ToolCatalogSource, when set, returns the conversation's catalog as it is
+	// now (stage.CompositionExecutorDeps.ToolCatalogSource), so a composition
+	// step sees a host tool registered after Open.
+	ToolCatalogSource func() *toolset.Catalog
+
+	// ToolCatalog is the catalog Toolset computes from. Each composition step
+	// is offered the tools toolset.ComputeStep computes on it
+	// (stage.CompositionExecutorDeps.ToolCatalog).
+	ToolCatalog *toolset.Catalog
+
+	// ToolScope is the conversation's identity scope, as capabilities read it
+	// to decide a composition step's offer
+	// (stage.CompositionExecutorDeps.ToolScope).
+	ToolScope map[string]string
+
 	// ToolGrants, when set, is a live accessor for pack tools granted beyond
-	// the prompt's baseline — the union of active skills' allowed-tools. The
-	// ProviderStage merges it into the tools array on every build and rebuilds
-	// mid-turn when it changes. Live because the pipeline is built once, at
-	// Open(), and skills activate afterwards (#1957).
+	// the prompt's baseline — the union of active skills' allowed-tools — for
+	// the realtime provider stage, which offers from ToolRegistry
+	// (stage.DuplexToolConfig.ToolGrants).
 	ToolGrants func() []string
 
 	// DescribeTool, when set, gives the conversation's view of a registered
-	// tool on every tools build, or nil to withhold it — the skill__activate
-	// index narrowed to what the current workflow state admits (#2326). See
-	// stage.ProviderConfig.DescribeTool.
+	// tool on every tools build of the realtime provider stage, or nil to
+	// withhold it — the skill__activate index narrowed to what the current
+	// workflow state admits (#2326). See stage.DuplexToolConfig.DescribeTool.
 	DescribeTool func(*tools.ToolDescriptor) *tools.ToolDescriptor
 
 	// SystemPromptSuffix, when set, returns text appended to the rendered system
@@ -190,11 +218,6 @@ type Config struct {
 	// tools array against for tool.offer.rebuilt
 	// (stage.ProviderConfig.ToolOfferHistory). Nil gives the stage its own.
 	ToolOfferHistory *stage.ToolOfferHistory
-
-	// ToolLoading is how the provider stage builds its tools array: rebuilt on
-	// each change, or kept stable and narrowed per call
-	// (stage.ProviderConfig.ToolLoading). The zero value rebuilds.
-	ToolLoading stage.ToolLoading
 
 	// SkipContentValidation turns off the provider stage's check that each
 	// media part of a request is one the provider declares supporting (see
@@ -884,6 +907,12 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			ApprovalGate:          cfg.ApprovalGate,
 			Caller:                cfg.Caller,
 			BlockedMessage:        cfg.BlockedMessage,
+			ToolCatalog:           cfg.ToolCatalog,
+			ToolCatalogSource:     cfg.ToolCatalogSource,
+			ToolScope:             cfg.ToolScope,
+			// The steps' tool calls count toward the workflow's
+			// max_tool_calls, as its states' calls do (#1785).
+			ToolCallRecorder: toolCallRecorder(cfg.WorkflowStateResolver),
 		}
 		name := cfg.CompositionName
 		if name == "" {
@@ -945,13 +974,11 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			MessageLog:       cfg.MessageLog,
 			MessageLogConvID: cfg.ConversationID,
 			ToolSelector:     cfg.ToolSelector,
-			ToolGrants:       cfg.ToolGrants,
-			DescribeTool:     cfg.DescribeTool,
+			Toolset:          cfg.Toolset,
 			ApprovalGate:     cfg.ApprovalGate,
 			CallRate:         cfg.CallRate,
 			ToolOfferHistory: cfg.ToolOfferHistory,
 			Caller:           cfg.Caller,
-			ToolLoading:      cfg.ToolLoading,
 			BlockedMessage:   cfg.BlockedMessage,
 			Streaming:        cfg.Ingestion != nil,
 
@@ -979,6 +1006,15 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 		return []stage.Stage{providerStage}, nil
 	}
 	return nil, nil
+}
+
+// toolCallRecorder returns resolver as the ToolCallRecorder a composition's
+// steps count their tool calls in, or nil when it records none.
+func toolCallRecorder(resolver stage.WorkflowStateResolver) stage.ToolCallRecorder {
+	if rec, ok := resolver.(stage.ToolCallRecorder); ok {
+		return rec
+	}
+	return nil
 }
 
 // stateStoreSaveStage returns the state store save stage, or nil without a

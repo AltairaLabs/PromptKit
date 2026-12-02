@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/skills"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
 )
 
 // openSharedSkillsConv opens a conversation over a caller-supplied
@@ -77,10 +78,24 @@ func TestSkillToolGrant_ForkDoesNotLeakIntoParent(t *testing.T) {
 	_, err = fork.Send(context.Background(), "I need a refund for ORD-1")
 	require.NoError(t, err)
 
-	assert.Empty(t, parent.skillToolGrants(),
+	// Re-pointed from the removed skillToolGrants accessor (#2955): a skill's
+	// grant is now an entry of the conversation's toolset.
+	assert.Empty(t, skillGrantedTools(parent),
 		"the parent activated nothing and must hold no grant")
-	assert.Equal(t, []string{"refund"}, fork.skillToolGrants(),
+	assert.Equal(t, []string{"refund"}, skillGrantedTools(fork),
 		"the fork holds what the fork activated")
+}
+
+// skillGrantedTools returns the names conv's toolset holds because a skill
+// granted them, in array order.
+func skillGrantedTools(conv *Conversation) []string {
+	var out []string
+	for _, e := range conv.toolset().Array() {
+		if e.Source == toolset.SourceSkill {
+			out = append(out, e.Descriptor.Name)
+		}
+	}
+	return out
 }
 
 func lastBuild(t *testing.T, p *toolGrantProvider) []string {

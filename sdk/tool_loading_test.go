@@ -15,9 +15,12 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
-// These cover tool loading mode stable through Open: every provider call of
-// the conversation is sent the same tools array, and what the model may call
-// is narrowed per call (PredictionRequest.ActiveTools) and enforced.
+// Tool loading mode is deprecated and ignored (#2955): the tools array is the
+// conversation's toolset whatever WithToolLoading or spec.tool_loading says.
+// The state's base tools are sent from the first call, a skill's grant is
+// appended when it activates, and what the model may call is narrowed per
+// call (PredictionRequest.ActiveTools) and enforced. These were stable mode's
+// tests, re-pointed to show the setting has no effect.
 
 // rebuiltEvents collects the tool.offer.rebuilt events a bus delivers.
 func rebuiltEvents(bus *events.EventBus) func() []events.ToolOfferRebuiltData {
@@ -38,15 +41,16 @@ func rebuiltEvents(bus *events.EventBus) func() []events.ToolOfferRebuiltData {
 	}
 }
 
-var stableSkillArray = []string{
-	"cancel_order", "lookup_order", "refund", "skill__activate", "skill__deactivate", "skill__read_resource",
+// skillBaseArray is the nudge pack's base tools with the skill tools.
+var skillBaseArray = []string{
+	"cancel_order", "lookup_order", "skill__activate", "skill__deactivate", "skill__read_resource",
 }
 
-// A skill grant in stable mode: the tool the skill grants is sent from the
-// first call, a call to it before the skill is active is refused and does not
-// run, and once the skill is active it runs. The array never changes, and
-// nothing is reported rebuilt.
-func TestToolLoadingStable_SkillGrantKeepsTheArray(t *testing.T) {
+// A skill grant with stable mode set: the mode is ignored. The tool the skill
+// grants is not sent until the skill activates, a call to it before then is
+// refused and does not run, and the activation appends it to the array, which
+// is otherwise unchanged.
+func TestToolLoadingStable_IsIgnored_SkillGrantAppends(t *testing.T) {
 	provider := newNudgeScriptProvider(
 		[]types.MessageToolCall{{ID: "c0", Name: "refund", Args: []byte(`{"id":"ORD-1"}`)}},
 		[]types.MessageToolCall{{ID: "c1", Name: "skill__activate", Args: []byte(`{"name":"refund-processing"}`)}},
@@ -60,26 +64,29 @@ func TestToolLoadingStable_SkillGrantKeepsTheArray(t *testing.T) {
 	_, err := conv.Send(context.Background(), "refund ORD-1")
 	require.NoError(t, err)
 
-	for call := 0; call < 4; call++ {
-		assert.Equal(t, stableSkillArray, provider.offeredOn(t, call), "call %d", call)
-	}
 	provider.mu.Lock()
+	sent := append([][]string{}, provider.sentOrder...)
 	active := provider.active
 	provider.mu.Unlock()
-	notGranted := []string{"cancel_order", "lookup_order", "skill__activate", "skill__deactivate", "skill__read_resource"}
-	assert.Equal(t, [][]string{notGranted, notGranted, nil, nil}, active)
+	withRefund := append(append([]string{}, skillBaseArray...), "refund")
+	assert.Equal(t, [][]string{skillBaseArray, skillBaseArray, withRefund, withRefund}, sent,
+		"the grant is appended to the array, in the order sent")
+	assert.Equal(t, [][]string{nil, nil, nil, nil}, active, "every tool in the array may be called")
 	texts, errs := provider.resultsOn(1)
 	assert.Equal(t, "Tool refund was not run: it is not available this turn", texts["c0"])
 	assert.Equal(t, texts["c0"], errs["c0"])
 	texts, errs = provider.resultsOn(3)
 	assert.Equal(t, "refunded", texts["c2"])
 	assert.Empty(t, errs["c2"])
-	assert.Empty(t, got())
+	assert.Equal(t, []events.ToolOfferRebuiltData{{
+		Reasons: []string{events.ToolOfferReasonSkillGrant}, Added: []string{"refund"}, Round: 3,
+	}},
+		got(), "the activation appends to the array")
 }
 
-// RuntimeConfig's spec.tool_loading.mode selects stable mode as the option
-// does.
-func TestToolLoadingStable_FromRuntimeConfig(t *testing.T) {
+// RuntimeConfig's spec.tool_loading.mode: stable is ignored as the option is:
+// no ungranted tool is sent.
+func TestToolLoadingStable_IsIgnored_FromRuntimeConfig(t *testing.T) {
 	rc := filepath.Join(t.TempDir(), "runtime.yaml")
 	require.NoError(t, os.WriteFile(rc, []byte("apiVersion: promptkit.altairalabs.ai/v1alpha1\n"+
 		"kind: RuntimeConfig\nspec:\n  tool_loading:\n    mode: stable\n"), 0o600))
@@ -92,8 +99,9 @@ func TestToolLoadingStable_FromRuntimeConfig(t *testing.T) {
 	_, err := conv.Send(context.Background(), "refund ORD-1")
 	require.NoError(t, err)
 
-	assert.Equal(t, stableSkillArray, provider.offeredOn(t, 0))
-	assert.Equal(t, stableSkillArray, provider.offeredOn(t, 1))
+	assert.Equal(t, skillBaseArray, provider.offeredOn(t, 0))
+	assert.Equal(t, append(append([]string{}, skillBaseArray[:2]...), "refund", "skill__activate",
+		"skill__deactivate", "skill__read_resource"), provider.offeredOn(t, 1), "the grant, once activated")
 }
 
 // An unknown mode is refused when the conversation opens.
@@ -104,15 +112,12 @@ func TestToolLoading_UnknownModeIsAnError(t *testing.T) {
 	assert.Contains(t, err.Error(), `tool loading mode "lazy": want "rebuild" or "stable"`)
 }
 
-// The skill__activate index lists every skill in stable mode, though a skills
-// selector chose one: a narrowed index would change the array each turn the
-// selector chose differently. Rebuild mode narrows it.
-func TestToolLoadingStable_SkillIndexIsNotNarrowed(t *testing.T) {
-	const both = "Activate a skill to load its instructions and tools.\n\nAvailable skills:\n" +
-		"- cancellations: cancellations policy\n- refund-processing: refund-processing policy"
+// The skill__activate index is narrowed to the skills a skills selector chose,
+// whichever tool loading mode is set: the mode is ignored.
+func TestToolLoadingStable_IsIgnored_SkillIndexIsNarrowed(t *testing.T) {
 	const one = "Activate a skill to load its instructions and tools.\n\nAvailable skills:\n" +
 		"- refund-processing: refund-processing policy"
-	for mode, want := range map[ToolLoadingMode]string{ToolLoadingStable: both, ToolLoadingRebuild: one} {
+	for _, mode := range []ToolLoadingMode{ToolLoadingStable, ToolLoadingRebuild} {
 		root := t.TempDir()
 		writeGrantingSkill(t, root, "refund-processing", "refund")
 		writeGrantingSkill(t, root, "cancellations", "cancel_order")
@@ -124,7 +129,7 @@ func TestToolLoadingStable_SkillIndexIsNotNarrowed(t *testing.T) {
 		require.NoError(t, err)
 
 		provider.mu.Lock()
-		assert.Equal(t, want, provider.descs[0]["skill__activate"], mode)
+		assert.Equal(t, one, provider.descs[0]["skill__activate"], mode)
 		provider.mu.Unlock()
 	}
 }
@@ -150,11 +155,10 @@ const twoWayOfferPack = `{
 			"refunds": {"prompt_task": "refunds", "on_event": {"Orders": "orders"}}}}
 }`
 
-// A workflow in stable mode sends every state the tools of every state's
-// prompt: a transition changes what the model may call, not which tools the
-// array holds. The array still changes, and is reported: workflow__transition's
-// input schema lists the events of the state it is offered in.
-func TestToolLoadingStable_WorkflowStatesShareTheArray(t *testing.T) {
+// A workflow with stable mode set: the mode is ignored, and each state is
+// sent its own prompt's tools, with the transition tool narrowed to its
+// events.
+func TestToolLoadingStable_IsIgnored_WorkflowStatesSendTheirOwnTools(t *testing.T) {
 	provider := newNudgeScriptProvider()
 	bus := events.NewEventBus()
 	got := rebuiltEvents(bus)
@@ -171,20 +175,21 @@ func TestToolLoadingStable_WorkflowStatesShareTheArray(t *testing.T) {
 	_, err = wc.Send(ctx, "refund it")
 	require.NoError(t, err)
 
-	all := []string{"lookup_order", "refund", "workflow__transition"}
-	assert.Equal(t, all, provider.offeredOn(t, 0))
-	assert.Equal(t, all, provider.offeredOn(t, 1))
+	assert.Equal(t, []string{"lookup_order", "workflow__transition"}, provider.offeredOn(t, 0))
+	assert.Equal(t, []string{"refund", "workflow__transition"}, provider.offeredOn(t, 1))
 	provider.mu.Lock()
-	assert.Equal(t, [][]string{{"lookup_order", "workflow__transition"}, {"refund", "workflow__transition"}},
-		provider.active)
+	assert.Equal(t, [][]string{nil, nil}, provider.active)
 	provider.mu.Unlock()
-	assert.Equal(t, []events.ToolOfferRebuiltData{{Reasons: []string{events.ToolOfferReasonWorkflowState}, Round: 1}},
-		got(), "the same tools, one of them described differently")
+	assert.Equal(t, []events.ToolOfferRebuiltData{{
+		Reasons: []string{events.ToolOfferReasonWorkflowState}, Added: []string{"refund"},
+		Removed: []string{"lookup_order"}, Round: 1,
+	}}, got())
 }
 
-// An explicit WithToolLoading wins over RuntimeConfig's spec.tool_loading,
-// whichever comes first.
-func TestToolLoading_OptionWinsOverRuntimeConfig(t *testing.T) {
+// Neither WithToolLoading nor RuntimeConfig's spec.tool_loading, in either
+// order, makes the conversation send a tool no skill granted: both are
+// ignored.
+func TestToolLoading_OptionAndRuntimeConfigAreBothIgnored(t *testing.T) {
 	rc := filepath.Join(t.TempDir(), "runtime.yaml")
 	require.NoError(t, os.WriteFile(rc, []byte("apiVersion: promptkit.altairalabs.ai/v1alpha1\n"+
 		"kind: RuntimeConfig\nspec:\n  tool_loading:\n    mode: stable\n"), 0o600))

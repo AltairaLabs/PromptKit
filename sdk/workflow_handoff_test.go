@@ -146,6 +146,16 @@ func (p *orchArtifactHandoffProvider) PredictWithTools(
 	return providers.PredictionResponse{Content: "destination speaking"}, nil, nil
 }
 
+// Predict records a round sent no tools, as PredictWithTools does: a state
+// offered no tool (processing declares no artifact and no event, so it is
+// offered no workflow tool, #2955) is called without tools.
+func (p *orchArtifactHandoffProvider) Predict(
+	ctx context.Context, req providers.PredictionRequest,
+) (providers.PredictionResponse, error) {
+	resp, _, err := p.PredictWithTools(ctx, req, nil, "")
+	return resp, err
+}
+
 func orchTransitionCall() types.MessageToolCall {
 	return types.MessageToolCall{ID: "call-t", Name: "workflow__transition",
 		Args: []byte(`{"event":"InfoComplete","context":"collected"}`)}

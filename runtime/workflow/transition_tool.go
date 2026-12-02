@@ -63,6 +63,10 @@ func SortedEvents(onEvent map[string]string) []string {
 // (no events) and externally orchestrated states.
 //
 // Both the SDK (WorkflowCapability) and Arena (engine) use this function.
+//
+// Deprecated: a session's workflow tools come from its toolset: add
+// workflow.NewCapability to the runtime/toolset catalog; Compute offers the
+// state's transition tool, narrowed to its events.
 func RegisterTransitionTool(registry *tools.Registry, state *State) {
 	if registry == nil || state == nil || len(state.OnEvent) == 0 {
 		return

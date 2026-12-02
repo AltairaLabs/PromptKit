@@ -1,6 +1,9 @@
 package tools
 
-import "errors"
+import (
+	"errors"
+	"sort"
+)
 
 // Child returns a registry that shares this one's tool DESCRIPTORS but owns its
 // own EXECUTORS.
@@ -72,6 +75,9 @@ func (r *Registry) lookupTool(name string) (*ToolDescriptor, bool) {
 //
 // It is for a descriptor that belongs to one conversation's run, such as a
 // tool an application offers the model at runtime.
+//
+// Deprecated: a tool one session offers belongs in that session's toolset:
+// pass it as runtime/toolset Inputs.ClientTools, never on a registry.
 func (r *Registry) RegisterLocal(descriptor *ToolDescriptor) error {
 	if descriptor == nil {
 		return errors.New("tool registry: cannot register a nil descriptor")
@@ -92,6 +98,9 @@ func (r *Registry) RegisterLocal(descriptor *ToolDescriptor) error {
 
 // UnregisterLocal removes a descriptor RegisterLocal registered, and reports
 // whether there was one.
+//
+// Deprecated: see RegisterLocal; recompute the session's toolset without the
+// tool instead.
 func (r *Registry) UnregisterLocal(name string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -126,6 +135,37 @@ func (r *Registry) lookupExecutor(name string) (Executor, bool) {
 // registry or, for a registry made with Child, its parent chain.
 func (r *Registry) LookupExecutor(name string) (Executor, bool) {
 	return r.lookupExecutor(name)
+}
+
+// Executors returns every executor visible from this registry, sorted by
+// name: its own and, for a registry made with Child, its parent chain's, the
+// nearest registration of a name winning, as lookups resolve it.
+func (r *Registry) Executors() []Executor {
+	if r == nil {
+		return nil
+	}
+	visible := make(map[string]Executor)
+	var chain []*Registry
+	for reg := r; reg != nil; reg = reg.parent {
+		chain = append(chain, reg)
+	}
+	for i := len(chain) - 1; i >= 0; i-- { // farthest first, so the nearest wins
+		chain[i].mu.RLock()
+		for name, exec := range chain[i].executors {
+			visible[name] = exec
+		}
+		chain[i].mu.RUnlock()
+	}
+	names := make([]string, 0, len(visible))
+	for name := range visible {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	out := make([]Executor, len(names))
+	for i, name := range names {
+		out[i] = visible[name]
+	}
+	return out
 }
 
 // visibleTools returns every descriptor visible from this registry: its own,

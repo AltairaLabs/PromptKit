@@ -111,6 +111,12 @@ type Catalog struct {
 	packNames    map[string]bool
 	capabilities []capability.Capability
 	executors    map[string]tools.Executor
+
+	// src and templates are what the catalog was built from, each
+	// capability's Tools result by position in src.Capabilities, kept so
+	// WithHostTools can rebuild it without calling Tools again.
+	src       Sources
+	templates [][]*tools.ToolDescriptor
 }
 
 // NewCatalog builds a catalog from src: pack tools, then each capability's
@@ -118,24 +124,13 @@ type Catalog struct {
 // name replacing an earlier one. It then applies exec bindings and overrides.
 // It fails when a capability's Tools fails or an override has no Patch.
 func NewCatalog(src Sources) (*Catalog, error) {
-	c := &Catalog{
-		entries:      make(map[string]catalogEntry),
-		packNames:    make(map[string]bool),
-		capabilities: slices.Clone(src.Capabilities),
-		executors:    make(map[string]tools.Executor),
-	}
 	for _, o := range src.Overrides {
 		if o.Patch == nil {
 			return nil, fmt.Errorf("%w: %q", errNilPatch, o.Name)
 		}
 	}
-	c.add(src.PackTools, originPack)
-	for _, d := range src.PackTools {
-		if d != nil {
-			c.packNames[d.Name] = true
-		}
-	}
-	for _, capab := range src.Capabilities {
+	templates := make([][]*tools.ToolDescriptor, len(src.Capabilities))
+	for i, capab := range src.Capabilities {
 		if capab == nil {
 			continue
 		}
@@ -143,6 +138,42 @@ func NewCatalog(src Sources) (*Catalog, error) {
 		if err != nil {
 			return nil, fmt.Errorf("toolset: capability %s: %w", capab.Name(), err)
 		}
+		templates[i] = ds
+	}
+	return build(src, templates), nil
+}
+
+// WithHostTools returns a catalog built from the same sources as c, with
+// host and hostMCP as its host tools and host MCP tools in place of c's. The
+// capabilities' templates are those c was built with: Tools is not called
+// again, so no capability repeats work such as discovering a remote agent. c
+// is not changed. It is for a host that registers tools after its sessions
+// started: sessions computed on the new catalog offer them.
+func (c *Catalog) WithHostTools(host, hostMCP []*tools.ToolDescriptor) *Catalog {
+	src := c.src
+	src.HostTools = host
+	src.HostMCPTools = hostMCP
+	return build(src, c.templates)
+}
+
+// build builds a catalog from src, with templates as each capability's Tools
+// result.
+func build(src Sources, templates [][]*tools.ToolDescriptor) *Catalog {
+	c := &Catalog{
+		entries:      make(map[string]catalogEntry),
+		packNames:    make(map[string]bool),
+		capabilities: slices.Clone(src.Capabilities),
+		executors:    make(map[string]tools.Executor),
+		src:          src,
+		templates:    templates,
+	}
+	c.add(src.PackTools, originPack)
+	for _, d := range src.PackTools {
+		if d != nil {
+			c.packNames[d.Name] = true
+		}
+	}
+	for _, ds := range templates {
 		c.add(ds, originCapability)
 	}
 	c.add(src.HostTools, originHost)
@@ -158,7 +189,7 @@ func NewCatalog(src Sources) (*Catalog, error) {
 
 	c.applyExecBindings(src.ExecBindings)
 	c.applyOverrides(src.Overrides)
-	return c, nil
+	return c
 }
 
 // add records ds under origin, replacing any earlier definition of a name.

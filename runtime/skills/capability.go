@@ -13,6 +13,16 @@ import (
 // CapabilityName is the skills capability's Name.
 const CapabilityName = "skills"
 
+// SessionKey is the session value the skills capability's Bind reads: the
+// session's ActiveSet, which its skill__ tools activate into. The session
+// owner sets it with capability.SetValue.
+var SessionKey = capability.NewKey[*ActiveSet]("skills.active_set")
+
+// ChangeKey is the session value the skills capability's Bind reads for what
+// to run after a call activated or deactivated a skill: the session owner's
+// recompute of the session's tools. Optional.
+var ChangeKey = capability.NewKey[func()]("skills.on_change")
+
 // Capability is the skills capability.Capability. At a state whose skills
 // filter admits at least one skill (or that sets no filter), it offers
 // skill__activate, with its index narrowed to the skills the filter admits,
@@ -144,11 +154,19 @@ func NarrowActivateDescriptor(
 func (c *Capability) OfferInStep(capability.StepView) []*tools.ToolDescriptor { return nil }
 
 // Bind implements capability.Capability: the ToolExecutor over the
-// capability's Executor. It reads the session's ActiveSet from the call's
-// context ([WithActiveSet]) until the toolset passes it on the request (#2955).
-func (c *Capability) Bind(capability.SessionView) ([]tools.Executor, error) {
+// capability's Executor, bound to the session's ActiveSet (SessionKey) and
+// its change hook (ChangeKey), so no call reads the set from its context. A
+// session that sets no ActiveSet gets an executor that reads one from the
+// call's context ([WithActiveSet]), as a host driving a tools.Registry
+// directly does.
+func (c *Capability) Bind(s capability.SessionView) ([]tools.Executor, error) {
 	if c.exec == nil {
 		return nil, nil
 	}
-	return []tools.Executor{NewToolExecutor(c.exec)}, nil
+	set, _ := capability.Value(s, SessionKey)
+	if set == nil {
+		return []tools.Executor{NewToolExecutor(c.exec)}, nil
+	}
+	onChange, _ := capability.Value(s, ChangeKey)
+	return []tools.Executor{NewSessionToolExecutor(c.exec, set, onChange)}, nil
 }

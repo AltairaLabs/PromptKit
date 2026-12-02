@@ -157,7 +157,7 @@ func (e *Executor) ActivateIn(set *ActiveSet, name string) (Activation, error) {
 		)
 	}
 
-	set.active[name] = activeEntry{skill: skill, relPath: relPath}
+	set.add(name, skill, relPath)
 
 	return Activation{
 		Instructions: skill.Instructions,
@@ -226,6 +226,34 @@ func (e *Executor) ToolsFor(set *ActiveSet) []string {
 	}
 	sort.Strings(tools)
 	return tools
+}
+
+// SkillGrant is one skill active in a set and the tools it grants.
+type SkillGrant struct {
+	// Name is the skill's name.
+	Name string
+	// Tools are the tools the skill grants, capped by the pack's tools, sorted.
+	Tools []string
+}
+
+// GrantsIn returns the skills active in set, in the order they were
+// activated, each with the tools it grants, capped by the pack's tools.
+func (e *Executor) GrantsIn(set *ActiveSet) []SkillGrant {
+	if set == nil {
+		set = e.own
+	}
+	names := set.Activated()
+	set.mu.RLock()
+	defer set.mu.RUnlock()
+	out := make([]SkillGrant, 0, len(names))
+	for _, name := range names {
+		entry, ok := set.active[name]
+		if !ok {
+			continue
+		}
+		out = append(out, SkillGrant{Name: name, Tools: e.intersectPackTools(entry.skill.AllowedTools)})
+	}
+	return out
 }
 
 // GrantableTools returns every tool a registered skill can grant, each capped

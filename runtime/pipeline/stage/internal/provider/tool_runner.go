@@ -1260,6 +1260,29 @@ type ToolOffer struct {
 type stableOffer struct {
 	active  []string
 	catalog []string
+	// spent marks max_tool_calls_per_turn spent for the round: the active set
+	// is empty for it, not for a tool's own reason.
+	spent bool
+}
+
+// markSpent records that the round's active set is empty because
+// max_tool_calls_per_turn is spent. A later setStable clears it.
+func (o *ToolOffer) markSpent() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.stable != nil {
+		o.stable.spent = true
+	}
+}
+
+// spent reports whether markSpent marked the round prepared last.
+func (o *ToolOffer) spent() bool {
+	if o == nil {
+		return false
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.stable != nil && o.stable.spent
 }
 
 // setStable records the next round's active tools out of catalog.

@@ -144,15 +144,47 @@ type CompositionExecutorDeps struct {
 	// Each prompt and agent step is then offered, and may call, only the
 	// tools toolset.ComputeStep computes for it: the names on the step's
 	// tools list that its prompt's tools list selects, and each capability's
-	// OfferInStep. A step with no tools list is offered nothing. Tool steps
-	// still run on ToolRegistry. Nil offers each step the registry's tools.
+	// OfferInStep. A step with no tools list is offered nothing. ToolRegistry's
+	// executors run them, ahead of the catalog's. Tool steps still run on
+	// ToolRegistry. Nil offers each step the registry's tools.
 	ToolCatalog *toolset.Catalog
+
+	// ToolCatalogSource, when set, returns the session's catalog as it is
+	// when a step runs, used in place of ToolCatalog: a session whose catalog
+	// changes (a host tool registered after it started) gives its steps the
+	// current one. A nil result falls back to ToolCatalog.
+	ToolCatalogSource func() *toolset.Catalog
 
 	// ToolScope is the session's identity scope, as capabilities read it to
 	// decide a step's offer (capability.StepView.Scope). Used with
 	// ToolCatalog.
 	ToolScope map[string]string
+
+	// ToolCallRecorder, when set, is told of every tool call a step runs: a
+	// tool step's call, and each call an agent step's provider stage counts.
+	// The enclosing workflow's engine.budget.max_tool_calls counts them, as it
+	// counts the calls its states make. A composition is never stopped
+	// for it: the budget is checked at the next transition. Nil counts
+	// nothing.
+	ToolCallRecorder ToolCallRecorder
 }
+
+// stepCallRecorder is the WorkflowStateResolver a step's provider stage runs
+// with when the composition counts its calls: it reports no handoff and no
+// state, and hands each round's count to the recorder.
+type stepCallRecorder struct {
+	rec ToolCallRecorder
+}
+
+// ResolveCurrentState implements WorkflowStateResolver: a step never hands
+// off.
+func (stepCallRecorder) ResolveCurrentState(context.Context) (Handoff, error) { return Handoff{}, nil }
+
+// CurrentStateMeta implements WorkflowStateResolver: a step stamps no state.
+func (stepCallRecorder) CurrentStateMeta() map[string]any { return nil }
+
+// RecordToolCalls implements ToolCallRecorder.
+func (r stepCallRecorder) RecordToolCalls(n int) { r.rec.RecordToolCalls(n) }
 
 // NewCompositionStepExecutor returns an engine.StepExecutor that runs prompt/agent
 // steps as sub-pipelines and tool steps via the registry.
@@ -181,6 +213,9 @@ func (deps CompositionExecutorDeps) executeTool(
 	res, err := deps.ToolRegistry.ExecuteCall(ctx, tools.ToolCall{Name: step.Tool, Args: input, Caller: deps.Caller})
 	if err != nil {
 		return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
+	}
+	if deps.ToolCallRecorder != nil {
+		deps.ToolCallRecorder.RecordToolCalls(1)
 	}
 	if res.Error != "" {
 		return nil, fmt.Errorf("tool %q: %w: %s", step.Tool, errToolFailed, res.Error)
@@ -261,24 +296,30 @@ func (deps CompositionExecutorDeps) stepProviderConfig(
 // stepToolset is the toolset a prompt or agent step offers and runs its tools
 // from (ToolCatalog), or nil without a catalog.
 func (deps CompositionExecutorDeps) stepToolset(step *composition.Step) *toolset.SessionToolset {
-	if deps.ToolCatalog == nil {
+	cat := deps.ToolCatalog
+	if deps.ToolCatalogSource != nil {
+		if current := deps.ToolCatalogSource(); current != nil {
+			cat = current
+		}
+	}
+	if cat == nil {
 		return nil
 	}
 	var promptTools []string
 	if cfg, err := deps.PromptRegistry.LoadConfig(step.PromptTask); err == nil {
 		promptTools = cfg.Spec.AllowedTools
 	}
-	return toolset.NewStepToolset(deps.ToolCatalog, toolset.StepInputs{
+	// The registry's executors run the step's tools as the session's own do:
+	// read now, so one registered after the session started is used.
+	return toolset.NewStepToolset(cat, toolset.StepInputs{
 		StepTools: step.Tools, Scope: deps.ToolScope, PromptTools: promptTools,
+		Executors: deps.ToolRegistry.Executors(),
 	})
 }
 
-// execLLM runs a prompt/agent step as a minimal PromptAssembly → Template →
-// Provider sub-pipeline. Agent steps pass their tools + termination bounds to the
-// tool loop; prompt steps run a single round with no tools.
-func (deps CompositionExecutorDeps) execLLM(
-	ctx context.Context, step *composition.Step, input json.RawMessage,
-) (json.RawMessage, error) {
+// stepProvider resolves the provider a step runs on: the step's own when a
+// resolver is configured, the composition's otherwise.
+func (deps CompositionExecutorDeps) stepProvider(step *composition.Step) (providers.Provider, error) {
 	provider := deps.Provider
 	if deps.ResolveProvider != nil {
 		resolved, err := deps.ResolveProvider(step)
@@ -290,26 +331,40 @@ func (deps CompositionExecutorDeps) execLLM(
 	if provider == nil || deps.PromptRegistry == nil {
 		return nil, fmt.Errorf("step %q: provider/prompt registry not configured", step.ID)
 	}
+	return provider, nil
+}
 
+// stepTurnState builds the step's own TurnState. It stamps the executing step
+// id so the mock provider can key per-step responses (Arena testability); the
+// id flows to PredictionRequest.Metadata, merged with BaseMetadata (e.g.
+// mock_scenario_id from Arena). Only the turn number and the conversation
+// carry across the sub-pipeline boundary: the conversation ID is what the
+// step's calls count under in the shared call-rate window, so they share a
+// limit with the conversation's own turns.
+func (deps CompositionExecutorDeps) stepTurnState(step *composition.Step) *TurnState {
 	meta := map[string]interface{}{compositionStepIDKey: step.ID}
 	for k, v := range deps.BaseMetadata {
 		meta[k] = v
 	}
-	turnState := &TurnState{
-		// Stamp the executing step id so the mock provider can key per-step
-		// responses (Arena testability); flows to PredictionRequest.Metadata.
-		// BaseMetadata (e.g. mock_scenario_id from Arena) is also merged here.
-		ProviderRequestMetadata: meta,
-	}
-	// Carry the turn number and the conversation across the sub-pipeline
-	// boundary; everything else about this TurnState is deliberately the
-	// step's own. The conversation ID is what the step's calls count under in
-	// the shared call-rate window, so they share a limit with the
-	// conversation's own turns.
+	turnState := &TurnState{ProviderRequestMetadata: meta}
 	turnState.SetTurnIndex(deps.ParentTurnState.TurnIndex())
 	if deps.ParentTurnState != nil {
 		turnState.ConversationID = deps.ParentTurnState.ConversationID
 	}
+	return turnState
+}
+
+// execLLM runs a prompt/agent step as a minimal PromptAssembly → Template →
+// Provider sub-pipeline. Agent steps pass their tools + termination bounds to the
+// tool loop; prompt steps run a single round with no tools.
+func (deps CompositionExecutorDeps) execLLM(
+	ctx context.Context, step *composition.Step, input json.RawMessage,
+) (json.RawMessage, error) {
+	provider, err := deps.stepProvider(step)
+	if err != nil {
+		return nil, err
+	}
+	turnState := deps.stepTurnState(step)
 	promptStage := NewPromptAssemblyStageWithTurnState(
 		deps.PromptRegistry, step.PromptTask, deps.BaseVariables, turnState,
 	).WithModel(provider.Model())
@@ -329,6 +384,9 @@ func (deps CompositionExecutorDeps) execLLM(
 	provStage := NewProviderStageWithTurnState(
 		provider, deps.ToolRegistry, policy, cfg, deps.Emitter, deps.stepHooks(step), turnState,
 	)
+	if deps.ToolCallRecorder != nil {
+		provStage.SetWorkflowStateResolver(stepCallRecorder{rec: deps.ToolCallRecorder})
+	}
 
 	pipe, err := NewPipelineBuilder().Chain(promptStage, templateStage, toolsOverride, provStage).Build()
 	if err != nil {
