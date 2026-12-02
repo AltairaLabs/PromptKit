@@ -331,11 +331,13 @@ var ErrTemplateUnresolved = core.ErrTemplateUnresolved
 // ended because the model was still calling tools when the tool loop reached
 // its round limit. Unlike a provider's own error it carries nothing secret,
 // and it is recoverable: the model was working, and another message lets it
-// continue. errors.As with *MaxRoundsError gives the limit.
+// continue. errors.As with *MaxRoundsError gives the limit. The
+// *MaxRoundsError also matches limits.ErrBudgetExhausted.
 var ErrMaxRoundsExceeded = core.ErrMaxRoundsExceeded
 
 // MaxRoundsError is the error the provider stage returns when the tool loop
-// reaches its round limit. It wraps ErrMaxRoundsExceeded.
+// reaches its round limit. It wraps ErrMaxRoundsExceeded and matches
+// limits.ErrBudgetExhausted.
 type MaxRoundsError = core.MaxRoundsError
 
 // ErrIdleTimeout is returned (via context.Cause) when the pipeline idle timeout

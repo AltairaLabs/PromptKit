@@ -169,7 +169,7 @@ A prompt's `tool_policy` in the pack limits how it uses tools in one turn:
 }
 ```
 
-- `max_rounds`: how many LLM → tool → LLM cycles one turn may take. Defaults to 50. A turn that still wants tools at the limit fails with `provider stage: max rounds (N) exceeded`. The error matches `stage.ErrMaxRoundsExceeded` with `errors.Is`, and `errors.As` with `*stage.MaxRoundsError` gives the limit, so a host can tell it apart from other failures without matching the message.
+- `max_rounds`: how many LLM → tool → LLM cycles one turn may take. Defaults to 50. A turn that still wants tools at the limit fails with `provider stage: max rounds (N) exceeded`. The error matches `stage.ErrMaxRoundsExceeded` and `limits.ErrBudgetExhausted` with `errors.Is`, and `errors.As` with `*stage.MaxRoundsError` gives the limit, so a host can tell it apart from other failures without matching the message.
 - `max_tool_calls_per_turn`: how many tool calls one turn may run, across all its rounds. A call over the limit is not run; the model gets an error result for it, and in the next round the model may call no tool, so it answers.
 - `tool_choice`: `auto`, `required` or `none`. With `none`, the model may call no tool.
 - `blocklist`: tools this prompt may not run, even when listed in `tools`.
@@ -198,7 +198,7 @@ conv, err := sdk.Open("./app.pack.json", "builder",
   - A call over the limit does not run. The model gets a result saying the tool's limit is reached. An approval over the limit returns a resolution whose `Error` is that refusal, and the handler is not called. A client result over the limit is replaced by it.
   - An admitted call counts for one minute from its admission. A call that is rejected, abandoned by a new `Send` or never answered is never counted, and neither is a call to an unknown tool or one the tool registry's own rate limit refuses.
   - The trade-off: a held call is checked when it is approved, not when the model makes it, so a human may approve a call that then hits the limit.
-- `MaxCostUSD`: the spend a tool loop may reach, counting the cost recorded on the history it is given. In a conversation, that history is the earlier turns, so the budget spans them. A composition step is given only its own input, so each step has the full budget. The round that crosses it fails the turn with `provider stage: cost budget exceeded`.
+- `MaxCostUSD`: the spend a tool loop may reach, counting the cost recorded on the history it is given. In a conversation, that history is the earlier turns, so the budget spans them. A composition step is given only its own input, so each step has the full budget. The round that crosses it fails the turn with `provider stage: cost budget exceeded`. The error is a `*limits.CostBudgetError`, which gives the spend and the limit and matches `limits.ErrBudgetExhausted`.
 - `MaxIdenticalToolCalls`: how many times the same call with the same arguments may run before the model is told to change course. Defaults to 3.
 - `MaxParallelToolCalls`: how many of one round's calls run at once. Defaults to 10.
 - `StopOnTool`: the loop ends after the round that calls this tool.

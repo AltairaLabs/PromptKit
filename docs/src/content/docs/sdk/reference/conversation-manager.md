@@ -337,6 +337,7 @@ Mock response from mock model mock-model
 - [type IngestionFunc](<#IngestionFunc>)
   - [func MultiTrackIngestion\(cfg MultiTrackIngestionConfig\) IngestionFunc](<#MultiTrackIngestion>)
 - [type IngestionTrack](<#IngestionTrack>)
+- [type Limits](<#Limits>)
 - [type LocalAgentExecutor](<#LocalAgentExecutor>)
   - [func NewLocalAgentExecutor\(members map\[string\]Agent\) \*LocalAgentExecutor](<#NewLocalAgentExecutor>)
   - [func \(e \*LocalAgentExecutor\) Execute\(ctx context.Context, descriptor \*tools.ToolDescriptor, args json.RawMessage\) \(json.RawMessage, error\)](<#LocalAgentExecutor.Execute>)
@@ -748,6 +749,12 @@ var (
     // the pending store.
     ErrToolCallNotAwaited = errors.New("tool call is not awaited")
 )
+```
+
+<a name="ErrBudgetExhausted"></a>ErrBudgetExhausted matches, with errors.Is, every error that ends a turn or a workflow run because it reached a resource limit: the tool loop's round limit, an agent step's round limit, a workflow's visit, tool\-call or wall\-time budget, and MaxCostUSD. It is limits.ErrBudgetExhausted.
+
+```go
+var ErrBudgetExhausted = limits.ErrBudgetExhausted
 ```
 
 <a name="ErrInvalidHistory"></a>ErrInvalidHistory is returned by [Conversation.ReplaceHistory](<#Conversation.ReplaceHistory>) and by Send or Stream with [WithHistory](<#WithHistory>) for a history they refuse. The error text says which message is wrong and why.
@@ -3686,6 +3693,15 @@ type IngestionTrack struct {
     // detection on both.
     TurnConfig *stage.AudioTurnConfig
 }
+```
+
+<a name="Limits"></a>
+## type [Limits](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/limits.go#L13>)
+
+Limits are the resource limits the runtime applies to a run. It is limits.Limits.
+
+```go
+type Limits = limits.Limits
 ```
 
 <a name="LocalAgentExecutor"></a>

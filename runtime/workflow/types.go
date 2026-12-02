@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
@@ -55,16 +56,17 @@ func (e *MaxVisitsExceededError) Error() string {
 // Unwrap returns the sentinel for errors.Is.
 func (e *MaxVisitsExceededError) Unwrap() error { return ErrMaxVisitsExceeded }
 
-// Budget limit names, used by BudgetExhaustedError.Limit.
+// Budget limit names, used by BudgetExhaustedError.Limit. Each equals the
+// runtime/limits name of the same limit.
 const (
-	BudgetLimitTotalVisits = "max_total_visits"
-	BudgetLimitToolCalls   = "max_tool_calls"
-	BudgetLimitWallTimeSec = "max_wall_time_sec"
+	BudgetLimitTotalVisits = limits.LimitMaxTotalVisits
+	BudgetLimitToolCalls   = limits.LimitMaxToolCalls
+	BudgetLimitWallTimeSec = limits.LimitMaxWallTimeSec
 )
 
 // BudgetExhaustedError is the structured error returned from ProcessEvent
 // when a workflow-level budget is reached. It wraps ErrBudgetExhausted so
-// errors.Is still matches.
+// errors.Is still matches, and it matches limits.ErrBudgetExhausted too.
 type BudgetExhaustedError struct {
 	// Limit is one of BudgetLimitTotalVisits, BudgetLimitToolCalls,
 	// BudgetLimitWallTimeSec.
@@ -85,6 +87,15 @@ func (e *BudgetExhaustedError) Error() string {
 
 // Unwrap returns the sentinel for errors.Is.
 func (e *BudgetExhaustedError) Unwrap() error { return ErrBudgetExhausted }
+
+// Is reports whether target is limits.ErrBudgetExhausted: a workflow budget
+// is a stop at a resource limit (RFC 0020).
+func (e *BudgetExhaustedError) Is(target error) bool {
+	return target == limits.ErrBudgetExhausted
+}
+
+// ExhaustedLimit returns Limit, which is one of the runtime/limits names.
+func (e *BudgetExhaustedError) ExhaustedLimit() string { return e.Limit }
 
 // Budget defines workflow-level resource limits from the engine block.
 // Generated from the schema: an ALIAS for packspec.WorkflowBudget.

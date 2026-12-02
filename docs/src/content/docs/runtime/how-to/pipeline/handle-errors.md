@@ -60,6 +60,9 @@ case errors.Is(err, context.DeadlineExceeded):
 	// The context deadline or the pipeline's ExecutionTimeout passed.
 case errors.Is(err, stage.ErrMaxRoundsExceeded):
 	// The model was still calling tools at the round limit. Send another message to continue.
+case errors.Is(err, limits.ErrBudgetExhausted):
+	// Another resource limit stopped the turn, such as MaxCostUSD.
+	// limits.ExhaustedLimit(err) names it.
 case errors.As(err, &httpErr) && (httpErr.StatusCode == http.StatusUnauthorized || httpErr.StatusCode == http.StatusForbidden):
 	// Check the API key. Do not retry.
 case providers.IsTransient(err):

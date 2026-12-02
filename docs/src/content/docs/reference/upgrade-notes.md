@@ -197,6 +197,18 @@ The RFC 0010 composition checks never ran outside tests, so a pack with a broken
 | Open a pack whose composition step calls a tool the pack does not define, or uses a vendor step kind or reduce strategy | the pack opens; `ValidatePack` reports a `composition` warning | none, if the host supplies it |
 | Call `Pack.Validate` or `Pack.ValidateDetailed` | composition errors among the findings; `ValidateDetailed` also lists composition warnings | treat them as you treat other pack errors |
 
+### Resource limits
+
+#### Every stop at a resource limit matches `ErrBudgetExhausted`
+
+A turn or a workflow run that stops at a resource limit now returns an error that matches `limits.ErrBudgetExhausted` (also `sdk.ErrBudgetExhausted`) with `errors.Is`. This covers the tool loop's round limit, a workflow's `max_total_visits`, `max_tool_calls` and `max_wall_time_sec` budgets, and `ToolPolicy.MaxCostUSD`. `limits.ErrorKind` returns `budget_exhausted` for such an error, and `limits.ExhaustedLimit` names the limit: `max_rounds`, `max_total_visits`, `max_tool_calls`, `max_wall_time_sec` or `max_cost_usd`. The errors keep their messages and their old matches: a round limit still matches `stage.ErrMaxRoundsExceeded`, and a workflow budget still matches `workflow.ErrBudgetExhausted`. A per-state `max_visits` stop, the identical-call breaker, timeouts and cancellation do not match it.
+
+| If you | You will see | Change |
+|---|---|---|
+| Match a round limit or a workflow budget with `errors.Is` or `errors.As` | the same matches as before, plus `limits.ErrBudgetExhausted` | none |
+| Exceed `MaxCostUSD` | the same message, `provider stage: cost budget exceeded (<spent> > <max> USD)`, now as a `*limits.CostBudgetError` with `Spent` and `Max` | use `errors.As` with `*limits.CostBudgetError` instead of matching the message |
+| Treat every error that matches `ErrBudgetExhausted` the same way | a round limit and a cost stop now match it as well as a workflow budget | check `limits.ExhaustedLimit` to tell them apart |
+
 ### Workflows
 
 #### A state writes only its own artifacts
