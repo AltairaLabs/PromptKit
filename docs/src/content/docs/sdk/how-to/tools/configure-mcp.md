@@ -12,8 +12,12 @@ verified:
     - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/pipeline/stage/internal/provider/tool_runner.go
     - runtime/tools/registry.go
+    - runtime/events/types.go
+    - runtime/skills/executor.go
+    - runtime/skills/parser.go
     - runtime/tools/types.go
     - sdk/conversation_tools.go
+    - sdk/mcp_session_tools.go
     - sdk/mcp_tool_sync.go
     - sdk/options.go
 ---
@@ -45,7 +49,7 @@ if err != nil {
 defer conv.Close()
 ```
 
-`WithMCP` registers every tool the server lists.
+The conversation gets every tool the server lists when it opens.
 
 ### 2. Configure the server (optional)
 
@@ -75,11 +79,11 @@ conv, err := sdk.Open("./app.pack.json", "assistant",
 | `WithArgs(args...)` | Append command arguments |
 | `WithWorkingDir(dir)` | Set the server process's working directory |
 | `WithTimeout(ms)` | Set the per-request timeout in milliseconds |
-| `WithToolFilter(filter)` | Choose which of the server's tools the conversation registers |
+| `WithToolFilter(filter)` | Choose which of the server's tools the conversation gets |
 
 ### 3. Filter tools (optional)
 
-An `Allowlist` registers only the named tools. A `Blocklist` registers every tool except the named ones:
+An `Allowlist` keeps only the named tools. A `Blocklist` keeps every tool except the named ones:
 
 ```go
 server := sdk.NewMCPServer("db", "python", "mcp_server.py").
@@ -92,9 +96,9 @@ A trailing `*` in an entry matches a prefix, so `read_*` matches `read_file`. Wh
 
 ### 4. List the tools in your prompt
 
-The SDK registers each tool as `mcp__{serverName}__{toolName}`:
+The SDK names each tool `mcp__{serverName}__{toolName}`:
 
-| Server name | Tool name | Registered as |
+| Server name | Tool name | Named |
 |-------------|-----------|---------------|
 | `github` | `search_repositories` | `mcp__github__search_repositories` |
 | `filesystem` | `read_file` | `mcp__filesystem__read_file` |
@@ -110,6 +114,8 @@ spec:
 ```
 
 `mcp__{serverName}__*` offers every tool of one server, and `mcp__*` offers every MCP tool.
+
+A skill can grant an MCP tool on activation. Its `allowed-tools` name each tool exactly, as in `mcp__github__get_file_contents`; an entry with a `*` fails `Open` with an error naming the skill. Once the conversation's servers have listed their tools, a grant naming a tool no server lists is logged at WARN and published as a `skill.grant.unknown` event, and the tool is not offered.
 
 ### 5. Add more servers (optional)
 
@@ -130,23 +136,38 @@ conv, err := sdk.Open("./app.pack.json", "assistant",
 
 The server name keeps tool names apart.
 
-## Verify
+### 6. Watch for tool list changes (optional)
 
-List the registered tools after opening the conversation:
+A conversation keeps the tools each server listed when it opened, so its tools array, and the provider's prompt cache, do not change under it. When a server reports a new list, the conversation publishes `mcp.tools.changed`, and conversations opened afterwards get the new list:
 
 ```go
-for _, name := range conv.ToolRegistry().List() {
+conv.EventBus().Subscribe(events.EventMCPToolsChanged, func(e *events.Event) {
+    d := e.Data.(*events.MCPToolsChangedData)
+    log.Printf("server %s: added %v, removed %v; a new conversation's prompt would admit %v",
+        d.Server, d.Added, d.Removed, d.GlobAdmitted)
+})
+```
+
+A tool the server removed stays offered until the conversation ends. A call to it does not reach the server, and the model gets `Tool execution failed: MCP tool <name> is no longer available: server "<server>" removed it after this conversation started`.
+
+## Verify
+
+List the conversation's MCP tools after opening it:
+
+```go
+for _, name := range conv.MCPTools() {
     fmt.Println(name)
 }
 ```
 
-Each MCP tool appears as `mcp__{serverName}__{toolName}`. A tool that is registered but missing from the prompt's `tools` cannot be called: a call the model makes to it is refused, and the tool does not run.
+Each MCP tool appears as `mcp__{serverName}__{toolName}`. They belong to this conversation: `conv.ToolRegistry()` does not hold them, and a registry shared through `WithToolRegistry` never sees them. A tool missing from the prompt's `tools`, and granted by no active skill, cannot be called: a call the model makes to it is refused, and the tool does not run.
 
 ## Troubleshoot
 
 | Symptom | Cause |
 |---|---|
-| No `mcp__` tools in the registry | The server could not list its tools when the conversation opened. The SDK logs a warning and retries in the background until the server answers. |
+| `MCPTools` lacks a server's tools | The server could not list its tools when the conversation opened. The SDK logs a warning and retries in the background until the server answers; the conversation offers the tools from the turn after. |
+| A tool the server added is never offered | The conversation keeps the list it opened with. Open a new conversation to get the new list. |
 | Tools are registered but the model never calls them | The prompt does not list them. Add the names or an `mcp__{serverName}__*` entry (step 4). |
 | A tool is missing | The server's `ToolFilter` excludes it. |
 

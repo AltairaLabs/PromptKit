@@ -3,7 +3,6 @@ package sdk
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"sync"
 	"testing"
 
@@ -12,7 +11,6 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/mcp"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -115,8 +113,9 @@ func TestMCPRouting_DoesNotLeakAcrossASharedRegistry(t *testing.T) {
 	alice, aliceProv := open("alice")
 	open("bob") // registers second, overwriting the "mcp" executor by name
 
-	// The MCP descriptors land in alice's own child registry, not the host's.
-	aliceProv.toolName = firstMCPTool(t, alice.ToolRegistry())
+	// The MCP tools are alice's own snapshot, not the host registry's.
+	require.Equal(t, []string{"mcp__srv__ping"}, alice.MCPTools())
+	aliceProv.toolName = alice.MCPTools()[0]
 
 	_, err := alice.Send(context.Background(), "ping it")
 	require.NoError(t, err)
@@ -124,15 +123,4 @@ func TestMCPRouting_DoesNotLeakAcrossASharedRegistry(t *testing.T) {
 	require.Len(t, hits, 1, "exactly one MCP registry should have handled the call")
 	assert.Equal(t, "alice", hits[0],
 		"alice's MCP call must route through alice's own server registry")
-}
-
-func firstMCPTool(t *testing.T, reg *tools.Registry) string {
-	t.Helper()
-	for _, name := range reg.List() {
-		if strings.HasPrefix(name, "mcp__") {
-			return name
-		}
-	}
-	t.Fatalf("no mcp__ tool registered; registry holds %v", reg.List())
-	return ""
 }

@@ -208,14 +208,14 @@ func TestBuildToolRegistryWithMCP(t *testing.T) {
 		conv.toolRegistry.RegisterExecutor(localExec)
 		conv.registerMCPExecutors()
 		conv.handlersMu.Unlock()
-		registry := conv.ToolRegistry()
-
-		assert.NotNil(t, registry)
-		// MCP tool should be registered with qualified name
-		tool, err := registry.GetTool("mcp__server1__mcp_tool")
-		assert.NoError(t, err)
-		assert.Equal(t, "mcp__server1__mcp_tool", tool.Name)
-		assert.Equal(t, "mcp", tool.Mode)
+		// The MCP tool is in the conversation's snapshot under its qualified
+		// name, not in the tool registry (#2958).
+		ds := conv.sessionMCPTools()
+		require.Len(t, ds, 1)
+		assert.Equal(t, "mcp__server1__mcp_tool", ds[0].Name)
+		assert.Equal(t, "mcp", ds[0].Mode)
+		assert.Equal(t, "An MCP tool", ds[0].Description)
+		assert.Nil(t, conv.ToolRegistry().Get("mcp__server1__mcp_tool"))
 	})
 
 	t.Run("combines local and MCP tools", func(t *testing.T) {
@@ -255,16 +255,12 @@ func TestBuildToolRegistryWithMCP(t *testing.T) {
 		conv.handlersMu.Unlock()
 		registry := conv.ToolRegistry()
 
-		assert.NotNil(t, registry)
-
-		// Verify both tools are in registry
+		// The local tool is in the registry, the MCP tool in the snapshot.
 		localTool, err := registry.GetTool("local_tool")
 		assert.NoError(t, err)
 		assert.Equal(t, "local_tool", localTool.Name)
 
-		mcpTool, err := registry.GetTool("mcp__server1__mcp_tool")
-		assert.NoError(t, err)
-		assert.Equal(t, "mcp__server1__mcp_tool", mcpTool.Name)
+		assert.Equal(t, []string{"mcp__server1__mcp_tool"}, conv.MCPTools())
 	})
 }
 

@@ -81,7 +81,8 @@ func TestMCP_HostAndSessionToolsRunInOneSession(t *testing.T) {
 
 	assert.ElementsMatch(t, []string{"host", "session"}, hits, "each call reached the server that listed its tool")
 	assert.Equal(t, map[string]string{"mcp__hostsrv__hping": "host", "mcp__srv__ping": "session"}, prov.results)
-	assert.Contains(t, conv.ToolRegistry().List(), "mcp__srv__ping", "List shows the conversation's MCP tools")
+	assert.Equal(t, []string{"mcp__srv__ping"}, conv.MCPTools(), "MCPTools shows the conversation's own MCP tools")
+	assert.NotContains(t, host.List(), "mcp__srv__ping", "the host's registry does not get them")
 }
 
 // plainHostExecutor is a host "mcp" executor with Execute only.
@@ -100,7 +101,7 @@ func TestMCPRoutingExecutor_RoutesEveryEntryPoint(t *testing.T) {
 	var hits []string
 	host := &plainHostExecutor{}
 	e := &mcpRoutingExecutor{
-		session: tools.NewMCPExecutor(newRecordingMCPRegistry("session", &hits)),
+		session: &mcpSessionExecutor{MCPExecutor: tools.NewMCPExecutor(newRecordingMCPRegistry("session", &hits))},
 		host:    host, servers: newRecordingMCPRegistry("servers", &hits),
 	}
 	ctx := context.Background()

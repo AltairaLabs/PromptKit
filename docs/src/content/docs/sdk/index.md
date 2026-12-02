@@ -386,7 +386,7 @@ conv, _ := sdk.Open("./base.pack.json", "assistant",
 )
 ```
 
-Skills use progressive disclosure — only name + description (~50 tokens each) are loaded at startup. Full instructions load on demand when the model calls `skill__activate`. Skills can also extend the available tool set (capped by the pack's declared tools).
+Skills use progressive disclosure — only name + description (~50 tokens each) are loaded at startup. Full instructions load on demand when the model calls `skill__activate`. Skills can also extend the available tool set with pack tools and MCP tools, named exactly.
 
 Workflow states can scope which skills are available by pointing to a skills subdirectory:
 

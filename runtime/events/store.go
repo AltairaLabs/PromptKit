@@ -174,6 +174,8 @@ var eventDataRegistry = map[string]eventDataFactory{
 	"*events.ToolCallFailedData":    func() EventData { return &ToolCallEventData{} },
 	"*events.ToolExcludedData":      func() EventData { return &ToolExcludedData{} },
 	"*events.ToolOfferRebuiltData":  func() EventData { return &ToolOfferRebuiltData{} },
+	"*events.MCPToolsChangedData":   func() EventData { return &MCPToolsChangedData{} },
+	"*events.SkillGrantUnknownData": func() EventData { return &SkillGrantUnknownData{} },
 	"*events.ContextNoteData":       func() EventData { return &ContextNoteData{} },
 
 	// Custom events

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"sort"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -18,55 +17,53 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 )
 
-func mcpNames(reg *tools.Registry) []string {
-	var names []string
-	reg.IterateTools(func(name string, _ *tools.ToolDescriptor) {
-		if len(name) > 5 && name[:5] == "mcp__" {
-			names = append(names, name)
-		}
-	})
-	sort.Strings(names)
-	return names
-}
-
-func TestRegisterMCPServerTools_ReplacesTheServersTools(t *testing.T) {
+func TestMCPDescriptors_FilterNamesAndSorts(t *testing.T) {
 	servers := newMockMCPRegistry()
 	_ = servers.RegisterServer(mcp.ServerConfig{Name: "s", ToolFilter: &mcp.ToolFilter{Blocklist: []string{"hidden"}}})
-	_ = servers.RegisterServer(mcp.ServerConfig{Name: "other"})
-	reg := tools.NewRegistry()
 
-	registerMCPServerTools(reg, servers, "other", []mcp.Tool{{Name: "x"}})
-	registerMCPServerTools(reg, servers, "s", []mcp.Tool{{Name: "a"}, {Name: "b"}})
-	assert.Equal(t, []string{"mcp__other__x", "mcp__s__a", "mcp__s__b"}, mcpNames(reg))
+	ds := mcpDescriptors(servers, "s", []mcp.Tool{
+		{Name: "b", Description: "bee", OutputSchema: []byte(`{"type":"object"}`)}, {Name: "hidden"}, {Name: "a"},
+	})
 
-	registerMCPServerTools(reg, servers, "s", []mcp.Tool{{Name: "b", Description: "new"}, {Name: "c"}, {Name: "hidden"}})
-	assert.Equal(t, []string{"mcp__other__x", "mcp__s__b", "mcp__s__c"}, mcpNames(reg),
-		"a dropped tool is removed, a new one added, the filter still applies, another server is untouched")
-	b, err := reg.GetTool("mcp__s__b")
-	require.NoError(t, err)
-	assert.Equal(t, "new", b.Description, "a changed tool is replaced")
-	assert.Equal(t, "mcp", b.Mode)
+	require.Len(t, ds, 2, "the server's filter applies")
+	assert.Equal(t, &tools.ToolDescriptor{Name: "mcp__s__a", Namespace: "mcp", Mode: "mcp"}, ds[0])
+	assert.Equal(t, &tools.ToolDescriptor{Name: "mcp__s__b", Namespace: "mcp", Description: "bee", Mode: "mcp",
+		OutputSchema: []byte(`{"type":"object"}`)}, ds[1])
+	assert.Len(t, mcpDescriptors(servers, "unfiltered", []mcp.Tool{{Name: "hidden"}}), 1,
+		"a server with no config has no filter")
 }
 
-func TestMCPToolSync_UpdatesEveryTrackedRegistry(t *testing.T) {
+// A listing reaches every tracked conversation: one with no snapshot of the
+// server takes it, one that has keeps its own; an untracked one gets nothing.
+func TestMCPToolSync_ListingReachesTrackedConversations(t *testing.T) {
 	servers := newMockMCPRegistry()
 	_ = servers.RegisterServer(mcp.ServerConfig{Name: "s"})
 	sync := newMCPToolSync(servers)
-	parent, fork, closed := tools.NewRegistry(), tools.NewRegistry(), tools.NewRegistry()
-	sync.track(parent)
-	sync.track(fork)
-	sync.track(closed)
+	fresh, started, closed := newTestConversation(), newTestConversation(), newTestConversation()
+	for _, c := range []*Conversation{fresh, started, closed} {
+		c.mcpRegistry = servers
+		sync.track(c)
+	}
 	sync.untrack(closed)
+	started.takeMCPListing("s", []mcp.Tool{{Name: "old"}})
 
-	sync.toolsChanged("s", []mcp.Tool{{Name: "a"}})
-	assert.Equal(t, []string{"mcp__s__a"}, mcpNames(parent))
-	assert.Equal(t, []string{"mcp__s__a"}, mcpNames(fork), "a fork shares the MCP registry, so it is updated too")
-	assert.Empty(t, mcpNames(closed), "a closed conversation's registry is no longer updated")
+	sync.listed("s", []mcp.Tool{{Name: "new"}})
+
+	assert.Equal(t, []string{"mcp__s__new"}, fresh.MCPTools())
+	assert.Equal(t, []string{"mcp__s__old"}, started.MCPTools(), "a session keeps its first listing")
+	assert.Empty(t, closed.MCPTools())
+	assert.True(t, sync.provides("s", "new"))
+	assert.False(t, sync.provides("s", "old"))
+	assert.True(t, sync.provides("unlisted", "anything"), "a server never listed is not known to lack a tool")
+	sync.record("s", []mcp.Tool{{Name: "recorded"}})
+	assert.True(t, sync.provides("s", "recorded"))
+	assert.Equal(t, []string{"mcp__s__new"}, fresh.MCPTools(), "record passes the listing to no conversation")
 }
 
-func TestConversation_MCPToolListChangeReachesTheToolRegistry(t *testing.T) {
-	// A live server adds and removes tools; the conversation's tool registry
-	// follows, so the next turn offers the current set.
+func TestConversation_MCPToolListChangeIsHeldForLaterSessions(t *testing.T) {
+	// A live server adds and removes tools. The conversation keeps the list
+	// it opened with; the sync learns the new list, which is what a call to
+	// a removed tool is checked against.
 	server := gosdk.NewServer(&gosdk.Implementation{Name: "changing", Version: "1"}, nil)
 	noop := func(context.Context, *gosdk.CallToolRequest, struct{}) (*gosdk.CallToolResult, any, error) {
 		return &gosdk.CallToolResult{}, nil, nil
@@ -80,17 +77,15 @@ func TestConversation_MCPToolListChangeReachesTheToolRegistry(t *testing.T) {
 	require.NoError(t, initMCPRegistry(conv, cfg))
 	defer conv.mcpRegistry.Close()
 	conv.registerMCPExecutors()
-	require.Equal(t, []string{"mcp__s__first"}, mcpNames(conv.toolRegistry))
+	require.Equal(t, []string{"mcp__s__first"}, conv.MCPTools())
 
 	gosdk.AddTool(server, &gosdk.Tool{Name: "second"}, noop)
-	require.Eventually(t, func() bool {
-		return assert.ObjectsAreEqual([]string{"mcp__s__first", "mcp__s__second"}, mcpNames(conv.toolRegistry))
-	}, 5*time.Second, 10*time.Millisecond, "an added tool is registered")
-
+	require.Eventually(t, func() bool { return conv.mcpTools.provides("s", "second") },
+		5*time.Second, 10*time.Millisecond, "the added tool is learned")
 	server.RemoveTools("first")
-	require.Eventually(t, func() bool {
-		return assert.ObjectsAreEqual([]string{"mcp__s__second"}, mcpNames(conv.toolRegistry))
-	}, 5*time.Second, 10*time.Millisecond, "a removed tool is unregistered")
+	require.Eventually(t, func() bool { return !conv.mcpTools.provides("s", "first") },
+		5*time.Second, 10*time.Millisecond, "the removed tool is learned")
+	assert.Equal(t, []string{"mcp__s__first"}, conv.MCPTools(), "the conversation keeps the list it opened with")
 }
 
 func TestConversation_MCPServerThatFailsToListIsRetried(t *testing.T) {
@@ -135,13 +130,13 @@ func TestConversation_MCPServerThatFailsToListIsRetried(t *testing.T) {
 	defer func() { _ = conv.Close() }()
 
 	conv.registerMCPExecutors()
-	assert.Equal(t, []string{"mcp__up__a"}, mcpNames(conv.toolRegistry))
+	assert.Equal(t, []string{"mcp__up__a"}, conv.MCPTools())
 	assert.Contains(t, buf.String(), `"servers":["late"]`, "the warning names the server whose tools are missing")
 
 	ready.Store(true)
 	require.Eventually(t, func() bool {
-		return assert.ObjectsAreEqual([]string{"mcp__late__b", "mcp__up__a"}, mcpNames(conv.toolRegistry))
-	}, 10*time.Second, 20*time.Millisecond, "the late server's tools are registered once it answers")
+		return assert.ObjectsAreEqual([]string{"mcp__late__b", "mcp__up__a"}, conv.MCPTools())
+	}, 10*time.Second, 20*time.Millisecond, "the late server's tools join the snapshot once it answers")
 	_, err := conv.mcpRegistry.GetClientForTool(context.Background(), "b")
 	assert.NoError(t, err, "and routed to it")
 }

@@ -225,6 +225,12 @@ type config struct {
 
 	// MCP configuration
 	mcpServers []mcp.ServerConfig
+	// newMCPRegistry, when set, builds the conversation's MCP registry in
+	// place of mcp.NewRegistryWithOptions, and mcpRetryBase, when > 0, is
+	// the first retry delay for a server that could not be listed. Tests set
+	// them to drive servers in-process.
+	newMCPRegistry func(mcp.RegistryOptions) mcp.Registry
+	mcpRetryBase   time.Duration
 
 	// A2A tool bridge for remote agent tools
 	a2aBridges []*a2a.ToolBridge

@@ -100,6 +100,7 @@ func (c *Conversation) initSessionTools() {
 	st.catalog, st.hostKey = cat, key
 	st.ts = toolset.NewSessionToolset(cat, st.inputs())
 	c.tools = st
+	c.checkMCPGrants()
 }
 
 // toolsOnce is a capability whose Tools runs once: its result, error
@@ -250,10 +251,11 @@ func (st *sessionTools) inputs() toolset.Inputs {
 	capability.SetValue(&view, skills.SessionKey, c.skillSet)
 	capability.SetValue(&view, skills.ChangeKey, c.recomputeTools)
 	return toolset.Inputs{
-		View:        view,
-		Skills:      c.skillActivations(),
-		ClientTools: append(c.turnToolList(), c.streamingToolList(view.PromptTools)...),
-		Executors:   c.toolRegistry.Executors(),
+		View:            view,
+		Skills:          c.skillActivations(),
+		ClientTools:     append(c.turnToolList(), c.streamingToolList(view.PromptTools)...),
+		SessionMCPTools: c.sessionMCPTools(),
+		Executors:       c.toolRegistry.Executors(),
 	}
 }
 

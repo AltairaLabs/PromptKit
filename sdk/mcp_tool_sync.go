@@ -3,6 +3,7 @@ package sdk
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,38 +23,44 @@ const (
 	mcpRetryAttemptTimeout = 30 * time.Second
 )
 
-// mcpToolSync keeps the mcp__ tool descriptors in step with the servers'
-// tool lists: when a server reports a change, and when a server whose tools
-// could not be listed answers a retry. A conversation and its forks share
-// one MCP registry but each has its own tool registry, so every one that
-// has registered MCP tools is updated.
+// mcpToolSync passes the servers' tool listings to the conversations over one
+// MCP registry: a conversation and its forks share one. It keeps each
+// server's latest successful listing, and retries a server whose tools could
+// not be listed. Each conversation decides what a listing means to it
+// (Conversation.takeMCPListing): the first successful listing of a server is
+// the conversation's snapshot of it, and a later one is held for sessions
+// that start afterwards (#2958).
 type mcpToolSync struct {
 	servers   mcp.Registry
 	retryBase time.Duration
 	retryMax  time.Duration
 
-	mu         sync.Mutex
-	registries map[*tools.Registry]struct{}
-	retrying   map[string]bool
-	stop       chan struct{}
-	stopped    bool
+	mu sync.Mutex
+	// sessions are the conversations that take this registry's listings.
+	sessions map[*Conversation]struct{}
+	// latest is each server's latest successful listing, unfiltered.
+	latest   map[string][]mcp.Tool
+	retrying map[string]bool
+	stop     chan struct{}
+	stopped  bool
 }
 
 func newMCPToolSync(servers mcp.Registry) *mcpToolSync {
 	return &mcpToolSync{
-		servers:    servers,
-		retryBase:  mcpRetryBase,
-		retryMax:   mcpRetryMax,
-		registries: make(map[*tools.Registry]struct{}),
-		retrying:   make(map[string]bool),
-		stop:       make(chan struct{}),
+		servers:   servers,
+		retryBase: mcpRetryBase,
+		retryMax:  mcpRetryMax,
+		sessions:  make(map[*Conversation]struct{}),
+		latest:    make(map[string][]mcp.Tool),
+		retrying:  make(map[string]bool),
+		stop:      make(chan struct{}),
 	}
 }
 
 // retry lists serverName's tools again in the background until the server
-// answers, then registers them in every tracked registry. The pipeline is
-// built once, so without this a server that could not be listed when the
-// conversation opened would have no tools for the conversation's life.
+// answers, then passes the listing to every tracked conversation. Without
+// this, a server that could not be listed when a conversation opened would
+// have no tools for the conversation's life.
 func (s *mcpToolSync) retry(serverName string) {
 	s.mu.Lock()
 	if s.stopped || s.retrying[serverName] {
@@ -80,9 +87,9 @@ func (s *mcpToolSync) retry(serverName string) {
 			}
 			serverTools, err := s.list(serverName)
 			if err == nil {
-				logger.Info("mcp tools registered after an earlier failure to list them",
+				logger.Info("mcp tools listed after an earlier failure to list them",
 					"server", serverName, "attempt", attempt, "tools", len(serverTools))
-				s.toolsChanged(serverName, serverTools)
+				s.listed(serverName, serverTools)
 				return
 			}
 			logger.Debug("mcp tools still cannot be listed; retrying", "server", serverName, "attempt", attempt, "error", err)
@@ -112,73 +119,94 @@ func (s *mcpToolSync) close() {
 	}
 }
 
-// track adds a tool registry whose MCP tools have been registered.
-func (s *mcpToolSync) track(reg *tools.Registry) {
+// track adds a conversation that takes this registry's listings.
+func (s *mcpToolSync) track(c *Conversation) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.registries[reg] = struct{}{}
+	s.sessions[c] = struct{}{}
 }
 
-// untrack stops updating a tool registry, when its conversation closes.
-func (s *mcpToolSync) untrack(reg *tools.Registry) {
+// untrack stops passing listings to a conversation, when it closes.
+func (s *mcpToolSync) untrack(c *Conversation) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.registries, reg)
+	delete(s.sessions, c)
 }
 
-// toolsChanged is the MCP registry's OnToolsChanged: it replaces the
-// server's descriptors in every tracked tool registry. The provider stage
-// reads the registry on each build, so the next turn offers the new set.
+// toolsChanged is the MCP registry's OnToolsChanged: a server reported a
+// new tool list.
 func (s *mcpToolSync) toolsChanged(serverName string, serverTools []mcp.Tool) {
+	s.listed(serverName, serverTools)
+}
+
+// listed records a server's successful listing and passes it to every
+// tracked conversation.
+func (s *mcpToolSync) listed(serverName string, serverTools []mcp.Tool) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	for reg := range s.registries {
-		registerMCPServerTools(reg, s.servers, serverName, serverTools)
+	s.latest[serverName] = serverTools
+	sessions := make([]*Conversation, 0, len(s.sessions))
+	for c := range s.sessions {
+		sessions = append(sessions, c)
+	}
+	s.mu.Unlock()
+	for _, c := range sessions {
+		c.takeMCPListing(serverName, serverTools)
 	}
 }
 
-// mcpToolName is the name a server's tool is registered under.
+// record records a server's successful listing that one conversation took
+// itself, when it opened, without passing it to the others.
+func (s *mcpToolSync) record(serverName string, serverTools []mcp.Tool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.latest[serverName] = serverTools
+}
+
+// provides reports whether serverName's latest listing has toolName (the
+// server's own name for it). A server not listed yet counts as providing it.
+func (s *mcpToolSync) provides(serverName, toolName string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	listed, ok := s.latest[serverName]
+	if !ok {
+		return true
+	}
+	return slices.ContainsFunc(listed, func(t mcp.Tool) bool { return t.Name == toolName })
+}
+
+// mcpToolName is the name a server's tool is offered under.
 func mcpToolName(serverName, toolName string) string {
 	return fmt.Sprintf("mcp__%s__%s", serverName, toolName)
 }
 
-// registerMCPServerTools makes reg's descriptors for serverName match
-// serverTools, after the server's ToolFilter: new tools are registered,
-// changed ones replaced, and ones the server no longer lists removed.
-func registerMCPServerTools(reg *tools.Registry, servers mcp.Registry, serverName string, serverTools []mcp.Tool) {
+// mcpDescriptors returns the descriptors of serverName's tools in listed,
+// after the server's ToolFilter, sorted by name.
+func mcpDescriptors(servers mcp.Registry, serverName string, listed []mcp.Tool) []*tools.ToolDescriptor {
 	var filter *mcp.ToolFilter
-	if cfg, ok := servers.GetServerConfig(serverName); ok {
-		filter = cfg.ToolFilter
+	if servers != nil {
+		if cfg, ok := servers.GetServerConfig(serverName); ok {
+			filter = cfg.ToolFilter
+		}
 	}
-
-	listed := make(map[string]bool, len(serverTools))
-	for i := range serverTools {
-		tool := &serverTools[i]
+	out := make([]*tools.ToolDescriptor, 0, len(listed))
+	for i := range listed {
+		tool := &listed[i]
 		if filter != nil && !filter.Includes(tool.Name) {
 			continue
 		}
-		name := mcpToolName(serverName, tool.Name)
-		listed[name] = true
 		// The runtime MCPExecutor strips the namespace and looks up the
 		// owning server via mcp.Registry.toolIndex.
-		_ = reg.Register(&tools.ToolDescriptor{
-			Name:        name,
+		d := &tools.ToolDescriptor{
+			Name:        mcpToolName(serverName, tool.Name),
 			Description: tool.Description,
 			InputSchema: tool.InputSchema,
 			// The executor checks structured results against it.
 			OutputSchema: tool.OutputSchema,
 			Mode:         "mcp",
-		})
-	}
-
-	prefix := mcpToolName(serverName, "")
-	var gone []string
-	reg.IterateTools(func(name string, _ *tools.ToolDescriptor) {
-		if strings.HasPrefix(name, prefix) && !listed[name] {
-			gone = append(gone, name)
 		}
-	})
-	for _, name := range gone {
-		reg.Unregister(name)
+		d.Namespace, _ = tools.ParseToolName(d.Name)
+		out = append(out, d)
 	}
+	slices.SortFunc(out, func(a, b *tools.ToolDescriptor) int { return strings.Compare(a.Name, b.Name) })
+	return out
 }
