@@ -440,6 +440,7 @@ func (c *Conversation) executeStreamingPipeline(
 	c.discardAbandonedResolutions()
 
 	// Execute streaming through the unary session (only called from Stream which checks mode)
+	c.startingExecution()
 	streamCh, err := c.unarySession.ExecuteStreamWithMessage(c.withConversationState(ctx), *userMsg)
 	if err != nil {
 		return fmt.Errorf("pipeline streaming failed: %w", c.wrapTurnError(err))

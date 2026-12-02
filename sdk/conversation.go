@@ -269,6 +269,12 @@ type Conversation struct {
 	// pipeline and its TurnState are built once and shared by every turn.
 	turn turnGate
 
+	// beforeExecution, when set, runs as a turn is about to start its
+	// pipeline execution, after the turn has found the conversation open. It
+	// is a test seam: tests close the conversation from it, to land a Close in
+	// the window between that check and the execution.
+	beforeExecution func()
+
 	// sessionStore is the store the unary session keeps history in: the
 	// caller's WithStateStore, or the private memory store Open made. Fork
 	// builds the fork's pipeline on it, so the fork reads the history it
@@ -1239,12 +1245,20 @@ func storedMessageCount(store statestore.Store, conversationID string) int {
 	return len(state.Messages)
 }
 
+// startingExecution runs the beforeExecution test seam, if set.
+func (c *Conversation) startingExecution() {
+	if c.beforeExecution != nil {
+		c.beforeExecution()
+	}
+}
+
 // executePipeline builds and executes the LLM pipeline.
 func (c *Conversation) executePipeline(
 	ctx context.Context,
 	userMsg *types.Message,
 ) (*rtpipeline.ExecutionResult, error) {
 	// Execute through the unary session (only called from Send which checks mode)
+	c.startingExecution()
 	result, err := c.unarySession.ExecuteWithMessage(c.withConversationState(ctx), *userMsg)
 	return result, c.wrapTurnError(err)
 }

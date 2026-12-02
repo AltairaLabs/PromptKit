@@ -800,6 +800,7 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 
 	// Give the model every result in one call: a provider that requires each
 	// call of a round to be answered rejects a request missing any of them.
+	c.startingExecution()
 	result, err := c.unarySession.ResumeWithToolResults(c.withConversationState(ctx), toolMsgs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to process tool results: %w", c.wrapTurnError(err))

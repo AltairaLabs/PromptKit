@@ -411,6 +411,7 @@ func (c *Conversation) Resume(ctx context.Context) (*Response, error) {
 	}
 
 	// Inject tool results into session history and re-execute
+	c.startingExecution()
 	result, err := c.unarySession.ResumeWithToolResults(c.withConversationState(ctx), toolMsgs)
 	if err != nil {
 		return nil, fmt.Errorf("resume failed: %w", c.wrapTurnError(err))
@@ -480,6 +481,7 @@ func (c *Conversation) ResumeStream(ctx context.Context) <-chan StreamChunk {
 			return
 		}
 
+		c.startingExecution()
 		streamCh, err := c.unarySession.ResumeStreamWithToolResults(c.withConversationState(ctx), toolMsgs)
 		if err != nil {
 			sendFinalErrorChunk(ctx, ch, StreamChunk{Error: fmt.Errorf("resume stream failed: %w", c.wrapTurnError(err))})
