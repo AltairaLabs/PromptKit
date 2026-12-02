@@ -4,9 +4,8 @@ description: YAML schema reference for declarative SDK configuration
 sidebar:
   order: 8
 verified:
-  commit: 871dab9b182c410568ed21bad890a9d87d74b2c2
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
-    - pkg/config/loader.go
     - pkg/config/logging.go
     - pkg/config/provider_tuning.go
     - pkg/config/role.go
@@ -26,6 +25,8 @@ verified:
     - runtime/inference/systemone/register.go
     - runtime/logger/config.go
     - runtime/mcp/types.go
+    - runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go
+    - runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go
     - runtime/providers/all/all.go
     - runtime/providers/base/factory.go
     - runtime/providers/base/http_tuning.go
@@ -51,6 +52,7 @@ verified:
     - runtime/providers/openai/embedding_register.go
     - runtime/providers/openai/openai.go
     - runtime/providers/openai/realtime_platform.go
+    - runtime/providers/openai/realtime_tools_integration.go
     - runtime/providers/provider.go
     - runtime/providers/registry.go
     - runtime/providers/replay/factory.go
@@ -63,19 +65,21 @@ verified:
     - runtime/providers/vllm/factory.go
     - runtime/providers/voyageai/embedding_register.go
     - runtime/providers/voyageai/rerank_register.go
+    - runtime/skills/deactivate.go
     - runtime/statestore/file/store.go
     - runtime/statestore/redis.go
     - runtime/statestore/types.go
-    - runtime/stt/openai.go
     - runtime/stt/openai_register.go
     - runtime/tools/types.go
-    - runtime/tts/openai.go
+    - runtime/toolset/catalog.go
     - runtime/tts/openai_register.go
+    - runtime/workflow/capability.go
     - sdk/exec_tools.go
     - sdk/internal/provider/detect.go
     - sdk/mcp_tool_sync.go
     - sdk/provider_file.go
     - sdk/runtime_config.go
+    - sdk/tool_loading.go
 ---
 
 RuntimeConfig is a Kubernetes-style YAML manifest that declaratively configures the SDK runtime environment. It separates _what_ an agent does (defined in a pack) from _how_ to run it (providers, tool bindings, state store, logging). This makes packs portable across environments while RuntimeConfig adapts them to each deployment target.
@@ -199,7 +203,7 @@ the same ID in both spellings is rejected.
 | `platform` | object | no | Cloud platform config for hyperscaler hosting. See [platform](#platform). |
 | `capabilities` | string[] | no | Declared provider capabilities: `text`, `streaming`, `vision`, `tools`, `json`, `audio`, `video`, `documents`. Capability matching (`providers.MissingCapabilities`) compares a requirement against this list. On `claude`, `gemini` and `openai`, `vision`, `audio`, `video` and `documents` also set the media the provider reports it accepts. The list never narrows a request: tools are offered whether or not it names `tools`, and request media is checked against what the adapter can send. |
 | `include_raw_output` | bool | no | Include raw API request/response in output for debugging. |
-| `additional_config` | map[string]any | no | Provider-specific configuration not covered by other fields. On `openai`, `vllm` and `ollama`, `extra_body` is a map of fields merged into every chat request; fields the provider sets itself take precedence. |
+| `additional_config` | map[string]any | no | Provider-specific configuration not covered by other fields. On `openai`, `vllm` and `ollama`, `extra_body` is a map of fields merged into every chat request; fields the provider sets itself take precedence. On `gemini`, `live_url` is the `ws://` or `wss://` URL Live sessions connect to, used as given; `base_url` does not move Live. |
 | `headers` | map[string]string | no | Extra HTTP headers sent on every request, e.g. for a gateway, except a redirect to another host, which gets none of them. A header the provider sets itself, such as its credential header, is not replaced: the request fails with an error naming the header. |
 | `request_timeout` | string | no | Wall-clock timeout for request/response calls (Predict, embeddings). Go duration string, e.g. `"2m"`. Does not apply to streaming. Default: `"60s"` for completion roles; capability roles keep the provider's own default. |
 | `stream_idle_timeout` | string | no | Longest silence allowed on a streaming body before the stream is aborted. The timer resets on every byte. Default: `"30s"`. |
@@ -281,7 +285,7 @@ prompt's `parameters` override them. Every field is optional. An omitted field i
 
 #### pricing
 
-Used for cost tracking and reporting. Both fields are optional: an omitted field, or a zero, is unset. `openai`, `claude` and `gemini` price usage from their built-in price tables unless both rates are positive. `vllm` prices usage at $0 unless both rates are positive. `ollama` ignores `pricing`.
+Used for cost tracking and reporting. Both fields are optional: an omitted field, or a zero, is unset. `openai`, `claude` and `gemini` price usage from their built-in price tables unless both rates are positive. `vllm` prices usage at $0 unless both rates are positive. With both rates set, cache-written input bills at `input_cost_per_1k`. `ollama` ignores `pricing`.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -310,7 +314,7 @@ Which platforms a provider runs on depends on its role and type:
 | `tts`, `stt` | `openai`: azure. |
 | `image` | `imagen`: none. On `vertex` the provider fails to build. |
 
-On Azure, `model` is the deployment name. Audio requests go to the deployment's `/audio/speech` or `/audio/transcriptions` route with `api-version` from `additional_config.api_version` (default `2024-12-01-preview`), and a Realtime session connects to `/openai/v1/realtime?model=<deployment>`. Each request and each session handshake fetches the token from the platform credential.
+On Azure, `model` is the deployment name. Audio requests go to the deployment's `/audio/speech` or `/audio/transcriptions` route with `api-version` from `additional_config.api_version` (default `2024-12-01-preview`), and a Realtime session connects to `/openai/v1/realtime?model=<deployment>`. A Foundry project endpoint (`platform.endpoint` with the path `/api/projects/<project>`) uses the project's `/openai/v1` route for chat and audio, names the deployment in the request, sends no `api-version`, and keeps the project path on the Realtime route. Each request and each session handshake fetches the token from the platform credential.
 
 On Vertex, `region` is the location: a region such as `us-central1`, `global`, or the `us` and `eu` multi-regions, each served on its own host. A Gemini Live session connects to the location's `LlmBidiService/BidiGenerateContent` endpoint and names the model `projects/<project>/locations/<location>/publishers/google/models/<model>`; the location must be one where Vertex offers the Live model.
 
@@ -469,7 +473,7 @@ The selection narrows what the model may call, and the tools array stays the sam
 
 ### spec.tool_loading
 
-Deprecated and ignored. The key is still accepted, so a config that sets it loads, and the SDK logs a warning when `mode` is set. `sdk.WithToolLoading` is ignored in the same way. An unknown `mode` still fails validation.
+Deprecated and ignored. The key is accepted, so a config that sets it loads, and the SDK logs a warning when `mode` is set. `sdk.WithToolLoading` is deprecated and ignored in the same way. An unknown `mode` fails validation.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
@@ -483,9 +487,9 @@ A text or VAD conversation sends the provider its session toolset. The tools arr
 | A tool is excluded after repeated rejection | The model may not call it for the rest of the turn. The array is unchanged. |
 | `max_tool_calls_per_turn` is spent | The array is unchanged, and the rest of the turn is sent tool choice `none`. |
 | A skill is activated | Its tools are appended to the array and may be called from the next round. |
-| A workflow state change | The array is the new state's: `workflow__transition` narrowed to the state's events, `workflow__set_artifact` to the state's own artifacts, neither at an externally orchestrated or terminal state. |
+| A workflow state change | The array is the new state's: `workflow__transition` narrowed to the state's events, `workflow__set_artifact` to the state's own artifacts, neither at an externally orchestrated, terminal or composition state. |
 
-A call to a tool the model may not call gets the tool result `Tool <name> was not run: it is not available this turn`, and the tool does not run. A realtime session (`OpenDuplex` with a streaming provider) is given the toolset's tools the model may call, with a skill's tools appended as it activates. An OpenAI or Azure realtime session is updated as they change; a Gemini or Vertex Live session keeps the tools it was created with.
+A call to a tool the model may not call gets the tool result `Tool <name> was not run: it is not available this turn`, and the tool does not run. A realtime session (`OpenDuplex` with a streaming provider) takes its tools from the session toolset: the tools the model may call, in array order, so a skill's tools come last. When the workflow state changes, an OpenAI or Azure realtime session receives one `session.update` with the new tools and the new state's instructions, before the round's tool responses. A skill activation sends an update that appends the skill's tools. The toolset refreshes as each tool turn begins (`DuplexToolConfig.RefreshTools`), so a tool registered on the conversation mid-session reaches the session, and an unchanged refresh sends no update. A Gemini or Vertex Live session keeps the tools it was created with, and a call to a tool the toolset has withdrawn since is refused.
 
 OpenAI's own API (`api.openai.com`, Chat Completions and Responses) is also sent what the model may call as `tool_choice` `allowed_tools`, so the model does not try the other tools. Azure, Bedrock, Vertex and an `openai` provider whose `base_url` names another host (vLLM, OpenRouter, LiteLLM and other OpenAI-compatible servers) are not sent it. They, and every other provider, see every tool in the array and rely on the refusal.
 

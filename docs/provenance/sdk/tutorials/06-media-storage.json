@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/06-media-storage.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -89,12 +89,14 @@
   },
   {
    "id": 11,
-   "claim": "Close waits for handlers to finish; a second Close does nothing",
+   "claim": "Close waits for handlers to finish the events they were given; a second Close does nothing.",
    "verdict": "true",
    "evidence": [
     "runtime/events/bus.go:619",
-    "sdk/conversation.go:1625",
-    "sdk/conversation.go:1639"
+    "sdk/conversation.go:1900",
+    "sdk/conversation.go:1929",
+    "sdk/conversation.go:2051",
+    "sdk/event_bus_ref.go:68"
    ]
   },
   {
@@ -102,7 +104,7 @@
    "claim": "Final program prints tool calls 1, errors 0 against a mock",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:57"
+    "runtime/events/types.go:61"
    ]
   }
  ]

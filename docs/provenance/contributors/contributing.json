@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/contributors/contributing.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": "c1",
@@ -49,7 +49,7 @@
    "evidence": [
     "Makefile:142",
     "Makefile:165",
-    "Makefile:462"
+    "Makefile:500"
    ]
   },
   {
@@ -73,8 +73,8 @@
    "claim": "The SDK entry points are Open, OpenDuplex and OpenWorkflow",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:137",
-    "sdk/sdk.go:89",
+    "sdk/sdk.go:144",
+    "sdk/sdk.go:92",
     "sdk/workflow.go:104"
    ]
   },
@@ -120,7 +120,7 @@
    "claim": "golangci-lint version is pinned in ci.yml and check-lint-version.sh refuses others",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/ci.yml:261",
+    ".github/workflows/ci.yml:283",
     "scripts/check-lint-version.sh:31"
    ]
   },
@@ -150,12 +150,13 @@
   },
   {
    "id": "c9",
-   "claim": "CI runs test, lint, build, weak-assertions jobs",
+   "claim": "CI runs test, lint, build and weak-assertion guard jobs",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/ci.yml:225",
-    ".github/workflows/ci.yml:289",
-    ".github/workflows/ci.yml:326"
+    ".github/workflows/ci.yml:247",
+    ".github/workflows/ci.yml:311",
+    ".github/workflows/ci.yml:36",
+    ".github/workflows/test-gates.yml:17"
    ]
   }
  ]

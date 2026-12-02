@@ -4,7 +4,7 @@ description: Implement each PromptKit hook type in Go and register it with an SD
 sidebar:
   order: 8
 verified:
-  commit: 040ffc2791cf0cc1f5f6a5ad26cef1ce77092b9f
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/evals/hooks.go
     - runtime/evals/runner.go
@@ -14,13 +14,17 @@ verified:
     - runtime/hooks/registry.go
     - runtime/hooks/types.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go
+    - runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
+    - runtime/pipeline/stage/internal/provider/tool_runner.go
     - runtime/providers/mock/mock.go
+    - runtime/tools/result_text.go
     - sdk/conversation.go
-    - sdk/integration/duplex_tool_parity_test.go
     - sdk/options.go
     - sdk/sdk.go
     - sdk/session_hooks.go
+    - sdk/settle_client_tool.go
+    - sdk/settled_tool_results.go
 ---
 
 Implement a PromptKit hook in Go and register it with an SDK conversation. For subprocess-backed hooks in any language, see [Exec Hooks](/sdk/how-to/hooks/exec-hooks/).
@@ -146,7 +150,7 @@ func (h *RedactHook) RewriteResult(_ context.Context, req hooks.ToolRequest, con
 ```
 
 - Rewriters run in registration order, each on the previous one's output.
-- The whole text of a plain result, before the result size limit applies; the limit then applies to what they return. A multimodal result is rewritten one text part at a time, with media parts left where they are; a result with no text isn't rewritten.
+- The whole text of a plain result, before the result size limit applies; the limit then applies to what they return. A multimodal result is rewritten one text part at a time, with media parts left where they are; a multimodal result with no text part isn't rewritten.
 - The model, the `tool.call.completed` event and `AfterExecution` all see the rewritten result.
 - A failed call isn't rewritten. A rewriter that returns an error fails the call: the model gets an error result, `tool.call.failed` is emitted, and the original text is not passed on.
 - Parallel tool calls are rewritten concurrently, so `RewriteResult` must be safe for concurrent use.
@@ -158,7 +162,7 @@ func (h *RedactHook) RewriteResult(_ context.Context, req hooks.ToolRequest, con
 
 ## SessionHook
 
-Returns plain Go `error`, with no decision/enforcement distinction. The SDK discards a returned error, so a failing session hook never blocks `Open`, `Send` or `Close`. The registry logs each failure at WARN with the hook's name and still runs the remaining session hooks for that event. `TurnIndex` is the number of completed turns.
+Returns plain Go `error`, with no decision/enforcement distinction. The SDK discards a returned error, so a failing session hook never blocks `Open`, `Send` or `Close`. The registry logs each failure at WARN with the hook's name and still runs the remaining session hooks for that event. `TurnIndex` is the number of completed turns. `SessionEvent.Caller` is who the conversation acts for, as `sdk.WithCaller` set it.
 
 ```go
 type SessionLogger struct {

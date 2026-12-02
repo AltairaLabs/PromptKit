@@ -4,20 +4,19 @@ description: How the AG-UI protocol connects agents to frontend applications in 
 sidebar:
   order: 8
 verified:
-  commit: ebf8d92f226c18ca12b790f73b09a762bd8d2512
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - sdk/agui/adapter.go
-    - sdk/agui/adapter_stream.go
+    - sdk/agui/adapter_input.go
     - sdk/agui/adapter_reasoning.go
     - sdk/agui/adapter_state.go
+    - sdk/agui/adapter_stream.go
     - sdk/agui/adapter_usage.go
-    - sdk/agui/adapter_messages.go
-    - sdk/agui/adapter_input.go
     - sdk/agui/convert.go
-    - sdk/streaming.go
     - sdk/conversation_tools.go
-    - sdk/history.go
     - sdk/frontend_tools.go
+    - sdk/history.go
+    - sdk/session_tools.go
     - sdk/workflow.go
 ---
 

@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/stage-design.md",
- "commit": "dc6d6f37cfabc0079dd9af47c52502e83f2a85af",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "Stage interface has Name, Type, Process(ctx,input,output)",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/stage.go"
+    "runtime/pipeline/stage/internal/core/stage.go:48-65"
    ]
   },
   {
@@ -15,7 +15,7 @@
    "claim": "Each stage runs in its own goroutine",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:480-520"
+    "runtime/pipeline/stage/pipeline.go:571-611"
    ]
   },
   {
@@ -28,10 +28,10 @@
   },
   {
    "id": 4,
-   "claim": "StreamElement carries one content type plus Sequence/EndOfStream/EndOfTurn/Interrupt",
-   "verdict": "true",
+   "claim": "StreamElement usually carries one content type plus Sequence/EndOfStream/EndOfTurn/Interrupt",
+   "verdict": "false",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/element.go"
+    "runtime/pipeline/stage/internal/core/element.go:73-114"
    ]
   },
   {
@@ -39,11 +39,12 @@
    "claim": "Constructors NewAudioTurnStage(cfg) (stage,error), NewSTTStage, NewStateStoreLoadStage, NewProviderStage, NewIncrementalSaveStage, NewTTSStage compile",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_save.go",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/pipeline/stage/internal/voice/stages_speech.go",
-    "runtime/pipeline/stage/internal/voice/stages_tts.go",
-    "runtime/pipeline/stage/stages_core.go:175"
+    "runtime/pipeline/stage/internal/persist/stages_save.go:68",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:489",
+    "runtime/pipeline/stage/internal/voice/stages_speech.go:117",
+    "runtime/pipeline/stage/internal/voice/stages_speech.go:790",
+    "runtime/pipeline/stage/internal/voice/stages_tts.go:53",
+    "runtime/pipeline/stage/stages_core.go:203"
    ]
   },
   {
@@ -52,7 +53,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/hooks.go:10",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2450"
    ]
   },
   {
@@ -60,9 +61,10 @@
    "claim": "Pack validators, WithGuardrail and WithProviderHook/WithToolHook converge on one hooks.Registry",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1973",
-    "sdk/options.go:459",
-    "sdk/sdk.go:1557"
+    "sdk/options.go:2180",
+    "sdk/options.go:517",
+    "sdk/sdk.go:1598",
+    "sdk/sdk.go:1607-1609"
    ]
   },
   {
@@ -70,8 +72,10 @@
    "claim": "final_turn withholds schema from tool rounds, re-asks under schema; one extra provider call; every_round restores",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/structured_output_mode.go",
-    "sdk/options.go:3419"
+    "runtime/pipeline/stage/internal/provider/structured_output_mode.go:100-110",
+    "runtime/pipeline/stage/internal/provider/structured_output_mode.go:44-56",
+    "runtime/providers/gemini/schema_with_tools.go:34",
+    "sdk/options.go:3693"
    ]
   },
   {
@@ -79,7 +83,7 @@
    "claim": "NewProviderStageWithHooks(provider,tools,policy,config,emitter,hookRegistry)",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:514-523"
    ]
   },
   {
@@ -87,7 +91,7 @@
    "claim": "banned_words guardrail param is 'words'",
    "verdict": "false",
    "evidence": [
-    "runtime/evals/handlers/content_excludes.go:36",
+    "runtime/evals/handlers/content_excludes.go:48",
     "runtime/evals/handlers/register.go:145"
    ]
   },
@@ -105,7 +109,7 @@
    "claim": "StageType values Transform/Accumulate/Generate/Sink/Bidirectional",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/stage.go"
+    "runtime/pipeline/stage/internal/core/stage.go:96-124"
    ]
   },
   {
@@ -113,8 +117,8 @@
    "claim": "Type is used for events and errors only",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1167",
-    "runtime/pipeline/stage/pipeline.go:1206"
+    "runtime/pipeline/stage/pipeline.go:1206",
+    "runtime/pipeline/stage/pipeline.go:1245"
    ]
   },
   {
@@ -122,10 +126,13 @@
    "claim": "Stage-type examples: AudioTurnStage accumulate, ProviderStage generate, IncrementalSaveStage sink, DuplexProviderStage bidirectional, STT/Template transform, ContextBuilder accumulate",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_save.go",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/pipeline/stage/internal/voice/stages_speech.go",
-    "runtime/pipeline/stage/stages_utilities.go:789"
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_session.go:355",
+    "runtime/pipeline/stage/internal/persist/stages_save.go:70",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:550",
+    "runtime/pipeline/stage/internal/voice/stages_speech.go:162",
+    "runtime/pipeline/stage/internal/voice/stages_speech.go:792",
+    "runtime/pipeline/stage/stages_utilities.go:167",
+    "runtime/pipeline/stage/stages_utilities.go:823"
    ]
   },
   {
@@ -133,7 +140,7 @@
    "claim": "VADAccumulatorStage and TracingStage are built-in stages",
    "verdict": "false",
    "evidence": [
-    "runtime/pipeline/stage/stages_advanced.go:295"
+    "runtime/pipeline/stage/stages_advanced.go:299"
    ]
   },
   {
@@ -141,7 +148,7 @@
    "claim": "PriorityChannel is a stage",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_advanced.go:361"
+    "runtime/pipeline/stage/stages_advanced.go:365"
    ]
   },
   {
@@ -149,8 +156,8 @@
    "claim": "MessageBroadcastStage publishes message.created; RecordingStage writes to EventStore",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_message_broadcast.go",
-    "runtime/pipeline/stage/internal/persist/stages_recording.go"
+    "runtime/pipeline/stage/internal/persist/stages_message_broadcast.go:86-135",
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:127-217"
    ]
   },
   {
@@ -158,7 +165,8 @@
    "claim": "IncrementalSaveStage uses MessageAppender else BulkWriter full save",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_save.go"
+    "runtime/pipeline/stage/internal/persist/stages_save.go:176-190",
+    "runtime/pipeline/stage/internal/persist/stages_save.go:272-285"
    ]
   },
   {
@@ -171,10 +179,11 @@
   },
   {
    "id": 20,
-   "claim": "Original Branch example with only ProviderStage in Chain builds",
-   "verdict": "false",
+   "claim": "Branch example with ProviderStage, TTS and logger stages chained and Branch(provider,tts,logger) builds",
+   "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/builder.go"
+    "runtime/pipeline/stage/builder.go:239-247",
+    "runtime/pipeline/stage/builder.go:98-110"
    ]
   },
   {
@@ -182,8 +191,8 @@
    "claim": "RouterStage routes to names returned by RouterFunc; MultiOutputStage single-Execute caveat",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/stage.go",
-    "runtime/pipeline/stage/stages_advanced.go:14"
+    "runtime/pipeline/stage/internal/core/stage.go:76-94",
+    "runtime/pipeline/stage/stages_advanced.go:12-60"
    ]
   },
   {
@@ -191,7 +200,7 @@
    "claim": "NewMergeStage(name, inputCount)",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_advanced.go:125"
+    "runtime/pipeline/stage/stages_advanced.go:129"
    ]
   },
   {
@@ -209,7 +218,7 @@
    "claim": "Slow consumers throttle producers via channel blocking; stages run concurrently",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:480-520"
+    "runtime/pipeline/stage/pipeline.go:571-611"
    ]
   },
   {
@@ -217,8 +226,8 @@
    "claim": "Execute(ctx,input) returns (output channel, error); NewErrorElement exists",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/element.go",
-    "runtime/pipeline/stage/pipeline.go:105-110"
+    "runtime/pipeline/stage/internal/core/element.go:394",
+    "runtime/pipeline/stage/pipeline.go:174-179"
    ]
   },
   {
@@ -232,8 +241,39 @@
    "claim": "A stage that returns an error fails the turn; the error reaches the caller as the last output element",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:205-260",
-    "runtime/pipeline/stage/pipeline.go:75-100"
+    "runtime/pipeline/stage/pipeline.go:274-335",
+    "runtime/pipeline/stage/pipeline.go:99-124"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "With ProviderConfig.Toolset set, ProviderStage sends the toolset's array as the tools and the toolset's active set, narrowed by the turn (selector, excluded tools, spent call budget) without changing the array, as what the model may call",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:369-403",
+    "runtime/pipeline/stage/internal/provider/toolset_offer.go:156-174"
+   ]
+  },
+  {
+   "id": "n2",
+   "claim": "A call outside the active set is refused with a tool result and does not run; a permitted call runs on the toolset entry's executor through tools.Registry.ExecuteCallWith",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:643-650",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:536-543",
+    "runtime/pipeline/stage/internal/provider/toolset_offer.go:229-239",
+    "runtime/tools/registry.go:667"
+   ]
+  },
+  {
+   "id": "n3",
+   "claim": "ProviderConfig.ToolGrants and ProviderConfig.ToolLoading are deprecated and ignored when Toolset is set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:281-283",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:365-367",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:586-588",
+    "runtime/pipeline/stage/internal/provider/toolset_offer.go:24-32"
    ]
   }
  ]

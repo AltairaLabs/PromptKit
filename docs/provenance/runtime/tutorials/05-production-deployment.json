@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/tutorials/05-production-deployment.md",
- "commit": "ffbed7c4b0fff266953352be5e73d4e308a97acf",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -13,7 +13,7 @@
    "claim": "OPENAI_API_KEY is read from the environment by openai.NewProvider with empty key args",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/openai.go:322"
+    "runtime/providers/openai/openai.go:329"
    ]
   },
   {
@@ -21,18 +21,17 @@
    "claim": "ANTHROPIC_API_KEY is read from the environment by claude.NewProvider",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:137"
+    "runtime/providers/claude/claude.go:145"
    ]
   },
   {
    "id": 4,
-   "claim": "Code compiles: imports and identifiers hooks, guardrails, pipeline, stage, providers, claude, openai, statestore, types",
+   "claim": "Code compiles: imports and identifiers hooks, guardrails, pipeline, stage, providers, claude, openai, statestore, types (all six Go blocks concatenated build against HEAD)",
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/builder.go:20",
-    "runtime/pipeline/stage/internal/persist/stages_save.go",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/pipeline/stage/stages_core.go:175"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:501",
+    "runtime/pipeline/stage/stages_core.go:203"
    ]
   },
   {
@@ -41,18 +40,18 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/register.go:145",
-    "runtime/hooks/guardrails/adapter.go:465",
-    "runtime/hooks/guardrails/factory.go:171"
+    "runtime/hooks/guardrails/adapter.go:603",
+    "runtime/hooks/guardrails/factory.go:185"
    ]
   },
   {
    "id": 6,
-   "claim": "guardrails.NewGuardrailHook(\"length\", {max_characters}) truncates a reply at the limit",
+   "claim": "guardrails.NewGuardrailHook(\"length\", {max_characters}) truncates a reply at the limit, counted in bytes",
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/register.go:146",
-    "runtime/hooks/guardrails/adapter.go:470",
-    "runtime/hooks/guardrails/adapter.go:488"
+    "runtime/hooks/guardrails/adapter.go:608",
+    "runtime/hooks/guardrails/adapter.go:637"
    ]
   },
   {
@@ -60,8 +59,8 @@
    "claim": "An empty base URL selects the provider's default endpoint",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:137",
-    "runtime/providers/openai/openai.go:199"
+    "runtime/providers/claude/claude.go:145",
+    "runtime/providers/openai/openai.go:206"
    ]
   },
   {
@@ -70,8 +69,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/persist/stages_save.go",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/pipeline/stage/stages_core.go:262"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:495",
+    "runtime/pipeline/stage/stages_core.go:279"
    ]
   },
   {
@@ -80,7 +79,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/persist/stages_save.go",
-    "runtime/pipeline/types.go:193"
+    "runtime/pipeline/types.go:198"
    ]
   },
   {
@@ -88,8 +87,8 @@
    "claim": "Providers retry transient failures such as 429 and 503 themselves",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/base_provider.go:1244",
-    "runtime/providers/retry.go:44"
+    "runtime/providers/base_provider.go:1245",
+    "runtime/providers/retry.go:33"
    ]
   },
   {
@@ -97,7 +96,8 @@
    "claim": "Execute moves to the next provider only when a provider returns an error",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:495",
+    "runtime/providers/retry.go:117"
    ]
   },
   {
@@ -105,7 +105,7 @@
    "claim": "Graceful shutdown: http.Server.Shutdown with 30s context on SIGINT/SIGTERM",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1504"
+    "runtime/pipeline/stage/pipeline.go:1570"
    ]
   },
   {
@@ -113,7 +113,7 @@
    "claim": "/metrics returns {errors, provider_usage, requests, total_cost_usd}",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:242"
+    "runtime/types/message.go:353"
    ]
   },
   {
@@ -121,7 +121,7 @@
    "claim": "A second message with the same session_id sees the first exchange via the state store",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_core.go:262",
+    "runtime/pipeline/stage/stages_core.go:279",
     "runtime/statestore/memory.go:170"
    ]
   },
@@ -139,7 +139,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/claude/pricing_table.go:141",
-    "runtime/providers/openai/pricing_table.go:125"
+    "runtime/providers/openai/pricing_table.go:229"
    ]
   },
   {
@@ -147,8 +147,8 @@
    "claim": "Pipeline output carries the assistant message with CostInfo; elem.Meta.FromHistory marks replayed history",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_context.go:293",
-    "runtime/types/message.go:242"
+    "runtime/pipeline/stage/stages_context.go:385",
+    "runtime/types/message.go:353"
    ]
   }
  ]

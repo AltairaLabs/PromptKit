@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/tools/integrate-mcp.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -16,8 +16,8 @@
    "claim": "If the server refuses the Streamable HTTP POST with 400, 404 or 405, the client falls back to HTTP+SSE",
    "verdict": "false",
    "evidence": [
-    "runtime/mcp/client.go:229",
-    "runtime/mcp/client.go:233"
+    "runtime/mcp/client.go:232",
+    "runtime/mcp/client.go:236"
    ]
   },
   {
@@ -25,9 +25,9 @@
    "claim": "With TransportSSE, URL is the SSE endpoint; a URL that does not serve the stream is retried with /sse appended and a warning is logged",
    "verdict": "true",
    "evidence": [
-    "runtime/mcp/client.go:257",
-    "runtime/mcp/client.go:262",
-    "runtime/mcp/client.go:266"
+    "runtime/mcp/client.go:260",
+    "runtime/mcp/client.go:265",
+    "runtime/mcp/client.go:269"
    ]
   },
   {
@@ -35,8 +35,8 @@
    "claim": "Client asks server/discover first; 2026-07-28 servers are stateless, others get the initialize handshake; HTTP+SSE never sends discovery",
    "verdict": "true",
    "evidence": [
-    "runtime/mcp/client.go:146",
-    "runtime/mcp/client.go:254"
+    "runtime/mcp/client.go:149",
+    "runtime/mcp/client.go:257"
    ]
   },
   {
@@ -44,8 +44,8 @@
    "claim": "Stdio server that never answers discovery is restarted with the handshake after EraProbeTimeout (3s default)",
    "verdict": "true",
    "evidence": [
-    "runtime/mcp/client.go:149",
-    "runtime/mcp/client.go:160",
+    "runtime/mcp/client.go:152",
+    "runtime/mcp/client.go:163",
     "runtime/mcp/options.go:75"
    ]
   },
@@ -54,7 +54,7 @@
    "claim": "DisableModernProtocol skips the discovery probe",
    "verdict": "true",
    "evidence": [
-    "runtime/mcp/client.go:146",
+    "runtime/mcp/client.go:149",
     "runtime/mcp/options.go:41"
    ]
   },
@@ -74,8 +74,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/tools/mcp_executor.go:42",
-    "runtime/tools/registry.go:170",
-    "runtime/tools/registry.go:404"
+    "runtime/tools/registry.go:175",
+    "runtime/tools/registry.go:409"
    ]
   },
   {
@@ -83,8 +83,8 @@
    "claim": "stage.NewProviderStage(provider, toolRegistry, &pipeline.ToolPolicy{ToolChoice,MaxRounds,MaxToolCallsPerTurn}, config)",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/pipeline/types.go:16-19"
+    "runtime/pipeline/stage/provider_aliases.go:60",
+    "runtime/pipeline/types.go:16"
    ]
   },
   {
@@ -104,16 +104,17 @@
    "claim": "toolRegistry.Execute(toolDescriptor, args) returns result",
    "verdict": "false",
    "evidence": [
-    "runtime/tools/registry.go:464"
+    "runtime/tools/registry.go:468"
    ]
   },
   {
    "id": 13,
-   "claim": "RequestTimeout applies to every request on every transport; ServerConfig.TimeoutMs overrides it; MaxRetries/RetryDelay double on each retry",
+   "claim": "RequestTimeout bounds every request; ServerConfig.TimeoutMs sets it per server; retries double RetryDelay with up to 50% jitter, at most a minute",
    "verdict": "true",
    "evidence": [
-    "runtime/mcp/client.go:127",
-    "runtime/mcp/options.go:15",
+    "runtime/internal/retry/retry.go:90",
+    "runtime/mcp/client.go:126",
+    "runtime/mcp/client.go:483",
     "runtime/mcp/registry.go:95"
    ]
   },
@@ -122,8 +123,8 @@
    "claim": "A request past RequestTimeout is canceled with ErrServerUnresponsive; timeout paused during elicitation",
    "verdict": "true",
    "evidence": [
-    "runtime/mcp/client.go:473",
-    "runtime/mcp/client.go:520"
+    "runtime/mcp/client.go:476",
+    "runtime/mcp/client.go:523"
    ]
   },
   {
@@ -131,8 +132,8 @@
    "claim": "Progress notifications restart a tools/call timeout; caller context still bounds the call",
    "verdict": "true",
    "evidence": [
-    "runtime/mcp/client.go:273",
-    "runtime/mcp/client.go:487"
+    "runtime/mcp/client.go:276",
+    "runtime/mcp/client.go:490"
    ]
   },
   {
@@ -141,8 +142,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/mcp/client.go:123",
-    "runtime/mcp/client.go:136",
-    "runtime/mcp/client.go:442"
+    "runtime/mcp/client.go:139",
+    "runtime/mcp/client.go:445"
    ]
   },
   {
@@ -150,8 +151,8 @@
    "claim": "Lost connection reconnects on next request up to MaxReconnectAttempts",
    "verdict": "true",
    "evidence": [
-    "runtime/mcp/client.go:551",
-    "runtime/mcp/client.go:575"
+    "runtime/mcp/client.go:554",
+    "runtime/mcp/client.go:578"
    ]
   },
   {
@@ -180,8 +181,8 @@
    "claim": "sdk.WithMCPAuthorizer(func(server string) mcp.Authorizer) and sdk.WithMCPElicitation",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2396",
-    "sdk/options.go:2407"
+    "sdk/options.go:2632",
+    "sdk/options.go:2643"
    ]
   },
   {
@@ -197,18 +198,20 @@
    "claim": "OnToolsChanged runs on its own goroutine with the full list; keeps old tools if re-read fails",
    "verdict": "true",
    "evidence": [
-    "runtime/mcp/client.go:396",
+    "runtime/mcp/client.go:399",
     "runtime/mcp/registry.go:32",
     "runtime/mcp/registry.go:571"
    ]
   },
   {
    "id": 23,
-   "claim": "SDK updates conversation and forks next turn; mcp__<server>__* entries",
+   "claim": "The SDK sets OnToolsChanged; a running conversation keeps each server's first listing, publishes mcp.tools.changed; later conversations and forks get the new list; a removed tool stays offered and a call is refused without reaching the server",
    "verdict": "true",
    "evidence": [
-    "sdk/mcp_tool_sync.go:129",
-    "sdk/mcp_tool_sync.go:141"
+    "sdk/mcp_session_tools.go:245",
+    "sdk/mcp_session_tools.go:57",
+    "sdk/mcp_tool_sync.go:136",
+    "sdk/sdk.go:1132"
    ]
   },
   {
@@ -216,7 +219,7 @@
    "claim": "EnableGracefulDegradation default returns no tools on failed tools/list and ListAllTools omits the server, with a warning",
    "verdict": "true",
    "evidence": [
-    "runtime/mcp/client.go:381",
+    "runtime/mcp/client.go:384",
     "runtime/mcp/options.go:26-28",
     "runtime/mcp/registry.go:428-464"
    ]
@@ -226,9 +229,9 @@
    "claim": "SDK turns degradation off; retries unlisted servers 1s to 1min until answered or conversation closes",
    "verdict": "true",
    "evidence": [
-    "sdk/mcp_tool_sync.go:18",
-    "sdk/mcp_tool_sync.go:72",
-    "sdk/sdk.go:1129"
+    "sdk/mcp_tool_sync.go:19",
+    "sdk/mcp_tool_sync.go:79",
+    "sdk/sdk.go:1171"
    ]
   },
   {
@@ -252,7 +255,7 @@
    "claim": "*mcp.RPCError for protocol errors; IsError for tool failures",
    "verdict": "true",
    "evidence": [
-    "runtime/mcp/client.go:588",
+    "runtime/mcp/client.go:591",
     "runtime/mcp/types.go:456"
    ]
   },
@@ -261,7 +264,7 @@
    "claim": "ListAllTools empty: force initialization with GetClient",
    "verdict": "false",
    "evidence": [
-    "runtime/mcp/client.go:381",
+    "runtime/mcp/client.go:384",
     "runtime/mcp/registry.go:459-461"
    ]
   },
@@ -270,7 +273,7 @@
    "claim": "Env: map in ServerConfig sets server process environment",
    "verdict": "true",
    "evidence": [
-    "runtime/mcp/client.go:338"
+    "runtime/mcp/client.go:341"
    ]
   }
  ]

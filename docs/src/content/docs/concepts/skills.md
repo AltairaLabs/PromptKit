@@ -4,25 +4,32 @@ description: How skills load instructions and tools into a conversation on deman
 sidebar:
   order: 8
 verified:
-  commit: fab3a060a311bd1abcad2ed0ca9669b3a89c203a
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
+    - pkg/config/runtime_config.go
     - runtime/events/types.go
     - runtime/packspec/types.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
-    - runtime/pipeline/stage/internal/provider/tool_offer_rebuilt.go
+    - runtime/pipeline/stage/internal/provider/tool_loading.go
     - runtime/pipeline/stage/internal/provider/tool_runner.go
+    - runtime/pipeline/stage/internal/provider/toolset_offer.go
     - runtime/prompt/schema/promptpack.schema.json
     - runtime/skills/active_set.go
+    - runtime/skills/capability.go
     - runtime/skills/deactivate.go
     - runtime/skills/executor.go
     - runtime/skills/parser.go
     - runtime/skills/tool_executor.go
     - runtime/skills/types.go
+    - runtime/toolset/builder.go
+    - runtime/toolset/compute.go
     - sdk/capability.go
     - sdk/capability_skills.go
     - sdk/conversation.go
     - sdk/options.go
+    - sdk/runtime_config.go
     - sdk/sdk.go
+    - sdk/session_tools.go
     - sdk/tool_loading.go
     - sdk/workflow.go
 ---
@@ -95,13 +102,13 @@ Skills compose with the tool system in a hierarchy:
 | Prompt | Baseline tools for a task | `tools: [get_order, search]` |
 | Skill | Additional tools on activation | `allowed-tools: [refund, mcp__docs__search]` |
 
-When a skill activates, its `allowed-tools` extend the prompt's tool set, capped at the tools the pack declares and the MCP tools the session's servers list. A skill names each tool exactly: an entry with a `*` fails discovery with an error naming the skill. A skill cannot grant a tool the pack does not define, nor an MCP tool no server lists. Once the session's MCP servers have listed their tools, each grant naming an MCP tool none of them lists is logged at WARN and reported as a `skill.grant.unknown` event, and the tool is not offered. The check runs once per conversation, and the event carries the conversation's `SessionID`; a workflow opens a conversation per state, so it reports an unknown grant once for each state entered. Deactivating a skill stops the model calling the tools it granted, unless another active skill still grants them.
+When a skill activates, its `allowed-tools` extend the prompt's tool set, capped at the tools the pack declares and the MCP tools the session's servers list. A skill names each tool exactly: an entry with a `*` fails discovery with an error naming the skill. A skill cannot grant a tool the pack does not define, nor an MCP tool no server lists. Once the session's MCP servers have listed their tools, each grant naming an MCP tool none of them lists is logged at WARN and reported as a `skill.grant.unknown` event, and the tool is not offered. The check runs once per conversation, and the event carries the conversation's `SessionID`; a workflow opens a conversation per state, so it reports an unknown grant once for each state entered. Under the default deactivate mode, deactivating a skill stops the model calling the tools it granted, unless another active skill still grants them.
 
-An activation appends the tools it grants to the end of the tools array the next round sends the provider. The rest of the array is unchanged, so a provider that caches the prompt keeps the part of its cache before the new tools. The conversation's event bus reports the change as `tool.offer.rebuilt` with the reason `skill_grant`. A deactivation leaves the array as it is until the workflow state changes: the skill's tools stay in it, and the model may not call them.
+An activation appends the tools it grants to the end of the tools array the next round sends the provider. The rest of the array is unchanged, so only the appended tools differ from the previous call. The conversation's event bus reports the change as `tool.offer.rebuilt` with the reason `skill_grant`. A deactivation leaves the array as it is until the workflow state changes. The skill's tools stay in it, and under `revoke` and `revoke_and_forget` the model may not call them.
 
-`sdk.WithToolLoading` and RuntimeConfig's `spec.tool_loading.mode` are deprecated and ignored: no mode loads every grantable tool up front.
+`sdk.WithToolLoading` and RuntimeConfig's `spec.tool_loading.mode` are deprecated and ignored. The tools array is always the conversation's toolset.
 
-Controlling which skills a conversation can activate therefore controls which extra tools the model can reach. A call to a skill's tool before the skill is active is refused, with the result `Tool <name> was not run: it is not available this turn`, and the tool does not run. A call to it after the skill is deactivated is refused with `Tool <name> was not run: skill <skill>, which granted it, is no longer active`. The check is made for every round, so a call in the round after `skill__activate` returns runs, and a call in the round after `skill__deactivate` returns is refused.
+Controlling which skills a conversation can activate therefore controls which extra tools the model can reach. A call to a skill's tool before the skill is active is refused, with the result `Tool <name> was not run: it is not available this turn`, and the tool does not run. A call to it after the skill is deactivated (`revoke` and `revoke_and_forget`) is refused with `Tool <name> was not run: skill <skill>, which granted it, is no longer active`. The check is made for every round, so a call in the round after `skill__activate` returns runs, and a call in the round after `skill__deactivate` returns is refused.
 
 ## Skill tools
 
@@ -123,9 +130,13 @@ What `skill__deactivate` does is set by RuntimeConfig's `spec.skills.deactivate`
 | `noop` | Yes: the call succeeds and changes nothing | Unchanged | Stay | Kept |
 | `revoke_and_forget` | No | Unchanged until the state changes | Stripped from what the model is sent | Lost from that point |
 
-Under `revoke_and_forget`, each round replaces the result of the skill's earlier activations with `Skill "<name>" was deactivated; its instructions were removed.` A preloaded skill's section leaves the system prompt from the next turn. The conversation's stored history keeps the instructions. Activating the skill again brings back its tools, in the place they held in the array, and its new instructions.
+Under `revoke_and_forget`, each round replaces the result of the skill's earlier activations with `Skill "<name>" was deactivated; its instructions were removed.` A preloaded skill's section leaves the system prompt from the next turn. The conversation's stored history keeps the instructions. Activating the skill again brings back its tools, in the place they held in the array, and its instructions.
 
 A revoked skill does not count toward the maximum active skills limit.
+
+## Preloaded skills
+
+A skill source marked `preload` activates its skills when the conversation opens, and again at the start of every workflow state that admits them. The instructions of a preloaded skill join the system prompt, and its tools are in the tools array from the first round, so the model needs no `skill__activate` call. A preloaded skill costs context on every turn.
 
 ## Skills in workflow states
 

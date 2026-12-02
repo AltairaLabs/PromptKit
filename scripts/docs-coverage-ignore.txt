@@ -14,7 +14,7 @@ pkg/config/voice.go
 
 # sdk: unexported adapters that wrap a Conversation for server/a2a. The server pages document the surface.
 sdk/a2a_server_adapter.go
-# sdk: WorkflowCapability is inferred from pack.Workflow and registers workflow__transition, with no option of its own.
+# sdk: WorkflowCapability is inferred from pack.Workflow and hands the runtime workflow capability to the tool catalog, with no option of its own.
 sdk/capability_workflow.go
 # sdk: package comment; the generated Conversation reference renders it.
 sdk/doc.go
@@ -30,3 +30,9 @@ sdk/workflow_events.go
 sdk/workflow_state_resolver.go
 # sdk: unexported helpers for explicit workflow transitions.
 sdk/workflow_transition.go
+# sdk: unexported placement of the conversation's own local, client and MCP executors on its child registry.
+sdk/conversation_executors.go
+# sdk: unexported composite executor that routes host and session MCP tools by name.
+sdk/mcp_routing_executor.go
+# sdk: unexported check of approved and settled tool results against the offered definition; ResolveTool documents the behavior.
+sdk/settled_tool_results.go

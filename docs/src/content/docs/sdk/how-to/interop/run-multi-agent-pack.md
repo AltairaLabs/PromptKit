@@ -4,7 +4,7 @@ description: Open a pack's agents section with OpenMultiAgent so an entry agent 
 sidebar:
   order: 3
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/packspec/types.go
     - sdk/agent_resolver.go
@@ -77,6 +77,8 @@ fmt.Println(resp.Text())
 
 The entry agent sees each member listed in its prompt `tools` as an agent tool with a required `query` argument. When it calls one, the SDK sends the query to that member and returns the member's reply as the tool result.
 
+A member is one tool however many skills its card lists. A card with several skills adds a line for each skill to the tool description and leaves the skill ID unset, so the remote agent routes the call. A member whose card lists no skills is not offered.
+
 ## Verify
 
 Send a message that needs a member. The reply comes from the entry agent and reflects the member's answer.
@@ -89,6 +91,7 @@ Send a message that needs a member. The reply comes from the entry agent and ref
 | `Entry()` | The entry `Agent`. |
 | `Members()` | A copy of the member map, without the entry. |
 | `Close()` | Closes the entry and every member. Close errors are joined with `errors.Join`. |
+| `Complete()` | Completes the entry and every member that can be completed, so their `on_conversation_complete` evals run, and closes the rest. Errors are joined with `errors.Join`. |
 
 `Agent` is the interface `Send(ctx, message, opts...)` and `Close()`. A single-prompt agent is a `*Conversation`. A state-backed agent is a `*WorkflowConversation`.
 

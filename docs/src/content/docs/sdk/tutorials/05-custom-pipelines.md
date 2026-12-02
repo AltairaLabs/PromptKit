@@ -3,12 +3,13 @@ title: 'Tutorial 5: Human-in-the-loop approval'
 sidebar:
   order: 5
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - sdk/conversation_tools.go
     - sdk/examples/hitl/hitl.pack.json
     - sdk/examples/hitl/main_interactive.go
     - sdk/response.go
+    - sdk/settled_tool_results.go
     - sdk/tools/pending.go
 ---
 ## What we will build

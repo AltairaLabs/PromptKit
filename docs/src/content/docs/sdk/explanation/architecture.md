@@ -4,7 +4,7 @@ description: How the SDK turns a pack file into a conversation, and how a messag
 sidebar:
   order: 1
 verified:
-  commit: 040ffc2791cf0cc1f5f6a5ad26cef1ce77092b9f
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/evals/handlers/contains.go
     - runtime/evals/handlers/json_valid.go
@@ -18,14 +18,18 @@ verified:
     - runtime/evals/types.go
     - runtime/events/types.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
+    - runtime/pipeline/stage/internal/provider/tool_runner.go
+    - runtime/pipeline/stage/internal/provider/toolset_offer.go
     - runtime/pipeline/stage/pipeline.go
     - runtime/pipeline/stage/stages_utilities.go
     - sdk/conversation.go
     - sdk/conversation_tools.go
     - sdk/eval_middleware.go
     - sdk/internal/pack/load.go
+    - sdk/response.go
     - sdk/sdk.go
     - sdk/session/duplex_session.go
+    - sdk/session_tools.go
     - sdk/streaming.go
     - sdk/workflow.go
 ---
@@ -56,6 +60,7 @@ flowchart TD
   subgraph RT["runtime"]
     Providers["providers"]
     Pipeline["pipeline/stage"]
+    Toolset["toolset.SessionToolset"]
     Tools["tools.Registry"]
     Bus["events.EventBus"]
   end
@@ -63,8 +68,10 @@ flowchart TD
   Conv --> Pack
   Conv --> Hooks
   Conv --> Evals
+  Conv --> Toolset
   Conv --> Pipeline
   Pipeline --> Providers
+  Pipeline --> Toolset
   Pipeline --> Tools
   Pipeline --> Bus
 ```
@@ -109,7 +116,7 @@ A turn emits events in this order:
 
 1. `pipeline.started` when the pipeline begins.
 2. `provider.call.started` and `provider.call.completed` around each provider call, or `provider.call.failed`.
-3. `tool.call.started` and `tool.call.completed` around each tool call.
+3. `tool.call.started` and `tool.call.completed` around each tool call, or `tool.call.failed`.
 4. `pipeline.completed`, or `pipeline.failed` on error.
 
 See [Observability](/sdk/explanation/observability/) for the full event model.
@@ -159,7 +166,7 @@ The system prompt renders once per turn. [How variables resolve](/sdk/explanatio
 
 ## Tool execution
 
-When the model requests a tool, the stage looks up the handler you registered. `OnTool` handlers run immediately. `OnToolAsync` handlers first run a check function that decides whether the call needs approval.
+A conversation holds a session toolset: the tools array the provider is sent and the active set the model may call. The stage refuses a call to a tool outside the active set. For a call inside it, the stage looks up the handler you registered. `OnTool` handlers run immediately. `OnToolAsync` handlers first run a check function that decides whether the call needs approval.
 
 ```mermaid
 flowchart TD
@@ -176,6 +183,8 @@ flowchart TD
 ```
 
 A pending call suspends the turn. `Send()` returns a response that lists the pending tools. `ResolveTool` approves and `RejectTool` rejects, and `Continue()` resumes the turn with the results.
+
+The toolset recomputes at the start of each turn, at each workflow state change and at each skill activation or deactivation. A tool you register on `conv.ToolRegistry()` after `Open` is offered from the next turn, and `conv.Tools()` returns the current `Array` and `Active` lists. See [Tools & MCP](/concepts/tools-mcp/) for how the offer is built.
 
 ## State management
 

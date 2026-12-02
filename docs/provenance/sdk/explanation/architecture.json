@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/explanation/architecture.md",
- "commit": "040ffc2791cf0cc1f5f6a5ad26cef1ce77092b9f",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -15,8 +15,8 @@
    "claim": "Packs cached by absolute path",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:421",
-    "sdk/sdk.go:441"
+    "sdk/sdk.go:460",
+    "sdk/sdk.go:493"
    ]
   },
   {
@@ -32,17 +32,20 @@
    "claim": "Event struct fields (RunID, ...)",
    "verdict": "false",
    "evidence": [
-    "runtime/events/types.go:185"
+    "runtime/events/types.go:215"
    ]
   },
   {
    "id": 5,
-   "claim": "Event order pipeline/provider/tool/completed/failed",
+   "claim": "A turn emits pipeline.started, provider.call events, tool.call events, then pipeline.completed or pipeline.failed",
    "verdict": "true",
    "evidence": [
     "runtime/events/types.go:19",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/pipeline/stage/pipeline.go:198"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2340",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:509",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:594",
+    "runtime/pipeline/stage/pipeline.go:1048",
+    "runtime/pipeline/stage/pipeline.go:267"
    ]
   },
   {
@@ -52,9 +55,9 @@
    "evidence": [
     "runtime/evals/hooks.go:22",
     "runtime/evals/metrics.go:23",
-    "runtime/evals/runner.go:143",
-    "runtime/evals/runner.go:20",
-    "runtime/evals/runner.go:97"
+    "runtime/evals/runner.go:128",
+    "runtime/evals/runner.go:178",
+    "runtime/evals/runner.go:20"
    ]
   },
   {
@@ -62,8 +65,8 @@
    "claim": "EvalRunner runs handlers with timeout and panic recovery",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:317",
-    "runtime/evals/runner.go:329"
+    "runtime/evals/runner.go:373",
+    "runtime/evals/runner.go:385"
    ]
   },
   {
@@ -89,12 +92,15 @@
   },
   {
    "id": 10,
-   "claim": "Turn evals dispatch asynchronously after Send; session evals then conversation evals run synchronously on every Close; an empty transcript runs no conversation evals",
+   "claim": "Turn evals dispatch asynchronously after Send; session evals run on Close and Complete, conversation evals only on Complete; an empty transcript runs no conversation evals",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go",
-    "sdk/eval_middleware.go:299-304",
-    "sdk/eval_middleware.go:407-441"
+    "sdk/conversation.go:1900",
+    "sdk/conversation.go:1919",
+    "sdk/conversation.go:2115",
+    "sdk/eval_middleware.go:390",
+    "sdk/eval_middleware.go:527",
+    "sdk/eval_middleware.go:532"
    ]
   },
   {
@@ -108,7 +114,7 @@
    "claim": "eval.completed / eval.failed events",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:136"
+    "runtime/events/types.go:166"
    ]
   },
   {
@@ -117,7 +123,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/conversation.go:76",
-    "sdk/session/duplex_session.go:646"
+    "sdk/session/duplex_session.go:1028"
    ]
   },
   {
@@ -125,19 +131,21 @@
    "claim": "Conversation methods Send Stream SetVar GetVar OnTool Messages Clear Close",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1412",
-    "sdk/conversation.go:288",
-    "sdk/streaming.go:121"
+    "sdk/conversation.go:1654",
+    "sdk/conversation.go:362",
+    "sdk/streaming.go:245"
    ]
   },
   {
    "id": 15,
-   "claim": "OnTool/OnToolAsync/ResolveTool/RejectTool/Continue flow",
+   "claim": "OnTool, OnToolAsync, ResolveTool, RejectTool and Continue flow for pending tool calls",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:172",
-    "sdk/conversation_tools.go:236",
-    "sdk/conversation_tools.go:350"
+    "sdk/conversation_tools.go:370",
+    "sdk/conversation_tools.go:549",
+    "sdk/conversation_tools.go:687",
+    "sdk/conversation_tools.go:719",
+    "sdk/response.go:196"
    ]
   },
   {
@@ -145,8 +153,8 @@
    "claim": "Pipeline built once at Open; system prompt renders once per turn",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:240",
-    "sdk/sdk.go:861"
+    "runtime/pipeline/stage/stages_utilities.go:241",
+    "sdk/sdk.go:901"
    ]
   },
   {
@@ -160,10 +168,57 @@
    "claim": "The on_workflow_step trigger runs after each committed workflow state transition, dispatched asynchronously once the turn that made it has finished",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:143",
-    "runtime/evals/types.go:48",
-    "sdk/eval_middleware.go:361",
-    "sdk/workflow.go:476"
+    "runtime/evals/runner.go:178",
+    "runtime/evals/types.go:59",
+    "sdk/eval_middleware.go:426",
+    "sdk/workflow.go:521"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "A conversation holds a session toolset: the tools array the provider is sent and the active set the model may call; the stage refuses a call to a tool outside the active set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/toolset_offer.go:156",
+    "runtime/pipeline/stage/internal/provider/toolset_offer.go:234",
+    "sdk/session_tools.go:490"
+   ]
+  },
+  {
+   "id": "n2",
+   "claim": "The toolset recomputes at the start of each turn, at each workflow state change and at each skill activation; a tool registered on conv.ToolRegistry() after Open is offered from the next turn; conv.Tools() returns Array and Active",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go:852",
+    "sdk/session_tools.go:320",
+    "sdk/session_tools.go:342",
+    "sdk/session_tools.go:490"
+   ]
+  },
+  {
+   "id": "n3",
+   "claim": "A turn emits tool.call.failed when a tool call fails",
+   "verdict": "true",
+   "evidence": [
+    "runtime/events/types.go:65",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:594"
+   ]
+  },
+  {
+   "id": "n4",
+   "claim": "The SDK pipeline wires the conversation's toolset (runtime/toolset SessionToolset) beside tools.Registry (layers diagram)",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go:835",
+    "sdk/conversation.go:837"
+   ]
+  },
+  {
+   "id": "r1",
+   "claim": "The toolset recomputes each turn, at each workflow state change and at each skill activation or deactivation",
+   "verdict": "true",
+   "evidence": [
+    "sdk/session_tools.go:36-38"
    ]
   }
  ]

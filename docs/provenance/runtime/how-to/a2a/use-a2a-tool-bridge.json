@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/a2a/use-a2a-tool-bridge.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": "c1",
@@ -39,11 +39,13 @@
   },
   {
    "id": "c5",
-   "claim": "Listing a2a tools in allowed_tools is required to enable them",
-   "verdict": "false",
+   "claim": "The SDK offers a2a__ bridge tools to the model without an allowed_tools entry.",
+   "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/tools/types.go:90-93"
+    "runtime/a2a/agenttools/capability.go:117",
+    "runtime/a2a/agenttools/capability.go:36",
+    "runtime/tools/types.go:90",
+    "sdk/session_tools.go:168"
    ]
   },
   {
@@ -51,9 +53,9 @@
    "claim": "Each WithA2ATools call adds a bridge; duplicate tool names across bridges fail Open",
    "verdict": "false",
    "evidence": [
-    "sdk/capability_a2a.go:147-160",
-    "sdk/capability_a2a.go:80-82",
-    "sdk/options.go:2433-2440"
+    "sdk/capability_a2a.go:158-171",
+    "sdk/capability_a2a.go:87-89",
+    "sdk/options.go:2669-2676"
    ]
   },
   {
@@ -61,9 +63,9 @@
    "claim": "WithA2AAgent fetches card on open; unreachable agent is skipped unless Required",
    "verdict": "true",
    "evidence": [
-    "sdk/capability_a2a.go:190-216",
-    "sdk/capability_a2a.go:76-78",
-    "sdk/options.go:2561"
+    "sdk/capability_a2a.go:248-277",
+    "sdk/capability_a2a.go:83-85",
+    "sdk/options.go:2800"
    ]
   },
   {
@@ -79,7 +81,7 @@
    "claim": "Discover tries /.well-known/agent-card.json then legacy agent.json",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:275-278"
+    "runtime/a2a/client.go:329-332"
    ]
   }
  ]

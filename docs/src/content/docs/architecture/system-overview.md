@@ -4,12 +4,13 @@ description: The PromptKit modules, the runtime packages they build on, and how 
 sidebar:
   order: 1
 verified:
-  commit: 004b9cbbd4d40f770a2e3c76053b600a55189355
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/statestore/memory.go
     - runtime/statestore/redis.go
     - sdk/agui/adapter.go
     - sdk/conversation.go
+    - sdk/hooks/events.go
     - sdk/streaming.go
 ---
 

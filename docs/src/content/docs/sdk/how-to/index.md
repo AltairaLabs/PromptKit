@@ -4,7 +4,7 @@ description: Task-focused guides for the PromptKit SDK, grouped by what you want
 sidebar:
   order: 0
 verified:
-  commit: 004b9cbbd4d40f770a2e3c76053b600a55189355
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - sdk/conversation.go
     - sdk/conversation_tools.go

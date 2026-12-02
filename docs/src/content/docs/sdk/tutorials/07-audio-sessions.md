@@ -3,7 +3,7 @@ title: "Tutorial 7: Audio sessions"
 sidebar:
   order: 7
 verified:
-  commit: 885cafa787a84bfba66f158fe51cda15a077ec23
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/pipeline/stage/internal/voice/stages_speech.go
     - runtime/tts/openai.go

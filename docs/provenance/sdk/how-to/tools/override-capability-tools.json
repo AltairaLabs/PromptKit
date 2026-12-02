@@ -1,14 +1,16 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/tools/override-capability-tools.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": "c1",
-   "claim": "WithToolDescriptorOverride patches a capability tool descriptor after the capability registers it",
+   "claim": "WithToolDescriptorOverride patches a tool's definition in the conversation's catalog, after exec bindings, so it reaches pack, host and capability tools",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:823-841",
-    "sdk/tool_descriptor_override.go:115-129"
+    "runtime/toolset/catalog.go:190",
+    "runtime/toolset/catalog.go:191",
+    "sdk/session_tools.go:246",
+    "sdk/session_tools.go:99"
    ]
   },
   {
@@ -16,57 +18,60 @@
    "claim": "memory.RememberToolName is memory__remember",
    "verdict": "true",
    "evidence": [
-    "runtime/memory/tools.go:14"
+    "runtime/memory/tools.go:15"
    ]
   },
   {
    "id": "c11",
-   "claim": "The executor stays the one the capability registered; Registry.Register is last-write-wins",
+   "claim": "Overrides change the descriptor only; the executor stays the one the capability binds",
    "verdict": "true",
    "evidence": [
-    "sdk/tool_descriptor_override.go:131-138"
+    "runtime/toolset/builder.go:253",
+    "runtime/toolset/catalog.go:248"
    ]
   },
   {
    "id": "c12",
-   "claim": "conv.ToolRegistry().Get(name).Description returns the patched description",
+   "claim": "conv.Tools() offers the patched descriptor; conv.ToolRegistry() does not hold capability tools",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:492",
-    "sdk/tool_descriptor_override.go:115"
+    "sdk/session_tools.go:422",
+    "sdk/session_tools.go:490"
    ]
   },
   {
    "id": "c2",
-   "claim": "The patch function receives a clone of the descriptor",
+   "claim": "The patch function receives a copy of the tool's definition",
    "verdict": "true",
    "evidence": [
-    "sdk/tool_descriptor_override.go:149-150",
-    "sdk/tool_descriptor_override.go:164-176"
+    "runtime/toolset/catalog.go:248",
+    "runtime/toolset/catalog.go:259"
    ]
   },
   {
    "id": "c3",
-   "claim": "Overrides for one tool compose in registration order",
+   "claim": "Overrides for the same tool apply in the order passed; the second sees the first's changes",
    "verdict": "true",
    "evidence": [
-    "sdk/tool_descriptor_override.go:142-157"
+    "runtime/toolset/catalog.go:248",
+    "sdk/session_tools.go:246"
    ]
   },
   {
    "id": "c4",
-   "claim": "An override naming an unregistered tool is logged at WARN and skipped; other overrides apply; log text 'tool descriptor override skipped: tool not registered name=...'",
+   "claim": "An override naming a tool the catalog does not hold is skipped with WARN 'toolset: descriptor override skipped: no tool of that name' name=...; others still apply",
    "verdict": "true",
    "evidence": [
-    "sdk/tool_descriptor_override.go:145-147"
+    "runtime/toolset/catalog.go:252"
    ]
   },
   {
    "id": "c5",
-   "claim": "Memory skip logs 'memory tools skipped: scope has no subject key' with expected_key and scope_keys at WARN",
+   "claim": "Memory logs WARN 'memory tools skipped: scope has no subject key' with expected_key and scope_keys when the conversation opens",
    "verdict": "true",
    "evidence": [
-    "sdk/capability_memory.go:77-79"
+    "sdk/capability_memory.go:95",
+    "sdk/session_tools.go:151"
    ]
   },
   {
@@ -74,8 +79,8 @@
    "claim": "WithMemoryToolsDisabled suppresses the memory tools",
    "verdict": "true",
    "evidence": [
-    "sdk/capability_memory.go:73",
-    "sdk/options.go:1574"
+    "sdk/capability_memory.go:91",
+    "sdk/options.go:1739"
    ]
   },
   {
@@ -83,7 +88,7 @@
    "claim": "WithMemorySubjectKey declares a different subject key",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1595"
+    "sdk/options.go:1760"
    ]
   },
   {
@@ -99,6 +104,25 @@
    "evidence": [
     "runtime/memory/store.go",
     "sdk/tool_descriptor_override.go:51"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "A custom sdk.Capability's RegisterTools runs once against a scratch registry and its tools join the catalog as host tools, so overrides reach them; a StatefulCapability's RefreshTools runs at each workflow state, its tools are that capability's offer and no override reaches them",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_adapter.go:162",
+    "sdk/capability_adapter.go:59",
+    "sdk/session_tools.go:97"
+   ]
+  },
+  {
+   "id": "n2",
+   "claim": "An executor a capability registers under local, client or mcp does not replace the conversation's own executor of that name",
+   "verdict": "true",
+   "evidence": [
+    "runtime/toolset/builder.go:253",
+    "sdk/session_tools.go:272"
    ]
   }
  ]

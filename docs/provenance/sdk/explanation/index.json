@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/explanation/index.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -21,8 +21,8 @@
    "claim": "Lifecycle Open/SetVar/OnTool/Send/Stream/Close",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1639",
-    "sdk/sdk.go:137"
+    "sdk/conversation.go:1900",
+    "sdk/sdk.go:144"
    ]
   },
   {
@@ -30,8 +30,8 @@
    "claim": "Event system flows through the hooks package",
    "verdict": "false",
    "evidence": [
-    "runtime/events/types.go:185",
-    "sdk/hooks/events.go:123"
+    "runtime/events/types.go:215",
+    "sdk/hooks/events.go:158"
    ]
   },
   {
@@ -39,7 +39,7 @@
    "claim": "Links to observability, variables, runtime-config pages",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:137"
+    "sdk/sdk.go:144"
    ]
   }
  ]

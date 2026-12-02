@@ -3,7 +3,7 @@ title: Runtime Event System
 sidebar:
   order: 3
 verified:
-  commit: ebf8d92f226c18ca12b790f73b09a762bd8d2512
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/events/bus.go
     - runtime/events/emitter.go
@@ -14,6 +14,7 @@ verified:
     - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/pipeline/stage/internal/voice/audio_offbus_regression_test.go
     - runtime/pipeline/stage/pipeline.go
+    - runtime/pipeline/stage/provider_aliases.go
     - sdk/agui/adapter.go
     - sdk/hooks/events.go
     - sdk/options.go

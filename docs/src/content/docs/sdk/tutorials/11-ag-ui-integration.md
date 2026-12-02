@@ -4,16 +4,17 @@ description: Serve a PromptKit conversation to frontend applications over the AG
 sidebar:
   order: 11
 verified:
-  commit: ebf8d92f226c18ca12b790f73b09a762bd8d2512
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/pipeline/stage/composition_executor.go
     - sdk/agui/adapter.go
+    - sdk/agui/adapter_input.go
+    - sdk/agui/adapter_state.go
     - sdk/agui/adapter_stream.go
     - sdk/agui/convert.go
-    - sdk/agui/adapter_input.go
-    - sdk/frontend_tools.go
     - sdk/client_tools.go
     - sdk/conversation_tools.go
+    - sdk/frontend_tools.go
     - sdk/inference_integration_test.go
     - sdk/tool_executors.go
 ---

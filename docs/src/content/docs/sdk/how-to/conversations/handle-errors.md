@@ -4,12 +4,14 @@ description: Tell a guardrail denial, a provider failure, a pack load failure an
 sidebar:
   order: 8
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
+    - runtime/evals/validate.go
     - sdk/client_tools.go
     - sdk/conversation.go
     - sdk/errors.go
     - sdk/errors_wrap.go
+    - sdk/eval_middleware.go
     - sdk/evaluate.go
     - sdk/multi_agent_open.go
     - sdk/streaming.go
@@ -61,6 +63,8 @@ fmt.Println(resp.Text())
 | `*sdk.ToolError` | `ResolveTool` and `ResolveToolWithArgs`, as the `ToolResolution` error, when an approved tool's handler fails. | `ToolName`, `Cause` |
 
 `errors.Is(err, sdk.ErrPackNotFound)` still matches a missing pack file through `PackError`.
+
+`ValidatePack` returns an error for a malformed or schema-invalid pack. A semantic problem (an unknown validator or eval type, a duplicate eval id) comes back as a `[]sdk.PackIssue` with `Severity` set to `"error"` or `"warning"`. An eval with a trigger the runtime does not know is a `"warning"`: the pack is valid, and `Open` skips that eval. See [Checks](/reference/checks/) for the eval rules.
 
 When a tool handler fails during a turn, the model receives the handler's own error text. For a `*sdk.ToolError` it receives the `Cause` text alone, because it already knows which tool it called.
 

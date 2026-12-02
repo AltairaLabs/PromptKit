@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/observability/export-traces-otlp.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "WithTracerProvider wires an OTelEventListener into the conversation's event bus; without it no spans are created",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1305-1310",
-    "sdk/sdk.go:764-769"
+    "sdk/options.go:1380-1385",
+    "sdk/sdk.go:804-809"
    ]
   },
   {
@@ -40,8 +40,8 @@
    "claim": "Send/Stream parent the session span under the span in the ctx passed",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:162-189",
-    "sdk/conversation.go:1610-1619"
+    "runtime/telemetry/listener.go:177-204",
+    "sdk/conversation.go:1859-1868"
    ]
   },
   {
@@ -58,8 +58,8 @@
    "verdict": "true",
    "evidence": [
     "server/a2a/handler_send.go:39",
-    "server/a2a/server.go:335",
-    "server/a2a/server.go:841"
+    "server/a2a/server.go:1122",
+    "server/a2a/server.go:485"
    ]
   },
   {
@@ -67,8 +67,8 @@
    "claim": "The A2A client injects trace context into outbound requests with the global propagator",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:494",
-    "runtime/a2a/client.go:713"
+    "runtime/a2a/client.go:552",
+    "runtime/a2a/client.go:771"
    ]
   },
   {
@@ -77,7 +77,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/telemetry/content_capture.go:62-73",
-    "runtime/telemetry/listener.go:95-97"
+    "runtime/telemetry/listener.go:110-112"
    ]
   },
   {
@@ -86,7 +86,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/telemetry/content_capture.go:42-47",
-    "sdk/options.go:4076-4081"
+    "sdk/options.go:4442-4447"
    ]
   },
   {
@@ -95,7 +95,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/redact.go:49-64",
-    "sdk/sdk.go:740-775"
+    "sdk/sdk.go:780-815"
    ]
   },
   {
@@ -112,7 +112,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/telemetry/content_capture.go:28-29",
-    "sdk/sdk.go:746-762"
+    "sdk/sdk.go:786-802"
    ]
   },
   {
@@ -120,7 +120,7 @@
    "claim": "Original page: 'The capture gate ... an EventStore you wire still receives raw events. Use WithEventRedactor for those' (implies redactor is the only remedy and gate alone leaves store raw)",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:761"
+    "sdk/sdk.go:801"
    ]
   },
   {
@@ -128,8 +128,8 @@
    "claim": "WithRecording is unaffected by gate and redactor: RecordingStage writes to its store without a bus hop",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:4093-4096",
-    "sdk/sdk.go:748-760"
+    "sdk/options.go:4459-4462",
+    "sdk/sdk.go:788-800"
    ]
   },
   {
@@ -146,8 +146,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/bus.go:571",
-    "runtime/telemetry/listener.go:162-202",
-    "runtime/telemetry/listener.go:87-113",
+    "runtime/telemetry/listener.go:102-128",
+    "runtime/telemetry/listener.go:177-224",
     "runtime/telemetry/provider.go:26-34"
    ]
   },
@@ -172,7 +172,7 @@
    "claim": "Session span 'promptkit invoke_agent' (server kind) with gen_ai.operation.name invoke_agent, gen_ai.conversation.id, gen_ai.agent.name, gen_ai.agent.id",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:162-189"
+    "runtime/telemetry/listener.go:177-204"
    ]
   },
   {
@@ -180,7 +180,7 @@
    "claim": "pipeline.* -> span promptkit.pipeline with promptkit.pipeline.cost and gen_ai.usage token attributes",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:373-390"
+    "runtime/telemetry/listener.go:397-414"
    ]
   },
   {
@@ -188,7 +188,7 @@
    "claim": "provider.call.* -> span '{provider} chat' (client) with gen_ai.system, gen_ai.request.model, gen_ai.usage.*, gen_ai.response.finish_reason, promptkit.provider.cost",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:402-435"
+    "runtime/telemetry/listener.go:426-502"
    ]
   },
   {
@@ -196,7 +196,7 @@
    "claim": "tool.call.* -> span execute_tool with gen_ai.tool.name, gen_ai.tool.call.id, gen_ai.tool.type; arguments only with capture on",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:447-477"
+    "runtime/telemetry/listener.go:514-544"
    ]
   },
   {
@@ -204,7 +204,7 @@
    "claim": "message.created -> span event gen_ai.<role>.message on the provider span (session root if none)",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:537-575"
+    "runtime/telemetry/listener.go:604-642"
    ]
   },
   {
@@ -212,7 +212,7 @@
    "claim": "middleware.* -> promptkit.middleware.{name} with name and index attributes",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:506-525"
+    "runtime/telemetry/listener.go:573-592"
    ]
   },
   {
@@ -220,7 +220,7 @@
    "claim": "validation.* -> promptkit.eval.{name} with gen_ai.evaluation.name/score and promptkit.guardrail",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:616-656"
+    "runtime/telemetry/listener.go:683-723"
    ]
   },
   {
@@ -228,7 +228,7 @@
    "claim": "eval.* -> instant span promptkit.eval.{evalID} with gen_ai.evaluation.name/score/explanation",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:676-718"
+    "runtime/telemetry/listener.go:743-785"
    ]
   },
   {
@@ -236,7 +236,7 @@
    "claim": "workflow.transitioned / workflow.completed -> instant spans with from_state/to_state and final_state/transition_count",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:579-612"
+    "runtime/telemetry/listener.go:646-679"
    ]
   },
   {
@@ -244,7 +244,7 @@
    "claim": "composition.* -> promptkit.composition and promptkit.composition.step spans with name and step_id attributes (omitted from the original page)",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:791-843"
+    "runtime/telemetry/listener.go:858-910"
    ]
   },
   {
@@ -262,7 +262,7 @@
    "claim": "Original page: the SDK 'automatically wires an OTelEventListener' with 'full attribute detail' including message content and tool arguments by default",
    "verdict": "false",
    "evidence": [
-    "runtime/telemetry/listener.go:95-97"
+    "runtime/telemetry/listener.go:110-112"
    ]
   },
   {
@@ -270,7 +270,7 @@
    "claim": "Spans nest under the session span (root) with the pipeline span as parent of provider/tool/middleware spans",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:274-288"
+    "runtime/telemetry/listener.go:298-312"
    ]
   }
  ]

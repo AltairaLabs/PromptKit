@@ -4,7 +4,7 @@ description: How PromptKit stores conversation history and workflow state, and h
 sidebar:
   order: 5
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/packspec/types.go
     - runtime/prompt/schema/promptpack.schema.json

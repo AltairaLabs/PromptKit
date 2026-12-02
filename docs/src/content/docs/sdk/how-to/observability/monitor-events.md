@@ -4,7 +4,7 @@ description: How to observe tool calls, provider usage, guardrails and messages 
 sidebar:
   order: 5
 verified:
-  commit: 871dab9b182c410568ed21bad890a9d87d74b2c2
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/events/bus.go
     - runtime/events/message_created_data.go

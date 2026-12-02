@@ -4,7 +4,7 @@ description: Definitions of key terms used throughout PromptKit documentation
 sidebar:
   order: 100
 verified:
-  commit: ebf8d92f226c18ca12b790f73b09a762bd8d2512
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - pkg/config/role.go
     - runtime/events/bus.go
@@ -12,7 +12,9 @@ verified:
     - runtime/inference/factory.go
     - runtime/inference/provider.go
     - runtime/pipeline/stage/internal/core/stage.go
-    - runtime/pipeline/stage/internal/voice/stages_speech.go
+    - runtime/pipeline/stage/provider_aliases.go
+    - runtime/pipeline/stage/voice_aliases.go
+    - runtime/pipeline/types.go
     - runtime/prompt/schema/promptpack.schema.json
     - runtime/providers/gemini/audio_encoder.go
     - runtime/providers/replay/provider.go
@@ -22,6 +24,7 @@ verified:
     - runtime/variables/state.go
     - runtime/variables/time.go
     - sdk/conversation_tools.go
+    - sdk/internal/pipeline/builder_vad.go
 ---
 
 Definitions of terms used across the PromptKit documentation. Each entry links to the page that covers the term in full.
@@ -66,7 +69,7 @@ The number of audio samples per second, in Hz. Gemini Live input must be 16000 H
 
 ### TTS
 
-**Text-to-Speech**. Converts text to spoken audio. In [VAD](#vad) mode the `TTSStage` turns the model's reply into audio. See [Configure text-to-speech](/sdk/how-to/voice/configure-tts/).
+**Text-to-Speech**. Converts text to spoken audio. In [VAD](#vad) mode the `TTSStageWithInterruption` turns the model's reply into audio. See [Configure text-to-speech](/sdk/how-to/voice/configure-tts/).
 
 ### Turn
 

@@ -4,14 +4,15 @@ description: Register a remote A2A agent's skills as tools the model can call
 sidebar:
   order: 10
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
+    - runtime/a2a/agenttools/capability.go
     - runtime/a2a/bridge.go
     - runtime/a2a/client.go
-    - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/tools/types.go
     - sdk/capability_a2a.go
     - sdk/options.go
+    - sdk/session_tools.go
 ---
 
 Let the model call a remote A2A agent by registering each of the agent's skills as a tool.

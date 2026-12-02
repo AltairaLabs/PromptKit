@@ -1,21 +1,22 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/tools/exec-tools.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": "c1",
    "claim": "exec block in RuntimeConfig binds a pack tool to a subprocess reading JSON on stdin and writing JSON on stdout",
    "verdict": "true",
    "evidence": [
-    "sdk/runtime_config.go:512-527"
+    "sdk/runtime_config.go:525-540"
    ]
   },
   {
    "id": "c10",
-   "claim": "Unmatched tools: key is skipped, logged at WARN with name and registered_tools; the tool keeps its pack-declared mode; other entries apply",
+   "claim": "A tools: key matching no tool the conversation holds is skipped with WARN 'toolset: exec binding skipped: no tool of that name' naming the key and the held tools; other entries apply",
    "verdict": "true",
    "evidence": [
-    "sdk/exec_tools.go:40-46"
+    "runtime/toolset/catalog.go:227",
+    "sdk/session_tools.go:98"
    ]
   },
   {
@@ -23,7 +24,7 @@
    "claim": "WithToolDescriptorOverride treats an unknown name the same way (skip with warning)",
    "verdict": "true",
    "evidence": [
-    "sdk/tool_descriptor_override.go:143-148"
+    "runtime/toolset/catalog.go:252"
    ]
   },
   {
@@ -31,15 +32,16 @@
    "claim": "Server processes are stopped when the conversation closes",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1687-1689"
+    "sdk/conversation.go:1977-1979"
    ]
   },
   {
    "id": "c13",
-   "claim": "Pack tool schema and prompt tools list shape",
+   "claim": "Pack tool schema (name, description, parameters) and prompt tools list shape",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:117-125"
+    "sdk/conversation_tools.go:318",
+    "sdk/conversation_tools.go:330"
    ]
   },
   {
@@ -102,7 +104,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/tools/registry.go:29",
-    "runtime/tools/registry.go:434"
+    "runtime/tools/registry.go:439"
    ]
   },
   {
@@ -110,7 +112,16 @@
    "claim": "No OnTool registration is required for exec-bound tools; the runtime handles lifecycle",
    "verdict": "true",
    "evidence": [
-    "sdk/exec_tools.go:13-58"
+    "sdk/exec_tools.go:15"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "A WithToolDescriptorOverride for an exec-bound tool applies after the binding; the call still runs the subprocess",
+   "verdict": "true",
+   "evidence": [
+    "runtime/toolset/catalog.go:190",
+    "runtime/toolset/catalog.go:191"
    ]
   }
  ]

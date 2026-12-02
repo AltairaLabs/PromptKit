@@ -3,13 +3,15 @@ title: 'Tutorial 3: Tool integration'
 sidebar:
   order: 3
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
-    - runtime/pipeline/stage/internal/provider/stages_provider.go
+    - runtime/pipeline/stage/internal/provider/tool_runner.go
     - runtime/prompt/schema/promptpack.schema.json
+    - runtime/tools/registry.go
     - sdk/conversation.go
     - sdk/conversation_tools.go
     - sdk/examples/tools/main_interactive.go
+    - sdk/integration/duplex_tool_parity_test.go
     - sdk/tool_executors.go
 ---
 ## What we will build

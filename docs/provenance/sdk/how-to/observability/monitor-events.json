@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/observability/monitor-events.md",
- "commit": "871dab9b182c410568ed21bad890a9d87d74b2c2",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "hooks.On, OnEvent, OnToolCall, OnProviderCall, OnPipelineComplete, OnValidationFailed exist with the shown handler signatures",
    "verdict": "true",
    "evidence": [
-    "sdk/hooks/events.go:103",
-    "sdk/hooks/events.go:122",
+    "sdk/hooks/events.go:107",
+    "sdk/hooks/events.go:157",
     "sdk/hooks/events.go:41",
     "sdk/hooks/events.go:53",
     "sdk/hooks/events.go:67",
@@ -21,7 +21,7 @@
    "verdict": "false",
    "evidence": [
     "sdk/hooks/events.go:23",
-    "sdk/sdk.go:720"
+    "sdk/sdk.go:761"
    ]
   },
   {
@@ -29,9 +29,9 @@
    "claim": "message.created needs no EventStore, WithRecording or state store",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_message_broadcast.go",
-    "sdk/internal/pipeline/builder.go:573",
-    "sdk/sdk.go:722"
+    "runtime/pipeline/stage/internal/persist/stages_message_broadcast.go:90",
+    "sdk/internal/pipeline/builder.go:738",
+    "sdk/sdk.go:799"
    ]
   },
   {
@@ -39,7 +39,7 @@
    "claim": "A hooks handler stops when the conversation and forks sharing its bus close, also on a supplied bus",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1988",
+    "sdk/conversation.go:2280",
     "sdk/hooks/events.go:29"
    ]
   },
@@ -56,7 +56,8 @@
    "claim": "message.created publishes each complete message: user turn, each tool round, final answer; Index is transcript-absolute; history not re-published",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_message_broadcast.go"
+    "runtime/pipeline/stage/internal/persist/stages_message_broadcast.go:116",
+    "runtime/pipeline/stage/internal/persist/stages_message_broadcast.go:75"
    ]
   },
   {
@@ -65,7 +66,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/message_created_data.go:91",
-    "runtime/events/types.go:609"
+    "runtime/events/types.go:838"
    ]
   },
   {
@@ -91,8 +92,8 @@
    "claim": "Listed EventType constants and their string values exist",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:179",
-    "runtime/events/types.go:19"
+    "runtime/events/types.go:19",
+    "runtime/events/types.go:206"
    ]
   },
   {
@@ -100,8 +101,8 @@
    "claim": "ValidationEventData fields ValidatorName, Score (0-1), Enforced, Violations, Duration",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:415",
-    "runtime/events/types.go:423"
+    "runtime/events/types.go:603",
+    "runtime/events/types.go:611"
    ]
   },
   {
@@ -109,7 +110,7 @@
    "claim": "Event struct has Type, Timestamp, RunID, SessionID, ConversationID, Data",
    "verdict": "false",
    "evidence": [
-    "runtime/events/types.go:188"
+    "runtime/events/types.go:215"
    ]
   },
   {
@@ -117,8 +118,8 @@
    "claim": "TemplateRenderedData fields TaskType, SystemPrompt, PromptHash, VariablesUsed, UnusedVariables, FragmentsUsed, RenderPasses; TemplateFailedData Error, UnresolvedPlaceholders",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:1188",
-    "runtime/events/types.go:1200"
+    "runtime/events/types.go:1425",
+    "runtime/events/types.go:1437"
    ]
   },
   {
@@ -128,7 +129,7 @@
    "evidence": [
     "runtime/metrics/collector.go:231",
     "runtime/metrics/collector.go:299",
-    "sdk/options.go:1336"
+    "sdk/options.go:1407"
    ]
   },
   {
@@ -167,7 +168,7 @@
    "claim": "Session recording example at /sdk/examples/session-recording/ gives a lossless record with full binary",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:745"
+    "sdk/sdk.go:786"
    ]
   },
   {
@@ -175,10 +176,9 @@
    "claim": "Close waits for in-flight pipeline events to reach subscribers",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1666-1673",
-    "sdk/conversation.go:1778",
-    "sdk/conversation.go:1787",
-    "sdk/conversation.go:1812"
+    "sdk/conversation.go:1936",
+    "sdk/conversation.go:2007",
+    "sdk/conversation.go:2012"
    ]
   },
   {
@@ -195,8 +195,8 @@
    "claim": "A supplied bus is left open by Close; the caller closes it",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1671-1673",
-    "sdk/sdk.go:730"
+    "sdk/conversation.go:1896-1898",
+    "sdk/sdk.go:771"
    ]
   },
   {
@@ -204,8 +204,8 @@
    "claim": "Every validation event payload is *events.ValidationEventData; hooks.OnValidationFailed delivers only name and error",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:415",
-    "runtime/events/types.go:453",
+    "runtime/events/types.go:603",
+    "runtime/events/types.go:682",
     "sdk/hooks/events.go:85"
    ]
   },
@@ -214,7 +214,7 @@
    "claim": "Page Go snippets compile and run against sdk.Open with a mock provider",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:1188",
+    "runtime/events/types.go:1425",
     "sdk/hooks/events.go:53"
    ]
   },
@@ -224,7 +224,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/bus.go:244",
-    "sdk/hooks/events.go:103"
+    "sdk/hooks/events.go:107"
    ]
   }
  ]

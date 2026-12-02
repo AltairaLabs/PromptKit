@@ -3,7 +3,7 @@ title: 'Tutorial 1: Your first conversation'
 sidebar:
   order: 1
 verified:
-  commit: dc6d6f37cfabc0079dd9af47c52502e83f2a85af
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/credentials/resolver.go
     - runtime/logger/config.go

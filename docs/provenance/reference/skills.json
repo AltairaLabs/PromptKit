@@ -1,7 +1,55 @@
 {
  "page": "docs/src/content/docs/reference/skills.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
+  {
+   "id": "n1",
+   "claim": "An allowed-tools entry with * fails discovery and Open returns the error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/skills/parser.go:163",
+    "sdk/sdk.go:313"
+   ]
+  },
+  {
+   "id": "n2",
+   "claim": "A revoked skill does not count toward the max active limit; reactivating it needs a free slot",
+   "verdict": "true",
+   "evidence": [
+    "runtime/skills/active_set.go:176",
+    "runtime/skills/executor.go:177",
+    "runtime/skills/executor.go:208"
+   ]
+  },
+  {
+   "id": "n3",
+   "claim": "SkillIndexIn, ActiveSet.Instructions, SkillsCapability.RefreshSkillIndex and skills.WithActiveSet are deprecated, with the listed replacements",
+   "verdict": "true",
+   "evidence": [
+    "runtime/skills/active_set.go:230",
+    "runtime/skills/active_set.go:311",
+    "runtime/skills/capability.go:19",
+    "runtime/skills/executor.go:441",
+    "runtime/skills/tool_executor.go:177",
+    "sdk/capability_skills.go:236"
+   ]
+  },
+  {
+   "id": "n4",
+   "claim": "Under noop deactivation leaves granted tools callable",
+   "verdict": "true",
+   "evidence": [
+    "runtime/skills/executor.go:239"
+   ]
+  },
+  {
+   "id": "r1",
+   "claim": "RefreshSkillIndex replacement on a host registry: skills.BuildSkillActivateDescriptorWithIndex(Executor().SkillIndexFiltered(ctx, query, \"\"))",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_skills.go:224-231"
+   ]
+  },
   {
    "id": "s1",
    "claim": "name is kebab-case, max 64 chars; description required, max 1024",
@@ -16,20 +64,19 @@
    "claim": "workflow state skills: omitted all, none case-insensitive, directory path, glob via filepath.Match",
    "verdict": "true",
    "evidence": [
-    "runtime/skills/active_set.go:108-152"
+    "runtime/skills/active_set.go:251-295"
    ]
   },
   {
    "id": "s11",
-   "claim": "A workflow state's skills filter applies on open, resume and transition (including mid-turn); excluded active skills are deactivated; the index lists admitted skills; skill__activate is withheld when none are admitted",
+   "claim": "A workflow state's skills filter applies on open, resume and transition; excluded active skills are deactivated; the index lists admitted skills; the skill__ tools are withheld when none are admitted",
    "verdict": "true",
    "evidence": [
-    "runtime/skills/executor.go:260-337",
-    "sdk/conversation.go:455-476",
-    "sdk/conversation.go:504-520",
-    "sdk/workflow.go:617",
-    "sdk/workflow.go:664",
-    "sdk/workflow.go:693-698"
+    "runtime/skills/capability.go:88",
+    "runtime/skills/executor.go:457",
+    "sdk/conversation.go:530",
+    "sdk/workflow.go:704",
+    "sdk/workflow.go:749"
    ]
   },
   {
@@ -37,26 +84,31 @@
    "claim": "skill__activate/deactivate take name; read_resource takes skill_name and path; outputs instructions/added_tools, removed_tools, content",
    "verdict": "true",
    "evidence": [
-    "runtime/skills/tool_executor.go:199-265",
-    "runtime/skills/tool_executor.go:20-29"
+    "runtime/skills/tool_executor.go:20-29",
+    "runtime/skills/tool_executor.go:218-293"
    ]
   },
   {
    "id": "s13",
-   "claim": "Activation is idempotent; it fails on an unknown skill, an excluded skill or the max active limit; deactivating an inactive skill fails",
+   "claim": "Activation is idempotent; it fails on an unknown skill, an excluded skill, a skill the selector did not choose or the max active limit; deactivating an inactive skill fails",
    "verdict": "true",
    "evidence": [
-    "runtime/skills/executor.go:124-205"
+    "runtime/skills/executor.go:147",
+    "runtime/skills/executor.go:176",
+    "runtime/skills/executor.go:207",
+    "runtime/skills/executor.go:235"
    ]
   },
   {
    "id": "s14",
-   "claim": "The skill index format and No skills available.; rebuilt per provider round from the conversation's filter; a selector narrows it by user text and a failing selector keeps the full index",
+   "claim": "The skill index format and 'No skills available.'; a conversation builds it from the current state's filter; a selector does not narrow it",
    "verdict": "true",
    "evidence": [
-    "runtime/skills/executor.go:283-337",
-    "runtime/skills/executor.go:460-500",
-    "sdk/conversation.go:504-520"
+    "runtime/skills/capability.go:88",
+    "runtime/skills/executor.go:416",
+    "runtime/skills/executor.go:457",
+    "runtime/skills/executor.go:587",
+    "runtime/skills/executor.go:607"
    ]
   },
   {
@@ -64,8 +116,8 @@
    "claim": "The skills capability is inferred from pack skills, WithSkillsDir or WithSkillSource; code-added sources merge with the capability's, and a source it already holds is not added twice",
    "verdict": "true",
    "evidence": [
-    "sdk/capability_skills.go:83-112",
-    "sdk/sdk.go:1375-1400"
+    "sdk/capability_skills.go:76-107",
+    "sdk/sdk.go:1462-1487"
    ]
   },
   {
@@ -73,7 +125,7 @@
    "claim": "WithMaxActiveSkillsOption default is unlimited and n must be positive; WithSkillSelectorOption narrows the index once per turn",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:4009-4032"
+    "sdk/options.go:4346-4398"
    ]
   },
   {
@@ -90,9 +142,9 @@
    "claim": "spec.skills.selector must name a selector declared under spec.selectors; WithSelector overrides by name; a runtime-config selector takes precedence over WithSkillSelectorOption",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:828-843",
-    "sdk/capability_skills.go:120-170",
-    "sdk/runtime_config.go:292-320"
+    "pkg/config/runtime_config.go:917-932",
+    "sdk/capability_skills.go:118-168",
+    "sdk/runtime_config.go:305-333"
    ]
   },
   {
@@ -117,10 +169,10 @@
    "claim": "A skills.SkillSelector (WithSkillSelectorOption, TagSelector) runs on the selection.Selector path once per turn with the user's text; an error or empty choice lists every admitted skill",
    "verdict": "true",
    "evidence": [
-    "runtime/skills/executor.go:460-500",
-    "runtime/skills/executor.go:75-95",
-    "runtime/skills/selector.go:30-60",
-    "sdk/capability_skills.go:155-170"
+    "runtime/skills/executor.go:607-648",
+    "runtime/skills/executor.go:88-113",
+    "runtime/skills/selector.go:32-63",
+    "sdk/capability_skills.go:153-168"
    ]
   },
   {
@@ -128,7 +180,7 @@
    "claim": "EmbeddingSelector exists (old page)",
    "verdict": "false",
    "evidence": [
-    "runtime/selection/selector.go:57-65"
+    "runtime/selection/selector.go:64-72"
    ]
   },
   {
@@ -136,7 +188,7 @@
    "claim": "default max active skills is 5 (old page)",
    "verdict": "false",
    "evidence": [
-    "sdk/options.go:4016-4022"
+    "sdk/options.go:4353-4359"
    ]
   },
   {
@@ -158,11 +210,12 @@
   },
   {
    "id": "s3",
-   "claim": "allowed-tools grants are capped by the pack's declared tools; deactivating removes a tool only when no other active skill grants it",
+   "claim": "allowed-tools grants are pack tools and MCP tools by exact name; under revoke and revoke_and_forget deactivating removes a tool only when no other active skill grants it",
    "verdict": "true",
    "evidence": [
-    "runtime/skills/executor.go:171-205",
-    "runtime/skills/executor.go:523-545"
+    "runtime/skills/executor.go:227",
+    "runtime/skills/executor.go:674",
+    "runtime/toolset/builder.go:225"
    ]
   },
   {
@@ -171,7 +224,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/prompt/schema/promptpack.schema.json:1927-1988",
-    "sdk/capability.go:88-103"
+    "sdk/capability.go:104-119"
    ]
   },
   {
@@ -180,17 +233,18 @@
    "verdict": "true",
    "evidence": [
     "runtime/skills/registry.go:116",
-    "sdk/capability.go:94-100"
+    "sdk/capability.go:110-116"
    ]
   },
   {
    "id": "s6",
-   "claim": "Preloaded skills are activated into each conversation's set at open; their instructions are appended to the system prompt while active; failures are logged at WARN",
+   "claim": "Preloaded skills are active from the start of the conversation and of every admitting state; instructions go in the system prompt; failures log at WARN",
    "verdict": "true",
    "evidence": [
-    "runtime/skills/active_set.go:84-97",
-    "sdk/capability_skills.go:180-240",
-    "sdk/conversation.go:487-500"
+    "runtime/skills/deactivate.go:103",
+    "runtime/skills/deactivate.go:53",
+    "sdk/capability_skills.go:198",
+    "sdk/conversation.go:578"
    ]
   },
   {

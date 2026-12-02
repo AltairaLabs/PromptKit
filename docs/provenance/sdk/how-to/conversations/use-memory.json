@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/use-memory.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": "c1",
    "claim": "WithRetriever wires ambient grounding with no store/scope/capability",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1476-1496"
+    "sdk/options.go:1641-1661"
    ]
   },
   {
@@ -23,7 +23,7 @@
    "claim": "Tools are registered only when scope has non-empty subject key (default user_id); otherwise Warn log with expected_key and scope_keys",
    "verdict": "true",
    "evidence": [
-    "sdk/capability_memory.go:31"
+    "sdk/capability_memory.go:33"
    ]
   },
   {
@@ -31,7 +31,7 @@
    "claim": "WithMemorySubjectKey names another key; empty string removes the check",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1578-1597"
+    "sdk/options.go:1743-1762"
    ]
   },
   {
@@ -39,16 +39,19 @@
    "claim": "WithMemoryExtractor sets an extractor",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1548"
+    "sdk/options.go:1713"
    ]
   },
   {
    "id": "c14",
-   "claim": "WithMemoryRetriever alone injects memory_context and leaves tools registered; WithMemoryToolsDisabled without retriever disables memory entirely",
+   "claim": "WithMemoryRetriever alone injects memory_context and still offers the tools; WithMemoryToolsDisabled without retriever disables memory entirely",
    "verdict": "true",
    "evidence": [
-    "sdk/capability_memory.go:71-91",
-    "sdk/options.go:1552-1576"
+    "runtime/memory/capability.go:101",
+    "sdk/conversation.go:928",
+    "sdk/options.go:1718",
+    "sdk/options.go:1739",
+    "sdk/session_tools.go:151"
    ]
   },
   {
@@ -56,7 +59,7 @@
    "claim": "WithRetriever wins over capability retriever",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:861-871"
+    "sdk/conversation.go:936-946"
    ]
   },
   {
@@ -64,7 +67,7 @@
    "claim": "WithMemoryContextFormatter is the capability's formatter",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1616"
+    "sdk/options.go:1781"
    ]
   },
   {
@@ -72,31 +75,33 @@
    "claim": "Extras forwarded: RetrieveOptions.Extras, ListOptions.Extras, remember merges into Metadata (typed key wins), forget via ExtrasDeleter",
    "verdict": "true",
    "evidence": [
-    "runtime/memory/store.go:25-41",
-    "runtime/memory/tools.go:116",
-    "runtime/memory/tools.go:168",
-    "runtime/memory/tools.go:246",
-    "runtime/memory/types.go:106",
+    "runtime/memory/store.go:36-53",
+    "runtime/memory/tools.go:136",
+    "runtime/memory/tools.go:188",
+    "runtime/memory/tools.go:280",
     "runtime/memory/types.go:115",
-    "runtime/memory/types.go:91"
+    "runtime/memory/types.go:126",
+    "runtime/memory/types.go:95"
    ]
   },
   {
    "id": "c18",
-   "claim": "OpenDuplex and OpenVoice return an error when a retriever is configured",
+   "claim": "OpenDuplex, OpenDuplexContext, OpenVoice and OpenVoiceContext return an error when a retriever is configured",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:40-44",
-    "sdk/voice.go:55"
+    "sdk/internal/pipeline/builder.go:594",
+    "sdk/sdk.go:165",
+    "sdk/session/duplex_session.go:209",
+    "sdk/voice.go:64"
    ]
   },
   {
    "id": "c19",
-   "claim": "Unresolved placeholder fails the turn with the quoted error",
+   "claim": "Unresolved placeholder fails the turn with the quoted single-line error",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/errors.go",
-    "runtime/pipeline/stage/stages_utilities.go:286",
+    "runtime/pipeline/stage/internal/core/errors.go:130",
+    "runtime/pipeline/stage/stages_utilities.go:312",
     "runtime/template/renderer.go:63"
    ]
   },
@@ -105,7 +110,8 @@
    "claim": "The retriever's output replaces {{memory_context}} before each turn renders",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_memory.go"
+    "runtime/pipeline/stage/internal/persist/stages_memory.go:102",
+    "runtime/pipeline/stage/internal/persist/stages_memory.go:73"
    ]
   },
   {
@@ -119,7 +125,8 @@
    "claim": "A turn that retrieves nothing renders the variable empty",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_memory.go"
+    "runtime/pipeline/stage/internal/persist/stages_memory.go:102",
+    "runtime/pipeline/stage/internal/persist/stages_memory.go:119"
    ]
   },
   {
@@ -152,7 +159,7 @@
    "claim": "WithRetrievalFormatter overrides the format",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1520"
+    "sdk/options.go:1685"
    ]
   },
   {
@@ -160,7 +167,7 @@
    "claim": "WithMemory gives four tools memory__remember/recall/list/forget",
    "verdict": "true",
    "evidence": [
-    "runtime/memory/tools.go:13-16"
+    "runtime/memory/tools.go:14-17"
    ]
   },
   {
@@ -168,7 +175,35 @@
    "claim": "memory__recall description text",
    "verdict": "true",
    "evidence": [
-    "runtime/memory/tools.go:290-293"
+    "runtime/memory/tools.go:328-331"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "The memory capability offers no tools unless the scope has a non-empty subject key",
+   "verdict": "true",
+   "evidence": [
+    "runtime/memory/capability.go:101",
+    "runtime/memory/capability.go:118",
+    "sdk/session_tools.go:151"
+   ]
+  },
+  {
+   "id": "n2",
+   "claim": "A fork offers the same memory tools under the same scope",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go:1795",
+    "sdk/conversation.go:515"
+   ]
+  },
+  {
+   "id": "n3",
+   "claim": "OpenDuplexContext and OpenVoiceContext return the retriever error",
+   "verdict": "true",
+   "evidence": [
+    "sdk/sdk.go:165",
+    "sdk/voice.go:64"
    ]
   }
  ]

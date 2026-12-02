@@ -4,16 +4,17 @@ description: Run a tool as an external subprocess in any language that reads and
 sidebar:
   order: 16
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/tools/exec_executor.go
     - runtime/tools/registry.go
     - runtime/tools/server_executor.go
+    - runtime/toolset/catalog.go
     - sdk/conversation.go
     - sdk/conversation_tools.go
     - sdk/exec_tools.go
     - sdk/runtime_config.go
-    - sdk/tool_descriptor_override.go
+    - sdk/session_tools.go
 ---
 Bind a tool declared in your pack to an external subprocess with the `exec` block in RuntimeConfig. The subprocess reads JSON from stdin and writes JSON to stdout, so you can write the tool in Python, Node.js, Rust or any other language.
 
@@ -97,6 +98,8 @@ When `env` lists at least one name, a one-shot subprocess receives only those va
 
 After `timeout_ms` the runtime kills a one-shot subprocess and returns an error to the model.
 
+A `WithToolDescriptorOverride` for the same tool applies after the binding, so the model sees the patched description and schemas and the call still runs the subprocess.
+
 ## 4. Open the conversation
 
 ```go
@@ -150,14 +153,14 @@ A server process inherits the host environment, and `env` adds to it. On a timeo
 
 ## Verify
 
-Send a message that makes the model call the tool. The tool's result appears in the model's reply. To confirm the binding applied, check that the logs hold no `exec tool config skipped` warning.
+Send a message that makes the model call the tool. The tool's result appears in the model's reply. To confirm the binding applied, check that the logs hold no `exec binding skipped` warning.
 
 ## Troubleshoot
 
-A `tools:` key that matches no tool in the pack is skipped with a warning that names the key and the registered tools:
+A `tools:` key that matches no tool the conversation holds is skipped with a warning that names the key and the tools it holds:
 
 ```text
-WARN exec tool config skipped: tool not registered  name=fetch_invoice registered_tools=[fetch_invoices send_email]
+WARN toolset: exec binding skipped: no tool of that name  name=fetch_invoice tools=[fetch_invoices send_email]
 ```
 
 The tool the entry was meant for keeps its pack-declared mode, and other entries still apply. Check the key for a misspelling or a renamed tool. [`WithToolDescriptorOverride`](/sdk/how-to/tools/override-capability-tools/#troubleshoot) treats an unknown name the same way.

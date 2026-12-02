@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/send-messages.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "conv.Send(ctx, message any, opts ...SendOption) (*Response, error)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:288"
+    "sdk/conversation.go:362"
    ]
   },
   {
@@ -41,7 +41,7 @@
    "claim": "conv.Stream(ctx, msg) returns a channel of StreamChunk",
    "verdict": "true",
    "evidence": [
-    "sdk/streaming.go:121"
+    "sdk/streaming.go:245"
    ]
   },
   {
@@ -49,9 +49,9 @@
    "claim": "chunk.Error, chunk.Type == sdk.ChunkDone, chunk.Text",
    "verdict": "true",
    "evidence": [
-    "sdk/streaming.go:21",
-    "sdk/streaming.go:41",
-    "sdk/streaming.go:59"
+    "sdk/streaming.go:127",
+    "sdk/streaming.go:22",
+    "sdk/streaming.go:88"
    ]
   },
   {
@@ -59,8 +59,8 @@
    "claim": "the final ChunkDone chunk holds the complete Response in Message",
    "verdict": "true",
    "evidence": [
-    "sdk/streaming.go:336",
-    "sdk/streaming.go:36"
+    "sdk/streaming.go:488",
+    "sdk/streaming.go:83"
    ]
   },
   {
@@ -68,7 +68,7 @@
    "claim": "the SDK maintains conversation history",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:288"
+    "sdk/conversation.go:362"
    ]
   },
   {
@@ -76,7 +76,7 @@
    "claim": "conv.Messages(ctx) returns []types.Message",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1395"
+    "sdk/conversation.go:1637"
    ]
   },
   {
@@ -84,7 +84,7 @@
    "claim": "msg.Content holds the message text",
    "verdict": "false",
    "evidence": [
-    "runtime/types/message.go:97"
+    "runtime/types/message.go:208"
    ]
   },
   {
@@ -92,7 +92,7 @@
    "claim": "conv.Clear() returns error and starts fresh",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1412"
+    "sdk/conversation.go:1654"
    ]
   },
   {
@@ -100,7 +100,8 @@
    "claim": "context.WithTimeout; errors.Is(err, context.DeadlineExceeded)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:288"
+    "sdk/conversation.go:362-370",
+    "sdk/turn_gate.go:37-49"
    ]
   },
   {
@@ -108,8 +109,8 @@
    "claim": "errors.Is(err, sdk.ErrConversationClosed) from Send",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:228",
-    "sdk/errors.go:11"
+    "sdk/conversation.go:302",
+    "sdk/errors.go:20"
    ]
   },
   {
@@ -117,8 +118,8 @@
    "claim": "Send returns *sdk.ProviderError for a provider API error status or a failed connection; StatusCode is 0 for a connection failure",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1001",
-    "sdk/errors.go:156",
+    "sdk/conversation.go:1208",
+    "sdk/errors.go:181",
     "sdk/errors_wrap.go:72"
    ]
   },
@@ -127,8 +128,8 @@
    "claim": "Send accepts a string or *types.Message",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:365",
-    "sdk/conversation.go:373"
+    "sdk/conversation.go:449",
+    "sdk/conversation.go:457"
    ]
   },
   {
@@ -152,7 +153,7 @@
    "claim": "metadata appears in Messages(), the state store, evals; Metadata() reads it",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:97",
+    "runtime/types/message.go:208",
     "sdk/message_metadata.go:79"
    ]
   },
@@ -163,7 +164,7 @@
    "evidence": [
     "runtime/events/redact.go:101",
     "runtime/events/redact.go:27",
-    "runtime/events/types.go:601"
+    "runtime/events/types.go:849"
    ]
   },
   {
@@ -189,7 +190,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/history/message_metadata_template.go",
-    "runtime/providers/registry.go:549"
+    "runtime/providers/registry.go:555"
    ]
   },
   {
@@ -197,9 +198,9 @@
    "claim": "sdk.WithLLMProvider(sdk.ProviderSpec{Type, Model, MessageMetadataTemplate})",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2744",
-    "sdk/options.go:2801",
-    "sdk/options.go:2922"
+    "sdk/options.go:2993",
+    "sdk/options.go:3050",
+    "sdk/options.go:3171"
    ]
   },
   {
@@ -239,8 +240,8 @@
    "claim": "providers.CreateProviderFromSpec takes providers.ProviderSpec.MessageMetadataTemplate",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/registry.go:233",
-    "runtime/providers/registry.go:549"
+    "runtime/providers/registry.go:239",
+    "runtime/providers/registry.go:555"
    ]
   },
   {
@@ -264,8 +265,8 @@
    "claim": "if the model's stream fails after it started replying, Send returns the error and a non-nil Response with FinishReasonInterrupted",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:283",
-    "sdk/conversation.go:337"
+    "sdk/conversation.go:357",
+    "sdk/conversation.go:421"
    ]
   },
   {
@@ -279,9 +280,9 @@
    "claim": "Send returns *sdk.ValidationError when a hook or guardrail denies the turn; sdk.AsValidationError extracts it; Stream delivers the same types in chunk.Error",
    "verdict": "true",
    "evidence": [
-    "sdk/errors.go:71",
+    "sdk/errors.go:95",
     "sdk/errors_wrap.go:50",
-    "sdk/streaming.go:364"
+    "sdk/streaming.go:516"
    ]
   }
  ]

@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/index.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -13,9 +13,9 @@
    "claim": "Quick Start, Core API, tool, HTTP tool, streaming snippets compile",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:34",
-    "sdk/sdk.go:89",
-    "sdk/streaming.go:121",
+    "sdk/conversation_tools.go:41",
+    "sdk/sdk.go:92",
+    "sdk/streaming.go:245",
     "sdk/tools/http.go:60"
    ]
   },
@@ -24,10 +24,11 @@
    "claim": "HITL snippet: OnToolAsync, tools.PendingResult, PendingTools, ResolveTool(pending.ID), RejectTool(pending.ID, reason)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:172",
-    "sdk/conversation_tools.go:236",
-    "sdk/conversation_tools.go:321",
-    "sdk/response.go:201"
+    "sdk/conversation_tools.go:370",
+    "sdk/conversation_tools.go:549",
+    "sdk/conversation_tools.go:687",
+    "sdk/response.go:196",
+    "sdk/tools/pending.go:52"
    ]
   },
   {
@@ -45,10 +46,10 @@
    "claim": "error sentinels ErrPackNotFound, ErrPromptNotFound, ErrProviderNotDetected, ErrToolNotRegistered",
    "verdict": "true",
    "evidence": [
-    "sdk/errors.go:20",
-    "sdk/errors.go:23",
-    "sdk/errors.go:26",
-    "sdk/errors.go:33"
+    "sdk/errors.go:35",
+    "sdk/errors.go:38",
+    "sdk/errors.go:41",
+    "sdk/errors.go:48"
    ]
   },
   {
@@ -63,11 +64,11 @@
    "verdict": "true",
    "evidence": [
     "sdk/workflow.go:104",
-    "sdk/workflow.go:353",
-    "sdk/workflow.go:576",
-    "sdk/workflow.go:725",
-    "sdk/workflow.go:739",
-    "sdk/workflow.go:746"
+    "sdk/workflow.go:398",
+    "sdk/workflow.go:663",
+    "sdk/workflow.go:823",
+    "sdk/workflow.go:837",
+    "sdk/workflow.go:844"
    ]
   },
   {
@@ -76,7 +77,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/workflow/types.go:252",
-    "sdk/workflow.go:763"
+    "sdk/workflow.go:861"
    ]
   },
   {
@@ -84,16 +85,18 @@
    "claim": "WithContextCarryForward(true)",
    "verdict": "false",
    "evidence": [
-    "sdk/options.go:2188"
+    "sdk/options.go:2424"
    ]
   },
   {
    "id": 10,
    "claim": "A2A server snippet",
-   "verdict": "false",
+   "verdict": "true",
    "evidence": [
-    "runtime/a2a/types.go:375",
-    "sdk/a2a_exports.go:45"
+    "sdk/a2a.go:18",
+    "sdk/a2a_exports.go:43",
+    "sdk/a2a_exports.go:62",
+    "sdk/a2a_exports.go:67"
    ]
   },
   {
@@ -104,8 +107,8 @@
     "runtime/evals/handlers/skill_activated.go:11",
     "runtime/prompt/schema/promptpack.schema.json:1746",
     "runtime/skills/types.go:9",
-    "sdk/options.go:3958",
-    "sdk/options.go:4022"
+    "sdk/options.go:4295",
+    "sdk/options.go:4359"
    ]
   },
   {
@@ -119,11 +122,48 @@
    "claim": "Open returns a *PackError for a missing or invalid pack; Send and Stream return *ProviderError or *ValidationError wrapping the runtime error; ResolveTool returns an error matching ErrToolNotRegistered and sets a *ToolError on a failed handler",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:288",
-    "sdk/errors.go:121",
-    "sdk/errors.go:144",
-    "sdk/errors.go:175",
-    "sdk/errors_wrap.go:18"
+    "sdk/conversation_tools.go:610",
+    "sdk/conversation_tools.go:643",
+    "sdk/errors_wrap.go:18",
+    "sdk/errors_wrap.go:34"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "ResolveTool, ResolveToolWithArgs, RejectTool and SendToolResult return an error matching ErrToolCallNotAwaited for a call the conversation no longer waits on",
+   "verdict": "true",
+   "evidence": [
+    "sdk/client_tools.go:870",
+    "sdk/conversation_tools.go:668",
+    "sdk/errors.go:75"
+   ]
+  },
+  {
+   "id": "n2",
+   "claim": "A duplex conversation's input methods return ErrSessionClosed once the session has ended",
+   "verdict": "true",
+   "evidence": [
+    "sdk/errors.go:15",
+    "sdk/session/duplex_session.go:264"
+   ]
+  },
+  {
+   "id": "n3",
+   "claim": "ResumeDuplex returns ErrResumeHistoryUnsupported when the realtime provider cannot replay the persisted history",
+   "verdict": "true",
+   "evidence": [
+    "sdk/errors.go:28",
+    "sdk/sdk.go:1328"
+   ]
+  },
+  {
+   "id": "n4",
+   "claim": "Close suspends the workflow (session evals only); Complete runs session and conversation evals then closes; Complete on a closed workflow returns ErrWorkflowClosed",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go:2115",
+    "sdk/workflow.go:904",
+    "sdk/workflow.go:914"
    ]
   }
  ]

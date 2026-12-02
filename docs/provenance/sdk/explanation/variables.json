@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/explanation/variables.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "Variables substitute only into system_template; messages untouched",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:207"
+    "runtime/pipeline/stage/stages_utilities.go:208"
    ]
   },
   {
@@ -15,7 +15,7 @@
    "claim": "Render once per turn",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:240"
+    "runtime/pipeline/stage/stages_utilities.go:241"
    ]
   },
   {
@@ -23,10 +23,10 @@
    "claim": "Precedence: pack defaults < WithVariables < variables.Provider < SetVar < WithJSONInput",
    "verdict": "false",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:238",
-    "sdk/conversation.go:711",
-    "sdk/sdk.go:859",
-    "sdk/session_vars.go:45"
+    "runtime/pipeline/stage/stages_utilities.go:239",
+    "sdk/conversation.go:807",
+    "sdk/sdk.go:899",
+    "sdk/session_vars.go:46"
    ]
   },
   {
@@ -34,7 +34,7 @@
    "claim": "SetVar value persists until changed and is re-read each turn",
    "verdict": "true",
    "evidence": [
-    "sdk/session_vars.go:31"
+    "sdk/session_vars.go:32"
    ]
   },
   {
@@ -42,8 +42,8 @@
    "claim": "Duplex renders once; late SetVar stored, warned once",
    "verdict": "true",
    "evidence": [
-    "sdk/session/duplex_session.go:651",
-    "sdk/session/duplex_session.go:660"
+    "sdk/session/duplex_session.go:1033",
+    "sdk/session/duplex_session.go:1042"
    ]
   },
   {
@@ -54,20 +54,24 @@
   },
   {
    "id": 7,
-   "claim": "Unresolved placeholder fails send; error text format",
+   "claim": "An unresolved placeholder fails the send with the stage 'template' (transform) error text shown.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/errors.go",
-    "runtime/pipeline/stage/stages_utilities.go:286"
+    "runtime/pipeline/stage/internal/core/errors.go:108",
+    "runtime/pipeline/stage/internal/core/errors.go:130",
+    "runtime/pipeline/stage/stages_utilities.go:167",
+    "runtime/pipeline/stage/stages_utilities.go:311",
+    "runtime/template/renderer.go:129"
    ]
   },
   {
    "id": 8,
-   "claim": "Error lists names not values; ErrTemplateUnresolved in runtime/pipeline/stage",
+   "claim": "The error lists variable names, not values; ErrTemplateUnresolved is exported from runtime/pipeline/stage.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/errors.go",
-    "runtime/pipeline/stage/stages_utilities.go:287"
+    "runtime/pipeline/stage/core_aliases.go:328",
+    "runtime/pipeline/stage/internal/core/errors.go:130",
+    "runtime/pipeline/stage/stages_utilities.go:312"
    ]
   },
   {
@@ -76,17 +80,21 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/bus.go:562",
-    "runtime/events/types.go:1169",
-    "runtime/events/types.go:163",
-    "sdk/options.go:1125"
+    "runtime/events/types.go:1425",
+    "runtime/events/types.go:193",
+    "sdk/options.go:1200"
    ]
   },
   {
    "id": 10,
-   "claim": "memory_context written as ordinary variable before render, every turn including empty",
+   "claim": "Ambient grounding writes memory_context as an ordinary variable before the render, once per turn, empty when nothing is retrieved.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_memory.go"
+    "runtime/memory/formatter.go:19",
+    "runtime/pipeline/stage/internal/persist/stages_memory.go:127",
+    "runtime/pipeline/stage/internal/persist/stages_memory.go:90",
+    "sdk/internal/pipeline/builder.go:596",
+    "sdk/internal/pipeline/builder.go:600"
    ]
   }
  ]

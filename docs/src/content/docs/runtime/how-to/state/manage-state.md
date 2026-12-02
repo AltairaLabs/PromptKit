@@ -4,7 +4,7 @@ description: Persist conversation history across pipeline executions with a stat
 sidebar:
   order: 4
 verified:
-  commit: 956bd4a211f40367ac162754370cb41c84f8fc3f
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/pipeline/stage/internal/persist/stages_save.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go

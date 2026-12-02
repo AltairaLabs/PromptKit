@@ -1,15 +1,15 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/tools/client-tools.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "A client tool is defined with mode: client in the tool YAML",
    "verdict": "false",
    "evidence": [
-    "runtime/tools/registry.go:650",
-    "sdk/internal/pack/load.go:131",
-    "sdk/internal/pack/load.go:135",
+    "runtime/tools/registry.go:858",
+    "sdk/internal/pack/load.go:132",
+    "sdk/internal/pack/load.go:136",
     "sdk/tool_descriptor_override.go:115"
    ]
   },
@@ -18,8 +18,8 @@
    "claim": "client.consent.required: if true, consent metadata is surfaced before execution",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:324",
-    "sdk/client_tools.go:73"
+    "runtime/tools/types.go:331",
+    "sdk/client_tools.go:77"
    ]
   },
   {
@@ -27,9 +27,9 @@
    "claim": "client.consent.decline_strategy accepts reject or skip",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:333",
-    "runtime/tools/types.go:348",
-    "sdk/client_tools.go:478"
+    "runtime/tools/types.go:340",
+    "runtime/tools/types.go:355",
+    "sdk/client_tools.go:575"
    ]
   },
   {
@@ -37,8 +37,8 @@
    "claim": "client.consent.message is the consent message shown to the user",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:241",
-    "sdk/client_tools.go:619"
+    "sdk/client_tools.go:291",
+    "sdk/client_tools.go:760"
    ]
   },
   {
@@ -46,9 +46,9 @@
    "claim": "OnClientTool(name, func(ctx, sdk.ClientToolRequest)(any, error)) runs immediately and the pipeline sends the result to the model",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:197",
-    "sdk/client_tools.go:220",
-    "sdk/client_tools.go:73"
+    "sdk/client_tools.go:201",
+    "sdk/client_tools.go:233",
+    "sdk/client_tools.go:77"
    ]
   },
   {
@@ -56,7 +56,7 @@
    "claim": "With no handler the pipeline suspends and returns pending calls via HasPendingClientTools/ClientTools (ToolName, ConsentMsg, CallID)",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:117",
+    "sdk/client_tools.go:121",
     "sdk/response.go:224",
     "sdk/response.go:230"
    ]
@@ -66,9 +66,9 @@
    "claim": "SendToolResult, RejectClientTool and Resume complete a deferred call",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:264",
-    "sdk/client_tools.go:312",
-    "sdk/client_tools.go:335"
+    "sdk/client_tools.go:310",
+    "sdk/client_tools.go:362",
+    "sdk/client_tools.go:393"
    ]
   },
   {
@@ -76,8 +76,9 @@
    "claim": "ChunkClientTool carries chunk.ClientTool.CallID and ResumeStream resumes the stream",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:377",
-    "sdk/streaming.go:460"
+    "sdk/client_tools.go:445",
+    "sdk/streaming.go:130",
+    "sdk/streaming.go:81"
    ]
   },
   {
@@ -85,8 +86,8 @@
    "claim": "A2A: client tool suspension surfaces as an input-required task with tool metadata on status message parts",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1018",
-    "server/a2a/server.go:1067"
+    "server/a2a/server.go:1353",
+    "server/a2a/server.go:1402"
    ]
   },
   {
@@ -96,7 +97,7 @@
    "evidence": [
     "runtime/a2a/types.go:122",
     "runtime/a2a/types.go:21",
-    "runtime/a2a/types.go:211"
+    "runtime/a2a/types.go:215"
    ]
   },
   {
@@ -104,9 +105,9 @@
    "claim": "The caller sends results via message/send with taskId; each result is a data part with metadata tool_call_id; the task returns to working",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:667",
-    "server/a2a/server.go:750",
-    "server/a2a/server.go:786"
+    "server/a2a/server.go:1019",
+    "server/a2a/server.go:1058",
+    "server/a2a/server.go:889"
    ]
   },
   {
@@ -114,7 +115,7 @@
    "claim": "Metadata tool_result takes precedence over data",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:761"
+    "server/a2a/server.go:1030"
    ]
   },
   {
@@ -122,8 +123,8 @@
    "claim": "A message without taskId resumes the conversation under a new task and leaves the input-required one behind",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:806",
-    "server/a2a/server.go:817"
+    "server/a2a/server.go:1080",
+    "server/a2a/server.go:1098"
    ]
   },
   {
@@ -131,16 +132,16 @@
    "claim": "Metadata rejected: reason rejects the call",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:758",
-    "server/a2a/server.go:791"
+    "server/a2a/server.go:1027",
+    "server/a2a/server.go:1063"
    ]
   },
   {
    "id": 15,
-   "claim": "SendToolResultMultimodal(ctx, callID, []types.ContentPart) returns rich content; the snippet reads tool.Arguments",
+   "claim": "SendToolResultMultimodal(ctx, callID, []types.ContentPart) returns rich content; the snippet reads tool.Args and tool.CallID",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:291",
+    "sdk/client_tools.go:337",
     "sdk/response.go:238"
    ]
   },
@@ -149,8 +150,26 @@
    "claim": "A handler returning []types.ContentPart produces a multimodal result; other return values are serialized as JSON text",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:666",
-    "sdk/client_tools.go:674"
+    "sdk/client_tools.go:796",
+    "sdk/client_tools.go:804"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "ClientToolRequest carries ToolName, CallID, Args, ConsentMsg, Categories, Descriptor and Caller (the zero Caller when none is set)",
+   "verdict": "true",
+   "evidence": [
+    "sdk/client_tools.go:18",
+    "sdk/client_tools.go:744"
+   ]
+  },
+  {
+   "id": "n2",
+   "claim": "A tool the host has not bound with OnClientTool or DeferClientTool is not routed as a client tool",
+   "verdict": "true",
+   "evidence": [
+    "sdk/client_tools.go:177",
+    "sdk/tool_executors.go:32"
    ]
   }
  ]

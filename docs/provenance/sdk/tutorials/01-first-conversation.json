@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/01-first-conversation.md",
- "commit": "dc6d6f37cfabc0079dd9af47c52502e83f2a85af",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -27,10 +27,10 @@
    "claim": "sdk.Open(\"./hello.pack.json\", \"chat\")",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1318",
-    "sdk/conversation.go:288",
+    "sdk/conversation.go:1557",
+    "sdk/conversation.go:362",
     "sdk/response.go:99",
-    "sdk/sdk.go:89"
+    "sdk/sdk.go:92"
    ]
   },
   {
@@ -38,9 +38,9 @@
    "claim": "`sdk.Open` takes the pack path and the prompt name",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1318",
+    "sdk/conversation.go:1557",
     "sdk/response.go:99",
-    "sdk/sdk.go:89"
+    "sdk/sdk.go:92"
    ]
   },
   {
@@ -57,7 +57,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/logger/config.go:212",
-    "sdk/sdk.go:99"
+    "sdk/sdk.go:102"
    ]
   },
   {
@@ -65,8 +65,8 @@
    "claim": "The conversation keeps its history, so a second `Send` sees the first",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1395",
-    "sdk/conversation.go:288"
+    "sdk/conversation.go:1637",
+    "sdk/conversation.go:362"
    ]
   },
   {

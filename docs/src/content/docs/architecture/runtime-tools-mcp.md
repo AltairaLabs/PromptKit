@@ -4,23 +4,43 @@ description: How a model's tool call becomes a result, how MCP servers plug into
 sidebar:
   order: 7
 verified:
-  commit: ebf8d92f226c18ca12b790f73b09a762bd8d2512
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
+    - runtime/capability/capability.go
+    - runtime/capability/narrow.go
     - runtime/mcp/options.go
     - runtime/mcp/registry.go
     - runtime/mcp/types.go
+    - runtime/pipeline/stage/composition_executor.go
+    - runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go
+    - runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
+    - runtime/pipeline/stage/internal/provider/tool_loading.go
+    - runtime/pipeline/stage/internal/provider/tool_runner.go
+    - runtime/pipeline/stage/internal/provider/toolset_offer.go
     - runtime/pipeline/types.go
+    - runtime/providers/openai/realtime_tools_integration.go
+    - runtime/skills/capability.go
+    - runtime/skills/executor.go
     - runtime/tools/child_registry.go
     - runtime/tools/exec_executor.go
     - runtime/tools/executors.go
     - runtime/tools/http_executor.go
     - runtime/tools/mcp_executor.go
     - runtime/tools/registry.go
+    - runtime/tools/registry_copy.go
     - runtime/tools/types.go
     - runtime/tools/validator.go
+    - runtime/toolset/builder.go
+    - runtime/toolset/catalog.go
+    - runtime/toolset/compute.go
+    - runtime/toolset/session.go
+    - runtime/workflow/artifact_tool.go
+    - runtime/workflow/capability.go
+    - runtime/workflow/machine.go
     - sdk/client_tools.go
     - sdk/conversation.go
+    - sdk/conversation_executors.go
     - sdk/conversation_tools.go
     - sdk/exec_tools.go
     - sdk/internal/pack/load.go
@@ -28,17 +48,19 @@ verified:
     - sdk/mcp_tool_sync.go
     - sdk/options.go
     - sdk/sdk.go
+    - sdk/session_tools.go
 ---
 A tool call passes through policy checks, hooks, schema validation and an executor before the model sees a result. This page explains how the `tools` package routes a call, how Model Context Protocol (MCP) servers join the same path, and where each limit on tool use is enforced.
 
 ## How a call is routed
 
-The provider stage owns the tool loop. For every tool call in a model response it asks the `tools.Registry` to run the call. The registry validates the arguments, picks an executor from the tool's `Mode`, and validates the result.
+The provider stage owns the tool loop. For every tool call in a model response it checks that the model may call the tool, then asks the `tools.Registry` to run the call. The registry validates the arguments, runs the executor and validates the result. With a session toolset the executor is the toolset entry's. Without one the registry picks an executor from the tool's `Mode`.
 
 ```mermaid
 graph TB
     Resp["Provider response with tool calls"]
     Loop["ProviderStage tool loop"]
+    TS["toolset.SessionToolset"]
     Reg["tools.Registry"]
     Val["SchemaValidator"]
     Mock["MockStaticExecutor / MockScriptedExecutor"]
@@ -49,6 +71,7 @@ graph TB
     Srv["MCP servers"]
 
     Resp --> Loop
+    Loop --> TS
     Loop --> Reg
     Reg --> Val
     Reg --> Mock
@@ -59,7 +82,7 @@ graph TB
     MCPX --> Srv
 ```
 
-The registry is the single store of tool descriptors. `NewRegistryWithRepository` reads a `ToolRepository` once, at construction, and copies every descriptor into the registry. Capability tools such as `skill__activate` register into the same map, so `Unregister` removes a descriptor from every read path. The SDK offers tools from each conversation's session toolset, not from the registry: workflow tools are never registered, and the registry is one source of the conversation's catalog. A registry holds one executor per name, and registering a second executor under a name evicts the first. Each conversation therefore derives its own registry with `Child()`.
+The registry is the single store of the descriptors a host registers. `NewRegistryWithRepository` reads a `ToolRepository` once, at construction, and copies every descriptor into the registry, and `Unregister` removes a descriptor from every read path. The registry does not decide what the model is offered: the SDK offers tools from each conversation's session toolset, and the registry is one source of the conversation's catalog. A registry holds one executor per name, and registering a second executor under a name evicts the first. Each conversation therefore derives its own registry with `Child()`, and a fork copies it with `DetachedCopy()`.
 
 A `ToolDescriptor` carries the tool's name, description, JSON Schema for input and output, a `Mode`, a timeout and the mode-specific configuration. The namespace comes from the name: `mcp__fs__read` has namespace `mcp`. The namespaces `a2a`, `mcp`, `workflow`, `memory`, `skill`, `image` and `video` mark system tools.
 
@@ -72,7 +95,7 @@ type Executor interface {
 }
 ```
 
-Two optional interfaces extend it. A `MultimodalExecutor` also returns content parts (images, audio), and the registry prefers it when an executor implements it. An `AsyncToolExecutor` can return a pending result instead of blocking, which is how approval and deferred client tools work.
+Optional interfaces extend it. A `MultimodalExecutor` also returns content parts (images, audio). A `CallExecutor` receives the whole `ToolCall`, with its ID and caller, and the registry prefers it over `MultimodalExecutor`. An `AsyncToolExecutor` can return a pending result instead of blocking, which is how approval and deferred client tools work, and an `AsyncCallExecutor` is its call-taking form.
 
 A `MultimodalExecutor` result carries its media as parts and a JSON content value. The registry does not validate such a result against the tool's output schema. The content is not the tool's declared output: it is the media's text stand-in, or the JSON object the HTTP, A2A and media-generation executors return to describe the media.
 
@@ -96,9 +119,52 @@ On Claude, a tool call with no result in the tool messages right after it, such 
 
 A part is also described when its format is not one the provider takes for its kind, or when its inline or declared size is over the provider's limit. The description takes the part's place in the tool result. It names the media's type and MIME type, gives its storage reference or its URL (with credentials in the URL redacted), and says why it was not sent. A tool result's media never fails the request. The request is rebuilt from history on every later turn, so a failure would end the conversation.
 
-The registry chooses the executor by mode. `mock` uses the scripted executor when the tool has a template and the static one otherwise, `live` uses the executor named `http`, and `local`, `client` and `mcp` use the executors with those names. Any other mode names a registered executor directly, which is how `exec` and custom executors plug in. A new registry holds only the two mock executors. The host registers the rest. The SDK registers `local` and `client`, `mcp` when you configure an MCP server, and `exec` when you configure an exec tool. A host that wants `live` tools registers an `HTTPExecutor` itself.
+The registry chooses the executor by mode. `mock` uses the scripted executor when the tool has a template and the static one otherwise, `live` uses the executor named `http`, and `local`, `client` and `mcp` use the executors with those names. Any other mode names a registered executor directly, which is how `exec` and custom executors plug in. A `client` tool runs on a mock executor when no `client` executor is registered. A new registry holds only the two mock executors. The host registers the rest. The SDK supplies `local` and `client`, `mcp` when you configure an MCP server, and `exec` (with `server` for a server runtime) when you bind an exec tool. A host that wants `live` tools registers an `HTTPExecutor` itself.
 
 A pack declares a tool's schema and description but not how it runs. The SDK loads pack tools with mode `local` as a placeholder, and the host binds the real execution mode and any consent policy. Execution mode and consent are hosting concerns, not pack fields.
+
+## What the model is offered
+
+A conversation does not offer the registry's tools. It computes the tools for its current state from a shared catalog and its own inputs, and the provider stage offers and runs only those.
+
+The diagram shows how a session's tools are computed and where the provider stage uses them.
+
+```mermaid
+graph TB
+    Caps["capability.Capability"]
+    Cat["toolset.Catalog"]
+    In["toolset.Inputs"]
+    Comp["toolset.Compute"]
+    TS["toolset.SessionToolset"]
+    PS["ProviderStage"]
+    Req["Provider request: tools array and ActiveTools"]
+    Run["Registry.ExecuteCallWith"]
+
+    Caps -->|Tools| Cat
+    Caps -->|Offer, Bind| Comp
+    Cat --> Comp
+    In --> Comp
+    Comp --> TS
+    TS --> PS
+    PS --> Req
+    PS --> Run
+```
+
+A `toolset.Catalog` holds every definition a session could use: the pack's tools, each capability's templates (`Capability.Tools`), the host's tools and the host's MCP tools. It applies exec bindings and descriptor overrides when it is built and holds no session state, so every session built from one configuration shares it. `Catalog.WithHostTools` returns a catalog with a different set of host tools, which is how a tool registered after a session started reaches the session.
+
+A capability (workflow, skills, memory, a2a, media) decides its own offer. `Offer` reads a `SessionView` (the workflow state, the prompt's tools list, the identity scope) and returns a subset of its templates, narrowed but never rebuilt, so a descriptor override survives. `OfferInStep` does the same inside a composition step, and `Bind` returns the executors that run the offered tools. The prompt's tools list never selects a capability tool. The workflow capability offers `workflow__transition`, narrowed to the state's events, at internal and hybrid states that are not terminal. It offers `workflow__set_artifact`, narrowed to the state's own artifact names, at a state that declares artifacts. An artifact belongs to the state that declares it: a write to another name fails with a `workflow.ArtifactNotDeclaredError` that names the state and what it declares. The skills capability offers `skill__activate` listing the state's skills, with `skill__deactivate` and `skill__read_resource`, and offers nothing at a state whose skills filter admits none.
+
+`toolset.Compute` turns the catalog and the session's `toolset.Inputs` into the session's tools. The array is the state's base tools sorted by name (the tools the prompt selects, each capability's offer and the turn's client tools), then each activated skill's granted tools in activation order. A skill grants only exact names of pack and MCP tools. The active set is every tool in the array except one held only by a deactivated skill. Within a state an activation only appends to the array. A tool with no executor is left out with a warning. A `SessionToolset` holds the result for one session, and its owner calls `Recompute` when an input changes: a workflow state commit, a skill activation or deactivation, or the turn's client tools.
+
+The SDK builds one catalog and one `SessionToolset` per conversation and writes to no registry. It recomputes the toolset at the start of each turn, so a tool you register on `ToolRegistry()` after `Open` is offered from the next turn, in text and in voice. `Conversation.Tools()` returns an `OfferedTools` snapshot: copies of the array's descriptors and the active names. `Fork` copies the registry's descriptors with `DetachedCopy`, adopts the parent's executors with `AdoptExecutors` after it builds its own, and runs its own copy of a workflow state's state machine, so a transition the fork makes does not move the parent.
+
+The provider stage sends the toolset's array, as `DescribeTool` describes it, and sends the active set beside it. `DescribeTool` runs again only when the array or the workflow state changes. The turn narrows the active set and leaves the array alone: the `ToolSelector`'s choice among the prompt's tools, tools excluded after repeated rejection, nothing under `tool_choice: none`, and nothing once `MaxToolCallsPerTurn` is spent. The array, and the provider's cached prefix, stays the same until a skill activates or the state changes.
+
+The execution check enforces the active set. A call to a tool outside it runs nothing, counts toward no call budget, and gets the result `Tool <name> was not run: it is not available this turn`. A call to a tool that only a deactivated skill granted gets `Tool <name> was not run: skill <skill>, which granted it, is no longer active`. A call that passes runs on the toolset entry's executor, with its arguments checked against the entry's definition (the narrowed one, such as a state's own transition events) and under the registry's rate limit, its default timeout for a tool that sets none, and its result checks (`Registry.ExecuteCallWith`).
+
+For a workflow state committed mid-turn, the session owner recomputes the toolset in its `WorkflowStateResolver`, and the stage reads the toolset again before the next round. With `CompositionExecutorDeps.ToolCatalog` set, each prompt or agent step gets a toolset of its own (`toolset.ComputeStep`): the names on the step's `tools` list that its prompt also lists, and what each capability's `OfferInStep` returns for the step. A step with no `tools` list is offered nothing.
+
+A realtime provider stage given a toolset (`DuplexToolConfig.Toolset`) gives the session the toolset's active set, in array order, merged with the host's `StreamingInputConfig.Tools`. A tool of the host's runs only when the toolset holds it too. As each tool turn begins, the stage calls `DuplexToolConfig.RefreshTools`, so a tool the host registered since reaches the session in that turn's update. After each tool round it asks its `WorkflowStateResolver` for the workflow state, so a transition the round made commits and the owner recomputes the toolset. The instructions are replaced only when the state changed. A session that implements `providers.StreamSessionUpdater` (OpenAI Realtime and Azure) receives the state's tools and its rendered prompt in one `UpdateSession`, a single `session.update`, before the round's responses, and a skill's grant reaches it by the same update. A session that cannot change its tools (Gemini Live, Vertex Live) keeps the tools and instructions it was created with, and a call to a tool it holds that the toolset does not allow is refused as withdrawn.
 
 ## What happens to one call
 
@@ -112,8 +178,9 @@ sequenceDiagram
 
     PS->>PS: Blocklist check
     PS->>H: RunBeforeToolExecution
-    PS->>PS: ApprovalChecker
-    PS->>R: ExecuteAsync(name, args)
+    PS->>PS: Active-set check
+    PS->>PS: ApprovalGate
+    PS->>R: ExecuteCallWith(entry, call)
     R->>V: Coerce and validate args
     R->>E: Execute (bounded by TimeoutMs)
     E-->>R: Raw result
@@ -122,7 +189,7 @@ sequenceDiagram
     PS->>H: Result rewriters, RunAfterToolExecution
 ```
 
-A blocklisted tool, a hook denial, an invalid argument set, an executor error or a timeout each produce an error result for that call, not an aborted turn. The model reads the error and can correct itself. The registry coerces string-encoded numbers and booleans to the types the input schema declares before it validates, because models often send `"5"` for an integer.
+A blocklisted tool, a hook denial, a call outside the active set, an invalid argument set, an executor error or a timeout each produce an error result for that call, not an aborted turn. The model reads the error and can correct itself. The registry coerces string-encoded numbers and booleans to the types the input schema declares before it validates, because models often send `"5"` for an integer.
 
 A pending result (approval required, client tool without a handler) holds that call out of the round. The other calls finish, and the loop returns `ErrToolsPending` so the caller can resolve the held calls and resume.
 
@@ -208,7 +275,7 @@ A server's later listing does not change a running conversation. When a server r
 
 Registry clients connect lazily. The first `GetClient` for a server starts it, and a dead client is replaced on the next use. `RegistryOptions.MaxProcesses` caps concurrent server processes. A client whose connection drops reconnects up to `MaxReconnectAttempts` times (3 by default), and connecting is retried up to `MaxRetries` times. A `tools/call` is never retried, because a tool may have side effects.
 
-MCP tools are not implicit. The model sees one only when the prompt's tool list names it, either exactly or with a wildcard such as `mcp__filesystem__*`, or an active skill grants it by exact name. Capability tools (`skill__`, `a2a__`, `workflow__`, `memory__`, `image__`, `video__`) are offered without a listing.
+MCP tools are not implicit. The model sees one only when the prompt's tool list names it, either exactly or with a wildcard such as `mcp__filesystem__*`, or an active skill grants it by exact name. Each capability decides whether to offer its own tools (`skill__`, `a2a__`, `workflow__`, `memory__`, `image__`, `video__`), and the prompt's tool list never selects them.
 
 ### Execution and results
 
@@ -229,7 +296,7 @@ A `ToolPolicy` can come from the caller's stage configuration (in the SDK, `sdk.
 ```mermaid
 graph TD
     Build["Build tools array"]
-    None["tool_choice none: send no tools"]
+    None["tool_choice none: the model may call no tool"]
     Call["Provider call"]
     Cost{"Cost over MaxCostUSD?"}
     Abort["Abort the turn with an error"]
@@ -253,7 +320,7 @@ graph TD
     Block -->|no| Run
 ```
 
-`ToolChoice` is passed to the provider, and `none` omits tool declarations entirely. `MaxRounds` (default 50) bounds the model-tool cycles in a turn, and exceeding it returns a `MaxRoundsError`. `MaxToolCallsPerTurn` counts calls across all rounds. Once spent, the loop stops offering tools so the next round is the model's answer. `MaxCostUSD` bounds the whole run, because the loop seeds its total with the cost already in the conversation history. The loop checks it after each provider round, so a round that crosses the budget has already been paid for.
+`ToolChoice` is passed to the provider. Under `none` the model may call no tool: a stage without a session toolset omits tool declarations entirely, and a stage with one keeps the array and sends tool choice `none`. `MaxRounds` (default 50) bounds the model-tool cycles in a turn, and exceeding it returns a `MaxRoundsError`. `MaxToolCallsPerTurn` counts calls across all rounds. Once spent, the model may call no more tools, so the next round is the model's answer. `MaxCostUSD` bounds the whole run, because the loop seeds its total with the cost already in the conversation history. The loop checks it after each provider round, so a round that crosses the budget has already been paid for.
 
 A model that repeats the same call with identical arguments three times (`MaxIdenticalToolCalls`) gets one synthetic result telling it to change course, and the turn aborts if it repeats again. The other calls in that round run as in any round: they count toward `MaxToolCallsPerTurn`, toward excluding a tool after repeated rejections, and toward `MaxRounds`, and a skill they activate is offered from the next round. The round's results keep the order the model made the calls in. A forced `tool_choice` (`required`, `any`, or a tool's name) is kept for the retry while the tools last sent to the provider still allow it, and falls back to `auto` when they do not; the same check applies whenever the tools array is rebuilt, a workflow handoff included. A call refused as over `MaxToolCallsPerTurn` did not run, so it does not count toward the repeated-call threshold. `StopOnTool` ends the loop after the round that called the named tool. The blocklist matches exact tool names.
 
@@ -280,7 +347,7 @@ The tools array is the first part of a request that a provider caches. A differe
 
 On a provider that advertises prompt caching, the stage also logs a warning at the first rebuild its history records, naming the reasons. A workflow therefore logs it once, whichever state the first rebuild happens in. `provider.call.completed` reports the cost as `CacheWriteTokens`, which is the size of the prefix written again.
 
-`ProviderConfig.ToolLoading` decides which of these changes rebuild the array. In `rebuild` mode, the default, every one does. In `stable` mode the stage sends each call a catalog: the prompt's (or workflow state's) tools before the `ToolSelector` narrows them, the grants, the names `ToolLoading.Catalog` returns, and the capability tools, none excluded. The SDK's catalog adds every pack tool a skill can grant and the tools of every workflow state's prompt. What the model may call on a call is what `rebuild` mode would have sent it. It rides beside the array as `PredictionRequest.ActiveTools`, which is nil when it is the whole array, and the stage refuses a call outside it with `Tool <name> was not run: it is not available this turn`.
+On a stage without a session toolset, `ProviderConfig.ToolLoading` (deprecated in favor of `ProviderConfig.Toolset`) decides which of these changes rebuild the array. In `rebuild` mode, the default, every one does. In `stable` mode the stage sends each call a catalog: the prompt's (or workflow state's) tools before the `ToolSelector` narrows them, the grants, the names `ToolLoading.Catalog` returns, and the capability tools, none excluded. What the model may call on a call is what `rebuild` mode would have sent it. It rides beside the array as `PredictionRequest.ActiveTools`, which is nil when it is the whole array, and the stage refuses a call outside it with `Tool <name> was not run: it is not available this turn`.
 
 | Change | Stable mode |
 |---|---|
@@ -291,9 +358,7 @@ On a provider that advertises prompt caching, the stage also logs a warning at t
 
 OpenAI's own API (`api.openai.com`) is sent `ActiveTools` as `tool_choice` `allowed_tools`. Azure, Bedrock, Vertex, an OpenAI-compatible server and every other provider see the whole array, and the refusal enforces the restriction. `types.MetaToolsOffered` records what the model may call. The realtime (duplex) stage ignores the setting.
 
-A text or VAD provider stage given a session's toolset (`ProviderConfig.Toolset`, a `toolset.SessionToolset`) works the same way with the toolset in place of the catalog, and ignores `ToolLoading`, logging a warning once. The tools array is the toolset's array: the state's tools sorted by name, then each activated skill's tools. `DescribeTool` runs on that array only when it changes or the workflow state changes. What the model may call is the toolset's active set, narrowed by the `ToolSelector`, by exclusions, and to nothing under `tool_choice: none` or once `MaxToolCallsPerTurn` is spent. None of these changes the array. A call runs only when the model may call the tool, on the toolset entry's executor, with its arguments checked against the entry's definition and the registry's default timeout for a tool that sets none (`Registry.ExecuteCallWith`). Capability tools the registry holds are neither offered nor run. A call to a tool that only a deactivated skill granted is refused with `Tool <name> was not run: skill <skill>, which granted it, is no longer active`. A refused call counts toward no call budget. The session owner recomputes the toolset when its inputs change. For a workflow state committed mid-turn it does so in its `WorkflowStateResolver`, and the stage reads the toolset again before the next round. With `CompositionExecutorDeps.ToolCatalog` set, each prompt or agent step gets a toolset of its own (`toolset.ComputeStep`): the names on the step's `tools` list that its prompt also lists, and the capability tools the list names. A step with no `tools` list is offered nothing.
-
-A realtime provider stage given a toolset (`DuplexToolConfig.Toolset`) gives the session the toolset's active set, in array order, merged with the host's `StreamingInputConfig.Tools`; `ToolGrants` is then ignored. A tool of the host's tools runs only when the toolset holds it too. As each tool turn begins, the stage calls `DuplexToolConfig.RefreshTools`, so a tool the host registered since reaches the session in that turn's update. After each tool round it asks its `WorkflowStateResolver` for the workflow state, so a transition the round made commits and the owner recomputes the toolset; the instructions are replaced only when the state changed. A session that implements `providers.StreamSessionUpdater` (OpenAI Realtime and Azure) is then given the state's tools and its rendered prompt in one `UpdateSession`, a single `session.update`, before the round's responses; a skill's grant reaches it by the same update. A session that cannot change its tools (Gemini Live, Vertex Live) keeps the tools and instructions it was created with, and a call to a tool it holds that the toolset does not allow is refused as withdrawn.
+A text or VAD provider stage given a session's toolset (`ProviderConfig.Toolset`) ignores `ToolLoading` and logs a warning once. It keeps the toolset's array and narrows only the active set, as [What the model is offered](#what-the-model-is-offered) describes.
 
 `MaxCallsPerMinute` counts each tool's calls in a sliding one-minute window per conversation. The provider stage holds the window, or uses the one passed in `ProviderConfig.CallRate`, so it spans the turns of a conversation that stage runs. The SDK passes one window per conversation to all of that conversation's pipelines. A workflow passes one window to every state's conversation, through `CallRateWindow.Scoped`, because each state's conversation has its own ID. A composition step counts under the enclosing conversation's ID.
 
@@ -303,7 +368,7 @@ A call is checked against the limit, and counted, only when it is admitted to ru
 - **A held call** is not counted by the stage. The host admits it with `CallRateWindow.Admit` when it is approved. The SDK does this in `ResolveTool` and `ResolveToolWithArgs`. Over the limit, the handler does not run, and the resolution's `Error` wraps a `*stage.CallRateLimitError`, which `Continue` passes to the model.
 - **A deferred call**, one its executor answers with `ToolStatusPending` (a client tool, for example), is not counted by the stage either. The SDK admits it when `Resume`, `Continue` or `ContinueDuplex` uses its result or failure. A result over the limit is replaced by the limit error.
 
-An admitted call counts for one minute from its admission. A rejected call is never counted. The stage admits a call through `Registry.ExecuteAsyncAdmitted`, which calls the admission only after the registry's own checks pass: the tool exists, its arguments are valid, it has an executor, and the registry's `WithRateLimit` allows it. A call one of those checks refuses is never counted, and a call the window refuses is not counted by the registry's limit either.
+An admitted call counts for one minute from its admission. A rejected call is never counted. The stage admits a call through `Registry.ExecuteCallWith` (with a session toolset) or `Registry.ExecuteCallAsyncAdmitted` (without one), which call the admission only after the registry's own checks pass: the tool has a definition and an executor, its arguments are valid, and the registry's `WithRateLimit` allows it. A call one of those checks refuses is never counted, and a call the window refuses is not counted by the registry's limit either.
 
 An executor that implements `tools.DeferringExecutor` can defer a call without running it; the SDK's client executor does, for a client tool with no handler, deciding with the same handler lookup that would run the call. The registry returns such a call pending without admitting it and without counting it under its own `WithRateLimit`, so the deferred calls of one round are never refused for each other. Both limits count it once, when the host settles it (`Registry.AdmitSettled`, which the SDK calls when it uses the answer). For any other executor, whether it defers a call is known only when it returns: the registry then takes back its own count of the call, and the stage takes back its admission. While that executor runs, the call counts, and another call to the same tool in the same round can be refused for the limit in that moment.
 
@@ -316,6 +381,7 @@ The loop also excludes a tool from later rounds after its second error result in
 - Lazy connection keeps unused MCP servers from starting, and the first call to a server pays the startup cost. The background retry covers a server that was down when the conversation opened.
 - Skipping result validation for MCP tools avoids failing calls on loose server schemas, and the cost is that unstructured results reach the model unchecked.
 - Keeping a session's MCP snapshot keeps its tools array, and the provider's prompt cache, stable when a server changes its list. A tool a server adds mid-session reaches only the conversations that open afterwards, and a removed tool stays offered and fails when called.
+- Narrowing the active set instead of rebuilding the array keeps the provider's cached prefix stable. A tool withdrawn mid-state still appears in the array, and a call to it is refused instead of being impossible to make.
 - Never retrying `tools/call` protects against duplicated side effects. A flaky server surfaces as tool errors the model must handle.
 - Limits are enforced by the provider stage, not the registry. A host that calls `Registry.Execute` directly gets validation and routing but none of the policy.
 

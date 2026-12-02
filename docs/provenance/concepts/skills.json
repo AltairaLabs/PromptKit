@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/concepts/skills.md",
- "commit": "fab3a060a311bd1abcad2ed0ca9669b3a89c203a",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -44,16 +44,16 @@
    "verdict": "true",
    "evidence": [
     "runtime/skills/tool_executor.go:13",
-    "runtime/skills/tool_executor.go:199"
+    "runtime/skills/tool_executor.go:218"
    ]
   },
   {
    "id": 7,
-   "claim": "Pack tools are the ceiling for tools",
+   "claim": "Pack tools and MCP tools the session lists are the ceiling for skill-granted tools",
    "verdict": "true",
    "evidence": [
-    "runtime/skills/executor.go:206",
-    "sdk/capability_skills.go:72"
+    "runtime/skills/executor.go:674",
+    "runtime/toolset/builder.go:225"
    ]
   },
   {
@@ -66,12 +66,12 @@
   },
   {
    "id": 9,
-   "claim": "A skill's allowed-tools extend the prompt's tool set, capped at the pack's tools",
+   "claim": "A skill's allowed-tools extend the prompt's tool set, capped at the pack's tools and the MCP tools the session's servers list",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:258-269",
-    "runtime/skills/executor.go:206-208",
-    "sdk/conversation.go:472"
+    "runtime/skills/executor.go:267",
+    "runtime/toolset/builder.go:203",
+    "runtime/toolset/compute.go:111"
    ]
   },
   {
@@ -84,33 +84,35 @@
   },
   {
    "id": 11,
-   "claim": "skill__deactivate removes instructions and retracts tools",
+   "claim": "skill__deactivate does what skills.deactivate says (revoke default, noop, revoke_and_forget)",
    "verdict": "true",
    "evidence": [
-    "runtime/skills/executor.go:171"
+    "pkg/config/runtime_config.go:200",
+    "runtime/skills/deactivate.go:14",
+    "runtime/skills/executor.go:227"
    ]
   },
   {
    "id": 12,
-   "claim": "skill__activate description includes the discovery index, listing only the skills the current workflow state admits; withheld when the state admits none",
+   "claim": "skill__activate description carries the index of the skills the current state admits; the skill__ tools are withheld when the state admits none",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:271-279",
-    "runtime/skills/executor.go:323",
-    "sdk/capability_skills.go:298",
-    "sdk/conversation.go:562-608"
+    "runtime/skills/capability.go:88",
+    "runtime/skills/executor.go:457",
+    "sdk/conversation.go:530",
+    "sdk/workflow.go:749"
    ]
   },
   {
    "id": 13,
-   "claim": "Workflow state `skills: ./skills/billing` limits which skills are available; `none` disables skills; no field means all; applied on open, resume and transition",
+   "claim": "Workflow state skills filter limits available skills; none disables; omitted means all; applied on open, resume and transition",
    "verdict": "true",
    "evidence": [
     "runtime/packspec/types.go:2794",
-    "runtime/skills/active_set.go:57",
-    "sdk/conversation.go:519",
-    "sdk/workflow.go:665",
-    "sdk/workflow.go:745"
+    "runtime/skills/active_set.go:260",
+    "sdk/conversation.go:530",
+    "sdk/workflow.go:704",
+    "sdk/workflow.go:749"
    ]
   },
   {
@@ -118,8 +120,8 @@
    "claim": "Skills organized into subdirectories: a state's directory filter admits skills at or under it; skills outside it are not available in that state",
    "verdict": "true",
    "evidence": [
-    "runtime/skills/active_set.go:117",
-    "runtime/skills/active_set.go:135"
+    "runtime/skills/active_set.go:260",
+    "runtime/skills/active_set.go:278"
    ]
   },
   {
@@ -127,7 +129,7 @@
    "claim": "Skills auto-detected from the pack's skills section",
    "verdict": "true",
    "evidence": [
-    "sdk/capability.go:72"
+    "sdk/capability.go:88"
    ]
   },
   {
@@ -135,8 +137,8 @@
    "claim": "sdk.WithSkillsDir and sdk.WithMaxActiveSkillsOption exist",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:4284",
-    "sdk/options.go:4348"
+    "sdk/options.go:4295",
+    "sdk/options.go:4359"
    ]
   },
   {
@@ -144,8 +146,8 @@
    "claim": "Go snippet compiles against current API",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:4284",
-    "sdk/sdk.go:1448"
+    "sdk/options.go:4295",
+    "sdk/sdk.go:1462"
    ]
   },
   {
@@ -153,7 +155,7 @@
    "claim": "The model drives activation by calling skill__activate",
    "verdict": "true",
    "evidence": [
-    "runtime/skills/tool_executor.go:199"
+    "runtime/skills/tool_executor.go:218"
    ]
   },
   {
@@ -167,40 +169,92 @@
    "claim": "Activation fails at the max-active limit, tracked per conversation",
    "verdict": "true",
    "evidence": [
-    "runtime/skills/executor.go:153",
-    "sdk/conversation.go:502"
+    "runtime/skills/executor.go:208",
+    "sdk/conversation.go:513"
    ]
   },
   {
    "id": 21,
-   "claim": "In rebuild mode (default) a grant changes the tools array, costing the cache and reported as tool.offer.rebuilt reason skill_grant; WithToolLoading stable keeps one array holding every grantable pack tool",
+   "claim": "An activation appends its granted tools to the end of the tools array and is reported as tool.offer.rebuilt reason skill_grant; WithToolLoading and spec.tool_loading.mode are deprecated and ignored, and the tools array is the conversation's toolset",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:469-473",
-    "runtime/events/types.go:510-522",
-    "runtime/pipeline/stage/internal/provider/tool_offer_rebuilt.go:329",
-    "sdk/tool_loading.go:14-23",
-    "sdk/tool_loading.go:32-66",
-    "sdk/tool_loading.go:91-111"
+    "runtime/events/types.go:477",
+    "runtime/pipeline/stage/internal/provider/tool_loading.go:204",
+    "runtime/toolset/compute.go:111",
+    "sdk/runtime_config.go:279",
+    "sdk/tool_loading.go:38"
    ]
   },
   {
    "id": 22,
-   "claim": "A call to a tool the model may not call is refused with 'Tool <name> was not run: it is not available this turn' and does not run; decided per round",
+   "claim": "A call to a skill tool before activation is refused with 'Tool <name> was not run: it is not available this turn'; checked every round",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:543-566",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:111-137",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:64-75"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:643",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:76",
+    "runtime/pipeline/stage/internal/provider/toolset_offer.go:234"
    ]
   },
   {
    "id": 23,
-   "claim": "In stable tool loading mode the skill__activate index lists every skill whatever the state's filter; activating a skill the state does not admit is refused",
+   "claim": "A skills selector does not change the skill__activate index; it narrows which skills skill__activate may activate in the turn",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:584-598",
-    "sdk/tool_loading.go:50-53"
+    "runtime/skills/active_set.go:160",
+    "runtime/skills/capability.go:99",
+    "runtime/skills/executor.go:159",
+    "sdk/conversation.go:560"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "Under the default deactivate mode, deactivating a skill stops the model calling its tools unless another active skill grants them",
+   "verdict": "true",
+   "evidence": [
+    "runtime/skills/executor.go:239",
+    "runtime/toolset/builder.go:217"
+   ]
+  },
+  {
+   "id": "n2",
+   "claim": "The rest of the array is unchanged by an activation, so only the appended tools differ from the previous call",
+   "verdict": "true",
+   "evidence": [
+    "runtime/toolset/builder.go:187",
+    "runtime/toolset/compute.go:97"
+   ]
+  },
+  {
+   "id": "n3",
+   "claim": "The tools array is always the conversation's toolset",
+   "verdict": "true",
+   "evidence": [
+    "sdk/runtime_config.go:279",
+    "sdk/session_tools.go:464",
+    "sdk/tool_loading.go:38"
+   ]
+  },
+  {
+   "id": "n4",
+   "claim": "A preload source activates its skills at open and at the start of every workflow state that admits them; instructions join the system prompt; tools are in the array from the first round",
+   "verdict": "true",
+   "evidence": [
+    "runtime/skills/deactivate.go:103",
+    "runtime/skills/deactivate.go:53",
+    "runtime/toolset/builder.go:187",
+    "sdk/capability_skills.go:198",
+    "sdk/conversation.go:530",
+    "sdk/conversation.go:840"
+   ]
+  },
+  {
+   "id": "n5",
+   "claim": "A call to a deactivated skill's tool is refused under revoke and revoke_and_forget",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/toolset_offer.go:234",
+    "runtime/skills/executor.go:239",
+    "runtime/skills/executor.go:246"
    ]
   }
  ]

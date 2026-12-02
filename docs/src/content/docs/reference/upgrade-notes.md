@@ -2,11 +2,12 @@
 title: Upgrade Notes
 description: Changes that need action when moving between PromptKit versions.
 verified:
-  commit: 871dab9b182c410568ed21bad890a9d87d74b2c2
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
-    - pkg/config/loader.go
     - pkg/config/runtime_config.go
+    - runtime/a2a/agenttools/capability.go
     - runtime/a2a/client.go
+    - runtime/a2a/server_request.go
     - runtime/a2a/types.go
     - runtime/credentials/azure.go
     - runtime/credentials/credential.go
@@ -35,20 +36,29 @@ verified:
     - runtime/inference/openai/provider.go
     - runtime/inference/openai/register.go
     - runtime/inference/provider.go
+    - runtime/internal/retry/retry.go
     - runtime/logger/logger.go
     - runtime/media/image.go
+    - runtime/mediagen/capability.go
+    - runtime/memory/capability.go
     - runtime/metrics/collector.go
     - runtime/persistence/common/repository.go
+    - runtime/pipeline/stage/compaction_aliases.go
     - runtime/pipeline/stage/composition_executor.go
     - runtime/pipeline/stage/config.go
+    - runtime/pipeline/stage/core_aliases.go
     - runtime/pipeline/stage/internal/compaction/compactor.go
     - runtime/pipeline/stage/internal/core/errors.go
     - runtime/pipeline/stage/internal/core/idle_timeout.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go
+    - runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go
+    - runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go
     - runtime/pipeline/stage/internal/persist/stages_recording.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/pipeline/stage/internal/provider/state_handoff.go
     - runtime/pipeline/stage/internal/provider/tool_call_rate.go
+    - runtime/pipeline/stage/internal/provider/tool_runner.go
+    - runtime/pipeline/stage/internal/provider/toolset_offer.go
     - runtime/pipeline/stage/pipeline.go
     - runtime/prompt/pack.go
     - runtime/prompt/registry.go
@@ -56,7 +66,6 @@ verified:
     - runtime/providers/base/platform_transport.go
     - runtime/providers/base_embedding.go
     - runtime/providers/base_provider.go
-    - runtime/providers/bedrock/embedding.go
     - runtime/providers/claude/claude.go
     - runtime/providers/claude/claude_tools.go
     - runtime/providers/claude/context_window_table.go
@@ -74,10 +83,9 @@ verified:
     - runtime/providers/openai/context_window_table.go
     - runtime/providers/openai/openai.go
     - runtime/providers/openai/openai_multimodal.go
-    - runtime/providers/openai/openai_tools.go
     - runtime/providers/openai/realtime_config.go
     - runtime/providers/openai/realtime_platform.go
-    - runtime/providers/openai/responses_learning.go
+    - runtime/providers/openai/realtime_tools_integration.go
     - runtime/providers/openai/streaming_support.go
     - runtime/providers/openai/streaming_support_integration.go
     - runtime/providers/provider.go
@@ -85,38 +93,48 @@ verified:
     - runtime/providers/rejected_params.go
     - runtime/providers/retry.go
     - runtime/providers/stream_metrics.go
-    - runtime/providers/vertex/embedding.go
     - runtime/providers/vllm/factory.go
     - runtime/providers/vllm/vllm_tools.go
     - runtime/skills/active_set.go
+    - runtime/skills/capability.go
     - runtime/skills/executor.go
     - runtime/storage/interfaces.go
     - runtime/storage/local/filestore.go
     - runtime/storage/types.go
     - runtime/stt/openai.go
+    - runtime/tools/child_registry.go
     - runtime/tools/exec_executor.go
     - runtime/tools/http_executor.go
     - runtime/tools/http_mapping.go
     - runtime/tools/registry.go
     - runtime/tools/types.go
-    - runtime/tts/elevenlabs.go
+    - runtime/toolset/catalog.go
+    - runtime/toolset/compute.go
     - runtime/tts/errors.go
     - runtime/tts/http_helpers.go
     - runtime/tts/openai.go
+    - runtime/workflow/artifact_tool.go
+    - runtime/workflow/capability.go
+    - runtime/workflow/transition_executor.go
+    - runtime/workflow/transition_tool.go
     - sdk/agui/adapter.go
     - sdk/audio_monitor.go
     - sdk/azure_platform_integration_test.go
+    - sdk/capability_skills.go
+    - sdk/capability_workflow.go
     - sdk/client_tools.go
+    - sdk/conversation.go
     - sdk/errors.go
-    - sdk/evaluate.go
     - sdk/internal/pipeline/builder.go
     - sdk/internal/pipeline/builder_vad.go
     - sdk/options.go
     - sdk/provider_refs.go
     - sdk/runtime_config.go
     - sdk/sdk.go
+    - sdk/session_tools.go
+    - sdk/tool_loading.go
+    - sdk/workflow.go
     - server/a2a/ownership.go
-    - server/a2a/protocol.go
     - server/a2a/server.go
 ---
 
@@ -178,12 +196,12 @@ The pack compiler set the same `pipeline` block on every compiled prompt: `templ
 artifact "verdict" is not declared by the current state "intake" (it declares: summary): a state writes only its own artifacts
 ```
 
-A state's own artifact still keeps its value across transitions and later visits, and every state's prompt can still read every artifact through `{{artifacts.name}}`. The tool's `name` enum still lists every state's artifacts.
+A state's own artifact still keeps its value across transitions and later visits, and every state's prompt can still read every artifact through `{{artifacts.name}}`. The tool is offered only at a state that declares artifacts, and its `name` enum lists that state's artifacts.
 
 | If you | You will see | Change |
 |---|---|---|
 | Have a state's prompt tell the model to set an artifact another state declares | the call is refused with the error above, and the artifact keeps its old value | declare the artifact on the state that writes it, or set it from that state |
-| Write an artifact from a state that declares none | the same refusal, with `it declares: none` | declare the artifact on that state |
+| Write an artifact from a state that declares none | the tool is not offered, and a call to it is refused with `Tool workflow__set_artifact was not run: it is not available this turn` | declare the artifact on that state |
 | Call `StateMachine.SetArtifact` from host code | the write still succeeds for any name, but a name the current state does not declare is written with `replace`, not with the `mode` another state declares | call it while the declaring state is current, or use `StateMachine.SetDeclaredArtifact`, which applies the same rule as the tool and returns `*workflow.ArtifactNotDeclaredError` (wrapping `workflow.ErrArtifactNotDeclared`) |
 
 ### Skills
@@ -232,8 +250,41 @@ A conversation's tools come from a session toolset the runtime computes. The SDK
 | Override a tool with `WithToolDescriptorOverride` | the warning for a missing name is now `toolset: descriptor override skipped: no tool of that name` | none |
 | Bind a tool with RuntimeConfig `spec.tools.<name>.exec` | the warning for a missing name is now `toolset: exec binding skipped: no tool of that name`; a composition tool step runs the bound definition | none |
 | Call `memory.RegisterMemoryTools` | a staticcheck deprecation warning (SA1019); it still works | add `memory.NewCapability` to the runtime/toolset catalog |
-| Call `SkillsCapability.RefreshSkillIndex` | a staticcheck deprecation warning (SA1019); it still works | a conversation narrows `skill__activate` itself; on your own registry, register `skills.BuildSkillActivateDescriptorWithIndex` with `Executor().SkillIndexFiltered` |
+| Call `SkillsCapability.RefreshSkillIndex` | a staticcheck deprecation warning (SA1019); it still works | a conversation builds the `skill__activate` index from its session toolset; on your own registry, register `skills.BuildSkillActivateDescriptorWithIndex` with `Executor().SkillIndexFiltered` |
 | Validate an approved or settled result (`ResolveTool`) | it is held to the output schema the conversation offers the tool with, a descriptor override's included, and a capability tool's result is checked too | none |
+
+#### A session toolset decides what the model is offered and may call
+
+Each conversation, fork and realtime session holds a session toolset that the runtime computes from the workflow state's tools, the activated skills and the turn's client tools. The provider stage sends the toolset's array as the request's tools, and its active set, the tools the model may call, as `providers.PredictionRequest.ActiveTools` (OpenAI's `allowed_tools`). Within a state the array changes only when a skill activates, which appends the skill's granted tools. The skills selector, repeated-rejection exclusion, `max_tool_calls_per_turn`, `tool_choice: none` and a revoked skill narrow the active set and leave the array as it is. A call to a tool outside the active set is refused for built-in and capability tools alike, and counts toward no call budget.
+
+| If you | You will see | Change |
+|---|---|---|
+| Run a workflow with an externally orchestrated, terminal or composition state | `workflow__transition` is not offered there, and a call to it is refused with `Tool workflow__transition was not run: it is not available this turn`, in text, VAD and realtime sessions and on a registry shared through `WithToolRegistry` | none |
+| Enter a state whose `skills` filter admits no skill | `skill__activate`, `skill__deactivate` and `skill__read_resource` are not offered | none |
+| Narrow a turn with a tool selector, repeated-rejection exclusion or `tool_choice: none` | the tools array is the same on every round of the turn, and the model's allowed tools narrow | none |
+| Call a tool the selector left out or the turn excluded | `Tool <name> was not run: it is not available this turn`, and the call is not counted | none |
+| Run a composition step | the step is offered the tools on its own `tools` list and nothing else; a step with no `tools` is offered none; memory, A2A and media tools reach a step only when its list names them, and `workflow__*` and `skill__*` tools never do; the step's calls count toward the workflow's `max_tool_calls` | name the capability tools a step needs on its `tools` list |
+| Register a host tool with `conv.ToolRegistry().Register` or `RegisterExecutor` after `Open` | the tool is offered from the next turn, in text and in voice sessions; a capability's `Tools()` does not run again, so A2A discovery does not repeat | none |
+| Combine an exec binding and a `WithToolDescriptorOverride` on one tool | the binding applies first and the override patches the bound definition, in the order you passed the overrides | none |
+| `Fork` a workflow state's conversation | the fork runs its own copy of the workflow, and a transition it makes does not move the parent's state | none |
+| Change workflow state in an OpenAI or Azure realtime session | one `session.update` carries the new tools and instructions before the round's tool responses, so the next reply runs under the new state; `RealtimeSession.Config()` reports what was sent | none |
+| Activate a skill in a realtime session | the skill's granted tools are appended in a `session.update` | none |
+| Register a host tool while a realtime session runs | the tools refresh as each tool turn begins, so an audio-only session gets the tool too; a refresh that changes nothing sends no update | none |
+| Run a Gemini or Vertex Live session | the tools stay as the session opened with; a call to a tool the toolset no longer allows is refused | none |
+| Set `WithToolLoading`, `spec.tool_loading` or `stage.ProviderConfig.ToolLoading` on a conversation | the setting is ignored, and a WARN is logged when it names a mode. The tools array is the conversation's toolset (the state's tools, with a skill's tools appended as it activates), and what the model may call is narrowed beside the array, as in `stable` mode | remove the setting |
+| Set `stage.ProviderConfig.ToolGrants` or `DuplexToolConfig.ToolGrants` with a `Toolset` | the grants are ignored; skill grants come from the toolset's activations | set the `Toolset` and drop the grants |
+
+#### Registration functions that offered a state's tools are deprecated
+
+Nothing in PromptKit calls these any more, because a session's tools come from its toolset. Each still works.
+
+| If you | You will see | Change |
+|---|---|---|
+| Call `workflow.RegisterTransitionTool`, `workflow.RegisterArtifactTool`, `TransitionExecutor.RegisterForState` or `sdk.WorkflowCapability.RegisterToolsForState` | a staticcheck deprecation warning (SA1019) | add `workflow.NewCapability` to the `runtime/toolset` catalog, or open the workflow with `OpenWorkflow` |
+| Call `tools.Registry.RegisterLocal` or `UnregisterLocal` | a staticcheck deprecation warning (SA1019) | pass the tool as `toolset.Inputs.ClientTools` |
+| Use `sdk.WithToolLoading`, `sdk.ToolLoading`, `sdk.ToolLoadingMode`, `sdk.ToolLoadingRebuild` or `sdk.ToolLoadingStable` | a staticcheck deprecation warning (SA1019) | remove them |
+| Use `stage.ProviderConfig.ToolGrants`, `stage.ProviderConfig.ToolLoading` or `DuplexToolConfig.ToolGrants` | a staticcheck deprecation warning (SA1019) | set `ProviderConfig.Toolset` or `DuplexToolConfig.Toolset` |
+| Call `skills.WithActiveSet` | a staticcheck deprecation warning (SA1019) | set the `ActiveSet` under `skills.SessionKey` for the skills capability, or use `skills.NewSessionToolExecutor` |
 
 ### MCP
 
@@ -869,7 +920,7 @@ An OpenAI provider on `platform: azure` served chat and embeddings, but a Realti
 | If you | You will see | Change |
 |---|---|---|
 | Run an OpenAI Realtime session on an Azure provider | the session connects to `/openai/v1/realtime?model=<deployment>` on the provider's host, authenticated by the platform credential | set `model` to the deployment name |
-| Declare an `openai` `tts` or `stt` provider with `platform: azure` | requests go to the deployment's `/audio/speech` or `/audio/transcriptions` route with `api-version` from `additional_config.api_version` (default `2024-12-01-preview`) | set `model` to the deployment name; give the identity `Cognitive Services OpenAI User` on the account |
+| Declare an `openai` `tts` or `stt` provider with `platform: azure` | requests go to the deployment's `/audio/speech` or `/audio/transcriptions` route with `api-version` from `platform.additional_config.api_version` (default `2024-12-01-preview`; a Foundry project endpoint sends none) | set `model` to the deployment name; give the identity `Cognitive Services OpenAI User` on the account |
 | Run a Gemini Live session on a Vertex provider | the session connects to the location's Vertex Live endpoint and names the model `projects/<project>/locations/<location>/publishers/google/models/<model>` | use a location where Vertex offers the Live model |
 
 ### A platform that cannot host a provider fails or warns
@@ -1548,7 +1599,7 @@ back to every admitted skill if a mid-turn transition leaves it nothing.
 
 ### Tool policy limits reach the SDK, and `MaxCallsPerMinute` is enforced
 
-The SDK never set the caller's `pipeline.ToolPolicy`, and the provider stage never read `MaxCallsPerMinute`. A pack cannot declare these limits: the spec's `tool_policy` is closed. `WithToolPolicy` now sets the policy for every tool loop a conversation runs: text, voice in VAD mode, each workflow state, and the prompt and agent steps of a composition. A realtime duplex session runs its tools outside the loop and is not covered. Each turn merges the policy with the prompt's `tool_policy` under `pipeline.MergeToolPolicy`: `MaxRounds` and `MaxToolCallsPerTurn` take the lower set value, blocklists combine, and the host's `ToolChoice` wins when set. With `WithSkipSchemaValidation`, a `tool_policy` key the spec does not define is logged as a warning naming the prompt and the key.
+The SDK never set the caller's `pipeline.ToolPolicy`, and the provider stage never read `MaxCallsPerMinute`. A pack cannot declare these limits: the spec's `tool_policy` is closed. `WithToolPolicy` now sets the policy for every tool loop a conversation runs: text, voice in VAD mode, each workflow state, and the prompt and agent steps of a composition. A realtime duplex session runs its tool calls under the same policy. Each turn merges the policy with the prompt's `tool_policy` under `pipeline.MergeToolPolicy`: `MaxRounds` and `MaxToolCallsPerTurn` take the lower set value, blocklists combine, and the host's `ToolChoice` wins when set. With `WithSkipSchemaValidation`, a `tool_policy` key the spec does not define is logged as a warning naming the prompt and the key.
 
 `MaxCallsPerMinute` counts each tool's calls in one sliding window per conversation. The window spans the conversation's turns, its composition steps and every state of a `WorkflowConversation`. A call counts when it is admitted to run, not when the model makes it:
 
@@ -2027,8 +2078,8 @@ applies. Claude requires a limit, so it falls back to 4096. Providers that
 The A2A server used to answer in a shape of its own: 0.3's method names, 1.0's
 parts, and state names from neither. Standard A2A clients could not parse it.
 It now answers each request in the version the request asks for. That
-is the `A2A-Version` header, or else the version of the method name used; a
-request with no version is 0.3, as the spec says. The runtime client sends
+is the `A2A-Version` header or query parameter; a request with no version is
+0.3, as the spec says. The runtime client sends
 `A2A-Version: 1.0` and falls back to 0.3 on its own.
 
 | If you | You will see | Change |

@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/architecture/runtime-events.md",
- "commit": "ebf8d92f226c18ca12b790f73b09a762bd8d2512",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": "19",
    "claim": "AG-UI adapter WithRuntimeEvents forwards bus events as RAW events with source promptkit while the run is open",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:175",
-    "sdk/agui/adapter.go:434"
+    "sdk/agui/adapter.go:241",
+    "sdk/agui/adapter.go:616"
    ]
   },
   {
@@ -38,11 +38,13 @@
   },
   {
    "id": "c12",
-   "claim": "MaxEvalValueBytes, ValueOmitted, SetValue; Kind/Passed/TurnIndex semantics",
+   "claim": "MaxEvalValueBytes, ValueOmitted, SetValue; Kind/Passed/TurnIndex semantics (TurnIndex 0-based)",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:1188-1215",
-    "runtime/events/types.go:840-932"
+    "runtime/events/types.go:1130",
+    "runtime/events/types.go:1183",
+    "runtime/events/types.go:1451",
+    "runtime/events/types.go:1459"
    ]
   },
   {
@@ -51,8 +53,8 @@
    "verdict": "true",
    "evidence": [
     "sdk/hooks/events.go:41-53",
-    "sdk/options.go:1125",
-    "sdk/sdk.go:716-724"
+    "sdk/options.go:1200",
+    "sdk/sdk.go:756-764"
    ]
   },
   {
@@ -61,7 +63,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/builder.go:47",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:501",
+    "runtime/pipeline/stage/provider_aliases.go:67"
    ]
   },
   {
@@ -69,7 +72,7 @@
    "claim": "Arena TUI NewEventAdapter(bus, program)",
    "verdict": "dead",
    "evidence": [
-    "sdk/agui/adapter.go:199"
+    "sdk/agui/adapter.go:313"
    ]
   },
   {
@@ -83,8 +86,8 @@
    "claim": "Guard tests TestMessageBroadcastStage_NeverPutsBinaryOnTheBus and TestAudioTelemetry_NeverPublishesToBus exist",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_message_broadcast_test.go",
-    "runtime/pipeline/stage/internal/voice/audio_offbus_regression_test.go"
+    "runtime/pipeline/stage/internal/persist/stages_message_broadcast_test.go:315",
+    "runtime/pipeline/stage/internal/voice/audio_offbus_regression_test.go:24"
    ]
   },
   {
@@ -134,7 +137,7 @@
    "verdict": "dead",
    "evidence": [
     "runtime/events/types.go:25-40",
-    "runtime/pipeline/stage/pipeline.go:198"
+    "runtime/pipeline/stage/pipeline.go:267"
    ]
   },
   {
@@ -142,7 +145,8 @@
    "claim": "stage.started/completed/failed emitted per stage",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1167-1195"
+    "runtime/pipeline/stage/pipeline.go:1206",
+    "runtime/pipeline/stage/pipeline.go:1234"
    ]
   },
   {
@@ -150,7 +154,7 @@
    "claim": "EmitCustom signature (eventType, middlewareName, eventName, data, message)",
    "verdict": "false",
    "evidence": [
-    "runtime/events/emitter.go:546-558"
+    "runtime/events/emitter.go:615-627"
    ]
   },
   {

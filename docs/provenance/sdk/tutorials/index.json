@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/index.md",
- "commit": "dc6d6f37cfabc0079dd9af47c52502e83f2a85af",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "Tutorial 4 covers SetVar()/GetVar()",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1318",
-    "sdk/conversation.go:1382"
+    "sdk/conversation.go:1557",
+    "sdk/conversation.go:1624"
    ]
   },
   {
@@ -16,7 +16,7 @@
    "claim": "Tutorial 5 implements approvals with OnToolAsync()",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:172"
+    "sdk/conversation_tools.go:370"
    ]
   },
   {

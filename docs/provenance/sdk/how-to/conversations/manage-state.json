@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/manage-state.md",
- "commit": "040ffc2791cf0cc1f5f6a5ad26cef1ce77092b9f",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "conv.SetVar(name, value string)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1318"
+    "sdk/conversation.go:1557"
    ]
   },
   {
@@ -15,7 +15,7 @@
    "claim": "conv.GetVar(name) returns (string, bool)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1382"
+    "sdk/conversation.go:1624"
    ]
   },
   {
@@ -23,7 +23,7 @@
    "claim": "conv.SetVars(map[string]any) sets many",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1335"
+    "sdk/conversation.go:1575"
    ]
   },
   {
@@ -31,7 +31,7 @@
    "claim": "variables are strings; SetVars formats values with %v",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1344"
+    "sdk/conversation.go:1584"
    ]
   },
   {
@@ -39,7 +39,7 @@
    "claim": "variables substitute into system prompts only; message text sent as written",
    "verdict": "true",
    "evidence": [
-    "sdk/session_vars.go:50"
+    "sdk/session_vars.go:51"
    ]
   },
   {
@@ -47,7 +47,7 @@
    "claim": "system_template with {{user_name}} placeholders",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:669"
+    "sdk/internal/pipeline/builder.go:851"
    ]
   },
   {
@@ -55,7 +55,7 @@
    "claim": "System prompt becomes 'You are helping Alice. They are a premium user.'",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1318"
+    "sdk/conversation.go:1557"
    ]
   },
   {
@@ -63,9 +63,9 @@
    "claim": "precedence: WithVariables < variables.Provider < SetVar/SetVars < WithJSONInput",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:711",
+    "sdk/conversation.go:807",
     "sdk/json_input.go:104",
-    "sdk/session_vars.go:50"
+    "sdk/session_vars.go:51"
    ]
   },
   {
@@ -73,7 +73,7 @@
    "claim": "sdk.WithVariables(map[string]string) at Open",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2681"
+    "sdk/options.go:2919"
    ]
   },
   {
@@ -81,7 +81,7 @@
    "claim": "values are resolved on every turn (unary)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1312"
+    "sdk/conversation.go:1551"
    ]
   },
   {
@@ -89,7 +89,7 @@
    "claim": "duplex renders the system prompt once; later SetVar stored but not reaching the provider; first logged as a warning",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1312"
+    "sdk/conversation.go:1551"
    ]
   },
   {
@@ -97,8 +97,8 @@
    "claim": "SetVarsFromEnv(prefix) strips prefix, lowercases name",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1356",
-    "sdk/conversation.go:1374"
+    "sdk/conversation.go:1597",
+    "sdk/conversation.go:1615"
    ]
   },
   {
@@ -106,8 +106,8 @@
    "claim": "variable methods are thread-safe",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1318",
-    "sdk/conversation.go:1382"
+    "sdk/conversation.go:1557",
+    "sdk/conversation.go:1624"
    ]
   },
   {
@@ -115,8 +115,9 @@
    "claim": "Fork returns a conversation with isolated variables",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1465",
-    "sdk/conversation.go:1472"
+    "sdk/conversation.go:1687",
+    "sdk/conversation.go:1749",
+    "sdk/conversation.go:1795"
    ]
   },
   {

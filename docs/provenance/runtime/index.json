@@ -1,24 +1,25 @@
 {
  "page": "docs/src/content/docs/runtime/index.md",
- "commit": "040ffc2791cf0cc1f5f6a5ad26cef1ce77092b9f",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "Runtime provides provider interfaces for implementing custom LLM providers",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:253-273"
+    "runtime/providers/provider.go:264-284"
    ]
   },
   {
    "id": 2,
-   "claim": "Quick start compiles: stage.NewPipelineBuilder().Chain(stage.NewProviderStage(provider, nil, nil, &stage.ProviderConfig{MaxTokens, Temperature})).Build()",
+   "claim": "Quick start: stage.NewPipelineBuilder().Chain(stage.NewProviderStage(provider, nil, nil, &stage.ProviderConfig{MaxTokens, Temperature})).Build() compiles",
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/builder.go:135",
     "runtime/pipeline/stage/builder.go:20",
     "runtime/pipeline/stage/builder.go:72",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1294",
+    "runtime/pipeline/stage/provider_aliases.go:60"
    ]
   },
   {
@@ -26,8 +27,8 @@
    "claim": "openai.NewProvider(id, model, baseURL, providers.ProviderDefaults{Temperature, MaxTokens}, includeRawOutput)",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/openai.go:199",
-    "runtime/providers/provider.go:200-215"
+    "runtime/providers/openai/openai.go:206",
+    "runtime/providers/provider.go:211-226"
    ]
   },
   {
@@ -35,10 +36,10 @@
    "claim": "types.Message{Role: \"user\"}.AddTextPart; stage.NewMessageElement(&msg); pipeline.Execute(ctx, input) returns (output, err); elem.Text is *string",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/element.go",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "runtime/pipeline/stage/pipeline.go:99",
-    "runtime/types/message.go:412"
+    "runtime/pipeline/stage/core_aliases.go:148",
+    "runtime/pipeline/stage/internal/core/element.go:76",
+    "runtime/pipeline/stage/pipeline.go:123",
+    "runtime/types/message.go:563"
    ]
   },
   {
@@ -46,15 +47,15 @@
    "claim": "Stage interface has Name, Type, Process(ctx, input, output)",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/stage.go"
+    "runtime/pipeline/stage/internal/core/stage.go:48"
    ]
   },
   {
    "id": 6,
-   "claim": "Stage types Transform, Accumulate, Generate, Sink with patterns 1:1/1:N, N:1, 0:N, N:0",
+   "claim": "Stage types Transform, Accumulate, Generate, Sink (plus Bidirectional) with 1:1/1:N, N:1, 0:N, N:0 patterns",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/stage.go"
+    "runtime/pipeline/stage/internal/core/stage.go:97"
    ]
   },
   {
@@ -62,55 +63,56 @@
    "claim": "tools Executor interface: Execute(ctx, descriptor, args) and Name()",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:441"
+    "runtime/tools/types.go:462"
    ]
   },
   {
    "id": 8,
-   "claim": "Architecture diagram: SDK -> Pipeline -> Stages -> Providers/Tools/Hooks; Providers -> OpenAI, Anthropic; Tools -> MCP",
+   "claim": "Architecture diagram: SDK -> Pipeline -> Stages -> Providers/Tools/Hooks; Providers -> OpenAI, Anthropic; Tools -> MCP; the provider stage calls the provider, runs tools and invokes hooks",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go",
-    "sdk/internal/pipeline/builder.go:532"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1294",
+    "runtime/pipeline/stage/provider_aliases.go:60",
+    "sdk/internal/pipeline/builder.go:989"
    ]
   },
   {
    "id": 9,
-   "claim": "Text mode flow: StateStoreLoad -> PromptAssembly -> Provider -> StateStoreSave",
-   "verdict": "false",
+   "claim": "Text mode core stages: StateStoreLoad, PromptAssembly, Provider, IncrementalSave",
+   "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_save.go",
-    "sdk/internal/pipeline/builder.go:644",
-    "sdk/internal/pipeline/builder.go:661",
-    "sdk/internal/pipeline/builder.go:807"
+    "sdk/internal/pipeline/builder.go:1019",
+    "sdk/internal/pipeline/builder.go:826",
+    "sdk/internal/pipeline/builder.go:843",
+    "sdk/internal/pipeline/builder.go:989"
    ]
   },
   {
    "id": 10,
-   "claim": "VAD mode flow: AudioTurn -> STT -> Provider -> TTS",
+   "claim": "VAD mode core stages: AudioTurn, STT, Provider, TTS",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder_vad.go:107",
-    "sdk/internal/pipeline/builder_vad.go:123",
-    "sdk/internal/pipeline/builder_vad.go:41",
-    "sdk/internal/pipeline/builder_vad.go:46"
+    "sdk/internal/pipeline/builder_vad.go:119",
+    "sdk/internal/pipeline/builder_vad.go:136",
+    "sdk/internal/pipeline/builder_vad.go:42",
+    "sdk/internal/pipeline/builder_vad.go:47"
    ]
   },
   {
    "id": 11,
-   "claim": "ASM mode flow: DuplexProvider",
+   "claim": "ASM mode core stage: DuplexProvider",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_session.go",
-    "sdk/internal/pipeline/builder.go:726-737"
+    "sdk/internal/pipeline/builder.go:918",
+    "sdk/internal/pipeline/builder.go:924"
    ]
   },
   {
    "id": 12,
-   "claim": "StreamElement struct fields (Text, Audio, Video, Image, Message, ToolCall, Part, MediaData, Sequence, Timestamp, Source, Priority, Meta, EndOfStream, EndOfTurn, Interrupt, Error)",
-   "verdict": "false",
+   "claim": "elem.Text is *string on StreamElement",
+   "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/element.go"
+    "runtime/pipeline/stage/internal/core/element.go:76"
    ]
   },
   {
@@ -118,7 +120,7 @@
    "claim": "types.Message has Role, Content, Parts",
    "verdict": "false",
    "evidence": [
-    "runtime/types/message.go:12"
+    "runtime/types/message.go:14"
    ]
   },
   {
@@ -126,15 +128,16 @@
    "claim": "PredictionResponse has Content, Parts, CostInfo, Latency, ToolCalls",
    "verdict": "false",
    "evidence": [
-    "runtime/providers/provider.go:190"
+    "runtime/providers/provider.go:201"
    ]
   },
   {
    "id": 15,
-   "claim": "Priority values Low, Normal, High, Critical",
+   "claim": "Stream element priorities Low, Normal, High, Critical",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/element.go"
+    "runtime/pipeline/stage/internal/core/element.go:129",
+    "runtime/pipeline/stage/internal/core/element.go:133"
    ]
   },
   {
@@ -157,7 +160,7 @@
    "claim": "Questions link goes to GitHub Discussions",
    "verdict": "false",
    "evidence": [
-    "runtime/providers/openai/openai.go:199"
+    "runtime/providers/openai/openai.go:206"
    ]
   },
   {
@@ -166,7 +169,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/credentials/resolver.go:46",
-    "runtime/providers/openai/openai.go:322"
+    "runtime/providers/openai/openai.go:329"
    ]
   }
  ]

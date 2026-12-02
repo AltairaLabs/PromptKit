@@ -3,7 +3,7 @@ title: Runtime Reference
 sidebar:
   order: 0
 verified:
-  commit: ffbed7c4b0fff266953352be5e73d4e308a97acf
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/evals/types.go
     - runtime/hooks/guardrails/adapter.go
@@ -13,6 +13,7 @@ verified:
     - runtime/pipeline/stage/internal/core/stage.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/pipeline/stage/internal/provider/tool_call_rate.go
+    - runtime/pipeline/stage/internal/provider/tool_runner.go
     - runtime/pipeline/stage/pipeline.go
     - runtime/pipeline/types.go
     - runtime/providers/claude/claude.go

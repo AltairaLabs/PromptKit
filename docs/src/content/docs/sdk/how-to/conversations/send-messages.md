@@ -4,7 +4,7 @@ description: Send messages, stream replies, read history, handle errors and atta
 sidebar:
   order: 2
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - pkg/config/types.go
     - runtime/events/redact.go
@@ -20,6 +20,7 @@ verified:
     - sdk/options.go
     - sdk/response.go
     - sdk/streaming.go
+    - sdk/turn_gate.go
 ---
 Send a message to a conversation and read the reply, as a whole or as a stream.
 

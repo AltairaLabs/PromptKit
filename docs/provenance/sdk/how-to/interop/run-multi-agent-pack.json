@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/interop/run-multi-agent-pack.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -26,9 +26,8 @@
    "claim": "Members listed in the agent's prompt tools, bare or a2a-qualified, resolve to agent tools with a required query argument",
    "verdict": "true",
    "evidence": [
-    "sdk/agent_resolver.go:105",
-    "sdk/agent_resolver.go:131",
-    "sdk/capability_a2a.go:84"
+    "sdk/agent_resolver.go:113",
+    "sdk/capability_a2a.go:91"
    ]
   },
   {
@@ -61,7 +60,7 @@
    "evidence": [
     "sdk/multi_agent_open.go:106",
     "sdk/multi_agent_open.go:85",
-    "sdk/options.go:2459"
+    "sdk/options.go:2698"
    ]
   },
   {
@@ -71,6 +70,25 @@
    "evidence": [
     "sdk/local_agent_executor.go:11",
     "sdk/multi_agent_open.go:103"
+   ]
+  },
+  {
+   "id": "n1",
+   "claim": "A member is one tool however many skills its card lists; several skills add a line each to the description and leave the skill ID unset; a card with no skills is not offered",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_resolver.go:160",
+    "sdk/agent_resolver.go:239",
+    "sdk/agent_resolver.go:248"
+   ]
+  },
+  {
+   "id": "n2",
+   "claim": "MultiAgentSession.Complete completes the entry and every member that can be completed, running on_conversation_complete evals, and closes the rest; errors are joined",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent.go:65",
+    "sdk/multi_agent.go:79"
    ]
   }
  ]

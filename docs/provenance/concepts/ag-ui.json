@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/concepts/ag-ui.md",
- "commit": "ebf8d92f226c18ca12b790f73b09a762bd8d2512",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
@@ -13,7 +13,7 @@
    "claim": "AG-UI request/response: RunAgentInput POST, SSE stream of typed events",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:291"
+    "sdk/agui/adapter.go:436"
    ]
   },
   {
@@ -27,26 +27,30 @@
    "claim": "tools are frontend tools the application executes",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:156",
-    "sdk/agui/convert.go:241"
+    "sdk/agui/adapter.go:222",
+    "sdk/agui/convert.go:282"
    ]
   },
   {
    "id": 5,
-   "claim": "Example SSE events",
+   "claim": "The example SSE stream and the tool-then-answer sequence show the events a run emits, in order, with text streamed in chunks",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:364-415",
-    "sdk/agui/adapter.go:547"
+    "sdk/agui/adapter.go:373-448",
+    "sdk/agui/adapter.go:714-746",
+    "sdk/agui/adapter_stream.go:152-173",
+    "sdk/agui/adapter_stream.go:40-77"
    ]
   },
   {
    "id": 6,
-   "claim": "Adapter emits lifecycle/text/tool/state snapshot/step events only",
+   "claim": "The adapter emits lifecycle, text, reasoning, tool call, state, messages snapshot, step and RAW events only",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:364-415",
-    "sdk/agui/adapter.go:547"
+    "sdk/agui/adapter.go:373-448",
+    "sdk/agui/adapter.go:760-786",
+    "sdk/agui/adapter_reasoning.go:20-61",
+    "sdk/agui/adapter_state.go:32-59"
    ]
   },
   {
@@ -54,7 +58,7 @@
    "claim": "RUN_FINISHED with interrupt outcome",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:482-500"
+    "sdk/agui/adapter.go:743"
    ]
   },
   {
@@ -62,8 +66,8 @@
    "claim": "sdk/agui converters and EventAdapter",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:186-200",
-    "sdk/agui/convert.go:86"
+    "sdk/agui/adapter.go:300-314",
+    "sdk/agui/convert.go:98"
    ]
   },
   {
@@ -76,27 +80,31 @@
   },
   {
    "id": 10,
-   "claim": "event mapping table",
+   "claim": "The event mapping table lists what each turn activity emits and in what order",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:364-415",
-    "sdk/agui/adapter.go:506"
+    "sdk/agui/adapter.go:373-448",
+    "sdk/agui/adapter.go:580-584",
+    "sdk/agui/adapter_stream.go:133-173",
+    "sdk/agui/adapter_usage.go:93-119"
    ]
   },
   {
    "id": 11,
-   "claim": "TOOL_CALL_ARGS only when the call has arguments",
+   "claim": "TOOL_CALL_ARGS is emitted only when the call has arguments",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:547"
+    "sdk/agui/adapter_stream.go:232-238"
    ]
   },
   {
    "id": 12,
-   "claim": "tool-then-answer turn: two assistant messages, sequence block",
+   "claim": "A tool-then-answer turn carries two assistant messages with the call and its result between them",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:506"
+    "sdk/agui/adapter.go:760-786",
+    "sdk/agui/adapter_stream.go:152-183",
+    "sdk/agui/adapter_stream.go:190-211"
    ]
   },
   {
@@ -104,8 +112,8 @@
    "claim": "OpenWorkflow + NewWorkflowEventAdapter steps; WithWorkflowSteps(false)",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:140",
-    "sdk/agui/adapter.go:214",
+    "sdk/agui/adapter.go:202",
+    "sdk/agui/adapter.go:328",
     "sdk/workflow.go:104"
    ]
   },
@@ -114,7 +122,7 @@
    "claim": "TOOL_CALL_RESULT never empty",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:585"
+    "sdk/agui/adapter.go:884"
    ]
   },
   {
@@ -122,30 +130,31 @@
    "claim": "frontend tool call ends run unanswered; tool message JSON; error set; RunResume; no echo",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:310",
-    "sdk/agui/convert.go:241"
+    "sdk/agui/adapter.go:466",
+    "sdk/agui/convert.go:282"
    ]
   },
   {
    "id": 16,
-   "claim": "approval hold interrupt outcome JSON; resume JSON; ResolveTool/RejectTool; RunContinue emits TOOL_CALL_RESULT",
+   "claim": "An approval hold ends the run with an interrupt outcome; ResolveTool/RejectTool then RunContinue emits TOOL_CALL_RESULT",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:331",
-    "sdk/agui/adapter.go:482-500",
-    "sdk/conversation_tools.go:172",
-    "sdk/conversation_tools.go:236",
-    "sdk/conversation_tools.go:321"
+    "sdk/agui/adapter.go:490-498",
+    "sdk/agui/adapter.go:714-746",
+    "sdk/agui/adapter.go:760-786",
+    "sdk/conversation_tools.go:549",
+    "sdk/conversation_tools.go:687"
    ]
   },
   {
    "id": 17,
-   "claim": "input fields table",
+   "claim": "The input fields table describes what the integration does with each RunAgentInput field",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:364-415",
-    "sdk/agui/convert.go:241",
-    "sdk/agui/convert.go:303"
+    "sdk/agui/adapter.go:466-476",
+    "sdk/agui/adapter_input.go:72-127",
+    "sdk/agui/convert.go:282-296",
+    "sdk/agui/convert.go:98-105"
    ]
   },
   {
@@ -153,18 +162,20 @@
    "claim": "never drops events; 64 buffer",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:20",
-    "sdk/agui/adapter.go:828"
+    "sdk/agui/adapter.go:1192",
+    "sdk/agui/adapter.go:22"
    ]
   },
   {
    "id": 19,
-   "claim": "does not stream tokens; no pending calls on RUN_FINISHED; new ids; new input only",
+   "claim": "What the adapter does not do: stream every run, order runtime events, send protocolVersion, reasoning encrypted values, report cost, give every streamed message its stored id, give old messages stable ids, read history/context/tools without options",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:482-500",
-    "sdk/agui/adapter.go:547",
-    "sdk/agui/convert.go:86"
+    "sdk/agui/adapter.go:436-448",
+    "sdk/agui/adapter.go:555-560",
+    "sdk/agui/adapter.go:714-758",
+    "sdk/agui/adapter_stream.go:133-150",
+    "sdk/agui/convert.go:98-105"
    ]
   },
   {
@@ -175,12 +186,165 @@
   },
   {
    "id": "21",
-   "claim": "WithRuntimeEvents forwards bus events as RAW events, source promptkit; asynchronous; closed after terminal event; state snapshot omitted on provider error",
+   "claim": "WithRuntimeEvents forwards bus events as RAW events with source promptkit, asynchronously, none after the terminal event; STATE_SNAPSHOT omitted on provider error or no state",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:175",
-    "sdk/agui/adapter.go:376-380",
-    "sdk/agui/adapter.go:417-480"
+    "sdk/agui/adapter.go:1192-1210",
+    "sdk/agui/adapter.go:228-246",
+    "sdk/agui/adapter.go:597-602",
+    "sdk/agui/adapter.go:636-693",
+    "sdk/agui/adapter_state.go:32-45"
+   ]
+  },
+  {
+   "id": "f1",
+   "claim": "WithFrontendTools makes RunSend pass sdk.WithClientTools to the turn; tools offered with name, description, parameters as sent",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agui/adapter_input.go:123",
+    "sdk/agui/adapter_input.go:148",
+    "sdk/frontend_tools.go:80"
+   ]
+  },
+  {
+   "id": "f10",
+   "claim": "WithClientHistory replaces history via ReplaceHistory/WithHistory before sending",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agui/adapter_input.go:142",
+    "sdk/agui/adapter_input.go:72",
+    "sdk/history.go:108",
+    "sdk/history.go:32"
+   ]
+  },
+  {
+   "id": "f11",
+   "claim": "system, developer and reasoning messages of client history are dropped",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agui/adapter_input.go:142",
+    "sdk/agui/adapter_input.go:185"
+   ]
+  },
+  {
+   "id": "f12",
+   "claim": "Stored copy wins: by id, verbatim prefix, or word-for-word excluded message; edits under stored id ignored",
+   "verdict": "true",
+   "evidence": [
+    "sdk/history.go:211",
+    "sdk/history.go:239"
+   ]
+  },
+  {
+   "id": "f13",
+   "claim": "Excluded (blocked/interrupted) turns stay out of model context in any order",
+   "verdict": "true",
+   "evidence": [
+    "sdk/history.go:332"
+   ]
+  },
+  {
+   "id": "f14",
+   "claim": "Refused history: tool result answering no call, call without result, >1000 messages or 16 MiB added; echoed messages not counted",
+   "verdict": "true",
+   "evidence": [
+    "sdk/history.go:178",
+    "sdk/history.go:192",
+    "sdk/history.go:23",
+    "sdk/history.go:24"
+   ]
+  },
+  {
+   "id": "f15",
+   "claim": "RunResume/RunContinue do not read WithClientHistory",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agui/adapter_input.go:72"
+   ]
+  },
+  {
+   "id": "f16",
+   "claim": "Input table: messages row (WithClientHistory) and tools row (WithFrontendTools) behaviors",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agui/adapter_input.go:123",
+    "sdk/agui/adapter_input.go:72"
+   ]
+  },
+  {
+   "id": "f2",
+   "claim": "RunResume/RunContinue still offer the turn's tools; next RunSend offers its own input's tools",
+   "verdict": "true",
+   "evidence": [
+    "sdk/frontend_tools.go:132",
+    "sdk/frontend_tools.go:57",
+    "sdk/history.go:161"
+   ]
+  },
+  {
+   "id": "f3",
+   "claim": "Each tool is an input of the conversation's toolset, never registered on a tool registry",
+   "verdict": "true",
+   "evidence": [
+    "sdk/frontend_tools.go:37",
+    "sdk/session_tools.go:277"
+   ]
+  },
+  {
+   "id": "f4",
+   "claim": "Arguments checked against client's schema",
+   "verdict": "true",
+   "evidence": [
+    "sdk/frontend_tools.go:59"
+   ]
+  },
+  {
+   "id": "f5",
+   "claim": "Name must be 1 to 64 of A-Za-z0-9_-",
+   "verdict": "true",
+   "evidence": [
+    "sdk/frontend_tools.go:114",
+    "sdk/frontend_tools.go:32"
+   ]
+  },
+  {
+   "id": "f6",
+   "claim": "Name conflict with existing/system tool fails before model call with sdk.ErrToolNameConflict",
+   "verdict": "true",
+   "evidence": [
+    "sdk/frontend_tools.go:123",
+    "sdk/frontend_tools.go:126",
+    "sdk/frontend_tools.go:19",
+    "sdk/history.go:152"
+   ]
+  },
+  {
+   "id": "f7",
+   "claim": "A host-registered tool under an offered name later wins; model not offered client tool",
+   "verdict": "true",
+   "evidence": [
+    "sdk/frontend_tools.go:142",
+    "sdk/frontend_tools.go:156"
+   ]
+  },
+  {
+   "id": "f8",
+   "claim": "At most 128 frontend tools, description+schema at most 64 KiB",
+   "verdict": "true",
+   "evidence": [
+    "sdk/frontend_tools.go:120",
+    "sdk/frontend_tools.go:24",
+    "sdk/frontend_tools.go:27",
+    "sdk/frontend_tools.go:90"
+   ]
+  },
+  {
+   "id": "f9",
+   "claim": "ToolResultProvider never asked to answer a frontend tool call",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agui/adapter_input.go:120",
+    "sdk/agui/adapter_input.go:174"
    ]
   }
  ]

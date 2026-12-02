@@ -4,7 +4,7 @@ description: Declare speech synthesis and transcription providers in RuntimeConf
 sidebar:
   order: 20
 verified:
-  commit: 871dab9b182c410568ed21bad890a9d87d74b2c2
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - pkg/config/role.go
     - pkg/config/runtime_config.go
@@ -12,20 +12,12 @@ verified:
     - runtime/credentials/resolver.go
     - runtime/providers/base/factory.go
     - runtime/providers/base/platform_transport.go
-    - runtime/stt/batch.go
-    - runtime/stt/cartesia.go
-    - runtime/stt/cartesia_register.go
-    - runtime/stt/elevenlabs.go
-    - runtime/stt/elevenlabs_register.go
     - runtime/stt/factory.go
     - runtime/stt/openai.go
     - runtime/stt/openai_register.go
     - runtime/tts/cartesia_register.go
-    - runtime/tts/elevenlabs.go
     - runtime/tts/elevenlabs_register.go
     - runtime/tts/factory.go
-    - runtime/tts/gemini.go
-    - runtime/tts/gemini_register.go
     - runtime/tts/openai.go
     - runtime/tts/openai_register.go
     - sdk/options.go

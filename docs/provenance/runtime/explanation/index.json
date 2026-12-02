@@ -1,13 +1,18 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/index.md",
- "commit": "ffbed7c4b0fff266953352be5e73d4e308a97acf",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "Text-mode stage order statestore_load, variable_provider, prompt_assembly, template, provider, incremental_save",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:491-532"
+    "runtime/pipeline/stage/stages_core.go:211",
+    "runtime/pipeline/stage/stages_core.go:42",
+    "runtime/pipeline/stage/stages_utilities.go:167",
+    "runtime/pipeline/stage/stages_utilities.go:419",
+    "sdk/internal/pipeline/builder.go:570",
+    "sdk/internal/pipeline/builder.go:621"
    ]
   },
   {
@@ -23,7 +28,7 @@
    "claim": "Three modes text, VAD, ASM",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:726-742"
+    "sdk/internal/pipeline/builder.go:918-949"
    ]
   },
   {
@@ -31,7 +36,7 @@
    "claim": "Each stage runs in its own goroutine joined by channels",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:480-520"
+    "runtime/pipeline/stage/pipeline.go:571-611"
    ]
   },
   {
@@ -40,7 +45,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/tools/registry.go:82",
-    "runtime/tools/types.go:441"
+    "runtime/tools/types.go:462"
    ]
   }
  ]

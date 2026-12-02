@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/08-tts-integration.md",
- "commit": "871dab9b182c410568ed21bad890a9d87d74b2c2",
+ "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
  "claims": [
   {
    "id": 1,
    "claim": "tts.NewOpenAI(apiKey) and SynthesisConfig Voice/Format/Speed",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/openai.go:95",
-    "runtime/tts/service.go:103"
+    "runtime/tts/openai.go:114",
+    "runtime/tts/service.go:104"
    ]
   },
   {
@@ -16,17 +16,19 @@
    "claim": "constructor makes no request; Synthesize returns the response body",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/openai.go:192-208",
-    "runtime/tts/openai.go:224",
-    "runtime/tts/openai.go:95"
+    "runtime/tts/openai.go:114",
+    "runtime/tts/openai.go:206-222",
+    "runtime/tts/openai.go:238"
    ]
   },
   {
    "id": 3,
-   "claim": "SupportedVoices output for OpenAI",
+   "claim": "SupportedVoices for OpenAI prints the 13 voices shown, and ballad, verse, marin and cedar say in their Description that tts-1 and tts-1-hd cannot speak them.",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/openai.go:334"
+    "runtime/tts/openai.go:347",
+    "runtime/tts/openai.go:353",
+    "runtime/tts/service.go:254"
    ]
   },
   {
@@ -34,8 +36,8 @@
    "claim": "ModelTTS1HD constant; default model tts-1",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/openai.go:101",
-    "runtime/tts/openai.go:36"
+    "runtime/tts/openai.go:120",
+    "runtime/tts/openai.go:35"
    ]
   },
   {
@@ -43,9 +45,9 @@
    "claim": "sdk.Open, Send, Response.Text",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:302",
+    "sdk/conversation.go:362",
     "sdk/response.go:99",
-    "sdk/sdk.go:90"
+    "sdk/sdk.go:92"
    ]
   },
   {
@@ -53,7 +55,7 @@
    "claim": "VADModeConfig Voice and Speed feed the TTS stage",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3315"
+    "sdk/options.go:3582"
    ]
   }
  ]

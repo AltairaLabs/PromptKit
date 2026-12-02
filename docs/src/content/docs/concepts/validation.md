@@ -4,7 +4,7 @@ description: One check system serves assertions, guardrails and evals; this page
 sidebar:
   order: 4
 verified:
-  commit: ffbed7c4b0fff266953352be5e73d4e308a97acf
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - pkg/config/runtime_config.go
     - runtime/evals/handlers/a2a_eval.go

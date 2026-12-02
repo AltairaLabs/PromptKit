@@ -4,18 +4,17 @@ description: Patch the description and schemas of the tools a conversation offer
 sidebar:
   order: 4
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
   sources:
     - runtime/memory/store.go
     - runtime/memory/tools.go
+    - runtime/toolset/builder.go
     - runtime/toolset/catalog.go
+    - sdk/capability_adapter.go
     - sdk/capability_memory.go
-    - sdk/conversation.go
-    - sdk/conversation_tools.go
     - sdk/options.go
     - sdk/session_tools.go
     - sdk/tool_descriptor_override.go
-    - sdk/workflow.go
 ---
 
 Capabilities such as memory, workflow and A2A offer their tools with built-in descriptors (description, input schema, output schema). Use `WithToolDescriptorOverride` to patch a descriptor, for example to add a domain-specific parameter or constrain a value with an `enum`. The override applies to the conversation's tool catalog, so it works on any tool the conversation offers: a capability's, a pack tool or a tool you registered.
@@ -100,7 +99,9 @@ The override applies once, to the conversation's tool catalog, after any exec bi
 
 Overrides change the descriptor only. The executor stays the one the capability binds, and other tools and the capability lifecycle are unaffected.
 
-A tool that your own `StatefulCapability` registers in `RefreshTools` is not in the catalog, so no override reaches it. Register it in `RefreshTools` as you want it offered.
+Your own `sdk.Capability` takes part in two ways. The conversation runs its `RegisterTools` once, against a scratch registry, and the tools it registers join the catalog as host tools, so an override reaches them. A `StatefulCapability`'s `RefreshTools` runs at each workflow state, and what it registers is that capability's offer for the state. Those tools are not in the catalog, so no override reaches them: register them in `RefreshTools` as you want them offered.
+
+An executor that your capability registers under the name `local`, `client` or `mcp` does not replace the conversation's own executor of that name.
 
 ## Verify
 
