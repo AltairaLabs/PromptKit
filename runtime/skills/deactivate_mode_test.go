@@ -267,6 +267,8 @@ func TestWithoutForgottenInstructions(t *testing.T) {
 	out := WithoutForgottenInstructions(msgs)
 	require.Len(t, out, len(msgs))
 	assert.Equal(t, `Skill "billing" was deactivated; its instructions were removed.`, toolText(out[2]))
+	assert.Equal(t, `Skill "billing" was deactivated; its instructions were removed.`, out[2].Content,
+		"Content carries the stripped text too")
 	assert.Equal(t, `{"instructions":"Handle shipping."}`, toolText(out[4]), "a failed deactivation forgets nothing")
 	assert.Equal(t, billingAct, toolText(out[10]), "re-activated after the deactivation")
 	assert.Equal(t, billingAct, toolText(msgs[2]), "the input is not modified")

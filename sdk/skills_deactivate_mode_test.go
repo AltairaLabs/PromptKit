@@ -139,18 +139,23 @@ func TestSkillsDeactivate_ModesThroughAConversation(t *testing.T) {
 		deactivated   string   // skill__deactivate's result
 		refundResult  string
 		lastActivated string // the activation's result in the last round's messages
+		active        []string
+		revoked       []string
 	}{
 		{
 			mode: skills.DeactivateRevoke, activeAfter: baseSkillTools,
 			deactivated: revokedResult, refundResult: refused, lastActivated: activationResult,
+			active: []string{}, revoked: []string{"refund-processing"},
 		},
 		{
 			mode: skills.DeactivateNoop, activeAfter: nil,
 			deactivated: "{\n  \"removed_tools\": []\n}", refundResult: "refunded", lastActivated: activationResult,
+			active: []string{"refund-processing"}, revoked: []string{},
 		},
 		{
 			mode: skills.DeactivateRevokeAndForget, activeAfter: baseSkillTools,
 			deactivated: revokedResult, refundResult: refused, lastActivated: forgotten,
+			active: []string{}, revoked: []string{"refund-processing"},
 		},
 	} {
 		t.Run(string(tc.mode), func(t *testing.T) {
@@ -179,6 +184,9 @@ func TestSkillsDeactivate_ModesThroughAConversation(t *testing.T) {
 			assert.Equal(t, tc.deactivated, toolResultText(t, last, "deact"))
 			assert.Equal(t, tc.refundResult, toolResultText(t, last, "call"))
 			assert.Equal(t, tc.lastActivated, toolResultText(t, last, "act"))
+
+			assert.Equal(t, tc.active, conv.skillSet.Names(), "active skills after the deactivation")
+			assert.Equal(t, tc.revoked, conv.skillSet.Revoked(), "revoked skills after the deactivation")
 
 			stored := conv.Messages(context.Background())
 			assert.Equal(t, activationResult, toolResultText(t, stored, "act"), "the stored history keeps them")

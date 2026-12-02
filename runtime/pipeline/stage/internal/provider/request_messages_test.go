@@ -54,3 +54,33 @@ func TestProviderStage_RequestMessagesRewritesWhatIsSent(t *testing.T) {
 		})
 	}
 }
+
+// The structured-output re-ask is a request to the model too: RequestMessages
+// rewrites what it sends, as it does every round's.
+func TestFinalTurn_ReaskSendsRequestMessages(t *testing.T) {
+	p := &reaskHistorySpy{schemaSpyProvider: &schemaSpyProvider{toolRounds: 1}}
+	reg := registryWithTools(t, "probe")
+	reg.RegisterExecutor(staticExecutor{})
+	turnState := core.NewTurnState()
+	turnState.SystemPrompt = "sys"
+	turnState.AllowedTools = []string{"probe"}
+	stage := NewProviderStageWithTurnState(p, reg, nil, &ProviderConfig{
+		MaxTokens: 100, ResponseFormat: jsonSchemaFormat(),
+		RequestMessages: func(msgs []types.Message) []types.Message {
+			out := make([]types.Message, len(msgs))
+			for i, m := range msgs {
+				m.Content = strings.ToUpper(m.Content)
+				out[i] = m
+			}
+			return out
+		},
+	}, nil, nil, turnState)
+	userMsg := types.Message{Role: core.RoleUser, Content: "go"}
+	runTestStage(t, stage, []core.StreamElement{core.NewMessageElement(&userMsg)})
+
+	require.Len(t, p.seen, 3, "a tool round, the round that ends the loop, and the re-ask")
+	for i, msgs := range p.seen {
+		require.NotEmpty(t, msgs, "call %d", i+1)
+		assert.Equal(t, "user:GO", roleLines(msgs)[0], "call %d sends the rewritten messages", i+1)
+	}
+}

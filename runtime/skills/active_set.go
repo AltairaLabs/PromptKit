@@ -72,12 +72,24 @@ func (s *ActiveSet) Filter() string {
 // the revoked skills (see [ActiveSet.Revoked]) are dropped too, and the
 // turn's selection is cleared. [Executor.EnterState] also preloads.
 //
+// The turn's selection is cleared too, so the selector narrows nothing for
+// the rest of a turn in which the state changed mid-turn.
+//
+// The skills offered (skill__activate's index) follow the session's workflow
+// state, not this filter alone: set both together. Call
+// [Executor.EnterState] instead to have the preloaded skills the filter
+// admits activated again.
+//
 // Only this set is affected — a workflow state narrowing one conversation's
 // skills cannot narrow another's.
 func (s *ActiveSet) SetFilter(glob string) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.setFilterLocked(glob)
+}
 
+// setFilterLocked is SetFilter. The caller holds s.mu.
+func (s *ActiveSet) setFilterLocked(glob string) []string {
 	s.filter = glob
 	s.selection = nil
 	clear(s.revoked)

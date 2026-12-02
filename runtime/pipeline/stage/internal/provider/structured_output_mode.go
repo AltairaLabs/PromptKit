@@ -222,7 +222,7 @@ func (tl *toolLoop) reaskUnderSchema(ctx context.Context, rr RoundRef) {
 
 	req := providers.PredictionRequest{
 		System:         tl.acc.systemPrompt,
-		Messages:       prior,
+		Messages:       s.requestMessages(prior),
 		Seed:           s.config.Seed,
 		ResponseFormat: s.config.ResponseFormat,
 		Metadata:       tl.acc.metadata,

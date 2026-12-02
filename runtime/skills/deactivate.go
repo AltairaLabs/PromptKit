@@ -54,9 +54,11 @@ func (e *Executor) EnterState(set *ActiveSet, filter string) (dropped []string) 
 	if set == nil {
 		set = e.own
 	}
-	dropped = set.SetFilter(filter)
 	set.mu.Lock()
 	defer set.mu.Unlock()
+	// One lock across the filter change and the preloads, so no activation
+	// lands between them.
+	dropped = set.setFilterLocked(filter)
 	for _, name := range e.preloaded() {
 		if _, ok := set.active[name]; ok {
 			continue
@@ -145,10 +147,13 @@ func WithoutForgottenInstructions(msgs []types.Message) []types.Message {
 			if out == nil {
 				out = append([]types.Message(nil), msgs...)
 			}
-			stripped := types.NewTextToolResult(res.ID, res.Name,
-				fmt.Sprintf("Skill %q was deactivated; its instructions were removed.", skill))
+			text := fmt.Sprintf("Skill %q was deactivated; its instructions were removed.", skill)
+			stripped := types.NewTextToolResult(res.ID, res.Name, text)
 			stripped.LatencyMs = res.LatencyMs
 			out[i].ToolResult = &stripped
+			// Content carries the result's text too, for what reads it
+			// (replay, token counts), so it is replaced with it.
+			out[i].Content = text
 		}
 	}
 	if out == nil {

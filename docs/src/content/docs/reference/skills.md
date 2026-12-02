@@ -289,7 +289,7 @@ An in-process `selection.Selector` (`Name`, `Init`, `Select`) registered with `W
 
 A `skills.SkillSelector` passed to `WithSkillSelectorOption` runs on the same path. It runs once per turn, with the user's message as its query, and is not consulted for a turn with no text. Each skill reaches it as a `skills.SkillMetadata` with its name, description, `metadata` and `allowed-tools`, so a selector can choose skills by the tools they grant. `TagSelector` reads the comma-separated `tags` entry in a skill's `metadata`. An error or an empty choice narrows nothing. A selector bound in the runtime config takes precedence over one passed to `WithSkillSelectorOption`.
 
-The selector does not change the `skill__activate` index, which lists every skill the state admits on every turn, so the tools array does not change from turn to turn. `skill__activate` refuses a skill the selector did not choose with `skill "<name>" is not available for this turn (the skills selector chose: <names>)`. A skill already active stays active.
+The selector does not change the `skill__activate` index, which lists every skill the state admits on every turn, so the tools array does not change from turn to turn. `skill__activate` refuses a skill the selector did not choose with `skill "<name>" is not available for this turn (the skills selector chose: <names>)`. A skill already active stays active. A workflow state change clears the turn's choice, so after a mid-turn transition the selector narrows nothing for the rest of that turn.
 
 ### Programmatic capability
 

@@ -390,15 +390,16 @@ func (e *Executor) admittedFor(filter string) []SkillMetadata {
 // SelectSkillsIn asks the configured external selector which of the skills
 // set's filter admits are relevant to query, and returns their names. It
 // returns nil when nothing narrows the choice: no selector, an empty query, a
-// selector failure, or a selection of every admitted skill.
+// selector failure, a choice that names no admitted skill, or a selection of
+// every admitted skill.
 //
 // The result is meant to be computed once per user turn and handed to
-// [Executor.SkillIndexIn] on each round, so the selector runs once per turn
-// while the index still follows filter changes made mid-turn.
+// [ActiveSet.SetSelection], which [Executor.ActivateIn] enforces: the
+// skill__activate index does not change per turn.
 func (e *Executor) SelectSkillsIn(ctx context.Context, query string, set *ActiveSet) []string {
 	admitted := e.admittedIn(set)
 	narrowed := e.applyNewSelector(ctx, query, admitted)
-	if len(narrowed) == len(admitted) {
+	if len(narrowed) == 0 || len(narrowed) == len(admitted) {
 		return nil
 	}
 	names := make([]string, 0, len(narrowed))
