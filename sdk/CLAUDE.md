@@ -94,7 +94,7 @@ Consequences, and they bite:
   a workflow commit (`onTransitionCommitted`, which runs inside the
   resolver mid-turn), and after a skill activates or deactivates (the skills
   capability's `ChangeKey` hook). A skill's grant is appended to the array,
-  capped by the pack's `tools`. Composition steps get
+  capped by the pack's `tools` plus the session's MCP tools (#2958). Composition steps get
   `toolset.ComputeStep`, and their calls count toward the workflow's
   `max_tool_calls`. See #1957 and `sdk/session_toolset_test.go`.
 - **Duplex renders the system prompt once per session, not per turn.** The

@@ -24,6 +24,7 @@ verified:
     - sdk/conversation_tools.go
     - sdk/exec_tools.go
     - sdk/internal/pack/load.go
+    - sdk/mcp_session_tools.go
     - sdk/mcp_tool_sync.go
     - sdk/options.go
     - sdk/sdk.go
@@ -194,18 +195,20 @@ sequenceDiagram
     MR->>S: Connect, initialize, tools/list
     S-->>MR: Tool list
     MR-->>C: Tools by server
-    C->>TR: Register mcp__server__tool descriptors
+    C->>C: Keep each server's first listing as the session's snapshot
     S-->>MR: notifications/tools/list_changed
     MR->>S: tools/list
     MR-->>C: OnToolsChanged
-    C->>TR: Replace or remove descriptors
+    C->>C: Keep the snapshot, publish mcp.tools.changed
 ```
 
-When the SDK builds the pipeline, it registers the `MCPExecutor` and lists every server's tools in parallel. Each tool becomes a descriptor named `mcp__<server>__<tool>` with mode `mcp`, after the server's `ToolFilter` is applied. If a server cannot be listed, the SDK retries in the background with exponential backoff, from one second up to one minute, so a slow-starting server does not leave the conversation without its tools. When a server reports that its tool list changed, the registry re-reads it and the SDK replaces or removes the descriptors, so the next turn offers the new set.
+When the SDK builds the pipeline, it registers the `MCPExecutor` and lists every server's tools in parallel. Each tool becomes a descriptor named `mcp__<server>__<tool>` with mode `mcp`, after the server's `ToolFilter` is applied. The descriptors are the session's snapshot of the server, an input of the conversation's toolset (`toolset.Inputs.SessionMCPTools`). No tool registry holds them, so two conversations over one host registry (`WithToolRegistry`) do not see each other's MCP tools. If a server cannot be listed, the SDK retries in the background with exponential backoff, from one second up to one minute, and the first listing that succeeds joins the snapshot: the running conversation offers its tools from the next turn.
+
+A server's later listing does not change a running conversation. When a server reports that its tool list changed, the registry re-reads it, and each conversation over it keeps its snapshot and publishes `mcp.tools.changed` (`events.MCPToolsChangedData`): the tools added and removed, and `GlobAdmitted`, the added tools a trailing-`*` entry of the prompt's tools list matches. A conversation opened afterwards, or a fork, lists the servers again and gets the new list. A tool the server removed stays offered until the conversation ends. A call to it does not reach the server: the model gets `Tool execution failed: MCP tool <name> is no longer available: server "<server>" removed it after this conversation started`.
 
 Registry clients connect lazily. The first `GetClient` for a server starts it, and a dead client is replaced on the next use. `RegistryOptions.MaxProcesses` caps concurrent server processes. A client whose connection drops reconnects up to `MaxReconnectAttempts` times (3 by default), and connecting is retried up to `MaxRetries` times. A `tools/call` is never retried, because a tool may have side effects.
 
-MCP tools are not implicit. The model sees one only when the prompt's tool list names it, either exactly or with a wildcard such as `mcp__filesystem__*`. Capability tools (`skill__`, `a2a__`, `workflow__`, `memory__`, `image__`, `video__`) are offered without a listing.
+MCP tools are not implicit. The model sees one only when the prompt's tool list names it, either exactly or with a wildcard such as `mcp__filesystem__*`, or an active skill grants it by exact name. Capability tools (`skill__`, `a2a__`, `workflow__`, `memory__`, `image__`, `video__`) are offered without a listing.
 
 ### Execution and results
 
@@ -312,6 +315,7 @@ The loop also excludes a tool from later rounds after its second error result in
 
 - Lazy connection keeps unused MCP servers from starting, and the first call to a server pays the startup cost. The background retry covers a server that was down when the conversation opened.
 - Skipping result validation for MCP tools avoids failing calls on loose server schemas, and the cost is that unstructured results reach the model unchecked.
+- Keeping a session's MCP snapshot keeps its tools array, and the provider's prompt cache, stable when a server changes its list. A tool a server adds mid-session reaches only the conversations that open afterwards, and a removed tool stays offered and fails when called.
 - Never retrying `tools/call` protects against duplicated side effects. A flaky server surfaces as tool errors the model must handle.
 - Limits are enforced by the provider stage, not the registry. A host that calls `Registry.Execute` directly gets validation and routing but none of the policy.
 

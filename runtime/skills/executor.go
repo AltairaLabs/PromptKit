@@ -71,9 +71,12 @@ type ExecutorConfig struct {
 	// NewSelector is the external selector for narrowing the skill index. It
 	// takes precedence over Selector.
 	NewSelector selection.Selector
-	PackTools   []string // all tools declared in the pack
-	MaxActive   int      // 0 = unlimited
-	ConfigDir   string   // base directory for computing relative skill paths in filters
+	// PackTools are all the tools declared in the pack. A skill may grant one
+	// of them, or an MCP tool (mcp__<server>__<tool>) by exact name: the
+	// session checks an MCP grant against the tools its MCP servers list.
+	PackTools []string
+	MaxActive int    // 0 = unlimited
+	ConfigDir string // base directory for computing relative skill paths in filters
 	// Deactivate is what skill__deactivate does (skills.deactivate). Empty
 	// means DeactivateRevoke.
 	Deactivate DeactivateMode
@@ -126,7 +129,7 @@ type Activation struct {
 }
 
 // ActivateIn activates a skill into the caller's ActiveSet and returns its
-// instructions and the tools it grants (capped by the pack's tools).
+// instructions and the tools it grants (pack tools and MCP tools).
 //
 // Activation is idempotent: activating an already-active skill returns its
 // instructions again. It fails when the skill does not exist, when the set's
@@ -260,7 +263,7 @@ func (e *Executor) DeactivateIn(set *ActiveSet, name string) (removedTools []str
 }
 
 // ToolsFor returns the aggregate set of tools granted by the skills active in
-// the given set, each capped by the pack's tools. Deduplicated and sorted.
+// the given set, each a pack tool or an MCP tool. Deduplicated and sorted.
 func (e *Executor) ToolsFor(set *ActiveSet) []string {
 	if set == nil {
 		set = e.own
@@ -288,7 +291,8 @@ func (e *Executor) ToolsFor(set *ActiveSet) []string {
 type SkillGrant struct {
 	// Name is the skill's name.
 	Name string
-	// Tools are the tools the skill grants, capped by the pack's tools, sorted.
+	// Tools are the tools the skill grants, sorted: its allowed-tools that
+	// are pack tools or MCP tools (mcp__<server>__<tool>).
 	Tools []string
 	// Revoked reports that the skill was deactivated in the current state:
 	// its tools stay in the session's array and are not callable.
@@ -297,7 +301,7 @@ type SkillGrant struct {
 
 // GrantsIn returns the skills active in set and those revoked in the
 // current state, in the order they were activated, each with the tools it
-// grants, capped by the pack's tools. A revoked skill's grant is marked
+// grants (pack tools and MCP tools). A revoked skill's grant is marked
 // Revoked: the session keeps its tools in the array and does not let the
 // model call them.
 func (e *Executor) GrantsIn(set *ActiveSet) []SkillGrant {
@@ -320,8 +324,21 @@ func (e *Executor) GrantsIn(set *ActiveSet) []SkillGrant {
 	return out
 }
 
-// GrantableTools returns every tool a registered skill can grant, each capped
-// by the pack's tools: what [Executor.ToolsFor] would return with every skill
+// RegisteredGrants returns every registered skill, sorted by name, with the
+// tools it can grant: its allowed-tools that are pack tools or MCP tools,
+// sorted. A session uses it to check MCP grants against the tools its MCP
+// servers list.
+func (e *Executor) RegisteredGrants() []SkillGrant {
+	metas := e.registry.List()
+	out := make([]SkillGrant, 0, len(metas))
+	for _, meta := range metas {
+		out = append(out, SkillGrant{Name: meta.Name, Tools: e.intersectPackTools(meta.AllowedTools)})
+	}
+	return out
+}
+
+// GrantableTools returns every tool a registered skill can grant, pack tools
+// and MCP tools: what [Executor.ToolsFor] would return with every skill
 // active, whatever a set's filter admits. Deduplicated and sorted.
 func (e *Executor) GrantableTools() []string {
 	seen := make(map[string]bool)
@@ -647,18 +664,21 @@ func (e *Executor) ActiveTools() []string {
 	return e.ToolsFor(e.own)
 }
 
-// intersectPackTools returns elements of skillTools that also appear in packTools.
-// Uses the pre-built packSet for O(1) membership checks instead of rebuilding
-// the map on every call. packSet is immutable after construction, so this needs
-// no lock.
+// mcpToolPrefix starts the name of every MCP tool.
+const mcpToolPrefix = "mcp__"
+
+// intersectPackTools returns the elements of skillTools a skill may grant,
+// sorted: those packTools holds, and MCP tool names (mcp__ prefix), which the
+// session checks against its MCP servers' tools (#2958). packSet is
+// immutable after construction, so this needs no lock.
 func (e *Executor) intersectPackTools(skillTools []string) []string {
-	if len(e.packSet) == 0 || len(skillTools) == 0 {
+	if len(skillTools) == 0 {
 		return nil
 	}
 
 	var result []string
 	for _, t := range skillTools {
-		if e.packSet[t] {
+		if e.packSet[t] || strings.HasPrefix(t, mcpToolPrefix) {
 			result = append(result, t)
 		}
 	}

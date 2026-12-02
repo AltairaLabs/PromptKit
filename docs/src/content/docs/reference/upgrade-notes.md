@@ -204,6 +204,30 @@ A skills selector no longer narrows the `skill__activate` index per turn, which 
 | Enter a workflow state that allows a preloaded skill deactivated in an earlier state | the skill is active again from the state's start | none |
 | Call `skills.Executor.SkillIndexIn` or `skills.ActiveSet.Instructions` | a staticcheck deprecation warning (SA1019); both still work | use `Executor.SkillIndexForFilter` with a nil selection, or `Executor.PreloadedInstructions` |
 
+#### Skills grant MCP tools by exact name, and `allowed-tools` takes no patterns
+
+A skill's `allowed-tools` were capped at the pack's tools, so an `mcp__<server>__<tool>` entry was dropped without a word. A skill may now grant the MCP tools the session's servers list, by exact name. An entry with a `*` fails skill discovery. See [Tool grants](/reference/skills/#tool-grants).
+
+| If you | You will see | Change |
+|---|---|---|
+| Name an MCP tool in a skill's `allowed-tools` | the tool is offered when the skill activates | none |
+| Name an MCP tool no server lists | a WARN log and a `skill.grant.unknown` event once the servers have listed their tools; the tool is not offered | fix the name or the server's `ToolFilter` |
+| Put a `*` in `allowed-tools` | `Open` fails with `skill "<name>": allowed-tools entry "<entry>" is a pattern; a skill grants tools by exact name` | list each tool by name |
+
+### MCP
+
+#### A conversation keeps the MCP tools it opened with
+
+A conversation's MCP servers registered their tools on its tool registry, which, with `WithToolRegistry`, was the host's registry: conversations sharing it saw each other's MCP tools. A server's tool list change also reached running conversations, changing their tools array. Now each conversation keeps a snapshot of each server's first successful listing, held by the conversation and by no registry. A later change reaches conversations opened afterwards. See [Configure MCP Servers](/sdk/how-to/tools/configure-mcp/).
+
+| If you | You will see | Change |
+|---|---|---|
+| Read MCP tools from `conv.ToolRegistry()` | they are not there | call `conv.MCPTools()` |
+| Share a registry across conversations with `WithToolRegistry` | each conversation is offered only its own servers' MCP tools, and the shared registry gets none | none |
+| Rely on a server adding tools mid-conversation | the running conversation is not offered them; an `mcp.tools.changed` event names them, and a new conversation gets them | open a new conversation, or subscribe to `events.EventMCPToolsChanged` |
+| Have a server remove a tool mid-conversation | the tool stays offered; a call to it fails with `MCP tool <name> is no longer available: server "<server>" removed it after this conversation started` | none |
+| Have a server that fails to list when the conversation opens | its tools are offered from the turn after a background retry lists them, as before | none |
+
 ### A2A server
 
 #### `message/send` drops text a guardrail replaced

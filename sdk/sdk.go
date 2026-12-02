@@ -1125,14 +1125,23 @@ func initMCPRegistry(conv *Conversation, cfg *config) error {
 	}
 
 	var toolSync *mcpToolSync
-	registry := mcp.NewRegistryWithOptions(mcp.RegistryOptions{
+	opts := mcp.RegistryOptions{
 		MaxProcesses:    mcp.DefaultMaxProcesses,
 		ConfigureClient: mcpClientConfigurer(cfg),
 		OnToolsChanged: func(server string, tools []mcp.Tool) {
 			toolSync.toolsChanged(server, tools)
 		},
-	})
+	}
+	var registry mcp.Registry
+	if cfg.newMCPRegistry != nil {
+		registry = cfg.newMCPRegistry(opts)
+	} else {
+		registry = mcp.NewRegistryWithOptions(opts)
+	}
 	toolSync = newMCPToolSync(registry)
+	if cfg.mcpRetryBase > 0 {
+		toolSync.retryBase = cfg.mcpRetryBase
+	}
 	conv.mcpRegistry = registry
 	conv.mcpTools = toolSync
 

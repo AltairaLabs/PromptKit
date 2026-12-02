@@ -841,6 +841,11 @@ func (c *Conversation) PendingTools(ctx context.Context) ([]*sdktools.PendingToo
 // are loaded from the pack; this allows inspecting them or registering
 // custom executors.
 //
+// The tools of the conversation's own MCP servers (WithMCP, WithMCPServer)
+// are not held here: they belong to the conversation alone, so a registry
+// shared through WithToolRegistry never sees them. Use
+// [Conversation.MCPTools] to list them.
+//
 //	for name, desc := range conv.ToolRegistry().GetTools() {
 //	    fmt.Printf("Tool: %s (%s)\n", name, desc.Description)
 //	}
@@ -848,36 +853,36 @@ func (c *Conversation) ToolRegistry() *tools.Registry {
 	return c.toolRegistry
 }
 
-// registerMCPExecutors registers executors for MCP tools.
-// Guarded by mcpExecutorsRegistered to avoid redundant ListAllTools I/O on every pipeline build (e.g. Fork).
+// registerMCPExecutors registers the executor the conversation's MCP tools
+// run on, and takes each server's listing into the conversation's MCP
+// snapshot (takeMCPListing). No tool registry gets the tools: they are a
+// session input of the conversation's toolset (#2958).
 //
-// The guard is set only after a successful enumeration. A server that is still
-// starting, or briefly unreachable, would otherwise leave the conversation with
-// no MCP tools for its whole life even though the next build would succeed.
+// The guard is set only after a successful enumeration. A server that is
+// still starting, or briefly unreachable, is retried in the background, and
+// its first successful listing joins the snapshot.
 func (c *Conversation) registerMCPExecutors() {
 	if c.mcpRegistry == nil || c.mcpExecutorsRegistered {
 		return
 	}
 
-	// Register a single runtime MCP executor that dispatches every
-	// Mode="mcp" tool to the underlying MCP client. This is the canonical
-	// wiring used by PromptArena's engine —
-	// the runtime's tools.Registry.getExecutorForTool resolves Mode="mcp"
-	// to executor name "mcp", which only the runtime executor satisfies.
-	// It and the tracking come before the listing: tools that a retry
-	// lists later land in this registry and need the executor behind them.
+	// A single executor serves every Mode="mcp" tool: the runtime's
+	// tools.Registry.getExecutorForTool resolves Mode="mcp" to executor name
+	// "mcp". It and the tracking come before the listing: tools that a
+	// retry lists later need the executor behind them.
 	c.toolRegistry.RegisterExecutor(c.mcpExecutor())
 	if c.mcpTools != nil {
-		c.mcpTools.track(c.toolRegistry)
+		c.mcpTools.track(c)
 	}
 
 	ctx := context.Background()
 	mcpTools, err := c.mcpRegistry.ListAllTools(ctx)
 	if err != nil {
 		// Every mcp__ tool is absent until a retry lists it. Say so: the
-		// symptom otherwise surfaces layers away as "tool not registered",
-		// with nothing connecting it to the server that could not be reached.
-		logger.Warn("mcp tools not registered: listing tools failed; retrying in the background",
+		// symptom otherwise surfaces layers away as a tool that is never
+		// offered, with nothing connecting it to the server that could not
+		// be reached.
+		logger.Warn("mcp tools not listed: listing tools failed; retrying in the background",
 			"servers", c.mcpRegistry.ListServers(),
 			"error", err)
 		c.retryUnlistedMCPServers(nil)
@@ -886,10 +891,13 @@ func (c *Conversation) registerMCPExecutors() {
 	c.mcpExecutorsRegistered = true
 
 	for serverName, serverTools := range mcpTools {
-		registerMCPServerTools(c.toolRegistry, c.mcpRegistry, serverName, serverTools)
+		if c.mcpTools != nil {
+			c.mcpTools.record(serverName, serverTools)
+		}
+		c.takeMCPListing(serverName, serverTools)
 	}
 	if unlisted := c.retryUnlistedMCPServers(mcpTools); len(unlisted) > 0 {
-		logger.Warn("mcp tools not registered for some servers: listing their tools failed; retrying in the background",
+		logger.Warn("mcp tools not listed for some servers: listing their tools failed; retrying in the background",
 			"servers", unlisted)
 	}
 }
@@ -900,7 +908,7 @@ func (c *Conversation) registerMCPExecutors() {
 // each call on the executor whose servers listed the tool. Host and session
 // MCP tools both route to the one executor named "mcp" (#2955).
 func (c *Conversation) mcpExecutor() tools.Executor {
-	session := tools.NewMCPExecutor(c.mcpRegistry)
+	session := &mcpSessionExecutor{MCPExecutor: tools.NewMCPExecutor(c.mcpRegistry), sync: c.mcpTools}
 	host, ok := c.toolRegistry.LookupExecutor(session.Name())
 	if !ok || host == nil {
 		return session

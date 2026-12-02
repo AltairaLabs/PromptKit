@@ -158,5 +158,13 @@ func validateMetadata(meta *SkillMetadata) error {
 			maxDescriptionLen,
 		)
 	}
+	// A skill grants tools by exact name (#2958): a pattern would let a
+	// server that adds tools widen what the skill grants.
+	for _, entry := range meta.AllowedTools {
+		if strings.Contains(entry, "*") {
+			return fmt.Errorf("skill %q: allowed-tools entry %q is a pattern; a skill grants tools by exact name",
+				meta.Name, entry)
+		}
+	}
 	return nil
 }

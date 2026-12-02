@@ -186,9 +186,19 @@ type Conversation struct {
 	// MCP registry for managing MCP servers
 	mcpRegistry            mcp.Registry
 	mcpExecutorsRegistered bool // guards against re-registering MCP executors on every pipeline build
-	// mcpTools updates the mcp__ descriptors when a server's tool list
-	// changes. Shared with forks, which share mcpRegistry.
+	// mcpTools passes the servers' tool listings to the conversation and
+	// retries a server that could not be listed. Shared with forks, which
+	// share mcpRegistry.
 	mcpTools *mcpToolSync
+	// mcpSnapshot is, for each of the conversation's MCP servers, the tools
+	// of its first successful listing (#2958); mcpGrantsChecked records that
+	// skill grants were checked against them. Guarded by mcpMu.
+	mcpMu            sync.Mutex
+	mcpSnapshot      map[string][]*tools.ToolDescriptor
+	mcpGrantsChecked bool
+	// eventsID is the session ID the conversation's tool events carry, set
+	// on the first pipeline build.
+	eventsID string
 
 	// duplexToolsFresh is set once a duplex conversation's tools were brought
 	// up to date for its first input (refreshDuplexTools).
@@ -729,6 +739,9 @@ func (c *Conversation) buildPipelineConfig(
 	clientHandlersCopy := c.clientHandlersSnapshot()
 
 	c.handlersMu.Lock()
+	if c.eventsID == "" {
+		c.eventsID = conversationID
+	}
 	handlersCopy := make(map[string]ToolHandler, len(c.handlers))
 	for k, v := range c.handlers {
 		handlersCopy[k] = v
@@ -2001,7 +2014,7 @@ func (c *Conversation) releaseOpenResources() {
 		}
 	}
 	if c.mcpTools != nil {
-		c.mcpTools.untrack(c.toolRegistry)
+		c.mcpTools.untrack(c)
 		c.mcpTools.close()
 	}
 	if c.mcpRegistry != nil {
@@ -2234,7 +2247,7 @@ func (c *Conversation) releaseResources() []error {
 	}
 
 	if c.mcpTools != nil {
-		c.mcpTools.untrack(c.toolRegistry)
+		c.mcpTools.untrack(c)
 		c.mcpTools.close()
 	}
 

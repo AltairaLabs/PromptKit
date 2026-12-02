@@ -62,8 +62,8 @@ func TestRegisterMCPExecutors_EnumerationFailureDoesNotLatchGuard(t *testing.T) 
 	conv.mcpRegistry = reg
 
 	conv.registerMCPExecutors()
-	if conv.toolRegistry.Get("mcp__server1__mcp_tool") != nil {
-		t.Fatal("tool registered despite enumeration failure")
+	if got := conv.MCPTools(); len(got) != 0 {
+		t.Fatalf("MCP tools %v despite enumeration failure", got)
 	}
 
 	// The server recovers; the next pipeline build must try again.
@@ -73,8 +73,8 @@ func TestRegisterMCPExecutors_EnumerationFailureDoesNotLatchGuard(t *testing.T) 
 	if reg.listCalls != 2 {
 		t.Errorf("ListAllTools called %d times, want 2 — a failed enumeration must not latch the guard", reg.listCalls)
 	}
-	if conv.toolRegistry.Get("mcp__server1__mcp_tool") == nil {
-		t.Error("tool still missing after the registry recovered")
+	if got := conv.MCPTools(); len(got) != 1 || got[0] != "mcp__server1__mcp_tool" {
+		t.Errorf("MCP tools %v after the registry recovered, want [mcp__server1__mcp_tool]", got)
 	}
 }
 

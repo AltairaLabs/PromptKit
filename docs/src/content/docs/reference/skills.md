@@ -62,14 +62,14 @@ Markdown body returned when the skill activates.
 | `description` | string | yes | At most 1024 characters. Appears in the `skill__activate` index. |
 | `license` | string | no | Free-form license name. The runtime does not interpret it. |
 | `compatibility` | string | no | Free-form string. The runtime does not interpret it. |
-| `allowed-tools` | string[] | no | Tools the skill grants on activation, capped by the pack's declared tools. |
+| `allowed-tools` | string[] | no | Tools the skill grants on activation, by exact name: pack tools and MCP tools (`mcp__<server>__<tool>`). An entry with a `*` fails discovery. |
 | `metadata` | map of string to string | no | Arbitrary key-value pairs. |
 
 A file that does not start with `---`, lacks the closing `---`, or fails the constraints above fails discovery with an error naming the file.
 
 ### Tool grants
 
-On activation, a skill grants the tools in `allowed-tools` that the pack declares under `tools`. Names the pack does not declare are ignored. Tools the prompt already lists stay available without a grant. `skill__activate` returns the granted names in `added_tools`.
+On activation, a skill grants the tools in `allowed-tools` that the pack declares under `tools`, and the MCP tools in it that the session's MCP servers list (`Executor.RegisteredGrants` lists every skill's grants). Other names are ignored. A grant naming an MCP tool no server lists is logged at WARN, `skill grants an MCP tool no MCP server lists; it is not offered`, and reported as a `skill.grant.unknown` event (`events.SkillGrantUnknownData`), once every one of the session's MCP servers has listed its tools. A server that never lists its tools defers the check for the whole session. Tools the prompt already lists stay available without a grant. `skill__activate` returns the granted names in `added_tools`.
 
 Deactivating a skill stops the model calling a granted tool only when no other active skill still grants it. The tool stays in the tools array until the workflow state changes.
 

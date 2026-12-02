@@ -347,6 +347,22 @@ func (e *Emitter) ToolOfferRebuiltCtx(ctx context.Context, data *ToolOfferRebuil
 	e.emitCtx(ctx, EventToolOfferRebuilt, data)
 }
 
+// MCPToolsChangedCtx emits mcp.tools.changed: an MCP server's tool list
+// changed while the session ran, and the session keeps the list it started
+// with.
+func (e *Emitter) MCPToolsChangedCtx(ctx context.Context, data *MCPToolsChangedData) {
+	if data == nil {
+		return
+	}
+	e.emitCtx(ctx, EventMCPToolsChanged, data)
+}
+
+// SkillGrantUnknownCtx emits skill.grant.unknown: skill grants tool, an MCP
+// tool none of the session's MCP servers lists.
+func (e *Emitter) SkillGrantUnknownCtx(ctx context.Context, skill, tool string) {
+	e.emitCtx(ctx, EventSkillGrantUnknown, &SkillGrantUnknownData{Skill: skill, Tool: tool})
+}
+
 // ContextNoteAddedCtx emits context.note_added.
 func (e *Emitter) ContextNoteAddedCtx(ctx context.Context, data *ContextNoteData) {
 	if data == nil {

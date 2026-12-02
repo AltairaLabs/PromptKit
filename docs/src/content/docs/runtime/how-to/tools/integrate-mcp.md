@@ -17,6 +17,7 @@ verified:
     - runtime/pipeline/types.go
     - runtime/tools/mcp_executor.go
     - runtime/tools/registry.go
+    - sdk/mcp_session_tools.go
     - sdk/mcp_tool_sync.go
     - sdk/options.go
     - sdk/sdk.go
@@ -186,7 +187,7 @@ registry := mcp.NewRegistryWithOptions(mcp.RegistryOptions{
 })
 ```
 
-The callback runs on its own goroutine with the server's complete new list. If the list cannot be read, the registry keeps the previous tools and does not call it. The SDK sets the callback for you: from the next turn, a conversation and its forks stop offering removed tools and offer new ones that the prompt allows, for example through an `mcp__<server>__*` entry in its tools.
+The callback runs on its own goroutine with the server's complete new list. If the list cannot be read, the registry keeps the previous tools and does not call it. The SDK sets the callback for you. A running conversation keeps the tools of each server's first successful listing, and publishes `mcp.tools.changed` with the tools added and removed and the added tools an `mcp__<server>__*` entry in its prompt's tools would admit. Conversations opened afterwards, and forks, get the new list. A removed tool stays offered until the conversation ends, and a call to it is refused without reaching the server.
 
 ### 6. Handle errors (optional)
 
@@ -244,7 +245,7 @@ By default (`ClientOptions.EnableGracefulDegradation`), a failed `tools/list` re
 
 `ListAllTools` leaves out a server it cannot list and logs a warning. It returns an error only when no server could be listed.
 
-The SDK turns degradation off for its clients. It names a server whose tools cannot be listed when the conversation opens in a warning, and retries in the background, from one second apart up to one minute apart, until the server answers or the conversation closes.
+The SDK turns degradation off for its clients. It names a server whose tools cannot be listed when the conversation opens in a warning, and retries in the background, from one second apart up to one minute apart, until the server answers or the conversation closes. The first listing that succeeds is the conversation's, and its tools are offered from the next turn.
 
 ### A tool call times out
 

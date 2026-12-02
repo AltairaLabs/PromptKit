@@ -16,7 +16,7 @@ import (
 // one of the conversation's servers listed runs on the conversation's
 // executor, any other on the host's.
 type mcpRoutingExecutor struct {
-	session *tools.MCPExecutor
+	session *mcpSessionExecutor
 	host    tools.Executor
 	servers mcp.Registry
 }

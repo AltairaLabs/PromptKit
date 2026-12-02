@@ -91,11 +91,11 @@ Skills compose with the tool system in a hierarchy:
 
 | Level | What it defines | Example |
 |-------|----------------|---------|
-| Pack | Every tool that can exist (the ceiling) | `tools: {get_order, refund, search, escalate}` |
+| Pack and MCP servers | Every tool that can exist (the ceiling) | `tools: {get_order, refund, search, escalate}`, `mcp__docs__search` |
 | Prompt | Baseline tools for a task | `tools: [get_order, search]` |
-| Skill | Additional tools on activation | `allowed-tools: [refund]` |
+| Skill | Additional tools on activation | `allowed-tools: [refund, mcp__docs__search]` |
 
-When a skill activates, its `allowed-tools` extend the prompt's tool set, capped at the tools the pack declares. A skill cannot grant a tool the pack does not define. Deactivating a skill stops the model calling the tools it granted, unless another active skill still grants them.
+When a skill activates, its `allowed-tools` extend the prompt's tool set, capped at the tools the pack declares and the MCP tools the session's servers list. A skill names each tool exactly: an entry with a `*` fails discovery with an error naming the skill. A skill cannot grant a tool the pack does not define, nor an MCP tool no server lists. Once the session's MCP servers have listed their tools, each grant naming an MCP tool none of them lists is logged at WARN and reported as a `skill.grant.unknown` event, and the tool is not offered. The check runs once per conversation, and the event carries the conversation's `SessionID`; a workflow opens a conversation per state, so it reports an unknown grant once for each state entered. Deactivating a skill stops the model calling the tools it granted, unless another active skill still grants them.
 
 An activation appends the tools it grants to the end of the tools array the next round sends the provider. The rest of the array is unchanged, so a provider that caches the prompt keeps the part of its cache before the new tools. The conversation's event bus reports the change as `tool.offer.rebuilt` with the reason `skill_grant`. A deactivation leaves the array as it is until the workflow state changes: the skill's tools stay in it, and the model may not call them.
 

@@ -196,7 +196,7 @@ func TestOpen_NameOnlyMCPWithResolverSucceeds(t *testing.T) {
 	require.NoError(t, err)
 	defer conv.Close()
 
-	assert.Equal(t, []string{"mcp__codegen__generate"}, mcpNames(conv.ToolRegistry()))
+	assert.Equal(t, []string{"mcp__codegen__generate"}, conv.MCPTools())
 	mu.Lock()
 	defer mu.Unlock()
 	require.NotEmpty(t, auths, "Open reached the resolved URL")

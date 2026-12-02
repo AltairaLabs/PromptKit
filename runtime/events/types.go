@@ -69,6 +69,14 @@ const (
 	// EventToolOfferRebuilt marks a provider call sent a tools array that
 	// differs from the one the previous call was sent (ToolOfferRebuiltData).
 	EventToolOfferRebuilt EventType = "tool.offer.rebuilt"
+	// EventMCPToolsChanged marks an MCP server's tool list changing while a
+	// session runs (MCPToolsChangedData). The session keeps the list it
+	// started with; the change applies to sessions that start afterwards.
+	EventMCPToolsChanged EventType = "mcp.tools.changed"
+	// EventSkillGrantUnknown marks a skill granting an MCP tool that none of
+	// the session's MCP servers lists (SkillGrantUnknownData). The tool is
+	// not offered.
+	EventSkillGrantUnknown EventType = "skill.grant.unknown"
 	// EventContextNoteAdded marks a note added to a realtime model's
 	// conversation that the caller neither hears nor sees, such as the note
 	// that a guardrail withheld a reply (ContextNoteData).
@@ -534,6 +542,38 @@ type ToolOfferRebuiltData struct {
 	// CachingProvider reports that the provider advertises prompt caching,
 	// so the change costs a cache miss.
 	CachingProvider bool
+}
+
+// MCPToolsChangedData is the payload of mcp.tools.changed: an MCP server
+// reported a new tool list while a session ran. The session keeps offering
+// the tools it took from the server's first successful listing, so the
+// change reaches only sessions that start afterwards. Tool names are the
+// session's: mcp__<server>__<tool>, after the server's ToolFilter.
+type MCPToolsChangedData struct {
+	baseEventData
+	// Server is the MCP server's name.
+	Server string
+	// Added are the tools the server now lists that the session does not
+	// hold, sorted.
+	Added []string
+	// Removed are the tools the session holds that the server no longer
+	// lists, sorted. They stay offered for the rest of the session.
+	Removed []string
+	// GlobAdmitted are the Added tools a trailing-"*" entry of the session's
+	// prompt tools list matches, sorted: tools a session started now would be
+	// offered.
+	GlobAdmitted []string
+}
+
+// SkillGrantUnknownData is the payload of skill.grant.unknown: once the
+// session's MCP servers have listed their tools, a skill's allowed-tools
+// names an MCP tool none of them lists.
+type SkillGrantUnknownData struct {
+	baseEventData
+	// Skill is the skill's name.
+	Skill string
+	// Tool is the MCP tool name the skill grants (mcp__<server>__<tool>).
+	Tool string
 }
 
 // ContextNoteData is the payload of context.note_added: a note added to a
