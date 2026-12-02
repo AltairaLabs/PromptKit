@@ -372,7 +372,7 @@ func ErrorResult(id, name string, err error) types.MessageToolResult
 ErrorResult is the tool result the model is given for call id of tool name that failed with err: "Error: \<err\>" as its text, err as its error, and err's class \(ClassifyError\). The provider stage answers a failed call with it, and the SDK answers a result a host settled outside the turn with it when the result cannot be prepared.
 
 <a name="ExecutorNameFor"></a>
-## func [ExecutorNameFor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L857>)
+## func [ExecutorNameFor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L888>)
 
 ```go
 func ExecutorNameFor(tool *ToolDescriptor, has func(name string) bool) string
@@ -762,7 +762,7 @@ func (m *DefaultResponseMapper) MapResponse(response json.RawMessage, jmespathEx
 MapResponse applies a JMESPath expression to extract or reshape a JSON response.
 
 <a name="DeferringExecutor"></a>
-## type [DeferringExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L795-L797>)
+## type [DeferringExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L826-L828>)
 
 DeferringExecutor is implemented by an executor that can defer a call without running it, for the host to settle later, as a client tool with no handler does. ExecuteCallAsyncAdmitted and ExecuteAsyncAdmitted ask Defer first: when it returns true, its result \(status ToolStatusPending\) is returned as the call's, the executor does not run, and neither the admit gate nor the registry's rate limit counts the call; both count it when the host settles it \(AdmitSettled\). The deferred calls of one round therefore never take each other's room. Defer is given the call with its coerced, validated arguments, and must decide and build the pending result from one look at its own state, so a call it does not defer is run \(and counted\) normally.
 
@@ -1460,7 +1460,7 @@ func NewRegistryWithRepository(repo ToolRepository, opts ...RegistryOption) *Reg
 NewRegistryWithRepository creates a tool registry preloaded with every descriptor the repository lists. The repository is not retained.
 
 <a name="Registry.AdmitSettled"></a>
-### func \(\*Registry\) [AdmitSettled](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L767>)
+### func \(\*Registry\) [AdmitSettled](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L798>)
 
 ```go
 func (r *Registry) AdmitSettled(toolName string, admit func() error) error
@@ -1469,7 +1469,7 @@ func (r *Registry) AdmitSettled(toolName string, admit func() error) error
 AdmitSettled admits a deferred call to toolName \(one its executor returned ToolStatusPending for\) when the host settles it: it counts the call under the registry's rate limit \(WithRateLimit\) and, when admit is not nil, calls admit under the limit's lock, as ExecuteAsyncAdmitted does for a call it runs. Over the registry's limit it returns an error wrapping ErrRateLimitExceeded; if admit refuses, its error, and the registry does not count the call. A deferred call is counted by the registry's limit only here, never when it is dispatched.
 
 <a name="Registry.AdmitSettledRelease"></a>
-### func \(\*Registry\) [AdmitSettledRelease](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L776>)
+### func \(\*Registry\) [AdmitSettledRelease](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L807>)
 
 ```go
 func (r *Registry) AdmitSettledRelease(toolName string, admit func() error) (release func(), err error)
@@ -1489,7 +1489,7 @@ AdoptExecutors registers on r every executor visible from from \(its own and its
 It is for a registry that stands in for another, such as a fork's: the executors the host registered carry over, and the ones the new owner registered itself, which may hold per\-owner state, keep their place. The executors are shared, not copied, so they must be safe for both owners.
 
 <a name="Registry.CheckResult"></a>
-### func \(\*Registry\) [CheckResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L946-L948>)
+### func \(\*Registry\) [CheckResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L983-L985>)
 
 ```go
 func (r *Registry) CheckResult(toolName string, content json.RawMessage, parts []types.ContentPart) (*ToolExecutionResult, error)
@@ -1500,7 +1500,7 @@ CheckResult holds content \(and parts\), a result produced for a call to toolNam
 It is for a host that runs a call itself, such as a held call it approved, so its result is held to the same contract as one the registry ran.
 
 <a name="Registry.CheckResultWith"></a>
-### func \(\*Registry\) [CheckResultWith](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L960-L962>)
+### func \(\*Registry\) [CheckResultWith](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L997-L999>)
 
 ```go
 func (r *Registry) CheckResultWith(tool *ToolDescriptor, content json.RawMessage, parts []types.ContentPart) (*ToolExecutionResult, error)
@@ -1544,7 +1544,7 @@ DetachedCopy returns [Registry.Detached](<#Registry.Detached>) holding a deep co
 It differs from [Registry.Fork](<#Registry.Fork>), which copies only r's own maps \(no parent chain\), shares the descriptors themselves, and takes r's executors with them.
 
 <a name="Registry.Execute"></a>
-### func \(\*Registry\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L468-L470>)
+### func \(\*Registry\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L491-L493>)
 
 ```go
 func (r *Registry) Execute(ctx context.Context, toolName string, args json.RawMessage) (*ToolResult, error)
@@ -1553,7 +1553,7 @@ func (r *Registry) Execute(ctx context.Context, toolName string, args json.RawMe
 Execute runs a tool with the given arguments. It is ExecuteCall for a call with no ID and no caller.
 
 <a name="Registry.ExecuteAsync"></a>
-### func \(\*Registry\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L607-L609>)
+### func \(\*Registry\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L635-L637>)
 
 ```go
 func (r *Registry) ExecuteAsync(ctx context.Context, toolName string, args json.RawMessage) (*ToolExecutionResult, error)
@@ -1562,7 +1562,7 @@ func (r *Registry) ExecuteAsync(ctx context.Context, toolName string, args json.
 ExecuteAsync is Execute for executors that may suspend a call. If the tool's executor implements AsyncToolExecutor, the result can have status ToolStatusPending; otherwise the call runs synchronously. Failures are reported as status ToolStatusFailed with a nil error, as for Execute.
 
 <a name="Registry.ExecuteAsyncAdmitted"></a>
-### func \(\*Registry\) [ExecuteAsyncAdmitted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L624-L626>)
+### func \(\*Registry\) [ExecuteAsyncAdmitted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L652-L654>)
 
 ```go
 func (r *Registry) ExecuteAsyncAdmitted(ctx context.Context, toolName string, args json.RawMessage, admit func() error) (*ToolExecutionResult, error)
@@ -1571,7 +1571,7 @@ func (r *Registry) ExecuteAsyncAdmitted(ctx context.Context, toolName string, ar
 ExecuteAsyncAdmitted is ExecuteAsync with an admission gate. admit, when not nil, is called once the call has passed every check of its own \(the tool exists, its arguments are valid, it has an executor, and the registry's rate limit allows it\), immediately before the executor runs. If admit returns an error, the executor does not run, the registry's rate limit does not count the call, and that error is returned unchanged. A call that fails one of the registry's checks never reaches admit, and neither does one its executor defers \(DeferringExecutor\): that call is admitted, and counted by the registry's rate limit, when the host settles it \(AdmitSettled\). A call an executor defers only once it runs has its count under the registry's rate limit taken back then.
 
 <a name="Registry.ExecuteCall"></a>
-### func \(\*Registry\) [ExecuteCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L483>)
+### func \(\*Registry\) [ExecuteCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L506>)
 
 ```go
 func (r *Registry) ExecuteCall(ctx context.Context, call ToolCall) (*ToolResult, error)
@@ -1580,7 +1580,7 @@ func (r *Registry) ExecuteCall(ctx context.Context, call ToolCall) (*ToolResult,
 ExecuteCall runs a tool call. It coerces the call's arguments toward the input schema, validates them, applies the rate limit, and runs the executor the tool's mode selects, under the tool's TimeoutMs. An executor that implements CallExecutor is given the call with the coerced arguments, so it sees the call ID and the caller. An unknown tool, invalid arguments, or a missing executor return an error. An executor failure, a timeout, a rate\-limit refusal, or a result that fails the output schema is reported in ToolResult.Error with a nil error. Results of tools in mcp mode are not validated against the output schema. The result's ID is the call's ID.
 
 <a name="Registry.ExecuteCallAsyncAdmitted"></a>
-### func \(\*Registry\) [ExecuteCallAsyncAdmitted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L637-L639>)
+### func \(\*Registry\) [ExecuteCallAsyncAdmitted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L665-L667>)
 
 ```go
 func (r *Registry) ExecuteCallAsyncAdmitted(ctx context.Context, call ToolCall, admit func() error) (*ToolExecutionResult, error)
@@ -1589,7 +1589,7 @@ func (r *Registry) ExecuteCallAsyncAdmitted(ctx context.Context, call ToolCall, 
 ExecuteCallAsyncAdmitted is ExecuteAsyncAdmitted for a whole call, so the executor can see its ID and caller. The executor is given the call with its coerced, validated arguments through the first entry point it implements: AsyncCallExecutor's ExecuteCallAsync, AsyncToolExecutor's ExecuteAsync \(which can suspend the call but does not see the call or its caller\), then the synchronous entry points in the order ExecuteCall uses \(CallExecutor, MultimodalExecutor, Executor\).
 
 <a name="Registry.ExecuteCallWith"></a>
-### func \(\*Registry\) [ExecuteCallWith](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L667-L669>)
+### func \(\*Registry\) [ExecuteCallWith](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L695-L697>)
 
 ```go
 func (r *Registry) ExecuteCallWith(ctx context.Context, tool *ToolDescriptor, executor Executor, call ToolCall, admit func() error) (*ToolExecutionResult, error)
