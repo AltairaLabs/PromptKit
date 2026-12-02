@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
@@ -250,10 +251,12 @@ func TestCompositionExecutor_ResolveProviderError(t *testing.T) {
 			return nil, fmt.Errorf("no provider bound to drafter")
 		},
 	})
-	_, err := exec(context.Background(),
-		&composition.Step{ID: "s", Kind: composition.KindPrompt, PromptTask: "p"}, json.RawMessage(`"x"`))
+	comp := &composition.Composition{Version: 1, Output: "s", Steps: []*composition.Step{
+		{ID: "s", Kind: composition.KindPrompt, PromptTask: "p"},
+	}}
+	_, err := engine.New(exec).Execute(context.Background(), comp, json.RawMessage(`"x"`))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), `step "s": no provider bound to drafter`)
+	assert.Equal(t, `step "s": no provider bound to drafter`, err.Error())
 }
 
 func TestCompositionExecutor_AgentStepUsesTermination(t *testing.T) {
@@ -468,8 +471,13 @@ func TestCompositionExecutor_CancelledContext(t *testing.T) {
 	cancel()
 	out, err := exec(ctx, step, json.RawMessage(`"hello"`))
 	require.ErrorIs(t, err, context.Canceled)
-	assert.Contains(t, err.Error(), `step "s"`)
 	assert.Nil(t, out)
+
+	// The engine names the step.
+	comp := &composition.Composition{Version: 1, Output: "s", Steps: []*composition.Step{step}}
+	_, err = engine.New(exec).Execute(ctx, comp, json.RawMessage(`"hello"`))
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, `step "s": context canceled`, err.Error())
 }
 
 func TestCompositionExecutor_ResponseJSONPassthrough(t *testing.T) {
@@ -836,4 +844,38 @@ func TestCompositionExecutor_ApprovalHeldToolFailsTheStep(t *testing.T) {
 	require.ErrorIs(t, err, ErrCompositionToolNeedsApproval)
 	assert.Contains(t, err.Error(), `tool "search"`)
 	assert.Nil(t, out)
+}
+
+// A step held for approval is not retried, even with `retry: {}`: another
+// attempt repeats the step's rounds and meets the same hold.
+func TestCompositionStage_ApprovalHeldStepIsNotRetried(t *testing.T) {
+	reg := prompt.NewRegistryWithRepository(newMockRepo())
+	require.NoError(t, reg.RegisterConfig("a", &prompt.Config{Spec: prompt.Spec{
+		TaskType: "a", SystemTemplate: "You are a helpful assistant.", AllowedTools: []string{"search"},
+	}}))
+	toolReg := tools.NewRegistry()
+	registerEchoTool(t, toolReg, "search")
+	prov := &toolCallingProvider{Provider: mock.NewProvider("p", "m", false)}
+	deps := CompositionExecutorDeps{
+		PromptRegistry: reg, Provider: prov, ToolRegistry: toolReg,
+		ApprovalChecker: func(_ context.Context, _, _ string, _ map[string]any) *tools.PendingToolInfo {
+			return &tools.PendingToolInfo{Reason: "requires_approval"}
+		},
+	}
+	comp := &composition.Composition{Version: 1, Output: "s", Steps: []*composition.Step{{
+		ID: "s", Kind: composition.KindAgent, PromptTask: "a", Tools: []string{"search"},
+		Modifiers: &composition.StepModifiers{Retry: &composition.RetryModifier{}},
+	}}}
+	rec := NewCompositionRecorder()
+
+	_, err := NewCompositionStageWithRecorder("c", comp, deps, rec).eng.
+		Execute(context.Background(), comp, json.RawMessage(`"look it up"`))
+
+	require.ErrorIs(t, err, ErrCompositionToolNeedsApproval)
+	assert.Equal(t, `step "s": tool "search": `+ErrCompositionToolNeedsApproval.Error(), err.Error())
+	assert.Equal(t, 1, prov.callCount())
+	snap := rec.Snapshot()
+	require.NotNil(t, snap)
+	require.Len(t, snap.Steps, 1)
+	assert.Equal(t, 1, snap.Steps[0].Attempt)
 }

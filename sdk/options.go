@@ -1605,10 +1605,13 @@ func WithToolPolicy(policy *rtpipeline.ToolPolicy) Option {
 //     (stage.CompositionExecutorDeps.Limits);
 //   - in both, WithToolPolicy's MaxRounds applies when it is lower: the
 //     lower limit always wins;
+//   - a composition step with a retry modifier is attempted
+//     l.EffectiveRetryAttempts() times, and an attempt that fails with an
+//     error that matches ErrBudgetExhausted is not retried;
 //   - l.UsePackLimits (or WithToolPolicy's UsePackLimits) honors the pack's
 //     deprecated caps (a prompt's tool_policy.max_rounds and
-//     max_tool_calls_per_turn, an agent step's termination.max_steps),
-//     which can then only narrow these limits.
+//     max_tool_calls_per_turn, an agent step's termination.max_steps, a
+//     step's retry.max_attempts), which can then only narrow these limits.
 //
 // A loop that reaches a round limit ends the turn with an error that matches
 // ErrBudgetExhausted. Without WithLimits the runtime's defaults apply and the

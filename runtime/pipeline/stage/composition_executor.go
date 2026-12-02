@@ -118,8 +118,12 @@ type CompositionExecutorDeps struct {
 	// tool loop runs to the lower of ToolPolicy.MaxRounds (when set) and
 	// Limits.EffectiveAgentStepMaxRounds(). A step's
 	// termination.max_steps and its prompt's tool_policy caps narrow that only
-	// under Limits.UsePackLimits (or ToolPolicy.UsePackLimits). The zero value
-	// is the runtime's defaults.
+	// under Limits.UsePackLimits (or ToolPolicy.UsePackLimits). The
+	// composition stage's engine runs under them too, as
+	// CompositionEngineLimits returns them: a step with a retry modifier is
+	// attempted Limits.EffectiveRetryAttempts() times. A host that builds the
+	// engine itself calls eng.SetLimits(stage.CompositionEngineLimits(deps)).
+	// The zero value is the runtime's defaults.
 	Limits limits.Limits
 
 	// ApprovalChecker is the conversation's human-in-the-loop approval gate
@@ -331,7 +335,8 @@ func (deps CompositionExecutorDeps) runToolStep(ctx context.Context, call tools.
 				return nil, err
 			}
 			if res.Status == tools.ToolStatusPending {
-				return nil, fmt.Errorf("%w: a tool step cannot wait for approval", errToolFailed)
+				// Another attempt meets the same hold: not retried.
+				return nil, &toolStepHeldError{err: fmt.Errorf("%w: a tool step cannot wait for approval", errToolFailed)}
 			}
 			return &tools.ToolResult{Name: call.Name, Result: res.Content, Error: res.Error}, nil
 		}
@@ -365,12 +370,12 @@ func (deps CompositionExecutorDeps) stepProvider(step *composition.Step) (provid
 	if deps.ResolveProvider != nil {
 		resolved, err := deps.ResolveProvider(step)
 		if err != nil {
-			return nil, fmt.Errorf("step %q: %w", step.ID, err)
+			return nil, err
 		}
 		provider = resolved
 	}
 	if provider == nil || deps.PromptRegistry == nil {
-		return nil, fmt.Errorf("step %q: provider/prompt registry not configured", step.ID)
+		return nil, errors.New("provider/prompt registry not configured")
 	}
 	return provider, nil
 }
@@ -413,7 +418,7 @@ func (deps CompositionExecutorDeps) execLLM(
 
 	cfg, err := deps.stepProviderConfig(step, provider)
 	if err != nil {
-		return nil, fmt.Errorf("step %q: %w", step.ID, err)
+		return nil, err
 	}
 
 	policy := stepToolPolicy(step, deps.ToolPolicy, deps.Limits)
@@ -426,7 +431,7 @@ func (deps CompositionExecutorDeps) execLLM(
 
 	pipe, err := NewPipelineBuilder().Chain(promptStage, templateStage, toolsOverride, provStage).Build()
 	if err != nil {
-		return nil, fmt.Errorf("step %q: building sub-pipeline: %w", step.ID, err)
+		return nil, fmt.Errorf("building sub-pipeline: %w", err)
 	}
 
 	userMsg := types.Message{Role: core.RoleUser, Content: stepInputToText(input)}
@@ -442,25 +447,64 @@ func (deps CompositionExecutorDeps) execLLM(
 	if err != nil {
 		return nil, stepFailure(step, err)
 	}
-	if res != nil && len(res.PendingTools) > 0 {
-		return nil, fmt.Errorf("step %q: tool %q: %w",
-			step.ID, res.PendingTools[0].ToolName, ErrCompositionToolNeedsApproval)
+	// Without an error ExecuteSync always returns a result.
+	if len(res.PendingTools) > 0 {
+		return nil, &approvalHeldError{tool: res.PendingTools[0].ToolName}
 	}
-	if res == nil || res.Response == nil {
-		return nil, fmt.Errorf("step %q: sub-pipeline produced no response", step.ID)
+	// Defensive: the provider stage emits an assistant reply whenever it ends
+	// without an error or a held tool call, so this is not reached through
+	// the stages execLLM builds.
+	if res.Response == nil {
+		return nil, errors.New("sub-pipeline produced no response")
 	}
 	return responseToJSON(res.Response, step.OutputSchema != "", step.ID)
 }
 
-// stepFailure wraps the error a prompt or agent step's sub-pipeline ended
-// with. An agent step whose tool loop reached its round limit fails with an
-// agentStepRoundsError, which names the agent step's limit (RFC 0020).
+// approvalHeldError fails a step whose tool call is held for an approval the
+// step cannot wait for. It matches ErrCompositionToolNeedsApproval, and the
+// engine does not retry it (engine.NonRetryable): another attempt repeats the
+// step's rounds and meets the same hold.
+type approvalHeldError struct {
+	tool string
+}
+
+// Error names the held tool.
+func (e *approvalHeldError) Error() string {
+	return fmt.Sprintf("tool %q: %v", e.tool, ErrCompositionToolNeedsApproval)
+}
+
+// Unwrap returns ErrCompositionToolNeedsApproval.
+func (e *approvalHeldError) Unwrap() error { return ErrCompositionToolNeedsApproval }
+
+// NonRetryable implements engine.NonRetryable.
+func (e *approvalHeldError) NonRetryable() bool { return true }
+
+// toolStepHeldError fails a tool step whose tool held the call for approval.
+// It reads and matches as the error it wraps, and the engine does not retry
+// it (engine.NonRetryable).
+type toolStepHeldError struct {
+	err error
+}
+
+// Error returns the wrapped error's message.
+func (e *toolStepHeldError) Error() string { return e.err.Error() }
+
+// Unwrap returns the wrapped error.
+func (e *toolStepHeldError) Unwrap() error { return e.err }
+
+// NonRetryable implements engine.NonRetryable.
+func (e *toolStepHeldError) NonRetryable() bool { return true }
+
+// stepFailure is the error a prompt or agent step's sub-pipeline ended with.
+// An agent step whose tool loop reached its round limit fails with an
+// agentStepRoundsError, which names the agent step's limit (RFC 0020). The
+// step's name is not added: the engine adds it to every step's error.
 func stepFailure(step *composition.Step, err error) error {
 	var maxRounds *MaxRoundsError
 	if step.Kind == composition.KindAgent && errors.As(err, &maxRounds) {
-		return &agentStepRoundsError{step: step.ID, err: err}
+		return &agentStepRoundsError{err: err}
 	}
-	return fmt.Errorf("step %q: %w", step.ID, err)
+	return err
 }
 
 // agentStepRoundsError ends an agent step whose tool loop reached its round
@@ -468,14 +512,12 @@ func stepFailure(step *composition.Step, err error) error {
 // ErrMaxRoundsExceeded and limits.ErrBudgetExhausted as that does, and
 // reports limits.LimitAgentStepMaxRounds as the limit it stopped at.
 type agentStepRoundsError struct {
-	step string
-	err  error
+	err error
 }
 
-// Error returns the error message, as the step's other failures read.
-func (e *agentStepRoundsError) Error() string {
-	return fmt.Sprintf("step %q: %v", e.step, e.err)
-}
+// Error returns the sub-pipeline error's message, as the step's other
+// failures read.
+func (e *agentStepRoundsError) Error() string { return e.err.Error() }
 
 // Unwrap returns the sub-pipeline's error.
 func (e *agentStepRoundsError) Unwrap() error { return e.err }

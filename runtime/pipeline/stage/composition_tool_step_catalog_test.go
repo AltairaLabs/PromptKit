@@ -111,3 +111,47 @@ func TestCompositionExecutor_ToolStepRunsACapabilityTool(t *testing.T) {
 	require.Len(t, saved, 1)
 	assert.Equal(t, "likes tea", saved[0].Content)
 }
+
+// pendingStepExecutor holds every call for approval, counting them.
+type pendingStepExecutor struct{ calls int }
+
+func (e *pendingStepExecutor) Name() string { return "pending-exec" }
+func (e *pendingStepExecutor) Execute(context.Context, *tools.ToolDescriptor, json.RawMessage) (json.RawMessage, error) {
+	e.calls++
+	return nil, nil
+}
+func (e *pendingStepExecutor) ExecuteAsync(
+	context.Context, *tools.ToolDescriptor, json.RawMessage,
+) (*tools.ToolExecutionResult, error) {
+	e.calls++
+	return &tools.ToolExecutionResult{Status: tools.ToolStatusPending}, nil
+}
+
+// A tool step whose tool is held for approval is not retried, even with
+// `retry: {}`: another attempt meets the same hold.
+func TestCompositionStage_ApprovalHeldToolStepIsNotRetried(t *testing.T) {
+	reg := tools.NewRegistry()
+	pending := &pendingStepExecutor{}
+	reg.RegisterExecutor(pending)
+	cat, err := toolset.NewCatalog(toolset.Sources{PackTools: []*tools.ToolDescriptor{{Name: "approve_me",
+		Mode: "pending-exec", InputSchema: json.RawMessage(`{"type":"object"}`)}}})
+	require.NoError(t, err)
+	deps := CompositionExecutorDeps{ToolRegistry: reg, ToolCatalog: cat}
+	comp := &composition.Composition{Version: 1, Output: "t", Steps: []*composition.Step{{
+		ID: "t", Kind: composition.KindTool, Tool: "approve_me",
+		Modifiers: &composition.StepModifiers{Retry: &composition.RetryModifier{}},
+	}}}
+	rec := NewCompositionRecorder()
+
+	_, err = NewCompositionStageWithRecorder("c", comp, deps, rec).eng.
+		Execute(context.Background(), comp, json.RawMessage(`{}`))
+
+	require.ErrorIs(t, err, errToolFailed)
+	assert.Equal(t, `step "t": tool "approve_me": tool reported failure: a tool step cannot wait for approval`,
+		err.Error())
+	assert.Equal(t, 1, pending.calls)
+	snap := rec.Snapshot()
+	require.NotNil(t, snap)
+	require.Len(t, snap.Steps, 1)
+	assert.Equal(t, 1, snap.Steps[0].Attempt)
+}
