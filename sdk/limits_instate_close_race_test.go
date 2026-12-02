@@ -178,3 +178,57 @@ func TestWorkflowInState_AnswerResumedDuringTransitionIsCountedOnce(t *testing.T
 	})
 	assert.Equal(t, int32(0), refunds, "no slot was given back twice")
 }
+
+// boomRewriter panics on the rewrite of any result whose text contains
+// "boom"; every other result passes through.
+type boomRewriter struct {
+	wrappingRewriter
+}
+
+func (p *boomRewriter) RewriteResult(ctx context.Context, req hooks.ToolRequest, content string) (string, error) {
+	if strings.Contains(content, "boom") {
+		panic("rewriter bug")
+	}
+	return p.wrappingRewriter.RewriteResult(ctx, req, content)
+}
+
+// A prepared answer a Resume or Continue took gives its slot back when the
+// call panics before giving it to the model: the host recovers, and the slot
+// is free for the next state.
+func TestWorkflowInState_PanickingResumeReleasesTakenAnswers(t *testing.T) {
+	for name, settle := range map[string]func(context.Context, *Conversation){
+		"resume":   func(ctx context.Context, c *Conversation) { _, _ = c.Resume(ctx) },
+		"continue": func(ctx context.Context, c *Conversation) { _, _ = c.Continue(ctx) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			wc := openCloseRaceWorkflow(t,
+				&pairCallProvider{ToolProvider: mock.NewToolProvider("p", "p-model", false, nil)}, &boomRewriter{})
+			conv := wc.ActiveConversation()
+			resp, err := wc.Send(ctx, "where are my orders?")
+			require.NoError(t, err)
+			require.Len(t, resp.ClientTools(), 2)
+			_, answered, err := conv.settleClientTool(ctx, resp.ClientTools()[0].CallID, "ok", nil)
+			require.NoError(t, err)
+			require.True(t, answered)
+			require.NoError(t, conv.SendToolResult(ctx, resp.ClientTools()[1].CallID, "boom"))
+
+			func() {
+				defer func() { assert.Equal(t, "rewriter bug", recover()) }()
+				settle(ctx, conv)
+			}()
+			// The plain answer was admitted (and counted) before its rewrite
+			// panicked; the prepared one never reached the model.
+			assert.Equal(t, 1, wc.Context().TotalToolCalls)
+
+			_, err = wc.Transition("Refund")
+			require.NoError(t, err)
+			refunds, err := refundsRun(t, wc)
+			requireInStateBudgetError(t, err, workflow.BudgetExhaustedError{
+				Limit: limits.LimitMaxToolCalls, Current: 2, Max: 2, CurrentState: "refunds",
+			})
+			assert.Equal(t, int32(1), refunds, "the taken answer's slot is free again")
+			assert.Equal(t, 2, wc.Context().TotalToolCalls)
+		})
+	}
+}

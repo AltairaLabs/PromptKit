@@ -773,6 +773,7 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 	if len(resolutions) == 0 {
 		return nil, fmt.Errorf("no resolved tools to continue with")
 	}
+	defer c.releaseTaken(resolutions)
 	// A client tool answered here rather than through Resume is admitted the
 	// same way.
 	calls := callsIn(history)
@@ -835,6 +836,7 @@ func (c *Conversation) ContinueDuplex(ctx context.Context) error {
 		return fmt.Errorf("no resolved tools to continue with")
 	}
 	c.takePrepared(resolutions)
+	defer c.releaseTaken(resolutions)
 	calls := callsIn(history)
 	c.admitDeferredResults(resolutions, callNamesOf(calls))
 

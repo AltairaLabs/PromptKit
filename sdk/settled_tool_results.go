@@ -224,6 +224,23 @@ func (c *Conversation) forgetSettledLocked() {
 	runReleases(releases)
 }
 
+// releaseTaken takes back the admissions of the prepared answers among
+// resolutions that a Resume or Continue took and settled has not given the
+// model: the call panicked before it could. Deferred after takePrepared, it
+// does nothing once settled has run.
+func (c *Conversation) releaseTaken(resolutions []*sdktools.ToolResolution) {
+	var releases []func()
+	c.settledMu.Lock()
+	for _, res := range resolutions {
+		if p, ok := c.prepared[res]; ok && p.taken {
+			releases = append(releases, p.release)
+			delete(c.prepared, res)
+		}
+	}
+	c.settledMu.Unlock()
+	runReleases(releases)
+}
+
 // takePrepared marks the prepared answers among resolutions as taken by the
 // Resume or Continue about to give them to the model, atomically: a close
 // that comes after leaves them to it (forgetSettled), and one that came

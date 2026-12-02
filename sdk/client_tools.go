@@ -525,6 +525,7 @@ func (c *Conversation) buildToolResultMessagesFrom(
 	if len(resolutions) == 0 {
 		return nil, fmt.Errorf("no resolved tool results to resume with")
 	}
+	defer c.releaseTaken(resolutions)
 	calls := callsIn(history)
 	callNames := callNamesOf(calls)
 	c.validateDeferredResults(resolutions, callNames)
