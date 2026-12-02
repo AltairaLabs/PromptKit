@@ -428,16 +428,7 @@ func (s *duplexSession) executePipeline(ctx context.Context) {
 	}
 	exec, err := s.pipeline.Start(ctx, s.stageInput)
 	if err != nil {
-		if ctx.Err() != nil {
-			// Close ended the session before the pipeline started (its
-			// pipeline shut down after it, as Conversation.Close does): the
-			// session ended by Close, as below, not on the pipeline's refusal.
-			s.offerChunk(providers.StreamChunk{Error: ctx.Err()})
-			return
-		}
-		s.endErr = err
-		finishReason := "error"
-		s.offerChunk(providers.StreamChunk{Error: err, FinishReason: &finishReason})
+		s.endOnStartFailure(ctx, err)
 		return
 	}
 
@@ -469,6 +460,20 @@ func (s *duplexSession) executePipeline(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// endOnStartFailure ends a session whose pipeline would not start. When
+// Close ended the session before the pipeline started (its pipeline shut down
+// after it, as Conversation.Close does), the session ended by Close, as a
+// session closed mid-run does, not on the pipeline's refusal.
+func (s *duplexSession) endOnStartFailure(ctx context.Context, err error) {
+	if ctx.Err() != nil {
+		s.offerChunk(providers.StreamChunk{Error: ctx.Err()})
+		return
+	}
+	s.endErr = err
+	finishReason := "error"
+	s.offerChunk(providers.StreamChunk{Error: err, FinishReason: &finishReason})
 }
 
 // endForwarding ends the forwarding loop on an element it could not hand on:
