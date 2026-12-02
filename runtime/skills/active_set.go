@@ -70,10 +70,9 @@ func (s *ActiveSet) Filter() string {
 //
 // A filter is set when a workflow state is entered, so it is a state change:
 // the revoked skills (see [ActiveSet.Revoked]) are dropped too, and the
-// turn's selection is cleared. [Executor.EnterState] also preloads.
-//
-// The turn's selection is cleared too, so the selector narrows nothing for
-// the rest of a turn in which the state changed mid-turn.
+// turn's selection is cleared, so the selector narrows nothing for the rest
+// of a turn in which the state changed mid-turn. [Executor.EnterState] also
+// preloads.
 //
 // The skills offered (skill__activate's index) follow the session's workflow
 // state, not this filter alone: set both together. Call
