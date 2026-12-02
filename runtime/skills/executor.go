@@ -3,7 +3,9 @@ package skills
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -51,7 +53,12 @@ type Executor struct {
 	packSet     map[string]bool // pre-built set from packTools for O(1) membership checks
 	maxActive   int             // max concurrent active skills per set (0 = unlimited)
 	configDir   string          // base directory for computing relative skill paths
+	deactivate  DeactivateMode  // what skill__deactivate does
 	mu          sync.RWMutex    // guards newSelector only; everything else is immutable
+
+	// preload names the preloaded skills, sorted, read from the registry once.
+	preloadOnce sync.Once
+	preload     []string
 }
 
 // ExecutorConfig configures the skill executor.
@@ -67,6 +74,9 @@ type ExecutorConfig struct {
 	PackTools   []string // all tools declared in the pack
 	MaxActive   int      // 0 = unlimited
 	ConfigDir   string   // base directory for computing relative skill paths in filters
+	// Deactivate is what skill__deactivate does (skills.deactivate). Empty
+	// means DeactivateRevoke.
+	Deactivate DeactivateMode
 }
 
 // NewExecutor creates a new Executor from the given configuration. With
@@ -83,6 +93,10 @@ func NewExecutor(cfg ExecutorConfig) *Executor {
 	for _, t := range cfg.PackTools {
 		packSet[t] = true
 	}
+	deactivate := cfg.Deactivate
+	if deactivate == "" {
+		deactivate = DeactivateRevoke
+	}
 	return &Executor{
 		registry:    cfg.Registry,
 		newSelector: sel,
@@ -91,6 +105,7 @@ func NewExecutor(cfg ExecutorConfig) *Executor {
 		packSet:     packSet,
 		maxActive:   cfg.MaxActive,
 		configDir:   cfg.ConfigDir,
+		deactivate:  deactivate,
 	}
 }
 
@@ -115,9 +130,14 @@ type Activation struct {
 //
 // Activation is idempotent: activating an already-active skill returns its
 // instructions again. It fails when the skill does not exist, when the set's
-// filter does not admit it, or when the set is already at the configured
-// max-active limit — a limit that applies per set, so one conversation filling
-// its quota cannot lock another out.
+// filter does not admit it, when the turn's selection (see
+// [ActiveSet.SetSelection]) leaves it out, or when the set is already at the
+// configured max-active limit — a limit that applies per set, so one
+// conversation filling its quota cannot lock another out.
+//
+// A skill revoked in the current state (see [ActiveSet.Revoked]) becomes
+// active again in its old place in the activation order, so the tools array
+// the session computes from the set does not move.
 //
 // A nil set activates into the Executor's own set, which is the deprecated
 // stateful behavior; pass a real set.
@@ -131,10 +151,32 @@ func (e *Executor) ActivateIn(set *ActiveSet, name string) (Activation, error) {
 
 	// If already active, return instructions idempotently.
 	if entry, ok := set.active[name]; ok {
-		return Activation{
-			Instructions: entry.skill.Instructions,
-			AddedTools:   e.intersectPackTools(entry.skill.AllowedTools),
-		}, nil
+		return e.activation(entry.skill), nil
+	}
+	if set.selection != nil && !slices.Contains(set.selection, name) {
+		return Activation{}, fmt.Errorf("skill %q is not available for this turn (the skills selector chose: %s)",
+			name, strings.Join(set.selection, ", "))
+	}
+	return e.activateLocked(set, name)
+}
+
+// activation is what activating skill returns.
+func (e *Executor) activation(skill *Skill) Activation {
+	return Activation{
+		Instructions: skill.Instructions,
+		AddedTools:   e.intersectPackTools(skill.AllowedTools),
+	}
+}
+
+// activateLocked activates name into set, which is not active there, under
+// the set's filter and the max-active limit. The caller holds set.mu.
+func (e *Executor) activateLocked(set *ActiveSet, name string) (Activation, error) {
+	if _, revoked := set.revoked[name]; revoked {
+		if err := e.checkMaxActive(set, name); err != nil {
+			return Activation{}, err
+		}
+		entry, _ := set.restore(name)
+		return e.activation(entry.skill), nil
 	}
 
 	skill, err := e.registry.Load(name)
@@ -149,25 +191,36 @@ func (e *Executor) ActivateIn(set *ActiveSet, name string) (Activation, error) {
 			name, set.filter,
 		)
 	}
-
-	if e.maxActive > 0 && len(set.active) >= e.maxActive {
-		return Activation{}, fmt.Errorf(
-			"cannot activate skill %q: max active limit (%d) reached",
-			name, e.maxActive,
-		)
+	if err := e.checkMaxActive(set, name); err != nil {
+		return Activation{}, err
 	}
 
 	set.add(name, skill, relPath)
-
-	return Activation{
-		Instructions: skill.Instructions,
-		AddedTools:   e.intersectPackTools(skill.AllowedTools),
-	}, nil
+	return e.activation(skill), nil
 }
 
-// DeactivateIn removes a skill from the caller's ActiveSet and returns the
-// tools to drop. A tool is only dropped when no skill still active in that same
-// set needs it.
+// checkMaxActive fails when set already holds the max-active number of
+// skills. The caller holds set.mu.
+func (e *Executor) checkMaxActive(set *ActiveSet, name string) error {
+	if e.maxActive > 0 && len(set.active) >= e.maxActive {
+		return fmt.Errorf("cannot activate skill %q: max active limit (%d) reached", name, e.maxActive)
+	}
+	return nil
+}
+
+// DeactivateIn deactivates a skill in the caller's ActiveSet, as the
+// executor's [DeactivateMode] says, and returns the tools the model may no
+// longer call. A tool is only among them when no skill still active in that
+// same set grants it.
+//
+//   - DeactivateRevoke: the skill leaves the active set and is recorded as
+//     revoked (see [ActiveSet.Revoked]) until the state changes.
+//   - DeactivateRevokeAndForget: as revoke, and its instructions are
+//     forgotten: [Executor.PreloadedInstructions] leaves a preloaded skill
+//     out, and [WithoutForgottenInstructions] strips an activation's.
+//   - DeactivateNoop: nothing changes, and no tools are returned.
+//
+// It fails, in every mode, when the skill is not active.
 func (e *Executor) DeactivateIn(set *ActiveSet, name string) (removedTools []string, retErr error) {
 	if set == nil {
 		set = e.own
@@ -180,11 +233,14 @@ func (e *Executor) DeactivateIn(set *ActiveSet, name string) (removedTools []str
 	if !ok {
 		return nil, fmt.Errorf("skill %q is not active", name)
 	}
+	if e.deactivate == DeactivateNoop {
+		return nil, nil
+	}
 
 	skillTools := e.intersectPackTools(entry.skill.AllowedTools)
 
-	// Remove from the active map first so we don't count it as still needed.
-	delete(set.active, name)
+	// Revoke first so we don't count it as still needed.
+	set.revoke(name, e.deactivate == DeactivateRevokeAndForget)
 
 	stillNeeded := make(map[string]bool)
 	for _, other := range set.active {
@@ -234,24 +290,32 @@ type SkillGrant struct {
 	Name string
 	// Tools are the tools the skill grants, capped by the pack's tools, sorted.
 	Tools []string
+	// Revoked reports that the skill was deactivated in the current state:
+	// its tools stay in the session's array and are not callable.
+	Revoked bool
 }
 
-// GrantsIn returns the skills active in set, in the order they were
-// activated, each with the tools it grants, capped by the pack's tools.
+// GrantsIn returns the skills active in set and those revoked in the
+// current state, in the order they were activated, each with the tools it
+// grants, capped by the pack's tools. A revoked skill's grant is marked
+// Revoked: the session keeps its tools in the array and does not let the
+// model call them.
 func (e *Executor) GrantsIn(set *ActiveSet) []SkillGrant {
 	if set == nil {
 		set = e.own
 	}
-	names := set.Activated()
 	set.mu.RLock()
 	defer set.mu.RUnlock()
+	all := make(map[string]activeEntry, len(set.active)+len(set.revoked))
+	maps.Copy(all, set.active)
+	maps.Copy(all, set.revoked)
+	names := bySeq(all)
 	out := make([]SkillGrant, 0, len(names))
 	for _, name := range names {
-		entry, ok := set.active[name]
-		if !ok {
-			continue
-		}
-		out = append(out, SkillGrant{Name: name, Tools: e.intersectPackTools(entry.skill.AllowedTools)})
+		_, revoked := set.revoked[name]
+		out = append(out, SkillGrant{
+			Name: name, Tools: e.intersectPackTools(all[name].skill.AllowedTools), Revoked: revoked,
+		})
 	}
 	return out
 }
@@ -355,6 +419,11 @@ func (e *Executor) SelectSkillsIn(ctx context.Context, query string, set *Active
 // skills ("none", or a path no skill lies under): there is nothing the model
 // could activate, so the caller should not offer skill__activate at all.
 // A set with no filter is always ok, even over an empty catalog.
+//
+// Deprecated: use [Executor.SkillIndexForFilter] with the set's filter and a
+// nil selection. skill__activate's index lists every skill the state allows,
+// so it does not change per turn; the turn's selection is enforced when a
+// skill is activated ([ActiveSet.SetSelection]).
 func (e *Executor) SkillIndexIn(set *ActiveSet, selected []string) (index string, ok bool) {
 	if set == nil {
 		set = e.own

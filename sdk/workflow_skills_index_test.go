@@ -11,14 +11,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/skills"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/workflow"
-	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/pack"
 )
 
 // These cover #2326. A workflow state's `skills` filter restricts which skills
@@ -234,11 +233,17 @@ func TestSkillIndex_ResumeDescribesTheResumedState(t *testing.T) {
 	assertIndexLists(t, offers[0], "resumed into open", "x", "y")
 }
 
-// A configured skills selector still narrows the index, now within what the
-// state admits: it picks from allow_x's skills and the round lists its choice.
+// A configured skills selector no longer narrows the index (#2957): the index
+// lists everything the state admits, so it does not change per turn, and the
+// selector's choice is enforced when skill__activate is called (see
+// TestSkillsDeactivate_SelectorEnforcedOnActivation). Here it chose x in the
+// open state, which admits x and y: y is still listed, and activating it is
+// refused.
 func TestSkillIndex_SelectorNarrowsWithinTheStateFilter(t *testing.T) {
 	sel := &capTestSelector{name: "s", selected: []string{"x"}}
-	prov := newIndexRecordingProvider()
+	prov := newIndexRecordingProvider(
+		types.MessageToolCall{ID: "a1", Name: skills.SkillActivateTool, Args: []byte(`{"name":"y"}`)},
+	)
 	wc, err := OpenWorkflow(writeSkillIndexPack(t, false),
 		WithSkipSchemaValidation(), WithProvider(prov), WithSelector("s", sel),
 		func(c *config) error { c.skillsSelectorName = "s"; return nil },
@@ -252,28 +257,35 @@ func TestSkillIndex_SelectorNarrowsWithinTheStateFilter(t *testing.T) {
 	require.NoError(t, err)
 
 	offers := prov.offers()
-	require.Len(t, offers, 1)
-	assertIndexLists(t, offers[0], "open, selector chose x", "x")
+	require.Len(t, offers, 2)
+	assertIndexLists(t, offers[0], "open, selector chose x", "x", "y")
+	assertIndexLists(t, offers[1], "open, after the refused activation", "x", "y")
+	assert.Empty(t, wc.ActiveConversation().skillSet.Names(), "y was not activated")
 }
 
-// A host that replaced skill__activate's description keeps it: there is no
-// registered index in it to narrow. A filter that admits nothing still
-// withholds the tool.
-func TestSkillsCapability_DescribeActivateKeepsAnOverriddenDescription(t *testing.T) {
-	dir := t.TempDir()
-	writeSkillFile(t, dir, "alpha")
-	cap := NewSkillsCapability([]skills.SkillSource{{Dir: dir}})
-	p := &pack.Pack{Pack: packspec.Pack{ID: "t", Prompts: map[string]*pack.Prompt{"chat": {ID: "chat"}}}}
-	require.NoError(t, cap.Init(CapabilityContext{Pack: p, PromptName: "chat"}))
+// A host that replaced skill__activate's description keeps it, at every
+// state that admits a skill: there is no registered index in it to narrow. A
+// state whose filter admits nothing still withholds the tool.
+func TestSkillsCapability_OverriddenActivateDescriptionIsKept(t *testing.T) {
+	prov := newIndexRecordingProvider()
+	wc, err := OpenWorkflow(writeSkillIndexPack(t, false), WithSkipSchemaValidation(), WithProvider(prov),
+		WithToolDescriptorOverride(skills.SkillActivateTool, func(d *tools.ToolDescriptor) {
+			d.Description = "Host wording."
+		}))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
 
-	overridden := skills.BuildSkillActivateDescriptor()
-	overridden.Description = "Host wording."
-	set := skills.NewActiveSet()
-	set.SetFilter(filepath.Join(dir, "elsewhere"))
-	assert.Nil(t, cap.describeActivate(overridden, set, nil), "nothing admitted, nothing offered")
+	_, err = wc.Send(context.Background(), "hi")
+	require.NoError(t, err)
+	_, err = wc.Transition("Lock")
+	require.NoError(t, err)
+	_, err = wc.Send(context.Background(), "hi")
+	require.NoError(t, err)
 
-	set.SetFilter("")
-	assert.Same(t, overridden, cap.describeActivate(overridden, set, []string{"alpha"}))
+	offers := prov.offers()
+	require.Len(t, offers, 2)
+	assert.Equal(t, activateOffer{offered: true, description: "Host wording."}, offers[0])
+	assert.False(t, offers[1].offered, "locked admits no skill, so skill__activate is not offered")
 }
 
 // A conversation outside any workflow has no filter: the index lists every

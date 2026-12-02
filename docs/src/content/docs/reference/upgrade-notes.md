@@ -186,6 +186,24 @@ A state's own artifact still keeps its value across transitions and later visits
 | Write an artifact from a state that declares none | the same refusal, with `it declares: none` | declare the artifact on that state |
 | Call `StateMachine.SetArtifact` from host code | the write still succeeds for any name, but a name the current state does not declare is written with `replace`, not with the `mode` another state declares | call it while the declaring state is current, or use `StateMachine.SetDeclaredArtifact`, which applies the same rule as the tool and returns `*workflow.ArtifactNotDeclaredError` (wrapping `workflow.ErrArtifactNotDeclared`) |
 
+### Skills
+
+#### Deactivating a skill keeps the tools array, and `skills.deactivate` chooses what it does
+
+`skill__deactivate` removed the skill's tools from the tools array, which changed the request's cached prefix, and took a preloaded skill's instructions out of the system prompt. Under the new default, `skills.deactivate: revoke`, the skill leaves the active set and the model may no longer call its tools, but the tools array, the history and the system prompt stay as they are until the workflow state changes, so the prompt cache is kept. `noop` makes the call succeed and change nothing. `revoke_and_forget` revokes the skill and strips its instructions from what the model is sent. Set it with RuntimeConfig's `spec.skills.deactivate` or `sdk.WithSkillsDeactivate`. See [Deactivate mode](/reference/skills/#deactivate-mode).
+
+A skills selector no longer narrows the `skill__activate` index per turn, which changed a tool description and so the cached prefix on every turn. The index lists every skill the workflow state admits, and the selector's choice is enforced when `skill__activate` is called.
+
+| If you | You will see | Change |
+|---|---|---|
+| Deactivate a skill | its tools stay in the tools array until the state changes, and a call to one is refused with `Tool <name> was not run: skill <skill>, which granted it, is no longer active` | none |
+| Deactivate a preloaded skill | its instructions stay in the system prompt until the state changes | set `skills.deactivate: revoke_and_forget` to remove them |
+| Want deactivation to remove the instructions from what the model sees | the activation's result is replaced with `Skill "<name>" was deactivated; its instructions were removed.` | set `skills.deactivate: revoke_and_forget` |
+| Activate a skill deactivated earlier in the same state | its tools are callable again, in the place they held in the array | none |
+| Bind a skills selector | `skill__activate` lists every skill the state admits; activating one the selector did not choose fails with `skill "<name>" is not available for this turn (the skills selector chose: <names>)` | none |
+| Enter a workflow state that allows a preloaded skill deactivated in an earlier state | the skill is active again from the state's start | none |
+| Call `skills.Executor.SkillIndexIn` or `skills.ActiveSet.Instructions` | a staticcheck deprecation warning (SA1019); both still work | use `Executor.SkillIndexForFilter` with a nil selection, or `Executor.PreloadedInstructions` |
+
 ### A2A server
 
 #### `message/send` drops text a guardrail replaced

@@ -18,6 +18,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/mcp"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/skills"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 
 	// Side-effect imports register provider factories so CreateFromSpec
@@ -263,6 +264,13 @@ func applyMCPServerConfigs(c *config, specs []pkgconfig.MCPServerConfig) error {
 func applySelectorBindings(c *config, spec *pkgconfig.RuntimeConfigSpec) {
 	if spec.Skills != nil && spec.Skills.Selector != "" {
 		c.skillsSelectorName = spec.Skills.Selector
+	}
+	// spec.skills.deactivate was validated when the config loaded; a mode
+	// WithSkillsDeactivate set is not overridden by an empty one.
+	if spec.Skills != nil && spec.Skills.Deactivate != "" {
+		if mode, err := skills.ParseDeactivateMode(spec.Skills.Deactivate); err == nil {
+			c.skillsDeactivate = mode
+		}
 	}
 	if spec.ToolSelector != "" {
 		c.toolSelectorName = spec.ToolSelector

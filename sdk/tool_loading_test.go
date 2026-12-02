@@ -112,11 +112,12 @@ func TestToolLoading_UnknownModeIsAnError(t *testing.T) {
 	assert.Contains(t, err.Error(), `tool loading mode "lazy": want "rebuild" or "stable"`)
 }
 
-// The skill__activate index is narrowed to the skills a skills selector chose,
-// whichever tool loading mode is set: the mode is ignored.
-func TestToolLoadingStable_IsIgnored_SkillIndexIsNarrowed(t *testing.T) {
+// A skills selector narrows what may be activated to the skills it chose,
+// whichever tool loading mode is set: the mode is ignored. Since #2957 the
+// skill__activate index lists every skill the state allows, in both modes.
+func TestToolLoadingStable_IsIgnored_SkillSelectionNarrowsActivation(t *testing.T) {
 	const one = "Activate a skill to load its instructions and tools.\n\nAvailable skills:\n" +
-		"- refund-processing: refund-processing policy"
+		"- cancellations: cancellations policy\n- refund-processing: refund-processing policy"
 	for _, mode := range []ToolLoadingMode{ToolLoadingStable, ToolLoadingRebuild} {
 		root := t.TempDir()
 		writeGrantingSkill(t, root, "refund-processing", "refund")
@@ -131,6 +132,7 @@ func TestToolLoadingStable_IsIgnored_SkillIndexIsNarrowed(t *testing.T) {
 		provider.mu.Lock()
 		assert.Equal(t, one, provider.descs[0]["skill__activate"], mode)
 		provider.mu.Unlock()
+		assert.Equal(t, []string{"refund-processing"}, conv.skillSet.Selection(), mode)
 	}
 }
 

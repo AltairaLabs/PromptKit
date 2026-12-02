@@ -219,7 +219,11 @@ func TestUnofferedTool_DeactivatedSkillToolIsRefusedMidTurn(t *testing.T) {
 	require.Len(t, results, 4)
 	assert.Equal(t, types.NewTextToolResult("c2", "refund", "refund ran"), results[1])
 	assert.Empty(t, results[2].Error, "skill__deactivate ran")
-	assert.Equal(t, unofferedRefusal("c4", "refund"), results[3])
+	// #2957: the refusal names the deactivated skill that granted the tool.
+	refused := unofferedRefusal("c4", "refund")
+	text := "Tool refund was not run: skill refund-processing, which granted it, is no longer active"
+	refused.Error, refused.Parts = text, types.NewTextToolResult("c4", "refund", text).Parts
+	assert.Equal(t, refused, results[3])
 }
 
 // A skill-gated tool is refused before skill__activate grants it, and runs

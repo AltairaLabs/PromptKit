@@ -85,7 +85,15 @@ func TestActiveSet_CloneIsIndependent(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"shipping", "billing"}, set.Activated(), "the original keeps its order")
-	assert.Equal(t, []string{"billing", "shipping"}, clone.Activated(), "the clone's reactivation comes last")
+	assert.Equal(t, []string{"billing"}, set.Names()[:1], "the original's billing is untouched")
+	assert.Empty(t, set.Revoked(), "the clone's deactivation is not the original's")
+	// #2957: re-activating a skill revoked in the same state takes its old
+	// place (it used to come last), so the toolset's array does not move.
+	assert.Equal(t, []string{"shipping", "billing"}, clone.Activated(), "the clone's reactivation keeps its place")
+	clone2 := set.Clone()
+	_, err = exec.DeactivateIn(clone2, "shipping")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"shipping"}, clone2.Clone().Revoked(), "a clone copies the revoked skills")
 	assert.Empty(t, exec.GrantsIn(nil), "a nil set is the executor's own, which holds nothing")
 }
 

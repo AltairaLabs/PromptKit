@@ -24,9 +24,10 @@ func writeDescribedSkill(t *testing.T, root, name, description string) {
 
 // The example exec selector (sdk/examples/selectors/exec_rerank/rerank.py),
 // bound in a RuntimeConfig as the skills selector, reads the documented
-// lowercase wire keys and narrows the skill__activate index to the skill that
-// shares a word with the user's message. Only that skill becomes active.
-func TestExecSelectorExample_NarrowsTheSkillIndex(t *testing.T) {
+// lowercase wire keys and chooses the skill that shares a word with the user's
+// message. Only that skill becomes active. Since #2957 the skill__activate
+// index lists every skill and the choice is enforced on activation.
+func TestExecSelectorExample_NarrowsWhatMayBeActivated(t *testing.T) {
 	script, err := filepath.Abs(filepath.Join("examples", "selectors", "exec_rerank", "rerank.py"))
 	require.NoError(t, err)
 	require.FileExists(t, script)
@@ -64,6 +65,7 @@ spec:
 	provider.mu.Lock()
 	defer provider.mu.Unlock()
 	assert.Equal(t, "Activate a skill to load its instructions and tools.\n\n"+
-		"Available skills:\n- refund-processing: Refund policy", provider.index)
-	assert.Equal(t, []string{"refund-processing"}, provider.activated)
+		"Available skills:\n- cancellations: Cancellation policy\n- refund-processing: Refund policy", provider.index)
+	assert.Equal(t, []string{"refund-processing"}, conv.skillSet.Selection(), "the selector's choice")
+	assert.Equal(t, []string{"refund-processing"}, conv.skillSet.Names(), "only the chosen skill activated")
 }

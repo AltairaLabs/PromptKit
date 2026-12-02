@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strings"
 	"sync"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
@@ -24,19 +23,12 @@ type SkillsCapability struct {
 	maxActive   int
 	executor    *skills.Executor
 	packTools   []string
-	// preload names the skills to activate into every conversation's own
-	// ActiveSet. They used to be activated into the executor at Init, which
-	// made them one shared set.
-	preload []string
+	// deactivate is what skill__deactivate does; empty is revoke.
+	deactivate skills.DeactivateMode
 
 	// initMu serializes Init: a capability shared across opens via
 	// WithCapability can be initialized by concurrent opens.
 	initMu sync.Mutex
-
-	// beforePreloadRead, when set, runs in preloadedInstructions just before
-	// each preloaded skill is read. A test seam: it lets a test land a
-	// deactivation at exactly that point. Nil outside tests.
-	beforePreloadRead func(name string)
 }
 
 // SkillsOption configures a SkillsCapability.
@@ -89,14 +81,16 @@ func (c *SkillsCapability) forOpen(extra []skills.SkillSource, cfg *config) *Ski
 	}
 	setsSelector := cfg.skillSelector != nil && c.selector == nil
 	setsMaxActive := cfg.maxActiveSkills > 0 && c.maxActive == 0
+	setsDeactivate := cfg.skillsDeactivate != "" && c.deactivate == ""
 	bindsRuntimeSelector := cfg.skillsSelectorName != "" && cfg.selectors[cfg.skillsSelectorName] != nil
-	if len(added) == 0 && !setsSelector && !setsMaxActive && !bindsRuntimeSelector {
+	if len(added) == 0 && !setsSelector && !setsMaxActive && !setsDeactivate && !bindsRuntimeSelector {
 		return c
 	}
 	own := &SkillsCapability{
-		sources:   append(slices.Clone(c.sources), added...),
-		selector:  c.selector,
-		maxActive: c.maxActive,
+		sources:    append(slices.Clone(c.sources), added...),
+		selector:   c.selector,
+		maxActive:  c.maxActive,
+		deactivate: c.deactivate,
 	}
 	own.applyConfig(cfg)
 	return own
@@ -110,6 +104,9 @@ func (c *SkillsCapability) applyConfig(cfg *config) {
 	}
 	if cfg.maxActiveSkills > 0 && c.maxActive == 0 {
 		c.maxActive = cfg.maxActiveSkills
+	}
+	if cfg.skillsDeactivate != "" && c.deactivate == "" {
+		c.deactivate = cfg.skillsDeactivate
 	}
 }
 
@@ -173,26 +170,20 @@ func (c *SkillsCapability) Init(ctx CapabilityContext) error {
 		NewSelector: c.newSelector,
 		PackTools:   packTools,
 		MaxActive:   c.maxActive,
+		Deactivate:  c.deactivate,
 	}
 	c.executor = skills.NewExecutor(cfg)
 	c.packTools = packTools
 
 	// Skills marked preload: true are activated into each conversation's own
-	// set by [SkillsCapability.NewActiveSet], not here. Activating them here
-	// put them in the executor's set, which every conversation shared.
-	//
-	// PreloadedSkills is sorted, so which skills lose a MaxActive race is the
-	// same on every process start.
-	c.preload = make([]string, 0, len(reg.PreloadedSkills()))
-	for _, sk := range reg.PreloadedSkills() {
-		c.preload = append(c.preload, sk.Name)
-	}
-
+	// set by [SkillsCapability.NewActiveSet] (skills.Executor.EnterState), not
+	// here. Activating them here put them in the executor's set, which every
+	// conversation shared.
 	return nil
 }
 
 // NewActiveSet returns a fresh ActiveSet for one conversation, with the
-// preloaded skills already activated into it.
+// preloaded skills already activated into it (skills.Executor.EnterState).
 //
 // Preloading is best-effort — a skill that fails here can still be activated
 // on first use, so a failure does not abort the open. It is reported, though:
@@ -203,38 +194,8 @@ func (c *SkillsCapability) NewActiveSet() *skills.ActiveSet {
 	if c.executor == nil {
 		return set
 	}
-	for _, name := range c.preload {
-		if _, err := c.executor.ActivateIn(set, name); err != nil {
-			logger.Warn("skills: preload failed", "skill", name, "error", err)
-		}
-	}
+	c.executor.EnterState(set, "")
 	return set
-}
-
-// preloadedInstructions renders the instructions of the preloaded skills that
-// are active in set, ready to append to the system prompt. A preloaded skill the
-// conversation has since deactivated — or that a workflow state's filter
-// dropped — is left out, so its instructions leave the prompt with its tools.
-// Empty when there are none.
-//
-// It only reads set, so a skill deactivated while this runs stays deactivated
-// (#2399).
-func (c *SkillsCapability) preloadedInstructions(set *skills.ActiveSet) string {
-	if c.executor == nil || set == nil || len(c.preload) == 0 {
-		return ""
-	}
-	var sections []string
-	for _, name := range c.preload {
-		if c.beforePreloadRead != nil {
-			c.beforePreloadRead(name)
-		}
-		instructions, active := set.Instructions(name)
-		if !active || instructions == "" {
-			continue
-		}
-		sections = append(sections, "## Skill: "+name+"\n\n"+instructions)
-	}
-	return strings.Join(sections, "\n\n")
 }
 
 // RegisterTools registers the skill management tools into the registry.
@@ -285,28 +246,6 @@ func (c *SkillsCapability) selectSkills(ctx context.Context, query string, set *
 		return nil
 	}
 	return c.executor.SelectSkillsIn(ctx, query, set)
-}
-
-// describeActivate returns the skill__activate descriptor one conversation's
-// round should offer: registered with the full index, narrowed here to the
-// skills set's filter admits (and selected names, when a selector chose).
-// Nil withholds the tool, when the filter admits no skill at all.
-//
-// The registered descriptor is shared and never modified; a narrowed index is
-// a copy. A description a host replaced with WithToolDescriptorOverride is
-// kept as it is when it no longer carries the full index to narrow.
-func (c *SkillsCapability) describeActivate(
-	d *tools.ToolDescriptor, set *skills.ActiveSet, selected []string,
-) *tools.ToolDescriptor {
-	if c.executor == nil {
-		return d
-	}
-	index, ok := c.executor.SkillIndexIn(set, selected)
-	if !ok {
-		return nil
-	}
-	out, _ := skills.NarrowActivateDescriptor(d, c.executor.SkillIndex(""), index)
-	return out
 }
 
 // Executor returns the underlying skills executor for testing.

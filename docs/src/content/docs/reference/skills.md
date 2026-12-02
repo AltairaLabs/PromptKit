@@ -14,6 +14,7 @@ verified:
     - runtime/prompt/schema/promptpack.schema.json
     - runtime/selection/selector.go
     - runtime/skills/active_set.go
+    - runtime/skills/deactivate.go
     - runtime/skills/executor.go
     - runtime/skills/installer.go
     - runtime/skills/parser.go
@@ -70,7 +71,7 @@ A file that does not start with `---`, lacks the closing `---`, or fails the con
 
 On activation, a skill grants the tools in `allowed-tools` that the pack declares under `tools`. Names the pack does not declare are ignored. Tools the prompt already lists stay available without a grant. `skill__activate` returns the granted names in `added_tools`.
 
-Deactivating a skill removes a granted tool only when no other active skill still grants it.
+Deactivating a skill stops the model calling a granted tool only when no other active skill still grants it. The tool stays in the tools array until the workflow state changes.
 
 ## Pack configuration
 
@@ -102,7 +103,7 @@ An inline skill has no directory, so `skill__read_resource` fails for it and a p
 
 ### Preload
 
-A source with `preload: true` registers its skills as preloaded. The SDK activates preloaded skills into each conversation's active set when the conversation opens, so their `allowed-tools` grants apply from the first round. Their instructions are appended to the system prompt on every turn, under a `## Skill: <name>` heading. If a workflow state's `skills` filter later drops a preloaded skill, its instructions leave the prompt with it. Each preloaded skill costs context on every turn. Preloaded skills count toward the maximum active skills limit. A preload that fails is logged at WARN and does not abort `Open`.
+A source with `preload: true` registers its skills as preloaded. A preloaded skill is active from the start of the conversation and of every workflow state whose `skills` filter admits it (`skills.Executor.EnterState`), so its `allowed-tools` grants are in the tools array from the first round and cost no change to it within a state. Its instructions are appended to the system prompt under a `## Skill: <name>` heading (`skills.Executor.PreloadedInstructions`). A state whose filter excludes a preloaded skill leaves it out, instructions included. Deactivating a preloaded skill leaves its instructions in the system prompt until the state changes, except under `skills.deactivate: revoke_and_forget`, which removes them from the next turn. Each preloaded skill costs context on every turn. Preloaded skills count toward the maximum active skills limit. A preload that fails is logged at WARN and does not abort `Open`.
 
 ### Name collisions
 
@@ -173,10 +174,12 @@ The filter applies when the workflow opens, when it resumes, and on each transit
 
 When a filter applies:
 
-- Active skills the filter excludes are deactivated, and the SDK logs their names at INFO.
+- Active skills the filter excludes are deactivated, whatever `skills.deactivate` says, and the SDK logs their names at INFO.
+- The tools of the skills deactivated in the previous state leave the tools array, which is rebuilt for the state.
+- Preloaded skills the filter admits are active again.
 - `skill__activate` refuses a skill the filter excludes with an error naming the filter.
 - The `skill__activate` index lists only the skills the filter admits.
-- When the filter admits no registered skill (for example `"none"`), the state is not offered `skill__activate`.
+- When the filter admits no registered skill (for example `"none"`), the state is offered none of the `skill__` tools.
 
 ## Skill tools
 
@@ -191,8 +194,10 @@ The skills capability registers three tools in the `skill__` namespace.
 Behavior:
 
 - Activating an active skill returns its instructions again and is not an error.
-- Activation fails when the skill does not exist, the state's filter excludes it, or the maximum active skills limit is reached.
-- Deactivating a skill that is not active fails.
+- Activation fails when the skill does not exist, the state's filter excludes it, the turn's skills selector did not choose it, or the maximum active skills limit is reached.
+- Activating a skill deactivated earlier in the same state puts its tools back in the place they held in the tools array.
+- Deactivating a skill that is not active fails, in every `skills.deactivate` mode.
+- What a deactivation does follows `skills.deactivate` (see [Deactivate mode](#deactivate-mode)). Under `noop`, `removed_tools` is empty.
 - `skill__read_resource` reads a file under the skill's directory. A path that escapes the directory, including through a symlink, fails.
 - Active skills belong to one conversation. Conversations that share a tool registry do not see each other's activations.
 
@@ -204,7 +209,25 @@ Available skills:
 - refund-processing: Refund handling steps
 ```
 
-The index is `No skills available.` for an empty catalog. A `Conversation` rebuilds the index for each provider round from the conversation's current filter. When an external selector is bound, it narrows the index to the skills it ranks for the turn's user text. A selector that fails or returns nothing leaves the full admitted index.
+The index is `No skills available.` for an empty catalog. A `Conversation` builds the index from the current workflow state's filter, so it changes only when the state does. A bound selector does not narrow the index (see [Selectors](#selectors)).
+
+### Deactivate mode
+
+`spec.skills.deactivate` in the runtime config, or `sdk.WithSkillsDeactivate`, sets what `skill__deactivate` does. A value other than these three fails runtime config validation, and `WithSkillsDeactivate` fails `Open`.
+
+| Mode | Effect |
+|------|--------|
+| `revoke` (default) | The skill leaves the active set and its tools stop being callable. The tools array, the history and the system prompt stay as they are until the next state change. |
+| `noop` | The call succeeds and changes nothing. |
+| `revoke_and_forget` | As `revoke`, and the skill's instructions are stripped from what the model is sent: each round replaces the result of its earlier activations with `Skill "<name>" was deactivated; its instructions were removed.`, and a preloaded skill's section leaves the system prompt from the next turn. The stored history keeps them. |
+
+```yaml
+spec:
+  skills:
+    deactivate: revoke_and_forget
+```
+
+A call to a tool that only a revoked skill granted is refused with `Tool <name> was not run: skill <skill>, which granted it, is no longer active`. Hosts that run the runtime without the SDK set `skills.ExecutorConfig.Deactivate`, and for `revoke_and_forget` set `stage.ProviderConfig.RequestMessages` to `skills.WithoutForgottenInstructions`. A realtime (duplex) session holds its history on the provider, so `revoke_and_forget` strips nothing from it.
 
 ## SDK
 
@@ -224,7 +247,8 @@ conv, err := sdk.Open("support.pack.json", "assistant")
 | `WithSkillSource(skills.SkillSource)` | Adds a source with `MountAs`, `Preload`, or inline fields. Repeatable. | None |
 | `WithMaxActiveSkillsOption(n)` | Maximum concurrently active skills per conversation. `n` must be positive. | Unlimited |
 | `WithSelector(name, selection.Selector)` | Registers an in-process selector that a runtime config binds to skills by name. | None |
-| `WithSkillSelectorOption(skills.SkillSelector)` | Narrows the `skill__activate` index with a `skills.SkillSelector`, such as `TagSelector`. | None |
+| `WithSkillSelectorOption(skills.SkillSelector)` | Narrows which skills `skill__activate` may activate each turn with a `skills.SkillSelector`, such as `TagSelector`. | None |
+| `WithSkillsDeactivate(skills.DeactivateMode)` | What `skill__deactivate` does: `revoke`, `noop` or `revoke_and_forget`. | `revoke` |
 
 `WithSkillsDir` and `WithSkillSource` add the skills capability when the pack declares no `skills`. When it does, or when you pass a capability with `WithCapability`, these sources merge with the capability's, and a source the capability already holds is not added twice. The merged sources belong to that conversation alone.
 
@@ -250,7 +274,7 @@ conv, err := sdk.Open("base.pack.json", "assistant",
 
 ### Selectors
 
-A selector narrows the `skill__activate` index per turn. `spec.skills.selector` in the runtime config names a selector declared under `spec.selectors`, an external process. A name not declared there fails runtime config validation.
+A selector narrows which skills `skill__activate` may activate in a turn. `spec.skills.selector` in the runtime config names a selector declared under `spec.selectors`, an external process. A name not declared there fails runtime config validation.
 
 ```yaml
 spec:
@@ -263,7 +287,9 @@ spec:
 
 An in-process `selection.Selector` (`Name`, `Init`, `Select`) registered with `WithSelector` under the same name takes precedence over the declared process. See [Runtime config reference](/sdk/reference/runtime-config/).
 
-A `skills.SkillSelector` passed to `WithSkillSelectorOption` runs on the same path. It narrows the index once per turn, with the user's message as its query, and is not consulted for a turn with no text. Each skill reaches it as a `skills.SkillMetadata` with its name, description, `metadata` and `allowed-tools`, so a selector can choose skills by the tools they grant. `TagSelector` reads the comma-separated `tags` entry in a skill's `metadata`. An error or an empty choice lists every skill the state admits. A selector bound in the runtime config takes precedence over one passed to `WithSkillSelectorOption`.
+A `skills.SkillSelector` passed to `WithSkillSelectorOption` runs on the same path. It runs once per turn, with the user's message as its query, and is not consulted for a turn with no text. Each skill reaches it as a `skills.SkillMetadata` with its name, description, `metadata` and `allowed-tools`, so a selector can choose skills by the tools they grant. `TagSelector` reads the comma-separated `tags` entry in a skill's `metadata`. An error or an empty choice narrows nothing. A selector bound in the runtime config takes precedence over one passed to `WithSkillSelectorOption`.
+
+The selector does not change the `skill__activate` index, which lists every skill the state admits on every turn, so the tools array does not change from turn to turn. `skill__activate` refuses a skill the selector did not choose with `skill "<name>" is not available for this turn (the skills selector chose: <names>)`. A skill already active stays active.
 
 ### Programmatic capability
 
@@ -275,7 +301,7 @@ cap := sdk.NewSkillsCapability(
 conv, err := sdk.Open("base.pack.json", "assistant", sdk.WithCapability(cap))
 ```
 
-You can pass one capability to many `Open` calls, including concurrent ones. The SDK never modifies it. An `Open` runs on its own copy when it adds something the capability lacks: skill sources, `WithSkillSelectorOption`, `WithMaxActiveSkillsOption`, or a skills selector bound by the runtime config (`spec.skills.selector`). Those settings reach only that conversation.
+You can pass one capability to many `Open` calls, including concurrent ones. The SDK never modifies it. An `Open` runs on its own copy when it adds something the capability lacks: skill sources, `WithSkillSelectorOption`, `WithMaxActiveSkillsOption`, `WithSkillsDeactivate` (or `spec.skills.deactivate`), or a skills selector bound by the runtime config (`spec.skills.selector`). Those settings reach only that conversation.
 
 ## Eval types
 

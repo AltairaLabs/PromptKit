@@ -10,14 +10,16 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/skills"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/workflow"
 )
 
 // A realtime (duplex) session does not run tool loading: its tools follow its
 // workflow state's skills filter in stable mode as in rebuild mode. A state
 // that admits no skill (skills: none, applied here as a transition applies
-// it) withholds skill__activate from the session.
+// it: the filter and the state together) withholds the skill tools from the
+// session. Since #2955 skill__deactivate goes with skill__activate; since
+// #2957 the state, not the set's filter alone, decides the offer.
 func TestToolLoadingStable_RealtimeSessionKeepsTheStateFilteredIndex(t *testing.T) {
 	for _, mode := range []ToolLoadingMode{ToolLoadingRebuild, ToolLoadingStable} {
 		spy := &sessionConfigSpy{StreamingProvider: mock.NewStreamingProvider("rt", "rt-model", false).WithAutoRespond("hi")}
@@ -28,6 +30,7 @@ func TestToolLoadingStable_RealtimeSessionKeepsTheStateFilteredIndex(t *testing.
 				Encoding: "pcm_linear16"}}))
 		require.NoError(t, err)
 		conv.applySkillFilter("locked", "none")
+		conv.setWorkflowState(nil, &workflow.State{Skills: "none"}, []string{})
 
 		require.NoError(t, conv.SendChunk(context.Background(), &providers.StreamChunk{Content: "hello"}))
 		require.Eventually(t, func() bool { return spy.first() != nil }, 5*time.Second, 10*time.Millisecond)
@@ -36,8 +39,7 @@ func TestToolLoadingStable_RealtimeSessionKeepsTheStateFilteredIndex(t *testing.
 		for _, d := range spy.first().Tools {
 			names = append(names, d.Name)
 		}
-		assert.NotContains(t, names, skills.SkillActivateTool, "%s: the state admits no skill", mode)
-		assert.Contains(t, names, skills.SkillDeactivateTool, mode)
+		assert.Empty(t, names, "%s: the state admits no skill, and its prompt has no tools", mode)
 		_ = conv.Close()
 	}
 }

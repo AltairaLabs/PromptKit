@@ -13,6 +13,7 @@ verified:
     - runtime/pipeline/stage/internal/provider/tool_runner.go
     - runtime/prompt/schema/promptpack.schema.json
     - runtime/skills/active_set.go
+    - runtime/skills/deactivate.go
     - runtime/skills/executor.go
     - runtime/skills/parser.go
     - runtime/skills/tool_executor.go
@@ -94,23 +95,37 @@ Skills compose with the tool system in a hierarchy:
 | Prompt | Baseline tools for a task | `tools: [get_order, search]` |
 | Skill | Additional tools on activation | `allowed-tools: [refund]` |
 
-When a skill activates, its `allowed-tools` extend the prompt's tool set, capped at the tools the pack declares. A skill cannot grant a tool the pack does not define. Deactivating a skill withdraws the tools it granted, unless another active skill still grants them.
+When a skill activates, its `allowed-tools` extend the prompt's tool set, capped at the tools the pack declares. A skill cannot grant a tool the pack does not define. Deactivating a skill stops the model calling the tools it granted, unless another active skill still grants them.
 
-An activation appends the tools it grants to the end of the tools array the next round sends the provider. The rest of the array is unchanged, so a provider that caches the prompt keeps the part of its cache before the new tools. The conversation's event bus reports the change as `tool.offer.rebuilt` with the reason `skill_grant`. A deactivation removes the skill's tools from the array.
+An activation appends the tools it grants to the end of the tools array the next round sends the provider. The rest of the array is unchanged, so a provider that caches the prompt keeps the part of its cache before the new tools. The conversation's event bus reports the change as `tool.offer.rebuilt` with the reason `skill_grant`. A deactivation leaves the array as it is until the workflow state changes: the skill's tools stay in it, and the model may not call them.
 
 `sdk.WithToolLoading` and RuntimeConfig's `spec.tool_loading.mode` are deprecated and ignored: no mode loads every grantable tool up front.
 
-Controlling which skills a conversation can activate therefore controls which extra tools the model can reach. A call to a skill's tool while the skill is not active is refused, with the result `Tool <name> was not run: it is not available this turn`, and the tool does not run. The check is made for every round, so a call in the round after `skill__activate` returns runs, and a call in the round after `skill__deactivate` returns is refused.
+Controlling which skills a conversation can activate therefore controls which extra tools the model can reach. A call to a skill's tool before the skill is active is refused, with the result `Tool <name> was not run: it is not available this turn`, and the tool does not run. A call to it after the skill is deactivated is refused with `Tool <name> was not run: skill <skill>, which granted it, is no longer active`. The check is made for every round, so a call in the round after `skill__activate` returns runs, and a call in the round after `skill__deactivate` returns is refused.
 
 ## Skill tools
 
 The skills capability registers three tools in the `skill__` namespace, alongside `a2a__`, `workflow__`, and `mcp__`:
 
-- `skill__activate` loads a skill's instructions and extends the tool set.
-- `skill__deactivate` removes a skill's instructions and retracts the tools it granted.
+- `skill__activate` loads a skill's instructions and extends the tool set. The instructions arrive as the tool's result, so they stay in the conversation's history.
+- `skill__deactivate` does what the runtime option `skills.deactivate` says (see [Deactivating a skill](#deactivating-a-skill)).
 - `skill__read_resource` reads a file from a skill's directory.
 
 The `skill__activate` description carries the discovery index: each available skill with its description. The model reads the index and decides which skill to activate.
+
+## Deactivating a skill
+
+What `skill__deactivate` does is set by RuntimeConfig's `spec.skills.deactivate`, or `sdk.WithSkillsDeactivate`:
+
+| Mode | The model may call the skill's tools | Tools array | Instructions | Prompt cache |
+|------|------|------|------|------|
+| `revoke` (default) | No | Unchanged until the state changes | Stay in the history and the system prompt | Kept |
+| `noop` | Yes: the call succeeds and changes nothing | Unchanged | Stay | Kept |
+| `revoke_and_forget` | No | Unchanged until the state changes | Stripped from what the model is sent | Lost from that point |
+
+Under `revoke_and_forget`, each round replaces the result of the skill's earlier activations with `Skill "<name>" was deactivated; its instructions were removed.` A preloaded skill's section leaves the system prompt from the next turn. The conversation's stored history keeps the instructions. Activating the skill again brings back its tools, in the place they held in the array, and its new instructions.
+
+A revoked skill does not count toward the maximum active skills limit.
 
 ## Skills in workflow states
 
@@ -141,11 +156,11 @@ skills/
 └── brand-voice/SKILL.md              # Outside billing/, so not available in the billing state
 ```
 
-The filter applies when the workflow opens or resumes in a state and on every transition. Entering a state deactivates any active skill its filter excludes, along with the tools that skill granted.
+The filter applies when the workflow opens or resumes in a state and on every transition. Entering a state deactivates any active skill its filter excludes, whatever `skills.deactivate` says. The tools array is rebuilt for the new state, so the tools of every skill deactivated in the previous state leave it. Each preloaded skill the new state admits is active again from its start.
 
-The discovery index follows the filter. In each provider round, `skill__activate` lists only the skills the current state admits, so the model never sees a skill it cannot activate. A transition the model makes mid-turn changes the index for the next round. In a state whose filter admits no skill, such as `skills: none`, the model is not offered `skill__activate` at all.
+The discovery index follows the filter. `skill__activate` lists the skills the current state admits, so the model never sees a skill it cannot activate. A transition the model makes mid-turn changes the index for the next round. In a state whose filter admits no skill, such as `skills: none`, the model is offered none of the `skill__` tools.
 
-In `stable` tool loading mode the index lists every skill whatever the state's filter, so the tools array stays the same across states. Activating a skill the current state does not admit is still refused.
+A skills selector does not change the index: it lists every skill the state admits on every turn, so the tools array does not change from turn to turn. The selector narrows which skills `skill__activate` may activate in the turn, and refuses any other with `skill "<name>" is not available for this turn (the skills selector chose: <names>)`.
 
 ## Using skills from the SDK
 

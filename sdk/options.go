@@ -357,6 +357,8 @@ type config struct {
 	skillSources    []skills.SkillSource
 	skillSelector   skills.SkillSelector
 	maxActiveSkills int
+	// skillsDeactivate is what skill__deactivate does; empty is revoke.
+	skillsDeactivate skills.DeactivateMode
 
 	// External selectors (by name) and which one narrows skills / tools.
 	selectors          map[string]selection.Selector
@@ -4354,6 +4356,35 @@ func WithMaxActiveSkillsOption(n int) Option {
 			return fmt.Errorf("WithMaxActiveSkillsOption: n must be positive, got %d", n)
 		}
 		c.maxActiveSkills = n
+		return nil
+	}
+}
+
+// WithSkillsDeactivate sets what skill__deactivate does, as RuntimeConfig's
+// spec.skills.deactivate does:
+//
+//   - [skills.DeactivateRevoke] (the default): the skill leaves the active set
+//     and its tools stop being callable. The tools array, the history and the
+//     system prompt stay as they are until the next workflow state change, so
+//     the prompt cache is kept.
+//
+//   - [skills.DeactivateNoop]: the call succeeds and changes nothing.
+//
+//   - [skills.DeactivateRevokeAndForget]: revoke, and also strip the skill's
+//     instructions from what the model is sent, its activation's result in
+//     the history and a preloaded skill's section of the system prompt. The
+//     prompt cache is lost from that point. The stored history keeps them.
+//
+//     conv, _ := sdk.Open("./assistant.pack.json", "chat",
+//     sdk.WithSkillsDeactivate(skills.DeactivateNoop),
+//     )
+func WithSkillsDeactivate(mode skills.DeactivateMode) Option {
+	return func(c *config) error {
+		m, err := skills.ParseDeactivateMode(string(mode))
+		if err != nil {
+			return err
+		}
+		c.skillsDeactivate = m
 		return nil
 	}
 }
