@@ -12,6 +12,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/mcp"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -570,6 +571,12 @@ func (c *Conversation) ResolveTool(ctx context.Context, id string) (*sdktools.To
 // *stage.CallRateLimitError, which Continue passes to the model as the call's
 // result.
 //
+// In a workflow, the approval is checked against the workflow's tool-call and
+// wall-time limits first (RFC 0020): past one, the handler is not called and
+// the resolution's Error wraps the limit's *workflow.BudgetExhaustedError,
+// which Continue passes to the model as the call's result. A call that runs
+// counts toward the workflow's tool-call limit.
+//
 // The handler's result is held to the tool's output schema as the result of
 // a call the turn runs is (tools.Registry.CheckResult): coerced, or, when it
 // does not match, replaced by the validation error, which the resolution's
@@ -620,11 +627,28 @@ func (c *Conversation) ResolveToolWithArgs(
 	// The approval admits the call under ToolPolicy.MaxCallsPerMinute. Over the
 	// limit, the call does not run: the limit error takes the place of its
 	// result.
-	if limitErr := c.callRate.Admit(call.ConversationID, call.Name, c.callRateLimit()); limitErr != nil {
-		handler = func(map[string]any) (any, error) { return nil, limitErr }
-	}
+	//
+	// The workflow's tool-call and wall-time limits are checked first, as for
+	// any call a state's tool loop runs: past one, the call does not run and
+	// the limit's error takes the place of its result. A call that runs is
+	// counted toward the workflow's tool-call limit.
+	slot, handler := c.admitApproved(call.ConversationID, call.Name, handler)
+	// The slot is released unless the call ran, a handler that panicked
+	// included.
+	ran := false
+	defer func() {
+		if slot == nil {
+			return
+		}
+		if ran {
+			slot.Confirm()
+		} else {
+			slot.Release()
+		}
+	}()
 	c.admitCall(call.ID, call.Name, call.Arguments)
 	resolution := sdktools.ResolveApproved(call, handler, overrides)
+	ran = true
 	c.checkApprovedResult(call.Name, resolution)
 	if resolution.Error != nil {
 		resolution.Error = &ToolError{ToolName: call.Name, Cause: resolution.Error}
@@ -634,6 +658,24 @@ func (c *Conversation) ResolveToolWithArgs(
 		c.addResolution(resolution)
 	}
 	return resolution, nil
+}
+
+// admitApproved admits an approved call under the workflow's limits and
+// ToolPolicy.MaxCallsPerMinute. It returns the workflow slot the call holds
+// (nil when it holds none) and the handler to run: handler when admitted,
+// else one that answers with the limit's error, so the call does not run.
+func (c *Conversation) admitApproved(
+	conversationID, name string, handler sdktools.ExecFunc,
+) (stage.ToolCallReservation, sdktools.ExecFunc) {
+	slot, stop := c.reserveWorkflowToolCall()
+	if stop != nil {
+		return slot, func(map[string]any) (any, error) { return nil, stop }
+	}
+	if limitErr := c.callRate.Admit(conversationID, name, c.callRateLimit()); limitErr != nil {
+		slot.Release()
+		return nil, func(map[string]any) (any, error) { return nil, limitErr }
+	}
+	return slot, handler
 }
 
 // checkApprovedResult holds an approved call's result to the checks the
@@ -743,6 +785,7 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 	if len(resolutions) == 0 {
 		return nil, fmt.Errorf("no resolved tools to continue with")
 	}
+	defer c.releaseTaken(resolutions)
 	// A client tool answered here rather than through Resume is admitted the
 	// same way.
 	calls := callsIn(history)
@@ -804,6 +847,8 @@ func (c *Conversation) ContinueDuplex(ctx context.Context) error {
 	if len(resolutions) == 0 {
 		return fmt.Errorf("no resolved tools to continue with")
 	}
+	c.takePrepared(resolutions)
+	defer c.releaseTaken(resolutions)
 	calls := callsIn(history)
 	c.admitDeferredResults(resolutions, callNamesOf(calls))
 

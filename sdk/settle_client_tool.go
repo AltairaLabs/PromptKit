@@ -13,11 +13,17 @@ import (
 )
 
 // preparedAnswer is an answer settleClientTool prepared: the tool result it
-// gives the model, rewritten, and release, which takes back the admissions
-// the answer took when it is discarded unused (nil when it took none).
+// gives the model, rewritten; release, which takes back the admissions the
+// answer took, its workflow slot included, when it is discarded unused; and
+// confirm, which counts it toward the workflow's tool-call limit when it is
+// given to the model. Both are nil when it took none. taken marks an answer
+// a Resume or Continue has taken to give the model: from then on it is
+// settled by that call (settled confirms it), never released by a close.
 type preparedAnswer struct {
 	result  types.MessageToolResult
 	release func()
+	confirm func()
+	taken   bool
 }
 
 // The AG-UI adapter settles answers through clienttool.SettlerOf, which keeps
@@ -137,7 +143,7 @@ func (c *Conversation) settle(
 	}
 	// Every exit frees the claim, a panicking hook's included; one that did
 	// not record the answer also gives back the admissions it took.
-	var admission func()
+	var admission, confirm func()
 	recorded := false
 	defer func() {
 		c.releaseSettling(res.ID)
@@ -148,16 +154,23 @@ func (c *Conversation) settle(
 	calls := callsIn(history)
 	names := callNamesOf(calls)
 	c.validateDeferredResults([]*sdktools.ToolResolution{res}, names)
-	admission = c.admitPrepared(res, names()[res.ID])
+	admission, confirm = c.admitPrepared(res, names()[res.ID])
 	prepared := c.cappedPrepared(c.resumeResult(ctx, calls, res))
 
 	c.settleMu.Lock()
 	defer c.settleMu.Unlock()
 	c.settledMu.Lock()
+	if c.settledClosed {
+		// The conversation closed while the answer was prepared: no turn can
+		// give it to the model, so it is refused and its admissions are
+		// given back (the deferred release).
+		c.settledMu.Unlock()
+		return types.MessageToolResult{}, false, ErrConversationClosed
+	}
 	if c.prepared == nil {
 		c.prepared = make(map[*sdktools.ToolResolution]preparedAnswer)
 	}
-	c.prepared[res] = preparedAnswer{result: prepared, release: admission}
+	c.prepared[res] = preparedAnswer{result: prepared, release: admission, confirm: confirm}
 	c.settledMu.Unlock()
 	c.resolvedStore.Add(res)
 	recorded = true
@@ -210,18 +223,20 @@ func (c *Conversation) cappedPrepared(prepared types.MessageToolResult) types.Me
 
 // admitPrepared admits res, an answer to a call of tool name, as
 // admitDeferredResults does, and returns the func that takes its admissions
-// back (nil when it took none). Over a limit, the limit's error replaces the
-// answer.
-func (c *Conversation) admitPrepared(res *sdktools.ToolResolution, name string) func() {
+// back and the func that counts it toward the workflow's tool-call limit
+// once it is given to the model (both nil when it took none). Until then it
+// holds its workflow slot uncounted, so an answer discarded unused is never
+// counted. Over a limit, the limit's error replaces the answer.
+func (c *Conversation) admitPrepared(res *sdktools.ToolResolution, name string) (release, confirm func()) {
 	if res.Rejected || name == "" {
-		return nil
+		return nil, nil
 	}
-	release, err := c.admitSettledRelease(name, c.callRateLimit())
+	slot, err := c.admitWorkflowAndSettledSlot(name, c.callRateLimit())
 	if err != nil {
 		res.Result, res.ResultJSON, res.Parts, res.Error = nil, nil, nil, err
-		return nil
+		return nil, nil
 	}
-	return release
+	return slot.release, slot.confirm
 }
 
 // clientResolution is the resolution recorded for an answer to callID:

@@ -33,6 +33,10 @@ type StateMachine struct {
 	budget     *Budget
 	budgetOnce sync.Once
 	limits     limits.Limits
+	// reserved counts the tool calls ReserveToolCall has let start that are
+	// neither confirmed nor released. Not persisted: a reservation belongs to
+	// a call in flight in this process.
+	reserved int
 }
 
 // NewStateMachine creates a state machine from a workflow spec.
@@ -66,7 +70,9 @@ func (sm *StateMachine) WithTimeFunc(fn TimeFunc) *StateMachine {
 }
 
 // SetLimits sets the resource limits the machine applies to the run (RFC
-// 0020). Before each transition ProcessEvent checks, in order:
+// 0020). The tool-call and wall-time limits are also checked before each
+// tool call a state's tool loop makes (CheckToolCall), so they stop a turn
+// inside the state. Before each transition ProcessEvent checks, in order:
 //
 //   - total state visits against l.EffectiveWorkflowMaxVisits() (default
 //     100), always, whatever the states' max_visits;
@@ -222,12 +228,100 @@ func (sm *StateMachine) Context() *Context {
 	return sm.context.Clone()
 }
 
-// IncrementToolCalls adds n to the workflow-wide tool call counter.
+// IncrementToolCalls adds n to the workflow-wide tool call counter, which
+// CheckToolCall and ProcessEvent check against the tool-call limit.
 // Thread-safe; intended to be called by the SDK after tool executions.
 func (sm *StateMachine) IncrementToolCalls(n int) {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
 	sm.context.IncrementToolCalls(n)
+}
+
+// CheckToolCall reports whether one more tool call may start in the current
+// state, so a state's tool loop stops at the run's limits before the call
+// that would go past them. admitted is the number of calls the caller has already let start that
+// IncrementToolCalls has not counted (the calls of the round in
+// progress); 0 at the start of a round.
+//
+// It returns a *BudgetExhaustedError, matching limits.ErrBudgetExhausted,
+// when the recorded calls, the calls reserved with ReserveToolCall and
+// admitted together have reached the tool-call limit (Limit max_tool_calls,
+// Current that sum) or the run's wall time has
+// reached its limit (Limit max_wall_time_sec), the limits SetLimits
+// describes, engine.budget's included under UsePackLimits. The visit limit is
+// not checked: it bounds entering a state, which ProcessEvent checks. Nil
+// when the call may start. Thread-safe.
+func (sm *StateMachine) CheckToolCall(admitted int) error {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	return sm.checkToolCallLocked(admitted)
+}
+
+// checkToolCallLocked is CheckToolCall. Caller must hold the write lock.
+func (sm *StateMachine) checkToolCallLocked(admitted int) error {
+	_, maxToolCalls, maxWall := sm.effectiveLimitsLocked()
+	calls := sm.context.TotalToolCalls + sm.reserved + admitted
+	if maxToolCalls > 0 && calls >= maxToolCalls {
+		return sm.budgetErrorLocked(BudgetLimitToolCalls, calls, maxToolCalls)
+	}
+	return sm.checkWallTimeLocked(maxWall)
+}
+
+// ReserveToolCall is CheckToolCall and a reservation in one step, under the
+// machine's lock, for calls that may start concurrently (a composition's
+// parallel steps, several tool loops sharing the run): of two calls racing
+// for the last slot, one is reserved and the other gets the error. It
+// returns the error CheckToolCall(0) would, counting the calls reserved and
+// unconfirmed and unreleased; otherwise a reservation that holds the
+// slot until the caller confirms it (the call ran: it is counted, as
+// IncrementToolCalls(1) counts it) or releases it (the call did not run).
+// Thread-safe.
+func (sm *StateMachine) ReserveToolCall() (*ToolCallReservation, error) {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	if err := sm.checkToolCallLocked(0); err != nil {
+		return nil, err
+	}
+	sm.reserved++
+	return &ToolCallReservation{sm: sm}, nil
+}
+
+// ToolCallReservation holds a tool-call slot ReserveToolCall reserved. The
+// first of Confirm and Release settles it; later calls do nothing.
+type ToolCallReservation struct {
+	sm   *StateMachine
+	once sync.Once
+}
+
+// Confirm counts the reserved call as run toward the tool-call limit and
+// frees the reservation.
+func (r *ToolCallReservation) Confirm() { r.settle(true) }
+
+// Release frees the reservation without counting a call: the call did not
+// run.
+func (r *ToolCallReservation) Release() { r.settle(false) }
+
+func (r *ToolCallReservation) settle(ran bool) {
+	r.once.Do(func() {
+		r.sm.mu.Lock()
+		defer r.sm.mu.Unlock()
+		r.sm.reserved--
+		if ran {
+			r.sm.context.IncrementToolCalls(1)
+		}
+	})
+}
+
+// checkWallTimeLocked checks the run's elapsed time against maxWall (0: no
+// limit). Caller must hold the write lock.
+func (sm *StateMachine) checkWallTimeLocked(maxWall time.Duration) error {
+	if maxWall <= 0 {
+		return nil
+	}
+	if elapsed := sm.now().Sub(sm.context.StartedAt); elapsed >= maxWall {
+		return sm.budgetErrorLocked(BudgetLimitWallTimeSec, ceilSeconds(elapsed), ceilSeconds(maxWall))
+	}
+	return nil
 }
 
 // SetArtifact sets an artifact value on the workflow context. It is the
@@ -351,13 +445,7 @@ func (sm *StateMachine) checkBudgetLocked() error {
 	if maxToolCalls > 0 && sm.context.TotalToolCalls >= maxToolCalls {
 		return sm.budgetErrorLocked(BudgetLimitToolCalls, sm.context.TotalToolCalls, maxToolCalls)
 	}
-	if maxWall > 0 {
-		if elapsed := sm.now().Sub(sm.context.StartedAt); elapsed >= maxWall {
-			return sm.budgetErrorLocked(BudgetLimitWallTimeSec,
-				ceilSeconds(elapsed), ceilSeconds(maxWall))
-		}
-	}
-	return nil
+	return sm.checkWallTimeLocked(maxWall)
 }
 
 // effectiveLimitsLocked returns the run's visit, tool-call and wall-time

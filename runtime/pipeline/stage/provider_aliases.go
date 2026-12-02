@@ -121,16 +121,76 @@ type WorkflowStateResolver = provider.WorkflowStateResolver
 // ToolCallRecorder is an optional interface a WorkflowStateResolver may
 // implement to receive the number of tool calls each round executed.
 //
-// The workflow engine's tool-call budget (engine.budget.max_tool_calls) needs a per-round count, and the tool
-// loop is the only place that sees every call on every path (unary, streaming,
-// and resumed-after-HITL). Counting here rather than in each consumer keeps one
-// counting site, so the SDK's and Arena's totals cannot drift apart; consumers
-// only forward the number to the workflow context they own.
+// The workflow's tool-call limit (Limits.WorkflowMaxToolCalls, or
+// engine.budget.max_tool_calls under UsePackLimits) needs a per-round count,
+// and the tool loop sees every call it runs on every path (unary, streaming
+// and realtime). Consumers forward the number to the workflow context they
+// own. A call the tool loop holds pending does not run in the loop: whoever
+// runs it later (an approval the host executes, a client tool's answer)
+// counts it there. The SDK does, in ResolveTool and when it uses a client
+// tool's answer.
 //
 // It is separate from WorkflowStateResolver and type-asserted at
 // the call site: adding a method to that interface would break every existing
 // implementer, and a resolver with no budget to enforce need not implement this.
 type ToolCallRecorder = provider.ToolCallRecorder
+
+// ToolCallLimiter is an optional interface a WorkflowStateResolver may
+// implement so a workflow's tool-call and wall-time limits stop a turn
+// inside the state, before the call that would go past them, rather than at
+// the next transition (RFC 0020 rule 3).
+//
+// The tool runner asks it before each tool call of a round, Send, Stream and
+// realtime alike; a call to a tool the model may not call is not asked about,
+// as it is not counted. A non-nil error stops the turn: the call and the
+// round's calls after it are not run, each is answered with a refusal naming
+// the error, and the turn ends with the error itself, which should be the
+// workflow machine's *workflow.BudgetExhaustedError (matching
+// limits.ErrBudgetExhausted). On a text turn the round's calls held pending
+// are refused the same way; a realtime turn returns them pending. A
+// composition's agent and tool steps ask it too, through
+// CompositionExecutorDeps.ToolCallRecorder.
+//
+// A host forwards it to workflow.StateMachine.CheckToolCall, checks it too
+// before it runs a held call itself (an approval, a client tool's answer),
+// and emits its own workflow.budget_exhausted event for a stop, as the SDK
+// does: the tool loop emits only tool.call.failed and, when the turn ends,
+// pipeline.failed.
+//
+// It is separate from WorkflowStateResolver for the reason ToolCallRecorder
+// is, and is type-asserted at the call site.
+type ToolCallLimiter = provider.ToolCallLimiter
+
+// ToolCallReserver is an optional interface a WorkflowStateResolver (or a
+// composition's ToolCallRecorder) may implement in place of the check and
+// count ToolCallLimiter and ToolCallRecorder make, for calls that may run
+// concurrently against one workflow: several tool loops, or a composition's
+// parallel steps, sharing a run. CheckToolCall and RecordToolCalls are two
+// steps, so two concurrent calls can both pass the check for the last slot;
+// a reservation checks and holds the slot in one step.
+//
+// When the resolver implements it, the tool runner reserves each call
+// before it starts, instead of asking CheckToolCall, confirms the
+// reservation of each call that ran and releases the rest (a call held
+// pending, or one that did not start), and does not report the calls it
+// confirmed with RecordToolCalls. A host forwards it to
+// workflow.StateMachine.ReserveToolCall.
+type ToolCallReserver = provider.ToolCallReserver
+
+// ReserveToolCallOn reserves one tool call on target, a resolver or a
+// composition's recorder: by its ToolCallReserver when it is one; otherwise
+// it checks its ToolCallLimiter, when it is one, and returns a reservation
+// that holds no slot and, when confirmed, records the call with its
+// ToolCallRecorder (when it is one). The error is the stop the check
+// returned. A target that is none of these gets a reservation that does
+// nothing.
+func ReserveToolCallOn(target any) (ToolCallReservation, error) {
+	return provider.ReserveToolCallOn(target)
+}
+
+// ToolCallReservation is a slot ToolCallReserver reserved. The first of
+// Confirm and Release settles it.
+type ToolCallReservation = provider.ToolCallReservation
 
 // StreamHoldConfig sizes the segments a stream_hold: segment output guardrail
 // judges a streamed reply in, and bounds its judging. It is per conversation,

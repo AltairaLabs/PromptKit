@@ -722,9 +722,11 @@ func (wc *WorkflowConversation) registerWorkflowTools() {
 	// built against the conversation's holder before transExec existed, so
 	// populating it here is what activates the handoff.
 	if wc.activeConv.workflowResolver != nil {
-		wc.activeConv.workflowResolver.set(newWorkflowStateResolver(
+		resolver := newWorkflowStateResolver(
 			wc.machine, wc.workflowSpec, wc.transExec, wc.activeConv.promptRegistry,
-		).withConversation(wc.activeConv))
+		).withConversation(wc.activeConv)
+		resolver.onBudgetExhausted = func(err error) { wc.emitWorkflowError("", err) }
+		wc.activeConv.workflowResolver.set(resolver)
 	}
 }
 

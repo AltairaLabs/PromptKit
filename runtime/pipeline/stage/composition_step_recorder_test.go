@@ -3,6 +3,7 @@ package stage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"testing"
 
@@ -10,11 +11,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/workflow"
 )
 
 // countingRecorder sums the counts it is told of.
@@ -126,4 +129,103 @@ func TestCompositionExecutor_StepUsesTheCurrentCatalog(t *testing.T) {
 	require.Len(t, prov.sent, 2)
 	assert.Equal(t, []string{"search_kb"}, prov.sent[0], "nil from the source: the build-time catalog")
 	assert.Equal(t, []string{"late", "search_kb"}, prov.sent[1], "the source's current catalog")
+}
+
+// limitingRecorder is countingRecorder that also stops a call once max are
+// counted (ToolCallLimiter), as a host's workflow resolver does.
+type limitingRecorder struct {
+	countingRecorder
+	max int
+}
+
+var errLimitReached = errors.New("tool-call limit reached")
+
+func (r *limitingRecorder) CheckToolCall(admitted int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.total+admitted >= r.max {
+		return errLimitReached
+	}
+	return nil
+}
+
+// A recorder that is also a ToolCallLimiter stops a composition's steps at
+// its limit: the agent step's second call and a tool step past it do not run.
+func TestCompositionExecutor_StepCallsStopAtTheLimiter(t *testing.T) {
+	deps, base := stepToolsetDeps(t, true)
+	deps.Provider = &searchTwiceProvider{stepToolsProvider: base}
+	rec := &limitingRecorder{max: 1}
+	deps.ToolCallRecorder = rec
+	refund := &localRefund{}
+	deps.ToolRegistry.RegisterExecutor(refund)
+	require.NoError(t, deps.ToolRegistry.Register(&tools.ToolDescriptor{Name: "refund_local", Mode: "local",
+		InputSchema: json.RawMessage(`{"type":"object"}`)}))
+	exec := NewCompositionStepExecutor(deps)
+
+	_, err := exec(context.Background(), &composition.Step{
+		ID: "ag", Kind: composition.KindAgent, PromptTask: "p", Tools: []string{"search_kb"},
+	}, json.RawMessage(`"go"`))
+	require.ErrorIs(t, err, errLimitReached, "the agent step's second call is stopped")
+	assert.Equal(t, 1, rec.total)
+
+	_, err = exec(context.Background(), &composition.Step{ID: "t", Kind: composition.KindTool, Tool: "refund_local"},
+		json.RawMessage(`{}`))
+	require.ErrorIs(t, err, errLimitReached)
+	assert.Equal(t, `tool "refund_local": tool-call limit reached`, err.Error())
+	assert.Equal(t, 0, refund.runs, "the tool step does not run")
+	assert.Equal(t, 1, rec.total)
+}
+
+// machineRecorder is a host's recorder over a workflow machine that reserves
+// each call (ToolCallReserver).
+type machineRecorder struct {
+	machine *workflow.StateMachine
+}
+
+func (r machineRecorder) RecordToolCalls(n int) { r.machine.IncrementToolCalls(n) }
+func (r machineRecorder) ReserveToolCall() (ToolCallReservation, error) {
+	res, err := r.machine.ReserveToolCall()
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// panicOnceRefund panics the first time it runs, then runs refund.
+type panicOnceRefund struct{ localRefund }
+
+func (e *panicOnceRefund) Execute(ctx context.Context, d *tools.ToolDescriptor, args json.RawMessage) (json.RawMessage, error) {
+	e.runs++
+	if e.runs == 1 {
+		panic("executor bug")
+	}
+	return json.RawMessage(`{"ok":true}`), nil
+}
+
+// A tool step whose executor panics gives its slot back: the host recovers,
+// and the next tool step still gets the full limit.
+func TestCompositionExecutor_PanickingToolStepReleasesItsSlot(t *testing.T) {
+	deps, _ := stepToolsetDeps(t, true)
+	machine := workflow.NewStateMachine(&workflow.Spec{Version: 2, Entry: "s",
+		States: map[string]*workflow.State{"s": {PromptTask: "p"}}})
+	machine.SetLimits(limits.Limits{WorkflowMaxToolCalls: 1})
+	deps.ToolCallRecorder = machineRecorder{machine: machine}
+	refund := &panicOnceRefund{}
+	deps.ToolRegistry.RegisterExecutor(refund)
+	require.NoError(t, deps.ToolRegistry.Register(&tools.ToolDescriptor{Name: "refund_local", Mode: "local",
+		InputSchema: json.RawMessage(`{"type":"object"}`)}))
+	exec := NewCompositionStepExecutor(deps)
+	step := &composition.Step{ID: "t", Kind: composition.KindTool, Tool: "refund_local"}
+
+	func() {
+		defer func() { assert.NotNil(t, recover(), "the executor panicked") }()
+		_, _ = exec(context.Background(), step, json.RawMessage(`{}`))
+	}()
+	assert.Equal(t, 0, machine.Context().TotalToolCalls)
+
+	_, err := exec(context.Background(), step, json.RawMessage(`{}`))
+
+	require.NoError(t, err, "the panicked step's slot is free for this one")
+	assert.Equal(t, 2, refund.runs)
+	assert.Equal(t, 1, machine.Context().TotalToolCalls)
 }

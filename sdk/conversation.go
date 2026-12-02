@@ -238,6 +238,9 @@ type Conversation struct {
 	// prepared holds the results settleClientTool prepared, by resolution,
 	// which Resume and Continue give the model without rewriting them again.
 	prepared map[*sdktools.ToolResolution]preparedAnswer
+	// settledClosed is set, under settledMu, once the conversation closes:
+	// an answer prepared after it is refused (settle).
+	settledClosed bool
 	// settleMu guards every record of an answer in resolvedStore and the
 	// calls settleClientTool is settling, so no answer comes between a
 	// settle's check for an earlier one and its own.
@@ -1969,6 +1972,10 @@ func (c *Conversation) end(complete bool) (bool, error) {
 	if !first {
 		return false, err
 	}
+	// Answers prepared for a turn that will never resume give back what they
+	// hold: their rate admissions and their workflow tool-call slots, which
+	// the workflow's machine outlives this conversation with.
+	c.closeSettled()
 	// Outside c.mu: both steps wait on work that may call back into the
 	// conversation (a pipeline stage, or a subscriber draining the bus).
 	c.awaitPipelines()

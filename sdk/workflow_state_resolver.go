@@ -82,6 +82,34 @@ func (h *workflowResolverHolder) RecordToolCalls(n int) {
 	}
 }
 
+// CheckToolCall implements stage.ToolCallLimiter, forwarding to the inner
+// resolver, as RecordToolCalls does. Nil when there is no inner resolver or
+// it enforces no limits.
+func (h *workflowResolverHolder) CheckToolCall(admitted int) error {
+	if lim, ok := h.get().(stage.ToolCallLimiter); ok {
+		return lim.CheckToolCall(admitted)
+	}
+	return nil
+}
+
+// ReserveToolCall implements stage.ToolCallReserver, forwarding to the inner
+// resolver (stage.ReserveToolCallOn): an inner resolver that does not
+// reserve is checked with its ToolCallLimiter, and its reservation records
+// the call with its ToolCallRecorder when confirmed. Without an inner
+// resolver the reservation does nothing.
+func (h *workflowResolverHolder) ReserveToolCall() (stage.ToolCallReservation, error) {
+	return stage.ReserveToolCallOn(h.get())
+}
+
+// reserveWorkflowToolCall reserves a slot, under the workflow's tool-call
+// and wall-time limits, for a call the conversation runs outside the tool
+// loop (an approved call, a client tool's answer), or returns the error that
+// stops it. Confirming the reservation counts the call. Outside a workflow
+// it always succeeds and counts nothing.
+func (c *Conversation) reserveWorkflowToolCall() (stage.ToolCallReservation, error) {
+	return c.workflowResolver.ReserveToolCall()
+}
+
 // workflowStateResolver implements stage.WorkflowStateResolver for the SDK.
 //
 // It commits the transition the workflow tool left pending and renders the
@@ -117,6 +145,11 @@ type workflowStateResolver struct {
 	// loaded, and a render without the suffix never matches, so the suffix was
 	// stripped before every round of a workflow conversation.
 	systemPromptSuffix func() string
+
+	// onBudgetExhausted, when set, is told of each stop CheckToolCall
+	// reports, so workflow.budget_exhausted is emitted for a stop inside a
+	// state as for one at a transition.
+	onBudgetExhausted func(error)
 
 	// turnState returns the conversation's TurnState, whose Variables hold
 	// every variable the turn renders with (WithVariables, SetVar, variable
@@ -171,16 +204,53 @@ func (r *workflowStateResolver) callFor(task string) (*stage.HandoffCall, error)
 	return call, nil
 }
 
-// RecordToolCalls implements stage.ToolCallRecorder, feeding RFC 0009's
-// engine.budget.max_tool_calls. The runtime tool loop counts what executed;
-// this forwards it to the workflow context, where checkBudgetLocked reads it on
-// the next ProcessEvent. Before this existed the counter had no production
-// caller at all, so the limit could never fire (#1785).
+// RecordToolCalls implements stage.ToolCallRecorder, feeding the workflow's
+// tool-call limit. The runtime tool loop counts what executed;
+// this forwards it to the workflow context, where CheckToolCall reads it
+// before the next call and checkBudgetLocked on the next ProcessEvent.
+// Before this existed the counter had no production caller at all, so the
+// limit could never fire (#1785).
 func (r *workflowStateResolver) RecordToolCalls(n int) {
 	if r == nil || r.machine == nil || n <= 0 {
 		return
 	}
 	r.machine.IncrementToolCalls(n)
+}
+
+// CheckToolCall implements stage.ToolCallLimiter: the workflow's tool-call
+// and wall-time limits stop a turn inside the state, before the call that
+// would go past them (workflow.StateMachine.CheckToolCall).
+// Each stop is reported to onBudgetExhausted, once: the caller does not ask
+// again after a stop.
+func (r *workflowStateResolver) CheckToolCall(admitted int) error {
+	if r == nil || r.machine == nil {
+		return nil
+	}
+	return r.reportStop(r.machine.CheckToolCall(admitted))
+}
+
+// ReserveToolCall implements stage.ToolCallReserver: CheckToolCall and a
+// reservation in one step (workflow.StateMachine.ReserveToolCall), so calls
+// running concurrently against the workflow cannot both take its last slot.
+// A stop is reported to onBudgetExhausted.
+func (r *workflowStateResolver) ReserveToolCall() (stage.ToolCallReservation, error) {
+	if r == nil || r.machine == nil {
+		return stage.ReserveToolCallOn(nil)
+	}
+	res, err := r.machine.ReserveToolCall()
+	if err != nil {
+		return nil, r.reportStop(err)
+	}
+	return res, nil
+}
+
+// reportStop reports err, a stop at the workflow's limits, to
+// onBudgetExhausted, and returns it. Nil is returned as it is.
+func (r *workflowStateResolver) reportStop(err error) error {
+	if err != nil && r.onBudgetExhausted != nil {
+		r.onBudgetExhausted(err)
+	}
+	return err
 }
 
 // ResolveCurrentState implements stage.WorkflowStateResolver.

@@ -55,10 +55,11 @@ type Limits struct {
 	// means DefaultWorkflowMaxVisits.
 	WorkflowMaxVisits int
 	// WorkflowMaxToolCalls bounds the total tool calls of a workflow run; 0
-	// means no limit.
+	// means no limit. It is checked before each tool call, so it stops a
+	// turn inside a state, and at each transition.
 	WorkflowMaxToolCalls int
 	// WorkflowMaxWallTime bounds the wall time of a workflow run; 0 means no
-	// limit.
+	// limit. It is checked before each tool call and at each transition.
 	WorkflowMaxWallTime time.Duration
 	// UsePackLimits honors the pack's deprecated caps (RFC 0020 rule 4). They
 	// can only narrow these limits.

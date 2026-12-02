@@ -66,15 +66,22 @@ func (wc *WorkflowConversation) emitWorkflowError(_ string, err error) {
 		})
 		return
 	}
+	emitBudgetExhausted(wc.emitter, wc.machine, err)
+}
+
+// emitBudgetExhausted emits workflow.budget_exhausted on emitter when err is
+// a *workflow.BudgetExhaustedError of machine's run. A nil emitter or any
+// other error is a no-op.
+func emitBudgetExhausted(emitter *events.Emitter, machine *workflow.StateMachine, err error) {
 	var bErr *workflow.BudgetExhaustedError
-	if errors.As(err, &bErr) {
-		wc.emitter.WorkflowBudgetExhausted(&events.WorkflowBudgetExhaustedData{
-			Limit:           bErr.Limit,
-			Current:         bErr.Current,
-			Max:             bErr.Max,
-			CurrentState:    bErr.CurrentState,
-			TransitionCount: wc.machine.Context().TransitionCount(),
-		})
+	if emitter == nil || !errors.As(err, &bErr) {
 		return
 	}
+	emitter.WorkflowBudgetExhausted(&events.WorkflowBudgetExhaustedData{
+		Limit:           bErr.Limit,
+		Current:         bErr.Current,
+		Max:             bErr.Max,
+		CurrentState:    bErr.CurrentState,
+		TransitionCount: machine.Context().TransitionCount(),
+	})
 }
