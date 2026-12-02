@@ -966,10 +966,12 @@ func LoadPack(filePath string) (*Pack, error) {
 // Among the errors are the eval definitions evals.ValidateEvals rejects, at
 // pack level and in each prompt.
 //
-// It leaves out two kinds of warning ValidateDetailed reports: undeclared
-// prompt tools, and eval triggers this runtime does not know. Callers have
-// treated every Validate finding as blocking, and both are legitimate in a
-// valid pack: a host may supply the tool, and the schema leaves trigger open.
+// It leaves out three kinds of warning ValidateDetailed reports: undeclared
+// prompt tools, eval triggers this runtime does not know, and composition
+// warnings. Callers have treated every Validate finding as blocking, and all
+// are legitimate in a valid pack: a host may supply a tool, the schema leaves
+// trigger open, and a composition may call a host's tool or step kind or be
+// run through OpenComposition rather than a workflow.
 // Use ValidateDetailed to see them and to tell errors from warnings.
 func (p *Pack) Validate() []string {
 	r := p.validateDetailed(false)
@@ -994,8 +996,10 @@ type PackValidationResult struct {
 //   - an eval trigger this runtime does not know. The schema lists trigger
 //     values as examples, not an enum, but the SDK skips such an eval.
 //
-// Workflow, agents and governance findings keep the severity their own
-// validators give them.
+// Workflow, agents, governance and composition findings keep the severity
+// their own validators give them, except that what a host may supply to a
+// composition (a tool, a vendor step kind, a reduce strategy) is a warning, as
+// a prompt's undeclared tool is. Validate reports composition errors only.
 func (p *Pack) ValidateDetailed() *PackValidationResult {
 	return p.validateDetailed(true)
 }
@@ -1027,6 +1031,13 @@ func (p *Pack) validateDetailed(detailed bool) *PackValidationResult {
 	gov := p.ValidateGovernance()
 	r.Errors = append(r.Errors, gov.Errors...)
 	r.Warnings = append(r.Warnings, gov.Warnings...)
+	if len(p.Compositions) > 0 || p.Workflow != nil {
+		comp := p.validateCompositions(true)
+		r.Errors = append(r.Errors, comp.Errors...)
+		if detailed {
+			r.Warnings = append(r.Warnings, comp.Warnings...)
+		}
+	}
 	return r
 }
 
@@ -1066,16 +1077,33 @@ func (p *Pack) ValidateWorkflow() *workflow.ValidationResult {
 // composition's internal rules + reference resolution against the pack's
 // prompts/tools/evals, plus pack-level cross-checks against the workflow.
 func (p *Pack) ValidateCompositions() *composition.ValidationResult {
+	return p.validateCompositions(false)
+}
+
+// ValidateCompositionsForLoad is ValidateCompositions for a pack being opened:
+// what a host or runtime may supply rather than the pack is a warning, not an
+// error. That is a tool the pack's tools do not define, a vendor-namespaced
+// step kind and a reduce strategy outside the v1 set (see
+// composition.Available.HostDefined). Pack loaders use it.
+func (p *Pack) ValidateCompositionsForLoad() *composition.ValidationResult {
+	return p.validateCompositions(true)
+}
+
+// validateCompositions is ValidateCompositions, with hostDefined reporting the
+// host-defined findings as warnings.
+func (p *Pack) validateCompositions(hostDefined bool) *composition.ValidationResult {
 	avail := composition.Available{
-		Prompts: p.ListPrompts(),
-		Tools:   p.toolKeys(),
-		Evals:   p.evalKeys(),
+		Prompts:     p.ListPrompts(),
+		Tools:       p.toolKeys(),
+		Evals:       p.evalKeys(),
+		HostDefined: hostDefined,
 	}
 	res := composition.ValidateAll(p.Compositions, avail)
 
 	referenced := map[string]bool{}
 	if p.Workflow != nil {
-		for name, st := range p.Workflow.States {
+		for _, name := range slices.Sorted(maps.Keys(p.Workflow.States)) {
+			st := p.Workflow.States[name]
 			if workflow.OrchestrationOf(st) != workflow.OrchestrationComposition {
 				continue
 			}
@@ -1092,7 +1120,7 @@ func (p *Pack) ValidateCompositions() *composition.ValidationResult {
 		res.Warnings = append(res.Warnings, "compositions defined but no workflow references them")
 		return res
 	}
-	for name := range p.Compositions {
+	for _, name := range slices.Sorted(maps.Keys(p.Compositions)) {
 		if !referenced[name] {
 			res.Warnings = append(res.Warnings,
 				fmt.Sprintf("composition %q is not referenced by any workflow state", name))

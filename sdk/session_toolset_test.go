@@ -321,7 +321,7 @@ const lateStepPack = `{
 	"workflow": {"version": 1, "entry": "compose", "states": {
 		"compose": {"orchestration": "composition", "composition": "flow", "terminal": true}}},
 	"compositions": {"flow": {"version": 1,
-		"steps": [{"id": "ag", "kind": "agent", "prompt_task": "work", "input": "${input}", "tools": ["late_tool"]}],
+		"steps": [{"id": "ag", "kind": "agent", "prompt_task": "work", "input": "${input}", "tools": ["late_tool"], "termination": {"max_steps": 50}}],
 		"output": "ag"}}
 }`
 

@@ -95,7 +95,7 @@ func WithEvalTimeout(d time.Duration) GuardrailOption {
 //
 // Optional: a guardrail built without an emitter is silent, as before.
 func WithEmitter(emitter *events.Emitter) GuardrailOption {
-	return func(a *GuardrailHookAdapter) { a.emitter = emitter }
+	return func(a *GuardrailHookAdapter) { a.emitter.Store(emitter) }
 }
 
 // WithDeclaration attaches the pack's definition of the validator, reported on

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -112,7 +113,7 @@ func TestComposition_HostHookRunsOnceBesideStepValidators(t *testing.T) {
 }
 
 // A prompt step inside a parallel step's branches runs its prompt's
-// validators too.
+// validators too. RFC 0010 requires at least two branches.
 func TestComposition_ParallelBranchStepRunsItsPromptsValidators(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "branch-validator.pack.json")
 	require.NoError(t, os.WriteFile(path, []byte(`{
@@ -126,7 +127,8 @@ func TestComposition_ParallelBranchStepRunsItsPromptsValidators(t *testing.T) {
 		"compositions": {
 			"flow": {"version": 1, "output": "p",
 				"steps": [{"id": "p", "kind": "parallel",
-					"branches": [{"id": "s", "kind": "prompt", "prompt_task": "main", "input": "${input}"}],
+					"branches": [{"id": "s", "kind": "prompt", "prompt_task": "main", "input": "${input}"},
+						{"id": "s2", "kind": "prompt", "prompt_task": "main", "input": "${input}"}],
 					"reduce": {"strategy": "barrier", "into": "out"}}]}
 		}
 	}`), 0o600))
@@ -136,7 +138,7 @@ func TestComposition_ParallelBranchStepRunsItsPromptsValidators(t *testing.T) {
 
 	resp, err := conv.Send(context.Background(), "who is in the family?")
 	require.NoError(t, err)
-	assert.Contains(t, resp.Text(), brunoMessage)
+	assert.Equal(t, 2, strings.Count(resp.Text(), brunoMessage), "each branch's reply is replaced")
 	assert.NotContains(t, resp.Text(), "Let me tell you")
 }
 

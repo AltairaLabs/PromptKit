@@ -20,13 +20,15 @@ type PackIssue struct {
 	// Severity is "error" for a validator or eval issue — each one would
 	// cause the corresponding validator or eval to be warn-and-skipped by
 	// sdk.Open() or fail-fast by Arena — and "warning" for a governance
-	// issue, which Open() logs and does not act on. An eval whose trigger
+	// issue, which Open() logs and does not act on, and for a composition
+	// issue, which Open() does not act on either. An eval whose trigger
 	// this runtime does not know is also a "warning": the schema leaves
 	// trigger open, so the pack is valid, but Open() skips the eval because
 	// it can never run.
 	Severity string
 
-	// Kind identifies the subsystem: "validator", "eval" or "governance".
+	// Kind identifies the subsystem: "validator", "eval", "governance" or
+	// "composition".
 	// A governance issue's Reason carries its own location.
 	Kind string
 
@@ -83,9 +85,13 @@ func (p PackIssue) String() string {
 // considered fatal and distinct from semantic issues.
 // Returns (issues, nil) if the pack loads cleanly but has semantic
 // problems (unknown validator/eval types, missing required params)
-// the caller should address, or governance warnings (an undeclared CURIE
-// prefix). A governance reference that does not resolve
-// fails the load, so it is returned as an error.
+// the caller should address, governance warnings (an undeclared CURIE
+// prefix), or composition warnings (what the host may supply, such as a step
+// tool the pack does not define or a vendor step kind, and a composition no
+// workflow state references).
+// A governance reference that does not resolve, and a composition that
+// breaks an RFC 0010 rule or reference, fail the load, so they are returned
+// as an error.
 //
 // This is a pre-flight check for CI gates and operator tools. It runs
 // the same handler-level validation the SDK runs internally during
@@ -186,6 +192,12 @@ func validatePack(
 	// load above, so only warnings reach here.
 	for _, w := range loaded.ValidateGovernance().Warnings {
 		issues = append(issues, PackIssue{Severity: packIssueSeverityWarning, Kind: "governance", Reason: w})
+	}
+
+	// Composition warnings (RFC 0010): what the host may supply, such as a tool
+	// the pack does not define. Composition errors fail the load above.
+	for _, w := range loaded.ValidateCompositionsForLoad().Warnings {
+		issues = append(issues, PackIssue{Severity: packIssueSeverityWarning, Kind: "composition", Reason: w})
 	}
 
 	return issues, nil

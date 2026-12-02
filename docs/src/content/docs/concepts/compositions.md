@@ -382,7 +382,8 @@ conversation_assertions:
 ## Limits
 
 - The step graph is acyclic, so there are no loops.
-- The step kinds are `prompt`, `agent`, `tool`, `branch` and `parallel`. Any other kind fails validation.
+- The step kinds are `prompt`, `agent`, `tool`, `branch` and `parallel`. Any other kind fails validation unless it is vendor-namespaced, such as `omnia.judge`.
+- These checks run when the pack opens, and a composition that breaks one fails the open. A step tool the pack does not define, a vendor-namespaced step kind and a reduce strategy outside `append`, `replace` and `barrier` are warnings instead, because the host may supply them. A step that uses a kind or strategy this runtime does not implement fails when it runs.
 - A branch of a `parallel` step is a leaf step.
 - `output_schema` constrains the provider's response format. The runtime does not validate step output against it.
 

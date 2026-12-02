@@ -3,6 +3,7 @@ package guardrails
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
@@ -117,7 +118,7 @@ type funcGuardrail struct {
 
 	// emitter reports the validation lifecycle. Supplied by the provider stage
 	// via SetEmitter; nil until then, and nil forever for direct construction.
-	emitter *events.Emitter
+	emitter atomic.Pointer[events.Emitter]
 
 	// timeout bounds each call of the func; zero means
 	// evals.DefaultEvalTimeout. Set via SetEvalTimeout.
@@ -133,7 +134,7 @@ var (
 func (g *funcGuardrail) Name() string { return g.name }
 
 // SetEmitter implements hooks.EmitterAware.
-func (g *funcGuardrail) SetEmitter(e *events.Emitter) { g.emitter = e }
+func (g *funcGuardrail) SetEmitter(e *events.Emitter) { g.emitter.Store(e) }
 
 // SetEvalTimeout implements TimeoutSettable.
 func (g *funcGuardrail) SetEvalTimeout(d time.Duration) { g.timeout = d }
@@ -163,7 +164,7 @@ func runBounded(
 // carry req's turn, as an eval-backed guardrail's do; a nil req is turn 0.
 func (g *funcGuardrail) lifecycleFor(direction string, req *hooks.ProviderRequest) lifecycle {
 	lc := lifecycle{
-		emitter: g.emitter, name: g.name, valType: funcValidatorType, direction: direction,
+		emitter: g.emitter.Load(), name: g.name, valType: funcValidatorType, direction: direction,
 	}
 	if req != nil {
 		lc.turnIndex = req.TurnIndex

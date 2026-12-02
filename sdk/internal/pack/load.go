@@ -94,6 +94,12 @@ func Parse(data []byte) (*Pack, error) {
 		return nil, err
 	}
 
+	// RFC 0010 compositions: unresolved step and state references, and broken
+	// composition rules, refuse the pack here rather than when it first runs.
+	if err := validateCompositionSection(&pack); err != nil {
+		return nil, err
+	}
+
 	return &pack, nil
 }
 
