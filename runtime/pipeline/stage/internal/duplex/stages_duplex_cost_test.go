@@ -14,6 +14,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/provider"
@@ -260,6 +261,11 @@ func TestDuplexCost_UsageOnlyChunkIsChargedWhenItArrives(t *testing.T) {
 	errs := streamErrors(elems)
 	require.Len(t, errs, 1)
 	assert.Equal(t, "provider stage: cost budget exceeded (0.0200 > 0.0100 USD)", errs[0].Error())
+	assert.ErrorIs(t, errs[0], limits.ErrBudgetExhausted)
+	var costErr *limits.CostBudgetError
+	require.ErrorAs(t, errs[0], &costErr)
+	assert.InDelta(t, 0.02, costErr.Spent, 1e-9)
+	assert.Equal(t, 0.01, costErr.Max)
 	assert.Empty(t, costedReplies(elems), "no message without content")
 }
 
