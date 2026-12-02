@@ -247,7 +247,7 @@ var SessionKey = capability.NewKey[*TransitionExecutor]("workflow.transition_exe
 ```
 
 <a name="ArtifactMode"></a>
-## func [ArtifactMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L223>)
+## func [ArtifactMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L209>)
 
 ```go
 func ArtifactMode(def *ArtifactDef) string
@@ -294,7 +294,7 @@ func CheckTransitionAs(ctx context.Context, a TransitionAuthorizer, sm *StateMac
 CheckTransitionAs is CheckTransition for a conversation acting for caller: the request the authorizer receives carries it.
 
 <a name="HoldsFloor"></a>
-## func [HoldsFloor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L202>)
+## func [HoldsFloor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L188>)
 
 ```go
 func HoldsFloor(s *State) bool
@@ -304,15 +304,9 @@ HoldsFloor reports whether the agent keeps the turn on entering s, rather than y
 
 True means the turn runs on: the tool loop swaps to this state's prompt and tools and takes another round, so a routing or processing state can speak without waiting for a user message.
 
-### An absent control does NOT resolve to "user" here, and that is deliberate
+### An absent control runs on
 
-RFC 0014 defaults the field to "user" and describes that as "the behavior of every state before v1.7.0". That is not true of this runtime. In\-turn state handoff shipped 2026\-08\-14 \(\#1747\); RFC 0014 arrived with the v1.7.0 schema on 2026\-08\-31, seventeen days later. Before it the spec said nothing about who holds the turn after a transition — there was no default to deviate from — and this runtime already ran the destination state, which is what lets a pack route through several states and produce one reply.
-
-Honoring the RFC default would silently invert that for every pack written before it, turning routing states into dead stops. So a DECLARED control is honored exactly as specified, and an absent one keeps the behavior packs already rely on.
-
-This is a permanent, deliberate divergence, confined to what absent means. It is not an oversight and not a migration step, so do not "fix" it back to the spec default: doing so changes the behavior of every pack that never declares the field, which is all of them written before v1.7.0.
-
-The RFC's claim that "user" was the behavior of every state before v1.7.0 is what this contradicts, and correcting that wording is AltairaLabs/promptpack\-spec\#79. The default itself is not in dispute.
+RFC 0014 defaults an absent control to "user". This runtime treats an absent control as "agent" instead. In\-turn state handoff shipped before RFC 0014 gave the field a default, and packs written before it rely on the destination state running in the same turn, which lets a pack route through several states and produce one reply. Yielding on an absent control would turn those routing states into dead stops. A declared control is honored exactly as specified.
 
 A nil state yields: there is nothing to run on into.
 
@@ -388,7 +382,7 @@ func StateArtifactNames(state *State) []string
 StateArtifactNames returns the names of the artifacts state declares, sorted. Nil when state is nil or declares none.
 
 <a name="ArtifactDef"></a>
-## type [ArtifactDef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L219>)
+## type [ArtifactDef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L205>)
 
 ArtifactDef declares a named artifact slot on a workflow state.
 
@@ -473,7 +467,7 @@ func (e *ArtifactNotDeclaredError) Unwrap() error
 Unwrap returns ErrArtifactNotDeclared for errors.Is.
 
 <a name="ArtifactSnapshot"></a>
-## type [ArtifactSnapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L298-L304>)
+## type [ArtifactSnapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L284-L290>)
 
 ArtifactSnapshot captures artifact values at a specific state transition.
 
@@ -622,7 +616,7 @@ func (c *Capability) Tools(capability.CatalogConfig) ([]*tools.ToolDescriptor, e
 Tools implements capability.Capability: workflow\_\_transition with every state's events, when any state has one, then workflow\_\_set\_artifact with every state's artifacts, when any state declares one. Each carries the Mode its executor is registered under.
 
 <a name="Context"></a>
-## type [Context](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L285-L295>)
+## type [Context](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L271-L281>)
 
 Context holds the runtime state of a workflow execution.
 
@@ -760,7 +754,7 @@ func (e *MaxVisitsExceededError) Unwrap() error
 Unwrap returns the sentinel for errors.Is.
 
 <a name="Orchestration"></a>
-## type [Orchestration](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L259>)
+## type [Orchestration](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L245>)
 
 Orchestration is the control mode for a workflow state.
 
@@ -782,7 +776,7 @@ type PendingTransition struct {
 ```
 
 <a name="Persistence"></a>
-## type [Persistence](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L250>)
+## type [Persistence](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L236>)
 
 Persistence is the storage hint for a workflow state.
 
@@ -950,7 +944,7 @@ func (sm *StateMachine) WithTimeFunc(fn TimeFunc) *StateMachine
 WithTimeFunc sets a custom time function for deterministic tests.
 
 <a name="StateTransition"></a>
-## type [StateTransition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L307-L312>)
+## type [StateTransition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L293-L298>)
 
 StateTransition records a single state transition.
 
@@ -1069,7 +1063,7 @@ func (e *TransitionExecutor) RegisterForState(registry *tools.Registry, state *S
 
 RegisterForState registers the workflow\_\_transition tool in the given registry for the specified state, with Mode set for executor routing.
 
-When called with a terminal state \(Terminal: true OR no on\_event\), the previous descriptor — if any — is removed from the registry instead of re\-registered. Without this, the LLM would still see workflow\_\_transition in the tool list after entering a terminal state and could call it with the previous state's now\-stale events. Externally orchestrated states skip both register and unregister: the caller owns the descriptor's lifecycle.
+When called with a terminal state \(Terminal: true OR no on\_event\), the previous descriptor, if there is one, is removed from the registry instead of re\-registered. Without this, the LLM would still see workflow\_\_transition in the tool list after entering a terminal state and could call it with the previous state's now\-stale events. Externally orchestrated states skip both register and unregister: the caller owns the descriptor's lifecycle.
 
 Deprecated: a session's workflow tools come from its toolset: add workflow.NewCapability to the runtime/toolset catalog and set this executor under workflow.SessionKey; Compute offers the state's tools.
 
@@ -1148,7 +1142,7 @@ type TransitionRequest struct {
 ```
 
 <a name="TransitionResult"></a>
-## type [TransitionResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L239-L247>)
+## type [TransitionResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/workflow/types.go#L225-L233>)
 
 TransitionResult is returned by ProcessEvent to communicate what happened. Redirects \(e.g., max\_visits exceeded → on\_max\_visits\) are successful transitions, not errors.
 

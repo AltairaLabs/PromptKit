@@ -174,29 +174,15 @@ func OrchestrationOf(s *State) string {
 // tools and takes another round, so a routing or processing state can speak
 // without waiting for a user message.
 //
-// # An absent control does NOT resolve to "user" here, and that is deliberate
+// # An absent control runs on
 //
-// RFC 0014 defaults the field to "user" and describes that as "the behavior of
-// every state before v1.7.0". That is not true of this runtime. In-turn state
-// handoff shipped 2026-08-14 (#1747); RFC 0014 arrived with the v1.7.0 schema
-// on 2026-08-31, seventeen days later. Before it the spec said nothing about
-// who holds the turn after a transition — there was no default to deviate
-// from — and this runtime already ran the destination state, which is what
-// lets a pack route through several states and produce one reply.
-//
-// Honoring the RFC default would silently invert that for every pack written
-// before it, turning routing states into dead stops. So a DECLARED control is
-// honored exactly as specified, and an absent one keeps the behavior packs
-// already rely on.
-//
-// This is a permanent, deliberate divergence, confined to what absent means.
-// It is not an oversight and not a migration step, so do not "fix" it back to
-// the spec default: doing so changes the behavior of every pack that never
-// declares the field, which is all of them written before v1.7.0.
-//
-// The RFC's claim that "user" was the behavior of every state before v1.7.0 is
-// what this contradicts, and correcting that wording is
-// AltairaLabs/promptpack-spec#79. The default itself is not in dispute.
+// RFC 0014 defaults an absent control to "user". This runtime treats an
+// absent control as "agent" instead. In-turn state handoff shipped before
+// RFC 0014 gave the field a default, and packs written before it rely on the
+// destination state running in the same turn, which lets a pack route
+// through several states and produce one reply. Yielding on an absent
+// control would turn those routing states into dead stops. A declared
+// control is honored exactly as specified.
 //
 // A nil state yields: there is nothing to run on into.
 func HoldsFloor(s *State) bool {
