@@ -286,6 +286,10 @@ func (e *Executor) delete(ctx context.Context, memoryID string, extras map[strin
 // RegisterMemoryTools registers the four base memory tools (memory__recall,
 // memory__remember, memory__list and memory__forget) with executor routing.
 // Register an Executor under ExecutorMode so the registry routes calls to it.
+//
+// Deprecated: a session's memory tools come from its toolset: add
+// NewCapability to the runtime/toolset catalog, and Compute offers them
+// with the executor its Bind returns. Nothing in PromptKit calls this.
 func RegisterMemoryTools(registry *tools.Registry) {
 	for _, desc := range buildMemoryToolDescriptors() {
 		desc.Mode = ExecutorMode

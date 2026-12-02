@@ -16,6 +16,15 @@ const logCapabilityInferred = "capability inferred from pack"
 // Capability represents a platform feature that provides namespaced tools.
 // Capabilities are auto-inferred from pack structure or explicitly added
 // via WithCapability.
+//
+// A conversation offers tools from a session toolset the runtime computes.
+// The SDK's own capabilities (workflow, skills, memory, a2a) hand it their
+// runtime capability and are never asked to register anything. A
+// host's own capability runs through an adapter: RegisterTools is called once
+// per conversation, at Open, with a new registry the adapter owns, and what it
+// registers there becomes the conversation's host tools and executors,
+// offered when the prompt's tools list selects them. Nothing it registers
+// reaches the conversation's registry or one passed with WithToolRegistry.
 type Capability interface {
 	// Name returns the capability identifier (e.g., "workflow", "a2a").
 	Name() string
@@ -23,14 +32,19 @@ type Capability interface {
 	// Init initializes the capability with pack context.
 	Init(ctx CapabilityContext) error
 
-	// RegisterTools registers the capability's tools into the registry.
+	// RegisterTools registers the capability's tools and executors into
+	// registry, a registry of its own: see the Capability doc.
 	RegisterTools(registry *tools.Registry)
 
 	// Close releases any resources held by the capability.
 	Close() error
 }
 
-// StatefulCapability can update tools dynamically (e.g., after workflow state changes).
+// StatefulCapability can offer tools per workflow state. In a workflow,
+// RefreshTools is called with a new registry each time the conversation
+// enters a state, the entry state included: the tools it registers there are
+// offered at that state whatever the prompt selects, and run on the executors
+// it registers with them. Outside a workflow it is not called.
 type StatefulCapability interface {
 	Capability
 	RefreshTools(registry *tools.Registry)

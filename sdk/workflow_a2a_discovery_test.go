@@ -37,19 +37,19 @@ func TestWorkflow_A2AAgentCardIsFetchedOncePerWorkflow(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = wc.Close() })
 
-	first := agentToolNames(wc.ActiveConversation().ToolRegistry().List())
+	first := agentToolNames(offeredNames(wc.ActiveConversation()))
 	require.Equal(t, []string{"a2a__remote__lookup"}, first, "the agent's skill is a tool in the first state")
 
 	state, err := wc.Transition("InfoComplete")
 	require.NoError(t, err)
 	require.Equal(t, "processing", state)
 
-	assert.Equal(t, first, agentToolNames(wc.ActiveConversation().ToolRegistry().List()),
+	assert.Equal(t, first, agentToolNames(offeredNames(wc.ActiveConversation())),
 		"the second state offers the same agent tools")
 	assert.Equal(t, int32(1), gets.Load(), "one card fetch for the workflow, not one per state")
 }
 
-// agentToolNames returns the sorted registry names that belong to the remote
+// agentToolNames returns the sorted offered names that belong to the remote
 // agent, leaving out the SDK's own tools.
 func agentToolNames(names []string) []string {
 	var out []string

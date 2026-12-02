@@ -1,6 +1,6 @@
 ---
 title: Override capability tool definitions
-description: Patch the description and schemas of tools that memory, workflow, A2A and skills register.
+description: Patch the description and schemas of the tools a conversation offers, including those of memory, workflow, A2A and skills.
 sidebar:
   order: 4
 verified:
@@ -8,20 +8,22 @@ verified:
   sources:
     - runtime/memory/store.go
     - runtime/memory/tools.go
+    - runtime/toolset/catalog.go
     - sdk/capability_memory.go
     - sdk/conversation.go
     - sdk/conversation_tools.go
     - sdk/options.go
+    - sdk/session_tools.go
     - sdk/tool_descriptor_override.go
     - sdk/workflow.go
 ---
 
-Capabilities such as memory, workflow and A2A register their tools with built-in descriptors (description, input schema, output schema). Use `WithToolDescriptorOverride` to patch a descriptor after the capability registers it, for example to add a domain-specific parameter or constrain a value with an `enum`.
+Capabilities such as memory, workflow and A2A offer their tools with built-in descriptors (description, input schema, output schema). Use `WithToolDescriptorOverride` to patch a descriptor, for example to add a domain-specific parameter or constrain a value with an `enum`. The override applies to the conversation's tool catalog, so it works on any tool the conversation offers: a capability's, a pack tool or a tool you registered.
 
 ## Prerequisites
 
 - A conversation that uses a capability whose tool you want to change, such as `sdk.WithMemory`.
-- The tool's registered name, such as `memory__remember` (the constant `memory.RememberToolName`).
+- The tool's name, such as `memory__remember` (the constant `memory.RememberToolName`).
 
 ## 1. Patch the description
 
@@ -41,7 +43,7 @@ conv, err := sdk.Open(packPath, "chat",
 )
 ```
 
-The patch function receives a clone of the registered descriptor. Mutate its fields in place.
+The patch function receives a copy of the tool's definition. Mutate its fields in place.
 
 ## 2. Replace the input schema
 
@@ -94,37 +96,40 @@ Adding a field to the input schema makes the model send it. Whether your code ca
 
 [Memory and grounding](/sdk/how-to/conversations/use-memory/#backend-specific-arguments) walks through the memory case.
 
-A workflow's `workflow__transition` and `workflow__set_artifact` are not registered on the conversation's registry. The override applies once, to the conversation's tool catalog, and each state narrows the patched descriptor: `workflow__transition` to the state's events, `workflow__set_artifact` to the state's own artifacts. The model sees your patched descriptor at the entry state and after every transition. Opening the workflow still logs the "tool not registered" warning below for these two tools, because the registry does not hold them; the override still applies.
+The override applies once, to the conversation's tool catalog, after any exec binding. No tool registry is changed: a registry you pass with `WithToolRegistry` reads back as you left it. A workflow narrows the patched descriptor per state: `workflow__transition` to the state's events, `workflow__set_artifact` to the state's own artifacts. The model sees your patched descriptor at the entry state and after every transition.
 
-Overrides change the descriptor only. The executor stays the one the capability registered, and other tools and the capability lifecycle are unaffected.
+Overrides change the descriptor only. The executor stays the one the capability binds, and other tools and the capability lifecycle are unaffected.
 
 ## Verify
 
-For a capability that registers its tools on the conversation's registry, such as memory, print the descriptor it registered:
+Print the descriptor the conversation offers:
 
 ```go
-registry := conv.ToolRegistry()
-fmt.Println(registry.Get(memory.RememberToolName).Description)
+for _, d := range conv.Tools().Array {
+    if d.Name == memory.RememberToolName {
+        fmt.Println(d.Description)
+    }
+}
 ```
 
-The output is your patched description.
+The output is your patched description. `conv.ToolRegistry()` does not hold capability tools, so it is not where to look.
 
 ## Troubleshoot
 
-An override for a tool name that is not in the registry is skipped with a warning. Other overrides still apply, so an override list survives upgrades that rename or remove a tool:
+An override for a tool name the catalog does not hold is skipped with a warning. Other overrides still apply, so an override list survives upgrades that rename or remove a tool:
 
 ```text
-WARN tool descriptor override skipped: tool not registered  name=memory__remember
+WARN toolset: descriptor override skipped: no tool of that name  name=memory__remember
 ```
 
-The name can also be correct while the capability declined to register the tool. The capability logs its own reason at WARN, immediately before the override warning:
+The name can also be correct while the capability offers no such tool. The capability logs its own reason at WARN when the conversation opens:
 
 ```text
 WARN memory tools skipped: scope has no subject key
      expected_key=user_id scope_keys=[agent_id,virtual_user_id,workspace_id]
 ```
 
-Memory registers its tools only when the scope carries a subject. If your scope spells that key differently, declare it with [`WithMemorySubjectKey`](/sdk/reference/conversation-manager/#WithMemorySubjectKey). Pass `WithMemoryToolsDisabled` to `WithMemory` to suppress the tools. Skills register nothing without a discovered skill source, and A2A registers nothing when the pack declares no matching agent.
+Memory offers its tools only when the scope carries a subject. If your scope spells that key differently, declare it with [`WithMemorySubjectKey`](/sdk/reference/conversation-manager/#WithMemorySubjectKey). Pass `WithMemoryToolsDisabled` to `WithMemory` to suppress the tools. Skills offer nothing without a discovered skill source, and A2A offers nothing when the pack declares no matching agent.
 
 ## Related
 

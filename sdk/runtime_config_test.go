@@ -2,7 +2,6 @@ package sdk
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -18,7 +17,6 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/selection"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/stt"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -366,108 +364,6 @@ func TestApplyRuntimeConfig_ExecTools_NilSpec(t *testing.T) {
 	c := &config{}
 	require.NoError(t, applyRuntimeConfig(c, spec))
 	assert.Empty(t, c.execToolConfigs)
-}
-
-func TestRegisterExecExecutor_WithConfigs(t *testing.T) {
-	registry := tools.NewRegistry()
-	// Register a tool descriptor to be updated
-	_ = registry.Register(&tools.ToolDescriptor{
-		Name:        "my_tool",
-		Description: "Test tool",
-		InputSchema: json.RawMessage(`{"type":"object"}`),
-		Mode:        "local",
-	})
-
-	execCfg := &tools.ExecConfig{
-		Command: "/usr/bin/my-tool",
-		Args:    []string{"--flag"},
-	}
-
-	conv := &Conversation{
-		toolRegistry: registry,
-		config: &config{
-			execToolConfigs: map[string]*tools.ExecConfig{
-				"my_tool":     execCfg,
-				"nonexistent": {Command: "/bin/false"},
-			},
-		},
-	}
-
-	conv.registerExecExecutor()
-
-	// Verify the tool descriptor was updated
-	td := registry.Get("my_tool")
-	require.NotNil(t, td)
-	assert.Equal(t, "exec", td.Mode)
-	require.NotNil(t, td.ExecConfig)
-	assert.Equal(t, "/usr/bin/my-tool", td.ExecConfig.Command)
-	assert.Equal(t, []string{"--flag"}, td.ExecConfig.Args)
-}
-
-// TestRegisterExecExecutor_BindingTimeoutBoundsCalls verifies that an exec
-// binding's timeout_ms cuts off a tool that runs longer, instead of the
-// descriptor's 30s default applying.
-func TestRegisterExecExecutor_BindingTimeoutBoundsCalls(t *testing.T) {
-	script := filepath.Join(t.TempDir(), "slow-tool.sh")
-	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\nsleep 5\necho '{\"result\":\"late\"}'\n"), 0o755))
-
-	registry := tools.NewRegistry()
-	require.NoError(t, registry.Register(&tools.ToolDescriptor{
-		Name:        "slow_tool",
-		Description: "Sleeps longer than its binding allows",
-		InputSchema: json.RawMessage(`{"type":"object"}`),
-		Mode:        "local",
-	}))
-	conv := &Conversation{
-		toolRegistry: registry,
-		config: &config{execToolConfigs: map[string]*tools.ExecConfig{
-			"slow_tool": {Command: script, TimeoutMs: 200},
-		}},
-	}
-
-	conv.registerExecExecutor()
-
-	td := registry.Get("slow_tool")
-	require.NotNil(t, td)
-	assert.Equal(t, 200, td.TimeoutMs)
-
-	start := time.Now()
-	result, err := registry.Execute(context.Background(), "slow_tool", json.RawMessage(`{}`))
-	require.NoError(t, err)
-	assert.Less(t, time.Since(start), 3*time.Second, "the call ran past the binding's timeout")
-	assert.Contains(t, result.Error, "timed out")
-}
-
-func TestRegisterExecExecutor_ServerMode(t *testing.T) {
-	registry := tools.NewRegistry()
-	_ = registry.Register(&tools.ToolDescriptor{
-		Name:        "db_query",
-		Description: "Database query",
-		InputSchema: json.RawMessage(`{"type":"object"}`),
-		Mode:        "local",
-	})
-
-	conv := &Conversation{
-		toolRegistry: registry,
-		config: &config{
-			execToolConfigs: map[string]*tools.ExecConfig{
-				"db_query": {
-					Command: "./tools/db-query",
-					Runtime: "server",
-				},
-			},
-		},
-	}
-
-	conv.registerExecExecutor()
-
-	td := registry.Get("db_query")
-	require.NotNil(t, td)
-	assert.Equal(t, "server", td.Mode)
-	assert.NotNil(t, conv.serverExecutor)
-
-	// Cleanup
-	require.NoError(t, conv.serverExecutor.Close())
 }
 
 func TestApplyRuntimeConfig_ExecTools_ServerRuntime(t *testing.T) {

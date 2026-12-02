@@ -145,7 +145,8 @@ type CompositionExecutorDeps struct {
 	// tools toolset.ComputeStep computes for it: the names on the step's
 	// tools list that its prompt's tools list selects, and each capability's
 	// OfferInStep. A step with no tools list is offered nothing. ToolRegistry's
-	// executors run them, ahead of the catalog's. Tool steps still run on
+	// executors run them, ahead of the catalog's. A tool step whose tool the
+	// catalog holds runs on the catalog's definition; any other runs on
 	// ToolRegistry. Nil offers each step the registry's tools.
 	ToolCatalog *toolset.Catalog
 
@@ -210,7 +211,7 @@ func (deps CompositionExecutorDeps) executeTool(
 	if deps.ToolRegistry == nil {
 		return nil, fmt.Errorf("tool %q: tool registry not configured", step.Tool)
 	}
-	res, err := deps.ToolRegistry.ExecuteCall(ctx, tools.ToolCall{Name: step.Tool, Args: input, Caller: deps.Caller})
+	res, err := deps.runToolStep(ctx, tools.ToolCall{Name: step.Tool, Args: input, Caller: deps.Caller})
 	if err != nil {
 		return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
 	}
@@ -293,15 +294,46 @@ func (deps CompositionExecutorDeps) stepProviderConfig(
 	return cfg, nil
 }
 
+// catalog returns the session's catalog as it is now: ToolCatalogSource's,
+// else ToolCatalog. Nil without one.
+func (deps CompositionExecutorDeps) catalog() *toolset.Catalog {
+	if deps.ToolCatalogSource != nil {
+		if current := deps.ToolCatalogSource(); current != nil {
+			return current
+		}
+	}
+	return deps.ToolCatalog
+}
+
+// runToolStep runs a tool step's call. A tool the session's catalog offers
+// the step runs on its entry in a step toolset of that one tool
+// (toolset.ComputeStep): the catalog's definition, descriptor overrides and
+// exec bindings applied, and its executor, a capability's Bind included. Any
+// other tool runs on the registry, by name.
+func (deps CompositionExecutorDeps) runToolStep(ctx context.Context, call tools.ToolCall) (*tools.ToolResult, error) {
+	if cat := deps.catalog(); cat != nil {
+		only := []string{call.Name}
+		ts := toolset.NewStepToolset(cat, toolset.StepInputs{
+			StepTools: only, PromptTools: only, Scope: deps.ToolScope, Executors: deps.ToolRegistry.Executors(),
+		})
+		if e, ok := ts.Lookup(call.Name); ok {
+			res, err := deps.ToolRegistry.ExecuteCallWith(ctx, e.Descriptor, e.Executor, call, nil)
+			if err != nil {
+				return nil, err
+			}
+			if res.Status == tools.ToolStatusPending {
+				return nil, fmt.Errorf("%w: a tool step cannot wait for approval", errToolFailed)
+			}
+			return &tools.ToolResult{Name: call.Name, Result: res.Content, Error: res.Error}, nil
+		}
+	}
+	return deps.ToolRegistry.ExecuteCall(ctx, call)
+}
+
 // stepToolset is the toolset a prompt or agent step offers and runs its tools
 // from (ToolCatalog), or nil without a catalog.
 func (deps CompositionExecutorDeps) stepToolset(step *composition.Step) *toolset.SessionToolset {
-	cat := deps.ToolCatalog
-	if deps.ToolCatalogSource != nil {
-		if current := deps.ToolCatalogSource(); current != nil {
-			cat = current
-		}
-	}
+	cat := deps.catalog()
 	if cat == nil {
 		return nil
 	}

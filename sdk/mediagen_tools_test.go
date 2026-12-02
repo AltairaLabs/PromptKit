@@ -4,9 +4,11 @@ import (
 	"context"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/AltairaLabs/PromptKit/runtime/v2/mediagen"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 )
 
 // mediagenFakeImageProvider is a minimal base.ImageProvider for wiring tests.
@@ -25,45 +27,51 @@ func (f *mediagenFakeImageProvider) Generate(
 	return base.ImageResponse{}, nil
 }
 
-func newMediagenTestConv() *Conversation {
-	return &Conversation{config: &config{}, toolRegistry: tools.NewRegistry()}
-}
-
-// TestRegisterMediaGenTools_ImageProviderPresent verifies the image tool is
-// registered (and is a system tool, so exposed without an allowlist entry) when
-// an image provider is in the pool, while video__generate stays absent because
-// no video provider exists.
-func TestRegisterMediaGenTools_ImageProviderPresent(t *testing.T) {
-	conv := newMediagenTestConv()
-	ensureProviderPool(conv.config)
-	if err := conv.config.providers.Base().Register(&mediagenFakeImageProvider{name: "imagen"}); err != nil {
-		t.Fatalf("register fake image provider: %v", err)
-	}
-
-	conv.registerMediaGenTools()
-
-	if conv.toolRegistry.Get(mediagen.ImageGenerateToolName) == nil {
-		t.Fatalf("expected %s to be registered when an image provider is pooled", mediagen.ImageGenerateToolName)
-	}
-	if conv.toolRegistry.Get(mediagen.VideoGenerateToolName) != nil {
-		t.Fatalf("did not expect %s registered (no video provider)", mediagen.VideoGenerateToolName)
-	}
-	if !tools.IsSystemTool(mediagen.ImageGenerateToolName) {
-		t.Fatalf("%s must be a system tool so it is exposed without a prompt tools entry",
-			mediagen.ImageGenerateToolName)
+// withPooledImageProvider adds an image provider to the conversation's
+// provider pool.
+func withPooledImageProvider(p base.ImageProvider) Option {
+	return func(c *config) error {
+		ensureProviderPool(c)
+		return c.providers.Base().Register(p)
 	}
 }
 
-// TestRegisterMediaGenTools_NoProvider verifies neither tool is registered when
-// no matching provider is in the pool (capability-gated registration).
-func TestRegisterMediaGenTools_NoProvider(t *testing.T) {
-	conv := newMediagenTestConv()
-	conv.registerMediaGenTools()
+// mediagenPack's chat prompt selects no tool.
+const mediagenPack = `{
+  "id": "mediagen", "name": "mediagen", "version": "1.0.0",
+  "template_engine": {"version": "v1", "syntax": "{{variable}}"},
+  "prompts": {"chat": {"id": "chat", "name": "Chat", "version": "1.0.0", "system_template": "Hi."}}
+}`
 
-	if conv.toolRegistry.Get(mediagen.ImageGenerateToolName) != nil {
-		t.Fatalf("%s must be absent without an image provider", mediagen.ImageGenerateToolName)
+// offeredNames returns the names of the conversation's tools array.
+func offeredNames(conv *Conversation) []string {
+	var out []string
+	for _, d := range conv.Tools().Array {
+		out = append(out, d.Name)
 	}
-	if conv.toolRegistry.Get(mediagen.VideoGenerateToolName) != nil {
-		t.Fatalf("%s must be absent without a video provider", mediagen.VideoGenerateToolName)
-	}
+	return out
+}
+
+// With an image provider pooled, the conversation offers image__generate
+// whatever its prompt selects (a system tool), and not video__generate (no
+// video provider). The media tools come from the runtime media capability:
+// no registry holds them (#2956).
+func TestMediaGenTools_ImageProviderPresent(t *testing.T) {
+	conv, err := Open(createTestPackFile(t, mediagenPack), "chat", WithProvider(newToolsetScriptProvider()),
+		WithSkipSchemaValidation(), withPooledImageProvider(&mediagenFakeImageProvider{name: "imagen"}))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conv.Close() })
+
+	assert.Equal(t, []string{mediagen.ImageGenerateToolName}, offeredNames(conv))
+	assert.Nil(t, conv.ToolRegistry().Get(mediagen.ImageGenerateToolName))
+}
+
+// With no media provider pooled, neither media tool is offered.
+func TestMediaGenTools_NoProvider(t *testing.T) {
+	conv, err := Open(createTestPackFile(t, mediagenPack), "chat", WithProvider(newToolsetScriptProvider()),
+		WithSkipSchemaValidation())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conv.Close() })
+
+	assert.Empty(t, offeredNames(conv))
 }

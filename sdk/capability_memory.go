@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/memory"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
@@ -55,7 +56,10 @@ func (c *MemoryCapability) Name() string { return memory.ExecutorMode }
 func (c *MemoryCapability) Init(_ CapabilityContext) error { return nil }
 
 // RegisterTools implements Capability. Registers the memory executor and
-// tool descriptors, plus any custom tools from ToolProvider stores.
+// tool descriptors, plus any custom tools from ToolProvider stores, into
+// registry. A conversation does not call it: it offers memory tools from its
+// session toolset. It is for a host that drives a tools.Registry
+// itself.
 //
 // When the scope carries no value for the subject key ("user_id" by
 // default, or whatever [WithMemorySubjectKey] declared), tools are NOT
@@ -70,26 +74,40 @@ func (c *MemoryCapability) Init(_ CapabilityContext) error { return nil }
 // option, but ambient RAG injection still works because the retriever is
 // wired separately from this method.
 func (c *MemoryCapability) RegisterTools(registry *tools.Registry) {
+	if !c.reportTools() {
+		return
+	}
+	// The runtime capability's tools: the memory tools and any a
+	// memory.ToolProvider store adds (graph traversal, temporal queries).
+	registerCapabilityInto(registry, c.runtimeCapability(), capability.SessionView{Scope: c.scope})
+}
+
+// reportTools logs why the memory tools are not offered, or, when they are,
+// a gap in the store's caller support (warnCallerGaps), and reports whether
+// they are offered. The runtime capability makes the same decision; this is
+// the diagnostic a host reads at Open.
+func (c *MemoryCapability) reportTools() bool {
 	if c.toolsDisabled {
 		logger.Debug("memory tools skipped: tools disabled (retriever-only mode)")
-		return
+		return false
 	}
 	if c.subjectKey != "" && c.scope[c.subjectKey] == "" {
 		logger.Warn("memory tools skipped: scope has no subject key",
 			"expected_key", c.subjectKey,
 			"scope_keys", scopeKeys(c.scope))
-		return
+		return false
 	}
-
-	exec := memory.NewExecutor(c.store, c.scope)
-	registry.RegisterExecutor(exec)
-	memory.RegisterMemoryTools(registry)
 	c.warnCallerGaps()
+	return true
+}
 
-	// Let stores register additional tools (e.g., graph traversal, temporal queries)
-	if tp, ok := c.store.(memory.ToolProvider); ok {
-		tp.RegisterTools(registry)
-	}
+// runtimeCapability returns the memory runtime capability for this
+// capability's store and settings: what a conversation offers memory tools
+// from.
+func (c *MemoryCapability) runtimeCapability() *memory.Capability {
+	return memory.NewCapability(memory.CapabilityConfig{
+		Store: c.store, SubjectKey: c.subjectKey, ToolsDisabled: c.toolsDisabled,
+	})
 }
 
 // warnCallerGaps warns when the memory setup authorizes by caller somewhere

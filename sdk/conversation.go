@@ -205,9 +205,12 @@ type Conversation struct {
 	duplexToolsFresh atomic.Bool
 
 	// streamingTools names the tools a realtime session declares on its
-	// streaming config (registerStreamingTools): the session holds them
+	// streaming config (declareStreamingTools): the session holds them
 	// whatever the prompt selects, so they are inputs of the toolset.
-	streamingTools []string
+	// streamingToolDefs holds the definitions of those the registry does not
+	// hold, built from the streaming config.
+	streamingTools    []string
+	streamingToolDefs map[string]*tools.ToolDescriptor
 
 	// tools is the conversation's catalog and session toolset, built on the
 	// first pipeline build (initSessionTools). The provider stage offers and
@@ -215,8 +218,7 @@ type Conversation struct {
 	tools *sessionTools
 
 	// Platform capabilities (workflow, a2a, memory, etc.)
-	capabilities           []Capability
-	capabilitiesRegistered bool // guards against re-registering capability tools on every pipeline build
+	capabilities []Capability
 
 	// Per-conversation state for capabilities whose executors are shared.
 	// A tools.Registry holds exactly one executor per name, and a host may
@@ -763,18 +765,12 @@ func (c *Conversation) buildPipelineConfig(
 		live:        &localHandlersAccessor{conv: c},
 		client:      clientExec,
 	}
-	c.toolRegistry.RegisterExecutor(localExec)
-	c.toolRegistry.RegisterExecutor(clientExec)
+	c.registerHandlerExecutors(localExec, clientExec)
 
 	c.registerMCPExecutors()
-	c.registerExecExecutor()
-	c.registerMediaGenTools()
-	// Register capability tools (includes A2A) — only on first build
-	if !c.capabilitiesRegistered {
-		c.registerCapabilityToolsLocked()
-	}
 	// The catalog and toolset the provider stage offers and runs tools from,
-	// built once from what is registered now.
+	// built once: the pack's tools, the capabilities, exec bindings and
+	// descriptor overrides are its configuration (#2956).
 	c.initSessionTools()
 	toolRegistry := c.toolRegistry
 	c.handlersMu.Unlock()
@@ -925,37 +921,6 @@ func (c *Conversation) clientHandlersSnapshot() map[string]ClientToolHandler {
 		clientHandlersCopy[k] = v
 	}
 	return clientHandlersCopy
-}
-
-// registerCapabilityToolsLocked registers every capability's tools, then the
-// descriptor overrides, and marks capabilities registered. Called once, on
-// the first pipeline build, with c.handlersMu held.
-func (c *Conversation) registerCapabilityToolsLocked() {
-	for _, cap := range c.capabilities {
-		beforeCount := len(c.toolRegistry.List())
-		cap.RegisterTools(c.toolRegistry)
-		afterCount := len(c.toolRegistry.List())
-		registered := afterCount - beforeCount
-		if registered > 0 {
-			logger.Info("capability registered tools",
-				"capability", cap.Name(), "tools_registered", registered)
-		} else {
-			logger.Debug("capability registered no tools", "capability", cap.Name())
-		}
-	}
-	// Apply per-tool descriptor overrides AFTER capabilities have
-	// registered their defaults. Last-write-wins semantics in
-	// Registry.Register let us replace any tool by name regardless of
-	// which capability owns it. See WithToolDescriptorOverride.
-	if len(c.config.toolDescriptorOverrides) > 0 {
-		applyToolDescriptorOverrides(c.toolRegistry, c.config.toolDescriptorOverrides)
-	}
-
-	c.capabilitiesRegistered = true
-	allTools := c.toolRegistry.List()
-	if len(allTools) > 0 {
-		logger.Debug("all registered tools", "tools", allTools, "count", len(allTools))
-	}
 }
 
 // wireMemoryConfig wires memory stages from the MemoryCapability, if present,
@@ -1706,18 +1671,6 @@ func (c *Conversation) Clear() error {
 	return c.getBaseSession().Clear(ctx)
 }
 
-// forkToolRegistry returns a new registry holding copies of this
-// conversation's tool descriptors.
-func (c *Conversation) forkToolRegistry() *tools.Registry {
-	forkRegistry := c.toolRegistry.Detached()
-	for _, desc := range c.toolRegistry.GetTools() {
-		// A full copy, so a hook or executor in the fork cannot change what
-		// the parent's hooks and executors see (RFC 0016).
-		_ = forkRegistry.Register(cloneToolDescriptor(desc))
-	}
-	return forkRegistry
-}
-
 // Fork creates a copy of the current conversation state.
 //
 // Use this to explore alternative conversation branches:
@@ -1790,9 +1743,11 @@ func (c *Conversation) Fork() (*Conversation, error) {
 
 	ctx := context.Background()
 
-	// Create a new tool registry for the fork, copying tool descriptors from the original.
-	// This prevents mutations in the fork from affecting the parent's registry.
-	forkRegistry := c.forkToolRegistry()
+	// The fork's registry is the runtime's copy of the parent's: full copies of
+	// its descriptors, so a change in the fork does not reach the parent's,
+	// and its executors, which the executors the fork registers for itself
+	// (local, client, MCP) then replace.
+	forkRegistry := c.toolRegistry.Copy()
 
 	// Create the forked conversation
 	forkPendingStore, forkOwnsPending := newPendingStore(c.config)
@@ -1824,9 +1779,10 @@ func (c *Conversation) Fork() (*Conversation, error) {
 		// state -- but the fork must carry them, or nothing registers an
 		// executor into forkRegistry and its skill and memory tools resolve to
 		// descriptors with no executor behind them (#2011).
-		capabilities:   c.capabilities,
-		sessionStore:   store,
-		streamingTools: c.streamingTools,
+		capabilities:      c.capabilities,
+		sessionStore:      store,
+		streamingTools:    c.streamingTools,
+		streamingToolDefs: c.streamingToolDefs,
 	}
 	fork.sessionHooks = newSessionHookDispatcher(fork.hookRegistry, fork.sessionInfo)
 	if c.config != nil {
@@ -1850,12 +1806,8 @@ func (c *Conversation) Fork() (*Conversation, error) {
 	if err != nil {
 		return nil, fmt.Errorf("fork: failed to build pipeline: %w", err)
 	}
-	// Carry over the executors the host registered, for tools whose Mode names
-	// one. Taken after the build, so the executors the fork registered for
-	// itself (local, client, capabilities) keep their place.
-	forkRegistry.AdoptExecutors(c.toolRegistry)
 	// The fork's toolset is computed from the copied state: the workflow
-	// state the parent runs, its skills, and the executors just adopted.
+	// state the parent runs, its skills, and the executors its registry holds.
 	if wf := c.workflowToolsSnapshot(); wf != nil {
 		fork.forkWorkflow(wf)
 	}

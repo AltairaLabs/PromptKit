@@ -130,6 +130,7 @@ Tools load from YAML or JSON files with Registry.LoadToolFromBytes, or are regis
   - [func \(r \*Registry\) AdoptExecutors\(from \*Registry\)](<#Registry.AdoptExecutors>)
   - [func \(r \*Registry\) CheckResult\(toolName string, content json.RawMessage, parts \[\]types.ContentPart\) \(\*ToolExecutionResult, error\)](<#Registry.CheckResult>)
   - [func \(r \*Registry\) Child\(opts ...RegistryOption\) \*Registry](<#Registry.Child>)
+  - [func \(r \*Registry\) Copy\(\) \*Registry](<#Registry.Copy>)
   - [func \(r \*Registry\) Detached\(\) \*Registry](<#Registry.Detached>)
   - [func \(r \*Registry\) Execute\(ctx context.Context, toolName string, args json.RawMessage\) \(\*ToolResult, error\)](<#Registry.Execute>)
   - [func \(r \*Registry\) ExecuteAsync\(ctx context.Context, toolName string, args json.RawMessage\) \(\*ToolExecutionResult, error\)](<#Registry.ExecuteAsync>)
@@ -1510,6 +1511,15 @@ Executors are keyed by name, one per name, and several hold per\-conversation st
 Executor lookup falls through to the parent only for names the child never registered, so a host's own custom executor is still used. Descriptor lookup is live, not a snapshot: a tool registered on the parent after the child was created is visible to the child.
 
 Child is nil\-receiver safe: a nil parent yields a standalone registry, so a caller can write reg = hostRegistry.Child\(\) without checking whether the host supplied one. The child takes the parent's default timeout, result size limit and rate limiter, and options passed to Child override them.
+
+<a name="Registry.Copy"></a>
+### func \(\*Registry\) [Copy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry_copy.go#L12>)
+
+```go
+func (r *Registry) Copy() *Registry
+```
+
+Copy returns a registry that stands in for r for a fork of whatever owns r: [Registry.Detached](<#Registry.Detached>), holding a deep copy of every descriptor visible from r and every executor visible from r \([Registry.AdoptExecutors](<#Registry.AdoptExecutors>)\). What is registered on the copy stays on it, and a change to a descriptor it holds changes none of r's, so one owner's hooks and executors cannot change what the other's see \(RFC 0016\). Executors are shared, not copied, as AdoptExecutors shares them.
 
 <a name="Registry.Detached"></a>
 ### func \(\*Registry\) [Detached](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L197>)

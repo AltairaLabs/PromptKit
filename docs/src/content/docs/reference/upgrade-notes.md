@@ -214,6 +214,25 @@ A skill's `allowed-tools` were capped at the pack's tools, so an `mcp__<server>_
 | Name an MCP tool no server lists | a WARN log and a `skill.grant.unknown` event once the servers have listed their tools; the tool is not offered | fix the name or the server's `ToolFilter` |
 | Put a `*` in `allowed-tools` | `Open` fails with `skill "<name>": allowed-tools entry "<entry>" is a pattern; a skill grants tools by exact name` | list each tool by name |
 
+### SDK tool configuration
+
+#### The SDK writes no tool registry
+
+A conversation's tools come from a session toolset the runtime computes. The SDK now only configures it: capabilities, exec bindings and descriptor overrides are configuration of the conversation's tool catalog, and nothing is registered or patched on a tool registry. With `WithToolRegistry`, a host's registry used to receive the skills, memory, A2A, media and custom capability tools and the patched descriptors; it now reads back as the host left it. `conv.Tools()` returns the tools array the conversation offers and the names the model may call. `conv.ToolRegistry()` keeps working for the tools and executors a host registers.
+
+| If you | You will see | Change |
+|---|---|---|
+| Read a capability's tools (skills, memory, A2A, media) from `conv.ToolRegistry()` | they are not there | call `conv.Tools()` |
+| Read a descriptor override or an exec binding back from `conv.ToolRegistry()` | the registry holds the unpatched descriptor | read `conv.Tools()`; it holds the patched definition |
+| Pass a registry with `WithToolRegistry` | it gets none of the conversation's tools, overrides or bindings | none |
+| Run a capability's tool by name with `conv.ToolRegistry().Execute` | `tool not found` | let the model call it through `Send`, or register the tool yourself |
+| Pass your own `sdk.Capability` with `WithCapability` | `RegisterTools` runs once per conversation, at `Open`, against a registry of its own; the tools are offered when the prompt's tools list selects them, as before, and are not on `conv.ToolRegistry()` | none |
+| Register an executor from your capability under a conversation executor's name (`local`, `client`, `mcp`) | your executor no longer replaces the conversation's; its tools run on the conversation's executor | give the executor its own name and set it as the tools' `Mode` |
+| Implement `sdk.StatefulCapability` | `RefreshTools` is now called, with a registry of its own, each time a workflow conversation enters a state; what it registers is offered at that state | none, unless you relied on it never being called |
+| Override a tool with `WithToolDescriptorOverride` | the warning for a missing name is now `toolset: descriptor override skipped: no tool of that name` | none |
+| Bind a tool with RuntimeConfig `spec.tools.<name>.exec` | the warning for a missing name is now `toolset: exec binding skipped: no tool of that name`; a composition tool step runs the bound definition | none |
+| Call `memory.RegisterMemoryTools` | a staticcheck deprecation warning (SA1019); it still works | add `memory.NewCapability` to the runtime/toolset catalog |
+
 ### MCP
 
 #### A conversation keeps the MCP tools it opened with

@@ -37,92 +37,78 @@ func TestWithToolDescriptorOverride_AppendsToConfigSlice(t *testing.T) {
 		"duplicate names are preserved so they compose in order")
 }
 
-func TestApplyToolDescriptorOverrides_PatchesDescriptor(t *testing.T) {
-	registry := tools.NewRegistry()
-	require.NoError(t, registry.Register(&tools.ToolDescriptor{
-		Name:        "test__tool",
-		Description: "original",
-		InputSchema: json.RawMessage(`{"type":"object"}`),
+// overridePack's chat prompt selects lookup, a local tool described
+// "original".
+const overridePack = `{
+  "id": "overrides", "name": "overrides", "version": "1.0.0",
+  "template_engine": {"version": "v1", "syntax": "{{variable}}"},
+  "tools": {"lookup": {"name": "lookup", "description": "original",
+    "parameters": {"type": "object", "properties": {}}}},
+  "prompts": {"chat": {"id": "chat", "name": "Chat", "version": "1.0.0",
+    "system_template": "Hi.", "tools": ["lookup"]}}
+}`
+
+func openOverrideConv(t *testing.T, opts ...Option) *Conversation {
+	t.Helper()
+	conv, err := Open(createTestPackFile(t, overridePack), "chat",
+		append([]Option{WithProvider(newToolsetScriptProvider()), WithSkipSchemaValidation()}, opts...)...)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conv.Close() })
+	return conv
+}
+
+// An override patches the definition the conversation offers, and leaves the
+// registry's descriptor alone (#2956).
+func TestToolDescriptorOverride_PatchesTheOfferedDefinition(t *testing.T) {
+	conv := openOverrideConv(t, WithToolDescriptorOverride("lookup", func(d *tools.ToolDescriptor) {
+		d.Description = "patched"
+		d.InputSchema = json.RawMessage(`{"type":"object","properties":{"q":{"type":"string"}}}`)
 	}))
 
-	applyToolDescriptorOverrides(registry, []toolDescriptorOverride{
-		{name: "test__tool", fn: func(d *tools.ToolDescriptor) { d.Description = "patched" }},
-	})
-
-	got := registry.Get("test__tool")
+	got := offeredTool(conv, "lookup")
 	require.NotNil(t, got)
 	assert.Equal(t, "patched", got.Description)
+	assert.JSONEq(t, `{"type":"object","properties":{"q":{"type":"string"}}}`, string(got.InputSchema))
+	assert.Equal(t, "original", conv.ToolRegistry().Get("lookup").Description)
 }
 
-func TestApplyToolDescriptorOverrides_SkipsMissingTool(t *testing.T) {
-	registry := tools.NewRegistry()
-	// Empty registry — nothing to override.
-	applyToolDescriptorOverrides(registry, []toolDescriptorOverride{
-		{name: "absent__tool", fn: func(d *tools.ToolDescriptor) { d.Description = "never" }},
-	})
-
-	assert.Nil(t, registry.Get("absent__tool"))
-}
-
-func TestApplyToolDescriptorOverrides_ClonesBeforePatch(t *testing.T) {
-	registry := tools.NewRegistry()
-	original := &tools.ToolDescriptor{
-		Name:        "test__tool",
-		Description: "original",
-		InputSchema: json.RawMessage(`{"type":"object"}`),
-	}
-	require.NoError(t, registry.Register(original))
-
-	applyToolDescriptorOverrides(registry, []toolDescriptorOverride{
-		{name: "test__tool", fn: func(d *tools.ToolDescriptor) {
-			d.Description = "patched"
-			d.InputSchema = json.RawMessage(`{"type":"string"}`)
-		}},
-	})
-
-	// The original struct passed to Register must not be mutated by the
-	// override — clones isolate them. (Registry.Register stores a pointer,
-	// so this also guards against accidental shared-state mutation.)
-	assert.Equal(t, "original", original.Description)
-	assert.JSONEq(t, `{"type":"object"}`, string(original.InputSchema))
-}
-
-func TestApplyToolDescriptorOverrides_ComposeOrder(t *testing.T) {
-	registry := tools.NewRegistry()
-	require.NoError(t, registry.Register(&tools.ToolDescriptor{
-		Name:        "test__tool",
-		Description: "base",
+// An override naming no tool is logged and skipped.
+func TestToolDescriptorOverride_SkipsMissingTool(t *testing.T) {
+	logs := captureLogs(t)
+	conv := openOverrideConv(t, WithToolDescriptorOverride("absent__tool", func(d *tools.ToolDescriptor) {
+		d.Description = "never"
 	}))
 
-	applyToolDescriptorOverrides(registry, []toolDescriptorOverride{
-		{name: "test__tool", fn: func(d *tools.ToolDescriptor) { d.Description = "x" }},
-		{name: "test__tool", fn: func(d *tools.ToolDescriptor) { d.Description += "y" }},
-		{name: "test__tool", fn: func(d *tools.ToolDescriptor) { d.Description += "z" }},
-	})
-
-	assert.Equal(t, "xyz", registry.Get("test__tool").Description)
+	assert.Contains(t, logs.String(),
+		`level=WARN msg="toolset: descriptor override skipped: no tool of that name" name=absent__tool`)
+	assert.Equal(t, []string{"lookup"}, offeredNames(conv))
 }
 
-func TestCloneToolDescriptor_NilInput(t *testing.T) {
-	assert.Nil(t, cloneToolDescriptor(nil))
+// An override of a tool the host registered on a shared registry patches the
+// conversation's copy: the host's descriptor reads back as registered.
+func TestToolDescriptorOverride_HostDescriptorIsUnchanged(t *testing.T) {
+	host := tools.NewRegistry()
+	original := hostTool("lookup", "local")
+	require.NoError(t, host.Register(original))
+	conv := openOverrideConv(t, WithToolRegistry(host), WithToolDescriptorOverride("lookup",
+		func(d *tools.ToolDescriptor) {
+			d.Description = "patched"
+			d.InputSchema = json.RawMessage(`{"type":"string"}`)
+		}))
+
+	assert.Equal(t, "patched", offeredTool(conv, "lookup").Description)
+	assert.Same(t, original, host.Get("lookup"))
+	assert.Equal(t, "lookup", original.Description)
+	assert.JSONEq(t, `{"type":"object","properties":{}}`, string(original.InputSchema))
 }
 
-func TestCloneToolDescriptor_DeepCopiesSchemas(t *testing.T) {
-	src := &tools.ToolDescriptor{
-		Name:         "x",
-		Description:  "d",
-		InputSchema:  json.RawMessage(`{"a":1}`),
-		OutputSchema: json.RawMessage(`{"b":2}`),
-	}
+// Several overrides of one tool compose in the order given.
+func TestToolDescriptorOverride_ComposeOrder(t *testing.T) {
+	conv := openOverrideConv(t,
+		WithToolDescriptorOverride("lookup", func(d *tools.ToolDescriptor) { d.Description = "x" }),
+		WithToolDescriptorOverride("lookup", func(d *tools.ToolDescriptor) { d.Description += "y" }),
+		WithToolDescriptorOverride("lookup", func(d *tools.ToolDescriptor) { d.Description += "z" }),
+	)
 
-	cp := cloneToolDescriptor(src)
-	require.NotNil(t, cp)
-	require.NotSame(t, src, cp)
-
-	// Mutate clone's schemas; src must remain intact.
-	cp.InputSchema[0] = '['
-	cp.OutputSchema[0] = '['
-
-	assert.Equal(t, byte('{'), src.InputSchema[0])
-	assert.Equal(t, byte('{'), src.OutputSchema[0])
+	assert.Equal(t, "xyz", offeredTool(conv, "lookup").Description)
 }

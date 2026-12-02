@@ -1,14 +1,14 @@
-package sdk
+package tools
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 )
 
 // fillValue sets v, and everything reachable from it, to non-zero values, so a
@@ -114,25 +114,70 @@ func aliases(path string, a, b reflect.Value, out *[]string) {
 	}
 }
 
-func filledDescriptor() *tools.ToolDescriptor {
-	d := &tools.ToolDescriptor{}
+func filledDescriptor() *ToolDescriptor {
+	d := &ToolDescriptor{}
 	fillValue(reflect.ValueOf(d).Elem(), 0)
 	return d
 }
 
-// cloneToolDescriptor must copy every field of a descriptor, at every depth,
-// and share no pointer, slice or map with the original: a Fork or a patch
-// function working on the copy must not reach the parent's descriptor. The
-// descriptor is filled by reflection, so a field added later is covered.
-func TestCloneToolDescriptor_CopiesEveryFieldAndSharesNothing(t *testing.T) {
+// Copy's descriptors must copy every field of the original, at every depth,
+// and share no pointer, slice or map with it: a fork or a patch function
+// working on the copy must not reach the original. The descriptor is filled
+// by reflection, so a field added later is covered.
+func TestRegistryCopy_CopiesEveryFieldAndSharesNothing(t *testing.T) {
 	src := filledDescriptor()
 	require.NotNil(t, src.HTTPConfig.Request, "the fill reaches nested structs")
 	require.NotEmpty(t, src.MockParts)
+	r := NewRegistry()
+	r.tools[src.Name] = src // as held, so Register cannot change it
 
-	got := cloneToolDescriptor(src)
+	got := r.Copy().Get(src.Name)
 
+	require.NotNil(t, got)
 	assert.Equal(t, src, got, "every field is copied")
 	var shared []string
 	aliases("ToolDescriptor", reflect.ValueOf(src), reflect.ValueOf(got), &shared)
 	assert.Empty(t, shared, "the clone shares no reference with its source")
+}
+
+// copyProbe is an executor named "probe".
+type copyProbe struct{ name string }
+
+func (e *copyProbe) Name() string { return e.name }
+func (e *copyProbe) Execute(context.Context, *ToolDescriptor, json.RawMessage) (json.RawMessage, error) {
+	return json.RawMessage(`{}`), nil
+}
+
+// A copy of a Child holds its parent chain's descriptors and executors and
+// the registry's settings, and what is registered on it stays on it.
+func TestRegistryCopy_OfAChildStandsAlone(t *testing.T) {
+	host := NewRegistry(WithMaxToolResultSize(20))
+	host.RegisterExecutor(&copyProbe{name: "probe"})
+	require.NoError(t, host.Register(&ToolDescriptor{Name: "lookup", Description: "look up", Mode: "probe"}))
+	child := host.Child()
+	own := &copyProbe{name: "own"}
+	child.RegisterExecutor(own)
+
+	cp := child.Copy()
+
+	assert.Equal(t, []string{"lookup"}, cp.List())
+	assert.Equal(t, "look up", cp.Get("lookup").Description)
+	assert.NotSame(t, host.Get("lookup"), cp.Get("lookup"))
+	probe, ok := cp.LookupExecutor("probe")
+	require.True(t, ok, "the parent's executor is adopted")
+	assert.Equal(t, "probe", probe.Name())
+	got, ok := cp.LookupExecutor("own")
+	require.True(t, ok)
+	assert.Same(t, own, got)
+	assert.Equal(t, 20, cp.MaxToolResultSize())
+
+	require.NoError(t, cp.Register(&ToolDescriptor{Name: "fork_only", Mode: "probe"}))
+	assert.Nil(t, host.Get("fork_only"), "a copy has no parent to write through to")
+	assert.Nil(t, child.Get("fork_only"))
+}
+
+// A nil registry's copy is an empty registry.
+func TestRegistryCopy_Nil(t *testing.T) {
+	var r *Registry
+	assert.Empty(t, r.Copy().List())
 }
