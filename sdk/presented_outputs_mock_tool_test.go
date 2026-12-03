@@ -58,7 +58,7 @@ func openMockToolConv(t *testing.T) *Conversation {
 
 // A mock tool that declares mock_outputs presents them: the Response lists
 // them, the tool result keeps them, and the model is given the mock result
-// with a note naming each.
+// as it is, with nothing about them.
 func TestSend_MockToolPresentsItsMockOutputs(t *testing.T) {
 	conv := openMockToolConv(t)
 
@@ -69,9 +69,7 @@ func TestSend_MockToolPresentsItsMockOutputs(t *testing.T) {
 	results := toolResultsOf(resp.TurnMessages())
 	require.Len(t, results, 1)
 	assert.Equal(t, []types.PresentedOutput{chartOutput, reportOutput}, results[0].Outputs)
-	assert.Equal(t,
-		"{\n  \"status\": \"shipped\"\n}\n\nPresented chart.png (image/png)\nPresented summary.pdf (application/pdf)",
-		results[0].GetTextContent())
+	assert.Equal(t, "{\n  \"status\": \"shipped\"\n}", results[0].GetTextContent())
 }
 
 // tool_result_has_media counts a mock tool's presented outputs: the turn has

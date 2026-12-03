@@ -23,7 +23,7 @@ func TestRecording_PresentedOutputsRoundTripPerTurn(t *testing.T) {
 	table := types.PresentedOutput{ID: "o2", Filename: "table.csv", MIMEType: "text/csv", SizeBytes: 64}
 	report := types.PresentedOutput{ID: "o3", Filename: "report.pdf", MIMEType: "application/pdf", SizeBytes: 9000}
 	toolTurn := func(question, callID string, outputs ...types.PresentedOutput) []types.Message {
-		result := types.NewTextToolResult(callID, "plot", "Plotted.\n\n"+types.PresentedOutputsNote(outputs))
+		result := types.NewTextToolResult(callID, "plot", "Plotted.")
 		result.Outputs = outputs
 		return []types.Message{
 			realMessage("user", question),

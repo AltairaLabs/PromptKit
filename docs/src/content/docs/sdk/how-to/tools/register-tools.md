@@ -330,7 +330,7 @@ Files that other agents present reach the turn too:
 - A remote A2A agent's file artifacts are the outputs of the call that invoked it. A file part with a URI is an output whose `ID` is that URI; the data part a PromptKit A2A server sends for an output it has no URI for is an output with the remote host's reference (see [Presented outputs](/concepts/a2a/#presented-outputs)).
 - A composition's tool steps, and the calls of its prompt and agent steps, present files to the turn that runs the composition.
 
-The model is not given the outputs. It is given the result followed by a note naming each one, such as `Presented chart.png (image/png)`, so it can refer to them in its reply. The outputs are kept on the call's tool result message (`types.MessageToolResult.Outputs`), and the caller reads them from `resp.Outputs()`: see [Read the files a turn presented](/sdk/how-to/conversations/send-messages/#read-the-files-a-turn-presented). A handler that returns an error presents nothing.
+The model is given the tool's `Result` and nothing about the outputs: they are metadata for your host and your caller. The outputs are kept on the call's tool result message (`types.MessageToolResult.Outputs`), and the caller reads them from `resp.Outputs()`: see [Read the files a turn presented](/sdk/how-to/conversations/send-messages/#read-the-files-a-turn-presented). A handler that returns an error presents nothing.
 
 ## Verify
 

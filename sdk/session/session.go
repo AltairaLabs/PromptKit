@@ -155,9 +155,8 @@ type AsyncToolCheckResult struct {
 	HandlerError error
 	// HandlerOutputs are the files the call presented to the person when
 	// Handled is true, in order, whether it succeeded or failed. They are kept
-	// on the call's tool result message (types.MessageToolResult.Outputs) and
-	// never sent to the model, which is given a note naming each one
-	// (types.PresentedOutputsNote) after the result's text.
+	// on the call's tool result message (types.MessageToolResult.Outputs) as
+	// metadata, and never sent to the model.
 	HandlerOutputs []types.PresentedOutput
 }
 

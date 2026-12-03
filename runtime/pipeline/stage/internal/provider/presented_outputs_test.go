@@ -137,21 +137,22 @@ func toolResultOf(t *testing.T, msgs []types.Message) *types.MessageToolResult {
 	return nil
 }
 
-// A tool that presents files keeps them on its result message, in order; the
-// model is given a note naming them after the result's text; and each one is
-// reported as tool.output.presented.
-func TestToolLoop_PresentedOutputsReachTheTranscriptAndANoteReachesTheModel(t *testing.T) {
+// A tool that presents files keeps them on its result message, in order, as
+// metadata only: the result's text, stored and sent to the model, is the
+// tool's own, with no note naming them. Each one is reported as
+// tool.output.presented.
+func TestToolLoop_PresentedOutputsAreMetadataNotText(t *testing.T) {
 	transcript, sent, presented := runPlotTurn(t, &presentingExecutor{result: tools.ToolExecutionResult{
 		Status: tools.ToolStatusComplete, Content: json.RawMessage(`"Plotted 3 regions."`), Outputs: plotOutputs,
 	}})
 
-	const wantText = "Plotted 3 regions.\n\nPresented chart.png (image/png)\nPresented summary.pdf (application/pdf)"
 	recorded := toolResultOf(t, transcript)
 	assert.Equal(t, plotOutputs, recorded.Outputs)
-	assert.Equal(t, wantText, recorded.GetTextContent())
+	assert.Equal(t, []types.ContentPart{types.NewTextPart("Plotted 3 regions.")}, recorded.Parts)
 
 	given := toolResultOf(t, sent)
-	assert.Equal(t, wantText, given.GetTextContent(), "the model reads the note")
+	assert.Equal(t, []types.ContentPart{types.NewTextPart("Plotted 3 regions.")}, given.Parts,
+		"the model is given the tool's own result")
 
 	assert.Equal(t, []*events.ToolOutputPresentedData{
 		{ToolName: "plot", CallID: "call-1", Output: plotOutputs[0], Round: 1},
@@ -168,14 +169,14 @@ func TestToolLoop_FailedCallKeepsWhatItPresented(t *testing.T) {
 	recorded := toolResultOf(t, transcript)
 	assert.Equal(t, plotOutputs[:1], recorded.Outputs)
 	assert.Equal(t, "kernel died", recorded.Error)
-	assert.Equal(t, "Tool execution failed: kernel died\n\nPresented chart.png (image/png)", recorded.GetTextContent())
+	assert.Equal(t, []types.ContentPart{types.NewTextPart("Tool execution failed: kernel died")}, recorded.Parts)
 	assert.Equal(t, []*events.ToolOutputPresentedData{
 		{ToolName: "plot", CallID: "call-1", Output: plotOutputs[0], Round: 1},
 	}, presented)
 }
 
-// A tool that presents nothing reports nothing and its result has no note.
-func TestToolLoop_NoOutputsNoNoteNoEvent(t *testing.T) {
+// A tool that presents nothing reports nothing.
+func TestToolLoop_NoOutputsNoEvent(t *testing.T) {
 	transcript, _, presented := runPlotTurn(t, &presentingExecutor{result: tools.ToolExecutionResult{
 		Status: tools.ToolStatusComplete, Content: json.RawMessage(`"Plotted."`),
 	}})
@@ -186,9 +187,9 @@ func TestToolLoop_NoOutputsNoNoteNoEvent(t *testing.T) {
 	assert.Empty(t, presented)
 }
 
-// A multimodal result keeps its media parts for the model, then the note, and
-// its outputs stay on the message.
-func TestToolLoop_MultimodalResultKeepsItsPartsThenTheNote(t *testing.T) {
+// A multimodal result keeps exactly its own parts, stored and for the model,
+// and its outputs stay on the message.
+func TestToolLoop_MultimodalResultKeepsExactlyItsOwnParts(t *testing.T) {
 	img := types.ContentPart{Type: types.ContentTypeImage, Media: &types.MediaContent{
 		Data: func() *string { s := "aGk="; return &s }(), MIMEType: "image/png",
 	}}
@@ -200,8 +201,7 @@ func TestToolLoop_MultimodalResultKeepsItsPartsThenTheNote(t *testing.T) {
 
 	recorded := toolResultOf(t, transcript)
 	assert.Equal(t, plotOutputs[:1], recorded.Outputs)
-	assert.Equal(t, []types.ContentPart{
-		types.NewTextPart("Preview:"), img, types.NewTextPart("\n\nPresented chart.png (image/png)"),
-	}, recorded.Parts)
-	assert.Equal(t, recorded.Parts, toolResultOf(t, sent).Parts, "the model is given the parts and the note")
+	assert.Equal(t, []types.ContentPart{types.NewTextPart("Preview:"), img}, recorded.Parts)
+	assert.Equal(t, []types.ContentPart{types.NewTextPart("Preview:"), img}, toolResultOf(t, sent).Parts,
+		"the model is given the tool's own parts")
 }

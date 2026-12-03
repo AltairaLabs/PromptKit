@@ -25,7 +25,7 @@ func presentingTurn() *evals.EvalContext {
 		}},
 		types.NewToolResultMessage(types.MessageToolResult{
 			ID: "c1", Name: "plot",
-			Parts: []types.ContentPart{types.NewTextPart("Plotted.\n\nPresented chart.png (image/png)")},
+			Parts: []types.ContentPart{types.NewTextPart("Plotted.")},
 			Outputs: []types.PresentedOutput{
 				{ID: "o1", Filename: "chart.png", MIMEType: "image/png", SizeBytes: 10},
 				{ID: "o2", Filename: "load-report.pdf", MIMEType: "application/pdf", SizeBytes: 20},

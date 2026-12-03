@@ -36,8 +36,9 @@ func (e *presentingTestExecutor) ExecuteAsync(
 var legacyChart = types.PresentedOutput{ID: "out-1", Filename: "chart.png", MIMEType: "image/png"}
 
 // A call the session runs itself keeps the outputs it presented on its
-// result message, and the model is given the note naming them, whether the
-// call completed or failed.
+// result message as metadata: the model is given the call's own result, and
+// the history records it, with nothing about them, whether the call completed
+// or failed.
 func TestExecuteDuplexToolCalls_KeepsPresentedOutputs(t *testing.T) {
 	cases := map[string]struct {
 		result   *tools.ToolExecutionResult
@@ -49,14 +50,14 @@ func TestExecuteDuplexToolCalls_KeepsPresentedOutputs(t *testing.T) {
 				Status: tools.ToolStatusComplete, Content: json.RawMessage(`"plotted"`),
 				Outputs: []types.PresentedOutput{legacyChart},
 			},
-			wantText: "\"plotted\"\n\nPresented chart.png (image/png)",
+			wantText: "\"plotted\"",
 		},
 		"failed": {
 			result: &tools.ToolExecutionResult{
 				Status: tools.ToolStatusFailed, Error: "sandbox crashed",
 				Outputs: []types.PresentedOutput{legacyChart},
 			},
-			wantText: "sandbox crashed\n\nPresented chart.png (image/png)",
+			wantText: "sandbox crashed",
 			wantErr:  "sandbox crashed",
 		},
 	}
@@ -81,7 +82,7 @@ func TestExecuteDuplexToolCalls_KeepsPresentedOutputs(t *testing.T) {
 }
 
 // A call that presents nothing is given to the model as it returned it.
-func TestExecuteDuplexToolCalls_NoOutputsNoNote(t *testing.T) {
+func TestExecuteDuplexToolCalls_NoOutputs(t *testing.T) {
 	reg := makeRegistry(&presentingTestExecutor{result: &tools.ToolExecutionResult{
 		Status: tools.ToolStatusComplete, Content: json.RawMessage(`"plotted"`),
 	}})

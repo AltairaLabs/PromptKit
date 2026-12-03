@@ -210,18 +210,7 @@ A tool can present files to the person the conversation acts for, such as a char
 
 An executor declares what a call presented in `ToolExecutionResult.Outputs`, on the result its `AsyncCallExecutor` or `AsyncToolExecutor` entry point returns. The synchronous entry points (`Execute`, `MultimodalExecutor`, `CallExecutor`) return no outputs. The registry keeps the outputs of a complete result, whether or not the result passes the output schema, and of a failed one. A pending result has none.
 
-The provider stage keeps the outputs off what the model is sent. The model reads a note after the result's text, one line per output:
-
-```text
-Plotted 3 regions.
-
-Presented chart.png (image/png)
-Presented summary.pdf (application/pdf)
-```
-
-An output with no filename is named by its ID. On a multimodal result the note is a last text part, after the media. The result rewriters and the size limit do not apply to the note. A realtime session is sent the same text.
-
-The outputs stay on the tool result message, in `MessageToolResult.Outputs`, in the order the tool presented them. Every provider leaves them out of its requests. The stage publishes `tool.output.presented` for each output after the call's `tool.call.completed`. A recording keeps them on the tool result's `message.created` event, and a `recording.ReplayPlayer` returns them on the message's `MessageSnapshot.Outputs`. The checks `tool_result_has_media` and `tool_result_media_type` count them with a result's media parts.
+Outputs are metadata, never text. The tool result message holds the tool's own result in its parts, formatted, rewritten and capped as any result is, and the outputs beside it in `MessageToolResult.Outputs`, in the order the tool presented them. Every provider sends the model the tool's own result and leaves the outputs out of its requests: no filename, ID or size reaches the model. A realtime session is sent the tool's own result too. The stage publishes `tool.output.presented` for each output after the call's `tool.call.completed`. A recording keeps them on the tool result's `message.created` event, and a `recording.ReplayPlayer` returns them on the message's `MessageSnapshot.Outputs`. The checks `tool_result_has_media` and `tool_result_media_type` count them with a result's media parts.
 
 Three executors return outputs that other agents or steps presented:
 
@@ -229,7 +218,7 @@ Three executors return outputs that other agents or steps presented:
 - The SDK's `LocalAgentExecutor` returns the files a pack agent member's tools presented while it answered.
 - A composition's tool steps run through the same asynchronous entry point the tool loop uses, so their results carry outputs. The composition stage gathers those, and the outputs on the tool results of each prompt or agent step's tool loop, in the order they were presented, and stamps them on the turn's reply message under `types.MetaPresentedOutputs`, since the steps' calls are not part of the turn's transcript.
 
-A duplex session that runs the calls itself, because the host's pipeline does not, keeps outputs the same way. A host `AsyncToolChecker` that runs a call reports its files in `AsyncToolCheckResult.HandlerOutputs`. On a multimodal result the history's parts end with the note, as the text the model was sent does.
+A duplex session that runs the calls itself, because the host's pipeline does not, keeps outputs the same way. A host `AsyncToolChecker` that runs a call reports its files in `AsyncToolCheckResult.HandlerOutputs`.
 
 ### Schema validation
 

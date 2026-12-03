@@ -8,19 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPresentedOutputsNote_NamesEachOutputInOrder(t *testing.T) {
-	note := PresentedOutputsNote([]PresentedOutput{
-		{ID: "o1", Filename: "chart.png", MIMEType: "image/png"},
-		{ID: "o2", MIMEType: "text/csv"},
-		{ID: "o3", Filename: "notes"},
-	})
-	assert.Equal(t, "Presented chart.png (image/png)\nPresented o2 (text/csv)\nPresented notes", note)
-}
-
-func TestPresentedOutputsNote_EmptyForNoOutputs(t *testing.T) {
-	assert.Equal(t, "", PresentedOutputsNote(nil))
-}
-
 // A tool result message keeps its outputs through the JSON a state store
 // saves it as.
 func TestMessageToolResult_OutputsSurviveJSON(t *testing.T) {

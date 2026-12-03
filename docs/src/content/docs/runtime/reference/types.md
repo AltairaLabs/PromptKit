@@ -26,7 +26,6 @@ Package types defines the shared data types of the runtime: messages and their c
 - [func MigrateToMultimodal\(msg \*Message\)](<#MigrateToMultimodal>)
 - [func NewMessageID\(\) string](<#NewMessageID>)
 - [func NormalizeRawMessage\(raw json.RawMessage\) json.RawMessage](<#NormalizeRawMessage>)
-- [func PresentedOutputsNote\(outputs \[\]PresentedOutput\) string](<#PresentedOutputsNote>)
 - [type Caller](<#Caller>)
   - [func \(c Caller\) IsZero\(\) bool](<#Caller.IsZero>)
 - [type ChunkReader](<#ChunkReader>)
@@ -371,15 +370,6 @@ func NormalizeRawMessage(raw json.RawMessage) json.RawMessage
 ```
 
 NormalizeRawMessage returns a valid JSON value for raw, substituting "\{\}" when raw is nil, empty, OR not well\-formed JSON. Two crash sources in the agent loop motivate this: LLMs routinely emit tool calls with no arguments \(empty\), and a streamed tool call cut off at max\_tokens leaves \*truncated\* args \(e.g. \`\{"path":"foo\`\) — non\-empty but invalid. Both fail json.RawMessage's encoder with "unexpected end of JSON input". Provider request builders and the message types call this at the boundary so a missing or broken blob degrades to \{\} instead of crashing a request or losing a whole run's saved output.
-
-<a name="PresentedOutputsNote"></a>
-## func [PresentedOutputsNote](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/presented_output.go#L32>)
-
-```go
-func PresentedOutputsNote(outputs []PresentedOutput) string
-```
-
-PresentedOutputsNote is the text the model is given for outputs a tool presented, one line per output in order: "Presented chart.png \(image/png\)". An output with no filename is named by its ID, and one with no MIME type has no parenthesis. It returns "" for no outputs.
 
 <a name="Caller"></a>
 ## type [Caller](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/caller.go#L13-L23>)
@@ -1379,8 +1369,8 @@ type MessageToolResult struct {
 
     // Outputs are the files the tool presented to the person during this
     // call, in the order it presented them. They are references for the host
-    // and the caller: no provider sends them to the model, which reads the
-    // note naming them in Parts instead (PresentedOutputsNote).
+    // and the caller, kept out of Parts: no provider sends them, or any text
+    // about them, to the model.
     Outputs []PresentedOutput `json:"outputs,omitempty" yaml:"outputs,omitempty"`
 }
 ```
@@ -1427,11 +1417,11 @@ type OpaqueReasoning struct {
 ```
 
 <a name="PresentedOutput"></a>
-## type [PresentedOutput](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/presented_output.go#L14-L26>)
+## type [PresentedOutput](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/presented_output.go#L12-L24>)
 
 PresentedOutput is a file a tool presented to the person the conversation acts for, such as a chart or a report produced in a sandbox. It is a reference: PromptKit never holds the file's bytes. The host that stored the file issues ID and resolves it when the file is fetched.
 
-A tool declares the outputs it presented with its result \(tools.ToolExecutionResult.Outputs\). They are kept on the tool result message \(MessageToolResult.Outputs\) and out of what is sent to the model, which is given a short note naming each one instead \(PresentedOutputsNote\).
+A tool declares the outputs it presented with its result \(tools.ToolExecutionResult.Outputs\). They are metadata, kept on the tool result message \(MessageToolResult.Outputs\) and never part of its text: the model is sent the tool's own result, with nothing about the outputs.
 
 ```go
 type PresentedOutput struct {

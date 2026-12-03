@@ -88,10 +88,10 @@ func runLegacyToolTurn(
 	return st.recorded()
 }
 
-// A multimodal result the session runs itself is recorded with the note
-// naming the outputs its call presented, as the model was given it: the
-// history's parts end with the note the model's text ends with.
-func TestDuplexSession_MultimodalResultRecordsTheNote(t *testing.T) {
+// A multimodal result the session runs itself is recorded as its own parts,
+// with the outputs its call presented beside them as metadata: neither the
+// history nor the session is given any text about them.
+func TestDuplexSession_MultimodalResultRecordsOnlyItsOwnParts(t *testing.T) {
 	image := types.NewImagePartFromURL("https://example.com/chart.png", nil)
 	reg := makeRegistry(&presentingTestExecutor{result: &tools.ToolExecutionResult{
 		Status: tools.ToolStatusComplete, Content: json.RawMessage(`"plotted"`),
@@ -104,18 +104,17 @@ func TestDuplexSession_MultimodalResultRecordsTheNote(t *testing.T) {
 		{ID: "c1", Name: "plot", Args: json.RawMessage(`{}`)},
 	})
 
-	note := "Presented chart.png (image/png)"
-	assert.Equal(t, "\"plotted\"\n\n"+note, responses[0].Result)
+	assert.Equal(t, `"plotted"`, responses[0].Result)
 	require.Len(t, results, 1)
 	tr := results[0].ToolResult
 	require.NotNil(t, tr)
-	assert.Equal(t, []types.ContentPart{types.NewTextPart("plotted"), image, types.NewTextPart("\n\n" + note)}, tr.Parts)
+	assert.Equal(t, []types.ContentPart{types.NewTextPart("plotted"), image}, tr.Parts)
 	assert.Equal(t, []types.PresentedOutput{legacyChart}, tr.Outputs)
 }
 
 // A call the host's AsyncToolChecker runs itself presents the files it
-// declares in HandlerOutputs: the result message keeps them and the model is
-// given the note naming them, whether the handler succeeded or failed.
+// declares in HandlerOutputs: the result message keeps them as metadata, and
+// the model is given the handler's own result, whether it succeeded or failed.
 func TestDuplexSession_CheckerHandledCallPresentsOutputs(t *testing.T) {
 	report := types.PresentedOutput{ID: "out-2", Filename: "report.pdf", MIMEType: "application/pdf"}
 	reg := makeRegistry(&presentingTestExecutor{})
@@ -141,11 +140,11 @@ func TestDuplexSession_CheckerHandledCallPresentsOutputs(t *testing.T) {
 
 	require.Len(t, responses, 2)
 	require.Len(t, results, 2)
-	assert.Equal(t, "\"plotted\"\n\nPresented chart.png (image/png)", responses[0].Result)
+	assert.Equal(t, `"plotted"`, responses[0].Result)
 	assert.Equal(t, []types.PresentedOutput{legacyChart}, results[0].ToolResult.Outputs)
 	assert.Equal(t, responses[0].Result, results[0].ToolResult.GetTextContent())
 
-	failed := assert.AnError.Error() + "\n\nPresented report.pdf (application/pdf)"
+	failed := assert.AnError.Error()
 	assert.Equal(t, failed, responses[1].Result)
 	assert.True(t, responses[1].IsError)
 	assert.Equal(t, []types.PresentedOutput{report}, results[1].ToolResult.Outputs)

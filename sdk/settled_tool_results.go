@@ -86,12 +86,8 @@ func failedResult(call types.MessageToolCall, res *sdktools.ToolResolution) type
 		return result
 	}
 	// What the call presented stays presented, as when the turn runs it: the
-	// model is told, and the transcript keeps it.
-	text := "Tool execution failed: " + errStr
-	if note := types.PresentedOutputsNote(res.Outputs); note != "" {
-		text += "\n\n" + note
-	}
-	result := types.NewTextToolResult(res.ID, call.Name, text)
+	// transcript keeps it as metadata beside the failure's text.
+	result := types.NewTextToolResult(res.ID, call.Name, "Tool execution failed: "+errStr)
 	result.Error = errStr
 	result.Outputs = res.Outputs
 	return result
@@ -132,21 +128,18 @@ func (c *Conversation) resumeResult(
 
 // failedClientAnswer is the result Resume gives the model for a client tool
 // that failed: its partial output, rewritten, when it produced one, then the
-// error, then the note naming the outputs it presented.
+// error. The outputs it presented stay on the result as metadata.
 func (c *Conversation) failedClientAnswer(
 	ctx context.Context, call types.MessageToolCall, known bool, res *sdktools.ToolResolution,
 ) types.MessageToolResult {
 	errText := toolResultErrorText(res.Error)
 	content := "Tool error: " + errText
 	if len(res.ResultJSON) > 0 {
-		partial, _, err := c.rewriteAnswer(ctx, call, known, string(res.ResultJSON), nil, nil)
+		partial, _, err := c.rewriteAnswer(ctx, call, known, string(res.ResultJSON), nil)
 		if err != nil {
 			return c.settledFailure(ctx, call, err)
 		}
 		content = partial + "\n\n" + content
-	}
-	if note := types.PresentedOutputsNote(res.Outputs); note != "" {
-		content += "\n\n" + note
 	}
 	result := types.NewTextToolResult(res.ID, "", content)
 	result.Error = errText
@@ -154,12 +147,12 @@ func (c *Conversation) failedClientAnswer(
 	return result
 }
 
-// clientAnswer is the result Resume gives the model for what a client sent,
-// followed by the note naming the outputs it presented.
+// clientAnswer is the result Resume gives the model for what a client sent.
+// The outputs it presented stay on the result as metadata.
 func (c *Conversation) clientAnswer(
 	ctx context.Context, call types.MessageToolCall, known bool, res *sdktools.ToolResolution,
 ) types.MessageToolResult {
-	text, parts, err := c.rewriteAnswer(ctx, call, known, string(res.ResultJSON), res.Parts, res.Outputs)
+	text, parts, err := c.rewriteAnswer(ctx, call, known, string(res.ResultJSON), res.Parts)
 	if err != nil {
 		return c.settledFailure(ctx, call, err)
 	}
@@ -175,18 +168,16 @@ func (c *Conversation) clientAnswer(
 // its parts, as the pipeline prepares a result (tools.BuildModelResult): each
 // text part passed through the conversation's ToolResultRewriter hooks, and
 // `""` for an empty text, rewriter or not; without formatting or the size
-// limit, so the answer stays as the client sent it. The note naming outputs,
-// the outputs the answer presented, follows it.
+// limit, so the answer stays as the client sent it.
 func (c *Conversation) rewriteAnswer(
 	ctx context.Context, call types.MessageToolCall, known bool, text string, parts []types.ContentPart,
-	outputs []types.PresentedOutput,
 ) (string, []types.ContentPart, error) {
 	rewrite, err := c.rewriterFor(ctx, call, known)
 	if err != nil {
 		return text, parts, err
 	}
 	given, err := tools.BuildModelResult(json.RawMessage(text), parts, tools.ModelResultOptions{
-		ToolName: call.Name, Rewrite: rewrite, Unformatted: true, Outputs: outputs,
+		ToolName: call.Name, Rewrite: rewrite, Unformatted: true,
 	})
 	return given.Text, given.Parts, err
 }
@@ -306,9 +297,8 @@ func (c *Conversation) settledFailure(
 
 // modelResult is an approved or answered call's result as the model is given
 // the result of a call the pipeline runs (tools.BuildModelResult): formatted,
-// passed through rewrite, then capped at the registry's size limit, its parts
-// kept, and followed by a note naming the outputs it presented. The error is
-// rewrite's.
+// passed through rewrite, then capped at the registry's size limit, and its
+// parts kept. The error is rewrite's.
 func (c *Conversation) modelResult(
 	call types.MessageToolCall, res *sdktools.ToolResolution, rewrite func(string) (string, error),
 ) (tools.ModelResult, error) {
@@ -320,7 +310,7 @@ func (c *Conversation) modelResult(
 			raw = json.RawMessage(fmt.Sprintf("%v", res.Result))
 		}
 	}
-	opts := tools.ModelResultOptions{ToolName: call.Name, Rewrite: rewrite, Outputs: res.Outputs}
+	opts := tools.ModelResultOptions{ToolName: call.Name, Rewrite: rewrite}
 	if c.toolRegistry != nil {
 		opts.MaxSize = c.toolRegistry.MaxToolResultSize()
 	}

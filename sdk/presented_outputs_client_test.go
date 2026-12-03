@@ -23,7 +23,7 @@ func lookupThenAnswer(t *testing.T) *Conversation {
 
 // A client tool handler presents files by returning a PresentedResult, as a
 // server-side handler does: the Response lists them, the result keeps them,
-// and the model is given the result with a note naming them.
+// and the model is given the handler's own result, with nothing about them.
 func TestOnClientTool_HandlerPresentsOutputs(t *testing.T) {
 	conv := lookupThenAnswer(t)
 	conv.OnClientTool("lookup", func(_ context.Context, req ClientToolRequest) (any, error) {
@@ -37,11 +37,11 @@ func TestOnClientTool_HandlerPresentsOutputs(t *testing.T) {
 	results := toolResultsOf(resp.TurnMessages())
 	require.Len(t, results, 1)
 	assert.Equal(t, []types.PresentedOutput{chartOutput}, results[0].Outputs)
-	assert.Equal(t, "plotted 1\n\nPresented chart.png (image/png)", results[0].GetTextContent())
+	assert.Equal(t, "plotted 1", results[0].GetTextContent())
 }
 
 // A client handler that returns content parts in a PresentedResult gives the
-// model those parts, followed by the note.
+// model exactly those parts.
 func TestOnClientTool_HandlerPresentsOutputsWithParts(t *testing.T) {
 	conv := lookupThenAnswer(t)
 	conv.OnClientTool("lookup", func(context.Context, ClientToolRequest) (any, error) {
@@ -55,9 +55,7 @@ func TestOnClientTool_HandlerPresentsOutputsWithParts(t *testing.T) {
 
 	results := toolResultsOf(resp.TurnMessages())
 	require.Len(t, results, 1)
-	assert.Equal(t, []types.ContentPart{
-		types.NewTextPart("plotted"), types.NewTextPart("\n\nPresented chart.png (image/png)"),
-	}, results[0].Parts)
+	assert.Equal(t, []types.ContentPart{types.NewTextPart("plotted")}, results[0].Parts)
 	assert.Equal(t, []types.PresentedOutput{chartOutput}, resp.Outputs())
 }
 
@@ -74,7 +72,7 @@ func deferredLookup(t *testing.T, conv *Conversation) string {
 
 // A caller that answers a deferred client tool with a PresentedResult
 // presents its files: the resumed turn's Response lists them, and the model
-// is given the result with a note naming them.
+// is given the answer, with nothing about them.
 func TestSendToolResult_PresentedResultPresentsOutputs(t *testing.T) {
 	cases := map[string]struct {
 		answer    any
@@ -83,20 +81,18 @@ func TestSendToolResult_PresentedResultPresentsOutputs(t *testing.T) {
 	}{
 		"value": {
 			answer:   PresentedResult{Result: map[string]any{"plotted": true}, Outputs: []types.PresentedOutput{chartOutput}},
-			wantText: "{\"plotted\":true}\n\nPresented chart.png (image/png)",
+			wantText: "{\"plotted\":true}",
 		},
 		"pointer": {
 			answer:   &PresentedResult{Result: "plotted", Outputs: []types.PresentedOutput{chartOutput}},
-			wantText: "\"plotted\"\n\nPresented chart.png (image/png)",
+			wantText: "\"plotted\"",
 		},
 		"parts": {
 			answer: PresentedResult{
 				Result: []types.ContentPart{types.NewTextPart("plotted")}, Outputs: []types.PresentedOutput{chartOutput},
 			},
-			wantText: "plotted\n\nPresented chart.png (image/png)",
-			wantParts: []types.ContentPart{
-				types.NewTextPart("plotted"), types.NewTextPart("\n\nPresented chart.png (image/png)"),
-			},
+			wantText:  "plotted",
+			wantParts: []types.ContentPart{types.NewTextPart("plotted")},
 		},
 	}
 	for name, tc := range cases {
@@ -136,6 +132,5 @@ func TestFailClientTool_PresentedResultKeepsOutputs(t *testing.T) {
 	results := toolResultsOf(resp.TurnMessages())
 	require.Len(t, results, 1)
 	assert.Equal(t, "device lost", results[0].Error)
-	assert.Equal(t,
-		"\"half plotted\"\n\nTool error: device lost\n\nPresented chart.png (image/png)", results[0].GetTextContent())
+	assert.Equal(t, "\"half plotted\"\n\nTool error: device lost", results[0].GetTextContent())
 }

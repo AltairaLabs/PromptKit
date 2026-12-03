@@ -417,9 +417,8 @@ type ToolExecutionResult struct {
 	// executor that implements AsyncCallExecutor or AsyncToolExecutor
 	// declares them on the result it returns. They are kept on the tool
 	// result message (types.MessageToolResult.Outputs) of a complete or failed
-	// call and are never sent to the model, which is given a note naming each
-	// one (types.PresentedOutputsNote) after the result's text. A pending
-	// result has none.
+	// call as metadata: they are never part of the result's text and never
+	// sent to the model. A pending result has none.
 	Outputs []types.PresentedOutput `json:"outputs,omitempty"`
 
 	// Present when Status == ToolStatusPending

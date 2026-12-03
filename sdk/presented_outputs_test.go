@@ -56,8 +56,8 @@ func toolResultsOf(msgs []types.Message) []types.MessageToolResult {
 
 // Every handler form that returns a value can present outputs by returning a
 // PresentedResult: the turn's Response lists them in order across rounds,
-// each tool result keeps its own, and the model is given the result with a
-// note naming them.
+// each tool result keeps its own as metadata, and the model is given the
+// handler's own result, with nothing about them.
 func TestSend_HandlerPresentsOutputs(t *testing.T) {
 	forms := map[string]func(c *Conversation){
 		"OnTool": func(c *Conversation) {
@@ -102,9 +102,9 @@ func TestSend_HandlerPresentsOutputs(t *testing.T) {
 			results := toolResultsOf(resp.TurnMessages())
 			require.Len(t, results, 2)
 			assert.Equal(t, []types.PresentedOutput{chartOutput}, results[0].Outputs)
-			assert.Equal(t, "plotted 1\n\nPresented chart.png (image/png)", results[0].GetTextContent())
+			assert.Equal(t, "plotted 1", results[0].GetTextContent())
 			assert.Equal(t, []types.PresentedOutput{reportOutput}, results[1].Outputs)
-			assert.Equal(t, "plotted 2\n\nPresented summary.pdf (application/pdf)", results[1].GetTextContent())
+			assert.Equal(t, "plotted 2", results[1].GetTextContent())
 		})
 	}
 }
@@ -191,7 +191,7 @@ func TestResolveTool_ApprovedCallPresentsOutputs(t *testing.T) {
 
 	assert.Equal(t, []types.PresentedOutput{chartOutput}, inTurn.Outputs)
 	assert.Equal(t, inTurn.Outputs, approved.Outputs)
-	assert.Equal(t, "{\n  \"sent\": 1\n}\n\nPresented chart.png (image/png)", approved.GetTextContent())
+	assert.Equal(t, "{\n  \"sent\": 1\n}", approved.GetTextContent())
 	assert.Equal(t, inTurn.GetTextContent(), approved.GetTextContent())
 	assert.Equal(t, []types.PresentedOutput{chartOutput}, resolution.Outputs)
 	assert.Equal(t, map[string]any{"sent": 1}, resolution.Result, "the result is the handler's value")
@@ -214,8 +214,8 @@ func TestResolveTool_ApprovedCallPresentsOutputs(t *testing.T) {
 }
 
 // An approved call whose result fails the tool's output schema keeps what it
-// presented, as a call the turn runs does: the model is told of the failure
-// and of the outputs.
+// presented, as a call the turn runs does: the model is told of the failure,
+// and the outputs stay metadata.
 func TestResolveTool_ApprovedCallFailingTheSchemaKeepsItsOutputs(t *testing.T) {
 	handler := func(map[string]any) (any, error) {
 		return PresentedResult{Result: map[string]any{"sent": "yes"}, Outputs: []types.PresentedOutput{chartOutput}}, nil
@@ -226,8 +226,7 @@ func TestResolveTool_ApprovedCallFailingTheSchemaKeepsItsOutputs(t *testing.T) {
 	require.Contains(t, inTurn.Error, "result validation failed: ")
 	assert.Equal(t, []types.PresentedOutput{chartOutput}, inTurn.Outputs)
 	assert.Equal(t, inTurn.Outputs, approved.Outputs)
-	assert.Equal(t, "Tool execution failed: "+inTurn.Error+"\n\nPresented chart.png (image/png)",
-		approved.GetTextContent())
+	assert.Equal(t, "Tool execution failed: "+inTurn.Error, approved.GetTextContent())
 	assert.Equal(t, inTurn.GetTextContent(), approved.GetTextContent())
 }
 
@@ -274,8 +273,7 @@ func TestDuplexRealtime_ReportsPresentedOutputs(t *testing.T) {
 	results := toolResultsOf(state.Messages)
 	require.Len(t, results, 1)
 	assert.Equal(t, []types.PresentedOutput{chartOutput, reportOutput}, results[0].Outputs)
-	assert.Equal(t, "found\n\nPresented chart.png (image/png)\nPresented summary.pdf (application/pdf)",
-		results[0].GetTextContent())
+	assert.Equal(t, []types.ContentPart{types.NewTextPart("found")}, results[0].Parts)
 }
 
 // A realtime conversation's held call, once approved, reports what its

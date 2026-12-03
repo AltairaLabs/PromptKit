@@ -86,10 +86,6 @@ type ModelResultOptions struct {
 	// Unformatted takes a text result's raw content as its text, as it is,
 	// instead of formatting it (FormatResultText).
 	Unformatted bool
-	// Outputs are the files the call presented to the person. The model is
-	// given a note naming them (types.PresentedOutputsNote) after the result's
-	// text, never the outputs themselves. The note is not rewritten or capped.
-	Outputs []types.PresentedOutput
 }
 
 // ModelResult is a completed tool result as the model is given it.
@@ -105,22 +101,19 @@ type ModelResult struct {
 // place a result's formatting, rewriting and size limit are applied, for a call
 // the pipeline ran and for one a caller resolved. A result with parts is its
 // parts, each text part rewritten and capped and media parts kept in place;
-// otherwise it is raw formatted as text. A note naming the outputs the call
-// presented (opts.Outputs) follows the text: appended to a plain result's text,
-// or as a last text part of a multimodal one. The error is Rewrite's.
+// otherwise it is raw formatted as text. The error is Rewrite's.
 func BuildModelResult(
 	raw json.RawMessage, parts []types.ContentPart, opts ModelResultOptions,
 ) (ModelResult, error) {
 	prepare := opts.prepareText
-	note := presentedNote(opts.Outputs)
 	if len(parts) == 0 {
 		text, err := prepare(resultText(raw, opts.Unformatted))
 		if err != nil {
 			return ModelResult{}, err
 		}
-		return ModelResult{Text: text + note}, nil
+		return ModelResult{Text: text}, nil
 	}
-	out := make([]types.ContentPart, len(parts), len(parts)+1)
+	out := make([]types.ContentPart, len(parts))
 	for i, p := range parts {
 		if p.Type != types.ContentTypeText || p.Text == nil {
 			out[i] = p
@@ -133,9 +126,6 @@ func BuildModelResult(
 		part := p // the part as it was, its text replaced
 		part.Text = &text
 		out[i] = part
-	}
-	if note != "" {
-		out = append(out, types.NewTextPart(note))
 	}
 	joined := types.MessageToolResult{Parts: out}
 	return ModelResult{Text: joined.GetTextContent(), Parts: out}, nil
@@ -153,15 +143,6 @@ func (opts ModelResultOptions) prepareText(text string) (string, error) {
 		return `""`, nil // an empty text block is rejected by some providers
 	}
 	return text, nil
-}
-
-// presentedNote is the note naming outputs that follows a result's text,
-// set off from it by a blank line; "" for no outputs.
-func presentedNote(outputs []types.PresentedOutput) string {
-	if len(outputs) == 0 {
-		return ""
-	}
-	return "\n\n" + types.PresentedOutputsNote(outputs)
 }
 
 // resultText is a text result's raw content as text: formatted
