@@ -122,6 +122,21 @@ func (r *Response) Parts() []types.ContentPart {
 	return r.message.Parts
 }
 
+// Outputs returns the files the turn's tool calls presented to the person,
+// in the order they were presented, across every round of the turn. A tool
+// handler presents files by returning a [PresentedResult]. The outputs are
+// not part of [Response.Parts], which hold only the model's reply. Nil when
+// no call presented any.
+func (r *Response) Outputs() []types.PresentedOutput {
+	var out []types.PresentedOutput
+	for i := range r.turnMessages {
+		if tr := r.turnMessages[i].ToolResult; tr != nil {
+			out = append(out, tr.Outputs...)
+		}
+	}
+	return out
+}
+
 // HasMedia returns true if the response contains any media content.
 func (r *Response) HasMedia() bool {
 	if r.message == nil {

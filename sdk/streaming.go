@@ -48,8 +48,13 @@ type StreamChunk struct {
 	ToolCall *types.MessageToolCall
 
 	// ToolResult is the result a tool call's round fed back to the model (for
-	// ChunkToolResult type).
+	// ChunkToolResult type), or the result of the call that presented a
+	// ChunkOutputPresented's output.
 	ToolResult *types.MessageToolResult
+
+	// Output is the file a tool call presented to the person (for
+	// ChunkOutputPresented type).
+	Output *types.PresentedOutput
 
 	// Round is the provider call of the turn a ChunkProviderCallEnd ends, or
 	// a ChunkToolCall or ChunkToolResult belongs to: 0 for the turn's first
@@ -163,6 +168,14 @@ const (
 	// does not support). Neither does a provider that does not stream.
 	// StreamRaw and StreamWithCallback do not report it.
 	ChunkProviderCallEnd
+
+	// ChunkOutputPresented indicates the chunk carries a file a tool call
+	// presented to the person, in Output: one for each output, in the order
+	// the call presented them, right after the call's ChunkToolResult. It
+	// carries that result in ToolResult and its Round. Like ChunkToolResult,
+	// it is not sent for a round that ended the turn; every output of the
+	// turn is in the ChunkDone Response's Outputs.
+	ChunkOutputPresented
 )
 
 // String returns the string representation of the chunk type.
@@ -184,6 +197,8 @@ func (t ChunkType) String() string {
 		return "reasoning"
 	case ChunkProviderCallEnd:
 		return "provider_call_end"
+	case ChunkOutputPresented:
+		return "output_presented"
 	default:
 		return "unknown"
 	}
@@ -659,7 +674,8 @@ func emitProviderCallEnd(
 
 // emitRoundMessages forwards a tool round the pipeline reported: a
 // ChunkToolCall for each call an assistant message made, and a
-// ChunkToolResult for each tool result. The pipeline reports a call's round
+// ChunkToolResult for each tool result, followed by a ChunkOutputPresented
+// for each output the result's call presented. The pipeline reports a call's round
 // after the call ended and before the next one starts, so the round is the
 // last ended call's.
 func emitRoundMessages(ctx context.Context, msgs []types.Message, outCh chan<- StreamChunk, state *streamState) {
@@ -675,6 +691,12 @@ func emitRoundMessages(ctx context.Context, msgs []types.Message, outCh chan<- S
 		if msg.ToolResult != nil {
 			result := *msg.ToolResult
 			sendChunk(ctx, outCh, StreamChunk{Type: ChunkToolResult, ToolResult: &result, Round: round})
+			for k := range result.Outputs {
+				output := result.Outputs[k]
+				sendChunk(ctx, outCh, StreamChunk{
+					Type: ChunkOutputPresented, Output: &output, ToolResult: &result, Round: round,
+				})
+			}
 		}
 	}
 }
@@ -815,9 +837,10 @@ func (c *Conversation) StreamRaw(ctx context.Context, message any) (<-chan strea
 			case ChunkMedia:
 				chunk.Type = streamPkg.ChunkMedia
 				chunk.Media = sdkChunk.Media
-			case ChunkClientTool, ChunkToolResult, ChunkReasoning, ChunkProviderCallEnd:
-				// Client tool requests, tool results, reasoning and provider
-				// call ends are SDK-level; skip in raw stream
+			case ChunkClientTool, ChunkToolResult, ChunkReasoning, ChunkProviderCallEnd, ChunkOutputPresented:
+				// Client tool requests, tool results, reasoning, provider
+				// call ends and presented outputs are SDK-level; skip in raw
+				// stream
 				continue
 			case ChunkDone:
 				chunk.Done = true

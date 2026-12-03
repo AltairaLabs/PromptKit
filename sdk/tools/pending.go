@@ -159,6 +159,10 @@ type ToolResolution struct {
 	// taking precedence over ResultJSON.
 	Parts []types.ContentPart
 
+	// Outputs are the files the approved call presented to the person, in
+	// order: the Outputs of the PresentedResult its handler returned.
+	Outputs []types.PresentedOutput
+
 	// Error if execution failed
 	Error error
 

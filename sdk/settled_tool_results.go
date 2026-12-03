@@ -59,9 +59,11 @@ func (c *Conversation) continuedResult(
 		return c.settledFailure(ctx, call, err)
 	}
 	if given.Parts != nil {
-		return types.MessageToolResult{ID: res.ID, Name: call.Name, Parts: given.Parts}
+		return types.MessageToolResult{ID: res.ID, Name: call.Name, Parts: given.Parts, Outputs: res.Outputs}
 	}
-	return types.NewTextToolResult(res.ID, call.Name, given.Text)
+	result := types.NewTextToolResult(res.ID, call.Name, given.Text)
+	result.Outputs = res.Outputs
+	return result
 }
 
 // failedResult is the result Continue gives the model for res, which failed.
@@ -83,8 +85,15 @@ func failedResult(call types.MessageToolCall, res *sdktools.ToolResolution) type
 		result.ErrorType = types.ToolErrorApproval
 		return result
 	}
-	result := types.NewTextToolResult(res.ID, call.Name, "Tool execution failed: "+errStr)
+	// What the call presented stays presented, as when the turn runs it: the
+	// model is told, and the transcript keeps it.
+	text := "Tool execution failed: " + errStr
+	if note := types.PresentedOutputsNote(res.Outputs); note != "" {
+		text += "\n\n" + note
+	}
+	result := types.NewTextToolResult(res.ID, call.Name, text)
 	result.Error = errStr
+	result.Outputs = res.Outputs
 	return result
 }
 
@@ -289,7 +298,8 @@ func (c *Conversation) settledFailure(
 // modelResult is an approved or answered call's result as the model is given
 // the result of a call the pipeline runs (tools.BuildModelResult): formatted,
 // passed through rewrite, then capped at the registry's size limit, its parts
-// kept. The error is rewrite's.
+// kept, and followed by a note naming the outputs it presented. The error is
+// rewrite's.
 func (c *Conversation) modelResult(
 	call types.MessageToolCall, res *sdktools.ToolResolution, rewrite func(string) (string, error),
 ) (tools.ModelResult, error) {
@@ -301,7 +311,7 @@ func (c *Conversation) modelResult(
 			raw = json.RawMessage(fmt.Sprintf("%v", res.Result))
 		}
 	}
-	opts := tools.ModelResultOptions{ToolName: call.Name, Rewrite: rewrite}
+	opts := tools.ModelResultOptions{ToolName: call.Name, Rewrite: rewrite, Outputs: res.Outputs}
 	if c.toolRegistry != nil {
 		opts.MaxSize = c.toolRegistry.MaxToolResultSize()
 	}

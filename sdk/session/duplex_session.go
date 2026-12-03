@@ -1305,6 +1305,13 @@ func streamElementToStreamChunk(elem *stage.StreamElement) providers.StreamChunk
 		setChunkMetadata(&chunk, "input_transcription", transcript)
 	}
 
+	// The files a tool call presented to the person, from the call's result
+	// as the transcript records it, under a stable key (a realtime session has
+	// no turn Response to list them on).
+	if elem.Message != nil && elem.Message.ToolResult != nil && len(elem.Message.ToolResult.Outputs) > 0 {
+		setChunkMetadata(&chunk, "presented_outputs", elem.Message.ToolResult.Outputs)
+	}
+
 	// Detect pending client tools (pipeline suspended)
 	if len(elem.Meta.PendingTools) > 0 {
 		chunk.PendingTools = elem.Meta.PendingTools

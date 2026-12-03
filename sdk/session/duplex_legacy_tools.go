@@ -218,7 +218,9 @@ func addHandledResult(result *duplexToolExecutionResult, tc types.MessageToolCal
 	)
 }
 
-// addCompletedTool appends a completed (or failed) tool result.
+// addCompletedTool appends a completed (or failed) tool result. The outputs
+// the call presented stay on its result message, and the model is given a
+// note naming them after the result's text.
 func addCompletedTool(
 	result *duplexToolExecutionResult, tc types.MessageToolCall, ar *tools.ToolExecutionResult,
 ) {
@@ -227,20 +229,25 @@ func addCompletedTool(
 	if isError && ar.Error != "" {
 		resultStr = ar.Error
 	}
+	given := resultStr
+	if note := types.PresentedOutputsNote(ar.Outputs); note != "" {
+		given += "\n\n" + note
+	}
 
 	result.Completed.ProviderResponses = append(result.Completed.ProviderResponses, providers.ToolResponse{
 		ToolCallID: tc.ID,
-		Result:     resultStr,
+		Result:     given,
 		IsError:    isError,
 	})
 
-	toolResult := types.NewTextToolResult(tc.ID, tc.Name, resultStr)
+	toolResult := types.NewTextToolResult(tc.ID, tc.Name, given)
 	if isError {
 		toolResult.Error = resultStr
 	}
 	if len(ar.Parts) > 0 {
 		toolResult.Parts = ar.Parts
 	}
+	toolResult.Outputs = ar.Outputs
 	result.Completed.ResultMessages = append(
 		result.Completed.ResultMessages, types.NewToolResultMessage(toolResult),
 	)

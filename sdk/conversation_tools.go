@@ -138,14 +138,16 @@ func (c *Conversation) OnToolExecutor(name string, executor tools.Executor) {
 		if c.callHandlers == nil {
 			c.callHandlers = make(map[string]toolCallHandler)
 		}
-		c.callHandlers[name] = func(
-			ctx context.Context, call tools.ToolCall,
-		) (json.RawMessage, []types.ContentPart, error) {
+		c.callHandlers[name] = func(ctx context.Context, call tools.ToolCall) (*tools.ToolExecutionResult, error) {
 			desc, err := c.toolDescriptorFor(name)
 			if err != nil {
-				return nil, nil, err
+				return nil, err
 			}
-			return run(ctx, desc, call)
+			content, parts, err := run(ctx, desc, call)
+			if err != nil {
+				return nil, err
+			}
+			return &tools.ToolExecutionResult{Status: tools.ToolStatusComplete, Content: content, Parts: parts}, nil
 		}
 	}
 	c.ctxHandlers[name] = func(ctx context.Context, args map[string]any) (any, error) {
@@ -282,24 +284,23 @@ func (c *Conversation) registerCallHandlerLocked(
 		c.callHandlers = make(map[string]toolCallHandler)
 	}
 	delete(c.asyncCallHandlers, name)
-	c.callHandlers[name] = func(
-		ctx context.Context, call tools.ToolCall,
-	) (json.RawMessage, []types.ContentPart, error) {
+	c.callHandlers[name] = func(ctx context.Context, call tools.ToolCall) (*tools.ToolExecutionResult, error) {
 		var args map[string]any
 		if len(call.Args) > 0 {
 			if err := json.Unmarshal(call.Args, &args); err != nil {
-				return nil, nil, fmt.Errorf("failed to parse tool arguments: %w", err)
+				return nil, fmt.Errorf("failed to parse tool arguments: %w", err)
 			}
 		}
 		result, err := handler(ctx, ToolCall{Name: call.Name, CallID: call.ID, Args: args, Caller: call.Caller})
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		resultJSON, err := json.Marshal(result)
+		value, outputs := presentedResultOf(result)
+		resultJSON, err := json.Marshal(value)
 		if err != nil {
-			return nil, nil, fmt.Errorf("failed to serialize tool result: %w", err)
+			return nil, fmt.Errorf("failed to serialize tool result: %w", err)
 		}
-		return resultJSON, nil, nil
+		return &tools.ToolExecutionResult{Status: tools.ToolStatusComplete, Content: resultJSON, Outputs: outputs}, nil
 	}
 }
 
@@ -647,8 +648,22 @@ func (c *Conversation) ResolveToolWithArgs(
 		}
 	}()
 	c.admitCall(call.ID, call.Name, call.Arguments)
-	resolution := sdktools.ResolveApproved(call, handler, overrides)
+	// The handler's result is what ResolveApproved serializes; the outputs a
+	// PresentedResult carries go on the resolution.
+	var outputs []types.PresentedOutput
+	resolution := sdktools.ResolveApproved(call, func(args map[string]any) (any, error) {
+		result, err := handler(args)
+		if err != nil {
+			return nil, err
+		}
+		value, presented := presentedResultOf(result)
+		outputs = presented
+		return value, nil
+	}, overrides)
 	ran = true
+	if resolution.Error == nil {
+		resolution.Outputs = outputs
+	}
 	c.checkApprovedResult(call.Name, resolution)
 	if resolution.Error != nil {
 		resolution.Error = &ToolError{ToolName: call.Name, Cause: resolution.Error}

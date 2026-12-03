@@ -441,6 +441,15 @@ Nothing in PromptKit calls these any more, because a session's tools come from i
 | Use `stage.ProviderConfig.ToolGrants`, `stage.ProviderConfig.ToolLoading` or `DuplexToolConfig.ToolGrants` | a staticcheck deprecation warning (SA1019) | set `ProviderConfig.Toolset` or `DuplexToolConfig.Toolset` |
 | Call `skills.WithActiveSet` | a staticcheck deprecation warning (SA1019) | set the `ActiveSet` under `skills.SessionKey` for the skills capability, or use `skills.NewSessionToolExecutor` |
 
+#### Tools can present files to the person
+
+A tool handler presents files, such as a chart a sandbox produced, by returning an `sdk.PresentedResult`: its `Result` and the `Outputs` it presented. An async executor sets `tools.ToolExecutionResult.Outputs`. The model is given the result followed by a note naming each file, and the files are kept on the call's tool result (`types.MessageToolResult.Outputs`). `Response.Outputs()` lists every file a turn presented, `Stream` sends a new `ChunkOutputPresented` chunk for each, with the new `StreamChunk.Output`, and a duplex `Response()` chunk carries a call's files under `Metadata["presented_outputs"]`. An approved call's files are on the new `sdktools.ToolResolution.Outputs`. See [Present files to the person](/sdk/how-to/tools/register-tools/#6-present-files-to-the-person).
+
+| If you | You will see | Change |
+|---|---|---|
+| Switch on `StreamChunk.Type` | `ChunkOutputPresented` chunks after the `ChunkToolResult` of a call that presented files; `StreamRaw`, `StreamWithCallback` and the A2A server skip them | handle or skip them |
+| Forward `Stream` chunks to another client | `ChunkOutputPresented` carries the file's host reference and the call's result | drop it, as you drop `ChunkToolResult`, if the client must not see them |
+
 ### MCP
 
 #### A conversation keeps the MCP tools it opened with
