@@ -18,6 +18,7 @@ import (
 	"sync"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -527,6 +528,14 @@ type EvalContext struct {
 	// host's own handler can read it. It is not otherwise serialized:
 	// PromptKit never persists, logs or emits it.
 	Caller types.Caller `json:"-"`
+
+	// MediaStorage, when set, is the media storage the conversation's
+	// MediaContent.StorageReference values resolve through, as the host set
+	// it with sdk.WithMediaStorage. A handler that reads stored media, such
+	// as audio_emotion, retrieves it from here. Nil means none: such a handler
+	// reads a reference that is a local file path as that path. It is not
+	// serialized.
+	MediaStorage storage.MediaStorageService `json:"-"`
 
 	// Partial marks CurrentOutput as a reply still being written: a
 	// stream_hold: segment guardrail judging the reply so far, before the

@@ -546,6 +546,14 @@ func pipelineConfigFor(cfg *Config) *stage.PipelineConfig {
 	return pc
 }
 
+// callOrigin is the run, session and conversation the conversation's tool
+// calls are made in (stage.ProviderConfig.CallOrigin): its conversation ID,
+// which is also its session ID, as on the events it emits. A conversation has
+// no run, so RunID is empty.
+func callOrigin(cfg *Config) tools.CallOrigin {
+	return tools.CallOrigin{SessionID: cfg.ConversationID, ConversationID: cfg.ConversationID}
+}
+
 // buildStateStoreConfig creates a state store config if a state store is configured.
 func buildStateStoreConfig(cfg *Config) (*rtpipeline.StateStoreConfig, bool) {
 	if cfg.StateStore == nil {
@@ -917,6 +925,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			CallRate:          cfg.CallRate,
 			ApprovalGate:      cfg.ApprovalGate,
 			Caller:            cfg.Caller,
+			CallOrigin:        callOrigin(cfg),
 			BlockedMessage:    cfg.BlockedMessage,
 			ToolCatalog:       cfg.ToolCatalog,
 			ToolCatalogSource: cfg.ToolCatalogSource,
@@ -954,6 +963,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			ApprovalGate: cfg.ApprovalGate,
 			CallRate:     cfg.CallRate,
 			Caller:       cfg.Caller,
+			CallOrigin:   callOrigin(cfg),
 			Toolset:      cfg.Toolset,
 			RefreshTools: cfg.RefreshTools,
 		}, cfg.WorkflowStateResolver)
@@ -991,6 +1001,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			CallRate:         cfg.CallRate,
 			ToolOfferHistory: cfg.ToolOfferHistory,
 			Caller:           cfg.Caller,
+			CallOrigin:       callOrigin(cfg),
 			BlockedMessage:   cfg.BlockedMessage,
 			Streaming:        cfg.Ingestion != nil,
 

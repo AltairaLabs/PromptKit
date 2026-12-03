@@ -80,6 +80,9 @@ type DuplexToolConfig struct {
 	CallRate *provider.CallRateWindow
 	// Caller is who the conversation acts for (ProviderConfig.Caller).
 	Caller types.Caller
+	// CallOrigin is the run, session and conversation the session's tool
+	// calls are made in (ProviderConfig.CallOrigin).
+	CallOrigin tools.CallOrigin
 	// ToolGrants returns the tools granted beyond the prompt's
 	// (ProviderConfig.ToolGrants): exact names, never patterns.
 	// Ignored with Toolset set.
@@ -268,6 +271,7 @@ func (s *DuplexProviderStage) toolRunner() *provider.ToolRunner {
 			ApprovalGate: dt.cfg.ApprovalGate,
 			CallRate:     dt.cfg.CallRate,
 			Caller:       dt.cfg.Caller,
+			Origin:       dt.cfg.CallOrigin,
 			ToolGrants:   dt.cfg.ToolGrants,
 			DescribeTool: dt.cfg.DescribeTool,
 		},

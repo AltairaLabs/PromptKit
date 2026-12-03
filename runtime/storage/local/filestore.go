@@ -101,6 +101,15 @@ func WithPolicyHandler(h storage.MediaPolicyHandler) FileStoreOption {
 }
 
 // FileStore implements MediaStorageService using local filesystem storage.
+//
+// A reference it issues is the stored file's path relative to its base dir,
+// with forward slashes, such as runs/<run_id>/<name>.png, so it holds no
+// machine path and stays valid when the base dir moves. RetrieveMedia,
+// GetURL and DeleteMedia resolve a reference against the base dir. They also
+// accept an absolute path inside the base dir and, when the base dir is
+// relative, an existing file's path relative to the working directory inside
+// it: the forms of the references it issued before. A reference outside the
+// base dir, by .. or through a symlink, is refused.
 type FileStore struct {
 	config FileStoreConfig
 
@@ -211,7 +220,8 @@ func NewFileStore(config FileStoreConfig, opts ...FileStoreOption) (*FileStore, 
 	return fs, nil
 }
 
-// StoreMedia implements MediaStorageService.StoreMedia
+// StoreMedia implements MediaStorageService.StoreMedia. The reference it
+// returns is relative to the base dir (see FileStore).
 func (fs *FileStore) StoreMedia(
 	ctx context.Context, content *types.MediaContent, metadata *storage.MediaMetadata,
 ) (storage.Reference, error) {
@@ -245,7 +255,7 @@ func (fs *FileStore) StoreMedia(
 		// two goroutines both pass the existence check and write the same file.
 		existingPath, name, hit := fs.lookupDedupLocked(contentHash, metadata)
 		if hit {
-			return storage.Reference(existingPath), nil
+			return fs.reference(existingPath), nil
 		}
 		fileName = name
 		// Keep dedupMu locked — will update index after write below
@@ -272,7 +282,7 @@ func (fs *FileStore) StoreMedia(
 		fs.registerDedupLocked(contentHash, filePath)
 	}
 
-	return storage.Reference(filePath), nil
+	return fs.reference(filePath), nil
 }
 
 // prepareInlineData loads the media bytes, wraps raw PCM audio in a WAV
@@ -569,7 +579,7 @@ func (fs *FileStore) storeMediaStreaming(
 		existingPath, name, hit := fs.dedupHitLocked(hashStr, metadata)
 		if hit {
 			// cleanupTemp will fire from the defer.
-			return storage.Reference(existingPath), nil
+			return fs.reference(existingPath), nil
 		}
 		fileName = name
 		// Keep the lock held through index update below.
@@ -624,7 +634,7 @@ func (fs *FileStore) storeMediaStreaming(
 		metadata.SizeBytes = finalSize
 	}
 
-	return storage.Reference(finalPath), nil
+	return fs.reference(finalPath), nil
 }
 
 // wavStreamReader prepends a 44-byte WAV header in front of a body
@@ -648,10 +658,8 @@ func (w *wavStreamReader) Read(p []byte) (int, error) {
 
 // RetrieveMedia implements MediaStorageService.RetrieveMedia
 func (fs *FileStore) RetrieveMedia(ctx context.Context, reference storage.Reference) (*types.MediaContent, error) {
-	filePath := string(reference)
-
-	// Validate path is within base directory (prevents path traversal attacks)
-	if err := fs.validatePath(filePath); err != nil {
+	filePath, err := fs.resolveReference(reference)
+	if err != nil {
 		return nil, fmt.Errorf(errInvalidMediaReference, err)
 	}
 
@@ -693,10 +701,8 @@ func (fs *FileStore) RetrieveMedia(ctx context.Context, reference storage.Refere
 
 // DeleteMedia implements MediaStorageService.DeleteMedia
 func (fs *FileStore) DeleteMedia(ctx context.Context, reference storage.Reference) error {
-	filePath := string(reference)
-
-	// Validate path is within base directory (prevents path traversal attacks)
-	if err := fs.validatePath(filePath); err != nil {
+	filePath, err := fs.resolveReference(reference)
+	if err != nil {
 		return fmt.Errorf(errInvalidMediaReference, err)
 	}
 
@@ -758,19 +764,17 @@ func removeMediaFiles(filePath string) error {
 
 // GetURL implements MediaStorageService.GetURL
 func (fs *FileStore) GetURL(ctx context.Context, reference storage.Reference, expiry time.Duration) (string, error) {
-	filePath := string(reference)
-
-	// Validate path is within base directory (prevents path traversal attacks)
-	if err := fs.validatePath(filePath); err != nil {
+	filePath, err := fs.resolveReference(reference)
+	if err != nil {
 		return "", fmt.Errorf(errInvalidMediaReference, err)
 	}
 
 	// Validate file exists
-	if _, err := os.Stat(filePath); err != nil {
-		if os.IsNotExist(err) {
+	if _, statErr := os.Stat(filePath); statErr != nil {
+		if os.IsNotExist(statErr) {
 			return "", fmt.Errorf("media not found: %s", filePath)
 		}
-		return "", fmt.Errorf("failed to access media: %w", err)
+		return "", fmt.Errorf("failed to access media: %w", statErr)
 	}
 
 	// Return file:// URL (expiry is ignored for local files)
@@ -1003,10 +1007,16 @@ func (fs *FileStore) loadDedupIndex() error {
 		return err
 	}
 
+	var saved map[string]string
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return err
+	}
+	index := fs.indexFromDisk(saved)
+
 	fs.dedupMu.Lock()
 	defer fs.dedupMu.Unlock()
-
-	return json.Unmarshal(data, &fs.dedupIndex)
+	fs.dedupIndex = index
+	return nil
 }
 
 // saveDedupIndex writes the dedup index to disk when it has unsaved changes.
@@ -1025,7 +1035,7 @@ func (fs *FileStore) saveDedupIndex() error {
 		fs.dedupMu.Unlock()
 		return nil
 	}
-	data, err := json.MarshalIndent(fs.dedupIndex, "", "  ")
+	data, err := json.MarshalIndent(fs.indexForDisk(fs.dedupIndex), "", "  ")
 	if err == nil {
 		fs.dedupDirty = false
 	}

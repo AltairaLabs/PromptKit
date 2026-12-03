@@ -69,7 +69,10 @@ func (s *duplexSession) runToolCallsInSession(ctx context.Context, elem *stage.S
 	toolCalls := elem.Message.ToolCalls
 	logger.Debug("duplexSession: running tool calls in the session", "count", len(toolCalls))
 
-	duplexResult := executeDuplexToolCalls(ctx, s.toolRegistry, toolCalls, s.asyncToolChecker, s.caller)
+	// The session's conversation ID is also its session ID, as on the
+	// pipeline's tool calls.
+	origin := tools.CallOrigin{SessionID: s.id, ConversationID: s.id}
+	duplexResult := executeDuplexToolCalls(ctx, s.toolRegistry, toolCalls, s.asyncToolChecker, s.caller, origin)
 
 	for i := range duplexResult.Completed.ProviderResponses {
 		s.forgetCall(duplexResult.Completed.ProviderResponses[i].ToolCallID) // the session answered it
@@ -93,13 +96,15 @@ func (s *duplexSession) runToolCallsInSession(ctx context.Context, elem *stage.S
 // It uses ExecuteCallAsyncAdmitted to distinguish between sync handlers (ToolStatusComplete)
 // and deferred client tools (ToolStatusPending).
 // If checker is non-nil, it is consulted before execution to support HITL gating.
-// Every call reaches the registry carrying caller.
+// Every call reaches the registry carrying caller and origin, the run,
+// session and conversation it is made in.
 func executeDuplexToolCalls(
 	ctx context.Context,
 	registry *tools.Registry,
 	toolCalls []types.MessageToolCall,
 	checker AsyncToolChecker,
 	caller types.Caller,
+	origin tools.CallOrigin,
 ) *duplexToolExecutionResult {
 	result := &duplexToolExecutionResult{
 		Completed: &streaming.ToolExecutionResult{
@@ -136,7 +141,7 @@ func executeDuplexToolCalls(
 
 		callCtx := tools.WithCallID(ctx, tc.ID)
 		asyncResult, err := registry.ExecuteCallAsyncAdmitted(callCtx, tools.ToolCall{
-			Name: tc.Name, Args: tc.Args, ID: tc.ID, Caller: caller,
+			Name: tc.Name, Args: tc.Args, ID: tc.ID, Caller: caller, Origin: origin,
 		}, nil)
 		if err != nil {
 			addToolError(result, tc, err)

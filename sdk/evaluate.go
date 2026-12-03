@@ -14,6 +14,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals/handlers" // also registers built-in handlers via init()
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/metrics"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/telemetry"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/pack"
@@ -80,6 +81,15 @@ type EvaluateOpts struct {
 	// evals.EvalContext.Caller, and through tool_exec the host's tool
 	// executor. PromptKit never persists, logs or emits it.
 	Caller types.Caller
+
+	// --- Media ---
+
+	// MediaStorage is the media storage the evaluated messages'
+	// MediaContent.StorageReference values resolve through, as WithMediaStorage
+	// sets it for a conversation. It reaches the eval handlers on
+	// evals.EvalContext.MediaStorage; audio_emotion and image_moderation read
+	// stored media through it. Nil means none.
+	MediaStorage storage.MediaStorageService
 
 	// --- Observability ---
 
@@ -186,6 +196,7 @@ func Evaluate(ctx context.Context, opts EvaluateOpts) ([]evals.EvalResult, error
 		opts.Messages, opts.TurnIndex, opts.SessionID, opts.PromptName, metadata,
 	)
 	evalCtx.Caller = opts.Caller
+	evalCtx.MediaStorage = opts.MediaStorage
 
 	// 3. Create runner
 	registry := opts.Registry

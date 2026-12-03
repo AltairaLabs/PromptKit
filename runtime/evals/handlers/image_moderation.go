@@ -62,7 +62,7 @@ func (h *ImageModerationHandler) Eval(
 		return errorResult(h.Type(), partErr.Error()), nil
 	}
 
-	imageBytes, readErr := readMediaBytes(media)
+	imageBytes, readErr := readMediaBytes(ctx, evalCtx.MediaStorage, media)
 	if readErr != nil {
 		return errorResult(h.Type(), readErr.Error()), nil
 	}

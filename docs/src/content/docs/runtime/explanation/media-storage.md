@@ -1,21 +1,30 @@
 ---
 title: Media Storage
-description: How the runtime's local file store deduplicates media by content hash and writes files atomically.
+description: How the runtime's local file store forms its references, deduplicates media by content hash and writes files atomically.
 sidebar:
   order: 5
 verified:
   commit: 8489bf3d95c7498f9de0f024769db9399c24e884
   sources:
     - runtime/storage/local/filestore.go
+    - runtime/storage/local/filestore_reference.go
 ---
-`runtime/storage` defines the interfaces for storing the media content (images, audio, video) that conversations reference. `runtime/storage/local` provides `FileStore`, a filesystem-backed implementation. This page explains two behaviors of `FileStore` that the API surface does not show: content deduplication and atomic writes.
+`runtime/storage` defines the interfaces for storing the media content (images, audio, video) that conversations reference. `runtime/storage/local` provides `FileStore`, a filesystem-backed implementation. This page explains three behaviors of `FileStore` that the API surface does not show: the form of its references, content deduplication and atomic writes.
+
+## References
+
+`StoreMedia` returns a reference that is the stored file's path relative to the store's base directory, with forward slashes on every operating system. A store organized by run returns `runs/<run_id>/<name>`, by session `sessions/<session_id>/<name>`, and by conversation `conversations/<conversation_id>/<name>`. The name is the content's SHA-256 with deduplication on, a generated name otherwise, and an extension for the MIME type, such as `runs/run-42/<sha256>.png`. No machine path appears in a result or a recording that keeps the reference, and the references still resolve after the base directory moves: open a `FileStore` on the new location.
+
+`RetrieveMedia`, `GetURL` and `DeleteMedia` resolve a reference against the base directory. They also accept an absolute path to a file inside the base directory. A store whose base directory is relative also accepts a path relative to the working directory that names an existing file inside it, such as `out/media/runs/run-42/<name>` for the base directory `out/media`, when the reference names no file relative to the base directory. A relative reference that leaves the base directory, through `..` or a symlink, fails with `invalid media reference`, as an absolute path outside it does. `RetrieveMedia` returns the file's path as the base directory joined with the reference, and `GetURL` returns a `file://` URL of its absolute path.
+
+To read stored media, resolve the reference through the store. Anything that opens the reference as a file path resolves it against the working directory instead.
 
 ## Content-addressed deduplication
 
 Set `FileStoreConfig.EnableDeduplication` to turn on deduplication. The store then works as follows:
 
 1. It hashes the content with SHA-256 on store.
-2. It looks the hash up in an in-memory index, persisted as `.dedup_index.json` in the store's base directory and loaded when the store opens.
+2. It looks the hash up in an in-memory index, persisted as `.dedup_index.json` in the store's base directory and loaded when the store opens. The file records each entry as the file's reference, so the index survives a move of the base directory.
 3. If the hash exists and its file is still on disk, the store returns the existing file's reference and increments its reference count. It writes no new copy. If a retention policy or anything else has deleted the file, the store drops the index entry and treats the hash as new.
    - When the policy handler reports expiry times, as `policy.TimeBasedPolicyHandler` does, a hit whose retention outlasts the shared file's extends it. Only the policy and the expiry in the file's metadata change: the expiry is recorded as `expires_at`, and the run, session, timestamp and other fields stay those of the store that wrote the file. The file then lasts as long as the longest-lived store that references it. A store can also set `ExpiresAt` itself, with or without a policy, and the media expires then. A hit that names neither a policy nor an `ExpiresAt`, in a store with no `DefaultPolicy`, asks to keep the media forever, so it clears the file's policy and expiry and the file never expires.
 4. If the hash is new, the store writes the content and adds an index entry with a count of one. Content stored again after its file was deleted gets a fresh path. References handed out before the deletion stay dead, and deleting through one leaves the new copy in place.

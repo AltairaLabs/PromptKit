@@ -601,7 +601,8 @@ func WithProvider(p providers.Provider) Option {
 // (tools.MockOutput.File): it is set on the conversation's tool registry
 // (tools.Registry.SetMediaStorage), and the conversation presents each file
 // as the reference the storage returns. The registry passed to
-// WithToolRegistry is not changed.
+// WithToolRegistry is not changed. The conversation's evals read stored media
+// through it too (evals.EvalContext.MediaStorage).
 func WithMediaStorage(store storage.MediaStorageService) Option {
 	return func(c *config) error {
 		c.mediaStorage = store

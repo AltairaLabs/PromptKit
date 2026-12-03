@@ -85,7 +85,7 @@ func TestExecuteDuplexToolCalls_AllCompleted(t *testing.T) {
 		{ID: "c2", Name: "tool_b", Args: json.RawMessage(`{}`)},
 	}
 
-	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, nil, types.Caller{})
+	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, nil, types.Caller{}, tools.CallOrigin{})
 
 	assert.Len(t, result.Completed.ProviderResponses, 2)
 	assert.Len(t, result.Completed.ResultMessages, 2)
@@ -105,7 +105,7 @@ func TestExecuteDuplexToolCalls_AllPending(t *testing.T) {
 		{ID: "c2", Name: "client_tool", Args: json.RawMessage(`{}`)},
 	}
 
-	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, nil, types.Caller{})
+	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, nil, types.Caller{}, tools.CallOrigin{})
 
 	assert.Empty(t, result.Completed.ProviderResponses)
 	assert.Empty(t, result.Completed.ResultMessages)
@@ -129,7 +129,7 @@ func TestExecuteDuplexToolCalls_Mixed(t *testing.T) {
 		{ID: "c2", Name: "client_tool", Args: json.RawMessage(`{}`)},
 	}
 
-	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, nil, types.Caller{})
+	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, nil, types.Caller{}, tools.CallOrigin{})
 
 	assert.Len(t, result.Completed.ProviderResponses, 1)
 	assert.Equal(t, "c1", result.Completed.ProviderResponses[0].ToolCallID)
@@ -145,7 +145,7 @@ func TestExecuteDuplexToolCalls_Error(t *testing.T) {
 		{ID: "c1", Name: "bad_tool", Args: json.RawMessage(`{}`)},
 	}
 
-	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, nil, types.Caller{}) // Individual tool errors don't fail the batch
+	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, nil, types.Caller{}, tools.CallOrigin{}) // Individual tool errors don't fail the batch
 
 	assert.Len(t, result.Completed.ProviderResponses, 1)
 	assert.True(t, result.Completed.ProviderResponses[0].IsError)
@@ -159,7 +159,7 @@ func TestExecuteDuplexToolCalls_UnknownTool(t *testing.T) {
 		{ID: "c1", Name: "nonexistent", Args: json.RawMessage(`{}`)},
 	}
 
-	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, nil, types.Caller{})
+	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, nil, types.Caller{}, tools.CallOrigin{})
 
 	assert.Len(t, result.Completed.ProviderResponses, 1)
 	assert.True(t, result.Completed.ProviderResponses[0].IsError)
@@ -187,7 +187,7 @@ func TestExecuteDuplexToolCalls_HITLGate(t *testing.T) {
 		{ID: "c1", Name: "gated_tool", Args: json.RawMessage(`{"key":"val"}`)},
 	}
 
-	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, checker, types.Caller{})
+	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, checker, types.Caller{}, tools.CallOrigin{})
 
 	// Should be pending, not completed
 	assert.Empty(t, result.Completed.ProviderResponses, "gated tool should not be completed")
@@ -213,7 +213,7 @@ func TestExecuteDuplexToolCalls_HITLPassthrough(t *testing.T) {
 		{ID: "c1", Name: "safe_tool", Args: json.RawMessage(`{}`)},
 	}
 
-	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, checker, types.Caller{})
+	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, checker, types.Caller{}, tools.CallOrigin{})
 
 	assert.Len(t, result.Completed.ProviderResponses, 1)
 	assert.Empty(t, result.Pending)
@@ -239,7 +239,7 @@ func TestExecuteDuplexToolCalls_HITLHandled(t *testing.T) {
 		{ID: "c1", Name: "async_tool", Args: json.RawMessage(`{}`)},
 	}
 
-	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, checker, types.Caller{})
+	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, checker, types.Caller{}, tools.CallOrigin{})
 
 	assert.Len(t, result.Completed.ProviderResponses, 1)
 	assert.Empty(t, result.Pending)
@@ -271,11 +271,40 @@ func TestExecuteDuplexToolCalls_HITLMixedWithSync(t *testing.T) {
 		{ID: "c2", Name: "gated_tool", Args: json.RawMessage(`{}`)},
 	}
 
-	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, checker, types.Caller{})
+	result := executeDuplexToolCalls(context.Background(), reg, toolCalls, checker, types.Caller{}, tools.CallOrigin{})
 
 	// safe_tool should complete, gated_tool should be pending
 	assert.Len(t, result.Completed.ProviderResponses, 1)
 	assert.Equal(t, "c1", result.Completed.ProviderResponses[0].ToolCallID)
 	require.Len(t, result.Pending, 1)
 	assert.Equal(t, "c2", result.Pending[0].CallID)
+}
+
+// originRecordingExecutor records the origin of each call it runs.
+type originRecordingExecutor struct{ origins []tools.CallOrigin }
+
+func (e *originRecordingExecutor) Name() string { return "origin" }
+func (e *originRecordingExecutor) Execute(
+	context.Context, *tools.ToolDescriptor, json.RawMessage,
+) (json.RawMessage, error) {
+	return nil, fmt.Errorf("should not be called via sync Execute")
+}
+func (e *originRecordingExecutor) ExecuteCallAsync(
+	_ context.Context, _ *tools.ToolDescriptor, call tools.ToolCall,
+) (*tools.ToolExecutionResult, error) {
+	e.origins = append(e.origins, call.Origin)
+	return &tools.ToolExecutionResult{Status: tools.ToolStatusComplete, Content: json.RawMessage(`{}`)}, nil
+}
+
+// Every call reaches the registry made in the session's conversation.
+func TestExecuteDuplexToolCalls_CallsCarryTheOrigin(t *testing.T) {
+	exec := &originRecordingExecutor{}
+	reg := makeRegistry(exec)
+	registerTool(t, reg, "tool_a", "origin")
+	origin := tools.CallOrigin{SessionID: "conv-9", ConversationID: "conv-9"}
+
+	executeDuplexToolCalls(context.Background(), reg,
+		[]types.MessageToolCall{{ID: "c1", Name: "tool_a", Args: json.RawMessage(`{}`)}}, nil, types.Caller{}, origin)
+
+	assert.Equal(t, []tools.CallOrigin{origin}, exec.origins)
 }

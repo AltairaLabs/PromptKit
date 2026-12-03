@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -32,8 +33,17 @@ func storeWithPolicy(t *testing.T, fs *local.FileStore, clock *movableClock, run
 		&types.MediaContent{MIMEType: types.MIMETypeImagePNG, Data: &data},
 		&storage.MediaMetadata{RunID: run, PolicyName: "delete-after-1min", Timestamp: clock.now()})
 	require.NoError(t, err)
-	require.FileExists(t, string(ref))
-	return string(ref)
+	path := pathOnDisk(t, fs, ref)
+	require.FileExists(t, path)
+	return path
+}
+
+// pathOnDisk is the file a reference fs just issued names.
+func pathOnDisk(t *testing.T, fs *local.FileStore, ref storage.Reference) string {
+	t.Helper()
+	url, err := fs.GetURL(context.Background(), ref, 0)
+	require.NoError(t, err)
+	return strings.TrimPrefix(url, "file://")
 }
 
 func waitForNoFile(t *testing.T, path string, deadline time.Duration) {

@@ -128,6 +128,12 @@ func TestVADProviderConfig_CarriesSkipContentValidation(t *testing.T) {
 
 // The conversation's caller reaches VAD mode's provider stage, so voice tool
 // calls act for it as text ones do; no caller stays the zero value.
+// Voice tool calls are made in the conversation, as text ones are.
+func TestVADProviderConfig_CarriesTheCallOrigin(t *testing.T) {
+	assert.Equal(t, tools.CallOrigin{SessionID: "conv-1", ConversationID: "conv-1"},
+		vadProviderConfig(&Config{ConversationID: "conv-1"}).CallOrigin)
+}
+
 func TestVADProviderConfig_CarriesTheCaller(t *testing.T) {
 	caller := types.Caller{ID: "member@example.com", Claims: map[string]any{"tenant": "acme"}}
 	assert.Equal(t, caller, vadProviderConfig(&Config{Caller: caller}).Caller)

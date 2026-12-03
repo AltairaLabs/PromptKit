@@ -67,7 +67,7 @@ func TestExecuteDuplexToolCalls_KeepsPresentedOutputs(t *testing.T) {
 			registerTool(t, reg, "plot", "presenting")
 
 			result := executeDuplexToolCalls(context.Background(), reg,
-				[]types.MessageToolCall{{ID: "c1", Name: "plot", Args: json.RawMessage(`{}`)}}, nil, types.Caller{})
+				[]types.MessageToolCall{{ID: "c1", Name: "plot", Args: json.RawMessage(`{}`)}}, nil, types.Caller{}, tools.CallOrigin{})
 
 			require.Len(t, result.Completed.ProviderResponses, 1)
 			assert.Equal(t, tc.wantText, result.Completed.ProviderResponses[0].Result)
@@ -89,7 +89,7 @@ func TestExecuteDuplexToolCalls_NoOutputs(t *testing.T) {
 	registerTool(t, reg, "plot", "presenting")
 
 	result := executeDuplexToolCalls(context.Background(), reg,
-		[]types.MessageToolCall{{ID: "c1", Name: "plot", Args: json.RawMessage(`{}`)}}, nil, types.Caller{})
+		[]types.MessageToolCall{{ID: "c1", Name: "plot", Args: json.RawMessage(`{}`)}}, nil, types.Caller{}, tools.CallOrigin{})
 
 	require.Len(t, result.Completed.ResultMessages, 1)
 	assert.Equal(t, `"plotted"`, result.Completed.ProviderResponses[0].Result)

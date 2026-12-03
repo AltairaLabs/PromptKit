@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -80,4 +81,50 @@ func TestSend_MockToolFileOutputIsStoredInTheMediaStorage(t *testing.T) {
 		tools.ToolCall{Name: "lookup", Args: []byte(`{"id":"1"}`)}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, tools.ToolStatusFailed, res.Status, "the host's registry has no media storage of its own")
+}
+
+// A mock tool's file output is filed under the conversation that ran it: a
+// by-conversation or by-session FileStore puts it in that conversation's
+// folder (the SDK's session is its conversation), and the Response presents a
+// reference relative to the store's base dir.
+func TestSend_MockToolFileOutputIsFiledUnderTheConversation(t *testing.T) {
+	cases := map[string]struct {
+		org    storage.OrganizationMode
+		folder string
+	}{
+		"by conversation": {org: storage.OrganizationByConversation, folder: "conversations"},
+		"by session":      {org: storage.OrganizationBySession, folder: "sessions"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			chart := []byte("\x89PNG\r\n\x1a\nconversation chart")
+			dir := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "chart.png"), chart, 0o600))
+			t.Chdir(dir)
+			base := t.TempDir()
+			store, err := local.NewFileStore(local.FileStoreConfig{BaseDir: base, Organization: c.org})
+			require.NoError(t, err)
+			host := tools.NewRegistry()
+			require.NoError(t, host.LoadToolFromBytes("lookup.yaml", []byte(mockChartFileManifest)))
+			provider := mock.NewToolProviderWithRepository("mock", "mock-model", false, &sequenceRepo{turns: []mock.Turn{
+				{Type: "tool_calls", ToolCalls: []mock.ToolCall{{Name: "lookup", Arguments: map[string]any{"id": "1"}}}},
+				{Type: "text", Content: "Here is the chart."},
+			}})
+			conv, err := Open(writeWorkflowTestPack(t, roundsPackJSON), "chat",
+				WithProvider(provider), WithSkipSchemaValidation(), WithToolRegistry(host), WithMediaStorage(store))
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = conv.Close() })
+
+			resp, err := conv.Send(context.Background(), "chart order 1")
+			require.NoError(t, err)
+
+			outputs := resp.Outputs()
+			require.Len(t, outputs, 1)
+			ref := outputs[0].ID
+			assert.True(t, strings.HasPrefix(ref, c.folder+"/"+conv.ID()+"/"), "reference %q", ref)
+			onDisk, err := os.ReadFile(filepath.Join(base, filepath.FromSlash(ref)))
+			require.NoError(t, err)
+			assert.Equal(t, chart, onDisk)
+		})
+	}
 }

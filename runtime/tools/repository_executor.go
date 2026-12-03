@@ -86,7 +86,8 @@ func (e *RepositoryToolExecutor) runBase(
 // tool's mock outputs when the repository answered it or the base is a mock
 // executor (MockStaticExecutor, MockScriptedExecutor), and nothing otherwise.
 // File outputs (MockOutput.File) are stored in the base mock executor's media
-// storage, so a base taken from a registry with media storage
+// storage, under the call's run, session and conversation (ToolCall.Origin),
+// so a base taken from a registry with media storage
 // (Registry.LookupExecutor) stores them; any other base has none, and a File
 // output fails the call (ErrMockOutputStorageRequired). A call that fails
 // returns the error and presents nothing.
@@ -104,7 +105,7 @@ func (e *RepositoryToolExecutor) ExecuteCallAsync(
 	var outputs []types.PresentedOutput
 	store, isMock := mockExecutorStorage(e.baseExecutor)
 	if ok || isMock {
-		if outputs, err = presentMockOutputs(ctx, store, descriptor); err != nil {
+		if outputs, err = presentMockOutputs(ctx, store, descriptor, call.Origin); err != nil {
 			return nil, err
 		}
 	}

@@ -462,7 +462,7 @@ Files reach the turn from every path that runs a call. A client tool presents th
 | Run a composition tool step on an executor that implements `AsyncToolExecutor` or `AsyncCallExecutor` | the step runs on that entry point, as the tool loop's calls do, rather than on `Execute` | none, unless the entry points behave differently |
 | Call `stage.NewCompositionStageWithRecorder` with a nil recorder | a stage without a recorder, as `NewCompositionStage` builds; it used to panic on the first step | none |
 
-A mock tool presents files too. The new `mock_outputs` field of a tool manifest, of `tools.ToolDescriptor` (`MockOutputs`) and of `pkg/config`'s `ToolSpec` lists them as `tools.MockOutput` entries. Each sets exactly one of `id`, a reference presented as written, and `file`, a file each run stores in the registry's media storage and presents as the reference the storage returns. Both take an optional `filename`, `mime_type` and `size_bytes`. A mock run presents them with its `mock_result`, `mock_template`, `mock_result_file` or `mock_template_file` result. The new `tools.Registry.SetMediaStorage` sets the media storage, and `sdk.WithMediaStorage` now sets it on each conversation's registry. See [Mock outputs](/architecture/runtime-tools-mcp/#mock-outputs).
+A mock tool presents files too. The new `mock_outputs` field of a tool manifest, of `tools.ToolDescriptor` (`MockOutputs`) and of `pkg/config`'s `ToolSpec` lists them as `tools.MockOutput` entries. Each sets exactly one of `id`, a reference presented as written, and `file`, a file each run stores in the registry's media storage and presents as the reference the storage returns. Both take an optional `filename`, `mime_type` and `size_bytes`. A mock run presents them with its `mock_result`, `mock_template`, `mock_result_file` or `mock_template_file` result. The new `tools.Registry.SetMediaStorage` sets the media storage, and `sdk.WithMediaStorage` now sets it on each conversation's registry. A `file` output is stored under the run, session and conversation the call is made in: the new `tools.ToolCall.Origin` (a `tools.CallOrigin`) carries them to the executor, and the provider stage, the realtime stage and a composition set it from the new `stage.ProviderConfig.CallOrigin`, `stage.DuplexToolConfig.CallOrigin` and `stage.CompositionExecutorDeps.CallOrigin`. The SDK sets the conversation's ID as its session and conversation, and no run. See [Mock outputs](/architecture/runtime-tools-mcp/#mock-outputs).
 
 `tools.HostExtras` is now an alias of the new `types.HostExtras`, so the `events` package no longer imports `tools`. Code that uses `tools.HostExtras` compiles unchanged.
 
@@ -470,9 +470,27 @@ A mock tool presents files too. The new `mock_outputs` field of a tool manifest,
 |---|---|---|
 | Load or `Register` a tool, or load a runtime config, whose `mock_outputs` entry sets neither or both of `id` and `file` | the error `mock_outputs[<n>]: mock output must set exactly one of id and file` (`tools.ErrMockOutputSource`), or `tools.<name>.mock_outputs[<n>]: must set exactly one of id and file` from `LoadRuntimeConfig` | give each output an `id` or a `file` |
 | Run a mock tool with a `file` output on a registry with no media storage | the call fails with `mock_outputs[<n>] (file <path>): no media storage to store a mock output file in: set one with tools.Registry.SetMediaStorage, or sdk.WithMediaStorage` (`tools.ErrMockOutputStorageRequired`) | set the media storage |
-| Pass `sdk.WithMediaStorage` | mock tools store their `file` outputs in it | none |
-| Call `ExecuteAsync` on `MockStaticExecutor` or `MockScriptedExecutor`, or check whether one implements `tools.AsyncToolExecutor` | both now implement it; the registry's asynchronous paths run a mock call through it, with the same result and parts as `ExecuteMultimodal` | none |
+| Pass `sdk.WithMediaStorage` | mock tools store their `file` outputs in it, under the conversation's folder in a store organized by session or conversation | none |
+| Run mock tools with `file` outputs in your own pipeline, on a store organized by run | the call fails with `... storing it: failed to generate file path: run ID required for by-run organization` | set `CallOrigin.RunID` on the stage's config, or `Origin.RunID` on calls you hand the registry |
+| Call `ExecuteAsync` on `MockStaticExecutor` or `MockScriptedExecutor`, or check whether one implements `tools.AsyncToolExecutor` or `tools.AsyncCallExecutor` | both now implement both; the registry's asynchronous paths run a mock call through `ExecuteCallAsync`, with the same result and parts as `ExecuteMultimodal`. `ExecuteAsync` stores `file` outputs with no run, session or conversation | none |
 | Wrap an executor in `RepositoryToolExecutor` | it now implements `tools.AsyncCallExecutor`; it runs the call as `ExecuteCall` does and still never suspends one | none |
+
+### Media storage
+
+#### `local.FileStore` references are relative to its base directory
+
+`local.FileStore.StoreMedia` returned the stored file's path as the reference: the base directory joined with the file's place in it, absolute when the base directory is. A recorded result then held a machine path, and its references broke when the folder moved. It now returns the path relative to the base directory with forward slashes, such as `runs/run-42/<sha256>.png`. `RetrieveMedia`, `GetURL` and `DeleteMedia` resolve such a reference against the base directory, and still resolve the absolute references the store returned before, so stored results keep working. A store with a relative base directory also resolves the working-directory-relative references it returned before, such as `out/media/runs/run-42/<name>`. The deduplication index is saved with references too. A relative reference that leaves the base directory, through `..` or a symlink, fails with `invalid media reference`. See [Media storage](/runtime/explanation/media-storage/#references).
+
+Two readers that opened a reference as a file path now resolve it through the media storage instead. The `audio_emotion` and `image_moderation` checks read a stored part through the new `evals.EvalContext.MediaStorage`, which a conversation sets from `sdk.WithMediaStorage` and `sdk.Evaluate` from the new `EvaluateOpts.MediaStorage`. The `replay` provider reads an arena output's `storage_reference` through the media storage its spec carries (`ProviderSpec.StorageService`), when it has one.
+
+| If you | You will see | Change |
+|---|---|---|
+| Store media in a `local.FileStore` | references such as `runs/run-42/<name>` where they were `<base>/runs/run-42/<name>` | none, if you resolve them through the store |
+| Open a `FileStore` reference as a file path, or build a URL from it | a path relative to the base directory, which no longer resolves against the working directory | resolve it with `RetrieveMedia` or `GetURL`, or join it to the base directory |
+| Keep results or recordings with references from an earlier release | they resolve as before | none |
+| Run `audio_emotion` or `image_moderation` on parts stored in a `FileStore`, through `sdk.Evaluate` or your own `EvalContext` | the check reports an error reading the part, where it read the file | set `EvaluateOpts.MediaStorage` or `EvalContext.MediaStorage` to the store |
+| Replay an arena output whose media were stored in a `FileStore` | the audio is not replayed unless the provider has the store | set `ProviderSpec.StorageService`, or pass `sdk.WithMediaStorage` |
+| Write a `storage.MediaStorageService` that wraps `FileStore` | references in the relative form | none |
 
 ### MCP
 

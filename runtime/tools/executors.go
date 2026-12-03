@@ -199,11 +199,22 @@ func (e *MockScriptedExecutor) ExecuteMultimodal(
 // ExecuteMultimodal returns them, with the outputs the tool declares
 // (ToolDescriptor.MockOutputs), a File output stored in the executor's media
 // storage. It never suspends a call. A call that fails, or whose File output
-// cannot be read or stored, returns the error and presents nothing.
+// cannot be read or stored, returns the error and presents nothing. It knows
+// no call, so File outputs are stored with no run, session or conversation:
+// the registry's async paths call ExecuteCallAsync instead.
 func (e *MockStaticExecutor) ExecuteAsync(
 	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage,
 ) (*ToolExecutionResult, error) {
-	return executeMockAsync(ctx, e, e.storage, descriptor, args)
+	return executeMockAsync(ctx, e, e.storage, descriptor, ToolCall{Args: args})
+}
+
+// ExecuteCallAsync implements AsyncCallExecutor: ExecuteAsync for the whole
+// call, a File output stored under the call's run, session and conversation
+// (ToolCall.Origin).
+func (e *MockStaticExecutor) ExecuteCallAsync(
+	ctx context.Context, descriptor *ToolDescriptor, call ToolCall,
+) (*ToolExecutionResult, error) {
+	return executeMockAsync(ctx, e, e.storage, descriptor, call)
 }
 
 // ExecuteAsync implements AsyncToolExecutor, as MockStaticExecutor's does: the
@@ -212,20 +223,28 @@ func (e *MockStaticExecutor) ExecuteAsync(
 func (e *MockScriptedExecutor) ExecuteAsync(
 	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage,
 ) (*ToolExecutionResult, error) {
-	return executeMockAsync(ctx, e, e.storage, descriptor, args)
+	return executeMockAsync(ctx, e, e.storage, descriptor, ToolCall{Args: args})
 }
 
-// executeMockAsync is the shared implementation of ExecuteAsync on
-// MockStaticExecutor and MockScriptedExecutor: store is where File outputs go.
+// ExecuteCallAsync implements AsyncCallExecutor, as MockStaticExecutor's does.
+func (e *MockScriptedExecutor) ExecuteCallAsync(
+	ctx context.Context, descriptor *ToolDescriptor, call ToolCall,
+) (*ToolExecutionResult, error) {
+	return executeMockAsync(ctx, e, e.storage, descriptor, call)
+}
+
+// executeMockAsync is the shared implementation of ExecuteAsync and
+// ExecuteCallAsync on MockStaticExecutor and MockScriptedExecutor: store is
+// where File outputs go, under the call's origin.
 func executeMockAsync(
 	ctx context.Context, exec Executor, store storage.MediaStorageService,
-	descriptor *ToolDescriptor, args json.RawMessage,
+	descriptor *ToolDescriptor, call ToolCall,
 ) (*ToolExecutionResult, error) {
-	result, parts, err := executeWithMockParts(ctx, exec, descriptor, args)
+	result, parts, err := executeWithMockParts(ctx, exec, descriptor, call.Args)
 	if err != nil {
 		return nil, err
 	}
-	outputs, err := presentMockOutputs(ctx, store, descriptor)
+	outputs, err := presentMockOutputs(ctx, store, descriptor, call.Origin)
 	if err != nil {
 		return nil, err
 	}
