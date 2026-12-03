@@ -11,6 +11,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/inference"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -97,7 +98,7 @@ func (h *AudioEmotionHandler) Eval(
 		return errorResult(h.Type(), partErr.Error()), nil
 	}
 
-	audioBytes, readErr := readMediaBytes(media)
+	audioBytes, readErr := readMediaBytes(ctx, evalCtx.MediaStorage, media)
 	if readErr != nil {
 		return errorResult(h.Type(), readErr.Error()), nil
 	}
@@ -185,22 +186,25 @@ func collectAudioPartsByRole(messages []types.Message, role string) []*types.Med
 }
 
 // readMediaBytes pulls the raw audio bytes out of a MediaContent.
-// Supports inline base64 (Data), local file path, and storage_reference
-// when the reference resolves to a readable local file. Production setups
-// using cloud storage backends would need a full MediaLoader plumbed
-// through context — that's queued separately. URL sources are deferred:
-// they need an HTTP client and bound size limits the handler doesn't own.
+// Supports inline base64 (Data), local file path, and storage_reference.
+// URL sources are deferred: they need an HTTP client and bound size limits
+// the handler doesn't own.
 //
 // The duplex pipeline writes audio to disk via the media-storage backend
-// and persists the storage_reference into the message log. For local
-// storage (the demo's mode) that reference IS a path the handler can
-// open directly; treating it as such avoids round-tripping through a
-// storage service the eval handler doesn't have visibility into.
-func readMediaBytes(media *types.MediaContent) ([]byte, error) {
+// and persists the storage_reference into the message log. With store set
+// (EvalContext.MediaStorage) the reference is retrieved through it: a local
+// FileStore's reference is relative to its base dir. Without one, a
+// reference that is a local file path is opened as that path.
+func readMediaBytes(
+	ctx context.Context, store storage.MediaStorageService, media *types.MediaContent,
+) ([]byte, error) {
 	if media.URL != nil {
 		return nil, errors.New(
 			"audio_emotion can't yet fetch audio from a URL source; " +
 				"set up media-storage that resolves to a local path or use inline data")
+	}
+	if store != nil && media.StorageReference != nil && *media.StorageReference != "" {
+		return readStoredMedia(ctx, store, *media.StorageReference)
 	}
 	// storage_reference is treated as a local path fall-through. Production
 	// setups using cloud storage would route through a MediaLoader; for
@@ -296,4 +300,25 @@ func mediaMessage(role, contentType string, data []byte, mimeType string) types.
 		part = types.NewImagePartFromData(encoded, mimeType, nil)
 	}
 	return types.Message{Role: role, Parts: []types.ContentPart{part}}
+}
+
+// readStoredMedia reads the media ref names from store.
+func readStoredMedia(ctx context.Context, store storage.MediaStorageService, ref string) ([]byte, error) {
+	stored, err := store.RetrieveMedia(ctx, storage.Reference(ref))
+	if err != nil {
+		return nil, fmt.Errorf("retrieve audio for storage reference %q: %w", ref, err)
+	}
+	reader, err := stored.ReadData()
+	if err != nil {
+		return nil, fmt.Errorf("read audio for storage reference %q: %w", ref, err)
+	}
+	defer func() { _ = reader.Close() }()
+	body, err := io.ReadAll(reader)
+	if err != nil {
+		return nil, fmt.Errorf("read audio for storage reference %q: %w", ref, err)
+	}
+	if len(body) == 0 {
+		return nil, errors.New("audio payload is empty")
+	}
+	return body, nil
 }

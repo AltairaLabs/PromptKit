@@ -31,8 +31,11 @@ type ToolRunnerConfig struct {
 	ApprovalChecker tools.ApprovalChecker
 	// CallRate is the window ToolPolicy.MaxCallsPerMinute counts calls in:
 	// the stage's resolved window (ProviderConfig.CallRate, or its own).
-	CallRate     *CallRateWindow
-	Caller       types.Caller
+	CallRate *CallRateWindow
+	Caller   types.Caller
+	// Origin is the run, session and conversation the calls are made in
+	// (ProviderConfig.CallOrigin).
+	Origin       tools.CallOrigin
 	ToolGrants   func() []string
 	DescribeTool func(*tools.ToolDescriptor) *tools.ToolDescriptor
 }
@@ -692,9 +695,11 @@ func (r *ToolRunner) toolRequest(toolCall types.MessageToolCall, tool *tools.Too
 }
 
 // registryCall is the registry request for a tool call: the call with the
-// conversation's caller.
+// conversation's caller and the run, session and conversation it is made in.
 func (r *ToolRunner) registryCall(toolCall types.MessageToolCall) tools.ToolCall {
-	return tools.ToolCall{Name: toolCall.Name, Args: toolCall.Args, ID: toolCall.ID, Caller: r.caller()}
+	return tools.ToolCall{
+		Name: toolCall.Name, Args: toolCall.Args, ID: toolCall.ID, Caller: r.caller(), Origin: r.Config.Origin,
+	}
 }
 
 // caller is who the conversation acts for (ProviderConfig.Caller).

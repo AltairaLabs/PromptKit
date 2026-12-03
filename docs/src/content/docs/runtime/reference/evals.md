@@ -398,7 +398,7 @@ func DefaultAliases() [][2]string
 DefaultAliases returns a copy of the pairs registered with RegisterDefaultAlias, as alias and target, sorted by alias.
 
 <a name="DefaultGroupsForType"></a>
-## func [DefaultGroupsForType](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L209>)
+## func [DefaultGroupsForType](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L210>)
 
 ```go
 func DefaultGroupsForType(evalType string) []string
@@ -479,7 +479,7 @@ FlakinessScore returns a value from 0.0 \(deterministic\) to 1.0 \(maximally fla
 Returns 0 for an empty slice.
 
 <a name="Groups"></a>
-## func [Groups](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L304>)
+## func [Groups](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L305>)
 
 ```go
 func Groups(e *EvalDef) []string
@@ -488,7 +488,7 @@ func Groups(e *EvalDef) []string
 Groups returns the groups an eval belongs to. When no explicit groups are configured, returns DefaultGroupsForType\(e.Type\), which includes DefaultEvalGroup plus well\-known classification groups \(fast\-running, long\-running, external\) based on the eval type. An "assertion" or "guardrail" wrapper is classified by the eval it wraps \(its eval\_type param\), since that is the work it does. When explicit groups are set, returns them as\-is \(overriding defaults\).
 
 <a name="IsEnabled"></a>
-## func [IsEnabled](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L281>)
+## func [IsEnabled](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L282>)
 
 ```go
 func IsEnabled(e *EvalDef) bool
@@ -497,7 +497,7 @@ func IsEnabled(e *EvalDef) bool
 IsEnabled returns whether an eval is enabled. Defaults to true when Enabled is nil, because absent means enabled.
 
 <a name="MetricLabels"></a>
-## func [MetricLabels](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L398>)
+## func [MetricLabels](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L399>)
 
 ```go
 func MetricLabels(m *MetricDef) map[string]string
@@ -559,7 +559,7 @@ func RegisterDefaultAlias(aliasType, targetType string)
 RegisterDefaultAlias registers an alias mapping applied by NewEvalTypeRegistry. The target must be registered with RegisterDefault before the registry is created; an alias whose target is missing is skipped. It is safe to call concurrently.
 
 <a name="RegisterTypeGroups"></a>
-## func [RegisterTypeGroups](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L155>)
+## func [RegisterTypeGroups](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L156>)
 
 ```go
 func RegisterTypeGroups(evalType string, groups []string)
@@ -577,7 +577,7 @@ func ResultReplacement(result *EvalResult) string
 ResultReplacement returns the replacement text a result supplies under ResultDetailReplacement, or "" when it supplies none.
 
 <a name="SamplePercentage"></a>
-## func [SamplePercentage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L290>)
+## func [SamplePercentage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L291>)
 
 ```go
 func SamplePercentage(e *EvalDef) float64
@@ -599,7 +599,7 @@ It returns a copy of metadata with total\_cost, input\_tokens, output\_tokens an
 Values already present in metadata win over the derived ones. The input map is never mutated.
 
 <a name="SetMetricLabels"></a>
-## func [SetMetricLabels](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L375>)
+## func [SetMetricLabels](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L376>)
 
 ```go
 func SetMetricLabels(m *MetricDef, labels map[string]string)
@@ -785,7 +785,7 @@ ValidateParams lets a wrapped eval's own param validation run at load time, the 
 The inner params are also checked for keys the inner check does not read \(see ValidateHandlerParams\). That check runs here, at load, and not on Eval.
 
 <a name="EvalContext"></a>
-## type [EvalContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L482-L536>)
+## type [EvalContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L483-L552>)
 
 EvalContext provides data to eval handlers. For turn\-level evals: Messages contains history up to the current turn. For session\-level evals: Messages contains the full conversation.
 
@@ -809,12 +809,19 @@ type EvalContext struct {
     // identical ToolCalls whenever the model does not call the granted tool.
     //
     // Hosts populate it; it is empty when the host does not.
-    ToolsOffered []string       `json:"tools_offered,omitempty"`
-    SessionID    string         `json:"session_id"`
-    PromptID     string         `json:"prompt_id"`
-    Variables    map[string]any `json:"variables,omitempty"`
-    Metadata     map[string]any `json:"metadata,omitempty"`
-    Extras       map[string]any `json:"extras,omitempty"`
+    ToolsOffered []string `json:"tools_offered,omitempty"`
+    SessionID    string   `json:"session_id"`
+    // RunID and ConversationID are the run and conversation the evaluated
+    // messages belong to, as the host knows them; empty when it does not set
+    // them. With SessionID they are where a tool call an eval makes is made
+    // (tools.ToolCall.Origin): the tool_exec handler passes them on, so a mock
+    // tool files its mock_outputs files under them.
+    RunID          string         `json:"run_id,omitempty"`
+    ConversationID string         `json:"conversation_id,omitempty"`
+    PromptID       string         `json:"prompt_id"`
+    Variables      map[string]any `json:"variables,omitempty"`
+    Metadata       map[string]any `json:"metadata,omitempty"`
+    Extras         map[string]any `json:"extras,omitempty"`
 
     // PriorResults holds results from evals that have already run in this
     // batch. This allows evals like guardrail_triggered to inspect the
@@ -838,6 +845,14 @@ type EvalContext struct {
     // host's own handler can read it. It is not otherwise serialized:
     // PromptKit never persists, logs or emits it.
     Caller types.Caller `json:"-"`
+
+    // MediaStorage, when set, is the media storage the conversation's
+    // MediaContent.StorageReference values resolve through, as the host set
+    // it with sdk.WithMediaStorage. A handler that reads stored media, such
+    // as audio_emotion, retrieves it from here. Nil means none: such a handler
+    // reads a reference that is a local file path as that path. It is not
+    // serialized.
+    MediaStorage storage.MediaStorageService `json:"-"`
 
     // Partial marks CurrentOutput as a reply still being written: a
     // stream_hold: segment guardrail judging the reply so far, before the
@@ -881,7 +896,7 @@ func ScopeToTurn(handler EvalTypeHandler, params map[string]any, evalCtx *EvalCo
 ScopeToTurn returns the context handler should judge: evalCtx itself, or, when handler is TurnScoped and reports ScopedToTurn for params, a shallow copy whose ToolCalls holds only the current turn's calls \(CurrentTurnToolCalls\). evalCtx is never modified.
 
 <a name="EvalDef"></a>
-## type [EvalDef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L277>)
+## type [EvalDef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L278>)
 
 EvalDef defines a single evaluation within a PromptPack. Evals are defined at pack level and/or prompt level. Prompt\-level evals override pack\-level evals by ID \(see ResolveEvals\).
 
@@ -912,7 +927,7 @@ func ResolveEvals(packEvals, promptEvals []EvalDef) []EvalDef
 ResolveEvals merges pack\-level and prompt\-level eval definitions. Prompt\-level evals override pack\-level evals when they share the same ID. The returned slice preserves pack ordering first, followed by any prompt\-only evals \(those with no pack counterpart\) in their original order.
 
 <a name="Values"></a>
-### func [Values](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L325>)
+### func [Values](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L326>)
 
 ```go
 func Values(in []*EvalDef) []EvalDef
@@ -1034,7 +1049,7 @@ type EvalHook interface {
 ```
 
 <a name="EvalResult"></a>
-## type [EvalResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L420-L477>)
+## type [EvalResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L421-L478>)
 
 EvalResult captures the outcome of a single eval execution. Handlers produce scores only \(0.0 to 1.0\); there is no pass/fail on a plain eval. The assertion and guardrail wrappers state a verdict in Passed.
 
@@ -1196,7 +1211,7 @@ func (r *EvalRunner) SetEmitter(e *events.Emitter)
 SetEmitter sets \(or clears\) the event emitter. Must be called before running evals.
 
 <a name="EvalTrigger"></a>
-## type [EvalTrigger](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L32>)
+## type [EvalTrigger](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L33>)
 
 EvalTrigger names when an eval fires.
 
@@ -1311,7 +1326,7 @@ func (r *EvalTypeRegistry) Types() []string
 Types returns a sorted list of all registered eval type names.
 
 <a name="EvalViolation"></a>
-## type [EvalViolation](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L356-L360>)
+## type [EvalViolation](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L357-L361>)
 
 EvalViolation represents a single eval violation within a conversation or session.
 
@@ -1324,7 +1339,7 @@ type EvalViolation struct {
 ```
 
 <a name="EvalWhen"></a>
-## type [EvalWhen](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L348-L353>)
+## type [EvalWhen](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L349-L354>)
 
 EvalWhen specifies preconditions that must be met for an eval to run.
 
@@ -1458,7 +1473,7 @@ type ExecEvalHookConfig struct {
 ```
 
 <a name="GroupDeclarer"></a>
-## type [GroupDeclarer](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L132-L136>)
+## type [GroupDeclarer](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L133-L137>)
 
 GroupDeclarer is an optional interface an EvalTypeHandler implements to declare the classification groups its eval type belongs to, such as GroupLongRunning and GroupExternal for a handler that calls a judge model. DefaultGroupsForType returns DefaultEvalGroup followed by these groups.
 
@@ -1578,7 +1593,7 @@ type Logger interface {
 ```
 
 <a name="MetricDef"></a>
-## type [MetricDef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L368>)
+## type [MetricDef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L369>)
 
 MetricDef defines a Prometheus\-style metric associated with an eval. It is an alias for packspec.MetricDef.
 
@@ -1629,7 +1644,7 @@ func (w *MetricResultWriter) WriteResults(_ context.Context, results []EvalResul
 WriteResults records each eval result as a Prometheus metric. If the EvalDef has an explicit Metric definition, that is used. Otherwise a default gauge metric named after the eval ID is generated so that every eval produces a metric without requiring pack authors to define one explicitly.
 
 <a name="MetricType"></a>
-## type [MetricType](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L243>)
+## type [MetricType](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L244>)
 
 MetricType defines the Prometheus metric type for eval results.
 
@@ -1688,7 +1703,7 @@ type ParamValidator interface {
 ```
 
 <a name="PartialEvalRequest"></a>
-## type [PartialEvalRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L540-L547>)
+## type [PartialEvalRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L556-L563>)
 
 PartialEvalRequest is the partial content a StreamableRequestEvalHandler judges, with who the conversation acts for.
 
@@ -1764,7 +1779,7 @@ func BindingFromContext(ctx context.Context) ProviderBinding
 BindingFromContext returns the binding attached to ctx, or nil when none is.
 
 <a name="Range"></a>
-## type [Range](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L345>)
+## type [Range](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L346>)
 
 Range defines the valid range for a metric value. It is an alias for packspec.MetricDefRange.
 
@@ -1910,7 +1925,7 @@ type StreamableRequestEvalHandler interface {
 ```
 
 <a name="Threshold"></a>
-## type [Threshold](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L341>)
+## type [Threshold](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L342>)
 
 Threshold is the \{operator, value\} threshold shape the PromptPack spec defines for an eval. The assertion and guardrail wrappers apply it; on a plain eval it is carried but not applied. ScoreThresholdsFromSpec lists the operators.
 
@@ -1919,7 +1934,7 @@ type Threshold = packspec.EvalThreshold
 ```
 
 <a name="ToolCallRecord"></a>
-## type [ToolCallRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L563>)
+## type [ToolCallRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L579>)
 
 ToolCallRecord is an alias for types.ToolCallRecord.
 

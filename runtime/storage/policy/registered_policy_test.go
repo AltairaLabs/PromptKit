@@ -28,7 +28,10 @@ func storeNamed(
 	ref, err := fs.StoreMedia(context.Background(),
 		&types.MediaContent{MIMEType: types.MIMETypeImagePNG, Data: &data},
 		&storage.MediaMetadata{RunID: run, PolicyName: policyName, Timestamp: clock.now()})
-	return string(ref), err
+	if err != nil {
+		return "", err
+	}
+	return pathOnDisk(t, fs, ref), nil
 }
 
 // TestRegisteredPolicy_DefinesRetention pins that a policy registered with

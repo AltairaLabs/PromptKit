@@ -74,7 +74,7 @@ func TestDedup_MetadataWritesRunUnderTheDedupLock(t *testing.T) {
 
 			ref, err := fs.StoreMedia(context.Background(), src, meta(base))
 			require.NoError(t, err)
-			metaBefore, err := os.Stat(string(ref) + ".meta")
+			metaBefore, err := os.Stat(StoredPath(fs, ref) + ".meta")
 			require.NoError(t, err)
 			assert.Equal(t, []string{"track:held"}, handler.calls, "the miss tracks its metadata under dedupMu")
 
@@ -83,7 +83,7 @@ func TestDedup_MetadataWritesRunUnderTheDedupLock(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, []string{"expiry:held", "expiry:held", "track:held"}, handler.calls,
 				"the hit compares and rewrites the metadata under dedupMu")
-			metaAfter, err := os.Stat(string(ref) + ".meta")
+			metaAfter, err := os.Stat(StoredPath(fs, ref) + ".meta")
 			require.NoError(t, err)
 			assert.False(t, os.SameFile(metaBefore, metaAfter), "the .meta is replaced by rename, not rewritten in place")
 		})
@@ -167,12 +167,12 @@ func TestDedupHit_StaleEntryDropsItsReferenceCount(t *testing.T) {
 
 	ref, err := fs.StoreMedia(context.Background(), content, meta)
 	require.NoError(t, err)
-	require.NoError(t, os.Remove(string(ref))) // deleted outside DeleteMedia, as a policy does
+	require.NoError(t, os.Remove(StoredPath(fs, ref))) // deleted outside DeleteMedia, as a policy does
 
 	again, err := fs.StoreMedia(context.Background(), content, meta)
 	require.NoError(t, err)
 	fs.refMu.Lock()
 	defer fs.refMu.Unlock()
-	assert.NotContains(t, fs.refCounts, string(ref))
-	assert.Equal(t, 1, fs.refCounts[string(again)])
+	assert.NotContains(t, fs.refCounts, StoredPath(fs, ref))
+	assert.Equal(t, 1, fs.refCounts[StoredPath(fs, again)])
 }

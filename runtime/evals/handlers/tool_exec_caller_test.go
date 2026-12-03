@@ -44,3 +44,23 @@ func TestToolExec_HandsTheEvalContextsCallerToACallExecutor(t *testing.T) {
 	assert.Equal(t, "run_tests", exec.calls[0].Name)
 	assert.JSONEq(t, `{"suite":"unit"}`, string(exec.calls[0].Args))
 }
+
+// The call tool_exec runs is made in the eval context's run, session and
+// conversation (ToolCall.Origin), so a host's executor, and a mock storing a
+// file output, sees where the call belongs.
+func TestToolExec_CallCarriesTheEvalContextsOrigin(t *testing.T) {
+	exec := &callerExecutor{stubExecutor: stubExecutor{name: "host"}}
+	registry := newStubRegistry(t, "run_tests", &exec.stubExecutor)
+	registry.RegisterExecutor(exec)
+	evalCtx := evalCtxWithRegistry(registry)
+	evalCtx.RunID = "run-4"
+	evalCtx.SessionID = "session-4"
+	evalCtx.ConversationID = "conv-4"
+
+	_, err := (&ToolExecHandler{}).Eval(context.Background(), evalCtx, map[string]any{"tool": "run_tests"})
+	require.NoError(t, err)
+
+	require.Len(t, exec.calls, 1)
+	assert.Equal(t, tools.CallOrigin{RunID: "run-4", SessionID: "session-4", ConversationID: "conv-4"},
+		exec.calls[0].Origin)
+}

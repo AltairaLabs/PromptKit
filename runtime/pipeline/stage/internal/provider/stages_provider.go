@@ -325,6 +325,13 @@ type ProviderConfig struct {
 	// it.
 	Caller types.Caller
 
+	// CallOrigin is the run, session and conversation the stage's tool calls
+	// are made in. The stage puts it on every tool call it hands the registry
+	// (tools.ToolCall.Origin), so an executor that stores media for a call,
+	// such as a mock tool storing its file outputs, files it under them. A
+	// field left empty is passed empty.
+	CallOrigin tools.CallOrigin
+
 	// BlockedMessage, when set, chooses the text a guardrail's block replaces
 	// a turn with (BlockedMessageFunc). Nil keeps the guardrail's message.
 	BlockedMessage BlockedMessageFunc
@@ -580,6 +587,7 @@ func (s *ProviderStage) runner() *ToolRunner {
 			ApprovalGate:    s.config.ApprovalGate,
 			ApprovalChecker: s.config.ApprovalChecker,
 			Caller:          s.config.Caller,
+			Origin:          s.config.CallOrigin,
 			ToolGrants:      s.config.ToolGrants,
 			DescribeTool:    s.config.DescribeTool,
 		}

@@ -74,7 +74,7 @@ func TestFileStore_StoreMedia(t *testing.T) {
 		assert.NotEmpty(t, ref)
 
 		// Verify file exists
-		assert.FileExists(t, string(ref))
+		assert.FileExists(t, local.StoredPath(fs, ref))
 	})
 
 	t.Run("deduplicates identical content", func(t *testing.T) {
@@ -190,12 +190,12 @@ func TestFileStore_DeleteMedia(t *testing.T) {
 		ref, err := fs.StoreMedia(ctx, content, &metadata)
 		require.NoError(t, err)
 
-		assert.FileExists(t, string(ref))
+		assert.FileExists(t, local.StoredPath(fs, ref))
 
 		err = fs.DeleteMedia(ctx, ref)
 		assert.NoError(t, err)
 
-		assert.NoFileExists(t, string(ref))
+		assert.NoFileExists(t, local.StoredPath(fs, ref))
 	})
 }
 
@@ -549,22 +549,22 @@ func TestFileStore_DedupReferenceCount(t *testing.T) {
 	// All should point to same file
 	assert.Equal(t, refs[0], refs[1])
 	assert.Equal(t, refs[1], refs[2])
-	assert.FileExists(t, string(refs[0]))
+	assert.FileExists(t, local.StoredPath(fs, refs[0]))
 
 	// Delete first reference - file should still exist
 	err = fs.DeleteMedia(ctx, refs[0])
 	assert.NoError(t, err)
-	assert.FileExists(t, string(refs[0]))
+	assert.FileExists(t, local.StoredPath(fs, refs[0]))
 
 	// Delete second reference - file should still exist
 	err = fs.DeleteMedia(ctx, refs[1])
 	assert.NoError(t, err)
-	assert.FileExists(t, string(refs[0]))
+	assert.FileExists(t, local.StoredPath(fs, refs[0]))
 
 	// Delete third reference - file should be deleted
 	err = fs.DeleteMedia(ctx, refs[2])
 	assert.NoError(t, err)
-	assert.NoFileExists(t, string(refs[0]))
+	assert.NoFileExists(t, local.StoredPath(fs, refs[0]))
 }
 
 func TestFileStore_DefaultPolicy(t *testing.T) {
@@ -669,7 +669,7 @@ func TestFileStore_URLAndFilePathContent(t *testing.T) {
 		retrieved, err := fs.RetrieveMedia(ctx, ref)
 		require.NoError(t, err)
 		assert.NotNil(t, retrieved.FilePath)
-		assert.Equal(t, string(ref), *retrieved.FilePath)
+		assert.Equal(t, local.StoredPath(fs, ref), *retrieved.FilePath)
 	})
 }
 
@@ -713,13 +713,13 @@ func TestFileStore_MetadataPersistence(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, metadata.MIMEType, retrieved.MIMEType)
 		assert.NotNil(t, retrieved.FilePath)
-		assert.Equal(t, string(ref), *retrieved.FilePath)
+		assert.Equal(t, local.StoredPath(fs, ref), *retrieved.FilePath)
 		// PolicyName should be loaded from metadata
 		assert.NotNil(t, retrieved.PolicyName)
 		assert.Equal(t, "keep-forever", *retrieved.PolicyName)
 
 		// Verify .meta file exists
-		metaFile := string(ref) + ".meta"
+		metaFile := local.StoredPath(fs, ref) + ".meta"
 		assert.FileExists(t, metaFile)
 	})
 }
@@ -893,7 +893,7 @@ func TestFileStore_MaxFileSize(t *testing.T) {
 		ref, err := fs.StoreMedia(ctx, content, &metadata)
 		assert.NoError(t, err)
 		assert.NotEmpty(t, ref)
-		assert.FileExists(t, string(ref))
+		assert.FileExists(t, local.StoredPath(fs, ref))
 	})
 
 	t.Run("data at exact limit succeeds", func(t *testing.T) {

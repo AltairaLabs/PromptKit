@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -38,6 +39,26 @@ type StreamingProvider struct {
 	*Provider
 	baseDir  string // Base directory for resolving relative paths
 	messages []arenaMessage
+
+	mediaMu      sync.RWMutex
+	mediaStorage storage.MediaStorageService
+}
+
+// SetMediaStorageService sets the media storage the output's storage
+// references resolve through (providers.MediaStorageConfigurable), as
+// ProviderSpec.StorageService and sdk.WithMediaStorage set it. Nil, the
+// default, opens a reference as a file path, relative to the output's folder.
+func (p *StreamingProvider) SetMediaStorageService(store storage.MediaStorageService) {
+	p.mediaMu.Lock()
+	defer p.mediaMu.Unlock()
+	p.mediaStorage = store
+}
+
+// storageService is the media storage set with SetMediaStorageService.
+func (p *StreamingProvider) storageService() storage.MediaStorageService {
+	p.mediaMu.RLock()
+	defer p.mediaMu.RUnlock()
+	return p.mediaStorage
 }
 
 // arenaMessage represents a message from arena output JSON.
@@ -271,7 +292,7 @@ func (s *StreamSession) sendMessage(ctx context.Context, msg arenaMessage) error
 	}
 
 	s.sendTextContent(msg)
-	s.sendAudioParts(msg)
+	s.sendAudioParts(ctx, msg)
 	s.sendCompletionChunk(msg)
 
 	return nil
@@ -333,13 +354,13 @@ func (s *StreamSession) sendTextContent(msg arenaMessage) {
 }
 
 // sendAudioParts sends any audio parts from the message.
-func (s *StreamSession) sendAudioParts(msg arenaMessage) {
+func (s *StreamSession) sendAudioParts(ctx context.Context, msg arenaMessage) {
 	for _, part := range msg.Parts {
 		if part.Type != types.ContentTypeAudio || part.Media == nil {
 			continue
 		}
 
-		audioData, err := s.loadAudioData(part.Media)
+		audioData, err := s.loadAudioData(ctx, part.Media)
 		if err != nil {
 			// Log but don't fail - audio might be optional
 			continue
@@ -375,7 +396,7 @@ func (s *StreamSession) sendCompletionChunk(msg arenaMessage) {
 }
 
 // loadAudioData loads audio data from a storage reference or inline data.
-func (s *StreamSession) loadAudioData(media *arenaMedia) ([]byte, error) {
+func (s *StreamSession) loadAudioData(ctx context.Context, media *arenaMedia) ([]byte, error) {
 	// Try inline data first
 	if media.Data != "" {
 		return base64.StdEncoding.DecodeString(media.Data)
@@ -383,6 +404,9 @@ func (s *StreamSession) loadAudioData(media *arenaMedia) ([]byte, error) {
 
 	// Load from storage reference
 	if media.StorageReference != "" {
+		if store := s.provider.storageService(); store != nil {
+			return loadStoredAudio(ctx, store, media.StorageReference)
+		}
 		path := media.StorageReference
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(s.baseDir, path)
@@ -493,4 +517,18 @@ func (s *StreamSession) EndInput() {
 	go func() {
 		_ = s.sendMessage(context.Background(), msg)
 	}()
+}
+
+// loadStoredAudio reads the audio ref names from store.
+func loadStoredAudio(ctx context.Context, store storage.MediaStorageService, ref string) ([]byte, error) {
+	stored, err := store.RetrieveMedia(ctx, storage.Reference(ref))
+	if err != nil {
+		return nil, fmt.Errorf("retrieve audio: %w", err)
+	}
+	reader, err := stored.ReadData()
+	if err != nil {
+		return nil, fmt.Errorf("read audio: %w", err)
+	}
+	defer reader.Close()
+	return io.ReadAll(reader)
 }

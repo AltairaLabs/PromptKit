@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,13 @@ import (
 
 // pngHeader is the start of a PNG file: enough for http.DetectContentType.
 var pngHeader = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+
+// plotRunCall is plotCall made in a run, as a by-run store needs.
+func plotRunCall() ToolCall {
+	call := plotCall()
+	call.Origin = CallOrigin{RunID: "run-1"}
+	return call
+}
 
 // newFileStore is a local media store under a temp dir, organized by run as
 // PromptArena's is.
@@ -70,7 +78,7 @@ func TestMockOutputFile_IsStoredAndPresentedAsItsReference(t *testing.T) {
 	path := writeOutputFile(t, "chart.png", data)
 	r := fileOutputsTool(t, store, "    - file: "+path+"\n    - id: out-2\n      filename: summary.pdf\n")
 
-	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotCall(), nil)
+	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotRunCall(), nil)
 	require.NoError(t, err)
 
 	require.Equal(t, ToolStatusComplete, res.Status, res.Error)
@@ -92,7 +100,7 @@ func TestMockOutputFile_EntryFilenameAndMIMETypeWin(t *testing.T) {
 	r := fileOutputsTool(t, store,
 		"    - file: "+path+"\n      filename: report.pdf\n      mime_type: application/pdf\n")
 
-	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotCall(), nil)
+	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotRunCall(), nil)
 	require.NoError(t, err)
 
 	require.Equal(t, ToolStatusComplete, res.Status, res.Error)
@@ -122,7 +130,7 @@ func TestMockOutputFile_MIMETypeFallsBackToExtensionThenContent(t *testing.T) {
 			path := writeOutputFile(t, c.name, c.data)
 			r := fileOutputsTool(t, newFileStore(t), "    - file: "+path+"\n")
 
-			res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotCall(), nil)
+			res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotRunCall(), nil)
 			require.NoError(t, err)
 
 			require.Equal(t, ToolStatusComplete, res.Status, res.Error)
@@ -141,7 +149,7 @@ func TestMockOutputFile_RelativePathReadsFromTheWorkingDirectory(t *testing.T) {
 	store := newFileStore(t)
 	r := fileOutputsTool(t, store, "    - file: chart.png\n")
 
-	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotCall(), nil)
+	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotRunCall(), nil)
 	require.NoError(t, err)
 
 	require.Equal(t, ToolStatusComplete, res.Status, res.Error)
@@ -155,7 +163,7 @@ func TestMockOutputFile_NoStorageFailsTheCall(t *testing.T) {
 	path := writeOutputFile(t, "chart.png", pngHeader)
 	r := fileOutputsTool(t, nil, "    - id: out-1\n    - file: "+path+"\n")
 
-	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotCall(), nil)
+	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotRunCall(), nil)
 	require.NoError(t, err)
 
 	assert.Equal(t, ToolStatusFailed, res.Status)
@@ -176,7 +184,7 @@ func TestMockOutputFile_StorageErrorFailsTheCall(t *testing.T) {
 	path := writeOutputFile(t, "chart.png", pngHeader)
 	r := fileOutputsTool(t, failingStore{}, "    - file: "+path+"\n")
 
-	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotCall(), nil)
+	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotRunCall(), nil)
 	require.NoError(t, err)
 
 	assert.Equal(t, ToolStatusFailed, res.Status)
@@ -189,7 +197,7 @@ func TestMockOutputFile_MissingFileFailsTheCall(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing.png")
 	r := fileOutputsTool(t, newFileStore(t), "    - file: "+missing+"\n")
 
-	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotCall(), nil)
+	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotRunCall(), nil)
 	require.NoError(t, err)
 
 	assert.Equal(t, ToolStatusFailed, res.Status)
@@ -212,15 +220,17 @@ func (s *recordingStore) StoreMedia(
 	return storage.Reference("ref-" + m.MIMEType), nil
 }
 
-// The store is given the file's bytes, its type and size, and a run,
-// conversation and session scope, so every organization mode accepts it.
+// The store is given the file's bytes, its type and size, and the run,
+// session and conversation the call is made in (ToolCall.Origin).
 func TestMockOutputFile_StoreIsGivenTheBytesAndMetadata(t *testing.T) {
 	store := &recordingStore{}
 	path := writeOutputFile(t, "chart.png", pngHeader)
 	r := fileOutputsTool(t, store, "    - id: out-1\n    - file: "+path+"\n")
 	before := time.Now()
+	call := plotCall()
+	call.Origin = CallOrigin{RunID: "run-7", SessionID: "session-3", ConversationID: "conv-5"}
 
-	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotCall(), nil)
+	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), call, nil)
 	require.NoError(t, err)
 
 	require.Equal(t, ToolStatusComplete, res.Status, res.Error)
@@ -230,7 +240,7 @@ func TestMockOutputFile_StoreIsGivenTheBytesAndMetadata(t *testing.T) {
 	assert.False(t, m.Timestamp.Before(before), "timestamp is the store time")
 	m.Timestamp = time.Time{}
 	assert.Equal(t, storage.MediaMetadata{
-		RunID: "mock-outputs", ConversationID: "mock-outputs", SessionID: "mock-outputs",
+		RunID: "run-7", ConversationID: "conv-5", SessionID: "session-3",
 		PartIdx: 1, MIMEType: "image/png", SizeBytes: int64(len(pngHeader)),
 	}, *m)
 	c := store.content[0]
@@ -250,7 +260,7 @@ func TestMockOutputFile_ScriptedMockStoresThem(t *testing.T) {
 	r := loadMockTool(t, "  mock_template: '{\"order\": \"{{ .id }}\"}'\n  mock_outputs:\n    - file: "+path+"\n")
 	r.SetMediaStorage(store)
 
-	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotCall(), nil)
+	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotRunCall(), nil)
 	require.NoError(t, err)
 
 	require.Equal(t, ToolStatusComplete, res.Status, res.Error)
@@ -275,7 +285,7 @@ func TestMockOutputFile_DerivedRegistriesKeepTheStorage(t *testing.T) {
 			path := writeOutputFile(t, "chart.png", pngHeader)
 			derived := d(fileOutputsTool(t, store, "    - file: "+path+"\n"))
 
-			res, err := derived.ExecuteCallAsyncAdmitted(context.Background(), plotCall(), nil)
+			res, err := derived.ExecuteCallAsyncAdmitted(context.Background(), plotRunCall(), nil)
 			require.NoError(t, err)
 
 			require.Equal(t, ToolStatusComplete, res.Status, res.Error)
@@ -283,6 +293,59 @@ func TestMockOutputFile_DerivedRegistriesKeepTheStorage(t *testing.T) {
 			assert.Equal(t, pngHeader, storedBytes(t, store, res.Outputs[0].ID))
 		})
 	}
+}
+
+// A call that names no run, session or conversation stores its file outputs
+// with none: the store is not handed a made-up one.
+func TestMockOutputFile_CallWithNoOriginStoresWithNoIDs(t *testing.T) {
+	store := &recordingStore{}
+	path := writeOutputFile(t, "chart.png", pngHeader)
+	r := fileOutputsTool(t, store, "    - file: "+path+"\n")
+
+	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotCall(), nil)
+	require.NoError(t, err)
+
+	require.Equal(t, ToolStatusComplete, res.Status, res.Error)
+	require.Len(t, store.metadata, 1)
+	m := store.metadata[0]
+	assert.Equal(t, [3]string{}, [3]string{m.RunID, m.SessionID, m.ConversationID})
+}
+
+// A local FileStore files the output under the call's run, and the reference
+// it presents is relative to the store's base dir.
+func TestMockOutputFile_FileStoreFilesItUnderTheCallsRun(t *testing.T) {
+	base := t.TempDir()
+	store, err := local.NewFileStore(local.FileStoreConfig{BaseDir: base, Organization: storage.OrganizationByRun})
+	require.NoError(t, err)
+	path := writeOutputFile(t, "chart.png", pngHeader)
+	r := fileOutputsTool(t, store, "    - file: "+path+"\n")
+	call := plotCall()
+	call.Origin = CallOrigin{RunID: "run-7"}
+
+	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), call, nil)
+	require.NoError(t, err)
+
+	require.Equal(t, ToolStatusComplete, res.Status, res.Error)
+	require.Len(t, res.Outputs, 1)
+	ref := res.Outputs[0].ID
+	assert.True(t, strings.HasPrefix(ref, "runs/run-7/"), "reference %q", ref)
+	onDisk, err := os.ReadFile(filepath.Join(base, filepath.FromSlash(ref)))
+	require.NoError(t, err)
+	assert.Equal(t, pngHeader, onDisk)
+}
+
+// A by-run FileStore needs a run: a call that names none fails, saying so.
+func TestMockOutputFile_ByRunFileStoreRefusesACallWithNoRun(t *testing.T) {
+	path := writeOutputFile(t, "chart.png", pngHeader)
+	r := fileOutputsTool(t, newFileStore(t), "    - file: "+path+"\n")
+
+	res, err := r.ExecuteCallAsyncAdmitted(context.Background(), plotCall(), nil)
+	require.NoError(t, err)
+
+	assert.Equal(t, ToolStatusFailed, res.Status)
+	assert.Equal(t, "mock_outputs[0] (file "+path+"): storing it: failed to generate file path: "+
+		"run ID required for by-run organization", res.Error)
+	assert.Nil(t, res.Outputs)
 }
 
 // withPlot registers from's plot descriptor on to, which Detached leaves empty.
@@ -304,7 +367,7 @@ func TestRepositoryToolExecutor_RepositoryAnswerStoresFileOutputs(t *testing.T) 
 	path := writeOutputFile(t, "chart.png", pngHeader)
 	desc := &ToolDescriptor{Name: "plot", Mode: modeMock, MockOutputs: []MockOutput{{File: path}}}
 
-	res, err := exec.ExecuteCallAsync(context.Background(), desc, plotCall())
+	res, err := exec.ExecuteCallAsync(context.Background(), desc, plotRunCall())
 	require.NoError(t, err)
 
 	assert.JSONEq(t, `{"rows":9}`, string(res.Content))
@@ -318,7 +381,7 @@ func TestRepositoryToolExecutor_FileOutputWithoutStorageFails(t *testing.T) {
 	exec := NewRepositoryToolExecutor(syncCallExecutor{}, staticRepo{tool: "plot", result: map[string]any{}}, "s")
 	desc := &ToolDescriptor{Name: "plot", MockOutputs: []MockOutput{{File: "chart.png"}}}
 
-	res, err := exec.ExecuteCallAsync(context.Background(), desc, plotCall())
+	res, err := exec.ExecuteCallAsync(context.Background(), desc, plotRunCall())
 
 	require.ErrorIs(t, err, ErrMockOutputStorageRequired)
 	assert.Nil(t, res)

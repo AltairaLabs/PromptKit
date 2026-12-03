@@ -53,9 +53,9 @@ func TestFileStore_StoreMedia_FilePathStreaming(t *testing.T) {
 	ref, err := fs.StoreMedia(ctx, content, meta)
 	require.NoError(t, err)
 	require.NotEmpty(t, ref)
-	assert.FileExists(t, string(ref))
+	assert.FileExists(t, local.StoredPath(fs, ref))
 
-	written, err := os.ReadFile(string(ref))
+	written, err := os.ReadFile(local.StoredPath(fs, ref))
 	require.NoError(t, err)
 	assert.Equal(t, "streamed-bytes", string(written))
 }
@@ -86,7 +86,7 @@ func TestFileStore_StoreMedia_FilePathPrependsWAVHeaderForPCM(t *testing.T) {
 	ref, err := fs.StoreMedia(ctx, content, meta)
 	require.NoError(t, err)
 
-	out, err := os.ReadFile(string(ref))
+	out, err := os.ReadFile(local.StoredPath(fs, ref))
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(out), 44, "expected WAV header + body")
 	assert.Equal(t, []byte("RIFF"), out[0:4])
@@ -165,7 +165,7 @@ func TestFileStore_GetURL_FromStreamedFile(t *testing.T) {
 	t.Run("returns file:// URL for valid reference", func(t *testing.T) {
 		url, err := fs.GetURL(ctx, ref, time.Hour)
 		require.NoError(t, err)
-		abs, err := filepath.Abs(string(ref))
+		abs, err := filepath.Abs(local.StoredPath(fs, ref))
 		require.NoError(t, err)
 		assert.Equal(t, "file://"+abs, url)
 	})

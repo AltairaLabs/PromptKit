@@ -413,6 +413,24 @@ type ToolCall struct {
 	// the host's executor (CallExecutor) and otherwise never reads, persists,
 	// logs or emits it; it is not serialized.
 	Caller types.Caller `json:"-"`
+
+	// Origin is the run, session and conversation the call is made in, as
+	// the pipeline that runs it knows them (stage.ProviderConfig.CallOrigin).
+	// An executor that stores media for the call, such as a mock tool storing
+	// its file outputs (MockOutput.File), files it under them. A field is
+	// empty when the host did not say. It is not serialized.
+	Origin CallOrigin `json:"-"`
+}
+
+// CallOrigin identifies the run, session and conversation a tool call is made
+// in. Each field is empty when unknown.
+type CallOrigin struct {
+	// RunID is the run the call belongs to, such as a PromptArena run.
+	RunID string
+	// SessionID is the session the call belongs to.
+	SessionID string
+	// ConversationID is the conversation the call is made in.
+	ConversationID string
 }
 
 // ToolResult represents the result of a tool execution

@@ -18,6 +18,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -113,6 +114,10 @@ type GuardrailHookAdapter struct {
 	// validation events. Nil for a guardrail not declared in a pack.
 	declaration *packspec.Validator
 
+	// mediaStorage is the media storage stored media resolve through, handed
+	// to the handler on its eval context. Nil when the host gave none.
+	mediaStorage storage.MediaStorageService
+
 	// streamHold is how much of a streamed reply the guardrail holds back
 	// (stream_hold), and streamHoldTimeout its stream_hold_timeout: the bound
 	// on each partial-reply judgment, zero for the host's.
@@ -128,6 +133,29 @@ type GuardrailHookAdapter struct {
 // SetEmitter for the conversation's emitter, this for a host-wide guardrail
 // timeout applied after WithGuardrail specs are built.
 func (a *GuardrailHookAdapter) SetEvalTimeout(d time.Duration) { a.evalTimeout = d }
+
+// SetMediaStorage sets the media storage the guardrail's handlers read stored
+// media through, for a guardrail built before the host's media storage was
+// known; see WithMediaStorage.
+func (a *GuardrailHookAdapter) SetMediaStorage(store storage.MediaStorageService) {
+	a.mediaStorage = store
+}
+
+// evalContext is the eval context a guardrail judges content in: the
+// guardrail form built from msgs (evals.BuildGuardrailEvalContext), with the
+// fields the message history cannot give taken from the hook request, when
+// there is one, and the guardrail's media storage.
+func (a *GuardrailHookAdapter) evalContext(
+	req *hooks.ProviderRequest, msgs []types.Message, content string, metadata map[string]any,
+) *evals.EvalContext {
+	evalCtx := evals.BuildGuardrailEvalContext(msgs, content, metadata)
+	if req != nil {
+		evalCtx.TurnIndex = req.TurnIndex
+		evalCtx.Caller = req.Caller
+	}
+	evalCtx.MediaStorage = a.mediaStorage
+	return evalCtx
+}
 
 // TimeoutSettable is implemented by every guardrail hook this package builds —
 // eval-backed and func-backed alike — so a host applies one guardrail timeout
@@ -220,14 +248,10 @@ func (a *GuardrailHookAdapter) BeforeCall(
 	// nil latency: no call has completed, so there is nothing to judge. A
 	// latency guardrail is output-only by nature.
 	metadata := a.withJudge(evals.SeedBudgetMetadata(req.Metadata, req.Messages, nil))
-	evalCtx := evals.BuildGuardrailEvalContext(
-		req.Messages, lastMsg.GetContent(), metadata,
-	)
-	// The one field BuildGuardrailEvalContext cannot derive from the message
-	// history. The hook boundary carries it now, so handlers that read
-	// TurnIndex are no longer unusable as guardrails.
-	evalCtx.TurnIndex = req.TurnIndex
-	evalCtx.Caller = req.Caller
+	// TurnIndex and Caller, which BuildGuardrailEvalContext cannot derive from
+	// the message history, come off the hook request, so handlers that read
+	// TurnIndex are usable as guardrails.
+	evalCtx := a.evalContext(req, req.Messages, lastMsg.GetContent(), metadata)
 
 	d := a.evaluate(ctx, evalCtx)
 	if !d.Allow {
@@ -268,13 +292,7 @@ func (a *GuardrailHookAdapter) AfterCall(
 
 	// Judge this response only. Scanning the whole transcript would make one
 	// tripped turn re-block every later turn in the conversation.
-	evalCtx := evals.BuildGuardrailEvalContext(
-		msgs, resp.Message.GetContent(), metadata,
-	)
-	if req != nil {
-		evalCtx.TurnIndex = req.TurnIndex
-		evalCtx.Caller = req.Caller
-	}
+	evalCtx := a.evalContext(req, msgs, resp.Message.GetContent(), metadata)
 
 	return a.evaluateMessage(ctx, evalCtx, &resp.Message)
 }

@@ -15,11 +15,6 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
-// mockOutputScope is the run, conversation and session a mock output file is
-// stored under: a mock executor knows none of the host's, and a store's
-// organization mode needs the one it organizes by.
-const mockOutputScope = "mock-outputs"
-
 // validateMockOutputs checks that every output descriptor declares sets
 // exactly one of ID and File.
 func validateMockOutputs(descriptor *ToolDescriptor) error {
@@ -33,10 +28,11 @@ func validateMockOutputs(descriptor *ToolDescriptor) error {
 }
 
 // presentMockOutputs returns the outputs a mock run of descriptor presents,
-// in order: an ID output as it is, and a File output stored in store and
+// in order: an ID output as it is, and a File output stored in store, under
+// the run, session and conversation the call is made in (origin), and
 // presented as its reference. nil when the tool declares none.
 func presentMockOutputs(
-	ctx context.Context, store storage.MediaStorageService, descriptor *ToolDescriptor,
+	ctx context.Context, store storage.MediaStorageService, descriptor *ToolDescriptor, origin CallOrigin,
 ) ([]types.PresentedOutput, error) {
 	if len(descriptor.MockOutputs) == 0 {
 		return nil, nil
@@ -48,7 +44,7 @@ func presentMockOutputs(
 			out[i] = types.PresentedOutput{ID: o.ID, Filename: o.Filename, MIMEType: o.MIMEType, SizeBytes: o.SizeBytes}
 			continue
 		}
-		presented, err := storeMockOutputFile(ctx, store, o, i)
+		presented, err := storeMockOutputFile(ctx, store, o, i, origin)
 		if err != nil {
 			return nil, fmt.Errorf("mock_outputs[%d] (file %s): %w", i, o.File, err)
 		}
@@ -57,10 +53,12 @@ func presentMockOutputs(
 	return out, nil
 }
 
-// storeMockOutputFile reads o.File, stores it in store and returns the output
-// that presents it. index is the output's place in the tool's list.
+// storeMockOutputFile reads o.File, stores it in store under origin's IDs and
+// returns the output that presents it. index is the output's place in the
+// tool's list. An ID origin leaves empty is passed empty: a store whose
+// organization needs it refuses the file.
 func storeMockOutputFile(
-	ctx context.Context, store storage.MediaStorageService, o *MockOutput, index int,
+	ctx context.Context, store storage.MediaStorageService, o *MockOutput, index int, origin CallOrigin,
 ) (types.PresentedOutput, error) {
 	if store == nil {
 		return types.PresentedOutput{}, ErrMockOutputStorageRequired
@@ -76,9 +74,9 @@ func storeMockOutputFile(
 	ref, err := store.StoreMedia(ctx,
 		&types.MediaContent{Data: &encoded, FilePath: &path, MIMEType: mimeType},
 		&storage.MediaMetadata{
-			RunID:          mockOutputScope,
-			ConversationID: mockOutputScope,
-			SessionID:      mockOutputScope,
+			RunID:          origin.RunID,
+			ConversationID: origin.ConversationID,
+			SessionID:      origin.SessionID,
 			PartIdx:        index,
 			MIMEType:       mimeType,
 			SizeBytes:      size,

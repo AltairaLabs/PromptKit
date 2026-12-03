@@ -15,9 +15,9 @@ import (
 )
 
 // readMeta decodes the metadata file stored next to the media at ref.
-func readMeta(t *testing.T, ref storage.Reference) map[string]any {
+func readMeta(t *testing.T, fs *local.FileStore, ref storage.Reference) map[string]any {
 	t.Helper()
-	data, err := os.ReadFile(string(ref) + ".meta")
+	data, err := os.ReadFile(local.StoredPath(fs, ref) + ".meta")
 	require.NoError(t, err)
 	var meta map[string]any
 	require.NoError(t, json.Unmarshal(data, &meta))
@@ -42,7 +42,7 @@ func TestFileStore_DedupHitExtendsOnlyTheRetention(t *testing.T) {
 			}
 			ref, err := fs.StoreMedia(ctx, src, owner)
 			require.NoError(t, err)
-			before := readMeta(t, ref)
+			before := readMeta(t, fs, ref)
 
 			hit := &storage.MediaMetadata{
 				RunID: "run-hit", ConversationID: "conv-hit", SessionID: "session-hit",
@@ -53,7 +53,7 @@ func TestFileStore_DedupHitExtendsOnlyTheRetention(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, ref, again)
 
-			after := readMeta(t, ref)
+			after := readMeta(t, fs, ref)
 			assert.Equal(t, "retain-1hours", after["policy_name"], "the hit's longer policy is recorded")
 			for _, field := range []string{
 				"run_id", "conversation_id", "session_id", "message_idx", "part_idx",
@@ -67,11 +67,11 @@ func TestFileStore_DedupHitExtendsOnlyTheRetention(t *testing.T) {
 			now = now.Add(30 * time.Minute)
 			require.NoError(t, handler.BuildExpiryIndex(baseDir))
 			require.NoError(t, handler.EnforcePolicy(ctx, baseDir))
-			require.FileExists(t, string(ref), "the hit's retention is measured from the hit, not the owner")
+			require.FileExists(t, local.StoredPath(fs, ref), "the hit's retention is measured from the hit, not the owner")
 
 			now = now.Add(31 * time.Minute)
 			require.NoError(t, handler.EnforcePolicy(ctx, baseDir))
-			assert.NoFileExists(t, string(ref), "the file expires an hour after the hit")
+			assert.NoFileExists(t, local.StoredPath(fs, ref), "the file expires an hour after the hit")
 		})
 	}
 }
@@ -103,7 +103,7 @@ func TestFileStore_DedupHitWithNoPolicyKeepsTheFileForever(t *testing.T) {
 				owner.PolicyName = "delete-after-5min"
 				ref, err := fs.StoreMedia(ctx, src, owner)
 				require.NoError(t, err)
-				before := readMeta(t, ref)
+				before := readMeta(t, fs, ref)
 
 				forever := policyMetadata()
 				forever.Timestamp = now.Add(time.Minute)
@@ -112,7 +112,7 @@ func TestFileStore_DedupHitWithNoPolicyKeepsTheFileForever(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, ref, again)
 
-				after := readMeta(t, ref)
+				after := readMeta(t, fs, ref)
 				assert.NotContains(t, after, "policy_name", "the file's retention is cleared to never expire")
 				assert.NotContains(t, after, "expires_at")
 				assert.Equal(t, before["session_id"], after["session_id"], "the owner's identity stays")
@@ -120,12 +120,12 @@ func TestFileStore_DedupHitWithNoPolicyKeepsTheFileForever(t *testing.T) {
 
 				now = now.Add(6 * time.Minute)
 				require.NoError(t, handler.EnforcePolicy(ctx, baseDir))
-				assert.FileExists(t, string(ref), "the earlier store's policy no longer deletes the file")
+				assert.FileExists(t, local.StoredPath(fs, ref), "the earlier store's policy no longer deletes the file")
 				assert.Equal(t, 0, handler.ExpiryIndexLen(), "the stale entry leaves the index")
 
 				now = now.Add(24 * time.Hour)
 				require.NoError(t, handler.EnforcePolicy(ctx, baseDir))
-				assert.FileExists(t, string(ref))
+				assert.FileExists(t, local.StoredPath(fs, ref))
 			})
 		}
 	}
@@ -171,11 +171,11 @@ func TestFileStore_ExpiresAtWithoutAPolicyIsHonored(t *testing.T) {
 
 					now = now.Add(30 * time.Minute)
 					require.NoError(t, handler.EnforcePolicy(ctx, baseDir))
-					require.FileExists(t, string(ref), "kept until ExpiresAt")
+					require.FileExists(t, local.StoredPath(fs, ref), "kept until ExpiresAt")
 
 					now = now.Add(31 * time.Minute)
 					require.NoError(t, handler.EnforcePolicy(ctx, baseDir))
-					assert.NoFileExists(t, string(ref), "deleted once ExpiresAt passes, with no policy named")
+					assert.NoFileExists(t, local.StoredPath(fs, ref), "deleted once ExpiresAt passes, with no policy named")
 				})
 			}
 		}

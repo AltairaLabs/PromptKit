@@ -12,6 +12,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/inference"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -632,9 +633,10 @@ func (em *evalMiddleware) buildEvalContextAt(ctx context.Context, upTo int) *eva
 	// or when middleware is used standalone.
 	if em.conv.unarySession == nil && em.conv.duplexSession == nil {
 		return &evals.EvalContext{
-			TurnIndex: em.reportedTurn(currentTurn),
-			PromptID:  em.conv.promptName,
-			Caller:    em.caller(),
+			TurnIndex:    em.reportedTurn(currentTurn),
+			PromptID:     em.conv.promptName,
+			Caller:       em.caller(),
+			MediaStorage: em.mediaStorage(),
 		}
 	}
 
@@ -668,7 +670,20 @@ func (em *evalMiddleware) buildEvalContextAt(ctx context.Context, upTo int) *eva
 		em.hostDefaultJudge(),
 	)
 	evalCtx.Caller = em.caller()
+	evalCtx.MediaStorage = em.mediaStorage()
+	// The conversation's ID is its session and its conversation, as on its
+	// tool calls (tools.CallOrigin); a conversation has no run.
+	evalCtx.ConversationID = em.cachedSessionID
 	return evalCtx
+}
+
+// mediaStorage is the media storage the conversation's stored media resolve
+// through (WithMediaStorage), for its evals.
+func (em *evalMiddleware) mediaStorage() storage.MediaStorageService {
+	if em.conv == nil || em.conv.config == nil {
+		return nil
+	}
+	return em.conv.config.mediaStorage
 }
 
 // caller is who the conversation acts for (WithCaller), for its evals.

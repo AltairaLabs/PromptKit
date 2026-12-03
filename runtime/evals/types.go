@@ -18,6 +18,7 @@ import (
 	"sync"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -498,12 +499,19 @@ type EvalContext struct {
 	// identical ToolCalls whenever the model does not call the granted tool.
 	//
 	// Hosts populate it; it is empty when the host does not.
-	ToolsOffered []string       `json:"tools_offered,omitempty"`
-	SessionID    string         `json:"session_id"`
-	PromptID     string         `json:"prompt_id"`
-	Variables    map[string]any `json:"variables,omitempty"`
-	Metadata     map[string]any `json:"metadata,omitempty"`
-	Extras       map[string]any `json:"extras,omitempty"`
+	ToolsOffered []string `json:"tools_offered,omitempty"`
+	SessionID    string   `json:"session_id"`
+	// RunID and ConversationID are the run and conversation the evaluated
+	// messages belong to, as the host knows them; empty when it does not set
+	// them. With SessionID they are where a tool call an eval makes is made
+	// (tools.ToolCall.Origin): the tool_exec handler passes them on, so a mock
+	// tool files its mock_outputs files under them.
+	RunID          string         `json:"run_id,omitempty"`
+	ConversationID string         `json:"conversation_id,omitempty"`
+	PromptID       string         `json:"prompt_id"`
+	Variables      map[string]any `json:"variables,omitempty"`
+	Metadata       map[string]any `json:"metadata,omitempty"`
+	Extras         map[string]any `json:"extras,omitempty"`
 
 	// PriorResults holds results from evals that have already run in this
 	// batch. This allows evals like guardrail_triggered to inspect the
@@ -527,6 +535,14 @@ type EvalContext struct {
 	// host's own handler can read it. It is not otherwise serialized:
 	// PromptKit never persists, logs or emits it.
 	Caller types.Caller `json:"-"`
+
+	// MediaStorage, when set, is the media storage the conversation's
+	// MediaContent.StorageReference values resolve through, as the host set
+	// it with sdk.WithMediaStorage. A handler that reads stored media, such
+	// as audio_emotion, retrieves it from here. Nil means none: such a handler
+	// reads a reference that is a local file path as that path. It is not
+	// serialized.
+	MediaStorage storage.MediaStorageService `json:"-"`
 
 	// Partial marks CurrentOutput as a reply still being written: a
 	// stream_hold: segment guardrail judging the reply so far, before the

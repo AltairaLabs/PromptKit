@@ -150,6 +150,11 @@ type CompositionExecutorDeps struct {
 	// zero value means none was set.
 	Caller types.Caller
 
+	// CallOrigin is the run, session and conversation the composition runs in
+	// (ProviderConfig.CallOrigin). Tool steps hand it to the registry, and
+	// every prompt and agent step's provider stage puts it on its tool calls.
+	CallOrigin tools.CallOrigin
+
 	// BlockedMessage chooses the text a guardrail's block replaces a prompt or
 	// agent step's reply with (ProviderConfig.BlockedMessage). Nil keeps the
 	// guardrail's message.
@@ -291,7 +296,9 @@ func (deps CompositionExecutorDeps) executeTool(
 			settleSlot(slot, ran)
 		}
 	}()
-	res, err := deps.runToolStep(ctx, tools.ToolCall{Name: step.Tool, Args: input, Caller: deps.Caller})
+	res, err := deps.runToolStep(ctx, tools.ToolCall{
+		Name: step.Tool, Args: input, Caller: deps.Caller, Origin: deps.CallOrigin,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
 	}
@@ -358,6 +365,7 @@ func (deps CompositionExecutorDeps) stepProviderConfig(
 		ApprovalChecker:       deps.ApprovalChecker,
 		ApprovalGate:          deps.ApprovalGate,
 		Caller:                deps.Caller,
+		CallOrigin:            deps.CallOrigin,
 		BlockedMessage:        deps.BlockedMessage,
 	}
 	// The step's prompt parameters, with its model_overrides entry for the

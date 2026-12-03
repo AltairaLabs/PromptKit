@@ -63,7 +63,7 @@ func TestFileStore_DedupHitOnExpiredMediaExtendsItsRetention(t *testing.T) {
 
 			now = now.Add(11 * time.Minute)
 			require.NoError(t, handler.EnforcePolicy(ctx, baseDir))
-			assert.NoFileExists(t, string(ref), "the file still expires at the new store's expiry")
+			assert.NoFileExists(t, local.StoredPath(fs, ref), "the file still expires at the new store's expiry")
 		})
 	}
 }
@@ -90,7 +90,7 @@ func TestFileStore_DedupHitNeverShortensRetention(t *testing.T) {
 
 	now = now.Add(20 * time.Minute)
 	require.NoError(t, handler.EnforcePolicy(ctx, baseDir))
-	assert.FileExists(t, string(ref), "the earlier store's longer retention must hold")
+	assert.FileExists(t, local.StoredPath(fs, ref), "the earlier store's longer retention must hold")
 }
 
 // TestFileStore_OldReferenceDeleteKeepsReStoredMedia checks that after media
@@ -155,8 +155,8 @@ func TestFileStore_DeleteOfReStoredMediaRemovesIt(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, fs.DeleteMedia(ctx, ref))
-	assert.NoFileExists(t, string(ref), "the only live reference's delete removes the file")
-	assert.NoFileExists(t, string(ref)+".meta")
+	assert.NoFileExists(t, local.StoredPath(fs, ref), "the only live reference's delete removes the file")
+	assert.NoFileExists(t, local.StoredPath(fs, ref)+".meta")
 }
 
 // TestFileStore_DedupAfterPolicyDeletionStoresAgain checks that once the
@@ -182,7 +182,7 @@ func TestFileStore_DedupAfterPolicyDeletionStoresAgain(t *testing.T) {
 			ref, err := fs.StoreMedia(ctx, src, old)
 			require.NoError(t, err)
 			require.NoError(t, handler.EnforcePolicy(ctx, baseDir))
-			require.NoFileExists(t, string(ref))
+			require.NoFileExists(t, local.StoredPath(fs, ref))
 
 			fresh := policyMetadata()
 			fresh.Timestamp = now
@@ -191,11 +191,11 @@ func TestFileStore_DedupAfterPolicyDeletionStoresAgain(t *testing.T) {
 			got, err := fs.RetrieveMedia(ctx, again)
 			require.NoError(t, err, "a dedup hit on deleted media must store the content again")
 			require.NotNil(t, got)
-			assert.FileExists(t, string(again)+".meta")
+			assert.FileExists(t, local.StoredPath(fs, again)+".meta")
 
 			// The re-stored item is enforced at its own expiry.
 			require.NoError(t, handler.EnforcePolicy(ctx, baseDir))
-			assert.FileExists(t, string(again))
+			assert.FileExists(t, local.StoredPath(fs, again))
 		})
 	}
 }
@@ -308,7 +308,7 @@ func TestFileStore_DedupHitRetentionWithNoExpiry(t *testing.T) {
 
 			now = now.Add(10 * time.Minute)
 			require.NoError(t, handler.EnforcePolicy(ctx, baseDir))
-			assert.FileExists(t, string(ref), "a store that never expires keeps the shared file")
+			assert.FileExists(t, local.StoredPath(fs, ref), "a store that never expires keeps the shared file")
 		})
 	}
 }

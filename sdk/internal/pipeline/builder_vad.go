@@ -195,6 +195,8 @@ func vadProviderConfig(cfg *Config) *stage.ProviderConfig {
 		RequestMessages: cfg.RequestMessages,
 		// Voice tool calls act for the conversation's caller, as text ones do.
 		Caller: cfg.Caller,
+		// and are made in its conversation, as text ones are.
+		CallOrigin: callOrigin(cfg),
 		// A blocked turn's text is the host's choice, as on text.
 		BlockedMessage: cfg.BlockedMessage,
 		// Selection narrows what the model may call per turn, as on text

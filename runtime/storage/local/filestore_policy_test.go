@@ -125,7 +125,7 @@ func TestFileStore_StoringMediaKeepsEnforcingMediaFromEarlierRuns(t *testing.T) 
 	old.Timestamp = now.Add(-70 * time.Minute)
 	oldRef, err := earlier.StoreMedia(ctx, inlineContent(t), old)
 	require.NoError(t, err)
-	require.FileExists(t, string(oldRef))
+	require.FileExists(t, local.StoredPath(earlier, oldRef))
 
 	handler := policy.NewTimeBasedPolicyHandler(time.Hour, policy.WithClock(clock))
 	fs, err := local.NewFileStore(local.FileStoreConfig{
@@ -140,9 +140,9 @@ func TestFileStore_StoringMediaKeepsEnforcingMediaFromEarlierRuns(t *testing.T) 
 	require.NoError(t, err)
 
 	require.NoError(t, handler.EnforcePolicy(ctx, baseDir))
-	assert.NoFileExists(t, string(oldRef), "expired media from an earlier run must still be enforced")
-	assert.NoFileExists(t, string(oldRef)+".meta")
-	assert.FileExists(t, string(freshRef), "unexpired media must survive")
+	assert.NoFileExists(t, local.StoredPath(earlier, oldRef), "expired media from an earlier run must still be enforced")
+	assert.NoFileExists(t, local.StoredPath(earlier, oldRef)+".meta")
+	assert.FileExists(t, local.StoredPath(fs, freshRef), "unexpired media must survive")
 }
 
 // TestFileStore_MediaStoredAfterEnforcementStartsExpires checks that media
@@ -178,16 +178,16 @@ func TestFileStore_MediaStoredAfterEnforcementStartsExpires(t *testing.T) {
 			meta.Timestamp = clock()
 			ref, err := fs.StoreMedia(ctx, content(t), meta)
 			require.NoError(t, err)
-			require.FileExists(t, string(ref))
+			require.FileExists(t, local.StoredPath(fs, ref))
 
 			nowNanos.Add(int64(5 * time.Minute))
 			require.NoError(t, handler.EnforcePolicy(ctx, baseDir))
-			assert.FileExists(t, string(ref), "media must survive before its policy expires")
+			assert.FileExists(t, local.StoredPath(fs, ref), "media must survive before its policy expires")
 
 			nowNanos.Add(int64(6 * time.Minute))
 			require.NoError(t, handler.EnforcePolicy(ctx, baseDir))
-			assert.NoFileExists(t, string(ref), "media stored after enforcement started must expire")
-			assert.NoFileExists(t, string(ref)+".meta")
+			assert.NoFileExists(t, local.StoredPath(fs, ref), "media stored after enforcement started must expire")
+			assert.NoFileExists(t, local.StoredPath(fs, ref)+".meta")
 		})
 	}
 }

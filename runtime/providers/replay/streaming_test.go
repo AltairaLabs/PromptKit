@@ -593,14 +593,14 @@ func TestStreamSession_LoadAudioData_Errors(t *testing.T) {
 	defer session.Close()
 
 	t.Run("no data source", func(t *testing.T) {
-		_, err := ss.loadAudioData(&arenaMedia{})
+		_, err := ss.loadAudioData(context.Background(), &arenaMedia{})
 		if err == nil {
 			t.Error("expected error for no data source")
 		}
 	})
 
 	t.Run("missing file", func(t *testing.T) {
-		_, err := ss.loadAudioData(&arenaMedia{
+		_, err := ss.loadAudioData(context.Background(), &arenaMedia{
 			StorageReference: "/nonexistent/file.pcm",
 		})
 		if err == nil {
@@ -609,7 +609,7 @@ func TestStreamSession_LoadAudioData_Errors(t *testing.T) {
 	})
 
 	t.Run("invalid base64", func(t *testing.T) {
-		_, err := ss.loadAudioData(&arenaMedia{
+		_, err := ss.loadAudioData(context.Background(), &arenaMedia{
 			Data: "not valid base64!!!",
 		})
 		if err == nil {
