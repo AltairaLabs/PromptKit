@@ -45,7 +45,7 @@ func TestFileStore_DedupHitExtendsOnlyTheRetention(t *testing.T) {
 			before := readMeta(t, fs, ref)
 
 			hit := &storage.MediaMetadata{
-				RunID: "run-hit", ConversationID: "conv-hit", SessionID: "session-hit",
+				RunID: "run-hit", ConversationID: "conv-hit", SessionID: "session-owner",
 				MessageIdx: 7, PartIdx: 8, MIMEType: "image/jpeg", ProviderID: "provider-hit",
 				Timestamp: now, PolicyName: "retain-1hours",
 			}
@@ -107,7 +107,8 @@ func TestFileStore_DedupHitWithNoPolicyKeepsTheFileForever(t *testing.T) {
 
 				forever := policyMetadata()
 				forever.Timestamp = now.Add(time.Minute)
-				forever.SessionID = "session-hit"
+				forever.SessionID = owner.SessionID // the store's scope: dedup holds within it
+				forever.RunID = "run-hit"
 				again, err := fs.StoreMedia(ctx, src, forever)
 				require.NoError(t, err)
 				require.Equal(t, ref, again)
@@ -115,7 +116,7 @@ func TestFileStore_DedupHitWithNoPolicyKeepsTheFileForever(t *testing.T) {
 				after := readMeta(t, fs, ref)
 				assert.NotContains(t, after, "policy_name", "the file's retention is cleared to never expire")
 				assert.NotContains(t, after, "expires_at")
-				assert.Equal(t, before["session_id"], after["session_id"], "the owner's identity stays")
+				assert.Equal(t, before["run_id"], after["run_id"], "the owner's identity stays")
 				assert.Equal(t, before["timestamp"], after["timestamp"])
 
 				now = now.Add(6 * time.Minute)

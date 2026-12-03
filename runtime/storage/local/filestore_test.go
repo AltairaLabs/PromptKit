@@ -106,7 +106,7 @@ func TestFileStore_StoreMedia(t *testing.T) {
 		require.NoError(t, err)
 
 		metadata2 := storage.MediaMetadata{
-			RunID:      "test-run-2",
+			RunID:      "test-run-1", // dedup holds within the run
 			MessageIdx: 1,
 			PartIdx:    0,
 			MIMEType:   "image/jpeg",
@@ -533,7 +533,7 @@ func TestFileStore_DedupReferenceCount(t *testing.T) {
 	refs := make([]storage.Reference, 3)
 	for i := 0; i < 3; i++ {
 		metadata := storage.MediaMetadata{
-			RunID:      "run-" + string(rune('1'+i)),
+			RunID:      "run-1", // dedup holds within the run
 			MessageIdx: i,
 			PartIdx:    0,
 			MIMEType:   "image/jpeg",
@@ -765,7 +765,6 @@ func TestFileStore_LoadsDedupIndexOnStartup(t *testing.T) {
 
 	// Store same content with new metadata
 	metadata2 := metadata
-	metadata2.RunID = "run-dedup-persist-2"
 	metadata2.MessageIdx = 1
 
 	ref2, err := fs2.StoreMedia(ctx, content, &metadata2)
@@ -1201,7 +1200,6 @@ func TestFileStore_Flush(t *testing.T) {
 		require.NoError(t, err)
 
 		metadata2 := metadata
-		metadata2.RunID = "run-flush-2"
 		metadata2.MessageIdx = 1
 		ref2, err := fs2.StoreMedia(ctx, content, &metadata2)
 		require.NoError(t, err)
@@ -1289,7 +1287,7 @@ func TestFileStore_DedupSkipsWriteOnHit(t *testing.T) {
 
 	// Store duplicate - should be a dedup hit (no index write needed)
 	metadata2 := storage.MediaMetadata{
-		RunID:      "run-hit-2",
+		RunID:      "run-hit-1", // dedup holds within the run
 		MessageIdx: 1,
 		PartIdx:    0,
 		MIMEType:   "image/jpeg",
