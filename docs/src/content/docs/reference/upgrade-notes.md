@@ -2,10 +2,9 @@
 title: Upgrade Notes
 description: Changes that need action when moving between PromptKit versions.
 verified:
-  commit: 5831cdda86020026114f98e68b7a221ef385512b
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - pkg/config/runtime_config.go
-    - pkg/config/types.go
     - runtime/a2a/agenttools/capability.go
     - runtime/a2a/client.go
     - runtime/a2a/server_request.go
@@ -115,11 +114,9 @@ verified:
     - runtime/stt/openai.go
     - runtime/tools/child_registry.go
     - runtime/tools/exec_executor.go
-    - runtime/tools/executors.go
     - runtime/tools/http_executor.go
     - runtime/tools/http_mapping.go
     - runtime/tools/registry.go
-    - runtime/tools/repository_executor.go
     - runtime/tools/types.go
     - runtime/toolset/catalog.go
     - runtime/toolset/compute.go

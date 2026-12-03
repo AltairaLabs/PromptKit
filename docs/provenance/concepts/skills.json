@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/concepts/skills.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -87,7 +87,7 @@
    "claim": "skill__deactivate does what skills.deactivate says (revoke default, noop, revoke_and_forget)",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:200",
+    "pkg/config/runtime_config.go:202",
     "runtime/skills/deactivate.go:14",
     "runtime/skills/executor.go:227"
    ]
@@ -99,8 +99,8 @@
    "evidence": [
     "runtime/skills/capability.go:88",
     "runtime/skills/executor.go:457",
-    "sdk/conversation.go:530",
-    "sdk/workflow.go:749"
+    "sdk/conversation.go:539",
+    "sdk/workflow.go:753"
    ]
   },
   {
@@ -108,11 +108,11 @@
    "claim": "Workflow state skills filter limits available skills; none disables; omitted means all; applied on open, resume and transition",
    "verdict": "true",
    "evidence": [
-    "runtime/packspec/types.go:2794",
+    "runtime/packspec/types.go:2803",
     "runtime/skills/active_set.go:260",
-    "sdk/conversation.go:530",
-    "sdk/workflow.go:704",
-    "sdk/workflow.go:749"
+    "sdk/conversation.go:539",
+    "sdk/workflow.go:706",
+    "sdk/workflow.go:753"
    ]
   },
   {
@@ -137,8 +137,8 @@
    "claim": "sdk.WithSkillsDir and sdk.WithMaxActiveSkillsOption exist",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:4295",
-    "sdk/options.go:4359"
+    "sdk/options.go:4360",
+    "sdk/options.go:4424"
    ]
   },
   {
@@ -146,8 +146,8 @@
    "claim": "Go snippet compiles against current API",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:4295",
-    "sdk/sdk.go:1462"
+    "sdk/options.go:4360",
+    "sdk/sdk.go:1468"
    ]
   },
   {
@@ -170,7 +170,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/skills/executor.go:208",
-    "sdk/conversation.go:513"
+    "sdk/conversation.go:522"
    ]
   },
   {
@@ -178,7 +178,7 @@
    "claim": "An activation appends its granted tools to the end of the tools array and is reported as tool.offer.rebuilt reason skill_grant; WithToolLoading and spec.tool_loading.mode are deprecated and ignored, and the tools array is the conversation's toolset",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:477",
+    "runtime/events/types.go:505",
     "runtime/pipeline/stage/internal/provider/tool_loading.go:204",
     "runtime/toolset/compute.go:111",
     "sdk/runtime_config.go:279",
@@ -190,8 +190,8 @@
    "claim": "A call to a skill tool before activation is refused with 'Tool <name> was not run: it is not available this turn'; checked every round",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:643",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:76",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:651",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:80",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:234"
    ]
   },
@@ -203,7 +203,7 @@
     "runtime/skills/active_set.go:160",
     "runtime/skills/capability.go:99",
     "runtime/skills/executor.go:159",
-    "sdk/conversation.go:560"
+    "sdk/conversation.go:569"
    ]
   },
   {
@@ -230,7 +230,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/runtime_config.go:279",
-    "sdk/session_tools.go:464",
+    "sdk/session_tools.go:471",
     "sdk/tool_loading.go:38"
    ]
   },
@@ -243,8 +243,8 @@
     "runtime/skills/deactivate.go:53",
     "runtime/toolset/builder.go:187",
     "sdk/capability_skills.go:198",
-    "sdk/conversation.go:530",
-    "sdk/conversation.go:840"
+    "sdk/conversation.go:539",
+    "sdk/conversation.go:849"
    ]
   },
   {

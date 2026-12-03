@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/architecture/runtime-tools-mcp.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/tools/registry.go:106",
-    "runtime/tools/registry.go:213"
+    "runtime/tools/registry.go:218"
    ]
   },
   {
@@ -16,8 +16,8 @@
    "claim": "A registry holds one executor per name; second registration evicts the first",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:409",
-    "runtime/tools/registry.go:423"
+    "runtime/tools/registry.go:420",
+    "runtime/tools/registry.go:434"
    ]
   },
   {
@@ -25,7 +25,7 @@
    "claim": "Registry.Child() derives per-conversation registry",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/child_registry.go:26"
+    "runtime/tools/child_registry.go:31"
    ]
   },
   {
@@ -41,7 +41,7 @@
    "claim": "Executor interface: Execute(ctx, descriptor, args) and Name()",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:462"
+    "runtime/tools/types.go:528"
    ]
   },
   {
@@ -49,9 +49,9 @@
    "claim": "The registry prefers a CallExecutor, then a MultimodalExecutor, when an executor implements them; an AsyncToolExecutor (or AsyncCallExecutor) can return a pending result.",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:453",
-    "runtime/tools/registry.go:813",
-    "runtime/tools/types.go:483"
+    "runtime/tools/registry.go:487",
+    "runtime/tools/registry.go:860",
+    "runtime/tools/types.go:549"
    ]
   },
   {
@@ -59,7 +59,7 @@
    "claim": "Mode routing: mock->scripted if template else static; live->http; local/client/mcp by name; other modes name an executor",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:839"
+    "runtime/tools/registry.go:886"
    ]
   },
   {
@@ -75,7 +75,7 @@
    "claim": "The SDK supplies local and client, mcp when an MCP server is configured, and exec (with server for a server runtime) when an exec tool is bound; http is host-registered.",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:768",
+    "sdk/conversation.go:777",
     "sdk/conversation_executors.go:18",
     "sdk/conversation_executors.go:25",
     "sdk/exec_tools.go:15"
@@ -86,7 +86,7 @@
    "claim": "SDK loads pack tools with mode local as a placeholder; host binds mode",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pack/load.go:120"
+    "sdk/internal/pack/load.go:126"
    ]
   },
   {
@@ -94,12 +94,12 @@
    "claim": "A call passes the blocklist, the BeforeToolExecution hooks, the active-set check and the approval gate before ExecuteAsync; result rewriters and AfterToolExecution follow.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:323",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:332",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:470",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:474",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:504",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:525"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:456",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:465",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:603",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:607",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:637",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:659"
    ]
   },
   {
@@ -107,9 +107,9 @@
    "claim": "A blocked, hook-denied, unavailable, invalid or failed call yields an error result for that call, not an aborted turn.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:422",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:454",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:495"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:555",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:587",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:628"
    ]
   },
   {
@@ -117,7 +117,7 @@
    "claim": "Registry coerces string-encoded numbers/booleans before validation",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:500"
+    "runtime/tools/registry.go:537"
    ]
   },
   {
@@ -125,9 +125,9 @@
    "claim": "A pending call is held out of the round and the loop returns ErrToolsPending.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:2119",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1000",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:499"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2127",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1171",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:632"
    ]
   },
   {
@@ -136,9 +136,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_provider.go:37",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:229",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:281",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:293"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:262",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:320",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:347"
    ]
   },
   {
@@ -146,8 +146,8 @@
    "claim": "A result over the registry's MaxToolResultSize (1 MB default) is truncated with a notice.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:747",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:770",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:904",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:931",
     "runtime/tools/registry.go:33"
    ]
   },
@@ -165,8 +165,8 @@
    "claim": "Registered descriptor has no timeout unless set; manifest/JSON loaded gets DefaultToolTimeout 30s",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:1044",
-    "runtime/tools/registry.go:175"
+    "runtime/tools/registry.go:1105",
+    "runtime/tools/registry.go:177"
    ]
   },
   {
@@ -175,7 +175,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/tools/mcp_executor.go:131",
-    "runtime/tools/registry.go:566"
+    "runtime/tools/registry.go:608"
    ]
   },
   {
@@ -183,8 +183,8 @@
    "claim": "mock_template is Go text/template rendered with args",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/executors.go:161",
-    "runtime/tools/executors.go:232"
+    "runtime/tools/executors.go:166",
+    "runtime/tools/executors.go:311"
    ]
   },
   {
@@ -210,10 +210,10 @@
    "claim": "A client tool with a handler runs synchronously; without one the executor returns a pending result carrying the consent message and categories; SendToolResult then Resume.",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:252",
-    "sdk/client_tools.go:282",
-    "sdk/client_tools.go:310",
-    "sdk/client_tools.go:393"
+    "sdk/client_tools.go:254",
+    "sdk/client_tools.go:284",
+    "sdk/client_tools.go:315",
+    "sdk/client_tools.go:398"
    ]
   },
   {
@@ -230,8 +230,8 @@
    "claim": "sdk.WithMCP snippet compiles",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2483",
-    "sdk/sdk.go:87-98"
+    "sdk/options.go:2546",
+    "sdk/sdk.go:88-99"
    ]
   },
   {
@@ -240,7 +240,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/mcp/registry.go:428",
-    "sdk/conversation_tools.go:864",
+    "sdk/conversation_tools.go:944",
     "sdk/mcp_session_tools.go:57",
     "sdk/mcp_tool_sync.go:182"
    ]
@@ -315,10 +315,10 @@
   {
    "id": 34,
    "claim": "ToolPolicy merge only narrows (min of set limits, blocklist union)",
-   "verdict": "true",
+   "verdict": "false",
    "evidence": [
-    "runtime/pipeline/types.go:72",
-    "runtime/pipeline/types.go:95"
+    "runtime/pipeline/types.go:102-121",
+    "runtime/pipeline/types.go:123-130"
    ]
   },
   {
@@ -326,12 +326,12 @@
    "claim": "On a stage without a session toolset tool_choice none omits tool declarations; with a toolset the array is kept and tool choice none is sent. MaxRounds defaults to 50 and exceeding it returns MaxRoundsError.",
    "verdict": "false",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1863",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1871",
     "runtime/pipeline/stage/internal/provider/stages_provider.go:36",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3997",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:4005",
     "runtime/pipeline/stage/internal/provider/tool_loading.go:181",
     "runtime/pipeline/stage/internal/provider/tool_loading.go:84",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1059",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1253",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:158"
    ]
   },
@@ -341,8 +341,8 @@
    "verdict": "false",
    "evidence": [
     "runtime/pipeline/stage/internal/provider/tool_loading.go:185",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1009",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:841",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1002",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1180",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:158"
    ]
   },
@@ -351,10 +351,10 @@
    "claim": "MaxCostUSD bounds the whole run: the loop seeds its total with the history's cost and checks after each provider round.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:2006",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:2082",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:905",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:931"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2014",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2090",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1066",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1093"
    ]
   },
   {
@@ -363,9 +363,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_provider.go:38",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1148",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1167",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:852"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1013",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1342",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1361"
    ]
   },
   {
@@ -373,9 +373,9 @@
    "claim": "StopOnTool ends the loop after the round that called the named tool.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1054",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1212",
-    "runtime/pipeline/types.go:48"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1248",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1406",
+    "runtime/pipeline/types.go:50"
    ]
   },
   {
@@ -383,8 +383,8 @@
    "claim": "The blocklist matches exact tool names.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:323",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:778"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:456",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:939"
    ]
   },
   {
@@ -392,8 +392,8 @@
    "claim": "A tool is excluded from later rounds after its second error result in a turn.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:794",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:812"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:955",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:973"
    ]
   },
   {
@@ -401,8 +401,8 @@
    "claim": "Limits are enforced by the provider stage; Registry.Execute does validation, routing and its own rate limit only.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:323",
-    "runtime/tools/registry.go:468"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:456",
+    "runtime/tools/registry.go:502"
    ]
   },
   {
@@ -421,8 +421,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/tools/registry_copy.go:17",
-    "sdk/conversation.go:1749",
-    "sdk/conversation.go:1812",
+    "sdk/conversation.go:1804",
+    "sdk/conversation.go:1867",
     "sdk/session_tools.go:388"
    ]
   },
@@ -431,7 +431,7 @@
    "claim": "The provider stage sends the toolset's array as DescribeTool describes it and the active set beside it; DescribeTool reruns only when the array or workflow state changes; the selector, exclusions, tool_choice none and an exhausted budget narrow only the active set.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:369",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:376",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:151",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:39"
    ]
@@ -441,12 +441,12 @@
    "claim": "A call outside the active set is refused, counts toward no budget, with 'Tool <name> was not run: it is not available this turn' or, for a revoked skill's tool, the skill-named refusal; a call that passes runs on the entry's executor under Registry.ExecuteCallWith.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1797",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:432",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:533",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:75",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1991",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:565",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:667",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:79",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:234",
-    "runtime/tools/registry.go:667"
+    "runtime/tools/registry.go:711"
    ]
   },
   {
@@ -454,7 +454,7 @@
    "claim": "With CompositionExecutorDeps.ToolCatalog set each prompt or agent step gets ComputeStep's toolset: names on the step's tools list its prompt also lists plus each capability's OfferInStep; a step with no tools list is offered nothing.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:143",
+    "runtime/pipeline/stage/composition_executor.go:163",
     "runtime/toolset/compute.go:145"
    ]
   },
@@ -466,7 +466,7 @@
     "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:143",
     "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:24",
     "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:354",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:93",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:102",
     "runtime/providers/openai/realtime_tools_integration.go:51"
    ]
   },
@@ -485,7 +485,7 @@
    "claim": "ProviderConfig.ToolLoading is deprecated in favor of Toolset and is ignored, with one warning, when a Toolset is set.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:360",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:367",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:26"
    ]
   },
@@ -494,9 +494,9 @@
    "claim": "A CallExecutor receives the whole ToolCall with ID and caller and is preferred over MultimodalExecutor; AsyncCallExecutor is the call-taking form of AsyncToolExecutor.",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:456",
-    "runtime/tools/types.go:483",
-    "runtime/tools/types.go:498"
+    "runtime/tools/registry.go:490",
+    "runtime/tools/types.go:549",
+    "runtime/tools/types.go:564"
    ]
   },
   {
@@ -504,7 +504,7 @@
    "claim": "A client-mode tool runs on a mock executor when no client executor is registered.",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:857"
+    "runtime/tools/registry.go:904"
    ]
   },
   {
@@ -513,7 +513,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/tools/registry_copy.go:17",
-    "sdk/sdk.go:248"
+    "sdk/sdk.go:249"
    ]
   },
   {
@@ -531,7 +531,7 @@
    "claim": "Narrowing the active set keeps the array, and the cached prefix, stable until a skill activates or the state changes; a withdrawn tool stays in the array and a call to it is refused.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:432",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:565",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:156",
     "runtime/toolset/compute.go:97"
    ]
@@ -559,8 +559,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/workflow/artifact_tool.go:54",
-    "runtime/workflow/machine.go:220",
-    "runtime/workflow/machine.go:250"
+    "runtime/workflow/machine.go:344",
+    "runtime/workflow/machine.go:374"
    ]
   },
   {
@@ -598,7 +598,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/session_tools.go:320",
-    "sdk/session_tools.go:490",
+    "sdk/session_tools.go:497",
     "sdk/session_tools.go:70"
    ]
   },
@@ -607,9 +607,9 @@
    "claim": "The provider stage runs a permitted call with Registry.ExecuteCallWith on the toolset entry (sequence diagram), or ExecuteCallAsyncAdmitted without a toolset; admission is called after the definition/executor, argument and rate-limit checks pass",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:533-544",
-    "runtime/tools/registry.go:667-680",
-    "runtime/tools/registry.go:713-737"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:667-678",
+    "runtime/tools/registry.go:711-724",
+    "runtime/tools/registry.go:757-781"
    ]
   }
  ]

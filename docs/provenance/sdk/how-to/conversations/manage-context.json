@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/manage-context.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
    "claim": "sdk.WithTokenBudget(n) sets the max tokens for context",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1918"
+    "sdk/options.go:1963"
    ]
   },
   {
@@ -15,8 +15,8 @@
    "claim": "older messages are truncated when history exceeds the budget",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:1046",
-    "sdk/internal/pipeline/builder.go:783"
+    "sdk/internal/pipeline/builder.go:1074",
+    "sdk/internal/pipeline/builder.go:806"
    ]
   },
   {
@@ -24,8 +24,8 @@
    "claim": "sliding window removes oldest first and is the default strategy",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:1068",
-    "sdk/options.go:1930"
+    "sdk/internal/pipeline/builder.go:1096",
+    "sdk/options.go:1975"
    ]
   },
   {
@@ -33,7 +33,7 @@
    "claim": "sdk.WithTruncation(\"sliding\")",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1945"
+    "sdk/options.go:1990"
    ]
   },
   {
@@ -41,7 +41,7 @@
    "claim": "sdk.WithRelevanceTruncation(&sdk.RelevanceConfig{...}) sets strategy to relevance",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2017"
+    "sdk/options.go:2062"
    ]
   },
   {
@@ -58,7 +58,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/stages_utilities.go:1296",
-    "sdk/conversation.go:2371"
+    "sdk/conversation.go:2430"
    ]
   },
   {
@@ -75,7 +75,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/stages_utilities.go:1406",
-    "sdk/conversation.go:2342"
+    "sdk/conversation.go:2401"
    ]
   },
   {
@@ -84,7 +84,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/stages_utilities.go:1356",
-    "sdk/conversation.go:2363"
+    "sdk/conversation.go:2422"
    ]
   },
   {
@@ -110,7 +110,7 @@
    "evidence": [
     "runtime/pipeline/stage/stages_utilities.go",
     "runtime/pipeline/stage/stages_utilities.go:723",
-    "sdk/conversation.go:2355"
+    "sdk/conversation.go:2414"
    ]
   },
   {
@@ -140,8 +140,8 @@
    "claim": "sdk.WithContextWindow(n) requires WithStateStore",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2040",
-    "sdk/sdk.go:446"
+    "sdk/options.go:2085",
+    "sdk/sdk.go:452"
    ]
   },
   {
@@ -149,7 +149,7 @@
    "claim": "Requires WithConversationID",
    "verdict": "false",
    "evidence": [
-    "sdk/sdk.go:445"
+    "sdk/sdk.go:451"
    ]
   },
   {
@@ -161,7 +161,7 @@
     "runtime/statestore/interface.go:79",
     "runtime/statestore/memory.go:408",
     "runtime/statestore/redis.go:972",
-    "sdk/internal/pipeline/builder.go:961"
+    "sdk/internal/pipeline/builder.go:988"
    ]
   },
   {
@@ -169,9 +169,9 @@
    "claim": "sdk.WithContextRetrieval(embProvider, topK) requires WithContextWindow and WithStateStore; a declared embedding provider enables retrieval with top-k 3",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2067",
-    "sdk/options.go:2095",
-    "sdk/sdk.go:449"
+    "sdk/options.go:2112",
+    "sdk/options.go:2140",
+    "sdk/sdk.go:455"
    ]
   },
   {
@@ -179,7 +179,7 @@
    "claim": "retrieved messages inserted chronologically between summaries and the hot window",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2081"
+    "sdk/options.go:2126"
    ]
   },
   {
@@ -187,8 +187,8 @@
    "claim": "sdk.WithAutoSummarize(provider, threshold, batchSize) requires WithContextWindow",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2122",
-    "sdk/sdk.go:454"
+    "sdk/options.go:2167",
+    "sdk/sdk.go:460"
    ]
   },
   {
@@ -196,7 +196,7 @@
    "claim": "summaries are prepended to context as system messages",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2113"
+    "sdk/options.go:2158"
    ]
   },
   {
@@ -213,8 +213,8 @@
    "claim": "compaction is on by default",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:986",
-    "sdk/options.go:1594"
+    "sdk/internal/pipeline/builder.go:1014",
+    "sdk/options.go:1637"
    ]
   },
   {
@@ -249,9 +249,9 @@
    "claim": "It emits a context.compacted event with the token counts",
    "verdict": "true",
    "evidence": [
-    "runtime/events/emitter.go:757-766",
-    "runtime/events/types.go:188",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1709"
+    "runtime/events/emitter.go:769-778",
+    "runtime/events/types.go:193",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1717"
    ]
   },
   {
@@ -273,8 +273,8 @@
    "claim": "sdk.WithCompaction(false) disables compaction",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:986",
-    "sdk/options.go:1594"
+    "sdk/internal/pipeline/builder.go:1014",
+    "sdk/options.go:1637"
    ]
   },
   {
@@ -365,8 +365,8 @@
    "evidence": [
     "runtime/pipeline/stage/stages_utilities.go:1012",
     "runtime/pipeline/stage/stages_utilities.go:1213",
-    "sdk/internal/pipeline/builder.go:1068",
-    "sdk/options.go:1945"
+    "sdk/internal/pipeline/builder.go:1096",
+    "sdk/options.go:1990"
    ]
   },
   {
@@ -375,7 +375,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/stages_utilities.go:1333",
-    "sdk/options.go:1966"
+    "sdk/options.go:2011"
    ]
   }
  ]

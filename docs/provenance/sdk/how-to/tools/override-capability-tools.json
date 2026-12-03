@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/tools/override-capability-tools.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": "c1",
@@ -35,8 +35,8 @@
    "claim": "conv.Tools() offers the patched descriptor; conv.ToolRegistry() does not hold capability tools",
    "verdict": "true",
    "evidence": [
-    "sdk/session_tools.go:422",
-    "sdk/session_tools.go:490"
+    "sdk/session_tools.go:429",
+    "sdk/session_tools.go:497"
    ]
   },
   {
@@ -80,7 +80,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/capability_memory.go:91",
-    "sdk/options.go:1739"
+    "sdk/options.go:1784"
    ]
   },
   {
@@ -88,7 +88,7 @@
    "claim": "WithMemorySubjectKey declares a different subject key",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1760"
+    "sdk/options.go:1805"
    ]
   },
   {

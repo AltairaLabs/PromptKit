@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/architecture/runtime-providers.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": "36",
@@ -26,8 +26,8 @@
    "claim": "Credential that cannot be applied is not retried and not transient (ErrRequestAuthorization)",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/errors.go:78-84",
-    "runtime/providers/retry.go:56"
+    "runtime/providers/errors.go:115-121",
+    "runtime/providers/retry.go:57-58"
    ]
   },
   {
@@ -179,7 +179,7 @@
    "claim": "Stream retry defaults, pre_first_chunk vs always with Reset, Retry-After cap, full jitter",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/stream_retry.go:29-85"
+    "runtime/providers/stream_retry.go:30-86"
    ]
   },
   {
@@ -195,10 +195,10 @@
    "claim": "DoWithRetry defaults: 3 retries, exponential 500ms, cap 60s, jitter up to 50%, Retry-After replaces delay",
    "verdict": "true",
    "evidence": [
-    "runtime/internal/retry/retry.go:91",
-    "runtime/providers/retry.go:117",
-    "runtime/providers/retry.go:16",
-    "runtime/providers/retry.go:94"
+    "runtime/internal/retry/retry.go:92",
+    "runtime/providers/retry.go:121",
+    "runtime/providers/retry.go:17",
+    "runtime/providers/retry.go:96"
    ]
   },
   {
@@ -206,9 +206,9 @@
    "claim": "Retryable statuses 429/502/503/504 and network errors; 500 and ctx errors not",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/retry.go:117",
-    "runtime/providers/retry.go:49",
-    "runtime/providers/retry.go:60"
+    "runtime/providers/retry.go:121",
+    "runtime/providers/retry.go:50",
+    "runtime/providers/retry.go:62"
    ]
   },
   {
@@ -216,8 +216,8 @@
    "claim": "Error types ProviderHTTPError, ProviderTransportError, RetryableHTTPError, ErrPayloadTooLarge",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/errors.go:15-60",
-    "runtime/providers/retry.go:154"
+    "runtime/providers/errors.go:16-61",
+    "runtime/providers/retry.go:158"
    ]
   },
   {
@@ -231,9 +231,9 @@
   {
    "id": "c30",
    "claim": "IsTransient false for ctx cancel and stream idle timeout",
-   "verdict": "true",
+   "verdict": "false",
    "evidence": [
-    "runtime/providers/errors.go:65-90"
+    "runtime/providers/errors.go:97-127"
    ]
   },
   {

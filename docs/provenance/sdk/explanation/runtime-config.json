@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/explanation/runtime-config.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
    "claim": "RuntimeConfig reuses `Provider` type from pkg/config",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:28",
+    "pkg/config/runtime_config.go:30",
     "pkg/config/types.go:140"
    ]
   },
@@ -16,7 +16,7 @@
    "claim": "RuntimeConfig reuses `ToolSpec` type from pkg/config",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:74",
+    "pkg/config/runtime_config.go:76",
     "pkg/config/types.go:389"
    ]
   },
@@ -25,7 +25,7 @@
    "claim": "RuntimeConfig reuses `MCPServerConfig` type from pkg/config",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:78",
+    "pkg/config/runtime_config.go:80",
     "pkg/config/types.go:39"
    ]
   },
@@ -34,7 +34,7 @@
    "claim": "RuntimeConfig reuses `StateStoreConfig` type from pkg/config",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:82",
+    "pkg/config/runtime_config.go:84",
     "pkg/config/types.go:60"
    ]
   },
@@ -44,7 +44,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/logging.go:17",
-    "pkg/config/runtime_config.go:86"
+    "pkg/config/runtime_config.go:88"
    ]
   },
   {
@@ -52,7 +52,7 @@
    "claim": "There is a programmatic option `WithRuntimeConfig()` that accepts configuration files",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:16",
+    "pkg/config/runtime_config.go:18",
     "sdk/runtime_config.go:100"
    ]
   },
@@ -61,12 +61,12 @@
    "claim": "Options applied after WithRuntimeConfig() take precedence over YAML-declared settings",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1044",
-    "sdk/options.go:578",
+    "sdk/options.go:1055",
+    "sdk/options.go:582",
     "sdk/runtime_config.go:147",
     "sdk/runtime_config.go:156",
     "sdk/runtime_config.go:85",
-    "sdk/sdk.go:603"
+    "sdk/sdk.go:609"
    ]
   },
   {
@@ -75,13 +75,13 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/registry.go:191",
-    "sdk/options.go:1422",
+    "sdk/options.go:1433",
     "sdk/provider_file.go:58",
     "sdk/runtime_config.go:147",
     "sdk/runtime_config.go:156",
     "sdk/runtime_config.go:164",
     "sdk/runtime_config.go:558",
-    "sdk/sdk.go:603"
+    "sdk/sdk.go:609"
    ]
   },
   {
@@ -89,9 +89,9 @@
    "claim": "Tools, evals, and hooks can be implemented as external subprocesses in any language",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:74",
-    "pkg/config/runtime_config.go:91",
-    "pkg/config/runtime_config.go:95",
+    "pkg/config/runtime_config.go:76",
+    "pkg/config/runtime_config.go:93",
+    "pkg/config/runtime_config.go:97",
     "runtime/tools/exec_executor.go:62",
     "sdk/runtime_config.go:161",
     "sdk/runtime_config.go:525"
@@ -152,8 +152,8 @@
    "claim": "Exec bindings live in RuntimeConfig (operator-controlled), not in pack",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:74",
-    "pkg/config/runtime_config.go:91",
+    "pkg/config/runtime_config.go:76",
+    "pkg/config/runtime_config.go:93",
     "runtime/prompt/schema/promptpack.schema.json:812-874"
    ]
   },
@@ -172,9 +172,9 @@
    "claim": "An exec tool binding's timeout_ms, when set, overrides the tool descriptor's timeout, which the registry defaults to 30 seconds",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:1044",
+    "runtime/tools/registry.go:1105",
     "runtime/tools/registry.go:29",
-    "runtime/tools/registry.go:673",
+    "runtime/tools/registry.go:717",
     "runtime/toolset/catalog.go:239",
     "sdk/runtime_config.go:538"
    ]
@@ -185,10 +185,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/tools/errors.go:39",
-    "runtime/tools/exec_executor.go:152",
-    "runtime/tools/registry.go:534",
-    "runtime/tools/registry.go:548",
-    "runtime/tools/server_executor.go:216"
+    "runtime/tools/registry.go:453-470",
+    "runtime/tools/registry.go:580-591"
    ]
   },
   {

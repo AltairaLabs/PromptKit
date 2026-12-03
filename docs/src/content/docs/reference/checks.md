@@ -3,7 +3,7 @@ title: Checks Reference
 sidebar:
   order: 1
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/evals/handlers/a2a_eval.go
     - runtime/evals/handlers/agent_invoked.go
@@ -43,8 +43,6 @@ verified:
     - runtime/evals/handlers/tool_exec.go
     - runtime/evals/handlers/tool_exec_score.go
     - runtime/evals/handlers/tool_no_repeat.go
-    - runtime/evals/handlers/tool_result_includes.go
-    - runtime/evals/handlers/tool_result_matches.go
     - runtime/evals/handlers/tool_result_media.go
     - runtime/evals/handlers/tools_called.go
     - runtime/evals/handlers/tools_called_session.go

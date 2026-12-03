@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/explanation/observability.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": "c1",
    "claim": "sdk.Open creates an EventBus when none supplied; closes with conversation",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:754-779"
+    "sdk/sdk.go:760-785"
    ]
   },
   {
@@ -15,8 +15,8 @@
    "claim": "MessageBroadcastStage added whenever a bus/emitter is configured",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:635",
-    "sdk/internal/pipeline/builder.go:740"
+    "sdk/internal/pipeline/builder.go:658",
+    "sdk/internal/pipeline/builder.go:763"
    ]
   },
   {
@@ -24,9 +24,9 @@
    "claim": "WithRecording adds input stage after template assembly and output stage before state save; needs EventStore",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:686-689",
-    "sdk/internal/pipeline/builder.go:771-775",
-    "sdk/options.go:1271-1272"
+    "sdk/internal/pipeline/builder.go:709-712",
+    "sdk/internal/pipeline/builder.go:794-798",
+    "sdk/options.go:1282-1283"
    ]
   },
   {
@@ -34,8 +34,8 @@
    "claim": "WithRecording(nil) alone enables recording (original snippet)",
    "verdict": "false",
    "evidence": [
-    "sdk/conversation.go:868",
-    "sdk/options.go:1271-1272"
+    "sdk/conversation.go:879",
+    "sdk/options.go:1282-1283"
    ]
   },
   {
@@ -52,7 +52,7 @@
    "claim": "With store+recording, store skips bus message.created",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:786-801"
+    "sdk/sdk.go:792-807"
    ]
   },
   {
@@ -60,9 +60,9 @@
    "claim": "EventBusEvalListener subscribes message.created and triggers evals",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:2096",
-    "sdk/eval_middleware.go:514",
-    "sdk/eval_middleware.go:532"
+    "sdk/conversation.go:2155",
+    "sdk/eval_middleware.go:515",
+    "sdk/eval_middleware.go:533"
    ]
   },
   {
@@ -70,8 +70,8 @@
    "claim": "WithEventRedactor covers every bus subscriber",
    "verdict": "false",
    "evidence": [
-    "sdk/options.go:4449-4478",
-    "sdk/sdk.go:780-815"
+    "sdk/options.go:4514-4543",
+    "sdk/sdk.go:786-821"
    ]
   },
   {
@@ -79,13 +79,13 @@
    "claim": "WithTelemetryContentCapture OTel spans only, off by default",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:4442-4447"
+    "sdk/options.go:4507-4512"
    ]
   },
   {
    "id": "c18",
    "claim": "Redactor field names list",
-   "verdict": "false",
+   "verdict": "true",
    "evidence": [
     "runtime/events/redact.go:25-39"
    ]
@@ -95,7 +95,7 @@
    "claim": "Redacting hands each subscriber its own copy; measurements untouched; RecordingStage unaffected",
    "verdict": "true",
    "evidence": [
-    "runtime/events/redact.go:49-85"
+    "runtime/events/redact.go:53-91"
    ]
   },
   {
@@ -136,7 +136,7 @@
    "claim": "ProviderCallCompletedData has Duration, InputTokens, OutputTokens, Model",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:337-354"
+    "runtime/events/types.go:348-365"
    ]
   },
   {
@@ -153,7 +153,7 @@
    "claim": "EventStore persisted synchronously before listener dispatch",
    "verdict": "false",
    "evidence": [
-    "sdk/sdk.go:786-802"
+    "sdk/sdk.go:792-808"
    ]
   },
   {
@@ -178,11 +178,11 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/composition_events.go:15",
-    "runtime/events/types.go:107",
-    "runtime/events/types.go:1292",
-    "runtime/events/types.go:183",
+    "runtime/events/types.go:112",
+    "runtime/events/types.go:1323",
     "runtime/events/types.go:188",
-    "runtime/events/types.go:19"
+    "runtime/events/types.go:19",
+    "runtime/events/types.go:193"
    ]
   },
   {
@@ -190,7 +190,7 @@
    "claim": "Event has RunID field",
    "verdict": "false",
    "evidence": [
-    "runtime/events/types.go:215-225"
+    "runtime/events/types.go:220-230"
    ]
   },
   {
@@ -198,7 +198,7 @@
    "claim": "Pipeline emits MiddlewareStarted in the Send flow",
    "verdict": "dead",
    "evidence": [
-    "runtime/events/emitter.go:167"
+    "runtime/events/emitter.go:170"
    ]
   }
  ]

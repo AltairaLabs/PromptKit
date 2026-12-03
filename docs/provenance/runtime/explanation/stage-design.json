@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/stage-design.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -15,7 +15,7 @@
    "claim": "Each stage runs in its own goroutine",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:573-613"
+    "runtime/pipeline/stage/pipeline.go:587-627"
    ]
   },
   {
@@ -40,7 +40,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/persist/stages_save.go:68",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:489",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:496",
     "runtime/pipeline/stage/internal/voice/stages_speech.go:117",
     "runtime/pipeline/stage/internal/voice/stages_speech.go:790",
     "runtime/pipeline/stage/internal/voice/stages_tts.go:53",
@@ -53,7 +53,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/hooks.go:10",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:2450"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2458"
    ]
   },
   {
@@ -61,10 +61,10 @@
    "claim": "Pack validators, WithGuardrail and WithProviderHook/WithToolHook converge on one hooks.Registry",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2182",
-    "sdk/options.go:517",
-    "sdk/sdk.go:1598",
-    "sdk/sdk.go:1607-1609"
+    "sdk/options.go:2227",
+    "sdk/options.go:521",
+    "sdk/sdk.go:1604",
+    "sdk/sdk.go:1613-1615"
    ]
   },
   {
@@ -75,7 +75,7 @@
     "runtime/pipeline/stage/internal/provider/structured_output_mode.go:100-110",
     "runtime/pipeline/stage/internal/provider/structured_output_mode.go:44-56",
     "runtime/providers/gemini/schema_with_tools.go:34",
-    "sdk/options.go:3695"
+    "sdk/options.go:3758"
    ]
   },
   {
@@ -83,7 +83,7 @@
    "claim": "NewProviderStageWithHooks(provider,tools,policy,config,emitter,hookRegistry)",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:514-523"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:521-530"
    ]
   },
   {
@@ -117,8 +117,8 @@
    "claim": "Type is used for events and errors only",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1208",
-    "runtime/pipeline/stage/pipeline.go:1247"
+    "runtime/pipeline/stage/pipeline.go:1222",
+    "runtime/pipeline/stage/pipeline.go:1261"
    ]
   },
   {
@@ -128,7 +128,7 @@
    "evidence": [
     "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_session.go:355",
     "runtime/pipeline/stage/internal/persist/stages_save.go:70",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:550",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:557",
     "runtime/pipeline/stage/internal/voice/stages_speech.go:162",
     "runtime/pipeline/stage/internal/voice/stages_speech.go:792",
     "runtime/pipeline/stage/stages_utilities.go:167",
@@ -218,7 +218,7 @@
    "claim": "Slow consumers throttle producers via channel blocking; stages run concurrently",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:573-613"
+    "runtime/pipeline/stage/pipeline.go:587-627"
    ]
   },
   {
@@ -250,7 +250,7 @@
    "claim": "With ProviderConfig.Toolset set, ProviderStage sends the toolset's array as the tools and the toolset's active set, narrowed by the turn (selector, excluded tools, spent call budget) without changing the array, as what the model may call",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:369-403",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:376-410",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:156-174"
    ]
   },
@@ -259,10 +259,10 @@
    "claim": "A call outside the active set is refused with a tool result and does not run; a permitted call runs on the toolset entry's executor through tools.Registry.ExecuteCallWith",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:643-650",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:536-543",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:651-658",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:670-677",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:229-239",
-    "runtime/tools/registry.go:667"
+    "runtime/tools/registry.go:711"
    ]
   },
   {
@@ -271,8 +271,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_provider.go:281-283",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:365-367",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:586-588",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:372-374",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:594-596",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:24-32"
    ]
   }

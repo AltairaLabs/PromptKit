@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/reference/checks.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": "c1",
@@ -16,9 +16,9 @@
    "claim": "sentence_count takes an optional positive max (max_sentences normalizes to it); a reply within it scores 1 and a longer one max / count; a guardrail blocks and does not truncate",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/param_names.go:430",
+    "runtime/evals/handlers/param_names.go:434",
     "runtime/evals/handlers/sentence_count.go:14-61",
-    "runtime/hooks/guardrails/adapter.go:612-639"
+    "runtime/hooks/guardrails/adapter.go:633-660"
    ]
   },
   {
@@ -78,12 +78,10 @@
   {
    "id": "c17",
    "claim": "tool_result_includes/matches/has_media/media_type use param tool (not tool_name); tool_result_media_type uses mime_type; includes/matches have occurrence default 1",
-   "verdict": "false",
+   "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/tool_result_includes.go:24-26",
-    "runtime/evals/handlers/tool_result_matches.go:24-26",
-    "runtime/evals/handlers/tool_result_media.go:25-26",
-    "runtime/evals/handlers/tool_result_media.go:90-91"
+    "runtime/evals/handlers/param_names.go:195-202",
+    "runtime/evals/handlers/tool_result_media.go:147-200"
    ]
   },
   {
@@ -162,7 +160,7 @@
    "claim": "classifier common params: model, expected_label required; default role user for audio_emotion, assistant otherwise; message_index default -1; classifier_id rejected",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/audio_emotion.go:20",
+    "runtime/evals/handlers/audio_emotion.go:21",
     "runtime/evals/handlers/classify_handler_base.go:130",
     "runtime/evals/handlers/classify_handler_base.go:86"
    ]
@@ -191,7 +189,7 @@
    "evidence": [
     "runtime/evals/handlers/topic_policy.go:273-292",
     "runtime/evals/wrappers.go:216-230",
-    "runtime/hooks/guardrails/adapter.go:644-655"
+    "runtime/hooks/guardrails/adapter.go:665-676"
    ]
   },
   {
@@ -201,7 +199,7 @@
    "evidence": [
     "runtime/evals/handlers/topic_policy.go:111-121",
     "runtime/evals/handlers/topic_policy.go:382-385",
-    "runtime/types/message.go:519-521"
+    "runtime/types/message.go:537-539"
    ]
   },
   {
@@ -209,7 +207,7 @@
    "claim": "an eval never states pass/fail; only assertion and guardrail wrappers set Passed",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/types.go:363",
+    "runtime/evals/types.go:364",
     "runtime/evals/wrappers.go:328-331"
    ]
   },
@@ -252,8 +250,8 @@
    "claim": "judge-backed guardrail with no provider param and no default judge fails Open()",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:175-180",
-    "sdk/sdk.go:1656"
+    "runtime/hooks/guardrails/factory.go:184-189",
+    "sdk/sdk.go:1668"
    ]
   },
   {
@@ -286,8 +284,8 @@
    "claim": "params failing validation are a warning and skip; unknown type fatal",
    "verdict": "false",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:302-330",
-    "sdk/sdk.go:1656"
+    "runtime/hooks/guardrails/factory.go:311-339",
+    "sdk/sdk.go:1668"
    ]
   },
   {
@@ -295,7 +293,7 @@
    "claim": "unrecognized direction falls back to output with a warning",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:393-414"
+    "runtime/hooks/guardrails/factory.go:402-423"
    ]
   },
   {
@@ -339,7 +337,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/guardrail_triggered.go:184-190",
-    "runtime/evals/handlers/param_names.go:237-239"
+    "runtime/evals/handlers/param_names.go:241-243"
    ]
   },
   {
@@ -365,7 +363,7 @@
    "claim": "tool_exec params, defaults and score extraction rules",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/tool_exec.go:268-281",
+    "runtime/evals/handlers/tool_exec.go:272-285",
     "runtime/evals/handlers/tool_exec.go:45-77",
     "runtime/evals/handlers/tool_exec_score.go:76-120"
    ]
@@ -437,7 +435,7 @@
    "claim": "A pack eval of type assertion or guardrail can declare threshold {operator, value} (gte, gt, lte, lt, eq; gt and lt strict); declaring it with min_score or max_score is an error; ValidateEvalTypes reports an unusable threshold; on other evals it is carried, not applied",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/types.go:341",
+    "runtime/evals/types.go:342",
     "runtime/evals/validate.go:216-218",
     "runtime/evals/wrappers.go:135-147",
     "runtime/evals/wrappers.go:71-114"
@@ -449,7 +447,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/registry.go:160-171",
-    "runtime/evals/types.go:121-136"
+    "runtime/evals/types.go:122-137"
    ]
   },
   {
@@ -457,7 +455,7 @@
    "claim": "any registered handler incl. aliases can serve as a guardrail",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:108-109"
+    "runtime/hooks/guardrails/factory.go:117-118"
    ]
   },
   {
@@ -493,7 +491,7 @@
    "evidence": [
     "runtime/evals/normalize.go:19-56",
     "runtime/evals/validate.go:219-221",
-    "runtime/hooks/guardrails/factory.go:131-147"
+    "runtime/hooks/guardrails/factory.go:140-156"
    ]
   }
  ]

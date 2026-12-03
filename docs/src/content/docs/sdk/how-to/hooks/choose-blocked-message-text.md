@@ -4,7 +4,7 @@ description: Replace a guardrail's blocked message with your own text, such as a
 sidebar:
   order: 10
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/pipeline/stage/composition_executor.go
     - runtime/pipeline/stage/internal/cue/cue_bank.go

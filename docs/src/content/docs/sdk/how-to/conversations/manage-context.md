@@ -4,7 +4,7 @@ description: Keep long conversations inside the model's context window with a to
 sidebar:
   order: 5
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/events/emitter.go
     - runtime/events/types.go

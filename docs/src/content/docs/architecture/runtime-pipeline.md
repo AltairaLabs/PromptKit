@@ -3,10 +3,11 @@ title: Runtime Pipeline
 sidebar:
   order: 2
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/events/types.go
     - runtime/hooks/hooks.go
+    - runtime/limits/limits.go
     - runtime/pipeline/stage/builder.go
     - runtime/pipeline/stage/config.go
     - runtime/pipeline/stage/internal/core/element.go

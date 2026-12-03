@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/tutorials/03-mcp-integration.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -28,8 +28,8 @@
    "evidence": [
     "runtime/tools/mcp_executor.go:106",
     "runtime/tools/mcp_executor.go:42",
-    "runtime/tools/registry.go:175",
-    "runtime/tools/registry.go:409"
+    "runtime/tools/registry.go:177",
+    "runtime/tools/registry.go:420"
    ]
   },
   {
@@ -37,8 +37,8 @@
    "claim": "stage.NewProviderStage(provider, toolReg, &pipeline.ToolPolicy{ToolChoice,MaxRounds}, &ProviderConfig); MaxRounds caps tool rounds",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:489",
-    "runtime/pipeline/types.go:16"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:496",
+    "runtime/pipeline/types.go:18"
    ]
   },
   {
@@ -72,7 +72,7 @@
    "claim": "Tool registry holds one descriptor per name; later registration replaces",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:175"
+    "runtime/tools/registry.go:177"
    ]
   },
   {
@@ -83,7 +83,7 @@
     "runtime/pipeline/stage/internal/persist/stages_save.go:68",
     "runtime/pipeline/stage/stages_core.go:203",
     "runtime/pipeline/stage/stages_core.go:218",
-    "runtime/pipeline/types.go:198"
+    "runtime/pipeline/types.go:226"
    ]
   },
   {

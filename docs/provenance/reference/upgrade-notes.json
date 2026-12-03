@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/reference/upgrade-notes.md",
- "commit": "5831cdda86020026114f98e68b7a221ef385512b",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": "c1",
@@ -8,8 +8,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/registry.go:93-99",
-    "sdk/options.go:599",
-    "sdk/options.go:616"
+    "sdk/options.go:606",
+    "sdk/options.go:623"
    ]
   },
   {
@@ -34,7 +34,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/compaction/compactor.go:137",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1692-1704"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1700-1712"
    ]
   },
   {
@@ -43,7 +43,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/compaction_aliases.go:37-39",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1685-1686",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1693-1694",
     "runtime/pipeline/stage/internal/provider/state_handoff.go:40-45",
     "runtime/pipeline/stage/internal/provider/state_handoff.go:64"
    ]
@@ -69,7 +69,7 @@
    "claim": "WithTransitionAuthorizer and the governance validation failed error exist",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2381"
+    "sdk/options.go:2406"
    ]
   },
   {
@@ -78,7 +78,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/claude/claude.go:734-765",
-    "sdk/sdk.go:682-688"
+    "sdk/sdk.go:688-694"
    ]
   },
   {
@@ -89,7 +89,7 @@
     "runtime/a2a/server_request.go:84-100",
     "runtime/a2a/types.go:39-42",
     "runtime/a2a/types.go:74-91",
-    "server/a2a/server.go:1549-1560",
+    "server/a2a/server.go:1566-1577",
     "server/a2a/server.go:50-55"
    ]
   },
@@ -126,7 +126,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/runner.go:16",
-    "sdk/options.go:1877"
+    "sdk/options.go:1884"
    ]
   },
   {
@@ -161,7 +161,7 @@
    "claim": "Checks name their provider via requires; WithNamedProvider exists; EvaluateOpts carries ProviderBinding and JudgeTargets",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3193"
+    "sdk/options.go:3218"
    ]
   },
   {
@@ -169,7 +169,7 @@
    "claim": "sdk.JudgeProviderKey is gone",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3193"
+    "sdk/options.go:3218"
    ]
   },
   {
@@ -186,7 +186,7 @@
    "claim": "Native duplex ran no hooks as of v2.6.0 while VAD passed a registry; the duplex stage takes the hook registry from v2.18.0",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:935-961",
+    "sdk/internal/pipeline/builder.go:944-971",
     "sdk/internal/pipeline/builder_vad.go:125"
    ]
   },
@@ -289,7 +289,7 @@
    "claim": "A realtime duplex session runs its tool calls under the conversation's tool policy.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:249-256",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:252-259",
     "sdk/internal/pipeline/builder.go"
    ]
   },
@@ -298,8 +298,8 @@
    "claim": "WithToolLoading, spec.tool_loading and ProviderConfig.ToolLoading are ignored (WARN logged) and deprecated; ProviderConfig.ToolGrants and DuplexToolConfig.ToolGrants are ignored with a Toolset and deprecated.",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:132-140",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:84-90",
+    "pkg/config/runtime_config.go:134-142",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:87-93",
     "runtime/pipeline/stage/internal/provider/stages_provider.go:267-277",
     "sdk/runtime_config.go:279-280",
     "sdk/tool_loading.go:47-62"
@@ -311,8 +311,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/skills/active_set.go:308",
-    "runtime/tools/child_registry.go:104",
-    "runtime/tools/child_registry.go:81",
+    "runtime/tools/child_registry.go:110",
+    "runtime/tools/child_registry.go:87",
     "runtime/workflow/artifact_tool.go:67",
     "runtime/workflow/transition_executor.go:212",
     "runtime/workflow/transition_tool.go:67",
@@ -332,7 +332,7 @@
    "claim": "At a state that declares no artifacts a call to workflow__set_artifact is refused with: Tool workflow__set_artifact was not run: it is not available this turn.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:76-78",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:79-81",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:234-258"
    ]
   },
@@ -350,8 +350,8 @@
    "claim": "The provider stage sends the toolset array as tools and its active set as PredictionRequest.ActiveTools; within a state the array changes only on skill activation, and the selector, exclusion, max_tool_calls_per_turn, tool_choice none and a revoked skill narrow only the active set; a call outside the active set is refused and counted toward no budget.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:362-398",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:193-195",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:369-405",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:196-198",
     "runtime/providers/provider.go:87-96",
     "runtime/toolset/compute.go:145-173"
    ]
@@ -373,8 +373,8 @@
     "runtime/a2a/agenttools/capability.go:124-132",
     "runtime/mediagen/capability.go:74-83",
     "runtime/memory/capability.go:120-132",
-    "runtime/pipeline/stage/composition_executor.go:159-166",
-    "runtime/pipeline/stage/composition_executor.go:180-245",
+    "runtime/pipeline/stage/composition_executor.go:164-171",
+    "runtime/pipeline/stage/composition_executor.go:185-255",
     "runtime/skills/capability.go:154",
     "runtime/toolset/compute.go:145-173",
     "runtime/workflow/capability.go:138"
@@ -414,7 +414,7 @@
    "claim": "A Gemini-style session without SilentToolResponder is closed past a limit with 'duplex provider stage: closing the session: the model called tools past its tool turn's limit, and refusing them would start another reply: <cause>'; SilentToolResponder sessions get SendToolResponsesWithoutReply; MockStreamSession implements it",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:1140-1166",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:1144-1170",
     "runtime/providers/mock/mock_streaming_tools.go:77-85",
     "runtime/providers/streaming_input.go:559"
    ]
@@ -443,11 +443,11 @@
    "claim": "Registry.ExecuteAsyncAdmitted and ExecuteCallAsyncAdmitted exist; IsTransient, IsRetryableStreamError and DoWithRetry treat ErrBudgetExhausted as final; tool_exec reports '\"<tool>\" failed: <cause>'",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/tool_exec.go:116-118",
+    "runtime/evals/handlers/tool_exec.go:120-122",
     "runtime/providers/errors.go",
     "runtime/providers/retry.go:55-59",
     "runtime/providers/stream_retry.go:155-168",
-    "runtime/tools/registry.go:640-700"
+    "runtime/tools/registry.go:651-711"
    ]
   },
   {
@@ -455,7 +455,7 @@
    "claim": "A tool step held for approval fails with 'a tool step cannot wait for approval'",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:397"
+    "runtime/pipeline/stage/composition_executor.go:410"
    ]
   },
   {
@@ -465,7 +465,7 @@
    "evidence": [
     "sdk/conversation.go:1005-1040",
     "sdk/limits.go:1-15",
-    "sdk/options.go:1597-1624"
+    "sdk/options.go:1604-1631"
    ]
   },
   {
@@ -482,7 +482,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/composition_executor.go:115-125",
-    "runtime/pipeline/stage/composition_executor.go:300-339"
+    "runtime/pipeline/stage/composition_executor.go:314-353"
    ]
   },
   {
@@ -492,7 +492,7 @@
    "evidence": [
     "runtime/composition/engine/engine.go:180-235",
     "runtime/composition/engine/engine.go:41-60",
-    "runtime/pipeline/stage/stages_composition.go:44-56",
+    "runtime/pipeline/stage/stages_composition.go:47-59",
     "runtime/workflow/machine.go:80-100"
    ]
   },
@@ -537,7 +537,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:50-54",
-    "sdk/options.go:1540-1556"
+    "sdk/options.go:1547-1563"
    ]
   },
   {
@@ -546,9 +546,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/topic_policy.go:273-292",
-    "runtime/evals/types.go:47-57",
+    "runtime/evals/types.go:48-58",
     "runtime/evals/wrappers.go:216-228",
-    "runtime/hooks/guardrails/adapter.go:649-681"
+    "runtime/hooks/guardrails/adapter.go:667-699"
    ]
   },
   {
@@ -556,11 +556,11 @@
    "claim": "OnClientTool binds a pack tool as a client tool; DeferClientTool binds without a handler; RejectClientTool uses ConsentDeclinedMessage when a decline strategy is declared.",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:355-364",
-    "sdk/client_tools.go:122",
-    "sdk/client_tools.go:363",
-    "sdk/client_tools.go:575-602",
-    "sdk/client_tools.go:78"
+    "runtime/tools/types.go:395-404",
+    "sdk/client_tools.go:123",
+    "sdk/client_tools.go:367",
+    "sdk/client_tools.go:579-606",
+    "sdk/client_tools.go:79"
    ]
   },
   {
@@ -593,7 +593,7 @@
    "claim": "ValidatePackWithOptions applies Open's options; a configured retrieval provider defaults top-k to 3; A2A bridges accumulate and duplicate tool names fail Open",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2082-2110"
+    "sdk/options.go:2089-2117"
    ]
   },
   {
@@ -644,7 +644,7 @@
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_provider.go:309-315",
     "runtime/pipeline/stage/internal/provider/tool_call_rate.go:32-42",
-    "runtime/tools/registry.go:648-657",
+    "runtime/tools/registry.go:659-668",
     "sdk/workflow.go:201-208"
    ]
   },
@@ -693,7 +693,7 @@
    "claim": "The provider stage validates request media against the provider's sendable capabilities before each round and fails with UnsupportedContentError; WithoutContentValidation opts out",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1438-1451"
+    "sdk/options.go:1445-1458"
    ]
   },
   {
@@ -702,7 +702,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/storage/interfaces.go:97-180",
-    "runtime/storage/local/filestore.go:73-97",
+    "runtime/storage/local/filestore.go:80-104",
     "runtime/storage/types.go:38-46"
    ]
   },
@@ -735,7 +735,7 @@
    "evidence": [
     "runtime/hooks/registry.go:128",
     "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:67-71",
-    "sdk/internal/pipeline/builder.go:935-961"
+    "sdk/internal/pipeline/builder.go:944-971"
    ]
   },
   {
@@ -751,7 +751,7 @@
    "claim": "Eval threshold {operator,value} sets the pass line for assertion and guardrail wrappers; gt and lt strict; unknown operator, missing value, or alongside min_score/max_score is an error",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/types.go:272-341",
+    "runtime/evals/types.go:273-342",
     "runtime/evals/wrappers.go:48-145"
    ]
   },
@@ -761,7 +761,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/groups.go",
-    "runtime/evals/types.go:72-227"
+    "runtime/evals/types.go:73-228"
    ]
   },
   {
@@ -890,7 +890,7 @@
     "runtime/providers/registry.go:639-649",
     "runtime/providers/registry.go:651-660",
     "runtime/providers/vllm/factory.go:12",
-    "sdk/options.go:715-744"
+    "sdk/options.go:722-751"
    ]
   },
   {

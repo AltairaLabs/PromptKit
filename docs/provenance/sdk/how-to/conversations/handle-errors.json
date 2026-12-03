@@ -1,15 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/handle-errors.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
    "claim": "A hook denial or chunk-hook abort becomes *ValidationError; a provider HTTP or transport failure becomes *ProviderError; other errors unchanged",
-   "verdict": "true",
+   "verdict": "false",
    "evidence": [
-    "sdk/errors_wrap.go:31",
-    "sdk/errors_wrap.go:50",
-    "sdk/errors_wrap.go:72"
+    "sdk/errors_wrap.go:29-45"
    ]
   },
   {
@@ -17,9 +15,9 @@
    "claim": "ValidatorType is the validator_type metadata, else the hook type; a stream abort reports provider_chunk",
    "verdict": "true",
    "evidence": [
-    "sdk/errors_wrap.go:10",
-    "sdk/errors_wrap.go:14",
-    "sdk/errors_wrap.go:53"
+    "sdk/errors_wrap.go:11",
+    "sdk/errors_wrap.go:15",
+    "sdk/errors_wrap.go:64"
    ]
   },
   {
@@ -28,8 +26,8 @@
    "verdict": "true",
    "evidence": [
     "sdk/errors.go:169",
-    "sdk/errors_wrap.go:101",
-    "sdk/errors_wrap.go:75"
+    "sdk/errors_wrap.go:112",
+    "sdk/errors_wrap.go:86"
    ]
   },
   {
@@ -37,9 +35,9 @@
    "claim": "Send, Stream, Resume and Continue apply the wrapping",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:415",
-    "sdk/conversation.go:1208",
-    "sdk/streaming.go:445"
+    "sdk/client_tools.go:421",
+    "sdk/conversation.go:1263",
+    "sdk/streaming.go:461"
    ]
   },
   {
@@ -48,10 +46,10 @@
    "verdict": "true",
    "evidence": [
     "sdk/errors.go:146",
-    "sdk/errors_wrap.go:18",
-    "sdk/evaluate.go:301",
+    "sdk/errors_wrap.go:19",
+    "sdk/evaluate.go:312",
     "sdk/multi_agent_open.go:49",
-    "sdk/validate_pack.go:151"
+    "sdk/validate_pack.go:162"
    ]
   },
   {
@@ -60,7 +58,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/errors.go:200",
-    "sdk/errors_wrap.go:122"
+    "sdk/errors_wrap.go:133"
    ]
   },
   {
@@ -81,13 +79,20 @@
    ]
   },
   {
+   "id": "d1",
+   "claim": "A turn Close cut off as it started returns ErrConversationClosed",
+   "verdict": "true",
+   "evidence": [
+    "sdk/errors_wrap.go:37-45"
+   ]
+  },
+  {
    "id": "n1",
    "claim": "ValidatePack returns an error for a malformed or schema-invalid pack; a semantic problem comes back as a []sdk.PackIssue with Severity \"error\" or \"warning\"",
    "verdict": "true",
    "evidence": [
-    "sdk/validate_pack.go:100",
-    "sdk/validate_pack.go:20",
-    "sdk/validate_pack.go:68"
+    "sdk/validate_pack.go:199-214",
+    "sdk/validate_pack.go:20-36"
    ]
   },
   {
@@ -96,8 +101,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/validate.go:73",
-    "sdk/eval_middleware.go:96",
-    "sdk/validate_pack.go:274"
+    "sdk/eval_middleware.go:97",
+    "sdk/validate_pack.go:297"
    ]
   }
  ]

@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/index.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -16,8 +16,8 @@
    "claim": "Handle provider and pipeline errors: StageError and providers.IsTransient",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/errors.go:97-124",
-    "runtime/providers/errors.go:65"
+    "runtime/pipeline/stage/internal/core/errors.go:102-129",
+    "runtime/providers/errors.go:97"
    ]
   },
   {
@@ -25,7 +25,7 @@
    "claim": "Read a reply as it is generated: StreamPipeline.Execute emits text fragments",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3416-3424",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3424-3432",
     "runtime/pipeline/stage/pipeline.go:96-125"
    ]
   },
@@ -60,7 +60,7 @@
    "claim": "Map HTTP endpoints to tools: tools.RequestMapping",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:186"
+    "runtime/tools/types.go:226"
    ]
   },
   {
@@ -84,7 +84,7 @@
    "claim": "Track token usage and cost: types.CostInfo",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:353"
+    "runtime/types/message.go:371"
    ]
   },
   {

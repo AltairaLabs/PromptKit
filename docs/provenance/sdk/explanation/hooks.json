@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/explanation/hooks.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -27,9 +27,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/registry.go:329",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:332",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:334",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:696"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:465",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:467",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:851"
    ]
   },
   {
@@ -37,8 +37,8 @@
    "claim": "On a provider call Deny produces HookDeniedError and fails the turn: the provider stage returns the error, delivered to the caller as the last output element",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3577",
-    "runtime/pipeline/stage/pipeline.go:123"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3585",
+    "runtime/pipeline/stage/pipeline.go:125"
    ]
   },
   {
@@ -49,7 +49,7 @@
     "runtime/hooks/registry.go:182",
     "runtime/hooks/registry.go:195",
     "runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go:108",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3585"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3593"
    ]
   },
   {
@@ -58,8 +58,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/types.go:95",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3669",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3863"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3677",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3871"
    ]
   },
   {
@@ -67,9 +67,9 @@
    "claim": "Enforcement does not fail the turn; Deny does",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3553",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3614",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3660"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3561",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3622",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3668"
    ]
   },
   {
@@ -77,9 +77,9 @@
    "claim": "Built-in guardrails return Enforced when a check fires, and when a handler errors or times out (fail closed), streamed chunks included",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/adapter.go:429",
-    "runtime/hooks/guardrails/adapter.go:518",
-    "runtime/hooks/guardrails/adapter.go:698"
+    "runtime/hooks/guardrails/adapter.go:450",
+    "runtime/hooks/guardrails/adapter.go:539",
+    "runtime/hooks/guardrails/adapter.go:719"
    ]
   },
   {
@@ -104,12 +104,12 @@
    "claim": "Execution ordering diagram: session start at Open, update after each turn, end at Close",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:332",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:482",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:525",
-    "sdk/conversation.go:2107",
-    "sdk/conversation.go:433",
-    "sdk/sdk.go:425"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:465",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:615",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:659",
+    "sdk/conversation.go:2166",
+    "sdk/conversation.go:442",
+    "sdk/sdk.go:431"
    ]
   },
   {
@@ -123,10 +123,10 @@
    "claim": "Each composition step builds its own provider stage with its own round loop; a prompt or agent step runs the conversation's hooks plus its own prompt's validators",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:452",
-    "runtime/pipeline/stage/composition_executor.go:462",
+    "runtime/pipeline/stage/composition_executor.go:625",
+    "runtime/pipeline/stage/composition_executor.go:635",
     "sdk/composition_validators.go:62",
-    "sdk/conversation.go:958"
+    "sdk/conversation.go:969"
    ]
   },
   {
@@ -171,8 +171,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/normalize.go:33",
-    "sdk/options.go:2150",
-    "sdk/options.go:2180"
+    "sdk/options.go:2197",
+    "sdk/options.go:2227"
    ]
   },
   {
@@ -210,7 +210,7 @@
    "claim": "VAD voice sessions run the text path's provider stage",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:345-355"
+    "sdk/sdk.go:351-361"
    ]
   }
  ]

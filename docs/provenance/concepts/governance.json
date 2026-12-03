@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/concepts/governance.md",
- "commit": "040ffc2791cf0cc1f5f6a5ad26cef1ce77092b9f",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -18,7 +18,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/prompt/governance.go:11",
-    "runtime/prompt/pack.go:458"
+    "runtime/prompt/pack.go:462"
    ]
   },
   {
@@ -154,7 +154,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/internal/pack/load.go:91",
-    "sdk/internal/pack/validate.go:270"
+    "sdk/internal/pack/validate.go:278"
    ]
   },
   {
@@ -222,8 +222,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/prompt/governance_validate.go:316",
-    "sdk/internal/pack/validate.go:270",
-    "sdk/validate_pack.go:179-180"
+    "sdk/internal/pack/validate.go:278",
+    "sdk/validate_pack.go:198-199"
    ]
   },
   {
@@ -248,7 +248,7 @@
    "claim": "action_scope gates nothing",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:458"
+    "runtime/prompt/pack.go:462"
    ]
   },
   {
@@ -263,7 +263,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/governance.go:31",
-    "sdk/sdk.go:89"
+    "sdk/sdk.go:93"
    ]
   },
   {

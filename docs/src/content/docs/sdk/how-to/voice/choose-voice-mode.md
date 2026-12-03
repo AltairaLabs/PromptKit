@@ -4,7 +4,7 @@ description: Open a duplex voice session in VAD mode, with a text LLM and separa
 sidebar:
   order: 1
 verified:
-  commit: 5831cdda86020026114f98e68b7a221ef385512b
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go

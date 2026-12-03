@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/tools/register-tools.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": "c1",
    "claim": "OnTool handler signature is func(args map[string]any) (any, error)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:322",
-    "sdk/conversation_tools.go:41"
+    "sdk/conversation.go:331",
+    "sdk/conversation_tools.go:42"
    ]
   },
   {
@@ -16,7 +16,7 @@
    "claim": "OnToolAsync takes a check func and an exec func; a non-empty PendingResult holds the call",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:370",
+    "sdk/conversation_tools.go:383",
     "sdk/tools/pending.go:63"
    ]
   },
@@ -31,10 +31,10 @@
    "claim": "ResolveTool/RejectTool/Continue/ResolveToolWithArgs semantics; overrides shallow-merge",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:549",
-    "sdk/conversation_tools.go:587",
-    "sdk/conversation_tools.go:687",
-    "sdk/conversation_tools.go:719"
+    "sdk/conversation_tools.go:562",
+    "sdk/conversation_tools.go:606",
+    "sdk/conversation_tools.go:763",
+    "sdk/conversation_tools.go:795"
    ]
   },
   {
@@ -42,8 +42,8 @@
    "claim": "Default pending store is in-process; WithPendingStore injects a durable one",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:482-490",
-    "sdk/options.go:1067"
+    "sdk/conversation_tools.go:495-503",
+    "sdk/options.go:1078"
    ]
   },
   {
@@ -51,8 +51,8 @@
    "claim": "A resolving process must register the same OnToolAsync handler; recovered by tool name",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:507",
-    "sdk/conversation_tools.go:587"
+    "sdk/conversation_tools.go:520",
+    "sdk/conversation_tools.go:606"
    ]
   },
   {
@@ -69,7 +69,7 @@
    "claim": "conv.PendingTools(ctx) lists held calls from the store, surviving restarts",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:831-836"
+    "sdk/conversation_tools.go:911-916"
    ]
   },
   {
@@ -84,8 +84,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/provider/tool_call_rate.go:53",
-    "runtime/pipeline/types.go:36",
-    "sdk/conversation_tools.go:623"
+    "runtime/pipeline/types.go:38",
+    "sdk/conversation_tools.go:647"
    ]
   },
   {
@@ -93,7 +93,7 @@
    "claim": "",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:32-41",
+    "sdk/conversation_tools.go:33-42",
     "sdk/turn_gate.go:9-18"
    ]
   },
@@ -108,8 +108,8 @@
    "claim": "OnToolCtx passes a context.Context",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:330",
-    "sdk/conversation_tools.go:55"
+    "sdk/conversation.go:339",
+    "sdk/conversation_tools.go:56"
    ]
   },
   {
@@ -117,7 +117,7 @@
    "claim": "OnTools registers a map of handlers",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:73-79"
+    "sdk/conversation_tools.go:74-80"
    ]
   },
   {
@@ -142,7 +142,7 @@
    "claim": "OnToolHTTP registers an HTTP tool from NewHTTPToolConfig with WithMethod/WithHeader",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:94-103"
+    "sdk/conversation_tools.go:95-104"
    ]
   },
   {
@@ -150,7 +150,7 @@
    "claim": "OnToolExecutor registers a runtime tools.Executor",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:128"
+    "sdk/conversation_tools.go:129"
    ]
   },
   {
@@ -159,7 +159,17 @@
    "verdict": "true",
    "evidence": [
     "sdk/a2a.go:18",
-    "sdk/options.go:1173"
+    "sdk/options.go:1184"
+   ]
+  },
+  {
+   "id": "d1",
+   "claim": "An approval in a workflow is checked against workflow tool-call and wall-time limits; past one the handler does not run; a run call counts",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go:586-590",
+    "sdk/conversation_tools.go:642-663",
+    "sdk/conversation_tools.go:701-712"
    ]
   },
   {
@@ -167,9 +177,9 @@
    "claim": "OnToolExecutor's executor receives the descriptor the conversation runs the tool with (registry's, exec bindings and overrides applied), else one built from the pack; a registry-only tool reaches its executor; ErrToolNotInPack only when neither has it",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:318",
+    "sdk/conversation_tools.go:331",
     "sdk/errors.go:55",
-    "sdk/session_tools.go:422"
+    "sdk/session_tools.go:429"
    ]
   },
   {
@@ -179,7 +189,7 @@
    "evidence": [
     "sdk/session_tools.go:318",
     "sdk/session_tools.go:327",
-    "sdk/session_tools.go:490"
+    "sdk/session_tools.go:497"
    ]
   },
   {
@@ -187,9 +197,9 @@
    "claim": "An approved handler's result is checked against the output_schema of the definition the conversation offers, overrides included, capability tools too",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:960",
-    "sdk/conversation_tools.go:646",
-    "sdk/conversation_tools.go:652"
+    "runtime/tools/registry.go:1017",
+    "sdk/conversation_tools.go:722",
+    "sdk/conversation_tools.go:728"
    ]
   }
  ]

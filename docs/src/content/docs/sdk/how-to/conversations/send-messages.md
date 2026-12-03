@@ -4,7 +4,7 @@ description: Send messages, stream replies, read history, handle errors and atta
 sidebar:
   order: 2
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - pkg/config/types.go
     - runtime/events/redact.go
@@ -12,16 +12,13 @@ verified:
     - runtime/pipeline/stage/internal/history/message_metadata_template.go
     - runtime/providers/registry.go
     - runtime/types/message.go
-    - sdk/client_tools.go
     - sdk/conversation.go
     - sdk/errors.go
     - sdk/errors_wrap.go
     - sdk/json_input.go
     - sdk/message_metadata.go
     - sdk/options.go
-    - sdk/presented_result.go
     - sdk/response.go
-    - sdk/session/duplex_session.go
     - sdk/streaming.go
     - sdk/turn_gate.go
 ---

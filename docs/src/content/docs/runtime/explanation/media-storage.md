@@ -4,10 +4,9 @@ description: How the runtime's local file store forms its references, deduplicat
 sidebar:
   order: 5
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/storage/local/filestore.go
-    - runtime/storage/local/filestore_reference.go
 ---
 `runtime/storage` defines the interfaces for storing the media content (images, audio, video) that conversations reference. `runtime/storage/local` provides `FileStore`, a filesystem-backed implementation. This page explains three behaviors of `FileStore` that the API surface does not show: the form of its references, content deduplication and atomic writes.
 

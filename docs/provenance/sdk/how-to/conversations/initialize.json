@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/initialize.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
    "claim": "sdk.Open(packPath, promptName, opts...) returns (*Conversation, error)",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:92"
+    "sdk/sdk.go:93"
    ]
   },
   {
@@ -15,8 +15,8 @@
    "claim": "first argument is a relative or absolute pack path",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:1660",
-    "sdk/sdk.go:1676"
+    "sdk/sdk.go:1672",
+    "sdk/sdk.go:1688"
    ]
   },
   {
@@ -24,7 +24,7 @@
    "claim": "second argument is a prompt name under prompts in the pack",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:526"
+    "sdk/sdk.go:532"
    ]
   },
   {
@@ -32,7 +32,7 @@
    "claim": "sdk.WithModel overrides the pack's model",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:548"
+    "sdk/options.go:552"
    ]
   },
   {
@@ -40,9 +40,9 @@
    "claim": "sdk.WithGuardrail with guardrails.Input/Output(evalType, params)",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/spec.go:56",
-    "runtime/hooks/guardrails/spec.go:61",
-    "sdk/options.go:2180"
+    "runtime/hooks/guardrails/spec.go:57",
+    "runtime/hooks/guardrails/spec.go:62",
+    "sdk/options.go:2227"
    ]
   },
   {
@@ -67,8 +67,8 @@
    "claim": "sdk.WithToolHook and sdk.WithSessionHook register hooks",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2315",
-    "sdk/options.go:2386"
+    "sdk/options.go:2380",
+    "sdk/options.go:2451"
    ]
   },
   {
@@ -92,8 +92,8 @@
    "verdict": "true",
    "evidence": [
     "sdk/errors.go:38",
-    "sdk/sdk.go:1664",
-    "sdk/sdk.go:1676"
+    "sdk/sdk.go:1676",
+    "sdk/sdk.go:1688"
    ]
   },
   {
@@ -102,7 +102,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/errors.go:35",
-    "sdk/sdk.go:526"
+    "sdk/sdk.go:532"
    ]
   },
   {
@@ -111,7 +111,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/errors.go:41",
-    "sdk/sdk.go:564"
+    "sdk/sdk.go:570"
    ]
   },
   {
@@ -119,7 +119,7 @@
    "claim": "Always close; conv.Close() releases the conversation",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1900"
+    "sdk/conversation.go:1955"
    ]
   },
   {
@@ -127,7 +127,7 @@
    "claim": "conv.SetVar(name, value string)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1557"
+    "sdk/conversation.go:1612"
    ]
   },
   {
@@ -135,7 +135,7 @@
    "claim": "conv.Send(ctx, string) returns (*Response, error); resp.Text()",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:362",
+    "sdk/conversation.go:371",
     "sdk/response.go:99"
    ]
   },
@@ -145,8 +145,8 @@
    "verdict": "true",
    "evidence": [
     "sdk/errors.go:156",
-    "sdk/sdk.go:1664",
-    "sdk/sdk.go:489"
+    "sdk/sdk.go:1676",
+    "sdk/sdk.go:495"
    ]
   },
   {
@@ -155,7 +155,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/internal/provider/detect.go:60",
-    "sdk/sdk.go:566"
+    "sdk/sdk.go:572"
    ]
   },
   {
@@ -163,7 +163,7 @@
    "claim": "Open error for bad prompt: 'prompt \"x\" not found in pack (available: [...])'",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:526"
+    "sdk/sdk.go:532"
    ]
   },
   {
@@ -171,7 +171,7 @@
    "claim": "An input guardrail that matches blocks the LLM call and returns a canned assistant reply",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2157"
+    "sdk/options.go:2204"
    ]
   },
   {
@@ -179,8 +179,8 @@
    "claim": "Open caches each loaded pack by absolute path for the life of the process",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:493",
-    "sdk/sdk.go:87"
+    "sdk/sdk.go:499",
+    "sdk/sdk.go:88"
    ]
   }
  ]

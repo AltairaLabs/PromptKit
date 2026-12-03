@@ -4,7 +4,7 @@ description: Set who a conversation acts for with WithCaller and read it in tool
 sidebar:
   order: 17
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/evals/handlers/tool_exec.go
     - runtime/hooks/exec_hooks.go

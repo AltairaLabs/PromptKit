@@ -3160,7 +3160,7 @@ func (c *Conversation) SendToolResult(ctx context.Context, callID string, result
 
 SendToolResult provides the result for a deferred client tool.
 
-callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). result should be JSON\-serializable. A client that presented files to the person passes a [PresentedResult](<#PresentedResult>): its Result is the result, and its Outputs are listed by the resumed turn's [Response.Outputs](<#Response.Outputs>) and named to the model in a note after the result.
+callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). result should be JSON\-serializable. A client that presented files to the person passes a [PresentedResult](<#PresentedResult>): its Result is the result, and its Outputs are listed by the resumed turn's [Response.Outputs](<#Response.Outputs>). The model is given the Result alone: the Outputs are metadata.
 
 After all pending tools have been resolved \(via SendToolResult or RejectClientTool\), call [Conversation.Resume](<#Conversation.Resume>) to continue the pipeline.
 

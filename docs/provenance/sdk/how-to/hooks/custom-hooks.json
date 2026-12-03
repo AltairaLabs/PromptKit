@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/hooks/custom-hooks.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -8,8 +8,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/errors.go:11",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3577",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3660"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3585",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3668"
    ]
   },
   {
@@ -27,7 +27,7 @@
    "claim": "sdk.WithProviderHook",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2150"
+    "sdk/options.go:2197"
    ]
   },
   {
@@ -46,7 +46,7 @@
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go:101",
     "runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go:187",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3368"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3376"
    ]
   },
   {
@@ -54,8 +54,8 @@
    "claim": "AfterExecution runs after the result is built so it can't change it; its Decision is ignored",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:525",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:696"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:659",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:851"
    ]
   },
   {
@@ -63,8 +63,8 @@
    "claim": "A denied tool BeforeExecution does not make Send return an error: the model receives an error tool result naming the reason",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:332",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:334"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:465",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:467"
    ]
   },
   {
@@ -72,7 +72,7 @@
    "claim": "sdk.WithToolHook",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2315"
+    "sdk/options.go:2380"
    ]
   },
   {
@@ -81,8 +81,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/registry.go:373",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:504",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:614"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:637",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:769"
    ]
   },
   {
@@ -98,7 +98,7 @@
    "claim": "Rewriters see the whole text of a plain result before the size limit; the limit applies to what they return; a multimodal result is rewritten one text part at a time, media parts left; a multimodal result with no text part isn't rewritten",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:747",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:904",
     "runtime/tools/result_text.go:105"
    ]
   },
@@ -107,9 +107,9 @@
    "claim": "The model, the tool.call.completed event and AfterExecution see the rewritten result",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:509",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:525",
-    "runtime/tools/result_text.go:130"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:642",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:659",
+    "runtime/tools/result_text.go:122"
    ]
   },
   {
@@ -118,8 +118,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/registry.go:380",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:505",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:736"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:638",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:891"
    ]
   },
   {
@@ -136,9 +136,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/hooks.go:56",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:254",
-    "sdk/settle_client_tool.go:152",
-    "sdk/settled_tool_results.go:166",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:268",
+    "sdk/settle_client_tool.go:158",
+    "sdk/settled_tool_results.go:175",
     "sdk/settled_tool_results.go:53"
    ]
   },
@@ -159,8 +159,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/types.go:203",
-    "sdk/conversation.go:2107",
-    "sdk/sdk.go:425"
+    "sdk/conversation.go:2166",
+    "sdk/sdk.go:431"
    ]
   },
   {
@@ -168,7 +168,7 @@
    "claim": "OnSessionUpdate fires after each turn",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:432"
+    "sdk/conversation.go:441"
    ]
   },
   {
@@ -176,7 +176,7 @@
    "claim": "On end, turns = e.TurnIndex+1",
    "verdict": "false",
    "evidence": [
-    "sdk/conversation.go:432",
+    "sdk/conversation.go:441",
     "sdk/session_hooks.go:121",
     "sdk/session_hooks.go:89"
    ]
@@ -186,7 +186,7 @@
    "claim": "sdk.WithSessionHook",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2386"
+    "sdk/options.go:2451"
    ]
   },
   {
@@ -205,9 +205,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/hooks.go:27",
-    "runtime/evals/types.go:438",
-    "runtime/evals/types.go:459",
-    "runtime/evals/types.go:460"
+    "runtime/evals/types.go:439",
+    "runtime/evals/types.go:460",
+    "runtime/evals/types.go:461"
    ]
   },
   {
@@ -216,7 +216,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/runner.go:460",
-    "sdk/options.go:4143"
+    "sdk/options.go:4208"
    ]
   },
   {
@@ -242,7 +242,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/errors.go:11",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3660"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3668"
    ]
   },
   {
@@ -260,7 +260,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/mock/mock.go:37",
-    "sdk/options.go:578"
+    "sdk/options.go:582"
    ]
   },
   {
@@ -269,8 +269,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/types.go:203",
-    "sdk/conversation.go:1788",
-    "sdk/sdk.go:340",
+    "sdk/conversation.go:1843",
+    "sdk/sdk.go:346",
     "sdk/session_hooks.go:122"
    ]
   }

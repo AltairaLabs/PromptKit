@@ -4,7 +4,7 @@ description: YAML schema reference for declarative SDK configuration
 sidebar:
   order: 8
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - pkg/config/logging.go
     - pkg/config/provider_tuning.go
@@ -371,6 +371,8 @@ Map of tool bindings. Keys are tool names that must match names declared in the 
 | Field | Type | Description |
 |-------|------|-------------|
 | `exec` | object | Subprocess binding configuration. See [exec](#exec). |
+
+The SDK applies only `exec`. A binding's other `config.ToolSpec` fields, such as `mock_result` and `mock_outputs`, are decoded and validated but not applied: a `mock_outputs` entry must set exactly one of `id` and `file`, or the load fails with an error that ends `tools.<name>.mock_outputs[<n>]: must set exactly one of id and file`.
 
 #### exec
 

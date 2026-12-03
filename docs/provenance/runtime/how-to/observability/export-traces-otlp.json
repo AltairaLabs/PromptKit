@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/observability/export-traces-otlp.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
    "claim": "WithTracerProvider wires an OTelEventListener into the conversation's event bus; without it no spans are created",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1380-1385",
-    "sdk/sdk.go:804-809"
+    "sdk/options.go:1391-1396",
+    "sdk/sdk.go:810-815"
    ]
   },
   {
@@ -41,7 +41,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/telemetry/listener.go:177-204",
-    "sdk/conversation.go:1859-1868"
+    "sdk/conversation.go:1914-1923"
    ]
   },
   {
@@ -58,8 +58,8 @@
    "verdict": "true",
    "evidence": [
     "server/a2a/handler_send.go:39",
-    "server/a2a/server.go:1122",
-    "server/a2a/server.go:485"
+    "server/a2a/server.go:1125",
+    "server/a2a/server.go:488"
    ]
   },
   {
@@ -67,8 +67,8 @@
    "claim": "The A2A client injects trace context into outbound requests with the global propagator",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:552",
-    "runtime/a2a/client.go:771"
+    "runtime/a2a/client.go:553",
+    "runtime/a2a/client.go:772"
    ]
   },
   {
@@ -86,7 +86,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/telemetry/content_capture.go:42-47",
-    "sdk/options.go:4442-4447"
+    "sdk/options.go:4507-4512"
    ]
   },
   {
@@ -94,8 +94,8 @@
    "claim": "WithEventRedactor applies a policy to every bus subscriber (tracer, event store, metrics collector), each getting its own redacted copy",
    "verdict": "true",
    "evidence": [
-    "runtime/events/redact.go:49-64",
-    "sdk/sdk.go:780-815"
+    "runtime/events/redact.go:53-68",
+    "sdk/sdk.go:786-821"
    ]
   },
   {
@@ -112,7 +112,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/telemetry/content_capture.go:28-29",
-    "sdk/sdk.go:786-802"
+    "sdk/sdk.go:792-808"
    ]
   },
   {
@@ -120,7 +120,7 @@
    "claim": "Original page: 'The capture gate ... an EventStore you wire still receives raw events. Use WithEventRedactor for those' (implies redactor is the only remedy and gate alone leaves store raw)",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:801"
+    "sdk/sdk.go:807"
    ]
   },
   {
@@ -128,8 +128,8 @@
    "claim": "WithRecording is unaffected by gate and redactor: RecordingStage writes to its store without a bus hop",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:4459-4462",
-    "sdk/sdk.go:788-800"
+    "sdk/options.go:4524-4527",
+    "sdk/sdk.go:794-806"
    ]
   },
   {
@@ -164,7 +164,7 @@
    "claim": "events.Redacting(listener.OnEvent, policy) wraps a subscriber with a redactor",
    "verdict": "true",
    "evidence": [
-    "runtime/events/redact.go:57-64"
+    "runtime/events/redact.go:61-68"
    ]
   },
   {

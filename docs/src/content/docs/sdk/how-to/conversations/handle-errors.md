@@ -4,7 +4,7 @@ description: Tell a guardrail denial, a provider failure, a pack load failure an
 sidebar:
   order: 8
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/evals/validate.go
     - sdk/client_tools.go
@@ -35,7 +35,7 @@ The SDK gives a failed turn one of two types and wraps the runtime error inside 
 | `*sdk.ValidationError` | A hook or guardrail denies the turn, or a chunk hook aborts the stream. | `ValidatorType`, `Message`, `Details` |
 | `*sdk.ProviderError` | The provider answers with an error status, or the connection fails. | `Provider`, `StatusCode`, `Message`, `Cause` |
 
-`Send`, `Stream` and their `Resume` and `Continue` counterparts apply this wrapping. Any other error comes back unchanged.
+`Send`, `Stream` and their `Resume` and `Continue` counterparts apply this wrapping. A turn that `Close` cut off as it started returns `ErrConversationClosed`. Any other error comes back unchanged.
 
 ```go
 resp, err := conv.Send(ctx, message)

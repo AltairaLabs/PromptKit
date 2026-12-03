@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/05-custom-pipelines.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -15,7 +15,7 @@
    "claim": "OnToolAsync takes a check func returning tools.PendingResult and an execute func; non-empty holds, empty runs at once",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:370",
+    "sdk/conversation_tools.go:383",
     "sdk/tools/pending.go:52",
     "sdk/tools/pending.go:63"
    ]
@@ -25,8 +25,8 @@
    "claim": "Execute function return value is the tool result the model sees",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:370-410",
-    "sdk/conversation_tools.go:587-640"
+    "sdk/conversation_tools.go:383-423",
+    "sdk/conversation_tools.go:606-716"
    ]
   },
   {
@@ -34,9 +34,9 @@
    "claim": "Step 2 program compiles and runs against a mock provider with the shown output",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:370",
-    "sdk/conversation_tools.go:687",
-    "sdk/conversation_tools.go:719"
+    "sdk/conversation_tools.go:383",
+    "sdk/conversation_tools.go:763",
+    "sdk/conversation_tools.go:795"
    ]
   },
   {
@@ -44,8 +44,8 @@
    "claim": "resp.PendingTools() returns pending tools with ID, Name, Reason, Message",
    "verdict": "true",
    "evidence": [
-    "sdk/response.go:196",
-    "sdk/response.go:201"
+    "sdk/response.go:216",
+    "sdk/response.go:221"
    ]
   },
   {
@@ -53,7 +53,7 @@
    "claim": "conv.ResolveTool(ctx, id) returns a resolution with Result",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:549",
+    "sdk/conversation_tools.go:562",
     "sdk/tools/pending.go:152"
    ]
   },
@@ -62,8 +62,8 @@
    "claim": "conv.RejectTool(ctx, id, reason) returns a resolution with RejectionReason",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:687",
-    "sdk/tools/pending.go:168"
+    "sdk/conversation_tools.go:763",
+    "sdk/tools/pending.go:172"
    ]
   },
   {
@@ -71,8 +71,8 @@
    "claim": "Continue(ctx) sends the outcomes to the model and returns the final reply",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:719",
-    "sdk/conversation_tools.go:743"
+    "sdk/conversation_tools.go:795",
+    "sdk/conversation_tools.go:819"
    ]
   },
   {
@@ -80,8 +80,8 @@
    "claim": "Over the threshold Send returns the call as pending; ResolveTool runs the execute function",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:549",
-    "sdk/conversation_tools.go:627"
+    "sdk/conversation_tools.go:562",
+    "sdk/conversation_tools.go:662"
    ]
   },
   {
@@ -89,7 +89,7 @@
    "claim": "RejectTool records the rejection without running the execute function; Continue reports it",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:687-700",
+    "sdk/conversation_tools.go:763-776",
     "sdk/settled_tool_results.go:47"
    ]
   },

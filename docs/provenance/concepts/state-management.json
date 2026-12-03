@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/concepts/state-management.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
    "claim": "State management maintains conversation history across turns",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1044"
+    "sdk/options.go:1055"
    ]
   },
   {
@@ -21,7 +21,7 @@
    "claim": "Each conversation has a session ID (conversation ID)",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1093"
+    "sdk/options.go:1104"
    ]
   },
   {
@@ -29,7 +29,7 @@
    "claim": "sdk.Open with WithModel and conv.Send(ctx, text) example",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:1254"
+    "sdk/sdk.go:1260"
    ]
   },
   {
@@ -96,7 +96,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/statestore/interface.go:20",
-    "sdk/options.go:2038"
+    "sdk/options.go:2085"
    ]
   },
   {
@@ -104,7 +104,7 @@
    "claim": "sessionID patterns with fmt.Sprintf and uuid",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1093"
+    "sdk/options.go:1104"
    ]
   },
   {
@@ -114,7 +114,7 @@
    "evidence": [
     "runtime/workflow/types.go:274",
     "runtime/workflow/types.go:297",
-    "sdk/workflow.go:514"
+    "sdk/workflow.go:516"
    ]
   },
   {
@@ -131,7 +131,7 @@
    "claim": "transient: state is not persisted to the store; persistent: saved",
    "verdict": "true",
    "evidence": [
-    "sdk/workflow.go:967"
+    "sdk/workflow.go:971"
    ]
   },
   {
@@ -156,7 +156,7 @@
    "claim": "Absent control is treated as agent while the spec defaults to user",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/schema/promptpack.schema.json:1737",
+    "runtime/prompt/schema/promptpack.schema.json:1736",
     "runtime/workflow/types.go:198"
    ]
   },
@@ -177,10 +177,9 @@
   {
    "id": 22,
    "claim": "A cycle of agent states with no yield, terminal or max_visits runs until the workflow budget stops it",
-   "verdict": "false",
+   "verdict": "true",
    "evidence": [
-    "runtime/workflow/validate.go:176",
-    "runtime/workflow/validate.go:201"
+    "runtime/workflow/validate.go:175-206"
    ]
   },
   {
@@ -189,7 +188,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/workflow/types.go:275",
-    "sdk/workflow.go:852"
+    "sdk/workflow.go:856"
    ]
   },
   {
@@ -197,7 +196,7 @@
    "claim": "sdk.ResumeWorkflow(workflowID, packPath) without a state store",
    "verdict": "true",
    "evidence": [
-    "sdk/workflow.go:280"
+    "sdk/workflow.go:281"
    ]
   },
   {
@@ -206,7 +205,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/workflow.go:34",
-    "sdk/workflow.go:677"
+    "sdk/workflow.go:679"
    ]
   },
   {
@@ -214,7 +213,7 @@
    "claim": "sdk.WithContextCarryForward() enables carry-forward",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2424"
+    "sdk/options.go:2489"
    ]
   },
   {
@@ -223,7 +222,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/statestore/redis.go:54",
-    "sdk/options.go:2038"
+    "sdk/options.go:2085"
    ]
   },
   {
@@ -305,8 +304,8 @@
    "claim": "Without a state store, Open uses a private in-memory store; Resume returns ErrNoStateStore",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:1285",
-    "sdk/sdk.go:889"
+    "sdk/sdk.go:1291",
+    "sdk/sdk.go:895"
    ]
   },
   {
@@ -314,9 +313,9 @@
    "claim": "WithContextWindow(n) loads the most recent n messages; WithTokenBudget bounds history; WithTruncation takes sliding (alias oldest), summarize, relevance or fail, and only with a token budget",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1916",
-    "sdk/options.go:1943",
-    "sdk/options.go:2038"
+    "sdk/options.go:1963",
+    "sdk/options.go:1990",
+    "sdk/options.go:2085"
    ]
   },
   {
@@ -324,8 +323,8 @@
    "claim": "A workflow state's `skills` field limits the skills its conversation can activate; the SDK applies it on open, resume and after a transition",
    "verdict": "true",
    "evidence": [
-    "runtime/packspec/types.go:2794",
-    "sdk/workflow.go:791"
+    "runtime/packspec/types.go:2803",
+    "sdk/workflow.go:795"
    ]
   }
  ]

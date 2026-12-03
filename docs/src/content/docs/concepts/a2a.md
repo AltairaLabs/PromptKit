@@ -4,14 +4,13 @@ description: The A2A wire format, agent cards, task lifecycle and streaming as P
 sidebar:
   order: 7
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/a2a/bridge.go
     - runtime/a2a/client.go
     - runtime/a2a/executor.go
     - runtime/a2a/mock/mock.go
     - runtime/a2a/parts.go
-    - runtime/a2a/presented_outputs.go
     - runtime/a2a/security.go
     - runtime/a2a/types.go
     - runtime/a2a/version.go
@@ -27,6 +26,7 @@ verified:
     - server/a2a/card_cache.go
     - server/a2a/conversation.go
     - server/a2a/handler.go
+    - server/a2a/outputs.go
     - server/a2a/protocol.go
     - server/a2a/server.go
     - server/a2a/server_stream.go

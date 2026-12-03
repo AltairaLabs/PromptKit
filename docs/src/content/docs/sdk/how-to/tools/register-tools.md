@@ -4,21 +4,16 @@ description: Give the model Go functions to call with OnTool, custom executors a
 sidebar:
   order: 3
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/pipeline/stage/internal/provider/tool_call_rate.go
     - runtime/pipeline/types.go
     - runtime/tools/registry.go
-    - runtime/a2a/presented_outputs.go
-    - runtime/pipeline/stage/composition_outputs.go
     - sdk/a2a.go
-    - sdk/client_tools.go
     - sdk/conversation.go
     - sdk/conversation_tools.go
     - sdk/errors.go
-    - sdk/local_agent_executor_impl.go
     - sdk/options.go
-    - sdk/presented_result.go
     - sdk/session_tools.go
     - sdk/tools/pending.go
     - sdk/tools/redis.go
@@ -228,7 +223,7 @@ To approve with edits, pass overrides that shallow-merge over the arguments the 
 conv.ResolveToolWithArgs(ctx, pending.ID, map[string]any{"amount": 500})
 ```
 
-An approval counts toward `ToolPolicy.MaxCallsPerMinute` (see `WithToolPolicy`). When the tool has already reached the limit, the handler does not run and the model receives the limit error as the call's result.
+An approval counts toward `ToolPolicy.MaxCallsPerMinute` (see `WithToolPolicy`). When the tool has already reached the limit, the handler does not run and the model receives the limit error as the call's result. In a workflow, the approval is first checked against the workflow's tool-call and wall-time limits (`sdk.Limits.WorkflowMaxToolCalls`, `WorkflowMaxWallTime`): past one, the handler does not run and the resolution's `Error` wraps the limit's `*workflow.BudgetExhaustedError`, which `Continue` passes to the model as the call's result. A call that runs counts toward the workflow's tool-call limit.
 
 To approve from a web service, resolve the call in a handler:
 

@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/hooks/choose-blocked-message-text.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -50,11 +50,11 @@
    "claim": "call sites: input block, streaming cut, completed reply; Send, Stream, composition steps, VAD, realtime; truncation not called",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:283",
-    "sdk/conversation.go:844",
-    "sdk/internal/pipeline/builder.go:903",
-    "sdk/internal/pipeline/builder.go:930",
-    "sdk/internal/pipeline/builder_vad.go:199"
+    "runtime/pipeline/stage/composition_executor.go:369",
+    "sdk/conversation.go:853",
+    "sdk/internal/pipeline/builder.go:929",
+    "sdk/internal/pipeline/builder.go:956",
+    "sdk/internal/pipeline/builder_vad.go:201"
    ]
   },
   {
@@ -81,7 +81,7 @@
    "claim": "example snippet: sdk.Open(pack,'chat',WithBlockedMessage); import sdk/v2",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2374"
+    "sdk/options.go:2437"
    ]
   },
   {
@@ -90,7 +90,7 @@
    "verdict": "unverified",
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go:112",
-    "sdk/conversation.go:1637",
+    "sdk/conversation.go:1692",
     "sdk/response.go:99"
    ]
   }

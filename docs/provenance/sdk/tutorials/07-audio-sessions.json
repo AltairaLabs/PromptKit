@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/07-audio-sessions.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -36,7 +36,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/internal/pipeline/builder_vad.go:90",
-    "sdk/options.go:3562"
+    "sdk/options.go:3627"
    ]
   },
   {
@@ -44,8 +44,8 @@
    "claim": "OpenDuplex with WithVADMode needs no streaming provider",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3513",
-    "sdk/sdk.go:360"
+    "sdk/options.go:3578",
+    "sdk/sdk.go:366"
    ]
   },
   {
@@ -53,7 +53,7 @@
    "claim": "duplex session renders system prompt once on first chunk",
    "verdict": "true",
    "evidence": [
-    "sdk/session/duplex_session.go:273"
+    "sdk/session/duplex_session.go:277"
    ]
   },
   {
@@ -61,8 +61,8 @@
    "claim": "SendChunk with MediaData sends audio; first chunk starts the pipeline",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1385",
-    "sdk/session/duplex_session.go:260"
+    "sdk/conversation.go:1440",
+    "sdk/session/duplex_session.go:264"
    ]
   },
   {
@@ -71,8 +71,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/voice/stages_speech.go:569",
-    "sdk/options.go:3475",
-    "sdk/options.go:3549",
+    "sdk/options.go:3540",
+    "sdk/options.go:3614",
     "sdk/options.go:54"
    ]
   },
@@ -81,8 +81,8 @@
    "claim": "input_transcription and assistant_turn_complete metadata on Response()",
    "verdict": "true",
    "evidence": [
-    "sdk/session/duplex_session.go:1286",
-    "sdk/session/duplex_session.go:1301"
+    "sdk/session/duplex_session.go:1305",
+    "sdk/session/duplex_session.go:1322"
    ]
   },
   {
@@ -90,7 +90,7 @@
    "claim": "turn boundary arrives after the reply's audio",
    "verdict": "true",
    "evidence": [
-    "sdk/session/duplex_session.go:1314"
+    "sdk/session/duplex_session.go:1335"
    ]
   },
   {
@@ -101,7 +101,7 @@
     "runtime/pipeline/stage/internal/voice/stages_speech.go:1406",
     "runtime/tts/openai.go:164",
     "runtime/tts/service.go:229",
-    "sdk/options.go:3582"
+    "sdk/options.go:3647"
    ]
   }
  ]

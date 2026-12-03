@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/interop/run-multi-agent-pack.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -47,10 +47,10 @@
    "claim": "LocalAgentExecutor is named a2a; takes {query}, returns {response}; resolves the bare member name; unknown member errors; 5 minute timeout without a deadline",
    "verdict": "true",
    "evidence": [
-    "sdk/local_agent_executor.go:16",
-    "sdk/local_agent_executor_impl.go:21",
-    "sdk/local_agent_executor_impl.go:25",
-    "sdk/local_agent_executor_impl.go:41"
+    "sdk/local_agent_executor.go:17",
+    "sdk/local_agent_executor_impl.go:22",
+    "sdk/local_agent_executor_impl.go:28",
+    "sdk/local_agent_executor_impl.go:73"
    ]
   },
   {
@@ -60,7 +60,7 @@
    "evidence": [
     "sdk/multi_agent_open.go:106",
     "sdk/multi_agent_open.go:85",
-    "sdk/options.go:2698"
+    "sdk/options.go:2763"
    ]
   },
   {
@@ -68,8 +68,18 @@
    "claim": "The entry agent gets the LocalAgentExecutor; NewLocalAgentExecutor takes a map of Agents",
    "verdict": "true",
    "evidence": [
-    "sdk/local_agent_executor.go:11",
+    "sdk/local_agent_executor.go:12",
     "sdk/multi_agent_open.go:103"
+   ]
+  },
+  {
+   "id": "d1",
+   "claim": "Member outputs are the call outputs; LocalAgentExecutor implements AsyncToolExecutor; ExecuteAsync returns outputs, Execute the reply alone",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor.go:3-6",
+    "sdk/local_agent_executor_impl.go:37-53",
+    "sdk/local_agent_executor_impl.go:87-98"
    ]
   },
   {

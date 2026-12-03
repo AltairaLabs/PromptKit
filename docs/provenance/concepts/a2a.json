@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/concepts/a2a.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
    "claim": "JSON-RPC 2.0 over HTTP; all calls to POST /a2a",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:750",
-    "server/a2a/server.go:762"
+    "server/a2a/server.go:753",
+    "server/a2a/server.go:765"
    ]
   },
   {
@@ -17,7 +17,7 @@
    "verdict": "true",
    "evidence": [
     "server/a2a/protocol.go:35",
-    "server/a2a/server.go:762"
+    "server/a2a/server.go:765"
    ]
   },
   {
@@ -34,8 +34,8 @@
    "claim": "Card at GET /.well-known/agent-card.json; legacy /.well-known/agent.json serves same card",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:331-332",
-    "server/a2a/server.go:653-686"
+    "runtime/a2a/client.go:332-333",
+    "server/a2a/server.go:656-689"
    ]
   },
   {
@@ -74,7 +74,7 @@
    "claim": "sdk.WithUnsafePrivateNetworkMedia() turns the check off",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:602-616"
+    "sdk/options.go:613-627"
    ]
   },
   {
@@ -82,7 +82,7 @@
    "claim": "Blocking SendMessage holds until turn ends; caller disconnect stops waiting, turn runs on; WithMaxBlockingWait caps wait and returns working task",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1309-1342",
+    "server/a2a/server.go:1312-1345",
     "server/a2a/server.go:187-208"
    ]
   },
@@ -91,9 +91,9 @@
    "claim": "Tool executor sends with returnImmediately, polls via Client.WaitForTask, cancels task on tool timeout",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:1048",
-    "runtime/a2a/executor.go:265",
-    "runtime/a2a/executor.go:363-370"
+    "runtime/a2a/client.go:1049",
+    "runtime/a2a/executor.go:266",
+    "runtime/a2a/executor.go:364-371"
    ]
   },
   {
@@ -101,7 +101,7 @@
    "claim": "Executor does not resend after a response timeout",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/executor.go:539-547"
+    "runtime/a2a/executor.go:568-576"
    ]
   },
   {
@@ -109,9 +109,9 @@
    "claim": "Client sends A2A-Version 1.0; on unknown method retries once in 0.3 and remembers; WithProtocolVersion pins",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:127-136",
-    "runtime/a2a/client.go:487-503",
-    "runtime/a2a/client.go:550"
+    "runtime/a2a/client.go:128-137",
+    "runtime/a2a/client.go:488-504",
+    "runtime/a2a/client.go:551"
    ]
   },
   {
@@ -155,8 +155,8 @@
    "verdict": "true",
    "evidence": [
     "server/a2a/protocol.go:228",
-    "server/a2a/server.go:704",
-    "server/a2a/server.go:805"
+    "server/a2a/server.go:707",
+    "server/a2a/server.go:808"
    ]
   },
   {
@@ -164,8 +164,8 @@
    "claim": "GetExtendedAgentCard: -32004 unless card declares extendedAgentCard, else -32007",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:722",
-    "server/a2a/server.go:743"
+    "server/a2a/server.go:725",
+    "server/a2a/server.go:746"
    ]
   },
   {
@@ -174,7 +174,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/a2a/wire.go:484-508",
-    "server/a2a/server.go:653-686"
+    "server/a2a/server.go:656-689"
    ]
   },
   {
@@ -199,8 +199,8 @@
    "claim": "Resume via taskId; -32001 unknown task; -32004 finished/not waiting; -32602 contextId mismatch; context from task; no taskId starts new task",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:862",
-    "server/a2a/server.go:901"
+    "server/a2a/server.go:865",
+    "server/a2a/server.go:904"
    ]
   },
   {
@@ -208,8 +208,8 @@
    "claim": "Streaming caller disconnect closes only its stream; task runs on; subscribers keep receiving; CancelTask stops it",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1435-1477",
-    "server/a2a/server_stream.go:395-417"
+    "server/a2a/server.go:1452-1494",
+    "server/a2a/server_stream.go:411-433"
    ]
   },
   {
@@ -226,8 +226,8 @@
    "claim": "CancelTask on finished task -32002; SubscribeToTask on finished task -32004",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1445-1449",
-    "server/a2a/server_stream.go:435-439"
+    "server/a2a/server.go:1462-1466",
+    "server/a2a/server_stream.go:451-455"
    ]
   },
   {
@@ -251,7 +251,7 @@
    "claim": "Server generates a contextId when omitted",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:850-855"
+    "server/a2a/server.go:853-858"
    ]
   },
   {
@@ -268,7 +268,7 @@
    "verdict": "true",
    "evidence": [
     "server/a2a/server_stream.go:160",
-    "server/a2a/server_stream.go:302"
+    "server/a2a/server_stream.go:313"
    ]
   },
   {
@@ -287,8 +287,8 @@
    "claim": "SubscribeToTask streams updates for a running task incl. non-streaming SendMessage; opens with the task as it stands",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1373-1377",
-    "server/a2a/server_stream.go:420-467"
+    "server/a2a/server.go:1377-1381",
+    "server/a2a/server_stream.go:436-483"
    ]
   },
   {
@@ -296,7 +296,7 @@
    "claim": "Client delivers StreamEvent with exactly one of Task, Message, StatusUpdate, ArtifactUpdate",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:90-98"
+    "runtime/a2a/client.go:91-99"
    ]
   },
   {
@@ -322,7 +322,7 @@
    "claim": "Server, task store and conversation opener live in sdk (published); they live in server/a2a, re-exported by sdk",
    "verdict": "false",
    "evidence": [
-    "sdk/a2a_exports.go:22-42",
+    "sdk/a2a_exports.go:22-46",
     "server/a2a/protocol.go:1"
    ]
   },
@@ -337,9 +337,9 @@
    "claim": "After Discover, the client considers only the card's interfaces on the NewClient scheme, host and port (default ports filled in); of those it calls the first JSON-RPC interface serving the client version, otherwise the first JSON-RPC one",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:580",
-    "runtime/a2a/client.go:597",
-    "runtime/a2a/client.go:601"
+    "runtime/a2a/client.go:581",
+    "runtime/a2a/client.go:598",
+    "runtime/a2a/client.go:602"
    ]
   },
   {
@@ -347,9 +347,9 @@
    "claim": "The chosen interface contributes its path, version and tenant; an interface at the default /a2a keeps the base URL",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:616",
-    "runtime/a2a/client.go:668",
-    "runtime/a2a/client.go:693"
+    "runtime/a2a/client.go:617",
+    "runtime/a2a/client.go:669",
+    "runtime/a2a/client.go:694"
    ]
   },
   {
@@ -357,9 +357,9 @@
    "claim": "A different host or port is not followed; calls go to {base}/a2a with a warning logged once; http interface on the https base host is not warned about",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:678",
-    "runtime/a2a/client.go:686",
-    "runtime/a2a/client.go:703"
+    "runtime/a2a/client.go:679",
+    "runtime/a2a/client.go:687",
+    "runtime/a2a/client.go:704"
    ]
   },
   {
@@ -367,7 +367,7 @@
    "claim": "Without a card or with no interfaces, calls go to {base}/a2a",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:584"
+    "runtime/a2a/client.go:585"
    ]
   },
   {
@@ -375,7 +375,7 @@
    "claim": "A2A tool executors discover the card themselves on first use",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/executor.go:354"
+    "runtime/a2a/executor.go:355"
    ]
   },
   {
@@ -383,8 +383,8 @@
    "claim": "StreamEvent last event carries Error: agent JSON-RPC error or ErrSSEIdleTimeout (default idle 5m)",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:47-53",
-    "runtime/a2a/client.go:90-104"
+    "runtime/a2a/client.go:48-54",
+    "runtime/a2a/client.go:91-105"
    ]
   },
   {
@@ -406,6 +406,44 @@
    ]
   },
   {
+   "id": "p1",
+   "claim": "Each presented output is an artifact of its own named after the file; after the reply on SendMessage, as presented on a stream",
+   "verdict": "true",
+   "evidence": [
+    "server/a2a/outputs.go:15",
+    "server/a2a/outputs.go:30-32",
+    "server/a2a/server.go:1362-1366",
+    "server/a2a/server_stream.go:205-208"
+   ]
+  },
+  {
+   "id": "p2",
+   "claim": "With a URI the artifact holds a file part; without one a data part {id,filename,mimeType,sizeBytes} with unknown fields left out",
+   "verdict": "true",
+   "evidence": [
+    "server/a2a/outputs.go:52-57",
+    "server/a2a/outputs.go:77-90"
+   ]
+  },
+  {
+   "id": "p3",
+   "claim": "A resolver error is logged and never fails the task",
+   "verdict": "true",
+   "evidence": [
+    "server/a2a/outputs.go:62-73"
+   ]
+  },
+  {
+   "id": "p4",
+   "claim": "A conversation reports outputs via OutputsResult and EventOutput",
+   "verdict": "true",
+   "evidence": [
+    "server/a2a/conversation.go:49-58",
+    "server/a2a/outputs.go:36-41",
+    "server/a2a/server_stream.go:331-334"
+   ]
+  },
+  {
    "id": "x-card",
    "claim": "Card response: Cache-Control max-age=300, weak ETag from body, Vary A2A-Version (added), 304 on matching If-None-Match; dynamic provider cards no-cache; WithCardMaxAge zero or less sends no-cache",
    "verdict": "true",
@@ -413,7 +451,7 @@
     "server/a2a/card_cache.go:23",
     "server/a2a/card_cache.go:36",
     "server/a2a/server.go:45",
-    "server/a2a/server.go:678"
+    "server/a2a/server.go:681"
    ]
   },
   {
@@ -421,8 +459,8 @@
    "claim": "An output guardrail's replacement text restarts the streamed text artifact without append; the task keeps only the replacement; a blocking SendMessage drops the cut text",
    "verdict": "true",
    "evidence": [
-    "server/a2a/conversation.go:90",
-    "server/a2a/handler.go:162",
+    "server/a2a/conversation.go:106",
+    "server/a2a/handler.go:163",
     "server/a2a/server_stream.go:160"
    ]
   }

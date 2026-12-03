@@ -4,7 +4,7 @@ description: Why the PromptKit runtime is built as a stage-based streaming pipel
 sidebar:
   order: 0
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/pipeline/stage/pipeline.go
     - runtime/pipeline/stage/stages_core.go
