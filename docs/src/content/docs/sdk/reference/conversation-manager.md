@@ -343,6 +343,7 @@ Mock response from mock model mock-model
 - [type LocalAgentExecutor](<#LocalAgentExecutor>)
   - [func NewLocalAgentExecutor\(members map\[string\]Agent\) \*LocalAgentExecutor](<#NewLocalAgentExecutor>)
   - [func \(e \*LocalAgentExecutor\) Execute\(ctx context.Context, descriptor \*tools.ToolDescriptor, args json.RawMessage\) \(json.RawMessage, error\)](<#LocalAgentExecutor.Execute>)
+  - [func \(e \*LocalAgentExecutor\) ExecuteAsync\(ctx context.Context, descriptor \*tools.ToolDescriptor, args json.RawMessage\) \(\*tools.ToolExecutionResult, error\)](<#LocalAgentExecutor.ExecuteAsync>)
   - [func \(e \*LocalAgentExecutor\) Name\(\) string](<#LocalAgentExecutor.Name>)
 - [type MCPEndpoint](<#MCPEndpoint>)
 - [type MCPEndpointResolver](<#MCPEndpointResolver>)
@@ -3738,9 +3739,9 @@ type Limits = limits.Limits
 ```
 
 <a name="LocalAgentExecutor"></a>
-## type [LocalAgentExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L6-L8>)
+## type [LocalAgentExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L7-L9>)
 
-LocalAgentExecutor routes A2A tool calls to in\-process agents \(single\-prompt Conversations or workflow\-backed members\) instead of making remote HTTP calls. It implements tools.Executor.
+LocalAgentExecutor routes A2A tool calls to in\-process agents \(single\-prompt Conversations or workflow\-backed members\) instead of making remote HTTP calls. It implements tools.Executor and tools.AsyncToolExecutor, which returns the files a member's tools presented as the outputs of the call.
 
 ```go
 type LocalAgentExecutor struct {
@@ -3749,7 +3750,7 @@ type LocalAgentExecutor struct {
 ```
 
 <a name="NewLocalAgentExecutor"></a>
-### func [NewLocalAgentExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L11>)
+### func [NewLocalAgentExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L12>)
 
 ```go
 func NewLocalAgentExecutor(members map[string]Agent) *LocalAgentExecutor
@@ -3758,16 +3759,25 @@ func NewLocalAgentExecutor(members map[string]Agent) *LocalAgentExecutor
 NewLocalAgentExecutor creates an executor that routes tool calls to local agents.
 
 <a name="LocalAgentExecutor.Execute"></a>
-### func \(\*LocalAgentExecutor\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor_impl.go#L25-L29>)
+### func \(\*LocalAgentExecutor\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor_impl.go#L28-L32>)
 
 ```go
 func (e *LocalAgentExecutor) Execute(ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage) (json.RawMessage, error)
 ```
 
-Execute routes a tool call to the corresponding member conversation. It parses \{"query":"..."\} from args, calls member.Send\(\), and returns \{"response":"..."\}.
+Execute routes a tool call to the corresponding member conversation. It parses \{"query":"..."\} from args, calls member.Send\(\), and returns \{"response":"..."\}. The files the member's tools presented are not returned: the tool registry calls ExecuteAsync, which keeps them.
+
+<a name="LocalAgentExecutor.ExecuteAsync"></a>
+### func \(\*LocalAgentExecutor\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor_impl.go#L43-L47>)
+
+```go
+func (e *LocalAgentExecutor) ExecuteAsync(ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage) (*tools.ToolExecutionResult, error)
+```
+
+ExecuteAsync is Execute with the files the member's tools presented while it answered \([Response.Outputs](<#Response.Outputs>)\) as the outputs of the call: the calling conversation's Response lists them, and its model is given a note naming them. It implements tools.AsyncToolExecutor, the entry point the tool registry prefers, and never suspends a call: a failure is returned as an error, as Execute returns it.
 
 <a name="LocalAgentExecutor.Name"></a>
-### func \(\*LocalAgentExecutor\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L16>)
+### func \(\*LocalAgentExecutor\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L17>)
 
 ```go
 func (e *LocalAgentExecutor) Name() string

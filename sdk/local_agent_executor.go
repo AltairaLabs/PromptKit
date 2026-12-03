@@ -2,7 +2,8 @@ package sdk
 
 // LocalAgentExecutor routes A2A tool calls to in-process agents (single-prompt
 // Conversations or workflow-backed members) instead of making remote HTTP
-// calls. It implements tools.Executor.
+// calls. It implements tools.Executor and tools.AsyncToolExecutor, which
+// returns the files a member's tools presented as the outputs of the call.
 type LocalAgentExecutor struct {
 	members map[string]Agent
 }
