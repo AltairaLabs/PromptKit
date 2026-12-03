@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -92,4 +93,21 @@ func TestExecuteDuplexToolCalls_NoOutputsNoNote(t *testing.T) {
 	require.Len(t, result.Completed.ResultMessages, 1)
 	assert.Equal(t, `"plotted"`, result.Completed.ProviderResponses[0].Result)
 	assert.Nil(t, result.Completed.ResultMessages[0].ToolResult.Outputs)
+}
+
+// A tool result element reaches the caller with the outputs its call
+// presented under "presented_outputs"; one that presented none carries no
+// such key.
+func TestStreamElementToStreamChunk_PresentedOutputs(t *testing.T) {
+	presented := types.NewToolResultMessage(types.MessageToolResult{
+		ID: "c1", Name: "plot", Outputs: []types.PresentedOutput{legacyChart},
+	})
+	chunk := streamElementToStreamChunk(&stage.StreamElement{Message: &presented})
+	assert.Equal(t, []types.PresentedOutput{legacyChart}, chunk.Metadata["presented_outputs"])
+
+	plain := types.NewToolResultMessage(types.NewTextToolResult("c2", "plot", "done"))
+	plain.ToolResult.Outputs = []types.PresentedOutput{}
+	chunk = streamElementToStreamChunk(&stage.StreamElement{Message: &plain})
+	_, has := chunk.Metadata["presented_outputs"]
+	assert.False(t, has, "a call that presented nothing reports no outputs")
 }
