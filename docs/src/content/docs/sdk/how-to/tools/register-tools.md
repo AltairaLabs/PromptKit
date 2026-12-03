@@ -144,7 +144,7 @@ An executor that implements `tools.CallExecutor` is given each call through `Exe
 
 The executor receives the descriptor the conversation runs the tool with: the one the registry holds (HTTP, exec and A2A bindings, timeout, output schema, mode), with exec bindings and descriptor overrides applied. A tool the registry does not hold gets a descriptor built from the pack. A tool the registry holds and the pack does not define reaches its executor too, and `sdk.ErrToolNotInPack` is returned only when neither has it.
 
-Tools you register on `conv.ToolRegistry()` after `Open` are offered from the next turn. `conv.Tools()` returns what the conversation offers as `OfferedTools`: `Array`, the tools array the provider receives, and `Active`, the names in it the model may call. Each descriptor in `Array` is a copy.
+Tools you register on `conv.ToolRegistry()` after `Open` are offered from the next turn, or from the next round `Resume`, `ResumeStream`, `Continue` or `ContinueDuplex` carries on. A conversation reopened with `sdk.Resume` offers the host tools you register on it in the held round it resumes. `conv.Tools()` returns what the conversation offers as `OfferedTools`: `Array`, the tools array the provider receives, and `Active`, the names in it the model may call. Each descriptor in `Array` is a copy.
 
 `OnToolExecutor` needs a conversation. Constructors that open conversations internally, such as `sdk.A2AOpener` (one per context ID), never return one. Pass the executor as an option instead:
 

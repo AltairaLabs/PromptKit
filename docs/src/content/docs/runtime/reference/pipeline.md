@@ -2420,7 +2420,7 @@ If no session is pre\-configured, the session is created lazily when the first e
 With tool execution \(SetToolExecution\), a tool call still running when the session ends is canceled and waited for up to the input grace period, and before output closes each tool call message it carries is followed by a result for each of its calls, but a call held for approval, which the caller answers.
 
 <a name="DuplexProviderStage.RunsToolCalls"></a>
-### func \(\*DuplexProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L147>)
+### func \(\*DuplexProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L148>)
 
 ```go
 func (s *DuplexProviderStage) RunsToolCalls() bool
@@ -2483,7 +2483,7 @@ func (s *DuplexProviderStage) SetStreamHold(cfg StreamHoldConfig)
 SetStreamHold sets how the stage holds a spoken reply for the output guardrails whose stream\_hold holds it \(StreamHoldConfig.Realtime\), and how segments are sized and judged. Must be called before the stage runs.
 
 <a name="DuplexProviderStage.SetToolExecution"></a>
-### func \(\*DuplexProviderStage\) [SetToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L124-L126>)
+### func \(\*DuplexProviderStage\) [SetToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L125-L127>)
 
 ```go
 func (s *DuplexProviderStage) SetToolExecution(registry *tools.Registry, policy *pipeline.ToolPolicy, cfg DuplexToolConfig, resolver WorkflowStateResolver)
@@ -2492,7 +2492,7 @@ func (s *DuplexProviderStage) SetToolExecution(registry *tools.Registry, policy 
 SetToolExecution makes the stage run the session's tool calls through the registry, under policy merged with the prompt's tool\_policy, recording executed calls and stamping workflow state through resolver \(nil for none\). A nil registry, the default, leaves tool calls to the host: they are forwarded downstream on the assistant message and nothing runs them here. Must be called before the stage runs.
 
 <a name="DuplexToolConfig"></a>
-## type [DuplexToolConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L74-L116>)
+## type [DuplexToolConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L74-L117>)
 
 DuplexToolConfig is what a DuplexProviderStage's tool calls run with, as the matching ProviderConfig fields are for ProviderStage.
 
@@ -2534,10 +2534,11 @@ type DuplexToolConfig struct {
     // (toolset.Inputs.ClientTools) to offer it.
     Toolset *toolset.SessionToolset
     // RefreshTools, when set, brings Toolset up to date before a tool turn
-    // begins (a user turn, or a reply the session starts on its own), so a
-    // tool the host registered since, or a changed definition, reaches the
-    // session in that turn's update. It is called with no lock of the
-    // stage's held.
+    // begins (a user turn, or a reply the session starts on its own), and
+    // before the answers the host submits on the stage's input to calls a
+    // round held, so a tool the host registered since, or a changed
+    // definition, reaches the session in the update that precedes them. It
+    // is called with no lock of the stage's held.
     RefreshTools func()
 }
 ```

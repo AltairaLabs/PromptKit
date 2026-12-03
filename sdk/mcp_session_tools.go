@@ -51,7 +51,7 @@ func (c *Conversation) sessionMCPTools() []*tools.ToolDescriptor {
 
 // takeMCPListing gives the conversation a successful listing of server. When
 // it has no snapshot of server, the listing becomes it, and the conversation
-// offers its tools from the next turn. Otherwise the conversation keeps its
+// offers its tools from the next turn or resumed round. Otherwise the conversation keeps its
 // snapshot, and a listing that differs from it is reported as
 // mcp.tools.changed.
 func (c *Conversation) takeMCPListing(server string, listed []mcp.Tool) {

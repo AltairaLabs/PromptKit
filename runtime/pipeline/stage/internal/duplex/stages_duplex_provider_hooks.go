@@ -369,7 +369,7 @@ func (s *DuplexProviderStage) guardInputText(
 	history.MarkBlockedInput(&blocked.msg)
 	s.dropTurnID(elem)
 	if toolResponses := elem.Meta.ToolResponses; len(toolResponses) > 0 {
-		s.sendToolResponses(ctx, toolResponses)
+		s.sendSubmittedToolResponses(ctx, toolResponses)
 	}
 	// The response loop emits it, between assistant turns, so it cannot land
 	// inside a reply that is still streaming, and records it as it emits it.

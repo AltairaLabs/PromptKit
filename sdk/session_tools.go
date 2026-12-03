@@ -315,8 +315,10 @@ func (c *Conversation) skillActivations() []toolset.SkillActivation {
 }
 
 // refreshTools brings the conversation's tools up to date at the start of a
-// turn: a catalog with the host tools the registry holds now, and the
-// toolset recomputed for the turn's inputs.
+// turn, and of a round Resume, ResumeStream or Continue carries on: a catalog
+// with the host tools the registry holds now, and the toolset recomputed for
+// the turn's inputs. It does not run the skills selector
+// (refreshSelectorBoundCapabilities does, before a new turn).
 func (c *Conversation) refreshTools() {
 	st := c.tools
 	if st == nil {
@@ -482,9 +484,11 @@ type OfferedTools struct {
 }
 
 // Tools returns the tools the conversation offers the model, as they were last
-// computed: at Open, at the start of each turn, at each workflow state change
-// and at each skill activation or deactivation. A tool registered on
-// ToolRegistry after Open appears here from the next turn.
+// computed: at Open, at the start of each turn and of each round Resume,
+// ResumeStream, Continue or ContinueDuplex carries on, at each workflow state
+// change and at
+// each skill activation or deactivation. A tool registered on ToolRegistry
+// after Open appears here from the next turn, or from the next resumed round.
 //
 // It is the session's view of its tools. ToolRegistry holds the tools and
 // executors a host registered; it does not hold the tools capabilities offer

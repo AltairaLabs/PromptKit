@@ -109,12 +109,17 @@ Consequences, and they bite:
   and realtime provider stages offer and run tools from it
   (`ProviderConfig.Toolset`, `DuplexToolConfig.Toolset`); a realtime
   session's `StreamingInputConfig.Tools` are toolset inputs. A duplex
-  conversation refreshes the toolset before its first input; the realtime
-  stage before each tool turn it begins (`DuplexToolConfig.RefreshTools`);
+  conversation refreshes the toolset before its first input; `Resume`,
+  `ResumeStream` and `Continue` before the round they carry on (#3013),
+  without selecting skills again; the realtime
+  stage before each tool turn it begins and before the answers
+  `ContinueDuplex` submits to a held round, which it syncs to the session
+  first (`DuplexToolConfig.RefreshTools`);
   a VAD pipeline before each voice turn.
   Executors are read from `conv.ToolRegistry()` live, and a tool registered
   on it after `Open` (with `Register`/`RegisterExecutor`) reaches a new
-  catalog (`Catalog.WithHostTools`) at the start of the next turn, offered
+  catalog (`Catalog.WithHostTools`) at the start of the next turn or resumed
+  round, offered
   when the prompt's tools list selects it (see
   `TestComposition_EmbeddedState_RunsViaSend`). Nothing a session does may
   write to the registry: workflow tools and client tools are toolset

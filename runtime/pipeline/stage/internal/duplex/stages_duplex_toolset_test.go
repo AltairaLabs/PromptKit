@@ -490,3 +490,48 @@ func TestDuplexToolset_SessionUpdaterOnlyTakesANewToolWhenTheTurnBegins(t *testi
 	assert.Equal(t, "session_update", log[0], "the update precedes the round's responses")
 	assert.Equal(t, []string{"late_tool"}, w.exec.calls())
 }
+
+// A tool the host makes available while a round is held for it reaches the
+// session before the host's answer to the held call: the answer continues
+// the turn, so RefreshTools runs and the session's tools are updated before
+// the responses are sent, and the reply that follows may call the tool.
+func TestDuplexToolset_SubmittedAnswerRefreshesTheHeldTurnsTools(t *testing.T) {
+	w := newRTWorkflow(t, "triage")
+	var late bool
+	refresh := func() {
+		w.mu.Lock()
+		addLate := late
+		w.mu.Unlock()
+		in := w.inputs()
+		if addLate {
+			in.ClientTools = []*tools.ToolDescriptor{rtLocalTool("late_tool")}
+		}
+		w.ts.Recompute(in)
+	}
+	h := w.start(t, realtimeOpts{sessionUpdatable: true,
+		cfg: DuplexToolConfig{RefreshTools: refresh, ApprovalGate: heldGate}})
+
+	h.emit(toolCallTurn(rtCall("c1", "lookup_order", `{}`)))
+	h.settle()
+	require.Eventually(t, func() bool { return !h.stage.tools.roundOutstanding() }, 2*time.Second, time.Millisecond,
+		"the held round was never delivered")
+	updates, _ := h.sess().toolUpdates()
+	require.Empty(t, updates, "the held round changed nothing")
+
+	w.mu.Lock()
+	late = true
+	w.mu.Unlock()
+	var answer core.StreamElement
+	answer.Meta.ToolResultMessages = []types.Message{
+		types.NewToolResultMessage(types.NewTextToolResult("c1", "lookup_order", `"shipped"`))}
+	answer.Meta.ToolResponses = []providers.ToolResponse{{ToolCallID: "c1", Result: `"shipped"`}}
+	h.input <- answer
+	sent := h.awaitSent(1)
+	h.finish()
+
+	assert.Equal(t, []providers.ToolResponse{{ToolCallID: "c1", Result: `"shipped"`}}, sent[0])
+	updates, log := h.sess().toolUpdates()
+	require.Len(t, updates, 1)
+	assert.Equal(t, []string{"activate", "late_tool", "lookup_order", rtTransition}, toolNamesOf(updates[0]))
+	assert.Equal(t, []string{"session_update", "responses"}, log, "the update precedes the answer")
+}

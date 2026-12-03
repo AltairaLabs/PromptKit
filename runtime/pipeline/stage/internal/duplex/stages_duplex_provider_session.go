@@ -1096,7 +1096,7 @@ func (s *DuplexProviderStage) sendElementToSession(ctx context.Context, elem *co
 	// Falls through to the rest of the function so the same element can also carry
 	// EndOfStream or other content — we don't want to silently drop those.
 	if toolResponses := elem.Meta.ToolResponses; len(toolResponses) > 0 {
-		s.sendToolResponses(ctx, toolResponses)
+		s.sendSubmittedToolResponses(ctx, toolResponses)
 	}
 
 	// Source the system prompt from TurnState.
@@ -1112,6 +1112,27 @@ func (s *DuplexProviderStage) sendElementToSession(ctx context.Context, elem *co
 	if elem.EndOfStream {
 		s.endTurnInput()
 	}
+}
+
+// sendSubmittedToolResponses sends tool responses the host submitted on the
+// stage's input: the answers to calls a round held for it. The round synced
+// the session's tools before it was held, so they are brought up to date
+// first (DuplexToolConfig.RefreshTools, then the current tool turn's offer):
+// the reply that follows is offered any tool registered since.
+func (s *DuplexProviderStage) sendSubmittedToolResponses(
+	ctx context.Context, toolResponses []providers.ToolResponse,
+) {
+	if s.tools != nil {
+		ct := s.calls
+		ct.mu.Lock()
+		turn := ct.turn
+		ct.mu.Unlock()
+		if turn != nil {
+			s.refreshTools()
+			s.syncSessionTools(ctx, turn, turn.Excluded, true)
+		}
+	}
+	s.sendToolResponses(ctx, toolResponses)
 }
 
 // sendToolResponses sends the executor's tool responses to the session when it

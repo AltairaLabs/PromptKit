@@ -108,10 +108,11 @@ type DuplexToolConfig struct {
 	// (toolset.Inputs.ClientTools) to offer it.
 	Toolset *toolset.SessionToolset
 	// RefreshTools, when set, brings Toolset up to date before a tool turn
-	// begins (a user turn, or a reply the session starts on its own), so a
-	// tool the host registered since, or a changed definition, reaches the
-	// session in that turn's update. It is called with no lock of the
-	// stage's held.
+	// begins (a user turn, or a reply the session starts on its own), and
+	// before the answers the host submits on the stage's input to calls a
+	// round held, so a tool the host registered since, or a changed
+	// definition, reaches the session in the update that precedes them. It
+	// is called with no lock of the stage's held.
 	RefreshTools func()
 }
 

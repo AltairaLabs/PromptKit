@@ -170,9 +170,9 @@ type Config struct {
 	// RefreshTools, when set, brings Toolset up to date: the host tools and
 	// executors registered since, and the turn's inputs. A VAD pipeline runs
 	// it as each voice turn's message reaches the provider stage, and the
-	// realtime stage as each tool turn begins
-	// (stage.DuplexToolConfig.RefreshTools), since neither has a Send to
-	// start a turn.
+	// realtime stage as each tool turn begins and before the answers to a
+	// held round (stage.DuplexToolConfig.RefreshTools), since neither has a
+	// Send to start a turn.
 	RefreshTools func()
 
 	// ToolCatalogSource, when set, returns the conversation's catalog as it is

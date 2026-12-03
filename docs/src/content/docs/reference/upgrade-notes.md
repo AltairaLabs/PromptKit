@@ -419,7 +419,7 @@ Each conversation, fork and realtime session holds a session toolset that the ru
 | Narrow a turn with a tool selector, repeated-rejection exclusion or `tool_choice: none` | the tools array is the same on every round of the turn, and the model's allowed tools narrow | none |
 | Call a tool the selector left out or the turn excluded | `Tool <name> was not run: it is not available this turn`, and the call is not counted | none |
 | Run a composition step | the step is offered the tools on its own `tools` list and nothing else; a step with no `tools` is offered none; memory, A2A and media tools reach a step only when its list names them, and `workflow__*` and `skill__*` tools never do; the step's calls count toward the workflow's `max_tool_calls` | name the capability tools a step needs on its `tools` list |
-| Register a host tool with `conv.ToolRegistry().Register` or `RegisterExecutor` after `Open` | the tool is offered from the next turn, in text and in voice sessions; a capability's `Tools()` does not run again, so A2A discovery does not repeat | none |
+| Register a host tool with `conv.ToolRegistry().Register` or `RegisterExecutor` after `Open` | the tool is offered from the next turn, or from the next round `Resume`, `ResumeStream` or `Continue` carries on, in text and in voice sessions; a capability's `Tools()` does not run again, so A2A discovery does not repeat | none |
 | Combine an exec binding and a `WithToolDescriptorOverride` on one tool | the binding applies first and the override patches the bound definition, in the order you passed the overrides | none |
 | `Fork` a workflow state's conversation | the fork runs its own copy of the workflow, and a transition it makes does not move the parent's state | none |
 | Change workflow state in an OpenAI or Azure realtime session | one `session.update` carries the new tools and instructions before the round's tool responses, so the next reply runs under the new state; `RealtimeSession.Config()` reports what was sent | none |
@@ -428,6 +428,17 @@ Each conversation, fork and realtime session holds a session toolset that the ru
 | Run a Gemini or Vertex Live session | the tools stay as the session opened with; a call to a tool the toolset no longer allows is refused | none |
 | Set `WithToolLoading`, `spec.tool_loading` or `stage.ProviderConfig.ToolLoading` on a conversation | the setting is ignored, and a WARN is logged when it names a mode. The tools array is the conversation's toolset (the state's tools, with a skill's tools appended as it activates), and what the model may call is narrowed beside the array, as in `stable` mode | remove the setting |
 | Set `stage.ProviderConfig.ToolGrants` or `DuplexToolConfig.ToolGrants` with a `Toolset` | the grants are ignored; skill grants come from the toolset's activations | set the `Toolset` and drop the grants |
+
+#### A resumed round offers the host tools registered since `Open`
+
+In v2.25.0, `Resume`, `ResumeStream`, `Continue` and `ContinueDuplex` carried on a held round with the tools the conversation computed at `Open`, or, in a realtime session, at the start of the held turn. A conversation reopened with `sdk.Resume`, with a host tool registered on its `ToolRegistry()` and then resumed, did not offer that tool in the resumed round, and a call the model made to it was not run by the host's executor. The three unary methods now bring the conversation's tools up to date before the round they carry on, as `Send` and `Stream` do before a turn. A realtime session's provider stage does the same before it sends the answers `ContinueDuplex` submits, and updates the session's tools first. They do not run the skills selector again.
+
+| If you | You will see | Change |
+|---|---|---|
+| Register a host tool on a reopened conversation's `ToolRegistry()`, then `Resume`, `ResumeStream` or `Continue` | the tool is offered in the resumed round, and the model's calls to it run on your executor | none |
+| Have an MCP server that failed to list at `Open` and was listed by the background retry while a round was held | its tools are offered in the resumed round | none |
+| Register a host tool on a realtime conversation while a round is held, then `ContinueDuplex` | the session is sent the tool in a tool update before the answers, and the reply that follows may call it | none |
+| Read `conv.Tools()` after a resumed round | it lists the host tools registered since `Open` | none |
 
 #### Registration functions that offered a state's tools are deprecated
 
