@@ -97,6 +97,22 @@ func TestRegisterExecutor_QuietWhenAChildShadowsTheParent(t *testing.T) {
 		"Child() is the prescribed fix and must not report itself as the problem")
 }
 
+// Replacing the mock executors every registry starts with is how a host
+// installs storage-aware ones (runtime/tools/mockmedia's Install), so it must
+// not warn; replacing any other name still does.
+func TestRegisterExecutor_QuietWhenReplacingTheMockExecutors(t *testing.T) {
+	buf := captureWarnings(t)
+	r := NewRegistry()
+
+	r.RegisterExecutor(&evictionExec{name: executorMockStatic})
+	r.RegisterExecutor(&evictionExec{name: executorMockScripted})
+
+	assert.NotContains(t, buf.String(), "tool executor replaced")
+	got, ok := r.lookupExecutor(executorMockStatic)
+	require.True(t, ok)
+	assert.IsType(t, &evictionExec{}, got, "the replacement serves the mock tools")
+}
+
 // A nil executor is ignored rather than panicking on Name(), and registers
 // nothing.
 func TestRegisterExecutor_NilIsANoOp(t *testing.T) {

@@ -128,3 +128,38 @@ func TestSend_MockToolFileOutputIsFiledUnderTheConversation(t *testing.T) {
 		})
 	}
 }
+
+// WithMediaStorage installs storing mock executors on a conversation that
+// owns its registry too (no WithToolRegistry), without logging that it
+// replaced an executor, and a fork of the conversation keeps them.
+func TestOpen_MediaStorageOnTheConversationsOwnRegistryAndItsFork(t *testing.T) {
+	chart := []byte("\x89PNG\r\n\x1a\nown registry chart")
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "chart.png"), chart, 0o600))
+	t.Chdir(dir)
+	store, err := local.NewFileStore(local.FileStoreConfig{
+		BaseDir: t.TempDir(), Organization: storage.OrganizationByRun,
+	})
+	require.NoError(t, err)
+	logs := captureLogs(t)
+
+	conv, err := Open(createTestPackFile(t, callerToolsPack), "chat",
+		WithProvider(newCallerToolProvider()), WithSkipSchemaValidation(), WithMediaStorage(store))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conv.Close() })
+	fork, err := conv.Fork()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = fork.Close() })
+
+	assert.NotContains(t, logs.String(), "tool executor replaced")
+	for name, reg := range map[string]*tools.Registry{"conversation": conv.ToolRegistry(), "fork": fork.ToolRegistry()} {
+		require.NoError(t, reg.LoadToolFromBytes("lookup.yaml", []byte(mockChartFileManifest)), name)
+		res, err := reg.ExecuteCallAsyncAdmitted(context.Background(), tools.ToolCall{
+			Name: "lookup", Args: []byte(`{"id":"1"}`), Origin: tools.CallOrigin{RunID: "run-" + name},
+		}, nil)
+		require.NoError(t, err, name)
+		require.Equal(t, tools.ToolStatusComplete, res.Status, res.Error)
+		require.Len(t, res.Outputs, 1, name)
+		assert.True(t, strings.HasPrefix(res.Outputs[0].ID, "runs/run-"+name+"/"), "reference %q", res.Outputs[0].ID)
+	}
+}

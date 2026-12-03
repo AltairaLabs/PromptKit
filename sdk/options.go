@@ -598,8 +598,8 @@ func WithProvider(p providers.Provider) Option {
 // at provider-call time. Applied to every provider in the pool.
 //
 // It is also where mock tools store the files their mock_outputs name
-// (tools.MockOutput.File): it is set on the conversation's tool registry
-// (tools.Registry.SetMediaStorage), and the conversation presents each file
+// (tools.MockOutput.File): it is installed on the conversation's tool registry
+// (runtime/tools/mockmedia's Install), and the conversation presents each file
 // as the reference the storage returns. The registry passed to
 // WithToolRegistry is not changed. The conversation's evals and its eval-backed
 // guardrails read stored media through it too (evals.EvalContext.MediaStorage).

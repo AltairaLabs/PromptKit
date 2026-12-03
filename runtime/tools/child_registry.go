@@ -2,6 +2,7 @@ package tools
 
 import (
 	"errors"
+	"slices"
 	"sort"
 )
 
@@ -22,9 +23,11 @@ import (
 // Child is nil-receiver safe: a nil parent yields a standalone registry, so a
 // caller can write reg = hostRegistry.Child() without checking whether the
 // host supplied one. The child takes the parent's default timeout, result size
-// limit and rate limiter, and options passed to Child override them. It also
-// takes the parent's media storage (SetMediaStorage) for its own mock
-// executors.
+// limit and rate limiter, and options passed to Child override them. Its own
+// mock executors are the ones the parent resolves (see
+// [Registry.RegisterExecutor]), so a parent with runtime/tools/mockmedia's
+// Install stores its children's mock output files too; one installed on the
+// child stays the child's.
 func (r *Registry) Child(opts ...RegistryOption) *Registry {
 	child := newRegistry(nil, opts...)
 	if r == nil {
@@ -40,9 +43,7 @@ func (r *Registry) Child(opts ...RegistryOption) *Registry {
 	for _, opt := range opts {
 		opt(child)
 	}
-	if store := r.storageForDerived(); store != nil {
-		child.SetMediaStorage(store)
-	}
+	child.takeMockExecutors(r)
 	child.parent = r
 	return child
 }
@@ -194,9 +195,9 @@ func (r *Registry) visibleTools() map[string]*ToolDescriptor {
 }
 
 // Detached returns an empty registry that behaves like r: it takes r's default
-// timeout, result size limit, media storage and rate limiter (the limiter is
-// shared, so a call counts against both), and adopts every executor visible
-// from r (see [Registry.AdoptExecutors]). Unlike [Registry.Child] it has no parent: what is
+// timeout, result size limit and rate limiter (the limiter is shared, so a
+// call counts against both), and the mock executors r resolves, so it stores
+// mock output files where r does (runtime/tools/mockmedia). Unlike [Registry.Child] it has no parent: what is
 // registered on it, descriptors included, stays on it. It is the registry for
 // a fork of whatever owns r.
 func (r *Registry) Detached() *Registry {
@@ -208,12 +209,26 @@ func (r *Registry) Detached() *Registry {
 	d.defaultTimeoutMs = r.defaultTimeoutMs
 	d.maxToolResultSize = r.maxToolResultSize
 	d.rateLimiter = r.rateLimiter
-	store := r.mediaStorage
 	r.mu.RUnlock()
-	if store != nil {
-		d.SetMediaStorage(store)
-	}
+	d.takeMockExecutors(r)
 	return d
+}
+
+// mockExecutorNames are the executors every registry starts with for mock
+// tools: the ones runtime/tools/mockmedia's Install replaces.
+var mockExecutorNames = [...]string{executorMockStatic, executorMockScripted}
+
+// takeMockExecutors sets r's mock executors to the ones from resolves, its
+// own or its parent chain's. They are shared, not copied: the mock executors
+// hold no per-conversation state.
+func (r *Registry) takeMockExecutors(from *Registry) {
+	for _, name := range mockExecutorNames {
+		if exec, ok := from.lookupExecutor(name); ok {
+			r.mu.Lock()
+			r.executors[name] = exec
+			r.mu.Unlock()
+		}
+	}
 }
 
 // AdoptExecutors registers on r every executor visible from from (its own and
@@ -247,4 +262,9 @@ func (r *Registry) AdoptExecutors(from *Registry) {
 			r.executors[name] = exec
 		}
 	}
+}
+
+// isMockExecutorName reports whether name is one of mockExecutorNames.
+func isMockExecutorName(name string) bool {
+	return slices.Contains(mockExecutorNames[:], name)
 }

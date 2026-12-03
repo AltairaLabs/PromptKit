@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -83,14 +82,15 @@ func (e *RepositoryToolExecutor) runBase(
 // the tool's mock outputs (ToolDescriptor.MockOutputs). The call runs exactly
 // as through ExecuteCall, and the wrapper still never suspends a call: a base's
 // asynchronous entry points are not used. A completed call presents the
-// tool's mock outputs when the repository answered it or the base is a mock
-// executor (MockStaticExecutor, MockScriptedExecutor), and nothing otherwise.
-// File outputs (MockOutput.File) are stored in the base mock executor's media
-// storage, under the call's run, session and conversation (ToolCall.Origin),
-// so a base taken from a registry with media storage
-// (Registry.LookupExecutor) stores them; any other base has none, and a File
-// output fails the call (ErrMockOutputStorageRequired). A call that fails
-// returns the error and presents nothing.
+// tool's mock outputs when the repository answered it or the base presents
+// mock outputs (MockOutputPresenter, as the mock executors do), and nothing
+// otherwise. A base that presents them presents them, under the call's run,
+// session and conversation (ToolCall.Origin): a mock executor taken from a
+// registry with runtime/tools/mockmedia's Install (Registry.LookupExecutor)
+// stores File outputs (MockOutput.File) in its media storage. Any other base
+// stores none, and a File output fails the call
+// (ErrMockOutputStorageRequired). A call that fails returns the error and
+// presents nothing.
 func (e *RepositoryToolExecutor) ExecuteCallAsync(
 	ctx context.Context, descriptor *ToolDescriptor, call ToolCall,
 ) (*ToolExecutionResult, error) {
@@ -103,25 +103,16 @@ func (e *RepositoryToolExecutor) ExecuteCallAsync(
 		return nil, err
 	}
 	var outputs []types.PresentedOutput
-	store, isMock := mockExecutorStorage(e.baseExecutor)
-	if ok || isMock {
-		if outputs, err = presentMockOutputs(ctx, store, descriptor, call.Origin); err != nil {
+	presenter, presents := e.baseExecutor.(MockOutputPresenter)
+	if ok || presents {
+		if !presents {
+			presenter = &MockStaticExecutor{}
+		}
+		if outputs, err = presenter.PresentMockOutputs(ctx, descriptor, call.Origin); err != nil {
 			return nil, err
 		}
 	}
 	return &ToolExecutionResult{Status: ToolStatusComplete, Content: result, Parts: parts, Outputs: outputs}, nil
-}
-
-// mockExecutorStorage reports whether exec is one of the mock executors and,
-// when it is, the media storage it stores file outputs in.
-func mockExecutorStorage(exec Executor) (storage.MediaStorageService, bool) {
-	switch m := exec.(type) {
-	case *MockStaticExecutor:
-		return m.storage, true
-	case *MockScriptedExecutor:
-		return m.storage, true
-	}
-	return nil, false
 }
 
 // repositoryResult is the repository's answer to a call with args: its

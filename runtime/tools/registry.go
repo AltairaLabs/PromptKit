@@ -15,7 +15,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -97,9 +96,6 @@ type Registry struct {
 	// registry's own, never a parent's, and resolved only after the parent
 	// chain's (see lookupTool).
 	local map[string]*ToolDescriptor
-	// mediaStorage is where this registry's mock executors store mock
-	// output files (SetMediaStorage); nil when none is set.
-	mediaStorage storage.MediaStorageService
 }
 
 // NewRegistry creates an empty tool registry.
@@ -128,8 +124,8 @@ func newRegistry(repository ToolRepository, opts ...RegistryOption) *Registry {
 	}
 
 	// Register default executors
-	registry.RegisterExecutor(&MockStaticExecutor{storage: registry.mediaStorage})
-	registry.RegisterExecutor(&MockScriptedExecutor{storage: registry.mediaStorage})
+	registry.RegisterExecutor(&MockStaticExecutor{})
+	registry.RegisterExecutor(&MockScriptedExecutor{})
 
 	// Load every descriptor the repository holds. This is the one and only
 	// read of the repository.
@@ -169,34 +165,7 @@ func (r *Registry) Fork() *Registry {
 		maxToolResultSize: r.maxToolResultSize,
 		rateLimiter:       r.rateLimiter,
 		local:             maps.Clone(r.local),
-		mediaStorage:      r.mediaStorage,
 	}
-}
-
-// SetMediaStorage sets the media storage this registry's mock tools store
-// their file outputs in (MockOutput.File): each run of such a tool stores the
-// file and presents the reference store returns. It replaces the registry's
-// mock executors (MockStaticExecutor, MockScriptedExecutor) with ones that
-// use store; on a registry made with Child they are the child's own, so the
-// parent keeps its storage. A registry derived from this one (Child, Fork,
-// Detached, DetachedCopy) takes store too. Nil removes it, and a run with a
-// file output then fails (ErrMockOutputStorageRequired).
-//
-// Live tools are never stored for: a tool that presents a file stores it
-// itself and returns the reference.
-func (r *Registry) SetMediaStorage(store storage.MediaStorageService) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.mediaStorage = store
-	r.executors[executorMockStatic] = &MockStaticExecutor{storage: store}
-	r.executors[executorMockScripted] = &MockScriptedExecutor{storage: store}
-}
-
-// storageForDerived is the media storage a registry derived from r takes.
-func (r *Registry) storageForDerived() storage.MediaStorageService {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	return r.mediaStorage
 }
 
 // Register adds a tool descriptor to the registry, replacing any descriptor of
@@ -443,7 +412,11 @@ func (r *Registry) GetByNamespace(ns string) []*ToolDescriptor {
 // executor holds.
 //
 // RegisterExecutor logs the replacement at Warn. Give each conversation its own
-// executors with [Registry.Child]. A nil executor is ignored.
+// executors with [Registry.Child]. The mock executors every registry starts
+// with ([MockStaticExecutor] and [MockScriptedExecutor], named mock-static and
+// mock-scripted) are the exception: replacing them is how a host installs
+// ones that store mock output files (runtime/tools/mockmedia's Install), and
+// is not logged. A nil executor is ignored.
 func (r *Registry) RegisterExecutor(executor Executor) {
 	if executor == nil {
 		return
@@ -455,7 +428,7 @@ func (r *Registry) RegisterExecutor(executor Executor) {
 	r.executors[name] = executor
 	r.mu.Unlock()
 
-	if existed && previous != executor {
+	if existed && previous != executor && !isMockExecutorName(name) {
 		logger.Warn("tool executor replaced: the previous one will no longer receive calls",
 			"executor", name,
 			"previous_type", fmt.Sprintf("%T", previous),
