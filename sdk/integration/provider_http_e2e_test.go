@@ -113,13 +113,13 @@ func openHTTPConvWithPack(t *testing.T, packJSON string, opt sdk.Option, extra .
 // unary and streaming turns alike (one bucket per provider instance), on
 // every way of declaring the provider.
 func TestProviderRateLimit_SpacesEveryRequest(t *testing.T) {
-	const rps = 20 // one request every 50ms with burst 1
+	const rps = 10 // one request every 100ms with burst 1
 	vc := vendorCases[0]
 	for _, path := range providerPaths {
 		t.Run(path.name, func(t *testing.T) {
 			srv := newFakeVendorServer(t)
 			conv := openHTTPConv(t, path.opt(t, vc, srv.URL, testAPIKey,
-				"  rate_limit:\n    rps: 20\n    burst: 1\n",
+				"  rate_limit:\n    rps: 10\n    burst: 1\n",
 				sdk.ProviderSpec{RateLimit: pkgconfig.RateLimit{RPS: rps, Burst: 1}}))
 
 			ctx := context.Background()
@@ -134,9 +134,13 @@ func TestProviderRateLimit_SpacesEveryRequest(t *testing.T) {
 			got := srv.got()
 			require.Len(t, got, 3, "every turn reaches the server once")
 			span := got[2].At.Sub(got[0].At)
-			// Three requests at 20 rps with burst 1 take at least two
-			// intervals (100ms). Allow scheduling slack below that.
-			assert.GreaterOrEqual(t, span, 85*time.Millisecond,
+			// Three requests at 10 rps with burst 1 are released at least two
+			// intervals (200ms) apart. The span is measured at the server, and
+			// the first request also opens the connection, so it can arrive
+			// after its release by the setup time, shortening the span by as
+			// much. The 50ms margin covers that; without the limit the three
+			// arrive within a few milliseconds.
+			assert.GreaterOrEqual(t, span, 150*time.Millisecond,
 				"rate_limit was not applied: 3 requests arrived within %s", span)
 		})
 	}
