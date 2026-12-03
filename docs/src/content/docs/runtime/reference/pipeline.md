@@ -839,7 +839,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L258>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L267>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1605,7 +1605,7 @@ type CompactionStrategy interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L67-L199>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L67-L208>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -1709,11 +1709,12 @@ type CompositionExecutorDeps struct {
     // ToolCatalog, when set, is the session's tool catalog (runtime/toolset).
     // Each prompt and agent step is then offered, and may call, only the
     // tools toolset.ComputeStep computes for it: the names on the step's
-    // tools list that its prompt's tools list selects, and each capability's
+    // tools list that its prompt's tools list selects (the session's MCP
+    // tools among them, SessionMCPToolsSource), and each capability's
     // OfferInStep. A step with no tools list is offered nothing. ToolRegistry's
     // executors run them, ahead of the catalog's. A tool step whose tool the
-    // catalog holds runs on the catalog's definition; any other runs on
-    // ToolRegistry. Nil offers each step the registry's tools.
+    // catalog or the session's MCP tools hold runs on that definition; any
+    // other runs on ToolRegistry. Nil offers each step the registry's tools.
     ToolCatalog *toolset.Catalog
 
     // ToolCatalogSource, when set, returns the session's catalog as it is
@@ -1721,6 +1722,14 @@ type CompositionExecutorDeps struct {
     // changes (a host tool registered after it started) gives its steps the
     // current one. A nil result falls back to ToolCatalog.
     ToolCatalogSource func() *toolset.Catalog
+
+    // SessionMCPToolsSource, when set, returns the session's own MCP tools as
+    // they are when a step runs (toolset.StepInputs.SessionMCPTools): a tool
+    // step may run one, and an agent step whose tools list names one is
+    // offered it, as the session's prompts are. They run on ToolRegistry's
+    // executor for their Mode. Used with ToolCatalog; a catalog tool of the
+    // same name wins. Nil: the session has none.
+    SessionMCPToolsSource func() []*tools.ToolDescriptor
 
     // ToolScope is the session's identity scope, as capabilities read it to
     // decide a step's offer (capability.StepView.Scope). Used with

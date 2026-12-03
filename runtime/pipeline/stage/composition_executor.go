@@ -163,11 +163,12 @@ type CompositionExecutorDeps struct {
 	// ToolCatalog, when set, is the session's tool catalog (runtime/toolset).
 	// Each prompt and agent step is then offered, and may call, only the
 	// tools toolset.ComputeStep computes for it: the names on the step's
-	// tools list that its prompt's tools list selects, and each capability's
+	// tools list that its prompt's tools list selects (the session's MCP
+	// tools among them, SessionMCPToolsSource), and each capability's
 	// OfferInStep. A step with no tools list is offered nothing. ToolRegistry's
 	// executors run them, ahead of the catalog's. A tool step whose tool the
-	// catalog holds runs on the catalog's definition; any other runs on
-	// ToolRegistry. Nil offers each step the registry's tools.
+	// catalog or the session's MCP tools hold runs on that definition; any
+	// other runs on ToolRegistry. Nil offers each step the registry's tools.
 	ToolCatalog *toolset.Catalog
 
 	// ToolCatalogSource, when set, returns the session's catalog as it is
@@ -175,6 +176,14 @@ type CompositionExecutorDeps struct {
 	// changes (a host tool registered after it started) gives its steps the
 	// current one. A nil result falls back to ToolCatalog.
 	ToolCatalogSource func() *toolset.Catalog
+
+	// SessionMCPToolsSource, when set, returns the session's own MCP tools as
+	// they are when a step runs (toolset.StepInputs.SessionMCPTools): a tool
+	// step may run one, and an agent step whose tools list names one is
+	// offered it, as the session's prompts are. They run on ToolRegistry's
+	// executor for their Mode. Used with ToolCatalog; a catalog tool of the
+	// same name wins. Nil: the session has none.
+	SessionMCPToolsSource func() []*tools.ToolDescriptor
 
 	// ToolScope is the session's identity scope, as capabilities read it to
 	// decide a step's offer (capability.StepView.Scope). Used with
@@ -391,8 +400,8 @@ func (deps CompositionExecutorDeps) catalog() *toolset.Catalog {
 	return deps.ToolCatalog
 }
 
-// runToolStep runs a tool step's call. A tool the session's catalog offers
-// the step runs on its entry in a step toolset of that one tool
+// runToolStep runs a tool step's call. A tool the session's catalog or its
+// own MCP tools offer the step runs on its entry in a step toolset of that one tool
 // (toolset.ComputeStep): the catalog's definition, descriptor overrides and
 // exec bindings applied, and its executor, a capability's Bind included. Any
 // other tool runs on the registry, by name. Either way the call runs through
@@ -420,7 +429,8 @@ func (deps CompositionExecutorDeps) executeToolStepCall(
 	if cat := deps.catalog(); cat != nil {
 		only := []string{call.Name}
 		ts := toolset.NewStepToolset(cat, toolset.StepInputs{
-			StepTools: only, PromptTools: only, Scope: deps.ToolScope, Executors: deps.ToolRegistry.Executors(),
+			StepTools: only, PromptTools: only, Scope: deps.ToolScope,
+			SessionMCPTools: deps.sessionMCPTools(), Executors: deps.ToolRegistry.Executors(),
 		})
 		if e, ok := ts.Lookup(call.Name); ok {
 			return deps.ToolRegistry.ExecuteCallWith(ctx, e.Descriptor, e.Executor, call, nil)
@@ -444,8 +454,17 @@ func (deps CompositionExecutorDeps) stepToolset(step *composition.Step) *toolset
 	// read now, so one registered after the session started is used.
 	return toolset.NewStepToolset(cat, toolset.StepInputs{
 		StepTools: step.Tools, Scope: deps.ToolScope, PromptTools: promptTools,
-		Executors: deps.ToolRegistry.Executors(),
+		SessionMCPTools: deps.sessionMCPTools(), Executors: deps.ToolRegistry.Executors(),
 	})
+}
+
+// sessionMCPTools returns the session's own MCP tools as they are now
+// (SessionMCPToolsSource), or nil.
+func (deps CompositionExecutorDeps) sessionMCPTools() []*tools.ToolDescriptor {
+	if deps.SessionMCPToolsSource == nil {
+		return nil
+	}
+	return deps.SessionMCPToolsSource()
 }
 
 // stepProvider resolves the provider a step runs on: the step's own when a

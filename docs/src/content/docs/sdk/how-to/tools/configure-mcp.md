@@ -147,7 +147,9 @@ conv.EventBus().Subscribe(events.EventMCPToolsChanged, func(e *events.Event) {
 
 A tool the server removed stays offered until the conversation ends. A call to it does not reach the server, and the model gets `Tool execution failed: MCP tool <name> is no longer available: server "<server>" removed it after this conversation started`. This refusal covers the servers added with `WithMCP` and `WithMCPServer`; a tool of an MCP server the host wired into a registry passed with `WithToolRegistry` runs on the host's executor, which decides. When the host registry has an MCP executor, the conversation routes each call by the server name in the tool name: a tool of the conversation's own servers runs on the conversation's executor, any other on the host's.
 
-A fork (`conv.Fork()`) lists the servers again when it is created, so it takes each server's latest list, not the parent's snapshot.
+A fork (`conv.Fork()`) lists the servers again when it is created, so it takes each server's latest list, not the parent's snapshot. A server the fork cannot list keeps the tools the parent has.
+
+A composition step can use the conversation's MCP tools too. A `tool` step can name one, and an `agent` step is offered one when its `tools` list and its prompt's `tools` both name it.
 
 ## Verify
 

@@ -72,6 +72,33 @@ func (c *Conversation) takeMCPListing(server string, listed []mcp.Tool) {
 	c.checkMCPGrants()
 }
 
+// inheritMCPSnapshot gives a fork its parent's snapshot of each server the
+// fork has none of: one whose listing failed when the fork was built. A
+// server the fork listed keeps the fork's listing, and a later listing of an
+// inherited server is held, as for any snapshot (takeMCPListing).
+func (c *Conversation) inheritMCPSnapshot(parent *Conversation) {
+	parent.mcpMu.Lock()
+	inherited := make(map[string][]*tools.ToolDescriptor, len(parent.mcpSnapshot))
+	for server, ds := range parent.mcpSnapshot {
+		inherited[server] = slices.Clone(ds)
+	}
+	parent.mcpMu.Unlock()
+	if len(inherited) == 0 {
+		return
+	}
+	c.mcpMu.Lock()
+	if c.mcpSnapshot == nil {
+		c.mcpSnapshot = make(map[string][]*tools.ToolDescriptor, len(inherited))
+	}
+	for server, ds := range inherited {
+		if _, ok := c.mcpSnapshot[server]; !ok {
+			c.mcpSnapshot[server] = ds
+		}
+	}
+	c.mcpMu.Unlock()
+	c.checkMCPGrants()
+}
+
 // reportHeldMCPChange logs and emits a server's list change that the
 // conversation does not take: the tools now listed and not held, those held
 // and no longer listed, and the added tools a trailing-"*" entry of the

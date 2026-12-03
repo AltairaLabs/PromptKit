@@ -180,6 +180,11 @@ type Config struct {
 	// step sees a host tool registered after Open.
 	ToolCatalogSource func() *toolset.Catalog
 
+	// SessionMCPToolsSource, when set, returns the conversation's own MCP
+	// tools (stage.CompositionExecutorDeps.SessionMCPToolsSource), so a
+	// composition step can run and be offered them.
+	SessionMCPToolsSource func() []*tools.ToolDescriptor
+
 	// ToolCatalog is the catalog Toolset computes from. Each composition step
 	// is offered the tools toolset.ComputeStep computes on it
 	// (stage.CompositionExecutorDeps.ToolCatalog).
@@ -930,6 +935,8 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			ToolCatalog:       cfg.ToolCatalog,
 			ToolCatalogSource: cfg.ToolCatalogSource,
 			ToolScope:         cfg.ToolScope,
+			// The conversation's own MCP tools, which no registry holds.
+			SessionMCPToolsSource: cfg.SessionMCPToolsSource,
 			// The steps' tool calls count toward the workflow's
 			// max_tool_calls, as its states' calls do (#1785).
 			ToolCallRecorder: toolCallRecorder(cfg.WorkflowStateResolver),
