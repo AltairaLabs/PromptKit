@@ -132,52 +132,61 @@ func (c *Conversation) resumeResult(
 
 // failedClientAnswer is the result Resume gives the model for a client tool
 // that failed: its partial output, rewritten, when it produced one, then the
-// error.
+// error, then the note naming the outputs it presented.
 func (c *Conversation) failedClientAnswer(
 	ctx context.Context, call types.MessageToolCall, known bool, res *sdktools.ToolResolution,
 ) types.MessageToolResult {
 	errText := toolResultErrorText(res.Error)
 	content := "Tool error: " + errText
 	if len(res.ResultJSON) > 0 {
-		partial, _, err := c.rewriteAnswer(ctx, call, known, string(res.ResultJSON), nil)
+		partial, _, err := c.rewriteAnswer(ctx, call, known, string(res.ResultJSON), nil, nil)
 		if err != nil {
 			return c.settledFailure(ctx, call, err)
 		}
 		content = partial + "\n\n" + content
 	}
+	if note := types.PresentedOutputsNote(res.Outputs); note != "" {
+		content += "\n\n" + note
+	}
 	result := types.NewTextToolResult(res.ID, "", content)
 	result.Error = errText
+	result.Outputs = res.Outputs
 	return result
 }
 
-// clientAnswer is the result Resume gives the model for what a client sent.
+// clientAnswer is the result Resume gives the model for what a client sent,
+// followed by the note naming the outputs it presented.
 func (c *Conversation) clientAnswer(
 	ctx context.Context, call types.MessageToolCall, known bool, res *sdktools.ToolResolution,
 ) types.MessageToolResult {
-	text, parts, err := c.rewriteAnswer(ctx, call, known, string(res.ResultJSON), res.Parts)
+	text, parts, err := c.rewriteAnswer(ctx, call, known, string(res.ResultJSON), res.Parts, res.Outputs)
 	if err != nil {
 		return c.settledFailure(ctx, call, err)
 	}
 	if len(res.Parts) > 0 {
-		return types.MessageToolResult{ID: res.ID, Parts: parts}
+		return types.MessageToolResult{ID: res.ID, Parts: parts, Outputs: res.Outputs}
 	}
-	return types.NewTextToolResult(res.ID, "", text)
+	result := types.NewTextToolResult(res.ID, "", text)
+	result.Outputs = res.Outputs
+	return result
 }
 
 // rewriteAnswer prepares a client's answer to call, its text or (when given)
 // its parts, as the pipeline prepares a result (tools.BuildModelResult): each
 // text part passed through the conversation's ToolResultRewriter hooks, and
 // `""` for an empty text, rewriter or not; without formatting or the size
-// limit, so the answer stays as the client sent it.
+// limit, so the answer stays as the client sent it. The note naming outputs,
+// the outputs the answer presented, follows it.
 func (c *Conversation) rewriteAnswer(
 	ctx context.Context, call types.MessageToolCall, known bool, text string, parts []types.ContentPart,
+	outputs []types.PresentedOutput,
 ) (string, []types.ContentPart, error) {
 	rewrite, err := c.rewriterFor(ctx, call, known)
 	if err != nil {
 		return text, parts, err
 	}
 	given, err := tools.BuildModelResult(json.RawMessage(text), parts, tools.ModelResultOptions{
-		ToolName: call.Name, Rewrite: rewrite, Unformatted: true,
+		ToolName: call.Name, Rewrite: rewrite, Unformatted: true, Outputs: outputs,
 	})
 	return given.Text, given.Parts, err
 }

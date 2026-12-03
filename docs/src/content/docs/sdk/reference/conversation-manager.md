@@ -1570,11 +1570,11 @@ func (t ChunkType) String() string
 String returns the string representation of the chunk type.
 
 <a name="ClientToolHandler"></a>
-## type [ClientToolHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L53>)
+## type [ClientToolHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L54>)
 
 ClientToolHandler is a function that fulfills a client\-side tool call. It receives a context \(carrying the tool timeout from ClientConfig.TimeoutMs\) and a [ClientToolRequest](<#ClientToolRequest>) with the invocation details.
 
-The return value should be JSON\-serializable and will be sent back to the LLM as the tool result.
+The return value should be JSON\-serializable and will be sent back to the LLM as the tool result. A handler presents files to the person by returning a [PresentedResult](<#PresentedResult>).
 
 ```go
 type ClientToolHandler func(ctx context.Context, req ClientToolRequest) (any, error)
@@ -2025,7 +2025,7 @@ for chunk := range respCh {
 ```
 
 <a name="Conversation.DeferClientTool"></a>
-### func \(\*Conversation\) [DeferClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L122>)
+### func \(\*Conversation\) [DeferClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L123>)
 
 ```go
 func (c *Conversation) DeferClientTool(name string)
@@ -2075,7 +2075,7 @@ conv.EventBus().Subscribe(events.EventToolCallStarted, func(e *events.Event) {
 For convenience methods, see the \[hooks\] package.
 
 <a name="Conversation.FailClientTool"></a>
-### func \(\*Conversation\) [FailClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L1026>)
+### func \(\*Conversation\) [FailClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L1036>)
 
 ```go
 func (c *Conversation) FailClientTool(ctx context.Context, callID string, partial any, err error) error
@@ -2083,7 +2083,7 @@ func (c *Conversation) FailClientTool(ctx context.Context, callID string, partia
 
 FailClientTool reports that a deferred client tool failed.
 
-callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). partial, when not nil, is the output the tool produced before failing and must be JSON\-serializable. The model is told about the failure, the stored tool result carries err as its Error, and the tool.client.resolved event reports the call as an error. Call [Conversation.Resume](<#Conversation.Resume>) once every pending tool is resolved.
+callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). partial, when not nil, is the output the tool produced before failing and must be JSON\-serializable; a [PresentedResult](<#PresentedResult>) also keeps the files the tool presented before it failed. The model is told about the failure, the stored tool result carries err as its Error, and the tool.client.resolved event reports the call as an error. Call [Conversation.Resume](<#Conversation.Resume>) once every pending tool is resolved.
 
 <a name="Conversation.Fork"></a>
 ### func \(\*Conversation\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1754>)
@@ -2256,7 +2256,7 @@ Messages returns the conversation history.
 The returned slice is a copy \- modifying it does not affect the conversation.
 
 <a name="Conversation.OnClientTool"></a>
-### func \(\*Conversation\) [OnClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L78>)
+### func \(\*Conversation\) [OnClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L79>)
 
 ```go
 func (c *Conversation) OnClientTool(name string, handler ClientToolHandler)
@@ -2281,7 +2281,7 @@ conv.OnClientTool("get_location", func(ctx context.Context, req sdk.ClientToolRe
 ```
 
 <a name="Conversation.OnClientTools"></a>
-### func \(\*Conversation\) [OnClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L94>)
+### func \(\*Conversation\) [OnClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L95>)
 
 ```go
 func (c *Conversation) OnClientTools(handlers map[string]ClientToolHandler)
@@ -2709,7 +2709,7 @@ func (c *Conversation) PendingTools(ctx context.Context) ([]*sdktools.PendingToo
 PendingTools returns all pending tool calls awaiting approval for this conversation. With a durable store this reflects calls held by any instance, including ones that survived a restart. Returns nil \(no error\) when no store is configured.
 
 <a name="Conversation.RejectClientTool"></a>
-### func \(\*Conversation\) [RejectClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L363>)
+### func \(\*Conversation\) [RejectClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L367>)
 
 ```go
 func (c *Conversation) RejectClientTool(_ context.Context, callID, reason string)
@@ -2947,7 +2947,7 @@ A session whose Response\(\) is never called does not stall: the SDK drops outpu
 A chunk with Error set does not end the channel: some errors are reported while the session goes on \(a realtime tool turn a limit stopped, say\), and later input is still answered. The channel closes when the session ends, after any error that ended it.
 
 <a name="Conversation.Resume"></a>
-### func \(\*Conversation\) [Resume](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L394>)
+### func \(\*Conversation\) [Resume](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L398>)
 
 ```go
 func (c *Conversation) Resume(ctx context.Context) (*Response, error)
@@ -2960,7 +2960,7 @@ The resolved tool results are injected as tool\-result messages and a new LLM ro
 A client's result reaches the model as the JSON the client sent, unformatted and not truncated: the stored result is also what an AG\-UI consumer is shown as TOOL\_CALL\_RESULT when the history is replayed. It is passed through the conversation's hooks.ToolResultRewriter hooks \(a failed tool's partial output too\), so what is stored, and replayed, is the rewritten text. This differs from [Conversation.Continue](<#Conversation.Continue>) and [Conversation.ContinueDuplex](<#Conversation.ContinueDuplex>), which give the model an approved or answered result as a tool the pipeline ran would, formatted, rewritten and capped.
 
 <a name="Conversation.ResumeStream"></a>
-### func \(\*Conversation\) [ResumeStream](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L447>)
+### func \(\*Conversation\) [ResumeStream](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L451>)
 
 ```go
 func (c *Conversation) ResumeStream(ctx context.Context) <-chan StreamChunk
@@ -3152,7 +3152,7 @@ SendText sends text in duplex mode. Only available when the conversation was ope
 The text is the user's turn: it is saved to the state store and recorded \(WithRecording\) as a user message, ahead of the reply. It is not echoed on Response\(\).
 
 <a name="Conversation.SendToolResult"></a>
-### func \(\*Conversation\) [SendToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L311>)
+### func \(\*Conversation\) [SendToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L315>)
 
 ```go
 func (c *Conversation) SendToolResult(ctx context.Context, callID string, result any) error
@@ -3160,12 +3160,12 @@ func (c *Conversation) SendToolResult(ctx context.Context, callID string, result
 
 SendToolResult provides the result for a deferred client tool.
 
-callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). result should be JSON\-serializable.
+callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). result should be JSON\-serializable. A client that presented files to the person passes a [PresentedResult](<#PresentedResult>): its Result is the result, and its Outputs are listed by the resumed turn's [Response.Outputs](<#Response.Outputs>) and named to the model in a note after the result.
 
 After all pending tools have been resolved \(via SendToolResult or RejectClientTool\), call [Conversation.Resume](<#Conversation.Resume>) to continue the pipeline.
 
 <a name="Conversation.SendToolResultMultimodal"></a>
-### func \(\*Conversation\) [SendToolResultMultimodal](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L338>)
+### func \(\*Conversation\) [SendToolResultMultimodal](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L342>)
 
 ```go
 func (c *Conversation) SendToolResultMultimodal(ctx context.Context, callID string, parts []types.ContentPart) error
@@ -6944,7 +6944,7 @@ func WithPlatformRegion(region string) PlatformOption
 WithPlatformRegion sets the cloud region.
 
 <a name="PresentedResult"></a>
-## type [PresentedResult](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/presented_result.go#L33-L39>)
+## type [PresentedResult](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/presented_result.go#L38-L44>)
 
 PresentedResult is a tool handler's result together with the files the call presented to the person, such as a chart or a report a sandbox produced. A handler presents files by returning one in place of its result:
 
@@ -6961,7 +6961,7 @@ conv.OnTool("plot", func(args map[string]any) (any, error) {
 })
 ```
 
-Every handler that returns a value can return one, as a value or a pointer: those of [Conversation.OnTool](<#Conversation.OnTool>), [Conversation.OnTools](<#Conversation.OnTools>), [Conversation.OnToolCtx](<#Conversation.OnToolCtx>), [Conversation.OnToolCall](<#Conversation.OnToolCall>) and the execution handlers of [Conversation.OnToolAsync](<#Conversation.OnToolAsync>), [Conversation.OnToolAsyncWithContext](<#Conversation.OnToolAsyncWithContext>) and [Conversation.OnToolAsyncCall](<#Conversation.OnToolAsyncCall>), approved calls included.
+Every handler that returns a value can return one, as a value or a pointer: those of [Conversation.OnTool](<#Conversation.OnTool>), [Conversation.OnTools](<#Conversation.OnTools>), [Conversation.OnToolCtx](<#Conversation.OnToolCtx>), [Conversation.OnToolCall](<#Conversation.OnToolCall>) and the execution handlers of [Conversation.OnToolAsync](<#Conversation.OnToolAsync>), [Conversation.OnToolAsyncWithContext](<#Conversation.OnToolAsyncWithContext>) and [Conversation.OnToolAsyncCall](<#Conversation.OnToolAsyncCall>), approved calls included, and a client tool's: a [ClientToolHandler](<#ClientToolHandler>)'s, and the answer a caller gives [Conversation.SendToolResult](<#Conversation.SendToolResult>) or the partial output it gives [Conversation.FailClientTool](<#Conversation.FailClientTool>). A client's Result may be content parts \(\[\]types.ContentPart\), given to the model as [Conversation.SendToolResultMultimodal](<#Conversation.SendToolResultMultimodal>) gives them.
 
 Result is serialized and sent to the model as a handler's return value is, followed by a note naming each output \(types.PresentedOutputsNote\). The outputs themselves are never sent to the model: they are kept on the call's tool result \(types.MessageToolResult.Outputs\), listed by [Response.Outputs](<#Response.Outputs>), streamed as [ChunkOutputPresented](<#ChunkText>) chunks and reported with a tool.output.presented event. A handler that returns an error presents nothing.
 

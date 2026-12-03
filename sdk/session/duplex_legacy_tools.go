@@ -260,7 +260,7 @@ func addCompletedTool(
 		// multimodal result's parts as it follows its text.
 		toolResult.Parts = ar.Parts
 		if note := types.PresentedOutputsNote(ar.Outputs); note != "" {
-			toolResult.Parts = append(append([]types.ContentPart(nil), ar.Parts...), types.NewTextPart(note))
+			toolResult.Parts = append(append([]types.ContentPart(nil), ar.Parts...), types.NewTextPart("\n\n"+note))
 		}
 	}
 	toolResult.Outputs = ar.Outputs

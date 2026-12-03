@@ -109,7 +109,7 @@ func TestDuplexSession_MultimodalResultRecordsTheNote(t *testing.T) {
 	require.Len(t, results, 1)
 	tr := results[0].ToolResult
 	require.NotNil(t, tr)
-	assert.Equal(t, []types.ContentPart{types.NewTextPart("plotted"), image, types.NewTextPart(note)}, tr.Parts)
+	assert.Equal(t, []types.ContentPart{types.NewTextPart("plotted"), image, types.NewTextPart("\n\n" + note)}, tr.Parts)
 	assert.Equal(t, []types.PresentedOutput{legacyChart}, tr.Outputs)
 }
 

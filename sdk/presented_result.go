@@ -21,7 +21,12 @@ import "github.com/AltairaLabs/PromptKit/runtime/v2/types"
 // those of [Conversation.OnTool], [Conversation.OnTools],
 // [Conversation.OnToolCtx], [Conversation.OnToolCall] and the execution
 // handlers of [Conversation.OnToolAsync], [Conversation.OnToolAsyncWithContext]
-// and [Conversation.OnToolAsyncCall], approved calls included.
+// and [Conversation.OnToolAsyncCall], approved calls included, and a client
+// tool's: a [ClientToolHandler]'s, and the answer a caller gives
+// [Conversation.SendToolResult] or the partial output it gives
+// [Conversation.FailClientTool]. A client's Result may be content parts
+// ([]types.ContentPart), given to the model as
+// [Conversation.SendToolResultMultimodal] gives them.
 //
 // Result is serialized and sent to the model as a handler's return value is,
 // followed by a note naming each output (types.PresentedOutputsNote). The
@@ -42,13 +47,22 @@ type PresentedResult struct {
 // is given and the outputs it presented: a PresentedResult's (value or
 // non-nil pointer), else the value as it is with none.
 func presentedResultOf(v any) (any, []types.PresentedOutput) {
-	switch r := v.(type) {
-	case PresentedResult:
+	if r, ok := asPresentedResult(v); ok {
 		return r.Result, r.Outputs
-	case *PresentedResult:
-		if r != nil {
-			return r.Result, r.Outputs
-		}
 	}
 	return v, nil
+}
+
+// asPresentedResult returns v as a PresentedResult when it is one (a value or
+// a non-nil pointer).
+func asPresentedResult(v any) (PresentedResult, bool) {
+	switch r := v.(type) {
+	case PresentedResult:
+		return r, true
+	case *PresentedResult:
+		if r != nil {
+			return *r, true
+		}
+	}
+	return PresentedResult{}, false
 }

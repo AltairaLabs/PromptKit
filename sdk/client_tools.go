@@ -49,7 +49,8 @@ type ClientToolRequest struct {
 // and a [ClientToolRequest] with the invocation details.
 //
 // The return value should be JSON-serializable and will be sent back to the
-// LLM as the tool result.
+// LLM as the tool result. A handler presents files to the person by returning
+// a [PresentedResult].
 type ClientToolHandler func(ctx context.Context, req ClientToolRequest) (any, error)
 
 // OnClientTool binds name as a client tool served by handler.
@@ -304,7 +305,10 @@ func deferredClientTool(descriptor *tools.ToolDescriptor, args json.RawMessage) 
 // SendToolResult provides the result for a deferred client tool.
 //
 // callID must match one of the [PendingClientTool.CallID] values returned in
-// the [Response]. result should be JSON-serializable.
+// the [Response]. result should be JSON-serializable. A client that presented
+// files to the person passes a [PresentedResult]: its Result is the result,
+// and its Outputs are listed by the resumed turn's [Response.Outputs] and
+// named to the model in a note after the result.
 //
 // After all pending tools have been resolved (via SendToolResult or
 // RejectClientTool), call [Conversation.Resume] to continue the pipeline.
@@ -658,7 +662,7 @@ func (c *Conversation) admitDeferredResults(
 			continue
 		}
 		if err := c.admitWorkflowAndSettled(name, limit); err != nil {
-			res.Result, res.ResultJSON, res.Parts, res.Error = nil, nil, nil, err
+			res.Result, res.ResultJSON, res.Parts, res.Outputs, res.Error = nil, nil, nil, nil, err
 		}
 	}
 }
@@ -830,19 +834,23 @@ func (e *clientExecutor) executeHandler(
 // executeHandlerAsync runs a ClientToolHandler and returns a ToolExecutionResult.
 // If the handler returns []types.ContentPart, the parts are stored directly
 // instead of being JSON-serialized. Other return types are JSON-serialized as usual.
+// A PresentedResult's Result is taken the same way, and its Outputs are the
+// call's.
 func (e *clientExecutor) executeHandlerAsync(
 	ctx context.Context, handler ClientToolHandler, req ClientToolRequest,
 ) (*tools.ToolExecutionResult, error) {
-	result, err := handler(ctx, req)
+	returned, err := handler(ctx, req)
 	if err != nil {
 		return nil, err
 	}
+	result, outputs := presentedResultOf(returned)
 
 	// Check for multimodal content parts
 	if parts, ok := result.([]types.ContentPart); ok {
 		return &tools.ToolExecutionResult{
-			Status: tools.ToolStatusComplete,
-			Parts:  parts,
+			Status:  tools.ToolStatusComplete,
+			Parts:   parts,
+			Outputs: outputs,
 		}, nil
 	}
 
@@ -855,6 +863,7 @@ func (e *clientExecutor) executeHandlerAsync(
 	return &tools.ToolExecutionResult{
 		Status:  tools.ToolStatusComplete,
 		Content: resultJSON,
+		Outputs: outputs,
 	}, nil
 }
 
@@ -1019,7 +1028,8 @@ func answeredSinceLastAssistant(history []types.Message) []string {
 //
 // callID must match one of the [PendingClientTool.CallID] values returned in
 // the [Response]. partial, when not nil, is the output the tool produced
-// before failing and must be JSON-serializable. The model is told about the
+// before failing and must be JSON-serializable; a [PresentedResult] also
+// keeps the files the tool presented before it failed. The model is told about the
 // failure, the stored tool result carries err as its Error, and the
 // tool.client.resolved event reports the call as an error. Call
 // [Conversation.Resume] once every pending tool is resolved.
