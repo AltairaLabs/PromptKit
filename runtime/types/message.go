@@ -62,6 +62,18 @@ type Message struct {
 // both.
 const MetaToolsOffered = "_tools_offered"
 
+// MetaPresentedOutputs is the Message.Meta key carrying the files a turn's
+// tools presented to the person when no tool result message in the
+// transcript carries them: a composition's assistant message holds the
+// outputs its steps' calls presented (a tool step's, and those of a prompt or
+// agent step's tool loop), in the order presented, since the steps' calls are
+// not part of the turn's transcript. Elsewhere outputs stay on the tool result
+// message (MessageToolResult.Outputs).
+//
+// The value is []PresentedOutput when freshly stamped and []any after a JSON
+// round-trip through a state store.
+const MetaPresentedOutputs = "_presented_outputs"
+
 // Canonical finish reasons. Each provider normalizes its raw wire value onto
 // one of these before populating Message.FinishReason, so consumers can
 // reliably detect e.g. an output-cap truncation regardless of provider. An

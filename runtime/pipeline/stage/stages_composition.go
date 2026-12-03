@@ -24,21 +24,24 @@ const compositionSnapshotMetaKey = "_composition_snapshot"
 // step DAG via the engine, and emits one assistant element carrying the
 // structured output.
 type CompositionStage struct {
-	name     string
-	comp     *composition.Composition
-	eng      *engine.Engine
-	recorder *CompositionRecorder
-	emitter  *events.Emitter
+	name      string
+	comp      *composition.Composition
+	eng       *engine.Engine
+	recorder  *CompositionRecorder
+	emitter   *events.Emitter
+	presented *presentedCollector
 }
 
 // NewCompositionStage builds a CompositionStage from a composition spec and the
 // runtime collaborators its steps need.
 func NewCompositionStage(name string, comp *composition.Composition, deps CompositionExecutorDeps) *CompositionStage {
+	deps.presented = &presentedCollector{}
 	return &CompositionStage{
-		name:    name,
-		comp:    comp,
-		eng:     compositionEngine(engine.New(NewCompositionStepExecutor(deps)), deps),
-		emitter: deps.Emitter,
+		name:      name,
+		comp:      comp,
+		eng:       compositionEngine(engine.New(NewCompositionStepExecutor(deps)), deps),
+		emitter:   deps.Emitter,
+		presented: deps.presented,
 	}
 }
 
@@ -69,12 +72,19 @@ func NewCompositionStageWithRecorder(
 	name string, comp *composition.Composition,
 	deps CompositionExecutorDeps, rec *CompositionRecorder,
 ) *CompositionStage {
+	if rec == nil {
+		// A nil *CompositionRecorder in the engine's Recorder interface is not
+		// a nil Recorder: the engine would call it.
+		return NewCompositionStage(name, comp, deps)
+	}
+	deps.presented = &presentedCollector{}
 	return &CompositionStage{
-		name:     name,
-		comp:     comp,
-		eng:      compositionEngine(engine.NewWithRecorder(NewCompositionStepExecutor(deps), rec), deps),
-		recorder: rec,
-		emitter:  deps.Emitter,
+		name:      name,
+		comp:      comp,
+		eng:       compositionEngine(engine.NewWithRecorder(NewCompositionStepExecutor(deps), rec), deps),
+		recorder:  rec,
+		emitter:   deps.Emitter,
+		presented: deps.presented,
 	}
 }
 
@@ -103,11 +113,12 @@ func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement,
 			continue
 		}
 		result, err := s.execute(ctx, elem.Message)
+		presented := s.presented.take()
 		if err != nil {
 			return err
 		}
 		executed = true
-		assistant := s.resultMessage(result)
+		assistant := s.resultMessage(result, presented)
 		select {
 		case out <- NewMessageElement(assistant):
 		case <-ctx.Done():
@@ -118,16 +129,20 @@ func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement,
 }
 
 // resultMessage builds the assistant message carrying the composition output,
-// with the recorder's snapshot (when any) under compositionSnapshotMetaKey.
-func (s *CompositionStage) resultMessage(result json.RawMessage) *types.Message {
+// with the recorder's snapshot (when any) under compositionSnapshotMetaKey and
+// the files the steps presented (when any) under types.MetaPresentedOutputs.
+func (s *CompositionStage) resultMessage(result json.RawMessage, presented []types.PresentedOutput) *types.Message {
 	assistant := &types.Message{Role: core.RoleAssistant, Content: string(result)}
 	if s.recorder != nil {
 		if snap := s.recorder.Snapshot(); snap != nil {
-			if assistant.Meta == nil {
-				assistant.Meta = map[string]interface{}{}
-			}
-			assistant.Meta[compositionSnapshotMetaKey] = snap
+			assistant.Meta = map[string]interface{}{compositionSnapshotMetaKey: snap}
 		}
+	}
+	if len(presented) > 0 {
+		if assistant.Meta == nil {
+			assistant.Meta = map[string]interface{}{}
+		}
+		assistant.Meta[types.MetaPresentedOutputs] = presented
 	}
 	return assistant
 }
