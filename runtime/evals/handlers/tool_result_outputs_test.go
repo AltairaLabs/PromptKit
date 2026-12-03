@@ -137,3 +137,33 @@ func TestToolResultHasMedia_NamesTheToolThatPresented(t *testing.T) {
 	assert.Equal(t, "plot", res.Details[valueKeyTool])
 	assert.Equal(t, `tool "plot" returned media of type "image" (1 found)`, res.Explanation)
 }
+
+// The first tool with a match is named, even when a later one matches too,
+// and a count short of min_count says so.
+func TestToolResultMediaChecks_NameTheFirstToolAndExplainAShortCount(t *testing.T) {
+	chart := types.PresentedOutput{ID: "o1", Filename: "chart.png", MIMEType: "image/png"}
+	evalCtx := &evals.EvalContext{ToolCalls: []evals.ToolCallRecord{
+		{ToolName: "plot", Outputs: []types.PresentedOutput{chart}},
+		{ToolName: "render", Outputs: []types.PresentedOutput{chart}},
+	}}
+	res, err := (&ToolResultMediaTypeHandler{}).Eval(context.Background(), evalCtx,
+		map[string]any{"mime_type": "image/png", "min_count": 3})
+	require.NoError(t, err)
+	assert.Equal(t, boolScore(false), res.Score)
+	assert.Equal(t, "plot", res.Details[valueKeyTool])
+	assert.Equal(t, `found 2 tool result media with MIME type "image/png", need at least 3`, res.Explanation)
+}
+
+// A text part is never media, whatever it carries.
+func TestToolResultMediaType_TextPartIsNotMedia(t *testing.T) {
+	text := types.NewTextPart("caption")
+	text.Media = &types.MediaContent{MIMEType: "image/png"}
+	evalCtx := &evals.EvalContext{ToolCalls: []evals.ToolCallRecord{
+		{ToolName: "plot", Result: []types.ContentPart{text}},
+	}}
+	res, err := (&ToolResultMediaTypeHandler{}).Eval(context.Background(), evalCtx,
+		map[string]any{"mime_type": "image/png"})
+	require.NoError(t, err)
+	assert.Equal(t, boolScore(false), res.Score)
+	assert.Equal(t, 0, res.Details[keyCount])
+}
