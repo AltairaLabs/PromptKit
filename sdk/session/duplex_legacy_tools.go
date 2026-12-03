@@ -193,7 +193,9 @@ func addPendingTool(
 }
 
 // addHandledResult appends a result for a tool that was handled directly by the HITL checker
-// (i.e., the check passed and the handler executed immediately).
+// (i.e., the check passed and the handler executed immediately). The outputs
+// the checker reports the call presented (HandlerOutputs) are kept as a call
+// the registry runs keeps them (addCompletedTool).
 func addHandledResult(result *duplexToolExecutionResult, tc types.MessageToolCall, cr *AsyncToolCheckResult) {
 	isError := cr.HandlerError != nil
 	var resultStr string
@@ -202,20 +204,32 @@ func addHandledResult(result *duplexToolExecutionResult, tc types.MessageToolCal
 	} else {
 		resultStr = string(cr.HandlerResult)
 	}
+	given := withPresentedNote(resultStr, cr.HandlerOutputs)
 
 	result.Completed.ProviderResponses = append(result.Completed.ProviderResponses, providers.ToolResponse{
 		ToolCallID: tc.ID,
-		Result:     resultStr,
+		Result:     given,
 		IsError:    isError,
 	})
 
-	toolResult := types.NewTextToolResult(tc.ID, tc.Name, resultStr)
+	toolResult := types.NewTextToolResult(tc.ID, tc.Name, given)
 	if isError {
 		toolResult.Error = resultStr
 	}
+	toolResult.Outputs = cr.HandlerOutputs
 	result.Completed.ResultMessages = append(
 		result.Completed.ResultMessages, types.NewToolResultMessage(toolResult),
 	)
+}
+
+// withPresentedNote is text followed by the note naming outputs, set off by a
+// blank line: what the model is given for a result whose call presented them.
+// It is text as it is when there are none.
+func withPresentedNote(text string, outputs []types.PresentedOutput) string {
+	if note := types.PresentedOutputsNote(outputs); note != "" {
+		return text + "\n\n" + note
+	}
+	return text
 }
 
 // addCompletedTool appends a completed (or failed) tool result. The outputs
@@ -229,10 +243,7 @@ func addCompletedTool(
 	if isError && ar.Error != "" {
 		resultStr = ar.Error
 	}
-	given := resultStr
-	if note := types.PresentedOutputsNote(ar.Outputs); note != "" {
-		given += "\n\n" + note
-	}
+	given := withPresentedNote(resultStr, ar.Outputs)
 
 	result.Completed.ProviderResponses = append(result.Completed.ProviderResponses, providers.ToolResponse{
 		ToolCallID: tc.ID,
@@ -245,7 +256,12 @@ func addCompletedTool(
 		toolResult.Error = resultStr
 	}
 	if len(ar.Parts) > 0 {
+		// The history holds what the model was given: the note follows a
+		// multimodal result's parts as it follows its text.
 		toolResult.Parts = ar.Parts
+		if note := types.PresentedOutputsNote(ar.Outputs); note != "" {
+			toolResult.Parts = append(append([]types.ContentPart(nil), ar.Parts...), types.NewTextPart(note))
+		}
 	}
 	toolResult.Outputs = ar.Outputs
 	result.Completed.ResultMessages = append(
