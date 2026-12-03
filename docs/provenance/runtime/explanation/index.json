@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/index.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -11,8 +11,8 @@
     "runtime/pipeline/stage/stages_core.go:42",
     "runtime/pipeline/stage/stages_utilities.go:167",
     "runtime/pipeline/stage/stages_utilities.go:419",
-    "sdk/internal/pipeline/builder.go:570",
-    "sdk/internal/pipeline/builder.go:621"
+    "sdk/internal/pipeline/builder.go:593",
+    "sdk/internal/pipeline/builder.go:644"
    ]
   },
   {
@@ -28,7 +28,7 @@
    "claim": "Three modes text, VAD, ASM",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:918-949"
+    "sdk/internal/pipeline/builder.go:944-976"
    ]
   },
   {
@@ -36,7 +36,7 @@
    "claim": "Each stage runs in its own goroutine joined by channels",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:571-611"
+    "runtime/pipeline/stage/pipeline.go:587-627"
    ]
   },
   {
@@ -45,7 +45,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/tools/registry.go:82",
-    "runtime/tools/types.go:462"
+    "runtime/tools/types.go:528"
    ]
   }
  ]

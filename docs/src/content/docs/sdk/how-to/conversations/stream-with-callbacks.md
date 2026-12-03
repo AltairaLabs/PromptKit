@@ -4,7 +4,7 @@ description: Receive text deltas, client tool requests, tool approvals and the f
 sidebar:
   order: 9
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - sdk/stream_events.go
 ---
@@ -66,7 +66,7 @@ When `ReplacesText` is true, `Delta` replaces all the text streamed before it in
 
 To act on a `ToolApprovalEvent`, call `ResolveTool` or `RejectTool` with `e.Tool.ID`, then `Continue`.
 
-Tool-call, tool-result, reasoning, media and provider-call-end chunks produce no event. Read them with `Stream` when you need them.
+Tool-call, tool-result, output-presented, reasoning, media and provider-call-end chunks produce no event. Read them with `Stream` when you need them.
 
 With no handler registered, `StreamWithCallback` discards every chunk and returns the final response.
 

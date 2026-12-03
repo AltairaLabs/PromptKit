@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/voice/choose-voice-mode.md",
- "commit": "5831cdda86020026114f98e68b7a221ef385512b",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -9,7 +9,7 @@
    "evidence": [
     "runtime/providers/gemini/streaming_support.go:335",
     "runtime/providers/openai/streaming_support.go:145",
-    "sdk/sdk.go:360"
+    "sdk/sdk.go:366"
    ]
   },
   {
@@ -25,7 +25,7 @@
    "claim": "non-streaming provider refused unless VAD or ingestion",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:360"
+    "sdk/sdk.go:366"
    ]
   },
   {
@@ -33,7 +33,7 @@
    "claim": "nil VADModeConfig uses DefaultVADModeConfig",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3553"
+    "sdk/options.go:3578"
    ]
   },
   {
@@ -41,7 +41,7 @@
    "claim": "Zero-valued VADModeConfig fields take defaults: 800ms silence, 200ms minimum speech, 30s maximum turn, 16000 Hz, voice alloy",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3510",
+    "sdk/options.go:3535",
     "sdk/options.go:54"
    ]
   },
@@ -59,7 +59,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/gemini/setup.go:75",
-    "sdk/options.go:3443"
+    "sdk/options.go:3468"
    ]
   },
   {
@@ -91,9 +91,9 @@
    "claim": "A nil STT or TTS service passed to WithVADMode keeps the one an earlier WithSTTProvider, WithTTS or WithTTSProvider option configured.",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3243",
-    "sdk/options.go:3281",
-    "sdk/options.go:3553"
+    "sdk/options.go:3268",
+    "sdk/options.go:3306",
+    "sdk/options.go:3578"
    ]
   },
   {
@@ -111,10 +111,10 @@
    "claim": "A realtime duplex session's tool policy is WithToolPolicy with WithLimits' round limit applied (ApplyLimits), merged with the prompt's tool_policy",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:249-256",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:252-259",
     "sdk/conversation.go:1005-1015",
     "sdk/conversation.go:858",
-    "sdk/internal/pipeline/builder.go:953"
+    "sdk/internal/pipeline/builder.go:962"
    ]
   },
   {
@@ -141,8 +141,8 @@
    "claim": "The toolset refreshes as each tool turn begins, so a tool registered mid-session reaches an audio-only session, and an unchanged refresh sends no update.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:107",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:502",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:110",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:506",
     "sdk/conversation.go:845"
    ]
   },
@@ -152,7 +152,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:103",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:309"
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:313"
    ]
   }
  ]

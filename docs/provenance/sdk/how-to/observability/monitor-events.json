@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/observability/monitor-events.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -21,7 +21,7 @@
    "verdict": "false",
    "evidence": [
     "sdk/hooks/events.go:23",
-    "sdk/sdk.go:761"
+    "sdk/sdk.go:767"
    ]
   },
   {
@@ -30,8 +30,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/persist/stages_message_broadcast.go:90",
-    "sdk/internal/pipeline/builder.go:738",
-    "sdk/sdk.go:799"
+    "sdk/internal/pipeline/builder.go:761",
+    "sdk/sdk.go:805"
    ]
   },
   {
@@ -39,7 +39,7 @@
    "claim": "A hooks handler stops when the conversation and forks sharing its bus close, also on a supplied bus",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:2280",
+    "sdk/conversation.go:2339",
     "sdk/hooks/events.go:29"
    ]
   },
@@ -65,8 +65,8 @@
    "claim": "User message has Content empty and text in Parts; assistant has Content set; GetContent applies the canonical precedence",
    "verdict": "true",
    "evidence": [
-    "runtime/events/message_created_data.go:91",
-    "runtime/events/types.go:838"
+    "runtime/events/message_created_data.go:93",
+    "runtime/events/types.go:869"
    ]
   },
   {
@@ -93,7 +93,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/types.go:19",
-    "runtime/events/types.go:206"
+    "runtime/events/types.go:211"
    ]
   },
   {
@@ -101,8 +101,8 @@
    "claim": "ValidationEventData fields ValidatorName, Score (0-1), Enforced, Violations, Duration",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:603",
-    "runtime/events/types.go:611"
+    "runtime/events/types.go:631",
+    "runtime/events/types.go:639"
    ]
   },
   {
@@ -110,7 +110,7 @@
    "claim": "Event struct has Type, Timestamp, RunID, SessionID, ConversationID, Data",
    "verdict": "false",
    "evidence": [
-    "runtime/events/types.go:215"
+    "runtime/events/types.go:220"
    ]
   },
   {
@@ -118,8 +118,8 @@
    "claim": "TemplateRenderedData fields TaskType, SystemPrompt, PromptHash, VariablesUsed, UnusedVariables, FragmentsUsed, RenderPasses; TemplateFailedData Error, UnresolvedPlaceholders",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:1425",
-    "runtime/events/types.go:1437"
+    "runtime/events/types.go:1456",
+    "runtime/events/types.go:1468"
    ]
   },
   {
@@ -129,7 +129,7 @@
    "evidence": [
     "runtime/metrics/collector.go:231",
     "runtime/metrics/collector.go:299",
-    "sdk/options.go:1407"
+    "sdk/options.go:1418"
    ]
   },
   {
@@ -168,7 +168,7 @@
    "claim": "Session recording example at /sdk/examples/session-recording/ gives a lossless record with full binary",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:786"
+    "sdk/sdk.go:792"
    ]
   },
   {
@@ -176,9 +176,9 @@
    "claim": "Close waits for in-flight pipeline events to reach subscribers",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1936",
-    "sdk/conversation.go:2007",
-    "sdk/conversation.go:2012"
+    "sdk/conversation.go:1995",
+    "sdk/conversation.go:2066",
+    "sdk/conversation.go:2071"
    ]
   },
   {
@@ -195,8 +195,8 @@
    "claim": "A supplied bus is left open by Close; the caller closes it",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1896-1898",
-    "sdk/sdk.go:771"
+    "sdk/conversation.go:1951-1953",
+    "sdk/sdk.go:777"
    ]
   },
   {
@@ -204,8 +204,8 @@
    "claim": "Every validation event payload is *events.ValidationEventData; hooks.OnValidationFailed delivers only name and error",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:603",
-    "runtime/events/types.go:682",
+    "runtime/events/types.go:631",
+    "runtime/events/types.go:710",
     "sdk/hooks/events.go:85"
    ]
   },
@@ -214,7 +214,7 @@
    "claim": "Page Go snippets compile and run against sdk.Open with a mock provider",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:1425",
+    "runtime/events/types.go:1456",
     "sdk/hooks/events.go:53"
    ]
   },

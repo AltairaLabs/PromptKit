@@ -4,10 +4,9 @@ description: Stream live audio into a duplex voice session, tune when a turn end
 sidebar:
   order: 2
 verified:
-  commit: 956bd4a211f40367ac162754370cb41c84f8fc3f
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/audio/silence.go
-    - runtime/pipeline/stage/internal/duplex/playout_hold.go
     - runtime/pipeline/stage/internal/voice/stages_speech.go
     - sdk/conversation.go
     - sdk/options.go

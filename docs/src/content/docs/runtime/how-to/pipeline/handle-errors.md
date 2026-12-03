@@ -4,7 +4,7 @@ description: Detect, classify and recover from a failed pipeline turn.
 sidebar:
   order: 5
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/pipeline/stage/builder.go
     - runtime/pipeline/stage/config.go
@@ -12,7 +12,6 @@ verified:
     - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/pipeline/stage/pipeline.go
     - runtime/providers/errors.go
-    - runtime/providers/stream_retry.go
 ---
 
 Detect why a pipeline turn failed, and retry it or fall back to another provider.
@@ -70,7 +69,7 @@ case providers.IsTransient(err):
 }
 ```
 
-`providers.IsTransient` is false for context cancellation and deadlines, for stream idle timeouts, and for a provider credential that could not be applied.
+`providers.IsTransient` is false for context cancellation and deadlines, for stream idle timeouts, for a stop at a runtime limit (an error that matches `limits.ErrBudgetExhausted`, such as the pipeline's `ExecutionTimeout` or `MaxCostUSD`), and for a provider credential that could not be applied. A connection failure whose request context had already ended carries that stop, so it is not transient either.
 
 ## 3. Retry transient failures
 

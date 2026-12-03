@@ -307,8 +307,8 @@ func deferredClientTool(descriptor *tools.ToolDescriptor, args json.RawMessage) 
 // callID must match one of the [PendingClientTool.CallID] values returned in
 // the [Response]. result should be JSON-serializable. A client that presented
 // files to the person passes a [PresentedResult]: its Result is the result,
-// and its Outputs are listed by the resumed turn's [Response.Outputs] and
-// named to the model in a note after the result.
+// and its Outputs are listed by the resumed turn's [Response.Outputs]. The
+// model is given the Result alone: the Outputs are metadata.
 //
 // After all pending tools have been resolved (via SendToolResult or
 // RejectClientTool), call [Conversation.Resume] to continue the pipeline.

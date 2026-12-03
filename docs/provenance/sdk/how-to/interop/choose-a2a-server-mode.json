@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/interop/choose-a2a-server-mode.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "server/a2a/handler.go:103",
-    "server/a2a/server.go:395"
+    "server/a2a/server.go:398"
    ]
   },
   {
@@ -16,7 +16,7 @@
    "claim": "NewServer opens a conversation per contextID, caches it, reuses it, expires it on a TTL",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1580",
+    "server/a2a/server.go:1597",
     "server/a2a/server.go:240"
    ]
   },
@@ -52,8 +52,8 @@
    "claim": "Two callers presenting the same contextID share a conversation unless WithTaskOwner scopes tasks",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1654",
-    "server/a2a/server.go:1671"
+    "server/a2a/server.go:1671",
+    "server/a2a/server.go:1688"
    ]
   },
   {
@@ -62,7 +62,7 @@
    "verdict": "false",
    "evidence": [
     "sdk/a2a_exports.go:23",
-    "sdk/a2a_exports.go:61-104"
+    "sdk/a2a_exports.go:65-108"
    ]
   },
   {
@@ -79,7 +79,7 @@
    "claim": "Handler() returns http.Handler serving agent card, POST /a2a, /healthz, /readyz",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:482"
+    "server/a2a/server.go:485"
    ]
   },
   {
@@ -87,7 +87,7 @@
    "claim": "Card at /.well-known/agent-card.json; a card with no interfaces points at /a2a on that host",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:331",
+    "runtime/a2a/client.go:332",
     "server/a2a/protocol.go:204"
    ]
   },
@@ -104,9 +104,9 @@
    "claim": "Event kinds EventText, EventMedia, EventClientTool, EventPending, EventDone; Error set fails the turn; EventClientTool moves task to input_required",
    "verdict": "true",
    "evidence": [
-    "server/a2a/conversation.go:60-102",
-    "server/a2a/server.go:1347-1353",
-    "server/a2a/server_stream.go:276-290"
+    "server/a2a/conversation.go:60-121",
+    "server/a2a/server.go:1352-1366",
+    "server/a2a/server_stream.go:331-334"
    ]
   },
   {
@@ -114,7 +114,7 @@
    "claim": "message/send: text is concatenation of text events; parts one per text run and one per media event",
    "verdict": "true",
    "evidence": [
-    "server/a2a/handler.go:204-225"
+    "server/a2a/handler.go:209-230"
    ]
   },
   {
@@ -132,8 +132,8 @@
    "verdict": "true",
    "evidence": [
     "server/a2a/ownership.go:65-74",
-    "server/a2a/server.go:1498",
-    "server/a2a/server.go:783-794"
+    "server/a2a/server.go:1515",
+    "server/a2a/server.go:786-797"
    ]
   },
   {
@@ -141,7 +141,7 @@
    "claim": "Without WithTaskOwner ListTasks requires a contextId",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1498-1502"
+    "server/a2a/server.go:1515-1519"
    ]
   },
   {
@@ -150,7 +150,7 @@
    "verdict": "true",
    "evidence": [
     "server/a2a/ownership.go:112",
-    "server/a2a/server.go:1654"
+    "server/a2a/server.go:1671"
    ]
   },
   {
@@ -168,7 +168,7 @@
    "evidence": [
     "server/a2a/handler.go:103-106",
     "server/a2a/ownership.go:94-101",
-    "server/a2a/server.go:452"
+    "server/a2a/server.go:455"
    ]
   },
   {
@@ -177,7 +177,7 @@
    "verdict": "true",
    "evidence": [
     "server/a2a/ownership.go:188-212",
-    "server/a2a/server.go:1451-1468"
+    "server/a2a/server.go:1468-1485"
    ]
   },
   {
@@ -186,7 +186,7 @@
    "verdict": "true",
    "evidence": [
     "server/a2a/ownership.go:202-224",
-    "server/a2a/server.go:459"
+    "server/a2a/server.go:462"
    ]
   },
   {
@@ -208,7 +208,17 @@
    "claim": "Go snippets compile against current API",
    "verdict": "true",
    "evidence": [
-    "sdk/a2a_exports.go:43"
+    "sdk/a2a_exports.go:47"
+   ]
+  },
+  {
+   "id": "d1",
+   "claim": "sdk.WithA2A* include the output URI resolver; presented files reach the caller as artifacts; WithOutputURIResolver gives the URI",
+   "verdict": "true",
+   "evidence": [
+    "sdk/a2a_exports.go:110-116",
+    "server/a2a/outputs.go:30-32",
+    "server/a2a/server.go:1362-1366"
    ]
   },
   {
@@ -216,8 +226,8 @@
    "claim": "NewServerFor/sdk.NewA2AServerFor: caller function + request-aware opener; no identity is refused with 401; opener called once per contextID; tasks scoped by same identity, WithTaskOwner overrides",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:418",
-    "server/a2a/server.go:786"
+    "server/a2a/server.go:421",
+    "server/a2a/server.go:789"
    ]
   },
   {
@@ -225,7 +235,7 @@
    "claim": "WithCompleteOnEviction ends an evicted CompletableConversation with Complete (runs on_conversation_complete evals), Close otherwise",
    "verdict": "true",
    "evidence": [
-    "server/a2a/conversation.go:114",
+    "server/a2a/conversation.go:133",
     "server/a2a/server.go:244"
    ]
   },
@@ -234,7 +244,7 @@
    "claim": "EventText with ReplacesText replaces all text sent before it",
    "verdict": "true",
    "evidence": [
-    "server/a2a/conversation.go:90"
+    "server/a2a/conversation.go:106"
    ]
   },
   {

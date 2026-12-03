@@ -4,11 +4,12 @@ description: Score a conversation snapshot with sdk.Evaluate(), supply judges, a
 sidebar:
   order: 7
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/evals/handlers/audio_emotion.go
     - runtime/evals/handlers/exec_handler.go
     - runtime/evals/handlers/groups.go
+    - runtime/evals/handlers/image_moderation.go
     - runtime/evals/handlers/judge_required.go
     - runtime/evals/handlers/llm_judge.go
     - runtime/evals/handlers/rag_helpers.go
@@ -101,6 +102,8 @@ Score a conversation snapshot against the evals in a pack with `sdk.Evaluate()`.
    Sampled triggers hash `SessionID`.
 
    Set `Caller` to the `types.Caller` the evaluated conversation acts for, as `sdk.WithCaller` does for a conversation. It reaches eval handlers on `evals.EvalContext.Caller` and, through `tool_exec`, the host's tool executor. PromptKit never persists, logs or emits it.
+
+   If the evaluated messages hold media by storage reference, set `MediaStorage` to the store they resolve through, as `sdk.WithMediaStorage` does for a conversation. It reaches eval handlers on `evals.EvalContext.MediaStorage`, and `audio_emotion` and `image_moderation` read stored media through it.
 
 3. Filter by group with `EvalGroups`. An eval with no explicit `groups` belongs to `default` plus the classification groups of its type:
 

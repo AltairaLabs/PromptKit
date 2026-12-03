@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/hooks/apply-governance-policy.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -47,8 +47,8 @@
    "claim": "sdk.ValidatePack reports the same errors plus warnings for undeclared vocabulary prefixes",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:1027",
-    "sdk/validate_pack.go:187-188"
+    "runtime/prompt/pack.go:1035",
+    "sdk/validate_pack.go:198-199"
    ]
   },
   {
@@ -56,8 +56,8 @@
    "claim": "ToolDescriptor.Declaration carries action_scope and extensions",
    "verdict": "true",
    "evidence": [
-    "runtime/packspec/types.go:2490",
-    "runtime/tools/types.go:149"
+    "runtime/packspec/types.go:2493",
+    "runtime/tools/types.go:189"
    ]
   },
   {
@@ -73,8 +73,8 @@
    "claim": "sdk.WithToolExecutor(name, executor) or Conversation.OnToolExecutor",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:128",
-    "sdk/options.go:1173"
+    "sdk/conversation_tools.go:129",
+    "sdk/options.go:1184"
    ]
   },
   {
@@ -90,7 +90,7 @@
    "claim": "sdk.WithToolHook registers a ToolHook",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2315"
+    "sdk/options.go:2380"
    ]
   },
   {
@@ -98,10 +98,10 @@
    "claim": "A2A executor via sdk.WithA2AToolExecutor receives callee definition on ToolDescriptor.Agent; remote-card tools carry no Agent",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:155",
+    "runtime/tools/types.go:195",
     "sdk/agent_resolver.go:177",
-    "sdk/options.go:2702",
-    "sdk/sdk.go:1521"
+    "sdk/options.go:2767",
+    "sdk/sdk.go:1527"
    ]
   },
   {
@@ -117,7 +117,7 @@
    "claim": "sdk.WithProviderHook",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2150"
+    "sdk/options.go:2197"
    ]
   },
   {
@@ -125,8 +125,8 @@
    "claim": "validation.started/passed/failed events carry ValidationEventData.Validator with id and extensions",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:628",
-    "runtime/events/types.go:86"
+    "runtime/events/types.go:656",
+    "runtime/events/types.go:91"
    ]
   },
   {
@@ -134,7 +134,7 @@
    "claim": "events.NewEventBus, Subscribe(events.EventValidationFailed, func(*events.Event)), sdk.WithEventBus",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1200"
+    "sdk/options.go:1211"
    ]
   },
   {
@@ -142,8 +142,8 @@
    "claim": "A validator's handler never receives its declaration",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/adapter.go:370",
-    "runtime/hooks/guardrails/adapter.go:685"
+    "runtime/hooks/guardrails/adapter.go:391",
+    "runtime/hooks/guardrails/adapter.go:706"
    ]
   },
   {
@@ -152,7 +152,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/hooks.go:27",
-    "sdk/options.go:4143"
+    "sdk/options.go:4208"
    ]
   },
   {
@@ -161,7 +161,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/workflow/authorizer.go:12",
-    "sdk/options.go:2341"
+    "sdk/options.go:2406"
    ]
   },
   {
@@ -185,7 +185,7 @@
    "claim": "Refused host-fired Transition returns the error",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2330"
+    "sdk/options.go:2395"
    ]
   },
   {
@@ -210,7 +210,7 @@
    "claim": "Seams pass nil for capability tools, MCP tools, handlers with no pack entry, guardrails from sdk.WithGuardrail",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:626",
+    "runtime/events/types.go:654",
     "runtime/hooks/types.go:183"
    ]
   },
@@ -219,10 +219,10 @@
    "claim": "A conversation from Conversation.Fork runs the same executor and receives the same declarations on its own copies of the descriptors",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/child_registry.go:218",
+    "runtime/tools/child_registry.go:242",
     "runtime/tools/registry_copy.go:17",
-    "sdk/conversation.go:1749",
-    "sdk/conversation.go:1812"
+    "sdk/conversation.go:1804",
+    "sdk/conversation.go:1867"
    ]
   }
  ]

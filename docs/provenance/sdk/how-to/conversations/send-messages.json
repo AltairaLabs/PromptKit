@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/send-messages.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
    "claim": "conv.Send(ctx, message any, opts ...SendOption) (*Response, error)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:362"
+    "sdk/conversation.go:371"
    ]
   },
   {
@@ -23,8 +23,8 @@
    "claim": "resp.HasToolCalls()/ToolCalls() with call.Name",
    "verdict": "true",
    "evidence": [
-    "sdk/response.go:138",
-    "sdk/response.go:143"
+    "sdk/response.go:158",
+    "sdk/response.go:163"
    ]
   },
   {
@@ -32,8 +32,8 @@
    "claim": "resp.PendingTools() returns []PendingTool with Name",
    "verdict": "true",
    "evidence": [
-    "sdk/response.go:196",
-    "sdk/response.go:201"
+    "sdk/response.go:216",
+    "sdk/response.go:221"
    ]
   },
   {
@@ -41,7 +41,7 @@
    "claim": "conv.Stream(ctx, msg) returns a channel of StreamChunk",
    "verdict": "true",
    "evidence": [
-    "sdk/streaming.go:245"
+    "sdk/streaming.go:260"
    ]
   },
   {
@@ -49,9 +49,9 @@
    "claim": "chunk.Error, chunk.Type == sdk.ChunkDone, chunk.Text",
    "verdict": "true",
    "evidence": [
-    "sdk/streaming.go:127",
+    "sdk/streaming.go:132",
     "sdk/streaming.go:22",
-    "sdk/streaming.go:88"
+    "sdk/streaming.go:93"
    ]
   },
   {
@@ -59,8 +59,8 @@
    "claim": "the final ChunkDone chunk holds the complete Response in Message",
    "verdict": "true",
    "evidence": [
-    "sdk/streaming.go:488",
-    "sdk/streaming.go:83"
+    "sdk/streaming.go:504",
+    "sdk/streaming.go:88"
    ]
   },
   {
@@ -68,7 +68,7 @@
    "claim": "the SDK maintains conversation history",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:362"
+    "sdk/conversation.go:371"
    ]
   },
   {
@@ -76,7 +76,7 @@
    "claim": "conv.Messages(ctx) returns []types.Message",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1637"
+    "sdk/conversation.go:1692"
    ]
   },
   {
@@ -84,7 +84,7 @@
    "claim": "msg.Content holds the message text",
    "verdict": "false",
    "evidence": [
-    "runtime/types/message.go:208"
+    "runtime/types/message.go:220"
    ]
   },
   {
@@ -92,7 +92,7 @@
    "claim": "conv.Clear() returns error and starts fresh",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1654"
+    "sdk/conversation.go:1709"
    ]
   },
   {
@@ -100,7 +100,7 @@
    "claim": "context.WithTimeout; errors.Is(err, context.DeadlineExceeded)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:362-370",
+    "sdk/conversation.go:371-379",
     "sdk/turn_gate.go:37-49"
    ]
   },
@@ -109,7 +109,7 @@
    "claim": "errors.Is(err, sdk.ErrConversationClosed) from Send",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:302",
+    "sdk/conversation.go:311",
     "sdk/errors.go:20"
    ]
   },
@@ -118,9 +118,9 @@
    "claim": "Send returns *sdk.ProviderError for a provider API error status or a failed connection; StatusCode is 0 for a connection failure",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1208",
+    "sdk/conversation.go:1263",
     "sdk/errors.go:181",
-    "sdk/errors_wrap.go:72"
+    "sdk/errors_wrap.go:83"
    ]
   },
   {
@@ -128,8 +128,8 @@
    "claim": "Send accepts a string or *types.Message",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:449",
-    "sdk/conversation.go:457"
+    "sdk/conversation.go:458",
+    "sdk/conversation.go:466"
    ]
   },
   {
@@ -153,7 +153,7 @@
    "claim": "metadata appears in Messages(), the state store, evals; Metadata() reads it",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:208",
+    "runtime/types/message.go:220",
     "sdk/message_metadata.go:79"
    ]
   },
@@ -162,9 +162,9 @@
    "claim": "message.created event carries Metadata; events.Redacting redacts as message.metadata",
    "verdict": "true",
    "evidence": [
-    "runtime/events/redact.go:101",
+    "runtime/events/redact.go:107",
     "runtime/events/redact.go:27",
-    "runtime/events/types.go:849"
+    "runtime/events/types.go:880"
    ]
   },
   {
@@ -198,9 +198,9 @@
    "claim": "sdk.WithLLMProvider(sdk.ProviderSpec{Type, Model, MessageMetadataTemplate})",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2993",
-    "sdk/options.go:3050",
-    "sdk/options.go:3171"
+    "sdk/options.go:3058",
+    "sdk/options.go:3115",
+    "sdk/options.go:3236"
    ]
   },
   {
@@ -265,8 +265,8 @@
    "claim": "if the model's stream fails after it started replying, Send returns the error and a non-nil Response with FinishReasonInterrupted",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:357",
-    "sdk/conversation.go:421"
+    "sdk/conversation.go:366",
+    "sdk/conversation.go:430"
    ]
   },
   {
@@ -281,8 +281,16 @@
    "verdict": "true",
    "evidence": [
     "sdk/errors.go:95",
-    "sdk/errors_wrap.go:50",
-    "sdk/streaming.go:516"
+    "sdk/errors_wrap.go:61",
+    "sdk/streaming.go:532"
+   ]
+  },
+  {
+   "id": "d1",
+   "claim": "resp.Outputs lists the files the turn tool calls presented, in order, across rounds",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:125-143"
    ]
   }
  ]

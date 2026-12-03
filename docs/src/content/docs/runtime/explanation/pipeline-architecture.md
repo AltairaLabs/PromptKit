@@ -4,7 +4,7 @@ description: How the runtime's stage-based streaming pipeline executes LLM reque
 sidebar:
   order: 1
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/events/message_created_data.go
     - runtime/events/types.go

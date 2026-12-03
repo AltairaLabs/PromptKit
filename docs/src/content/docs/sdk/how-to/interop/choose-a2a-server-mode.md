@@ -4,7 +4,7 @@ description: Decide whether the A2A server owns conversations or your platform d
 sidebar:
   order: 8
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/a2a/client.go
     - sdk/a2a.go
@@ -12,6 +12,7 @@ verified:
     - server/a2a/conversation.go
     - server/a2a/handler.go
     - server/a2a/handler_send.go
+    - server/a2a/outputs.go
     - server/a2a/ownership.go
     - server/a2a/protocol.go
     - server/a2a/server.go
@@ -62,7 +63,9 @@ Otherwise `NewServer` is less to write.
 
    The server caches each conversation under the `contextID` the caller sends. Two callers presenting the same `contextID` share a conversation unless you scope tasks by caller with `WithTaskOwner` or build the server with `NewServerFor` (see [Callers and replicas](#callers-and-replicas)).
 
-   `sdk.NewA2AServer` wraps this constructor, and the `sdk.WithA2A*` options wrap the card, port, task store, timeout, body-size and TTL options. Pass options that have no wrapper, such as `a2aserver.WithTaskOwner`, to `sdk.NewA2AServer` directly. The [server reference](/sdk/reference/a2a-server/) lists every option, and the [A2A server tutorial](/sdk/tutorials/10-a2a-server/) builds one end to end.
+   `sdk.NewA2AServer` wraps this constructor, and the `sdk.WithA2A*` options wrap the card, port, task store, timeout, body-size, TTL and output URI resolver options. Pass options that have no wrapper, such as `a2aserver.WithTaskOwner`, to `sdk.NewA2AServer` directly. The [server reference](/sdk/reference/a2a-server/) lists every option, and the [A2A server tutorial](/sdk/tutorials/10-a2a-server/) builds one end to end.
+
+   A file a tool presents during a turn (`Response.Outputs()`) reaches the caller as a task artifact of its own. Pass `a2aserver.WithOutputURIResolver` (`sdk.WithA2AOutputURIResolver`) to give each one the URI a client fetches it from; without it, the artifact describes the file by its reference. See [Presented outputs](/concepts/a2a/#presented-outputs).
 
 2. Optionally keep tasks in your own store. Tasks live in memory by default. Implement `a2aserver.TaskStore` (`sdk.A2ATaskStore`) and pass it in:
 

@@ -4,13 +4,14 @@ description: Run tools on the caller's device, answering a tool call with a hand
 sidebar:
   order: 5
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/a2a/types.go
     - runtime/tools/registry.go
     - runtime/tools/types.go
     - sdk/client_tools.go
     - sdk/internal/pack/load.go
+    - sdk/presented_result.go
     - sdk/response.go
     - sdk/streaming.go
     - sdk/tool_descriptor_override.go
@@ -158,6 +159,8 @@ err = conv.SendToolResultMultimodal(ctx, tool.CallID, []types.ContentPart{
 ```
 
 A handler can return the same `[]types.ContentPart` directly. Any other return value is serialized as JSON text.
+
+To present a file to the person, such as a chart the client rendered, return an `sdk.PresentedResult` from the handler or pass one to `SendToolResult`, or to `FailClientTool` as the partial output of a call that failed. Its `Result` is the result the model is given, content parts included, and its `Outputs` are listed by the turn's `Response.Outputs()`. The model is not told of them. See [Present files to the person](/sdk/how-to/tools/register-tools/#6-present-files-to-the-person).
 
 ### 6. Validate deferred results (optional)
 

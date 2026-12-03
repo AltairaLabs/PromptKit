@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/reference/index.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -68,7 +68,7 @@
    "claim": "pipeline.ToolPolicy: ToolChoice auto/required/none/specific tool",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/types.go:17"
+    "runtime/pipeline/types.go:19"
    ]
   },
   {
@@ -76,7 +76,7 @@
    "claim": "MaxRounds default 50",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1862",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1870",
     "runtime/pipeline/stage/internal/provider/stages_provider.go:36"
    ]
   },
@@ -85,9 +85,9 @@
    "claim": "MaxToolCallsPerTurn caps tool calls across all rounds of a turn; 0 is no cap",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1009",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:843",
-    "runtime/pipeline/types.go:18"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1004",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1180",
+    "runtime/pipeline/types.go:20"
    ]
   },
   {
@@ -96,7 +96,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_provider.go:37",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:229"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:262"
    ]
   },
   {
@@ -104,8 +104,8 @@
    "claim": "MaxCostUSD: the turn fails once cumulative cost exceeds it; 0 is unlimited",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:937",
-    "runtime/pipeline/types.go:37"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1099",
+    "runtime/pipeline/types.go:39"
    ]
   },
   {
@@ -113,7 +113,7 @@
    "claim": "Blocklist blocks tools",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/types.go:38"
+    "runtime/pipeline/types.go:40"
    ]
   },
   {
@@ -121,7 +121,7 @@
    "claim": "MaxConcurrentExecutions is a configurable setting",
    "verdict": "false",
    "evidence": [
-    "runtime/pipeline/types.go:16"
+    "runtime/pipeline/types.go:18"
    ]
   },
   {
@@ -135,7 +135,7 @@
    "claim": "Pipeline creates a fresh ExecutionContext per call",
    "verdict": "false",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:123"
+    "runtime/pipeline/stage/pipeline.go:125"
    ]
   },
   {
@@ -167,7 +167,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/core/stage.go:48",
-    "runtime/pipeline/stage/pipeline.go:123"
+    "runtime/pipeline/stage/pipeline.go:125"
    ]
   },
   {
@@ -176,10 +176,10 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_provider.go:38",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1185",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:852",
-    "runtime/pipeline/types.go:39",
-    "runtime/pipeline/types.go:86"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1013",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1379",
+    "runtime/pipeline/types.go:102",
+    "runtime/pipeline/types.go:41"
    ]
   },
   {
@@ -199,8 +199,8 @@
    "evidence": [
     "runtime/pipeline/stage/internal/provider/tool_call_rate.go:14",
     "runtime/pipeline/stage/internal/provider/tool_call_rate.go:41",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:827",
-    "runtime/pipeline/types.go:21"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:988",
+    "runtime/pipeline/types.go:23"
    ]
   }
  ]

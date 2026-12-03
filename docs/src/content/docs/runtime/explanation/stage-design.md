@@ -4,7 +4,7 @@ description: Why the runtime builds pipelines from composable streaming stages, 
 sidebar:
   order: 3
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/evals/handlers/content_excludes.go
     - runtime/evals/handlers/register.go

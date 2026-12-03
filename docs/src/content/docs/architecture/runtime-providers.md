@@ -4,7 +4,7 @@ description: How the runtime puts OpenAI, Claude, Gemini and other LLM APIs behi
 sidebar:
   order: 6
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/internal/retry/retry.go
     - runtime/pipeline/stage/internal/compaction/compactor.go
@@ -251,7 +251,7 @@ The runtime does not retry a 500, a 400-class error, a cancelled context or a cr
 - `RetryableHTTPError` reports that retries ran out on a retryable status.
 - `ErrPayloadTooLarge` reports a request over the provider's size limit.
 
-`IsTransient` is true for a retryable HTTP status or a transport error. It is false for context cancellation, for a stream idle timeout (a stall is a deadline and not a blip) and for a credential that could not be applied.
+`IsTransient` is true for a retryable HTTP status or a transport error. It is false for context cancellation, for a stream idle timeout (a stall is a deadline and not a blip), for a stop at a runtime limit (an error that matches `limits.ErrBudgetExhausted`, such as a turn's `ExecutionTimeout` or a cost budget) and for a credential that could not be applied. A transport error built with `NewTransportError` after its request's context ended names that stop, so it is not transient either.
 
 A per-provider rate limiter (`SetRateLimit`, or `ProviderSpec.RateLimit`) holds every HTTP request the provider sends, each retry attempt included, until a token is free. The wait ends when the request's context ends, and it does not count against the request timeout. The provider's credential is applied after the wait. Connection pooling is built into the base provider's transport, tunable through `HTTPTransportOptions`.
 

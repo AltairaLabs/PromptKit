@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/tools/act-for-a-caller.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -90,7 +90,7 @@
    "claim": "ResolveTool runs exec with held call ID and resolving conversation's caller",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:509"
+    "sdk/conversation_tools.go:522"
    ]
   },
   {
@@ -136,7 +136,7 @@
    "claim": "AsyncToolExecutor-only executor gets no caller; Async+Call without AsyncCall gets caller sync only",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:497"
+    "runtime/tools/types.go:563"
    ]
   },
   {
@@ -158,7 +158,7 @@
    "claim": "sdk.WithToolHook",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2317"
+    "sdk/options.go:2380"
    ]
   },
   {
@@ -316,7 +316,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/a2a.go",
-    "server/a2a/server.go:418"
+    "server/a2a/server.go:421"
    ]
   },
   {

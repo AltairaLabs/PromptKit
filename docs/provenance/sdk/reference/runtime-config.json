@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/reference/runtime-config.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
    "claim": "The Go types backing RuntimeConfig schema live in `pkg/config/runtime_config.go` and `pkg/config/types.go`",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:16",
+    "pkg/config/runtime_config.go:18",
     "pkg/config/types.go:150"
    ]
   },
@@ -16,8 +16,8 @@
    "claim": "apiVersion must be `promptkit.altairalabs.ai/v1alpha1`",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:16",
-    "pkg/config/runtime_config.go:371"
+    "pkg/config/runtime_config.go:18",
+    "pkg/config/runtime_config.go:373"
    ]
   },
   {
@@ -25,7 +25,7 @@
    "claim": "kind must be `RuntimeConfig`",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:378"
+    "pkg/config/runtime_config.go:380"
    ]
   },
   {
@@ -52,7 +52,7 @@
    "claim": "Provider id defaults to type value",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:508",
+    "pkg/config/runtime_config.go:527",
     "sdk/provider_file.go:45-48"
    ]
   },
@@ -157,7 +157,7 @@
    "evidence": [
     "pkg/config/provider_tuning.go:48",
     "pkg/config/types.go:327",
-    "runtime/providers/stream_retry.go:45"
+    "runtime/providers/stream_retry.go:46"
    ]
   },
   {
@@ -174,8 +174,8 @@
    "claim": "stream_retry max_attempts default: 2",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/stream_retry.go:29",
-    "runtime/providers/stream_retry.go:98"
+    "runtime/providers/stream_retry.go:30",
+    "runtime/providers/stream_retry.go:99"
    ]
   },
   {
@@ -183,7 +183,7 @@
    "claim": "stream_retry initial_delay default: `250ms` (Go duration string)",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/stream_retry.go:30"
+    "runtime/providers/stream_retry.go:31"
    ]
   },
   {
@@ -193,7 +193,7 @@
    "evidence": [
     "pkg/config/provider_tuning.go:47",
     "pkg/config/types.go:324",
-    "runtime/providers/stream_retry.go:31"
+    "runtime/providers/stream_retry.go:32"
    ]
   },
   {
@@ -201,7 +201,7 @@
    "claim": "StreamRetryPolicy.MaxRetryAfter can be changed in code to adjust 60-second cap",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/stream_retry.go:34",
+    "runtime/providers/stream_retry.go:35",
     "runtime/providers/stream_retry_driver.go"
    ]
   },
@@ -259,7 +259,7 @@
    "claim": "Tool spec requires description field",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:394",
+    "pkg/config/runtime_config.go:397",
     "sdk/runtime_config.go:525-539"
    ]
   },
@@ -268,7 +268,7 @@
    "claim": "Tool spec requires input_schema (JSON Schema Draft-07)",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:394",
+    "pkg/config/runtime_config.go:397",
     "sdk/runtime_config.go:525-539"
    ]
   },
@@ -277,7 +277,7 @@
    "claim": "Tool spec requires output_schema (JSON Schema Draft-07)",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:394",
+    "pkg/config/runtime_config.go:397",
     "sdk/runtime_config.go:525-539"
    ]
   },
@@ -286,7 +286,7 @@
    "claim": "Tool spec requires mode field",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:394",
+    "pkg/config/runtime_config.go:397",
     "sdk/runtime_config.go:525-539"
    ]
   },
@@ -352,7 +352,7 @@
    "claim": "MCP server config requires name field",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:728"
+    "pkg/config/runtime_config.go:747"
    ]
   },
   {
@@ -360,8 +360,8 @@
    "claim": "MCP server needs exactly one transport: command (stdio) or url; command is conditional",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:734-739",
-    "pkg/config/runtime_config.go:788-814"
+    "pkg/config/runtime_config.go:753-758",
+    "pkg/config/runtime_config.go:807-833"
    ]
   },
   {
@@ -378,7 +378,7 @@
    "claim": "state_store type values: `memory` (default), `redis`, or `file`",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:531",
+    "pkg/config/runtime_config.go:550",
     "sdk/runtime_config.go:679-706"
    ]
   },
@@ -461,8 +461,8 @@
    "claim": "Example RuntimeConfig uses apiVersion `promptkit.altairalabs.ai/v1alpha1` and kind `RuntimeConfig`",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:371",
-    "pkg/config/runtime_config.go:378"
+    "pkg/config/runtime_config.go:373",
+    "pkg/config/runtime_config.go:380"
    ]
   },
   {
@@ -488,7 +488,7 @@
    "claim": "Example tool mode `exec` with runtime `server`",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:299"
+    "runtime/tools/types.go:339"
    ]
   },
   {
@@ -522,7 +522,7 @@
    "claim": "Example MCP server uses npx command with @modelcontextprotocol/server-filesystem args",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:710",
+    "pkg/config/runtime_config.go:729",
     "sdk/runtime_config.go:239-253"
    ]
   },
@@ -566,7 +566,7 @@
    "claim": "type field is required on every provider entry",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:494"
+    "pkg/config/runtime_config.go:513"
    ]
   },
   {
@@ -574,8 +574,8 @@
    "claim": "model field required for completion roles (llm, image, video)",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:475",
-    "pkg/config/runtime_config.go:501"
+    "pkg/config/runtime_config.go:494",
+    "pkg/config/runtime_config.go:520"
    ]
   },
   {
@@ -722,7 +722,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/execconfig/execconfig.go:51",
-    "runtime/tools/types.go:299"
+    "runtime/tools/types.go:339"
    ]
   },
   {
@@ -839,6 +839,16 @@
    ]
   },
   {
+   "id": "d1",
+   "claim": "The SDK applies only exec from spec.tools; mock_outputs entries must set exactly one of id and file",
+   "verdict": "true",
+   "evidence": [
+    "pkg/config/runtime_config.go:388-389",
+    "pkg/config/runtime_config.go:447-472",
+    "sdk/runtime_config.go:525-541"
+   ]
+  },
+  {
    "id": "n1",
    "claim": "On gemini, additional_config.live_url is the ws:// or wss:// URL Live sessions connect to, used as given; base_url does not move Live.",
    "verdict": "true",
@@ -873,8 +883,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:350",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:101",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:493"
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:110",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:506"
    ]
   },
   {
@@ -883,7 +893,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:103",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:300",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:313",
     "runtime/providers/openai/realtime_tools_integration.go:43"
    ]
   },
@@ -901,7 +911,7 @@
    "claim": "spec.tool_loading is deprecated and ignored: the key is accepted, the SDK logs a warning when mode is set, sdk.WithToolLoading is deprecated and ignored, and an unknown mode fails validation.",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:456",
+    "pkg/config/runtime_config.go:475",
     "sdk/runtime_config.go:264",
     "sdk/tool_loading.go:47",
     "sdk/tool_loading.go:61"
@@ -912,7 +922,7 @@
    "claim": "spec.skills.deactivate is revoke (default), noop or revoke_and_forget; any other value fails validation.",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:440",
+    "pkg/config/runtime_config.go:432",
     "runtime/skills/deactivate.go:31",
     "sdk/runtime_config.go:264"
    ]

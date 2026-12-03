@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/tools/integrate-mcp.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -74,8 +74,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/tools/mcp_executor.go:42",
-    "runtime/tools/registry.go:175",
-    "runtime/tools/registry.go:409"
+    "runtime/tools/registry.go:177",
+    "runtime/tools/registry.go:420"
    ]
   },
   {
@@ -84,7 +84,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/provider_aliases.go:60",
-    "runtime/pipeline/types.go:16"
+    "runtime/pipeline/types.go:18"
    ]
   },
   {
@@ -104,7 +104,7 @@
    "claim": "toolRegistry.Execute(toolDescriptor, args) returns result",
    "verdict": "false",
    "evidence": [
-    "runtime/tools/registry.go:468"
+    "runtime/tools/registry.go:502"
    ]
   },
   {
@@ -112,7 +112,7 @@
    "claim": "RequestTimeout bounds every request; ServerConfig.TimeoutMs sets it per server; retries double RetryDelay with up to 50% jitter, at most a minute",
    "verdict": "true",
    "evidence": [
-    "runtime/internal/retry/retry.go:90",
+    "runtime/internal/retry/retry.go:91",
     "runtime/mcp/client.go:126",
     "runtime/mcp/client.go:483",
     "runtime/mcp/registry.go:95"
@@ -181,8 +181,8 @@
    "claim": "sdk.WithMCPAuthorizer(func(server string) mcp.Authorizer) and sdk.WithMCPElicitation",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2632",
-    "sdk/options.go:2643"
+    "sdk/options.go:2697",
+    "sdk/options.go:2708"
    ]
   },
   {
@@ -211,7 +211,7 @@
     "sdk/mcp_session_tools.go:245",
     "sdk/mcp_session_tools.go:57",
     "sdk/mcp_tool_sync.go:136",
-    "sdk/sdk.go:1132"
+    "sdk/sdk.go:1138"
    ]
   },
   {
@@ -231,7 +231,7 @@
    "evidence": [
     "sdk/mcp_tool_sync.go:19",
     "sdk/mcp_tool_sync.go:79",
-    "sdk/sdk.go:1171"
+    "sdk/sdk.go:1177"
    ]
   },
   {

@@ -4,9 +4,10 @@ description: How the runtime lets a model call functions, how the Model Context 
 sidebar:
   order: 6
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/events/types.go
+    - runtime/limits/limits.go
     - runtime/mcp/client.go
     - runtime/mcp/registry.go
     - runtime/mcp/types.go
@@ -30,9 +31,9 @@ verified:
     - runtime/workflow/machine.go
     - sdk/conversation.go
     - sdk/conversation_tools.go
-    - sdk/integration/duplex_tool_parity_test.go
     - sdk/internal/pack/tool_policy_keys.go
     - sdk/internal/pipeline/builder.go
+    - sdk/internal/pipeline/builder_vad.go
     - sdk/mcp_session_tools.go
     - sdk/mcp_tool_sync.go
     - sdk/options.go

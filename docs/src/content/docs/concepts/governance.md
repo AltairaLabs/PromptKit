@@ -4,7 +4,7 @@ description: Declaring who is accountable for an agent, how autonomously it acts
 sidebar:
   order: 10
 verified:
-  commit: 040ffc2791cf0cc1f5f6a5ad26cef1ce77092b9f
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/packspec/types.go
     - runtime/prompt/governance.go

@@ -4,21 +4,17 @@ description: How a model's tool call becomes a result, how MCP servers plug into
 sidebar:
   order: 7
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/capability/capability.go
     - runtime/capability/narrow.go
     - runtime/mcp/options.go
     - runtime/mcp/registry.go
-    - runtime/a2a/executor.go
-    - runtime/a2a/presented_outputs.go
     - runtime/mcp/types.go
     - runtime/pipeline/stage/composition_executor.go
-    - runtime/pipeline/stage/composition_outputs.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
-    - runtime/pipeline/stage/internal/provider/state_handoff.go
     - runtime/pipeline/stage/internal/provider/tool_loading.go
     - runtime/pipeline/stage/internal/provider/tool_runner.go
     - runtime/pipeline/stage/internal/provider/toolset_offer.go
@@ -33,7 +29,6 @@ verified:
     - runtime/tools/mcp_executor.go
     - runtime/tools/registry.go
     - runtime/tools/registry_copy.go
-    - runtime/tools/repository_executor.go
     - runtime/tools/types.go
     - runtime/tools/validator.go
     - runtime/toolset/builder.go
@@ -348,7 +343,7 @@ The executor turns MCP content into what the model reads:
 
 ## Tool policy
 
-A `ToolPolicy` can come from the caller's stage configuration (in the SDK, `sdk.WithToolPolicy`) and from the prompt's `tool_policy`. The merge only narrows: limits take the smaller non-zero value, and blocklists are the union. Each limit is enforced at a different point of the loop.
+A `ToolPolicy` can come from the caller's stage configuration (in the SDK, `sdk.WithToolPolicy`) and from the prompt's `tool_policy`. The prompt's `max_rounds` and `max_tool_calls_per_turn` are deprecated pack caps: they limit nothing unless the caller's policy sets `UsePackLimits`, and then each limit takes the smaller of the values that are set, an unset caller `MaxRounds` counting as the default of 50. Blocklists are the union. Each limit is enforced at a different point of the loop.
 
 ```mermaid
 graph TD

@@ -4,7 +4,7 @@ description: Connect a Model Context Protocol server and make its tools availabl
 sidebar:
   order: 3
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/internal/retry/retry.go
     - runtime/mcp/auth.go

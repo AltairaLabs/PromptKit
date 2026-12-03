@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/index.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -13,9 +13,9 @@
    "claim": "Quick Start, Core API, tool, HTTP tool, streaming snippets compile",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:41",
-    "sdk/sdk.go:92",
-    "sdk/streaming.go:245",
+    "sdk/conversation_tools.go:42",
+    "sdk/sdk.go:93",
+    "sdk/streaming.go:260",
     "sdk/tools/http.go:60"
    ]
   },
@@ -24,10 +24,10 @@
    "claim": "HITL snippet: OnToolAsync, tools.PendingResult, PendingTools, ResolveTool(pending.ID), RejectTool(pending.ID, reason)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:370",
-    "sdk/conversation_tools.go:549",
-    "sdk/conversation_tools.go:687",
-    "sdk/response.go:196",
+    "sdk/conversation_tools.go:383",
+    "sdk/conversation_tools.go:562",
+    "sdk/conversation_tools.go:763",
+    "sdk/response.go:216",
     "sdk/tools/pending.go:52"
    ]
   },
@@ -64,11 +64,11 @@
    "verdict": "true",
    "evidence": [
     "sdk/workflow.go:104",
-    "sdk/workflow.go:398",
-    "sdk/workflow.go:663",
-    "sdk/workflow.go:823",
-    "sdk/workflow.go:837",
-    "sdk/workflow.go:844"
+    "sdk/workflow.go:400",
+    "sdk/workflow.go:665",
+    "sdk/workflow.go:827",
+    "sdk/workflow.go:841",
+    "sdk/workflow.go:848"
    ]
   },
   {
@@ -77,7 +77,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/workflow/types.go:252",
-    "sdk/workflow.go:861"
+    "sdk/workflow.go:865"
    ]
   },
   {
@@ -85,7 +85,7 @@
    "claim": "WithContextCarryForward(true)",
    "verdict": "false",
    "evidence": [
-    "sdk/options.go:2424"
+    "sdk/options.go:2489"
    ]
   },
   {
@@ -94,9 +94,9 @@
    "verdict": "true",
    "evidence": [
     "sdk/a2a.go:18",
-    "sdk/a2a_exports.go:43",
-    "sdk/a2a_exports.go:62",
-    "sdk/a2a_exports.go:67"
+    "sdk/a2a_exports.go:47",
+    "sdk/a2a_exports.go:66",
+    "sdk/a2a_exports.go:71"
    ]
   },
   {
@@ -105,10 +105,10 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/skill_activated.go:11",
-    "runtime/prompt/schema/promptpack.schema.json:1746",
+    "runtime/prompt/schema/promptpack.schema.json:1745",
     "runtime/skills/types.go:9",
-    "sdk/options.go:4295",
-    "sdk/options.go:4359"
+    "sdk/options.go:4360",
+    "sdk/options.go:4424"
    ]
   },
   {
@@ -122,10 +122,10 @@
    "claim": "Open returns a *PackError for a missing or invalid pack; Send and Stream return *ProviderError or *ValidationError wrapping the runtime error; ResolveTool returns an error matching ErrToolNotRegistered and sets a *ToolError on a failed handler",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:610",
-    "sdk/conversation_tools.go:643",
-    "sdk/errors_wrap.go:18",
-    "sdk/errors_wrap.go:34"
+    "sdk/conversation_tools.go:629",
+    "sdk/conversation_tools.go:719",
+    "sdk/errors_wrap.go:19",
+    "sdk/errors_wrap.go:36"
    ]
   },
   {
@@ -133,8 +133,8 @@
    "claim": "ResolveTool, ResolveToolWithArgs, RejectTool and SendToolResult return an error matching ErrToolCallNotAwaited for a call the conversation no longer waits on",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:870",
-    "sdk/conversation_tools.go:668",
+    "sdk/client_tools.go:925",
+    "sdk/conversation_tools.go:744",
     "sdk/errors.go:75"
    ]
   },
@@ -144,7 +144,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/errors.go:15",
-    "sdk/session/duplex_session.go:264"
+    "sdk/session/duplex_session.go:268"
    ]
   },
   {
@@ -153,7 +153,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/errors.go:28",
-    "sdk/sdk.go:1328"
+    "sdk/sdk.go:1334"
    ]
   },
   {
@@ -161,9 +161,9 @@
    "claim": "Close suspends the workflow (session evals only); Complete runs session and conversation evals then closes; Complete on a closed workflow returns ErrWorkflowClosed",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:2115",
-    "sdk/workflow.go:904",
-    "sdk/workflow.go:914"
+    "sdk/conversation.go:2174",
+    "sdk/workflow.go:908",
+    "sdk/workflow.go:918"
    ]
   }
  ]

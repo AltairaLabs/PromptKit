@@ -4,7 +4,7 @@ description: The hook contracts, what each can deny or change, the order hooks r
 sidebar:
   order: 20
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/evals/handlers/content_excludes.go
     - runtime/evals/handlers/length.go

@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/architecture/runtime-pipeline.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -25,11 +25,9 @@
    "claim": "Default max 50 tool rounds; MaxRoundsError matches ErrMaxRoundsExceeded",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/errors.go:132-154",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1861-1867",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:34-36",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1059",
-    "runtime/pipeline/types.go:94"
+    "runtime/limits/limits.go:27",
+    "runtime/pipeline/stage/internal/core/errors.go:146-172",
+    "runtime/pipeline/types.go:107-116"
    ]
   },
   {
@@ -38,8 +36,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_provider.go:37",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:228-234",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:281"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:261-267",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:320"
    ]
   },
   {
@@ -47,7 +45,7 @@
    "claim": "A tool with errored result twice is excluded from later rounds",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:787-823"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:948-984"
    ]
   },
   {
@@ -55,11 +53,11 @@
    "claim": "A failing stage ends the turn via input-gate turn-failure signal; provider skips model; nothing canceled; error reaches caller as last output element",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:830-838",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:880-883",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:838-846",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:888-891",
     "runtime/pipeline/stage/pipeline.go:255",
     "runtime/pipeline/stage/pipeline.go:460",
-    "runtime/pipeline/stage/pipeline.go:658-696"
+    "runtime/pipeline/stage/pipeline.go:672-710"
    ]
   },
   {
@@ -67,7 +65,7 @@
    "claim": "ExecuteSync returns last error element and collected messages",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1524"
+    "runtime/pipeline/stage/pipeline.go:1538"
    ]
   },
   {
@@ -84,7 +82,7 @@
    "claim": "Text/VAD/ASM stage chains",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:548",
+    "sdk/internal/pipeline/builder.go:571",
     "sdk/internal/pipeline/builder_vad.go:73"
    ]
   },
@@ -102,7 +100,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/core/stage.go:78-93",
-    "runtime/pipeline/stage/pipeline.go:1089-1105"
+    "runtime/pipeline/stage/pipeline.go:1103-1119"
    ]
   },
   {
@@ -115,7 +113,7 @@
     "runtime/hooks/hooks.go:32",
     "runtime/hooks/hooks.go:56",
     "runtime/pipeline/stage/internal/core/element.go:76-123",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:903-943"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1064-1104"
    ]
   },
   {
@@ -124,7 +122,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/types.go:23",
-    "runtime/pipeline/stage/pipeline.go:1044"
+    "runtime/pipeline/stage/pipeline.go:1058"
    ]
   },
   {
@@ -132,12 +130,12 @@
    "claim": "Failure: caller cancel is not a failure; ExecutionTimeout/IdleTimeout fail the turn with ErrExecutionTimeout/ErrIdleTimeout; provider error delivered as emitted; gate signals unless a signal already passed",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/errors.go:22-25",
-    "runtime/pipeline/stage/internal/core/errors.go:97-105",
+    "runtime/pipeline/stage/internal/core/errors.go:102-110",
+    "runtime/pipeline/stage/internal/core/errors.go:24-30",
     "runtime/pipeline/stage/internal/core/idle_timeout.go:12",
     "runtime/pipeline/stage/internal/core/idle_timeout.go:88-100",
     "runtime/pipeline/stage/pipeline.go:197",
-    "runtime/pipeline/stage/pipeline.go:658-696"
+    "runtime/pipeline/stage/pipeline.go:672-710"
    ]
   },
   {
@@ -147,9 +145,9 @@
    "evidence": [
     "runtime/pipeline/stage/config.go:22",
     "runtime/pipeline/stage/config.go:40-62",
-    "runtime/pipeline/stage/internal/core/errors.go:13-17",
+    "runtime/pipeline/stage/internal/core/errors.go:15-19",
     "runtime/pipeline/stage/pipeline.go:116-125",
-    "runtime/pipeline/stage/pipeline.go:1572",
+    "runtime/pipeline/stage/pipeline.go:1586",
     "runtime/pipeline/stage/pipeline.go:451-453"
    ]
   },
@@ -158,9 +156,9 @@
    "claim": "Provider stage validates request media parts before each call; SkipContentValidation disables; ToolPolicy.MaxCallsPerMinute",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:2761-2773",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:339-348",
-    "runtime/pipeline/types.go:21-36"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2769-2781",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:346-355",
+    "runtime/pipeline/types.go:23-38"
    ]
   },
   {

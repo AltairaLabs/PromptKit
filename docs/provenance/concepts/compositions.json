@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/concepts/compositions.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/composition/types.go:14",
-    "runtime/pipeline/stage/stages_composition.go:68"
+    "runtime/pipeline/stage/stages_composition.go:98"
    ]
   },
   {
@@ -16,8 +16,8 @@
    "claim": "CompositionStage replaces ProviderStage; reads the turn's user message as input, walks the DAG, emits output as the turn response",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_composition.go:68",
-    "sdk/workflow.go:250"
+    "runtime/pipeline/stage/stages_composition.go:98",
+    "sdk/workflow.go:251"
    ]
   },
   {
@@ -31,8 +31,8 @@
    "claim": "Output is validated structured JSON",
    "verdict": "false",
    "evidence": [
-    "runtime/composition/validate.go:267",
-    "runtime/pipeline/stage/composition_executor.go:485"
+    "runtime/composition/validate.go:283",
+    "runtime/pipeline/stage/composition_executor.go:658"
    ]
   },
   {
@@ -40,7 +40,7 @@
    "claim": "agent step: tool loop terminates at max_steps or when tool_called fires",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:249"
+    "runtime/pipeline/stage/composition_executor.go:334-353"
    ]
   },
   {
@@ -56,7 +56,7 @@
    "claim": "prompt step runs prompt assembly + one LLM call, no tool loop",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:249"
+    "runtime/pipeline/stage/composition_executor.go:335-338"
    ]
   },
   {
@@ -64,7 +64,7 @@
    "claim": "tool step invokes a registry tool directly with args",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:208"
+    "runtime/pipeline/stage/composition_executor.go:274"
    ]
   },
   {
@@ -72,8 +72,8 @@
    "claim": "branch routes to then/else step ids; else optional; if omitted and predicate false, execution skips to next sequential step",
    "verdict": "false",
    "evidence": [
-    "runtime/composition/engine/engine.go:134",
-    "runtime/composition/engine/engine.go:247"
+    "runtime/composition/engine/engine.go:144",
+    "runtime/composition/engine/engine.go:317"
    ]
   },
   {
@@ -98,8 +98,8 @@
    "claim": "parallel runs two or more branch steps concurrently and merges outputs",
    "verdict": "true",
    "evidence": [
-    "runtime/composition/engine/engine.go:274",
-    "runtime/composition/validate.go:229"
+    "runtime/composition/engine/engine.go:344",
+    "runtime/composition/validate.go:247"
    ]
   },
   {
@@ -115,7 +115,7 @@
    "claim": "reduce.into names the key under which the merged result is available as ${meta.output.metadata}",
    "verdict": "true",
    "evidence": [
-    "runtime/composition/engine/engine.go:307"
+    "runtime/composition/engine/engine.go:377"
    ]
   },
   {
@@ -131,15 +131,15 @@
    "claim": "Both prompt and agent steps accept a modifiers block",
    "verdict": "false",
    "evidence": [
-    "runtime/composition/validate.go:218"
+    "runtime/composition/validate.go:236"
    ]
   },
   {
    "id": 17,
    "claim": "retry.max_attempts retries the step on transient failure",
-   "verdict": "false",
+   "verdict": "true",
    "evidence": [
-    "runtime/composition/engine/engine.go:190"
+    "runtime/composition/engine/engine.go:235-280"
    ]
   },
   {
@@ -147,7 +147,7 @@
    "claim": "modifiers.eval runs the listed pack evals against the step's output; observability only",
    "verdict": "dead",
    "evidence": [
-    "runtime/composition/validate.go:140"
+    "runtime/composition/validate.go:157"
    ]
   },
   {
@@ -155,9 +155,9 @@
    "claim": "compositions: top-level under spec, sibling of workflow; state fields orchestration: composition and composition: <name>; prompt_task omitted",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:1078",
+    "runtime/prompt/pack.go:1114",
     "runtime/workflow/types.go:255",
-    "sdk/workflow.go:250"
+    "sdk/workflow.go:251"
    ]
   },
   {
@@ -173,7 +173,7 @@
    "claim": "output: final step id; defaults to last step if omitted",
    "verdict": "true",
    "evidence": [
-    "runtime/composition/engine/engine.go:225"
+    "runtime/composition/engine/engine.go:295"
    ]
   },
   {
@@ -181,7 +181,7 @@
    "claim": "unresolved composition reference is a hard error",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:1088"
+    "runtime/prompt/pack.go:1125"
    ]
   },
   {
@@ -189,7 +189,7 @@
    "claim": "composition no state references produces a warning",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:1098"
+    "runtime/prompt/pack.go:1135"
    ]
   },
   {
@@ -197,7 +197,7 @@
    "claim": "depends_on is required on steps that join after a branch or parallel",
    "verdict": "false",
    "evidence": [
-    "runtime/composition/validate.go:466"
+    "runtime/composition/validate.go:493"
    ]
   },
   {
@@ -206,7 +206,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/response.go:87",
-    "sdk/workflow.go:387"
+    "sdk/workflow.go:389"
    ]
   },
   {
@@ -214,9 +214,9 @@
    "claim": "sdk.OpenWorkflow(path, sdk.WithProvider(p)) returns a conversation with Send(ctx, msg)",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:578",
+    "sdk/options.go:582",
     "sdk/workflow.go:104",
-    "sdk/workflow.go:398"
+    "sdk/workflow.go:400"
    ]
   },
   {
@@ -224,7 +224,7 @@
    "claim": "OpenComposition(packPath, name, opts...) runs a named composition directly",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:1401"
+    "sdk/sdk.go:1407"
    ]
   },
   {
@@ -232,8 +232,8 @@
    "claim": "conv.OnTool(name, func(args map[string]any)(any,error))",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:322",
-    "sdk/conversation_tools.go:41"
+    "sdk/conversation.go:331",
+    "sdk/conversation_tools.go:42"
    ]
   },
   {
@@ -241,7 +241,7 @@
    "claim": "Send input: JSON object text is the composition input",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_composition.go:151"
+    "runtime/pipeline/stage/stages_composition.go:186"
    ]
   },
   {
@@ -298,8 +298,8 @@
    "claim": "unsupported: loops, kinds judge/refine/subflow/speculate/pause, step timeout/on_error/budget, durable execution, A2A delegation",
    "verdict": "true",
    "evidence": [
-    "runtime/composition/validate.go:183",
-    "runtime/composition/validate.go:343"
+    "runtime/composition/validate.go:200",
+    "runtime/composition/validate.go:370"
    ]
   },
   {
@@ -308,7 +308,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/packspec/types.go:2114",
-    "sdk/options.go:3153",
+    "sdk/options.go:3218",
     "sdk/provider_refs.go:48"
    ]
   },

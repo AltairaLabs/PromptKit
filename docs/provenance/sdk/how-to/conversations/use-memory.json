@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/use-memory.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": "c1",
    "claim": "WithRetriever wires ambient grounding with no store/scope/capability",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1641-1661"
+    "sdk/options.go:1686-1706"
    ]
   },
   {
@@ -31,7 +31,7 @@
    "claim": "WithMemorySubjectKey names another key; empty string removes the check",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1743-1762"
+    "sdk/options.go:1788-1807"
    ]
   },
   {
@@ -39,7 +39,7 @@
    "claim": "WithMemoryExtractor sets an extractor",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1713"
+    "sdk/options.go:1758"
    ]
   },
   {
@@ -48,9 +48,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/memory/capability.go:101",
-    "sdk/conversation.go:928",
-    "sdk/options.go:1718",
-    "sdk/options.go:1739",
+    "sdk/conversation.go:939",
+    "sdk/options.go:1763",
+    "sdk/options.go:1784",
     "sdk/session_tools.go:151"
    ]
   },
@@ -59,7 +59,7 @@
    "claim": "WithRetriever wins over capability retriever",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:936-946"
+    "sdk/conversation.go:947-957"
    ]
   },
   {
@@ -67,7 +67,7 @@
    "claim": "WithMemoryContextFormatter is the capability's formatter",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1781"
+    "sdk/options.go:1826"
    ]
   },
   {
@@ -89,10 +89,10 @@
    "claim": "OpenDuplex, OpenDuplexContext, OpenVoice and OpenVoiceContext return an error when a retriever is configured",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:594",
-    "sdk/sdk.go:165",
-    "sdk/session/duplex_session.go:209",
-    "sdk/voice.go:64"
+    "sdk/internal/pipeline/builder.go:617",
+    "sdk/sdk.go:166",
+    "sdk/session/duplex_session.go:213",
+    "sdk/voice.go:66"
    ]
   },
   {
@@ -100,7 +100,7 @@
    "claim": "Unresolved placeholder fails the turn with the quoted single-line error",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/errors.go:130",
+    "runtime/pipeline/stage/internal/core/errors.go:135",
     "runtime/pipeline/stage/stages_utilities.go:312",
     "runtime/template/renderer.go:63"
    ]
@@ -159,7 +159,7 @@
    "claim": "WithRetrievalFormatter overrides the format",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1685"
+    "sdk/options.go:1730"
    ]
   },
   {
@@ -193,8 +193,8 @@
    "claim": "A fork offers the same memory tools under the same scope",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1795",
-    "sdk/conversation.go:515"
+    "sdk/conversation.go:1850",
+    "sdk/conversation.go:524"
    ]
   },
   {
@@ -202,8 +202,8 @@
    "claim": "OpenDuplexContext and OpenVoiceContext return the retriever error",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:165",
-    "sdk/voice.go:64"
+    "sdk/sdk.go:166",
+    "sdk/voice.go:66"
    ]
   }
  ]

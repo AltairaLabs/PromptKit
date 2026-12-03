@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/media-storage.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
  "claims": [
   {
    "id": 1,
    "claim": "FileStore deduplicates with SHA-256 when EnableDeduplication is set",
    "verdict": "true",
    "evidence": [
-    "runtime/storage/local/filestore.go:241-251",
-    "runtime/storage/local/filestore.go:63"
+    "runtime/storage/local/filestore.go:258-273",
+    "runtime/storage/local/filestore.go:66-70"
    ]
   },
   {
@@ -16,8 +16,8 @@
    "claim": "Index persisted as .dedup_index.json in base dir, loaded at open",
    "verdict": "true",
    "evidence": [
-    "runtime/storage/local/filestore.go:204",
-    "runtime/storage/local/filestore.go:995"
+    "runtime/storage/local/filestore.go:1057",
+    "runtime/storage/local/filestore.go:221"
    ]
   },
   {
@@ -25,7 +25,7 @@
    "claim": "Hit increments ref count and writes no copy",
    "verdict": "true",
    "evidence": [
-    "runtime/storage/local/filestore.go:326-360"
+    "runtime/storage/local/filestore.go:381-415"
    ]
   },
   {
@@ -33,7 +33,7 @@
    "claim": "DeleteMedia decrements while count >1, removes file and index entry at last",
    "verdict": "true",
    "evidence": [
-    "runtime/storage/local/filestore.go:695-745"
+    "runtime/storage/local/filestore.go:753-801"
    ]
   },
   {
@@ -41,8 +41,8 @@
    "claim": "Reference counts live in memory; the index file records hash-to-path entries only, so a restarted store counts each existing file as one reference",
    "verdict": "true",
    "evidence": [
-    "runtime/storage/local/filestore.go:120-121",
-    "runtime/storage/local/filestore.go:996"
+    "runtime/storage/local/filestore.go:1058",
+    "runtime/storage/local/filestore.go:137-138"
    ]
   },
   {
@@ -50,7 +50,7 @@
    "claim": "A mutex guards the dedup index within one process; two processes sharing a base directory are not coordinated",
    "verdict": "true",
    "evidence": [
-    "runtime/storage/local/filestore.go:112"
+    "runtime/storage/local/filestore.go:129"
    ]
   },
   {
@@ -58,7 +58,7 @@
    "claim": "Flush persists pending index changes",
    "verdict": "true",
    "evidence": [
-    "runtime/storage/local/filestore.go:1047-1054"
+    "runtime/storage/local/filestore.go:1115-1122"
    ]
   },
   {
@@ -66,8 +66,8 @@
    "claim": "Writes go to a temp file then rename (atomic)",
    "verdict": "true",
    "evidence": [
-    "runtime/storage/local/filestore.go:599",
-    "runtime/storage/local/filestore.go:901-930"
+    "runtime/storage/local/filestore.go:661",
+    "runtime/storage/local/filestore.go:963-992"
    ]
   }
  ]

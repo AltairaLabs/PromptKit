@@ -4,7 +4,7 @@ description: Open a pack's agents section with OpenMultiAgent so an entry agent 
 sidebar:
   order: 3
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
   sources:
     - runtime/packspec/types.go
     - sdk/agent_resolver.go
@@ -75,7 +75,7 @@ if err != nil {
 fmt.Println(resp.Text())
 ```
 
-The entry agent sees each member listed in its prompt `tools` as an agent tool with a required `query` argument. When it calls one, the SDK sends the query to that member and returns the member's reply as the tool result.
+The entry agent sees each member listed in its prompt `tools` as an agent tool with a required `query` argument. When it calls one, the SDK sends the query to that member and returns the member's reply as the tool result. The files the member's tools presented while it answered are the outputs of that call: the entry agent's `Response.Outputs()` lists them, and its model is not told of them.
 
 A member is one tool however many skills its card lists. A card with several skills adds a line for each skill to the tool description and leaves the skill ID unset, so the remote agent routes the call. A member whose card lists no skills is not offered.
 
@@ -97,7 +97,7 @@ Send a message that needs a member. The reply comes from the entry agent and ref
 
 ## Route member calls yourself
 
-`LocalAgentExecutor` implements `tools.Executor` under the name `a2a`, so it takes the calls that would otherwise go to remote A2A agents. A call carries `{"query": "..."}` and the executor returns `{"response": "<member reply>"}`.
+`LocalAgentExecutor` implements `tools.Executor` and `tools.AsyncToolExecutor` under the name `a2a`, so it takes the calls that would otherwise go to remote A2A agents. A call carries `{"query": "..."}` and the executor returns `{"response": "<member reply>"}`. `ExecuteAsync`, which the tool registry calls, also returns the files the member's tools presented as the call's outputs; `Execute` returns the reply alone.
 
 The executor finds the member by the bare name at the end of the qualified tool name, so `a2a__refunds` reaches `refunds`. An unknown name returns an error to the model. A call whose context has no deadline gets a five-minute timeout.
 
