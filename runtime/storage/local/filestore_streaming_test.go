@@ -137,7 +137,7 @@ func TestFileStore_StoreMedia_FilePathDeduplication(t *testing.T) {
 	}
 
 	c1, m1 := mk(src1, "run-A")
-	c2, m2 := mk(src2, "run-B")
+	c2, m2 := mk(src2, "run-A") // dedup holds within the run
 
 	ref1, err := fs.StoreMedia(ctx, c1, m1)
 	require.NoError(t, err)

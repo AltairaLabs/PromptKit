@@ -46,6 +46,10 @@ const (
 	// errInvalidMediaReference wraps an inner validatePath error for Retrieve/
 	// Delete/GetURL when the caller-supplied reference is outside the base dir.
 	errInvalidMediaReference = "invalid media reference: %w"
+
+	// errGenerateFilePath wraps the error from working out where new media is
+	// filed.
+	errGenerateFilePath = "failed to generate file path: %w"
 )
 
 // ErrFileTooLarge is returned when data exceeds the configured MaxFileSize.
@@ -59,7 +63,10 @@ type FileStoreConfig struct {
 	// Organization determines how files are organized in directories
 	Organization storage.OrganizationMode
 
-	// EnableDeduplication enables content-based deduplication using SHA-256 hashing
+	// EnableDeduplication enables content-based deduplication using SHA-256
+	// hashing, within the directory Organization files the content under: the
+	// same content stored for another run, session or conversation is stored
+	// again there.
 	EnableDeduplication bool
 
 	// DefaultPolicy is the default retention policy to apply to new media
@@ -113,7 +120,8 @@ func WithPolicyHandler(h storage.MediaPolicyHandler) FileStoreOption {
 type FileStore struct {
 	config FileStoreConfig
 
-	// dedupIndex maps content hashes to file paths for deduplication.
+	// dedupIndex maps each scoped content hash (see dedupKey) to the file
+	// holding that content in that scope.
 	// TODO: For very large stores (>100K entries), consider replacing with a disk-backed
 	// index (e.g., BoltDB) to avoid unbounded memory growth. Acceptable for current usage.
 	dedupIndex map[string]string
@@ -247,26 +255,27 @@ func (fs *FileStore) StoreMedia(
 	}
 
 	// Compute hash if deduplication is enabled
-	var contentHash, fileName string
+	var contentHash, dedupKey, fileName string
 	if fs.config.EnableDeduplication {
 		contentHash = fs.computeHash(data)
 
 		// Hold write lock from check through index update to prevent race where
 		// two goroutines both pass the existence check and write the same file.
-		existingPath, name, hit := fs.lookupDedupLocked(contentHash, metadata)
-		if hit {
-			return fs.reference(existingPath), nil
+		lookup, lookupErr := fs.lookupDedupLocked(contentHash, metadata)
+		if lookupErr != nil {
+			return "", lookupErr
 		}
-		fileName = name
+		if lookup.hit {
+			return fs.reference(lookup.existingPath), nil
+		}
+		dedupKey, fileName = lookup.key, lookup.fileName
 		// Keep dedupMu locked — will update index after write below
 	}
 
 	filePath, endWrite, err := fs.writeNewMediaFile(metadata, fileName, content.MIMEType, data)
 	defer endWrite()
 	if err != nil {
-		if fs.config.EnableDeduplication {
-			fs.dedupMu.Unlock()
-		}
+		fs.releaseDedupMiss()
 		return "", err
 	}
 
@@ -279,7 +288,7 @@ func (fs *FileStore) StoreMedia(
 
 	// Update deduplication index (lock already held from check above)
 	if fs.config.EnableDeduplication && contentHash != "" {
-		fs.registerDedupLocked(contentHash, filePath)
+		fs.registerDedupLocked(dedupKey, filePath)
 	}
 
 	return fs.reference(filePath), nil
@@ -305,19 +314,55 @@ func (fs *FileStore) prepareInlineData(content *types.MediaContent) ([]byte, err
 	return data, nil
 }
 
-// lookupDedupLocked takes dedupMu and checks the index for contentHash. On a
-// hit it releases dedupMu and returns the existing path, as dedupHitLocked
-// does. On a miss it returns with dedupMu STILL HELD; the caller must release
-// it (directly or via registerDedupLocked). The returned file name is the one
-// to store the content under on a miss.
-func (fs *FileStore) lookupDedupLocked(
-	contentHash string, metadata *storage.MediaMetadata,
-) (existingPath, fileName string, hit bool) {
-	fs.dedupMu.Lock()
-	return fs.dedupHitLocked(contentHash, metadata)
+// dedupKey is the dedup index key for content with contentHash stored with
+// metadata: the hash scoped to the directory the store files the content
+// under (by run, session or conversation), as a path relative to the base dir
+// with forward slashes. Content is deduplicated only within its scope, so a
+// store never returns a file filed under another run, session or
+// conversation. Content filed in the base dir itself is keyed by its hash
+// alone, the key every entry had before dedup was scoped.
+func (fs *FileStore) dedupKey(metadata *storage.MediaMetadata, contentHash string) (string, error) {
+	subdir, err := fs.scopeDir(metadata)
+	if err != nil {
+		return "", err
+	}
+	return scopedHashKey(filepath.ToSlash(subdir), contentHash), nil
 }
 
-// dedupHitLocked checks the dedup index for contentHash; the caller holds
+// scopedHashKey is the dedup index key of contentHash in scope, a directory
+// relative to the base dir with forward slashes ("" or "." for the base dir).
+func scopedHashKey(scope, contentHash string) string {
+	return filepath.ToSlash(filepath.Join(filepath.FromSlash(scope), contentHash))
+}
+
+// dedupLookup is the result of lookupDedupLocked.
+type dedupLookup struct {
+	key          string // the index key: the content hash scoped by dedupKey
+	existingPath string // the file holding the content, on a hit
+	fileName     string // the name to store the content under, on a miss
+	hit          bool
+}
+
+// lookupDedupLocked works out the index key of content with contentHash stored
+// with metadata, takes dedupMu and checks the index for the key. On a hit it
+// releases dedupMu and returns the existing path, as dedupHitLocked does. On a
+// miss it returns with dedupMu STILL HELD; the caller must release it
+// (directly or via registerDedupLocked). When the key cannot be worked out it
+// returns the error without taking dedupMu.
+func (fs *FileStore) lookupDedupLocked(
+	contentHash string, metadata *storage.MediaMetadata,
+) (dedupLookup, error) {
+	key, err := fs.dedupKey(metadata, contentHash)
+	if err != nil {
+		return dedupLookup{}, fmt.Errorf(errGenerateFilePath, err)
+	}
+	fs.dedupMu.Lock()
+	existingPath, fileName, hit := fs.dedupHitLocked(key, contentHash, metadata)
+	return dedupLookup{key: key, existingPath: existingPath, fileName: fileName, hit: hit}, nil
+}
+
+// dedupHitLocked checks the dedup index for key, the scoped hash of content
+// with contentHash; the caller holds
 // dedupMu. On a hit it counts the new reference, extends the shared file's
 // retention to cover this store, releases dedupMu and returns the path. On a
 // miss dedupMu stays held, and fileName is the name to store the content
@@ -334,9 +379,9 @@ func (fs *FileStore) lookupDedupLocked(
 // references handed out before the deletion stay dead, so deleting through one
 // cannot remove the copy stored afterwards.
 func (fs *FileStore) dedupHitLocked(
-	contentHash string, metadata *storage.MediaMetadata,
+	key, contentHash string, metadata *storage.MediaMetadata,
 ) (existingPath, fileName string, hit bool) {
-	existingPath, exists := fs.dedupIndex[contentHash]
+	existingPath, exists := fs.dedupIndex[key]
 	if !exists {
 		return "", contentHash, false
 	}
@@ -344,7 +389,7 @@ func (fs *FileStore) dedupHitLocked(
 	defer endWrite()
 
 	if _, err := os.Stat(existingPath); os.IsNotExist(err) {
-		delete(fs.dedupIndex, contentHash)
+		delete(fs.dedupIndex, key)
 		fs.dedupDirty = true
 		fs.refMu.Lock()
 		delete(fs.refCounts, existingPath)
@@ -445,7 +490,7 @@ func (fs *FileStore) writeNewMediaFile(
 ) (filePath string, endWrite func(), err error) {
 	filePath, err = fs.generateFilePath(metadata, fileName, mimeType)
 	if err != nil {
-		return "", func() {}, fmt.Errorf("failed to generate file path: %w", err)
+		return "", func() {}, fmt.Errorf(errGenerateFilePath, err)
 	}
 	endWrite = fs.beginMediaWrite(filePath)
 
@@ -459,11 +504,19 @@ func (fs *FileStore) writeNewMediaFile(
 	return filePath, endWrite, nil
 }
 
-// registerDedupLocked records filePath under contentHash, releases dedupMu
+// releaseDedupMiss releases dedupMu, held since a dedup miss, when a store
+// fails before registering its file. It does nothing without deduplication.
+func (fs *FileStore) releaseDedupMiss() {
+	if fs.config.EnableDeduplication {
+		fs.dedupMu.Unlock()
+	}
+}
+
+// registerDedupLocked records filePath under key, releases dedupMu
 // (which the caller holds from lookupDedupLocked), sets the reference count
 // to one and persists the index.
-func (fs *FileStore) registerDedupLocked(contentHash, filePath string) {
-	fs.dedupIndex[contentHash] = filePath
+func (fs *FileStore) registerDedupLocked(key, filePath string) {
+	fs.dedupIndex[key] = filePath
 	fs.dedupDirty = true
 	fs.dedupMu.Unlock()
 
@@ -574,29 +627,28 @@ func (fs *FileStore) storeMediaStreaming(
 
 	// Dedup check (mirrors the buffered path's locking discipline).
 	fileName := hashStr
+	var dedupKey string
 	if fs.config.EnableDeduplication {
-		fs.dedupMu.Lock()
-		existingPath, name, hit := fs.dedupHitLocked(hashStr, metadata)
-		if hit {
-			// cleanupTemp will fire from the defer.
-			return fs.reference(existingPath), nil
+		lookup, lookupErr := fs.lookupDedupLocked(hashStr, metadata)
+		if lookupErr != nil {
+			return "", lookupErr
 		}
-		fileName = name
+		if lookup.hit {
+			// cleanupTemp will fire from the defer.
+			return fs.reference(lookup.existingPath), nil
+		}
+		dedupKey, fileName = lookup.key, lookup.fileName
 		// Keep the lock held through index update below.
 	}
 
 	finalPath, err := fs.generateFilePath(metadata, fileName, content.MIMEType)
 	if err != nil {
-		if fs.config.EnableDeduplication {
-			fs.dedupMu.Unlock()
-		}
-		return "", fmt.Errorf("failed to generate file path: %w", err)
+		fs.releaseDedupMiss()
+		return "", fmt.Errorf(errGenerateFilePath, err)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(finalPath), mediaDirPerm); err != nil {
-		if fs.config.EnableDeduplication {
-			fs.dedupMu.Unlock()
-		}
+		fs.releaseDedupMiss()
 		return "", fmt.Errorf("failed to create directory: %w", err)
 	}
 
@@ -607,9 +659,7 @@ func (fs *FileStore) storeMediaStreaming(
 	// BaseDir. After this, the temp path no longer exists, so the
 	// deferred cleanupTemp becomes a no-op.
 	if err := os.Rename(tempPath, finalPath); err != nil {
-		if fs.config.EnableDeduplication {
-			fs.dedupMu.Unlock()
-		}
+		fs.releaseDedupMiss()
 		return "", fmt.Errorf("failed to rename temp file: %w", err)
 	}
 	// Fix permissions to match writeFileAtomic's contract.
@@ -624,7 +674,7 @@ func (fs *FileStore) storeMediaStreaming(
 	}
 
 	if fs.config.EnableDeduplication {
-		fs.registerDedupLocked(hashStr, finalPath)
+		fs.registerDedupLocked(dedupKey, finalPath)
 	}
 
 	// metadata.SizeBytes used elsewhere for SizeKB on MediaContent.
@@ -874,7 +924,16 @@ func (fs *FileStore) generateFilePath(
 	}
 	filename += ext
 
-	// Generate path based on organization mode
+	subdir, err := fs.scopeDir(metadata)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(fs.config.BaseDir, subdir, filename), nil
+}
+
+// scopeDir is the directory, relative to the base dir, that the organization
+// mode files media with metadata under.
+func (fs *FileStore) scopeDir(metadata *storage.MediaMetadata) (string, error) {
 	var subdir string
 	switch fs.config.Organization {
 	case storage.OrganizationBySession:
@@ -895,8 +954,7 @@ func (fs *FileStore) generateFilePath(
 	default:
 		return "", fmt.Errorf("unknown organization mode: %s", fs.config.Organization)
 	}
-
-	return filepath.Join(fs.config.BaseDir, subdir, filename), nil
+	return subdir, nil
 }
 
 // writeFileAtomic writes data to path through a temporary file of its own in

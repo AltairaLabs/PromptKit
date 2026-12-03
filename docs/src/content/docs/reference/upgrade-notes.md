@@ -492,6 +492,17 @@ Two readers that opened a reference as a file path now resolve it through the me
 | Replay an arena output whose media were stored in a `FileStore` | the audio is not replayed unless the provider has the store | set `ProviderSpec.StorageService`, or pass `sdk.WithMediaStorage` |
 | Write a `storage.MediaStorageService` that wraps `FileStore` | references in the relative form | none |
 
+#### `local.FileStore` deduplicates within a run, session or conversation
+
+A deduplicating `local.FileStore` looked content up across the whole store, so a run that stored bytes an earlier run had stored got the earlier run's reference, such as `runs/<first run>/<sha256>.png`. Deleting or retaining one run's files then broke the other run's references. The store now deduplicates only within the directory its organization mode files the content under: the run, the session or the conversation. Content stored again in the same scope returns the existing reference, as before; the same content in another scope is stored again there, under that scope's reference. A `.dedup_index.json` written by an earlier release still loads, and each of its entries is reused only by stores filed in the entry's own directory. See [Content-addressed deduplication](/runtime/explanation/media-storage/#content-addressed-deduplication).
+
+| If you | You will see | Change |
+|---|---|---|
+| Store the same content in two runs, sessions or conversations of a deduplicating `FileStore` | a reference and a copy of the file under each, where both got the first one's reference | none |
+| Delete or expire one run's media | other runs' references to the same content still resolve | none |
+| Store the same content twice in one run, session or conversation | one reference and one file, as before | none |
+| Open a store whose `.dedup_index.json` an earlier release wrote | it loads; an entry is reused within its own run, session or conversation only | none |
+
 ### MCP
 
 #### A conversation keeps the MCP tools it opened with

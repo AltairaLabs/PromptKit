@@ -24,13 +24,13 @@ To read stored media, resolve the reference through the store. Anything that ope
 Set `FileStoreConfig.EnableDeduplication` to turn on deduplication. The store then works as follows:
 
 1. It hashes the content with SHA-256 on store.
-2. It looks the hash up in an in-memory index, persisted as `.dedup_index.json` in the store's base directory and loaded when the store opens. The file records each entry as the file's reference, so the index survives a move of the base directory.
-3. If the hash exists and its file is still on disk, the store returns the existing file's reference and increments its reference count. It writes no new copy. If a retention policy or anything else has deleted the file, the store drops the index entry and treats the hash as new.
+2. It looks the hash up, scoped to the directory the store files the content under, in an in-memory index persisted as `.dedup_index.json` in the store's base directory and loaded when the store opens. The scope follows the organization mode: the run (`runs/<run_id>`), the session or the conversation. The file records each entry as the file's reference, so the index survives a move of the base directory. An index an earlier release wrote, keyed by the hash alone, still loads, and each of its entries is scoped to the directory its file is in.
+3. If the hash exists in the scope and its file is still on disk, the store returns the existing file's reference and increments its reference count. It writes no new copy. If a retention policy or anything else has deleted the file, the store drops the index entry and treats the hash as new.
    - When the policy handler reports expiry times, as `policy.TimeBasedPolicyHandler` does, a hit whose retention outlasts the shared file's extends it. Only the policy and the expiry in the file's metadata change: the expiry is recorded as `expires_at`, and the run, session, timestamp and other fields stay those of the store that wrote the file. The file then lasts as long as the longest-lived store that references it. A store can also set `ExpiresAt` itself, with or without a policy, and the media expires then. A hit that names neither a policy nor an `ExpiresAt`, in a store with no `DefaultPolicy`, asks to keep the media forever, so it clears the file's policy and expiry and the file never expires.
-4. If the hash is new, the store writes the content and adds an index entry with a count of one. Content stored again after its file was deleted gets a fresh path. References handed out before the deletion stay dead, and deleting through one leaves the new copy in place.
+4. If the hash is new to the scope, the store writes the content and adds an index entry with a count of one. Content stored again after its file was deleted gets a fresh path. References handed out before the deletion stay dead, and deleting through one leaves the new copy in place.
 5. `DeleteMedia` decrements the count while it is above one. The file and its index entry are removed when the last reference is deleted.
 
-Repeated media such as profile pictures, template assets and regenerated images cost one copy on disk however many times you reference them.
+Repeated media such as profile pictures, template assets and regenerated images cost one copy on disk per run, session or conversation, however many times it references them. A run never gets a reference filed under another run, so deleting or expiring one run's media leaves every other run's references resolving. The same content stored in two runs is two files.
 
 The trade-offs:
 

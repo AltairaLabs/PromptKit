@@ -40,8 +40,8 @@ func relRefMetadata() *storage.MediaMetadata {
 	}
 }
 
-// otherRunMetadata is relRefMetadata for another run: a store that misses the
-// deduplication index files the content under that run instead.
+// otherRunMetadata is relRefMetadata for another run: a deduplicating store
+// files the content under that run too, since dedup holds within a run.
 func otherRunMetadata() *storage.MediaMetadata {
 	m := relRefMetadata()
 	m.RunID = "run-2"
@@ -123,9 +123,9 @@ func TestFileStore_DedupHitReturnsTheRelativeReference(t *testing.T) {
 	assert.Equal(t, first, second)
 
 	reopened := newRelRefStore(t, base, true)
-	third, err := reopened.StoreMedia(context.Background(), relRefContent(), otherRunMetadata())
+	third, err := reopened.StoreMedia(context.Background(), relRefContent(), relRefMetadata())
 	require.NoError(t, err)
-	assert.Equal(t, first, third, "the reloaded index finds the file another run stored")
+	assert.Equal(t, first, third, "the reloaded index finds the file the run stored")
 }
 
 // The store's folder can move: a reference it issued resolves against the new
@@ -142,9 +142,9 @@ func TestFileStore_ReferenceResolvesAfterTheFolderMoves(t *testing.T) {
 	moved := newRelRefStore(t, newBase, true)
 
 	assert.Equal(t, relRefPNG, retrievedBytes(t, moved, ref))
-	again, err := moved.StoreMedia(context.Background(), relRefContent(), otherRunMetadata())
+	again, err := moved.StoreMedia(context.Background(), relRefContent(), relRefMetadata())
 	require.NoError(t, err)
-	assert.Equal(t, ref, again, "the moved index still finds the file another run stored")
+	assert.Equal(t, ref, again, "the moved index still finds the file the run stored")
 }
 
 // GetURL and DeleteMedia take a relative reference too.

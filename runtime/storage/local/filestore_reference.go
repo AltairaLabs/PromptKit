@@ -110,14 +110,23 @@ func (fs *FileStore) indexForDisk(index map[string]string) map[string]string {
 }
 
 // indexFromDisk is the deduplication index as it is held, from the saved
-// index: each entry's path, resolved as a reference is. An entry that does not
-// resolve inside the base dir is dropped.
+// index: each entry's path, resolved as a reference is, keyed by its content
+// hash scoped to the directory the file is in. An entry that does not resolve
+// inside the base dir is dropped.
+//
+// A saved key is the scoped hash (see dedupKey) or, in an index saved before
+// dedup was scoped, the hash alone. Both are keyed by the file's own
+// directory, so an old entry is reused only by stores filed in that directory.
 func (fs *FileStore) indexFromDisk(saved map[string]string) map[string]string {
 	index := make(map[string]string, len(saved))
-	for hash, ref := range saved {
-		if path, err := fs.resolveReference(storage.Reference(ref)); err == nil {
-			index[hash] = path
+	for key, ref := range saved {
+		filePath, err := fs.resolveReference(storage.Reference(ref))
+		if err != nil {
+			continue
 		}
+		scope := filepath.Dir(filepath.FromSlash(string(fs.reference(filePath))))
+		hash := filepath.Base(filepath.FromSlash(key))
+		index[scopedHashKey(filepath.ToSlash(scope), hash)] = filePath
 	}
 	return index
 }
