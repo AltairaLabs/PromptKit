@@ -26,6 +26,15 @@ type builder struct {
 	held map[string]bool
 	// active records the names the model may call.
 	active map[string]bool
+
+	// unresolved are the prompt's exact entries the prompt could not select,
+	// in order.
+	unresolved []string
+	// capView is the view capabilities were offered for, and offered the
+	// number of tools each capability offered for it, by position in the
+	// catalog's capabilities.
+	capView capability.SessionView
+	offered []int
 }
 
 func newBuilder(cat *Catalog, in Inputs) *builder {
@@ -88,11 +97,46 @@ func (b *builder) addPromptTools() {
 		}
 		d, source, ok := b.selectable(entry)
 		if !ok {
-			logger.Warn("toolset: prompt names a tool the session does not have", "tool", entry)
+			b.unresolved = append(b.unresolved, entry)
 			continue
 		}
 		b.add(d, source, "", nil)
 	}
+}
+
+// warnUnsupplied logs each exact prompt entry that nothing in the session
+// supplies. An entry is supplied when the array holds a tool of that name, when
+// it names a capability's template (whether or not the capability offers it
+// at this state), or when a capability offers fewer tools without it, as it
+// does for another spelling of a tool it owns.
+func (b *builder) warnUnsupplied() {
+	for _, entry := range b.unresolved {
+		if b.held[entry] || b.isCapabilityTemplate(entry) || b.capabilityReads(entry) {
+			continue
+		}
+		logger.Warn("toolset: prompt names a tool the session does not have", "tool", entry)
+	}
+}
+
+// isCapabilityTemplate reports whether name, which the prompt could not
+// select, is in the catalog: every catalog tool but a capability's template is
+// selectable.
+func (b *builder) isCapabilityTemplate(name string) bool {
+	_, ok := b.cat.entries[name]
+	return ok
+}
+
+// capabilityReads reports whether a capability offers fewer tools when the
+// prompt does not list entry.
+func (b *builder) capabilityReads(entry string) bool {
+	view := b.capView
+	view.PromptTools = slices.DeleteFunc(slices.Clone(view.PromptTools), func(n string) bool { return n == entry })
+	for i, c := range b.cat.capabilities {
+		if c != nil && len(c.Offer(view)) < b.offered[i] {
+			return true
+		}
+	}
+	return false
 }
 
 // addPattern adds every selectable tool a trailing-"*" pattern matches, in
@@ -115,17 +159,15 @@ func (b *builder) addPattern(pattern string) {
 func (b *builder) addCapabilityTools() {
 	view := b.in.View
 	view.Templates = b.cat.Templates()
-	for _, c := range b.cat.capabilities {
+	b.capView = view
+	b.offered = make([]int, len(b.cat.capabilities))
+	for i, c := range b.cat.capabilities {
 		if c != nil {
-			b.addCapability(c, view)
+			offered := c.Offer(view)
+			b.offered[i] = len(offered)
+			b.addOffered(c, offered, view)
 		}
 	}
-}
-
-// addCapability adds c's Offer for view, with the executors its Bind returns.
-// A capability whose Bind fails adds nothing.
-func (b *builder) addCapability(c capability.Capability, view capability.SessionView) {
-	b.addOffered(c, c.Offer(view), view)
 }
 
 // addOffered adds offered, c's offer, with the executors c's Bind returns for

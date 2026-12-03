@@ -107,6 +107,10 @@ type Inputs struct {
 // to (tools.ExecutorNameFor). A tool with none is left out and logged at
 // Warn, as are all of a capability's tools when its Bind fails.
 //
+// An exact allowed_tools name nothing in the session supplies is logged at
+// Warn: not a tool the array holds, not a capability's template, and not a
+// name a capability's Offer reads (such as an agent member's bare key).
+//
 // Compute changes neither cat nor in. A nil cat computes nothing.
 func Compute(cat *Catalog, in Inputs) (array []Entry, active []string) {
 	if cat == nil {
@@ -116,6 +120,7 @@ func Compute(cat *Catalog, in Inputs) (array []Entry, active []string) {
 	b.addPromptTools()
 	b.addCapabilityTools()
 	b.addClientTools()
+	b.warnUnsupplied()
 	b.sortBase()
 	b.addSkillGrants()
 	return b.array, b.activeNames()
