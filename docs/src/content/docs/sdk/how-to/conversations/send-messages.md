@@ -12,6 +12,7 @@ verified:
     - runtime/pipeline/stage/internal/history/message_metadata_template.go
     - runtime/providers/registry.go
     - runtime/types/message.go
+    - sdk/client_tools.go
     - sdk/conversation.go
     - sdk/errors.go
     - sdk/errors_wrap.go
@@ -75,7 +76,9 @@ for _, out := range resp.Outputs() {
 }
 ```
 
-Each output is a `types.PresentedOutput`. Its `ID` is the reference your host issued for the stored file: fetch the file from your host with it. The outputs are not part of `resp.Parts()`, which holds only the model's reply. Each call's own outputs are on its tool result in `resp.TurnMessages()` (`ToolResult.Outputs`). A call held for approval presents its outputs once it runs: the `Response` that `Continue` returns lists them.
+Each output is a `types.PresentedOutput`. Its `ID` is the reference your host issued for the stored file: fetch the file from your host with it. A file a remote A2A agent returned at a URI has that URI as its `ID`. The outputs are not part of `resp.Parts()`, which holds only the model's reply. Each call's own outputs are on its tool result in `resp.TurnMessages()` (`ToolResult.Outputs`). A call held for approval presents its outputs once it runs: the `Response` that `Continue` returns lists them, and a deferred client tool's are listed by the `Response` that `Resume` returns.
+
+A turn that runs a composition has no tool results of its own: its reply message carries the files its steps' calls presented, under the `types.MetaPresentedOutputs` key of its `Meta`, and `resp.Outputs()` lists them.
 
 ## Stream a reply
 
