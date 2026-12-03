@@ -8,7 +8,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -733,7 +732,7 @@ func (e *Emitter) WorkflowTransitioned(fromState, toState, event, promptTask str
 // host-supplied extras populated from sdk.WithToolDescriptorOverride
 // schema extensions. Use WorkflowTransitioned when no extras are present.
 func (e *Emitter) WorkflowTransitionedWithExtras(
-	fromState, toState, event, promptTask string, hostExtras tools.HostExtras,
+	fromState, toState, event, promptTask string, hostExtras types.HostExtras,
 ) {
 	e.emit(EventWorkflowTransitioned, &WorkflowTransitionedData{
 		FromState:  fromState,

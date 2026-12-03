@@ -22,7 +22,9 @@ import (
 // Child is nil-receiver safe: a nil parent yields a standalone registry, so a
 // caller can write reg = hostRegistry.Child() without checking whether the
 // host supplied one. The child takes the parent's default timeout, result size
-// limit and rate limiter, and options passed to Child override them.
+// limit and rate limiter, and options passed to Child override them. It also
+// takes the parent's media storage (SetMediaStorage) for its own mock
+// executors.
 func (r *Registry) Child(opts ...RegistryOption) *Registry {
 	child := newRegistry(nil, opts...)
 	if r == nil {
@@ -37,6 +39,9 @@ func (r *Registry) Child(opts ...RegistryOption) *Registry {
 
 	for _, opt := range opts {
 		opt(child)
+	}
+	if store := r.storageForDerived(); store != nil {
+		child.SetMediaStorage(store)
 	}
 	child.parent = r
 	return child
@@ -189,9 +194,9 @@ func (r *Registry) visibleTools() map[string]*ToolDescriptor {
 }
 
 // Detached returns an empty registry that behaves like r: it takes r's default
-// timeout, result size limit and rate limiter (the limiter is shared, so a
-// call counts against both), and adopts every executor visible from r (see
-// [Registry.AdoptExecutors]). Unlike [Registry.Child] it has no parent: what is
+// timeout, result size limit, media storage and rate limiter (the limiter is
+// shared, so a call counts against both), and adopts every executor visible
+// from r (see [Registry.AdoptExecutors]). Unlike [Registry.Child] it has no parent: what is
 // registered on it, descriptors included, stays on it. It is the registry for
 // a fork of whatever owns r.
 func (r *Registry) Detached() *Registry {
@@ -203,7 +208,11 @@ func (r *Registry) Detached() *Registry {
 	d.defaultTimeoutMs = r.defaultTimeoutMs
 	d.maxToolResultSize = r.maxToolResultSize
 	d.rateLimiter = r.rateLimiter
+	store := r.mediaStorage
 	r.mu.RUnlock()
+	if store != nil {
+		d.SetMediaStorage(store)
+	}
 	return d
 }
 

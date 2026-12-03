@@ -8,11 +8,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 	"sync"
 	"text/template"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -30,8 +29,13 @@ const (
 	executorMockScripted = "mock-scripted"
 )
 
-// MockStaticExecutor executes tools using static mock data
-type MockStaticExecutor struct{}
+// MockStaticExecutor executes tools using static mock data. The one a
+// registry holds stores the tool's file outputs (MockOutput.File) in the
+// registry's media storage (Registry.SetMediaStorage); one made with
+// NewMockStaticExecutor has none.
+type MockStaticExecutor struct {
+	storage storage.MediaStorageService
+}
 
 // NewMockStaticExecutor creates a new static mock executor
 func NewMockStaticExecutor() *MockStaticExecutor {
@@ -119,8 +123,12 @@ func resolveFilePathPart(part types.ContentPart) (types.ContentPart, error) {
 	}, nil
 }
 
-// MockScriptedExecutor executes tools using templated mock data
-type MockScriptedExecutor struct{}
+// MockScriptedExecutor executes tools using templated mock data. Like
+// MockStaticExecutor, the one a registry holds stores file outputs in the
+// registry's media storage.
+type MockScriptedExecutor struct {
+	storage storage.MediaStorageService
+}
 
 // NewMockScriptedExecutor creates a new scripted mock executor
 func NewMockScriptedExecutor() *MockScriptedExecutor {
@@ -189,12 +197,13 @@ func (e *MockScriptedExecutor) ExecuteMultimodal(
 
 // ExecuteAsync implements AsyncToolExecutor: the call's result and parts, as
 // ExecuteMultimodal returns them, with the outputs the tool declares
-// (ToolDescriptor.MockOutputs). It never suspends a call. A call that fails
-// returns the error and presents nothing.
+// (ToolDescriptor.MockOutputs), a File output stored in the executor's media
+// storage. It never suspends a call. A call that fails, or whose File output
+// cannot be read or stored, returns the error and presents nothing.
 func (e *MockStaticExecutor) ExecuteAsync(
 	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage,
 ) (*ToolExecutionResult, error) {
-	return executeMockAsync(ctx, e, descriptor, args)
+	return executeMockAsync(ctx, e, e.storage, descriptor, args)
 }
 
 // ExecuteAsync implements AsyncToolExecutor, as MockStaticExecutor's does: the
@@ -203,15 +212,20 @@ func (e *MockStaticExecutor) ExecuteAsync(
 func (e *MockScriptedExecutor) ExecuteAsync(
 	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage,
 ) (*ToolExecutionResult, error) {
-	return executeMockAsync(ctx, e, descriptor, args)
+	return executeMockAsync(ctx, e, e.storage, descriptor, args)
 }
 
 // executeMockAsync is the shared implementation of ExecuteAsync on
-// MockStaticExecutor and MockScriptedExecutor.
+// MockStaticExecutor and MockScriptedExecutor: store is where File outputs go.
 func executeMockAsync(
-	ctx context.Context, exec Executor, descriptor *ToolDescriptor, args json.RawMessage,
+	ctx context.Context, exec Executor, store storage.MediaStorageService,
+	descriptor *ToolDescriptor, args json.RawMessage,
 ) (*ToolExecutionResult, error) {
 	result, parts, err := executeWithMockParts(ctx, exec, descriptor, args)
+	if err != nil {
+		return nil, err
+	}
+	outputs, err := presentMockOutputs(ctx, store, descriptor)
 	if err != nil {
 		return nil, err
 	}
@@ -219,18 +233,8 @@ func executeMockAsync(
 		Status:  ToolStatusComplete,
 		Content: result,
 		Parts:   parts,
-		Outputs: slices.Clone(descriptor.MockOutputs),
+		Outputs: outputs,
 	}, nil
-}
-
-// validateMockOutputs checks that every output descriptor declares has an ID.
-func validateMockOutputs(descriptor *ToolDescriptor) error {
-	for i := range descriptor.MockOutputs {
-		if strings.TrimSpace(descriptor.MockOutputs[i].ID) == "" {
-			return fmt.Errorf("mock_outputs[%d]: %w", i, ErrMockOutputIDRequired)
-		}
-	}
-	return nil
 }
 
 // executeWithMockParts is the shared implementation for ExecuteMultimodal on

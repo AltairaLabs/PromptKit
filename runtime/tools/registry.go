@@ -15,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -96,6 +97,9 @@ type Registry struct {
 	// registry's own, never a parent's, and resolved only after the parent
 	// chain's (see lookupTool).
 	local map[string]*ToolDescriptor
+	// mediaStorage is where this registry's mock executors store mock
+	// output files (SetMediaStorage); nil when none is set.
+	mediaStorage storage.MediaStorageService
 }
 
 // NewRegistry creates an empty tool registry.
@@ -124,8 +128,8 @@ func newRegistry(repository ToolRepository, opts ...RegistryOption) *Registry {
 	}
 
 	// Register default executors
-	registry.RegisterExecutor(NewMockStaticExecutor())
-	registry.RegisterExecutor(NewMockScriptedExecutor())
+	registry.RegisterExecutor(&MockStaticExecutor{storage: registry.mediaStorage})
+	registry.RegisterExecutor(&MockScriptedExecutor{storage: registry.mediaStorage})
 
 	// Load every descriptor the repository holds. This is the one and only
 	// read of the repository.
@@ -165,13 +169,41 @@ func (r *Registry) Fork() *Registry {
 		maxToolResultSize: r.maxToolResultSize,
 		rateLimiter:       r.rateLimiter,
 		local:             maps.Clone(r.local),
+		mediaStorage:      r.mediaStorage,
 	}
+}
+
+// SetMediaStorage sets the media storage this registry's mock tools store
+// their file outputs in (MockOutput.File): each run of such a tool stores the
+// file and presents the reference store returns. It replaces the registry's
+// mock executors (MockStaticExecutor, MockScriptedExecutor) with ones that
+// use store; on a registry made with Child they are the child's own, so the
+// parent keeps its storage. A registry derived from this one (Child, Fork,
+// Detached, DetachedCopy) takes store too. Nil removes it, and a run with a
+// file output then fails (ErrMockOutputStorageRequired).
+//
+// Live tools are never stored for: a tool that presents a file stores it
+// itself and returns the reference.
+func (r *Registry) SetMediaStorage(store storage.MediaStorageService) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.mediaStorage = store
+	r.executors[executorMockStatic] = &MockStaticExecutor{storage: store}
+	r.executors[executorMockScripted] = &MockScriptedExecutor{storage: store}
+}
+
+// storageForDerived is the media storage a registry derived from r takes.
+func (r *Registry) storageForDerived() storage.MediaStorageService {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.mediaStorage
 }
 
 // Register adds a tool descriptor to the registry, replacing any descriptor of
 // the same name, and sets its Namespace from its name. Unlike
 // LoadToolFromBytes, it does not check the descriptor's required fields; it
-// does refuse a mock output with no ID (ErrMockOutputIDRequired). On a
+// does refuse a mock output that sets neither or both of ID and File
+// (ErrMockOutputSource). On a
 // registry made with Child, the descriptor is registered on the parent.
 func (r *Registry) Register(descriptor *ToolDescriptor) error {
 	if descriptor == nil {
@@ -253,7 +285,8 @@ func (r *Registry) List() []string {
 // Kubernetes manifest form (apiVersion, kind: Tool, metadata, spec); any other
 // filename selects JSON. The descriptor must have a name, description, input
 // schema, output schema and a valid mode, and every mock output it declares
-// an ID (ErrMockOutputIDRequired), or an error is returned. A
+// exactly one of an ID and a File (ErrMockOutputSource), or an error is
+// returned. A
 // TimeoutMs of 0 is replaced with the registry default. The filename is used
 // for the parser choice and in error messages.
 func (r *Registry) LoadToolFromBytes(filename string, data []byte) error {

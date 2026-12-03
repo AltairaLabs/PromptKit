@@ -7,7 +7,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -1254,7 +1253,7 @@ type WorkflowTransitionedData struct {
 	// HostExtras carries top-level fields the LLM supplied on workflow__transition
 	// beyond the typed schema — populated when a host extended the tool's
 	// InputSchema via sdk.WithToolDescriptorOverride. Nil otherwise.
-	HostExtras tools.HostExtras `json:"host_extras,omitempty"`
+	HostExtras types.HostExtras `json:"host_extras,omitempty"`
 }
 
 // WorkflowCompletedData contains data for workflow completion events.

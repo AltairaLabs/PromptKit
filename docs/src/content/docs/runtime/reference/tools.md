@@ -102,6 +102,7 @@ Tools load from YAML or JSON files with Registry.LoadToolFromBytes, or are regis
   - [func \(e \*MCPExecutor\) Execute\(ctx context.Context, descriptor \*ToolDescriptor, args json.RawMessage\) \(json.RawMessage, error\)](<#MCPExecutor.Execute>)
   - [func \(e \*MCPExecutor\) ExecuteMultimodal\(ctx context.Context, descriptor \*ToolDescriptor, args json.RawMessage\) \(json.RawMessage, \[\]types.ContentPart, error\)](<#MCPExecutor.ExecuteMultimodal>)
   - [func \(e \*MCPExecutor\) Name\(\) string](<#MCPExecutor.Name>)
+- [type MockOutput](<#MockOutput>)
 - [type MockScriptedExecutor](<#MockScriptedExecutor>)
   - [func NewMockScriptedExecutor\(\) \*MockScriptedExecutor](<#NewMockScriptedExecutor>)
   - [func \(e \*MockScriptedExecutor\) Execute\(\_ context.Context, descriptor \*ToolDescriptor, args json.RawMessage\) \(json.RawMessage, error\)](<#MockScriptedExecutor.Execute>)
@@ -156,6 +157,7 @@ Tools load from YAML or JSON files with Registry.LoadToolFromBytes, or are regis
   - [func \(r \*Registry\) Register\(descriptor \*ToolDescriptor\) error](<#Registry.Register>)
   - [func \(r \*Registry\) RegisterExecutor\(executor Executor\)](<#Registry.RegisterExecutor>)
   - [func \(r \*Registry\) RegisterLocal\(descriptor \*ToolDescriptor\) error](<#Registry.RegisterLocal>)
+  - [func \(r \*Registry\) SetMediaStorage\(store storage.MediaStorageService\)](<#Registry.SetMediaStorage>)
   - [func \(r \*Registry\) Unregister\(name string\) bool](<#Registry.Unregister>)
   - [func \(r \*Registry\) UnregisterLocal\(name string\) bool](<#Registry.UnregisterLocal>)
 - [type RegistryOption](<#RegistryOption>)
@@ -287,9 +289,16 @@ var (
     // ErrToolTimeout is returned when a tool execution exceeds its configured timeout.
     ErrToolTimeout = errors.New("tool execution timed out")
 
-    // ErrMockOutputIDRequired is returned when loading or registering a tool
-    // that declares a mock output (ToolDescriptor.MockOutputs) with no ID.
-    ErrMockOutputIDRequired = errors.New("mock output id is required")
+    // ErrMockOutputSource is returned when loading or registering a tool that
+    // declares a mock output (ToolDescriptor.MockOutputs) that sets neither
+    // or both of ID and File.
+    ErrMockOutputSource = errors.New("mock output must set exactly one of id and file")
+
+    // ErrMockOutputStorageRequired fails a mock run that presents a File
+    // output (MockOutput.File) when the registry that runs it has no media
+    // storage to store the file in.
+    ErrMockOutputStorageRequired = errors.New("no media storage to store a mock output file in: " +
+        "set one with tools.Registry.SetMediaStorage, or sdk.WithMediaStorage")
 )
 ```
 
@@ -337,7 +346,7 @@ func ClassifyError(err error) types.ToolErrorType
 ClassifyError is the class of a tool call's error: a validation error when err wraps a \*ValidationError, an execution error otherwise.
 
 <a name="ConsentDeclinedMessage"></a>
-## func [ConsentDeclinedMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L363>)
+## func [ConsentDeclinedMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L394>)
 
 ```go
 func ConsentDeclinedMessage(toolName, strategy string) string
@@ -379,7 +388,7 @@ func ErrorResult(id, name string, err error) types.MessageToolResult
 ErrorResult is the tool result the model is given for call id of tool name that failed with err: "Error: \<err\>" as its text, err as its error, and err's class \(ClassifyError\). The provider stage answers a failed call with it, and the SDK answers a result a host settled outside the turn with it when the result cannot be prepared.
 
 <a name="ExecutorNameFor"></a>
-## func [ExecutorNameFor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L898>)
+## func [ExecutorNameFor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L931>)
 
 ```go
 func ExecutorNameFor(tool *ToolDescriptor, has func(name string) bool) string
@@ -480,7 +489,7 @@ func RedactFields(data []byte, fields []string) []byte
 RedactFields replaces the value of each listed top\-level key of a JSON object with "\[REDACTED\]". Keys that are absent are ignored. Data that is not a JSON object is returned unchanged.
 
 <a name="ResolveMockParts"></a>
-## func [ResolveMockParts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L84>)
+## func [ResolveMockParts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L88>)
 
 ```go
 func ResolveMockParts(parts []types.ContentPart) ([]types.ContentPart, error)
@@ -518,7 +527,7 @@ WithMCPRegistry attaches an MCP registry to the context. The MCPExecutor reads t
 Use this to give each concurrent run its own per\-run MCP registry \(typically a Fork of the engine's parent registry\) so that session\-scoped servers registered under the same name \(e.g. "sandbox"\) resolve to different URLs without collision.
 
 <a name="A2AAuthConfig"></a>
-## type [A2AAuthConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L256-L261>)
+## type [A2AAuthConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L287-L292>)
 
 A2AAuthConfig defines authentication for an A2A agent connection.
 
@@ -532,7 +541,7 @@ type A2AAuthConfig struct {
 ```
 
 <a name="A2AConfig"></a>
-## type [A2AConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L242-L253>)
+## type [A2AConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L273-L284>)
 
 A2AConfig defines configuration for A2A agent tool execution
 
@@ -552,7 +561,7 @@ type A2AConfig struct {
 ```
 
 <a name="A2ARetryConfig"></a>
-## type [A2ARetryConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L269-L273>)
+## type [A2ARetryConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L300-L304>)
 
 A2ARetryConfig defines per\-agent retry policy overrides. Set on an A2AConfig, each non\-zero field replaces the A2A executor's own value for that agent, and a zero field keeps it: MaxRetries is the number of retries after the first attempt \(negative: none\), InitialDelayMs and MaxDelayMs the backoff in milliseconds. An executor built not to retry \(a2a.WithNoRetry\) ignores it.
 
@@ -565,7 +574,7 @@ type A2ARetryConfig struct {
 ```
 
 <a name="A2ASkillFilter"></a>
-## type [A2ASkillFilter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L276-L279>)
+## type [A2ASkillFilter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L307-L310>)
 
 A2ASkillFilter controls which skills from an A2A agent are exposed to the LLM.
 
@@ -577,7 +586,7 @@ type A2ASkillFilter struct {
 ```
 
 <a name="A2ASkillFilter.IncludesSkill"></a>
-### func \(\*A2ASkillFilter\) [IncludesSkill](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L282>)
+### func \(\*A2ASkillFilter\) [IncludesSkill](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L313>)
 
 ```go
 func (f *A2ASkillFilter) IncludesSkill(skillID string) bool
@@ -586,7 +595,7 @@ func (f *A2ASkillFilter) IncludesSkill(skillID string) bool
 IncludesSkill returns true if the given skill ID passes the filter.
 
 <a name="ApprovalChecker"></a>
-## type [ApprovalChecker](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L434>)
+## type [ApprovalChecker](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L465>)
 
 ApprovalChecker decides whether a tool call must be held for external approval \(human\-in\-the\-loop\) before execution. It returns a non\-nil PendingToolInfo to hold the call pending, or nil to let it execute normally. It is consulted per tool call before execution; a nil checker is a no\-op. The context is the tool\-execution context, so a checker that persists the held call \(e.g. to a durable store\) honors cancellation and deadlines.
 
@@ -595,7 +604,7 @@ type ApprovalChecker func(ctx context.Context, callID, name string, args map[str
 ```
 
 <a name="ApprovalGate"></a>
-## type [ApprovalGate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L442>)
+## type [ApprovalGate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L473>)
 
 ApprovalGate is an ApprovalChecker that can also refuse a call. It returns a non\-nil PendingToolInfo to hold the call pending, nil to let it execute, or an error to refuse it: a refused call does not execute, and the model is given the error as the call's result. A gate that cannot record a hold \(its store is unavailable, for example\) returns an error rather than nil, so the call fails closed instead of running unapproved.
 
@@ -604,7 +613,7 @@ type ApprovalGate func(ctx context.Context, callID, name string, args map[string
 ```
 
 <a name="AsyncCallExecutor"></a>
-## type [AsyncCallExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L514-L519>)
+## type [AsyncCallExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L545-L550>)
 
 AsyncCallExecutor is the call\-taking form of AsyncToolExecutor: it receives the whole call, caller included, and may return ToolStatusPending. On the registry's async paths it is preferred over AsyncToolExecutor. An executor that implements AsyncToolExecutor and CallExecutor but not this interface is given ExecuteAsync on the async paths \(so it can still suspend a call, but without the caller\) and ExecuteCall on the synchronous ones.
 
@@ -618,7 +627,7 @@ type AsyncCallExecutor interface {
 ```
 
 <a name="AsyncToolExecutor"></a>
-## type [AsyncToolExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L523-L528>)
+## type [AsyncToolExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L554-L559>)
 
 AsyncToolExecutor is a tool that can return pending status instead of blocking. Tools that require human approval or external async operations should implement this.
 
@@ -632,7 +641,7 @@ type AsyncToolExecutor interface {
 ```
 
 <a name="CallExecutor"></a>
-## type [CallExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L499-L506>)
+## type [CallExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L530-L537>)
 
 CallExecutor extends Executor with an entry point that receives the whole call: its name, the provider's call ID, the arguments and the caller the conversation acts for. The registry prefers it over ExecuteMultimodal and Execute. call.Args are the arguments after the registry coerced them toward the input schema and validated them.
 
@@ -648,7 +657,7 @@ type CallExecutor interface {
 ```
 
 <a name="ClientConfig"></a>
-## type [ClientConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L318-L327>)
+## type [ClientConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L349-L358>)
 
 ClientConfig defines configuration for client\-side tool execution. Tools with mode "client" are fulfilled by the SDK caller's device \(e.g., GPS, camera, contacts, biometrics\).
 
@@ -679,7 +688,7 @@ type Coercion struct {
 ```
 
 <a name="ConsentConfig"></a>
-## type [ConsentConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L333-L349>)
+## type [ConsentConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L364-L380>)
 
 ConsentConfig defines consent requirements for client\-side tools. These are declarative tool settings: asking for consent and acting on the answer is the host's job. Message is surfaced to the host \(the SDK's ClientToolRequest.ConsentMsg and pending client tool\).
 
@@ -769,7 +778,7 @@ func (m *DefaultResponseMapper) MapResponse(response json.RawMessage, jmespathEx
 MapResponse applies a JMESPath expression to extract or reshape a JSON response.
 
 <a name="DeferringExecutor"></a>
-## type [DeferringExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L836-L838>)
+## type [DeferringExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L869-L871>)
 
 DeferringExecutor is implemented by an executor that can defer a call without running it, for the host to settle later, as a client tool with no handler does. ExecuteCallAsyncAdmitted and ExecuteAsyncAdmitted ask Defer first: when it returns true, its result \(status ToolStatusPending\) is returned as the call's, the executor does not run, and neither the admit gate nor the registry's rate limit counts the call; both count it when the host settles it \(AdmitSettled\). The deferred calls of one round therefore never take each other's room. Defer is given the call with its coerced, validated arguments, and must decide and build the pending result from one look at its own state, so a call it does not defer is run \(and counted\) normally.
 
@@ -780,7 +789,7 @@ type DeferringExecutor interface {
 ```
 
 <a name="ErrToolsPending"></a>
-## type [ErrToolsPending](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L62-L64>)
+## type [ErrToolsPending](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L69-L71>)
 
 ErrToolsPending is returned by the provider stage when one or more tool calls returned ToolStatusPending. The pipeline should suspend: completed tool results are still returned alongside this error so they can be appended to the message history.
 
@@ -791,7 +800,7 @@ type ErrToolsPending struct {
 ```
 
 <a name="IsErrToolsPending"></a>
-### func [IsErrToolsPending](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L75>)
+### func [IsErrToolsPending](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L82>)
 
 ```go
 func IsErrToolsPending(err error) (*ErrToolsPending, bool)
@@ -800,7 +809,7 @@ func IsErrToolsPending(err error) (*ErrToolsPending, bool)
 IsErrToolsPending checks whether err is or wraps an \*ErrToolsPending.
 
 <a name="ErrToolsPending.Error"></a>
-### func \(\*ErrToolsPending\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L66>)
+### func \(\*ErrToolsPending\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L73>)
 
 ```go
 func (e *ErrToolsPending) Error() string
@@ -809,7 +818,7 @@ func (e *ErrToolsPending) Error() string
 
 
 <a name="ExecConfig"></a>
-## type [ExecConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L305-L313>)
+## type [ExecConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L336-L344>)
 
 ExecConfig defines configuration for exec subprocess tool execution. The runtime spawns the command per invocation, passing tool arguments as JSON on stdin and reading the result from stdout.
 
@@ -870,7 +879,7 @@ func (e *ExecExecutor) Name() string
 Name returns the executor name used for mode\-based routing.
 
 <a name="Executor"></a>
-## type [Executor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L478-L481>)
+## type [Executor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L509-L512>)
 
 Executor interface defines how tools are executed
 
@@ -882,7 +891,7 @@ type Executor interface {
 ```
 
 <a name="FileToolResponseRepository"></a>
-## type [FileToolResponseRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L209-L212>)
+## type [FileToolResponseRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L219-L222>)
 
 FileToolResponseRepository implements ToolResponseRepository from a scenario's configured tool responses. It answers only for calls whose context key equals its scenario ID.
 
@@ -893,7 +902,7 @@ type FileToolResponseRepository struct {
 ```
 
 <a name="NewFileToolResponseRepository"></a>
-### func [NewFileToolResponseRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L229-L231>)
+### func [NewFileToolResponseRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L239-L241>)
 
 ```go
 func NewFileToolResponseRepository(scenarioID string, toolResponses map[string][]MockToolResponseConfig) *FileToolResponseRepository
@@ -902,7 +911,7 @@ func NewFileToolResponseRepository(scenarioID string, toolResponses map[string][
 NewFileToolResponseRepository creates a repository from scenario tool responses. This is typically used by Arena to provide tool mocking from YAML scenarios.
 
 <a name="FileToolResponseRepository.GetToolResponse"></a>
-### func \(\*FileToolResponseRepository\) [GetToolResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L243-L245>)
+### func \(\*FileToolResponseRepository\) [GetToolResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L253-L255>)
 
 ```go
 func (r *FileToolResponseRepository) GetToolResponse(toolName string, args map[string]any, contextKey string) (*ToolResponseData, error)
@@ -911,7 +920,7 @@ func (r *FileToolResponseRepository) GetToolResponse(toolName string, args map[s
 GetToolResponse implements ToolResponseRepository. It returns the first configured response for the tool whose CallArgs all appear, with deeply equal values, in args. Numbers compare by value at any depth, so int, float64 and json.Number forms of 42 are equal. An entry with no CallArgs matches any call. It returns nil when the context key is not the scenario ID or nothing matches.
 
 <a name="HTTPConfig"></a>
-## type [HTTPConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L167-L191>)
+## type [HTTPConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L198-L222>)
 
 HTTPConfig defines configuration for live HTTP tool execution
 
@@ -1045,24 +1054,16 @@ func (e *HTTPExecutor) ResetAggregateSize()
 ResetAggregateSize resets the cumulative response size counter to zero.
 
 <a name="HostExtras"></a>
-## type [HostExtras](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/host_extras.go#L23>)
+## type [HostExtras](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/host_extras.go#L9>)
 
-HostExtras carries top\-level fields from a tool invocation's args that fell outside the executor's typed schema. Populated by capability executors when sdk.WithToolDescriptorOverride extends a built\-in tool's InputSchema with deployment\-specific fields, so the LLM\-supplied extension data reaches the host callback that receives the executor's typed record.
-
-Contract:
-
-- The runtime writes this map exactly once per call, at the executor's arg\-decode step \(via DecodeArgsExtras\). Any other write site inside PromptKit is a bug.
-- The host reads it from whichever typed record carries it \(e.g. \*workflow.TransitionResult inside an OnCommit callback\).
-- The field is named HostExtras, not Metadata, to keep this channel distinct from a record's first\-class metadata \(which has its own domain semantics — see Memory.Metadata, Message.Metadata\).
-
-Do not use HostExtras as a general\-purpose bag for PromptKit\-internal state. If the runtime needs to carry something on a typed record, add a typed field.
+HostExtras is \[types.HostExtras\]: the top\-level fields from a tool invocation's args that fell outside the executor's typed schema. It is defined in types so that packages below tools, such as events, can carry it.
 
 ```go
-type HostExtras map[string]any
+type HostExtras = types.HostExtras
 ```
 
 <a name="InMemoryToolResponseRepository"></a>
-## type [InMemoryToolResponseRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L323-L325>)
+## type [InMemoryToolResponseRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L333-L335>)
 
 InMemoryToolResponseRepository implements ToolResponseRepository using in\-memory storage. This is useful for SDK unit tests and programmatic configuration of tool responses.
 
@@ -1073,7 +1074,7 @@ type InMemoryToolResponseRepository struct {
 ```
 
 <a name="NewInMemoryToolResponseRepository"></a>
-### func [NewInMemoryToolResponseRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L328>)
+### func [NewInMemoryToolResponseRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L338>)
 
 ```go
 func NewInMemoryToolResponseRepository() *InMemoryToolResponseRepository
@@ -1082,7 +1083,7 @@ func NewInMemoryToolResponseRepository() *InMemoryToolResponseRepository
 NewInMemoryToolResponseRepository creates a new in\-memory tool response repository.
 
 <a name="InMemoryToolResponseRepository.AddResponse"></a>
-### func \(\*InMemoryToolResponseRepository\) [AddResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L336>)
+### func \(\*InMemoryToolResponseRepository\) [AddResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L346>)
 
 ```go
 func (r *InMemoryToolResponseRepository) AddResponse(contextKey, toolName string, response *ToolResponseData)
@@ -1091,7 +1092,7 @@ func (r *InMemoryToolResponseRepository) AddResponse(contextKey, toolName string
 AddResponse adds a tool response for a specific context and tool name. This method supports simple responses where argument matching is not needed.
 
 <a name="InMemoryToolResponseRepository.GetToolResponse"></a>
-### func \(\*InMemoryToolResponseRepository\) [GetToolResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L347-L349>)
+### func \(\*InMemoryToolResponseRepository\) [GetToolResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L357-L359>)
 
 ```go
 func (r *InMemoryToolResponseRepository) GetToolResponse(toolName string, args map[string]any, contextKey string) (*ToolResponseData, error)
@@ -1148,17 +1149,46 @@ func (e *MCPExecutor) Name() string
 
 Name returns the executor name
 
-<a name="MockScriptedExecutor"></a>
-## type [MockScriptedExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L123>)
+<a name="MockOutput"></a>
+## type [MockOutput](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L125-L141>)
 
-MockScriptedExecutor executes tools using templated mock data
+MockOutput is one file a mock run of a tool presents \(ToolDescriptor.MockOutputs\). It sets exactly one of ID and File \(ErrMockOutputSource\).
+
+An output with an ID is presented as it is: a reference the host already issued. An output with a File is stored, on each run, in the media storage of the registry that runs the tool \(Registry.SetMediaStorage, or sdk.WithMediaStorage\), and presented as the reference the storage returns, with the file's size. A File is read as mock\_result\_file is: a relative path resolves against the working directory, so a host that loads tools from a config roots it at the config's directory. A run with a File output and no media storage fails \(ErrMockOutputStorageRequired\).
 
 ```go
-type MockScriptedExecutor struct{}
+type MockOutput struct {
+    // ID is the reference the host issued for the file. Exactly one of ID
+    // and File is set.
+    ID  string `json:"id,omitempty" yaml:"id,omitempty"`
+    // File is the path of a file the mock run stores and presents.
+    File string `json:"file,omitempty" yaml:"file,omitempty"`
+    // Filename is the file's name as the person sees it. For a File output
+    // it defaults to the file's base name.
+    Filename string `json:"filename,omitempty" yaml:"filename,omitempty"`
+    // MIMEType is the file's media type. For a File output it defaults to
+    // the type of the file's extension, else the type its content sniffs as
+    // (http.DetectContentType).
+    MIMEType string `json:"mime_type,omitempty" yaml:"mime_type,omitempty"`
+    // SizeBytes is the file's size in bytes. A File output presents the
+    // stored byte count instead.
+    SizeBytes int64 `json:"size_bytes,omitempty" yaml:"size_bytes,omitempty"`
+}
+```
+
+<a name="MockScriptedExecutor"></a>
+## type [MockScriptedExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L129-L131>)
+
+MockScriptedExecutor executes tools using templated mock data. Like MockStaticExecutor, the one a registry holds stores file outputs in the registry's media storage.
+
+```go
+type MockScriptedExecutor struct {
+    // contains filtered or unexported fields
+}
 ```
 
 <a name="NewMockScriptedExecutor"></a>
-### func [NewMockScriptedExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L126>)
+### func [NewMockScriptedExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L134>)
 
 ```go
 func NewMockScriptedExecutor() *MockScriptedExecutor
@@ -1167,7 +1197,7 @@ func NewMockScriptedExecutor() *MockScriptedExecutor
 NewMockScriptedExecutor creates a new scripted mock executor
 
 <a name="MockScriptedExecutor.Execute"></a>
-### func \(\*MockScriptedExecutor\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L136-L138>)
+### func \(\*MockScriptedExecutor\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L144-L146>)
 
 ```go
 func (e *MockScriptedExecutor) Execute(_ context.Context, descriptor *ToolDescriptor, args json.RawMessage) (json.RawMessage, error)
@@ -1176,7 +1206,7 @@ func (e *MockScriptedExecutor) Execute(_ context.Context, descriptor *ToolDescri
 Execute executes a tool using templated mock data
 
 <a name="MockScriptedExecutor.ExecuteAsync"></a>
-### func \(\*MockScriptedExecutor\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L203-L205>)
+### func \(\*MockScriptedExecutor\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L212-L214>)
 
 ```go
 func (e *MockScriptedExecutor) ExecuteAsync(ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage) (*ToolExecutionResult, error)
@@ -1185,7 +1215,7 @@ func (e *MockScriptedExecutor) ExecuteAsync(ctx context.Context, descriptor *Too
 ExecuteAsync implements AsyncToolExecutor, as MockStaticExecutor's does: the rendered result and parts with the outputs the tool declares \(ToolDescriptor.MockOutputs\).
 
 <a name="MockScriptedExecutor.ExecuteMultimodal"></a>
-### func \(\*MockScriptedExecutor\) [ExecuteMultimodal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L184-L186>)
+### func \(\*MockScriptedExecutor\) [ExecuteMultimodal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L192-L194>)
 
 ```go
 func (e *MockScriptedExecutor) ExecuteMultimodal(ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage) (json.RawMessage, []types.ContentPart, error)
@@ -1194,7 +1224,7 @@ func (e *MockScriptedExecutor) ExecuteMultimodal(ctx context.Context, descriptor
 ExecuteMultimodal executes a scripted mock tool and returns both JSON result and content parts. The JSON result is rendered via Go templates; MockParts \(if present\) are resolved identically to MockStaticExecutor \(file\_path → base64, URLs passed through\).
 
 <a name="MockScriptedExecutor.Name"></a>
-### func \(\*MockScriptedExecutor\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L131>)
+### func \(\*MockScriptedExecutor\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L139>)
 
 ```go
 func (e *MockScriptedExecutor) Name() string
@@ -1203,16 +1233,18 @@ func (e *MockScriptedExecutor) Name() string
 Name returns the executor name
 
 <a name="MockStaticExecutor"></a>
-## type [MockStaticExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L34>)
+## type [MockStaticExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L36-L38>)
 
-MockStaticExecutor executes tools using static mock data
+MockStaticExecutor executes tools using static mock data. The one a registry holds stores the tool's file outputs \(MockOutput.File\) in the registry's media storage \(Registry.SetMediaStorage\); one made with NewMockStaticExecutor has none.
 
 ```go
-type MockStaticExecutor struct{}
+type MockStaticExecutor struct {
+    // contains filtered or unexported fields
+}
 ```
 
 <a name="NewMockStaticExecutor"></a>
-### func [NewMockStaticExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L37>)
+### func [NewMockStaticExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L41>)
 
 ```go
 func NewMockStaticExecutor() *MockStaticExecutor
@@ -1221,7 +1253,7 @@ func NewMockStaticExecutor() *MockStaticExecutor
 NewMockStaticExecutor creates a new static mock executor
 
 <a name="MockStaticExecutor.Execute"></a>
-### func \(\*MockStaticExecutor\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L47-L49>)
+### func \(\*MockStaticExecutor\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L51-L53>)
 
 ```go
 func (e *MockStaticExecutor) Execute(_ context.Context, descriptor *ToolDescriptor, _ json.RawMessage) (json.RawMessage, error)
@@ -1230,16 +1262,16 @@ func (e *MockStaticExecutor) Execute(_ context.Context, descriptor *ToolDescript
 Execute executes a tool using static mock data
 
 <a name="MockStaticExecutor.ExecuteAsync"></a>
-### func \(\*MockStaticExecutor\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L194-L196>)
+### func \(\*MockStaticExecutor\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L203-L205>)
 
 ```go
 func (e *MockStaticExecutor) ExecuteAsync(ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage) (*ToolExecutionResult, error)
 ```
 
-ExecuteAsync implements AsyncToolExecutor: the call's result and parts, as ExecuteMultimodal returns them, with the outputs the tool declares \(ToolDescriptor.MockOutputs\). It never suspends a call. A call that fails returns the error and presents nothing.
+ExecuteAsync implements AsyncToolExecutor: the call's result and parts, as ExecuteMultimodal returns them, with the outputs the tool declares \(ToolDescriptor.MockOutputs\), a File output stored in the executor's media storage. It never suspends a call. A call that fails, or whose File output cannot be read or stored, returns the error and presents nothing.
 
 <a name="MockStaticExecutor.ExecuteMultimodal"></a>
-### func \(\*MockStaticExecutor\) [ExecuteMultimodal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L75-L77>)
+### func \(\*MockStaticExecutor\) [ExecuteMultimodal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L79-L81>)
 
 ```go
 func (e *MockStaticExecutor) ExecuteMultimodal(ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage) (json.RawMessage, []types.ContentPart, error)
@@ -1248,7 +1280,7 @@ func (e *MockStaticExecutor) ExecuteMultimodal(ctx context.Context, descriptor *
 ExecuteMultimodal executes a tool and returns both JSON result and content parts. When MockParts are configured on the descriptor, file\_path references in media content are resolved to base64 data, and URL references are passed through as\-is.
 
 <a name="MockStaticExecutor.Name"></a>
-### func \(\*MockStaticExecutor\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L42>)
+### func \(\*MockStaticExecutor\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/executors.go#L46>)
 
 ```go
 func (e *MockStaticExecutor) Name() string
@@ -1257,7 +1289,7 @@ func (e *MockStaticExecutor) Name() string
 Name returns the executor name
 
 <a name="MockToolErrorConfig"></a>
-## type [MockToolErrorConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L222-L225>)
+## type [MockToolErrorConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L232-L235>)
 
 MockToolErrorConfig represents an error configuration.
 
@@ -1269,7 +1301,7 @@ type MockToolErrorConfig struct {
 ```
 
 <a name="MockToolResponseConfig"></a>
-## type [MockToolResponseConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L215-L219>)
+## type [MockToolResponseConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L225-L229>)
 
 MockToolResponseConfig represents a single tool response configuration.
 
@@ -1326,7 +1358,7 @@ type ModelResultOptions struct {
 ```
 
 <a name="MultimodalConfig"></a>
-## type [MultimodalConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L232-L239>)
+## type [MultimodalConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L263-L270>)
 
 MultimodalConfig configures multimodal response handling for HTTP tools.
 
@@ -1342,7 +1374,7 @@ type MultimodalConfig struct {
 ```
 
 <a name="MultimodalExecutor"></a>
-## type [MultimodalExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L485-L492>)
+## type [MultimodalExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L516-L523>)
 
 MultimodalExecutor extends Executor with support for returning multimodal content parts. Executors that can return images, audio, or other non\-text content should implement this.
 
@@ -1358,7 +1390,7 @@ type MultimodalExecutor interface {
 ```
 
 <a name="PendingToolExecution"></a>
-## type [PendingToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L47-L56>)
+## type [PendingToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L54-L63>)
 
 PendingToolExecution captures a single tool call that returned ToolStatusPending.
 
@@ -1376,7 +1408,7 @@ type PendingToolExecution struct {
 ```
 
 <a name="PendingToolInfo"></a>
-## type [PendingToolInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L445-L462>)
+## type [PendingToolInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L476-L493>)
 
 PendingToolInfo describes a tool call awaiting external input or approval.
 
@@ -1411,7 +1443,7 @@ func (p PendingToolInfo) MarshalJSON() ([]byte, error)
 MarshalJSON normalizes the pending tool call's args \(empty \-\> \{\}\).
 
 <a name="Registry"></a>
-## type [Registry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L82-L99>)
+## type [Registry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L83-L103>)
 
 Registry manages tool descriptors and provides access to executors. All map access is protected by mu \(RWMutex\) for safe concurrent use.
 
@@ -1467,7 +1499,7 @@ func main() {
 </details>
 
 <a name="NewRegistry"></a>
-### func [NewRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L102>)
+### func [NewRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L106>)
 
 ```go
 func NewRegistry(opts ...RegistryOption) *Registry
@@ -1476,7 +1508,7 @@ func NewRegistry(opts ...RegistryOption) *Registry
 NewRegistry creates an empty tool registry.
 
 <a name="NewRegistryWithRepository"></a>
-### func [NewRegistryWithRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L108>)
+### func [NewRegistryWithRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L112>)
 
 ```go
 func NewRegistryWithRepository(repo ToolRepository, opts ...RegistryOption) *Registry
@@ -1485,7 +1517,7 @@ func NewRegistryWithRepository(repo ToolRepository, opts ...RegistryOption) *Reg
 NewRegistryWithRepository creates a tool registry preloaded with every descriptor the repository lists. The repository is not retained.
 
 <a name="Registry.AdmitSettled"></a>
-### func \(\*Registry\) [AdmitSettled](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L808>)
+### func \(\*Registry\) [AdmitSettled](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L841>)
 
 ```go
 func (r *Registry) AdmitSettled(toolName string, admit func() error) error
@@ -1494,7 +1526,7 @@ func (r *Registry) AdmitSettled(toolName string, admit func() error) error
 AdmitSettled admits a deferred call to toolName \(one its executor returned ToolStatusPending for\) when the host settles it: it counts the call under the registry's rate limit \(WithRateLimit\) and, when admit is not nil, calls admit under the limit's lock, as ExecuteAsyncAdmitted does for a call it runs. Over the registry's limit it returns an error wrapping ErrRateLimitExceeded; if admit refuses, its error, and the registry does not count the call. A deferred call is counted by the registry's limit only here, never when it is dispatched.
 
 <a name="Registry.AdmitSettledRelease"></a>
-### func \(\*Registry\) [AdmitSettledRelease](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L817>)
+### func \(\*Registry\) [AdmitSettledRelease](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L850>)
 
 ```go
 func (r *Registry) AdmitSettledRelease(toolName string, admit func() error) (release func(), err error)
@@ -1503,7 +1535,7 @@ func (r *Registry) AdmitSettledRelease(toolName string, admit func() error) (rel
 AdmitSettledRelease is AdmitSettled, also returning release, which takes the registry's count of the call back: for a settled call whose result is then never used \(its turn was abandoned\). release is nil when the call is refused. It does not take back what admit counted.
 
 <a name="Registry.AdoptExecutors"></a>
-### func \(\*Registry\) [AdoptExecutors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L218>)
+### func \(\*Registry\) [AdoptExecutors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L227>)
 
 ```go
 func (r *Registry) AdoptExecutors(from *Registry)
@@ -1514,7 +1546,7 @@ AdoptExecutors registers on r every executor visible from from \(its own and its
 It is for a registry that stands in for another, such as a fork's: the executors the host registered carry over, and the ones the new owner registered itself, which may hold per\-owner state, keep their place. The executors are shared, not copied, so they must be safe for both owners.
 
 <a name="Registry.CheckResult"></a>
-### func \(\*Registry\) [CheckResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L997-L999>)
+### func \(\*Registry\) [CheckResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L1030-L1032>)
 
 ```go
 func (r *Registry) CheckResult(toolName string, content json.RawMessage, parts []types.ContentPart) (*ToolExecutionResult, error)
@@ -1525,7 +1557,7 @@ CheckResult holds content \(and parts\), a result produced for a call to toolNam
 It is for a host that runs a call itself, such as a held call it approved, so its result is held to the same contract as one the registry ran.
 
 <a name="Registry.CheckResultWith"></a>
-### func \(\*Registry\) [CheckResultWith](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L1011-L1013>)
+### func \(\*Registry\) [CheckResultWith](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L1044-L1046>)
 
 ```go
 func (r *Registry) CheckResultWith(tool *ToolDescriptor, content json.RawMessage, parts []types.ContentPart) (*ToolExecutionResult, error)
@@ -1534,7 +1566,7 @@ func (r *Registry) CheckResultWith(tool *ToolDescriptor, content json.RawMessage
 CheckResultWith is CheckResult for a tool the caller resolved itself, such as a session's definition of it with a descriptor override applied \(see [Registry.ExecuteCallWith](<#Registry.ExecuteCallWith>)\): content and parts are held to tool's output schema, by the same rules. A nil tool returns an error.
 
 <a name="Registry.Child"></a>
-### func \(\*Registry\) [Child](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L26>)
+### func \(\*Registry\) [Child](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L28>)
 
 ```go
 func (r *Registry) Child(opts ...RegistryOption) *Registry
@@ -1546,16 +1578,16 @@ Executors are keyed by name, one per name, and several hold per\-conversation st
 
 Executor lookup falls through to the parent only for names the child never registered, so a host's own custom executor is still used. Descriptor lookup is live, not a snapshot: a tool registered on the parent after the child was created is visible to the child.
 
-Child is nil\-receiver safe: a nil parent yields a standalone registry, so a caller can write reg = hostRegistry.Child\(\) without checking whether the host supplied one. The child takes the parent's default timeout, result size limit and rate limiter, and options passed to Child override them.
+Child is nil\-receiver safe: a nil parent yields a standalone registry, so a caller can write reg = hostRegistry.Child\(\) without checking whether the host supplied one. The child takes the parent's default timeout, result size limit and rate limiter, and options passed to Child override them. It also takes the parent's media storage \(SetMediaStorage\) for its own mock executors.
 
 <a name="Registry.Detached"></a>
-### func \(\*Registry\) [Detached](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L197>)
+### func \(\*Registry\) [Detached](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L202>)
 
 ```go
 func (r *Registry) Detached() *Registry
 ```
 
-Detached returns an empty registry that behaves like r: it takes r's default timeout, result size limit and rate limiter \(the limiter is shared, so a call counts against both\), and adopts every executor visible from r \(see [Registry.AdoptExecutors](<#Registry.AdoptExecutors>)\). Unlike [Registry.Child](<#Registry.Child>) it has no parent: what is registered on it, descriptors included, stays on it. It is the registry for a fork of whatever owns r.
+Detached returns an empty registry that behaves like r: it takes r's default timeout, result size limit, media storage and rate limiter \(the limiter is shared, so a call counts against both\), and adopts every executor visible from r \(see [Registry.AdoptExecutors](<#Registry.AdoptExecutors>)\). Unlike [Registry.Child](<#Registry.Child>) it has no parent: what is registered on it, descriptors included, stays on it. It is the registry for a fork of whatever owns r.
 
 <a name="Registry.DetachedCopy"></a>
 ### func \(\*Registry\) [DetachedCopy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry_copy.go#L17>)
@@ -1569,7 +1601,7 @@ DetachedCopy returns [Registry.Detached](<#Registry.Detached>) holding a deep co
 It differs from [Registry.Fork](<#Registry.Fork>), which copies only r's own maps \(no parent chain\), shares the descriptors themselves, and takes r's executors with them.
 
 <a name="Registry.Execute"></a>
-### func \(\*Registry\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L496-L498>)
+### func \(\*Registry\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L529-L531>)
 
 ```go
 func (r *Registry) Execute(ctx context.Context, toolName string, args json.RawMessage) (*ToolResult, error)
@@ -1578,7 +1610,7 @@ func (r *Registry) Execute(ctx context.Context, toolName string, args json.RawMe
 Execute runs a tool with the given arguments. It is ExecuteCall for a call with no ID and no caller.
 
 <a name="Registry.ExecuteAsync"></a>
-### func \(\*Registry\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L645-L647>)
+### func \(\*Registry\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L678-L680>)
 
 ```go
 func (r *Registry) ExecuteAsync(ctx context.Context, toolName string, args json.RawMessage) (*ToolExecutionResult, error)
@@ -1587,7 +1619,7 @@ func (r *Registry) ExecuteAsync(ctx context.Context, toolName string, args json.
 ExecuteAsync is Execute for executors that may suspend a call. If the tool's executor implements AsyncToolExecutor, the result can have status ToolStatusPending; otherwise the call runs synchronously. Failures are reported as status ToolStatusFailed with a nil error, as for Execute, except that a call whose context ends for a reason other than the tool's own timeout returns the context's cause as the error.
 
 <a name="Registry.ExecuteAsyncAdmitted"></a>
-### func \(\*Registry\) [ExecuteAsyncAdmitted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L662-L664>)
+### func \(\*Registry\) [ExecuteAsyncAdmitted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L695-L697>)
 
 ```go
 func (r *Registry) ExecuteAsyncAdmitted(ctx context.Context, toolName string, args json.RawMessage, admit func() error) (*ToolExecutionResult, error)
@@ -1596,7 +1628,7 @@ func (r *Registry) ExecuteAsyncAdmitted(ctx context.Context, toolName string, ar
 ExecuteAsyncAdmitted is ExecuteAsync with an admission gate. admit, when not nil, is called once the call has passed every check of its own \(the tool exists, its arguments are valid, it has an executor, and the registry's rate limit allows it\), immediately before the executor runs. If admit returns an error, the executor does not run, the registry's rate limit does not count the call, and that error is returned unchanged. A call that fails one of the registry's checks never reaches admit, and neither does one its executor defers \(DeferringExecutor\): that call is admitted, and counted by the registry's rate limit, when the host settles it \(AdmitSettled\). A call an executor defers only once it runs has its count under the registry's rate limit taken back then.
 
 <a name="Registry.ExecuteCall"></a>
-### func \(\*Registry\) [ExecuteCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L514>)
+### func \(\*Registry\) [ExecuteCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L547>)
 
 ```go
 func (r *Registry) ExecuteCall(ctx context.Context, call ToolCall) (*ToolResult, error)
@@ -1605,7 +1637,7 @@ func (r *Registry) ExecuteCall(ctx context.Context, call ToolCall) (*ToolResult,
 ExecuteCall runs a tool call. It coerces the call's arguments toward the input schema, validates them, applies the rate limit, and runs the executor the tool's mode selects, under the tool's TimeoutMs. An executor that implements CallExecutor is given the call with the coerced arguments, so it sees the call ID and the caller. An unknown tool, invalid arguments, or a missing executor return an error. An executor failure, a timeout, a rate\-limit refusal, or a result that fails the output schema is reported in ToolResult.Error with a nil error, except that a call whose context ends for a reason other than the tool's own timeout returns the context's cause as the error \(errors.Is matches a turn's ExecutionTimeout or context.Canceled\). Results of tools in mcp mode are not validated against the output schema. The result's ID is the call's ID.
 
 <a name="Registry.ExecuteCallAsyncAdmitted"></a>
-### func \(\*Registry\) [ExecuteCallAsyncAdmitted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L675-L677>)
+### func \(\*Registry\) [ExecuteCallAsyncAdmitted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L708-L710>)
 
 ```go
 func (r *Registry) ExecuteCallAsyncAdmitted(ctx context.Context, call ToolCall, admit func() error) (*ToolExecutionResult, error)
@@ -1614,7 +1646,7 @@ func (r *Registry) ExecuteCallAsyncAdmitted(ctx context.Context, call ToolCall, 
 ExecuteCallAsyncAdmitted is ExecuteAsyncAdmitted for a whole call, so the executor can see its ID and caller. The executor is given the call with its coerced, validated arguments through the first entry point it implements: AsyncCallExecutor's ExecuteCallAsync, AsyncToolExecutor's ExecuteAsync \(which can suspend the call but does not see the call or its caller\), then the synchronous entry points in the order ExecuteCall uses \(CallExecutor, MultimodalExecutor, Executor\).
 
 <a name="Registry.ExecuteCallWith"></a>
-### func \(\*Registry\) [ExecuteCallWith](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L705-L707>)
+### func \(\*Registry\) [ExecuteCallWith](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L738-L740>)
 
 ```go
 func (r *Registry) ExecuteCallWith(ctx context.Context, tool *ToolDescriptor, executor Executor, call ToolCall, admit func() error) (*ToolExecutionResult, error)
@@ -1625,7 +1657,7 @@ ExecuteCallWith is ExecuteCallAsyncAdmitted for a tool the caller resolved itsel
 It is for a session that holds its own definition of a tool, such as one a workflow state narrowed \(runtime/toolset\), and its own executor for it.
 
 <a name="Registry.Executors"></a>
-### func \(\*Registry\) [Executors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L143>)
+### func \(\*Registry\) [Executors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L148>)
 
 ```go
 func (r *Registry) Executors() []Executor
@@ -1634,7 +1666,7 @@ func (r *Registry) Executors() []Executor
 Executors returns every executor visible from this registry, sorted by name: its own and, for a registry made with Child, its parent chain's, the nearest registration of a name winning, as lookups resolve it.
 
 <a name="Registry.Fork"></a>
-### func \(\*Registry\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L157>)
+### func \(\*Registry\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L161>)
 
 ```go
 func (r *Registry) Fork() *Registry
@@ -1647,7 +1679,7 @@ Use this to give each concurrent run its own per\-run dispatch state: a per\-run
 Memory cost is two shallow map copies; descriptor and executor values are pointer\-typed so the underlying objects are shared.
 
 <a name="Registry.Get"></a>
-### func \(\*Registry\) [Get](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L235>)
+### func \(\*Registry\) [Get](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L267>)
 
 ```go
 func (r *Registry) Get(name string) *ToolDescriptor
@@ -1656,7 +1688,7 @@ func (r *Registry) Get(name string) *ToolDescriptor
 Get retrieves a tool descriptor by name, or nil when none is registered.
 
 <a name="Registry.GetByNamespace"></a>
-### func \(\*Registry\) [GetByNamespace](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L393>)
+### func \(\*Registry\) [GetByNamespace](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L426>)
 
 ```go
 func (r *Registry) GetByNamespace(ns string) []*ToolDescriptor
@@ -1665,7 +1697,7 @@ func (r *Registry) GetByNamespace(ns string) []*ToolDescriptor
 GetByNamespace returns all tool descriptors in the given namespace.
 
 <a name="Registry.GetTool"></a>
-### func \(\*Registry\) [GetTool](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L351>)
+### func \(\*Registry\) [GetTool](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L384>)
 
 ```go
 func (r *Registry) GetTool(name string) (*ToolDescriptor, error)
@@ -1674,7 +1706,7 @@ func (r *Registry) GetTool(name string) (*ToolDescriptor, error)
 GetTool retrieves a tool descriptor by name.
 
 <a name="Registry.GetTools"></a>
-### func \(\*Registry\) [GetTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L362>)
+### func \(\*Registry\) [GetTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L395>)
 
 ```go
 func (r *Registry) GetTools() map[string]*ToolDescriptor
@@ -1683,7 +1715,7 @@ func (r *Registry) GetTools() map[string]*ToolDescriptor
 GetTools returns all loaded tool descriptors. The returned map is a shallow copy \(safe to iterate/delete keys\), but the \*ToolDescriptor pointers are shared with the registry. Callers must not mutate the returned descriptors.
 
 <a name="Registry.GetToolsByNames"></a>
-### func \(\*Registry\) [GetToolsByNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L380>)
+### func \(\*Registry\) [GetToolsByNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L413>)
 
 ```go
 func (r *Registry) GetToolsByNames(names []string) ([]*ToolDescriptor, error)
@@ -1692,7 +1724,7 @@ func (r *Registry) GetToolsByNames(names []string) ([]*ToolDescriptor, error)
 GetToolsByNames returns tool descriptors for the specified names
 
 <a name="Registry.IterateTools"></a>
-### func \(\*Registry\) [IterateTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L373>)
+### func \(\*Registry\) [IterateTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L406>)
 
 ```go
 func (r *Registry) IterateTools(fn func(name string, tool *ToolDescriptor))
@@ -1701,7 +1733,7 @@ func (r *Registry) IterateTools(fn func(name string, tool *ToolDescriptor))
 IterateTools calls fn for each loaded tool descriptor while holding the read lock. This avoids the map copy that GetTools performs, which matters when the registry is large and the caller only needs to inspect each tool once \(e.g. building a provider tool list\). The callback must not call back into the Registry.
 
 <a name="Registry.List"></a>
-### func \(\*Registry\) [List](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L241>)
+### func \(\*Registry\) [List](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L273>)
 
 ```go
 func (r *Registry) List() []string
@@ -1710,16 +1742,16 @@ func (r *Registry) List() []string
 List returns the names of every registered tool, sorted.
 
 <a name="Registry.LoadToolFromBytes"></a>
-### func \(\*Registry\) [LoadToolFromBytes](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L259>)
+### func \(\*Registry\) [LoadToolFromBytes](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L292>)
 
 ```go
 func (r *Registry) LoadToolFromBytes(filename string, data []byte) error
 ```
 
-LoadToolFromBytes loads a tool descriptor from raw bytes data. A filename ending in .yaml or .yml selects the YAML parser, which requires the Kubernetes manifest form \(apiVersion, kind: Tool, metadata, spec\); any other filename selects JSON. The descriptor must have a name, description, input schema, output schema and a valid mode, and every mock output it declares an ID \(ErrMockOutputIDRequired\), or an error is returned. A TimeoutMs of 0 is replaced with the registry default. The filename is used for the parser choice and in error messages.
+LoadToolFromBytes loads a tool descriptor from raw bytes data. A filename ending in .yaml or .yml selects the YAML parser, which requires the Kubernetes manifest form \(apiVersion, kind: Tool, metadata, spec\); any other filename selects JSON. The descriptor must have a name, description, input schema, output schema and a valid mode, and every mock output it declares exactly one of an ID and a File \(ErrMockOutputSource\), or an error is returned. A TimeoutMs of 0 is replaced with the registry default. The filename is used for the parser choice and in error messages.
 
 <a name="Registry.LookupExecutor"></a>
-### func \(\*Registry\) [LookupExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L136>)
+### func \(\*Registry\) [LookupExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L141>)
 
 ```go
 func (r *Registry) LookupExecutor(name string) (Executor, bool)
@@ -1728,7 +1760,7 @@ func (r *Registry) LookupExecutor(name string) (Executor, bool)
 LookupExecutor returns the executor registered under name, on this registry or, for a registry made with Child, its parent chain.
 
 <a name="Registry.MaxToolResultSize"></a>
-### func \(\*Registry\) [MaxToolResultSize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L436>)
+### func \(\*Registry\) [MaxToolResultSize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L469>)
 
 ```go
 func (r *Registry) MaxToolResultSize() int
@@ -1737,16 +1769,16 @@ func (r *Registry) MaxToolResultSize() int
 MaxToolResultSize returns the configured maximum tool result size in bytes.
 
 <a name="Registry.Register"></a>
-### func \(\*Registry\) [Register](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L176>)
+### func \(\*Registry\) [Register](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L208>)
 
 ```go
 func (r *Registry) Register(descriptor *ToolDescriptor) error
 ```
 
-Register adds a tool descriptor to the registry, replacing any descriptor of the same name, and sets its Namespace from its name. Unlike LoadToolFromBytes, it does not check the descriptor's required fields; it does refuse a mock output with no ID \(ErrMockOutputIDRequired\). On a registry made with Child, the descriptor is registered on the parent.
+Register adds a tool descriptor to the registry, replacing any descriptor of the same name, and sets its Namespace from its name. Unlike LoadToolFromBytes, it does not check the descriptor's required fields; it does refuse a mock output that sets neither or both of ID and File \(ErrMockOutputSource\). On a registry made with Child, the descriptor is registered on the parent.
 
 <a name="Registry.RegisterExecutor"></a>
-### func \(\*Registry\) [RegisterExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L414>)
+### func \(\*Registry\) [RegisterExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L447>)
 
 ```go
 func (r *Registry) RegisterExecutor(executor Executor)
@@ -1759,7 +1791,7 @@ A registry holds exactly one executor per name, so registering a second one unde
 RegisterExecutor logs the replacement at Warn. Give each conversation its own executors with [Registry.Child](<#Registry.Child>). A nil executor is ignored.
 
 <a name="Registry.RegisterLocal"></a>
-### func \(\*Registry\) [RegisterLocal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L81>)
+### func \(\*Registry\) [RegisterLocal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L86>)
 
 ```go
 func (r *Registry) RegisterLocal(descriptor *ToolDescriptor) error
@@ -1771,8 +1803,19 @@ It is for a descriptor that belongs to one conversation's run, such as a tool an
 
 Deprecated: a tool one session offers belongs in that session's toolset: pass it as runtime/toolset Inputs.ClientTools, never on a registry.
 
+<a name="Registry.SetMediaStorage"></a>
+### func \(\*Registry\) [SetMediaStorage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L187>)
+
+```go
+func (r *Registry) SetMediaStorage(store storage.MediaStorageService)
+```
+
+SetMediaStorage sets the media storage this registry's mock tools store their file outputs in \(MockOutput.File\): each run of such a tool stores the file and presents the reference store returns. It replaces the registry's mock executors \(MockStaticExecutor, MockScriptedExecutor\) with ones that use store; on a registry made with Child they are the child's own, so the parent keeps its storage. A registry derived from this one \(Child, Fork, Detached, DetachedCopy\) takes store too. Nil removes it, and a run with a file output then fails \(ErrMockOutputStorageRequired\).
+
+Live tools are never stored for: a tool that presents a file stores it itself and returns the reference.
+
 <a name="Registry.Unregister"></a>
-### func \(\*Registry\) [Unregister](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L217>)
+### func \(\*Registry\) [Unregister](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L249>)
 
 ```go
 func (r *Registry) Unregister(name string) bool
@@ -1785,7 +1828,7 @@ The workflow runtime uses it when a state machine transitions into a terminal st
 Removal is final for every read path: Get, GetTool and List all read the same store. There is no repository fallback that restores the descriptor. On a registry made with Child, the descriptor is removed from the parent.
 
 <a name="Registry.UnregisterLocal"></a>
-### func \(\*Registry\) [UnregisterLocal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L104>)
+### func \(\*Registry\) [UnregisterLocal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L109>)
 
 ```go
 func (r *Registry) UnregisterLocal(name string) bool
@@ -1796,7 +1839,7 @@ UnregisterLocal removes a descriptor RegisterLocal registered, and reports wheth
 Deprecated: see RegisterLocal; recompute the session's toolset without the tool instead.
 
 <a name="RegistryOption"></a>
-## type [RegistryOption](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L48>)
+## type [RegistryOption](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L49>)
 
 RegistryOption configures a Registry during construction.
 
@@ -1805,7 +1848,7 @@ type RegistryOption func(*Registry)
 ```
 
 <a name="WithDefaultTimeout"></a>
-### func [WithDefaultTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L52>)
+### func [WithDefaultTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L53>)
 
 ```go
 func WithDefaultTimeout(ms int) RegistryOption
@@ -1814,7 +1857,7 @@ func WithDefaultTimeout(ms int) RegistryOption
 WithDefaultTimeout sets the default timeout \(in milliseconds\) applied to tools that don't declare their own TimeoutMs. Pass 0 to disable timeouts by default.
 
 <a name="WithMaxToolResultSize"></a>
-### func [WithMaxToolResultSize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L61>)
+### func [WithMaxToolResultSize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L62>)
 
 ```go
 func WithMaxToolResultSize(bytes int) RegistryOption
@@ -1823,7 +1866,7 @@ func WithMaxToolResultSize(bytes int) RegistryOption
 WithMaxToolResultSize sets the maximum allowed size \(in bytes\) of a tool result's text, which the provider stage enforces by truncating. Pass 0 to disable size checking.
 
 <a name="WithRateLimit"></a>
-### func [WithRateLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L69>)
+### func [WithRateLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L70>)
 
 ```go
 func WithRateLimit(maxCallsPerMinute int) RegistryOption
@@ -1870,13 +1913,13 @@ func (e *RepositoryToolExecutor) ExecuteCall(ctx context.Context, descriptor *To
 ExecuteCall implements CallExecutor: a repository response for the call's arguments, else the base executor's run of the call. A base that implements CallExecutor is given the whole call, its caller included; any other base runs Execute, exactly as through Execute. The wrapper never suspends a call and never returns content parts, whatever the base implements.
 
 <a name="RepositoryToolExecutor.ExecuteCallAsync"></a>
-### func \(\*RepositoryToolExecutor\) [ExecuteCallAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L89-L91>)
+### func \(\*RepositoryToolExecutor\) [ExecuteCallAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L93-L95>)
 
 ```go
 func (e *RepositoryToolExecutor) ExecuteCallAsync(ctx context.Context, descriptor *ToolDescriptor, call ToolCall) (*ToolExecutionResult, error)
 ```
 
-ExecuteCallAsync implements AsyncCallExecutor so a mock answer can present the tool's mock outputs \(ToolDescriptor.MockOutputs\). The call runs exactly as through ExecuteCall, and the wrapper still never suspends a call: a base's asynchronous entry points are not used. A completed call presents the tool's mock outputs when the repository answered it or the base is a mock executor \(MockStaticExecutor, MockScriptedExecutor\), and nothing otherwise. A call that fails returns the error and presents nothing.
+ExecuteCallAsync implements AsyncCallExecutor so a mock answer can present the tool's mock outputs \(ToolDescriptor.MockOutputs\). The call runs exactly as through ExecuteCall, and the wrapper still never suspends a call: a base's asynchronous entry points are not used. A completed call presents the tool's mock outputs when the repository answered it or the base is a mock executor \(MockStaticExecutor, MockScriptedExecutor\), and nothing otherwise. File outputs \(MockOutput.File\) are stored in the base mock executor's media storage, so a base taken from a registry with media storage \(Registry.LookupExecutor\) stores them; any other base has none, and a File output fails the call \(ErrMockOutputStorageRequired\). A call that fails returns the error and presents nothing.
 
 <a name="RepositoryToolExecutor.Name"></a>
 ### func \(\*RepositoryToolExecutor\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L40>)
@@ -1911,7 +1954,7 @@ type RequestMapper interface {
 ```
 
 <a name="RequestMapping"></a>
-## type [RequestMapping](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L194-L223>)
+## type [RequestMapping](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L225-L254>)
 
 RequestMapping configures how LLM tool arguments are mapped to HTTP request components.
 
@@ -1961,7 +2004,7 @@ type ResponseMapper interface {
 ```
 
 <a name="ResponseMapping"></a>
-## type [ResponseMapping](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L226-L229>)
+## type [ResponseMapping](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L257-L260>)
 
 ResponseMapping configures how HTTP response bodies are mapped to tool results.
 
@@ -2106,7 +2149,7 @@ func (e *ServerExecutor) Name() string
 Name returns the executor name used for mode\-based routing.
 
 <a name="ToolCall"></a>
-## type [ToolCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L375-L385>)
+## type [ToolCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L406-L416>)
 
 ToolCall represents a tool invocation request
 
@@ -2157,7 +2200,7 @@ func (c *ToolConfig) FunctionName() string
 FunctionName is the name the LLM calls the tool by: spec.name when set, otherwise metadata.name. metadata.name is a resource name, where hyphens are conventional, so it cannot always be a function name.
 
 <a name="ToolDescriptor"></a>
-## type [ToolDescriptor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L114-L164>)
+## type [ToolDescriptor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L144-L195>)
 
 ToolDescriptor represents a normalized tool definition
 
@@ -2182,11 +2225,12 @@ type ToolDescriptor struct {
     // MockOutputs are the files a mock run of the tool presents, in order,
     // with whichever mock result it returns: mock_result, mock_template,
     // mock_result_file or mock_template_file, or a repository's answer
-    // (RepositoryToolExecutor). They are references, not files: each needs an
-    // ID. They are presented on the asynchronous entry points
+    // (RepositoryToolExecutor). Each names a reference (MockOutput.ID) or a
+    // file the run stores in the registry's media storage (MockOutput.File).
+    // They are presented on the asynchronous entry points
     // (AsyncToolExecutor), which the tool loop uses; a synchronous Execute
-    // returns the result alone.
-    MockOutputs []types.PresentedOutput `json:"mock_outputs,omitempty" yaml:"mock_outputs,omitempty"`
+    // returns the result alone and stores nothing.
+    MockOutputs []MockOutput `json:"mock_outputs,omitempty" yaml:"mock_outputs,omitempty"`
 
     // Labels are optional key-value pairs propagated to events, metrics, and traces.
     // Use for dynamic dimensions like handler type, service tier, or team ownership.
@@ -2234,7 +2278,7 @@ func (d ToolDescriptor) MarshalJSON() ([]byte, error)
 MarshalJSON normalizes the descriptor's schemas \(empty \-\> \{\}\).
 
 <a name="ToolErrorData"></a>
-## type [ToolErrorData](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L201-L204>)
+## type [ToolErrorData](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L211-L214>)
 
 ToolErrorData represents an error response for tool execution.
 
@@ -2246,7 +2290,7 @@ type ToolErrorData struct {
 ```
 
 <a name="ToolExecutionResult"></a>
-## type [ToolExecutionResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L410-L426>)
+## type [ToolExecutionResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L441-L457>)
 
 ToolExecutionResult includes status and optional pending information
 
@@ -2271,7 +2315,7 @@ type ToolExecutionResult struct {
 ```
 
 <a name="ToolExecutionStatus"></a>
-## type [ToolExecutionStatus](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L398>)
+## type [ToolExecutionStatus](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L429>)
 
 ToolExecutionStatus represents whether a tool completed or needs external input
 
@@ -2293,7 +2337,7 @@ const (
 ```
 
 <a name="ToolRepository"></a>
-## type [ToolRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L41-L45>)
+## type [ToolRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L42-L46>)
 
 ToolRepository is the source a registry is LOADED from at construction: NewRegistryWithRepository copies every descriptor it lists into the registry and does not consult it again. It is a loader, not a store: pack content is immutable for a session, so there is nothing to re\-read and nothing to write back.
 
@@ -2306,7 +2350,7 @@ type ToolRepository interface {
 ```
 
 <a name="ToolResponseData"></a>
-## type [ToolResponseData](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L195-L198>)
+## type [ToolResponseData](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L205-L208>)
 
 ToolResponseData represents a configured tool response with optional error.
 
@@ -2318,7 +2362,7 @@ type ToolResponseData struct {
 ```
 
 <a name="ToolResponseRepository"></a>
-## type [ToolResponseRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L188-L192>)
+## type [ToolResponseRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/repository_executor.go#L198-L202>)
 
 ToolResponseRepository defines the interface for repositories that can provide mock tool responses based on tool name, arguments, and context.
 
@@ -2331,7 +2375,7 @@ type ToolResponseRepository interface {
 ```
 
 <a name="ToolResult"></a>
-## type [ToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L388-L395>)
+## type [ToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L419-L426>)
 
 ToolResult represents the result of a tool execution
 
@@ -2356,7 +2400,7 @@ func (r ToolResult) MarshalJSON() ([]byte, error)
 MarshalJSON normalizes the tool result payload \(empty \-\> \{\}\).
 
 <a name="ValidationError"></a>
-## type [ValidationError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L465-L470>)
+## type [ValidationError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L496-L501>)
 
 ValidationError represents a tool validation failure
 
@@ -2370,7 +2414,7 @@ type ValidationError struct {
 ```
 
 <a name="ValidationError.Error"></a>
-### func \(\*ValidationError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L473>)
+### func \(\*ValidationError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L504>)
 
 ```go
 func (e *ValidationError) Error() string

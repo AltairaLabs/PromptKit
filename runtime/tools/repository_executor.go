@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -85,7 +85,11 @@ func (e *RepositoryToolExecutor) runBase(
 // asynchronous entry points are not used. A completed call presents the
 // tool's mock outputs when the repository answered it or the base is a mock
 // executor (MockStaticExecutor, MockScriptedExecutor), and nothing otherwise.
-// A call that fails returns the error and presents nothing.
+// File outputs (MockOutput.File) are stored in the base mock executor's media
+// storage, so a base taken from a registry with media storage
+// (Registry.LookupExecutor) stores them; any other base has none, and a File
+// output fails the call (ErrMockOutputStorageRequired). A call that fails
+// returns the error and presents nothing.
 func (e *RepositoryToolExecutor) ExecuteCallAsync(
 	ctx context.Context, descriptor *ToolDescriptor, call ToolCall,
 ) (*ToolExecutionResult, error) {
@@ -98,19 +102,25 @@ func (e *RepositoryToolExecutor) ExecuteCallAsync(
 		return nil, err
 	}
 	var outputs []types.PresentedOutput
-	if ok || isMockExecutor(e.baseExecutor) {
-		outputs = slices.Clone(descriptor.MockOutputs)
+	store, isMock := mockExecutorStorage(e.baseExecutor)
+	if ok || isMock {
+		if outputs, err = presentMockOutputs(ctx, store, descriptor); err != nil {
+			return nil, err
+		}
 	}
 	return &ToolExecutionResult{Status: ToolStatusComplete, Content: result, Parts: parts, Outputs: outputs}, nil
 }
 
-// isMockExecutor reports whether exec is one of the mock executors.
-func isMockExecutor(exec Executor) bool {
-	switch exec.(type) {
-	case *MockStaticExecutor, *MockScriptedExecutor:
-		return true
+// mockExecutorStorage reports whether exec is one of the mock executors and,
+// when it is, the media storage it stores file outputs in.
+func mockExecutorStorage(exec Executor) (storage.MediaStorageService, bool) {
+	switch m := exec.(type) {
+	case *MockStaticExecutor:
+		return m.storage, true
+	case *MockScriptedExecutor:
+		return m.storage, true
 	}
-	return false
+	return nil, false
 }
 
 // repositoryResult is the repository's answer to a call with args: its

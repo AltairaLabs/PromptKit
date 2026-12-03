@@ -445,8 +445,8 @@ func (s *RuntimeConfigSpec) validateSkillsDeactivate() error {
 }
 
 // validateToolMockOutputs checks that every mock output a tool declares
-// (spec.tools.<name>.mock_outputs) has an id. Tools are checked in name order,
-// so the error names the same output on every load.
+// (spec.tools.<name>.mock_outputs) sets exactly one of id and file. Tools are
+// checked in name order, so the error names the same output on every load.
 func (s *RuntimeConfigSpec) validateToolMockOutputs() error {
 	names := make([]string, 0, len(s.Tools))
 	for name := range s.Tools {
@@ -459,10 +459,11 @@ func (s *RuntimeConfigSpec) validateToolMockOutputs() error {
 			continue
 		}
 		for i := range ts.MockOutputs {
-			if strings.TrimSpace(ts.MockOutputs[i].ID) == "" {
+			o := &ts.MockOutputs[i]
+			if hasID, hasFile := strings.TrimSpace(o.ID) != "", strings.TrimSpace(o.File) != ""; hasID == hasFile {
 				return &ValidationError{
-					Field:   fmt.Sprintf("tools.%s.mock_outputs[%d].id", name, i),
-					Message: "is required",
+					Field:   fmt.Sprintf("tools.%s.mock_outputs[%d]", name, i),
+					Message: "must set exactly one of id and file",
 				}
 			}
 		}
