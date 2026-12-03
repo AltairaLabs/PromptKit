@@ -204,15 +204,13 @@ func addHandledResult(result *duplexToolExecutionResult, tc types.MessageToolCal
 	} else {
 		resultStr = string(cr.HandlerResult)
 	}
-	given := withPresentedNote(resultStr, cr.HandlerOutputs)
-
 	result.Completed.ProviderResponses = append(result.Completed.ProviderResponses, providers.ToolResponse{
 		ToolCallID: tc.ID,
-		Result:     given,
+		Result:     resultStr,
 		IsError:    isError,
 	})
 
-	toolResult := types.NewTextToolResult(tc.ID, tc.Name, given)
+	toolResult := types.NewTextToolResult(tc.ID, tc.Name, resultStr)
 	if isError {
 		toolResult.Error = resultStr
 	}
@@ -222,19 +220,9 @@ func addHandledResult(result *duplexToolExecutionResult, tc types.MessageToolCal
 	)
 }
 
-// withPresentedNote is text followed by the note naming outputs, set off by a
-// blank line: what the model is given for a result whose call presented them.
-// It is text as it is when there are none.
-func withPresentedNote(text string, outputs []types.PresentedOutput) string {
-	if note := types.PresentedOutputsNote(outputs); note != "" {
-		return text + "\n\n" + note
-	}
-	return text
-}
-
 // addCompletedTool appends a completed (or failed) tool result. The outputs
-// the call presented stay on its result message, and the model is given a
-// note naming them after the result's text.
+// the call presented stay on its result message as metadata, never in the
+// text the model is given or the history records.
 func addCompletedTool(
 	result *duplexToolExecutionResult, tc types.MessageToolCall, ar *tools.ToolExecutionResult,
 ) {
@@ -243,25 +231,18 @@ func addCompletedTool(
 	if isError && ar.Error != "" {
 		resultStr = ar.Error
 	}
-	given := withPresentedNote(resultStr, ar.Outputs)
-
 	result.Completed.ProviderResponses = append(result.Completed.ProviderResponses, providers.ToolResponse{
 		ToolCallID: tc.ID,
-		Result:     given,
+		Result:     resultStr,
 		IsError:    isError,
 	})
 
-	toolResult := types.NewTextToolResult(tc.ID, tc.Name, given)
+	toolResult := types.NewTextToolResult(tc.ID, tc.Name, resultStr)
 	if isError {
 		toolResult.Error = resultStr
 	}
 	if len(ar.Parts) > 0 {
-		// The history holds what the model was given: the note follows a
-		// multimodal result's parts as it follows its text.
 		toolResult.Parts = ar.Parts
-		if note := types.PresentedOutputsNote(ar.Outputs); note != "" {
-			toolResult.Parts = append(append([]types.ContentPart(nil), ar.Parts...), types.NewTextPart("\n\n"+note))
-		}
 	}
 	toolResult.Outputs = ar.Outputs
 	result.Completed.ResultMessages = append(

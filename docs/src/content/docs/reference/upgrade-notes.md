@@ -446,7 +446,7 @@ Nothing in PromptKit calls these any more, because a session's tools come from i
 
 #### Tools can present files to the person
 
-A tool handler presents files, such as a chart a sandbox produced, by returning an `sdk.PresentedResult`: its `Result` and the `Outputs` it presented. An async executor sets `tools.ToolExecutionResult.Outputs`. The model is given the result followed by a note naming each file, and the files are kept on the call's tool result (`types.MessageToolResult.Outputs`). `Response.Outputs()` lists every file a turn presented, `Stream` sends a new `ChunkOutputPresented` chunk for each, with the new `StreamChunk.Output`, and a duplex `Response()` chunk carries a call's files under `Metadata["presented_outputs"]`. An approved call's files are on the new `sdktools.ToolResolution.Outputs`. See [Present files to the person](/sdk/how-to/tools/register-tools/#6-present-files-to-the-person).
+A tool handler presents files, such as a chart a sandbox produced, by returning an `sdk.PresentedResult`: its `Result` and the `Outputs` it presented. An async executor sets `tools.ToolExecutionResult.Outputs`. The files are metadata: they are kept on the call's tool result (`types.MessageToolResult.Outputs`), and the model is given the tool's result alone. `Response.Outputs()` lists every file a turn presented, `Stream` sends a new `ChunkOutputPresented` chunk for each, with the new `StreamChunk.Output`, and a duplex `Response()` chunk carries a call's files under `Metadata["presented_outputs"]`. An approved call's files are on the new `sdktools.ToolResolution.Outputs`. See [Present files to the person](/sdk/how-to/tools/register-tools/#6-present-files-to-the-person).
 
 | If you | You will see | Change |
 |---|---|---|
@@ -458,10 +458,9 @@ Files reach the turn from every path that runs a call. A client tool presents th
 
 | If you | You will see | Change |
 |---|---|---|
-| Call a remote A2A agent that returns file artifacts | each file is an output of the call, listed by `Response.Outputs()`, and the model is given a note naming them after the reply | none |
+| Call a remote A2A agent that returns file artifacts | each file is an output of the call, listed by `Response.Outputs()` | none |
 | Run a composition tool step on an executor that implements `AsyncToolExecutor` or `AsyncCallExecutor` | the step runs on that entry point, as the tool loop's calls do, rather than on `Execute` | none, unless the entry points behave differently |
 | Call `stage.NewCompositionStageWithRecorder` with a nil recorder | a stage without a recorder, as `NewCompositionStage` builds; it used to panic on the first step | none |
-| Run tools on a legacy duplex session (a host pipeline that does not run tools) | a multimodal result's history ends with the note part the model's text ends with | none |
 
 A mock tool presents files too. The new `mock_outputs` field of a tool manifest, of `tools.ToolDescriptor` (`MockOutputs`) and of `pkg/config`'s `ToolSpec` lists them, each with a required `id` and an optional `filename`, `mime_type` and `size_bytes`. A mock run presents them with its `mock_result`, `mock_template`, `mock_result_file` or `mock_template_file` result. See [Mock outputs](/architecture/runtime-tools-mcp/#mock-outputs).
 

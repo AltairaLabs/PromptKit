@@ -36,8 +36,8 @@ func (e *LocalAgentExecutor) Execute(
 
 // ExecuteAsync is Execute with the files the member's tools presented while
 // it answered ([Response.Outputs]) as the outputs of the call: the calling
-// conversation's Response lists them, and its model is given a note naming
-// them. It implements tools.AsyncToolExecutor, the entry point the tool
+// conversation's Response lists them, and its tool result keeps them as
+// metadata. It implements tools.AsyncToolExecutor, the entry point the tool
 // registry prefers, and never suspends a call: a failure is returned as an
 // error, as Execute returns it.
 func (e *LocalAgentExecutor) ExecuteAsync(

@@ -29,8 +29,7 @@ import "github.com/AltairaLabs/PromptKit/runtime/v2/types"
 // [Conversation.SendToolResultMultimodal] gives them.
 //
 // Result is serialized and sent to the model as a handler's return value is,
-// followed by a note naming each output (types.PresentedOutputsNote). The
-// outputs themselves are never sent to the model: they are kept on the call's
+// and nothing about the outputs is: they are metadata, kept on the call's
 // tool result (types.MessageToolResult.Outputs), listed by
 // [Response.Outputs], streamed as [ChunkOutputPresented] chunks and reported
 // with a tool.output.presented event. A handler that returns an error

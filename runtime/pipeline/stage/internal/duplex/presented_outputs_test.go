@@ -34,8 +34,10 @@ func (e *presentingLocalExec) ExecuteCallAsync(
 }
 
 // A realtime session's tool call that presents a file keeps it on the result
-// message the transcript records; the session is sent the note naming it.
-func TestDuplexTools_PresentedOutputsReachTheTranscriptAndTheNoteTheSession(t *testing.T) {
+// message the transcript records, as metadata only: the session is sent the
+// tool's own result, and the transcript records it, with no note naming the
+// file.
+func TestDuplexTools_PresentedOutputsAreMetadataNotText(t *testing.T) {
 	outputs := []types.PresentedOutput{{ID: "out-1", Filename: "chart.png", MIMEType: "image/png", SizeBytes: 2048}}
 	reg := registryWithTools(t, "plot")
 	reg.RegisterExecutor(&presentingLocalExec{outputs: outputs})
@@ -46,12 +48,11 @@ func TestDuplexTools_PresentedOutputsReachTheTranscriptAndTheNoteTheSession(t *t
 
 	h.emit(toolCallTurn(types.MessageToolCall{ID: "c1", Name: "plot", Args: json.RawMessage(`{}`)}))
 
-	const note = "Plotted.\n\nPresented chart.png (image/png)"
 	sent := h.awaitSent(1)
-	assert.Equal(t, [][]providers.ToolResponse{{{ToolCallID: "c1", Result: note}}}, sent)
+	assert.Equal(t, [][]providers.ToolResponse{{{ToolCallID: "c1", Result: "Plotted."}}}, sent)
 
 	results := toolResultMessages(h.finish())
 	require.Len(t, results, 1)
 	assert.Equal(t, outputs, results[0].Outputs)
-	assert.Equal(t, note, results[0].GetTextContent())
+	assert.Equal(t, []types.ContentPart{types.NewTextPart("Plotted.")}, results[0].Parts)
 }

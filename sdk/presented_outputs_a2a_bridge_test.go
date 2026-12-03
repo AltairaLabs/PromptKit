@@ -35,7 +35,8 @@ func servePlotter(t *testing.T, opts ...A2AServerOption) string {
 
 // A PromptKit agent that calls another over A2A keeps the files the other
 // presented: each output artifact the remote agent sends becomes an output of
-// the call, so the caller's Response lists them and its model is told.
+// the call, so the caller's Response lists them and its tool result keeps them as
+// metadata, out of the result's text.
 //
 // With a URI (the remote server resolves outputs) the output's ID is the URI,
 // the only reference to the file the caller can use; without one, the ID is
@@ -79,8 +80,8 @@ func TestA2ATool_RemoteAgentOutputsReachTheCallerResponse(t *testing.T) {
 			results := toolResultsOf(resp.TurnMessages())
 			require.Len(t, results, 1)
 			assert.Equal(t, tc.want, results[0].Outputs)
-			assert.Contains(t, results[0].GetTextContent(),
-				"\n\n"+types.PresentedOutputsNote(tc.want))
+			assert.NotContains(t, results[0].GetTextContent(), "Presented",
+				"the outputs are metadata, never the result's text")
 		})
 	}
 }

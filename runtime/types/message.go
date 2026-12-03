@@ -280,8 +280,8 @@ type MessageToolResult struct {
 
 	// Outputs are the files the tool presented to the person during this
 	// call, in the order it presented them. They are references for the host
-	// and the caller: no provider sends them to the model, which reads the
-	// note naming them in Parts instead (PresentedOutputsNote).
+	// and the caller, kept out of Parts: no provider sends them, or any text
+	// about them, to the model.
 	Outputs []PresentedOutput `json:"outputs,omitempty" yaml:"outputs,omitempty"`
 }
 

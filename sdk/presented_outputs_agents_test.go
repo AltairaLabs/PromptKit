@@ -60,7 +60,7 @@ func TestMultiAgent_MemberOutputsReachTheEntryResponse(t *testing.T) {
 	require.Len(t, results, 1)
 	assert.Equal(t, "a2a__worker", results[0].Name)
 	assert.Equal(t, []types.PresentedOutput{chartOutput}, results[0].Outputs)
-	assert.Equal(t, "{\n  \"response\": \"Plotted.\"\n}\n\nPresented chart.png (image/png)", results[0].GetTextContent())
+	assert.Equal(t, "{\n  \"response\": \"Plotted.\"\n}", results[0].GetTextContent())
 }
 
 // A call to a member the executor does not have fails, through the entry

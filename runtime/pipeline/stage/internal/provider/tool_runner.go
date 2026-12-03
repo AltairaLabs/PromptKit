@@ -884,26 +884,22 @@ func (r *ToolRunner) buildToolResult(
 		return types.NewTextToolResult(call.ID, call.Name, pendingMsg), nil
 
 	case tools.ToolStatusFailed:
-		// What a failed call presented stays presented: the model is told, and
-		// the transcript keeps it.
-		failText := fmt.Sprintf("Tool execution failed: %s", asyncResult.Error)
-		if note := types.PresentedOutputsNote(asyncResult.Outputs); note != "" {
-			failText += "\n\n" + note
-		}
-		failResult := types.NewTextToolResult(call.ID, call.Name, failText)
+		// What a failed call presented stays presented: the message keeps it,
+		// as metadata beside the failure's text.
+		failResult := types.NewTextToolResult(call.ID, call.Name,
+			fmt.Sprintf("Tool execution failed: %s", asyncResult.Error))
 		failResult.Error = asyncResult.Error
 		failResult.Outputs = asyncResult.Outputs
 		return failResult, nil
 
 	case tools.ToolStatusComplete:
 		// The model is given the result as BuildModelResult prepares it: formatted,
-		// rewritten, capped, its multimodal parts kept, and a note naming the
-		// outputs it presented. The outputs themselves stay on the message.
+		// rewritten, capped and its multimodal parts kept. The outputs it
+		// presented stay on the message as metadata, never in its text.
 		result, err := tools.BuildModelResult(asyncResult.Content, asyncResult.Parts, tools.ModelResultOptions{
 			ToolName: call.Name,
 			MaxSize:  r.maxResultSize(),
 			Rewrite:  rewrite,
-			Outputs:  asyncResult.Outputs,
 		})
 		if err != nil {
 			return types.MessageToolResult{}, err

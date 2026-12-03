@@ -3774,7 +3774,7 @@ Execute routes a tool call to the corresponding member conversation. It parses \
 func (e *LocalAgentExecutor) ExecuteAsync(ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage) (*tools.ToolExecutionResult, error)
 ```
 
-ExecuteAsync is Execute with the files the member's tools presented while it answered \([Response.Outputs](<#Response.Outputs>)\) as the outputs of the call: the calling conversation's Response lists them, and its model is given a note naming them. It implements tools.AsyncToolExecutor, the entry point the tool registry prefers, and never suspends a call: a failure is returned as an error, as Execute returns it.
+ExecuteAsync is Execute with the files the member's tools presented while it answered \([Response.Outputs](<#Response.Outputs>)\) as the outputs of the call: the calling conversation's Response lists them, and its tool result keeps them as metadata. It implements tools.AsyncToolExecutor, the entry point the tool registry prefers, and never suspends a call: a failure is returned as an error, as Execute returns it.
 
 <a name="LocalAgentExecutor.Name"></a>
 ### func \(\*LocalAgentExecutor\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L17>)
@@ -6944,7 +6944,7 @@ func WithPlatformRegion(region string) PlatformOption
 WithPlatformRegion sets the cloud region.
 
 <a name="PresentedResult"></a>
-## type [PresentedResult](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/presented_result.go#L38-L44>)
+## type [PresentedResult](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/presented_result.go#L37-L43>)
 
 PresentedResult is a tool handler's result together with the files the call presented to the person, such as a chart or a report a sandbox produced. A handler presents files by returning one in place of its result:
 
@@ -6963,7 +6963,7 @@ conv.OnTool("plot", func(args map[string]any) (any, error) {
 
 Every handler that returns a value can return one, as a value or a pointer: those of [Conversation.OnTool](<#Conversation.OnTool>), [Conversation.OnTools](<#Conversation.OnTools>), [Conversation.OnToolCtx](<#Conversation.OnToolCtx>), [Conversation.OnToolCall](<#Conversation.OnToolCall>) and the execution handlers of [Conversation.OnToolAsync](<#Conversation.OnToolAsync>), [Conversation.OnToolAsyncWithContext](<#Conversation.OnToolAsyncWithContext>) and [Conversation.OnToolAsyncCall](<#Conversation.OnToolAsyncCall>), approved calls included, and a client tool's: a [ClientToolHandler](<#ClientToolHandler>)'s, and the answer a caller gives [Conversation.SendToolResult](<#Conversation.SendToolResult>) or the partial output it gives [Conversation.FailClientTool](<#Conversation.FailClientTool>). A client's Result may be content parts \(\[\]types.ContentPart\), given to the model as [Conversation.SendToolResultMultimodal](<#Conversation.SendToolResultMultimodal>) gives them.
 
-Result is serialized and sent to the model as a handler's return value is, followed by a note naming each output \(types.PresentedOutputsNote\). The outputs themselves are never sent to the model: they are kept on the call's tool result \(types.MessageToolResult.Outputs\), listed by [Response.Outputs](<#Response.Outputs>), streamed as [ChunkOutputPresented](<#ChunkText>) chunks and reported with a tool.output.presented event. A handler that returns an error presents nothing.
+Result is serialized and sent to the model as a handler's return value is, and nothing about the outputs is: they are metadata, kept on the call's tool result \(types.MessageToolResult.Outputs\), listed by [Response.Outputs](<#Response.Outputs>), streamed as [ChunkOutputPresented](<#ChunkText>) chunks and reported with a tool.output.presented event. A handler that returns an error presents nothing.
 
 ```go
 type PresentedResult struct {
