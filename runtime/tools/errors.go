@@ -37,6 +37,10 @@ var (
 
 	// ErrToolTimeout is returned when a tool execution exceeds its configured timeout.
 	ErrToolTimeout = errors.New("tool execution timed out")
+
+	// ErrMockOutputIDRequired is returned when loading or registering a tool
+	// that declares a mock output (ToolDescriptor.MockOutputs) with no ID.
+	ErrMockOutputIDRequired = errors.New("mock output id is required")
 )
 
 // PendingToolExecution captures a single tool call that returned ToolStatusPending.
