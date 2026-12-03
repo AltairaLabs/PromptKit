@@ -28,6 +28,7 @@ Types are derived from the A2A protocol specification \(a2a.proto\) and use came
 - [func LookupMethod\(method string\) \(op Operation, v ProtocolVersion, ok bool\)](<#LookupMethod>)
 - [func MessageToMessage\(msg \*Message\) \(\*types.Message, error\)](<#MessageToMessage>)
 - [func PartToContentPart\(part \*Part\) \(types.ContentPart, error\)](<#PartToContentPart>)
+- [func PresentedOutputs\(task \*Task\) \[\]types.PresentedOutput](<#PresentedOutputs>)
 - [func ReadSSE\(ctx context.Context, r io.Reader, ch chan\<\- StreamEvent\)](<#ReadSSE>)
 - [func ReadSSEWithIdleTimeout\(ctx context.Context, r io.Reader, ch chan\<\- StreamEvent, idleTimeout time.Duration\)](<#ReadSSEWithIdleTimeout>)
 - [func ReadServerRequest\(r \*http.Request\) \(\*ServerRequest, \*JSONRPCResponse\)](<#ReadServerRequest>)
@@ -72,6 +73,7 @@ Types are derived from the A2A protocol specification \(a2a.proto\) and use came
   - [func NewExecutor\(opts ...ExecutorOption\) \*Executor](<#NewExecutor>)
   - [func \(e \*Executor\) Close\(\) error](<#Executor.Close>)
   - [func \(e \*Executor\) Execute\(ctx context.Context, descriptor \*tools.ToolDescriptor, args json.RawMessage\) \(json.RawMessage, error\)](<#Executor.Execute>)
+  - [func \(e \*Executor\) ExecuteAsync\(ctx context.Context, descriptor \*tools.ToolDescriptor, args json.RawMessage\) \(\*tools.ToolExecutionResult, error\)](<#Executor.ExecuteAsync>)
   - [func \(e \*Executor\) ExecuteMultimodal\(ctx context.Context, descriptor \*tools.ToolDescriptor, args json.RawMessage\) \(json.RawMessage, \[\]types.ContentPart, error\)](<#Executor.ExecuteMultimodal>)
   - [func \(e \*Executor\) Name\(\) string](<#Executor.Name>)
 - [type ExecutorOption](<#ExecutorOption>)
@@ -315,7 +317,7 @@ var ErrUnknownTaskState = errors.New("a2a: task is in a state the client does no
 ```
 
 <a name="ExtractResponseParts"></a>
-## func [ExtractResponseParts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L752>)
+## func [ExtractResponseParts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L779>)
 
 ```go
 func ExtractResponseParts(task *Task) []types.ContentPart
@@ -324,7 +326,7 @@ func ExtractResponseParts(task *Task) []types.ContentPart
 ExtractResponseParts converts all A2A Parts from a completed task into PromptKit ContentParts. It collects parts from the status message \(if present\) and then all artifacts. Parts that fail conversion, such as structured data, are skipped.
 
 <a name="ExtractResponseText"></a>
-## func [ExtractResponseText](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L781>)
+## func [ExtractResponseText](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L808>)
 
 ```go
 func ExtractResponseText(task *Task) string
@@ -420,6 +422,20 @@ PartToContentPart converts an A2A Part to a PromptKit ContentPart. A text part b
 Its media type is MediaType when set; A2A makes that field optional, so otherwise it is taken from Filename's extension, then from a data URL's header \(text/plain when the header names none, as RFC 2397 says\) or the URL path's extension, or from sniffing Raw's bytes. Every media type is reported under the name providers list: lowercase, without parameters, and with aliases such as audio/x\-wav and audio/wave given as audio/wav.
 
 A media part whose type none of these name, whose type is application/octet\-stream, or whose undeclared text is not UTF\-8, returns an error wrapping ErrContentTypeNotSupported. A data URL without a comma, a structured data part, or a part with none of text, raw, a non\-empty URL or data, returns an error.
+
+<a name="PresentedOutputs"></a>
+## func [PresentedOutputs](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/presented_outputs.go#L29>)
+
+```go
+func PresentedOutputs(task *Task) []types.PresentedOutput
+```
+
+PresentedOutputs returns the files a completed task's artifacts hold, in order, as outputs presented to the person: what a PromptKit A2A server sends for the files its tools presented, and any other agent's file artifacts.
+
+- A file part with a URI is an output whose ID is the URI, with the part's filename \(else the artifact's name\) and media type. The URI is the remote agent's only reference to the file, and the one a host fetches it by; an artifact's ID names it only within its task.
+- A data part that describes an output, \{"id","filename","mimeType", "sizeBytes"\} with a non\-empty string id and no other keys, is an output with that ID: the reference the remote host issued when it sent no URI.
+
+Text parts, inline file bytes \(which carry no reference\) and any other data part are not outputs. The status message is not read: an agent returns files as artifacts.
 
 <a name="ReadSSE"></a>
 ## func [ReadSSE](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/client.go#L1148>)
@@ -903,7 +919,7 @@ func NewExecutor(opts ...ExecutorOption) *Executor
 NewExecutor creates a new A2A executor with optional configuration. The executor starts a background goroutine for cache cleanup. Call Close when you are done with the executor.
 
 <a name="Executor.Close"></a>
-### func \(\*Executor\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L596>)
+### func \(\*Executor\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L623>)
 
 ```go
 func (e *Executor) Close() error
@@ -919,6 +935,15 @@ func (e *Executor) Execute(ctx context.Context, descriptor *tools.ToolDescriptor
 ```
 
 Execute calls a remote A2A agent with the tool arguments and returns the response.
+
+<a name="Executor.ExecuteAsync"></a>
+### func \(\*Executor\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L425-L427>)
+
+```go
+func (e *Executor) ExecuteAsync(ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage) (*tools.ToolExecutionResult, error)
+```
+
+ExecuteAsync is ExecuteMultimodal with the files the remote agent returned as task artifacts \(PresentedOutputs\) as the outputs of the call, so the conversation that called it lists them and its model is told about them. It implements \[tools.AsyncToolExecutor\], the entry point the tool registry prefers, and never suspends a call: the call completes, or fails with the error ExecuteMultimodal returns.
 
 <a name="Executor.ExecuteMultimodal"></a>
 ### func \(\*Executor\) [ExecuteMultimodal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L412-L414>)

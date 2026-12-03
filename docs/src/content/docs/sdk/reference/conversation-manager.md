@@ -343,6 +343,7 @@ Mock response from mock model mock-model
 - [type LocalAgentExecutor](<#LocalAgentExecutor>)
   - [func NewLocalAgentExecutor\(members map\[string\]Agent\) \*LocalAgentExecutor](<#NewLocalAgentExecutor>)
   - [func \(e \*LocalAgentExecutor\) Execute\(ctx context.Context, descriptor \*tools.ToolDescriptor, args json.RawMessage\) \(json.RawMessage, error\)](<#LocalAgentExecutor.Execute>)
+  - [func \(e \*LocalAgentExecutor\) ExecuteAsync\(ctx context.Context, descriptor \*tools.ToolDescriptor, args json.RawMessage\) \(\*tools.ToolExecutionResult, error\)](<#LocalAgentExecutor.ExecuteAsync>)
   - [func \(e \*LocalAgentExecutor\) Name\(\) string](<#LocalAgentExecutor.Name>)
 - [type MCPEndpoint](<#MCPEndpoint>)
 - [type MCPEndpointResolver](<#MCPEndpointResolver>)
@@ -1569,11 +1570,11 @@ func (t ChunkType) String() string
 String returns the string representation of the chunk type.
 
 <a name="ClientToolHandler"></a>
-## type [ClientToolHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L53>)
+## type [ClientToolHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L54>)
 
 ClientToolHandler is a function that fulfills a client\-side tool call. It receives a context \(carrying the tool timeout from ClientConfig.TimeoutMs\) and a [ClientToolRequest](<#ClientToolRequest>) with the invocation details.
 
-The return value should be JSON\-serializable and will be sent back to the LLM as the tool result.
+The return value should be JSON\-serializable and will be sent back to the LLM as the tool result. A handler presents files to the person by returning a [PresentedResult](<#PresentedResult>).
 
 ```go
 type ClientToolHandler func(ctx context.Context, req ClientToolRequest) (any, error)
@@ -2024,7 +2025,7 @@ for chunk := range respCh {
 ```
 
 <a name="Conversation.DeferClientTool"></a>
-### func \(\*Conversation\) [DeferClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L122>)
+### func \(\*Conversation\) [DeferClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L123>)
 
 ```go
 func (c *Conversation) DeferClientTool(name string)
@@ -2074,7 +2075,7 @@ conv.EventBus().Subscribe(events.EventToolCallStarted, func(e *events.Event) {
 For convenience methods, see the \[hooks\] package.
 
 <a name="Conversation.FailClientTool"></a>
-### func \(\*Conversation\) [FailClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L1026>)
+### func \(\*Conversation\) [FailClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L1036>)
 
 ```go
 func (c *Conversation) FailClientTool(ctx context.Context, callID string, partial any, err error) error
@@ -2082,7 +2083,7 @@ func (c *Conversation) FailClientTool(ctx context.Context, callID string, partia
 
 FailClientTool reports that a deferred client tool failed.
 
-callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). partial, when not nil, is the output the tool produced before failing and must be JSON\-serializable. The model is told about the failure, the stored tool result carries err as its Error, and the tool.client.resolved event reports the call as an error. Call [Conversation.Resume](<#Conversation.Resume>) once every pending tool is resolved.
+callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). partial, when not nil, is the output the tool produced before failing and must be JSON\-serializable; a [PresentedResult](<#PresentedResult>) also keeps the files the tool presented before it failed. The model is told about the failure, the stored tool result carries err as its Error, and the tool.client.resolved event reports the call as an error. Call [Conversation.Resume](<#Conversation.Resume>) once every pending tool is resolved.
 
 <a name="Conversation.Fork"></a>
 ### func \(\*Conversation\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1754>)
@@ -2255,7 +2256,7 @@ Messages returns the conversation history.
 The returned slice is a copy \- modifying it does not affect the conversation.
 
 <a name="Conversation.OnClientTool"></a>
-### func \(\*Conversation\) [OnClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L78>)
+### func \(\*Conversation\) [OnClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L79>)
 
 ```go
 func (c *Conversation) OnClientTool(name string, handler ClientToolHandler)
@@ -2280,7 +2281,7 @@ conv.OnClientTool("get_location", func(ctx context.Context, req sdk.ClientToolRe
 ```
 
 <a name="Conversation.OnClientTools"></a>
-### func \(\*Conversation\) [OnClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L94>)
+### func \(\*Conversation\) [OnClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L95>)
 
 ```go
 func (c *Conversation) OnClientTools(handlers map[string]ClientToolHandler)
@@ -2708,7 +2709,7 @@ func (c *Conversation) PendingTools(ctx context.Context) ([]*sdktools.PendingToo
 PendingTools returns all pending tool calls awaiting approval for this conversation. With a durable store this reflects calls held by any instance, including ones that survived a restart. Returns nil \(no error\) when no store is configured.
 
 <a name="Conversation.RejectClientTool"></a>
-### func \(\*Conversation\) [RejectClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L363>)
+### func \(\*Conversation\) [RejectClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L367>)
 
 ```go
 func (c *Conversation) RejectClientTool(_ context.Context, callID, reason string)
@@ -2946,7 +2947,7 @@ A session whose Response\(\) is never called does not stall: the SDK drops outpu
 A chunk with Error set does not end the channel: some errors are reported while the session goes on \(a realtime tool turn a limit stopped, say\), and later input is still answered. The channel closes when the session ends, after any error that ended it.
 
 <a name="Conversation.Resume"></a>
-### func \(\*Conversation\) [Resume](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L394>)
+### func \(\*Conversation\) [Resume](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L398>)
 
 ```go
 func (c *Conversation) Resume(ctx context.Context) (*Response, error)
@@ -2959,7 +2960,7 @@ The resolved tool results are injected as tool\-result messages and a new LLM ro
 A client's result reaches the model as the JSON the client sent, unformatted and not truncated: the stored result is also what an AG\-UI consumer is shown as TOOL\_CALL\_RESULT when the history is replayed. It is passed through the conversation's hooks.ToolResultRewriter hooks \(a failed tool's partial output too\), so what is stored, and replayed, is the rewritten text. This differs from [Conversation.Continue](<#Conversation.Continue>) and [Conversation.ContinueDuplex](<#Conversation.ContinueDuplex>), which give the model an approved or answered result as a tool the pipeline ran would, formatted, rewritten and capped.
 
 <a name="Conversation.ResumeStream"></a>
-### func \(\*Conversation\) [ResumeStream](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L447>)
+### func \(\*Conversation\) [ResumeStream](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L451>)
 
 ```go
 func (c *Conversation) ResumeStream(ctx context.Context) <-chan StreamChunk
@@ -3151,7 +3152,7 @@ SendText sends text in duplex mode. Only available when the conversation was ope
 The text is the user's turn: it is saved to the state store and recorded \(WithRecording\) as a user message, ahead of the reply. It is not echoed on Response\(\).
 
 <a name="Conversation.SendToolResult"></a>
-### func \(\*Conversation\) [SendToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L311>)
+### func \(\*Conversation\) [SendToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L315>)
 
 ```go
 func (c *Conversation) SendToolResult(ctx context.Context, callID string, result any) error
@@ -3159,12 +3160,12 @@ func (c *Conversation) SendToolResult(ctx context.Context, callID string, result
 
 SendToolResult provides the result for a deferred client tool.
 
-callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). result should be JSON\-serializable.
+callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). result should be JSON\-serializable. A client that presented files to the person passes a [PresentedResult](<#PresentedResult>): its Result is the result, and its Outputs are listed by the resumed turn's [Response.Outputs](<#Response.Outputs>) and named to the model in a note after the result.
 
 After all pending tools have been resolved \(via SendToolResult or RejectClientTool\), call [Conversation.Resume](<#Conversation.Resume>) to continue the pipeline.
 
 <a name="Conversation.SendToolResultMultimodal"></a>
-### func \(\*Conversation\) [SendToolResultMultimodal](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L338>)
+### func \(\*Conversation\) [SendToolResultMultimodal](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L342>)
 
 ```go
 func (c *Conversation) SendToolResultMultimodal(ctx context.Context, callID string, parts []types.ContentPart) error
@@ -3738,9 +3739,9 @@ type Limits = limits.Limits
 ```
 
 <a name="LocalAgentExecutor"></a>
-## type [LocalAgentExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L6-L8>)
+## type [LocalAgentExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L7-L9>)
 
-LocalAgentExecutor routes A2A tool calls to in\-process agents \(single\-prompt Conversations or workflow\-backed members\) instead of making remote HTTP calls. It implements tools.Executor.
+LocalAgentExecutor routes A2A tool calls to in\-process agents \(single\-prompt Conversations or workflow\-backed members\) instead of making remote HTTP calls. It implements tools.Executor and tools.AsyncToolExecutor, which returns the files a member's tools presented as the outputs of the call.
 
 ```go
 type LocalAgentExecutor struct {
@@ -3749,7 +3750,7 @@ type LocalAgentExecutor struct {
 ```
 
 <a name="NewLocalAgentExecutor"></a>
-### func [NewLocalAgentExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L11>)
+### func [NewLocalAgentExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L12>)
 
 ```go
 func NewLocalAgentExecutor(members map[string]Agent) *LocalAgentExecutor
@@ -3758,16 +3759,25 @@ func NewLocalAgentExecutor(members map[string]Agent) *LocalAgentExecutor
 NewLocalAgentExecutor creates an executor that routes tool calls to local agents.
 
 <a name="LocalAgentExecutor.Execute"></a>
-### func \(\*LocalAgentExecutor\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor_impl.go#L25-L29>)
+### func \(\*LocalAgentExecutor\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor_impl.go#L28-L32>)
 
 ```go
 func (e *LocalAgentExecutor) Execute(ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage) (json.RawMessage, error)
 ```
 
-Execute routes a tool call to the corresponding member conversation. It parses \{"query":"..."\} from args, calls member.Send\(\), and returns \{"response":"..."\}.
+Execute routes a tool call to the corresponding member conversation. It parses \{"query":"..."\} from args, calls member.Send\(\), and returns \{"response":"..."\}. The files the member's tools presented are not returned: the tool registry calls ExecuteAsync, which keeps them.
+
+<a name="LocalAgentExecutor.ExecuteAsync"></a>
+### func \(\*LocalAgentExecutor\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor_impl.go#L43-L47>)
+
+```go
+func (e *LocalAgentExecutor) ExecuteAsync(ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage) (*tools.ToolExecutionResult, error)
+```
+
+ExecuteAsync is Execute with the files the member's tools presented while it answered \([Response.Outputs](<#Response.Outputs>)\) as the outputs of the call: the calling conversation's Response lists them, and its model is given a note naming them. It implements tools.AsyncToolExecutor, the entry point the tool registry prefers, and never suspends a call: a failure is returned as an error, as Execute returns it.
 
 <a name="LocalAgentExecutor.Name"></a>
-### func \(\*LocalAgentExecutor\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L16>)
+### func \(\*LocalAgentExecutor\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L17>)
 
 ```go
 func (e *LocalAgentExecutor) Name() string
@@ -6762,7 +6772,7 @@ func (t *PackTemplate) Pack() *pack.Pack
 Pack returns the loaded pack for inspection. The returned pack must not be modified.
 
 <a name="PendingClientTool"></a>
-## type [PendingClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L253-L269>)
+## type [PendingClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L258-L274>)
 
 PendingClientTool represents a client tool call that was deferred because the tool has no handler \(see [Conversation.DeferClientTool](<#Conversation.DeferClientTool>)\). The caller must supply a result via [Conversation.SendToolResult](<#Conversation.SendToolResult>) or reject it via [Conversation.RejectClientTool](<#Conversation.RejectClientTool>) and then call [Conversation.Resume](<#Conversation.Resume>).
 
@@ -6787,7 +6797,7 @@ type PendingClientTool struct {
 ```
 
 <a name="PendingTool"></a>
-## type [PendingTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L216-L231>)
+## type [PendingTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L221-L236>)
 
 PendingTool represents a tool call that requires external approval.
 
@@ -6934,7 +6944,7 @@ func WithPlatformRegion(region string) PlatformOption
 WithPlatformRegion sets the cloud region.
 
 <a name="PresentedResult"></a>
-## type [PresentedResult](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/presented_result.go#L33-L39>)
+## type [PresentedResult](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/presented_result.go#L38-L44>)
 
 PresentedResult is a tool handler's result together with the files the call presented to the person, such as a chart or a report a sandbox produced. A handler presents files by returning one in place of its result:
 
@@ -6951,7 +6961,7 @@ conv.OnTool("plot", func(args map[string]any) (any, error) {
 })
 ```
 
-Every handler that returns a value can return one, as a value or a pointer: those of [Conversation.OnTool](<#Conversation.OnTool>), [Conversation.OnTools](<#Conversation.OnTools>), [Conversation.OnToolCtx](<#Conversation.OnToolCtx>), [Conversation.OnToolCall](<#Conversation.OnToolCall>) and the execution handlers of [Conversation.OnToolAsync](<#Conversation.OnToolAsync>), [Conversation.OnToolAsyncWithContext](<#Conversation.OnToolAsyncWithContext>) and [Conversation.OnToolAsyncCall](<#Conversation.OnToolAsyncCall>), approved calls included.
+Every handler that returns a value can return one, as a value or a pointer: those of [Conversation.OnTool](<#Conversation.OnTool>), [Conversation.OnTools](<#Conversation.OnTools>), [Conversation.OnToolCtx](<#Conversation.OnToolCtx>), [Conversation.OnToolCall](<#Conversation.OnToolCall>) and the execution handlers of [Conversation.OnToolAsync](<#Conversation.OnToolAsync>), [Conversation.OnToolAsyncWithContext](<#Conversation.OnToolAsyncWithContext>) and [Conversation.OnToolAsyncCall](<#Conversation.OnToolAsyncCall>), approved calls included, and a client tool's: a [ClientToolHandler](<#ClientToolHandler>)'s, and the answer a caller gives [Conversation.SendToolResult](<#Conversation.SendToolResult>) or the partial output it gives [Conversation.FailClientTool](<#Conversation.FailClientTool>). A client's Result may be content parts \(\[\]types.ContentPart\), given to the model as [Conversation.SendToolResultMultimodal](<#Conversation.SendToolResultMultimodal>) gives them.
 
 Result is serialized and sent to the model as a handler's return value is, followed by a note naming each output \(types.PresentedOutputsNote\). The outputs themselves are never sent to the model: they are kept on the call's tool result \(types.MessageToolResult.Outputs\), listed by [Response.Outputs](<#Response.Outputs>), streamed as [ChunkOutputPresented](<#ChunkText>) chunks and reported with a tool.output.presented event. A handler that returns an error presents nothing.
 
@@ -7189,7 +7199,7 @@ func NewResponseForTest(text string, toolCalls []types.MessageToolCall, opts ...
 NewResponseForTest creates a Response for use in tests outside the sdk package. This is not intended for production use.
 
 <a name="Response.ClientTools"></a>
-### func \(\*Response\) [ClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L239>)
+### func \(\*Response\) [ClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L244>)
 
 ```go
 func (r *Response) ClientTools() []PendingClientTool
@@ -7209,7 +7219,7 @@ func (r *Response) CompositionOutput() json.RawMessage
 CompositionOutput returns the composition's structured output for a turn that ran a composition state, as raw JSON. For other turns it returns the assistant message content unchanged, which is valid JSON only if the model produced JSON. Nil when there is no message.
 
 <a name="Response.Cost"></a>
-### func \(\*Response\) [Cost](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L195>)
+### func \(\*Response\) [Cost](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L200>)
 
 ```go
 func (r *Response) Cost() float64
@@ -7218,7 +7228,7 @@ func (r *Response) Cost() float64
 Cost returns the total cost in USD for this response.
 
 <a name="Response.Duration"></a>
-### func \(\*Response\) [Duration](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L203>)
+### func \(\*Response\) [Duration](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L208>)
 
 ```go
 func (r *Response) Duration() time.Duration
@@ -7227,7 +7237,7 @@ func (r *Response) Duration() time.Duration
 Duration returns how long the request took.
 
 <a name="Response.HasMedia"></a>
-### func \(\*Response\) [HasMedia](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L141>)
+### func \(\*Response\) [HasMedia](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L146>)
 
 ```go
 func (r *Response) HasMedia() bool
@@ -7236,7 +7246,7 @@ func (r *Response) HasMedia() bool
 HasMedia returns true if the response contains any media content.
 
 <a name="Response.HasPendingClientTools"></a>
-### func \(\*Response\) [HasPendingClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L245>)
+### func \(\*Response\) [HasPendingClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L250>)
 
 ```go
 func (r *Response) HasPendingClientTools() bool
@@ -7245,7 +7255,7 @@ func (r *Response) HasPendingClientTools() bool
 HasPendingClientTools returns true if the response contains client tools that the caller must fulfill before the conversation can continue.
 
 <a name="Response.HasToolCalls"></a>
-### func \(\*Response\) [HasToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L158>)
+### func \(\*Response\) [HasToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L163>)
 
 ```go
 func (r *Response) HasToolCalls() bool
@@ -7254,7 +7264,7 @@ func (r *Response) HasToolCalls() bool
 HasToolCalls returns true if the response contains tool calls.
 
 <a name="Response.InputTokens"></a>
-### func \(\*Response\) [InputTokens](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L179>)
+### func \(\*Response\) [InputTokens](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L184>)
 
 ```go
 func (r *Response) InputTokens() int
@@ -7274,7 +7284,7 @@ Message returns the underlying runtime Message.
 Use this when you need direct access to the message structure, such as for serialization or passing to other runtime components.
 
 <a name="Response.OutputTokens"></a>
-### func \(\*Response\) [OutputTokens](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L187>)
+### func \(\*Response\) [OutputTokens](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L192>)
 
 ```go
 func (r *Response) OutputTokens() int
@@ -7283,13 +7293,13 @@ func (r *Response) OutputTokens() int
 OutputTokens returns the number of output \(completion\) tokens used.
 
 <a name="Response.Outputs"></a>
-### func \(\*Response\) [Outputs](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L130>)
+### func \(\*Response\) [Outputs](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L131>)
 
 ```go
 func (r *Response) Outputs() []types.PresentedOutput
 ```
 
-Outputs returns the files the turn's tool calls presented to the person, in the order they were presented, across every round of the turn. A tool handler presents files by returning a [PresentedResult](<#PresentedResult>). The outputs are not part of [Response.Parts](<#Response.Parts>), which hold only the model's reply. Nil when no call presented any.
+Outputs returns the files the turn's tool calls presented to the person, in the order they were presented, across every round of the turn. A tool handler presents files by returning a [PresentedResult](<#PresentedResult>). The outputs are not part of [Response.Parts](<#Response.Parts>), which hold only the model's reply. A composition's turn lists those its steps' calls presented \(types.MetaPresentedOutputs\). Nil when no call presented any.
 
 <a name="Response.Parts"></a>
 ### func \(\*Response\) [Parts](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L118>)
@@ -7303,7 +7313,7 @@ Parts returns all content parts in the response.
 Use this for multimodal responses that may contain text, images, audio, or other content types.
 
 <a name="Response.PendingTools"></a>
-### func \(\*Response\) [PendingTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L211>)
+### func \(\*Response\) [PendingTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L216>)
 
 ```go
 func (r *Response) PendingTools() []PendingTool
@@ -7325,7 +7335,7 @@ Text returns the text content of the response.
 This is a convenience method that extracts all text parts and joins them. For responses with only text content, this returns the full response. For multimodal responses, use [Response.Parts](<#Response.Parts>) to access all content.
 
 <a name="Response.TokensUsed"></a>
-### func \(\*Response\) [TokensUsed](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L171>)
+### func \(\*Response\) [TokensUsed](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L176>)
 
 ```go
 func (r *Response) TokensUsed() int
@@ -7334,7 +7344,7 @@ func (r *Response) TokensUsed() int
 TokensUsed returns the total number of tokens used \(input \+ output\).
 
 <a name="Response.ToolCalls"></a>
-### func \(\*Response\) [ToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L153>)
+### func \(\*Response\) [ToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L158>)
 
 ```go
 func (r *Response) ToolCalls() []types.MessageToolCall
@@ -7356,7 +7366,7 @@ TurnMessages returns every message this turn produced, in order: the user input 
 [Response.Text](<#Response.Text>) and [Response.ToolCalls](<#Response.ToolCalls>) describe only the final assistant round. A turn that called a tool and then answered holds two assistant messages, and only this method sees the first one and its calls. Messages loaded from earlier turns are not included. The slice is nil when the pipeline reported no messages.
 
 <a name="Response.Validations"></a>
-### func \(\*Response\) [Validations](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L166>)
+### func \(\*Response\) [Validations](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L171>)
 
 ```go
 func (r *Response) Validations() []types.ValidationResult

@@ -186,6 +186,11 @@ type CompositionExecutorDeps struct {
 	// a tool step fails with it without running, and an agent step's turn
 	// ends with it (RFC 0020 rule 3). Nil counts nothing.
 	ToolCallRecorder ToolCallRecorder
+
+	// presented, set by the composition stage, gathers the files the steps'
+	// calls present, for the turn's reply (types.MetaPresentedOutputs). Nil
+	// in an executor a host builds with NewCompositionStepExecutor.
+	presented *presentedCollector
 }
 
 // stepCallRecorder is the WorkflowStateResolver a step's provider stage runs
@@ -291,10 +296,12 @@ func (deps CompositionExecutorDeps) executeTool(
 		return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
 	}
 	ran = true
+	// What the call presented stays presented, whether or not it failed.
+	deps.presented.add(res.Outputs)
 	if res.Error != "" {
 		return nil, fmt.Errorf("tool %q: %w: %s", step.Tool, errToolFailed, res.Error)
 	}
-	return res.Result, nil
+	return res.Content, nil
 }
 
 // stepToolPolicy returns the per-step tool policy: an agent step's tool loop
@@ -380,26 +387,38 @@ func (deps CompositionExecutorDeps) catalog() *toolset.Catalog {
 // the step runs on its entry in a step toolset of that one tool
 // (toolset.ComputeStep): the catalog's definition, descriptor overrides and
 // exec bindings applied, and its executor, a capability's Bind included. Any
-// other tool runs on the registry, by name.
-func (deps CompositionExecutorDeps) runToolStep(ctx context.Context, call tools.ToolCall) (*tools.ToolResult, error) {
+// other tool runs on the registry, by name. Either way the call runs through
+// the entry point the tool loop uses, so the result carries the outputs the
+// call presented.
+func (deps CompositionExecutorDeps) runToolStep(
+	ctx context.Context, call tools.ToolCall,
+) (*tools.ToolExecutionResult, error) {
+	res, err := deps.executeToolStepCall(ctx, call)
+	if err != nil {
+		return nil, err
+	}
+	if res.Status == tools.ToolStatusPending {
+		// Another attempt meets the same hold: not retried.
+		return nil, &toolStepHeldError{err: fmt.Errorf("%w: a tool step cannot wait for approval", errToolFailed)}
+	}
+	return res, nil
+}
+
+// executeToolStepCall runs a tool step's call on the catalog's entry for its
+// tool, or on the registry by name (runToolStep).
+func (deps CompositionExecutorDeps) executeToolStepCall(
+	ctx context.Context, call tools.ToolCall,
+) (*tools.ToolExecutionResult, error) {
 	if cat := deps.catalog(); cat != nil {
 		only := []string{call.Name}
 		ts := toolset.NewStepToolset(cat, toolset.StepInputs{
 			StepTools: only, PromptTools: only, Scope: deps.ToolScope, Executors: deps.ToolRegistry.Executors(),
 		})
 		if e, ok := ts.Lookup(call.Name); ok {
-			res, err := deps.ToolRegistry.ExecuteCallWith(ctx, e.Descriptor, e.Executor, call, nil)
-			if err != nil {
-				return nil, err
-			}
-			if res.Status == tools.ToolStatusPending {
-				// Another attempt meets the same hold: not retried.
-				return nil, &toolStepHeldError{err: fmt.Errorf("%w: a tool step cannot wait for approval", errToolFailed)}
-			}
-			return &tools.ToolResult{Name: call.Name, Result: res.Content, Error: res.Error}, nil
+			return deps.ToolRegistry.ExecuteCallWith(ctx, e.Descriptor, e.Executor, call, nil)
 		}
 	}
-	return deps.ToolRegistry.ExecuteCall(ctx, call)
+	return deps.ToolRegistry.ExecuteCallAsyncAdmitted(ctx, call, nil)
 }
 
 // stepToolset is the toolset a prompt or agent step offers and runs its tools
@@ -494,6 +513,11 @@ func (deps CompositionExecutorDeps) execLLM(
 
 	userMsg := types.Message{Role: core.RoleUser, Content: stepInputToText(input)}
 	res, err := pipe.ExecuteSync(ctx, NewMessageElement(&userMsg))
+	if res != nil {
+		// The calls of the step's tool loop presented these, whether or not
+		// the step then failed.
+		deps.presented.addFromMessages(res.Messages)
+	}
 	// A caller cancel is silent in the sub-pipeline: it ends with whatever it
 	// produced, which may be nothing or a partial turn. Report the cancel
 	// itself, so the caller can tell it from a failed step.

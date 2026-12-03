@@ -12,8 +12,10 @@ import "strings"
 // message (MessageToolResult.Outputs) and out of what is sent to the model,
 // which is given a short note naming each one instead (PresentedOutputsNote).
 type PresentedOutput struct {
-	// ID is the opaque reference the host issued for the file: never a URL and
-	// never the file's bytes.
+	// ID is the opaque reference the host issued for the file, never the
+	// file's bytes. A host issues a reference it resolves, not a URL; an
+	// output a remote A2A agent returned at a URI has that URI as its ID
+	// (a2a.PresentedOutputs), the only reference the caller has to the file.
 	ID string `json:"id" yaml:"id"`
 	// Filename is the file's name as the person sees it, such as "chart.png".
 	Filename string `json:"filename,omitempty" yaml:"filename,omitempty"`

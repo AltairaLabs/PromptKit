@@ -125,13 +125,18 @@ func (r *Response) Parts() []types.ContentPart {
 // Outputs returns the files the turn's tool calls presented to the person,
 // in the order they were presented, across every round of the turn. A tool
 // handler presents files by returning a [PresentedResult]. The outputs are
-// not part of [Response.Parts], which hold only the model's reply. Nil when
-// no call presented any.
+// not part of [Response.Parts], which hold only the model's reply. A
+// composition's turn lists those its steps' calls presented
+// (types.MetaPresentedOutputs). Nil when no call presented any.
 func (r *Response) Outputs() []types.PresentedOutput {
 	var out []types.PresentedOutput
 	for i := range r.turnMessages {
-		if tr := r.turnMessages[i].ToolResult; tr != nil {
-			out = append(out, tr.Outputs...)
+		msg := &r.turnMessages[i]
+		if msg.ToolResult != nil {
+			out = append(out, msg.ToolResult.Outputs...)
+		}
+		if presented, ok := msg.Meta[types.MetaPresentedOutputs].([]types.PresentedOutput); ok {
+			out = append(out, presented...)
 		}
 	}
 	return out

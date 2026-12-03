@@ -153,6 +153,12 @@ type AsyncToolCheckResult struct {
 	HandlerResult json.RawMessage
 	// HandlerError is set when Handled is true but execution failed.
 	HandlerError error
+	// HandlerOutputs are the files the call presented to the person when
+	// Handled is true, in order, whether it succeeded or failed. They are kept
+	// on the call's tool result message (types.MessageToolResult.Outputs) and
+	// never sent to the model, which is given a note naming each one
+	// (types.PresentedOutputsNote) after the result's text.
+	HandlerOutputs []types.PresentedOutput
 }
 
 // AsyncToolChecker is called before a duplex session executes a tool call,

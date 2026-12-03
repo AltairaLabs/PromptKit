@@ -11,6 +11,7 @@ verified:
     - runtime/a2a/executor.go
     - runtime/a2a/mock/mock.go
     - runtime/a2a/parts.go
+    - runtime/a2a/presented_outputs.go
     - runtime/a2a/security.go
     - runtime/a2a/types.go
     - runtime/a2a/version.go
@@ -326,6 +327,8 @@ With a URI, the artifact holds a file part:
 Neither version allows a file part with no content. When an output has no URI, because no resolver is set, the resolver returned an error, or it returned `""`, the artifact holds a data part that describes the output instead: `{"id":"out-1","filename":"chart.png","mimeType":"image/png","sizeBytes":2048}`, leaving out the fields that are unknown. A resolver error is logged and never fails the task.
 
 A conversation reports its outputs by returning a `SendResult` that implements `a2aserver.OutputsResult`, and by sending an `EventOutput` event on a stream. A `MessageHandler` sends `EventOutput` events.
+
+On the calling side, the A2A executor reads these artifacts back. A PromptKit agent that calls another agent as a tool keeps the files the other presented: each file artifact becomes an output of the call (`a2a.PresentedOutputs`), listed by the caller's `Response.Outputs()` and named to its model. A file part with a URI becomes an output whose `ID` is the URI, because the URI is the only reference the caller has to the file: an `artifactId` names an artifact only within its task. A data part with exactly the fields above, and a non-empty `id`, becomes an output with that `id`, the reference the remote host issued. Text parts, inline file bytes and any other data part are not outputs.
 
 ---
 

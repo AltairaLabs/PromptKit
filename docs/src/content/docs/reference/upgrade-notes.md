@@ -451,6 +451,15 @@ A tool handler presents files, such as a chart a sandbox produced, by returning 
 | Serve a conversation over A2A with `NewA2AServer` or `A2AOpener` | each presented file is a task artifact of its own, on `message/send` and `message/stream` | set `sdk.WithA2AOutputURIResolver` so the artifact holds a file part the caller can fetch (see [Presented outputs are task artifacts](#presented-outputs-are-task-artifacts)) |
 | Forward `Stream` chunks to another client | `ChunkOutputPresented` carries the file's host reference and the call's result | drop it, as you drop `ChunkToolResult`, if the client must not see them |
 
+Files reach the turn from every path that runs a call. A client tool presents them with a `PresentedResult`, returned by an `OnClientTool` handler or passed to `SendToolResult`, or to `FailClientTool` as the partial output. A pack agent member's files come back as the outputs of the call that invoked it (`LocalAgentExecutor` now implements `tools.AsyncToolExecutor`). A remote A2A agent's file artifacts are the outputs of its call (the runtime `a2a.Executor` now implements `tools.AsyncToolExecutor`, and the new `a2a.PresentedOutputs` reads them). A composition's reply carries the files its steps' calls presented under the new `types.MetaPresentedOutputs` key, and `Response.Outputs()` lists them. A host `AsyncToolChecker` that runs a call reports its files in the new `session.AsyncToolCheckResult.HandlerOutputs`.
+
+| If you | You will see | Change |
+|---|---|---|
+| Call a remote A2A agent that returns file artifacts | each file is an output of the call, listed by `Response.Outputs()`, and the model is given a note naming them after the reply | none |
+| Run a composition tool step on an executor that implements `AsyncToolExecutor` or `AsyncCallExecutor` | the step runs on that entry point, as the tool loop's calls do, rather than on `Execute` | none, unless the entry points behave differently |
+| Call `stage.NewCompositionStageWithRecorder` with a nil recorder | a stage without a recorder, as `NewCompositionStage` builds; it used to panic on the first step | none |
+| Run tools on a legacy duplex session (a host pipeline that does not run tools) | a multimodal result's history ends with the note part the model's text ends with | none |
+
 ### MCP
 
 #### A conversation keeps the MCP tools it opened with

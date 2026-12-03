@@ -412,16 +412,43 @@ func (e *Executor) Execute(
 func (e *Executor) ExecuteMultimodal(
 	ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage,
 ) (json.RawMessage, []types.ContentPart, error) {
+	raw, parts, _, err := e.executeMultimodal(ctx, descriptor, args)
+	return raw, parts, err
+}
+
+// ExecuteAsync is ExecuteMultimodal with the files the remote agent returned
+// as task artifacts (PresentedOutputs) as the outputs of the call, so the
+// conversation that called it lists them and its model is told about them. It
+// implements [tools.AsyncToolExecutor], the entry point the tool registry
+// prefers, and never suspends a call: the call completes, or fails with the
+// error ExecuteMultimodal returns.
+func (e *Executor) ExecuteAsync(
+	ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage,
+) (*tools.ToolExecutionResult, error) {
+	raw, parts, task, err := e.executeMultimodal(ctx, descriptor, args)
+	if err != nil {
+		return nil, err
+	}
+	return &tools.ToolExecutionResult{
+		Status: tools.ToolStatusComplete, Content: raw, Parts: parts, Outputs: PresentedOutputs(task),
+	}, nil
+}
+
+// executeMultimodal runs a call (ExecuteMultimodal), also returning the
+// completed task.
+func (e *Executor) executeMultimodal(
+	ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage,
+) (json.RawMessage, []types.ContentPart, *Task, error) {
 	cfg, req, err := buildRequest(descriptor, args)
 	if err != nil {
 		logger.Error("A2A multimodal tool request build failed",
 			"tool", descriptor.Name, "error", err)
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	task, err := e.executeRequest(ctx, descriptor.Name, cfg, req)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	parts := ExtractResponseParts(task)
@@ -429,9 +456,9 @@ func (e *Executor) ExecuteMultimodal(
 	result := map[string]string{resultKeyResponse: responseText}
 	raw, err := json.Marshal(result)
 	if err != nil {
-		return nil, nil, fmt.Errorf("a2a executor: marshal result: %w", err)
+		return nil, nil, nil, fmt.Errorf("a2a executor: marshal result: %w", err)
 	}
-	return raw, parts, nil
+	return raw, parts, task, nil
 }
 
 // abandonCancelTimeout bounds the best-effort cancel of a task the executor

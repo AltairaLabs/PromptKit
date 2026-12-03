@@ -9,10 +9,14 @@ verified:
     - runtime/pipeline/stage/internal/provider/tool_call_rate.go
     - runtime/pipeline/types.go
     - runtime/tools/registry.go
+    - runtime/a2a/presented_outputs.go
+    - runtime/pipeline/stage/composition_outputs.go
     - sdk/a2a.go
+    - sdk/client_tools.go
     - sdk/conversation.go
     - sdk/conversation_tools.go
     - sdk/errors.go
+    - sdk/local_agent_executor_impl.go
     - sdk/options.go
     - sdk/presented_result.go
     - sdk/session_tools.go
@@ -309,6 +313,22 @@ conv.OnTool("plot", func(args map[string]any) (any, error) {
 ```
 
 The handlers of `OnTool`, `OnTools`, `OnToolCtx` and `OnToolCall` can return one, as a value or a pointer, and so can the execution handlers of `OnToolAsync`, `OnToolAsyncWithContext` and `OnToolAsyncCall`, for an approved call too. An executor registered with `OnToolExecutor` that implements `tools.AsyncCallExecutor` or `tools.AsyncToolExecutor` presents files on the `Outputs` of the `tools.ToolExecutionResult` it returns.
+
+A client tool presents files the same way. An `OnClientTool` handler returns a `PresentedResult`. A caller that answers a deferred call passes one to `SendToolResult`, or to `FailClientTool` as the partial output of a call that failed after it presented files. Its `Result` may be content parts (`[]types.ContentPart`), which the model is given as `SendToolResultMultimodal` gives them:
+
+```go
+conv.SendToolResult(ctx, call.CallID, sdk.PresentedResult{
+    Result:  map[string]any{"saved": true},
+    Outputs: []types.PresentedOutput{{ID: photo.ID, Filename: "receipt.jpg", MIMEType: "image/jpeg"}},
+})
+resp, err := conv.Resume(ctx)
+```
+
+Files that other agents present reach the turn too:
+
+- A pack agent member (`OpenMultiAgent`) answers its call with the files its own tools presented: they are the outputs of the call that invoked it.
+- A remote A2A agent's file artifacts are the outputs of the call that invoked it. A file part with a URI is an output whose `ID` is that URI; the data part a PromptKit A2A server sends for an output it has no URI for is an output with the remote host's reference (see [Presented outputs](/concepts/a2a/#presented-outputs)).
+- A composition's tool steps, and the calls of its prompt and agent steps, present files to the turn that runs the composition.
 
 The model is not given the outputs. It is given the result followed by a note naming each one, such as `Presented chart.png (image/png)`, so it can refer to them in its reply. The outputs are kept on the call's tool result message (`types.MessageToolResult.Outputs`), and the caller reads them from `resp.Outputs()`: see [Read the files a turn presented](/sdk/how-to/conversations/send-messages/#read-the-files-a-turn-presented). A handler that returns an error presents nothing.
 

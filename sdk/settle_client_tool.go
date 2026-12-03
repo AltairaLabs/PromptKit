@@ -233,7 +233,7 @@ func (c *Conversation) admitPrepared(res *sdktools.ToolResolution, name string) 
 	}
 	slot, err := c.admitWorkflowAndSettledSlot(name, c.callRateLimit())
 	if err != nil {
-		res.Result, res.ResultJSON, res.Parts, res.Error = nil, nil, nil, err
+		res.Result, res.ResultJSON, res.Parts, res.Outputs, res.Error = nil, nil, nil, nil, err
 		return nil, nil
 	}
 	return slot.release, slot.confirm
@@ -241,11 +241,19 @@ func (c *Conversation) admitPrepared(res *sdktools.ToolResolution, name string) 
 
 // clientResolution is the resolution recorded for an answer to callID:
 // failure, with result as the partial output, when failure is not nil;
-// otherwise parts when there are any, or result encoded as JSON.
+// otherwise parts when there are any, or result encoded as JSON. A
+// PresentedResult answers with its Result, content parts included, and
+// presents its Outputs.
 func clientResolution(
 	callID string, result any, parts []types.ContentPart, failure error,
 ) (*sdktools.ToolResolution, error) {
 	res := &sdktools.ToolResolution{ID: callID, Error: failure}
+	if presented, ok := asPresentedResult(result); ok {
+		result, res.Outputs = presented.Result, presented.Outputs
+		if p, isParts := result.([]types.ContentPart); isParts && failure == nil && len(parts) == 0 {
+			result, parts = nil, p
+		}
+	}
 	if failure == nil && len(parts) > 0 {
 		res.Parts = parts
 		return res, nil

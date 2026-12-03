@@ -10,8 +10,11 @@ verified:
     - runtime/capability/narrow.go
     - runtime/mcp/options.go
     - runtime/mcp/registry.go
+    - runtime/a2a/executor.go
+    - runtime/a2a/presented_outputs.go
     - runtime/mcp/types.go
     - runtime/pipeline/stage/composition_executor.go
+    - runtime/pipeline/stage/composition_outputs.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
@@ -218,6 +221,14 @@ Presented summary.pdf (application/pdf)
 An output with no filename is named by its ID. On a multimodal result the note is a last text part, after the media. The result rewriters and the size limit do not apply to the note. A realtime session is sent the same text.
 
 The outputs stay on the tool result message, in `MessageToolResult.Outputs`, in the order the tool presented them. Every provider leaves them out of its requests. The stage publishes `tool.output.presented` for each output after the call's `tool.call.completed`. A recording keeps them on the tool result's `message.created` event, and a `recording.ReplayPlayer` returns them on the message's `MessageSnapshot.Outputs`. The checks `tool_result_has_media` and `tool_result_media_type` count them with a result's media parts.
+
+Three executors return outputs that other agents or steps presented:
+
+- The A2A executor (`runtime/a2a`) implements `AsyncToolExecutor`. A call completes with the remote agent's file artifacts as its outputs (`a2a.PresentedOutputs`): a file part with a URI becomes an output whose `ID` is the URI, the only reference the caller has to the file, and the data part a PromptKit A2A server sends for an output without a URI, `{"id","filename","mimeType","sizeBytes"}`, becomes an output with the remote host's reference. Text, inline bytes and any other data part are not outputs.
+- The SDK's `LocalAgentExecutor` returns the files a pack agent member's tools presented while it answered.
+- A composition's tool steps run through the same asynchronous entry point the tool loop uses, so their results carry outputs. The composition stage gathers those, and the outputs on the tool results of each prompt or agent step's tool loop, in the order they were presented, and stamps them on the turn's reply message under `types.MetaPresentedOutputs`, since the steps' calls are not part of the turn's transcript.
+
+A duplex session that runs the calls itself, because the host's pipeline does not, keeps outputs the same way. A host `AsyncToolChecker` that runs a call reports its files in `AsyncToolCheckResult.HandlerOutputs`. On a multimodal result the history's parts end with the note, as the text the model was sent does.
 
 ### Schema validation
 
