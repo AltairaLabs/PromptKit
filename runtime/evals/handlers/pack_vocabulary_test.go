@@ -57,6 +57,13 @@ var packFacingParams = map[string]string{
 	"score_pattern": "tool_exec: one-group regex over the tool's text output capturing the score",
 	"score_scale":   "tool_exec: divisor mapping the extracted value onto the score range",
 
+	// Presented outputs (#2952, promptpack-spec#101): the spec proposal names
+	// count and filename pattern as what a check asserts on an agent's
+	// presented outputs. Both describe the outputs the pack's own tools present;
+	// nothing host-side is named, so `provider` does not apply.
+	"min_count":        "tool_result_has_media/tool_result_media_type: the fewest matching media and outputs that pass",
+	"filename_pattern": "tool_result_has_media/tool_result_media_type: regex a presented output's filename must match",
+
 	// Removed vocabulary, listed so the rejection path stays deliberate.
 	"classifier_id": "REMOVED: named a host-side provider id inside a pack (#2027)",
 }

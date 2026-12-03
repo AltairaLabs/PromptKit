@@ -213,8 +213,8 @@ func (c *Conversation) closeSettled() {
 // forgetSettledLocked is forgetSettled with settledMu held, which it unlocks.
 func (c *Conversation) forgetSettledLocked() {
 	var releases []func()
-	for res, p := range c.prepared {
-		if !p.taken {
+	for res := range c.prepared {
+		if p := c.prepared[res]; !p.taken {
 			releases = append(releases, p.release)
 			delete(c.prepared, res)
 		}

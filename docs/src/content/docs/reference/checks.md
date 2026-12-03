@@ -364,8 +364,8 @@ These checks read `EvalContext.ToolCalls`, the tool calls in the message history
 | `no_tool_errors` | none | `tools` (string[]) | 1 minus the error ratio |
 | `tool_result_includes` | none | `tool` (string), `patterns` (string[], required), `occurrence` (int, default `1`) | 1 or 0 |
 | `tool_result_matches` | none | `tool` (string), `pattern` (string, required), `occurrence` (int, default `1`) | 1 or 0 |
-| `tool_result_has_media` | none | `tool` (string), `media_type` (string, required) | 1 or 0 |
-| `tool_result_media_type` | none | `tool` (string), `mime_type` (string, required) | 1 or 0 |
+| `tool_result_has_media` | none | `tool` (string), `media_type` (string, required), `min_count` (int, default `1`), `filename_pattern` (string) | 1 or 0 |
+| `tool_result_media_type` | none | `tool` (string), `mime_type` (string, required), `min_count` (int, default `1`), `filename_pattern` (string) | 1 or 0 |
 
 | Check | Behavior |
 |-------|----------|
@@ -381,15 +381,26 @@ These checks read `EvalContext.ToolCalls`, the tool calls in the message history
 | `tool_efficiency` | Needs at least one threshold. Exceeding any scores 0; otherwise the score is `(max_calls + 1 - calls) / (max_calls + 1)` when `max_calls` is set, else 1. A run at exactly `max_calls` scores `1 / (max_calls + 1)`, above a run that exceeds it. |
 | `tool_result_includes` | A call matches when its result contains every pattern (case-insensitive). The check passes when at least `occurrence` calls match. |
 | `tool_result_matches` | A call matches when its result matches the regex. The check passes when at least `occurrence` calls match. |
-| `tool_result_has_media` | Passes when a result has a content part whose type equals `media_type` (`image`, `audio`, `video` or `document`). |
-| `tool_result_media_type` | Passes when a result has a non-text part whose MIME type equals `mime_type`. |
+| `tool_result_has_media` | Counts the results' content parts whose type equals `media_type` (`image`, `audio`, `video` or `document`), and the outputs the calls presented whose MIME type is of that type: `image/*`, `audio/*`, `video/*`, and `document` for any other. Passes when it counts at least `min_count`. With `filename_pattern`, a regex, it counts only presented outputs whose filename matches. A `min_count` below 1 or an invalid pattern is an error. |
+| `tool_result_media_type` | Counts the results' non-text parts and the calls' presented outputs whose MIME type equals `mime_type`, ignoring case. Passes when it counts at least `min_count`. `filename_pattern` and the errors are as for `tool_result_has_media`. |
 
 ```yaml
 assertions:
   - type: tool_call_sequence
     params:
       sequence: ["lookup_customer", "create_ticket"]
+  - type: tool_result_has_media
+    params:
+      tool: run_analysis
+      media_type: image
+      filename_pattern: "\\.png$"
+  - type: tool_result_media_type
+    params:
+      mime_type: application/pdf
+      min_count: 1
 ```
+
+A presented output is a file a tool showed the person, which the tool declares with its result. [Presented outputs](/architecture/runtime-tools-mcp/#presented-outputs) explains how a tool declares them and where they are kept.
 
 ### Session tool checks
 

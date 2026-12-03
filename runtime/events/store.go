@@ -168,15 +168,16 @@ var eventDataRegistry = map[string]eventDataFactory{
 	"*events.ProviderCallFailedData":    func() EventData { return &ProviderCallFailedData{} },
 
 	// Tool events (consolidated into ToolCallEventData)
-	"*events.ToolCallEventData":     func() EventData { return &ToolCallEventData{} },
-	"*events.ToolCallStartedData":   func() EventData { return &ToolCallEventData{} },
-	"*events.ToolCallCompletedData": func() EventData { return &ToolCallEventData{} },
-	"*events.ToolCallFailedData":    func() EventData { return &ToolCallEventData{} },
-	"*events.ToolExcludedData":      func() EventData { return &ToolExcludedData{} },
-	"*events.ToolOfferRebuiltData":  func() EventData { return &ToolOfferRebuiltData{} },
-	"*events.MCPToolsChangedData":   func() EventData { return &MCPToolsChangedData{} },
-	"*events.SkillGrantUnknownData": func() EventData { return &SkillGrantUnknownData{} },
-	"*events.ContextNoteData":       func() EventData { return &ContextNoteData{} },
+	"*events.ToolCallEventData":       func() EventData { return &ToolCallEventData{} },
+	"*events.ToolCallStartedData":     func() EventData { return &ToolCallEventData{} },
+	"*events.ToolCallCompletedData":   func() EventData { return &ToolCallEventData{} },
+	"*events.ToolCallFailedData":      func() EventData { return &ToolCallEventData{} },
+	"*events.ToolExcludedData":        func() EventData { return &ToolExcludedData{} },
+	"*events.ToolOutputPresentedData": func() EventData { return &ToolOutputPresentedData{} },
+	"*events.ToolOfferRebuiltData":    func() EventData { return &ToolOfferRebuiltData{} },
+	"*events.MCPToolsChangedData":     func() EventData { return &MCPToolsChangedData{} },
+	"*events.SkillGrantUnknownData":   func() EventData { return &SkillGrantUnknownData{} },
+	"*events.ContextNoteData":         func() EventData { return &ContextNoteData{} },
 
 	// Custom events
 	"*events.CustomEventData": func() EventData { return &CustomEventData{} },

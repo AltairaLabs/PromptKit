@@ -30,4 +30,7 @@ type ToolCallRecord struct {
 	Error     string         `json:"error,omitempty"`
 	ErrorType ToolErrorType  `json:"error_type,omitempty"`
 	Duration  time.Duration  `json:"duration,omitempty"`
+	// Outputs are the files the call presented to the person
+	// (MessageToolResult.Outputs), in order.
+	Outputs []PresentedOutput `json:"outputs,omitempty"`
 }

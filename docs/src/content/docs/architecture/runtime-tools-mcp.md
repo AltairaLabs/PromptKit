@@ -200,6 +200,25 @@ A pending result (approval required, client tool without a handler) holds that c
 
 Calls in one model response run concurrently, up to `MaxParallelToolCalls` (default 10). Results return in the order the model issued the calls, and one failure does not cancel the others. The provider stage truncates a result larger than the registry's `MaxToolResultSize` (1 MB by default) and appends a truncation notice.
 
+### Presented outputs
+
+A tool can present files to the person the conversation acts for, such as a chart or a report it produced in a sandbox. Each one is a `types.PresentedOutput`: an `ID` the host issued, a `Filename`, a `MIMEType` and a `SizeBytes`. The ID is a reference the host resolves when the file is fetched. PromptKit never holds the file's bytes or a URL for it.
+
+An executor declares what a call presented in `ToolExecutionResult.Outputs`, on the result its `AsyncCallExecutor` or `AsyncToolExecutor` entry point returns. The synchronous entry points (`Execute`, `MultimodalExecutor`, `CallExecutor`) return no outputs. The registry keeps the outputs of a complete result, whether or not the result passes the output schema, and of a failed one. A pending result has none.
+
+The provider stage keeps the outputs off what the model is sent. The model reads a note after the result's text, one line per output:
+
+```text
+Plotted 3 regions.
+
+Presented chart.png (image/png)
+Presented summary.pdf (application/pdf)
+```
+
+An output with no filename is named by its ID. On a multimodal result the note is a last text part, after the media. The result rewriters and the size limit do not apply to the note. A realtime session is sent the same text.
+
+The outputs stay on the tool result message, in `MessageToolResult.Outputs`, in the order the tool presented them. Every provider leaves them out of its requests. The stage publishes `tool.output.presented` for each output after the call's `tool.call.completed`. A recording keeps them on the tool result's `message.created` event, and a `recording.ReplayPlayer` returns them on the message's `MessageSnapshot.Outputs`. The checks `tool_result_has_media` and `tool_result_media_type` count them with a result's media parts.
+
 ### Schema validation
 
 The `SchemaValidator` compiles input and output schemas with `gojsonschema` (JSON Schema draft-07) and keeps the compiled forms in an LRU cache. A schema with an external `$ref` is not compiled, and its data is not validated, because compiling it would fetch the reference.

@@ -28,6 +28,10 @@ const (
 	FieldToolCallArgs    = "tool_call.args"
 	FieldToolResult      = "tool_result"
 	FieldContentPart     = "content_part"
+	// FieldPresentedOutput is the filename of a file a tool presented, on a
+	// tool result message and on tool.output.presented. The output's ID is
+	// the host's reference, not customer text, and is never rewritten.
+	FieldPresentedOutput = "presented_output.filename"
 
 	// Eval payloads. An eval's output quotes what it judged — a judge's
 	// reasoning restates the answer, a rubric cites the passage, a violation's
@@ -79,6 +83,8 @@ func redactEvent(e *Event, r Redactor) *Event {
 		return withData(e, redactToolCall(data, r))
 	case *EvalEventData:
 		return withData(e, redactEval(data, r))
+	case *ToolOutputPresentedData:
+		return withData(e, redactOutputPresented(data, r))
 	default:
 		return e
 	}
@@ -119,8 +125,30 @@ func redactMessage(d *MessageCreatedData, r Redactor) *MessageCreatedData {
 		if res.Error != "" {
 			res.Error = r(FieldToolResult, res.Error)
 		}
+		res.Outputs = redactOutputs(res.Outputs, r)
 		cp.ToolResult = &res
 	}
+	return &cp
+}
+
+// redactOutputs copies presented outputs and rewrites their filenames.
+func redactOutputs(outputs []types.PresentedOutput, r Redactor) []types.PresentedOutput {
+	if len(outputs) == 0 {
+		return outputs
+	}
+	out := make([]types.PresentedOutput, len(outputs))
+	for i, o := range outputs {
+		o.Filename = r(FieldPresentedOutput, o.Filename)
+		out[i] = o
+	}
+	return out
+}
+
+// redactOutputPresented copies a tool.output.presented payload and rewrites
+// the output's filename.
+func redactOutputPresented(d *ToolOutputPresentedData, r Redactor) *ToolOutputPresentedData {
+	cp := *d
+	cp.Output.Filename = r(FieldPresentedOutput, d.Output.Filename)
 	return &cp
 }
 

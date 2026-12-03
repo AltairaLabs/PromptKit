@@ -647,6 +647,7 @@ func (r *ToolRunner) executeSingleToolCall(
 			ProviderCallID: rr.ProviderCallID,
 		})
 	}
+	r.emitOutputsPresented(ctx, toolCall, result.Outputs, rr)
 	resultMsg := types.NewToolResultMessage(result)
 	if hookDecision.Metadata != nil {
 		resultMsg.Meta = hookDecision.Metadata
@@ -710,6 +711,25 @@ func (r *ToolRunner) toolCallFailed(
 	r.emitToolFailed(ctx, toolCall, err, startTime, labels, rr)
 	return toolCallResult{
 		message: types.NewToolResultMessage(tools.ErrorResult(toolCall.ID, toolCall.Name, err)),
+	}
+}
+
+// emitOutputsPresented emits tool.output.presented for each output the call
+// presented, in order.
+func (r *ToolRunner) emitOutputsPresented(
+	ctx context.Context, toolCall types.MessageToolCall, outputs []types.PresentedOutput, rr RoundRef,
+) {
+	if r.Emitter == nil {
+		return
+	}
+	for _, out := range outputs {
+		r.Emitter.ToolOutputPresentedCtx(ctx, &events.ToolOutputPresentedData{
+			ToolName:       toolCall.Name,
+			CallID:         toolCall.ID,
+			Output:         out,
+			Round:          rr.Round,
+			ProviderCallID: rr.ProviderCallID,
+		})
 	}
 }
 
@@ -864,28 +884,38 @@ func (r *ToolRunner) buildToolResult(
 		return types.NewTextToolResult(call.ID, call.Name, pendingMsg), nil
 
 	case tools.ToolStatusFailed:
-		failResult := types.NewTextToolResult(
-			call.ID, call.Name,
-			fmt.Sprintf("Tool execution failed: %s", asyncResult.Error),
-		)
+		// What a failed call presented stays presented: the model is told, and
+		// the transcript keeps it.
+		failText := fmt.Sprintf("Tool execution failed: %s", asyncResult.Error)
+		if note := types.PresentedOutputsNote(asyncResult.Outputs); note != "" {
+			failText += "\n\n" + note
+		}
+		failResult := types.NewTextToolResult(call.ID, call.Name, failText)
 		failResult.Error = asyncResult.Error
+		failResult.Outputs = asyncResult.Outputs
 		return failResult, nil
 
 	case tools.ToolStatusComplete:
 		// The model is given the result as BuildModelResult prepares it: formatted,
-		// rewritten, capped, and its multimodal parts kept.
+		// rewritten, capped, its multimodal parts kept, and a note naming the
+		// outputs it presented. The outputs themselves stay on the message.
 		result, err := tools.BuildModelResult(asyncResult.Content, asyncResult.Parts, tools.ModelResultOptions{
 			ToolName: call.Name,
 			MaxSize:  r.maxResultSize(),
 			Rewrite:  rewrite,
+			Outputs:  asyncResult.Outputs,
 		})
 		if err != nil {
 			return types.MessageToolResult{}, err
 		}
 		if len(result.Parts) > 0 {
-			return types.MessageToolResult{ID: call.ID, Name: call.Name, Parts: result.Parts}, nil
+			return types.MessageToolResult{
+				ID: call.ID, Name: call.Name, Parts: result.Parts, Outputs: asyncResult.Outputs,
+			}, nil
 		}
-		return types.NewTextToolResult(call.ID, call.Name, result.Text), nil
+		textResult := types.NewTextToolResult(call.ID, call.Name, result.Text)
+		textResult.Outputs = asyncResult.Outputs
+		return textResult, nil
 
 	default:
 		unknownMsg := fmt.Sprintf("Unknown tool status: %v", asyncResult.Status)
