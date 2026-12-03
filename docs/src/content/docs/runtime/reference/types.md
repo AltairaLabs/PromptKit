@@ -365,7 +365,7 @@ func NormalizeRawMessage(raw json.RawMessage) json.RawMessage
 NormalizeRawMessage returns a valid JSON value for raw, substituting "\{\}" when raw is nil, empty, OR not well\-formed JSON. Two crash sources in the agent loop motivate this: LLMs routinely emit tool calls with no arguments \(empty\), and a streamed tool call cut off at max\_tokens leaves \*truncated\* args \(e.g. \`\{"path":"foo\`\) — non\-empty but invalid. Both fail json.RawMessage's encoder with "unexpected end of JSON input". Provider request builders and the message types call this at the boundary so a missing or broken blob degrades to \{\} instead of crashing a request or losing a whole run's saved output.
 
 <a name="PresentedOutputsNote"></a>
-## func [PresentedOutputsNote](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/presented_output.go#L30>)
+## func [PresentedOutputsNote](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/presented_output.go#L32>)
 
 ```go
 func PresentedOutputsNote(outputs []PresentedOutput) string
@@ -1419,7 +1419,7 @@ type OpaqueReasoning struct {
 ```
 
 <a name="PresentedOutput"></a>
-## type [PresentedOutput](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/presented_output.go#L14-L24>)
+## type [PresentedOutput](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/presented_output.go#L14-L26>)
 
 PresentedOutput is a file a tool presented to the person the conversation acts for, such as a chart or a report produced in a sandbox. It is a reference: PromptKit never holds the file's bytes. The host that stored the file issues ID and resolves it when the file is fetched.
 
@@ -1427,8 +1427,10 @@ A tool declares the outputs it presented with its result \(tools.ToolExecutionRe
 
 ```go
 type PresentedOutput struct {
-    // ID is the opaque reference the host issued for the file: never a URL and
-    // never the file's bytes.
+    // ID is the opaque reference the host issued for the file, never the
+    // file's bytes. A host issues a reference it resolves, not a URL; an
+    // output a remote A2A agent returned at a URI has that URI as its ID
+    // (a2a.PresentedOutputs), the only reference the caller has to the file.
     ID  string `json:"id" yaml:"id"`
     // Filename is the file's name as the person sees it, such as "chart.png".
     Filename string `json:"filename,omitempty" yaml:"filename,omitempty"`
