@@ -111,18 +111,7 @@ type ModelResult struct {
 func BuildModelResult(
 	raw json.RawMessage, parts []types.ContentPart, opts ModelResultOptions,
 ) (ModelResult, error) {
-	prepare := func(text string) (string, error) {
-		if opts.Rewrite != nil {
-			var err error
-			if text, err = opts.Rewrite(text); err != nil {
-				return "", err
-			}
-		}
-		if text = TruncateResultText(opts.ToolName, text, opts.MaxSize); text == "" {
-			return `""`, nil // an empty text block is rejected by some providers
-		}
-		return text, nil
-	}
+	prepare := opts.prepareText
 	note := presentedNote(opts.Outputs)
 	if len(parts) == 0 {
 		text, err := prepare(resultText(raw, opts.Unformatted))
@@ -150,6 +139,20 @@ func BuildModelResult(
 	}
 	joined := types.MessageToolResult{Parts: out}
 	return ModelResult{Text: joined.GetTextContent(), Parts: out}, nil
+}
+
+// prepareText rewrites and caps one text of a result for the model.
+func (opts ModelResultOptions) prepareText(text string) (string, error) {
+	if opts.Rewrite != nil {
+		var err error
+		if text, err = opts.Rewrite(text); err != nil {
+			return "", err
+		}
+	}
+	if text = TruncateResultText(opts.ToolName, text, opts.MaxSize); text == "" {
+		return `""`, nil // an empty text block is rejected by some providers
+	}
+	return text, nil
 }
 
 // presentedNote is the note naming outputs that follows a result's text,
