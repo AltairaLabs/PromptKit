@@ -455,7 +455,7 @@ Precedence:
 An expression that does not resolve, or resolves to something non\-numeric, yields no sample.
 
 <a name="ExtractWorkflowExtras"></a>
-## func [ExtractWorkflowExtras](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L251>)
+## func [ExtractWorkflowExtras](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L252>)
 
 ```go
 func ExtractWorkflowExtras(messages []types.Message) map[string]any
@@ -1937,13 +1937,13 @@ func CurrentTurnToolCalls(evalCtx *EvalContext) []ToolCallRecord
 CurrentTurnToolCalls returns the calls in evalCtx.ToolCalls made in the current turn: those whose TurnIndex, the index of the assistant message that made the call \(see ExtractToolCalls\), is at or after the last user message in evalCtx.Messages. With no user message in Messages the turn boundary cannot be seen, and every call is returned.
 
 <a name="ExtractToolCalls"></a>
-### func [ExtractToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L234>)
+### func [ExtractToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L235>)
 
 ```go
 func ExtractToolCalls(messages []types.Message) []ToolCallRecord
 ```
 
-ExtractToolCalls builds ToolCallRecords from a message history by matching assistant tool calls with their corresponding tool\-role result messages. Each record's TurnIndex is the index of the assistant message in messages.
+ExtractToolCalls builds ToolCallRecords from a message history by matching assistant tool calls with their corresponding tool\-role result messages. Each record's TurnIndex is the index of the assistant message in messages, and its Outputs are the outputs the call's result presented.
 
 <a name="TriggerContext"></a>
 ## type [TriggerContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/trigger.go#L9-L18>)

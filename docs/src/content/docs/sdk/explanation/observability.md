@@ -127,7 +127,7 @@ sdk.WithEventRedactor(func(field, value string) string {
 })
 ```
 
-The policy receives a field name, so it can be as coarse or as narrow as you need: `FieldMessageContent`, `FieldMessageMetadata`, `FieldToolCallArgs`, `FieldToolResult`, `FieldContentPart`, and for eval events `FieldEvalValue`, `FieldEvalExplanation`, `FieldEvalDetails` and `FieldEvalEvidence`. An eval's output quotes what it judged, so it counts as content. Nested strings inside a value or details map are rewritten too.
+The policy receives a field name, so it can be as coarse or as narrow as you need: `FieldMessageContent`, `FieldMessageMetadata`, `FieldToolCallArgs`, `FieldToolResult`, `FieldContentPart`, `FieldPresentedOutput` (the filename of a file a tool presented, on a tool result message and on `tool.output.presented`), and for eval events `FieldEvalValue`, `FieldEvalExplanation`, `FieldEvalDetails` and `FieldEvalEvidence`. An eval's output quotes what it judged, so it counts as content. Nested strings inside a value or details map are rewritten too.
 
 Measurements are left alone. Score, metric value, pass/fail, kind and timings describe content without containing it, and scrubbing them would leave an audit unable to tell a blocked guardrail from a passing one.
 

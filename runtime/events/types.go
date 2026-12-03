@@ -66,6 +66,11 @@ const (
 	// EventToolExcluded marks a tool dropped from the model's tool set for the
 	// rest of the tool loop (ToolExcludedData).
 	EventToolExcluded EventType = "tool.excluded"
+	// EventToolOutputPresented marks a file a tool call presented to the
+	// person (ToolOutputPresentedData): one event per output, in the order
+	// the call presented them, after the call's tool.call.completed or
+	// tool.call.failed.
+	EventToolOutputPresented EventType = "tool.output.presented"
 	// EventToolOfferRebuilt marks a provider call sent a tools array that
 	// differs from the one the previous call was sent (ToolOfferRebuiltData).
 	EventToolOfferRebuilt EventType = "tool.offer.rebuilt"
@@ -478,6 +483,23 @@ type ToolExcludedData struct {
 	Round int
 }
 
+// ToolOutputPresentedData is the payload of tool.output.presented: a tool call
+// presented a file to the person. Output is a reference the host resolves;
+// the event never carries the file's bytes.
+type ToolOutputPresentedData struct {
+	baseEventData
+	ToolName string
+	// CallID is the provider's ID of the call that presented the output.
+	CallID string
+	// Output is the file the call presented.
+	Output types.PresentedOutput
+	// Round is the 1-based tool-loop round whose model turn made the call.
+	Round int
+	// ProviderCallID ties the call to the provider call that requested it,
+	// as ToolCallEventData.ProviderCallID does.
+	ProviderCallID string
+}
+
 // Reasons a tool.offer.rebuilt event gives for a change to the tools array
 // (ToolOfferRebuiltData.Reasons).
 const (
@@ -820,6 +842,9 @@ type MessageToolResult struct {
 	Parts     []types.ContentPart `json:"parts,omitempty"`      // Multimodal result content
 	Error     string              `json:"error,omitempty"`      // Error message if tool failed
 	LatencyMs int64               `json:"latency_ms,omitempty"` // Tool execution latency
+	// Outputs are the files the tool presented to the person
+	// (types.MessageToolResult.Outputs), in order.
+	Outputs []types.PresentedOutput `json:"outputs,omitempty"`
 }
 
 // MessageCreatedData contains data for message creation events.

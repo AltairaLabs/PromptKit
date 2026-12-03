@@ -71,6 +71,8 @@ func NewMessageCreatedData(msg *types.Message, index int, stripBinary bool) *Mes
 			ID:    msg.ToolResult.ID,
 			Name:  msg.ToolResult.Name,
 			Parts: resultParts,
+			// References, never bytes: both routes carry them as they are.
+			Outputs: append([]types.PresentedOutput(nil), msg.ToolResult.Outputs...),
 		}
 	}
 

@@ -230,7 +230,8 @@ func toStringSlice(v any) []string {
 
 // ExtractToolCalls builds ToolCallRecords from a message history by matching
 // assistant tool calls with their corresponding tool-role result messages. Each
-// record's TurnIndex is the index of the assistant message in messages.
+// record's TurnIndex is the index of the assistant message in messages, and its
+// Outputs are the outputs the call's result presented.
 func ExtractToolCalls(messages []types.Message) []ToolCallRecord {
 	toolResults := buildToolResultMap(messages)
 
@@ -304,6 +305,9 @@ func buildToolCallRecord(
 		if resultMsg.ToolResult != nil && resultMsg.ToolResult.Error != "" {
 			record.Error = resultMsg.ToolResult.Error
 			record.ErrorType = resultMsg.ToolResult.ErrorType
+		}
+		if resultMsg.ToolResult != nil {
+			record.Outputs = resultMsg.ToolResult.Outputs
 		}
 	}
 	return record

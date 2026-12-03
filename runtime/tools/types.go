@@ -405,6 +405,15 @@ type ToolExecutionResult struct {
 	Parts   []types.ContentPart `json:"parts,omitempty"`
 	Error   string              `json:"error,omitempty"`
 
+	// Outputs are the files the call presented to the person, in order: an
+	// executor that implements AsyncCallExecutor or AsyncToolExecutor
+	// declares them on the result it returns. They are kept on the tool
+	// result message (types.MessageToolResult.Outputs) of a complete or failed
+	// call and are never sent to the model, which is given a note naming each
+	// one (types.PresentedOutputsNote) after the result's text. A pending
+	// result has none.
+	Outputs []types.PresentedOutput `json:"outputs,omitempty"`
+
 	// Present when Status == ToolStatusPending
 	PendingInfo *PendingToolInfo `json:"pending_info,omitempty"`
 }

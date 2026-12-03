@@ -9,6 +9,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/annotations"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
 // Playback timing constants.
@@ -136,6 +137,9 @@ type MessageSnapshot struct {
 	Content   string
 	Timestamp time.Time
 	Offset    time.Duration
+	// Outputs are the files a tool result message presented to the person,
+	// in order; nil for any other message.
+	Outputs []types.PresentedOutput
 }
 
 // GetState returns the playback state at the current position.
@@ -225,12 +229,16 @@ func (rp *ReplayPlayer) getMessagesUpTo(offset time.Duration) []MessageSnapshot 
 		// Try to extract message content
 		var msgData events.MessageCreatedData
 		if unmarshalEventData(event.Data, &msgData) == nil {
-			messages = append(messages, MessageSnapshot{
+			snapshot := MessageSnapshot{
 				Role:      msgData.Role,
 				Content:   msgData.GetContent(),
 				Timestamp: event.Timestamp,
 				Offset:    event.Offset,
-			})
+			}
+			if msgData.ToolResult != nil {
+				snapshot.Outputs = msgData.ToolResult.Outputs
+			}
+			messages = append(messages, snapshot)
 		}
 	}
 

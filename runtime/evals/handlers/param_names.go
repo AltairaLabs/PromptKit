@@ -192,10 +192,14 @@ func (h *ToolResultMatchesHandler) ParamNames() []string {
 }
 
 // ParamNames implements evals.ParamNamer.
-func (h *ToolResultHasMediaHandler) ParamNames() []string { return []string{pnTool, "media_type"} }
+func (h *ToolResultHasMediaHandler) ParamNames() []string {
+	return []string{pnTool, "media_type", pnMinCount, pnFilenamePattern}
+}
 
 // ParamNames implements evals.ParamNamer.
-func (h *ToolResultMediaTypeHandler) ParamNames() []string { return []string{pnTool, "mime_type"} }
+func (h *ToolResultMediaTypeHandler) ParamNames() []string {
+	return []string{pnTool, "mime_type", pnMinCount, pnFilenamePattern}
+}
 
 // ParamNames implements evals.ParamNamer.
 func (h *ToolCallSequenceHandler) ParamNames() []string { return []string{pnSequence} }

@@ -265,6 +265,12 @@ type MessageToolResult struct {
 	// Parts contains the multimodal result content (text, images, etc.).
 	Parts     []ContentPart `json:"parts,omitempty" yaml:"parts,omitempty"`
 	LatencyMs int64         `json:"latency_ms"` // Tool execution latency in milliseconds
+
+	// Outputs are the files the tool presented to the person during this
+	// call, in the order it presented them. They are references for the host
+	// and the caller: no provider sends them to the model, which reads the
+	// note naming them in Parts instead (PresentedOutputsNote).
+	Outputs []PresentedOutput `json:"outputs,omitempty" yaml:"outputs,omitempty"`
 }
 
 // GetTextContent returns concatenated text from all text parts.

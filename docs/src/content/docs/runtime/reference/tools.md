@@ -579,7 +579,7 @@ func (f *A2ASkillFilter) IncludesSkill(skillID string) bool
 IncludesSkill returns true if the given skill ID passes the filter.
 
 <a name="ApprovalChecker"></a>
-## type [ApprovalChecker](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L418>)
+## type [ApprovalChecker](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L427>)
 
 ApprovalChecker decides whether a tool call must be held for external approval \(human\-in\-the\-loop\) before execution. It returns a non\-nil PendingToolInfo to hold the call pending, or nil to let it execute normally. It is consulted per tool call before execution; a nil checker is a no\-op. The context is the tool\-execution context, so a checker that persists the held call \(e.g. to a durable store\) honors cancellation and deadlines.
 
@@ -588,7 +588,7 @@ type ApprovalChecker func(ctx context.Context, callID, name string, args map[str
 ```
 
 <a name="ApprovalGate"></a>
-## type [ApprovalGate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L426>)
+## type [ApprovalGate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L435>)
 
 ApprovalGate is an ApprovalChecker that can also refuse a call. It returns a non\-nil PendingToolInfo to hold the call pending, nil to let it execute, or an error to refuse it: a refused call does not execute, and the model is given the error as the call's result. A gate that cannot record a hold \(its store is unavailable, for example\) returns an error rather than nil, so the call fails closed instead of running unapproved.
 
@@ -597,7 +597,7 @@ type ApprovalGate func(ctx context.Context, callID, name string, args map[string
 ```
 
 <a name="AsyncCallExecutor"></a>
-## type [AsyncCallExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L498-L503>)
+## type [AsyncCallExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L507-L512>)
 
 AsyncCallExecutor is the call\-taking form of AsyncToolExecutor: it receives the whole call, caller included, and may return ToolStatusPending. On the registry's async paths it is preferred over AsyncToolExecutor. An executor that implements AsyncToolExecutor and CallExecutor but not this interface is given ExecuteAsync on the async paths \(so it can still suspend a call, but without the caller\) and ExecuteCall on the synchronous ones.
 
@@ -611,7 +611,7 @@ type AsyncCallExecutor interface {
 ```
 
 <a name="AsyncToolExecutor"></a>
-## type [AsyncToolExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L507-L512>)
+## type [AsyncToolExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L516-L521>)
 
 AsyncToolExecutor is a tool that can return pending status instead of blocking. Tools that require human approval or external async operations should implement this.
 
@@ -625,7 +625,7 @@ type AsyncToolExecutor interface {
 ```
 
 <a name="CallExecutor"></a>
-## type [CallExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L483-L490>)
+## type [CallExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L492-L499>)
 
 CallExecutor extends Executor with an entry point that receives the whole call: its name, the provider's call ID, the arguments and the caller the conversation acts for. The registry prefers it over ExecuteMultimodal and Execute. call.Args are the arguments after the registry coerced them toward the input schema and validated them.
 
@@ -863,7 +863,7 @@ func (e *ExecExecutor) Name() string
 Name returns the executor name used for mode\-based routing.
 
 <a name="Executor"></a>
-## type [Executor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L462-L465>)
+## type [Executor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L471-L474>)
 
 Executor interface defines how tools are executed
 
@@ -1257,7 +1257,7 @@ type MockToolResponseConfig struct {
 ```
 
 <a name="ModelResult"></a>
-## type [ModelResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L92-L98>)
+## type [ModelResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L96-L102>)
 
 ModelResult is a completed tool result as the model is given it.
 
@@ -1272,16 +1272,16 @@ type ModelResult struct {
 ```
 
 <a name="BuildModelResult"></a>
-### func [BuildModelResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L105-L107>)
+### func [BuildModelResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L111-L113>)
 
 ```go
 func BuildModelResult(raw json.RawMessage, parts []types.ContentPart, opts ModelResultOptions) (ModelResult, error)
 ```
 
-BuildModelResult prepares a completed tool result for the model: the one place a result's formatting, rewriting and size limit are applied, for a call the pipeline ran and for one a caller resolved. A result with parts is its parts, each text part rewritten and capped and media parts kept in place; otherwise it is raw formatted as text. The error is Rewrite's.
+BuildModelResult prepares a completed tool result for the model: the one place a result's formatting, rewriting and size limit are applied, for a call the pipeline ran and for one a caller resolved. A result with parts is its parts, each text part rewritten and capped and media parts kept in place; otherwise it is raw formatted as text. A note naming the outputs the call presented \(opts.Outputs\) follows the text: appended to a plain result's text, or as a last text part of a multimodal one. The error is Rewrite's.
 
 <a name="ModelResultOptions"></a>
-## type [ModelResultOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L78-L89>)
+## type [ModelResultOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L78-L93>)
 
 ModelResultOptions says how a completed tool result is prepared for the model.
 
@@ -1297,6 +1297,10 @@ type ModelResultOptions struct {
     // Unformatted takes a text result's raw content as its text, as it is,
     // instead of formatting it (FormatResultText).
     Unformatted bool
+    // Outputs are the files the call presented to the person. The model is
+    // given a note naming them (types.PresentedOutputsNote) after the result's
+    // text, never the outputs themselves. The note is not rewritten or capped.
+    Outputs []types.PresentedOutput
 }
 ```
 
@@ -1317,7 +1321,7 @@ type MultimodalConfig struct {
 ```
 
 <a name="MultimodalExecutor"></a>
-## type [MultimodalExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L469-L476>)
+## type [MultimodalExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L478-L485>)
 
 MultimodalExecutor extends Executor with support for returning multimodal content parts. Executors that can return images, audio, or other non\-text content should implement this.
 
@@ -1351,7 +1355,7 @@ type PendingToolExecution struct {
 ```
 
 <a name="PendingToolInfo"></a>
-## type [PendingToolInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L429-L446>)
+## type [PendingToolInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L438-L455>)
 
 PendingToolInfo describes a tool call awaiting external input or approval.
 
@@ -1489,7 +1493,7 @@ AdoptExecutors registers on r every executor visible from from \(its own and its
 It is for a registry that stands in for another, such as a fork's: the executors the host registered carry over, and the ones the new owner registered itself, which may hold per\-owner state, keep their place. The executors are shared, not copied, so they must be safe for both owners.
 
 <a name="Registry.CheckResult"></a>
-### func \(\*Registry\) [CheckResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L988-L990>)
+### func \(\*Registry\) [CheckResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L992-L994>)
 
 ```go
 func (r *Registry) CheckResult(toolName string, content json.RawMessage, parts []types.ContentPart) (*ToolExecutionResult, error)
@@ -1500,7 +1504,7 @@ CheckResult holds content \(and parts\), a result produced for a call to toolNam
 It is for a host that runs a call itself, such as a held call it approved, so its result is held to the same contract as one the registry ran.
 
 <a name="Registry.CheckResultWith"></a>
-### func \(\*Registry\) [CheckResultWith](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L1002-L1004>)
+### func \(\*Registry\) [CheckResultWith](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L1006-L1008>)
 
 ```go
 func (r *Registry) CheckResultWith(tool *ToolDescriptor, content json.RawMessage, parts []types.ContentPart) (*ToolExecutionResult, error)
@@ -2204,7 +2208,7 @@ type ToolErrorData struct {
 ```
 
 <a name="ToolExecutionResult"></a>
-## type [ToolExecutionResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L402-L410>)
+## type [ToolExecutionResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L402-L419>)
 
 ToolExecutionResult includes status and optional pending information
 
@@ -2214,6 +2218,15 @@ type ToolExecutionResult struct {
     Content json.RawMessage     `json:"content,omitempty"`
     Parts   []types.ContentPart `json:"parts,omitempty"`
     Error   string              `json:"error,omitempty"`
+
+    // Outputs are the files the call presented to the person, in order: an
+    // executor that implements AsyncCallExecutor or AsyncToolExecutor
+    // declares them on the result it returns. They are kept on the tool
+    // result message (types.MessageToolResult.Outputs) of a complete or failed
+    // call and are never sent to the model, which is given a note naming each
+    // one (types.PresentedOutputsNote) after the result's text. A pending
+    // result has none.
+    Outputs []types.PresentedOutput `json:"outputs,omitempty"`
 
     // Present when Status == ToolStatusPending
     PendingInfo *PendingToolInfo `json:"pending_info,omitempty"`
@@ -2306,7 +2319,7 @@ func (r ToolResult) MarshalJSON() ([]byte, error)
 MarshalJSON normalizes the tool result payload \(empty \-\> \{\}\).
 
 <a name="ValidationError"></a>
-## type [ValidationError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L449-L454>)
+## type [ValidationError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L458-L463>)
 
 ValidationError represents a tool validation failure
 
@@ -2320,7 +2333,7 @@ type ValidationError struct {
 ```
 
 <a name="ValidationError.Error"></a>
-### func \(\*ValidationError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L457>)
+### func \(\*ValidationError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L466>)
 
 ```go
 func (e *ValidationError) Error() string

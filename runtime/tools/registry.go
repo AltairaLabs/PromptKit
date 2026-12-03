@@ -946,7 +946,11 @@ func (r *Registry) executeWithAsyncExecutor(
 		return result, nil
 	}
 
-	return r.checkResult(tool, result.Content, result.Parts), nil
+	checked := r.checkResult(tool, result.Content, result.Parts)
+	// What the call presented stays presented, whether or not its result
+	// passes the output schema.
+	checked.Outputs = result.Outputs
+	return checked, nil
 }
 
 // executeSyncFallback executes a tool synchronously for non-async executors

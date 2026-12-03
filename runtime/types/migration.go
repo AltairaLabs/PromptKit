@@ -51,7 +51,7 @@ func MigrateMessagesToLegacy(messages []Message) error {
 }
 
 // CloneMessage returns a copy of a message. Parts (including their media
-// content), ToolCalls, ToolResult, CostInfo, Meta and Validations are copied
+// content), ToolCalls, ToolResult (with its Outputs), CostInfo, Meta and Validations are copied
 // into new slices, maps and structs. Values nested inside them are shared with
 // the original: tool-call Args, ToolResult.Parts, CostInfo.Quantities,
 // CostInfo.DimensionMatch and Breakdown, Reasoning, the values in Meta, and
@@ -76,6 +76,9 @@ func CloneMessage(msg Message) Message {
 	// Deep copy ToolResult if present
 	if msg.ToolResult != nil {
 		result := *msg.ToolResult
+		if len(msg.ToolResult.Outputs) > 0 {
+			result.Outputs = append([]PresentedOutput(nil), msg.ToolResult.Outputs...)
+		}
 		clone.ToolResult = &result
 	}
 

@@ -341,6 +341,15 @@ func (e *Emitter) ToolExcludedCtx(ctx context.Context, toolName, reason string, 
 	})
 }
 
+// ToolOutputPresentedCtx emits tool.output.presented: a tool call presented a
+// file to the person.
+func (e *Emitter) ToolOutputPresentedCtx(ctx context.Context, data *ToolOutputPresentedData) {
+	if data == nil {
+		return
+	}
+	e.emitCtx(ctx, EventToolOutputPresented, data)
+}
+
 // ToolOfferRebuiltCtx emits tool.offer.rebuilt: a provider call is being
 // sent a tools array that differs from the previous call's.
 func (e *Emitter) ToolOfferRebuiltCtx(ctx context.Context, data *ToolOfferRebuiltData) {
