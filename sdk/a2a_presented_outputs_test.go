@@ -10,7 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/a2a"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+	sdktools "github.com/AltairaLabs/PromptKit/sdk/v2/tools"
 	a2aserver "github.com/AltairaLabs/PromptKit/server/a2a/v2"
 )
 
@@ -19,10 +21,18 @@ import (
 // to URIs under https://files.test/.
 func presentingA2AClient(t *testing.T) *a2a.Client {
 	t.Helper()
-	opener := func(string) (a2aserver.Conversation, error) {
+	return presentingA2AClientFor(t, func() *Conversation {
 		conv := presentingRounds(t)
 		conv.OnTool("lookup", func(args map[string]any) (any, error) { return presenting(args["id"]), nil })
-		return &streamConvAdapter{convAdapter: convAdapter{c: conv}}, nil
+		return conv
+	})
+}
+
+// presentingA2AClientFor serves the conversations open opens over A2A.
+func presentingA2AClientFor(t *testing.T, open func() *Conversation) *a2a.Client {
+	t.Helper()
+	opener := func(string) (a2aserver.Conversation, error) {
+		return &streamConvAdapter{convAdapter: convAdapter{c: open()}}, nil
 	}
 	resolve := func(_ context.Context, o types.PresentedOutput) (string, error) {
 		return "https://files.test/" + o.ID, nil
@@ -95,4 +105,54 @@ func TestA2AServer_StreamPresentsOutputsAsArtifacts(t *testing.T) {
 // A presented-output chunk without an output carries nothing to the server.
 func TestChunkToEvent_OutputPresentedWithoutOutput(t *testing.T) {
 	assert.Equal(t, a2aserver.StreamEvent{}, chunkToEvent(StreamChunk{Type: ChunkOutputPresented}))
+}
+
+// streamArtifacts sends text over message/stream and returns the artifacts
+// and task states the caller received.
+func streamArtifacts(t *testing.T, client *a2a.Client, text string) ([]a2a.Artifact, []a2a.TaskState) {
+	t.Helper()
+	events, err := client.SendMessageStream(context.Background(), &a2a.SendMessageRequest{
+		Message: a2a.Message{Role: a2a.RoleUser, Parts: []a2a.Part{{Text: a2aTextPtr(text)}}},
+	})
+	require.NoError(t, err)
+	var arts []a2a.Artifact
+	var states []a2a.TaskState
+	for ev := range events {
+		require.NoError(t, ev.Error)
+		if ev.ArtifactUpdate != nil {
+			arts = append(arts, ev.ArtifactUpdate.Artifact)
+		}
+		if ev.StatusUpdate != nil {
+			states = append(states, ev.StatusUpdate.Status.State)
+		}
+	}
+	return arts, states
+}
+
+// A file presented in a round that ended the turn (a sibling call held for
+// approval) is never streamed as a chunk; it still reaches a message/stream
+// caller as an artifact, once, before the task waits for input.
+func TestA2AServer_StreamPresentsOutputsOfARoundThatEndedTheTurn(t *testing.T) {
+	client := presentingA2AClientFor(t, func() *Conversation {
+		conv := openRoundsConv(t,
+			mock.Turn{Type: "tool_calls", ToolCalls: []mock.ToolCall{
+				{Name: "lookup", Arguments: map[string]any{"id": "1"}},
+				{Name: "send_message", Arguments: map[string]any{"body": "hi"}},
+			}},
+			mock.Turn{Type: "text", StreamChunks: []string{"Sent."}},
+		)
+		conv.OnTool("lookup", func(args map[string]any) (any, error) { return presenting(args["id"]), nil })
+		conv.OnToolAsync("send_message",
+			func(map[string]any) sdktools.PendingResult {
+				return sdktools.PendingResult{Reason: "requires_approval"}
+			},
+			func(map[string]any) (any, error) { return "sent", nil })
+		return conv
+	})
+
+	arts, states := streamArtifacts(t, client, "look up 1 and send hi")
+
+	require.NotEmpty(t, states)
+	assert.Equal(t, a2a.TaskStateInputRequired, states[len(states)-1])
+	assert.Equal(t, wantOutputArtifacts[:1], outputArtifacts(arts))
 }

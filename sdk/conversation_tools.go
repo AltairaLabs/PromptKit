@@ -138,17 +138,7 @@ func (c *Conversation) OnToolExecutor(name string, executor tools.Executor) {
 		if c.callHandlers == nil {
 			c.callHandlers = make(map[string]toolCallHandler)
 		}
-		c.callHandlers[name] = func(ctx context.Context, call tools.ToolCall) (*tools.ToolExecutionResult, error) {
-			desc, err := c.toolDescriptorFor(name)
-			if err != nil {
-				return nil, err
-			}
-			content, parts, err := run(ctx, desc, call)
-			if err != nil {
-				return nil, err
-			}
-			return &tools.ToolExecutionResult{Status: tools.ToolStatusComplete, Content: content, Parts: parts}, nil
-		}
+		c.callHandlers[name] = c.executorCallHandler(name, run)
 	}
 	c.ctxHandlers[name] = func(ctx context.Context, args map[string]any) (any, error) {
 		// Convert args to JSON for the executor
@@ -169,6 +159,27 @@ func (c *Conversation) OnToolExecutor(name string, executor tools.Executor) {
 		}
 
 		return parseToolResult(result), nil
+	}
+}
+
+// executorCall is an executor's synchronous entry point for a whole call.
+type executorCall = func(context.Context, *tools.ToolDescriptor, tools.ToolCall) (
+	json.RawMessage, []types.ContentPart, error)
+
+// executorCallHandler is the call handler that runs name's calls on run, an
+// executor's synchronous call entry point (executorCallFunc), with the
+// descriptor the conversation runs the tool with.
+func (c *Conversation) executorCallHandler(name string, run executorCall) toolCallHandler {
+	return func(ctx context.Context, call tools.ToolCall) (*tools.ToolExecutionResult, error) {
+		desc, err := c.toolDescriptorFor(name)
+		if err != nil {
+			return nil, err
+		}
+		content, parts, err := run(ctx, desc, call)
+		if err != nil {
+			return nil, err
+		}
+		return &tools.ToolExecutionResult{Status: tools.ToolStatusComplete, Content: content, Parts: parts}, nil
 	}
 }
 
@@ -648,8 +659,25 @@ func (c *Conversation) ResolveToolWithArgs(
 		}
 	}()
 	c.admitCall(call.ID, call.Name, call.Arguments)
-	// The handler's result is what ResolveApproved serializes; the outputs a
-	// PresentedResult carries go on the resolution.
+	resolution := resolveApproved(call, handler, overrides)
+	ran = true
+	c.checkApprovedResult(call.Name, resolution)
+	if resolution.Error != nil {
+		resolution.Error = &ToolError{ToolName: call.Name, Cause: resolution.Error}
+	}
+	// Store for Continue()/ContinueDuplex() to use
+	if c.resolvedStore != nil {
+		c.addResolution(resolution)
+	}
+	return resolution, nil
+}
+
+// resolveApproved runs an approved call on handler (sdktools.ResolveApproved).
+// The handler's result is what ResolveApproved serializes; the outputs a
+// PresentedResult carries go on the resolution of a call that succeeded.
+func resolveApproved(
+	call *sdktools.PendingToolCall, handler sdktools.ExecFunc, overrides map[string]any,
+) *sdktools.ToolResolution {
 	var outputs []types.PresentedOutput
 	resolution := sdktools.ResolveApproved(call, func(args map[string]any) (any, error) {
 		result, err := handler(args)
@@ -660,19 +688,10 @@ func (c *Conversation) ResolveToolWithArgs(
 		outputs = presented
 		return value, nil
 	}, overrides)
-	ran = true
 	if resolution.Error == nil {
 		resolution.Outputs = outputs
 	}
-	c.checkApprovedResult(call.Name, resolution)
-	if resolution.Error != nil {
-		resolution.Error = &ToolError{ToolName: call.Name, Cause: resolution.Error}
-	}
-	// Store for Continue()/ContinueDuplex() to use
-	if c.resolvedStore != nil {
-		c.addResolution(resolution)
-	}
-	return resolution, nil
+	return resolution
 }
 
 // admitApproved admits an approved call under the workflow's limits and

@@ -287,7 +287,9 @@ func TestDuplexRealtime_ApprovedCallReportsPresentedOutputs(t *testing.T) {
 		WithStateStore(store), WithConversationID("rt-approved-outputs"))
 	require.NoError(t, err)
 	conv.OnToolAsync("lookup",
-		func(map[string]any) sdktools.PendingResult { return sdktools.PendingResult{Reason: "requires_approval"} },
+		func(map[string]any) sdktools.PendingResult {
+			return sdktools.PendingResult{Reason: "requires_approval"}
+		},
 		func(map[string]any) (any, error) {
 			return PresentedResult{Result: "found", Outputs: []types.PresentedOutput{chartOutput}}, nil
 		})
