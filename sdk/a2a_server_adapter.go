@@ -46,6 +46,12 @@ func (a *responseAdapter) Parts() []types.ContentPart { return a.r.Parts() }
 // Text implements a2aserver.SendResult.
 func (a *responseAdapter) Text() string { return a.r.Text() }
 
+// Outputs implements a2aserver.OutputsResult: the files the turn's tools
+// presented ([Response.Outputs]), which the server sends as artifacts.
+func (a *responseAdapter) Outputs() []types.PresentedOutput { return a.r.Outputs() }
+
+var _ a2aserver.OutputsResult = (*responseAdapter)(nil)
+
 // conversationBackend is the subset of *Conversation that convAdapter needs.
 // This enables unit testing without a fully initialized Conversation.
 type conversationBackend interface {
@@ -160,7 +166,13 @@ func chunkToEvent(c StreamChunk) a2aserver.StreamEvent {
 				MIMEType: c.Media.MIMEType,
 			},
 		}
-	case ChunkToolCall, ChunkToolResult, ChunkOutputPresented:
+	case ChunkOutputPresented:
+		if c.Output == nil {
+			return a2aserver.StreamEvent{}
+		}
+		out := *c.Output
+		return a2aserver.StreamEvent{Kind: a2aserver.EventOutput, Output: &out}
+	case ChunkToolCall, ChunkToolResult:
 		// Suppressed by the server (agent opacity), as a tool call is.
 		return a2aserver.StreamEvent{Kind: a2aserver.EventToolCall}
 	case ChunkClientTool:

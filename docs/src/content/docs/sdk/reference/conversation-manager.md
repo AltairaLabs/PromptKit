@@ -219,6 +219,7 @@ Mock response from mock model mock-model
   - [func \(c \*A2ACapability\) RegisterTools\(registry \*tools.Registry\)](<#A2ACapability.RegisterTools>)
 - [type A2AConversationOpener](<#A2AConversationOpener>)
   - [func A2AOpener\(packPath, promptName string, opts ...Option\) A2AConversationOpener](<#A2AOpener>)
+- [type A2AOutputURIResolver](<#A2AOutputURIResolver>)
 - [type A2ARequestConversationOpener](<#A2ARequestConversationOpener>)
   - [func A2ACallerOpener\(packPath, promptName string, callerOf func\(\*http.Request\) types.Caller, opts ...Option\) \(A2ARequestConversationOpener, error\)](<#A2ACallerOpener>)
 - [type A2AServer](<#A2AServer>)
@@ -229,6 +230,7 @@ Mock response from mock model mock-model
   - [func WithA2AConversationTTL\(d time.Duration\) A2AServerOption](<#WithA2AConversationTTL>)
   - [func WithA2AIdleTimeout\(d time.Duration\) A2AServerOption](<#WithA2AIdleTimeout>)
   - [func WithA2AMaxBodySize\(n int64\) A2AServerOption](<#WithA2AMaxBodySize>)
+  - [func WithA2AOutputURIResolver\(resolve A2AOutputURIResolver\) A2AServerOption](<#WithA2AOutputURIResolver>)
   - [func WithA2APort\(port int\) A2AServerOption](<#WithA2APort>)
   - [func WithA2AReadTimeout\(d time.Duration\) A2AServerOption](<#WithA2AReadTimeout>)
   - [func WithA2ATaskStore\(store A2ATaskStore\) A2AServerOption](<#WithA2ATaskStore>)
@@ -1085,8 +1087,17 @@ func A2AOpener(packPath, promptName string, opts ...Option) A2AConversationOpene
 
 A2AOpener returns an A2AConversationOpener backed by SDK conversations. Each call to the returned function opens a new conversation with sdk.Open using the provided pack path, prompt name, and options. The context ID is not passed to the conversation, so each one gets a generated conversation ID unless opts include [WithConversationID](<#WithConversationID>). Likewise, a [WithCaller](<#WithCaller>) in opts makes every conversation it opens, for whichever remote client, act for that one caller; [A2ACallerOpener](<#A2ACallerOpener>) opens each for its request's caller.
 
+<a name="A2AOutputURIResolver"></a>
+## type [A2AOutputURIResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L30>)
+
+A2AOutputURIResolver returns the URI from which a client fetches a file a tool presented \(see [WithA2AOutputURIResolver](<#WithA2AOutputURIResolver>)\).
+
+```go
+type A2AOutputURIResolver = a2aserver.OutputURIResolver
+```
+
 <a name="A2ARequestConversationOpener"></a>
-## type [A2ARequestConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L30>)
+## type [A2ARequestConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L34>)
 
 A2ARequestConversationOpener creates a conversation for a context ID, given the HTTP request that opens it.
 
@@ -1115,7 +1126,7 @@ type A2AServer = a2aserver.Server
 ```
 
 <a name="NewA2AServer"></a>
-### func [NewA2AServer](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L43>)
+### func [NewA2AServer](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L47>)
 
 ```go
 func NewA2AServer(opener A2AConversationOpener, opts ...A2AServerOption) *A2AServer
@@ -1124,7 +1135,7 @@ func NewA2AServer(opener A2AConversationOpener, opts ...A2AServerOption) *A2ASer
 NewA2AServer creates a new A2A server with the given opener and options.
 
 <a name="NewA2AServerFor"></a>
-### func [NewA2AServerFor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L53-L55>)
+### func [NewA2AServerFor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L57-L59>)
 
 ```go
 func NewA2AServerFor(callerID func(*http.Request) string, opener A2ARequestConversationOpener, opts ...A2AServerOption) *A2AServer
@@ -1142,7 +1153,7 @@ type A2AServerOption = a2aserver.Option
 ```
 
 <a name="WithA2ACard"></a>
-### func [WithA2ACard](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L62>)
+### func [WithA2ACard](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L66>)
 
 ```go
 func WithA2ACard(card *a2a.AgentCard) A2AServerOption
@@ -1151,7 +1162,7 @@ func WithA2ACard(card *a2a.AgentCard) A2AServerOption
 WithA2ACard sets the agent card served at /.well\-known/agent\-card.json.
 
 <a name="WithA2AConversationTTL"></a>
-### func [WithA2AConversationTTL](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L102>)
+### func [WithA2AConversationTTL](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L106>)
 
 ```go
 func WithA2AConversationTTL(d time.Duration) A2AServerOption
@@ -1160,7 +1171,7 @@ func WithA2AConversationTTL(d time.Duration) A2AServerOption
 WithA2AConversationTTL sets the conversation TTL for eviction.
 
 <a name="WithA2AIdleTimeout"></a>
-### func [WithA2AIdleTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L87>)
+### func [WithA2AIdleTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L91>)
 
 ```go
 func WithA2AIdleTimeout(d time.Duration) A2AServerOption
@@ -1169,7 +1180,7 @@ func WithA2AIdleTimeout(d time.Duration) A2AServerOption
 WithA2AIdleTimeout sets the idle timeout.
 
 <a name="WithA2AMaxBodySize"></a>
-### func [WithA2AMaxBodySize](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L92>)
+### func [WithA2AMaxBodySize](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L96>)
 
 ```go
 func WithA2AMaxBodySize(n int64) A2AServerOption
@@ -1177,8 +1188,17 @@ func WithA2AMaxBodySize(n int64) A2AServerOption
 
 WithA2AMaxBodySize sets the max body size.
 
+<a name="WithA2AOutputURIResolver"></a>
+### func [WithA2AOutputURIResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L114>)
+
+```go
+func WithA2AOutputURIResolver(resolve A2AOutputURIResolver) A2AServerOption
+```
+
+WithA2AOutputURIResolver sets how the server turns a file a tool presented \([Response.Outputs](<#Response.Outputs>)\) into the URI of the task artifact's file part. Without one, or when it fails, the artifact describes the file in a data part \(see a2aserver.WithOutputURIResolver\).
+
 <a name="WithA2APort"></a>
-### func [WithA2APort](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L67>)
+### func [WithA2APort](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L71>)
 
 ```go
 func WithA2APort(port int) A2AServerOption
@@ -1187,7 +1207,7 @@ func WithA2APort(port int) A2AServerOption
 WithA2APort sets the TCP port for ListenAndServe.
 
 <a name="WithA2AReadTimeout"></a>
-### func [WithA2AReadTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L77>)
+### func [WithA2AReadTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L81>)
 
 ```go
 func WithA2AReadTimeout(d time.Duration) A2AServerOption
@@ -1196,7 +1216,7 @@ func WithA2AReadTimeout(d time.Duration) A2AServerOption
 WithA2AReadTimeout sets the read timeout.
 
 <a name="WithA2ATaskStore"></a>
-### func [WithA2ATaskStore](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L72>)
+### func [WithA2ATaskStore](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L76>)
 
 ```go
 func WithA2ATaskStore(store A2ATaskStore) A2AServerOption
@@ -1205,7 +1225,7 @@ func WithA2ATaskStore(store A2ATaskStore) A2AServerOption
 WithA2ATaskStore sets a custom task store.
 
 <a name="WithA2ATaskTTL"></a>
-### func [WithA2ATaskTTL](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L97>)
+### func [WithA2ATaskTTL](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L101>)
 
 ```go
 func WithA2ATaskTTL(d time.Duration) A2AServerOption
@@ -1214,7 +1234,7 @@ func WithA2ATaskTTL(d time.Duration) A2AServerOption
 WithA2ATaskTTL sets the task TTL for eviction.
 
 <a name="WithA2AWriteTimeout"></a>
-### func [WithA2AWriteTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L82>)
+### func [WithA2AWriteTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/a2a_exports.go#L86>)
 
 ```go
 func WithA2AWriteTimeout(d time.Duration) A2AServerOption

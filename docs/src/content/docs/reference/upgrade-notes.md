@@ -447,7 +447,8 @@ A tool handler presents files, such as a chart a sandbox produced, by returning 
 
 | If you | You will see | Change |
 |---|---|---|
-| Switch on `StreamChunk.Type` | `ChunkOutputPresented` chunks after the `ChunkToolResult` of a call that presented files; `StreamRaw`, `StreamWithCallback` and the A2A server skip them | handle or skip them |
+| Switch on `StreamChunk.Type` | `ChunkOutputPresented` chunks after the `ChunkToolResult` of a call that presented files; `StreamRaw` and `StreamWithCallback` skip them | handle or skip them |
+| Serve a conversation over A2A with `NewA2AServer` or `A2AOpener` | each presented file is a task artifact of its own, on `message/send` and `message/stream` | set `sdk.WithA2AOutputURIResolver` so the artifact holds a file part the caller can fetch (see [Presented outputs are task artifacts](#presented-outputs-are-task-artifacts)) |
 | Forward `Stream` chunks to another client | `ChunkOutputPresented` carries the file's host reference and the call's result | drop it, as you drop `ChunkToolResult`, if the client must not see them |
 
 ### MCP

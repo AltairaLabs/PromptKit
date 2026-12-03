@@ -149,7 +149,7 @@ The turn's chunks for a server tool between two model calls look like this:
 
 `StreamRaw`, `StreamWithCallback` and the A2A server do not report `ChunkProviderCallEnd`.
 
-A call that presented files is followed, right after its `ChunkToolResult`, by a `sdk.ChunkOutputPresented` chunk for each file, in the order it presented them. The chunk carries the file in `Output`, the call's result in `ToolResult` and its `Round`. Like `ChunkToolResult`, it is not sent for a round that ends the turn, so read the turn's files from the `ChunkDone` response's `Outputs()`, which lists them all. `StreamRaw`, `StreamWithCallback` and the A2A server do not report it.
+A call that presented files is followed, right after its `ChunkToolResult`, by a `sdk.ChunkOutputPresented` chunk for each file, in the order it presented them. The chunk carries the file in `Output`, the call's result in `ToolResult` and its `Round`. Like `ChunkToolResult`, it is not sent for a round that ends the turn, so read the turn's files from the `ChunkDone` response's `Outputs()`, which lists them all. `StreamRaw` and `StreamWithCallback` do not report it. The A2A server sends each file to its caller as a task artifact of its own, with the URI `sdk.WithA2AOutputURIResolver` gives it (see [Presented outputs](/concepts/a2a/#presented-outputs)).
 
 A realtime or VAD duplex conversation has no `Response` per turn. A chunk from `conv.Response()` whose `Metadata["presented_outputs"]` is set (a `[]types.PresentedOutput`) carries the files one tool call presented, and the conversation's history keeps them on the call's tool result.
 
