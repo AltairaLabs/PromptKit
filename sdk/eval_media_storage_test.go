@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks/guardrails"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/storage/local"
@@ -110,4 +111,103 @@ func TestEvalMediaStorage_EvaluateHandsHandlersTheMediaStorage(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"stored audio"}, handler.reads())
+}
+
+// storedMediaGuardHandler is storedMediaEvalHandler under its own type name,
+// for use as a guardrail.
+type storedMediaGuardHandler struct {
+	storedMediaEvalHandler
+}
+
+func (h *storedMediaGuardHandler) Type() string { return "stored_media_guard" }
+
+// storedMediaGuardPackJSON declares the stored_media_guard handler as a prompt
+// validator.
+const storedMediaGuardPackJSON = `{
+  "id": "stored-media-guard-pack",
+  "version": "1.0.0",
+  "prompts": {
+    "default": {
+      "id": "default", "name": "Default", "version": "1.0.0",
+      "system_template": "You are helpful.",
+      "validators": [{"type": "stored_media_guard", "enabled": true, "params": {"direction": "output"}}]
+    }
+  }
+}`
+
+// A conversation's guardrails read stored media through the media storage
+// WithMediaStorage set: one the pack declares as a validator and one the host
+// declares with WithGuardrail.
+func TestEvalMediaStorage_GuardrailsReadThroughWithMediaStorage(t *testing.T) {
+	cases := map[string]struct {
+		pack string
+		opt  func() Option
+	}{
+		"pack validator": {pack: storedMediaGuardPackJSON, opt: func() Option { return WithSkipSchemaValidation() }},
+		"WithGuardrail": {pack: turnAlignPackJSON, opt: func() Option {
+			return WithGuardrail(guardrails.Output("stored_media_guard", nil))
+		}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			store, ref := storeEvalMedia(t, "reply image")
+			handler := &storedMediaGuardHandler{storedMediaEvalHandler{ref: ref}}
+			registry := evals.NewEvalTypeRegistry()
+			registry.Register(handler)
+			registry.Register(&alwaysPassEvalHandler{})
+			conv, err := Open(createTestPackFile(t, c.pack), "default",
+				WithProvider(mock.NewProvider("mock", "mock-model", false)),
+				WithSkipSchemaValidation(), WithEvalRegistry(registry), WithMediaStorage(store), c.opt())
+			require.NoError(t, err)
+			defer conv.Close()
+
+			_, err = conv.Send(context.Background(), "hello")
+			require.NoError(t, err)
+
+			assert.Equal(t, []string{"reply image"}, handler.reads())
+		})
+	}
+}
+
+// evalOriginHandler records the session and conversation each evaluation was
+// made in.
+type evalOriginHandler struct {
+	mu   sync.Mutex
+	seen [][2]string
+}
+
+func (h *evalOriginHandler) Type() string { return "turn_align_stub" }
+
+func (h *evalOriginHandler) Eval(
+	_ context.Context, evalCtx *evals.EvalContext, _ map[string]any,
+) (*evals.EvalResult, error) {
+	h.mu.Lock()
+	h.seen = append(h.seen, [2]string{evalCtx.SessionID, evalCtx.ConversationID})
+	h.mu.Unlock()
+	score := 1.0
+	return &evals.EvalResult{Score: &score}, nil
+}
+
+// A conversation's evals are made in the conversation, as its tool calls are:
+// its ID is their session and conversation, so a tool_exec eval files mock
+// outputs where the conversation's own calls do.
+func TestEvalMediaStorage_ConversationEvalsCarryTheConversationsID(t *testing.T) {
+	handler := &evalOriginHandler{}
+	registry := evals.NewEvalTypeRegistry()
+	registry.Register(handler)
+	conv, err := Open(createTestPackFile(t, turnAlignPackJSON), "default",
+		WithProvider(mock.NewProvider("mock", "mock-model", false)),
+		WithSkipSchemaValidation(), WithEvalRegistry(registry))
+	require.NoError(t, err)
+
+	_, err = conv.Send(context.Background(), "hello")
+	require.NoError(t, err)
+	require.NoError(t, conv.Close())
+
+	handler.mu.Lock()
+	defer handler.mu.Unlock()
+	require.NotEmpty(t, handler.seen)
+	for _, s := range handler.seen {
+		assert.Equal(t, [2]string{conv.ID(), conv.ID()}, s)
+	}
 }

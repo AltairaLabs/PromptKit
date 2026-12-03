@@ -601,8 +601,8 @@ func WithProvider(p providers.Provider) Option {
 // (tools.MockOutput.File): it is set on the conversation's tool registry
 // (tools.Registry.SetMediaStorage), and the conversation presents each file
 // as the reference the storage returns. The registry passed to
-// WithToolRegistry is not changed. The conversation's evals read stored media
-// through it too (evals.EvalContext.MediaStorage).
+// WithToolRegistry is not changed. The conversation's evals and its eval-backed
+// guardrails read stored media through it too (evals.EvalContext.MediaStorage).
 func WithMediaStorage(store storage.MediaStorageService) Option {
 	return func(c *config) error {
 		c.mediaStorage = store
@@ -2234,6 +2234,34 @@ func WithGuardrail(specs ...guardrails.Spec) Option {
 	}
 }
 
+// applyHostGuardrailSettings applies the host-wide guardrail settings to a
+// guardrail built from a WithGuardrail spec.
+func (c *config) applyHostGuardrailSettings(h hooks.ProviderHook) {
+	// Applied post-construction, not as a GuardrailOption at the Spec's own
+	// call site: WithGuardrailTimeout is a host-wide preference that may be
+	// (and typically is) set via a separate sdk.Open option, seen after
+	// every guardrails.Input/Output call already built its Spec closure.
+	// Func-backed guardrails (InputFunc/OutputFunc) take it too: a func that
+	// never answers must not hold the turn any longer than a classifier.
+	if c.guardrailTimeout > 0 {
+		if settable, ok := h.(guardrails.TimeoutSettable); ok {
+			settable.SetEvalTimeout(c.guardrailTimeout)
+		}
+	}
+	// The host's media storage, likewise a host-wide setting.
+	if c.mediaStorage != nil {
+		if settable, ok := h.(mediaStorageSettable); ok {
+			settable.SetMediaStorage(c.mediaStorage)
+		}
+	}
+}
+
+// mediaStorageSettable is a guardrail hook that reads stored media through a
+// media storage set after it is built (guardrails.GuardrailHookAdapter).
+type mediaStorageSettable interface {
+	SetMediaStorage(store storage.MediaStorageService)
+}
+
 // pendingGuardrail is a WithGuardrail spec awaiting construction, tagged with
 // the providerHooks position it was declared at. Hooks run in registration
 // order, so a guardrail declared between two WithProviderHook calls has to end
@@ -2264,17 +2292,7 @@ func (c *config) resolveGuardrails() error {
 		if err != nil {
 			return fmt.Errorf("guardrail: %w", err)
 		}
-		// Applied post-construction, not as a GuardrailOption at the Spec's own
-		// call site: WithGuardrailTimeout is a host-wide preference that may be
-		// (and typically is) set via a separate sdk.Open option, seen after
-		// every guardrails.Input/Output call already built its Spec closure.
-		// Func-backed guardrails (InputFunc/OutputFunc) take it too: a func that
-		// never answers must not hold the turn any longer than a classifier.
-		if c.guardrailTimeout > 0 {
-			if settable, ok := h.(guardrails.TimeoutSettable); ok {
-				settable.SetEvalTimeout(c.guardrailTimeout)
-			}
-		}
+		c.applyHostGuardrailSettings(h)
 		built = append(built, h)
 	}
 

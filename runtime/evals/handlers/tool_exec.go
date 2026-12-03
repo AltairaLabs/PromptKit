@@ -109,9 +109,13 @@ func (h *ToolExecHandler) Eval(
 	defer cancel()
 
 	// The call acts for the eval context's caller, so a host CallExecutor
-	// authorizes it as it would the conversation's own call.
+	// authorizes it as it would the conversation's own call, and is made in
+	// the eval context's run, session and conversation.
 	result, execErr := registry.ExecuteCall(execCtx, tools.ToolCall{
 		Name: toolName, Args: args, Caller: evalCtx.Caller,
+		Origin: tools.CallOrigin{
+			RunID: evalCtx.RunID, SessionID: evalCtx.SessionID, ConversationID: evalCtx.ConversationID,
+		},
 	})
 	if execErr != nil {
 		return fail(fmt.Sprintf("tool_exec: %q failed: %v", toolName, execErr)), nil

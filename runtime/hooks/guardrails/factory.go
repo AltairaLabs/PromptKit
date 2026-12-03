@@ -14,6 +14,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 )
 
 // ErrUnknownGuardrailType is returned when a validator names an eval type that
@@ -103,6 +104,14 @@ func WithEmitter(emitter *events.Emitter) GuardrailOption {
 // forbids passing a validator's extensions to a scorer as configuration.
 func WithDeclaration(v *packspec.Validator) GuardrailOption {
 	return func(a *GuardrailHookAdapter) { a.declaration = v }
+}
+
+// WithMediaStorage gives the guardrail the media storage the conversation's
+// MediaContent.StorageReference values resolve through, so a handler that
+// reads stored media (image_moderation, audio_emotion) reads it from there
+// (evals.EvalContext.MediaStorage).
+func WithMediaStorage(store storage.MediaStorageService) GuardrailOption {
+	return func(a *GuardrailHookAdapter) { a.mediaStorage = store }
 }
 
 // NewGuardrailHookFromRegistry creates a guardrail ProviderHook using the eval registry.

@@ -1658,6 +1658,12 @@ func compilePackValidators(p *pack.Prompt, cfg *config) ([]hooks.ProviderHook, e
 		guardrailOpts = append(guardrailOpts, guardrails.WithEvalTimeout(cfg.guardrailTimeout))
 	}
 
+	// The host's media storage (WithMediaStorage), which a check that reads
+	// stored media resolves references through.
+	if cfg.mediaStorage != nil {
+		guardrailOpts = append(guardrailOpts, guardrails.WithMediaStorage(cfg.mediaStorage))
+	}
+
 	return guardrails.CompileValidatorsWithOptions(specs, cfg.evalRegistry, guardrailOpts...)
 }
 

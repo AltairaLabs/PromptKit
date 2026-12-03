@@ -135,9 +135,7 @@ func (a *GuardrailHookAdapter) JudgePartialReply(
 	msgs[len(req.Messages)] = msg
 
 	metadata := a.withJudge(evals.SeedBudgetMetadata(req.Metadata, msgs, nil))
-	evalCtx := evals.BuildGuardrailEvalContext(msgs, reply.Text, metadata)
-	evalCtx.TurnIndex = req.TurnIndex
-	evalCtx.Caller = req.Caller
+	evalCtx := a.evalContext(req, msgs, reply.Text, metadata)
 	evalCtx.Partial = true
 
 	timeout := a.streamHoldTimeout

@@ -785,7 +785,7 @@ ValidateParams lets a wrapped eval's own param validation run at load time, the 
 The inner params are also checked for keys the inner check does not read \(see ValidateHandlerParams\). That check runs here, at load, and not on Eval.
 
 <a name="EvalContext"></a>
-## type [EvalContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L483-L545>)
+## type [EvalContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L483-L552>)
 
 EvalContext provides data to eval handlers. For turn\-level evals: Messages contains history up to the current turn. For session\-level evals: Messages contains the full conversation.
 
@@ -809,12 +809,19 @@ type EvalContext struct {
     // identical ToolCalls whenever the model does not call the granted tool.
     //
     // Hosts populate it; it is empty when the host does not.
-    ToolsOffered []string       `json:"tools_offered,omitempty"`
-    SessionID    string         `json:"session_id"`
-    PromptID     string         `json:"prompt_id"`
-    Variables    map[string]any `json:"variables,omitempty"`
-    Metadata     map[string]any `json:"metadata,omitempty"`
-    Extras       map[string]any `json:"extras,omitempty"`
+    ToolsOffered []string `json:"tools_offered,omitempty"`
+    SessionID    string   `json:"session_id"`
+    // RunID and ConversationID are the run and conversation the evaluated
+    // messages belong to, as the host knows them; empty when it does not set
+    // them. With SessionID they are where a tool call an eval makes is made
+    // (tools.ToolCall.Origin): the tool_exec handler passes them on, so a mock
+    // tool files its mock_outputs files under them.
+    RunID          string         `json:"run_id,omitempty"`
+    ConversationID string         `json:"conversation_id,omitempty"`
+    PromptID       string         `json:"prompt_id"`
+    Variables      map[string]any `json:"variables,omitempty"`
+    Metadata       map[string]any `json:"metadata,omitempty"`
+    Extras         map[string]any `json:"extras,omitempty"`
 
     // PriorResults holds results from evals that have already run in this
     // batch. This allows evals like guardrail_triggered to inspect the
@@ -1696,7 +1703,7 @@ type ParamValidator interface {
 ```
 
 <a name="PartialEvalRequest"></a>
-## type [PartialEvalRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L549-L556>)
+## type [PartialEvalRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L556-L563>)
 
 PartialEvalRequest is the partial content a StreamableRequestEvalHandler judges, with who the conversation acts for.
 
@@ -1927,7 +1934,7 @@ type Threshold = packspec.EvalThreshold
 ```
 
 <a name="ToolCallRecord"></a>
-## type [ToolCallRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L572>)
+## type [ToolCallRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L579>)
 
 ToolCallRecord is an alias for types.ToolCallRecord.
 

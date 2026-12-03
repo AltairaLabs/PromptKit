@@ -200,6 +200,34 @@ func TestFileStore_WorkingDirectoryReferencesOfARelativeBaseStillResolve(t *test
 	assert.Equal(t, relRefPNG, retrievedBytes(t, store, ref))
 }
 
+// A reference that names a file relative to the base dir is read as one, even
+// when it also names a file relative to the working directory inside the base
+// dir: the working-directory reading is only for a reference the base-relative
+// one finds nothing at.
+func TestFileStore_BaseRelativeReadingWinsOverTheWorkingDirectory(t *testing.T) {
+	t.Chdir(t.TempDir())
+	store := newRelRefStore(t, "media", false)
+	require.NoError(t, os.MkdirAll(filepath.Join("media", "media"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join("media", "media", "a.png"), []byte("base-relative"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join("media", "a.png"), []byte("working-dir"), 0o600))
+
+	assert.Equal(t, []byte("base-relative"), retrievedBytes(t, store, "media/a.png"))
+}
+
+// A reference relative to the working directory that names a file outside the
+// base dir is not read, though the file exists: the reference names the file
+// it would be relative to the base dir, which is not there.
+func TestFileStore_WorkingDirectoryFileOutsideTheBaseIsNotRead(t *testing.T) {
+	t.Chdir(t.TempDir())
+	store := newRelRefStore(t, "media", false)
+	require.NoError(t, os.MkdirAll("media", 0o750))
+	require.NoError(t, os.WriteFile("secret.png", []byte("outside"), 0o600))
+
+	_, err := store.RetrieveMedia(context.Background(), "secret.png")
+	require.Error(t, err)
+	assert.Equal(t, "media not found: "+filepath.Join("media", "secret.png"), err.Error())
+}
+
 // A relative reference that leaves the base dir is refused, by .. or by a
 // symlink, even when the file it names exists.
 func TestFileStore_RelativeReferenceOutsideTheBaseIsRefused(t *testing.T) {

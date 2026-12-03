@@ -671,6 +671,9 @@ func (em *evalMiddleware) buildEvalContextAt(ctx context.Context, upTo int) *eva
 	)
 	evalCtx.Caller = em.caller()
 	evalCtx.MediaStorage = em.mediaStorage()
+	// The conversation's ID is its session and its conversation, as on its
+	// tool calls (tools.CallOrigin); a conversation has no run.
+	evalCtx.ConversationID = em.cachedSessionID
 	return evalCtx
 }
 
