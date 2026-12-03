@@ -462,11 +462,15 @@ Files reach the turn from every path that runs a call. A client tool presents th
 | Run a composition tool step on an executor that implements `AsyncToolExecutor` or `AsyncCallExecutor` | the step runs on that entry point, as the tool loop's calls do, rather than on `Execute` | none, unless the entry points behave differently |
 | Call `stage.NewCompositionStageWithRecorder` with a nil recorder | a stage without a recorder, as `NewCompositionStage` builds; it used to panic on the first step | none |
 
-A mock tool presents files too. The new `mock_outputs` field of a tool manifest, of `tools.ToolDescriptor` (`MockOutputs`) and of `pkg/config`'s `ToolSpec` lists them, each with a required `id` and an optional `filename`, `mime_type` and `size_bytes`. A mock run presents them with its `mock_result`, `mock_template`, `mock_result_file` or `mock_template_file` result. See [Mock outputs](/architecture/runtime-tools-mcp/#mock-outputs).
+A mock tool presents files too. The new `mock_outputs` field of a tool manifest, of `tools.ToolDescriptor` (`MockOutputs`) and of `pkg/config`'s `ToolSpec` lists them as `tools.MockOutput` entries. Each sets exactly one of `id`, a reference presented as written, and `file`, a file each run stores in the registry's media storage and presents as the reference the storage returns. Both take an optional `filename`, `mime_type` and `size_bytes`. A mock run presents them with its `mock_result`, `mock_template`, `mock_result_file` or `mock_template_file` result. The new `tools.Registry.SetMediaStorage` sets the media storage, and `sdk.WithMediaStorage` now sets it on each conversation's registry. See [Mock outputs](/architecture/runtime-tools-mcp/#mock-outputs).
+
+`tools.HostExtras` is now an alias of the new `types.HostExtras`, so the `events` package no longer imports `tools`. Code that uses `tools.HostExtras` compiles unchanged.
 
 | If you | You will see | Change |
 |---|---|---|
-| Load or `Register` a tool, or load a runtime config, whose `mock_outputs` entry has no `id` | the error `mock_outputs[<n>]: mock output id is required` (`tools.ErrMockOutputIDRequired`), or `tools.<name>.mock_outputs[<n>].id: is required` from `LoadRuntimeConfig` | give each output an `id` |
+| Load or `Register` a tool, or load a runtime config, whose `mock_outputs` entry sets neither or both of `id` and `file` | the error `mock_outputs[<n>]: mock output must set exactly one of id and file` (`tools.ErrMockOutputSource`), or `tools.<name>.mock_outputs[<n>]: must set exactly one of id and file` from `LoadRuntimeConfig` | give each output an `id` or a `file` |
+| Run a mock tool with a `file` output on a registry with no media storage | the call fails with `mock_outputs[<n>] (file <path>): no media storage to store a mock output file in: set one with tools.Registry.SetMediaStorage, or sdk.WithMediaStorage` (`tools.ErrMockOutputStorageRequired`) | set the media storage |
+| Pass `sdk.WithMediaStorage` | mock tools store their `file` outputs in it | none |
 | Call `ExecuteAsync` on `MockStaticExecutor` or `MockScriptedExecutor`, or check whether one implements `tools.AsyncToolExecutor` | both now implement it; the registry's asynchronous paths run a mock call through it, with the same result and parts as `ExecuteMultimodal` | none |
 | Wrap an executor in `RepositoryToolExecutor` | it now implements `tools.AsyncCallExecutor`; it runs the call as `ExecuteCall` does and still never suspends one | none |
 

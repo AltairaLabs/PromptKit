@@ -19,6 +19,12 @@ var mockChartOutputs = []types.PresentedOutput{
 	{ID: "out-2", Filename: "summary.pdf", MIMEType: "application/pdf"},
 }
 
+// mockChartOutputDecls declares mockChartOutputs on a descriptor.
+var mockChartOutputDecls = []MockOutput{
+	{ID: "out-1", Filename: "chart.png", MIMEType: "image/png", SizeBytes: 2048},
+	{ID: "out-2", Filename: "summary.pdf", MIMEType: "application/pdf"},
+}
+
 // mockOutputsYAML is the mock_outputs block of mockChartOutputs.
 const mockOutputsYAML = `
   mock_outputs:
@@ -142,39 +148,6 @@ func TestMockOutputs_SyncExecuteIsUnchanged(t *testing.T) {
 	assert.JSONEq(t, `{"rows":3}`, string(res.Result))
 }
 
-// A mock output with no id is refused when the tool is loaded.
-func TestLoadToolFromBytes_RefusesAMockOutputWithoutAnID(t *testing.T) {
-	r := NewRegistry()
-	err := r.LoadToolFromBytes("plot.yaml", mockToolManifest(
-		"  mock_result: {rows: 3}\n  mock_outputs:\n    - id: out-1\n    - filename: chart.png\n"))
-
-	require.ErrorIs(t, err, ErrMockOutputIDRequired)
-	assert.Equal(t, "invalid tool descriptor in plot.yaml: mock_outputs[1]: mock output id is required", err.Error())
-	assert.Nil(t, r.Get("plot"), "the tool is not registered")
-}
-
-// A whitespace id is no id.
-func TestLoadToolFromBytes_RefusesABlankMockOutputID(t *testing.T) {
-	r := NewRegistry()
-	err := r.LoadToolFromBytes("plot.yaml", mockToolManifest("  mock_outputs:\n    - id: '  '\n"))
-
-	require.ErrorIs(t, err, ErrMockOutputIDRequired)
-	assert.Equal(t, "invalid tool descriptor in plot.yaml: mock_outputs[0]: mock output id is required", err.Error())
-}
-
-// Register refuses a descriptor whose mock output has no id, too.
-func TestRegister_RefusesAMockOutputWithoutAnID(t *testing.T) {
-	r := NewRegistry()
-	err := r.Register(&ToolDescriptor{
-		Name: "plot", Description: "plot", Mode: modeMock,
-		MockOutputs: []types.PresentedOutput{{Filename: "chart.png"}},
-	})
-
-	require.ErrorIs(t, err, ErrMockOutputIDRequired)
-	assert.Equal(t, "tool registry: tool plot: mock_outputs[0]: mock output id is required", err.Error())
-	assert.Nil(t, r.Get("plot"))
-}
-
 // staticRepo answers every call to one tool with one result.
 type staticRepo struct {
 	tool   string
@@ -214,7 +187,7 @@ func registryWithRepository(t *testing.T, repo ToolResponseRepository) *Registry
 	require.NoError(t, r.Register(&ToolDescriptor{
 		Name: "plot", Description: "plot", Mode: exec.Name(),
 		InputSchema: json.RawMessage(`{"type":"object"}`), OutputSchema: json.RawMessage(`{"type":"object"}`),
-		MockResult: json.RawMessage(`{"rows":3}`), MockOutputs: mockChartOutputs,
+		MockResult: json.RawMessage(`{"rows":3}`), MockOutputs: mockChartOutputDecls,
 	}))
 	return r
 }
@@ -237,7 +210,7 @@ func TestRepositoryToolExecutor_RepositoryAnswerPresentsTheMockOutputs(t *testin
 func TestRepositoryToolExecutor_BaseMockPresentsItsOutputs(t *testing.T) {
 	exec := NewRepositoryToolExecutor(NewMockStaticExecutor(), staticRepo{tool: "other"}, "scenario")
 	desc := &ToolDescriptor{
-		Name: "plot", Mode: modeMock, MockResult: json.RawMessage(`{"rows":3}`), MockOutputs: mockChartOutputs,
+		Name: "plot", Mode: modeMock, MockResult: json.RawMessage(`{"rows":3}`), MockOutputs: mockChartOutputDecls,
 	}
 
 	res, err := exec.ExecuteCallAsync(context.Background(), desc, plotCall())
@@ -252,7 +225,7 @@ func TestRepositoryToolExecutor_BaseMockPresentsItsOutputs(t *testing.T) {
 // parts, and presents nothing, whatever mock outputs the tool declares.
 func TestRepositoryToolExecutor_NonMockBasePresentsNothing(t *testing.T) {
 	exec := NewRepositoryToolExecutor(syncCallExecutor{}, staticRepo{tool: "other"}, "scenario")
-	desc := &ToolDescriptor{Name: "plot", MockOutputs: mockChartOutputs}
+	desc := &ToolDescriptor{Name: "plot", MockOutputs: mockChartOutputDecls}
 
 	res, err := exec.ExecuteCallAsync(context.Background(), desc, plotCall())
 	require.NoError(t, err)

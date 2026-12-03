@@ -230,7 +230,7 @@ Result validation skips MCP tools. MCP servers are a standard protocol with trus
 
 ## Execution modes
 
-- `mock` returns canned data for tests. `mock_result` is static, and `mock_template` is a Go `text/template` rendered with the call's arguments. `mock_outputs` lists files the mock presents with its result, described in [Mock outputs](#mock-outputs).
+- `mock` returns canned data for tests. `mock_result` is static, and `mock_template` is a Go `text/template` rendered with the call's arguments. `mock_outputs` lists files the mock presents with its result, as references or as files it stores, described in [Mock outputs](#mock-outputs).
 - `live` calls an HTTP endpoint through `HTTPExecutor`. It sets headers from config and from environment variables (`headers_from_env` entries take the form `Header-Name=ENV_VAR`), applies the configured timeout, redacts named fields from the response, and wraps a non-JSON body in a result object. A non-2xx status is an error. The executor does not retry.
 - `exec` runs a one-shot subprocess: arguments go to stdin as JSON and the result comes back on stdout.
 - `local` dispatches to handlers you register with `OnTool` or `OnToolCtx`. Pack tools use it by default.
@@ -239,7 +239,10 @@ Result validation skips MCP tools. MCP servers are a standard protocol with trus
 
 ### Mock outputs
 
-A mock tool presents the files its `mock_outputs` list, in order, with whichever mock result it returns: `mock_result`, `mock_template`, `mock_result_file` or `mock_template_file`. Each entry is a `types.PresentedOutput`. Its `id` is required. A tool whose output has no `id`, or only whitespace, is refused when it is loaded from a manifest or registered. `pkg/config` refuses it in a runtime config's `tools` the same way.
+A mock tool presents the files its `mock_outputs` list, in order, with whichever mock result it returns: `mock_result`, `mock_template`, `mock_result_file` or `mock_template_file`. Each entry is a `tools.MockOutput` and sets exactly one of `id` and `file`. An entry that sets neither, or both, or only whitespace, is refused when the tool is loaded from a manifest or registered (`tools.ErrMockOutputSource`). `pkg/config` refuses it in a runtime config's `tools` the same way.
+
+- An `id` entry is a reference the host already issued. It is presented as written, with its optional `filename`, `mime_type` and `size_bytes`.
+- A `file` entry names a file. Each run reads it and stores it in the media storage of the registry that runs the tool, then presents the reference the storage returns as the output's `id`, with the file's byte count as its `size_bytes`. Its `filename` defaults to the file's base name. Its `mime_type` defaults to the type of the file's extension (`mime.TypeByExtension`), then to the type its content sniffs as (`http.DetectContentType`).
 
 ```yaml
 apiVersion: promptkit.altairalabs.ai/v1alpha1
@@ -253,13 +256,18 @@ spec:
   output_schema: {type: object}
   mock_result: {rows: 3}
   mock_outputs:
-    - id: out-1
-      filename: chart.png
-      mime_type: image/png
+    - file: charts/q3.png
+    - id: out-2
+      filename: summary.pdf
+      mime_type: application/pdf
       size_bytes: 2048
 ```
 
-The mock executors present the outputs on their `AsyncToolExecutor` entry point, which the tool loop uses, so they reach the response, the tool result message and the checks as any executor's outputs do. A call that fails presents nothing. `Execute` and `ExecuteMultimodal` still return the result alone. A `RepositoryToolExecutor` presents the tool's mock outputs when its repository answers the call or its base is a mock executor. It still never suspends a call.
+The runtime reads `file` as it reads `mock_result_file`: a relative path resolves against the working directory, so a host that loads tools from a config roots the path at the config's directory.
+
+The media storage is a `storage.MediaStorageService`, set with `tools.Registry.SetMediaStorage`. The SDK's `sdk.WithMediaStorage` sets it on each conversation's registry and leaves the registry passed to `WithToolRegistry` unchanged. A registry made from one with media storage by `Child`, `Fork`, `Detached` or `DetachedCopy` takes it too. The file is stored with run, conversation and session ID `mock-outputs`, so a store organized by any of the three accepts it, and with its index in `mock_outputs` as the part index. A run that has a `file` entry and no media storage fails with `tools.ErrMockOutputStorageRequired`, and a file that cannot be read or stored fails the run too. The runtime stores files for mock tools only: a live tool that presents a file stores it itself and returns the reference.
+
+The mock executors present the outputs on their `AsyncToolExecutor` entry point, which the tool loop uses, so they reach the response, the tool result message and the checks as any executor's outputs do. A call that fails presents nothing. `Execute` and `ExecuteMultimodal` still return the result alone and store nothing. A `RepositoryToolExecutor` presents the tool's mock outputs when its repository answers the call or its base is a mock executor. It stores `file` entries in its base's media storage, which a base taken from a registry with `Registry.LookupExecutor` has. It still never suspends a call.
 
 ## MCP integration
 

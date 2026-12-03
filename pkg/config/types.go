@@ -9,7 +9,6 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
 // ObjectMeta is a simplified metadata structure for PromptKit configs
@@ -393,14 +392,14 @@ type ToolSpec struct {
 	// InputSchema is a JSON Schema Draft-07 document for the tool's arguments.
 	InputSchema interface{} `json:"input_schema" yaml:"input_schema"`
 	// OutputSchema is a JSON Schema Draft-07 document for the tool's return value.
-	OutputSchema interface{}             `json:"output_schema" yaml:"output_schema"`
-	Mode         string                  `json:"mode" yaml:"mode" jsonschema:"description=Execution mode. One of: 'mock' (use mock_result or mock_template) - 'live' (HTTP via 'http') - 'mcp' (MCP server) - 'exec' (subprocess) - 'client' (client-side handler)."` //nolint:lll
-	TimeoutMs    int                     `json:"timeout_ms,omitempty" yaml:"timeout_ms,omitempty"`
-	MockResult   interface{}             `json:"mock_result,omitempty" yaml:"mock_result,omitempty" jsonschema:"description=Static mock response returned regardless of tool-call args. Use when the response does not depend on inputs. Mutually exclusive with mock_template."`                                                                                                                                                            //nolint:lll
-	MockTemplate string                  `json:"mock_template,omitempty" yaml:"mock_template,omitempty" jsonschema:"description=Go text/template rendered against tool-call args (parsed as a JSON map). Rendered output is parsed back as JSON. Use this instead of mock_result when the response should depend on inputs (e.g. branching on order_id with {{ if eq .order_id \"X\" }}...{{ end }}). Mutually exclusive with mock_result."` //nolint:lll
-	MockParts    []MockPartSpec          `json:"mock_parts,omitempty" yaml:"mock_parts,omitempty"`
-	MockOutputs  []types.PresentedOutput `json:"mock_outputs,omitempty" yaml:"mock_outputs,omitempty" jsonschema:"description=Files a mock run of the tool presents to the person, in order, with its mock_result or mock_template response. Each is a reference with an id (required) and optional filename and mime_type and size_bytes; they are metadata the host reads and are never sent to the model."` //nolint:lll
-	HTTPConfig   *HTTPConfig             `json:"http,omitempty" yaml:"http,omitempty"`
+	OutputSchema interface{}        `json:"output_schema" yaml:"output_schema"`
+	Mode         string             `json:"mode" yaml:"mode" jsonschema:"description=Execution mode. One of: 'mock' (use mock_result or mock_template) - 'live' (HTTP via 'http') - 'mcp' (MCP server) - 'exec' (subprocess) - 'client' (client-side handler)."` //nolint:lll
+	TimeoutMs    int                `json:"timeout_ms,omitempty" yaml:"timeout_ms,omitempty"`
+	MockResult   interface{}        `json:"mock_result,omitempty" yaml:"mock_result,omitempty" jsonschema:"description=Static mock response returned regardless of tool-call args. Use when the response does not depend on inputs. Mutually exclusive with mock_template."`                                                                                                                                                            //nolint:lll
+	MockTemplate string             `json:"mock_template,omitempty" yaml:"mock_template,omitempty" jsonschema:"description=Go text/template rendered against tool-call args (parsed as a JSON map). Rendered output is parsed back as JSON. Use this instead of mock_result when the response should depend on inputs (e.g. branching on order_id with {{ if eq .order_id \"X\" }}...{{ end }}). Mutually exclusive with mock_result."` //nolint:lll
+	MockParts    []MockPartSpec     `json:"mock_parts,omitempty" yaml:"mock_parts,omitempty"`
+	MockOutputs  []tools.MockOutput `json:"mock_outputs,omitempty" yaml:"mock_outputs,omitempty" jsonschema:"description=Files a mock run of the tool presents to the person, in order, with its mock_result or mock_template response. Each sets exactly one of id (a reference the host issued) and file (a file the run stores in the host's media storage and presents as the reference it returns), with optional filename and mime_type and size_bytes; they are metadata the host reads and are never sent to the model."` //nolint:lll
+	HTTPConfig   *HTTPConfig        `json:"http,omitempty" yaml:"http,omitempty"`
 	// Exec subprocess configuration (mode: exec)
 	ExecConfig *ExecBinding `json:"exec,omitempty" yaml:"exec,omitempty"`
 	// Client-side execution configuration

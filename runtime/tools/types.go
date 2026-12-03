@@ -110,6 +110,36 @@ func (c *ToolConfig) FunctionName() string {
 	return c.Metadata.Name
 }
 
+// MockOutput is one file a mock run of a tool presents
+// (ToolDescriptor.MockOutputs). It sets exactly one of ID and File
+// (ErrMockOutputSource).
+//
+// An output with an ID is presented as it is: a reference the host already
+// issued. An output with a File is stored, on each run, in the media storage
+// of the registry that runs the tool (Registry.SetMediaStorage, or
+// sdk.WithMediaStorage), and presented as the reference the storage returns,
+// with the file's size. A File is read as mock_result_file is: a relative path
+// resolves against the working directory, so a host that loads tools from a
+// config roots it at the config's directory. A run with a File output and no
+// media storage fails (ErrMockOutputStorageRequired).
+type MockOutput struct {
+	// ID is the reference the host issued for the file. Exactly one of ID
+	// and File is set.
+	ID string `json:"id,omitempty" yaml:"id,omitempty"`
+	// File is the path of a file the mock run stores and presents.
+	File string `json:"file,omitempty" yaml:"file,omitempty"`
+	// Filename is the file's name as the person sees it. For a File output
+	// it defaults to the file's base name.
+	Filename string `json:"filename,omitempty" yaml:"filename,omitempty"`
+	// MIMEType is the file's media type. For a File output it defaults to
+	// the type of the file's extension, else the type its content sniffs as
+	// (http.DetectContentType).
+	MIMEType string `json:"mime_type,omitempty" yaml:"mime_type,omitempty"`
+	// SizeBytes is the file's size in bytes. A File output presents the
+	// stored byte count instead.
+	SizeBytes int64 `json:"size_bytes,omitempty" yaml:"size_bytes,omitempty"`
+}
+
 // ToolDescriptor represents a normalized tool definition
 type ToolDescriptor struct {
 	Name         string          `json:"name" yaml:"name"`
@@ -131,11 +161,12 @@ type ToolDescriptor struct {
 	// MockOutputs are the files a mock run of the tool presents, in order,
 	// with whichever mock result it returns: mock_result, mock_template,
 	// mock_result_file or mock_template_file, or a repository's answer
-	// (RepositoryToolExecutor). They are references, not files: each needs an
-	// ID. They are presented on the asynchronous entry points
+	// (RepositoryToolExecutor). Each names a reference (MockOutput.ID) or a
+	// file the run stores in the registry's media storage (MockOutput.File).
+	// They are presented on the asynchronous entry points
 	// (AsyncToolExecutor), which the tool loop uses; a synchronous Execute
-	// returns the result alone.
-	MockOutputs []types.PresentedOutput `json:"mock_outputs,omitempty" yaml:"mock_outputs,omitempty"`
+	// returns the result alone and stores nothing.
+	MockOutputs []MockOutput `json:"mock_outputs,omitempty" yaml:"mock_outputs,omitempty"`
 
 	// Labels are optional key-value pairs propagated to events, metrics, and traces.
 	// Use for dynamic dimensions like handler type, service tier, or team ownership.

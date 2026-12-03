@@ -249,6 +249,11 @@ func prepareConversation(
 	} else {
 		toolReg = tools.NewRegistryWithRepository(src.tools)
 	}
+	// Mock tools store their file outputs in the media storage
+	// WithMediaStorage configures, on this conversation's registry only.
+	if cfg.mediaStorage != nil {
+		toolReg.SetMediaStorage(cfg.mediaStorage)
+	}
 
 	// Everything that can refuse the pack runs before the conversation exists:
 	// creating it starts a pending store, and a refused Open would otherwise

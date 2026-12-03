@@ -38,9 +38,16 @@ var (
 	// ErrToolTimeout is returned when a tool execution exceeds its configured timeout.
 	ErrToolTimeout = errors.New("tool execution timed out")
 
-	// ErrMockOutputIDRequired is returned when loading or registering a tool
-	// that declares a mock output (ToolDescriptor.MockOutputs) with no ID.
-	ErrMockOutputIDRequired = errors.New("mock output id is required")
+	// ErrMockOutputSource is returned when loading or registering a tool that
+	// declares a mock output (ToolDescriptor.MockOutputs) that sets neither
+	// or both of ID and File.
+	ErrMockOutputSource = errors.New("mock output must set exactly one of id and file")
+
+	// ErrMockOutputStorageRequired fails a mock run that presents a File
+	// output (MockOutput.File) when the registry that runs it has no media
+	// storage to store the file in.
+	ErrMockOutputStorageRequired = errors.New("no media storage to store a mock output file in: " +
+		"set one with tools.Registry.SetMediaStorage, or sdk.WithMediaStorage")
 )
 
 // PendingToolExecution captures a single tool call that returned ToolStatusPending.

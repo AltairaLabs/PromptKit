@@ -596,6 +596,12 @@ func WithProvider(p providers.Provider) Option {
 // WithMediaStorage injects a MediaStorageService so MediaContent.StorageReference
 // values (e.g. from WithImageStorageRef) resolve to a model-fetchable URL or bytes
 // at provider-call time. Applied to every provider in the pool.
+//
+// It is also where mock tools store the files their mock_outputs name
+// (tools.MockOutput.File): it is set on the conversation's tool registry
+// (tools.Registry.SetMediaStorage), and the conversation presents each file
+// as the reference the storage returns. The registry passed to
+// WithToolRegistry is not changed.
 func WithMediaStorage(store storage.MediaStorageService) Option {
 	return func(c *config) error {
 		c.mediaStorage = store
