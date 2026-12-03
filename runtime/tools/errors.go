@@ -44,10 +44,11 @@ var (
 	ErrMockOutputSource = errors.New("mock output must set exactly one of id and file")
 
 	// ErrMockOutputStorageRequired fails a mock run that presents a File
-	// output (MockOutput.File) when the registry that runs it has no media
-	// storage to store the file in.
+	// output (MockOutput.File) on an executor with no media storage to store
+	// the file in: one that runtime/tools/mockmedia's Install, or
+	// sdk.WithMediaStorage, did not install.
 	ErrMockOutputStorageRequired = errors.New("no media storage to store a mock output file in: " +
-		"set one with tools.Registry.SetMediaStorage, or sdk.WithMediaStorage")
+		"install one with mockmedia.Install, or sdk.WithMediaStorage")
 )
 
 // PendingToolExecution captures a single tool call that returned ToolStatusPending.

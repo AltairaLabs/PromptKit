@@ -116,8 +116,9 @@ func (c *ToolConfig) FunctionName() string {
 //
 // An output with an ID is presented as it is: a reference the host already
 // issued. An output with a File is stored, on each run, in the media storage
-// of the registry that runs the tool (Registry.SetMediaStorage, or
-// sdk.WithMediaStorage), and presented as the reference the storage returns,
+// installed on the registry that runs the tool (runtime/tools/mockmedia's
+// Install, or sdk.WithMediaStorage), and presented as the reference the
+// storage returns,
 // with the file's size. A File is read as mock_result_file is: a relative path
 // resolves against the working directory, so a host that loads tools from a
 // config roots it at the config's directory. A run with a File output and no

@@ -13,6 +13,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/storage/local"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools/mockmedia"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -27,7 +28,7 @@ func TestDuplexTools_MockFileOutputIsFiledUnderTheCallOriginsRun(t *testing.T) {
 	store, err := local.NewFileStore(local.FileStoreConfig{BaseDir: base, Organization: storage.OrganizationByRun})
 	require.NoError(t, err)
 	registry := tools.NewRegistry()
-	registry.SetMediaStorage(store)
+	mockmedia.Install(registry, store)
 	require.NoError(t, registry.Register(&tools.ToolDescriptor{
 		Name: "chart", Description: "draws a chart", InputSchema: json.RawMessage(`{"type":"object"}`),
 		Mode: "mock", MockResult: json.RawMessage(`{"drawn":true}`),

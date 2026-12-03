@@ -32,6 +32,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/telemetry"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools/mockmedia"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/pack"
 	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/provider"
@@ -252,7 +253,7 @@ func prepareConversation(
 	// Mock tools store their file outputs in the media storage
 	// WithMediaStorage configures, on this conversation's registry only.
 	if cfg.mediaStorage != nil {
-		toolReg.SetMediaStorage(cfg.mediaStorage)
+		mockmedia.Install(toolReg, cfg.mediaStorage)
 	}
 
 	// Everything that can refuse the pack runs before the conversation exists:

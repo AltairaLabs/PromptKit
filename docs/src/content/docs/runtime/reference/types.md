@@ -57,7 +57,6 @@ Package types defines the shared data types of the runtime: messages and their c
 - [type CostInfo](<#CostInfo>)
   - [func \(c \*CostInfo\) CacheWriteTokens\(\) int](<#CostInfo.CacheWriteTokens>)
 - [type CostLineItem](<#CostLineItem>)
-- [type HostExtras](<#HostExtras>)
 - [type MediaChunk](<#MediaChunk>)
 - [type MediaContent](<#MediaContent>)
   - [func \(mc \*MediaContent\) GetBase64Data\(\) \(string, error\)](<#MediaContent.GetBase64Data>)
@@ -797,23 +796,6 @@ type CostLineItem struct {
     USD        float64           `json:"usd"`
     Dimensions map[string]string `json:"dimensions,omitempty"`
 }
-```
-
-<a name="HostExtras"></a>
-## type [HostExtras](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/host_extras.go#L23>)
-
-HostExtras carries top\-level fields from a tool invocation's args that fell outside the executor's typed schema. Populated by capability executors when sdk.WithToolDescriptorOverride extends a built\-in tool's InputSchema with deployment\-specific fields, so the LLM\-supplied extension data reaches the host callback that receives the executor's typed record.
-
-Contract:
-
-- The runtime writes this map exactly once per call, at the executor's arg\-decode step \(via tools.DecodeArgsExtras\). Any other write site inside PromptKit is a bug.
-- The host reads it from whichever typed record carries it \(e.g. \*workflow.TransitionResult inside an OnCommit callback\).
-- The field is named HostExtras, not Metadata, to keep this channel distinct from a record's first\-class metadata \(which has its own domain semantics — see Memory.Metadata, Message.Metadata\).
-
-Do not use HostExtras as a general\-purpose bag for PromptKit\-internal state. If the runtime needs to carry something on a typed record, add a typed field.
-
-```go
-type HostExtras map[string]any
 ```
 
 <a name="MediaChunk"></a>

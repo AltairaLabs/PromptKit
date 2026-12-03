@@ -11,7 +11,6 @@ import (
 	"sync"
 	"text/template"
 
-	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -29,13 +28,11 @@ const (
 	executorMockScripted = "mock-scripted"
 )
 
-// MockStaticExecutor executes tools using static mock data. The one a
-// registry holds stores the tool's file outputs (MockOutput.File) in the
-// registry's media storage (Registry.SetMediaStorage); one made with
-// NewMockStaticExecutor has none.
-type MockStaticExecutor struct {
-	storage storage.MediaStorageService
-}
+// MockStaticExecutor executes tools using static mock data. It presents the
+// outputs the tool declares (ToolDescriptor.MockOutputs) but stores no file:
+// a File output fails the call (ErrMockOutputStorageRequired) unless
+// runtime/tools/mockmedia's Install has replaced it with one that stores.
+type MockStaticExecutor struct{}
 
 // NewMockStaticExecutor creates a new static mock executor
 func NewMockStaticExecutor() *MockStaticExecutor {
@@ -124,11 +121,9 @@ func resolveFilePathPart(part types.ContentPart) (types.ContentPart, error) {
 }
 
 // MockScriptedExecutor executes tools using templated mock data. Like
-// MockStaticExecutor, the one a registry holds stores file outputs in the
-// registry's media storage.
-type MockScriptedExecutor struct {
-	storage storage.MediaStorageService
-}
+// MockStaticExecutor, it presents the outputs the tool declares and stores no
+// file.
+type MockScriptedExecutor struct{}
 
 // NewMockScriptedExecutor creates a new scripted mock executor
 func NewMockScriptedExecutor() *MockScriptedExecutor {
@@ -197,24 +192,29 @@ func (e *MockScriptedExecutor) ExecuteMultimodal(
 
 // ExecuteAsync implements AsyncToolExecutor: the call's result and parts, as
 // ExecuteMultimodal returns them, with the outputs the tool declares
-// (ToolDescriptor.MockOutputs), a File output stored in the executor's media
-// storage. It never suspends a call. A call that fails, or whose File output
-// cannot be read or stored, returns the error and presents nothing. It knows
-// no call, so File outputs are stored with no run, session or conversation:
-// the registry's async paths call ExecuteCallAsync instead.
+// (ToolDescriptor.MockOutputs), as PresentMockOutputs presents them. It never
+// suspends a call. A call that fails, or whose outputs cannot be presented,
+// returns the error and presents nothing.
 func (e *MockStaticExecutor) ExecuteAsync(
 	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage,
 ) (*ToolExecutionResult, error) {
-	return executeMockAsync(ctx, e, e.storage, descriptor, ToolCall{Args: args})
+	return executeMockAsync(ctx, e, e, descriptor, ToolCall{Args: args})
 }
 
 // ExecuteCallAsync implements AsyncCallExecutor: ExecuteAsync for the whole
-// call, a File output stored under the call's run, session and conversation
-// (ToolCall.Origin).
+// call.
 func (e *MockStaticExecutor) ExecuteCallAsync(
 	ctx context.Context, descriptor *ToolDescriptor, call ToolCall,
 ) (*ToolExecutionResult, error) {
-	return executeMockAsync(ctx, e, e.storage, descriptor, call)
+	return executeMockAsync(ctx, e, e, descriptor, call)
+}
+
+// PresentMockOutputs implements MockOutputPresenter: an ID output as it is.
+// It stores no file, so a File output fails (ErrMockOutputStorageRequired).
+func (e *MockStaticExecutor) PresentMockOutputs(
+	_ context.Context, descriptor *ToolDescriptor, _ CallOrigin,
+) ([]types.PresentedOutput, error) {
+	return presentMockOutputIDs(descriptor)
 }
 
 // ExecuteAsync implements AsyncToolExecutor, as MockStaticExecutor's does: the
@@ -223,28 +223,36 @@ func (e *MockStaticExecutor) ExecuteCallAsync(
 func (e *MockScriptedExecutor) ExecuteAsync(
 	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage,
 ) (*ToolExecutionResult, error) {
-	return executeMockAsync(ctx, e, e.storage, descriptor, ToolCall{Args: args})
+	return executeMockAsync(ctx, e, e, descriptor, ToolCall{Args: args})
 }
 
 // ExecuteCallAsync implements AsyncCallExecutor, as MockStaticExecutor's does.
 func (e *MockScriptedExecutor) ExecuteCallAsync(
 	ctx context.Context, descriptor *ToolDescriptor, call ToolCall,
 ) (*ToolExecutionResult, error) {
-	return executeMockAsync(ctx, e, e.storage, descriptor, call)
+	return executeMockAsync(ctx, e, e, descriptor, call)
+}
+
+// PresentMockOutputs implements MockOutputPresenter, as MockStaticExecutor's
+// does.
+func (e *MockScriptedExecutor) PresentMockOutputs(
+	_ context.Context, descriptor *ToolDescriptor, _ CallOrigin,
+) ([]types.PresentedOutput, error) {
+	return presentMockOutputIDs(descriptor)
 }
 
 // executeMockAsync is the shared implementation of ExecuteAsync and
-// ExecuteCallAsync on MockStaticExecutor and MockScriptedExecutor: store is
-// where File outputs go, under the call's origin.
+// ExecuteCallAsync on MockStaticExecutor and MockScriptedExecutor: presenter
+// presents the tool's outputs, under the call's origin.
 func executeMockAsync(
-	ctx context.Context, exec Executor, store storage.MediaStorageService,
+	ctx context.Context, exec Executor, presenter MockOutputPresenter,
 	descriptor *ToolDescriptor, call ToolCall,
 ) (*ToolExecutionResult, error) {
 	result, parts, err := executeWithMockParts(ctx, exec, descriptor, call.Args)
 	if err != nil {
 		return nil, err
 	}
-	outputs, err := presentMockOutputs(ctx, store, descriptor, call.Origin)
+	outputs, err := presenter.PresentMockOutputs(ctx, descriptor, call.Origin)
 	if err != nil {
 		return nil, err
 	}
