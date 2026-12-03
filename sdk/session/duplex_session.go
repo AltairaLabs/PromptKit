@@ -1305,6 +1305,8 @@ func streamElementToStreamChunk(elem *stage.StreamElement) providers.StreamChunk
 		setChunkMetadata(&chunk, "input_transcription", transcript)
 	}
 
+	setPresentedOutputs(&chunk, elem)
+
 	// Detect pending client tools (pipeline suspended)
 	if len(elem.Meta.PendingTools) > 0 {
 		chunk.PendingTools = elem.Meta.PendingTools
@@ -1351,6 +1353,15 @@ func isAssistantTurnBoundary(elem *stage.StreamElement) bool {
 		return false
 	}
 	return elem.EndOfStream || elem.Meta.Interrupted
+}
+
+// setPresentedOutputs puts the files a tool call presented to the person, from
+// the call's result as the transcript records it, on the chunk under a stable
+// key (a realtime session has no turn Response to list them on).
+func setPresentedOutputs(chunk *providers.StreamChunk, elem *stage.StreamElement) {
+	if elem.Message != nil && elem.Message.ToolResult != nil && len(elem.Message.ToolResult.Outputs) > 0 {
+		setChunkMetadata(chunk, "presented_outputs", elem.Message.ToolResult.Outputs)
+	}
 }
 
 // setChunkMetadata sets key on the chunk's metadata, creating the map on

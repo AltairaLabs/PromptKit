@@ -25,6 +25,10 @@ type A2AServerOption = a2aserver.Option
 // A2AConversationOpener creates or retrieves a conversation for a context ID.
 type A2AConversationOpener = a2aserver.ConversationOpener
 
+// A2AOutputURIResolver returns the URI from which a client fetches a file a
+// tool presented (see [WithA2AOutputURIResolver]).
+type A2AOutputURIResolver = a2aserver.OutputURIResolver
+
 // A2ARequestConversationOpener creates a conversation for a context ID, given
 // the HTTP request that opens it.
 type A2ARequestConversationOpener = a2aserver.RequestConversationOpener
@@ -101,4 +105,12 @@ func WithA2ATaskTTL(d time.Duration) A2AServerOption {
 // WithA2AConversationTTL sets the conversation TTL for eviction.
 func WithA2AConversationTTL(d time.Duration) A2AServerOption {
 	return a2aserver.WithConversationTTL(d)
+}
+
+// WithA2AOutputURIResolver sets how the server turns a file a tool presented
+// ([Response.Outputs]) into the URI of the task artifact's file part. Without
+// one, or when it fails, the artifact describes the file in a data part (see
+// a2aserver.WithOutputURIResolver).
+func WithA2AOutputURIResolver(resolve A2AOutputURIResolver) A2AServerOption {
+	return a2aserver.WithOutputURIResolver(resolve)
 }

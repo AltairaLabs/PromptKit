@@ -46,6 +46,12 @@ func (a *responseAdapter) Parts() []types.ContentPart { return a.r.Parts() }
 // Text implements a2aserver.SendResult.
 func (a *responseAdapter) Text() string { return a.r.Text() }
 
+// Outputs implements a2aserver.OutputsResult: the files the turn's tools
+// presented ([Response.Outputs]), which the server sends as artifacts.
+func (a *responseAdapter) Outputs() []types.PresentedOutput { return a.r.Outputs() }
+
+var _ a2aserver.OutputsResult = (*responseAdapter)(nil)
+
 // conversationBackend is the subset of *Conversation that convAdapter needs.
 // This enables unit testing without a fully initialized Conversation.
 type conversationBackend interface {
@@ -128,16 +134,38 @@ func (a *streamConvAdapter) Stream(ctx context.Context, message any) <-chan a2as
 // ends with calls held for approval (Response.PendingTools) is paused, not
 // done: an EventPending goes before its EventDone, so the task becomes
 // input-required, as it does on the SendMessage path.
+//
+// A round that ended the turn sends no ChunkOutputPresented, so the outputs
+// the response lists past those already forwarded go out before the turn's
+// end: every output reaches the caller once, as on the SendMessage path.
 func forwardChunks(chunks <-chan StreamChunk, out chan<- a2aserver.StreamEvent) {
+	sent := 0
 	for chunk := range chunks {
 		if (chunk.Type == ChunkReasoning || chunk.Type == ChunkProviderCallEnd) && chunk.Error == nil {
 			continue // reasoning and provider call ends are not part of an A2A agent's reply
 		}
-		if chunk.Type == ChunkDone && chunk.Error == nil && chunk.Message != nil && len(chunk.Message.PendingTools()) > 0 {
-			out <- a2aserver.StreamEvent{Kind: a2aserver.EventPending}
+		if chunk.Type == ChunkOutputPresented && chunk.Output != nil {
+			sent++
+		}
+		if chunk.Type == ChunkDone && chunk.Error == nil && chunk.Message != nil {
+			sent = forwardUnstreamedOutputs(chunk.Message, sent, out)
+			if len(chunk.Message.PendingTools()) > 0 {
+				out <- a2aserver.StreamEvent{Kind: a2aserver.EventPending}
+			}
 		}
 		out <- chunkToEvent(chunk)
 	}
+}
+
+// forwardUnstreamedOutputs sends the outputs resp lists after the first sent,
+// which the stream already forwarded, and returns how many are sent in all.
+func forwardUnstreamedOutputs(resp *Response, sent int, out chan<- a2aserver.StreamEvent) int {
+	outputs := resp.Outputs()
+	for i := sent; i < len(outputs); i++ {
+		output := outputs[i]
+		out <- a2aserver.StreamEvent{Kind: a2aserver.EventOutput, Output: &output}
+	}
+	return max(sent, len(outputs))
 }
 
 // chunkToEvent converts an SDK StreamChunk to a server StreamEvent.
@@ -160,6 +188,12 @@ func chunkToEvent(c StreamChunk) a2aserver.StreamEvent {
 				MIMEType: c.Media.MIMEType,
 			},
 		}
+	case ChunkOutputPresented:
+		if c.Output == nil {
+			return a2aserver.StreamEvent{}
+		}
+		out := *c.Output
+		return a2aserver.StreamEvent{Kind: a2aserver.EventOutput, Output: &out}
 	case ChunkToolCall, ChunkToolResult:
 		// Suppressed by the server (agent opacity), as a tool call is.
 		return a2aserver.StreamEvent{Kind: a2aserver.EventToolCall}

@@ -46,6 +46,17 @@ type SendResult interface {
 	Text() string
 }
 
+// OutputsResult is a SendResult that also reports the files the turn's tools
+// presented to the person (types.MessageToolResult.Outputs), in the order they
+// were presented. The server sends each as a task artifact of its own, after
+// the reply's artifacts (see WithOutputURIResolver). A SendResult that does not
+// implement it presents nothing.
+type OutputsResult interface {
+	SendResult
+	// Outputs returns the files presented during the turn, in order.
+	Outputs() []types.PresentedOutput
+}
+
 // PendingClientToolInfo describes a client-side tool call awaiting fulfillment.
 type PendingClientToolInfo struct {
 	CallID     string         `json:"call_id"`
@@ -78,6 +89,11 @@ const (
 	// The task moves to input-required instead of completed. A handler that
 	// never pauses never emits it.
 	EventPending
+
+	// EventOutput indicates a tool presented a file to the person (Output),
+	// such as a chart or report produced in a sandbox. The server sends it to
+	// the caller as an artifact of its own (see WithOutputURIResolver).
+	EventOutput
 )
 
 // StreamEvent is a single event on a streaming channel.
@@ -97,6 +113,9 @@ type StreamEvent struct {
 	Media *types.MediaContent
 	// ClientTool describes the request of an EventClientTool event.
 	ClientTool *PendingClientToolInfo
+	// Output is the file of an EventOutput event: a reference the host
+	// resolves, never the file's bytes.
+	Output *types.PresentedOutput
 	// Error, when non-nil, ends the turn and fails the task.
 	Error error
 }

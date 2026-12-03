@@ -177,6 +177,7 @@ VAD and ASM mode mark turns on `Response()` the same way, through chunk metadata
 - `Delta` carries the reply's text as the provider produces it: the transcript of a spoken reply, or the text of a text-only reply (OpenAI Realtime with `modalities` `["text"]`). A turn's deltas add up to the reply the conversation records.
 - `Metadata["assistant_turn_complete"]` (a bool) marks the end of each assistant turn. In VAD mode that includes a reply cut short by barge-in, whose boundary arrives before its `Interrupted` chunk. A reply interrupted before the model produced any of it has no assistant turn to close, so only the `Interrupted` chunk arrives.
 - `Metadata["finish_reason"]` (a string), on the same chunk, says why the assistant turn ended, in the same values as `Message.FinishReason` on a text turn: `stop`, `max_output_tokens`, `safety`, `interrupted` and so on. It is absent when the provider reported no reason.
+- `Metadata["presented_outputs"]` (a `[]types.PresentedOutput`) carries the files a tool call presented to the person, once per call that presented any. See [Read the files a turn presented](/sdk/how-to/conversations/send-messages/#read-the-files-a-turn-presented).
 
 None of these sets `FinishReason`, so a loop over `Response()` keeps reading across turns.
 

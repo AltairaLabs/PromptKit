@@ -124,6 +124,7 @@ func NewStatelessServer(h MessageHandler, opts ...Option) *Server {
 type streamResult struct {
 	texts       []string
 	media       []*types.MediaContent
+	outputs     []types.PresentedOutput
 	clientTools []PendingClientToolInfo
 	pending     bool
 	err         error
@@ -166,6 +167,10 @@ func (r *streamResult) consume(evt StreamEvent) (done bool) {
 	case EventMedia:
 		if evt.Media != nil {
 			r.media = append(r.media, evt.Media)
+		}
+	case EventOutput:
+		if evt.Output != nil {
+			r.outputs = append(r.outputs, *evt.Output)
 		}
 	case EventClientTool:
 		if evt.ClientTool != nil {
@@ -224,4 +229,8 @@ func (r *streamResult) Parts() []types.ContentPart {
 // Text implements SendResult.
 func (r *streamResult) Text() string { return strings.Join(r.texts, "") }
 
-var _ SendResult = (*streamResult)(nil)
+// Outputs implements OutputsResult: the outputs the handler presented, in
+// order.
+func (r *streamResult) Outputs() []types.PresentedOutput { return r.outputs }
+
+var _ OutputsResult = (*streamResult)(nil)

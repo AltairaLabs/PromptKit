@@ -330,6 +330,9 @@ type Server struct {
 	noStreaming bool
 	// maxHistory caps each task's history (WithMaxTaskHistory).
 	maxHistory int
+	// outputURI resolves a presented output to the URI its artifact carries
+	// (WithOutputURIResolver); nil when the host set none.
+	outputURI OutputURIResolver
 	// evictionDone is closed when the eviction loop ends; nil when none runs.
 	evictionDone chan struct{}
 
@@ -1156,7 +1159,7 @@ func (s *Server) runTurn(
 			return
 		}
 
-		s.finalizeTask(taskID, contextID, resp)
+		s.finalizeTask(ctx, taskID, contextID, resp)
 	}()
 
 	return done
@@ -1343,8 +1346,10 @@ func (s *Server) awaitTurn(
 
 // finalizeTask handles the terminal state of a task based on the SendResult.
 // If client tools are pending, it sets input_required with tool metadata.
-// Otherwise it stores artifacts and marks the task completed.
-func (s *Server) finalizeTask(taskID, contextID string, resp SendResult) {
+// Otherwise it stores artifacts and marks the task completed: the reply's,
+// then one per output the turn presented (see WithOutputURIResolver), which
+// are resolved with ctx.
+func (s *Server) finalizeTask(ctx context.Context, taskID, contextID string, resp SendResult) {
 	if resp.HasPendingTools() {
 		msg := buildPendingToolsMessage(resp)
 		if msg != nil {
@@ -1354,19 +1359,18 @@ func (s *Server) finalizeTask(taskID, contextID string, resp SendResult) {
 		return
 	}
 
-	artifacts, convErr := a2a.ContentPartsToArtifacts(resp.Parts())
-	if convErr == nil && len(artifacts) > 0 {
+	artifacts, fromText := replyArtifacts(resp)
+	for _, output := range resultOutputs(resp) {
+		id := fmt.Sprintf("artifact-%d", len(artifacts)+1)
+		artifacts = append(artifacts, s.outputArtifact(ctx, id, output))
+	}
+	if len(artifacts) > 0 {
 		if err := s.taskStore.AddArtifacts(taskID, artifacts); err != nil {
-			s.log().Warn("a2a: failed to add task artifacts", "task_id", taskID, "error", err)
-		}
-	} else if text := resp.Text(); text != "" {
-		// Fallback: if Parts() is empty (see GH-428), use Text() content.
-		artifacts = []a2a.Artifact{{
-			ArtifactID: "artifact-1",
-			Parts:      []a2a.Part{{Text: &text}},
-		}}
-		if err := s.taskStore.AddArtifacts(taskID, artifacts); err != nil {
-			s.log().Warn("a2a: failed to add task text artifact", "task_id", taskID, "error", err)
+			msg := "a2a: failed to add task artifacts"
+			if fromText {
+				msg = "a2a: failed to add task text artifact"
+			}
+			s.log().Warn(msg, "task_id", taskID, "error", err)
 		}
 	}
 	// Subscribers get the result before the completion that ends their stream.
@@ -1376,6 +1380,19 @@ func (s *Server) finalizeTask(taskID, contextID string, resp SendResult) {
 		}})
 	}
 	s.setState(taskID, contextID, a2a.TaskStateCompleted, nil)
+}
+
+// replyArtifacts returns the artifacts of a turn's reply: its parts, or its
+// text when it has no parts it can send (GH-428), which fromText reports.
+func replyArtifacts(resp SendResult) (artifacts []a2a.Artifact, fromText bool) {
+	artifacts, convErr := a2a.ContentPartsToArtifacts(resp.Parts())
+	if convErr == nil && len(artifacts) > 0 {
+		return artifacts, false
+	}
+	if text := resp.Text(); text != "" {
+		return []a2a.Artifact{{ArtifactID: "artifact-1", Parts: []a2a.Part{{Text: &text}}}}, true
+	}
+	return nil, false
 }
 
 // buildPendingToolsMessage creates an A2A message describing pending tools.

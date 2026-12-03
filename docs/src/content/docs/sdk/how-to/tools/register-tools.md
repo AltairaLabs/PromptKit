@@ -14,6 +14,7 @@ verified:
     - sdk/conversation_tools.go
     - sdk/errors.go
     - sdk/options.go
+    - sdk/presented_result.go
     - sdk/session_tools.go
     - sdk/tools/pending.go
     - sdk/tools/redis.go
@@ -287,6 +288,29 @@ resp, err := conv.Resume(ctx) // one model request with every answer
 - A large result, such as an image or a document, goes in as a part that refers to stored media, with `SendToolResultMultimodal` and a `types.New<Kind>PartFromStorageRef` part. The provider resolves the reference when it calls the model (see `WithMediaStorage`).
 - Keep the conversation's state longer than any approval can take: the Redis state store's default TTL is 24 hours, and `statestore.WithTTL` changes it.
 - The identity the resumed turn's tool calls act for is whatever the host puts on the `Resume` context, as it is for `Send`.
+
+## 6. Present files to the person
+
+A tool that produces a file for the person, such as a chart or a report a sandbox wrote, presents it by returning an `sdk.PresentedResult` in place of its result. `Result` is the result the model is given. `Outputs` lists the files, each a `types.PresentedOutput` whose `ID` is the reference your host issued for the stored file. PromptKit carries the reference and never the file's bytes:
+
+```go
+conv.OnTool("plot", func(args map[string]any) (any, error) {
+    file, err := sandbox.Plot(args) // stores the file, returns its reference
+    if err != nil {
+        return nil, err
+    }
+    return sdk.PresentedResult{
+        Result: "Plotted monthly load by region.",
+        Outputs: []types.PresentedOutput{
+            {ID: file.ID, Filename: "chart.png", MIMEType: "image/png", SizeBytes: file.Size},
+        },
+    }, nil
+})
+```
+
+The handlers of `OnTool`, `OnTools`, `OnToolCtx` and `OnToolCall` can return one, as a value or a pointer, and so can the execution handlers of `OnToolAsync`, `OnToolAsyncWithContext` and `OnToolAsyncCall`, for an approved call too. An executor registered with `OnToolExecutor` that implements `tools.AsyncCallExecutor` or `tools.AsyncToolExecutor` presents files on the `Outputs` of the `tools.ToolExecutionResult` it returns.
+
+The model is not given the outputs. It is given the result followed by a note naming each one, such as `Presented chart.png (image/png)`, so it can refer to them in its reply. The outputs are kept on the call's tool result message (`types.MessageToolResult.Outputs`), and the caller reads them from `resp.Outputs()`: see [Read the files a turn presented](/sdk/how-to/conversations/send-messages/#read-the-files-a-turn-presented). A handler that returns an error presents nothing.
 
 ## Verify
 

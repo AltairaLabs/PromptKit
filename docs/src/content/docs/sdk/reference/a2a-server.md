@@ -63,6 +63,7 @@ There are two ways to supply the agent. NewServer takes a ConversationOpener and
   - [func WithMaxBlockingWait\(d time.Duration\) Option](<#WithMaxBlockingWait>)
   - [func WithMaxBodySize\(n int64\) Option](<#WithMaxBodySize>)
   - [func WithMaxTaskHistory\(n int\) Option](<#WithMaxTaskHistory>)
+  - [func WithOutputURIResolver\(resolve OutputURIResolver\) Option](<#WithOutputURIResolver>)
   - [func WithPort\(port int\) Option](<#WithPort>)
   - [func WithReadTimeout\(d time.Duration\) Option](<#WithReadTimeout>)
   - [func WithTaskCanceler\(c TaskCanceler\) Option](<#WithTaskCanceler>)
@@ -72,6 +73,8 @@ There are two ways to supply the agent. NewServer takes a ConversationOpener and
   - [func WithTaskTTL\(d time.Duration\) Option](<#WithTaskTTL>)
   - [func WithWriteTimeout\(d time.Duration\) Option](<#WithWriteTimeout>)
   - [func WithoutStreaming\(\) Option](<#WithoutStreaming>)
+- [type OutputURIResolver](<#OutputURIResolver>)
+- [type OutputsResult](<#OutputsResult>)
 - [type OwnedTaskStore](<#OwnedTaskStore>)
 - [type OwnerFunc](<#OwnerFunc>)
 - [type PendingClientToolInfo](<#PendingClientToolInfo>)
@@ -156,7 +159,7 @@ type Authenticator interface {
 ```
 
 <a name="CompletableConversation"></a>
-## type [CompletableConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L118-L122>)
+## type [CompletableConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L137-L141>)
 
 CompletableConversation is a Conversation the server can end rather than release. With WithCompleteOnEviction, the server calls Complete instead of Close when it evicts an idle conversation that implements it. An SDK conversation's Complete runs its on\_conversation\_complete evals.
 
@@ -169,7 +172,7 @@ type CompletableConversation interface {
 ```
 
 <a name="Conversation"></a>
-## type [Conversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L105-L112>)
+## type [Conversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L124-L131>)
 
 Conversation is the non\-streaming conversation interface the server uses.
 
@@ -185,7 +188,7 @@ type Conversation interface {
 ```
 
 <a name="ConversationOpener"></a>
-## type [ConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L151>)
+## type [ConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L170>)
 
 ConversationOpener creates or retrieves a conversation for a given context ID. NewServer calls it once per context ID and caches the result.
 
@@ -194,7 +197,7 @@ type ConversationOpener func(contextID string) (Conversation, error)
 ```
 
 <a name="EventKind"></a>
-## type [EventKind](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L58>)
+## type [EventKind](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L69>)
 
 EventKind discriminates the payload of a StreamEvent.
 
@@ -226,6 +229,11 @@ const (
     // The task moves to input-required instead of completed. A handler that
     // never pauses never emits it.
     EventPending
+
+    // EventOutput indicates a tool presented a file to the person (Output),
+    // such as a chart or report produced in a sandbox. The server sends it to
+    // the caller as an artifact of its own (see WithOutputURIResolver).
+    EventOutput
 )
 ```
 
@@ -646,6 +654,17 @@ func WithMaxTaskHistory(n int) Option
 
 WithMaxTaskHistory caps how many messages a task's history keeps: past the cap the oldest are dropped. Default: 100. Zero or less keeps them all. A message is kept as it was sent, file parts and their bytes included, so a conversation exchanging files holds up to that many of them per task.
 
+<a name="WithOutputURIResolver"></a>
+### func [WithOutputURIResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/outputs.go#L30>)
+
+```go
+func WithOutputURIResolver(resolve OutputURIResolver) Option
+```
+
+WithOutputURIResolver sets how the server turns a presented output into the URI a client fetches it from.
+
+Each file a turn's tools present \(OutputsResult, EventOutput\) reaches the caller as a task artifact of its own, named after the file: after the reply's artifacts on SendMessage, and as it is presented on a stream. With a URI the artifact holds a file part: 1.0's url, filename and mediaType, or 0.3's \{"kind":"file","file":\{"uri","name","mimeType"\}\}. Neither version allows a file part without content, so when there is no URI \(no resolver, a resolver error, or an empty URI\) the artifact holds a data part describing the output instead: \{"id","filename","mimeType","sizeBytes"\}, where id is the reference the host issued and unknown fields are left out. A resolver error is logged and never fails the task.
+
 <a name="WithPort"></a>
 ### func [WithPort](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L158>)
 
@@ -729,6 +748,28 @@ func WithoutStreaming() Option
 
 WithoutStreaming turns streaming off. The served card declares capabilities.streaming false, and SendStreamingMessage and SubscribeToTask \(0.3: message/stream, tasks/resubscribe\) fail with UnsupportedOperationError \(\-32004\), as A2A 1.0 §3.3.4 requires of an agent that does not declare streaming. Callers send with SendMessage and poll GetTask. Use it when something in front of the server cannot carry Server\-Sent Events.
 
+<a name="OutputURIResolver"></a>
+## type [OutputURIResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/outputs.go#L15>)
+
+OutputURIResolver returns the URI from which a client fetches a file a tool presented. output.ID is the reference the host issued when it stored the file. ctx is the turn's context, which carries the values of the request that started the turn \(the caller's identity, for one\), so the URI can be scoped or signed for that caller.
+
+```go
+type OutputURIResolver func(ctx context.Context, output types.PresentedOutput) (string, error)
+```
+
+<a name="OutputsResult"></a>
+## type [OutputsResult](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L54-L58>)
+
+OutputsResult is a SendResult that also reports the files the turn's tools presented to the person \(types.MessageToolResult.Outputs\), in the order they were presented. The server sends each as a task artifact of its own, after the reply's artifacts \(see WithOutputURIResolver\). A SendResult that does not implement it presents nothing.
+
+```go
+type OutputsResult interface {
+    SendResult
+    // Outputs returns the files presented during the turn, in order.
+    Outputs() []types.PresentedOutput
+}
+```
+
 <a name="OwnedTaskStore"></a>
 ## type [OwnedTaskStore](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/ownership.go#L30-L37>)
 
@@ -757,7 +798,7 @@ type OwnerFunc func(r *http.Request) string
 ```
 
 <a name="PendingClientToolInfo"></a>
-## type [PendingClientToolInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L50-L55>)
+## type [PendingClientToolInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L61-L66>)
 
 PendingClientToolInfo describes a client\-side tool call awaiting fulfillment.
 
@@ -771,7 +812,7 @@ type PendingClientToolInfo struct {
 ```
 
 <a name="RequestConversationOpener"></a>
-## type [RequestConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L159>)
+## type [RequestConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L178>)
 
 RequestConversationOpener is ConversationOpener given the HTTP request that opens the context. The A2A protocol carries no caller identity of its own: the host's authentication puts it on the request \(its context or headers\), so this is where a host reads who the conversation acts for. NewServerFor calls it once per context ID, with the request whose message first names that context, and caches the result.
 
@@ -780,7 +821,7 @@ type RequestConversationOpener func(r *http.Request, contextID string) (Conversa
 ```
 
 <a name="ResumableConversation"></a>
-## type [ResumableConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L135-L147>)
+## type [ResumableConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L154-L166>)
 
 ResumableConversation extends Conversation with the ability to submit client\-side tool results and resume pipeline execution.
 
@@ -828,7 +869,7 @@ type SendResult interface {
 ```
 
 <a name="Server"></a>
-## type [Server](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L307-L385>)
+## type [Server](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L307-L388>)
 
 Server is an HTTP server that exposes a Conversation as an A2A\-compliant JSON\-RPC endpoint.
 
@@ -839,7 +880,7 @@ type Server struct {
 ```
 
 <a name="NewServer"></a>
-### func [NewServer](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L395>)
+### func [NewServer](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L398>)
 
 ```go
 func NewServer(opener ConversationOpener, opts ...Option) *Server
@@ -850,7 +891,7 @@ NewServer creates a new A2A server that owns its conversations: it opens one per
 For an embedder that owns conversations itself \(because the runtime lives elsewhere, or it already tracks sessions\), see [NewStatelessServer](<#NewStatelessServer>).
 
 <a name="NewServerFor"></a>
-### func [NewServerFor](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L418>)
+### func [NewServerFor](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L421>)
 
 ```go
 func NewServerFor(callerID OwnerFunc, opener RequestConversationOpener, opts ...Option) *Server
@@ -872,7 +913,7 @@ NewStatelessServer creates a server that holds no conversations.
 It is [NewServer](<#NewServer>)'s sibling: same protocol, same options, but each message goes to the handler with its request context and nothing is kept between calls. Use it when the embedder owns conversations: because it already tracks sessions, because the runtime is in another process, or because the server needs to scale horizontally with only the task store shared.
 
 <a name="Server.Handler"></a>
-### func \(\*Server\) [Handler](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L478>)
+### func \(\*Server\) [Handler](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L481>)
 
 ```go
 func (s *Server) Handler() http.Handler
@@ -881,7 +922,7 @@ func (s *Server) Handler() http.Handler
 Handler returns an http.Handler implementing the A2A protocol. It serves the agent card at GET /.well\-known/agent\-card.json and /.well\-known/agent.json, JSON\-RPC at POST /a2a, and the probes GET /healthz and GET /readyz. Requests are traced with OpenTelemetry, and a panic in a handler is recovered and answered with a JSON\-RPC internal error.
 
 <a name="Server.ListenAndServe"></a>
-### func \(\*Server\) [ListenAndServe](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L506>)
+### func \(\*Server\) [ListenAndServe](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L509>)
 
 ```go
 func (s *Server) ListenAndServe() error
@@ -890,7 +931,7 @@ func (s *Server) ListenAndServe() error
 ListenAndServe starts the HTTP server on the configured port and blocks until it stops. The server applies the read, write and idle timeouts the options set; see WithWriteTimeout for how SSE streams treat the write timeout.
 
 <a name="Server.Serve"></a>
-### func \(\*Server\) [Serve](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L582>)
+### func \(\*Server\) [Serve](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L585>)
 
 ```go
 func (s *Server) Serve(ln net.Listener) error
@@ -899,7 +940,7 @@ func (s *Server) Serve(ln net.Listener) error
 Serve starts the HTTP server on the given listener and blocks until it stops. It applies the same timeouts as ListenAndServe.
 
 <a name="Server.Shutdown"></a>
-### func \(\*Server\) [Shutdown](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L532>)
+### func \(\*Server\) [Shutdown](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L535>)
 
 ```go
 func (s *Server) Shutdown(ctx context.Context) error
@@ -928,7 +969,7 @@ func (s *StaticCard) AgentCard(*http.Request) (*a2a.AgentCard, error)
 AgentCard returns the static card.
 
 <a name="StreamEvent"></a>
-## type [StreamEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L84-L102>)
+## type [StreamEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L100-L121>)
 
 StreamEvent is a single event on a streaming channel.
 
@@ -949,13 +990,16 @@ type StreamEvent struct {
     Media *types.MediaContent
     // ClientTool describes the request of an EventClientTool event.
     ClientTool *PendingClientToolInfo
+    // Output is the file of an EventOutput event: a reference the host
+    // resolves, never the file's bytes.
+    Output *types.PresentedOutput
     // Error, when non-nil, ends the turn and fails the task.
     Error error
 }
 ```
 
 <a name="StreamingConversation"></a>
-## type [StreamingConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L126-L131>)
+## type [StreamingConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L145-L150>)
 
 StreamingConversation extends Conversation with streaming support. A conversation that does not implement it is streamed from its Send result.
 

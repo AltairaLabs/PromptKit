@@ -42,9 +42,10 @@ func (e *localExecutor) Defer(tool *tools.ToolDescriptor, call tools.ToolCall) (
 }
 
 // toolCallHandler runs a whole tool call: its name, call ID, coerced arguments
-// and caller. OnToolExecutor stores one for an executor that implements
-// tools.CallExecutor.
-type toolCallHandler func(ctx context.Context, call tools.ToolCall) (json.RawMessage, []types.ContentPart, error)
+// and caller. It returns a complete result: its content, its content parts and
+// the outputs it presented. OnToolCall stores one, and OnToolExecutor one for
+// an executor that implements tools.CallExecutor.
+type toolCallHandler func(ctx context.Context, call tools.ToolCall) (*tools.ToolExecutionResult, error)
 
 // toolAsyncCallHandler runs a whole tool call through an entry point that may
 // suspend it. OnToolExecutor stores one for an executor that implements
@@ -65,11 +66,14 @@ func (e *localExecutor) ExecuteCallAsync(
 	if handler, ok := e.liveAsyncCallHandler(descriptor.Name); ok {
 		return handler(ctx, call)
 	}
-	result, parts, err := e.ExecuteCall(ctx, descriptor, call)
+	if handler, ok := e.liveCallHandler(descriptor.Name); ok {
+		return handler(ctx, call)
+	}
+	result, outputs, err := e.execute(ctx, descriptor, call.Args)
 	if err != nil {
 		return nil, err
 	}
-	return &tools.ToolExecutionResult{Status: tools.ToolStatusComplete, Content: result, Parts: parts}, nil
+	return &tools.ToolExecutionResult{Status: tools.ToolStatusComplete, Content: result, Outputs: outputs}, nil
 }
 
 // ExecuteCall runs a client-bound tool on the client executor, and any other
@@ -82,7 +86,11 @@ func (e *localExecutor) ExecuteCall(
 		return e.client.ExecuteCall(ctx, asClientTool(descriptor), call)
 	}
 	if handler, ok := e.liveCallHandler(descriptor.Name); ok {
-		return handler(ctx, call)
+		result, err := handler(ctx, call)
+		if err != nil {
+			return nil, nil, err
+		}
+		return result.Content, result.Parts, nil
 	}
 	result, err := e.Execute(ctx, descriptor, call.Args)
 	return result, nil, err
@@ -192,17 +200,28 @@ func (e *localExecutor) liveHandler(name string) (ToolHandler, bool) {
 
 // Execute dispatches to the appropriate handler based on tool name.
 // Context-aware handlers are preferred so that tracing and cancellation propagate.
+// The outputs a handler presents are not returned: the tool registry calls
+// ExecuteCallAsync, which keeps them.
 func (e *localExecutor) Execute(
 	ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage,
 ) (json.RawMessage, error) {
 	if e.clientBound(descriptor.Name) {
 		return e.client.Execute(ctx, asClientTool(descriptor), args)
 	}
+	result, _, err := e.execute(ctx, descriptor, args)
+	return result, err
+}
 
+// execute runs a tool that is not client-bound on its context-aware or plain
+// handler and returns its serialized result and the outputs it presented
+// (PresentedResult).
+func (e *localExecutor) execute(
+	ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage,
+) (json.RawMessage, []types.PresentedOutput, error) {
 	// Parse args to map
 	var argsMap map[string]any
 	if err := json.Unmarshal(args, &argsMap); err != nil {
-		return nil, fmt.Errorf("failed to parse tool arguments: %w", err)
+		return nil, nil, fmt.Errorf("failed to parse tool arguments: %w", err)
 	}
 
 	// Prefer context-aware handler; for each kind ask the conversation's live
@@ -226,20 +245,21 @@ func (e *localExecutor) Execute(
 			handler, hok = e.handlers[descriptor.Name]
 		}
 		if !hok {
-			return nil, markSentinel(
+			return nil, nil, markSentinel(
 				fmt.Errorf("no handler registered for tool: %s", descriptor.Name), ErrToolNotRegistered)
 		}
 		result, err = handler(argsMap)
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	// Serialize result
-	resultJSON, err := json.Marshal(result)
+	value, outputs := presentedResultOf(result)
+	resultJSON, err := json.Marshal(value)
 	if err != nil {
-		return nil, fmt.Errorf("failed to serialize tool result: %w", err)
+		return nil, nil, fmt.Errorf("failed to serialize tool result: %w", err)
 	}
 
-	return resultJSON, nil
+	return resultJSON, outputs, nil
 }

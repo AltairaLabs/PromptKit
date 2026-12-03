@@ -441,6 +441,16 @@ Nothing in PromptKit calls these any more, because a session's tools come from i
 | Use `stage.ProviderConfig.ToolGrants`, `stage.ProviderConfig.ToolLoading` or `DuplexToolConfig.ToolGrants` | a staticcheck deprecation warning (SA1019) | set `ProviderConfig.Toolset` or `DuplexToolConfig.Toolset` |
 | Call `skills.WithActiveSet` | a staticcheck deprecation warning (SA1019) | set the `ActiveSet` under `skills.SessionKey` for the skills capability, or use `skills.NewSessionToolExecutor` |
 
+#### Tools can present files to the person
+
+A tool handler presents files, such as a chart a sandbox produced, by returning an `sdk.PresentedResult`: its `Result` and the `Outputs` it presented. An async executor sets `tools.ToolExecutionResult.Outputs`. The model is given the result followed by a note naming each file, and the files are kept on the call's tool result (`types.MessageToolResult.Outputs`). `Response.Outputs()` lists every file a turn presented, `Stream` sends a new `ChunkOutputPresented` chunk for each, with the new `StreamChunk.Output`, and a duplex `Response()` chunk carries a call's files under `Metadata["presented_outputs"]`. An approved call's files are on the new `sdktools.ToolResolution.Outputs`. See [Present files to the person](/sdk/how-to/tools/register-tools/#6-present-files-to-the-person).
+
+| If you | You will see | Change |
+|---|---|---|
+| Switch on `StreamChunk.Type` | `ChunkOutputPresented` chunks after the `ChunkToolResult` of a call that presented files; `StreamRaw` and `StreamWithCallback` skip them | handle or skip them |
+| Serve a conversation over A2A with `NewA2AServer` or `A2AOpener` | each presented file is a task artifact of its own, on `message/send` and `message/stream` | set `sdk.WithA2AOutputURIResolver` so the artifact holds a file part the caller can fetch (see [Presented outputs are task artifacts](#presented-outputs-are-task-artifacts)) |
+| Forward `Stream` chunks to another client | `ChunkOutputPresented` carries the file's host reference and the call's result | drop it, as you drop `ChunkToolResult`, if the client must not see them |
+
 ### MCP
 
 #### A conversation keeps the MCP tools it opened with
@@ -464,6 +474,16 @@ A stateless server (`a2aserver.NewStatelessServer`) answering `message/send` kep
 | If you | You will see | Change |
 |---|---|---|
 | Call `message/send` on a stateless server whose handler emits `ReplacesText` | the artifact holds the replacement and the text after it, not the text it replaced | none |
+
+#### Presented outputs are task artifacts
+
+A file a tool presented to the person reaches the A2A caller as a task artifact of its own, named after the file, after the reply's artifacts. The new `a2aserver.WithOutputURIResolver` option gives each one the URI of its file part. A conversation reports outputs through a `SendResult` that implements `a2aserver.OutputsResult` and through `EventOutput` stream events; `StreamEvent.Output` carries the file. See [Presented outputs](/concepts/a2a/#presented-outputs).
+
+| If you | You will see | Change |
+|---|---|---|
+| Serve a conversation or handler that presents outputs, without a resolver | one artifact per output with a data part describing it (`id`, `filename`, `mimeType`, `sizeBytes`), since A2A has no file part without content | set `WithOutputURIResolver` to send a file part the caller can fetch |
+| Read only `task.Artifacts[0]` as the reply | the reply is still the first artifact | none |
+| Switch over `EventKind` with no default | `EventOutput` is a new kind | handle it, or ignore it as before |
 
 ### Credentials
 
