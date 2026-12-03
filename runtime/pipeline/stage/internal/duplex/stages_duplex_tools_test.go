@@ -1064,11 +1064,18 @@ func TestDuplexTools_PastLimitBatchKeepsTheTurnOfAReplyUnderWay(t *testing.T) {
 	// The model starts another reply in the same tool turn before the refusal
 	// is delivered.
 	h.sess().EmitChunk(&providers.StreamChunk{Content: "let me", Delta: "let me"})
-	require.Eventually(t, func() bool {
-		h.stage.calls.mu.Lock()
-		defer h.stage.calls.mu.Unlock()
-		return h.stage.calls.open != nil && h.stage.calls.open.turn == turn
-	}, 2*time.Second, time.Millisecond, "the reply under way opened no call in the stopped turn")
+	// Wait for the stage to read c2 and the reply's start. Until it has, the
+	// call open is round 2, the one c1's results opened, which is in the
+	// stopped turn too: waiting on that would let the refusal be delivered
+	// before the stage sees the reply, and the turn end with no reply under
+	// way, so the reply's calls would rightly start a new tool turn.
+	h.settle()
+	h.stage.calls.mu.Lock()
+	open := h.stage.calls.open
+	h.stage.calls.mu.Unlock()
+	require.NotNil(t, open, "the reply under way opened no call")
+	require.Equal(t, turn, open.turn, "the reply under way opened its call outside the stopped turn")
+	require.Equal(t, 3, open.rr.Round, "the call open is not the reply's: c2 never closed round 2")
 	close(gate)
 	h.awaitSilent(1)
 	h.emit(toolCallTurn(weatherCall("c3")))
