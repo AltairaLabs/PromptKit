@@ -142,6 +142,11 @@ type StepInputs struct {
 	// trailing-"*" globs allowed).
 	PromptTools []string
 
+	// SessionMCPTools are the enclosing session's MCP tools
+	// (Inputs.SessionMCPTools). A step selects them as it selects the
+	// catalog's tools, and a catalog tool of the same name wins.
+	SessionMCPTools []*tools.ToolDescriptor
+
 	// Executors are executors the enclosing session owns, found as
 	// Inputs.Executors are.
 	Executors []tools.Executor
@@ -153,8 +158,8 @@ type StepInputs struct {
 // The step's tools list is its whole allowlist. The array, sorted by name,
 // holds:
 //   - each name on the step's tools list that the step prompt's tools list
-//     also selects, from the catalog's pack, host and host MCP tools. A
-//     capability's tools are never selected this way;
+//     also selects, from the catalog's pack, host and host MCP tools and the
+//     session's MCP tools. A capability's tools are never selected this way;
 //   - each capability's OfferInStep for in.View.
 //
 // A step with an empty tools list is offered nothing. Every tool in the array
@@ -168,7 +173,7 @@ func ComputeStep(cat *Catalog, in StepInputs) (array []Entry, active []string) {
 	if cat == nil {
 		return nil, nil
 	}
-	b := newBuilder(cat, Inputs{Executors: in.Executors})
+	b := newBuilder(cat, Inputs{SessionMCPTools: in.SessionMCPTools, Executors: in.Executors})
 	b.addStepTools(in)
 	b.addStepCapabilityTools(capability.StepView{
 		State: in.State, StepTools: in.StepTools, Scope: in.Scope, Templates: cat.Templates(),

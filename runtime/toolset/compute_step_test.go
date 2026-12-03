@@ -8,6 +8,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/memory"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
 )
 
@@ -70,6 +71,36 @@ func TestComputeStep_CapabilityGateApplies(t *testing.T) {
 		StepTools: []string{memory.RecallToolName, "search_kb"}, PromptTools: promptTools,
 	})
 	assert.Equal(t, []string{"search_kb"}, names(array))
+}
+
+// A step selects the session's own MCP tools as it selects the catalog's: a
+// name on its tools list that its prompt also selects is offered and runs on
+// the session's executor for its Mode; one the prompt does not select is not.
+// A session MCP tool named like a catalog tool is the catalog's (#3014).
+func TestComputeStep_SessionMCPToolsAreSelectable(t *testing.T) {
+	f := stepFixture(t)
+	sessionMCP := &stubExecutor{name: "mcp"}
+	notesRead := tool("mcp__notes__read", "mcp")
+	in := toolset.StepInputs{
+		StepTools:   []string{"mcp__notes__read", "mcp__notes__write", "mcp__crm__get"},
+		PromptTools: []string{"mcp__notes__read", "mcp__crm__*"},
+		SessionMCPTools: []*tools.ToolDescriptor{
+			notesRead, tool("mcp__notes__write", "mcp"), {Name: "mcp__crm__get", Description: "session's", Mode: "mcp"},
+		},
+		Executors: []tools.Executor{sessionMCP},
+	}
+
+	array, active := toolset.ComputeStep(f.catalog, in)
+
+	assert.Equal(t, []string{"mcp__crm__get", "mcp__notes__read"}, names(array))
+	assert.Equal(t, []string{"mcp__crm__get", "mcp__notes__read"}, active)
+	notes := entryNamed(t, array, "mcp__notes__read")
+	assert.Same(t, notesRead, notes.Descriptor)
+	assert.Equal(t, toolset.SourceSessionMCP, notes.Source)
+	assert.Same(t, sessionMCP, notes.Executor)
+	crm := entryNamed(t, array, "mcp__crm__get")
+	assert.Equal(t, "mcp__crm__get tool", crm.Descriptor.Description, "the catalog's tool wins")
+	assert.Equal(t, toolset.SourceHost, crm.Source)
 }
 
 // A nil catalog computes nothing, and a step toolset serves its result.

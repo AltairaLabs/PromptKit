@@ -846,6 +846,7 @@ func (c *Conversation) buildPipelineConfig(
 		RefreshTools:          c.refreshTools,
 		ToolCatalog:           c.toolCatalog(),
 		ToolCatalogSource:     c.toolCatalog,
+		SessionMCPToolsSource: c.sessionMCPTools,
 		ToolScope:             c.memoryScope,
 		SystemPromptSuffix:    c.preloadedSkillInstructions,
 		RequestMessages:       c.requestMessages(),
@@ -1866,6 +1867,9 @@ func (c *Conversation) Fork() (*Conversation, error) {
 	// place. The fork's toolset is then computed from the copied state: the
 	// workflow state the parent runs, its skills, and those executors.
 	fork.adoptParentExecutors(c.toolRegistry)
+	// The fork's build listed the MCP servers again. A server it could not
+	// list keeps the tools the parent has, not none (#3015).
+	fork.inheritMCPSnapshot(c)
 	if wf := c.workflowToolsSnapshot(); wf != nil {
 		fork.forkWorkflow(wf)
 	}
