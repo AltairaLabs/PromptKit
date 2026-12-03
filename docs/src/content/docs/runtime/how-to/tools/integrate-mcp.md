@@ -246,7 +246,7 @@ By default (`ClientOptions.EnableGracefulDegradation`), a failed `tools/list` re
 
 `ListAllTools` leaves out a server it cannot list and logs a warning. It returns an error only when no server could be listed.
 
-The SDK turns degradation off for its clients. It names a server whose tools cannot be listed when the conversation opens in a warning, and retries in the background, from one second apart up to one minute apart, until the server answers or the conversation closes. The first listing that succeeds is the conversation's, and its tools are offered from the next turn.
+The SDK turns degradation off for its clients. It names a server whose tools cannot be listed when the conversation opens in a warning, and retries in the background, from one second apart up to one minute apart, until the server answers or the conversation closes. The first listing that succeeds is the conversation's, and its tools are offered from the next turn, or from the next round `Resume`, `ResumeStream` or `Continue` carries on.
 
 ### A tool call times out
 

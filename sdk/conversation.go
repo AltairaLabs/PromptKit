@@ -495,7 +495,8 @@ func extractUserText(msg *types.Message) string {
 
 // refreshDuplexTools brings a duplex conversation's tools up to date before
 // its first input, which creates the realtime session with them. The realtime
-// stage refreshes them itself as each later tool turn begins
+// stage refreshes them itself as each later tool turn begins, and before the
+// answers ContinueDuplex submits to a held round
 // (DuplexToolConfig.RefreshTools), and a VAD pipeline before each voice turn
 // (toolRefreshStage).
 func (c *Conversation) refreshDuplexTools() {

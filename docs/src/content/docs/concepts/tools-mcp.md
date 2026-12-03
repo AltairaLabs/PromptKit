@@ -79,7 +79,7 @@ Each capability decides its own offer for the session. The workflow capability o
 
 A turn's filters narrow the active set and leave the array unchanged: a tool selector, a tool excluded after repeated rejection, `tool_choice: none` and an exhausted `max_tool_calls_per_turn`. The stage checks every call against the active set before it runs. A call to a tool outside it is refused, and a tool that only a deactivated skill granted is refused with a message naming the skill.
 
-A host tool registered on `conv.ToolRegistry()` after `Open` is offered from the next turn. `conv.Tools()` returns an `sdk.OfferedTools` with the `Array` and `Active` lists as of the last computation, and `conv.MCPTools()` returns the names of the conversation's MCP tools.
+A host tool registered on `conv.ToolRegistry()` after `Open` is offered from the next turn, or from the next round `Resume`, `ResumeStream` or `Continue` carries on. `conv.Tools()` returns an `sdk.OfferedTools` with the `Array` and `Active` lists as of the last computation, and `conv.MCPTools()` returns the names of the conversation's MCP tools.
 
 ## Tools in PromptKit
 

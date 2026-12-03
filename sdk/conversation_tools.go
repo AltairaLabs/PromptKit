@@ -805,6 +805,8 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 	if err := c.validateContinueState(); err != nil {
 		return nil, err
 	}
+	// The continued round's tools, as Resume's.
+	c.refreshTools()
 
 	// Get all resolved tool results
 	history, err := c.settlementHistory(ctx)

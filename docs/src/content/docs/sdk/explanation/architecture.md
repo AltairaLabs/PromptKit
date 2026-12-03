@@ -184,7 +184,7 @@ flowchart TD
 
 A pending call suspends the turn. `Send()` returns a response that lists the pending tools. `ResolveTool` approves and `RejectTool` rejects, and `Continue()` resumes the turn with the results.
 
-The toolset recomputes at the start of each turn, at each workflow state change and at each skill activation or deactivation. A tool you register on `conv.ToolRegistry()` after `Open` is offered from the next turn, and `conv.Tools()` returns the current `Array` and `Active` lists. See [Tools & MCP](/concepts/tools-mcp/) for how the offer is built.
+The toolset recomputes at the start of each turn and of each round `Resume`, `ResumeStream` or `Continue` carries on, at each workflow state change and at each skill activation or deactivation. A tool you register on `conv.ToolRegistry()` after `Open` is offered from the next turn, or from the next resumed round, and `conv.Tools()` returns the current `Array` and `Active` lists. See [Tools & MCP](/concepts/tools-mcp/) for how the offer is built.
 
 ## State management
 

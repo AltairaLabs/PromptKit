@@ -408,6 +408,9 @@ func (c *Conversation) Resume(ctx context.Context) (*Response, error) {
 	if err := c.validateSendState(); err != nil {
 		return nil, err
 	}
+	// The resumed round's tools: any host tool registered since Open, or
+	// since the round was held (#3013).
+	c.refreshTools()
 
 	toolMsgs, err := c.buildToolResultMessages(ctx)
 	if err != nil {
@@ -473,6 +476,7 @@ func (c *Conversation) ResumeStream(ctx context.Context) <-chan StreamChunk {
 			sendFinalErrorChunk(ctx, ch, StreamChunk{Error: err})
 			return
 		}
+		c.refreshTools()
 
 		history, err := c.settlementHistory(ctx)
 		if err != nil {
