@@ -197,7 +197,18 @@ func (st *streamTurn) flushText() {
 // addPart streams a non-text part as an artifact of its own.
 func (st *streamTurn) addPart(part a2a.Part) {
 	st.flushText()
-	artifact := a2a.Artifact{ArtifactID: st.newArtifactID(), Parts: []a2a.Part{part}}
+	st.addArtifact(a2a.Artifact{ArtifactID: st.newArtifactID(), Parts: []a2a.Part{part}})
+}
+
+// addOutput streams a presented output as an artifact of its own, its URI
+// resolved with ctx (see WithOutputURIResolver).
+func (st *streamTurn) addOutput(ctx context.Context, output types.PresentedOutput) {
+	st.flushText()
+	st.addArtifact(st.srv.outputArtifact(ctx, st.newArtifactID(), output))
+}
+
+// addArtifact keeps a whole artifact for the task and sends it.
+func (st *streamTurn) addArtifact(artifact a2a.Artifact) {
 	st.artifacts = append(st.artifacts, artifact)
 	st.emit(TaskEvent{ArtifactUpdate: &a2a.TaskArtifactUpdateEvent{
 		TaskID: st.taskID, ContextID: st.contextID, Artifact: artifact, LastChunk: true,
@@ -265,7 +276,7 @@ func (st *streamTurn) process(ctx context.Context, events <-chan StreamEvent) {
 				st.finishDone()
 				return
 			}
-			if st.handle(evt) {
+			if st.handle(ctx, evt) {
 				return
 			}
 		}
@@ -290,7 +301,7 @@ func (st *streamTurn) finishDone() {
 }
 
 // handle processes one stream event and reports whether the turn is over.
-func (st *streamTurn) handle(evt StreamEvent) (done bool) {
+func (st *streamTurn) handle(ctx context.Context, evt StreamEvent) (done bool) {
 	if evt.Error != nil {
 		errText := evt.Error.Error()
 		st.finish(a2a.TaskStateFailed, &a2a.Message{Parts: []a2a.Part{{Text: &errText}}})
@@ -316,6 +327,11 @@ func (st *streamTurn) handle(evt StreamEvent) (done bool) {
 			return false
 		}
 		st.addPart(part)
+
+	case EventOutput:
+		if evt.Output != nil {
+			st.addOutput(ctx, *evt.Output)
+		}
 
 	case EventToolCall:
 		// Suppressed — agent opacity. Task stays working.
@@ -576,6 +592,11 @@ func resultEvents(resp SendResult, err error) []StreamEvent {
 	if len(parts) == 0 && resp.Text() != "" {
 		// As on the SendMessage path (GH-428): Text when Parts is empty.
 		events = append(events, StreamEvent{Kind: EventText, Text: resp.Text()})
+	}
+	// After the reply, as SendMessage orders the task's artifacts.
+	outputs := resultOutputs(resp)
+	for i := range outputs {
+		events = append(events, StreamEvent{Kind: EventOutput, Output: &outputs[i]})
 	}
 	switch {
 	case resp.HasPendingClientTools():

@@ -474,6 +474,16 @@ A stateless server (`a2aserver.NewStatelessServer`) answering `message/send` kep
 |---|---|---|
 | Call `message/send` on a stateless server whose handler emits `ReplacesText` | the artifact holds the replacement and the text after it, not the text it replaced | none |
 
+#### Presented outputs are task artifacts
+
+A file a tool presented to the person reaches the A2A caller as a task artifact of its own, named after the file, after the reply's artifacts. The new `a2aserver.WithOutputURIResolver` option gives each one the URI of its file part. A conversation reports outputs through a `SendResult` that implements `a2aserver.OutputsResult` and through `EventOutput` stream events; `StreamEvent.Output` carries the file. See [Presented outputs](/concepts/a2a/#presented-outputs).
+
+| If you | You will see | Change |
+|---|---|---|
+| Serve a conversation or handler that presents outputs, without a resolver | one artifact per output with a data part describing it (`id`, `filename`, `mimeType`, `sizeBytes`), since A2A has no file part without content | set `WithOutputURIResolver` to send a file part the caller can fetch |
+| Read only `task.Artifacts[0]` as the reply | the reply is still the first artifact | none |
+| Switch over `EventKind` with no default | `EventOutput` is a new kind | handle it, or ignore it as before |
+
 ### Credentials
 
 #### Cloud credentials from a source you supply

@@ -119,6 +119,7 @@ Otherwise `NewServer` is less to write.
    |---|---|
    | `EventText` | a chunk of the reply; with `ReplacesText` set, the chunk replaces all the text sent before it, as when an output guardrail cuts the reply |
    | `EventMedia` | a media part of the reply |
+   | `EventOutput` | a tool presented a file to the person (`Output`); it goes to the caller as an artifact of its own, with the URI `WithOutputURIResolver` gives it |
    | `EventClientTool` | you need the caller to run a tool; the task goes to `input_required` |
    | `EventPending` | you are waiting on something the server cannot see, such as a human approval; the task goes to `input_required` |
    | `EventDone` | the turn is complete |
@@ -126,7 +127,7 @@ Otherwise `NewServer` is less to write.
 
    A handler also receives the A2A 1.0 tenant the request names in `MessageRequest.Tenant` and `ToolResultRequest.Tenant`, empty when it names none. Two tenants may send the same `contextID`, so key your sessions by tenant and context together.
 
-   For `message/send`, the server drains your stream and builds the result. The text is the concatenation of your text events, and the parts are one per text run and one per media event, text first. To get a distinct part, emit a distinct event.
+   For `message/send`, the server drains your stream and builds the result. The text is the concatenation of your text events, and the parts are one per text run and one per media event, text first. To get a distinct part, emit a distinct event. Presented outputs follow the reply, one artifact each, in the order you sent them.
 
 4. If callers run client tools, also implement `ToolResultHandler`, and their results come back to you:
 

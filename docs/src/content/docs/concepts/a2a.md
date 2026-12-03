@@ -302,6 +302,31 @@ type Artifact struct {
 
 A task can produce several artifacts, such as a text response and a generated image.
 
+### Presented outputs
+
+A tool can present files to the person, such as a chart or a report it produced in a sandbox (`types.PresentedOutput`). The server sends each one as an artifact of its own, named after the file. `SendMessage` stores them after the reply's artifacts, in the order they were presented; a stream sends each as it is presented, between the text runs around it. A turn that ends in `input-required` stores none, as it stores no reply.
+
+PromptKit holds only a reference to the file: an opaque ID the host issued when it stored it. `a2aserver.WithOutputURIResolver` gives the server the URI a client fetches the file from. The resolver runs with the turn's context, which carries the values of the request that started the turn, so the host can scope or sign the URI for that caller:
+
+```go
+srv := a2aserver.NewServer(opener,
+    a2aserver.WithOutputURIResolver(func(ctx context.Context, out types.PresentedOutput) (string, error) {
+        return files.SignedURL(ctx, out.ID)
+    }),
+)
+```
+
+With a URI, the artifact holds a file part:
+
+| Version | Artifact |
+|---|---|
+| 1.0 | `{"artifactId":"artifact-2","name":"chart.png","parts":[{"url":"https://…","filename":"chart.png","mediaType":"image/png"}]}` |
+| 0.3 | `{"artifactId":"artifact-2","name":"chart.png","parts":[{"kind":"file","file":{"uri":"https://…","name":"chart.png","mimeType":"image/png"}}]}` |
+
+Neither version allows a file part with no content. When an output has no URI, because no resolver is set, the resolver returned an error, or it returned `""`, the artifact holds a data part that describes the output instead: `{"id":"out-1","filename":"chart.png","mimeType":"image/png","sizeBytes":2048}`, leaving out the fields that are unknown. A resolver error is logged and never fails the task.
+
+A conversation reports its outputs by returning a `SendResult` that implements `a2aserver.OutputsResult`, and by sending an `EventOutput` event on a stream. A `MessageHandler` sends `EventOutput` events.
+
 ---
 
 ## SSE Streaming
