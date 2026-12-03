@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"text/template"
 
@@ -183,6 +185,52 @@ func (e *MockScriptedExecutor) ExecuteMultimodal(
 	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage,
 ) (json.RawMessage, []types.ContentPart, error) {
 	return executeWithMockParts(ctx, e, descriptor, args)
+}
+
+// ExecuteAsync implements AsyncToolExecutor: the call's result and parts, as
+// ExecuteMultimodal returns them, with the outputs the tool declares
+// (ToolDescriptor.MockOutputs). It never suspends a call. A call that fails
+// returns the error and presents nothing.
+func (e *MockStaticExecutor) ExecuteAsync(
+	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage,
+) (*ToolExecutionResult, error) {
+	return executeMockAsync(ctx, e, descriptor, args)
+}
+
+// ExecuteAsync implements AsyncToolExecutor, as MockStaticExecutor's does: the
+// rendered result and parts with the outputs the tool declares
+// (ToolDescriptor.MockOutputs).
+func (e *MockScriptedExecutor) ExecuteAsync(
+	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage,
+) (*ToolExecutionResult, error) {
+	return executeMockAsync(ctx, e, descriptor, args)
+}
+
+// executeMockAsync is the shared implementation of ExecuteAsync on
+// MockStaticExecutor and MockScriptedExecutor.
+func executeMockAsync(
+	ctx context.Context, exec Executor, descriptor *ToolDescriptor, args json.RawMessage,
+) (*ToolExecutionResult, error) {
+	result, parts, err := executeWithMockParts(ctx, exec, descriptor, args)
+	if err != nil {
+		return nil, err
+	}
+	return &ToolExecutionResult{
+		Status:  ToolStatusComplete,
+		Content: result,
+		Parts:   parts,
+		Outputs: slices.Clone(descriptor.MockOutputs),
+	}, nil
+}
+
+// validateMockOutputs checks that every output descriptor declares has an ID.
+func validateMockOutputs(descriptor *ToolDescriptor) error {
+	for i := range descriptor.MockOutputs {
+		if strings.TrimSpace(descriptor.MockOutputs[i].ID) == "" {
+			return fmt.Errorf("mock_outputs[%d]: %w", i, ErrMockOutputIDRequired)
+		}
+	}
+	return nil
 }
 
 // executeWithMockParts is the shared implementation for ExecuteMultimodal on

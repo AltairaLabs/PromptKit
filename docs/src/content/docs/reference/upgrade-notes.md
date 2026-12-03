@@ -5,6 +5,7 @@ verified:
   commit: 5831cdda86020026114f98e68b7a221ef385512b
   sources:
     - pkg/config/runtime_config.go
+    - pkg/config/types.go
     - runtime/a2a/agenttools/capability.go
     - runtime/a2a/client.go
     - runtime/a2a/server_request.go
@@ -114,9 +115,11 @@ verified:
     - runtime/stt/openai.go
     - runtime/tools/child_registry.go
     - runtime/tools/exec_executor.go
+    - runtime/tools/executors.go
     - runtime/tools/http_executor.go
     - runtime/tools/http_mapping.go
     - runtime/tools/registry.go
+    - runtime/tools/repository_executor.go
     - runtime/tools/types.go
     - runtime/toolset/catalog.go
     - runtime/toolset/compute.go
@@ -459,6 +462,14 @@ Files reach the turn from every path that runs a call. A client tool presents th
 | Run a composition tool step on an executor that implements `AsyncToolExecutor` or `AsyncCallExecutor` | the step runs on that entry point, as the tool loop's calls do, rather than on `Execute` | none, unless the entry points behave differently |
 | Call `stage.NewCompositionStageWithRecorder` with a nil recorder | a stage without a recorder, as `NewCompositionStage` builds; it used to panic on the first step | none |
 | Run tools on a legacy duplex session (a host pipeline that does not run tools) | a multimodal result's history ends with the note part the model's text ends with | none |
+
+A mock tool presents files too. The new `mock_outputs` field of a tool manifest, of `tools.ToolDescriptor` (`MockOutputs`) and of `pkg/config`'s `ToolSpec` lists them, each with a required `id` and an optional `filename`, `mime_type` and `size_bytes`. A mock run presents them with its `mock_result`, `mock_template`, `mock_result_file` or `mock_template_file` result. See [Mock outputs](/architecture/runtime-tools-mcp/#mock-outputs).
+
+| If you | You will see | Change |
+|---|---|---|
+| Load or `Register` a tool, or load a runtime config, whose `mock_outputs` entry has no `id` | the error `mock_outputs[<n>]: mock output id is required` (`tools.ErrMockOutputIDRequired`), or `tools.<name>.mock_outputs[<n>].id: is required` from `LoadRuntimeConfig` | give each output an `id` |
+| Call `ExecuteAsync` on `MockStaticExecutor` or `MockScriptedExecutor`, or check whether one implements `tools.AsyncToolExecutor` | both now implement it; the registry's asynchronous paths run a mock call through it, with the same result and parts as `ExecuteMultimodal` | none |
+| Wrap an executor in `RepositoryToolExecutor` | it now implements `tools.AsyncCallExecutor`; it runs the call as `ExecuteCall` does and still never suspends one | none |
 
 ### MCP
 

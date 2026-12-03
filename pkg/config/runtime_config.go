@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"os"
+	"sort"
+	"strings"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks/execconfig"
 )
@@ -390,50 +392,40 @@ func LoadRuntimeConfig(path string) (*RuntimeConfig, error) {
 	return &rc, nil
 }
 
-// Validate validates the RuntimeConfigSpec.
+// Validate validates the RuntimeConfigSpec. The checks run in order and the
+// first error is returned.
 func (s *RuntimeConfigSpec) Validate() error {
-	if err := s.validateProviders(); err != nil {
-		return err
+	checks := []func() error{
+		s.validateProviders,
+		s.validateEmbeddingProviders,
+		s.validateTTSProviders,
+		s.validateSTTProviders,
+		s.validateInferenceProviders,
+		s.validateStateStore,
+		s.validateLogging,
+		s.validateMCPServers,
+		s.validateEvals,
+		s.validateSandboxes,
+		s.validateHooks,
+		s.validateToolLoading,
+		s.validateToolMockOutputs,
+		s.validateSkillsDeactivate,
+		s.validateSelectors,
 	}
-	if err := s.validateEmbeddingProviders(); err != nil {
-		return err
-	}
-	if err := s.validateTTSProviders(); err != nil {
-		return err
-	}
-	if err := s.validateSTTProviders(); err != nil {
-		return err
-	}
-	if err := s.validateInferenceProviders(); err != nil {
-		return err
-	}
-	if err := s.validateStateStore(); err != nil {
-		return err
-	}
-	if s.Logging != nil {
-		if err := s.Logging.Validate(); err != nil {
+	for _, check := range checks {
+		if err := check(); err != nil {
 			return err
 		}
 	}
-	if err := s.validateMCPServers(); err != nil {
-		return err
+	return nil
+}
+
+// validateLogging validates spec.logging when it is set.
+func (s *RuntimeConfigSpec) validateLogging() error {
+	if s.Logging == nil {
+		return nil
 	}
-	if err := s.validateEvals(); err != nil {
-		return err
-	}
-	if err := s.validateSandboxes(); err != nil {
-		return err
-	}
-	if err := s.validateHooks(); err != nil {
-		return err
-	}
-	if err := s.validateToolLoading(); err != nil {
-		return err
-	}
-	if err := s.validateSkillsDeactivate(); err != nil {
-		return err
-	}
-	return s.validateSelectors()
+	return s.Logging.Validate()
 }
 
 // validateSkillsDeactivate checks spec.skills.deactivate names a mode.
@@ -450,6 +442,32 @@ func (s *RuntimeConfigSpec) validateSkillsDeactivate() error {
 		Message: `must be "revoke", "noop" or "revoke_and_forget"`,
 		Value:   s.Skills.Deactivate,
 	}
+}
+
+// validateToolMockOutputs checks that every mock output a tool declares
+// (spec.tools.<name>.mock_outputs) has an id. Tools are checked in name order,
+// so the error names the same output on every load.
+func (s *RuntimeConfigSpec) validateToolMockOutputs() error {
+	names := make([]string, 0, len(s.Tools))
+	for name := range s.Tools {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		ts := s.Tools[name]
+		if ts == nil {
+			continue
+		}
+		for i := range ts.MockOutputs {
+			if strings.TrimSpace(ts.MockOutputs[i].ID) == "" {
+				return &ValidationError{
+					Field:   fmt.Sprintf("tools.%s.mock_outputs[%d].id", name, i),
+					Message: "is required",
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // validateToolLoading checks spec.tool_loading.mode names a mode.

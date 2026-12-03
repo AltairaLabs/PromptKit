@@ -128,6 +128,14 @@ type ToolDescriptor struct {
 	MockTemplate     string `json:"mock_template,omitempty" yaml:"mock_template,omitempty"`
 	MockResultFile   string `json:"mock_result_file,omitempty" yaml:"mock_result_file,omitempty"`
 	MockTemplateFile string `json:"mock_template_file,omitempty" yaml:"mock_template_file,omitempty"`
+	// MockOutputs are the files a mock run of the tool presents, in order,
+	// with whichever mock result it returns: mock_result, mock_template,
+	// mock_result_file or mock_template_file, or a repository's answer
+	// (RepositoryToolExecutor). They are references, not files: each needs an
+	// ID. They are presented on the asynchronous entry points
+	// (AsyncToolExecutor), which the tool loop uses; a synchronous Execute
+	// returns the result alone.
+	MockOutputs []types.PresentedOutput `json:"mock_outputs,omitempty" yaml:"mock_outputs,omitempty"`
 
 	// Labels are optional key-value pairs propagated to events, metrics, and traces.
 	// Use for dynamic dimensions like handler type, service tier, or team ownership.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -12,7 +13,8 @@ import (
 // RepositoryToolExecutor wraps existing tool executors to provide
 // repository-backed mock responses with fallback to real execution. A base
 // executor that implements CallExecutor is given the whole call, caller
-// included; any other base runs Execute.
+// included; any other base runs Execute. On the asynchronous paths
+// (ExecuteCallAsync) a mock answer presents the tool's mock outputs.
 // This enables deterministic tool testing while maintaining the ability
 // to fall back to real tool execution when needed.
 type RepositoryToolExecutor struct {
@@ -62,11 +64,53 @@ func (e *RepositoryToolExecutor) ExecuteCall(
 	if result, ok, err := e.repositoryResult(descriptor, call.Args); ok {
 		return result, nil, err
 	}
+	return e.runBase(ctx, descriptor, call)
+}
+
+// runBase runs call on the base executor: ExecuteCall when it implements
+// CallExecutor, else Execute.
+func (e *RepositoryToolExecutor) runBase(
+	ctx context.Context, descriptor *ToolDescriptor, call ToolCall,
+) (json.RawMessage, []types.ContentPart, error) {
 	if callExec, ok := e.baseExecutor.(CallExecutor); ok {
 		return callExec.ExecuteCall(ctx, descriptor, call)
 	}
 	result, err := e.baseExecutor.Execute(ctx, descriptor, call.Args)
 	return result, nil, err
+}
+
+// ExecuteCallAsync implements AsyncCallExecutor so a mock answer can present
+// the tool's mock outputs (ToolDescriptor.MockOutputs). The call runs exactly
+// as through ExecuteCall, and the wrapper still never suspends a call: a base's
+// asynchronous entry points are not used. A completed call presents the
+// tool's mock outputs when the repository answered it or the base is a mock
+// executor (MockStaticExecutor, MockScriptedExecutor), and nothing otherwise.
+// A call that fails returns the error and presents nothing.
+func (e *RepositoryToolExecutor) ExecuteCallAsync(
+	ctx context.Context, descriptor *ToolDescriptor, call ToolCall,
+) (*ToolExecutionResult, error) {
+	result, ok, err := e.repositoryResult(descriptor, call.Args)
+	var parts []types.ContentPart
+	if !ok {
+		result, parts, err = e.runBase(ctx, descriptor, call)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var outputs []types.PresentedOutput
+	if ok || isMockExecutor(e.baseExecutor) {
+		outputs = slices.Clone(descriptor.MockOutputs)
+	}
+	return &ToolExecutionResult{Status: ToolStatusComplete, Content: result, Parts: parts, Outputs: outputs}, nil
+}
+
+// isMockExecutor reports whether exec is one of the mock executors.
+func isMockExecutor(exec Executor) bool {
+	switch exec.(type) {
+	case *MockStaticExecutor, *MockScriptedExecutor:
+		return true
+	}
+	return false
 }
 
 // repositoryResult is the repository's answer to a call with args: its

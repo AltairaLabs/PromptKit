@@ -33,6 +33,7 @@ verified:
     - runtime/tools/mcp_executor.go
     - runtime/tools/registry.go
     - runtime/tools/registry_copy.go
+    - runtime/tools/repository_executor.go
     - runtime/tools/types.go
     - runtime/tools/validator.go
     - runtime/toolset/builder.go
@@ -240,12 +241,36 @@ Result validation skips MCP tools. MCP servers are a standard protocol with trus
 
 ## Execution modes
 
-- `mock` returns canned data for tests. `mock_result` is static, and `mock_template` is a Go `text/template` rendered with the call's arguments.
+- `mock` returns canned data for tests. `mock_result` is static, and `mock_template` is a Go `text/template` rendered with the call's arguments. `mock_outputs` lists files the mock presents with its result, described in [Mock outputs](#mock-outputs).
 - `live` calls an HTTP endpoint through `HTTPExecutor`. It sets headers from config and from environment variables (`headers_from_env` entries take the form `Header-Name=ENV_VAR`), applies the configured timeout, redacts named fields from the response, and wraps a non-JSON body in a result object. A non-2xx status is an error. The executor does not retry.
 - `exec` runs a one-shot subprocess: arguments go to stdin as JSON and the result comes back on stdout.
 - `local` dispatches to handlers you register with `OnTool` or `OnToolCtx`. Pack tools use it by default.
 - `client` fulfills a tool on the caller's device, such as GPS or a camera. A pack tool's descriptor is always `local`, so the SDK routes by binding: `OnClientTool(name, handler)` makes `name` a client tool in that conversation, the `localExecutor` hands its calls to the client executor, and the descriptor, which other conversations may share, is unchanged. With a handler the call runs synchronously. With `DeferClientTool(name)`, which binds the tool without a handler, the executor returns a pending result carrying the consent message and categories from `ClientConfig`. You answer with `SendToolResult` and call `Resume`. Whether and how to ask the user for consent is the host's decision. `RejectClientTool` words its result by the tool's `consent.decline_strategy` when one is set, with the same text PromptArena's consent simulation uses.
-- `mcp` delegates to an MCP server, described next.
+- `mcp` delegates to an MCP server, described in [MCP integration](#mcp-integration).
+
+### Mock outputs
+
+A mock tool presents the files its `mock_outputs` list, in order, with whichever mock result it returns: `mock_result`, `mock_template`, `mock_result_file` or `mock_template_file`. Each entry is a `types.PresentedOutput`. Its `id` is required. A tool whose output has no `id`, or only whitespace, is refused when it is loaded from a manifest or registered. `pkg/config` refuses it in a runtime config's `tools` the same way.
+
+```yaml
+apiVersion: promptkit.altairalabs.ai/v1alpha1
+kind: Tool
+metadata:
+  name: plot
+spec:
+  description: Plot an order's rows
+  mode: mock
+  input_schema: {type: object}
+  output_schema: {type: object}
+  mock_result: {rows: 3}
+  mock_outputs:
+    - id: out-1
+      filename: chart.png
+      mime_type: image/png
+      size_bytes: 2048
+```
+
+The mock executors present the outputs on their `AsyncToolExecutor` entry point, which the tool loop uses, so they reach the response, the tool result message and the checks as any executor's outputs do. A call that fails presents nothing. `Execute` and `ExecuteMultimodal` still return the result alone. A `RepositoryToolExecutor` presents the tool's mock outputs when its repository answers the call or its base is a mock executor. It still never suspends a call.
 
 ## MCP integration
 

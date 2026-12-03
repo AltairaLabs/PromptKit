@@ -170,7 +170,8 @@ func (r *Registry) Fork() *Registry {
 
 // Register adds a tool descriptor to the registry, replacing any descriptor of
 // the same name, and sets its Namespace from its name. Unlike
-// LoadToolFromBytes, it does not check the descriptor's required fields. On a
+// LoadToolFromBytes, it does not check the descriptor's required fields; it
+// does refuse a mock output with no ID (ErrMockOutputIDRequired). On a
 // registry made with Child, the descriptor is registered on the parent.
 func (r *Registry) Register(descriptor *ToolDescriptor) error {
 	if descriptor == nil {
@@ -178,6 +179,9 @@ func (r *Registry) Register(descriptor *ToolDescriptor) error {
 	}
 	if descriptor.Name == "" {
 		return errors.New("tool registry: cannot register a descriptor with an empty name")
+	}
+	if err := validateMockOutputs(descriptor); err != nil {
+		return fmt.Errorf("tool registry: tool %s: %w", descriptor.Name, err)
 	}
 
 	// A child registry isolates executors, not descriptors: the host that
@@ -248,7 +252,8 @@ func (r *Registry) List() []string {
 // ending in .yaml or .yml selects the YAML parser, which requires the
 // Kubernetes manifest form (apiVersion, kind: Tool, metadata, spec); any other
 // filename selects JSON. The descriptor must have a name, description, input
-// schema, output schema and a valid mode, or an error is returned. A
+// schema, output schema and a valid mode, and every mock output it declares
+// an ID (ErrMockOutputIDRequired), or an error is returned. A
 // TimeoutMs of 0 is replaced with the registry default. The filename is used
 // for the parser choice and in error messages.
 func (r *Registry) LoadToolFromBytes(filename string, data []byte) error {
@@ -1074,6 +1079,10 @@ func (r *Registry) validateDescriptor(descriptor *ToolDescriptor) error {
 
 	if len(descriptor.OutputSchema) == 0 {
 		return ErrOutputSchemaRequired
+	}
+
+	if err := validateMockOutputs(descriptor); err != nil {
+		return err
 	}
 
 	// Mode must be empty (defaults to mock), a built-in mode, or a registered executor name
