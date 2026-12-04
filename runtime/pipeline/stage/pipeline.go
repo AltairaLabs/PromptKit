@@ -281,6 +281,9 @@ func (p *StreamPipeline) executeBackground(
 	// element on their input (see gateInput). Nothing is canceled, so the
 	// other stages drain and persist exactly as before.
 	failure := &turnFailure{caller: callerCtx, exec: ctx}
+	if p.config.ExecutionTimeout > 0 {
+		input = cutInputAtExecutionTimeout(ctx, input, failure)
+	}
 
 	// Start stages and collect output. totals accumulates the message/token/cost
 	// counts as output elements flow through, so the completion event reports
@@ -329,6 +332,68 @@ func (p *StreamPipeline) executeBackground(
 
 	// Emit completion event with the real totals observed during collection.
 	p.emitCompletionEvent(firstError, time.Since(start), totals)
+}
+
+// cutInputAtExecutionTimeout forwards in until the ExecutionTimeout ends ctx,
+// then records the timeout as the turn's failure and closes the stages'
+// input. Nothing else ends a stage waiting on its input: a duplex session's
+// input stays open between turns, and a stage that ranges over its input
+// without watching its context (as the Stage doc's example does) would wait
+// for the caller's next input, so the timeout went unreported. Other ends of
+// ctx (the idle timer, the caller's cancellation) leave the input as it is.
+func cutInputAtExecutionTimeout(
+	ctx context.Context, in <-chan StreamElement, failure *turnFailure,
+) <-chan StreamElement {
+	out := make(chan StreamElement)
+	go func() {
+		defer close(out)
+		if forwardUntilExecutionTimeout(ctx, in, out, failure) {
+			return
+		}
+		// ctx ended for another reason: forward as the input did before.
+		for elem := range in {
+			out <- elem
+		}
+	}()
+	return out
+}
+
+// forwardUntilExecutionTimeout forwards in to out until in closes or ctx
+// ends. It reports whether the input is to be cut: in closed, or ctx ended at
+// the ExecutionTimeout. An element in hand when ctx ends otherwise is
+// forwarded before it returns false.
+func forwardUntilExecutionTimeout(
+	ctx context.Context, in <-chan StreamElement, out chan<- StreamElement, failure *turnFailure,
+) bool {
+	for {
+		select {
+		case elem, ok := <-in:
+			if !ok {
+				return true
+			}
+			select {
+			case out <- elem:
+			case <-ctx.Done():
+				if cutAtExecutionTimeout(ctx, failure) {
+					return true
+				}
+				out <- elem
+				return false
+			}
+		case <-ctx.Done():
+			return cutAtExecutionTimeout(ctx, failure)
+		}
+	}
+}
+
+// cutAtExecutionTimeout reports whether ctx ended at the ExecutionTimeout and,
+// if so, records the timeout as the turn's failure.
+func cutAtExecutionTimeout(ctx context.Context, failure *turnFailure) bool {
+	if !errors.Is(context.Cause(ctx), ErrExecutionTimeout) {
+		return false
+	}
+	failure.recordCut(failure.withTimeoutCause(ctx.Err()))
+	return true
 }
 
 // deliverTurnFailure sends the turn's error to the caller. A consumer that
@@ -465,6 +530,10 @@ type turnFailure struct {
 
 	mu  sync.Mutex
 	err error
+	// cut is the ExecutionTimeout that closed the stages' input
+	// (cutInputAtExecutionTimeout). It is the turn's failure only when no
+	// stage reports one: a stage cut off by the same timeout names itself.
+	cut error
 }
 
 // counts reports whether a stage error fails the turn. A context error while
@@ -550,7 +619,20 @@ func (f *turnFailure) get() error {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.err == nil {
+		return f.cut
+	}
 	return f.err
+}
+
+// recordCut records the ExecutionTimeout that closed the stages' input.
+func (f *turnFailure) recordCut(err error) {
+	if !f.counts(err) {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cut = err
 }
 
 // stageRun is one stage's state within an execution. err is set, before done

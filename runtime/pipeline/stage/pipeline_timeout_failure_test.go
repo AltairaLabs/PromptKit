@@ -174,3 +174,46 @@ func TestExecuteSync_CallerCancelWithTimeoutsConfiguredAddsNoError(t *testing.T)
 	require.True(t, sawEOF)
 	assert.Empty(t, inputErrs, "a caller cancel must not be signaled as a failure")
 }
+
+// rangeStage forwards its input and returns when the input closes, without
+// watching its context: the Stage doc's own example. In a duplex session the
+// input stays open between turns.
+func rangeStage(name string) *StageFunc {
+	return NewStageFunc(name, StageTypeTransform,
+		func(_ context.Context, in <-chan StreamElement, out chan<- StreamElement) error {
+			defer close(out)
+			for elem := range in {
+				out <- elem
+			}
+			return nil
+		})
+}
+
+// TestExecute_ExecutionTimeoutEndsASessionWaitingForInput: an execution whose
+// input stays open (a duplex session between turns) and whose stages wait on
+// it ends at the ExecutionTimeout with the timeout's error, rather than when
+// the caller next sends input or closes it.
+func TestExecute_ExecutionTimeoutEndsASessionWaitingForInput(t *testing.T) {
+	t.Parallel()
+	config := DefaultPipelineConfig()
+	config.ExecutionTimeout = 20 * time.Millisecond
+	config.IdleTimeout = 0
+	p, err := NewPipelineBuilderWithConfig(config).Chain(rangeStage("a"), rangeStage("b")).Build()
+	require.NoError(t, err)
+
+	in := make(chan StreamElement) // never sent on, closed only at cleanup
+	t.Cleanup(func() { close(in) })
+	out, err := p.Execute(context.Background(), in)
+	require.NoError(t, err)
+
+	got := make(chan []error, 1)
+	go func() { got <- errorElements(out) }()
+	select {
+	case errs := <-got:
+		require.Len(t, errs, 1)
+		assert.ErrorIs(t, errs[0], ErrExecutionTimeout)
+		assert.ErrorIs(t, errs[0], context.DeadlineExceeded)
+	case <-time.After(2 * time.Second):
+		t.Fatal("the execution did not end at its ExecutionTimeout")
+	}
+}
