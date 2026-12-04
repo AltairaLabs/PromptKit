@@ -686,6 +686,7 @@ A feature × entry-point test matrix now runs every session feature through ever
 | Gate a tool with `OnToolAsync` or defer a client tool on a VAD or `WithIngestion` turn | the call is held and surfaced pending, and `ContinueDuplex` carries the answers to the model, where the turn failed with `tools pending`. A VAD turn waits until every held call is answered | none |
 | Use `WithSkillSelectorOption` on a duplex turn, or resume a reopened conversation | the selector is consulted with the turn's user message (typed text or transcript; an audio turn with no transcript is not narrowed). The new `stage.DuplexToolConfig.UserTurn` carries the turn to it | none |
 | Deactivate a preloaded skill with `revoke_and_forget` | its instructions leave the system prompt from the next round of the same turn | none |
+| Set `WithExecutionTimeout` on a VAD or `WithIngestion` session, or `PipelineConfig.ExecutionTimeout` on a pipeline whose input stays open | the session ends at the timeout with `pipeline execution timeout`, also when no turn is running; the pipeline closes its stages' input. It used to end only when the next input arrived, or never | none |
 
 #### Options build what they construct once
 
