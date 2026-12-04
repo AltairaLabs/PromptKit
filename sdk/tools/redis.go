@@ -111,8 +111,8 @@ func (s *RedisPendingStore) Get(ctx context.Context, convID, id string) (*Pendin
 func (s *RedisPendingStore) List(ctx context.Context, convID string) ([]*PendingToolCall, error) {
 	result := make([]*PendingToolCall, 0)
 	iter := s.client.Scan(ctx, 0, s.scanPattern(convID), 0).Iterator()
-	for iter.Next(ctx) {
-		data, err := s.client.Get(ctx, iter.Val()).Bytes()
+	for key := range iter.Vals(ctx) {
+		data, err := s.client.Get(ctx, key).Bytes()
 		if errors.Is(err, redis.Nil) {
 			continue // expired between SCAN and GET
 		}
