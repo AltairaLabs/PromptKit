@@ -643,8 +643,7 @@ func (s *RedisStore) scanAllConversationsLegacy(ctx context.Context) ([]string, 
 	// Scan legacy monolithic keys: prefix:conversation:ID
 	pattern := s.conversationKey("*")
 	iter := s.client.Scan(ctx, 0, pattern, 0).Iterator()
-	for iter.Next(ctx) {
-		key := iter.Val()
+	for key := range iter.Vals(ctx) {
 		id := s.extractIDFromKey(key)
 		if id != "" && !s.isSubKey(id) {
 			seen[id] = struct{}{}
@@ -657,8 +656,7 @@ func (s *RedisStore) scanAllConversationsLegacy(ctx context.Context) ([]string, 
 	// Scan decomposed meta keys: prefix:conversation:ID:meta
 	metaPattern := fmt.Sprintf("%s:conversation:*:meta", s.prefix)
 	iter = s.client.Scan(ctx, 0, metaPattern, 0).Iterator()
-	for iter.Next(ctx) {
-		key := iter.Val()
+	for key := range iter.Vals(ctx) {
 		id := s.extractIDFromMetaKey(key)
 		if id != "" {
 			seen[id] = struct{}{}
