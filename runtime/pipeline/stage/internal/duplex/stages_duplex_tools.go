@@ -114,6 +114,15 @@ type DuplexToolConfig struct {
 	// definition, reaches the session in the update that precedes them. It
 	// is called with no lock of the stage's held.
 	RefreshTools func()
+	// UserTurn, when set, is called with the user's message of each user turn
+	// the stage takes: typed text as it arrives, before the session is sent
+	// it, and a spoken turn once its transcript arrives, before the tool calls
+	// of the reply the stage receives after it. A transcript can arrive once
+	// the reply to it has begun (OpenAI Realtime), so calls that reply made
+	// before it are not ordered after it, and audio the provider does not
+	// transcribe gives no call. The SDK runs the skills selector here. It is
+	// called with no lock of the stage's held.
+	UserTurn func(ctx context.Context, msg *types.Message)
 }
 
 // SetToolExecution makes the stage run the session's tool calls through the
@@ -501,6 +510,14 @@ func (s *DuplexProviderStage) syncStartedTurn(ctx context.Context, turn *duplexT
 	if turn != nil {
 		s.refreshTools()
 		s.syncSessionTools(ctx, turn, nil, false)
+	}
+}
+
+// noteUserTurn runs the host's UserTurn on a user turn's message, when it
+// set one.
+func (s *DuplexProviderStage) noteUserTurn(ctx context.Context, msg *types.Message) {
+	if msg != nil && s.tools != nil && s.tools.cfg.UserTurn != nil {
+		s.tools.cfg.UserTurn(ctx, msg)
 	}
 }
 

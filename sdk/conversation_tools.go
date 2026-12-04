@@ -805,14 +805,15 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 	if err := c.validateContinueState(); err != nil {
 		return nil, err
 	}
-	// The continued round's tools, as Resume's.
-	c.refreshTools()
-
 	// Get all resolved tool results
 	history, err := c.settlementHistory(ctx)
 	if err != nil {
 		return nil, err
 	}
+	// The continued round's skills selection and tools, as Resume's.
+	c.selectHeldTurnSkills(ctx, history)
+	c.refreshTools()
+	c.renderAgain()
 	var resolutions []*sdktools.ToolResolution
 	if c.resolvedStore != nil {
 		resolutions = c.takeSettlement(history)
@@ -842,7 +843,9 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 		return nil, fmt.Errorf("failed to process tool results: %w", c.wrapTurnError(err))
 	}
 
-	return c.buildResponse(ctx, result, startTime), nil
+	resp := c.buildResponse(ctx, result, startTime)
+	c.endTurnUnlessHeld(ctx, resp)
+	return resp, nil
 }
 
 // validateContinueState returns an error when Continue cannot run: the
@@ -856,6 +859,11 @@ func (c *Conversation) validateContinueState() error {
 // ContinueDuplex sends resolved/rejected HITL tool results back into the
 // duplex stream. Unlike Continue() (which re-executes the unary pipeline),
 // this pushes tool results into the live duplex pipeline via SubmitToolResults.
+//
+// In VAD mode ([WithVADMode]) the turn that held the calls ended at the hold;
+// the model is called again, with the round's results, once every call that
+// turn held has been answered. A deferred client tool's answer
+// ([Conversation.SendToolResult]) is continued the same way.
 //
 // Usage:
 //

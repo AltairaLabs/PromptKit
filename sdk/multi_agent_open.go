@@ -12,7 +12,9 @@ import (
 // conversation are routed in-process via LocalAgentExecutor.
 //
 // The pack must have an agents section with entry and members defined.
-// Options are applied to all conversations (entry and members).
+// Options are applied to all conversations (entry and members). Remote-agent
+// tools (WithA2ATools, WithA2AAgent) keep calling their remote agents from the
+// entry conversation; only its member tools route in process.
 func OpenMultiAgent(packPath string, opts ...Option) (*MultiAgentSession, error) {
 	p, err := loadMultiAgentPack(packPath, opts)
 	if err != nil {
@@ -42,14 +44,15 @@ func (s *MultiAgentSession) Send(
 	return s.entry.Send(ctx, message, opts...)
 }
 
-// loadMultiAgentPack resolves, loads, and validates a multi-agent pack.
+// loadMultiAgentPack resolves, loads, and validates a multi-agent pack. It
+// reads the options with peekOptions: each agent's open applies them.
 func loadMultiAgentPack(packPath string, opts []Option) (*pack.Pack, error) {
 	absPath, err := resolvePackPath(packPath)
 	if err != nil {
 		return nil, packLoadError(packPath, fmt.Errorf("failed to resolve pack path: %w", err))
 	}
 
-	baseCfg, err := applyOptions("", opts)
+	baseCfg, err := peekOptions(opts)
 	if err != nil {
 		return nil, err
 	}

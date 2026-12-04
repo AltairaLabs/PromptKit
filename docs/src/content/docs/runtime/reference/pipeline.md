@@ -296,6 +296,7 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
   - [func \(b \*PipelineBuilder\) Clone\(\) \*PipelineBuilder](<#PipelineBuilder.Clone>)
   - [func \(b \*PipelineBuilder\) Connect\(fromStage, toStage string\) \*PipelineBuilder](<#PipelineBuilder.Connect>)
   - [func \(b \*PipelineBuilder\) Merge\(into string, from ...string\) \*PipelineBuilder](<#PipelineBuilder.Merge>)
+  - [func \(b \*PipelineBuilder\) RootStages\(\) \[\]string](<#PipelineBuilder.RootStages>)
   - [func \(b \*PipelineBuilder\) WithConfig\(config \*PipelineConfig\) \*PipelineBuilder](<#PipelineBuilder.WithConfig>)
   - [func \(b \*PipelineBuilder\) WithEventEmitter\(emitter \*events.Emitter\) \*PipelineBuilder](<#PipelineBuilder.WithEventEmitter>)
 - [type PipelineConfig](<#PipelineConfig>)
@@ -839,7 +840,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L267>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L280>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1420,7 +1421,7 @@ type CallRateWindow struct {
 ```
 
 <a name="NewCallRateWindow"></a>
-### func [NewCallRateWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L330>)
+### func [NewCallRateWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L334>)
 
 ```go
 func NewCallRateWindow() *CallRateWindow
@@ -1605,7 +1606,7 @@ type CompactionStrategy interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L67-L208>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L69-L221>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -1722,6 +1723,17 @@ type CompositionExecutorDeps struct {
     // changes (a host tool registered after it started) gives its steps the
     // current one. A nil result falls back to ToolCatalog.
     ToolCatalogSource func() *toolset.Catalog
+
+    // ToolSelector narrows the tools each prompt and agent step may call
+    // (ProviderConfig.ToolSelector), as it narrows a turn's: it is asked with
+    // the step's input, and a call to a tool it left out is refused without
+    // running. Nil: no narrowing.
+    ToolSelector selection.Selector
+
+    // Compactor folds stale tool results between an agent step's rounds
+    // (ProviderConfig.Compactor), as the conversation's own tool loop does.
+    // Nil: no compaction.
+    Compactor CompactionStrategy
 
     // SessionMCPToolsSource, when set, returns the session's own MCP tools as
     // they are when a step runs (toolset.StepInputs.SessionMCPTools): a tool
@@ -1900,7 +1912,7 @@ Name returns the stage name.
 func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement, out chan<- StreamElement) error
 ```
 
-Process reads the first non\-history message element as the composition input \(its message Content bytes are the input JSON\), runs the composition, and emits one assistant element whose Content is the composition's structured output. History elements \(elem.Meta.FromHistory == true\), non\-message/EndOfStream elements, and any elements after the first live message are forwarded unchanged.
+Process reads the first non\-history message element as the composition input \(its message Content bytes are the input JSON\), runs the composition, and forwards the input element followed by one assistant element whose Content is the composition's structured output. History elements \(elem.Meta.FromHistory == true\), non\-message/EndOfStream elements, and any elements after the first live message are forwarded unchanged.
 
 <a name="CompositionStage.Type"></a>
 ### func \(\*CompositionStage\) [Type](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L95>)
@@ -2010,7 +2022,7 @@ func (ct ContentType) String() string
 String returns the string representation of the content type.
 
 <a name="ContextAssemblyConfig"></a>
-## type [ContextAssemblyConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_context.go#L29-L64>)
+## type [ContextAssemblyConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_context.go#L31-L70>)
 
 ContextAssemblyConfig configures the ContextAssemblyStage.
 
@@ -2024,7 +2036,11 @@ type ContextAssemblyConfig struct {
     RecentMessages int
 
     // MessageIndex for semantic retrieval of relevant older messages.
-    // When nil, only the hot window and summaries are used.
+    // When nil, only the hot window and summaries are used. The save stage
+    // indexes the messages each turn adds; the history already stored when
+    // the stage first runs (a resumed, reopened or forked conversation, or a
+    // pipeline rebuilt mid-conversation) is indexed by this stage, once, at
+    // that first turn, so retrieval can bring it back too.
     MessageIndex statestore.MessageIndex
 
     // RetrievalTopK is the number of results to retrieve from the message index.
@@ -2054,7 +2070,7 @@ type ContextAssemblyConfig struct {
 ```
 
 <a name="ContextAssemblyStage"></a>
-## type [ContextAssemblyStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_context.go#L73-L77>)
+## type [ContextAssemblyStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_context.go#L79-L87>)
 
 ContextAssemblyStage loads a subset of conversation history using efficient partial reads \(MessageReader\) instead of loading the full state. It assembles context from three tiers: summaries, semantically retrieved messages, and the most recent messages \(hot window\).
 
@@ -2068,7 +2084,7 @@ type ContextAssemblyStage struct {
 ```
 
 <a name="NewContextAssemblyStage"></a>
-### func [NewContextAssemblyStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_context.go#L80>)
+### func [NewContextAssemblyStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_context.go#L90>)
 
 ```go
 func NewContextAssemblyStage(config *ContextAssemblyConfig) *ContextAssemblyStage
@@ -2077,7 +2093,7 @@ func NewContextAssemblyStage(config *ContextAssemblyConfig) *ContextAssemblyStag
 NewContextAssemblyStage creates a new context assembly stage.
 
 <a name="NewContextAssemblyStageWithTurnState"></a>
-### func [NewContextAssemblyStageWithTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_context.go#L86-L88>)
+### func [NewContextAssemblyStageWithTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_context.go#L96-L98>)
 
 ```go
 func NewContextAssemblyStageWithTurnState(config *ContextAssemblyConfig, turnState *TurnState) *ContextAssemblyStage
@@ -2086,7 +2102,7 @@ func NewContextAssemblyStageWithTurnState(config *ContextAssemblyConfig, turnSta
 NewContextAssemblyStageWithTurnState creates a context assembly stage that publishes ConversationID/UserID onto the supplied TurnState.
 
 <a name="ContextAssemblyStage.Process"></a>
-### func \(\*ContextAssemblyStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_context.go#L105-L109>)
+### func \(\*ContextAssemblyStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_context.go#L115-L119>)
 
 ```go
 func (s *ContextAssemblyStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -2095,7 +2111,7 @@ func (s *ContextAssemblyStage) Process(ctx context.Context, input <-chan StreamE
 Process loads context tiers and emits them before the current input.
 
 <a name="ContextBuilderPolicy"></a>
-## type [ContextBuilderPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L738-L757>)
+## type [ContextBuilderPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L749-L768>)
 
 ContextBuilderPolicy defines token budget and truncation behavior.
 
@@ -2123,7 +2139,7 @@ type ContextBuilderPolicy struct {
 ```
 
 <a name="ContextBuilderStage"></a>
-## type [ContextBuilderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L793-L803>)
+## type [ContextBuilderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L804-L814>)
 
 ContextBuilderStage manages token budget and truncates messages if needed.
 
@@ -2168,7 +2184,7 @@ type ContextBuilderStage struct {
 ```
 
 <a name="NewContextBuilderStage"></a>
-### func [NewContextBuilderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L809>)
+### func [NewContextBuilderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L820>)
 
 ```go
 func NewContextBuilderStage(policy *ContextBuilderPolicy) *ContextBuilderStage
@@ -2177,7 +2193,7 @@ func NewContextBuilderStage(policy *ContextBuilderPolicy) *ContextBuilderStage
 NewContextBuilderStage creates a context builder stage with no TurnState wired. Useful for tests; production callers should use NewContextBuilderStageWithTurnState so the system prompt is available for token\-budget accounting.
 
 <a name="NewContextBuilderStageWithTurnState"></a>
-### func [NewContextBuilderStageWithTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L815>)
+### func [NewContextBuilderStageWithTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L826>)
 
 ```go
 func NewContextBuilderStageWithTurnState(policy *ContextBuilderPolicy, turnState *TurnState) *ContextBuilderStage
@@ -2186,7 +2202,7 @@ func NewContextBuilderStageWithTurnState(policy *ContextBuilderPolicy, turnState
 NewContextBuilderStageWithTurnState creates a context builder stage that reads the system prompt from the shared \*TurnState.
 
 <a name="ContextBuilderStage.Process"></a>
-### func \(\*ContextBuilderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L831-L835>)
+### func \(\*ContextBuilderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L842-L846>)
 
 ```go
 func (s *ContextBuilderStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -2429,7 +2445,7 @@ If no session is pre\-configured, the session is created lazily when the first e
 With tool execution \(SetToolExecution\), a tool call still running when the session ends is canceled and waited for up to the input grace period, and before output closes each tool call message it carries is followed by a result for each of its calls, but a call held for approval, which the caller answers.
 
 <a name="DuplexProviderStage.RunsToolCalls"></a>
-### func \(\*DuplexProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L148>)
+### func \(\*DuplexProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L157>)
 
 ```go
 func (s *DuplexProviderStage) RunsToolCalls() bool
@@ -2492,7 +2508,7 @@ func (s *DuplexProviderStage) SetStreamHold(cfg StreamHoldConfig)
 SetStreamHold sets how the stage holds a spoken reply for the output guardrails whose stream\_hold holds it \(StreamHoldConfig.Realtime\), and how segments are sized and judged. Must be called before the stage runs.
 
 <a name="DuplexProviderStage.SetToolExecution"></a>
-### func \(\*DuplexProviderStage\) [SetToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L125-L127>)
+### func \(\*DuplexProviderStage\) [SetToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L134-L136>)
 
 ```go
 func (s *DuplexProviderStage) SetToolExecution(registry *tools.Registry, policy *pipeline.ToolPolicy, cfg DuplexToolConfig, resolver WorkflowStateResolver)
@@ -2501,7 +2517,7 @@ func (s *DuplexProviderStage) SetToolExecution(registry *tools.Registry, policy 
 SetToolExecution makes the stage run the session's tool calls through the registry, under policy merged with the prompt's tool\_policy, recording executed calls and stamping workflow state through resolver \(nil for none\). A nil registry, the default, leaves tool calls to the host: they are forwarded downstream on the assistant message and nothing runs them here. Must be called before the stage runs.
 
 <a name="DuplexToolConfig"></a>
-## type [DuplexToolConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L74-L117>)
+## type [DuplexToolConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go#L74-L126>)
 
 DuplexToolConfig is what a DuplexProviderStage's tool calls run with, as the matching ProviderConfig fields are for ProviderStage.
 
@@ -2549,11 +2565,20 @@ type DuplexToolConfig struct {
     // definition, reaches the session in the update that precedes them. It
     // is called with no lock of the stage's held.
     RefreshTools func()
+    // UserTurn, when set, is called with the user's message of each user turn
+    // the stage takes: typed text as it arrives, before the session is sent
+    // it, and a spoken turn once its transcript arrives, before the tool calls
+    // of the reply the stage receives after it. A transcript can arrive once
+    // the reply to it has begun (OpenAI Realtime), so calls that reply made
+    // before it are not ordered after it, and audio the provider does not
+    // transcribe gives no call. The SDK runs the skills selector here. It is
+    // called with no lock of the stage's held.
+    UserTurn func(ctx context.Context, msg *types.Message)
 }
 ```
 
 <a name="ElementMetadata"></a>
-## type [ElementMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L218-L431>)
+## type [ElementMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L274-L487>)
 
 ElementMetadata is the typed schema for per\-element coordination data. Unlike TurnState \(which is per\-Turn\-invariant\), fields here genuinely differ between elements within the same Turn.
 
@@ -3779,7 +3804,7 @@ func (s *MediaConvertStage) Process(ctx context.Context, input <-chan StreamElem
 Process implements the Stage interface. Converts media elements to target formats as needed.
 
 <a name="MediaExternalizerConfig"></a>
-## type [MediaExternalizerConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L476-L484>)
+## type [MediaExternalizerConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L487-L495>)
 
 MediaExternalizerConfig configures media externalization behavior.
 
@@ -3796,7 +3821,7 @@ type MediaExternalizerConfig struct {
 ```
 
 <a name="MediaExternalizerStage"></a>
-## type [MediaExternalizerStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L505-L508>)
+## type [MediaExternalizerStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L516-L519>)
 
 MediaExternalizerStage externalizes large media content to external storage.
 
@@ -3826,7 +3851,7 @@ type MediaExternalizerStage struct {
 ```
 
 <a name="NewMediaExternalizerStage"></a>
-### func [NewMediaExternalizerStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L511>)
+### func [NewMediaExternalizerStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L522>)
 
 ```go
 func NewMediaExternalizerStage(config *MediaExternalizerConfig) *MediaExternalizerStage
@@ -3835,7 +3860,7 @@ func NewMediaExternalizerStage(config *MediaExternalizerConfig) *MediaExternaliz
 NewMediaExternalizerStage creates a media externalizer stage.
 
 <a name="MediaExternalizerStage.Process"></a>
-### func \(\*MediaExternalizerStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L519-L523>)
+### func \(\*MediaExternalizerStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L530-L534>)
 
 ```go
 func (s *MediaExternalizerStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -3879,7 +3904,7 @@ func DefaultMediaExtractConfig() MediaExtractConfig
 DefaultMediaExtractConfig returns sensible defaults for media extraction.
 
 <a name="MediaExtractInfo"></a>
-## type [MediaExtractInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L434-L445>)
+## type [MediaExtractInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L490-L501>)
 
 MediaExtractInfo is the typed payload for media\-extraction correlation.
 
@@ -4385,7 +4410,7 @@ func (b *PipelineBuilder) AddStage(stage Stage) *PipelineBuilder
 AddStage adds a stage to the builder without connecting it. This is useful when building complex topologies manually.
 
 <a name="PipelineBuilder.Branch"></a>
-### func \(\*PipelineBuilder\) [Branch](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/builder.go#L111>)
+### func \(\*PipelineBuilder\) [Branch](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/builder.go#L130>)
 
 ```go
 func (b *PipelineBuilder) Branch(fromStage string, toStages ...string) *PipelineBuilder
@@ -4403,7 +4428,7 @@ pipeline, err := NewPipelineBuilder().
 ```
 
 <a name="PipelineBuilder.Build"></a>
-### func \(\*PipelineBuilder\) [Build](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/builder.go#L135>)
+### func \(\*PipelineBuilder\) [Build](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/builder.go#L154>)
 
 ```go
 func (b *PipelineBuilder) Build() (*StreamPipeline, error)
@@ -4433,7 +4458,7 @@ pipeline, err := NewPipelineBuilder().
 ```
 
 <a name="PipelineBuilder.Clone"></a>
-### func \(\*PipelineBuilder\) [Clone](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/builder.go#L388>)
+### func \(\*PipelineBuilder\) [Clone](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/builder.go#L407>)
 
 ```go
 func (b *PipelineBuilder) Clone() *PipelineBuilder
@@ -4451,13 +4476,22 @@ func (b *PipelineBuilder) Connect(fromStage, toStage string) *PipelineBuilder
 Connect creates a directed edge from one stage to another. The output of fromStage will be connected to the input of toStage.
 
 <a name="PipelineBuilder.Merge"></a>
-### func \(\*PipelineBuilder\) [Merge](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/builder.go#L120>)
+### func \(\*PipelineBuilder\) [Merge](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/builder.go#L139>)
 
 ```go
 func (b *PipelineBuilder) Merge(into string, from ...string) *PipelineBuilder
 ```
 
 Merge wires multiple upstream stages into a single downstream fan\-in node. The target stage must implement MultiInputStage \(e.g. MergeStage\).
+
+<a name="PipelineBuilder.RootStages"></a>
+### func \(\*PipelineBuilder\) [RootStages](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/builder.go#L101>)
+
+```go
+func (b *PipelineBuilder) RootStages() []string
+```
+
+RootStages returns the names of the stages added so far that no edge leads to, in the order they were added. A built pipeline gives each of them its input.
 
 <a name="PipelineBuilder.WithConfig"></a>
 ### func \(\*PipelineBuilder\) [WithConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/builder.go#L41>)
@@ -4802,7 +4836,7 @@ type ProviderBudgetedCompaction interface {
 ```
 
 <a name="ProviderConfig"></a>
-## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L201-L420>)
+## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L206-L427>)
 
 ProviderConfig contains configuration for the provider stage.
 
@@ -4904,8 +4938,10 @@ type ProviderConfig struct {
     // ApprovalChecker, when set, is consulted before each tool executes. If it
     // returns a non-nil PendingToolInfo the call is HELD pending (surfaced via
     // ErrToolsPending / PendingTools metadata) instead of executing. This is
-    // the human-in-the-loop approval gate. Nil (default) executes every tool
-    // normally.
+    // the human-in-the-loop approval gate. In streaming mode the held turn
+    // ends and the session stays open; the calls' answers, sent as a
+    // ToolResultMessages element, continue it. Nil (default) executes every
+    // tool normally.
     ApprovalChecker tools.ApprovalChecker
 
     // ApprovalGate, when set, is the approval gate and ApprovalChecker is not
@@ -5030,7 +5066,7 @@ type ProviderConfig struct {
 ```
 
 <a name="ProviderConfig.ApplyCallParams"></a>
-### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L442>)
+### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L459>)
 
 ```go
 func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
@@ -5039,7 +5075,7 @@ func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
 ApplyCallParams sets c's sampling fields from a prompt's resolved parameters \(prompt.Registry.CallParameters\).
 
 <a name="ProviderConfig.CallParams"></a>
-### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L432>)
+### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L449>)
 
 ```go
 func (c *ProviderConfig) CallParams() prompt.CallParams
@@ -5048,13 +5084,13 @@ func (c *ProviderConfig) CallParams() prompt.CallParams
 CallParams returns c's sampling fields as one value.
 
 <a name="ProviderStage"></a>
-## type [ProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L76-L139>)
+## type [ProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L81-L144>)
 
 ProviderStage executes LLM calls and handles tool execution.
 
 With ProviderConfig.Streaming unset it runs in request/response mode: it reads its input to the end, calls the model, runs the tool loop, and emits the resulting messages. With Streaming set it fires on each EndOfTurn element and stays open for the next turn.
 
-In request/response mode a failed call makes the stage emit the error as an error element and return it, so the caller receives the provider's error as the provider returned it, not wrapped in a \*StageError. A tool loop that reaches its round limit ends the same way with a \*MaxRoundsError. In streaming mode a failed turn emits the error element and the stage stays open for the next turn. If an upstream stage failed the turn, the stage forwards that failure and does not call the model.
+In request/response mode a failed call makes the stage emit the error as an error element and return it, so the caller receives the provider's error as the provider returned it, not wrapped in a \*StageError. A tool loop that reaches its round limit ends the same way with a \*MaxRoundsError. In streaming mode a failed turn emits the error element and the stage stays open for the next turn. A streaming turn whose tool round holds calls for the caller \(an approval, a deferred client tool\) is not failed: it ends with the held calls on a PendingTools element, and an element carrying their answers \(ElementMetadata.ToolResultMessages\) continues it. If an upstream stage failed the turn, the stage forwards that failure and does not call the model.
 
 ```go
 type ProviderStage struct {
@@ -5064,7 +5100,7 @@ type ProviderStage struct {
 ```
 
 <a name="NewProviderStage"></a>
-### func [NewProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L60>)
+### func [NewProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L64>)
 
 ```go
 func NewProviderStage(provider providers.Provider, toolRegistry *tools.Registry, toolPolicy *pipeline.ToolPolicy, config *ProviderConfig) *ProviderStage
@@ -5073,7 +5109,7 @@ func NewProviderStage(provider providers.Provider, toolRegistry *tools.Registry,
 NewProviderStage creates a new provider stage for request/response mode.
 
 <a name="NewProviderStageWithEmitter"></a>
-### func [NewProviderStageWithEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L67>)
+### func [NewProviderStageWithEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L71>)
 
 ```go
 func NewProviderStageWithEmitter(provider providers.Provider, toolRegistry *tools.Registry, toolPolicy *pipeline.ToolPolicy, config *ProviderConfig, emitter *events.Emitter) *ProviderStage
@@ -5082,7 +5118,7 @@ func NewProviderStageWithEmitter(provider providers.Provider, toolRegistry *tool
 NewProviderStageWithEmitter creates a new provider stage with event emission support. The stage emits provider.call.started, provider.call.completed, and provider.call.failed events through it for observability and session recording.
 
 <a name="NewProviderStageWithHooks"></a>
-### func [NewProviderStageWithHooks](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L74>)
+### func [NewProviderStageWithHooks](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L78>)
 
 ```go
 func NewProviderStageWithHooks(provider providers.Provider, toolRegistry *tools.Registry, toolPolicy *pipeline.ToolPolicy, config *ProviderConfig, emitter *events.Emitter, hookRegistry *hooks.Registry) *ProviderStage
@@ -5091,7 +5127,7 @@ func NewProviderStageWithHooks(provider providers.Provider, toolRegistry *tools.
 NewProviderStageWithHooks creates a provider stage with event emission and hook support. The hookRegistry enables synchronous interception of provider calls, streaming chunks, and tool execution. Pass nil for no hooks \(zero overhead\).
 
 <a name="NewProviderStageWithTurnState"></a>
-### func [NewProviderStageWithTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L81>)
+### func [NewProviderStageWithTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L85>)
 
 ```go
 func NewProviderStageWithTurnState(provider providers.Provider, toolRegistry *tools.Registry, toolPolicy *pipeline.ToolPolicy, config *ProviderConfig, emitter *events.Emitter, hookRegistry *hooks.Registry, turnState *TurnState) *ProviderStage
@@ -5100,7 +5136,7 @@ func NewProviderStageWithTurnState(provider providers.Provider, toolRegistry *to
 NewProviderStageWithTurnState creates a provider stage that sources system\_prompt, allowed\_tools, and provider\-bound metadata from the shared \*TurnState. Pass nil for ad\-hoc / test usage where TurnState is not wired.
 
 <a name="ProviderStage.Process"></a>
-### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L823-L827>)
+### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L845-L849>)
 
 ```go
 func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -5109,7 +5145,7 @@ func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement,
 Process executes the LLM provider call and handles tool execution.
 
 <a name="ProviderStage.RunsToolCalls"></a>
-### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L493>)
+### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L510>)
 
 ```go
 func (s *ProviderStage) RunsToolCalls() bool
@@ -5118,7 +5154,7 @@ func (s *ProviderStage) RunsToolCalls() bool
 RunsToolCalls reports whether the stage runs the model's tool calls itself: it does whenever it has a tool registry or a toolset \(ToolCallRunner\).
 
 <a name="ProviderStage.SetWorkflowStateResolver"></a>
-### func \(\*ProviderStage\) [SetWorkflowStateResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L196>)
+### func \(\*ProviderStage\) [SetWorkflowStateResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L201>)
 
 ```go
 func (s *ProviderStage) SetWorkflowStateResolver(r WorkflowStateResolver)
@@ -5127,7 +5163,7 @@ func (s *ProviderStage) SetWorkflowStateResolver(r WorkflowStateResolver)
 SetWorkflowStateResolver installs the resolver that applies workflow state changes mid\-turn. Pass nil to disable. Must be called before the stage runs.
 
 <a name="QuerySourceType"></a>
-## type [QuerySourceType](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L681>)
+## type [QuerySourceType](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L692>)
 
 QuerySourceType defines how to construct the relevance query.
 
@@ -5480,7 +5516,7 @@ func DefaultRecordingStageConfig() RecordingStageConfig
 DefaultRecordingStageConfig returns sensible defaults.
 
 <a name="RelevanceConfig"></a>
-## type [RelevanceConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L694-L735>)
+## type [RelevanceConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L705-L746>)
 
 RelevanceConfig configures embedding\-based relevance truncation. Used when TruncationStrategy is TruncateLeastRelevant.
 
@@ -6463,7 +6499,7 @@ func NewVideoElement(video *VideoData) StreamElement
 NewVideoElement creates a new StreamElement with video data.
 
 <a name="StreamMediaToElement"></a>
-### func [StreamMediaToElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L87>)
+### func [StreamMediaToElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L91>)
 
 ```go
 func StreamMediaToElement(media *providers.StreamMediaData) StreamElement
@@ -6714,7 +6750,7 @@ const (
 ```
 
 <a name="ParseStructuredOutputMode"></a>
-### func [ParseStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L266>)
+### func [ParseStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L270>)
 
 ```go
 func ParseStructuredOutputMode(raw string) StructuredOutputMode
@@ -6904,7 +6940,7 @@ type TemplateStage struct {
 ```
 
 <a name="NewTemplateStage"></a>
-### func [NewTemplateStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L165>)
+### func [NewTemplateStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L172>)
 
 ```go
 func NewTemplateStage() *TemplateStage
@@ -6913,7 +6949,7 @@ func NewTemplateStage() *TemplateStage
 NewTemplateStage creates a template substitution stage with no TurnState. It has no template to render, so PipelineBuilder.Build rejects it with ErrTurnStateRequired; use NewTemplateStageWithTurnState in a pipeline.
 
 <a name="NewTemplateStageWithEmitter"></a>
-### func [NewTemplateStageWithEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L175>)
+### func [NewTemplateStageWithEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L182>)
 
 ```go
 func NewTemplateStageWithEmitter(emitter *events.Emitter) *TemplateStage
@@ -6922,7 +6958,7 @@ func NewTemplateStageWithEmitter(emitter *events.Emitter) *TemplateStage
 NewTemplateStageWithEmitter creates a template stage that emits lifecycle events. Like NewTemplateStage it has no TurnState, so Build rejects it; use NewTemplateStageWithTurnState.
 
 <a name="NewTemplateStageWithTurnState"></a>
-### func [NewTemplateStageWithTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L187>)
+### func [NewTemplateStageWithTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L194>)
 
 ```go
 func NewTemplateStageWithTurnState(emitter *events.Emitter, turnState *TurnState) *TemplateStage
@@ -6931,7 +6967,7 @@ func NewTemplateStageWithTurnState(emitter *events.Emitter, turnState *TurnState
 NewTemplateStageWithTurnState creates a template stage that uses a shared \*TurnState as a per\-Turn render cache. The system\_template is rendered once per Send regardless of how many elements flow through \(history loaders fan\-out N elements per turn but this stage does a single render\).
 
 <a name="TemplateStage.Process"></a>
-### func \(\*TemplateStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L208-L212>)
+### func \(\*TemplateStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L215-L219>)
 
 ```go
 func (s *TemplateStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -6940,13 +6976,15 @@ func (s *TemplateStage) Process(ctx context.Context, input <-chan StreamElement,
 Process renders the system prompt on the first element and forwards every element unchanged. It forwards an upstream failure's error element without rendering.
 
 <a name="TemplateStage.WithSystemPromptSuffix"></a>
-### func \(\*TemplateStage\) [WithSystemPromptSuffix](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L157>)
+### func \(\*TemplateStage\) [WithSystemPromptSuffix](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L164>)
 
 ```go
 func (s *TemplateStage) WithSystemPromptSuffix(fn func() string) *TemplateStage
 ```
 
 WithSystemPromptSuffix makes the stage append fn's text to every system prompt it renders, separated by a blank line. fn runs once per render \(once per Send\), so it may read state that changes between turns. An empty result appends nothing. The suffix is added after variable substitution, so it is not itself a template.
+
+The ProviderStage reads fn again before each provider round of the turn and sends the round the suffix fn returns then in place of the rendered one, so a change made by an earlier round's tool calls reaches the next round. A suffix that was empty at the render is added only by the next render. Under a workflow state resolver the resolver's prompt is used as it is: it renders the state's prompt, suffix included, every round.
 
 <a name="TokenBudgetConfig"></a>
 ## type [TokenBudgetConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_token_budget.go#L19-L38>)
@@ -7073,7 +7111,7 @@ type ToolCallReservation interface {
 ```
 
 <a name="ReserveToolCallOn"></a>
-### func [ReserveToolCallOn](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L187>)
+### func [ReserveToolCallOn](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L191>)
 
 ```go
 func ReserveToolCallOn(target any) (ToolCallReservation, error)
@@ -7176,7 +7214,7 @@ type ToolOfferHistory struct {
 ```
 
 <a name="NewToolOfferHistory"></a>
-### func [NewToolOfferHistory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L378>)
+### func [NewToolOfferHistory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L382>)
 
 ```go
 func NewToolOfferHistory() *ToolOfferHistory
@@ -7232,7 +7270,7 @@ func (s *TranscriptReorderStage) Process(ctx context.Context, input <-chan Strea
 Process implements the Stage interface.
 
 <a name="Transcription"></a>
-## type [Transcription](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L461-L464>)
+## type [Transcription](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L517-L520>)
 
 Transcription is the typed payload for duplex\-provider input transcription attached to an element via ElementMetadata.
 
@@ -7244,7 +7282,7 @@ type Transcription struct {
 ```
 
 <a name="TruncationStrategy"></a>
-## type [TruncationStrategy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L667>)
+## type [TruncationStrategy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L678>)
 
 TruncationStrategy defines how to handle messages when over token budget.
 
@@ -7268,7 +7306,7 @@ const (
 ```
 
 <a name="TurnState"></a>
-## type [TurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L40-L106>)
+## type [TurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L41-L112>)
 
 TurnState holds per\-Turn invariants shared across stages within a single pipeline execution \(one Send / one TurnExecutor.ExecuteTurn\). It is constructed by the pipeline builder and held by reference by every stage that needs to read or write per\-Turn data.
 
@@ -7347,7 +7385,7 @@ func NewTurnState() *TurnState
 NewTurnState constructs a fresh, empty TurnState.
 
 <a name="TurnState.AdvanceTurn"></a>
-### func \(\*TurnState\) [AdvanceTurn](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L133>)
+### func \(\*TurnState\) [AdvanceTurn](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L189>)
 
 ```go
 func (t *TurnState) AdvanceTurn() int
@@ -7356,7 +7394,7 @@ func (t *TurnState) AdvanceTurn() int
 AdvanceTurn moves to the next turn, returning the new value.
 
 <a name="TurnState.BeginTurn"></a>
-### func \(\*TurnState\) [BeginTurn](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L205>)
+### func \(\*TurnState\) [BeginTurn](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L261>)
 
 ```go
 func (t *TurnState) BeginTurn()
@@ -7371,7 +7409,7 @@ It also clears Variables, which VariableProviderStage fills from the turn's own 
 It leaves the turn's other fields alone. Template, AllowedTools and Validators are repopulated by PromptAssemblyStage on each run, and the turn index belongs to the load stage.
 
 <a name="TurnState.CallerTurn"></a>
-### func \(\*TurnState\) [CallerTurn](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L164>)
+### func \(\*TurnState\) [CallerTurn](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L220>)
 
 ```go
 func (t *TurnState) CallerTurn() (int, bool)
@@ -7380,7 +7418,7 @@ func (t *TurnState) CallerTurn() (int, bool)
 CallerTurn is the 0\-based index of the caller turn the latest completed turn of a duplex session answered, the index its guardrails and turn evals reported, and whether one has completed. A duplex session's session evals report it. The text path never sets it.
 
 <a name="TurnState.SessionTurns"></a>
-### func \(\*TurnState\) [SessionTurns](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L145>)
+### func \(\*TurnState\) [SessionTurns](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L201>)
 
 ```go
 func (t *TurnState) SessionTurns() int
@@ -7389,16 +7427,16 @@ func (t *TurnState) SessionTurns() int
 SessionTurns is the number of turns a realtime session has completed since it opened, on top of the TurnIndex it opened at. TurnIndex\(\)\+SessionTurns\(\) is then the number of turns the conversation has had, on either path: the text path never counts session turns, and its TurnIndex is the 1\-based number of the turn being executed.
 
 <a name="TurnState.SetTurnIndex"></a>
-### func \(\*TurnState\) [SetTurnIndex](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L126>)
+### func \(\*TurnState\) [SetTurnIndex](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L182>)
 
 ```go
 func (t *TurnState) SetTurnIndex(n int)
 ```
 
-SetTurnIndex records the turn being executed. The load stage that opens the turn owns this \(StateStoreLoadStage or ContextAssemblyStage, via deriveTurnIndex\); nothing else should write it, or turns get counted twice.
+SetTurnIndex records the turn being executed. The load stage that opens the turn owns this \(StateStoreLoadStage, or ContextAssemblyStage from the transcript it loads\); nothing else should write it, or turns get counted twice.
 
 <a name="TurnState.TurnIndex"></a>
-### func \(\*TurnState\) [TurnIndex](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L116>)
+### func \(\*TurnState\) [TurnIndex](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L172>)
 
 ```go
 func (t *TurnState) TurnIndex() int
@@ -7409,7 +7447,7 @@ TurnIndex is the 1\-based number of the turn being executed, or 0 when none was 
 It is what places an event against the transcript, so everything reporting a turn \(guardrail events, eval results\) must read it from here rather than counting locally. A local count is only right while one pipeline instance outlives the conversation, and is always wrong for a conversation resumed from history it did not itself produce.
 
 <a name="VariableProviderStage"></a>
-## type [VariableProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L395-L400>)
+## type [VariableProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L406-L411>)
 
 VariableProviderStage resolves variables from dynamic providers and publishes them for TemplateStage.
 
@@ -7440,7 +7478,7 @@ type VariableProviderStage struct {
 ```
 
 <a name="NewVariableProviderStage"></a>
-### func [NewVariableProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L427>)
+### func [NewVariableProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L438>)
 
 ```go
 func NewVariableProviderStage(variableProviders ...variables.Provider) *VariableProviderStage
@@ -7449,7 +7487,7 @@ func NewVariableProviderStage(variableProviders ...variables.Provider) *Variable
 NewVariableProviderStage creates a variable provider stage.
 
 <a name="NewVariableProviderStageWithVars"></a>
-### func [NewVariableProviderStageWithVars](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L404-L407>)
+### func [NewVariableProviderStageWithVars](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L415-L418>)
 
 ```go
 func NewVariableProviderStageWithVars(staticVars map[string]string, variableProviders []variables.Provider) *VariableProviderStage
@@ -7458,7 +7496,7 @@ func NewVariableProviderStageWithVars(staticVars map[string]string, variableProv
 NewVariableProviderStageWithVars creates a variable provider stage with static variables and dynamic providers. Static variables are injected first; dynamic providers can override them.
 
 <a name="NewVariableProviderStageWithVarsAndTurnState"></a>
-### func [NewVariableProviderStageWithVarsAndTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L413-L417>)
+### func [NewVariableProviderStageWithVarsAndTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L424-L428>)
 
 ```go
 func NewVariableProviderStageWithVarsAndTurnState(staticVars map[string]string, variableProviders []variables.Provider, turnState *TurnState) *VariableProviderStage
@@ -7467,7 +7505,7 @@ func NewVariableProviderStageWithVarsAndTurnState(staticVars map[string]string, 
 NewVariableProviderStageWithVarsAndTurnState creates a stage that publishes the resolved variables onto the supplied TurnState.Variables.
 
 <a name="VariableProviderStage.Process"></a>
-### func \(\*VariableProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L433-L437>)
+### func \(\*VariableProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L444-L448>)
 
 ```go
 func (s *VariableProviderStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -7536,7 +7574,7 @@ func (d *VideoData) Load(ctx context.Context, store storage.MediaStorageService)
 Load retrieves externalized video data from storage.
 
 <a name="VideoFramesInfo"></a>
-## type [VideoFramesInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L448-L457>)
+## type [VideoFramesInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L504-L513>)
 
 VideoFramesInfo is the typed payload for video\-frame extraction correlation.
 

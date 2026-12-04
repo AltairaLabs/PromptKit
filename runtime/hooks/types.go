@@ -201,11 +201,23 @@ type ToolResponse struct {
 
 // SessionEvent carries context for session lifecycle hooks.
 type SessionEvent struct {
-	SessionID      string
+	SessionID string
+
+	// ConversationID is the conversation's ID. A fork reports its own (its
+	// parent's with a "-fork" suffix), the ID its events and stored state
+	// carry, not its parent's.
 	ConversationID string
-	Messages       []types.Message
-	TurnIndex      int
-	Metadata       map[string]any
+
+	Messages []types.Message
+
+	// TurnIndex is the number of turns the conversation has completed. It
+	// counts the conversation, not one sdk.Conversation object: a conversation
+	// opened over stored history (resumed, reopened by ID, a workflow's next
+	// state) or a fork starts from the turns it already holds. A turn held on
+	// a client tool or an approval counts when it completes.
+	TurnIndex int
+
+	Metadata map[string]any
 
 	// Caller is who the conversation acts for, as the host set it with
 	// sdk.WithCaller. The zero value means none was set. PromptKit hands it to

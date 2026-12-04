@@ -399,6 +399,35 @@ func TestBuild_RetrieverWithDuplexProviderIsRejected(t *testing.T) {
 	require.ErrorIs(t, err, ErrRetrieverUnsupportedInDuplex)
 }
 
+// Every duplex pipeline — realtime, VAD, custom ingestion — keeps its input
+// open for the session, so the build refuses a retriever in each: the stage
+// it adds reads the turn's input to the end before forwarding, and the model
+// would never be called.
+func TestBuild_DuplexRefusesStagesThatWaitForInputToClose(t *testing.T) {
+	modes := map[string]func(*Config){
+		"realtime":  func(c *Config) { c.StreamInputProvider = mock.NewStreamingProvider("dup", "dup-model", false) },
+		"vad":       func(c *Config) { c.VADConfig = &stage.AudioTurnConfig{} },
+		"ingestion": func(c *Config) { c.Ingestion = func(*stage.PipelineBuilder) (string, error) { return "in", nil } },
+	}
+	features := map[string]struct {
+		set  func(*Config)
+		want error
+	}{
+		"retriever":    {func(c *Config) { c.MemoryRetriever = &noopRetriever{} }, ErrRetrieverUnsupportedInDuplex},
+	}
+	for mode, setMode := range modes {
+		for feature, f := range features {
+			t.Run(mode+"/"+feature, func(t *testing.T) {
+				cfg := &Config{PromptRegistry: createTestRegistry("chat"), TaskType: "chat"}
+				setMode(cfg)
+				f.set(cfg)
+				_, err := Build(cfg)
+				require.ErrorIs(t, err, f.want)
+			})
+		}
+	}
+}
+
 // The control for the rejection above — that a retriever without a duplex
 // provider still builds AND reaches the prompt — is
 // TestWithRetriever_GroundsWithoutMemory in sdk/integration, which asserts the

@@ -37,6 +37,7 @@ func TestOTelIntegration_SpansFromConversation(t *testing.T) {
 	// Wire the listener through initEventBus, exactly as Open() would.
 	cfg := &config{tracerProvider: tp}
 	initEventBus(cfg)
+	cfg.busScope.add("otel-test") // as Open does, once the conversation has its ID
 
 	if cfg.eventBus == nil {
 		t.Fatal("initEventBus should create an event bus")
@@ -193,6 +194,7 @@ func TestOTelIntegration_SpansParentedUnderCallerContext(t *testing.T) {
 	// Wire via initEventBus so otelListener is stored — this is the production path.
 	cfg := &config{tracerProvider: tp}
 	initEventBus(cfg)
+	cfg.busScope.add("otel-test") // as Open does, once the conversation has its ID
 
 	conv := buildOTelTestConversation(t, cfg)
 

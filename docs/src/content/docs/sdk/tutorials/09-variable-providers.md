@@ -194,7 +194,7 @@ Go to Settings > Security and choose Reset password. The reset link is valid for
 
 ## Step 4: Test the provider
 
-A provider is a plain Go type, so we test it without a conversation. `variables.WithRequestVars` puts per-send values on a context, as `WithJSONInput` does. Create `faq_test.go`:
+A provider is a plain Go type, so we test it without a conversation. `variables.WithRequestVars` puts per-send values on a context, as `WithJSONInput` does on every round of its turn. Create `faq_test.go`:
 
 ```go
 package main

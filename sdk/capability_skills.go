@@ -218,7 +218,7 @@ func (c *SkillsCapability) Close() error { return nil }
 // ranked against query. When no selector is configured or the query is
 // empty, the registered descriptor is left as it is.
 //
-// A Conversation does not call this: it runs the selector once per Send and
+// A Conversation does not call this: it runs the selector once per turn and
 // holds skill__activate to the selector's choice, and its index lists the
 // skills its own workflow state admits, without re-registering anything.
 // This remains for hosts that drive a tools.Registry directly; the index it

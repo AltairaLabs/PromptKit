@@ -42,6 +42,9 @@ func (c *config) applyProviderConfig(p *pkgconfig.Provider) error {
 	if err := p.ValidateRole(); err != nil {
 		return err
 	}
+	if c.peek {
+		return nil
+	}
 	id := p.ID
 	if id == "" {
 		id = p.Type
@@ -52,6 +55,7 @@ func (c *config) applyProviderConfig(p *pkgconfig.Provider) error {
 		if err != nil {
 			return fmt.Errorf("provider %q: %w", id, err)
 		}
+		c.builtPool = append(c.builtPool, prov)
 		// getAgentProvider rather than agentSet: it also lifts a legacy
 		// c.provider field into the pool on first access, so a provider supplied
 		// that way still wins over one declared in a config file.

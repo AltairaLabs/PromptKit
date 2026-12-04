@@ -283,13 +283,18 @@ func dropRemoved(compacted []types.Message, removed map[int]bool) (final []types
 }
 
 // applyFold sets the folded content on a message, updating both Content
-// and ToolResult.Parts so that GetContent() returns the folded text.
+// and ToolResult.Parts so that GetContent() returns the folded text. msg is
+// Compact's copy, but its ToolResult points at the caller's: the fold goes on
+// a copy of the tool result, so the message the caller was given (and may
+// have handed on, to a stream's consumer for one) keeps its result whole.
 func applyFold(msg *types.Message, folded string) {
 	msg.Content = folded
 	msg.Parts = nil
 	if msg.ToolResult != nil {
-		msg.ToolResult.Parts = []types.ContentPart{
+		result := *msg.ToolResult
+		result.Parts = []types.ContentPart{
 			{Type: types.ContentTypeText, Text: &folded},
 		}
+		msg.ToolResult = &result
 	}
 }

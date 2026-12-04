@@ -851,6 +851,7 @@ func (s *DuplexProviderStage) handleInputElement(
 		return true
 	}
 	s.takeTextInputAsUserTurn(elem)
+	s.noteUserTurn(ctx, s.pendingTypedUser)
 	if sessionBoundText(elem) != "" {
 		// Typed input is a caller turn of its own, blocked or not.
 		s.typedTurn = s.callers.typed()
@@ -2225,6 +2226,7 @@ func (s *DuplexProviderStage) emitBufferedUserTurn(
 			Text: &transcript,
 		}},
 	}
+	s.noteUserTurn(ctx, userMsg)
 	s.beginTranscribedToolTurn(ctx)
 	s.recordHistory(userMsg)
 	if err := s.emit(ctx, core.StreamElement{Message: userMsg}, output); err != nil {

@@ -99,9 +99,10 @@ func WithHistory(msgs []types.Message) SendOption {
 // conversation's metadata is kept. A store that cannot write a whole
 // conversation (one without statestore.BulkWriter) cannot replace it. Answers
 // recorded for a suspended turn are discarded, as when Send starts a new
-// turn, and a call held for approval is not awaited from then on. A message
-// index (WithMessageIndex) is not rebuilt: its retrieval still finds the old
-// history's messages.
+// turn, and a call held for approval is not awaited from then on. The
+// retrieval index (WithContextRetrieval) is not rebuilt: until the
+// conversation is opened again, retrieval can still find the old history's
+// messages.
 //
 // It waits for a running turn to end, and fails for a duplex conversation and
 // one that is closed.
@@ -141,13 +142,14 @@ func (c *Conversation) replaceHistoryLocked(ctx context.Context, msgs []types.Me
 	if saveErr := c.saveHistory(ctx, history); saveErr != nil {
 		return saveErr
 	}
+	c.historyCleared.Store(true)
 	c.discardAbandonedResolutions()
 	return nil
 }
 
-// startTurnInput applies a Send's WithHistory and WithClientTools before its
-// turn runs; the caller holds the turn. The tools are checked first, so a
-// refused tool replaces no history.
+// startTurnInput applies a Send's WithHistory, WithClientTools and
+// WithJSONInput before its turn runs; the caller holds the turn. The tools are
+// checked first, so a refused tool replaces no history.
 func (c *Conversation) startTurnInput(ctx context.Context, cfg *sendConfig) error {
 	offered, err := c.checkClientTools(cfg.clientTools)
 	if err != nil {
@@ -159,6 +161,7 @@ func (c *Conversation) startTurnInput(ctx context.Context, cfg *sendConfig) erro
 		}
 	}
 	c.setTurnTools(offered)
+	c.setTurnVars(cfg.jsonInputVars)
 	return nil
 }
 

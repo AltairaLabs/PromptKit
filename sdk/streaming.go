@@ -290,7 +290,7 @@ func (c *Conversation) Stream(ctx context.Context, message any, opts ...SendOpti
 		c.mu.RUnlock()
 
 		// Build user message with options
-		userMsg, sendCfg, err := c.startStreamTurn(ctx, message, opts)
+		userMsg, err := c.startStreamTurn(ctx, message, opts)
 		if err != nil {
 			select {
 			case ch <- StreamChunk{Error: err}:
@@ -298,10 +298,6 @@ func (c *Conversation) Stream(ctx context.Context, message any, opts ...SendOpti
 			}
 			return
 		}
-
-		// Carry WithJSONInput-bound variables on the context so the send-scoped
-		// variable provider resolves them for this turn.
-		ctx = withSendVars(ctx, sendCfg.jsonInputVars)
 
 		// Re-select this turn's skills from its text, as Send does.
 		c.refreshSelectorBoundCapabilities(ctx, extractUserText(userMsg))
@@ -316,23 +312,20 @@ func (c *Conversation) Stream(ctx context.Context, message any, opts ...SendOpti
 }
 
 // startStreamTurn builds the stream's user message and applies its
-// WithHistory and WithClientTools, as Send does.
-func (c *Conversation) startStreamTurn(
-	ctx context.Context, message any, opts []SendOption,
-) (*types.Message, *sendConfig, error) {
+// WithHistory, WithClientTools and WithJSONInput, as Send does.
+func (c *Conversation) startStreamTurn(ctx context.Context, message any, opts []SendOption) (*types.Message, error) {
 	userMsg, sendCfg, err := c.buildStreamMessage(message, opts)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err := c.startTurnInput(ctx, sendCfg); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return userMsg, sendCfg, nil
+	return userMsg, nil
 }
 
-// buildStreamMessage constructs a user message from input and options. It
-// returns the parsed sendConfig so the caller can carry any WithJSONInput-bound
-// variables on the context.
+// buildStreamMessage constructs a user message from input and options, and
+// returns the parsed sendConfig.
 func (c *Conversation) buildStreamMessage(message any, opts []SendOption) (*types.Message, *sendConfig, error) {
 	sendCfg, err := parseSendOptions(opts)
 	if err != nil {
@@ -467,11 +460,10 @@ func (c *Conversation) executeStreamingPipeline(
 		return err
 	}
 
-	// Skip lifecycle hooks when pipeline is suspended for pending tools
-	if len(state.pendingTools) == 0 {
-		c.sessionHooks.IncrementTurn()
-		c.sessionHooks.SessionUpdate(ctx)
-		c.evalMW.dispatchTurnEvals(ctx)
+	// Skip lifecycle hooks while the turn is held on a client tool or an
+	// approval: Resume or Continue runs them when it completes the turn.
+	if len(state.pendingTools) == 0 && len(state.heldTools) == 0 {
+		c.endTurn(ctx)
 	}
 
 	return nil

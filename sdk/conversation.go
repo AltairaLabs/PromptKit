@@ -141,6 +141,13 @@ type Conversation struct {
 
 	// turnTools are the client tools the current turn offers (WithClientTools).
 	turnTools turnTools
+	// turnVars are the variables the current turn binds (WithJSONInput).
+	turnVars turnVars
+	// historyCleared is set once Clear or ReplaceHistory has emptied or
+	// replaced the history. A history with no assistant message is then known
+	// to await no call (awaitsNoCall); otherwise it may be one the
+	// conversation cannot see, and an answer is not refused for it.
+	historyCleared atomic.Bool
 
 	// Async tool handlers for HITL
 	asyncHandlers map[string]sdktools.AsyncToolCheck
@@ -156,6 +163,11 @@ type Conversation struct {
 	// in-memory store) and is therefore responsible for closing it. A store
 	// injected via WithPendingStore is owned by the caller and never closed here.
 	ownsPendingStore bool
+
+	// eventScope is the conversation IDs whose events are this
+	// conversation's: its own and its forks'. Nil for a conversation not
+	// built by Open or Fork, which then claims every event (OwnsEvent).
+	eventScope *conversationScope
 
 	// busRef is this conversation's reference on its event bus, released by
 	// Close. Nil once released, and on a conversation built without Open.
@@ -196,6 +208,19 @@ type Conversation struct {
 	mcpMu            sync.Mutex
 	mcpSnapshot      map[string][]*tools.ToolDescriptor
 	mcpGrantsChecked bool
+	// forkID is a fork's own conversation ID (its parent's with a "-fork"
+	// suffix), which its session hooks report; "" for a conversation that is
+	// not a fork. A fork shares its parent's config, whose conversationID is
+	// the parent's.
+	forkID string
+
+	// owned is what the conversation closes when it is done: the provider
+	// pool and what its options built (ownedResources). A fork shares its
+	// parent's, so the last of them to close closes it; releaseOwned makes
+	// each conversation release it once.
+	owned        *ownedResources
+	releaseOwned sync.Once
+
 	// eventsID is the session ID the conversation's tool events carry, set
 	// on the first pipeline build.
 	eventsID string
@@ -203,6 +228,12 @@ type Conversation struct {
 	// duplexToolsFresh is set once a duplex conversation's tools were brought
 	// up to date for its first input (refreshDuplexTools).
 	duplexToolsFresh atomic.Bool
+
+	// turnSkillsSelected is set once the skills selector has run for a turn
+	// of this conversation (selectTurnSkills). A conversation reopened on a
+	// held turn has not run it, so Resume and Continue run it on the held
+	// turn's user message (selectHeldTurnSkills).
+	turnSkillsSelected atomic.Bool
 
 	// streamingTools names the tools a realtime session declares on its
 	// streaming config (declareStreamingTools): the session holds them
@@ -405,10 +436,6 @@ func (c *Conversation) Send(ctx context.Context, message any, opts ...SendOption
 		return nil, inputErr
 	}
 
-	// Carry WithJSONInput-bound variables on the context so the send-scoped
-	// variable provider resolves them for this turn.
-	ctx = withSendVars(ctx, sendCfg.jsonInputVars)
-
 	// Refresh per-send skill index in case an external selector is
 	// configured. Runs after capability registration (which happens
 	// inside the pipeline build); calling it before is a no-op because
@@ -435,14 +462,26 @@ func (c *Conversation) Send(ctx context.Context, message any, opts ...SendOption
 
 	resp := c.buildResponse(ctx, result, startTime)
 
-	// Skip lifecycle hooks when pipeline is suspended for pending client tools.
-	// The hooks will fire when Resume() completes the turn instead.
-	if !resp.HasPendingClientTools() {
-		c.sessionHooks.IncrementTurn()
-		c.sessionHooks.SessionUpdate(ctx)
-		c.evalMW.dispatchTurnEvals(ctx) // nil-safe, no-op if middleware is nil
-	}
+	c.endTurnUnlessHeld(ctx, resp)
 	return resp, nil
+}
+
+// endTurnUnlessHeld runs the turn's lifecycle hooks (turn count, session
+// update, turn evals) when resp ends the turn. A turn held on a client tool
+// or an approval has not ended: the hooks run when Resume or Continue
+// completes it.
+func (c *Conversation) endTurnUnlessHeld(ctx context.Context, resp *Response) {
+	if resp.HasPendingClientTools() || len(resp.PendingTools()) > 0 {
+		return
+	}
+	c.endTurn(ctx)
+}
+
+// endTurn runs the turn's lifecycle hooks.
+func (c *Conversation) endTurn(ctx context.Context) {
+	c.sessionHooks.IncrementTurn()
+	c.sessionHooks.SessionUpdate(ctx)
+	c.evalMW.dispatchTurnEvals(ctx) // nil-safe, no-op if middleware is nil
 }
 
 // validateSendState checks if the conversation is in a valid state for Send().
@@ -510,8 +549,13 @@ func (c *Conversation) refreshDuplexTools() {
 // conversation, so the scope travels on the call. The skills ActiveSet does
 // not: every pipeline runs skill__ tools on the executor the conversation's
 // toolset binds to its own set (skills.SessionKey).
+//
+// It also attaches the turn's WithJSONInput variables as request variables
+// (variables.RequestVars), where a host's variables.Provider reads them, on
+// every round of the turn. The render takes them from the turn state
+// (turnVarProvider), not from the context.
 func (c *Conversation) withConversationState(ctx context.Context) context.Context {
-	return memory.WithScope(ctx, c.memoryScope)
+	return memory.WithScope(c.withTurnRequestVars(ctx), c.memoryScope)
 }
 
 // initConversationState gives the conversation its own capability state:
@@ -567,12 +611,57 @@ func (c *Conversation) applySkillFilter(state, filter string) {
 // skill the state allows, so the tools array does not change per turn
 // (#2957). It then brings the turn's tools up to date (refreshTools).
 func (c *Conversation) refreshSelectorBoundCapabilities(ctx context.Context, query string) {
+	c.selectTurnSkills(ctx, query)
+	// The turn's tools: its client tools, and any host tool registered since
+	// the last turn.
+	c.refreshTools()
+}
+
+// selectTurnSkills runs the skills selector on a turn's user text: its choice
+// narrows which skills skill__activate may activate for the rest of the turn
+// (skills.ActiveSet.SetSelection). Empty text narrows nothing.
+func (c *Conversation) selectTurnSkills(ctx context.Context, query string) {
 	if sc := c.skillsCapability(); sc != nil && c.skillSet != nil {
 		c.skillSet.SetSelection(sc.selectSkills(ctx, query, c.skillSet))
 	}
-	// The turn's tools: its client tools and skill selection, and any host
-	// tool registered since the last turn.
-	c.refreshTools()
+	c.turnSkillsSelected.Store(true)
+}
+
+// selectUserTurnSkills is selectTurnSkills for a turn that starts without a
+// Send (intpipeline.Config.UserTurn): a duplex session's typed text or
+// transcript, a VAD or ingestion pipeline's user message.
+func (c *Conversation) selectUserTurnSkills(ctx context.Context, msg *types.Message) {
+	c.selectTurnSkills(c.withConversationState(ctx), userTurnText(msg))
+}
+
+// selectHeldTurnSkills runs the skills selector for the turn Resume or
+// Continue carries on, when this conversation has not run it for a turn: it
+// was reopened on the held turn. The turn's selection is then recovered from
+// its user message, the last one in history. A conversation that selected
+// for the turn keeps that choice, or the lack of one after a workflow state
+// change.
+func (c *Conversation) selectHeldTurnSkills(ctx context.Context, history []types.Message) {
+	if c.turnSkillsSelected.Load() {
+		return
+	}
+	for i := len(history) - 1; i >= 0; i-- {
+		if history[i].Role == roleUser {
+			c.selectTurnSkills(ctx, userTurnText(&history[i]))
+			return
+		}
+	}
+}
+
+// userTurnText is a user message's text for the skills selector: its text
+// parts, or its Content when it has none.
+func userTurnText(msg *types.Message) string {
+	if text := extractUserText(msg); text != "" {
+		return text
+	}
+	if msg == nil {
+		return ""
+	}
+	return msg.Content
 }
 
 // skillsCapability returns the conversation's skills capability, or nil.
@@ -586,9 +675,10 @@ func (c *Conversation) skillsCapability() *SkillsCapability {
 }
 
 // preloadedSkillInstructions is the text appended to this conversation's system
-// prompt on every Send: the instructions of the skills marked preload, as
+// prompt on every Send, and read again before each later provider round of the
+// turn: the instructions of the skills marked preload, as
 // skills.Executor.PreloadedInstructions renders them for the state
-// (intpipeline.Config.SystemPromptSuffix).
+// (intpipeline.Config.SystemPromptSuffix, stage.TemplateStage.WithSystemPromptSuffix).
 func (c *Conversation) preloadedSkillInstructions() string {
 	sc := c.skillsCapability()
 	if sc == nil || sc.executor == nil {
@@ -811,10 +901,10 @@ func (c *Conversation) buildPipelineConfig(
 		PromptDeclarations:    promptDeclarations(c.pack),
 		Variables:             vars,
 		// Dynamic providers, then the conversation's live SetVar map, then
-		// per-send bindings — least to most specific. The live map has to be
+		// the turn's bindings (WithJSONInput) — least to most specific. The live map has to be
 		// read through a provider because the pipeline is built once, at
 		// Open(), and SetVar is called after (#1959).
-		VariableProviders:     appendSendScopedProvider(c.withSessionVars(c.config.variableProviders)),
+		VariableProviders:     c.withTurnVars(c.withSessionVars(c.config.variableProviders)),
 		StateStore:            store,
 		ConversationID:        conversationID,
 		UserID:                c.config.userID,
@@ -844,6 +934,7 @@ func (c *Conversation) buildPipelineConfig(
 		ToolSelector:          c.config.selectors[c.config.toolSelectorName],
 		Toolset:               c.toolset(),
 		RefreshTools:          c.refreshTools,
+		UserTurn:              c.selectUserTurnSkills,
 		ToolCatalog:           c.toolCatalog(),
 		ToolCatalogSource:     c.toolCatalog,
 		SessionMCPToolsSource: c.sessionMCPTools,
@@ -1708,7 +1799,26 @@ func (c *Conversation) Messages(ctx context.Context) []types.Message {
 // This keeps the system prompt and variables but removes all user/assistant
 // messages. Useful for starting fresh within the same conversation session.
 // In duplex mode, this will close the session first if actively streaming.
+//
+// Clearing a turn held on a client tool or an approval clears the held calls
+// with the rest of the history, as [Conversation.ReplaceHistory] with an empty
+// history does: answers recorded for the turn are discarded, an answer for
+// one of its calls (SendToolResult, ResolveTool, ...) is refused with
+// [ErrToolCallNotAwaited], and Resume and Continue have no turn to resume.
+//
+// It waits for a running turn to end, so it must not be called from inside
+// one of the conversation's own turns (a tool handler of the conversation).
 func (c *Conversation) Clear() error {
+	// TODO: Clear should accept a context parameter in a future API revision
+	// instead of using context.Background().
+	ctx := context.Background()
+
+	release, err := c.turn.acquire(ctx, c)
+	if err != nil {
+		return err
+	}
+	defer release()
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -1716,16 +1826,29 @@ func (c *Conversation) Clear() error {
 		return ErrConversationClosed
 	}
 
-	// TODO: Clear should accept a context parameter in a future API revision
-	// instead of using context.Background().
-	ctx := context.Background()
-
 	// For duplex mode, close the session first
 	if c.mode == DuplexMode && c.duplexSession != nil {
 		_ = c.duplexSession.Close()
 	}
 
-	return c.getBaseSession().Clear(ctx)
+	if err := c.getBaseSession().Clear(ctx); err != nil {
+		return err
+	}
+	c.historyCleared.Store(true)
+	c.discardAbandonedResolutions()
+	return nil
+}
+
+// forkObservers gives fork its session hooks, continuing c's turn count, and
+// its eval middleware: the pack's evals judge the fork's turns as they judge
+// the parent's.
+func (c *Conversation) forkObservers(fork *Conversation) {
+	fork.sessionHooks = newSessionHookDispatcher(fork.hookRegistry, fork.sessionInfo)
+	fork.sessionHooks.continueFrom(c.sessionHooks)
+	if c.config != nil {
+		fork.sessionHooks.caller = c.config.caller
+	}
+	fork.evalMW = newEvalMiddleware(fork)
 }
 
 // Fork creates a copy of the current conversation state.
@@ -1743,11 +1866,18 @@ func (c *Conversation) Clear() error {
 //
 // The fork gets a copy of the message history and variables, its own session
 // ID (the original's with a "-fork" suffix), tool registry, pending tool calls,
-// active skills and memory scope. Handlers registered with OnTool, OnToolCtx,
+// active skills and memory scope. Over a host registry (WithToolRegistry) the
+// fork's tool registry is a child of the host's, as the original's is, so a
+// tool the host registers later reaches the fork too. Handlers registered with OnTool, OnToolCtx,
 // OnToolHTTP, OnToolExecutor, OnToolAsync and the client tool handlers are
 // copied, and the fork acts for the same caller (WithCaller). The fork shares the original's
 // providers, MCP servers, hooks and event bus, and the event bus stays open
-// until the original and every fork have closed.
+// until the original and every fork have closed. So do the providers and the
+// state store the options built: the last of the original and its forks to
+// close closes them. The fork's session hooks
+// report its own ID as the SessionEvent's ConversationID, as its events and
+// state store do, and number its turns after the ones it copied: the fork's
+// first completed turn of a two-turn conversation is TurnIndex 3.
 //
 // The fork starts with the original's active skills. A fork of a workflow
 // state's conversation runs its own copy of the workflow, from the state and
@@ -1801,9 +1931,12 @@ func (c *Conversation) Fork() (*Conversation, error) {
 	ctx := context.Background()
 
 	// The fork's registry is the runtime's copy of the parent's descriptors:
-	// full copies, so a change in the fork does not reach the parent's. The
-	// parent's executors are adopted after the fork's build registers its own.
-	forkRegistry := c.toolRegistry.DetachedCopy()
+	// full copies, so a change in the fork does not reach the parent's. Over a
+	// host registry (WithToolRegistry) it is a new child of the host's, as
+	// Open makes, so a tool the host registers later reaches the fork too,
+	// and what the fork registers for itself stays its own. The parent's
+	// executors are adopted after the fork's build registers its own.
+	forkRegistry := c.forkRegistry()
 
 	// Create the forked conversation
 	forkPendingStore, forkOwnsPending := newPendingStore(c.config)
@@ -1840,11 +1973,10 @@ func (c *Conversation) Fork() (*Conversation, error) {
 		streamingTools:    c.streamingTools,
 		streamingToolDefs: c.streamingToolDefs,
 	}
-	fork.sessionHooks = newSessionHookDispatcher(fork.hookRegistry, fork.sessionInfo)
-	if c.config != nil {
-		fork.sessionHooks.caller = c.config.caller
-	}
+	fork.forkID = forkID
+	c.forkObservers(fork)
 	c.copyTurnTools(fork)
+	fork.setTurnVars(c.turnVarsSnapshot())
 	// A fork gets its own active skills and memory scope: what it activates
 	// must not reach the conversation it was forked from, and vice versa. Its
 	// skills start as the parent's are now, so its toolset is computed from
@@ -1905,6 +2037,16 @@ func (c *Conversation) Fork() (*Conversation, error) {
 		fork.duplexSession = forkSession
 	}
 
+	// The fork's events carry its own ID: they belong to the fork, and to the
+	// parent and what it was forked from, whose listeners receive them.
+	fork.eventScope = c.eventScope.fork(fork.ID())
+
+	// The fork runs on the parent's providers and stores, so it holds them
+	// too: the last of them to close closes them.
+	if c.owned.acquire() {
+		fork.owned = c.owned
+	}
+
 	// The fork publishes to the parent's bus, so it holds a reference too:
 	// the bus closes when the last of them closes. Taken last, so a fork that
 	// failed to build never holds one.
@@ -1950,6 +2092,15 @@ func (c *Conversation) startOTelSession(ctx context.Context) {
 // after the last chunk is queued), so wait for the responses you expect
 // before closing. To stop a voice session at once, cancel the context passed
 // to [Conversation.Start].
+//
+// Close closes the providers in the conversation's pool (WithProvider's
+// included) and what its options built: the TTS, STT, embedding, rerank and
+// inference providers, a runtime config's sandboxes, and the state store a
+// runtime config built (its redis client, for one). A state store passed with
+// [WithStateStore] is the caller's and stays open. A fork shares them, so they
+// are closed once, by the last of this conversation and its forks to close.
+// The states of a workflow close their own; the workflow closes the state
+// store its runtime config built when it ends.
 //
 // An event bus the SDK created is closed last, once this conversation and
 // any forks of it are all closed. Before closing it, Close waits up to one
@@ -2046,6 +2197,7 @@ func (c *Conversation) releaseOpenResources() {
 			_ = closer.Close()
 		}
 	}
+	c.releaseOwned.Do(func() { _ = c.owned.releaseRefused() })
 }
 
 func (c *Conversation) failOpen(err error) (*Conversation, error) {
@@ -2284,12 +2436,11 @@ func (c *Conversation) releaseResources() []error {
 func (c *Conversation) closeOwnedServices() []error {
 	var errs []error
 
-	// Close the provider pool — closes every provider registered via
-	// WithProvider, WithAutoSummarize, etc. in one shot.
-	if c.config != nil && c.config.providers != nil {
-		if err := c.config.providers.Close(); err != nil {
-			errs = append(errs, fmt.Errorf("failed to close provider pool: %w", err))
-		}
+	// Release the provider pool — every provider registered via WithProvider,
+	// WithAutoSummarize, etc. — and what the options built: the last of the
+	// conversation and its forks to close closes them.
+	if err := c.releaseOwnedResources(); err != nil {
+		errs = append(errs, err)
 	}
 
 	// Close server executor (terminates long-running subprocesses)
@@ -2309,6 +2460,14 @@ func (c *Conversation) closeOwnedServices() []error {
 	}
 
 	return errs
+}
+
+// releaseOwnedResources releases the conversation's hold on its owned
+// resources, once.
+func (c *Conversation) releaseOwnedResources() error {
+	var err error
+	c.releaseOwned.Do(func() { err = c.owned.release() })
+	return err
 }
 
 // deregisterFromShutdownManager removes the conversation from its shutdown
@@ -2341,6 +2500,18 @@ func (c *Conversation) EventBus() events.Bus {
 	return c.config.eventBus
 }
 
+// OwnsEvent reports whether e belongs to this conversation. On a bus supplied
+// with [WithEventBus], which other conversations may share, that is an event
+// this conversation or a fork of it published, by the event's ConversationID
+// (its SessionID when it carries none); an event that names neither is
+// attributed to no conversation and is reported as owned. On the bus the SDK
+// created for the conversation, every event is its own, the host's included.
+// The [hooks] helpers and the AG-UI adapter deliver only the events this
+// reports.
+func (c *Conversation) OwnsEvent(e *events.Event) bool {
+	return c.eventScope.holds(e)
+}
+
 // OwnSubscription ties a subscription on [Conversation.EventBus] to this
 // conversation: unsubscribe runs when the conversation, and every fork sharing
 // its bus, has closed. On a closed conversation it runs at once.
@@ -2366,7 +2537,10 @@ func (c *Conversation) sessionInfo() (sessionID, conversationID string, messages
 		sessionID = c.ID()
 		messages = c.Messages(context.Background())
 	}
-	if c.config != nil {
+	switch {
+	case c.forkID != "":
+		conversationID = c.forkID
+	case c.config != nil:
 		conversationID = c.config.conversationID
 	}
 	return sessionID, conversationID, messages
@@ -2451,6 +2625,18 @@ func promptDeclarations(p *pack.Pack) map[string]*packspec.Prompt {
 		out[task] = packspec.Clone(pr)
 	}
 	return out
+}
+
+// forkRegistry returns the registry a fork of c runs on. Over a host registry
+// (WithToolRegistry) it is a new conversation registry of the host's, as Open
+// makes (conversationRegistry): the host link is kept, the pack's descriptors
+// are fresh copies, and the fork's own executors are its own. Otherwise it is
+// a full copy of c's descriptors (Registry.DetachedCopy).
+func (c *Conversation) forkRegistry() *tools.Registry {
+	if c.config == nil || c.config.toolRegistry == nil || c.pack == nil {
+		return c.toolRegistry.DetachedCopy()
+	}
+	return conversationRegistry(c.config, pack.ToToolRepository(c.pack))
 }
 
 // copyHandlerMap returns a copy of m that is never nil, so the copy can be

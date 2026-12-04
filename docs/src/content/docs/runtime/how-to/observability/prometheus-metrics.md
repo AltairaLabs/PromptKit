@@ -65,6 +65,8 @@ conv, err := sdk.Open(pack, "support", sdk.WithMetrics(collector, map[string]str
 
 The keys of the map must match `InstanceLabels`. Their order does not matter.
 
+Each conversation counts its own calls and its forks' under its own label values, even when conversations share an event bus (`sdk.WithEventBus`, `sdk.OpenMultiAgent`), so a call is counted once.
+
 ## 3. Watch event-bus drops (voice pipelines)
 
 `NewCollector` registers the audio health counters. Register the event-bus counter yourself, against the bus your conversations publish on:

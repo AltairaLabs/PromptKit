@@ -22,6 +22,15 @@ func TestMergeBuilderConnectsAllUpstreams(t *testing.T) {
 	assert.ElementsMatch(t, []string{"a", "b"}, p.findUpstreamStages("merge"))
 }
 
+func TestRootStagesNamesTheStagesNoEdgeLeadsTo(t *testing.T) {
+	b := NewPipelineBuilder().
+		AddStage(NewPassthroughStage("router")).
+		Chain(NewPassthroughStage("x"), NewPassthroughStage("y")).
+		AddStage(NewPassthroughStage("z")).
+		Connect("router", "x")
+	assert.Equal(t, []string{"router", "z"}, b.RootStages())
+}
+
 func TestBuildRejectsFanInIntoNonMultiInputStage(t *testing.T) {
 	a := NewPassthroughStage("a")
 	b := NewPassthroughStage("b")

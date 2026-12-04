@@ -420,8 +420,10 @@ func TestDuplexTurnEvals_VADModeRunsPerTurn(t *testing.T) {
 			}, sortedTranscripts(turnEval))
 			updates := hook.seen()
 			require.Len(t, updates, 2)
-			assert.Equal(t, []int{1, 2}, []int{updates[0].TurnIndex, updates[1].TurnIndex},
-				"OnSessionUpdate counts the turns this conversation ran, as on the text path")
+			// The 0-based turn's update reports the turns completed by then.
+			assert.Equal(t, []int{tc.want[0] + 1, tc.want[1] + 1}, []int{updates[0].TurnIndex, updates[1].TurnIndex},
+				"OnSessionUpdate counts the conversation's completed turns, the stored ones included, "+
+					"as on the text path")
 		})
 	}
 }

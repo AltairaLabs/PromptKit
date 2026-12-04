@@ -211,10 +211,10 @@ Keep the sources separate. Pointing grounding at the memory store surfaces the s
 
 ## Troubleshoot
 
-`OpenDuplex`, `OpenDuplexContext`, `OpenVoice` and `OpenVoiceContext` return an error when a retriever is configured, because the retrieval stage waits for the turn's input to close and a duplex session's input stays open:
+`OpenDuplex`, `OpenDuplexContext`, `OpenVoice` and `OpenVoiceContext` return an error when a retriever is configured, in a realtime session, a VAD session (`WithVADMode`) and a `WithIngestion` session alike, because the retrieval stage waits for the turn's input to close and a duplex session's input stays open:
 
 ```text
-ambient grounding (a memory retriever) is not supported with a duplex provider: ...
+ambient grounding (a memory retriever) is not supported in a duplex session (a realtime provider, VAD mode or a custom ingestion graph): ...
 ```
 
 In a voice or realtime session, use the memory tools, or retrieve yourself and pass the result as a variable.

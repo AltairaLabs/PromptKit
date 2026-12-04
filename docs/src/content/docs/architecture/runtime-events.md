@@ -265,7 +265,7 @@ hooks.On(conv, events.EventToolCallStarted, func(e *events.Event) {
 })
 ```
 
-The AG-UI adapter forwards a conversation's bus events to the frontend as `RAW` events when you pass `agui.WithRuntimeEvents`. Name event types to forward only those; with none, every event is forwarded. The bus delivers asynchronously, so a `RAW` event is not ordered against the run's other events, and the adapter sends only events delivered while the run is open. A bus shared by several conversations carries all of their events, so filter on the payload's `SessionID` or `ConversationID`. See [AG-UI](/concepts/ag-ui/).
+The AG-UI adapter forwards a conversation's bus events to the frontend as `RAW` events when you pass `agui.WithRuntimeEvents`. Name event types to forward only those; with none, every event is forwarded. The bus delivers asynchronously, so a `RAW` event is not ordered against the run's other events, and the adapter sends only events delivered while the run is open. On a bus shared by several conversations, a run forwards only its own conversation's events and its forks'; for a workflow, those of the conversation active when the run starts. See [AG-UI](/concepts/ag-ui/).
 
 ## Use cases
 

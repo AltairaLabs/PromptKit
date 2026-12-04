@@ -3,8 +3,11 @@ package sdk
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
+	"maps"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -107,6 +110,39 @@ func WithRuntimeConfig(path string) Option {
 	}
 }
 
+// peekRuntimeConfig is applyRuntimeConfig for an entry point reading the
+// options before it opens: it needs the logger, and the state store only when
+// it reads the store. The store is built here once then, and the entry point
+// hands it to the open (pinStateStore).
+func peekRuntimeConfig(c *config, spec *pkgconfig.RuntimeConfigSpec) error {
+	if c.peekStateStore {
+		if err := applyRuntimeStateStore(c, spec); err != nil {
+			return err
+		}
+	}
+	applyRuntimeLogging(c, spec)
+	return nil
+}
+
+// applyRuntimeSandboxHooks resolves the declared sandboxes, which the
+// conversation owns, then applies the exec hooks (which may reference them by
+// name). It returns the sandboxes, which selectors may reference too.
+func applyRuntimeSandboxHooks(
+	c *config, spec *pkgconfig.RuntimeConfigSpec,
+) (map[string]sandbox.Sandbox, error) {
+	resolved, err := hooks.ResolveSandboxes(spec.Sandboxes)
+	if err != nil {
+		return nil, fmt.Errorf("resolving sandboxes from runtime config: %w", err)
+	}
+	for _, name := range slices.Sorted(maps.Keys(resolved)) {
+		c.own(resolved[name])
+	}
+	if err := applyExecHooks(c, spec.Hooks, resolved); err != nil {
+		return nil, fmt.Errorf("applying exec hooks from runtime config: %w", err)
+	}
+	return resolved, nil
+}
+
 // applyRuntimeConfig applies a RuntimeConfigSpec to the SDK config struct.
 //
 // # Security: Trust Boundary
@@ -118,6 +154,10 @@ func WithRuntimeConfig(path string) Option {
 // without review, as they can execute arbitrary commands with the privileges
 // of the host process.
 func applyRuntimeConfig(c *config, spec *pkgconfig.RuntimeConfigSpec) error {
+	if c.peek {
+		return peekRuntimeConfig(c, spec)
+	}
+
 	// Route every declared provider by its role: llm/image/video into the agent
 	// pool (first declared becomes the agent unless one is already set
 	// programmatically, the rest stay pooled by ID), tts/stt/embedding/
@@ -143,19 +183,10 @@ func applyRuntimeConfig(c *config, spec *pkgconfig.RuntimeConfigSpec) error {
 		return err
 	}
 
-	// Apply state store (only if not already set)
-	if spec.StateStore != nil && c.stateStore == nil {
-		store, err := createStateStoreFromConfig(spec.StateStore)
-		if err != nil {
-			return fmt.Errorf("creating state store from runtime config: %w", err)
-		}
-		c.stateStore = store
+	if err := applyRuntimeStateStore(c, spec); err != nil {
+		return err
 	}
-
-	// Apply logging (only if not already set)
-	if spec.Logging != nil && c.logger == nil {
-		c.logger = buildLoggerFromSpec(spec.Logging)
-	}
+	applyRuntimeLogging(c, spec)
 
 	// Apply exec tool configs from RuntimeConfig tools map
 	applyExecToolConfigs(c, spec.Tools)
@@ -163,14 +194,9 @@ func applyRuntimeConfig(c *config, spec *pkgconfig.RuntimeConfigSpec) error {
 	// Apply exec eval handlers from RuntimeConfig evals map
 	applyExecEvalHandlers(c, spec.Evals)
 
-	// Resolve declared sandboxes, then apply exec hooks (which may
-	// reference them by name).
-	resolved, err := hooks.ResolveSandboxes(spec.Sandboxes)
+	resolved, err := applyRuntimeSandboxHooks(c, spec)
 	if err != nil {
-		return fmt.Errorf("resolving sandboxes from runtime config: %w", err)
-	}
-	if err := applyExecHooks(c, spec.Hooks, resolved); err != nil {
-		return fmt.Errorf("applying exec hooks from runtime config: %w", err)
+		return err
 	}
 
 	// Resolve declared selectors (exec-backed) and wire the skills
@@ -191,6 +217,29 @@ func applyRuntimeConfig(c *config, spec *pkgconfig.RuntimeConfigSpec) error {
 	}
 
 	return nil
+}
+
+// applyRuntimeStateStore builds the runtime config's state store, unless an
+// earlier option already set one. The conversation closes the store it
+// built.
+func applyRuntimeStateStore(c *config, spec *pkgconfig.RuntimeConfigSpec) error {
+	if spec.StateStore == nil || c.stateStore != nil {
+		return nil
+	}
+	store, closer, err := createStateStoreFromConfig(spec.StateStore)
+	if err != nil {
+		return fmt.Errorf("creating state store from runtime config: %w", err)
+	}
+	c.stateStore, c.stateStoreCloser = store, closer
+	return nil
+}
+
+// applyRuntimeLogging builds the runtime config's logger, unless an earlier
+// option already set one.
+func applyRuntimeLogging(c *config, spec *pkgconfig.RuntimeConfigSpec) {
+	if spec.Logging != nil && c.logger == nil {
+		c.logger = buildLoggerFromSpec(spec.Logging)
+	}
 }
 
 // applyDeprecatedProviderBlocks applies the per-capability provider blocks
@@ -389,6 +438,7 @@ func applyEmbeddingProviders(
 			return fmt.Errorf("embedding provider %q: %w", id, err)
 		}
 		c.embeddingProviders[id] = instance
+		c.own(instance)
 		c.embeddingProviderIDs = append(c.embeddingProviderIDs, id)
 	}
 	// Default RAG provider: first declared, unless one is already wired.
@@ -439,6 +489,7 @@ func applyTTSProviders(
 			return fmt.Errorf("TTS provider %q: %w", id, err)
 		}
 		c.ttsProviders[id] = instance
+		c.own(instance)
 		c.ttsProviderIDs = append(c.ttsProviderIDs, id)
 	}
 	if c.ttsService == nil && len(c.ttsProviderIDs) > 0 {
@@ -485,6 +536,7 @@ func applySTTProviders(
 			return fmt.Errorf("STT provider %q: %w", id, err)
 		}
 		c.sttProviders[id] = instance
+		c.own(instance)
 		c.sttProviderIDs = append(c.sttProviderIDs, id)
 	}
 	if c.sttService == nil && len(c.sttProviderIDs) > 0 {
@@ -508,7 +560,7 @@ func applyInferenceProviders(
 		if id == "" {
 			id = ip.Type
 		}
-		p, err := buildInferenceProvider(
+		p, err := buildInferenceProvider(c,
 			id, ip.Type, ip.Model, ip.BaseURL, ip.Credential, ip.AdditionalConfig, nil, base.HTTPTuning{})
 		if err != nil {
 			return fmt.Errorf("inference provider %q: %w", id, err)
@@ -673,43 +725,49 @@ func createProviderFromConfig(
 	return providers.CreateProviderFromSpec(spec)
 }
 
-// createStateStoreFromConfig creates a statestore.Store from a StateStoreConfig.
-func createStateStoreFromConfig(cfg *pkgconfig.StateStoreConfig) (statestore.Store, error) {
+// createStateStoreFromConfig creates a statestore.Store from a StateStoreConfig,
+// and what closes what it opened: the redis client a redis store runs on, or
+// the file store. A memory store needs no closing (nil closer).
+func createStateStoreFromConfig(cfg *pkgconfig.StateStoreConfig) (statestore.Store, io.Closer, error) {
 	switch cfg.Type {
 	case "", "memory":
-		return statestore.NewMemoryStore(), nil
+		return statestore.NewMemoryStore(), nil, nil
 	case "redis":
 		if cfg.Redis == nil {
-			return nil, fmt.Errorf("redis configuration is required when type is 'redis'")
+			return nil, nil, fmt.Errorf("redis configuration is required when type is 'redis'")
 		}
-		client := redis.NewClient(&redis.Options{
-			Addr:     cfg.Redis.Address,
-			Password: cfg.Redis.Password,
-			DB:       cfg.Redis.Database,
-		})
 		var opts []statestore.RedisOption
 		if cfg.Redis.TTL != "" {
 			ttl, err := time.ParseDuration(cfg.Redis.TTL)
 			if err != nil {
-				return nil, fmt.Errorf("invalid TTL duration %q: %w", cfg.Redis.TTL, err)
+				return nil, nil, fmt.Errorf("invalid TTL duration %q: %w", cfg.Redis.TTL, err)
 			}
 			opts = append(opts, statestore.WithTTL(ttl))
 		}
 		if cfg.Redis.Prefix != "" {
 			opts = append(opts, statestore.WithPrefix(cfg.Redis.Prefix))
 		}
-		return statestore.NewRedisStore(client, opts...), nil
+		client := redis.NewClient(&redis.Options{
+			Addr:     cfg.Redis.Address,
+			Password: cfg.Redis.Password,
+			DB:       cfg.Redis.Database,
+		})
+		return statestore.NewRedisStore(client, opts...), client, nil
 	case "file":
-		return createFileStateStore(cfg.File)
+		store, err := createFileStateStore(cfg.File)
+		if err != nil {
+			return nil, nil, err
+		}
+		return store, store, nil
 	default:
-		return nil, fmt.Errorf("unsupported state store type: %s", cfg.Type)
+		return nil, nil, fmt.Errorf("unsupported state store type: %s", cfg.Type)
 	}
 }
 
 const hoursPerDay = 24
 
 // createFileStateStore builds a file-backed statestore from FileStateStoreConfig.
-func createFileStateStore(cfg *pkgconfig.FileStateStoreConfig) (statestore.Store, error) {
+func createFileStateStore(cfg *pkgconfig.FileStateStoreConfig) (*file.Store, error) {
 	if cfg == nil || cfg.Root == "" {
 		return nil, fmt.Errorf("state_store.file.root is required when type is 'file'")
 	}

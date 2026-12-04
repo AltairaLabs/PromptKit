@@ -242,7 +242,8 @@ func writePreloadedGrantSkill(t *testing.T) skills.SkillSource {
 // A preloaded skill is active from the start: its tools are in the first
 // round's array and its instructions in the system prompt, so it costs no
 // array change. Deactivating it keeps both until the state changes, except
-// that revoke_and_forget takes the instructions out of the system prompt.
+// that revoke_and_forget takes the instructions out of the system prompt from
+// the next round on.
 func TestSkillsDeactivate_PreloadedSkill(t *testing.T) {
 	const section = "## Skill: refund-processing\n\nFollow the refund policy."
 	for _, tc := range []struct {
@@ -278,14 +279,13 @@ func TestSkillsDeactivate_PreloadedSkill(t *testing.T) {
 				assert.Equal(t, grantedTools, r.tools, "round %d: the preloaded grant is there from the start", i+1)
 			}
 			assert.Equal(t, "You are a support agent.\n\n"+section, rounds[0].system)
-			// The system prompt is rendered once per turn: the turn that
-			// deactivated keeps it.
-			assert.Equal(t, rounds[0].system, rounds[1].system)
-			assert.Equal(t, rounds[0].system, rounds[2].system)
+			assert.Equal(t, rounds[0].system, rounds[1].system, "the round that deactivates is sent it")
 			if tc.keepsPrompt {
+				assert.Equal(t, rounds[0].system, rounds[2].system, "the turn's next round is unchanged")
 				assert.Equal(t, rounds[0].system, rounds[3].system, "the next turn's system prompt is unchanged")
 			} else {
-				assert.Equal(t, "You are a support agent.", rounds[3].system, "forgotten from the next turn")
+				assert.Equal(t, "You are a support agent.", rounds[2].system, "forgotten from the next round")
+				assert.Equal(t, "You are a support agent.", rounds[3].system, "and from the next turn")
 			}
 		})
 	}

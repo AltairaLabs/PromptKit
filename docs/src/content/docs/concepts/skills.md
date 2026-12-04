@@ -130,7 +130,7 @@ What `skill__deactivate` does is set by RuntimeConfig's `spec.skills.deactivate`
 | `noop` | Yes: the call succeeds and changes nothing | Unchanged | Stay | Kept |
 | `revoke_and_forget` | No | Unchanged until the state changes | Stripped from what the model is sent | Lost from that point |
 
-Under `revoke_and_forget`, each round replaces the result of the skill's earlier activations with `Skill "<name>" was deactivated; its instructions were removed.` A preloaded skill's section leaves the system prompt from the next turn. The conversation's stored history keeps the instructions. Activating the skill again brings back its tools, in the place they held in the array, and its instructions.
+Under `revoke_and_forget`, each round replaces the result of the skill's earlier activations with `Skill "<name>" was deactivated; its instructions were removed.` A preloaded skill's section leaves the system prompt from the next round, within the same turn. The conversation's stored history keeps the instructions. Activating the skill again brings back its tools, in the place they held in the array, and its instructions.
 
 A revoked skill does not count toward the maximum active skills limit.
 

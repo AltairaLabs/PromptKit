@@ -142,8 +142,9 @@ Consequences, and they bite:
   but an appended non-turn message on Gemini Live). So `SetVar`, dynamic
   providers and `WithJSONInput` bindings are fixed at the first input;
   `duplexSession.SetVar` warns once when called after that. Ambient grounding
-  (`WithRetriever`) cannot run in duplex at all and `Build` refuses it
-  (`ErrRetrieverUnsupportedInDuplex`). See #1962 and
+  (`WithRetriever`) cannot run in duplex at all — realtime, VAD or
+  `WithIngestion` — and `Build` refuses it (`ErrRetrieverUnsupportedInDuplex`);
+  a token budget (`WithTokenBudget`) is ignored there with a warning. See #1962 and
   `sdk/integration/duplex_setvar_render_test.go`.
 
 ### 3. Deferred Workflow Transitions
@@ -200,3 +201,26 @@ conversation with `Open()`/`OpenDuplex()` from a pack, drive it with `Send()`, a
 what the caller gets back (the response text, tool results, emitted events) or what the
 mock provider received (the rendered system prompt, the tools offered). Don't assert that
 a handler or the provider was called without asserting what it was called with.
+
+### The feature × entry-point matrix
+
+Most SDK regressions live in a *combination*: a feature that works on `Send` but not on
+`Resume`, a fork, a workflow state, a composition step or a duplex turn.
+`TestFeatureEntryMatrix` (`matrix_*_test.go`) runs every session feature through every way
+of running a model round and asserts what the round saw. `TestMatrixCoverage` keeps it
+current: every exported `With*` option and every exported method of `Conversation`,
+`WorkflowConversation`, `MultiAgentSession` and `PackTemplate` must be classified in
+`mxCoverage` (`matrix_coverage_test.go`), so a new one fails the test until you do.
+
+- **New option or method a round can observe** → add an `mxFeature` (register it with
+  `var _ = mxRegister(...)` in a `matrix_feature_<group>_test.go` file) and classify it
+  `"feature: <name>"`.
+- **New way to run a round** (an entry point) → add an `mxEntry` with its kind in
+  `mxEntryKinds`, classify it `"entry: <name>"`, and run the whole matrix: every existing
+  feature now runs through it.
+- **Neither** → `"none: <why a round cannot observe it>"`. `"gap: <reason>"` marks known
+  uncovered surface; the test logs every gap, and adding one needs the same justification
+  as skipping a test.
+- **A cell that fails** is a bug until shown otherwise. A cell may be skipped only through
+  the feature's `notApplicable` (per entry, or `"kind:<kind>"`), with the documented reason
+  and a citation: never because the feature is inconvenient to observe there.

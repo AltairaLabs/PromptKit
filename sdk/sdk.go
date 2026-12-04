@@ -186,6 +186,7 @@ func initConversation(
 	// Load and validate pack
 	p, prompt, err := loadAndValidatePack(packPath, promptName, cfg)
 	if err != nil {
+		cfg.closeBuilt()
 		return nil, nil, err
 	}
 
@@ -220,13 +221,46 @@ type conversationSources struct {
 	callCheck *callProviderCheck
 }
 
+// conversationRegistry returns a new conversation's OWN registry, holding the
+// pack's tool descriptors (packTools).
+//
+// When the host supplied a registry (WithToolRegistry), it is a child of it:
+// the child inherits the host's tool descriptors and executors but owns the
+// executors this conversation registers, so two conversations over one host
+// registry do not overwrite each other's executors -- and with them the
+// per-conversation state those executors hold (#2011). The pack's descriptors
+// are the child's own, beneath the host's: a host descriptor of the same name
+// wins, and the shared host registry is never written with them.
+func conversationRegistry(cfg *config, packTools tools.ToolRepository) *tools.Registry {
+	var toolReg *tools.Registry
+	if cfg.toolRegistry != nil {
+		toolReg = cfg.toolRegistry.ChildWithRepository(packTools)
+	} else {
+		toolReg = tools.NewRegistryWithRepository(packTools)
+	}
+	// Mock tools store their file outputs in the media storage
+	// WithMediaStorage configures, on this conversation's registry only.
+	if cfg.mediaStorage != nil {
+		mockmedia.Install(toolReg, cfg.mediaStorage)
+	}
+	return toolReg
+}
+
 // prepareConversation is everything sdk.Open and PackTemplate.Open do between
 // finding the prompt and opening a session, shared so the two paths cannot
 // drift (#2202, #2211): providers, gates, the conversation itself, its
 // executors, capabilities, event bus and hooks.
+//
+// What the options built is the conversation's (ownedResources) once it
+// exists; a refusal before then closes it.
 func prepareConversation(
 	p *pack.Pack, prompt *pack.Prompt, promptName string, cfg *config, src conversationSources,
-) (*Conversation, providers.Provider, error) {
+) (_ *Conversation, _ providers.Provider, err error) {
+	defer func() {
+		if err != nil {
+			cfg.closeBuilt() // nothing left once the conversation took it over
+		}
+	}()
 	// Resolve the agent provider (when a call can use it) and store it in config
 	if agentErr := resolveAgentProvider(cfg, p); agentErr != nil {
 		return nil, nil, agentErr
@@ -238,23 +272,7 @@ func prepareConversation(
 	// provider is resolved from the pool.
 	applyMediaSettingsToPool(cfg)
 
-	// Every conversation gets its OWN registry. When the host supplied one
-	// (WithToolRegistry), take a child of it: the child inherits the host's tool
-	// descriptors and executors but owns the ones this conversation registers,
-	// so two conversations over one host registry no longer overwrite each
-	// other's executors -- and with them the per-conversation state those
-	// executors hold. See #2011.
-	var toolReg *tools.Registry
-	if cfg.toolRegistry != nil {
-		toolReg = cfg.toolRegistry.Child()
-	} else {
-		toolReg = tools.NewRegistryWithRepository(src.tools)
-	}
-	// Mock tools store their file outputs in the media storage
-	// WithMediaStorage configures, on this conversation's registry only.
-	if cfg.mediaStorage != nil {
-		mockmedia.Install(toolReg, cfg.mediaStorage)
-	}
+	toolReg := conversationRegistry(cfg, src.tools)
 
 	// Everything that can refuse the pack runs before the conversation exists:
 	// creating it starts a pending store, and a refused Open would otherwise
@@ -279,6 +297,7 @@ func prepareConversation(
 	// Create conversation
 	pendingStore, ownsPending := newPendingStore(cfg)
 	conv := &Conversation{
+		owned:            newOwnedResources(cfg),
 		provider:         callProv,
 		pack:             p,
 		prompt:           prompt,
@@ -404,6 +423,8 @@ func completeOpen(
 		// StateStoreLoad/Save middleware in the pipeline.
 		return conv.failOpen(err)
 	}
+	conv.eventScope = conv.config.busScope
+	conv.eventScope.add(conv.ID())
 
 	// Finalize conversation (eval middleware, session start hooks)
 	finalizeConversation(ctx, conv)
@@ -431,36 +452,46 @@ func finalizeConversation(ctx context.Context, conv *Conversation) {
 	conv.sessionHooks.SessionStart(ctx)
 }
 
-// applyOptions applies the configuration options and validates cross-option constraints.
+// applyOptions applies the configuration options and validates cross-option
+// constraints. When an option or a constraint refuses, what the options built
+// so far is closed.
 func applyOptions(promptName string, opts []Option) (*config, error) {
 	cfg := &config{promptName: promptName}
+	if err := cfg.applyAndValidate(opts); err != nil {
+		cfg.closeBuilt()
+		return nil, err
+	}
+	return cfg, nil
+}
+
+// applyAndValidate applies opts to c and checks the constraints between them.
+func (c *config) applyAndValidate(opts []Option) error {
 	for _, opt := range opts {
-		if err := opt(cfg); err != nil {
-			return nil, fmt.Errorf("failed to apply option: %w", err)
+		if err := opt(c); err != nil {
+			return fmt.Errorf("failed to apply option: %w", err)
 		}
 	}
 
 	// Build WithGuardrail specs now that every option has been seen — in
 	// particular WithEvalRegistry, which an eval-backed guardrail resolves its
 	// type against (#1717).
-	if err := cfg.resolveGuardrails(); err != nil {
-		return nil, err
+	if err := c.resolveGuardrails(); err != nil {
+		return err
 	}
 
 	// Validate RAG context option dependencies
-	if cfg.contextWindow > 0 && cfg.stateStore == nil {
-		return nil, fmt.Errorf("WithContextWindow requires WithStateStore")
+	if c.contextWindow > 0 && c.stateStore == nil {
+		return fmt.Errorf("WithContextWindow requires WithStateStore")
 	}
-	if cfg.retrievalProvider != nil {
-		if err := cfg.enableRetrieval(); err != nil {
-			return nil, err
+	if c.retrievalProvider != nil {
+		if err := c.enableRetrieval(); err != nil {
+			return err
 		}
 	}
-	if cfg.summarizeSet && cfg.contextWindow <= 0 {
-		return nil, fmt.Errorf("WithAutoSummarize requires WithContextWindow")
+	if c.summarizeSet && c.contextWindow <= 0 {
+		return fmt.Errorf("WithAutoSummarize requires WithContextWindow")
 	}
-
-	return cfg, nil
+	return nil
 }
 
 // packCache caches loaded+validated packs by absolute path. The *pack.Pack
@@ -770,8 +801,15 @@ func initEventBus(cfg *config) {
 		cfg.eventBus = newEventBus()
 	}
 	var unsubscribes []func()
+	// On a bus the caller supplied, each listener below receives this
+	// conversation's events only (and its forks'): the bus may be shared with
+	// other conversations, each of which subscribes its own. Open adds the
+	// conversation's ID once it has one. A bus created here is the
+	// conversation's own, and its listeners receive everything on it.
+	scope := newConversationScope(owned)
+	cfg.busScope = scope
 	subscribe := func(listener func(*events.Event)) {
-		unsubscribes = append(unsubscribes, cfg.eventBus.SubscribeAll(listener))
+		unsubscribes = append(unsubscribes, cfg.eventBus.SubscribeAll(scope.filter(listener)))
 	}
 	bus := cfg.eventBus
 	cfg.ownedEventBus = newSharedEventBus(func() {
@@ -1266,27 +1304,37 @@ func Resume(conversationID, packPath, promptName string, opts ...Option) (*Conve
 
 // resumeWith is the shared implementation behind [Resume] and [ResumeDuplex].
 //
-// It applies the options once to extract the configured state store, verifies a
-// persisted conversation exists, then delegates to opener (Open or OpenDuplex)
-// with WithConversationID appended so the pipeline's StateStore load stage seeds
-// the prior history into the new session.
-//
-// Options are applied twice intentionally: first here to read the state store,
-// then again inside opener for full initialization. This is safe because options
-// are idempotent config setters.
+// It reads the configured state store from the options (peekOptionsWithStore,
+// which builds no provider), verifies a persisted conversation exists, then
+// delegates to opener (Open or OpenDuplex) with WithConversationID appended so
+// the pipeline's StateStore load stage seeds the prior history into the new
+// session. The opened conversation runs on the store the check read, and owns
+// it when a runtime config built it.
 func resumeWith(
 	ctx context.Context,
 	opener func(ctx context.Context, packPath, promptName string, opts ...Option) (*Conversation, error),
 	conversationID, packPath, promptName string,
 	opts ...Option,
 ) (*Conversation, error) {
-	cfg := &config{}
-	for _, opt := range opts {
-		if err := opt(cfg); err != nil {
-			return nil, fmt.Errorf("failed to apply option: %w", err)
-		}
+	cfg, err := peekOptionsWithStore(opts)
+	if err != nil {
+		return nil, err
 	}
+	conv, err := resumeOnPeekedStore(ctx, opener, cfg, conversationID, packPath, promptName, opts)
+	if err != nil {
+		cfg.closeBuilt() // the store a runtime config built, unless the conversation took it
+		return nil, err
+	}
+	return conv, nil
+}
 
+// resumeOnPeekedStore is resumeWith once the options are read into cfg: the
+// conversation opened takes over the state store cfg built.
+func resumeOnPeekedStore(
+	ctx context.Context,
+	opener func(ctx context.Context, packPath, promptName string, opts ...Option) (*Conversation, error),
+	cfg *config, conversationID, packPath, promptName string, opts []Option,
+) (*Conversation, error) {
 	if cfg.stateStore == nil {
 		return nil, ErrNoStateStore
 	}
@@ -1307,7 +1355,7 @@ func resumeWith(
 
 	// Open conversation with the loaded state. WithConversationID preserves the
 	// original ID so the StateStore load stage seeds the persisted history.
-	opts = append(opts, WithConversationID(conversationID))
+	opts = append(pinOwnedStateStore(opts, cfg), WithConversationID(conversationID))
 	conv, err := opener(ctx, packPath, promptName, opts...)
 	if err != nil {
 		return nil, err
@@ -1412,12 +1460,10 @@ func OpenComposition(packPath, name string, opts ...Option) (*Conversation, erro
 		return nil, packLoadError(packPath, fmt.Errorf("failed to resolve pack path: %w", err))
 	}
 
-	// Derive skip-schema from options (best-effort; Open will apply all opts again).
-	cfg := &config{}
-	for _, opt := range opts {
-		if optErr := opt(cfg); optErr != nil {
-			return nil, fmt.Errorf("failed to apply option: %w", optErr)
-		}
+	// Derive skip-schema from options; Open applies them.
+	cfg, err := peekOptions(opts)
+	if err != nil {
+		return nil, err
 	}
 
 	p, err := pack.Load(absPath, pack.LoadOptions{
@@ -1436,6 +1482,60 @@ func OpenComposition(packPath, name string, opts ...Option) (*Conversation, erro
 	// name is correct — loadAndValidatePack skips the prompt-not-found check
 	// when cfg.activeComposition is non-nil.
 	return Open(packPath, "", append(opts, withResolvedComposition(name, comp))...)
+}
+
+// peekOptions applies opts to a config an entry point reads before it opens
+// (the pack's schema setting, the logger, ...); the open applies them again.
+// It builds nothing: no provider, sandbox, selector or state store. Those are
+// built once, by the open that uses and closes them.
+func peekOptions(opts []Option) (*config, error) {
+	return peekInto(&config{peek: true}, opts)
+}
+
+// peekOptionsWithStore is peekOptions for an entry point that reads the state
+// store before it opens: a runtime config's store is built. The entry point
+// hands it to the open (pinOwnedStateStore, pinStateStore), so the
+// conversation runs on the store that was read, or closes it (closeBuilt).
+func peekOptionsWithStore(opts []Option) (*config, error) {
+	return peekInto(&config{peek: true, peekStateStore: true}, opts)
+}
+
+func peekInto(cfg *config, opts []Option) (*config, error) {
+	for _, opt := range opts {
+		if err := opt(cfg); err != nil {
+			cfg.closeBuilt()
+			return nil, fmt.Errorf("failed to apply option: %w", err)
+		}
+	}
+	return cfg, nil
+}
+
+// pinStateStore returns opts with the state store peekOptionsWithStore read
+// set first, so the open runs on that store rather than building another from
+// a runtime config (which builds one only when no store is set). A
+// WithStateStore in opts still sets the store it names, which is the one
+// peeked. The open does not own the store: peeked keeps what closes it.
+func pinStateStore(opts []Option, peeked *config) []Option {
+	if peeked.stateStore == nil {
+		return opts
+	}
+	return append([]Option{WithStateStore(peeked.stateStore)}, opts...)
+}
+
+// pinOwnedStateStore is pinStateStore for a single conversation, which takes
+// over closing the store when a runtime config built it: peeked no longer
+// holds it.
+func pinOwnedStateStore(opts []Option, peeked *config) []Option {
+	if peeked.stateStore == nil {
+		return opts
+	}
+	store, closer := peeked.stateStore, peeked.stateStoreCloser
+	peeked.stateStoreCloser = nil
+	return append([]Option{func(c *config) error {
+		c.closeBuiltStateStore()
+		c.stateStore, c.stateStoreCloser = store, closer
+		return nil
+	}}, opts...)
 }
 
 // ensureA2ACapability adds an A2ACapability if the config has a bridge or

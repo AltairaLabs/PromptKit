@@ -117,6 +117,8 @@ Subscribe to the runtime events a conversation publishes, using the `hooks` pack
    conv2, _ := sdk.Open("./app.pack.json", "sales", sdk.WithEventBus(bus))
    ```
 
+   What each conversation's `sdk.WithEventStore`, `sdk.WithTracerProvider` and `sdk.WithMetrics` record is that conversation's events and its forks' only, so conversations that share a bus and a store or collector record each event once. So does a handler you register through `hooks`: it receives the events of the conversation you register it on and of that conversation's forks. A listener you subscribe on the bus directly receives every conversation's events.
+
    You close a bus you supply. A handler registered through `hooks` stops when its conversation and any forks sharing the bus have closed, so a long-lived shared bus does not collect handlers. To keep listening after the conversation closes, call `bus.Subscribe` or `bus.SubscribeAll` on the bus directly; each returns its own unsubscribe function.
 
 7. To export Prometheus metrics, attach a collector with `sdk.WithMetrics`:

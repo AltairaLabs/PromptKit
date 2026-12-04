@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	rtpipeline "github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/history"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -35,7 +37,11 @@ type ContextAssemblyConfig struct {
 	RecentMessages int
 
 	// MessageIndex for semantic retrieval of relevant older messages.
-	// When nil, only the hot window and summaries are used.
+	// When nil, only the hot window and summaries are used. The save stage
+	// indexes the messages each turn adds; the history already stored when
+	// the stage first runs (a resumed, reopened or forked conversation, or a
+	// pipeline rebuilt mid-conversation) is indexed by this stage, once, at
+	// that first turn, so retrieval can bring it back too.
 	MessageIndex statestore.MessageIndex
 
 	// RetrievalTopK is the number of results to retrieve from the message index.
@@ -74,6 +80,10 @@ type ContextAssemblyStage struct {
 	BaseStage
 	config    *ContextAssemblyConfig
 	turnState *TurnState
+
+	// backfillOnce indexes the history stored before this stage's first
+	// turn; the save stage indexes every message stored after it.
+	backfillOnce sync.Once
 }
 
 // NewContextAssemblyStage creates a new context assembly stage.
@@ -188,20 +198,55 @@ func (s *ContextAssemblyStage) loadHistory(
 		s.turnState.SetTurnIndex(core.CountUserTurns(msgs))
 		return msgs, nil
 	}
+	// The hot window is a subset, so the turn cannot be counted from it.
+	// Read the transcript once to place this turn against it (a
+	// context-window conversation otherwise reports turn 0 on every
+	// guardrail and eval event) and, on the first turn, to index the
+	// history stored before it.
+	transcript, err := loadTranscript(ctx, store, convID)
+	if err != nil {
+		return nil, fmt.Errorf("context assembly: %w", err)
+	}
+	if s.retrievalEnabled() {
+		s.backfillOnce.Do(func() { s.indexStoredHistory(ctx, convID, transcript) })
+	}
 	msgs, err := s.assembleFromReader(ctx, convID, reader, query)
 	if err != nil {
 		return nil, err
 	}
-	// The hot window is a subset, so the turn cannot be counted from it.
-	// Read the transcript once purely to place this turn against it: a
-	// context-window conversation otherwise reports turn 0 on every
-	// guardrail and eval event.
-	priorTurns, err := deriveTurnIndex(ctx, store, convID)
-	if err != nil {
-		return nil, fmt.Errorf("context assembly: %w", err)
-	}
-	s.turnState.SetTurnIndex(priorTurns)
+	s.turnState.SetTurnIndex(core.CountUserTurns(transcript))
 	return msgs, nil
+}
+
+// loadTranscript returns the conversation's stored messages, or nil when it
+// has none stored.
+func loadTranscript(ctx context.Context, store statestore.Store, convID string) ([]types.Message, error) {
+	state, err := store.Load(ctx, convID)
+	if err != nil && !errors.Is(err, statestore.ErrNotFound) {
+		return nil, fmt.Errorf("derive turn index: %w", err)
+	}
+	if state == nil {
+		return nil, nil
+	}
+	return state.Messages, nil
+}
+
+// indexStoredHistory adds the messages stored before this stage's first turn
+// to the message index, at their positions in the transcript, leaving out
+// those the save stage would not index either: an interrupted reply and a
+// blocked input turn, which the model may not see again. A message that fails
+// to index is logged and skipped; retrieval then cannot bring that one back.
+func (s *ContextAssemblyStage) indexStoredHistory(ctx context.Context, convID string, transcript []types.Message) {
+	blocked := history.BlockedInputTurns(transcript)
+	for i := range transcript {
+		if transcript[i].LeavesModelContext() || (len(blocked) > i && blocked[i]) {
+			continue
+		}
+		if err := s.config.MessageIndex.Index(ctx, convID, i, transcript[i]); err != nil {
+			logger.Warn("Context assembly: failed to index a stored message",
+				"conversation", convID, "turnIndex", i, "error", err)
+		}
+	}
 }
 
 // retrievalEnabled reports whether semantic retrieval is configured.

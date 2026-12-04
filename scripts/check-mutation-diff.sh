@@ -238,7 +238,9 @@ modfile_flags() {
 # last 200 lines.
 show_log() {
   echo "Failures and errors in the gremlins output:" >&2
-  grep -E -- '^(--- FAIL|FAIL|panic:|ERROR:)' "$1" >&2 || echo "  (none)" >&2
+  # Subtests' failures are indented, as are testify's Error/Messages lines.
+  grep -E -- '^[[:space:]]*(--- FAIL|FAIL|panic:|ERROR:|Error Trace:|Error:|Messages:)' "$1" >&2 ||
+    echo "  (none)" >&2
   echo "Last 200 lines of the gremlins output:" >&2
   tail -n 200 "$1" >&2
 }

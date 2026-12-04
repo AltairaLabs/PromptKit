@@ -482,6 +482,33 @@ A mock tool presents files too. The new `mock_outputs` field of a tool manifest,
 | Wrap an executor in `RepositoryToolExecutor` | it now implements `tools.AsyncCallExecutor`; it runs the call as `ExecuteCall` does and still never suspends one | none |
 | Register your own executor named `mock-static` or `mock-scripted` | `RegisterExecutor` no longer logs that it replaced the registry's mock executor | none |
 
+#### A conversation over a host registry holds the pack's tools
+
+With `WithToolRegistry`, a conversation's registry held only what the host registered: the pack's own tools were not offered, `conv.ToolRegistry()` did not hold them, and a call to one failed with `tool not found: <name>`. The pack's descriptors are now the conversation's own, beneath the host's: the new `tools.Registry.ChildWithRepository` builds that registry. A descriptor the host registers under a pack tool's name, before or after `Open`, wins, and the host's registry is still never written with the pack's tools. A fork of such a conversation is a new child of the host's registry, so a tool the host registers after the fork is made reaches it too.
+
+| If you | You will see | Change |
+|---|---|---|
+| Open a pack that declares tools with `WithToolRegistry` | the pack's tools are offered and `conv.ToolRegistry()` holds them; `ErrToolNameConflict` for a `WithClientTools` tool named after one | none |
+| Register a tool on the host registry after `Fork` | the fork offers and runs it | none |
+
+#### Composition steps run the tool selector
+
+A `ToolSelector` (`sdk.WithSelector` with `spec.tool_selector`) narrowed a turn's tools, and a composition's prompt and agent steps ran with all of theirs. The new `stage.CompositionExecutorDeps.ToolSelector` narrows each step's as the provider stage narrows a turn's, and the SDK sets it. The selector is asked with the step's input, a user message with `Content` and no parts, which the provider stage now reads as text.
+
+| If you | You will see | Change |
+|---|---|---|
+| Configure a tool selector and run a composition | the selector is asked for each prompt or agent step, and a call to a tool it left out gets `Tool <name> was not run: it is not available this turn` | none |
+| Run a `ToolSelector` on a stage whose last user message has `Content` and no parts | the selector is asked with the `Content`; it used to be skipped | none |
+
+#### `WithSandboxFactory` registers once per option
+
+An entry point that applies its options twice (`Resume`, `ResumeDuplex`, `OpenComposition`, `OpenWorkflow`, `ResumeWorkflow`, `OpenMultiAgent`) failed with `sandbox: mode "<mode>" is already registered` when given `WithSandboxFactory`. An option value now registers its factory the first time it is applied and does nothing after; a new `WithSandboxFactory` call for a registered mode still fails.
+
+| If you | You will see | Change |
+|---|---|---|
+| Pass `WithSandboxFactory` to `Resume`, a workflow, a composition or a multi-agent entry point | it opens | none |
+| Pass the same options to `Open` twice | the second `Open` succeeds | none |
+
 ### Media storage
 
 #### `local.FileStore` references are relative to its base directory
@@ -591,6 +618,82 @@ scenarios:
 | Set `input_transcript` on a turn of a duplex mock scenario | a user message with that text, and input guardrails judging it; a blocked turn's reply is cut and replaced by the guardrail's message | none |
 | Run an input or output guardrail that blocks a turn on a mock realtime session | the session is given a note after the blocked turn, reported as a `context.note_added` event, where it got none; an input block also calls `ForgetTurn` with the turn's `item_id` | none |
 | Misspell the key, for example `input_transcription` | the file fails to load, naming the key and listing `input_transcript` among the valid ones | fix the key |
+
+### Session building
+
+#### A duplex session refuses a retriever and ignores a token budget
+
+Ambient grounding (`WithRetriever`, or `WithMemory` with `WithMemoryRetriever`) and a token budget (`WithTokenBudget`) each add a stage that reads a turn's input to the end before it forwards anything. A duplex session's input stays open for the whole session, so in a VAD session the model was never called, and every realtime session with a token budget hung the same way. `OpenDuplex`, `OpenDuplexContext`, `OpenVoice` and `OpenVoiceContext` now return an error for a retriever, in a realtime, VAD or `WithIngestion` session alike; a realtime session already refused one. A token budget is left out of a duplex session's pipeline, with a warning, so the session runs without it.
+
+| If you | You will see | Change |
+|---|---|---|
+| Open a VAD or `WithIngestion` session with a retriever | the error `ambient grounding (a memory retriever) is not supported in a duplex session ...`, where the session opened and no turn reached the model | use the memory tools, or retrieve yourself and pass the result as a variable |
+| Open any duplex session with `WithTokenBudget` | the warning `token budget ignored: a duplex session ... cannot apply one`, and turns that reach the model, where no turn reached the model | none; drop the budget to silence the warning |
+
+#### A composition turn reaches the message log
+
+With `WithMessageLog`, the save stage left message persistence to the provider stage's write-through, which a composition turn does not have, so `OpenComposition` and a workflow state that runs a composition stored nothing. The save stage now persists a composition turn's input and output.
+
+| If you | You will see | Change |
+|---|---|---|
+| Use `WithMessageLog` with `OpenComposition`, or a workflow with a composition state | each composition turn's user message and output in the log and the store | none |
+
+### Turns across entry points
+
+A feature × entry-point test matrix now runs every session feature through every way of running a model round (`Send`, `Stream`, the `Resume`/`Continue` paths, forks, workflow states, composition steps, duplex and VAD turns, A2A, multi-agent sessions). The behaviors below were what a feature did on one entry point and not another; each now holds on all of them.
+
+#### Composition steps see the turn
+
+| If you | You will see | Change |
+|---|---|---|
+| Call `SetVar`/`SetVars`, use `WithVariableProvider`, or use ambient grounding with a composition | each prompt and agent step renders with the turn's variables, including `memory_context`, where it rendered with the variables given at `Open` (or failed on an unresolved placeholder) | none |
+| Use compaction (`WithCompactionStrategy`, the default compactor) with a composition | an agent step's rounds are compacted as a turn's are; the new `stage.CompositionExecutorDeps.Compactor` carries it | none |
+| Read the store after a composition turn | the turn's user message is stored ahead of the output | none |
+
+#### A resumed round continues the turn
+
+| If you | You will see | Change |
+|---|---|---|
+| Change variables, then `Resume`, `ResumeStream` or `Continue` a held turn | the resumed round renders the system prompt with the current variables, as a reopened conversation already did | none |
+| Send with `WithJSONInput` and resume the held turn in the same process | the resumed rounds keep the turn's variables; they are not stored, so a conversation reopened from the state store renders without them | none |
+| Set `MaxToolCallsPerTurn` and resume a held turn | calls made before the hold count toward the cap; the identical-call breaker starts again after each hold, since the held calls' answers are new | none |
+| Rely on evals and session hooks around `Continue` | `Continue` runs turn evals and `OnSessionUpdate` when the turn completes; a turn still held for approval runs neither | none |
+| Call `Clear` (or `ReplaceHistory` with no messages) while a turn is held | the held call is no longer awaited: answering it returns `ErrToolCallNotAwaited`, and `Resume`/`Continue` have nothing to resume. `Clear` now waits for a running turn, so do not call it from the conversation's own tool handler | none |
+
+#### Forks, reopened conversations and session hooks
+
+| If you | You will see | Change |
+|---|---|---|
+| `Fork` a conversation with pack evals or `WithEvalHook` | the fork runs them | none |
+| Read `SessionEvent.ConversationID` in a fork's session hook | the fork's own ID (`<parent>-fork`), where it was the parent's | read the parent's ID from your own records if you need it |
+| Read `SessionEvent.TurnIndex` after `Resume`, `ResumeWorkflow`, `ResumeDuplex`, a workflow state change or a `Fork` | the count of completed turns in the conversation, where it restarted from 0 | none |
+| Use `WithContextRetrieval` on a reopened conversation, a fork or a later workflow state | earlier stored history is retrievable; it is indexed once, when the conversation is opened | none |
+
+#### Conversations sharing an event bus
+
+| If you | You will see | Change |
+|---|---|---|
+| Share one bus (`WithEventBus`, or `OpenMultiAgent`) and use `WithMetrics`, `WithEventStore` or tracing | each conversation's listeners record only its own events and its forks', where every conversation's listeners recorded every event | none |
+| Publish your own events on a bus you supplied with `WithEventBus`, under an ID that is neither the conversation's nor a fork's | the conversation's event store, metrics, tracing and hooks no longer receive them | publish with `ConversationID` set to `conv.ID()`; on the bus the SDK creates for a conversation every event is still received |
+| Subscribe with `hooks.OnEvent`, `hooks.On` or a typed helper | the handler gets only the source conversation's events and its forks' (new `hooks.EventOwner`, implemented by the new `Conversation.OwnsEvent`) | subscribe on the bus directly to see every conversation's |
+| Run AG-UI with `WithRuntimeEvents` on a shared bus | a run forwards only its own conversation's events | none |
+| Use an A2A bridge tool (`WithA2ATools`, `WithA2AAgent`) in a multi-agent entry conversation | the call reaches the remote agent, where it failed with `unknown agent member` | none |
+
+#### Duplex and VAD turns
+
+| If you | You will see | Change |
+|---|---|---|
+| Gate a tool with `OnToolAsync` or defer a client tool on a VAD or `WithIngestion` turn | the call is held and surfaced pending, and `ContinueDuplex` carries the answers to the model, where the turn failed with `tools pending`. A VAD turn waits until every held call is answered | none |
+| Use `WithSkillSelectorOption` on a duplex turn, or resume a reopened conversation | the selector is consulted with the turn's user message (typed text or transcript; an audio turn with no transcript is not narrowed). The new `stage.DuplexToolConfig.UserTurn` carries the turn to it | none |
+| Deactivate a preloaded skill with `revoke_and_forget` | its instructions leave the system prompt from the next round of the same turn | none |
+
+#### Options build what they construct once
+
+| If you | You will see | Change |
+|---|---|---|
+| Pass a constructing option (`With*Provider`, `WithProviderFile`, `WithRuntimeConfig`) to `Resume`, `ResumeDuplex`, a workflow, a composition, `LoadTemplate` or `OpenMultiAgent` | each provider, sandbox and state store is built once per conversation, where it was built twice and the first copy leaked | none |
+| Use a `WithRuntimeConfig` state store with a workflow | every state uses the one store, so a state entered after a transition keeps the conversation so far | none |
+| `Close` a conversation | it closes what its options built (providers, a runtime-config state store, sandboxes) once, after the last of the conversation and its forks closes; a store passed with `WithStateStore` is never closed | none |
 
 ## v2.23.0
 

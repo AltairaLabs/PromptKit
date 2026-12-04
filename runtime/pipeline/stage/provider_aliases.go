@@ -49,8 +49,12 @@ const BlockedMessageDetail = provider.BlockedMessageDetail
 // the provider returned it, not wrapped in a *StageError. A tool loop that
 // reaches its round limit ends the same way with a *MaxRoundsError. In streaming
 // mode a failed turn emits the error element and the stage stays open for the
-// next turn. If an upstream stage failed the turn, the stage forwards that
-// failure and does not call the model.
+// next turn. A streaming turn whose tool round holds calls for the caller (an
+// approval, a deferred client tool) is not failed: it ends with the held calls
+// on a PendingTools element, and an element carrying their answers
+// (ElementMetadata.ToolResultMessages) continues it. If an upstream stage
+// failed the turn, the stage forwards that failure and does not call the
+// model.
 type ProviderStage = provider.ProviderStage
 
 // ProviderConfig contains configuration for the provider stage.

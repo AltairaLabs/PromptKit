@@ -825,6 +825,7 @@ func TestInitEventBus(t *testing.T) {
 
 		cfg := &config{eventStore: store}
 		initEventBus(cfg)
+		cfg.busScope.add("test-session") // as Open does, once the conversation has its ID
 
 		assert.NotNil(t, cfg.eventBus)
 

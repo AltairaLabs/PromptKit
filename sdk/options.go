@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/url"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/trace"
@@ -73,6 +75,27 @@ type config struct {
 	// Prompt selection
 	promptName string
 
+	// peek marks a config the options are applied to only to read settings
+	// an entry point needs before it opens (peekOptions); the open applies
+	// them again. An option that builds a provider, sandbox or selector
+	// builds nothing into it.
+	peek bool
+	// peekStateStore lets a runtime config build its state store in a peek
+	// pass, for an entry point that reads the store before it opens
+	// (peekOptionsWithStore). Other peek passes build none.
+	peekStateStore bool
+
+	// built is what the options built that the conversation closes when it
+	// is done (own): providers outside the pool, sandboxes. stateStoreCloser
+	// closes a state store the options built (a runtime config's); a store
+	// the host passes (WithStateStore) is the host's to close.
+	built            []io.Closer
+	stateStoreCloser io.Closer
+	// builtPool is the providers the options built into the pool
+	// (WithLLMProvider, ...). The pool closes them with the conversation; a
+	// config no conversation takes closes them itself (closeBuilt).
+	builtPool []providers.Provider
+
 	// Provider configuration. Providers used by the conversation (agent
 	// and summarizer today) are held in a single pool so they share one
 	// lifecycle. The pool is closed once on Conversation.Close. Lookups
@@ -134,6 +157,10 @@ type config struct {
 	// supplied via WithEventBus — the caller's to close, and possibly shared —
 	// it unsubscribes only the listeners initEventBus added.
 	ownedEventBus *sharedEventBus
+
+	// busScope is the conversation IDs the listeners initEventBus adds
+	// receive events for: the conversation's own and its forks'.
+	busScope *conversationScope
 
 	// Event store for session recording
 	eventStore events.EventStore
@@ -725,7 +752,7 @@ func envKeyAllowedFor(providerType, baseURL string) bool {
 // buildInferenceProvider resolves credentials, constructs the provider for the
 // spec's type, and wraps it so every call reports inference metrics.
 func buildInferenceProvider(
-	id, providerType, model, baseURL string, cred *pkgconfig.CredentialConfig, additional map[string]any,
+	c *config, id, providerType, model, baseURL string, cred *pkgconfig.CredentialConfig, additional map[string]any,
 	platform *pkgconfig.PlatformConfig, tuning base.HTTPTuning,
 ) (inference.Provider, error) {
 	var resolved credentials.Credential
@@ -749,6 +776,7 @@ func buildInferenceProvider(
 	if err != nil {
 		return nil, err
 	}
+	c.own(p)
 	return inference.Instrument(p, id, providerType), nil
 }
 
@@ -1052,8 +1080,12 @@ func WithAzure(endpoint, providerType, model string, opts ...PlatformOption) Opt
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
 //	    sdk.WithStateStore(store),
 //	)
+//
+// The store is the caller's: the conversation never closes it. It replaces a
+// store an earlier [WithRuntimeConfig] built, which is closed.
 func WithStateStore(store statestore.Store) Option {
 	return func(c *config) error {
+		c.closeBuiltStateStore()
 		c.stateStore = store
 		return nil
 	}
@@ -1146,7 +1178,12 @@ func WithSessionMetadata(metadata map[string]any) Option {
 //
 // This is a power-user option for scenarios requiring direct registry access.
 // Tool descriptors are still loaded from the pack; this allows providing
-// custom executors or middleware. A realtime duplex conversation also
+// custom executors or middleware. The conversation runs on a child of the
+// registry (tools.Registry.ChildWithRepository): the pack's descriptors are
+// the conversation's own, never written to the registry, and a descriptor the
+// registry holds under a pack tool's name, even one registered after Open,
+// wins over the pack's. A Fork of the conversation gets a child of the
+// registry too. A realtime duplex conversation also
 // registers, in local mode, each tool its streaming config declares that the
 // registry does not hold (see [WithStreamingConfig]); a child registry passes
 // those descriptors on to its parent.
@@ -1202,6 +1239,12 @@ func WithToolExecutor(name string, executor tools.Executor) Option {
 // When set, the conversation emits events to this bus. Use this to share
 // an event bus across multiple conversations for centralized logging,
 // metrics, or debugging.
+//
+// What a conversation's own options subscribe to the bus (its
+// [WithEventStore], [WithTracerProvider] and [WithMetrics]) receives that
+// conversation's events (and its forks') only, so conversations that share a
+// bus and a store or Collector record each event once. A listener the caller
+// subscribes to the bus directly receives every conversation's events.
 //
 //	bus := events.NewEventBus()
 //	bus.SubscribeAll(myMetricsCollector)
@@ -1399,6 +1442,11 @@ func WithTracerProvider(tp trace.TracerProvider) Option {
 // The Collector records both pipeline operational metrics (provider calls,
 // tokens, cost, tool calls, pipeline duration, validations) and eval
 // result metrics into a Prometheus registry.
+//
+// It counts this conversation's events and its forks', under this
+// conversation's instance labels, even on a bus shared with other
+// conversations ([WithEventBus], [OpenMultiAgent]): each conversation that
+// shares the Collector counts its own calls once.
 //
 // instanceLabels provides values for the InstanceLabels declared on the
 // Collector. If the Collector has no InstanceLabels, pass nil.
@@ -1672,7 +1720,10 @@ func WithCompactionRules(rules ...stage.CompactionRule) Option {
 // A duplex session does not write through: the save stage persists each turn
 // as it completes. In a realtime (ASM) session the provider stage has no
 // per-round write. In a VAD session a reply is stored as the caller heard
-// it, which only the stages after its TTS stage know.
+// it, which only the stages after its TTS stage know. A composition turn
+// (OpenComposition, or a workflow state that runs a composition) does not
+// write through either: the save stage persists the turn's input and the
+// composition's output.
 //
 // The store must implement [statestore.MessageLog]. MemoryStore implements it
 // by default. Pass nil to disable.
@@ -1703,6 +1754,12 @@ func WithMessageLog(log statestore.MessageLog) Option {
 // [WithMemory] when you want the model to manage facts about its subject;
 // use this when you want it grounded in your content. A retriever set here
 // takes precedence over one configured via [WithMemoryRetriever].
+//
+// It applies to unary conversations (Open) only. [OpenDuplex] refuses a
+// retriever with a realtime provider, in VAD mode ([WithVADMode]) and with
+// [WithIngestion] alike, because the session's input never closes and
+// retrieval runs once a turn's input has closed. Drive retrieval through the
+// memory tools in a duplex session instead.
 func WithRetriever(r memory.Retriever) Option {
 	return func(c *config) error {
 		c.retriever = r
@@ -1759,7 +1816,9 @@ func WithMemoryExtractor(e memory.Extractor) MemoryOption {
 	return func(c *MemoryCapability) { c.extractor = e }
 }
 
-// WithMemoryRetriever sets a retriever for automatic RAG injection.
+// WithMemoryRetriever sets a retriever for automatic RAG injection. Like
+// [WithRetriever], it applies to unary conversations only: [OpenDuplex]
+// refuses it.
 func WithMemoryRetriever(r memory.Retriever) MemoryOption {
 	return func(c *MemoryCapability) { c.retriever = r }
 }
@@ -1957,6 +2016,12 @@ func WithMaxMessageSize(bytes int) Option {
 // When the conversation history exceeds this budget, older messages are
 // truncated according to the truncation strategy.
 //
+// It applies to unary conversations (Open) only. [OpenDuplex] ignores it,
+// with a warning, with a realtime provider, in VAD mode ([WithVADMode]) and
+// with [WithIngestion] alike, because the session's input never closes and
+// the budget is applied once a turn's input has closed. A realtime session
+// holds its own context in any case: it is sent only the new input.
+//
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
 //	    sdk.WithTokenBudget(8000),
 //	)
@@ -1982,7 +2047,12 @@ func WithTokenBudget(tokens int) Option {
 //
 // An unrecognized value behaves as "sliding".
 //
+// [WithAutoSummarize] requires [WithContextWindow], which requires
+// [WithStateStore]:
+//
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
+//	    sdk.WithStateStore(store),
+//	    sdk.WithContextWindow(20),
 //	    sdk.WithTokenBudget(8000),
 //	    sdk.WithAutoSummarize(summaryProvider, 100, 50),
 //	    sdk.WithTruncation("summarize"),
@@ -2331,12 +2401,24 @@ func (c *config) resolveGuardrails() error {
 // directly and set it on ExecHookConfig.Sandbox before passing to
 // NewExec*Hook — that path doesn't touch any registry.
 //
-// Duplicate registration for a given mode returns an error (as with
-// sandbox.RegisterFactory). If a deployment legitimately needs to
-// overwrite an existing factory, use sandbox.ReplaceFactory directly.
+// The option registers its factory the first time it is applied, and
+// applying the same option value again does nothing: entry points that
+// apply their options more than once (Resume, ResumeDuplex, OpenComposition,
+// OpenWorkflow, ResumeWorkflow, OpenMultiAgent), and a second Open given the
+// same options, register the factory once.
+//
+// Another registration for a mode already registered returns an error (as
+// with sandbox.RegisterFactory), including one by a second WithSandboxFactory
+// call. If a deployment legitimately needs to overwrite an existing factory,
+// use sandbox.ReplaceFactory directly.
 func WithSandboxFactory(mode string, factory sandbox.Factory) Option {
+	var (
+		once sync.Once
+		err  error
+	)
 	return func(_ *config) error {
-		return sandbox.RegisterFactory(mode, factory)
+		once.Do(func() { err = sandbox.RegisterFactory(mode, factory) })
+		return err
 	}
 }
 
@@ -3130,12 +3212,15 @@ func (s ProviderSpec) idOrType() string {
 // registered is the default for checks that name none.
 func WithInferenceProvider(spec ProviderSpec) Option {
 	return func(c *config) error {
+		if c.peek {
+			return nil
+		}
 		id := spec.idOrType()
 		tuning, err := spec.capabilityTuning(pkgconfig.RoleInference)
 		if err != nil {
 			return fmt.Errorf("WithInferenceProvider %q: %w", id, err)
 		}
-		p, err := buildInferenceProvider(
+		p, err := buildInferenceProvider(c,
 			id, spec.Type, spec.Model, spec.BaseURL, spec.Credential, spec.AdditionalConfig, spec.Platform, tuning)
 		if err != nil {
 			return fmt.Errorf("WithInferenceProvider %q: %w", id, err)
@@ -3217,10 +3302,14 @@ func (s ProviderSpec) capabilityTuning(role string) (base.HTTPTuning, error) {
 //	)
 func WithNamedProvider(spec ProviderSpec) Option {
 	return func(c *config) error {
+		if c.peek {
+			return nil
+		}
 		prov, err := createProviderFromConfig(spec.toPkgProvider(), c.mediaStorage)
 		if err != nil {
 			return fmt.Errorf("WithNamedProvider %q: %w", spec.idOrType(), err)
 		}
+		c.builtPool = append(c.builtPool, prov)
 		ensureProviderPool(c)
 		c.providers.Register(prov)
 		return nil
@@ -3235,10 +3324,14 @@ func WithNamedProvider(spec ProviderSpec) Option {
 // pack names (a judge, say), use [WithNamedProvider] instead.
 func WithLLMProvider(spec ProviderSpec) Option {
 	return func(c *config) error {
+		if c.peek {
+			return nil
+		}
 		prov, err := createProviderFromConfig(spec.toPkgProvider(), c.mediaStorage)
 		if err != nil {
 			return fmt.Errorf("WithLLMProvider %q: %w", spec.idOrType(), err)
 		}
+		c.builtPool = append(c.builtPool, prov)
 		registerAgentProvider(c, prov)
 		return nil
 	}
@@ -3250,10 +3343,14 @@ func WithLLMProvider(spec ProviderSpec) Option {
 // agent slot (last writer wins).
 func WithImageProvider(spec ProviderSpec) Option {
 	return func(c *config) error {
+		if c.peek {
+			return nil
+		}
 		prov, err := createProviderFromConfig(spec.toPkgProvider(), c.mediaStorage)
 		if err != nil {
 			return fmt.Errorf("WithImageProvider %q: %w", spec.idOrType(), err)
 		}
+		c.builtPool = append(c.builtPool, prov)
 		registerAgentProvider(c, prov)
 		return nil
 	}
@@ -3267,6 +3364,9 @@ func WithImageProvider(spec ProviderSpec) Option {
 //nolint:dupl // value-semantics builder; WithSTTProvider is structurally identical on a different type.
 func WithTTSProvider(spec ProviderSpec) Option {
 	return func(c *config) error {
+		if c.peek {
+			return nil
+		}
 		if _, exists := c.ttsProviders[spec.idOrType()]; exists {
 			return fmt.Errorf("WithTTSProvider %q: duplicate ID", spec.idOrType())
 		}
@@ -3290,6 +3390,7 @@ func WithTTSProvider(spec ProviderSpec) Option {
 			c.ttsProviders = make(map[string]tts.Service)
 		}
 		c.ttsProviders[spec.idOrType()] = svc
+		c.own(svc)
 		c.ttsProviderIDs = append(c.ttsProviderIDs, spec.idOrType())
 		if c.ttsService == nil {
 			c.ttsService = svc
@@ -3305,6 +3406,9 @@ func WithTTSProvider(spec ProviderSpec) Option {
 //nolint:dupl // value-semantics builder; WithTTSProvider is structurally identical on a different type.
 func WithSTTProvider(spec ProviderSpec) Option {
 	return func(c *config) error {
+		if c.peek {
+			return nil
+		}
 		if _, exists := c.sttProviders[spec.idOrType()]; exists {
 			return fmt.Errorf("WithSTTProvider %q: duplicate ID", spec.idOrType())
 		}
@@ -3328,6 +3432,7 @@ func WithSTTProvider(spec ProviderSpec) Option {
 			c.sttProviders = make(map[string]stt.Service)
 		}
 		c.sttProviders[spec.idOrType()] = svc
+		c.own(svc)
 		c.sttProviderIDs = append(c.sttProviderIDs, spec.idOrType())
 		if c.sttService == nil {
 			c.sttService = svc
@@ -3345,39 +3450,52 @@ func WithSTTProvider(spec ProviderSpec) Option {
 // provider while listing its ID twice would make the ID list stop being a set.
 func WithEmbeddingProvider(spec ProviderSpec) Option {
 	return func(c *config) error {
+		if c.peek {
+			return nil
+		}
 		if _, exists := c.embeddingProviders[spec.idOrType()]; exists {
 			return fmt.Errorf("WithEmbeddingProvider %q: duplicate ID", spec.idOrType())
 		}
-		tuning, err := spec.capabilityTuning(pkgconfig.RoleEmbedding)
+		ep, err := buildEmbeddingProvider(spec)
 		if err != nil {
-			return fmt.Errorf("WithEmbeddingProvider %q: %w", spec.idOrType(), err)
-		}
-		var platform string
-		if spec.Platform != nil {
-			platform = spec.Platform.Type
-		}
-		cred, err := providers.ResolveEmbeddingCredential(context.Background(), spec.Type, "", spec.Credential, spec.Platform)
-		if err != nil {
-			return fmt.Errorf("WithEmbeddingProvider %q: resolving credential: %w", spec.idOrType(), err)
-		}
-		ep, err := providers.CreateEmbeddingProviderFromSpec(providers.EmbeddingProviderSpec{
-			ID: spec.idOrType(), Type: spec.Type, Model: spec.Model,
-			BaseURL: spec.BaseURL, Credential: cred, AdditionalConfig: spec.AdditionalConfig,
-			Platform: platform, PlatformConfig: spec.Platform, Tuning: tuning,
-		})
-		if err != nil {
-			return fmt.Errorf("WithEmbeddingProvider %q: %w", spec.idOrType(), err)
+			return err
 		}
 		if c.embeddingProviders == nil {
 			c.embeddingProviders = make(map[string]providers.EmbeddingProvider)
 		}
 		c.embeddingProviders[spec.idOrType()] = ep
+		c.own(ep)
 		c.embeddingProviderIDs = append(c.embeddingProviderIDs, spec.idOrType())
 		if c.retrievalProvider == nil {
 			c.retrievalProvider = ep
 		}
 		return nil
 	}
+}
+
+// buildEmbeddingProvider constructs the embedding provider spec describes.
+func buildEmbeddingProvider(spec ProviderSpec) (providers.EmbeddingProvider, error) {
+	tuning, err := spec.capabilityTuning(pkgconfig.RoleEmbedding)
+	if err != nil {
+		return nil, fmt.Errorf("WithEmbeddingProvider %q: %w", spec.idOrType(), err)
+	}
+	var platform string
+	if spec.Platform != nil {
+		platform = spec.Platform.Type
+	}
+	cred, err := providers.ResolveEmbeddingCredential(context.Background(), spec.Type, "", spec.Credential, spec.Platform)
+	if err != nil {
+		return nil, fmt.Errorf("WithEmbeddingProvider %q: resolving credential: %w", spec.idOrType(), err)
+	}
+	ep, err := providers.CreateEmbeddingProviderFromSpec(providers.EmbeddingProviderSpec{
+		ID: spec.idOrType(), Type: spec.Type, Model: spec.Model,
+		BaseURL: spec.BaseURL, Credential: cred, AdditionalConfig: spec.AdditionalConfig,
+		Platform: platform, PlatformConfig: spec.Platform, Tuning: tuning,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("WithEmbeddingProvider %q: %w", spec.idOrType(), err)
+	}
+	return ep, nil
 }
 
 // WithRerankProvider configures a rerank provider from a spec, for hosts that
@@ -3405,6 +3523,9 @@ func WithEmbeddingProvider(spec ProviderSpec) Option {
 //	})
 func WithRerankProvider(spec ProviderSpec) Option {
 	return func(c *config) error {
+		if c.peek {
+			return nil
+		}
 		tuning, err := spec.capabilityTuning(pkgconfig.RoleRerank)
 		if err != nil {
 			return fmt.Errorf("WithRerankProvider %q: %w", spec.idOrType(), err)
@@ -3430,6 +3551,7 @@ func WithRerankProvider(spec ProviderSpec) Option {
 			c.rerankProviders = make(map[string]providers.RerankProvider)
 		}
 		c.rerankProviders[spec.idOrType()] = rp
+		c.own(rp)
 		c.rerankProviderIDs = append(c.rerankProviderIDs, spec.idOrType())
 		return nil
 	}
@@ -3601,6 +3723,11 @@ type IngestionFunc func(b *stage.PipelineBuilder) (outputNode string, err error)
 // WithIngestion installs a custom ingestion sub-graph in front of the agent chain
 // (fan-out/fan-in supported). Use with OpenDuplex for streaming harnesses that map
 // multiple input sources onto one agent without a TTS return path.
+//
+// The caller's answers to held tool calls (ResolveTool, RejectTool, Continue)
+// do not pass through the sub-graph: when it has a single root stage, they go
+// straight to the agent chain, so a graph that only forwards audio or text
+// cannot drop them.
 func WithIngestion(fn IngestionFunc) Option {
 	return func(c *config) error {
 		c.ingestion = fn
@@ -3879,8 +4006,8 @@ type sendConfig struct {
 	parts []any // Additional content parts (images, audio, etc.)
 
 	// jsonInputVars holds template variables bound from WithJSONInput for this
-	// send. They are injected into the request context and resolved per-turn by
-	// the send-scoped variable provider, overriding open-time WithVariables.
+	// send. They become the turn's bound variables (setTurnVars), resolved on
+	// every round of the turn and overriding open-time WithVariables.
 	jsonInputVars map[string]string
 	// jsonInputRaw is the compact JSON encoding of the WithJSONInput value, used
 	// as the user-turn message when the caller supplies an empty message.
@@ -4405,6 +4532,14 @@ func WithSkillSource(src skills.SkillSource) Option {
 // user's message, as a selection.Selector bound in RuntimeConfig is, and that
 // RuntimeConfig selector takes precedence over it.
 //
+// A turn is any user input: Send and Stream, a duplex session's SendText and
+// TriggerStart, a spoken turn once its transcript arrives (a realtime session
+// with input transcription, a VAD pipeline's speech-to-text), and an
+// ingestion pipeline's user message. A spoken turn with no transcript is not
+// consulted. Resume and Continue carry on the held turn's choice; a
+// conversation reopened on a held turn consults the selector with that
+// turn's user message.
+//
 //	conv, _ := sdk.Open("./assistant.pack.json", "chat",
 //	    sdk.WithSkillSelectorOption(skills.NewTagSelector([]string{"coding"})),
 //	)
@@ -4443,8 +4578,11 @@ func WithMaxActiveSkillsOption(n int) Option {
 //
 //   - [skills.DeactivateRevokeAndForget]: revoke, and also strip the skill's
 //     instructions from what the model is sent, its activation's result in
-//     the history and a preloaded skill's section of the system prompt. The
-//     prompt cache is lost from that point. The stored history keeps them.
+//     the history and a preloaded skill's section of the system prompt, from
+//     the next provider round on, the rest of that turn's rounds included. A
+//     realtime (duplex) session's instruction is set when the session starts
+//     and is not re-sent. The prompt cache is lost from that point. The stored
+//     history keeps them.
 //
 //     conv, _ := sdk.Open("./assistant.pack.json", "chat",
 //     sdk.WithSkillsDeactivate(skills.DeactivateNoop),

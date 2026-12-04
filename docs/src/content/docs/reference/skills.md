@@ -105,7 +105,7 @@ An inline skill has no directory, so `skill__read_resource` fails for it and a p
 
 ### Preload
 
-A source with `preload: true` registers its skills as preloaded. A preloaded skill is active from the start of the conversation and of every workflow state whose `skills` filter admits it (`skills.Executor.EnterState`), so its `allowed-tools` grants are in the tools array from the first round and cost no change to it within a state. Its instructions are appended to the system prompt under a `## Skill: <name>` heading (`skills.Executor.PreloadedInstructions`). A state whose filter excludes a preloaded skill leaves it out, instructions included. Deactivating a preloaded skill leaves its instructions in the system prompt until the state changes, except under `skills.deactivate: revoke_and_forget`, which removes them from the next turn. Each preloaded skill costs context on every turn. Preloaded skills count toward the maximum active skills limit. A preload that fails is logged at WARN and does not abort `Open`.
+A source with `preload: true` registers its skills as preloaded. A preloaded skill is active from the start of the conversation and of every workflow state whose `skills` filter admits it (`skills.Executor.EnterState`), so its `allowed-tools` grants are in the tools array from the first round and cost no change to it within a state. Its instructions are appended to the system prompt under a `## Skill: <name>` heading (`skills.Executor.PreloadedInstructions`). A state whose filter excludes a preloaded skill leaves it out, instructions included. Deactivating a preloaded skill leaves its instructions in the system prompt until the state changes, except under `skills.deactivate: revoke_and_forget`, which removes them from the next round, within the same turn. Each preloaded skill costs context on every turn. Preloaded skills count toward the maximum active skills limit. A preload that fails is logged at WARN and does not abort `Open`.
 
 ### Name collisions
 
@@ -221,7 +221,7 @@ The index is `No skills available.` for an empty catalog. A `Conversation` build
 |------|--------|
 | `revoke` (default) | The skill leaves the active set and its tools stop being callable. The tools array, the history and the system prompt stay as they are until the next state change. |
 | `noop` | The call succeeds and changes nothing. |
-| `revoke_and_forget` | As `revoke`, and the skill's instructions are stripped from what the model is sent: each round replaces the result of its earlier activations with `Skill "<name>" was deactivated; its instructions were removed.`, and a preloaded skill's section leaves the system prompt from the next turn. The stored history keeps them. |
+| `revoke_and_forget` | As `revoke`, and the skill's instructions are stripped from what the model is sent: each round replaces the result of its earlier activations with `Skill "<name>" was deactivated; its instructions were removed.`, and a preloaded skill's section leaves the system prompt from the next round, within the same turn. The stored history keeps them. |
 
 ```yaml
 spec:
@@ -229,7 +229,7 @@ spec:
     deactivate: revoke_and_forget
 ```
 
-A call to a tool that only a revoked skill granted is refused with `Tool <name> was not run: skill <skill>, which granted it, is no longer active`. Hosts that run the runtime without the SDK set `skills.ExecutorConfig.Deactivate`, and for `revoke_and_forget` set `stage.ProviderConfig.RequestMessages` to `skills.WithoutForgottenInstructions`. A realtime (duplex) session holds its history on the provider, so `revoke_and_forget` strips nothing from it.
+A call to a tool that only a revoked skill granted is refused with `Tool <name> was not run: skill <skill>, which granted it, is no longer active`. Hosts that run the runtime without the SDK set `skills.ExecutorConfig.Deactivate`, and for `revoke_and_forget` set `stage.ProviderConfig.RequestMessages` to `skills.WithoutForgottenInstructions`. A preloaded skill's section reaches the system prompt through `stage.TemplateStage.WithSystemPromptSuffix` with a function returning `skills.Executor.PreloadedInstructions`; the provider stage calls it again before each round, so the section leaves the prompt on the round after the deactivation. A realtime (duplex) session holds its history on the provider, so `revoke_and_forget` strips nothing from it.
 
 ## SDK
 
@@ -289,7 +289,7 @@ spec:
 
 An in-process `selection.Selector` (`Name`, `Init`, `Select`) registered with `WithSelector` under the same name takes precedence over the declared process. See [Runtime config reference](/sdk/reference/runtime-config/).
 
-A `skills.SkillSelector` passed to `WithSkillSelectorOption` runs on the same path. It runs once per turn, with the user's message as its query, and is not consulted for a turn with no text. Each skill reaches it as a `skills.SkillMetadata` with its name, description, `metadata` and `allowed-tools`, so a selector can choose skills by the tools they grant. `TagSelector` reads the comma-separated `tags` entry in a skill's `metadata`. An error or an empty choice narrows nothing. A selector bound in the runtime config takes precedence over one passed to `WithSkillSelectorOption`.
+A `skills.SkillSelector` passed to `WithSkillSelectorOption` runs on the same path. It runs once per turn, with the user's message as its query, and is not consulted for a turn with no text. A turn starts with `Send` or `Stream`, with a duplex session's `SendText` or `TriggerStart`, with a spoken turn's transcript (a realtime session that transcribes its input, or a VAD pipeline's speech-to-text), or with a user message from an ingestion pipeline. A realtime provider can deliver a transcript after its reply has begun; tool calls that reply made earlier run under the previous choice. `Resume` and `Continue` keep the held turn's choice, and a conversation reopened on a held turn consults the selector again with that turn's user message. Each skill reaches it as a `skills.SkillMetadata` with its name, description, `metadata` and `allowed-tools`, so a selector can choose skills by the tools they grant. `TagSelector` reads the comma-separated `tags` entry in a skill's `metadata`. An error or an empty choice narrows nothing. A selector bound in the runtime config takes precedence over one passed to `WithSkillSelectorOption`.
 
 The selector does not change the `skill__activate` index, which lists every skill the state admits on every turn, so the tools array does not change from turn to turn. `skill__activate` refuses a skill the selector did not choose with `skill "<name>" is not available for this turn (the skills selector chose: <names>)`. A skill already active stays active. A workflow state change clears the turn's choice, so after a mid-turn transition the selector narrows nothing for the rest of that turn.
 

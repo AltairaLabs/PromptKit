@@ -39,7 +39,10 @@ func TestRegisteredProviderTypes_RolesReadTheirOwnRegistry(t *testing.T) {
 	assert.Contains(t, got[pkgconfig.RoleTTS], "gemini")
 	assert.NotContains(t, got[pkgconfig.RoleSTT], "gemini",
 		"STT must not report TTS-only types")
-	assert.Equal(t, []string{"cartesia", "elevenlabs", "openai"}, got[pkgconfig.RoleSTT])
+	// The registry is process-wide: TestOptions_BuildOnceForEachConversationAnEntryPointOpens
+	// registers a counting STT type, which is not one the SDK links in.
+	stts := slices.DeleteFunc(slices.Clone(got[pkgconfig.RoleSTT]), func(typ string) bool { return typ == "oncestt" })
+	assert.Equal(t, []string{"cartesia", "elevenlabs", "openai"}, stts)
 
 	// Registered by the blank imports in runtime_config.go.
 	assert.Contains(t, got[pkgconfig.RoleEmbedding], "voyageai")

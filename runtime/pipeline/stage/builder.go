@@ -95,6 +95,25 @@ func (b *PipelineBuilder) Connect(fromStage, toStage string) *PipelineBuilder {
 	return b
 }
 
+// RootStages returns the names of the stages added so far that no edge leads
+// to, in the order they were added. A built pipeline gives each of them its
+// input.
+func (b *PipelineBuilder) RootStages() []string {
+	hasIncoming := make(map[string]bool)
+	for _, toStages := range b.edges {
+		for _, to := range toStages {
+			hasIncoming[to] = true
+		}
+	}
+	var roots []string
+	for _, s := range b.stages {
+		if !hasIncoming[s.Name()] {
+			roots = append(roots, s.Name())
+		}
+	}
+	return roots
+}
+
 // Branch creates multiple outgoing connections from a single stage.
 // The downstream stages share stage B's output channel and compete for it: each
 // element goes to whichever downstream stage reads it first, not to all of them.

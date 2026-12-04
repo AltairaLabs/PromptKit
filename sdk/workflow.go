@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"sync"
 	"time"
 
@@ -72,10 +73,14 @@ type WorkflowConversation struct {
 	activeStateName string
 	// suspendedTurn is set when the last Send ended suspended on client tools
 	// or approval holds, leaving any transition it made pending.
-	suspendedTurn       bool
-	opts                []Option
-	emitter             *events.Emitter
-	stateStore          statestore.Store
+	suspendedTurn bool
+	opts          []Option
+	emitter       *events.Emitter
+	stateStore    statestore.Store
+	// stateStoreCloser closes stateStore when a runtime config built it: the
+	// workflow's states run on it without owning it, and the workflow closes
+	// it when it ends. Nil for a store the host passed (WithStateStore).
+	stateStoreCloser    io.Closer
 	workflowID          string
 	contextCarryForward bool
 	workflowCap         *WorkflowCapability
@@ -109,20 +114,25 @@ func OpenWorkflow(packPath string, opts ...Option) (*WorkflowConversation, error
 // at startState. When startState is empty it starts at the workflow's entry
 // (the OpenWorkflow behavior). RFC 0011 state-backed agents enter the workflow
 // at the agent's declared state via this helper.
-func openWorkflowAtState(packPath, startState string, opts ...Option) (*WorkflowConversation, error) {
+func openWorkflowAtState(packPath, startState string, opts ...Option) (_ *WorkflowConversation, err error) {
 	absPath, err := resolvePackPath(packPath)
 	if err != nil {
 		return nil, packLoadError(packPath, fmt.Errorf("failed to resolve pack path: %w", err))
 	}
 
-	// Determine skip-schema from options
-	cfg := &config{}
-	for _, opt := range opts {
-		if optErr := opt(cfg); optErr != nil {
-			return nil, fmt.Errorf("failed to apply option: %w", optErr)
-		}
+	// Read skip-schema and the workflow's settings from the options; each
+	// state's Open applies them. Every state runs on the one state store,
+	// which the workflow closes when a runtime config built it.
+	cfg, err := peekOptionsWithStore(opts)
+	if err != nil {
+		return nil, err
 	}
-	opts = withWorkflowCallRate(opts)
+	defer func() {
+		if err != nil {
+			cfg.closeBuilt()
+		}
+	}()
+	opts = withWorkflowCallRate(pinStateStore(opts, cfg))
 	opts = withWorkflowA2ADiscovery(opts, cfg)
 
 	// Set custom logger before any logging occurs — only once
@@ -170,7 +180,7 @@ func openWorkflowAtState(packPath, startState string, opts ...Option) (*Workflow
 
 	// Create and init WorkflowCapability
 	wfCap := NewWorkflowCapability()
-	if err := wfCap.Init(newCapabilityContext(p, promptName, cfg)); err != nil {
+	if err := wfCap.Init(newCapabilityContext(p, promptName, conv.config)); err != nil {
 		_ = conv.Close()
 		return nil, fmt.Errorf("workflow capability init failed: %w", err)
 	}
@@ -185,6 +195,7 @@ func openWorkflowAtState(packPath, startState string, opts ...Option) (*Workflow
 		opts:                opts,
 		emitter:             conv.newEmitter(cfg.eventBus),
 		stateStore:          cfg.stateStore,
+		stateStoreCloser:    cfg.stateStoreCloser,
 		workflowID:          cfg.conversationID,
 		contextCarryForward: cfg.contextCarryForward,
 		workflowCap:         wfCap,
@@ -278,13 +289,16 @@ func resolveCompositionOptForState(p *pack.Pack, stateName string) (Option, erro
 //	wc, err := sdk.ResumeWorkflow("workflow-123", "./support.pack.json",
 //	    sdk.WithStateStore(store),
 //	)
-func ResumeWorkflow(workflowID, packPath string, opts ...Option) (*WorkflowConversation, error) {
-	cfg := &config{}
-	for _, opt := range opts {
-		if optErr := opt(cfg); optErr != nil {
-			return nil, fmt.Errorf("failed to apply option: %w", optErr)
-		}
+func ResumeWorkflow(workflowID, packPath string, opts ...Option) (_ *WorkflowConversation, err error) {
+	cfg, err := peekOptionsWithStore(opts)
+	if err != nil {
+		return nil, err
 	}
+	defer func() {
+		if err != nil {
+			cfg.closeBuilt() // the store a runtime config built
+		}
+	}()
 
 	if cfg.stateStore == nil {
 		return nil, ErrNoStateStore
@@ -338,8 +352,8 @@ func ResumeWorkflow(workflowID, packPath string, opts ...Option) (*WorkflowConve
 	// For composition states (RFC 0010) promptName is empty; a composition
 	// option is appended so the pipeline runs CompositionStage instead.
 	promptName := machine.CurrentPromptTask()
-	optsWithID := make([]Option, len(opts))
-	copy(optsWithID, opts)
+	// Every state runs on the store the workflow was read from.
+	optsWithID := pinStateStore(append([]Option{}, opts...), cfg)
 	optsWithID = append(withWorkflowToolCapability(withWorkflowCallRate(optsWithID), spec),
 		WithConversationID(workflowID))
 	// The artifacts are bound for this conversation only: wc.opts is reused
@@ -359,7 +373,7 @@ func ResumeWorkflow(workflowID, packPath string, opts ...Option) (*WorkflowConve
 
 	// Create and init WorkflowCapability
 	wfCap := NewWorkflowCapability()
-	if err := wfCap.Init(newCapabilityContext(p, promptName, cfg)); err != nil {
+	if err := wfCap.Init(newCapabilityContext(p, promptName, conv.config)); err != nil {
 		_ = conv.Close()
 		return nil, fmt.Errorf("workflow capability init failed: %w", err)
 	}
@@ -377,6 +391,7 @@ func ResumeWorkflow(workflowID, packPath string, opts ...Option) (*WorkflowConve
 		// and persists under a key no later Resume looks up.
 		opts:                    optsWithID,
 		stateStore:              cfg.stateStore,
+		stateStoreCloser:        cfg.stateStoreCloser,
 		workflowID:              workflowID,
 		contextCarryForward:     cfg.contextCarryForward,
 		workflowCap:             wfCap,
@@ -924,6 +939,7 @@ func (wc *WorkflowConversation) end(complete bool) (bool, error) {
 	}
 	wc.closed = true
 
+	defer wc.closeStateStore()
 	if wc.activeConv == nil {
 		return true, nil
 	}
@@ -934,6 +950,16 @@ func (wc *WorkflowConversation) end(complete bool) (bool, error) {
 		return true, wc.activeConv.Complete()
 	}
 	return true, wc.activeConv.Close()
+}
+
+// closeStateStore closes the state store the workflow's options built, once
+// the active state's conversation, which runs on it, has closed. Caller must
+// hold wc.mu.
+func (wc *WorkflowConversation) closeStateStore() {
+	if wc.stateStoreCloser != nil {
+		_ = wc.stateStoreCloser.Close()
+		wc.stateStoreCloser = nil
+	}
 }
 
 // roleSystem is the role string for system messages (extracted as a constant to satisfy goconst).

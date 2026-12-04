@@ -58,6 +58,8 @@ Keep a long conversation inside the model's context window.
 
    An unrecognized value behaves as `"sliding"`.
 
+   A budget applies to conversations opened with `sdk.Open`. `OpenDuplex` returns an error when one is set, in a realtime, VAD or `WithIngestion` session: the budget is applied once a turn's input has closed, and a duplex session's input stays open. A realtime session holds its own context in any case, and is sent only the new input.
+
    Every strategy that truncates drops whole turns. The kept messages start at a user message, and a tool call is kept only together with all of its results. A reply or tool exchange left at the cut is dropped as well, even if it would fit in the budget. `"summarize"` adds it to the summary. If the budget cannot fit any user message, the send fails with a `token budget exceeded` error instead of sending a request with no question in it.
 
 2. To keep the messages most similar to the latest user message instead, use relevance truncation:
@@ -111,7 +113,7 @@ Use these options with a state store instead of loading the full history on ever
    )
    ```
 
-2. Add semantic retrieval. Each turn, the SDK embeds the user's message and inserts the best matches from older messages, in chronological order between the summaries and the hot window. `WithContextRetrieval` requires `WithContextWindow` and `WithStateStore`. An embedding provider declared in a runtime config, or added with `WithEmbeddingProvider`, enables the same retrieval with a top-k of 3:
+2. Add semantic retrieval. Each turn, the SDK embeds the user's message and inserts the best matches from older messages, in chronological order between the summaries and the hot window. A conversation opened over stored history (`Resume`, `Open` with an existing `WithConversationID`, `ResumeWorkflow`, a `Fork`, or a workflow state change) embeds that history once, at its first turn, so retrieval also finds messages from before it was opened. `WithContextRetrieval` requires `WithContextWindow` and `WithStateStore`. An embedding provider declared in a runtime config, or added with `WithEmbeddingProvider`, enables the same retrieval with a top-k of 3:
 
    ```go
    sdk.WithContextRetrieval(embProvider, 5), // top 5 matches
