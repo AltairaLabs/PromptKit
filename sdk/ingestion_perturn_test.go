@@ -169,3 +169,40 @@ func TestOpenDuplexWithIngestion_FiresAgentPerTurn(t *testing.T) {
 	require.Greater(t, prov.messagesInTurn(1), prov.messagesInTurn(0),
 		"later turns must carry earlier turns as history")
 }
+
+// A WithIngestion (or VAD) session runs one pipeline execution for its whole
+// life, so WithExecutionTimeout is not applied there, as on a realtime
+// session: a turn sent after the timeout has passed since the session's first
+// input still reaches the model. Applied, it ended the session at the timeout.
+func TestOpenDuplexWithIngestion_IgnoresExecutionTimeout(t *testing.T) {
+	packFile := writeIngestionTestPack(t)
+	prov := &recordingTurnProvider{}
+	ingest := IngestionFunc(func(b *stage.PipelineBuilder) (string, error) {
+		b.AddStage(newTurnEmitterStage("turn_emitter"))
+		return "turn_emitter", nil
+	})
+
+	conv, err := OpenDuplex(packFile, "main",
+		WithProvider(prov),
+		WithSkipSchemaValidation(),
+		WithIngestion(ingest),
+		WithExecutionTimeout(20*time.Millisecond),
+	)
+	require.NoError(t, err)
+	defer func() { _ = conv.Close() }()
+	responseCh, err := conv.Response()
+	require.NoError(t, err)
+	go func() {
+		for range responseCh { //nolint:revive // drain so the pipeline output never blocks
+		}
+	}()
+
+	ctx := context.Background()
+	require.NoError(t, conv.SendChunk(ctx, &providers.StreamChunk{Content: "first turn", Source: "caller"}))
+	require.Eventually(t, func() bool { return prov.turnCount() == 1 }, 5*time.Second, 10*time.Millisecond)
+	time.Sleep(100 * time.Millisecond) // well past the timeout since the session's first input
+	_ = conv.SendChunk(ctx, &providers.StreamChunk{Content: "later turn", Source: "caller"})
+
+	require.Eventually(t, func() bool { return prov.turnCount() == 2 }, 5*time.Second, 10*time.Millisecond,
+		"a turn after the timeout has passed since the first input still reaches the model")
+}

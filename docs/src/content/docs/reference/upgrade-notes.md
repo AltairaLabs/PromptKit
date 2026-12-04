@@ -159,6 +159,14 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### A duplex session ignores WithExecutionTimeout
+
+A VAD or `WithIngestion` session runs one pipeline execution for its whole life, so `WithExecutionTimeout` counted from the session's first input and ended the session, not a turn: every turn after the limit failed with `pipeline execution timeout` (from v2.26.0, the session ended at the limit). It is no longer applied to any duplex session, as it never was to a realtime one.
+
+| If you | You will see | Change |
+|---|---|---|
+| Set `WithExecutionTimeout` on `OpenDuplex` or `OpenVoice` with VAD mode or `WithIngestion` | the session runs past the limit, and its turns keep reaching the model | none; `WithIdleTimeout` remains the duplex liveness check |
+
 ### Evals and guardrails
 
 #### Turn-level tool checks see only the current turn's calls
