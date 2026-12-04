@@ -392,7 +392,7 @@ func cutAtExecutionTimeout(ctx context.Context, failure *turnFailure) bool {
 	if !errors.Is(context.Cause(ctx), ErrExecutionTimeout) {
 		return false
 	}
-	failure.record(failure.withTimeoutCause(ctx.Err()))
+	failure.recordCut(failure.withTimeoutCause(ctx.Err()))
 	return true
 }
 
@@ -530,6 +530,10 @@ type turnFailure struct {
 
 	mu  sync.Mutex
 	err error
+	// cut is the ExecutionTimeout that closed the stages' input
+	// (cutInputAtExecutionTimeout). It is the turn's failure only when no
+	// stage reports one: a stage cut off by the same timeout names itself.
+	cut error
 }
 
 // counts reports whether a stage error fails the turn. A context error while
@@ -615,7 +619,20 @@ func (f *turnFailure) get() error {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.err == nil {
+		return f.cut
+	}
 	return f.err
+}
+
+// recordCut records the ExecutionTimeout that closed the stages' input.
+func (f *turnFailure) recordCut(err error) {
+	if !f.counts(err) {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cut = err
 }
 
 // stageRun is one stage's state within an execution. err is set, before done
