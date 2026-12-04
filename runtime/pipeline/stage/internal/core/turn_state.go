@@ -177,8 +177,8 @@ func (t *TurnState) TurnIndex() int {
 }
 
 // SetTurnIndex records the turn being executed. The load stage that opens the
-// turn owns this (StateStoreLoadStage or ContextAssemblyStage, via
-// deriveTurnIndex); nothing else should write it, or turns get counted twice.
+// turn owns this (StateStoreLoadStage, or ContextAssemblyStage from the
+// transcript it loads); nothing else should write it, or turns get counted twice.
 func (t *TurnState) SetTurnIndex(n int) {
 	if t != nil {
 		t.turnIndex.Store(int64(n))

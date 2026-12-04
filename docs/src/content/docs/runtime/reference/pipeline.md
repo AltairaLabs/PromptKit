@@ -7433,7 +7433,7 @@ SessionTurns is the number of turns a realtime session has completed since it op
 func (t *TurnState) SetTurnIndex(n int)
 ```
 
-SetTurnIndex records the turn being executed. The load stage that opens the turn owns this \(StateStoreLoadStage or ContextAssemblyStage, via deriveTurnIndex\); nothing else should write it, or turns get counted twice.
+SetTurnIndex records the turn being executed. The load stage that opens the turn owns this \(StateStoreLoadStage, or ContextAssemblyStage from the transcript it loads\); nothing else should write it, or turns get counted twice.
 
 <a name="TurnState.TurnIndex"></a>
 ### func \(\*TurnState\) [TurnIndex](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L172>)
