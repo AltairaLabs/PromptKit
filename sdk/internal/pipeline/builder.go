@@ -592,9 +592,10 @@ func pipelineConfigFor(cfg *Config) *stage.PipelineConfig {
 	pc.InferenceRegistry = cfg.InferenceRegistry
 	pc.ProviderBinding = cfg.ProviderBinding
 	switch {
-	case cfg.StreamInputProvider != nil:
-		// For duplex streaming (ASM mode), disable execution timeout
-		// since the session runs indefinitely until user ends it.
+	case cfg.continuousInput():
+		// A duplex session (realtime, VAD or a custom ingestion graph) runs
+		// one execution for its whole life, so an execution timeout would end
+		// the session, not bound a turn: it is not applied.
 		pc.ExecutionTimeout = 0
 	case cfg.ExecutionTimeout != nil:
 		pc.ExecutionTimeout = *cfg.ExecutionTimeout

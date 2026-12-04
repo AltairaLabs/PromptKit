@@ -672,6 +672,10 @@ var _ = mxRegister(&mxFeature{
 	},
 })
 
+// mxNoDuplexExecTimeout: a duplex session runs one execution for its life.
+const mxNoDuplexExecTimeout = "a duplex session (realtime, VAD, ingestion) never applies the execution limit " +
+	"(WithExecutionTimeout doc, sdk/options.go; sdk/internal/pipeline/builder.go pipelineConfigFor)"
+
 var _ = mxRegister(&mxFeature{
 	name: "WithExecutionTimeout ends a turn that runs past it",
 	pack: func(p mxPack) { mxRegDefine(p, "mxreg_slow") },
@@ -691,8 +695,7 @@ var _ = mxRegister(&mxFeature{
 	calls:   []types.MessageToolCall{mxRegCall("mxreg-w", "mxreg_slow", 1)},
 	wantErr: true,
 	notApplicable: map[string]string{
-		"kind:realtime": "a realtime (ASM) session never applies the execution limit (WithExecutionTimeout doc, " +
-			"sdk/options.go; sdk/internal/pipeline/builder.go pipelineConfigFor)",
+		"kind:realtime": mxNoDuplexExecTimeout, "kind:vad": mxNoDuplexExecTimeout, "kind:ingestion": mxNoDuplexExecTimeout,
 	},
 	check: func(t *testing.T, obs *mxObs) {
 		mxRegAssertErr(t, obs, stage.ErrExecutionTimeout, "execution timeout")
