@@ -71,6 +71,7 @@ func TestEventStore_NotSubscribedToMessageCreatedWhenRecording(t *testing.T) {
 		recordingConfig: &RecordingConfig{},
 	}
 	initEventBus(cfg)
+	cfg.busScope.add("conv") // as Open does, once the conversation has its ID
 
 	emitter := events.NewEmitter(bus, "run", "sess", "conv")
 	emitter.MessageCreatedCtx(context.Background(), &events.MessageCreatedData{
@@ -97,6 +98,7 @@ func TestEventStore_ReceivesMessageCreatedWithoutRecording(t *testing.T) {
 
 	cfg := &config{eventBus: bus, eventStore: store}
 	initEventBus(cfg)
+	cfg.busScope.add("conv") // as Open does, once the conversation has its ID
 
 	events.NewEmitter(bus, "run", "sess", "conv").
 		MessageCreatedCtx(context.Background(), &events.MessageCreatedData{Role: "user", Content: "hi"})

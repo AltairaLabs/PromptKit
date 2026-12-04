@@ -199,7 +199,7 @@ func NewInMemoryIndex(provider providers.EmbeddingProvider, opts ...InMemoryInde
 NewInMemoryIndex creates a new in\-memory message index.
 
 <a name="InMemoryIndex.Delete"></a>
-### func \(\*InMemoryIndex\) [Delete](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/statestore/index_memory.go#L163>)
+### func \(\*InMemoryIndex\) [Delete](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/statestore/index_memory.go#L188>)
 
 ```go
 func (idx *InMemoryIndex) Delete(_ context.Context, conversationID string) error
@@ -208,16 +208,16 @@ func (idx *InMemoryIndex) Delete(_ context.Context, conversationID string) error
 Delete removes all indexed messages for a conversation.
 
 <a name="InMemoryIndex.Index"></a>
-### func \(\*InMemoryIndex\) [Index](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/statestore/index_memory.go#L66-L68>)
+### func \(\*InMemoryIndex\) [Index](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/statestore/index_memory.go#L68-L70>)
 
 ```go
 func (idx *InMemoryIndex) Index(ctx context.Context, conversationID string, turnIndex int, message types.Message) error
 ```
 
-Index adds a message to the search index by computing its embedding. It embeds the message's text as returned by GetContent \(the Content field, or the text parts of a message built from Parts\) and skips a message with no text.
+Index adds a message to the search index by computing its embedding. It embeds the message's text as returned by GetContent \(the Content field, or the text parts of a message built from Parts\) and skips a message with no text. A message the index already holds at turnIndex \(the same id, or the same text when it has no id\) is not embedded or added again, so indexing a conversation's stored history more than once costs nothing after the first.
 
 <a name="InMemoryIndex.Search"></a>
-### func \(\*InMemoryIndex\) [Search](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/statestore/index_memory.go#L101>)
+### func \(\*InMemoryIndex\) [Search](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/statestore/index_memory.go#L125>)
 
 ```go
 func (idx *InMemoryIndex) Search(ctx context.Context, conversationID, query string, k int) ([]IndexResult, error)

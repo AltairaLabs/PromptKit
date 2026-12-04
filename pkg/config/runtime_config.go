@@ -122,7 +122,8 @@ type RuntimeConfigSpec struct {
 	Skills *SkillsConfig `yaml:"skills,omitempty" json:"skills,omitempty" jsonschema:"title=Skills,description=Runtime skill configuration"`
 
 	// ToolSelector names a selector declared under spec.selectors that
-	// narrows the pack-declared tool set surfaced to the LLM each turn.
+	// narrows the pack-declared tool set surfaced to the LLM each turn, and
+	// in each composition prompt or agent step.
 	// System tools (skill__, a2a__, workflow__, mcp__, memory__) are
 	// always preserved regardless of selection. When empty, the prompt's
 	// full allowedTools list is offered to the provider.

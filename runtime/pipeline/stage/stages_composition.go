@@ -96,8 +96,8 @@ func (s *CompositionStage) Type() StageType { return StageTypeTransform }
 
 // Process reads the first non-history message element as the composition input
 // (its message Content bytes are the input JSON), runs the composition, and
-// emits one assistant element whose Content is the composition's structured
-// output. History elements (elem.Meta.FromHistory == true),
+// forwards the input element followed by one assistant element whose Content
+// is the composition's structured output. History elements (elem.Meta.FromHistory == true),
 // non-message/EndOfStream elements, and any elements after the first live
 // message are forwarded unchanged.
 func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement, out chan<- StreamElement) error { //nolint:lll // Channel signature cannot be shortened
@@ -118,11 +118,16 @@ func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement,
 			return err
 		}
 		executed = true
-		assistant := s.resultMessage(result, presented)
-		select {
-		case out <- NewMessageElement(assistant):
-		case <-ctx.Done():
-			return ctx.Err()
+		// The input is the turn's user message: it is forwarded ahead of the
+		// output, so the turn's transcript (the state store, the response's
+		// turn messages) holds both, as a provider turn's does.
+		turn := []StreamElement{elem, NewMessageElement(s.resultMessage(result, presented))}
+		for i := range turn {
+			select {
+			case out <- turn[i]:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
 		}
 	}
 	return nil

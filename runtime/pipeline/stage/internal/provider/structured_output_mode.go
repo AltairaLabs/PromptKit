@@ -221,7 +221,7 @@ func (tl *toolLoop) reaskUnderSchema(ctx context.Context, rr RoundRef) {
 	prior := history.ExcludeFromModelContext(tl.messages[:last])
 
 	req := providers.PredictionRequest{
-		System:         tl.acc.systemPrompt,
+		System:         s.roundSystemPrompt(tl.acc.systemPrompt),
 		Messages:       s.requestMessages(prior),
 		Seed:           s.config.Seed,
 		ResponseFormat: s.config.ResponseFormat,

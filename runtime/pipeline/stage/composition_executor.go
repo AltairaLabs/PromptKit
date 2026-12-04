@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
@@ -19,6 +20,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/selection"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -176,6 +178,17 @@ type CompositionExecutorDeps struct {
 	// changes (a host tool registered after it started) gives its steps the
 	// current one. A nil result falls back to ToolCatalog.
 	ToolCatalogSource func() *toolset.Catalog
+
+	// ToolSelector narrows the tools each prompt and agent step may call
+	// (ProviderConfig.ToolSelector), as it narrows a turn's: it is asked with
+	// the step's input, and a call to a tool it left out is refused without
+	// running. Nil: no narrowing.
+	ToolSelector selection.Selector
+
+	// Compactor folds stale tool results between an agent step's rounds
+	// (ProviderConfig.Compactor), as the conversation's own tool loop does.
+	// Nil: no compaction.
+	Compactor CompactionStrategy
 
 	// SessionMCPToolsSource, when set, returns the session's own MCP tools as
 	// they are when a step runs (toolset.StepInputs.SessionMCPTools): a tool
@@ -376,6 +389,8 @@ func (deps CompositionExecutorDeps) stepProviderConfig(
 		Caller:                deps.Caller,
 		CallOrigin:            deps.CallOrigin,
 		BlockedMessage:        deps.BlockedMessage,
+		Compactor:             deps.Compactor,
+		ToolSelector:          deps.ToolSelector,
 	}
 	// The step's prompt parameters, with its model_overrides entry for the
 	// provider that runs the step, as an opened prompt gets them.
@@ -488,9 +503,9 @@ func (deps CompositionExecutorDeps) stepProvider(step *composition.Step) (provid
 // id so the mock provider can key per-step responses (Arena testability); the
 // id flows to PredictionRequest.Metadata, merged with BaseMetadata (e.g.
 // mock_scenario_id from Arena). Only the turn number and the conversation
-// carry across the sub-pipeline boundary: the conversation ID is what the
-// step's calls count under in the shared call-rate window, so they share a
-// limit with the conversation's own turns.
+// carry across the sub-pipeline boundary, with the turn's variables: the
+// conversation ID is what the step's calls count under in the shared call-rate
+// window, so they share a limit with the conversation's own turns.
 func (deps CompositionExecutorDeps) stepTurnState(step *composition.Step) *TurnState {
 	meta := map[string]interface{}{compositionStepIDKey: step.ID}
 	for k, v := range deps.BaseMetadata {
@@ -500,6 +515,10 @@ func (deps CompositionExecutorDeps) stepTurnState(step *composition.Step) *TurnS
 	turnState.SetTurnIndex(deps.ParentTurnState.TurnIndex())
 	if deps.ParentTurnState != nil {
 		turnState.ConversationID = deps.ParentTurnState.ConversationID
+		// The turn's variables: static, provider and SetVar values, and
+		// retrieved grounding (memory_context). The step renders its prompt
+		// with them, over BaseVariables.
+		turnState.Variables = maps.Clone(deps.ParentTurnState.Variables)
 	}
 	return turnState
 }

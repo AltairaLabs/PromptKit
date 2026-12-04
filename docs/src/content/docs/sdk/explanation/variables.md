@@ -50,7 +50,7 @@ Later rows win:
 | Template defaults from the pack | Every turn |
 | `variables.Provider` | Every turn, in registration order |
 | Session variables: pack variable defaults, `WithVariables`, `SetVar` / `SetVars` | Read every turn |
-| `WithJSONInput` binding | That `Send` only |
+| `WithJSONInput` binding | Every round of the turn that `Send` or `Stream` starts, including the rounds `Resume`, `ResumeStream` and `Continue` run |
 
 `Open` seeds the session variables with the pack's variable defaults, then `WithVariables` values. `WithVariables` wins over a pack default. Because the session variables rank above providers, a provider cannot override a name that `WithVariables`, a pack default or `SetVar` has already set. A provider supplies names the session does not hold.
 

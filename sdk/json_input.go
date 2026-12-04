@@ -4,14 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sync"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/variables"
 )
 
 // WithJSONInput binds a structured value to the prompt's template variables for
-// a single Send or Stream call. It is the input half of the "function-style"
-// pattern: pass a JSON object in, run one turn, and (paired with
-// WithResponseFormat) get JSON back.
+// the turn a single Send or Stream call starts. It is the input half of the
+// "function-style" pattern: pass a JSON object in, run one turn, and (paired
+// with WithResponseFormat) get JSON back.
 //
 // v may be any JSON-marshalable value — a map[string]any, a struct, or a
 // json.RawMessage. The marshaled value is bound to template variables as
@@ -27,6 +28,15 @@ import (
 // wins). If the caller passes an empty message, the input JSON is also used as
 // the user-turn message; a non-empty message is left untouched and only the
 // variables are added.
+//
+// The variables stay bound through every round of the turn, the rounds a
+// Resume, ResumeStream or Continue of it runs included, and the next Send or
+// Stream replaces them with its own (none without this option). A
+// variables.Provider reads them on each of those rounds with
+// variables.RequestVars on the context it is given. Like the
+// tools of WithClientTools, they are held by the conversation in memory: a
+// turn resumed on a conversation reopened from the state store renders with
+// that conversation's own variables.
 //
 //	resp, _ := conv.Send(ctx, "", sdk.WithJSONInput(map[string]any{"topic": "x"}))
 func WithJSONInput(v any) SendOption {
@@ -72,38 +82,70 @@ func jsonValueToString(raw json.RawMessage) string {
 	return string(raw)
 }
 
-// withSendVars returns a context carrying the given per-send variables, using
-// the runtime's request-variable vehicle so both the required-variable check
-// (PromptAssemblyStage) and rendering observe them. Returns ctx unchanged when
-// there are no variables to add.
-func withSendVars(ctx context.Context, vars map[string]string) context.Context {
-	return variables.WithRequestVars(ctx, vars)
+// turnVars are the variables the current turn binds (WithJSONInput). They are
+// turn state, as the turn's client tools are (turnTools): every round of the
+// turn renders them, the rounds a Resume, ResumeStream or Continue runs
+// included, and the next Send or Stream replaces them with its own.
+type turnVars struct {
+	mu   sync.RWMutex
+	vars map[string]string
 }
 
-// sendScopedVarProvider resolves the per-send variables carried on the request
-// context (see WithJSONInput) into the rendered variable set. It is registered
-// once at pipeline-build time and runs fresh on every turn, so each Send
-// observes only its own variables. It is ordered last among providers so
-// request-scoped values win.
-type sendScopedVarProvider struct{}
+// setTurnVars makes vars the turn's bound variables, replacing the previous
+// turn's; nil binds none.
+func (c *Conversation) setTurnVars(vars map[string]string) {
+	c.turnVars.mu.Lock()
+	defer c.turnVars.mu.Unlock()
+	c.turnVars.vars = vars
+}
+
+// turnVarsSnapshot returns a copy of the turn's bound variables, or nil.
+func (c *Conversation) turnVarsSnapshot() map[string]string {
+	c.turnVars.mu.RLock()
+	defer c.turnVars.mu.RUnlock()
+	if len(c.turnVars.vars) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(c.turnVars.vars))
+	for k, v := range c.turnVars.vars {
+		out[k] = v
+	}
+	return out
+}
+
+// withTurnRequestVars returns ctx carrying the turn's bound variables as
+// request variables (variables.RequestVars), for a host's variables.Provider
+// to read on every round of the turn. Returns ctx unchanged when there are
+// none.
+func (c *Conversation) withTurnRequestVars(ctx context.Context) context.Context {
+	return variables.WithRequestVars(ctx, c.turnVarsSnapshot())
+}
+
+// turnVarProvider resolves the turn's bound variables (see WithJSONInput)
+// into the rendered variable set. It is registered once at pipeline-build
+// time and runs on every round, so each round of a turn observes that turn's
+// variables. It is ordered last among providers so the turn's values win.
+type turnVarProvider struct {
+	conv *Conversation
+}
 
 // Name identifies the provider in logs and merge ordering.
-func (sendScopedVarProvider) Name() string { return "send-scoped" }
+func (turnVarProvider) Name() string { return "turn-input" }
 
-// Provide returns the per-send variables carried on ctx, or nil when none.
-func (sendScopedVarProvider) Provide(ctx context.Context) (map[string]string, error) {
-	return variables.RequestVars(ctx), nil
+// Provide returns the turn's bound variables, or nil when none.
+func (p turnVarProvider) Provide(context.Context) (map[string]string, error) {
+	return p.conv.turnVarsSnapshot(), nil
 }
 
-// Compile-time assertion that sendScopedVarProvider implements variables.Provider.
-var _ variables.Provider = sendScopedVarProvider{}
+// Compile-time assertion that turnVarProvider implements variables.Provider.
+var _ variables.Provider = turnVarProvider{}
 
-// appendSendScopedProvider returns a provider list with the send-scoped provider
-// appended last, so per-send variables win over user-configured providers and
-// open-time WithVariables. The input slice is not mutated.
-func appendSendScopedProvider(existing []variables.Provider) []variables.Provider {
+// withTurnVars returns a provider list with the turn's bound variables
+// appended last, so they win over user-configured providers and open-time
+// WithVariables. The input slice is not mutated.
+func (c *Conversation) withTurnVars(existing []variables.Provider) []variables.Provider {
 	out := make([]variables.Provider, 0, len(existing)+1)
 	out = append(out, existing...)
-	out = append(out, sendScopedVarProvider{})
+	out = append(out, turnVarProvider{conv: c})
 	return out
 }

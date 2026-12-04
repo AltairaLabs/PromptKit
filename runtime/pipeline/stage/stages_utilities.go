@@ -154,6 +154,13 @@ type TemplateStage struct {
 // per Send), so it may read state that changes between turns. An empty result
 // appends nothing. The suffix is added after variable substitution, so it is
 // not itself a template.
+//
+// The ProviderStage reads fn again before each provider round of the turn
+// and sends the round the suffix fn returns then in place of the rendered
+// one, so a change made by an earlier round's tool calls reaches the next
+// round. A suffix that was empty at the render is added only by the next
+// render. Under a workflow state resolver the resolver's prompt is used as
+// it is: it renders the state's prompt, suffix included, every round.
 func (s *TemplateStage) WithSystemPromptSuffix(fn func() string) *TemplateStage {
 	s.systemPromptSuffix = fn
 	return s
@@ -322,11 +329,15 @@ func (s *TemplateStage) renderSystemTemplate(
 	}
 
 	text := result.Text
+	var suffix string
 	if s.systemPromptSuffix != nil {
-		if suffix := s.systemPromptSuffix(); suffix != "" {
+		if suffix = s.systemPromptSuffix(); suffix != "" {
 			text += "\n\n" + suffix
 		}
 	}
+	// The provider stage re-reads the suffix before each later round of the
+	// turn (core.RoundSystemPrompt).
+	core.SetSystemPromptSuffix(s.turnState, text, suffix, s.systemPromptSuffix)
 
 	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(text)))
 	s.turnState.SystemPrompt = text

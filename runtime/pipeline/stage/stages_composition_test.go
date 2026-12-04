@@ -112,16 +112,20 @@ func TestCompositionStage_ForwardsNonMessageElements(t *testing.T) {
 	}
 
 	elems := drainChannel(out)
-	if len(elems) < 2 {
-		t.Fatalf("expected at least 2 elements, got %d", len(elems))
+	if len(elems) != 3 {
+		t.Fatalf("expected 3 elements (text, input, result), got %d", len(elems))
 	}
 	// First element should be the forwarded text element.
 	if elems[0].Text == nil || *elems[0].Text != "some text" {
 		t.Errorf("first element: want text='some text', got %+v", elems[0])
 	}
-	// Second element should be the assistant result from the composition.
-	if elems[1].Message == nil || elems[1].Message.Role != core.RoleAssistant {
-		t.Errorf("second element: want assistant message, got %+v", elems[1])
+	// Second element is the turn's input, forwarded for the transcript.
+	if elems[1].Message != msg {
+		t.Errorf("second element: want the input message, got %+v", elems[1])
+	}
+	// Third element should be the assistant result from the composition.
+	if elems[2].Message == nil || elems[2].Message.Role != core.RoleAssistant {
+		t.Errorf("third element: want assistant message, got %+v", elems[2])
 	}
 }
 
@@ -212,9 +216,10 @@ func TestCompositionStage_SkipsHistoryMessages(t *testing.T) {
 	}
 
 	elems := drainChannel(out)
-	// Expect: forwarded history element + assistant result from live message.
-	if len(elems) != 2 {
-		t.Fatalf("expected 2 elements (history + result), got %d: %+v", len(elems), elems)
+	// Expect: forwarded history element, the live input forwarded for the
+	// transcript, and the assistant result from it.
+	if len(elems) != 3 {
+		t.Fatalf("expected 3 elements (history, input, result), got %d: %+v", len(elems), elems)
 	}
 	// First element should be the forwarded history message (not an assistant).
 	if elems[0].Message == nil || elems[0].Message.Role != "user" {
@@ -223,9 +228,12 @@ func TestCompositionStage_SkipsHistoryMessages(t *testing.T) {
 	if !elems[0].Meta.FromHistory {
 		t.Errorf("first element: want FromHistory=true, got false")
 	}
-	// Second element should be the assistant result from the live message.
-	if elems[1].Message == nil || elems[1].Message.Role != core.RoleAssistant {
-		t.Errorf("second element: want assistant message, got %+v", elems[1])
+	if elems[1].Message != liveMsg {
+		t.Errorf("second element: want the live input message, got %+v", elems[1])
+	}
+	// Third element should be the assistant result from the live message.
+	if elems[2].Message == nil || elems[2].Message.Role != core.RoleAssistant {
+		t.Errorf("third element: want assistant message, got %+v", elems[2])
 	}
 }
 

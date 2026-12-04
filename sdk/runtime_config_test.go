@@ -250,9 +250,10 @@ func TestCreateProviderFromConfig_AppliesTuning(t *testing.T) {
 
 func TestCreateStateStoreFromConfig_EmptyType(t *testing.T) {
 	cfg := &pkgconfig.StateStoreConfig{Type: ""}
-	store, err := createStateStoreFromConfig(cfg)
+	store, closer, err := createStateStoreFromConfig(cfg)
 	require.NoError(t, err)
 	assert.IsType(t, &statestore.MemoryStore{}, store, "an empty type means the memory store")
+	assert.Nil(t, closer, "a memory store needs no closing")
 }
 
 func TestCreateStateStoreFromConfig_InvalidTTL(t *testing.T) {
@@ -263,14 +264,14 @@ func TestCreateStateStoreFromConfig_InvalidTTL(t *testing.T) {
 			TTL:     "not-a-duration",
 		},
 	}
-	_, err := createStateStoreFromConfig(cfg)
+	_, _, err := createStateStoreFromConfig(cfg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid TTL duration")
 }
 
 func TestCreateStateStoreFromConfig_File_MissingRoot(t *testing.T) {
 	cfg := &pkgconfig.StateStoreConfig{Type: "file", File: &pkgconfig.FileStateStoreConfig{}}
-	_, err := createStateStoreFromConfig(cfg)
+	_, _, err := createStateStoreFromConfig(cfg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "root")
 }
@@ -280,7 +281,7 @@ func TestCreateStateStoreFromConfig_File_UnknownFSync(t *testing.T) {
 		Type: "file",
 		File: &pkgconfig.FileStateStoreConfig{Root: t.TempDir(), FSync: "bogus"},
 	}
-	_, err := createStateStoreFromConfig(cfg)
+	_, _, err := createStateStoreFromConfig(cfg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "fsync")
 }

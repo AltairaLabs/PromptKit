@@ -57,7 +57,8 @@ const (
 //      each executor the whole call (ID, arguments and the caller)
 // - ✅ Human-in-the-loop approval gate via ProviderConfig.ApprovalChecker: a
 //      held call is surfaced pending (ErrToolsPending / PendingTools metadata)
-//      and the pipeline suspends until the caller resolves it
+//      and the pipeline suspends until the caller resolves it; in streaming
+//      mode the turn ends there and the answers continue it (streaming_hold.go)
 
 // ProviderStage executes LLM calls and handles tool execution.
 //
@@ -71,8 +72,12 @@ const (
 // the provider returned it, not wrapped in a *StageError. A tool loop that
 // reaches its round limit ends the same way with a *MaxRoundsError. In streaming
 // mode a failed turn emits the error element and the stage stays open for the
-// next turn. If an upstream stage failed the turn, the stage forwards that
-// failure and does not call the model.
+// next turn. A streaming turn whose tool round holds calls for the caller (an
+// approval, a deferred client tool) is not failed: it ends with the held calls
+// on a PendingTools element, and an element carrying their answers
+// (ElementMetadata.ToolResultMessages) continues it. If an upstream stage
+// failed the turn, the stage forwards that failure and does not call the
+// model.
 type ProviderStage struct {
 	core.BaseStage
 	provider     providers.Provider
@@ -295,8 +300,10 @@ type ProviderConfig struct {
 	// ApprovalChecker, when set, is consulted before each tool executes. If it
 	// returns a non-nil PendingToolInfo the call is HELD pending (surfaced via
 	// ErrToolsPending / PendingTools metadata) instead of executing. This is
-	// the human-in-the-loop approval gate. Nil (default) executes every tool
-	// normally.
+	// the human-in-the-loop approval gate. In streaming mode the held turn
+	// ends and the session stays open; the calls' answers, sent as a
+	// ToolResultMessages element, continue it. Nil (default) executes every
+	// tool normally.
 	ApprovalChecker tools.ApprovalChecker
 
 	// ApprovalGate, when set, is the approval gate and ApprovalChecker is not
@@ -417,6 +424,16 @@ type ProviderConfig struct {
 	// skills.WithoutForgottenInstructions for skills.deactivate
 	// revoke_and_forget.
 	RequestMessages func([]types.Message) []types.Message
+}
+
+// roundSystemPrompt returns the system prompt a round sends: prompt with the
+// TemplateStage's suffix (TemplateStage.WithSystemPromptSuffix) as its source
+// returns it now (core.RoundSystemPrompt). Once a workflow state resolver
+// has supplied the state's prompt (applyStateHandoff), prompt is the
+// resolver's, which it renders, suffix included, every round, and is sent as
+// it is.
+func (s *ProviderStage) roundSystemPrompt(sys string) string {
+	return core.RoundSystemPrompt(s.turnState, sys)
 }
 
 // requestMessages returns msgs as config's RequestMessages rewrites them, or
@@ -799,8 +816,13 @@ type providerInput struct {
 	messages     []types.Message
 	systemPrompt string
 	allowedTools []string
-	// eligibleTools is allowedTools before a ToolSelector narrowed it: what
-	// the model may call. Nil when no selector narrowed it.
+	// eligibleTools is allowedTools before a ToolSelector narrowed it: the
+	// tools the prompt or workflow state declares (promptTools), which the
+	// stable tools array is built from. In stable mode and with a toolset the
+	// model may call only what the narrowed allowedTools offer
+	// (prepareActive), and a call to a tool the selector left out is refused;
+	// in rebuild mode a round refuses only calls outside eligibleTools
+	// (roundRefusals). Nil when no selector narrowed it.
 	eligibleTools []string
 	metadata      map[string]interface{}
 
@@ -950,6 +972,9 @@ func (s *ProviderStage) streamingTurnState() streamingConfig {
 // follow-up work (the barge-in path) can act on them. An upstream turn-failure
 // signal (see IsTurnFailureSignal) drops the turn in progress and is passed on:
 // the model is not called for a turn whose input an upstream failure cut short.
+// A turn whose tool round holds calls ends with them on a PendingTools element
+// (holdStreamingTurn); an element carrying their answers continues it
+// (continueHeldTurn) and is not passed on.
 func (s *ProviderStage) processStreaming(
 	ctx context.Context,
 	input <-chan core.StreamElement,
@@ -1006,6 +1031,11 @@ func (s *ProviderStage) streamingStep(
 		// downstream signals end-of-conversation to the next stages.
 		_, err = s.fireIfPending(ctx, canceller.Context(), history, pending, output)
 		return nil, true, err
+	case elem.Message == nil && len(elem.Meta.ToolResultMessages) > 0:
+		// The caller's answers to calls a turn held (continueHeldTurn): the turn
+		// goes on once every held call has one.
+		return pending, false, s.continueHeldTurn(ctx, canceller.Context(), history,
+			elem.Meta.ToolResultMessages, output)
 	case core.IsTurnFailureSignal(&elem):
 		// An upstream stage failed the turn in progress. Its input is
 		// incomplete, so it is not fired when the input then ends.
@@ -1137,6 +1167,9 @@ func (s *ProviderStage) endFailedStreamingTurn(
 	history *[]types.Message, pending []types.Message, output chan<- core.StreamElement,
 ) error {
 	newStart := len(*history) + len(pending)
+	if ep, ok := tools.IsErrToolsPending(err); ok && forwardCtx.Err() == nil {
+		return s.holdStreamingTurn(forwardCtx, ep.Pending, full, newStart, history, output)
+	}
 	if !endsInterrupted(full) && errors.Is(err, context.Canceled) && forwardCtx.Err() == nil {
 		// A barge-in after one or more rounds completed (a tool ran, its
 		// result came back) and before the next said anything: the rounds
@@ -1491,6 +1524,9 @@ func (s *ProviderStage) applyStateHandoff(
 	if !handoff.Valid {
 		return false, nil
 	}
+	// The state's prompt carries the suffix as the resolver rendered it this
+	// round; the TemplateStage's render no longer applies to this execution.
+	core.SetSystemPromptSuffix(s.turnState, "", "", nil)
 	// What the model may call follows the state every round, whether or not
 	// the tools array is rebuilt below.
 	s.offerState().setAllowed(handoff.AllowedTools)
@@ -1828,11 +1864,15 @@ func IntersectInOrder(source, keep []string) []string {
 }
 
 // lastUserMessageText returns the concatenated text of the most
-// recent user message in the slice, or "" when none is found.
+// recent user message in the slice, or "" when none is found. A message
+// without parts is its Content, as a composition step's input is.
 func lastUserMessageText(msgs []types.Message) string {
 	for i := len(msgs) - 1; i >= 0; i-- {
 		if msgs[i].Role != core.RoleUser {
 			continue
+		}
+		if len(msgs[i].Parts) == 0 {
+			return msgs[i].Content
 		}
 		var sb strings.Builder
 		for _, p := range msgs[i].Parts {
@@ -2450,6 +2490,7 @@ func (s *ProviderStage) executeRound(
 	round := rr.Round
 	prov := s.callProvider() // one read per round: events, call and cost agree
 	core.ResetIdleFromContext(ctx)
+	systemPrompt = s.roundSystemPrompt(systemPrompt)
 	// Interrupted replies stay in the transcript but never go back to the
 	// model, its guardrails, or the tool-path decision. Blocked input turns
 	// are found first, on the history as given (see hist.WithoutInterrupted).
@@ -2580,6 +2621,7 @@ func (s *ProviderStage) executeStreamingRound(
 ) (types.Message, bool, error) {
 	core.ResetIdleFromContext(ctx)
 	prov := s.callProvider() // one read per round: events, call and cost agree
+	params.systemPrompt = s.roundSystemPrompt(params.systemPrompt)
 	// Interrupted replies stay in the transcript but never go back to the
 	// model, its guardrails, or the tool-path decision. Blocked input turns
 	// are found first, on the history as given (see hist.WithoutInterrupted).

@@ -456,7 +456,7 @@ func TestWithClientTools_RefusesTakenNamesAndOversizedSets(t *testing.T) {
 // Two conversations over one host registry each offer their own schema of a
 // name, and a call's arguments are checked against the caller's own: B's call
 // matches B's schema, which A's would refuse. The host registry holds neither,
-// and a third conversation is offered nothing.
+// and a third conversation is offered the pack's tool alone.
 func TestWithClientTools_SharedRegistryKeepsEachConversationsSchema(t *testing.T) {
 	host := tools.NewRegistry()
 	pa := newRecordingProvider(say("A."))
@@ -476,11 +476,24 @@ func TestWithClientTools_SharedRegistryKeepsEachConversationsSchema(t *testing.T
 	_, err = c.Send(ctx, "hi")
 	require.NoError(t, err)
 
-	assert.Equal(t, "A's", pa.recorded()[0].tools[0].Description)
-	assert.JSONEq(t, string(schemaA), string(pa.recorded()[0].tools[0].InputSchema))
-	assert.Equal(t, "B's", pb.recorded()[0].tools[0].Description)
-	assert.JSONEq(t, string(schemaB), string(pb.recorded()[0].tools[0].InputSchema))
-	assert.Empty(t, pc.recorded()[0].tools)
+	pickOf := func(call recordedCall) *providers.ToolDescriptor {
+		for _, d := range call.tools {
+			if d.Name == "pick" {
+				return d
+			}
+		}
+		require.Fail(t, "pick was not offered")
+		return nil
+	}
+	assert.Equal(t, "A's", pickOf(pa.recorded()[0]).Description)
+	assert.JSONEq(t, string(schemaA), string(pickOf(pa.recorded()[0]).InputSchema))
+	assert.Equal(t, "B's", pickOf(pb.recorded()[0]).Description)
+	assert.JSONEq(t, string(schemaB), string(pickOf(pb.recorded()[0]).InputSchema))
+	var offeredC []string
+	for _, d := range pc.recorded()[0].tools {
+		offeredC = append(offeredC, d.Name)
+	}
+	assert.Equal(t, []string{"lookup"}, offeredC, "a third conversation is offered the pack's tool alone")
 	require.True(t, respB.HasPendingClientTools(), "B's call matches B's schema")
 	assert.Equal(t, "c1", respB.ClientTools()[0].CallID)
 	assert.Nil(t, host.Get("pick"), "nothing is registered on the host registry")

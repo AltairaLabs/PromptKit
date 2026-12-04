@@ -45,8 +45,8 @@ var _ variables.Provider = sessionVarProvider{}
 
 // withSessionVars returns a provider list carrying the conversation's live
 // variables after the host's own providers, so an explicit SetVar wins over a
-// value a provider computed. The per-send provider is appended after this one
-// (see appendSendScopedProvider), keeping per-send bindings the most specific
+// value a provider computed. The turn's bindings are appended after this one
+// (see withTurnVars), keeping WithJSONInput bindings the most specific
 // declaration of all. The input slice is not mutated.
 func (c *Conversation) withSessionVars(existing []variables.Provider) []variables.Provider {
 	out := make([]variables.Provider, 0, len(existing)+1)

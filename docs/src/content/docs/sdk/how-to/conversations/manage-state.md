@@ -93,7 +93,7 @@ When the same name is set more than one way, the later row wins:
 1. `WithVariables` at `Open()`
 2. A `variables.Provider`, computed per turn
 3. `SetVar` and `SetVars`, which stay set until you change them
-4. `WithJSONInput` bindings, which apply to a single `Send`
+4. `WithJSONInput` bindings, which apply to the turn a single `Send` or `Stream` starts, including the rounds `Resume`, `ResumeStream` and `Continue` run for it. A conversation reopened from the state store does not keep them
 
 A unary conversation (`Open`) resolves variables on every turn, so a variable changed between sends changes the next prompt. A duplex conversation (`OpenDuplex`) renders the system prompt once, when the first input starts the session. Set its variables before sending any input: a later `SetVar` is stored but never reaches the provider, and the first one is logged as a warning.
 

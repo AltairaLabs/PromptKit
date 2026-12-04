@@ -64,6 +64,9 @@ func (r *Registry) lookupTool(name string) (*ToolDescriptor, bool) {
 			return tool, true
 		}
 	}
+	if tool := r.baseTool(name); tool != nil {
+		return tool, true
+	}
 	if tool := r.localTool(name); tool != nil {
 		return tool, true
 	}
@@ -175,13 +178,23 @@ func (r *Registry) Executors() []Executor {
 }
 
 // visibleTools returns every descriptor visible from this registry: its own,
-// plus the parent chain's for names it does not shadow.
+// plus the parent chain's for names it does not shadow, plus the
+// ChildWithRepository descriptors of the chain for names none of them holds.
 func (r *Registry) visibleTools() map[string]*ToolDescriptor {
 	out := make(map[string]*ToolDescriptor)
 	// Walk parent-first so a child's entry overwrites the parent's.
 	var chain []*Registry
 	for reg := r; reg != nil; reg = reg.parent {
 		chain = append(chain, reg)
+	}
+	// Repository descriptors first, so every registered one overwrites them.
+	for i := len(chain) - 1; i >= 0; i-- {
+		reg := chain[i]
+		reg.mu.RLock()
+		for name, tool := range reg.base {
+			out[name] = tool
+		}
+		reg.mu.RUnlock()
 	}
 	for i := len(chain) - 1; i >= 0; i-- {
 		reg := chain[i]
@@ -267,4 +280,57 @@ func (r *Registry) AdoptExecutors(from *Registry) {
 // isMockExecutorName reports whether name is one of mockExecutorNames.
 func isMockExecutorName(name string) bool {
 	return slices.Contains(mockExecutorNames[:], name)
+}
+
+// ChildWithRepository is [Registry.Child] for a registry that also holds a
+// repository's descriptors of its own, such as a conversation's pack tools
+// over a host's registry.
+//
+// The repository's descriptors are read once, here, and belong to the child
+// alone: they are never written to the parent, so the parent and its other
+// children never see them. They resolve after the parent chain's: a
+// descriptor of the same name the parent chain holds, even one registered
+// there later, wins. Get, GetTool, List, GetTools, IterateTools,
+// GetByNamespace and tool execution include them. Register and Unregister
+// still act on the parent, so Unregister leaves a repository descriptor in
+// place.
+//
+// A nil receiver yields a standalone registry holding the repository's
+// descriptors, as [NewRegistryWithRepository] does.
+func (r *Registry) ChildWithRepository(repo ToolRepository, opts ...RegistryOption) *Registry {
+	child := r.Child(opts...)
+	if r == nil {
+		loadRepository(child.tools, repo)
+		return child
+	}
+	child.base = make(map[string]*ToolDescriptor)
+	loadRepository(child.base, repo)
+	return child
+}
+
+// loadRepository puts every descriptor repo lists into into.
+func loadRepository(into map[string]*ToolDescriptor, repo ToolRepository) {
+	if repo == nil {
+		return
+	}
+	names, _ := repo.ListTools()
+	for _, name := range names {
+		if tool, _ := repo.LoadTool(name); tool != nil {
+			into[name] = tool
+		}
+	}
+}
+
+// baseTool returns the descriptor a ChildWithRepository repository gave this
+// registry or, nearest first, its parent chain under name, or nil.
+func (r *Registry) baseTool(name string) *ToolDescriptor {
+	for reg := r; reg != nil; reg = reg.parent {
+		reg.mu.RLock()
+		tool := reg.base[name]
+		reg.mu.RUnlock()
+		if tool != nil {
+			return tool
+		}
+	}
+	return nil
 }

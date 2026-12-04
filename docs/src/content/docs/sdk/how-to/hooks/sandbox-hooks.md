@@ -84,7 +84,7 @@ conv, err := sdk.Open("./pack.json", "chat",
 )
 ```
 
-`sdk.WithSandboxFactory` writes to a process-wide registry, and a second registration of the same mode returns an error. An application that opens several conversations registers once at startup with `sandbox.RegisterFactory` and omits the option:
+`sdk.WithSandboxFactory` writes to a process-wide registry, and a second registration of the same mode returns an error. One option value registers once, however often it is applied: `sdk.Resume`, `sdk.OpenComposition` and the other entry points that read their options before opening do not register it twice, and neither does a second `sdk.Open` given the same options. A new `sdk.WithSandboxFactory` call for a registered mode is a second registration. An application that opens several conversations registers once at startup with `sandbox.RegisterFactory` and omits the option:
 
 ```go
 if err := sandbox.RegisterFactory(kubectlexec.ModeName, kubectlexec.Factory); err != nil {

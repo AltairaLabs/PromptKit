@@ -169,7 +169,7 @@ if err := conv.Clear(); err != nil {
 }
 ```
 
-`Messages` returns a copy. `Clear` removes the messages and keeps the system prompt and variables.
+`Messages` returns a copy. `Clear` removes the messages and keeps the system prompt and variables. It waits for a running turn to end. Clearing a turn held on a client tool or an approval clears its held calls too: an answer for one of them fails with `ErrToolCallNotAwaited`, and `Resume` and `Continue` have no turn to resume.
 
 ## Set a timeout
 

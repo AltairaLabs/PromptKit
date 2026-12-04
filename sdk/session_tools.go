@@ -176,31 +176,39 @@ func (c *A2ACapability) runtimeCapability() *agenttools.Capability {
 		cfg.Bridges = append(cfg.Bridges, c.bridgeDescriptors(b)...)
 	}
 	if len(cfg.Members) > 0 || len(cfg.Bridges) > 0 {
-		cfg.Executor = c.a2aExecutor()
+		cfg.Executor = c.a2aExecutor(cfg)
 	}
 	return agenttools.NewCapability(cfg)
 }
 
-// a2aExecutor returns the executor every a2a tool runs on: the local agent
-// executor when one is set and the opened prompt calls a pack agent member,
-// otherwise the bridge executor, the host's (WithA2AToolExecutor) when it gave
-// one, so pack agents cannot slip past its policy.
-func (c *A2ACapability) a2aExecutor() tools.Executor {
-	if c.localExecutor != nil && c.agentResolver != nil {
-		var promptTools []string
-		if c.prompt != nil {
-			promptTools = c.prompt.Tools
-		}
-		if len(c.agentResolver.ResolveAgentTools(promptTools)) > 0 {
-			return c.localExecutor
-		}
+// a2aExecutor returns the executor the a2a tools of cfg run on. When a local
+// agent executor is set (OpenMultiAgent's entry agent) and the opened prompt
+// calls a pack agent member, the member tools run on it and every other a2a
+// tool — a remote-agent bridge (WithA2ATools, WithA2AAgent) — on the bridge
+// executor. Otherwise every a2a tool runs on the bridge executor, the host's
+// (WithA2AToolExecutor) when it gave one, so pack agents cannot slip past its
+// policy.
+func (c *A2ACapability) a2aExecutor(cfg agenttools.Config) tools.Executor {
+	if c.localExecutor == nil || c.agentResolver == nil {
+		return c.bridgeExecutor()
 	}
-	return c.bridgeExecutor()
+	var promptTools []string
+	if c.prompt != nil {
+		promptTools = c.prompt.Tools
+	}
+	if len(c.agentResolver.ResolveAgentTools(promptTools)) == 0 {
+		return c.bridgeExecutor()
+	}
+	if len(cfg.Bridges) == 0 {
+		return c.localExecutor
+	}
+	return newA2ARoutingExecutor(cfg.Members, c.localExecutor, c.bridgeExecutor())
 }
 
-// packToolDescriptors returns the pack's tools the registry holds, by name.
-// A conversation over a host registry (WithToolRegistry) holds the pack tools
-// the host registered there; one over its own registry holds them all.
+// packToolDescriptors returns the pack's tools as the registry holds them, by
+// name. The registry holds every pack tool: over a host registry
+// (WithToolRegistry) as the conversation's own (Registry.ChildWithRepository),
+// unless the host registered one of the same name there, which wins.
 func (c *Conversation) packToolDescriptors() map[string]*tools.ToolDescriptor {
 	out := map[string]*tools.ToolDescriptor{}
 	if c.pack == nil {
@@ -509,4 +517,15 @@ func (c *Conversation) Tools() OfferedTools {
 		out.Array[i] = e.Descriptor.Clone()
 	}
 	return out
+}
+
+// renderAgain makes the next round render the system prompt again. A resumed
+// or continued round carries on its turn: the turn's variables, per-send ones
+// included, stay, and the variable providers run again, so a value set since
+// the turn began (SetVar, a provider's new value) reaches the round, as it
+// does when the conversation is reopened from the state store.
+func (c *Conversation) renderAgain() {
+	if c.turnState != nil {
+		c.turnState.SystemPrompt = ""
+	}
 }

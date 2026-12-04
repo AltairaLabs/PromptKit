@@ -139,3 +139,22 @@ func TestTurnState_NilIsSafe(t *testing.T) {
 		SetCallerTurn(state, 1)
 	})
 }
+
+// RoundSystemPrompt replaces the suffix the render ended with by what its
+// source returns now, keeps what a stage appended after the render, and
+// leaves a prompt that is not the render (a workflow state's) as it is.
+func TestRoundSystemPrompt_ReplacesTheRenderedSuffix(t *testing.T) {
+	current := "A"
+	ts := NewTurnState()
+	SetSystemPromptSuffix(ts, "base\n\nA", "A", func() string { return current })
+
+	assert.Equal(t, "base\n\nA+tail", RoundSystemPrompt(ts, "base\n\nA+tail"), "an unchanged suffix")
+	current = "B"
+	assert.Equal(t, "base\n\nB+tail", RoundSystemPrompt(ts, "base\n\nA+tail"), "a changed suffix keeps the tail")
+	current = ""
+	assert.Equal(t, "base+tail", RoundSystemPrompt(ts, "base\n\nA+tail"), "an emptied suffix")
+	assert.Equal(t, "state\n\nA", RoundSystemPrompt(ts, "state\n\nA"), "a prompt that is not the render")
+
+	SetSystemPromptSuffix(ts, "", "", nil)
+	assert.Equal(t, "base\n\nA", RoundSystemPrompt(ts, "base\n\nA"), "after the record is cleared")
+}

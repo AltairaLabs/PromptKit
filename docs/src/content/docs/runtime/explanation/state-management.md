@@ -147,7 +147,7 @@ Sending the full history every turn costs tokens and I/O, so the SDK bounds it i
 
 With `sdk.WithContextWindow(n)`, `ContextAssemblyStage` loads only the last `n` messages through `MessageReader`, and falls back to a full load when the store does not implement it. With `sdk.WithTokenBudget(tokens)` and `sdk.WithTruncation(strategy)`, history that exceeds the budget is truncated or summarized. Without a context window, `ContextAssemblyStage` keeps at most 200 messages and preserves the leading system messages. The [conversation manager reference](/sdk/reference/conversation-manager/) lists the options.
 
-A smaller window loads less and costs fewer tokens but forgets older context. Summaries and semantic retrieval (`WithContextRetrieval`) recover some of it.
+A smaller window loads less and costs fewer tokens but forgets older context. Summaries and semantic retrieval (`WithContextRetrieval`) recover some of it. Retrieval searches a message index: the save stage indexes each turn's new messages, and `ContextAssemblyStage` indexes the history already stored when it first runs, once, so a pipeline built over an existing conversation can retrieve it too.
 
 ## Forking
 

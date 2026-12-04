@@ -118,6 +118,10 @@ reruns those packages' tests, and fails when fewer than 75% of the mutants are c
 lists each surviving mutant as `file:line:col`; write the test that kills it. The
 `audit-test-seams` skill finds weak tests and untested seams in existing code.
 
+In the SDK, a new option, conversation method or entry point also needs its place in the
+**feature × entry-point matrix**: `TestMatrixCoverage` fails until it is classified. See
+`sdk/CLAUDE.md` ("The feature × entry-point matrix").
+
 ## SDK Architecture
 
 ### Capability System

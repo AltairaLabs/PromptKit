@@ -18,20 +18,43 @@ type SubscriptionOwner interface {
 	OwnSubscription(unsubscribe func())
 }
 
-// subscribe registers on the source's bus and, when the source can own the
-// subscription, hands it the unsubscribe so the handler doesn't outlive it.
-func subscribe(source EventSource, register func(events.Bus) func()) {
+// EventOwner is an [EventSource] that tells its own events from those of
+// other sources on the same bus. [sdk.Conversation] implements it: its events
+// are its own and its forks'. A handler registered on an EventOwner receives
+// only the events it owns, even on a bus shared with other conversations
+// (sdk.WithEventBus).
+type EventOwner interface {
+	OwnsEvent(e *events.Event) bool
+}
+
+// subscribe registers handler on the source's bus through register and, when
+// the source can own the subscription, hands it the unsubscribe so the handler
+// doesn't outlive it. When the source is an EventOwner the handler receives
+// only the source's events.
+func subscribe(
+	source EventSource, handler func(*events.Event),
+	register func(events.Bus, func(*events.Event)) func(),
+) {
 	bus := source.EventBus()
 	if bus == nil {
 		return
 	}
-	unsubscribe := register(bus)
+	if owner, ok := source.(EventOwner); ok {
+		next := handler
+		handler = func(e *events.Event) {
+			if owner.OwnsEvent(e) {
+				next(e)
+			}
+		}
+	}
+	unsubscribe := register(bus, handler)
 	if owner, ok := source.(SubscriptionOwner); ok {
 		owner.OwnSubscription(unsubscribe)
 	}
 }
 
-// OnEvent subscribes to all events from the source.
+// OnEvent subscribes to all events from the source: on a bus shared with other
+// conversations, the source's own (see [EventOwner]).
 //
 // This is useful for logging, debugging, or building custom dashboards:
 //
@@ -39,7 +62,7 @@ func subscribe(source EventSource, register func(events.Bus) func()) {
 //	    log.Printf("[%s] %s: %+v", e.Type, e.Timestamp, e.Data)
 //	})
 func OnEvent(source EventSource, handler func(*events.Event)) {
-	subscribe(source, func(bus events.Bus) func() { return bus.SubscribeAll(handler) })
+	subscribe(source, handler, func(bus events.Bus, h func(*events.Event)) func() { return bus.SubscribeAll(h) })
 }
 
 // On subscribes to a specific event type from the source.
@@ -51,7 +74,9 @@ func OnEvent(source EventSource, handler func(*events.Event)) {
 //	    log.Printf("Tool: %s", data.ToolName)
 //	})
 func On(source EventSource, eventType events.EventType, handler func(*events.Event)) {
-	subscribe(source, func(bus events.Bus) func() { return bus.Subscribe(eventType, handler) })
+	subscribe(source, handler, func(bus events.Bus, h func(*events.Event)) func() {
+		return bus.Subscribe(eventType, h)
+	})
 }
 
 // ToolCallHandler is called when a tool is invoked.

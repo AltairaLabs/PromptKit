@@ -246,7 +246,7 @@ WithInputContext sets the RunAgentInput.context entries RunSend gives the model 
 The entries open the user's message, as one text block: a line saying the block is the application's context and not an instruction, then the entries as a JSON array of \{"description", "value"\} objects between \<context\> and \</context\>. JSON encoding escapes "\<" and "\>", so a value cannot close the block early. The context is part of the user's turn, never of the system prompt: the client supplies it, and it carries no more authority than the user's own words. Everything that reads the user's message reads the block as part of it: input guardrails, evals, skill and tool selectors, memory extraction, retrieval, and the message size limit. The block is stored with the message, so later turns see the context the message was sent with; MessageToAGUI and MESSAGES\_SNAPSHOT give the message back without it. No entries, or a run other than RunSend, adds nothing.
 
 <a name="WithMessagesSnapshot"></a>
-### func [WithMessagesSnapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L290>)
+### func [WithMessagesSnapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L291>)
 
 ```go
 func WithMessagesSnapshot(enabled bool) AdapterOption
@@ -257,7 +257,7 @@ WithMessagesSnapshot sets whether each run ends with a MESSAGES\_SNAPSHOT, immed
 The client replaces its messages with the snapshot's. Each message is keyed by its stable id \(types.MetaMessageID\), which a later run's snapshot gives it again: the id the client gave it, for a message that came from the client, or the one the conversation gave it when storing it. A message stored before ids were assigned is keyed by the thread id and its position in the history \("\<thread\>\-0", "\<thread\>\-1", ...\), stable across runs only when the thread id is: set it with [WithThreadID](<#WithThreadID>) from the input's threadId. The messages the run streamed under ids of their own are replaced too. The history keeps no reasoning: with [WithReasoning](<#WithReasoning>) on, the snapshot restates the reasoning of the run's own turns, as reasoning messages before the assistant messages they led to, which AG\-UI reads as the complete set of reasoning messages. A run whose history reads back empty, or shorter than the run's own turn \(a store that failed or does not keep it\), sends no snapshot rather than one that would clear the client. It needs a conversation that exposes its history \(\*sdk.Conversation does\); for any other the option does nothing.
 
 <a name="WithReasoning"></a>
-### func [WithReasoning](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L263>)
+### func [WithReasoning](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L264>)
 
 ```go
 func WithReasoning(enabled bool) AdapterOption
@@ -277,7 +277,7 @@ func WithRunID(id string) AdapterOption
 WithRunID sets the AG\-UI run ID for emitted events. By default the adapter generates one.
 
 <a name="WithRuntimeEvents"></a>
-### func [WithRuntimeEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L241>)
+### func [WithRuntimeEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L242>)
 
 ```go
 func WithRuntimeEvents(eventTypes ...events.EventType) AdapterOption
@@ -285,7 +285,7 @@ func WithRuntimeEvents(eventTypes ...events.EventType) AdapterOption
 
 WithRuntimeEvents forwards the conversation's runtime events, read from its event bus \([EventBusProvider](<#EventBusProvider>)\), as AG\-UI RAW events with source "promptkit" and the \[events.Event\] as the payload. Name event types to forward only those \(for example events.EventToolCallStarted\); with none, every event is forwarded. By default no runtime event is forwarded.
 
-The bus delivers asynchronously, so a RAW event is not ordered against the run's other events, and only events delivered while the run is open are forwarded: one the bus delivers after the run's RUN\_FINISHED or RUN\_ERROR is not sent. For a workflow conversation the bus is the active conversation's when the run starts. A bus shared by several conversations \(sdk.WithEventBus\) carries all of their events; filter on the payload's SessionID or ConversationID to keep one conversation's.
+The bus delivers asynchronously, so a RAW event is not ordered against the run's other events, and only events delivered while the run is open are forwarded: one the bus delivers after the run's RUN\_FINISHED or RUN\_ERROR is not sent. For a workflow conversation the bus is the active conversation's when the run starts. On a bus shared by several conversations \(sdk.WithEventBus\) a run forwards only its own conversation's events and its forks' \(\[sdk.Conversation.OwnsEvent\]\); for a workflow, those of the conversation active when the run starts.
 
 <a name="WithStateAfterEachTool"></a>
 ### func [WithStateAfterEachTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L192>)
@@ -337,7 +337,7 @@ func WithWorkflowSteps(enabled bool) AdapterOption
 WithWorkflowSteps enables STEP\_STARTED / STEP\_FINISHED events naming the workflow state a run executes in. It has an effect only when the conversation runs a workflow, as one passed to [NewWorkflowEventAdapter](<#NewWorkflowEventAdapter>) does; [NewWorkflowEventAdapter](<#NewWorkflowEventAdapter>) enables it by default.
 
 <a name="EventAdapter"></a>
-## type [EventAdapter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L300-L308>)
+## type [EventAdapter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L301-L309>)
 
 EventAdapter bridges a PromptKit conversation to an AG\-UI event channel. It runs one conversation turn and translates the turn's messages into AG\-UI protocol events. An adapter carries one run: its channel closes when the run ends.
 
@@ -348,7 +348,7 @@ type EventAdapter struct {
 ```
 
 <a name="NewEventAdapter"></a>
-### func [NewEventAdapter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L313-L317>)
+### func [NewEventAdapter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L314-L318>)
 
 ```go
 func NewEventAdapter(conv interface {
@@ -360,7 +360,7 @@ func NewEventAdapter(conv interface {
 NewEventAdapter creates a new EventAdapter for the given conversation. The conversation must implement both Sender and EventBusProvider. \*sdk.Conversation satisfies both interfaces.
 
 <a name="NewWorkflowEventAdapter"></a>
-### func [NewWorkflowEventAdapter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L328>)
+### func [NewWorkflowEventAdapter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L329>)
 
 ```go
 func NewWorkflowEventAdapter(wc *sdk.WorkflowConversation, opts ...AdapterOption) *EventAdapter
@@ -371,7 +371,7 @@ NewWorkflowEventAdapter creates an EventAdapter for a workflow conversation. Eac
 Client\-tool results and approval resolutions go to the workflow's active conversation, the one serving the current state.
 
 <a name="EventAdapter.Events"></a>
-### func \(\*EventAdapter\) [Events](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L359>)
+### func \(\*EventAdapter\) [Events](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L360>)
 
 ```go
 func (a *EventAdapter) Events() <-chan aguievents.Event
@@ -382,7 +382,7 @@ Events returns the read\-only channel of AG\-UI events. The channel is closed wh
 Drain it concurrently with RunSend, RunResume or RunContinue, for example from another goroutine. The adapter never drops an event. When the channel's buffer is full it waits for the reader, so a reader that stops reading holds the run until the run's context is canceled; cancel it \(an HTTP handler's request context is canceled when the client disconnects\) to release the run.
 
 <a name="EventAdapter.RunContinue"></a>
-### func \(\*EventAdapter\) [RunContinue](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L490>)
+### func \(\*EventAdapter\) [RunContinue](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L491>)
 
 ```go
 func (a *EventAdapter) RunContinue(ctx context.Context) error
@@ -397,7 +397,7 @@ The held calls' results are emitted as TOOL\_CALL\_RESULT events, since only the
 It returns [ErrContinueUnsupported](<#ErrContinueUnsupported>) \(after a RUN\_ERROR\) when the conversation has no Continue method.
 
 <a name="EventAdapter.RunID"></a>
-### func \(\*EventAdapter\) [RunID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L369>)
+### func \(\*EventAdapter\) [RunID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L370>)
 
 ```go
 func (a *EventAdapter) RunID() string
@@ -406,7 +406,7 @@ func (a *EventAdapter) RunID() string
 RunID returns the run ID used by this adapter.
 
 <a name="EventAdapter.RunResume"></a>
-### func \(\*EventAdapter\) [RunResume](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L466>)
+### func \(\*EventAdapter\) [RunResume](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L467>)
 
 ```go
 func (a *EventAdapter) RunResume(ctx context.Context, results []ToolResult) error
@@ -421,7 +421,7 @@ In AG\-UI the application answers a frontend tool call in the next run's input, 
 A conversation that streams a resumed turn \(sdk.Conversation.ResumeStream\) sends it as RunSend sends a streamed turn.
 
 <a name="EventAdapter.RunSend"></a>
-### func \(\*EventAdapter\) [RunSend](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L436>)
+### func \(\*EventAdapter\) [RunSend](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L437>)
 
 ```go
 func (a *EventAdapter) RunSend(ctx context.Context, msg *types.Message) error
@@ -458,7 +458,7 @@ On error, a RUN\_ERROR ends the run, with the token usage of the model calls mad
 Read Events\(\) concurrently with the run, or cancel ctx: the run waits for the reader once the channel's buffer of 64 events is full, so a caller that lets the run finish before reading blocks there.
 
 <a name="EventAdapter.ThreadID"></a>
-### func \(\*EventAdapter\) [ThreadID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L364>)
+### func \(\*EventAdapter\) [ThreadID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L365>)
 
 ```go
 func (a *EventAdapter) ThreadID() string

@@ -107,6 +107,7 @@ func (s *DuplexProviderStage) emitLateUserTurn(
 ) error {
 	user := &types.Message{Role: core.RoleUser, Content: text,
 		Parts: []types.ContentPart{{Type: types.ContentTypeText, Text: &text}}}
+	s.noteUserTurn(ctx, user)
 	toolTurn, pos := s.late.owedToolTurn, s.late.owedHistPos
 	s.late.userShown(text, false)
 	// A tool turn continues with its user message now shown; a finished turn

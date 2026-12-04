@@ -62,13 +62,18 @@ func NewInMemoryIndex(provider providers.EmbeddingProvider, opts ...InMemoryInde
 // Index adds a message to the search index by computing its embedding. It
 // embeds the message's text as returned by GetContent (the Content field, or
 // the text parts of a message built from Parts) and skips a message with no
-// text.
+// text. A message the index already holds at turnIndex (the same id, or the
+// same text when it has no id) is not embedded or added again, so indexing a
+// conversation's stored history more than once costs nothing after the first.
 func (idx *InMemoryIndex) Index(
 	ctx context.Context, conversationID string, turnIndex int, message types.Message,
 ) error {
 	// Only index messages with text content
 	text := message.GetContent()
 	if text == "" {
+		return nil
+	}
+	if idx.holds(conversationID, turnIndex, message.ID(), text) {
 		return nil
 	}
 
@@ -96,6 +101,25 @@ func (idx *InMemoryIndex) Index(
 	return nil
 }
 
+// holds reports whether the conversation's entries already have the message
+// at turnIndex: one with the given id, or, when id is empty, the given text.
+func (idx *InMemoryIndex) holds(conversationID string, turnIndex int, id, text string) bool {
+	// Get moves the entry in the LRU order, so it needs the write lock.
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	entries, _ := idx.entries.Get(conversationID)
+	for i := range entries {
+		e := &entries[i]
+		if e.turnIndex != turnIndex {
+			continue
+		}
+		if id != "" && e.message.ID() == id || id == "" && e.message.GetContent() == text {
+			return true
+		}
+	}
+	return false
+}
+
 // Search finds the top-k messages most relevant to the query string, ranked by
 // cosine similarity. It returns nil for an empty query or k <= 0.
 func (idx *InMemoryIndex) Search(ctx context.Context, conversationID, query string, k int) ([]IndexResult, error) {
@@ -117,8 +141,9 @@ func (idx *InMemoryIndex) Search(ctx context.Context, conversationID, query stri
 
 	queryVec := resp.Embeddings[0]
 
-	idx.mu.RLock()
-	defer idx.mu.RUnlock()
+	// Get moves the entry in the LRU order, so it needs the write lock.
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
 
 	entries, exists := idx.entries.Get(conversationID)
 	if !exists || len(entries) == 0 {

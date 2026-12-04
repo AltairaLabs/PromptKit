@@ -67,8 +67,11 @@ func RegisteredProviderTypes() map[string][]string {
 // So a nil return means "this configuration builds", not "this deployment
 // will serve traffic". Callers gating a deploy on it should say so.
 //
-// Anything constructed during validation is discarded.
+// Anything constructed during validation is closed and discarded.
 func ValidateOptions(opts ...Option) error {
-	_, err := applyOptions("", opts)
+	cfg, err := applyOptions("", opts)
+	if err == nil {
+		cfg.closeBuilt()
+	}
 	return err
 }

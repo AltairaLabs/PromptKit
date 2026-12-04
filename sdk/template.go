@@ -66,12 +66,10 @@ type PackTemplate struct {
 // Options that affect pack loading can be passed:
 //   - WithSkipSchemaValidation() to skip JSON schema validation
 func LoadTemplate(packPath string, opts ...Option) (*PackTemplate, error) {
-	// Apply options only to extract pack-loading config
-	cfg := &config{}
-	for _, opt := range opts {
-		if err := opt(cfg); err != nil {
-			return nil, fmt.Errorf("failed to apply option: %w", err)
-		}
+	// Read the options only for the pack-loading config: building no provider.
+	cfg, err := peekOptions(opts)
+	if err != nil {
+		return nil, err
 	}
 
 	absPath, err := resolvePackPath(packPath)
@@ -149,6 +147,7 @@ func (t *PackTemplate) openConversation(
 
 	packPrompt, err := findPrompt(t.pack, promptName, cfg)
 	if err != nil {
+		cfg.closeBuilt()
 		return nil, err
 	}
 

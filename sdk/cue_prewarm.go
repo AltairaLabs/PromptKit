@@ -49,6 +49,7 @@ func PrewarmCueClips(ctx context.Context, packPath, voice string, opts ...Option
 	if err != nil {
 		return err
 	}
+	defer cfg.closeBuilt()
 	if cfg.cueVoice == nil {
 		return fmt.Errorf("PrewarmCueClips: no TTS service; pass WithCueVoice: %w", stage.ErrSessionBoundSource)
 	}

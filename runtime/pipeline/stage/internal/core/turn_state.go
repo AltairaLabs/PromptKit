@@ -1,6 +1,7 @@
 package core
 
 import (
+	"strings"
 	"sync/atomic"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
@@ -103,6 +104,61 @@ type TurnState struct {
 	// callerTurn is the 0-based caller turn of the latest turn a duplex
 	// session completed, plus one (0 while none has): see CallerTurn.
 	callerTurn atomic.Int64
+
+	// promptSuffix is the system prompt suffix the TemplateStage appended to
+	// its latest render, and the function that produces it: see
+	// SetSystemPromptSuffix and RoundSystemPrompt.
+	promptSuffix atomic.Pointer[renderedSuffix]
+}
+
+// renderedSuffix is a system prompt suffix as rendered, and its source.
+type renderedSuffix struct {
+	prompt string        // the whole rendered prompt, suffix included
+	text   string        // the suffix appended to it
+	source func() string // what produced text
+}
+
+// SetSystemPromptSuffix records on t that rendered, the system prompt the
+// TemplateStage rendered, ends with text, the suffix source produced at the
+// render. RoundSystemPrompt replaces it with what source produces at a later
+// round. The TemplateStage owns this.
+func SetSystemPromptSuffix(t *TurnState, rendered, text string, source func() string) {
+	if t == nil {
+		return
+	}
+	if source == nil {
+		t.promptSuffix.Store(nil)
+		return
+	}
+	t.promptSuffix.Store(&renderedSuffix{prompt: rendered, text: text, source: source})
+}
+
+// RoundSystemPrompt returns sys with the suffix the TemplateStage appended
+// to its render (SetSystemPromptSuffix) replaced by what the suffix source
+// produces now, so a provider round within a turn sends the suffix as it
+// stands at that round (a skill deactivated by an earlier round's call, for
+// example). sys is returned unchanged when the suffix has not changed,
+// when sys is not that render (text stages may append to the render; a
+// prompt that does not begin with it comes from elsewhere, such as a workflow
+// state's), or when nothing was appended: a suffix that starts empty is
+// added only by the next render.
+func RoundSystemPrompt(t *TurnState, sys string) string {
+	if t == nil {
+		return sys
+	}
+	rec := t.promptSuffix.Load()
+	if rec == nil || rec.text == "" || !strings.HasPrefix(sys, rec.prompt) {
+		return sys
+	}
+	current := rec.source()
+	if current == rec.text {
+		return sys
+	}
+	base := strings.TrimSuffix(rec.prompt, "\n\n"+rec.text)
+	if current != "" {
+		base += "\n\n" + current
+	}
+	return base + sys[len(rec.prompt):]
 }
 
 // TurnIndex is the 1-based number of the turn being executed, or 0 when none

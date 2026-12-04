@@ -1,12 +1,14 @@
 package pipeline
 
 import (
+	"context"
 	"fmt"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
 // withNamePrefix delegates to stage.WithNamePrefix.
@@ -113,8 +115,8 @@ func buildVADPipelineStages(cfg *Config, turnState *stage.TurnState) ([]stage.St
 		// A voice turn starts without a Send, so the conversation's tools are
 		// brought up to date as each turn's message reaches the provider
 		// stage: host tools and executors registered since are offered.
-		if cfg.RefreshTools != nil {
-			stages = append(stages, toolRefreshStage(cfg.RefreshTools))
+		if cfg.RefreshTools != nil || cfg.UserTurn != nil {
+			stages = append(stages, turnInputStage(cfg.RefreshTools, cfg.UserTurn))
 		}
 		stages = append(stages, stage.NewProviderStageWithTurnState(
 			cfg.Provider,
@@ -138,16 +140,47 @@ func buildVADPipelineStages(cfg *Config, turnState *stage.TurnState) ([]stage.St
 	return stages, nil
 }
 
-// toolRefreshStage passes every element on, running refresh first for each
-// one that carries a message: a voice turn's message, before the provider
-// stage builds the turn's tools.
-func toolRefreshStage(refresh func()) stage.Stage {
-	return stage.NewMapStage("tool_refresh", func(e stage.StreamElement) (stage.StreamElement, error) {
+// turnInputStage passes every element on. For each one that carries a
+// message it first runs refresh (a voice turn's message, before the provider
+// stage builds the turn's tools), and for a user message it first runs
+// userTurn with it (Config.UserTurn). Either may be nil.
+func turnInputStage(refresh func(), userTurn func(context.Context, *types.Message)) stage.Stage {
+	return &turnInput{BaseStage: stage.NewBaseStage("turn_input", stage.StageTypeTransform),
+		refresh: refresh, userTurn: userTurn}
+}
+
+// turnInput is the stage turnInputStage returns.
+type turnInput struct {
+	stage.BaseStage
+	refresh  func()
+	userTurn func(context.Context, *types.Message)
+}
+
+// roleUser is the role of the user's turn messages.
+const roleUser = "user"
+
+// Process runs the stage's functions for each message element, then forwards
+// it.
+func (s *turnInput) Process(
+	ctx context.Context, input <-chan stage.StreamElement, output chan<- stage.StreamElement,
+) error {
+	defer close(output)
+	for e := range input {
 		if e.Message != nil {
-			refresh()
+			if s.refresh != nil {
+				s.refresh()
+			}
+			if s.userTurn != nil && e.Message.Role == roleUser {
+				s.userTurn(ctx, e.Message)
+			}
 		}
-		return e, nil
-	})
+		select {
+		case output <- e:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
 }
 
 // vadProviderConfig builds the ProviderConfig for VAD mode's LLM stage.

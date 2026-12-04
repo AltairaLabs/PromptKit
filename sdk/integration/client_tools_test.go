@@ -693,6 +693,9 @@ func TestClientTools_EventLifecycle(t *testing.T) {
 	resData := resolvedEvents[0].Data.(*events.ClientToolResolvedData)
 	assert.Equal(t, pending[0].CallID, resData.CallID)
 	assert.Equal(t, "fulfilled", resData.Status)
+	// Attributed to the conversation, like its other events.
+	assert.Equal(t, conv.ID(), resolvedEvents[0].ConversationID)
+	assert.Equal(t, conv.ID(), resolvedEvents[0].SessionID)
 }
 
 func TestClientTools_EventLifecycle_Rejection(t *testing.T) {

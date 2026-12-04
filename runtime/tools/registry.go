@@ -96,6 +96,10 @@ type Registry struct {
 	// registry's own, never a parent's, and resolved only after the parent
 	// chain's (see lookupTool).
 	local map[string]*ToolDescriptor
+	// base holds the descriptors a ChildWithRepository repository gave this
+	// registry: its own, never the parent's, resolved after the parent
+	// chain's registered descriptors (see lookupTool).
+	base map[string]*ToolDescriptor
 }
 
 // NewRegistry creates an empty tool registry.
@@ -165,6 +169,7 @@ func (r *Registry) Fork() *Registry {
 		maxToolResultSize: r.maxToolResultSize,
 		rateLimiter:       r.rateLimiter,
 		local:             maps.Clone(r.local),
+		base:              maps.Clone(r.base),
 	}
 }
 

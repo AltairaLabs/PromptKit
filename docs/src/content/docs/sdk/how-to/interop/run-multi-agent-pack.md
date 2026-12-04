@@ -63,7 +63,7 @@ if err != nil {
 defer session.Close()
 ```
 
-`OpenMultiAgent` applies your options to every agent, entry and members alike. It fails when the pack has no `agents` section, no members, or no `entry`. It opens the members first and the entry last, and closes any member it opened if a later open fails.
+`OpenMultiAgent` applies your options to every agent, entry and members alike. Remote-agent tools from `sdk.WithA2ATools` or `sdk.WithA2AAgent` keep calling their remote agents, from the entry agent too: only the member tools route in process. It fails when the pack has no `agents` section, no members, or no `entry`. It opens the members first and the entry last, and closes any member it opened if a later open fails.
 
 ### 3. Send to the entry agent
 

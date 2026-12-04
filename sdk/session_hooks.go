@@ -22,7 +22,7 @@ type sessionHookDispatcher struct {
 	registry *hooks.Registry
 	info     sessionInfoFunc
 	caller   types.Caller
-	turns    atomic.Int32
+	turns    atomic.Int64
 }
 
 // newSessionHookDispatcher creates a dispatcher that will call info() to gather
@@ -35,14 +35,49 @@ func newSessionHookDispatcher(registry *hooks.Registry, info sessionInfoFunc) *s
 	}
 }
 
-// SessionStart dispatches OnSessionStart to all registered session hooks.
+// SessionStart dispatches OnSessionStart to all registered session hooks. A
+// conversation opened over stored history (Resume, Open with an existing ID,
+// ResumeWorkflow, ResumeDuplex, a workflow's next state) has already completed
+// the turns that history holds: the count starts from them, so TurnIndex is
+// the conversation's, not this Conversation object's.
 func (d *sessionHookDispatcher) SessionStart(ctx context.Context) {
+	if d == nil || d.registry == nil {
+		return
+	}
+	event := d.buildEvent()
+	event.TurnIndex = completedTurns(event.Messages)
+	d.turns.Store(int64(event.TurnIndex))
+	_ = d.registry.RunSessionStart(ctx, event)
+}
+
+// completedTurns counts the turns msgs holds that have ended: each user
+// message, less the last one when no reply that ends a turn (an assistant
+// message without tool calls) follows it — a turn held on a client tool or an
+// approval, which counts when it completes.
+func completedTurns(msgs []types.Message) int {
+	turns, answered := 0, true
+	for i := range msgs {
+		switch {
+		case msgs[i].Role == "user":
+			turns++
+			answered = false
+		case msgs[i].Role == "assistant" && len(msgs[i].ToolCalls) == 0:
+			answered = true
+		}
+	}
+	if !answered {
+		turns--
+	}
+	return turns
+}
+
+// continueFrom starts the count where another dispatcher's stands: a fork has
+// completed the turns it copied from its parent.
+func (d *sessionHookDispatcher) continueFrom(parent *sessionHookDispatcher) {
 	if d == nil {
 		return
 	}
-	d.dispatch(ctx, func(ctx context.Context, e hooks.SessionEvent) error {
-		return d.registry.RunSessionStart(ctx, e)
-	})
+	d.turns.Store(int64(parent.TurnIndex()))
 }
 
 // SessionUpdate dispatches OnSessionUpdate to all registered session hooks.

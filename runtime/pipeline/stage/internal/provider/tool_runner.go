@@ -1063,8 +1063,13 @@ type RoundOutcome struct {
 
 // NewTurn starts a turn whose run has already spent the cost on history, so
 // MaxCostUSD bounds the whole run rather than each turn.
+//
+// A held turn carried on by Resume or Continue runs a new tool loop over the
+// same turn, so the calls the turn made before it was held count too: the
+// per-turn call cap and the identical-call breaker apply across the whole
+// turn, whether it is resumed in-process or from the state store.
 func (r *ToolRunner) NewTurn(history []types.Message, maxRounds int) *ToolTurn {
-	return &ToolTurn{
+	t := &ToolTurn{
 		r:                   r,
 		MaxRounds:           maxRounds,
 		Excluded:            map[string]bool{},
@@ -1072,6 +1077,50 @@ func (r *ToolRunner) NewTurn(history []types.Message, maxRounds int) *ToolTurn {
 		identicalCallCounts: map[string]int{},
 		CumulativeCost:      SumHistoryCost(history),
 	}
+	t.countTurnCalls(history)
+	return t
+}
+
+// countTurnCalls counts the calls the current turn made before this tool
+// loop: those of the assistant messages after the turn's user message. A call
+// answered with a refusal (over the cap, or a tool the model may not call)
+// did not run and is not counted toward the cap, as planRound does not count
+// it.
+func (t *ToolTurn) countTurnCalls(history []types.Message) {
+	start := -1
+	for i := len(history) - 1; i >= 0; i-- {
+		if history[i].Role == core.RoleUser {
+			start = i
+			break
+		}
+	}
+	if start < 0 {
+		return
+	}
+	turn := history[start+1:]
+	refused := refusedCalls(turn)
+	for i := range turn {
+		if turn[i].Role != core.RoleAssistant {
+			continue
+		}
+		for _, tc := range turn[i].ToolCalls {
+			t.identicalCallCounts[tc.Name+"\x00"+canonicalArgs(tc.Args)]++
+			if !refused[tc.ID] {
+				t.toolCallsExecuted++
+			}
+		}
+	}
+}
+
+// refusedCalls is the IDs of the calls in msgs answered with a refusal.
+func refusedCalls(msgs []types.Message) map[string]bool {
+	refused := map[string]bool{}
+	for i := range msgs {
+		if r := msgs[i].ToolResult; r != nil && r.ErrorType == types.ToolErrorApproval {
+			refused[r.ID] = true
+		}
+	}
+	return refused
 }
 
 // SumHistoryCost totals the CostInfo across the conversation history fed into

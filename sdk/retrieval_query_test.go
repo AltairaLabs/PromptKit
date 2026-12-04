@@ -51,3 +51,51 @@ func TestConv_RetrievalSearchesWithTheCurrentInput(t *testing.T) {
 		[]string{"You help nobody.", "I like apples", "the weather today", "ok", "tell me more about apples"},
 		convTexts(t, w.lastChat(t)))
 }
+
+// A resumed conversation retrieves history stored before it was opened: the
+// apple message, older than the two-message window, comes back for the turn
+// about apples.
+func TestConv_RetrievalAfterResumeFindsEarlierHistory(t *testing.T) {
+	ctx := context.Background()
+	store := statestore.NewMemoryStore()
+	w := newConvWire(t, convWireReply{Text: "ok"})
+	first := openConv(t, w, WithStateStore(store), WithConversationID("recall"))
+	for _, u := range []string{"I like apples", "my car is red", "the weather today"} {
+		_, err := first.Send(ctx, u)
+		require.NoError(t, err)
+	}
+	require.NoError(t, first.Close())
+
+	conv, err := Resume("recall", createTestPackFile(t, convChatPack), "chat",
+		WithSkipSchemaValidation(), WithLLMProvider(convWireSpec(w)), WithStateStore(store),
+		WithContextWindow(2), WithContextRetrieval(convTopicEmbedder{}, 1))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conv.Close() })
+
+	_, err = conv.Send(ctx, "tell me more about apples")
+	require.NoError(t, err)
+	assert.Equal(t,
+		[]string{"You help nobody.", "I like apples", "the weather today", "ok", "tell me more about apples"},
+		convTexts(t, w.lastChat(t)))
+}
+
+// A fork retrieves the history it copied from its parent.
+func TestConv_RetrievalInForkFindsParentHistory(t *testing.T) {
+	ctx := context.Background()
+	w := newConvWire(t, convWireReply{Text: "ok"})
+	conv := openConv(t, w, WithStateStore(statestore.NewMemoryStore()), WithContextWindow(2),
+		WithContextRetrieval(convTopicEmbedder{}, 1))
+	for _, u := range []string{"I like apples", "my car is red", "the weather today"} {
+		_, err := conv.Send(ctx, u)
+		require.NoError(t, err)
+	}
+	fork, err := conv.Fork()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = fork.Close() })
+
+	_, err = fork.Send(ctx, "tell me more about apples")
+	require.NoError(t, err)
+	assert.Equal(t,
+		[]string{"You help nobody.", "I like apples", "the weather today", "ok", "tell me more about apples"},
+		convTexts(t, w.lastChat(t)))
+}

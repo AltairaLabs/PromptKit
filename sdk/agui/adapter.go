@@ -235,9 +235,10 @@ func WithToolResultProvider(provider ToolResultProvider) AdapterOption {
 // run's other events, and only events delivered while the run is open are
 // forwarded: one the bus delivers after the run's RUN_FINISHED or RUN_ERROR is
 // not sent. For a workflow conversation the bus is the active conversation's
-// when the run starts. A bus shared by several conversations (sdk.WithEventBus)
-// carries all of their events; filter on the payload's SessionID or
-// ConversationID to keep one conversation's.
+// when the run starts. On a bus shared by several conversations
+// (sdk.WithEventBus) a run forwards only its own conversation's events and
+// its forks' ([sdk.Conversation.OwnsEvent]); for a workflow, those of the
+// conversation active when the run starts.
 func WithRuntimeEvents(eventTypes ...events.EventType) AdapterOption {
 	return func(c *adapterConfig) {
 		c.runtimeEvents = true
@@ -604,10 +605,33 @@ func (st *runState) finish(event aguievents.Event) {
 // runtimeForwarder sends the bus events one run receives as RAW events, until
 // the run stops it.
 type runtimeForwarder struct {
-	st     *runState
+	st *runState
+	// owns reports whether an event is the run's conversation's.
+	owns   func(*events.Event) bool
 	mu     sync.Mutex
 	open   bool
 	unsubs []func()
+}
+
+// eventOwner is a bus provider that tells its conversation's events from
+// others' on a shared bus. *sdk.Conversation implements it.
+type eventOwner interface {
+	OwnsEvent(e *events.Event) bool
+}
+
+// runEventOwner returns which events on the bus are the run's: those of the
+// conversation the provider serves when the run starts, or, for a provider
+// that cannot tell, every event.
+func runEventOwner(provider EventBusProvider) func(*events.Event) bool {
+	if w, ok := provider.(*workflowSender); ok {
+		if conv := w.wc.ActiveConversation(); conv != nil {
+			return conv.OwnsEvent
+		}
+	}
+	if o, ok := provider.(eventOwner); ok {
+		return o.OwnsEvent
+	}
+	return func(*events.Event) bool { return true }
 }
 
 // forwardRuntimeEvents subscribes the run to the conversation's event bus when
@@ -623,6 +647,7 @@ func (a *EventAdapter) forwardRuntimeEvents(st *runState) *runtimeForwarder {
 		return f
 	}
 	f.open = true
+	f.owns = runEventOwner(a.bus)
 	if len(a.cfg.eventTypes) == 0 {
 		f.unsubs = append(f.unsubs, bus.SubscribeAll(f.forward))
 		return f
@@ -639,7 +664,7 @@ func (a *EventAdapter) forwardRuntimeEvents(st *runState) *runtimeForwarder {
 func (f *runtimeForwarder) forward(e *events.Event) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if !f.open || e == nil {
+	if !f.open || e == nil || !f.owns(e) {
 		return
 	}
 	payload, ok := rawPayload(e, f.st.a.cfg.showReasoning)

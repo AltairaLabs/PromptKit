@@ -408,11 +408,18 @@ func (c *Conversation) Resume(ctx context.Context) (*Response, error) {
 	if err := c.validateSendState(); err != nil {
 		return nil, err
 	}
+	history, err := c.settlementHistory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// The held turn's skills selection, for a conversation reopened on it.
+	c.selectHeldTurnSkills(ctx, history)
 	// The resumed round's tools: any host tool registered since Open, or
 	// since the round was held (#3013).
 	c.refreshTools()
+	c.renderAgain()
 
-	toolMsgs, err := c.buildToolResultMessages(ctx)
+	toolMsgs, err := c.buildToolResultMessagesFrom(ctx, history)
 	if err != nil {
 		return nil, err
 	}
@@ -426,12 +433,7 @@ func (c *Conversation) Resume(ctx context.Context) (*Response, error) {
 
 	resp := c.buildResponse(ctx, result, startTime)
 
-	// Skip lifecycle hooks when the resumed pipeline returns more pending tools.
-	if !resp.HasPendingClientTools() {
-		c.sessionHooks.IncrementTurn()
-		c.sessionHooks.SessionUpdate(ctx)
-		c.evalMW.dispatchTurnEvals(ctx)
-	}
+	c.endTurnUnlessHeld(ctx, resp)
 	return resp, nil
 }
 
@@ -476,13 +478,14 @@ func (c *Conversation) ResumeStream(ctx context.Context) <-chan StreamChunk {
 			sendFinalErrorChunk(ctx, ch, StreamChunk{Error: err})
 			return
 		}
-		c.refreshTools()
-
 		history, err := c.settlementHistory(ctx)
 		if err != nil {
 			sendFinalErrorChunk(ctx, ch, StreamChunk{Error: err})
 			return
 		}
+		c.selectHeldTurnSkills(ctx, history)
+		c.refreshTools()
+		c.renderAgain()
 		toolMsgs, err := c.buildToolResultMessagesFrom(ctx, history)
 		if err != nil {
 			sendFinalErrorChunk(ctx, ch, StreamChunk{Error: err})
@@ -504,11 +507,10 @@ func (c *Conversation) ResumeStream(ctx context.Context) <-chan StreamChunk {
 			return
 		}
 
-		// Skip lifecycle hooks when pipeline is suspended for pending tools
-		if len(state.pendingTools) == 0 {
-			c.sessionHooks.IncrementTurn()
-			c.sessionHooks.SessionUpdate(ctx)
-			c.evalMW.dispatchTurnEvals(ctx)
+		// Skip lifecycle hooks while the turn is held on a client tool or an
+		// approval: Resume or Continue runs them when it completes the turn.
+		if len(state.pendingTools) == 0 && len(state.heldTools) == 0 {
+			c.endTurn(ctx)
 		}
 	}()
 
@@ -775,7 +777,10 @@ func (c *Conversation) emitClientToolResolvedEvents(resolutions []*sdktools.Tool
 	if c.config.eventBus == nil {
 		return
 	}
-	emitter := events.NewEmitter(c.config.eventBus, "", "", "")
+	// Attributed to the conversation like its other events, so a store keeps
+	// them (it skips events with no session) and, on a shared bus, only this
+	// conversation's listeners receive them.
+	emitter := events.NewEmitter(c.config.eventBus, "", c.ID(), c.ID()).WithUserID(c.config.userID)
 	for _, res := range resolutions {
 		status := "fulfilled"
 		reason := ""
@@ -907,8 +912,8 @@ func unansweredResolutions(
 
 // checkAwaited returns ErrToolCallNotAwaited, naming callID, when the
 // suspended turn did not make that call (it belongs to a turn that was
-// continued or abandoned), and nil when it did or the conversation cannot
-// tell. An answer for a call the turn made but already answered is not
+// continued, abandoned or cleared), and nil when it did or the conversation
+// cannot tell. An answer for a call the turn made but already answered is not
 // refused here: it is a duplicate, and Continue and Resume drop it.
 func (c *Conversation) checkAwaited(ctx context.Context, callID string) error {
 	if c.mode != UnaryMode || c.unarySession == nil {
@@ -917,10 +922,15 @@ func (c *Conversation) checkAwaited(ctx context.Context, callID string) error {
 	return c.checkAwaitedIn(c.Messages(ctx), callID)
 }
 
-// checkAwaitedIn is checkAwaited against history, read by the caller.
+// checkAwaitedIn is checkAwaited against history, read by the caller. A
+// history with no assistant message cannot tell, unless the conversation
+// emptied it (awaitsNoCall).
 func (c *Conversation) checkAwaitedIn(history []types.Message, callID string) error {
 	if c.mode != UnaryMode || c.unarySession == nil {
 		return nil
+	}
+	if c.awaitsNoCall(history) {
+		return fmt.Errorf("%w: %s", ErrToolCallNotAwaited, callID)
 	}
 	made := callsOfLastAssistant(history)
 	if made == nil || made[callID] {
@@ -929,12 +939,24 @@ func (c *Conversation) checkAwaitedIn(history []types.Message, callID string) er
 	return fmt.Errorf("%w: %s", ErrToolCallNotAwaited, callID)
 }
 
+// awaitsNoCall reports whether history is known to await no call: it holds
+// no assistant message, and the conversation cleared or replaced it (Clear,
+// ReplaceHistory), taking a held turn's calls away with it.
+func (c *Conversation) awaitsNoCall(history []types.Message) bool {
+	return c.historyCleared.Load() && callsOfLastAssistant(history) == nil
+}
+
 // takeSettlement pops the stored answers for the suspended turn, dropping
 // the ones that would answer a call twice or answer a call the turn did not
-// make.
+// make, and all of them when the turn was cleared (awaitsNoCall).
 func (c *Conversation) takeSettlement(history []types.Message) []*sdktools.ToolResolution {
 	popped := c.resolvedStore.PopAll()
 	kept := unansweredResolutions(history, popped)
+	if c.awaitsNoCall(history) {
+		// The held turn was cleared: its answers would reach the model as
+		// results for calls the request does not carry.
+		kept = nil
+	}
 	if len(kept) < len(popped) {
 		c.dropPrepared(popped, kept)
 	}

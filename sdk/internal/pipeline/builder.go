@@ -2,6 +2,7 @@
 package pipeline
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,19 +34,37 @@ import (
 )
 
 // ErrRetrieverUnsupportedInDuplex is returned when a memory retriever is
-// configured alongside a duplex (streaming-input) provider.
+// configured on a duplex session: a realtime (streaming-input) provider, VAD
+// mode, or a custom ingestion sub-graph.
 //
 // Ambient grounding is a per-turn operation: the retrieval stage reads the
 // turn's messages once the input closes, then writes the memory context the
 // template renders. A duplex session has no such boundary — its input channel
-// stays open until the session ends — so the stage would buffer forever and
-// the provider session would never be created. See #1962; the duplex-side
-// design is still open.
+// stays open until the session ends — so the stage would buffer forever: a
+// realtime provider session would never be created, and a VAD turn would never
+// reach the model. See #1962; the duplex-side design is still open.
 var ErrRetrieverUnsupportedInDuplex = errors.New(
-	"ambient grounding (a memory retriever) is not supported with a duplex provider: " +
+	"ambient grounding (a memory retriever) is not supported in a duplex session " +
+		"(a realtime provider, VAD mode or a custom ingestion graph): " +
 		"the retrieval stage waits for the turn's input to close, which never happens in a " +
-		"duplex session, so the session would never start — drive retrieval through the " +
+		"duplex session, so the model would never be called — drive retrieval through the " +
 		"memory tools instead, or open a unary conversation")
+
+// ErrTokenBudgetUnsupportedInDuplex is returned when a token budget is
+// configured on a duplex session: a realtime (streaming-input) provider, VAD
+// mode, or a custom ingestion sub-graph.
+//
+// The context builder that applies the budget reads the turn's messages once
+// the input closes, then truncates them. A duplex session's input stays open
+// until the session ends, so the stage would buffer forever and the model would
+// never be called. A realtime session holds its own context in any case — the
+// SDK sends it only the new input — so there is no request history to bound.
+var ErrTokenBudgetUnsupportedInDuplex = errors.New(
+	"a token budget is not supported in a duplex session " +
+		"(a realtime provider, VAD mode or a custom ingestion graph): " +
+		"the context builder waits for the turn's input to close, which never happens in a " +
+		"duplex session, so the model would never be called — drop the token budget, " +
+		"or open a unary conversation")
 
 // Config holds configuration for building a pipeline.
 type Config struct {
@@ -156,8 +175,9 @@ type Config struct {
 	CompactionEnabled *bool
 
 	// ToolSelector narrows the pack-declared allowedTools per turn
-	// before they're sent to the provider. Optional; when nil the
-	// provider sees the full allowedTools list (existing behavior).
+	// before they're sent to the provider, and those of each composition
+	// prompt or agent step (stage.CompositionExecutorDeps.ToolSelector).
+	// Optional; when nil the provider sees the full allowedTools list.
 	ToolSelector selection.Selector
 
 	// Toolset is the conversation's session toolset: the text, VAD and
@@ -174,6 +194,13 @@ type Config struct {
 	// held round (stage.DuplexToolConfig.RefreshTools), since neither has a
 	// Send to start a turn.
 	RefreshTools func()
+
+	// UserTurn, when set, is called with each user turn's message on the
+	// paths that take turns without a Send: a realtime session's typed text
+	// and transcripts (stage.DuplexToolConfig.UserTurn), and a VAD or
+	// ingestion pipeline's user messages, before the provider stage runs the
+	// turn. The conversation runs the skills selector here.
+	UserTurn func(ctx context.Context, msg *types.Message)
 
 	// ToolCatalogSource, when set, returns the conversation's catalog as it is
 	// now (stage.CompositionExecutorDeps.ToolCatalogSource), so a composition
@@ -506,8 +533,9 @@ func buildStreamPipelineInternal(cfg *Config) (*stage.StreamPipeline, error) {
 		if ierr != nil {
 			return nil, fmt.Errorf("ingestion sub-graph: %w", ierr)
 		}
+		head := wireToolAnswerBypass(builder, outputNode)
 		builder.Chain(stages...)
-		builder.Connect(outputNode, stages[0].Name())
+		builder.Connect(head, stages[0].Name())
 		streamPipeline, buildErr := builder.Build()
 		if buildErr != nil {
 			return nil, fmt.Errorf("failed to build ingestion pipeline: %w", buildErr)
@@ -522,6 +550,50 @@ func buildStreamPipelineInternal(cfg *Config) (*stage.StreamPipeline, error) {
 	}
 
 	return streamPipeline, nil
+}
+
+// Names of the stages wireToolAnswerBypass adds around an ingestion sub-graph.
+const (
+	ingestionInputStage = "sdk_ingestion_input"
+	ingestionJoinStage  = "sdk_ingestion_join"
+	ingestionJoinInputs = 2
+)
+
+// wireToolAnswerBypass gives the caller's answers to held tool calls
+// (ResolveTool, Continue) a path past a custom ingestion sub-graph. They
+// arrive on the pipeline's input, like everything else, and a sub-graph
+// built for audio or text (MultiTrackIngestion's router routes by Source)
+// drops them, so a held turn would never go on. A router in front of the
+// sub-graph's root sends them straight to a merge in front of the agent
+// chain, and everything else to the root. It returns the node the agent chain
+// is fed from: the merge, or outputNode when the sub-graph does not have one
+// root (each takes a share of the input, which a router cannot reproduce).
+func wireToolAnswerBypass(b *stage.PipelineBuilder, outputNode string) string {
+	roots := b.RootStages()
+	if len(roots) != 1 {
+		logger.Warn("ingestion sub-graph does not have exactly one root stage; answers to held tool calls "+
+			"reach it like any other input", "roots", roots)
+		return outputNode
+	}
+	root := roots[0]
+	b.AddStage(stage.NewRouterStage(ingestionInputStage, func(e *stage.StreamElement) []string {
+		if isToolAnswer(e) {
+			return []string{ingestionJoinStage}
+		}
+		return []string{root}
+	}))
+	// The join merges the agent chain's two inputs: the ingestion graph's
+	// output and the tool answers routed around it.
+	b.AddStage(stage.NewMergeStage(ingestionJoinStage, ingestionJoinInputs))
+	b.Connect(ingestionInputStage, root)
+	b.Merge(ingestionJoinStage, outputNode, ingestionInputStage)
+	return ingestionJoinStage
+}
+
+// isToolAnswer reports whether e carries the caller's answers to tool calls
+// (streaming.BuildToolResponseElement) rather than input for a turn.
+func isToolAnswer(e *stage.StreamElement) bool {
+	return e.Message == nil && (len(e.Meta.ToolResultMessages) > 0 || len(e.Meta.ToolResponses) > 0)
 }
 
 // newPipelineBuilder creates the appropriate pipeline builder for the config.
@@ -616,10 +688,17 @@ func collectPipelineStages(
 	// its input channel closes, and a duplex session's input stays open for the
 	// life of the session, so it never forwards and the provider stage never
 	// receives a first element. Verified live against OpenAI Realtime — the
-	// session simply never starts and no reply ever arrives. Refuse the build
-	// rather than hand back a conversation that hangs (#1962).
-	if cfg.MemoryRetriever != nil && cfg.StreamInputProvider != nil {
-		return nil, ErrRetrieverUnsupportedInDuplex
+	// session simply never starts and no reply ever arrives — and a VAD turn
+	// likewise never reaches the model. Refuse the build rather than hand back
+	// a conversation that hangs (#1962). The context builder a token budget adds
+	// accumulates the same way.
+	if cfg.continuousInput() {
+		if cfg.MemoryRetriever != nil {
+			return nil, ErrRetrieverUnsupportedInDuplex
+		}
+		if cfg.TokenBudget > 0 {
+			return nil, ErrTokenBudgetUnsupportedInDuplex
+		}
 	}
 	stages = appendMemoryRetrievalStage(stages, cfg, turnState)
 
@@ -784,6 +863,14 @@ func turnObserverFor(cfg *Config) stage.Stage {
 	return newTurnObserverStage(cfg.TurnReporter, wait)
 }
 
+// continuousInput reports whether the pipeline's input stays open for the
+// whole session rather than closing at the end of each turn: a realtime (ASM)
+// provider, VAD mode, or a custom ingestion sub-graph. A stage that reads its
+// input to the end before forwarding never forwards in such a pipeline.
+func (c *Config) continuousInput() bool {
+	return c.StreamInputProvider != nil || c.VADConfig != nil || c.Ingestion != nil
+}
+
 // holdsPlayout reports whether the pipeline gets the playout hold stage: a
 // realtime (ASM) pipeline whose reply audio is played to a listener in real
 // time.
@@ -854,17 +941,21 @@ func appendStateStoreLoadStages(
 	return append(stages, stage.NewStateStoreLoadStageWithTurnState(stateStoreConfig, turnState))
 }
 
-// appendPromptAssemblyStages adds VariableProviderStage and PromptAssemblyStage
-// when the pipeline is not running a composition (RFC 0010). Composition states
-// skip them because the CompositionStage builds its own per-step sub-pipelines
-// and there is no top-level prompt_task to assemble.
+// appendPromptAssemblyStages adds VariableProviderStage and PromptAssemblyStage.
+// A composition state (RFC 0010) gets only VariableProviderStage: the
+// CompositionStage builds its own per-step sub-pipelines, which render their
+// prompts with the turn's variables, and there is no top-level prompt_task to
+// assemble.
 //
 // TemplateStage is appended separately by appendTemplateStage so that stages
 // writing TurnState.Variables — memory retrieval — can sit between assembly and
 // the single render point.
 func appendPromptAssemblyStages(stages []stage.Stage, cfg *Config, turnState *stage.TurnState) []stage.Stage {
 	if cfg.ActiveComposition != nil {
-		return stages
+		// The turn's variables (static, provider and SetVar values) are
+		// still resolved: every step renders its prompt with them.
+		return append(stages,
+			stage.NewVariableProviderStageWithVarsAndTurnState(cfg.Variables, cfg.VariableProviders, turnState))
 	}
 	return append(stages,
 		stage.NewVariableProviderStageWithVarsAndTurnState(cfg.Variables, cfg.VariableProviders, turnState),
@@ -903,6 +994,15 @@ func appendMemoryRetrievalStage(stages []stage.Stage, cfg *Config, turnState *st
 	return append(stages, retrievalStage)
 }
 
+// compactor is the compaction strategy the conversation's tool loops use, or
+// nil when compaction is disabled.
+func compactor(cfg *Config) stage.CompactionStrategy {
+	if cfg.CompactionEnabled != nil && !*cfg.CompactionEnabled {
+		return nil
+	}
+	return buildCompactionStrategy(cfg)
+}
+
 // buildProviderStages returns the appropriate provider stage(s) based on config.
 func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage, error) {
 	if cfg.ActiveComposition != nil {
@@ -935,8 +1035,13 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			ToolCatalog:       cfg.ToolCatalog,
 			ToolCatalogSource: cfg.ToolCatalogSource,
 			ToolScope:         cfg.ToolScope,
+			// A step's tools are narrowed as a turn's are.
+			ToolSelector: cfg.ToolSelector,
 			// The conversation's own MCP tools, which no registry holds.
 			SessionMCPToolsSource: cfg.SessionMCPToolsSource,
+			// Agent steps fold stale tool results between rounds, as the
+			// conversation's own tool loop does.
+			Compactor: compactor(cfg),
 			// The steps' tool calls count toward the workflow's
 			// max_tool_calls, as its states' calls do (#1785).
 			ToolCallRecorder: toolCallRecorder(cfg.WorkflowStateResolver),
@@ -973,6 +1078,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			CallOrigin:   callOrigin(cfg),
 			Toolset:      cfg.Toolset,
 			RefreshTools: cfg.RefreshTools,
+			UserTurn:     cfg.UserTurn,
 		}, cfg.WorkflowStateResolver)
 		return []stage.Stage{duplexStage}, nil
 	}
@@ -1017,10 +1123,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			SkipContentValidation: cfg.SkipContentValidation,
 			StreamHold:            cfg.StreamHold,
 		}
-		// Configure compaction strategy
-		if cfg.CompactionEnabled == nil || *cfg.CompactionEnabled {
-			providerConfig.Compactor = buildCompactionStrategy(cfg)
-		}
+		providerConfig.Compactor = compactor(cfg)
 		providerStage := stage.NewProviderStageWithTurnState(
 			cfg.Provider,
 			cfg.ToolRegistry,
@@ -1032,6 +1135,12 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 		)
 		if cfg.WorkflowStateResolver != nil {
 			providerStage.SetWorkflowStateResolver(cfg.WorkflowStateResolver)
+		}
+		if cfg.Ingestion != nil && cfg.UserTurn != nil {
+			// An ingestion turn starts without a Send: its user message reaches
+			// UserTurn before the provider stage runs the turn, as a voice
+			// turn's does.
+			return []stage.Stage{turnInputStage(nil, cfg.UserTurn), providerStage}, nil
 		}
 		return []stage.Stage{providerStage}, nil
 	}
@@ -1059,9 +1168,11 @@ func stateStoreSaveStage(cfg *Config, stateStoreConfig *rtpipeline.StateStoreCon
 	// so the save stage persists its messages whether or not a MessageLog is
 	// configured; skipping them on its account persisted nothing at all. A
 	// VAD session's has none either: its replies are stored as the caller
-	// heard them, which only the stages after the TTS stage know.
+	// heard them, which only the stages after the TTS stage know. A composition
+	// turn's stage has none either: it forwards the turn's input ahead of the
+	// composition's output, and only the save stage persists them.
 	messageLog := cfg.MessageLog
-	if cfg.StreamInputProvider != nil || cfg.VADConfig != nil {
+	if cfg.StreamInputProvider != nil || cfg.VADConfig != nil || cfg.ActiveComposition != nil {
 		messageLog = nil
 	}
 	return stage.NewIncrementalSaveStage(&stage.IncrementalSaveConfig{
@@ -1073,7 +1184,7 @@ func stateStoreSaveStage(cfg *Config, stateStoreConfig *rtpipeline.StateStoreCon
 		MessageLog:         messageLog,
 		// A duplex session's input stays open for the whole session: persist
 		// each turn as it completes, not at hang-up.
-		FlushEachTurn: cfg.StreamInputProvider != nil || cfg.VADConfig != nil || cfg.Ingestion != nil,
+		FlushEachTurn: cfg.continuousInput(),
 	})
 }
 
