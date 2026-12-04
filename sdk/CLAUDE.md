@@ -142,9 +142,9 @@ Consequences, and they bite:
   but an appended non-turn message on Gemini Live). So `SetVar`, dynamic
   providers and `WithJSONInput` bindings are fixed at the first input;
   `duplexSession.SetVar` warns once when called after that. Ambient grounding
-  (`WithRetriever`) and a token budget (`WithTokenBudget`) cannot run in
-  duplex at all — realtime, VAD or `WithIngestion` — and `Build` refuses them
-  (`ErrRetrieverUnsupportedInDuplex`, `ErrTokenBudgetUnsupportedInDuplex`). See #1962 and
+  (`WithRetriever`) cannot run in duplex at all — realtime, VAD or
+  `WithIngestion` — and `Build` refuses it (`ErrRetrieverUnsupportedInDuplex`);
+  a token budget (`WithTokenBudget`) is ignored there with a warning. See #1962 and
   `sdk/integration/duplex_setvar_render_test.go`.
 
 ### 3. Deferred Workflow Transitions

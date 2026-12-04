@@ -17,15 +17,24 @@ import (
 // metrics. Unfiltered, each of them received every conversation's events,
 // so a shared store persisted each event once per conversation and a shared
 // metrics Collector counted each call once per conversation.
+//
+// Only a bus the caller supplied can be shared. A bus the SDK created for a
+// conversation carries that conversation's events, its forks', and whatever
+// the host publishes on it (Conversation.EventBus), under any IDs: its scope
+// is open, and holds every event, as before scoping existed.
 type conversationScope struct {
 	// parent is the scope of the conversation this one was forked from.
 	parent *conversationScope
-	mu     sync.RWMutex
-	ids    map[string]struct{}
+	// open is set for a bus the SDK created: nothing is filtered.
+	open bool
+	mu   sync.RWMutex
+	ids  map[string]struct{}
 }
 
-func newConversationScope() *conversationScope {
-	return &conversationScope{ids: map[string]struct{}{}}
+// newConversationScope returns an empty scope; open makes it hold every
+// event (a bus no other conversation can publish to).
+func newConversationScope(open bool) *conversationScope {
+	return &conversationScope{open: open, ids: map[string]struct{}{}}
 }
 
 // add puts id in the scope and in every scope it was forked from.
@@ -46,7 +55,7 @@ func (s *conversationScope) fork(id string) *conversationScope {
 	if s == nil {
 		return nil
 	}
-	child := &conversationScope{parent: s, ids: map[string]struct{}{}}
+	child := &conversationScope{parent: s, open: s.open, ids: map[string]struct{}{}}
 	child.add(id)
 	return child
 }
@@ -56,7 +65,7 @@ func (s *conversationScope) fork(id string) *conversationScope {
 // SDK's session ID is the conversation ID). An event that names neither is
 // attributed to no conversation and is delivered.
 func (s *conversationScope) holds(e *events.Event) bool {
-	if s == nil || e == nil {
+	if s == nil || e == nil || s.open {
 		return true
 	}
 	id := e.ConversationID

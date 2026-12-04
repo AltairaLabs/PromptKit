@@ -68,13 +68,22 @@ func TestSharedBus_EventStoreStoresEachEventOnce(t *testing.T) {
 
 	_, err = a.Send(context.Background(), "hi")
 	require.NoError(t, err)
+
+	// The bus delivers on each listener's own goroutine, after Send returns
+	// and even after Close: wait for the store's copy, then give a second
+	// listener (b's, were it subscribed unscoped) time to add another.
+	stored := func() int {
+		got, err := store.Query(context.Background(), &events.EventFilter{
+			SessionID: a.ID(), Types: []events.EventType{events.EventProviderCallCompleted}})
+		require.NoError(t, err)
+		return len(got)
+	}
+	require.Eventually(t, func() bool { return stored() >= 1 }, 2*time.Second, 5*time.Millisecond,
+		"the turn's provider call is stored")
+	assert.Never(t, func() bool { return stored() > 1 }, 200*time.Millisecond, 10*time.Millisecond,
+		"the turn's provider call is stored once")
 	require.NoError(t, a.Close())
 	require.NoError(t, b.Close())
-
-	stored, err := store.Query(context.Background(), &events.EventFilter{
-		SessionID: a.ID(), Types: []events.EventType{events.EventProviderCallCompleted}})
-	require.NoError(t, err)
-	assert.Len(t, stored, 1, "the turn's provider call is stored once")
 }
 
 // sharedBusTurns records the conversations whose pipeline.completed a hooks
@@ -122,12 +131,40 @@ func TestSharedBus_HooksDeliverOnlyTheSourcesEvents(t *testing.T) {
 		_, err := conv.Send(context.Background(), "hi")
 		require.NoError(t, err)
 	}
-	// Closing delivers what the handlers had pending, then removes them.
-	require.NoError(t, fork.Close())
-	require.NoError(t, a.Close())
-	require.NoError(t, b.Close())
+	// Each handler runs on its own goroutine and sees events in publish
+	// order, after Send returns: wait for the turns each should see. b's turn
+	// was published first, so a handler that received it would list it first.
+	require.Eventually(t, func() bool {
+		return len(onA.got()) >= 2 && len(allOnA.got()) >= 2 && len(onFork.got()) >= 1
+	}, 2*time.Second, 5*time.Millisecond, "the handlers receive their turns")
 
 	assert.Equal(t, []string{a.ID(), fork.ID()}, onA.got(), "hooks.On on a: a's turn and its fork's")
 	assert.Equal(t, []string{a.ID(), fork.ID()}, allOnA.got(), "hooks.OnEvent on a: a's turn and its fork's")
 	assert.Equal(t, []string{fork.ID()}, onFork.got(), "hooks.On on the fork: the fork's turn only")
+}
+
+// A conversation's own bus (no WithEventBus) carries only what it and the
+// host publish, so its listeners keep everything on it: an event the host
+// publishes on conv.EventBus() under its own session ID is stored, as before
+// scoping, and reaches a hooks handler.
+func TestOwnBus_KeepsEventsTheHostPublishesUnderAnotherID(t *testing.T) {
+	store, err := events.NewFileEventStore(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	w := newConvWire(t)
+	conv := openConv(t, w, WithEventStore(store))
+	var seen sharedBusTurns
+	hooks.On(conv, events.EventType("host.settled"), seen.on)
+
+	conv.EventBus().Publish(&events.Event{Type: "host.settled", SessionID: "host-session",
+		ConversationID: "host-session", Timestamp: time.Now()})
+
+	require.Eventually(t, func() bool {
+		got, err := store.Query(context.Background(), &events.EventFilter{SessionID: "host-session"})
+		require.NoError(t, err)
+		return len(got) == 1 && got[0].Type == "host.settled"
+	}, 2*time.Second, 5*time.Millisecond, "the host's event is stored")
+	require.Eventually(t, func() bool { return len(seen.got()) == 1 }, 2*time.Second, 5*time.Millisecond)
+	assert.Equal(t, []string{"host-session"}, seen.got(), "and reaches the conversation's hooks")
+	assert.True(t, conv.OwnsEvent(&events.Event{ConversationID: "host-session"}))
 }

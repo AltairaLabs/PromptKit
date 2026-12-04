@@ -2016,11 +2016,11 @@ func WithMaxMessageSize(bytes int) Option {
 // When the conversation history exceeds this budget, older messages are
 // truncated according to the truncation strategy.
 //
-// It applies to unary conversations (Open) only. [OpenDuplex] refuses it
-// with a realtime provider, in VAD mode ([WithVADMode]) and with
-// [WithIngestion] alike, because the session's input never closes and the
-// budget is applied once a turn's input has closed. A realtime session holds
-// its own context in any case: it is sent only the new input.
+// It applies to unary conversations (Open) only. [OpenDuplex] ignores it,
+// with a warning, with a realtime provider, in VAD mode ([WithVADMode]) and
+// with [WithIngestion] alike, because the session's input never closes and
+// the budget is applied once a turn's input has closed. A realtime session
+// holds its own context in any case: it is sent only the new input.
 //
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
 //	    sdk.WithTokenBudget(8000),
@@ -3456,25 +3456,9 @@ func WithEmbeddingProvider(spec ProviderSpec) Option {
 		if _, exists := c.embeddingProviders[spec.idOrType()]; exists {
 			return fmt.Errorf("WithEmbeddingProvider %q: duplicate ID", spec.idOrType())
 		}
-		tuning, err := spec.capabilityTuning(pkgconfig.RoleEmbedding)
+		ep, err := buildEmbeddingProvider(spec)
 		if err != nil {
-			return fmt.Errorf("WithEmbeddingProvider %q: %w", spec.idOrType(), err)
-		}
-		var platform string
-		if spec.Platform != nil {
-			platform = spec.Platform.Type
-		}
-		cred, err := providers.ResolveEmbeddingCredential(context.Background(), spec.Type, "", spec.Credential, spec.Platform)
-		if err != nil {
-			return fmt.Errorf("WithEmbeddingProvider %q: resolving credential: %w", spec.idOrType(), err)
-		}
-		ep, err := providers.CreateEmbeddingProviderFromSpec(providers.EmbeddingProviderSpec{
-			ID: spec.idOrType(), Type: spec.Type, Model: spec.Model,
-			BaseURL: spec.BaseURL, Credential: cred, AdditionalConfig: spec.AdditionalConfig,
-			Platform: platform, PlatformConfig: spec.Platform, Tuning: tuning,
-		})
-		if err != nil {
-			return fmt.Errorf("WithEmbeddingProvider %q: %w", spec.idOrType(), err)
+			return err
 		}
 		if c.embeddingProviders == nil {
 			c.embeddingProviders = make(map[string]providers.EmbeddingProvider)
@@ -3487,6 +3471,31 @@ func WithEmbeddingProvider(spec ProviderSpec) Option {
 		}
 		return nil
 	}
+}
+
+// buildEmbeddingProvider constructs the embedding provider spec describes.
+func buildEmbeddingProvider(spec ProviderSpec) (providers.EmbeddingProvider, error) {
+	tuning, err := spec.capabilityTuning(pkgconfig.RoleEmbedding)
+	if err != nil {
+		return nil, fmt.Errorf("WithEmbeddingProvider %q: %w", spec.idOrType(), err)
+	}
+	var platform string
+	if spec.Platform != nil {
+		platform = spec.Platform.Type
+	}
+	cred, err := providers.ResolveEmbeddingCredential(context.Background(), spec.Type, "", spec.Credential, spec.Platform)
+	if err != nil {
+		return nil, fmt.Errorf("WithEmbeddingProvider %q: resolving credential: %w", spec.idOrType(), err)
+	}
+	ep, err := providers.CreateEmbeddingProviderFromSpec(providers.EmbeddingProviderSpec{
+		ID: spec.idOrType(), Type: spec.Type, Model: spec.Model,
+		BaseURL: spec.BaseURL, Credential: cred, AdditionalConfig: spec.AdditionalConfig,
+		Platform: platform, PlatformConfig: spec.Platform, Tuning: tuning,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("WithEmbeddingProvider %q: %w", spec.idOrType(), err)
+	}
+	return ep, nil
 }
 
 // WithRerankProvider configures a rerank provider from a spec, for hosts that

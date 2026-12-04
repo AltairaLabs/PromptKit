@@ -1839,6 +1839,18 @@ func (c *Conversation) Clear() error {
 	return nil
 }
 
+// forkObservers gives fork its session hooks, continuing c's turn count, and
+// its eval middleware: the pack's evals judge the fork's turns as they judge
+// the parent's.
+func (c *Conversation) forkObservers(fork *Conversation) {
+	fork.sessionHooks = newSessionHookDispatcher(fork.hookRegistry, fork.sessionInfo)
+	fork.sessionHooks.continueFrom(c.sessionHooks)
+	if c.config != nil {
+		fork.sessionHooks.caller = c.config.caller
+	}
+	fork.evalMW = newEvalMiddleware(fork)
+}
+
 // Fork creates a copy of the current conversation state.
 //
 // Use this to explore alternative conversation branches:
@@ -1962,13 +1974,7 @@ func (c *Conversation) Fork() (*Conversation, error) {
 		streamingToolDefs: c.streamingToolDefs,
 	}
 	fork.forkID = forkID
-	fork.sessionHooks = newSessionHookDispatcher(fork.hookRegistry, fork.sessionInfo)
-	fork.sessionHooks.continueFrom(c.sessionHooks)
-	if c.config != nil {
-		fork.sessionHooks.caller = c.config.caller
-	}
-	// The pack's evals judge the fork's turns as they judge the parent's.
-	fork.evalMW = newEvalMiddleware(fork)
+	c.forkObservers(fork)
 	c.copyTurnTools(fork)
 	fork.setTurnVars(c.turnVarsSnapshot())
 	// A fork gets its own active skills and memory scope: what it activates
@@ -2494,12 +2500,14 @@ func (c *Conversation) EventBus() events.Bus {
 	return c.config.eventBus
 }
 
-// OwnsEvent reports whether e was published by this conversation or by a
-// fork of it, by the event's ConversationID (its SessionID when it carries
-// none). An event that names neither is attributed to no conversation and is
-// reported as owned. The bus may be shared with other conversations
-// ([WithEventBus], [OpenMultiAgent]); the [hooks] helpers and the AG-UI
-// adapter deliver only the events this reports.
+// OwnsEvent reports whether e belongs to this conversation. On a bus supplied
+// with [WithEventBus], which other conversations may share, that is an event
+// this conversation or a fork of it published, by the event's ConversationID
+// (its SessionID when it carries none); an event that names neither is
+// attributed to no conversation and is reported as owned. On the bus the SDK
+// created for the conversation, every event is its own, the host's included.
+// The [hooks] helpers and the AG-UI adapter deliver only the events this
+// reports.
 func (c *Conversation) OwnsEvent(e *events.Event) bool {
 	return c.eventScope.holds(e)
 }

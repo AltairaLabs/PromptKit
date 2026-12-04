@@ -801,10 +801,12 @@ func initEventBus(cfg *config) {
 		cfg.eventBus = newEventBus()
 	}
 	var unsubscribes []func()
-	// Each listener below receives this conversation's events only (and its
-	// forks'): the bus may be shared with other conversations, each of which
-	// subscribes its own. Open adds the conversation's ID once it has one.
-	scope := newConversationScope()
+	// On a bus the caller supplied, each listener below receives this
+	// conversation's events only (and its forks'): the bus may be shared with
+	// other conversations, each of which subscribes its own. Open adds the
+	// conversation's ID once it has one. A bus created here is the
+	// conversation's own, and its listeners receive everything on it.
+	scope := newConversationScope(owned)
 	cfg.busScope = scope
 	subscribe := func(listener func(*events.Event)) {
 		unsubscribes = append(unsubscribes, cfg.eventBus.SubscribeAll(scope.filter(listener)))

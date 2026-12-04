@@ -50,22 +50,6 @@ var ErrRetrieverUnsupportedInDuplex = errors.New(
 		"duplex session, so the model would never be called — drive retrieval through the " +
 		"memory tools instead, or open a unary conversation")
 
-// ErrTokenBudgetUnsupportedInDuplex is returned when a token budget is
-// configured on a duplex session: a realtime (streaming-input) provider, VAD
-// mode, or a custom ingestion sub-graph.
-//
-// The context builder that applies the budget reads the turn's messages once
-// the input closes, then truncates them. A duplex session's input stays open
-// until the session ends, so the stage would buffer forever and the model would
-// never be called. A realtime session holds its own context in any case — the
-// SDK sends it only the new input — so there is no request history to bound.
-var ErrTokenBudgetUnsupportedInDuplex = errors.New(
-	"a token budget is not supported in a duplex session " +
-		"(a realtime provider, VAD mode or a custom ingestion graph): " +
-		"the context builder waits for the turn's input to close, which never happens in a " +
-		"duplex session, so the model would never be called — drop the token budget, " +
-		"or open a unary conversation")
-
 // Config holds configuration for building a pipeline.
 type Config struct {
 	// Provider for LLM calls
@@ -691,14 +675,9 @@ func collectPipelineStages(
 	// session simply never starts and no reply ever arrives — and a VAD turn
 	// likewise never reaches the model. Refuse the build rather than hand back
 	// a conversation that hangs (#1962). The context builder a token budget adds
-	// accumulates the same way.
-	if cfg.continuousInput() {
-		if cfg.MemoryRetriever != nil {
-			return nil, ErrRetrieverUnsupportedInDuplex
-		}
-		if cfg.TokenBudget > 0 {
-			return nil, ErrTokenBudgetUnsupportedInDuplex
-		}
+	// accumulates the same way, and is left out (appendPreProviderStages).
+	if cfg.continuousInput() && cfg.MemoryRetriever != nil {
+		return nil, ErrRetrieverUnsupportedInDuplex
 	}
 	stages = appendMemoryRetrievalStage(stages, cfg, turnState)
 
@@ -894,8 +873,16 @@ func appendPreProviderStages(stages []stage.Stage, cfg *Config, turnState *stage
 		stages = append(stages, newAudioTapStage(stage.RecordingPositionInput, cfg.AudioTap))
 	}
 
-	// 4.5 Context builder stage - manages token budget and truncation
-	if cfg.TokenBudget > 0 {
+	// 4.5 Context builder stage - manages token budget and truncation.
+	// It reads the turn's messages once the input closes, and a duplex
+	// session's input stays open until the session ends: there it would
+	// buffer forever and the model would never be called. A duplex session
+	// runs without the budget, with a warning (realtime providers hold their
+	// own context in any case).
+	if cfg.TokenBudget > 0 && cfg.continuousInput() {
+		logger.Warn("token budget ignored: a duplex session (a realtime provider, VAD mode or a "+
+			"custom ingestion graph) cannot apply one", "token_budget", cfg.TokenBudget)
+	} else if cfg.TokenBudget > 0 {
 		contextPolicy := buildContextBuilderPolicy(cfg)
 		stages = append(stages, stage.NewContextBuilderStageWithTurnState(contextPolicy, turnState))
 	}

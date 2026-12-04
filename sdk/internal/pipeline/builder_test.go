@@ -400,9 +400,9 @@ func TestBuild_RetrieverWithDuplexProviderIsRejected(t *testing.T) {
 }
 
 // Every duplex pipeline — realtime, VAD, custom ingestion — keeps its input
-// open for the session, so the build refuses a retriever and a token budget
-// in each: the stages they add read the turn's input to the end before
-// forwarding, and the model would never be called.
+// open for the session, so the build refuses a retriever in each: the stage
+// it adds reads the turn's input to the end before forwarding, and the model
+// would never be called.
 func TestBuild_DuplexRefusesStagesThatWaitForInputToClose(t *testing.T) {
 	modes := map[string]func(*Config){
 		"realtime":  func(c *Config) { c.StreamInputProvider = mock.NewStreamingProvider("dup", "dup-model", false) },
@@ -414,7 +414,6 @@ func TestBuild_DuplexRefusesStagesThatWaitForInputToClose(t *testing.T) {
 		want error
 	}{
 		"retriever":    {func(c *Config) { c.MemoryRetriever = &noopRetriever{} }, ErrRetrieverUnsupportedInDuplex},
-		"token budget": {func(c *Config) { c.TokenBudget = 500 }, ErrTokenBudgetUnsupportedInDuplex},
 	}
 	for mode, setMode := range modes {
 		for feature, f := range features {

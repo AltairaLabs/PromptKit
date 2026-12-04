@@ -110,6 +110,39 @@ func WithRuntimeConfig(path string) Option {
 	}
 }
 
+// peekRuntimeConfig is applyRuntimeConfig for an entry point reading the
+// options before it opens: it needs the logger, and the state store only when
+// it reads the store. The store is built here once then, and the entry point
+// hands it to the open (pinStateStore).
+func peekRuntimeConfig(c *config, spec *pkgconfig.RuntimeConfigSpec) error {
+	if c.peekStateStore {
+		if err := applyRuntimeStateStore(c, spec); err != nil {
+			return err
+		}
+	}
+	applyRuntimeLogging(c, spec)
+	return nil
+}
+
+// applyRuntimeSandboxHooks resolves the declared sandboxes, which the
+// conversation owns, then applies the exec hooks (which may reference them by
+// name). It returns the sandboxes, which selectors may reference too.
+func applyRuntimeSandboxHooks(
+	c *config, spec *pkgconfig.RuntimeConfigSpec,
+) (map[string]sandbox.Sandbox, error) {
+	resolved, err := hooks.ResolveSandboxes(spec.Sandboxes)
+	if err != nil {
+		return nil, fmt.Errorf("resolving sandboxes from runtime config: %w", err)
+	}
+	for _, name := range slices.Sorted(maps.Keys(resolved)) {
+		c.own(resolved[name])
+	}
+	if err := applyExecHooks(c, spec.Hooks, resolved); err != nil {
+		return nil, fmt.Errorf("applying exec hooks from runtime config: %w", err)
+	}
+	return resolved, nil
+}
+
 // applyRuntimeConfig applies a RuntimeConfigSpec to the SDK config struct.
 //
 // # Security: Trust Boundary
@@ -122,17 +155,7 @@ func WithRuntimeConfig(path string) Option {
 // of the host process.
 func applyRuntimeConfig(c *config, spec *pkgconfig.RuntimeConfigSpec) error {
 	if c.peek {
-		// An entry point reading the options before it opens needs the
-		// logger, and the state store only when it reads the store: it is
-		// built here once then, and the entry point hands it to the open
-		// (pinStateStore).
-		if c.peekStateStore {
-			if err := applyRuntimeStateStore(c, spec); err != nil {
-				return err
-			}
-		}
-		applyRuntimeLogging(c, spec)
-		return nil
+		return peekRuntimeConfig(c, spec)
 	}
 
 	// Route every declared provider by its role: llm/image/video into the agent
@@ -171,17 +194,9 @@ func applyRuntimeConfig(c *config, spec *pkgconfig.RuntimeConfigSpec) error {
 	// Apply exec eval handlers from RuntimeConfig evals map
 	applyExecEvalHandlers(c, spec.Evals)
 
-	// Resolve declared sandboxes, then apply exec hooks (which may
-	// reference them by name).
-	resolved, err := hooks.ResolveSandboxes(spec.Sandboxes)
+	resolved, err := applyRuntimeSandboxHooks(c, spec)
 	if err != nil {
-		return fmt.Errorf("resolving sandboxes from runtime config: %w", err)
-	}
-	for _, name := range slices.Sorted(maps.Keys(resolved)) {
-		c.own(resolved[name])
-	}
-	if err := applyExecHooks(c, spec.Hooks, resolved); err != nil {
-		return fmt.Errorf("applying exec hooks from runtime config: %w", err)
+		return err
 	}
 
 	// Resolve declared selectors (exec-backed) and wire the skills

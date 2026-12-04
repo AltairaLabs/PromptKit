@@ -22,7 +22,7 @@ type SubscriptionOwner interface {
 // other sources on the same bus. [sdk.Conversation] implements it: its events
 // are its own and its forks'. A handler registered on an EventOwner receives
 // only the events it owns, even on a bus shared with other conversations
-// (sdk.WithEventBus).
+// (sdk.WithEventBus). On a conversation's own bus it owns every event.
 type EventOwner interface {
 	OwnsEvent(e *events.Event) bool
 }

@@ -621,14 +621,14 @@ scenarios:
 
 ### Session building
 
-#### A duplex session refuses a retriever and a token budget
+#### A duplex session refuses a retriever and ignores a token budget
 
-Ambient grounding (`WithRetriever`, or `WithMemory` with `WithMemoryRetriever`) and a token budget (`WithTokenBudget`) each add a stage that reads a turn's input to the end before it forwards anything. A duplex session's input stays open for the whole session, so in a VAD session the model was never called and every realtime session with a token budget hung the same way. `OpenDuplex`, `OpenDuplexContext`, `OpenVoice` and `OpenVoiceContext` now return an error instead, in a realtime, VAD or `WithIngestion` session alike; a realtime session already refused a retriever.
+Ambient grounding (`WithRetriever`, or `WithMemory` with `WithMemoryRetriever`) and a token budget (`WithTokenBudget`) each add a stage that reads a turn's input to the end before it forwards anything. A duplex session's input stays open for the whole session, so in a VAD session the model was never called, and every realtime session with a token budget hung the same way. `OpenDuplex`, `OpenDuplexContext`, `OpenVoice` and `OpenVoiceContext` now return an error for a retriever, in a realtime, VAD or `WithIngestion` session alike; a realtime session already refused one. A token budget is left out of a duplex session's pipeline, with a warning, so the session runs without it.
 
 | If you | You will see | Change |
 |---|---|---|
 | Open a VAD or `WithIngestion` session with a retriever | the error `ambient grounding (a memory retriever) is not supported in a duplex session ...`, where the session opened and no turn reached the model | use the memory tools, or retrieve yourself and pass the result as a variable |
-| Open any duplex session with `WithTokenBudget` | the error `a token budget is not supported in a duplex session ...`, where the session opened and no turn reached the model | drop the budget; a realtime session holds its own context |
+| Open any duplex session with `WithTokenBudget` | the warning `token budget ignored: a duplex session ... cannot apply one`, and turns that reach the model, where no turn reached the model | none; drop the budget to silence the warning |
 
 #### A composition turn reaches the message log
 
@@ -656,7 +656,7 @@ A feature × entry-point test matrix now runs every session feature through ever
 |---|---|---|
 | Change variables, then `Resume`, `ResumeStream` or `Continue` a held turn | the resumed round renders the system prompt with the current variables, as a reopened conversation already did | none |
 | Send with `WithJSONInput` and resume the held turn in the same process | the resumed rounds keep the turn's variables; they are not stored, so a conversation reopened from the state store renders without them | none |
-| Set `MaxToolCallsPerTurn` and resume a held turn | calls made before the hold count toward the cap and toward the identical-call breaker | none |
+| Set `MaxToolCallsPerTurn` and resume a held turn | calls made before the hold count toward the cap; the identical-call breaker starts again after each hold, since the held calls' answers are new | none |
 | Rely on evals and session hooks around `Continue` | `Continue` runs turn evals and `OnSessionUpdate` when the turn completes; a turn still held for approval runs neither | none |
 | Call `Clear` (or `ReplaceHistory` with no messages) while a turn is held | the held call is no longer awaited: answering it returns `ErrToolCallNotAwaited`, and `Resume`/`Continue` have nothing to resume. `Clear` now waits for a running turn, so do not call it from the conversation's own tool handler | none |
 
@@ -674,6 +674,7 @@ A feature × entry-point test matrix now runs every session feature through ever
 | If you | You will see | Change |
 |---|---|---|
 | Share one bus (`WithEventBus`, or `OpenMultiAgent`) and use `WithMetrics`, `WithEventStore` or tracing | each conversation's listeners record only its own events and its forks', where every conversation's listeners recorded every event | none |
+| Publish your own events on a bus you supplied with `WithEventBus`, under an ID that is neither the conversation's nor a fork's | the conversation's event store, metrics, tracing and hooks no longer receive them | publish with `ConversationID` set to `conv.ID()`; on the bus the SDK creates for a conversation every event is still received |
 | Subscribe with `hooks.OnEvent`, `hooks.On` or a typed helper | the handler gets only the source conversation's events and its forks' (new `hooks.EventOwner`, implemented by the new `Conversation.OwnsEvent`) | subscribe on the bus directly to see every conversation's |
 | Run AG-UI with `WithRuntimeEvents` on a shared bus | a run forwards only its own conversation's events | none |
 | Use an A2A bridge tool (`WithA2ATools`, `WithA2AAgent`) in a multi-agent entry conversation | the call reaches the remote agent, where it failed with `unknown agent member` | none |

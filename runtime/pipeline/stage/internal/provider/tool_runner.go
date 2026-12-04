@@ -1065,9 +1065,11 @@ type RoundOutcome struct {
 // MaxCostUSD bounds the whole run rather than each turn.
 //
 // A held turn carried on by Resume or Continue runs a new tool loop over the
-// same turn, so the calls the turn made before it was held count too: the
-// per-turn call cap and the identical-call breaker apply across the whole
-// turn, whether it is resumed in-process or from the state store.
+// same turn, so the calls the turn made before it was held count toward the
+// per-turn call cap, whether it is resumed in-process or from the state
+// store. The identical-call breaker restarts: the answers a hold waits for
+// come from the client or an approver, so a call repeated after one is asked
+// with new information, not a loop.
 func (r *ToolRunner) NewTurn(history []types.Message, maxRounds int) *ToolTurn {
 	t := &ToolTurn{
 		r:                   r,
@@ -1081,8 +1083,9 @@ func (r *ToolRunner) NewTurn(history []types.Message, maxRounds int) *ToolTurn {
 	return t
 }
 
-// countTurnCalls counts the calls the current turn made before this tool
-// loop: those of the assistant messages after the turn's user message. A call
+// countTurnCalls counts toward the per-turn cap the calls the current turn
+// made before this tool loop: those of the assistant messages after the
+// turn's user message. A call
 // answered with a refusal (over the cap, or a tool the model may not call)
 // did not run and is not counted toward the cap, as planRound does not count
 // it.
@@ -1104,7 +1107,6 @@ func (t *ToolTurn) countTurnCalls(history []types.Message) {
 			continue
 		}
 		for _, tc := range turn[i].ToolCalls {
-			t.identicalCallCounts[tc.Name+"\x00"+canonicalArgs(tc.Args)]++
 			if !refused[tc.ID] {
 				t.toolCallsExecuted++
 			}

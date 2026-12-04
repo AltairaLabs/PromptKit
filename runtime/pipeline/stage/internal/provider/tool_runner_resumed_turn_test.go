@@ -61,20 +61,28 @@ func TestNewTurn_HistoryWithoutAUserMessageCountsNothing(t *testing.T) {
 	assert.Empty(t, out.Results[0].ToolResult.Error, "the call is within the cap")
 }
 
-// A held turn's calls count toward the identical-call breaker too: a call
-// the model repeats after Resume is the same call it made before the hold.
-func TestNewTurn_CountsTheHeldTurnsCallsTowardTheLoopBreaker(t *testing.T) {
+// The identical-call breaker restarts at a hold: the calls a resumed loop
+// answers came from the client or an approver, so a repeat after the hold is
+// new information, not a loop. A repeat within the resumed loop is still one.
+func TestNewTurn_HoldRestartsTheLoopBreaker(t *testing.T) {
 	runner := turnRunner(t, &pipeline.ToolPolicy{MaxIdenticalToolCalls: 2})
 	history := []types.Message{
 		{Role: "user", Content: "go"},
 		{Role: "assistant", ToolCalls: []types.MessageToolCall{dangerCall("first")}},
 		types.NewToolResultMessage(types.NewTextToolResult("first", "danger", "done")),
+		{Role: "assistant", ToolCalls: []types.MessageToolCall{dangerCall("second")}},
+		types.NewToolResultMessage(types.NewTextToolResult("second", "danger", "done")),
 	}
+	turn := runner.NewTurn(history, 10)
 
-	out := runner.NewTurn(history, 10).RunRound(context.Background(),
-		[]types.MessageToolCall{dangerCall("again")}, RoundRef{Round: 2})
-
+	out := turn.RunRound(context.Background(), []types.MessageToolCall{dangerCall("again")}, RoundRef{Round: 3})
 	require.Len(t, out.Results, 1)
-	assert.Contains(t, out.Results[0].Content, "Repeated call ignored", "the repeat is the turn's second identical call")
+	assert.Equal(t, "again", out.Results[0].ToolResult.ID)
+	assert.NotContains(t, out.Results[0].Content, "Repeated call ignored", "the first repeat after the hold runs")
+	assert.False(t, out.Nudged)
+
+	out = turn.RunRound(context.Background(), []types.MessageToolCall{dangerCall("loop")}, RoundRef{Round: 4})
+	require.Len(t, out.Results, 1)
+	assert.Contains(t, out.Results[0].Content, "Repeated call ignored", "a repeat within the resumed loop")
 	assert.True(t, out.Nudged)
 }

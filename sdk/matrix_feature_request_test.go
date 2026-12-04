@@ -42,8 +42,6 @@ const (
 		"CompositionExecutorDeps.SchemaResolver (\"nil ... means no ResponseFormat is set\", " +
 		"runtime/pipeline/stage/composition_executor.go:88-91, set at :383-387); the deps carry no " +
 		"conversation response format"
-	mxReqNoBudget = "a token budget is refused in a duplex session, realtime, VAD or custom ingestion " +
-		"(ErrTokenBudgetUnsupportedInDuplex, sdk/internal/pipeline/builder.go; WithTokenBudget doc)"
 	mxReqHeldTurn = "ReplaceHistory during a held turn replaces the turn being resumed: it discards the " +
 		"answers recorded for it, as when Send starts a new turn (ReplaceHistory doc, sdk/history.go), so " +
 		"there is no held round left to resume"
@@ -546,7 +544,9 @@ var _ = mxRegister(&mxFeature{
 	check: mxReqBoundedCheck,
 	notApplicable: mxReqNA("kind:composition", mxReqStepInput,
 		"MultiAgentSession.Send, entry round", mxReqNoSeed, "MultiAgentSession.Send, member round", mxReqNoSeed,
-		"kind:realtime", mxReqNoBudget, "kind:vad", mxReqNoBudget, "kind:ingestion", mxReqNoBudget),
+		// A realtime cell runs: its turn reaches the model with the budget
+		// ignored. A VAD or ingestion turn runs too, unbounded.
+		"kind:vad", mxReqNoBudget, "kind:ingestion", mxReqNoBudget),
 })
 
 // A context window loads only the most recent messages into the round.

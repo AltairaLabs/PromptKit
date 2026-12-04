@@ -517,19 +517,10 @@ func (c *Conversation) ResumeStream(ctx context.Context) <-chan StreamChunk {
 	return ch
 }
 
-// buildToolResultMessages pops all resolved tool results and builds
-// tool-result messages. Shared by Resume() and ResumeStream().
-// It also emits tool.client.resolved events for each resolution.
-func (c *Conversation) buildToolResultMessages(ctx context.Context) ([]types.Message, error) {
-	history, err := c.settlementHistory(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return c.buildToolResultMessagesFrom(ctx, history)
-}
-
-// buildToolResultMessagesFrom is buildToolResultMessages for the conversation
-// history it has read.
+// buildToolResultMessagesFrom pops all resolved tool results and builds
+// tool-result messages for the conversation history it has read. Shared by
+// Resume() and ResumeStream(). It also emits tool.client.resolved events for
+// each resolution.
 func (c *Conversation) buildToolResultMessagesFrom(
 	ctx context.Context, history []types.Message,
 ) ([]types.Message, error) {

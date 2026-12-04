@@ -27,9 +27,10 @@ func (refusalRetriever) RetrieveContext(
 }
 
 // A VAD session's input never closes, so a stage that reads a turn's input to
-// the end — ambient grounding's retrieval stage, a token budget's context
-// builder — would never forward and the model would never be called.
-// OpenDuplex refuses them instead of returning a session that hangs.
+// the end, such as ambient grounding's retrieval stage, would never forward
+// and the model would never be called. OpenDuplex refuses it instead of
+// returning a session that hangs. (A token budget is ignored instead; the
+// matrix's WithTokenBudget cells show a duplex turn still runs.)
 func TestOpenDuplex_VADRefusesStagesThatWaitForInputToClose(t *testing.T) {
 	tests := []struct {
 		name string
@@ -40,7 +41,6 @@ func TestOpenDuplex_VADRefusesStagesThatWaitForInputToClose(t *testing.T) {
 		{"WithMemory retriever", WithMemory(memory.NewInMemoryStore(), map[string]string{"user_id": "u1"},
 			WithMemoryRetriever(refusalRetriever{}), WithMemoryToolsDisabled()),
 			intpipeline.ErrRetrieverUnsupportedInDuplex},
-		{"WithTokenBudget", WithTokenBudget(500), intpipeline.ErrTokenBudgetUnsupportedInDuplex},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

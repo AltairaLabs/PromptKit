@@ -211,9 +211,14 @@ func mxCtxSummarizerOf(env *mxEnv) *mxCtxSummarizer {
 	return st.summarizer
 }
 
+// mxReqNoBudget: a duplex session ignores a token budget.
+const mxReqNoBudget = "a token budget is ignored, with a warning, in a duplex session, realtime, VAD " +
+	"or custom ingestion (sdk/internal/pipeline/builder.go; WithTokenBudget doc)"
+
 // mxCtxSeedNA: the seeded-history features cannot seed a multi-agent
 // session's agent, a composition step's messages are its input only, and
-// both need a token budget, which a VAD or ingestion duplex session refuses.
+// both need a token budget, which a VAD or ingestion duplex session ignores
+// (the WithTokenBudget cells show its turn still runs).
 var mxCtxSeedNA = mxReqNA("kind:composition", mxReqStepInput, "kind:realtime", mxReqNoMessages,
 	"MultiAgentSession.Send, entry round", mxReqNoSeed, "MultiAgentSession.Send, member round", mxReqNoSeed,
 	"kind:vad", mxReqNoBudget, "kind:ingestion", mxReqNoBudget)
