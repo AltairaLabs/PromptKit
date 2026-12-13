@@ -16,7 +16,7 @@ import (
 func buildFromConfig(t *testing.T, cfg map[string]any) *vllmRequest {
 	t.Helper()
 	p := NewProvider("vllm", "m", "http://x", providers.ProviderDefaults{}, false, cfg)
-	return p.buildRequest(&providers.PredictionRequest{}, nil, 0.7, 1, 128, false)
+	return p.buildRequest(&providers.PredictionRequest{}, nil, sentSampling(0.7, 1), 128, false)
 }
 
 // decodeYAML mirrors what pkg/config hands a provider from a *.provider.yaml:

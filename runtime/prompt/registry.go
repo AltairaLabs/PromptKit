@@ -737,8 +737,9 @@ func (r *Registry) LoadPromptFragment(taskType string, ref FragmentRef) (*Fragme
 }
 
 // CallParams are the sampling parameters a call to a prompt requests. Zero
-// MaxTokens and TopP, and nil penalties and TopK, mean unset; Temperature is meaningful
-// only with TemperatureSet, so a prompt can ask for a temperature of 0.
+// MaxTokens, and nil penalties and TopK, mean unset; Temperature and TopP
+// count as set with TemperatureSet and TopPSet (or when non-zero), so a prompt
+// can ask for a value of 0.
 type CallParams struct {
 	MaxTokens        int
 	Temperature      float32
@@ -747,6 +748,7 @@ type CallParams struct {
 	FrequencyPenalty *float32
 	PresencePenalty  *float32
 	TopK             *int
+	TopPSet          bool
 }
 
 // CallParameters returns the sampling parameters a call to activity's prompt
@@ -784,7 +786,7 @@ func (c *CallParams) apply(params *ParametersPack) {
 		c.Temperature, c.TemperatureSet = float32(*params.Temperature), true
 	}
 	if params.TopP != nil {
-		c.TopP = float32(*params.TopP)
+		c.TopP, c.TopPSet = float32(*params.TopP), true
 	}
 	if params.FrequencyPenalty != nil {
 		v := float32(*params.FrequencyPenalty)

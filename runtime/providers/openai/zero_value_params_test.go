@@ -6,10 +6,24 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 )
 
-// TestTopPZeroIsOmitted pins the rule that a resolved top_p of zero never
-// reaches the wire.
+// sampledWire returns the sampling keys a provider with unsupported_params
+// unsupported puts on the wire for req, marshaled.
+func sampledWire(t *testing.T, unsupported []string, req providers.PredictionRequest) string {
+	t.Helper()
+	p := &Provider{unsupportedParams: unsupported}
+	body := map[string]interface{}{}
+	addSamplingParamsToRequest(body, p.sampling(&req))
+	raw, err := json.Marshal(body)
+	require.NoError(t, err)
+	return string(raw)
+}
+
+// TestTopPZeroIsOmitted pins the rule that a top_p of zero never reaches the
+// wire, even when set explicitly.
 //
 // OpenAI requires top_p > 0, so zero is invalid on every model — the older ones
 // merely tolerate it. gpt-5.1/5.2 answer "must be greater than 0" and gpt-5
@@ -20,55 +34,41 @@ import (
 // about what is SENT: a key present with value 0 and a key absent are the same
 // Go zero value and different HTTP requests.
 func TestTopPZeroIsOmitted(t *testing.T) {
-	req := map[string]interface{}{}
-	addSamplingParamsToRequest(req, nil, 0.7, 0)
-
-	raw, err := json.Marshal(req)
-	require.NoError(t, err)
-	assert.NotContains(t, string(raw), "top_p",
+	raw := sampledWire(t, nil, providers.PredictionRequest{Temperature: 0.7, TopPSet: true})
+	assert.NotContains(t, raw, "top_p",
 		"top_p:0 reached the wire; OpenAI requires top_p > 0, so this is an invalid request "+
 			"on every model rather than a default")
-	assert.Contains(t, string(raw), "temperature",
+	assert.Contains(t, raw, `"temperature":0.7`,
 		"temperature must still be sent — only top_p is skipped at zero")
 }
 
 // TestTopPNonZeroIsSent is the other half: the skip must be about zero
 // specifically, not about top_p.
 func TestTopPNonZeroIsSent(t *testing.T) {
-	req := map[string]interface{}{}
-	addSamplingParamsToRequest(req, nil, 0.7, 1.0)
-
-	raw, err := json.Marshal(req)
-	require.NoError(t, err)
-	assert.Contains(t, string(raw), "top_p", "a configured top_p must reach the wire")
+	raw := sampledWire(t, nil, providers.PredictionRequest{Temperature: 0.7, TopP: 1.0})
+	assert.Contains(t, raw, `"top_p":1`, "a configured top_p must reach the wire")
 }
 
-// TestTemperatureZeroIsStillSent pins the deliberate asymmetry.
-//
-// Zero is a legitimate deterministic temperature and float32 cannot distinguish
-// it from unset, so skipping it would silently promote deliberate-zero callers
-// to the API default — a quieter bug than the one being fixed. Models that
-// genuinely reject a temperature are handled through unsupportedParams.
+// TestTemperatureZeroIsStillSent pins the deliberate asymmetry: zero is a
+// legitimate deterministic temperature, so an explicit 0 is sent.
 func TestTemperatureZeroIsStillSent(t *testing.T) {
-	req := map[string]interface{}{}
-	addSamplingParamsToRequest(req, nil, 0, 0.5)
-
-	raw, err := json.Marshal(req)
-	require.NoError(t, err)
-	assert.Contains(t, string(raw), `"temperature":0`,
+	raw := sampledWire(t, nil, providers.PredictionRequest{Temperature: 0, TemperatureSet: true, TopP: 0.5})
+	assert.Contains(t, raw, `"temperature":0`,
 		"temperature:0 must still be sent; it is a real setting, not an unset marker")
+}
+
+// TestUnsetSamplingIsOmitted: a temperature and top_p that neither the
+// request nor the provider defaults set are left out, so the API's own
+// default applies, rather than sent as 0 (#3064).
+func TestUnsetSamplingIsOmitted(t *testing.T) {
+	assert.Equal(t, "{}", sampledWire(t, nil, providers.PredictionRequest{}))
 }
 
 // TestUnsupportedParamsStillWins guards the config-first ordering: an operator
 // declaring a parameter unsupported must beat any value-based rule.
 func TestUnsupportedParamsStillWins(t *testing.T) {
-	req := map[string]interface{}{}
-	addSamplingParamsToRequest(req, []string{"temperature", "top_p"}, 0.7, 1.0)
-
-	raw, err := json.Marshal(req)
-	require.NoError(t, err)
-	assert.NotContains(t, string(raw), "temperature")
-	assert.NotContains(t, string(raw), "top_p")
+	raw := sampledWire(t, []string{"temperature", "top_p"}, providers.PredictionRequest{Temperature: 0.7, TopP: 1.0})
+	assert.Equal(t, "{}", raw)
 }
 
 // TestIsFirstGenGPT5 pins which models get the temperature fallback.

@@ -175,31 +175,33 @@ func addPenaltiesToRequest(req map[string]interface{}, unsupportedParams []strin
 	}
 }
 
-// addSamplingParamsToRequest adds temperature and top_p to the request,
-// skipping any that are listed in unsupportedParams.
-//
-// top_p is additionally skipped when it resolves to ZERO. OpenAI requires
-// top_p > 0, so zero is invalid on every model — older ones merely tolerate it,
-// while gpt-5.1 and 5.2 answer "top_p must be greater than 0 and less than or
-// equal to 1" and gpt-5 answers "top_p is not supported with this model".
-//
-// Zero is also never a deliberate choice for top_p: the API rejects it, so a
-// resolved zero means nobody set one. Sending it turns "unspecified" into an
-// invalid request rather than letting the API apply its own default.
-//
-// Temperature gets no such treatment: zero is a legitimate deterministic
-// setting (a caller asks for it with PredictionRequest.TemperatureSet, see
-// providers.ResolveTemperature), so skipping it would silently promote
-// deliberate-zero callers to the API default — a quieter bug
-// than the one being fixed. Models that reject a temperature are handled by
-// unsupportedParams instead.
-func addSamplingParamsToRequest(req map[string]interface{}, unsupportedParams []string, temperature, topP float32) {
-	if !hasUnsupportedParam(unsupportedParams, "temperature") {
-		req["temperature"] = temperature
+// addSamplingParamsToRequest adds the temperature and top_p that
+// providers.ResolveSampling decided to send. An unset parameter is left out,
+// so the API applies its own default.
+func addSamplingParamsToRequest(req map[string]interface{}, s providers.Sampling) {
+	if s.Temperature.Send {
+		req["temperature"] = s.Temperature.Value
 	}
-	if topP != 0 && !hasUnsupportedParam(unsupportedParams, "top_p") {
-		req["top_p"] = topP
+	if s.TopP.Send {
+		req["top_p"] = s.TopP.Value
 	}
+}
+
+// sampling resolves the temperature and top_p req sends (see
+// providers.ResolveSampling). OpenAI requires top_p > 0, so zero is invalid on
+// every model — older ones merely tolerate it, while gpt-5.1 and 5.2 answer
+// "top_p must be greater than 0 and less than or equal to 1" and gpt-5
+// answers "top_p is not supported with this model" — and an explicit 0 is not
+// sent. A zero temperature is a legitimate deterministic setting and is sent
+// when set. Parameters in unsupported_params, or rejected by the API for this
+// model, are not sent.
+func (p *Provider) sampling(req *providers.PredictionRequest) providers.Sampling {
+	unsupported := p.unsupported()
+	return providers.ResolveSampling(req, p.defaults, providers.SamplingRules{
+		ProviderID:      p.ID(),
+		Supported:       func(param string) bool { return !hasUnsupportedParam(unsupported, param) },
+		TopPZeroInvalid: true,
+	})
 }
 
 // NewProvider creates a new OpenAI provider
@@ -280,14 +282,6 @@ func defaultUnsupportedParams(cfg *ProviderConfig) []string {
 	// temperature from models that handle it fine.
 	if len(unsupported) == 0 && isFirstGenGPT5(cfg.Model) {
 		unsupported = []string{paramTemperature}
-	}
-	// Bedrock-hosted OpenAI (gpt-oss family) rejects `top_p: 0.0` (must be in
-	// (0, 1]). Skip it by default so the model picks its own; operators can
-	// still override the full unsupported set via UnsupportedParams.
-	if len(cfg.UnsupportedParams) == 0 && cfg.Platform == bedrockPlatform {
-		if !hasUnsupportedParam(unsupported, "top_p") {
-			unsupported = append(unsupported, "top_p")
-		}
 	}
 	return unsupported
 }
@@ -541,10 +535,10 @@ func (p *Provider) enrichRequest(
 		(requestContainsAudio(req) || hasAudioOutputConfigured(p.additionalConfig)) {
 		applyAudioModalities(openAIReq, p.additionalConfig, audioFmtFallback)
 	}
-	temperature, topP, maxTokens := p.applyRequestDefaults(*req)
+	sampling, maxTokens := p.applyRequestDefaults(req)
 	unsupported := p.unsupported()
 	addMaxTokensToRequest(openAIReq, unsupported, maxTokens)
-	addSamplingParamsToRequest(openAIReq, unsupported, temperature, topP)
+	addSamplingParamsToRequest(openAIReq, sampling)
 	addPenaltiesToRequest(openAIReq, unsupported, req)
 	// Chat Completions has no top-k parameter.
 	providers.WarnUnsentParams(p.ID(), req, providers.ParamTopK)
@@ -703,18 +697,10 @@ type openAIError struct {
 	Code    string `json:"code"`
 }
 
-// applyRequestDefaults applies provider defaults to zero-valued request parameters
-func (p *Provider) applyRequestDefaults(req providers.PredictionRequest) (temperature, topP float32, maxTokens int) {
-	temperature = providers.ResolveTemperature(&req, p.defaults.Temperature)
-
-	topP = req.TopP
-	if topP == 0 {
-		topP = p.defaults.TopP
-	}
-
-	maxTokens = providers.ResolveMaxTokens(req.MaxTokens, p.defaults)
-
-	return temperature, topP, maxTokens
+// applyRequestDefaults resolves req's sampling parameters and output-token
+// limit against the provider defaults.
+func (p *Provider) applyRequestDefaults(req *providers.PredictionRequest) (providers.Sampling, int) {
+	return p.sampling(req), providers.ResolveMaxTokens(req.MaxTokens, p.defaults)
 }
 
 // convertResponseFormat converts provider ResponseFormat to OpenAI format

@@ -205,6 +205,7 @@ func vadProviderConfig(cfg *Config) *stage.ProviderConfig {
 		Temperature:      cfg.Temperature,
 		TemperatureSet:   cfg.TemperatureSet,
 		TopP:             cfg.TopP,
+		TopPSet:          cfg.TopPSet,
 		FrequencyPenalty: cfg.FrequencyPenalty,
 		PresencePenalty:  cfg.PresencePenalty,
 		TopK:             cfg.TopK,

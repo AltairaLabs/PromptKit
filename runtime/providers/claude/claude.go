@@ -360,7 +360,7 @@ type claudeRequest struct {
 	Messages     any                  `json:"messages"`
 	System       []claudeContentBlock `json:"system,omitempty"`
 	Temperature  *float32             `json:"temperature,omitempty"`
-	TopP         float32              `json:"top_p,omitempty"`
+	TopP         *float32             `json:"top_p,omitempty"`
 	TopK         *int                 `json:"top_k,omitempty"`
 	OutputConfig *claudeOutputConfig  `json:"output_config,omitempty"`
 	Thinking     *claudeThinking      `json:"thinking,omitempty"`
@@ -541,10 +541,9 @@ func (p *Provider) claudeThinkingFor() *claudeThinking {
 // This is the single source of truth #1379 consolidates the three former
 // builders onto.
 //
-// Temperature uses the struct's omitempty: a resolved temperature of 0 is
-// omitted on every path (the API then applies its own default). This unifies
-// the previously divergent behavior where the map-based stream/tool builders
-// sent temperature:0 while Predict omitted it.
+// Temperature and top_p are sent as providers.ResolveSampling decides (see
+// sampling): an unset one is omitted, so the API applies its own default, and
+// an explicit 0 is sent.
 //
 // output_config is intentionally NOT set here: every caller applies
 // outputConfigFor itself, so the field stays explicit at each call site rather
@@ -552,7 +551,8 @@ func (p *Provider) claudeThinkingFor() *claudeThinking {
 // paths (Predict, PredictStream, buildToolRequest) now do so — the tool paths
 // used to omit it, which silently discarded the caller's schema (#1848).
 func (p *Provider) buildBaseRequest(req providers.PredictionRequest, messages any) claudeRequest {
-	temperature, _, maxTokens := p.applyDefaults(&req)
+	thinking := p.claudeThinkingFor()
+	sampling, maxTokens := p.applyDefaults(&req, thinking != nil)
 	cr := claudeRequest{
 		Model:     p.model,
 		MaxTokens: maxTokens,
@@ -561,25 +561,20 @@ func (p *Provider) buildBaseRequest(req providers.PredictionRequest, messages an
 	}
 	// The Messages API takes no penalties.
 	providers.WarnUnsentParams(p.ID(), &req, providers.ParamFrequencyPenalty, providers.ParamPresencePenalty)
-	if thinking := p.claudeThinkingFor(); thinking != nil {
+	cr.Temperature = sampling.Temperature.Ptr()
+	cr.TopP = sampling.TopP.Ptr()
+	if thinking != nil {
 		// Extended thinking: reasoning tokens count toward max_tokens, so ensure
-		// headroom for an answer; and the API rejects a custom temperature, so we
-		// leave it omitted (omitempty).
+		// headroom for an answer. The API rejects a custom temperature or top_p
+		// with thinking, so sampling sent neither.
 		cr.Thinking = thinking
 		if cr.MaxTokens <= thinking.BudgetTokens {
 			cr.MaxTokens = thinking.BudgetTokens + thinkingAnswerHeadroom
 		}
-	} else {
-		// Claude 4.7+ models reject temperature; only send it when supported.
-		// A zero is sent only when asked for: unset leaves the API's default.
-		if p.ParamSupported("temperature") && (temperature != 0 || req.TemperatureSet) {
-			cr.Temperature = &temperature
-		}
+	} else if p.ParamSupported("top_k") {
 		// top_k is likewise incompatible with extended thinking, so it is
 		// sent only on this branch.
-		if p.ParamSupported("top_k") {
-			cr.TopK = req.TopK
-		}
+		cr.TopK = req.TopK
 	}
 	return cr
 }
@@ -735,20 +730,41 @@ func (p *Provider) createSystemBlocks(systemPrompt string) []claudeContentBlock 
 // the smallest such limit across Claude models rather than "no limit".
 const defaultMaxTokens = 4096
 
-// applyDefaults applies provider defaults to zero values in the request
-// A zero temperature is the default unless the request set it explicitly
-// (providers.ResolveTemperature).
-func (p *Provider) applyDefaults(req *providers.PredictionRequest) (finalTemp, finalTopP float32, finalMaxTokens int) {
-	temperature := providers.ResolveTemperature(req, p.defaults.Temperature)
-	topP, maxTokens := req.TopP, req.MaxTokens
-	if topP == 0 {
-		topP = p.defaults.TopP
-	}
-	maxTokens = providers.ResolveMaxTokens(maxTokens, p.defaults)
+// applyDefaults resolves req's sampling parameters and output-token limit
+// against the provider defaults; thinking reports that the request runs with
+// extended thinking.
+func (p *Provider) applyDefaults(req *providers.PredictionRequest, thinking bool) (providers.Sampling, int) {
+	maxTokens := providers.ResolveMaxTokens(req.MaxTokens, p.defaults)
 	if maxTokens == 0 {
 		maxTokens = defaultMaxTokens
 	}
-	return temperature, topP, maxTokens
+	return p.sampling(req, thinking), maxTokens
+}
+
+// sampling resolves the temperature and top_p req sends (see
+// providers.ResolveSampling):
+//
+//   - a parameter in unsupported_params, or one the API rejected for this
+//     model (Claude 4.7 and later reject both), is not sent;
+//   - with extended thinking the API rejects a custom temperature or top_p, so
+//     neither is sent;
+//   - Claude 4 and later models reject temperature and top_p together, so
+//     top_p is not sent when temperature is. Claude 3 models take both.
+func (p *Provider) sampling(req *providers.PredictionRequest, thinking bool) providers.Sampling {
+	return providers.ResolveSampling(req, p.defaults, providers.SamplingRules{
+		ProviderID: p.ID(),
+		Supported: func(param string) bool {
+			return !thinking && p.ParamSupported(param)
+		},
+		TemperatureOrTopP: !takesTemperatureWithTopP(p.model),
+	})
+}
+
+// takesTemperatureWithTopP reports whether model accepts temperature and top_p
+// in one request: only Claude 3 models do. The name may carry a platform
+// prefix (anthropic.claude-3-... on Bedrock).
+func takesTemperatureWithTopP(model string) bool {
+	return strings.Contains(model, "claude-3")
 }
 
 // validateDefaults rejects provider defaults Claude cannot honor.

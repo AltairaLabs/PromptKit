@@ -40,6 +40,7 @@ func fullyPopulatedRequest() providers.PredictionRequest {
 		Temperature:      0.5,
 		TemperatureSet:   true,
 		TopP:             0.9,
+		TopPSet:          true,
 		MaxTokens:        128,
 		FrequencyPenalty: &freq,
 		PresencePenalty:  &pres,
@@ -105,6 +106,7 @@ var chatCompletionsFieldKeys = map[string][]string{
 	"Temperature":      {"temperature"},
 	"TemperatureSet":   {"temperature"}, // makes an explicit zero reach the wire as zero
 	"TopP":             {"top_p"},
+	"TopPSet":          {"top_p"}, // makes an explicit zero count as set (OpenAI then withholds it)
 	"MaxTokens":        {"max_completion_tokens", "max_tokens"},
 	"FrequencyPenalty": {"frequency_penalty"},
 	"PresencePenalty":  {"presence_penalty"},
@@ -120,6 +122,7 @@ var responsesFieldKeys = map[string][]string{
 	"Temperature":    {"temperature"},
 	"TemperatureSet": {"temperature"},
 	"TopP":           {"top_p"},
+	"TopPSet":        {"top_p"},
 	"MaxTokens":      {"max_output_tokens"},
 	"ResponseFormat": {"text"},
 }

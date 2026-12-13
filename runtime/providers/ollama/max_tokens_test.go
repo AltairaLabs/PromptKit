@@ -21,7 +21,7 @@ func TestOllamaRequest_NoMaxTokens(t *testing.T) {
 			t.Errorf("defaults=%d: tool request sent max_tokens", defaults)
 		}
 
-		_, _, maxTokens := p.applyRequestDefaults(req)
+		_, maxTokens := p.applyRequestDefaults(&req)
 		body, err := json.Marshal(ollamaRequest{MaxTokens: maxTokens})
 		if err != nil {
 			t.Fatal(err)

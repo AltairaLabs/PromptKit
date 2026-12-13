@@ -380,8 +380,10 @@ type RateLimit struct {
 }
 
 // ProviderDefaults defines default parameters for a provider. Each field is
-// optional: zero means unset, so the request's own value or the provider's
-// default applies, and a zero is left out when the config is written.
+// optional. Temperature and TopP are set when the config names them, even as
+// 0 (TemperatureSet, TopPSet); unset, the request's own value or the API's
+// default applies. MaxTokens is unset at zero, and a zero is left out when the
+// config is written.
 type ProviderDefaults struct {
 	Temperature float32 `json:"temperature,omitempty" yaml:"temperature,omitempty"`
 	TopP        float32 `json:"top_p,omitempty" yaml:"top_p,omitempty"`
@@ -389,6 +391,12 @@ type ProviderDefaults struct {
 	// PromptCaching controls Anthropic prompt caching. Omit or set true to enable
 	// (the default); set false to disable. Only affects Claude providers.
 	PromptCaching *bool `json:"prompt_caching,omitempty" yaml:"prompt_caching,omitempty"`
+	// TemperatureSet and TopPSet record that the config names temperature or
+	// top_p, so an explicit 0 is kept: loading sets them, and writing a
+	// config writes a set field even when it is 0. A non-zero value counts as
+	// set without them. They are not config keys.
+	TemperatureSet bool `json:"-" yaml:"-"`
+	TopPSet        bool `json:"-" yaml:"-"`
 }
 
 // ToolSpec represents a tool descriptor (re-exported from runtime/tools for schema generation)

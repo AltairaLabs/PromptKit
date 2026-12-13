@@ -283,7 +283,7 @@ func (p *Provider) buildResponsesRequest(req providers.PredictionRequest, tools 
 	input := p.convertMessagesToResponsesInput(req.Messages)
 
 	// Apply defaults
-	temperature, topP, maxTokens := p.applyRequestDefaults(req)
+	sampling, maxTokens := p.applyRequestDefaults(&req)
 
 	// Build request map for flexibility
 	responsesReq := map[string]any{
@@ -301,16 +301,10 @@ func (p *Provider) buildResponsesRequest(req providers.PredictionRequest, tools 
 		responsesReq["max_output_tokens"] = maxTokens
 	}
 
-	// Add sampling parameters (some models, e.g. o-series, don't support these)
-	// A zero is sent only when asked for (TemperatureSet). The Responses API
-	// takes no frequency_penalty or presence_penalty, so those are not sent.
-	unsupported := p.unsupported()
-	if !hasUnsupportedParam(unsupported, "temperature") && (temperature > 0 || req.TemperatureSet) {
-		responsesReq["temperature"] = temperature
-	}
-	if !hasUnsupportedParam(unsupported, "top_p") && topP > 0 {
-		responsesReq["top_p"] = topP
-	}
+	// Add the sampling parameters that are set and that the model takes
+	// (o-series models take neither). The Responses API takes no
+	// frequency_penalty or presence_penalty, so those are not sent.
+	addSamplingParamsToRequest(responsesReq, sampling)
 	providers.WarnUnsentParams(p.ID(), &req,
 		providers.ParamTopK, providers.ParamFrequencyPenalty, providers.ParamPresencePenalty)
 

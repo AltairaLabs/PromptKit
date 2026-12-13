@@ -75,17 +75,20 @@ func getModelPath(model string) string {
 const defaultLiveModel = "gemini-3.8-live"
 
 // addSamplingConfig adds the prompt's sampling parameters to a Live setup's
-// generationConfig. The penalties are left out: Gemini answers them with
-// "Penalty is not enabled" (CreateStreamSession reports them as not sent).
+// generationConfig: temperature and top_p as providers.ResolveSampling decides
+// (an explicit 0 is sent, unset is left out). The penalties are left out:
+// Gemini answers them with "Penalty is not enabled" (CreateStreamSession
+// reports them as not sent).
 func addSamplingConfig(generationConfig map[string]interface{}, s *providers.StreamingSampling) {
 	if s == nil {
 		return
 	}
-	if s.TemperatureSet || s.Temperature != 0 {
-		generationConfig["temperature"] = s.Temperature
+	sampling := providers.ResolveSampling(s.Request(), providers.ProviderDefaults{}, providers.SamplingRules{})
+	if sampling.Temperature.Send {
+		generationConfig["temperature"] = sampling.Temperature.Value
 	}
-	if s.TopP != 0 {
-		generationConfig["topP"] = s.TopP
+	if sampling.TopP.Send {
+		generationConfig["topP"] = sampling.TopP.Value
 	}
 	if s.TopK != nil {
 		generationConfig["topK"] = *s.TopK

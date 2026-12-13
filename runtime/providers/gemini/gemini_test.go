@@ -330,8 +330,8 @@ func TestGeminiRequest_Structure(t *testing.T) {
 			Parts: []geminiPart{{Text: "You are helpful"}},
 		},
 		GenerationConfig: geminiGenConfig{
-			Temperature:     0.7,
-			TopP:            0.9,
+			Temperature:     genF32(0.7),
+			TopP:            genF32(0.9),
 			MaxOutputTokens: 1000,
 		},
 		SafetySettings: []geminiSafety{
@@ -347,7 +347,7 @@ func TestGeminiRequest_Structure(t *testing.T) {
 		t.Error("Expected system instruction")
 	}
 
-	if req.GenerationConfig.Temperature != 0.7 {
+	if derefF32(req.GenerationConfig.Temperature) != 0.7 {
 		t.Error("Temperature mismatch")
 	}
 
@@ -377,16 +377,16 @@ func TestGeminiContent_Structure(t *testing.T) {
 
 func TestGeminiGenConfig_Structure(t *testing.T) {
 	config := geminiGenConfig{
-		Temperature:     0.8,
-		TopP:            0.95,
+		Temperature:     genF32(0.8),
+		TopP:            genF32(0.95),
 		MaxOutputTokens: 2048,
 	}
 
-	if config.Temperature != 0.8 {
+	if derefF32(config.Temperature) != 0.8 {
 		t.Error("Temperature mismatch")
 	}
 
-	if config.TopP != 0.95 {
+	if derefF32(config.TopP) != 0.95 {
 		t.Error("TopP mismatch")
 	}
 

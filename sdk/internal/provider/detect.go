@@ -16,12 +16,6 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/openai"
 )
 
-// Default provider settings
-const (
-	defaultTemperature = 0.7
-	defaultTopP        = 1.0
-)
-
 // Provider name constants
 const (
 	providerGemini    = "gemini"
@@ -235,8 +229,8 @@ func apiKeyCredential(info *Info) providers.Credential {
 // createProvider creates a runtime provider from info.
 func createProvider(info *Info) (providers.Provider, error) {
 	defaults := providers.ProviderDefaults{
-		Temperature: defaultTemperature,
-		TopP:        defaultTopP,
+		// Temperature and TopP are left unset, so neither is sent unless the
+		// prompt sets it and the model's own defaults apply.
 		// MaxTokens is left at zero: no output-token limit, so the model's own
 		// maximum applies (Claude, which requires one, falls back to 4096).
 		// DisablePromptCaching is false (caching on by default).

@@ -42,3 +42,16 @@ func TestLiveSampling_HoldsBackATemperatureLiveHangsAt(t *testing.T) {
 	assert.Same(t, ok, liveSampling("live", ok))
 	assert.Nil(t, liveSampling("live", nil))
 }
+
+// An explicit top_p of 0 reaches a Live setup as 0; an unset one is left out
+// (#3064).
+func TestBuildSetupMessage_ExplicitZeroTopP(t *testing.T) {
+	gen := func(s *providers.StreamingSampling) map[string]interface{} {
+		msg := buildSetupMessage(&StreamSessionConfig{Model: "m", Sampling: s}, []string{"AUDIO"})
+		return msg["setup"].(map[string]interface{})["generationConfig"].(map[string]interface{})
+	}
+	zero := gen(&providers.StreamingSampling{TopPSet: true})
+	assert.Contains(t, zero, "topP")
+	assert.InDelta(t, 0, zero["topP"], 1e-9)
+	assert.NotContains(t, gen(&providers.StreamingSampling{MaxTokens: 10}), "topP")
+}

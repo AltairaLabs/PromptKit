@@ -28,7 +28,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -71,7 +70,11 @@ type PredictionRequest struct {
 	// (see ResolveTemperature).
 	TemperatureSet bool    `json:"temperature_set,omitempty"`
 	TopP           float32 `json:"top_p"`
-	MaxTokens      int     `json:"max_tokens"`
+	// TopPSet marks TopP as set explicitly, so a zero is sent as zero
+	// instead of being replaced by the provider's default (see
+	// ResolveSampling). An API that rejects a top_p of 0 does not send it.
+	TopPSet   bool `json:"top_p_set,omitempty"`
+	MaxTokens int  `json:"max_tokens"`
 	// FrequencyPenalty and PresencePenalty are sent by providers whose API
 	// takes them; nil sends nothing.
 	FrequencyPenalty *float32 `json:"frequency_penalty,omitempty"`
@@ -100,11 +103,11 @@ type PredictionRequest struct {
 // one (explicitly, or any non-zero value), otherwise the provider's default
 // def. A zero without TemperatureSet is "unset", which is what every caller
 // that predates TemperatureSet means by it.
+//
+// It cannot say whether anything is sent: a zero result is either an explicit
+// 0 or "unset". Providers use ResolveSampling, which can.
 func ResolveTemperature(req *PredictionRequest, def float32) float32 {
-	if req.TemperatureSet || req.Temperature != 0 {
-		return req.Temperature
-	}
-	return def
+	return ResolveSampling(req, ProviderDefaults{Temperature: def}, SamplingRules{}).Temperature.Value
 }
 
 // Wire names of the optional sampling parameters WarnUnsentParams reports.
@@ -124,14 +127,9 @@ var unsentParamOnce sync.Map
 // A parameter req leaves unset logs nothing.
 func WarnUnsentParams(providerID string, req *PredictionRequest, params ...string) {
 	for _, param := range params {
-		if !req.setsParam(param) {
-			continue
+		if req.setsParam(param) {
+			warnUnsentOnce(providerID, param, "a prompt parameter is not sent: the provider's API does not take it")
 		}
-		if _, loaded := unsentParamOnce.LoadOrStore(providerID+"|"+param, struct{}{}); loaded {
-			continue
-		}
-		logger.Warn("a prompt parameter is not sent: the provider's API does not take it",
-			"provider", providerID, "param", param)
 	}
 }
 
@@ -141,7 +139,7 @@ func (r *PredictionRequest) setsParam(param string) bool {
 	case ParamTemperature:
 		return r.TemperatureSet || r.Temperature != 0
 	case ParamTopP:
-		return r.TopP != 0
+		return r.TopPSet || r.TopP != 0
 	case ParamTopK:
 		return r.TopK != nil
 	case ParamFrequencyPenalty:
@@ -230,14 +228,22 @@ const MaxTokensUnlimited = -1
 
 // ProviderDefaults holds default parameters for providers.
 //
-// Each applies only when the request leaves the field at zero; a positive
-// request value always wins. A MaxTokens of zero or MaxTokensUnlimited sends no
-// output-token limit, except on Claude, where zero falls back to 4096.
+// Each applies only when the request leaves the field unset; a request value
+// always wins. A MaxTokens of zero or MaxTokensUnlimited sends no output-token
+// limit, except on Claude, where zero falls back to 4096.
+//
+// Temperature and TopP count as set when non-zero or when their Set flag is
+// true; unset, the request sends neither, so the API's own default applies
+// (ResolveSampling).
 type ProviderDefaults struct {
 	Temperature float32
 	TopP        float32
 	MaxTokens   int
 	Pricing     Pricing
+	// TemperatureSet and TopPSet mark Temperature and TopP as set explicitly,
+	// so a default of 0 is sent as 0 rather than read as "no default".
+	TemperatureSet bool
+	TopPSet        bool
 	// DisablePromptCaching, when true, disables Anthropic prompt caching.
 	// Default (false) means caching is on for all models that support it.
 	DisablePromptCaching bool

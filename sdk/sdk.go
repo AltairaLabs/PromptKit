@@ -718,12 +718,9 @@ func resolvePlatformProvider(cfg *config) (providers.Provider, error) {
 			Project:  pc.project,
 			Endpoint: pc.endpoint,
 		},
-		Defaults: providers.ProviderDefaults{
-			Temperature: defaultTemperature,
-			TopP:        1.0,
-			// MaxTokens is left at zero: no output-token limit, so the model's
-			// own maximum applies (Claude, which requires one, falls back to 4096).
-		},
+		// Defaults are left empty: no temperature, top_p or output-token
+		// limit is sent unless the prompt sets one, so the model's own
+		// defaults apply (Claude, which requires a limit, falls back to 4096).
 		StorageService: cfg.mediaStorage,
 	}
 

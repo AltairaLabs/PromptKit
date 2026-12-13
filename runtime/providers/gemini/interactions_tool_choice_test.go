@@ -256,8 +256,9 @@ func TestInteractions_SamplingParamsReachRequest(t *testing.T) {
 			`{"max_output_tokens":77,"temperature":0.3,"top_p":0.8}`},
 		{"request overrides", set, providers.PredictionRequest{Temperature: 0.9, TopP: 0.5, MaxTokens: 33},
 			`{"max_output_tokens":33,"temperature":0.9,"top_p":0.5}`},
-		// Unset top_p and max_tokens are left to the API, not sent as 0.
-		{"unset", providers.ProviderDefaults{}, providers.PredictionRequest{}, `{"temperature":0}`},
+		// Unset temperature, top_p and max_tokens are left to the API, not sent as
+		// 0, so no generation_config is sent at all (#3064).
+		{"unset", providers.ProviderDefaults{}, providers.PredictionRequest{}, `null`},
 	} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/stream=%v", tc.name, stream), func(t *testing.T) {

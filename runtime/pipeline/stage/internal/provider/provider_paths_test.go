@@ -99,13 +99,18 @@ func TestProviderConfig_ApplyCallParamsSetsEverySamplingField(t *testing.T) {
 	freq, pres, topK := float32(0.1), float32(0.2), 40
 	c := &ProviderConfig{}
 	c.ApplyCallParams(prompt.CallParams{
-		MaxTokens: 512, Temperature: 0.3, TemperatureSet: true, TopP: 0.9,
+		MaxTokens: 512, Temperature: 0.3, TemperatureSet: true, TopP: 0.9, TopPSet: true,
 		FrequencyPenalty: &freq, PresencePenalty: &pres, TopK: &topK,
 	})
 	assert.Equal(t, 512, c.MaxTokens)
 	assert.Equal(t, float32(0.3), c.Temperature)
 	assert.True(t, c.TemperatureSet)
 	assert.Equal(t, float32(0.9), c.TopP)
+	assert.True(t, c.TopPSet)
+	assert.Equal(t, prompt.CallParams{
+		MaxTokens: 512, Temperature: 0.3, TemperatureSet: true, TopP: 0.9, TopPSet: true,
+		FrequencyPenalty: &freq, PresencePenalty: &pres, TopK: &topK,
+	}, c.CallParams(), "CallParams returns what ApplyCallParams set")
 	assert.Same(t, &freq, c.FrequencyPenalty)
 	assert.Same(t, &pres, c.PresencePenalty)
 	assert.Same(t, &topK, c.TopK)
@@ -405,4 +410,16 @@ func TestStreamHold_TruncatedHeldReplyReleasesTheTruncation(t *testing.T) {
 		assert.Equal(t, tc.want, msg.Content)
 		assert.Equal(t, types.FinishReasonSafety, msg.FinishReason)
 	}
+}
+
+// A prompt's explicit top_p of 0 reaches the provider request as set, so the
+// provider sends 0 rather than its default (#3064).
+func TestApplyCallParams_CarriesTopPSet(t *testing.T) {
+	var req providers.PredictionRequest
+	applyCallParams(&req, &prompt.CallParams{TopP: 0, TopPSet: true, Temperature: 0, TemperatureSet: true})
+	assert.True(t, req.TopPSet)
+	assert.True(t, req.TemperatureSet)
+
+	applyCallParams(&req, &prompt.CallParams{})
+	assert.False(t, req.TopPSet, "an unset top_p clears the flag")
 }

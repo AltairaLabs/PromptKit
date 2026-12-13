@@ -100,17 +100,24 @@ func interactionsSafetySettings() []interactionsSafety {
 // interactionsGenerationConfig carries the sampling parameters the
 // generateContent path sends (provider defaults, overridden per request) in
 // the Interactions API's generation_config. max_output_tokens counts thinking
-// tokens too, as maxOutputTokens does on generateContent.
+// tokens too, as maxOutputTokens does on generateContent. An unset parameter
+// is left out. A top_p of 0 is not sent: it has not been verified that this
+// API takes it, and leaving it out was this path's behavior before an
+// explicit 0 could be told from unset.
 //
 // generation_config has no top_k, presence_penalty or frequency_penalty: the
 // API answers each with HTTP 400 "Unknown parameter" (probed live). A request
 // that sets one gets the warning generateContent gives for a parameter it
 // does not send.
 func (p *ToolProvider) interactionsGenerationConfig(req providers.PredictionRequest) map[string]any {
-	temperature, topP, maxTokens := p.applyRequestDefaults(req)
-	gen := map[string]any{wireKeyTemperature: temperature}
-	if topP > 0 {
-		gen["top_p"] = topP
+	sampling := p.sampling(&req, true)
+	maxTokens := providers.ResolveMaxTokens(req.MaxTokens, p.defaults)
+	gen := map[string]any{}
+	if sampling.Temperature.Send {
+		gen[wireKeyTemperature] = sampling.Temperature.Value
+	}
+	if sampling.TopP.Send {
+		gen["top_p"] = sampling.TopP.Value
 	}
 	if maxTokens > 0 {
 		gen["max_output_tokens"] = maxTokens

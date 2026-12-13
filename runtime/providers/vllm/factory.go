@@ -19,6 +19,9 @@ func init() {
 				spec.IncludeRawOutput,
 				spec.AdditionalConfig,
 			)
+			// unsupported_params withholds temperature or top_p
+			// (providers.ResolveSampling).
+			p.SetUnsupportedParams(spec.UnsupportedParams)
 			if spec.HasCredential() {
 				p.SetCredential(spec.Credential)
 			}

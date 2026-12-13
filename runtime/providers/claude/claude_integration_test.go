@@ -421,7 +421,11 @@ func TestCreateSystemBlocks(t *testing.T) {
 
 // TestApplyDefaults tests default value application
 func TestApplyDefaults(t *testing.T) {
+	// A Claude 3 model, which takes temperature and top_p together, so each
+	// resolves on its own (TestClaudeSampling_TemperatureOrTopP covers later
+	// models).
 	provider := &Provider{
+		model: "claude-3-5-sonnet-20241022",
 		defaults: providers.ProviderDefaults{
 			Temperature: 0.7,
 			TopP:        0.9,
@@ -478,9 +482,10 @@ func TestApplyDefaults(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			temp, topP, maxTokens := provider.applyDefaults(&providers.PredictionRequest{
+			sampling, maxTokens := provider.applyDefaults(&providers.PredictionRequest{
 				Temperature: tt.temperature, TemperatureSet: tt.tempSet, TopP: tt.topP, MaxTokens: tt.maxTokens,
-			})
+			}, false)
+			temp, topP := sampling.Temperature.Value, sampling.TopP.Value
 			assert.Equal(t, tt.expectTemp, temp)
 			assert.Equal(t, tt.expectTopP, topP)
 			assert.Equal(t, tt.expectMax, maxTokens)

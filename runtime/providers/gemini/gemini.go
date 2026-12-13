@@ -286,8 +286,8 @@ type geminiInlineData struct {
 }
 
 type geminiGenConfig struct {
-	Temperature      float32               `json:"temperature"`
-	TopP             float32               `json:"topP"`
+	Temperature      *float32              `json:"temperature,omitempty"`
+	TopP             *float32              `json:"topP,omitempty"`
 	TopK             *int                  `json:"topK,omitempty"`
 	MaxOutputTokens  int                   `json:"maxOutputTokens,omitempty"`  // 0 = no limit
 	ResponseMimeType string                `json:"responseMimeType,omitempty"` // "text/plain" or "application/json"
@@ -390,18 +390,22 @@ type geminiSafetyRating struct {
 	Probability string `json:"probability"`
 }
 
-// applyRequestDefaults applies provider defaults to zero-valued request parameters
-func (p *Provider) applyRequestDefaults(req providers.PredictionRequest) (temperature, topP float32, maxTokens int) {
-	temperature = providers.ResolveTemperature(&req, p.defaults.Temperature)
+// applyRequestDefaults resolves req's sampling parameters and output-token
+// limit against the provider defaults.
+func (p *Provider) applyRequestDefaults(req *providers.PredictionRequest) (providers.Sampling, int) {
+	return p.sampling(req, false), providers.ResolveMaxTokens(req.MaxTokens, p.defaults)
+}
 
-	topP = req.TopP
-	if topP == 0 {
-		topP = p.defaults.TopP
-	}
-
-	maxTokens = providers.ResolveMaxTokens(req.MaxTokens, p.defaults)
-
-	return temperature, topP, maxTokens
+// sampling resolves the temperature and top_p req sends (see
+// providers.ResolveSampling). generateContent takes a top_p of 0;
+// topPZeroInvalid is for an API that does not. A parameter in
+// unsupported_params, or one the API rejected for this model, is not sent.
+func (p *Provider) sampling(req *providers.PredictionRequest, topPZeroInvalid bool) providers.Sampling {
+	return providers.ResolveSampling(req, p.defaults, providers.SamplingRules{
+		ProviderID:      p.ID(),
+		Supported:       p.ParamSupported,
+		TopPZeroInvalid: topPZeroInvalid,
+	})
 }
 
 // preparedGeminiRequest is a predict request converted to Gemini format with
@@ -409,13 +413,13 @@ func (p *Provider) applyRequestDefaults(req providers.PredictionRequest) (temper
 type preparedGeminiRequest struct {
 	contents          []map[string]any
 	systemInstruction *geminiContent
-	temperature, topP float32
+	sampling          providers.Sampling
 	maxTokens         int
 }
 
 // build creates the Gemini API request from the prepared parts.
 func (r preparedGeminiRequest) build(p *Provider) geminiRequest {
-	return p.buildGeminiRequest(r.contents, r.systemInstruction, r.temperature, r.topP, r.maxTokens)
+	return p.buildGeminiRequest(r.contents, r.systemInstruction, r.sampling, r.maxTokens)
 }
 
 // prepareGeminiRequest converts a predict request to Gemini format with defaults applied
@@ -440,7 +444,7 @@ func (p *Provider) prepareGeminiRequest(
 	prep.contents = contents
 
 	// Apply defaults using the shared method
-	prep.temperature, prep.topP, prep.maxTokens = p.applyRequestDefaults(req)
+	prep.sampling, prep.maxTokens = p.applyRequestDefaults(&req)
 
 	return prep, nil
 }
@@ -465,14 +469,14 @@ func (p *Provider) warnUnsentPenalties(req *providers.PredictionRequest) {
 
 // buildGeminiRequest creates a Gemini API request with standard safety settings
 func (p *Provider) buildGeminiRequest(
-	contents []map[string]any, systemInstruction *geminiContent, temperature, topP float32, maxTokens int,
+	contents []map[string]any, systemInstruction *geminiContent, sampling providers.Sampling, maxTokens int,
 ) geminiRequest {
 	return geminiRequest{
 		Contents:          contents,
 		SystemInstruction: systemInstruction,
 		GenerationConfig: geminiGenConfig{
-			Temperature:     temperature,
-			TopP:            topP,
+			Temperature:     sampling.Temperature.Ptr(),
+			TopP:            sampling.TopP.Ptr(),
 			MaxOutputTokens: maxTokens,
 			ThinkingConfig:  p.geminiThinkingConfigFor(maxTokens),
 		},

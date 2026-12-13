@@ -99,8 +99,8 @@ func (p *Provider) Model() string {
 type ollamaRequest struct {
 	Model       string           `json:"model"`
 	Messages    []map[string]any `json:"messages"`
-	Temperature float32          `json:"temperature"`
-	TopP        float32          `json:"top_p"`
+	Temperature *float32         `json:"temperature,omitempty"`
+	TopP        *float32         `json:"top_p,omitempty"`
 	MaxTokens   int              `json:"max_tokens,omitempty"` // 0 = no limit
 	Seed        *int             `json:"seed,omitempty"`
 	Stream      bool             `json:"stream"`
@@ -171,20 +171,27 @@ func addOllamaPenalties(providerID string, body map[string]any, req *providers.P
 	}
 }
 
-// applyRequestDefaults applies provider defaults to zero-valued request parameters
-func (p *Provider) applyRequestDefaults(
-	req providers.PredictionRequest,
-) (temperature, topP float32, maxTokens int) {
-	temperature = providers.ResolveTemperature(&req, p.defaults.Temperature)
+// applyRequestDefaults resolves req's sampling parameters (see
+// providers.ResolveSampling) and output-token limit against the provider
+// defaults. An unset temperature or top_p is not sent, so the model's own
+// default applies; Ollama takes a top_p of 0.
+func (p *Provider) applyRequestDefaults(req *providers.PredictionRequest) (providers.Sampling, int) {
+	sampling := providers.ResolveSampling(req, p.defaults, providers.SamplingRules{
+		ProviderID: p.ID(),
+		Supported:  p.ParamSupported,
+	})
+	return sampling, providers.ResolveMaxTokens(req.MaxTokens, p.defaults)
+}
 
-	topP = req.TopP
-	if topP == 0 {
-		topP = p.defaults.TopP
+// addOllamaSampling sets the temperature and top_p sampling sends on a
+// map-built request.
+func addOllamaSampling(body map[string]any, sampling providers.Sampling) {
+	if sampling.Temperature.Send {
+		body[keyTemperature] = sampling.Temperature.Value
 	}
-
-	maxTokens = providers.ResolveMaxTokens(req.MaxTokens, p.defaults)
-
-	return temperature, topP, maxTokens
+	if sampling.TopP.Send {
+		body[keyTopP] = sampling.TopP.Value
+	}
 }
 
 // Predict sends a predict request to Ollama
@@ -553,15 +560,15 @@ func (p *Provider) predictWithMessages(
 
 	start := time.Now()
 
-	// Apply provider defaults for zero values
-	temperature, topP, maxTokens := p.applyRequestDefaults(req)
+	// Resolve sampling and the token limit against the provider defaults
+	sampling, maxTokens := p.applyRequestDefaults(&req)
 
 	// Create request
 	ollamaReq := ollamaRequest{
 		Model:       p.model,
 		Messages:    messages,
-		Temperature: temperature,
-		TopP:        topP,
+		Temperature: sampling.Temperature.Ptr(),
+		TopP:        sampling.TopP.Ptr(),
 		MaxTokens:   maxTokens,
 		Seed:        req.Seed,
 		Stream:      false,
@@ -668,18 +675,17 @@ func (p *Provider) predictStreamWithMessages(
 	// Enrich context with provider and model info for logging
 	ctx = p.LoggingContext(ctx, p.model)
 
-	// Apply provider defaults for zero values
-	temperature, topP, maxTokens := p.applyRequestDefaults(req)
+	// Resolve sampling and the token limit against the provider defaults
+	sampling, maxTokens := p.applyRequestDefaults(&req)
 
 	// Create streaming request
 	ollamaReq := map[string]any{
 		keyModel:         p.model,
 		keyMessages:      messages,
-		keyTemperature:   temperature,
-		keyTopP:          topP,
 		"stream":         true,
 		"stream_options": map[string]any{keyIncludeUsage: true},
 	}
+	addOllamaSampling(ollamaReq, sampling)
 	if maxTokens > 0 {
 		ollamaReq["max_tokens"] = maxTokens
 	}

@@ -711,9 +711,11 @@ func createProviderFromConfig(
 		UnsupportedParams: p.UnsupportedParams,
 		Capabilities:      p.Capabilities,
 		Defaults: providers.ProviderDefaults{
-			Temperature: p.Defaults.Temperature,
-			TopP:        p.Defaults.TopP,
-			MaxTokens:   p.Defaults.MaxTokens,
+			Temperature:    p.Defaults.Temperature,
+			TemperatureSet: p.Defaults.TemperatureSet,
+			TopP:           p.Defaults.TopP,
+			TopPSet:        p.Defaults.TopPSet,
+			MaxTokens:      p.Defaults.MaxTokens,
 			Pricing: providers.Pricing{
 				InputCostPer1K:  p.Pricing.InputCostPer1K,
 				OutputCostPer1K: p.Pricing.OutputCostPer1K,

@@ -322,8 +322,8 @@ func TestMakeGeminiHTTPRequest(t *testing.T) {
 			geminiReq := geminiRequest{
 				Contents: contentMaps(t, []geminiContent{{Parts: []geminiPart{{Text: "test"}}}}),
 				GenerationConfig: geminiGenConfig{
-					Temperature:     0.7,
-					TopP:            0.9,
+					Temperature:     genF32(0.7),
+					TopP:            genF32(0.9),
 					MaxOutputTokens: 1000,
 				},
 			}

@@ -96,16 +96,15 @@ func (p *Provider) PredictWithTools( // NOSONAR
 	}
 
 	// Apply defaults
-	temperature, topP, maxTokens := p.applyRequestDefaults(&req)
+	sampling, maxTokens := p.applyRequestDefaults(&req)
 
 	// Build vLLM request with tools
 	vllmReq := p.buildToolRequest(&req, messages, toolRequestParams{
-		temperature: temperature,
-		topP:        topP,
-		maxTokens:   maxTokens,
-		stream:      false,
-		tools:       tools,
-		toolChoice:  toolChoice,
+		sampling:   sampling,
+		maxTokens:  maxTokens,
+		stream:     false,
+		tools:      tools,
+		toolChoice: toolChoice,
 	})
 
 	// Prepare response with raw request if configured
@@ -218,16 +217,15 @@ func (p *Provider) PredictStreamWithTools(
 	}
 
 	// Apply defaults
-	temperature, topP, maxTokens := p.applyRequestDefaults(&req)
+	sampling, maxTokens := p.applyRequestDefaults(&req)
 
 	// Build vLLM request with tools (stream=true)
 	vllmReq := p.buildToolRequest(&req, messages, toolRequestParams{
-		temperature: temperature,
-		topP:        topP,
-		maxTokens:   maxTokens,
-		stream:      true,
-		tools:       tools,
-		toolChoice:  toolChoice,
+		sampling:   sampling,
+		maxTokens:  maxTokens,
+		stream:     true,
+		tools:      tools,
+		toolChoice: toolChoice,
 	})
 
 	// Serialize request
@@ -281,12 +279,11 @@ func (p *Provider) PredictStreamWithTools(
 
 // toolRequestParams groups parameters for building tool requests
 type toolRequestParams struct {
-	temperature float32
-	topP        float32
-	maxTokens   int
-	stream      bool
-	tools       any
-	toolChoice  string
+	sampling   providers.Sampling
+	maxTokens  int
+	stream     bool
+	tools      any
+	toolChoice string
 }
 
 // buildToolRequest builds a vLLM API request with tools
@@ -296,7 +293,7 @@ func (p *Provider) buildToolRequest(
 	params toolRequestParams,
 ) map[string]any {
 	// Build base request using the existing buildRequest method
-	vllmReq := p.buildRequest(req, messages, params.temperature, params.topP, params.maxTokens, params.stream)
+	vllmReq := p.buildRequest(req, messages, params.sampling, params.maxTokens, params.stream)
 
 	// Convert struct to map for tool additions
 	reqMap := make(map[string]any)

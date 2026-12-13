@@ -809,7 +809,7 @@ func TestRegistry_MergeVars(t *testing.T) {
 }
 
 func TestRegistry_CallParameters(t *testing.T) {
-	maxTokens, temp, overrideTemp, topP, freq := 300, 0.8, 0.0, 0.9, 0.3
+	maxTokens, temp, overrideTemp, topP, freq, zeroTopP := 300, 0.8, 0.0, 0.9, 0.3, 0.0
 	topK, overrideTopK := 40, 5
 	repo := newMockRepository()
 	require.NoError(t, repo.SavePrompt(&Config{Spec: Spec{
@@ -817,6 +817,7 @@ func TestRegistry_CallParameters(t *testing.T) {
 		Parameters: &ParametersPack{MaxTokens: &maxTokens, Temperature: &temp, TopP: &topP, TopK: &topK},
 		ModelOverrides: map[string]ModelOverride{
 			"m1": {Parameters: &ParametersPack{Temperature: &overrideTemp, FrequencyPenalty: &freq, TopK: &overrideTopK}},
+			"m2": {Parameters: &ParametersPack{TopP: &zeroTopP}},
 		},
 	}}))
 	reg := NewRegistryWithRepository(repo)
@@ -832,10 +833,15 @@ func TestRegistry_CallParameters(t *testing.T) {
 	require.NotNil(t, got.TopK)
 	assert.Equal(t, 5, *got.TopK, "the override's top_k")
 
+	got = reg.CallParameters("p", "m2")
+	assert.Zero(t, got.TopP, "the override's explicit zero")
+	assert.True(t, got.TopPSet, "a zero top_p the override set is set, not unset (#3064)")
+
 	got = reg.CallParameters("p", "other")
 	assert.Equal(t, 300, got.MaxTokens)
 	assert.InDelta(t, 0.8, got.Temperature, 1e-6)
 	assert.Nil(t, got.FrequencyPenalty)
+	assert.True(t, got.TopPSet, "the prompt's top_p")
 	require.NotNil(t, got.TopK)
 	assert.Equal(t, 40, *got.TopK, "the prompt's top_k")
 

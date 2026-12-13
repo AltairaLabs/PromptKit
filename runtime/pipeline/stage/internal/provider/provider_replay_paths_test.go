@@ -78,7 +78,7 @@ func TestSameCallParams_ComparesEveryFieldByValue(t *testing.T) {
 	i := func(v int) *int { return &v }
 	base := func() prompt.CallParams {
 		return prompt.CallParams{
-			MaxTokens: 100, Temperature: 0.5, TemperatureSet: true, TopP: 0.9,
+			MaxTokens: 100, Temperature: 0.5, TemperatureSet: true, TopP: 0.9, TopPSet: true,
 			FrequencyPenalty: f32(0.1), PresencePenalty: f32(0.2), TopK: i(40),
 		}
 	}
@@ -92,6 +92,7 @@ func TestSameCallParams_ComparesEveryFieldByValue(t *testing.T) {
 		"Temperature":      func(p *prompt.CallParams) { p.Temperature = 0.6 },
 		"TemperatureSet":   func(p *prompt.CallParams) { p.TemperatureSet = false },
 		"TopP":             func(p *prompt.CallParams) { p.TopP = 0.8 },
+		"TopPSet":          func(p *prompt.CallParams) { p.TopPSet = false },
 		"FrequencyPenalty": func(p *prompt.CallParams) { p.FrequencyPenalty = f32(0.3) },
 		"PresencePenalty":  func(p *prompt.CallParams) { p.PresencePenalty = f32(0.4) },
 		"TopK":             func(p *prompt.CallParams) { p.TopK = i(41) },
