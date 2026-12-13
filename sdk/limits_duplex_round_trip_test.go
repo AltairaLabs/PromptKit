@@ -178,7 +178,16 @@ func writeRealtimeReply(conn *websocket.Conn, n int32, meta map[string]string, c
 }
 
 // geminiLiveLoopingModel stands in for Gemini Live. A completed client turn
-// or a tool response is answered with a reply calling lookup_order.
+// or a tool response is answered with a reply calling lookup_order: a toolCall
+// and nothing more, as gemini-2.5-flash-native-audio ends a tool-call
+// generation (live_tool_turn.go in the gemini provider). Its server turn would
+// end with one turnComplete after a reply that calls no tool, which this model
+// never makes. A toolCall followed by a turnComplete with no
+// generationComplete between them is neither form Gemini Live sends: the
+// client reads that turnComplete as the tool-call generation's end only when
+// it comes before the tool response is sent, and otherwise as an empty reply
+// to the tool response, so the outcome would depend on which goroutine ran
+// first.
 func geminiLiveLoopingModel(t *testing.T) *loopingModelServer {
 	t.Helper()
 	m := newLoopingModelServer()
@@ -213,8 +222,7 @@ func geminiLiveLoopingModel(t *testing.T) *loopingModelServer {
 				"id": fmt.Sprintf("call_%d", n), "name": "lookup_order",
 				"args": map[string]any{"id": fmt.Sprintf("ORD-%d", n)},
 			}}}}
-			if conn.WriteJSON(call) != nil ||
-				conn.WriteJSON(map[string]any{"serverContent": map[string]any{"turnComplete": true}}) != nil {
+			if conn.WriteJSON(call) != nil {
 				return
 			}
 		}

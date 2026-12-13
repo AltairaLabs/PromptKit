@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -60,6 +61,15 @@ func TestDuplexSession_SendsRacingCloseNeverPanic(t *testing.T) {
 			if err != nil {
 				require.ErrorIs(t, err, ErrSessionClosed)
 			}
+		}
+		// Close cancels the session and returns; its pipeline winds down
+		// after it, and Done closes once it has. Wait for that, so no session
+		// of this test is still running (and logging through the global
+		// logger) when a later test starts.
+		select {
+		case <-sess.Done():
+		case <-time.After(10 * time.Second):
+			t.Fatal("the session's pipeline did not end after Close")
 		}
 	}
 }

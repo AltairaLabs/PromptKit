@@ -52,6 +52,9 @@ func (s *testNoOpStage) Name() string { return "test-noop" }
 func (s *testNoOpStage) Type() stage.StageType { return stage.StageTypeTransform }
 
 func (s *testNoOpStage) Process(ctx context.Context, in <-chan stage.StreamElement, out chan<- stage.StreamElement) error {
+	// A stage closes its output when it returns (the Stage contract): the
+	// pipeline ends only once its leaf's output closes.
+	defer close(out)
 	for elem := range in {
 		out <- elem
 	}
