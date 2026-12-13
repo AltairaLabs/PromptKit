@@ -55,6 +55,11 @@ type ToolProvider struct {
 	// without strict (warnDemoted). A pointer, so a WithMediaSettings view
 	// shares it and copying the provider copies no lock.
 	demotionsWarned *sync.Map
+	// strictRefused records the tool sets (toolSetKey) whose strict tools the
+	// API refused as too large a grammar (withStrictGrammarFallback); those
+	// sets go out without strict. A pointer, so a WithMediaSettings view
+	// shares it.
+	strictRefused *sync.Map
 }
 
 // NewToolProvider creates a new Claude provider with tool support
@@ -64,6 +69,7 @@ func NewToolProvider(
 	return &ToolProvider{
 		Provider:        NewProvider(id, model, baseURL, defaults, includeRawOutput),
 		demotionsWarned: &sync.Map{},
+		strictRefused:   &sync.Map{},
 	}
 }
 
@@ -78,6 +84,7 @@ func NewToolProviderWithCredential(
 			id, model, baseURL, defaults, includeRawOutput, cred, platform, platformConfig,
 		),
 		demotionsWarned: &sync.Map{},
+		strictRefused:   &sync.Map{},
 	}
 }
 
@@ -180,19 +187,22 @@ func (p *ToolProvider) useStrictTools() bool {
 }
 
 // PredictWithTools runs predictWithToolsOnce, retrying without any sampling
-// parameter the API rejects for this model, and with the other thinking type
-// if the model rejects the one sent.
+// parameter the API rejects for this model, with the other thinking type if
+// the model rejects the one sent, and without strict tools if the API refuses
+// the request's compiled grammar as too large.
 func (p *ToolProvider) PredictWithTools(
 	ctx context.Context, req providers.PredictionRequest, tools providers.ProviderTools, toolChoice string,
 ) (providers.PredictionResponse, []types.MessageToolCall, error) {
 	var resp providers.PredictionResponse
 	var calls []types.MessageToolCall
-	err := p.withThinkingFallback(func() (err error) {
-		resp, calls, err = providers.RetryToolCall(&p.BaseProvider, req,
-			func(r providers.PredictionRequest) (providers.PredictionResponse, []types.MessageToolCall, error) {
-				return p.predictWithToolsOnce(ctx, r, tools, toolChoice)
-			})
-		return err
+	err := p.withStrictGrammarFallback(tools, outputConfigFor(req.ResponseFormat), func() error {
+		return p.withThinkingFallback(func() (err error) {
+			resp, calls, err = providers.RetryToolCall(&p.BaseProvider, req,
+				func(r providers.PredictionRequest) (providers.PredictionResponse, []types.MessageToolCall, error) {
+					return p.predictWithToolsOnce(ctx, r, tools, toolChoice)
+				})
+			return err
+		})
 	})
 	return resp, calls, err
 }
@@ -879,18 +889,22 @@ func (p *ToolProvider) makeRequest(ctx context.Context, request *claudeRequest) 
 }
 
 // PredictStreamWithTools runs predictStreamWithToolsOnce, retrying without
-// any sampling parameter the API rejects for this model, and with the other
-// thinking type if the model rejects the one sent.
+// any sampling parameter the API rejects for this model, with the other
+// thinking type if the model rejects the one sent, and without strict tools if
+// the API refuses the request's compiled grammar as too large. Both refusals
+// arrive when the stream opens, before any chunk.
 func (p *ToolProvider) PredictStreamWithTools(
 	ctx context.Context, req providers.PredictionRequest, tools any, toolChoice string,
 ) (<-chan providers.StreamChunk, error) {
 	var ch <-chan providers.StreamChunk
-	err := p.withThinkingFallback(func() (err error) {
-		ch, err = providers.RetryCall(&p.BaseProvider, req,
-			func(r providers.PredictionRequest) (<-chan providers.StreamChunk, error) {
-				return p.predictStreamWithToolsOnce(ctx, r, tools, toolChoice)
-			})
-		return err
+	err := p.withStrictGrammarFallback(tools, outputConfigFor(req.ResponseFormat), func() error {
+		return p.withThinkingFallback(func() (err error) {
+			ch, err = providers.RetryCall(&p.BaseProvider, req,
+				func(r providers.PredictionRequest) (<-chan providers.StreamChunk, error) {
+					return p.predictStreamWithToolsOnce(ctx, r, tools, toolChoice)
+				})
+			return err
+		})
 	})
 	return ch, err
 }

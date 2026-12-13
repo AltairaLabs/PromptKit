@@ -76,6 +76,7 @@ verified:
     - runtime/providers/claude/claude.go
     - runtime/providers/claude/claude_tools.go
     - runtime/providers/claude/context_window_table.go
+    - runtime/providers/claude/grammar_fallback.go
     - runtime/providers/claude/schema.go
     - runtime/providers/errors.go
     - runtime/providers/gemini/context_window_table.go
@@ -176,6 +177,15 @@ The idle timeout watched the pipeline that runs a composition, which sees nothin
 | Run a composition that takes longer than the idle timeout | it completes | drop a `WithIdleTimeout(0)` added to work around it |
 | Set `WithIdleTimeout` with a composition | a step's silent provider is cut off after that window, not after 30s; `0` turns the step's idle timeout off | none |
 | Build a `stage.CompositionStage` yourself | a step whose provider goes silent is cut off after the 30s default, not after your pipeline's `IdleTimeout` | set the new `stage.CompositionExecutorDeps.IdleTimeout` to your pipeline's `IdleTimeout` |
+
+### Claude drops strict tool use when the API refuses the grammar
+
+Anthropic compiles a grammar from every tool in a request, strict or not, and refuses the request with `The compiled grammar is too large` when that grammar is over a size limit the strict-tool counts do not predict: ten small tools can reach it. When the API refuses a request this way, the Claude provider sends it again with every tool non-strict and the schemas as written. When that succeeds, it logs a warning and sends that tool set non-strict for the rest of its life; other tool sets on the provider stay strict. It does this with `strict_tools: true` set too, since the API will not take those tools strict. If the second request is refused as well, its error is returned and the tool set stays strict.
+
+| If you | You will see | Change |
+|---|---|---|
+| Give Claude tools whose strict grammar the API refuses | the request succeeds after one refused attempt, a warning, and no strict tool use from then on | set `strict_tools: false` in the provider's `additional_config` to skip the refused attempt |
+| Give Claude tools the API accepts strict | every tool strict, as before | nothing |
 
 ### Evals and guardrails
 
