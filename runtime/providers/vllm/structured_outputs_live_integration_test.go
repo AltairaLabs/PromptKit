@@ -38,10 +38,49 @@ func liveVLLM(t *testing.T) (base, model string) {
 	return base, model
 }
 
-// liveDefaults sets top_p explicitly: the provider sends a zero top_p when no
-// default sets one, and vLLM rejects top_p 0.
+// liveDefaults sets only an output limit: top_p and temperature are left to
+// the server.
 func liveDefaults(maxTokens int) providers.ProviderDefaults {
-	return providers.ProviderDefaults{MaxTokens: maxTokens, TopP: 1}
+	return providers.ProviderDefaults{MaxTokens: maxTokens}
+}
+
+// TestUnsetSampling_Live sends a request that sets neither top_p nor
+// temperature, on every path, to a real vLLM server. vLLM rejects top_p 0 with
+// a 400, so this failed while the provider sent the zero of an unset top_p
+// (#3052).
+func TestUnsetSampling_Live(t *testing.T) {
+	base, model := liveVLLM(t)
+	p := NewProvider("live", model, base, liveDefaults(10), false, nil)
+	req := providers.PredictionRequest{Messages: livePrompt}
+	ctx := context.Background()
+	// A tool turn with tool_choice none: the server needs no tool parser.
+	tools, err := p.BuildTooling([]*providers.ToolDescriptor{{
+		Name: "lookup", Description: "a tool", InputSchema: json.RawMessage(`{"type":"object"}`),
+	}})
+	if err != nil {
+		t.Fatalf("build tooling: %v", err)
+	}
+	t.Run("predict", func(t *testing.T) {
+		out, err := p.Predict(ctx, req)
+		require.NoError(t, err)
+		assert.NotEmpty(t, out.Content)
+	})
+	t.Run("predict_stream", func(t *testing.T) {
+		ch, err := p.PredictStream(ctx, req)
+		require.NoError(t, err)
+		assert.NotEmpty(t, liveStreamContent(t, ch))
+	})
+	t.Run("predict_with_tools", func(t *testing.T) {
+		out, calls, err := p.PredictWithTools(ctx, req, tools, "none")
+		require.NoError(t, err)
+		assert.Empty(t, calls)
+		assert.NotEmpty(t, out.Content)
+	})
+	t.Run("predict_stream_with_tools", func(t *testing.T) {
+		ch, err := p.PredictStreamWithTools(ctx, req, tools, "none")
+		require.NoError(t, err)
+		assert.NotEmpty(t, liveStreamContent(t, ch))
+	})
 }
 
 // livePrompt asks for an answer outside every constraint below, so only a
@@ -98,4 +137,16 @@ func TestStructuredOutputs_Live(t *testing.T) {
 		assert.Contains(t, err.Error(), "status 400")
 		assert.Contains(t, err.Error(), "one kind")
 	})
+}
+
+// liveStreamContent drains ch, failing on an error chunk, and returns the
+// final accumulated content.
+func liveStreamContent(t *testing.T, ch <-chan providers.StreamChunk) string {
+	t.Helper()
+	var final string
+	for chunk := range ch {
+		require.NoError(t, chunk.Error)
+		final = chunk.Content
+	}
+	return final
 }

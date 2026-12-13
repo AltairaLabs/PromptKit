@@ -89,11 +89,15 @@ func (p *Provider) Model() string {
 
 // vLLM API request/response structures (OpenAI-compatible format)
 type vllmRequest struct {
-	Model       string        `json:"model"`
-	Messages    []vllmMessage `json:"messages"`
-	Temperature float32       `json:"temperature"`
-	TopP        float32       `json:"top_p"`
-	MaxTokens   int           `json:"max_tokens,omitempty"` // 0 = no limit
+	Model    string        `json:"model"`
+	Messages []vllmMessage `json:"messages"`
+	// Temperature and TopP are nil when neither the request nor the provider
+	// defaults set them, so vLLM applies its own default (the model's
+	// generation_config, or 1.0). vLLM rejects a top_p of 0, and a temperature
+	// of 0 asks for greedy decoding (#3052).
+	Temperature *float32 `json:"temperature,omitempty"`
+	TopP        *float32 `json:"top_p,omitempty"`
+	MaxTokens   int      `json:"max_tokens,omitempty"` // 0 = no limit
 	// FrequencyPenalty and PresencePenalty: vLLM's OpenAI-compatible server
 	// takes both; nil sends neither.
 	FrequencyPenalty *float32 `json:"frequency_penalty,omitempty"`
@@ -357,13 +361,19 @@ func (p *Provider) buildRequest( // NOSONAR
 	stream bool,
 ) *vllmRequest {
 	vllmReq := &vllmRequest{
-		Model:       p.model,
-		Messages:    messages,
-		Temperature: temperature,
-		TopP:        topP,
-		MaxTokens:   maxTokens,
-		Seed:        req.Seed,
-		Stream:      stream,
+		Model:     p.model,
+		Messages:  messages,
+		MaxTokens: maxTokens,
+		Seed:      req.Seed,
+		Stream:    stream,
+	}
+	// A zero temperature is sent only when the request asked for it; a zero
+	// top_p is never valid, so it always means unset.
+	if temperature != 0 || req.TemperatureSet {
+		vllmReq.Temperature = &temperature
+	}
+	if topP != 0 {
+		vllmReq.TopP = &topP
 	}
 	vllmReq.FrequencyPenalty = req.FrequencyPenalty
 	vllmReq.PresencePenalty = req.PresencePenalty

@@ -651,6 +651,16 @@ The `vllm` provider sent its decoding constraints as the top-level `guided_json`
 | Set two constraint kinds, for example `guided_regex` and `guided_choice` | vLLM rejects the request with a `400` error | keep one |
 | Set `structured_outputs` under `additional_config.extra_body` | the block is sent as written, as before; `guided_*` keys and a response format add nothing to it | none, or move it up to `additional_config.structured_outputs` to let a response format apply when it sets no constraint |
 
+#### `top_p` and `temperature` are sent only when set
+
+The `vllm` provider sent `top_p` and `temperature` on every request, as 0 when neither the request nor the provider defaults set them. vLLM rejects a `top_p` of 0 with a `400` error, so every request failed unless the prompt or `defaults.top_p` set one. A `temperature` of 0 asked for greedy decoding. The provider now leaves out each one that nothing sets, and vLLM applies its own default: the model's `generation_config`, or 1.0.
+
+| If you | You will see | Change |
+|---|---|---|
+| Set neither `top_p` in the prompt nor `defaults.top_p` | the request carries no `top_p`, and vLLM answers instead of returning a `400` error | none |
+| Set neither `temperature` in the prompt nor `defaults.temperature` | the request carries no `temperature`, so vLLM samples with its default where it decoded greedily | set `temperature: 0` in the prompt to keep greedy decoding |
+| Set `defaults.temperature: 0` in the provider file | the request carries no `temperature`: a zero default counts as unset, as it does for Claude, so vLLM samples with its default | set `temperature: 0` in the prompt instead |
+
 ### Session building
 
 #### A duplex session refuses a retriever and ignores a token budget
