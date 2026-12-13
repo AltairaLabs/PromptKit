@@ -301,6 +301,12 @@ func TestDuplexGuardrailCue_CutReplySpeaksTheMessageFromTTS(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, failedValidations, "the output guardrail fired once: the spoken message is not judged")
+	// The bus delivers asynchronously: wait for the event before counting it.
+	require.Eventually(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(failed) > 0
+	}, 5*time.Second, time.Millisecond)
 	mu.Lock()
 	defer mu.Unlock()
 	assert.Len(t, failed, 1)
