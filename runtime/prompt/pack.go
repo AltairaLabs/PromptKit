@@ -634,6 +634,7 @@ func (pc *PackCompiler) createPackPrompt(config *Config) *PackPrompt {
 		TestedModels:   ptrSlice(config.Spec.TestedModels),
 		ModelOverrides: ptrMap(config.Spec.ModelOverrides),
 		Extensions:     config.Spec.Extensions,
+		Provider:       config.Spec.Provider,
 	}
 }
 
@@ -1421,6 +1422,7 @@ func ToConfig(pr *PackPrompt, taskType string) *Config {
 			ModelOverrides: valueMap(pr.ModelOverrides),
 			Parameters:     packspec.Clone(pr.Parameters),
 			Extensions:     copyAnyMap(pr.Extensions),
+			Provider:       pr.Provider,
 		},
 	}
 }

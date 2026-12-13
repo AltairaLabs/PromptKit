@@ -131,6 +131,13 @@ type Spec struct {
 	// example `vendor.feature` (promptarena.qualification); the spec does not
 	// enforce a key format, so neither does PromptKit.
 	Extensions map[string]any `yaml:"extensions,omitempty" json:"extensions,omitempty"`
+
+	// Provider is the key of the requires.providers entry (role llm) that runs
+	// this prompt (RFC 0017). The pack names the key; the host binds a concrete
+	// provider to it (sdk.WithNamedProvider). Absent means `default`, the
+	// host's agent provider. A workflow state runs on its prompt's provider, and
+	// a composition step's own `provider` overrides it.
+	Provider string `yaml:"provider,omitempty" json:"provider,omitempty"`
 }
 
 // ModelTestResultRef is a simplified reference to model test results

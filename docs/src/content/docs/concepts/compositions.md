@@ -257,7 +257,7 @@ spec:
 
 ### Choosing a provider per step
 
-A `prompt` or `agent` step runs on the provider requirement named by its `provider` field. Without one, it uses its prompt's `provider`, and without that, the default agent provider. Bind a named requirement with `sdk.WithNamedProvider`.
+A `prompt` or `agent` step runs on the provider requirement named by its `provider` field. Without one, it uses its prompt's `provider`, and without that, the default agent provider. In a `PromptConfig` file, a prompt's key is `spec.provider`. Bind a named requirement with `sdk.WithNamedProvider`.
 
 ### Validation rules
 

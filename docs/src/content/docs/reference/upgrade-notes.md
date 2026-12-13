@@ -160,6 +160,16 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### A prompt config can name its provider
+
+A `PromptConfig` file can set `spec.provider` to the `requires.providers` key that runs the prompt (RFC 0017), and the pack compiler copies it into the compiled prompt's `provider`. The SDK has routed on a pack prompt's `provider` since v2.13.0, but a prompt config had no such field, so a compiled pack never carried one: a kit could route a composition step by the step's own `provider`, and could not route a workflow state at all. `prompt.Spec` gains `Provider`, and `prompt.ToConfig` carries it back.
+
+| If you | You will see | Change |
+|---|---|---|
+| Compile a prompt config that sets `spec.provider` | the compiled prompt carries `provider`, and `sdk.Open` checks the key against `requires.providers` and the host's bindings | declare the key with `role: llm`, and bind it with `WithNamedProvider` |
+| Compile a prompt config without it | the same pack as before | nothing |
+| Have a prompt config that already set `spec.provider`, which the compiler used to drop | the compiled prompt now carries it, and `Open` fails unless the pack declares and the host binds that key | declare and bind the key, or remove `spec.provider` |
+
 ### A duplex session ignores WithExecutionTimeout
 
 A VAD or `WithIngestion` session runs one pipeline execution for its whole life, so `WithExecutionTimeout` counted from the session's first input and ended the session, not a turn: every turn after the limit failed with `pipeline execution timeout` (from v2.26.0, the session ended at the limit). It is no longer applied to any duplex session, as it never was to a realtime one.
