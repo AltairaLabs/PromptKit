@@ -267,6 +267,7 @@ An `assertion` or `guardrail` whose `eval_type` is itself a wrapper was classifi
 |---|---|---|
 | Nest a judge, A2A or REST eval two wrappers deep and select evals with `WithEvalGroups` | it is in `long-running` and `external`, not `fast-running` | add `groups` to the eval to keep it in `fast-running` |
 | Nest `topic_policy` two wrappers deep as a pack validator | it gates the user's input before the provider call, where it judged only the reply | set `direction: output` on the validator to keep the old side |
+| Nest `topic_policy` two wrappers deep as a pack validator with `stream_hold` set | the pack fails to load with `stream_hold "...": an input guardrail holds no reply` | drop `stream_hold`, or set `direction: output` to keep holding the reply |
 
 ### Packs
 

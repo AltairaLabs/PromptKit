@@ -373,10 +373,16 @@ func isUnusableValidatorErr(err error) bool {
 // A wrapper type carries the real check in eval_type, and the default belongs
 // to that inner check rather than to the wrapper — the innermost one, when
 // wrappers nest. Without this, `type: guardrail` wrapping an input-gating check
-// reverted to output and disarmed it while appearing configured.
+// reverted to output and disarmed it while appearing configured. A check
+// declared directly already has its type's default in normalized, so reaching
+// past it means the author's own direction was unusable: that falls back to
+// output, as directionFrom's warning says.
 func resolveDirection(typeName string, normalized, raw map[string]any) string {
 	if d, ok := directionFrom(normalized, typeName); ok {
 		return d
+	}
+	if typeName != evals.WrapperTypeGuardrail && typeName != evals.WrapperTypeAssertion {
+		return DirectionOutput
 	}
 	inner, _ := evals.UnwrapCheck(typeName, raw)
 	if d, ok := directionFrom(evals.ApplyDefaults(inner, nil), typeName); ok {

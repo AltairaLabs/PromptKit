@@ -155,3 +155,23 @@ func TestTopicPolicy_NestedWrapperInheritsTheInnermostDirection(t *testing.T) {
 	assert.Equal(t, 1, cls.calls,
 		"the classifier must judge the user's message when the check is wrapped twice")
 }
+
+// TestTopicPolicy_DirectInvalidDirectionFallsBackToOutput pins the fallback
+// for a check declared directly: a direction the author wrote but misspelled
+// falls back to output, as the warning says, and does not pick up the type's
+// own input default. Only a wrapper looks to its inner check's default.
+func TestTopicPolicy_DirectInvalidDirectionFallsBackToOutput(t *testing.T) {
+	cls := &countingTopicClassifier{}
+	params := topicPolicyParams()
+	params["direction"] = "ouput"
+	compiled, err := guardrails.CompileValidatorsWithRegistry([]prompt.ValidatorConfig{
+		{Type: "topic_policy", Params: params},
+	}, nil)
+	require.NoError(t, err)
+	require.Len(t, compiled, 1)
+
+	decision := compiled[0].BeforeCall(ctxWithTopicClassifier(t, cls), offTopicRequest())
+
+	assert.True(t, decision.Allow, "an output guardrail must not gate the user's input")
+	assert.Equal(t, 0, cls.calls, "the classifier must not judge input for an output guardrail")
+}
