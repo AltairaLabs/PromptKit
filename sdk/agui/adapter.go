@@ -1151,6 +1151,10 @@ func (a *EventAdapter) resolveClientTools(ctx context.Context, results []ToolRes
 func (a *EventAdapter) resolveClientTool(ctx context.Context, r *ToolResult) error {
 	switch {
 	case r.Rejected:
+		// A conversation that can refuse the reason for its size does.
+		if s := settlerOf(a.sender); s != nil {
+			return s.RecordClientToolRejection(ctx, r.CallID, r.Reason)
+		}
 		a.sender.RejectClientTool(ctx, r.CallID, r.Reason)
 		return nil
 	case r.Error != "":
@@ -1309,6 +1313,16 @@ func (w *workflowSender) SettleClientTool(
 		return types.MessageToolResult{}, false, errNoActiveConversation
 	}
 	return clienttool.SettlerOf(conv).SettleClientTool(ctx, callID, result, failure)
+}
+
+// RecordClientToolRejection records a client tool's rejection on the active
+// conversation, refusing a reason over its message size limit.
+func (w *workflowSender) RecordClientToolRejection(ctx context.Context, callID, reason string) error {
+	conv := w.wc.ActiveConversation()
+	if conv == nil {
+		return errNoActiveConversation
+	}
+	return clienttool.SettlerOf(conv).RecordClientToolRejection(ctx, callID, reason)
 }
 
 // SettleClientToolRejection settles a client tool's rejection on the active

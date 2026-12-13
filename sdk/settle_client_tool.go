@@ -52,6 +52,11 @@ func (s clientToolSettler) SettleClientTool(
 	return s.c.settleClientTool(ctx, callID, result, failure)
 }
 
+// RecordClientToolRejection is the conversation's recordClientToolRejection.
+func (s clientToolSettler) RecordClientToolRejection(ctx context.Context, callID, reason string) error {
+	return s.c.recordClientToolRejection(ctx, callID, reason)
+}
+
 // SettleClientToolRejection is the conversation's settleClientToolRejection.
 func (s clientToolSettler) SettleClientToolRejection(
 	ctx context.Context, callID, reason string,
@@ -107,6 +112,10 @@ func (c *Conversation) settleClientTool(
 func (c *Conversation) settleClientToolRejection(
 	ctx context.Context, callID, reason string,
 ) (prepared types.MessageToolResult, answered bool, err error) {
+	reason = validReason(reason)
+	if err := c.admitRejection(callID, reason); err != nil {
+		return types.MessageToolResult{}, false, err
+	}
 	return c.settle(ctx, &sdktools.ToolResolution{ID: callID, Rejected: true, RejectionReason: reason})
 }
 
@@ -293,6 +302,21 @@ func (c *Conversation) sizedClientAnswer(
 func (c *Conversation) admitToolResult(callID string, result any) error {
 	_, err := c.sizedClientAnswer(callID, result, nil, nil)
 	return err
+}
+
+// admitRejection returns the error a rejection's reason is refused with for
+// its size: the reason is the declined call's tool result, so it is measured
+// as SendToolResult measures a result (admitToolResult), as the A2A server's
+// admission measures it.
+func (c *Conversation) admitRejection(callID, reason string) error {
+	return c.admitToolResult(callID, reason)
+}
+
+// rejectionSize is the size admitRejection measures for reason: its JSON
+// encoding.
+func rejectionSize(reason string) int {
+	data, _ := json.Marshal(reason) // a string always encodes
+	return len(data)
 }
 
 // admitMessage returns the error Send refuses msg with for its size
