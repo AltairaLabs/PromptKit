@@ -27,7 +27,10 @@ import (
 //
 // Generated types (runtime/packspec) are exempt: `make packspec-check` already
 // proves they match the schema they came from, and more strictly than reflection
-// can.
+// can. That exemption leaves one gap this file cannot see: a generated field the
+// hand-written authoring type never gained, so nothing compiles into it.
+// TestEveryCompiledPromptFieldIsAuthorable (authored_prompt_fields_test.go)
+// covers it for Prompt.
 //
 // The goal is that this list empties. A hand-written type beside a generated
 // one is two definitions of the same thing that WILL drift, which is the

@@ -123,6 +123,8 @@ spec:
       required: true
 ```
 
+To run a prompt on a provider other than the agent provider, name a `requires.providers` key with role `llm` in `spec.provider`, for example `provider: drafter`. The compiled prompt carries it as `provider`, and the host binds the key with `sdk.WithNamedProvider`. A prompt without it runs on the agent provider, and a workflow state runs on its prompt's provider.
+
 Compile the prompts into a pack with PackC:
 
 ```bash
