@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 )
@@ -30,8 +31,15 @@ func (c *StreamRetryConfig) UnmarshalYAML(unmarshal func(any) error) error {
 
 // UnmarshalJSON decodes a stream_retry object, reading an explicit
 // max_attempts below 1 as 1 (no retry), as UnmarshalYAML does.
+//
+// An unknown key in the object is an error. encoding/json does not pass a
+// caller's DisallowUnknownFields into a custom Unmarshaler, so this method
+// cannot tell a strict decode from a lenient one; it is always strict, as
+// PromptKit's own loaders are.
 func (c *StreamRetryConfig) UnmarshalJSON(data []byte) error {
-	if err := json.Unmarshal(data, (*streamRetryFields)(c)); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode((*streamRetryFields)(c)); err != nil {
 		return err
 	}
 	var keys map[string]json.RawMessage

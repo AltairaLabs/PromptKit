@@ -88,6 +88,17 @@ func TestStreamRetryConfig_JSONErrorsAreReported(t *testing.T) {
 	}
 }
 
+// An unknown key in a JSON stream_retry is an error, as it is in YAML, even
+// under a decoder that does not disallow unknown fields: the typo would
+// otherwise leave the default in force unnoticed.
+func TestStreamRetryConfig_JSONUnknownKeyRejected(t *testing.T) {
+	var p Provider
+	err := json.Unmarshal([]byte(`{"id":"p","stream_retry":{"enabled":true,"max_atempts":0}}`), &p)
+	if err == nil || !strings.Contains(err.Error(), "max_atempts") {
+		t.Errorf("err = %v, want an error naming max_atempts", err)
+	}
+}
+
 // A Go caller has no "absent": zero keeps the default and a negative value,
 // which cannot be mistaken for unset, means no retry.
 func TestStreamRetryMaxAttempts_GoValues(t *testing.T) {

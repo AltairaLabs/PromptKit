@@ -172,7 +172,7 @@ A `PromptConfig` file can set `spec.provider` to the `requires.providers` key th
 
 ### An explicit zero in a provider's tuning means zero
 
-`stream_retry.max_attempts: 0` retried once, and an explicit `"0s"` for `request_timeout`, `stream_idle_timeout`, `stream_retry.initial_delay` or `stream_retry.max_delay` was logged as invalid and replaced by the default. An absent key still means the default. An explicit zero now means zero: `max_attempts` below `1` is one attempt, `"0s"` turns a timeout off, and `"0s"` on a retry delay sends the retry at once (a server's `Retry-After` still holds it back). When a provider file or JSON is decoded, an explicit `max_attempts` below `1` is read as `1`. `http_transport.idle_conn_timeout: "0s"` is still ignored with a warning.
+`stream_retry.max_attempts: 0` retried once, and an explicit `"0s"` for `request_timeout`, `stream_idle_timeout`, `stream_retry.initial_delay` or `stream_retry.max_delay` was logged as invalid and replaced by the default. An absent key still means the default. An explicit zero now means zero: `max_attempts` below `1` is one attempt, `"0s"` turns a timeout off, and `"0s"` on a retry delay sends the retry at once (a server's `Retry-After` still holds it back). When a provider file or JSON is decoded, an explicit `max_attempts` below `1` is read as `1`, and an unknown key inside a JSON `stream_retry` is an error, as it already was in a provider file. `http_transport.idle_conn_timeout: "0s"` is still ignored with a warning.
 
 | If you | You will see | Change |
 |---|---|---|
