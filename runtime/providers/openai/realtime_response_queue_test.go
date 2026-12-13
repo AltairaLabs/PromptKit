@@ -118,6 +118,17 @@ func newOneResponseServer(t *testing.T, configure ...func(*oneResponseServer)) *
 				resp, _ := ev["response"].(map[string]any)
 				start(resp["metadata"])
 			case status := <-os.end:
+				// A test that pushes an event and then ends the reply means them
+				// in that order: select would pick between the two ready
+				// channels at random, so write what was pushed first.
+				for pending := true; pending; {
+					select {
+					case ev := <-os.push:
+						write(ev)
+					default:
+						pending = false
+					}
+				}
 				if active != "" {
 					write(map[string]any{"type": "response.done", "response": map[string]any{"id": active, "status": status}})
 					active = ""
