@@ -349,8 +349,6 @@ func configStrings(v any) ([]string, bool) {
 }
 
 // buildRequest creates a vLLM request with optional vLLM-specific parameters
-//
-//nolint:gocognit // complexity from vLLM-specific parameter extraction
 func (p *Provider) buildRequest( // NOSONAR
 	req *providers.PredictionRequest,
 	messages []vllmMessage,
