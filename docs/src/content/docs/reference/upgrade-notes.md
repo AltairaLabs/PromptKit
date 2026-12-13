@@ -167,6 +167,16 @@ A VAD or `WithIngestion` session runs one pipeline execution for its whole life,
 |---|---|---|
 | Set `WithExecutionTimeout` on `OpenDuplex` or `OpenVoice` with VAD mode or `WithIngestion` | the session runs past the limit, and its turns keep reaching the model | none; `WithIdleTimeout` remains the duplex liveness check |
 
+### A composition is not idle while its steps work
+
+The idle timeout watched the pipeline that runs a composition, which sees nothing of its steps, so a composition that took longer than `WithIdleTimeout` (30s by default) failed with `pipeline idle timeout: no activity detected`, whichever step was running. The composition now holds that timer open while its steps run. Each prompt or agent step's own pipeline still ends a step whose provider goes silent for the idle timeout, which is now the conversation's `WithIdleTimeout` instead of a fixed 30s; a tool step is bounded by its `timeout_ms`, and the turn by `WithExecutionTimeout`.
+
+| If you | You will see | Change |
+|---|---|---|
+| Run a composition that takes longer than the idle timeout | it completes | drop a `WithIdleTimeout(0)` added to work around it |
+| Set `WithIdleTimeout` with a composition | a step's silent provider is cut off after that window, not after 30s; `0` turns the step's idle timeout off | none |
+| Build a `stage.CompositionStage` yourself | a step whose provider goes silent is cut off after the 30s default, not after your pipeline's `IdleTimeout` | set the new `stage.CompositionExecutorDeps.IdleTimeout` to your pipeline's `IdleTimeout` |
+
 ### Evals and guardrails
 
 #### Turn-level tool checks see only the current turn's calls

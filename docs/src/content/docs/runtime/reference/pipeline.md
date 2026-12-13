@@ -840,7 +840,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L280>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L287>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1606,7 +1606,7 @@ type CompactionStrategy interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L69-L221>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L70-L228>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -1758,6 +1758,12 @@ type CompositionExecutorDeps struct {
     // a tool step fails with it without running, and an agent step's turn
     // ends with it (RFC 0020 rule 3). Nil counts nothing.
     ToolCallRecorder ToolCallRecorder
+
+    // IdleTimeout, when set, is the idle timeout of each prompt and agent
+    // step's sub-pipeline (PipelineConfig.IdleTimeout): pass the enclosing
+    // pipeline's, so a step whose provider goes silent is cut off after the
+    // window the host chose. 0 disables it. Nil: DefaultIdleTimeoutSeconds.
+    IdleTimeout *time.Duration
     // contains filtered or unexported fields
 }
 ```

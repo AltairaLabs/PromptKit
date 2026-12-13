@@ -167,7 +167,14 @@ func (s *CompositionStage) execute(ctx context.Context, msg *types.Message) (jso
 		s.emitter.CompositionStartedCtx(ctx, s.name, inputBytes)
 	}
 	start := time.Now()
+	// The steps run as sub-pipelines and tool calls whose activity the
+	// enclosing pipeline never sees, so the composition holds its idle timer
+	// open while they work (#3047). A stalled step is still bounded: a prompt
+	// or agent step by its own sub-pipeline's idle timer, a tool step by its
+	// TimeoutMs, and the whole turn by ExecutionTimeout.
+	stopKeepAlive := core.KeepIdleAlive(ctx)
 	result, execErr := s.eng.Execute(ctx, s.comp, inputBytes)
+	stopKeepAlive()
 	if s.emitter != nil {
 		var outputBytes json.RawMessage
 		if result != nil {

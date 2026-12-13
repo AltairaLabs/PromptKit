@@ -1033,6 +1033,9 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			// The steps' tool calls count toward the workflow's
 			// max_tool_calls, as its states' calls do (#1785).
 			ToolCallRecorder: toolCallRecorder(cfg.WorkflowStateResolver),
+			// A step's provider that goes silent is cut off after the
+			// conversation's idle timeout, as the turn's own would be (#3047).
+			IdleTimeout: cfg.IdleTimeout,
 		}
 		name := cfg.CompositionName
 		if name == "" {
