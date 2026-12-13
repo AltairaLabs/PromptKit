@@ -441,6 +441,39 @@ func innerEvalType(params map[string]any) (string, bool) {
 	return t, ok && t != ""
 }
 
+// maxWrapperDepth bounds UnwrapCheck. Real packs nest at most two deep
+// (guardrail around assertion); the bound only stops a params map that
+// contains itself.
+const maxWrapperDepth = 8
+
+// UnwrapCheck returns the check a declaration actually runs. For an assertion
+// or guardrail wrapper that is the eval named by its eval_type param, with the
+// eval_params the wrapper hands it, following nested wrappers to the innermost
+// check. Any other type, or a wrapper without a usable eval_type, is returned
+// as given.
+//
+// A caller asking what a check needs (a judge, a classifier, a provider key)
+// has to ask the wrapped check: the wrapper itself needs nothing, and reads its
+// inner check's settings from eval_params rather than its own params.
+func UnwrapCheck(checkType string, params map[string]any) (innerType string, innerParams map[string]any) {
+	for range maxWrapperDepth {
+		if !isWrapperType(checkType) {
+			break
+		}
+		inner, ok := innerEvalType(params)
+		if !ok {
+			break
+		}
+		checkType, params = inner, extractEvalParams(params)
+	}
+	return checkType, params
+}
+
+// isWrapperType reports whether an eval type delegates to an inner eval.
+func isWrapperType(t string) bool {
+	return t == WrapperTypeAssertion || t == WrapperTypeGuardrail
+}
+
 // prepareInner resolves a wrapper's inner handler and the params to call it
 // with, applying the same treatment the direct declaration path gives an eval:
 // the inner type's defaults, its param aliases, and its own ValidateParams.
