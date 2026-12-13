@@ -86,8 +86,8 @@ func WithHistory(msgs []types.Message) SendOption {
 //     most 1000 messages and 16 MiB together (see WithMaxHistorySize); the
 //     stored messages an echo repeats are not counted, so a long thread
 //     echoed back is held only to what it adds. A message's size counts its
-//     text, its media's inline data, its tool calls' arguments and its tool
-//     result's parts.
+//     text, its media's inline data, its tool calls' arguments, its tool
+//     result's parts and its JSON-encoded Meta.
 //
 // A new message is stored without its reasoning (the conversation did not
 // produce it, so it is not replayed to the provider), and given a stable id

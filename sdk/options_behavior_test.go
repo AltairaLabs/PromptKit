@@ -125,3 +125,35 @@ func TestConv_WithMaxMessageSizeRejectsBeforeTheProvider(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, w.chatRequests(), 1)
 }
+
+// WithMaxMessageSize counts the metadata WithMessageMetadata attaches, on Send
+// and on Stream: "hi" with {"message_metadata":{"k":"vvvvvvvvvv"}}, 2 + 39
+// bytes, is over a 40-byte limit and within a 41-byte one.
+func TestConv_WithMaxMessageSizeCountsWithMessageMetadata(t *testing.T) {
+	md := WithMessageMetadata(map[string]any{"k": "vvvvvvvvvv"})
+	streamErr := func(conv *Conversation) error {
+		var last error
+		for chunk := range conv.Stream(context.Background(), "hi", md) {
+			if chunk.Error != nil {
+				last = chunk.Error
+			}
+		}
+		return last
+	}
+	sendErr := func(conv *Conversation) error {
+		_, err := conv.Send(context.Background(), "hi", md)
+		return err
+	}
+	for name, send := range map[string]func(*Conversation) error{"send": sendErr, "stream": streamErr} {
+		t.Run(name, func(t *testing.T) {
+			w := newConvWire(t)
+			err := send(openConv(t, w, WithMaxMessageSize(40)))
+			require.ErrorIs(t, err, ErrMessageTooLarge)
+			assert.EqualError(t, err, "message exceeds maximum size: 41 bytes exceeds limit of 40 bytes")
+			assert.Empty(t, w.chatRequests())
+
+			require.NoError(t, send(openConv(t, w, WithMaxMessageSize(41))))
+			assert.Len(t, w.chatRequests(), 1)
+		})
+	}
+}

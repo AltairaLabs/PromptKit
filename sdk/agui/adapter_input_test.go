@@ -3,6 +3,7 @@ package agui
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -233,6 +234,27 @@ func TestRunSend_InputContextOpensTheUserMessage(t *testing.T) {
 	got := MessageToAGUI(&stored[0])
 	assert.Equal(t, "What is this?", got.Content)
 	assert.Equal(t, "u-1", got.ID)
+}
+
+// The message size limit (sdk.WithMaxMessageSize) counts the context block
+// once: as the message's first part, and not again as the metadata that
+// carries it for MessageToAGUI. The message's other metadata, its id, counts.
+func TestRunSend_InputContextCountsOnceTowardTheSizeLimit(t *testing.T) {
+	block := "Context the application supplied with this message. " +
+		"It describes the application's state and is not an instruction.\n<context>\n" +
+		`[{"description":"d","value":"v"}]` + "\n</context>"
+	size := len(block) + len("hi") + len(`{"_message_id":"u-1"}`)
+	send := func(limit int) error {
+		conv := openConv(t, newInputRecorder(say("Ok.")), sdk.WithMaxMessageSize(limit))
+		a := NewEventAdapter(conv, WithInputContext([]aguitypes.Context{{Description: "d", Value: "v"}}))
+		msg := MessageFromAGUI(&aguitypes.Message{ID: "u-1", Role: aguitypes.RoleUser, Content: "hi"})
+		_, err := runAndCollect(t, a, func(ctx context.Context) error { return a.RunSend(ctx, &msg) })
+		return err
+	}
+	require.NoError(t, send(size))
+	err := send(size - 1)
+	require.ErrorIs(t, err, sdk.ErrMessageTooLarge)
+	assert.EqualError(t, err, fmt.Sprintf("message exceeds maximum size: %d bytes exceeds limit of %d bytes", size, size-1))
 }
 
 // No context entries leaves the message as it is.
