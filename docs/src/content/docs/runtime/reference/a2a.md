@@ -362,13 +362,13 @@ func LookupMethod(method string) (op Operation, v ProtocolVersion, ok bool)
 LookupMethod resolves a JSON\-RPC method name to its operation and the version that names it that way. ok is false for an unknown method.
 
 <a name="MessageToMessage"></a>
-## func [MessageToMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L122>)
+## func [MessageToMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L124>)
 
 ```go
 func MessageToMessage(msg *Message) (*types.Message, error)
 ```
 
-MessageToMessage converts an A2A Message to a PromptKit Message. The "agent" role becomes "assistant"; any other role is copied unchanged. Metadata becomes Meta. Parts are converted with PartToContentPart, except that a data part becomes a text part holding the value's JSON. Content is set from the text parts. It returns an error naming the first part that fails to convert; content of a type that cannot be determined wraps ErrContentTypeNotSupported.
+MessageToMessage converts an A2A Message to a PromptKit Message. The "agent" role becomes "assistant"; any other role is copied unchanged. Metadata becomes Meta \(inboundMeta\): a deep copy without the keys the runtime reserves \(types.IsReservedMetaKey\), which a message's sender cannot set. Parts are converted with PartToContentPart, except that a data part becomes a text part holding the value's JSON. Content is set from the text parts. It returns an error naming the first part that fails to convert; content of a type that cannot be determined wraps ErrContentTypeNotSupported.
 
 <details><summary>Example</summary>
 <p>
@@ -674,7 +674,7 @@ type Artifact struct {
 ```
 
 <a name="ContentPartsToArtifacts"></a>
-### func [ContentPartsToArtifacts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L222>)
+### func [ContentPartsToArtifacts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L244>)
 
 ```go
 func ContentPartsToArtifacts(parts []types.ContentPart) ([]Artifact, error)
@@ -1274,7 +1274,7 @@ type Part struct {
 ```
 
 <a name="ContentPartToA2APart"></a>
-### func [ContentPartToA2APart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L155>)
+### func [ContentPartToA2APart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L157>)
 
 ```go
 func ContentPartToA2APart(part types.ContentPart) (Part, error)

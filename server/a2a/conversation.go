@@ -165,6 +165,24 @@ type ResumableConversation interface {
 	ResumeStream(ctx context.Context) <-chan StreamEvent
 }
 
+// AdmittingConversation is a Conversation that can refuse a caller's message
+// or client tool result before a turn starts: one over its size limit, say
+// (the SDK's WithMaxMessageSize). The server asks it before the task records
+// the message, so a refused message is not stored in the task's history and
+// none of its tool results is submitted; the task fails with the refusal's
+// text, as it fails a turn that returns an error.
+type AdmittingConversation interface {
+	Conversation
+	// AdmitMessage returns an error when the conversation would refuse msg,
+	// the caller's message as a2a.MessageToMessage converts it.
+	AdmitMessage(msg *types.Message) error
+	// AdmitToolResult returns an error when the conversation would refuse
+	// result as the result of the client tool call callID. For a call the
+	// caller declined, result is the reason it gave, which the model is
+	// given in the result's place.
+	AdmitToolResult(callID string, result any) error
+}
+
 // ConversationOpener creates or retrieves a conversation for a given context ID.
 // NewServer calls it once per context ID and caches the result.
 type ConversationOpener func(contextID string) (Conversation, error)

@@ -322,7 +322,7 @@ func (c *Conversation) SendToolResult(ctx context.Context, callID string, result
 	if awaitErr := c.checkAwaited(ctx, callID); awaitErr != nil {
 		return awaitErr
 	}
-	res, err := clientResolution(callID, result, nil, nil)
+	res, err := c.sizedClientAnswer(callID, result, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -352,7 +352,7 @@ func (c *Conversation) SendToolResultMultimodal(ctx context.Context, callID stri
 	if len(parts) == 0 {
 		return fmt.Errorf("parts must not be empty")
 	}
-	res, err := clientResolution(callID, nil, parts, nil)
+	res, err := c.sizedClientAnswer(callID, nil, parts, nil)
 	if err != nil {
 		return err
 	}
@@ -1063,7 +1063,7 @@ func (c *Conversation) FailClientTool(ctx context.Context, callID string, partia
 	if err == nil {
 		return fmt.Errorf("FailClientTool needs an error")
 	}
-	res, resErr := clientResolution(callID, partial, nil, err)
+	res, resErr := c.sizedClientAnswer(callID, partial, nil, err)
 	if resErr != nil {
 		return resErr
 	}

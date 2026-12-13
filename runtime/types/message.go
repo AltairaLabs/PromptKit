@@ -183,6 +183,21 @@ const MetaInjectedContext = "_injected_context"
 // A message stored before ids were assigned has none; ID returns "" for it.
 const MetaMessageID = "_message_id"
 
+// MetaReservedPrefix starts the Message.Meta keys the runtime reserves for
+// itself, those that change what it does with a message
+// (MetaExcludedFromModel, MetaMessageID, MetaBlockedInput, ...). Metadata
+// from a source the host does not control, such as a remote A2A caller's
+// message metadata, must not set them; see IsReservedMetaKey. The keys a
+// voice session sets on its replies (MetaCallerTurn, MetaHeardMs, ...) do not
+// start with it.
+const MetaReservedPrefix = "_"
+
+// IsReservedMetaKey reports whether key is a Message.Meta key the runtime
+// reserves for itself: one that starts with MetaReservedPrefix.
+func IsReservedMetaKey(key string) bool {
+	return strings.HasPrefix(key, MetaReservedPrefix)
+}
+
 // ID returns the message's stable id (MetaMessageID), or "" when it has none.
 func (m *Message) ID() string {
 	if m == nil {

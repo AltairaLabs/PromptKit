@@ -91,6 +91,35 @@ func (a *convAdapter) SendToolResult(callID string, result any) error {
 	return a.c.SendToolResult(context.Background(), callID, result)
 }
 
+// admitter is the part of *Conversation that answers the server's
+// admission questions (a2aserver.AdmittingConversation).
+type admitter interface {
+	admitMessage(msg *types.Message) error
+	admitToolResult(callID string, result any) error
+}
+
+// AdmitMessage implements a2aserver.AdmittingConversation: it refuses a
+// message Send would refuse for its size (WithMaxMessageSize), before the
+// server stores it in the task's history.
+func (a *convAdapter) AdmitMessage(msg *types.Message) error {
+	if ad, ok := a.c.(admitter); ok {
+		return ad.admitMessage(msg)
+	}
+	return nil
+}
+
+// AdmitToolResult implements a2aserver.AdmittingConversation: it refuses a
+// client tool result SendToolResult would refuse for its size
+// (WithMaxMessageSize), before the server stores the message carrying it.
+func (a *convAdapter) AdmitToolResult(callID string, result any) error {
+	if ad, ok := a.c.(admitter); ok {
+		return ad.admitToolResult(callID, result)
+	}
+	return nil
+}
+
+var _ a2aserver.AdmittingConversation = (*convAdapter)(nil)
+
 // RejectClientTool implements a2aserver.ResumableConversation.
 func (a *convAdapter) RejectClientTool(callID, reason string) {
 	a.c.RejectClientTool(context.Background(), callID, reason)
