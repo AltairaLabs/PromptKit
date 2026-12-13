@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
@@ -213,6 +214,12 @@ type CompositionExecutorDeps struct {
 	// a tool step fails with it without running, and an agent step's turn
 	// ends with it (RFC 0020 rule 3). Nil counts nothing.
 	ToolCallRecorder ToolCallRecorder
+
+	// IdleTimeout, when set, is the idle timeout of each prompt and agent
+	// step's sub-pipeline (PipelineConfig.IdleTimeout): pass the enclosing
+	// pipeline's, so a step whose provider goes silent is cut off after the
+	// window the host chose. 0 disables it. Nil: DefaultIdleTimeoutSeconds.
+	IdleTimeout *time.Duration
 
 	// presented, set by the composition stage, gathers the files the steps'
 	// calls present, for the turn's reply (types.MetaPresentedOutputs). Nil
@@ -552,7 +559,8 @@ func (deps CompositionExecutorDeps) execLLM(
 
 	provStage := deps.stepProviderStage(step, provider, policy, cfg, turnState)
 
-	pipe, err := NewPipelineBuilder().Chain(promptStage, templateStage, toolsOverride, provStage).Build()
+	pipe, err := NewPipelineBuilderWithConfig(deps.stepPipelineConfig()).
+		Chain(promptStage, templateStage, toolsOverride, provStage).Build()
 	if err != nil {
 		return nil, fmt.Errorf("building sub-pipeline: %w", err)
 	}
@@ -586,6 +594,16 @@ func (deps CompositionExecutorDeps) execLLM(
 		return nil, errors.New("sub-pipeline produced no response")
 	}
 	return responseToJSON(res.Response, step.OutputSchema != "", step.ID)
+}
+
+// stepPipelineConfig is the config of a prompt or agent step's sub-pipeline:
+// the defaults, with IdleTimeout when set.
+func (deps CompositionExecutorDeps) stepPipelineConfig() *PipelineConfig {
+	cfg := DefaultPipelineConfig()
+	if deps.IdleTimeout != nil {
+		cfg.IdleTimeout = *deps.IdleTimeout
+	}
+	return cfg
 }
 
 // approvalHeldError fails a step whose tool call is held for an approval the
