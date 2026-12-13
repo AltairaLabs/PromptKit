@@ -371,29 +371,18 @@ func isUnusableValidatorErr(err error) bool {
 // existed to prevent.
 //
 // A wrapper type carries the real check in eval_type, and the default belongs
-// to that inner check rather than to the wrapper. Without this, `type: guardrail`
-// wrapping an input-gating check reverted to output and disarmed it while
-// appearing configured.
+// to that inner check rather than to the wrapper — the innermost one, when
+// wrappers nest. Without this, `type: guardrail` wrapping an input-gating check
+// reverted to output and disarmed it while appearing configured.
 func resolveDirection(typeName string, normalized, raw map[string]any) string {
 	if d, ok := directionFrom(normalized, typeName); ok {
 		return d
 	}
-	if inner, ok := innerEvalTypeOf(typeName, raw); ok {
-		if d, ok := directionFrom(evals.ApplyDefaults(inner, nil), typeName); ok {
-			return d
-		}
+	inner, _ := evals.UnwrapCheck(typeName, raw)
+	if d, ok := directionFrom(evals.ApplyDefaults(inner, nil), typeName); ok {
+		return d
 	}
 	return DirectionOutput
-}
-
-// innerEvalTypeOf returns the eval type a wrapper delegates to, and whether
-// this type name is a wrapper at all.
-func innerEvalTypeOf(typeName string, params map[string]any) (string, bool) {
-	if typeName != evals.WrapperTypeGuardrail && typeName != evals.WrapperTypeAssertion {
-		return "", false
-	}
-	inner, ok := params["eval_type"].(string)
-	return inner, ok && inner != ""
 }
 
 // directionFrom reads and validates a direction value, warning rather than

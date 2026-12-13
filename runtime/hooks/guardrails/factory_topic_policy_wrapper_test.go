@@ -127,3 +127,31 @@ func TestTopicPolicy_WrappedRejectsInnerParamTypos(t *testing.T) {
 		})
 	}
 }
+
+// TestTopicPolicy_NestedWrapperInheritsTheInnermostDirection covers a wrapper
+// of a wrapper: `type: guardrail` around `eval_type: assertion` around
+// topic_policy. The direction default belongs to the check that actually runs,
+// however many wrappers sit around it. Resolving only one level looked up the
+// defaults of "assertion", found none, and fell back to output, so the
+// off-topic message reached the provider unjudged.
+func TestTopicPolicy_NestedWrapperInheritsTheInnermostDirection(t *testing.T) {
+	cls := &countingTopicClassifier{}
+	compiled, err := guardrails.CompileValidatorsWithRegistry([]prompt.ValidatorConfig{
+		{Type: "guardrail", Params: map[string]any{
+			"eval_type": "assertion",
+			"eval_params": map[string]any{
+				"eval_type":   "topic_policy",
+				"eval_params": topicPolicyParams(),
+			},
+		}},
+	}, nil)
+	require.NoError(t, err)
+	require.Len(t, compiled, 1)
+
+	decision := compiled[0].BeforeCall(ctxWithTopicClassifier(t, cls), offTopicRequest())
+
+	assert.False(t, decision.Allow,
+		"a doubly wrapped topic_policy must gate input exactly as a direct declaration does")
+	assert.Equal(t, 1, cls.calls,
+		"the classifier must judge the user's message when the check is wrapped twice")
+}
