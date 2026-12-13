@@ -30,7 +30,17 @@ func reportMedia() *types.MediaContent {
 		Data:     &b64,
 		MIMEType: types.MIMETypePDF,
 		Filename: "report.pdf",
-		Metadata: map[string]any{"size": 1234},
+		Metadata: reportMetadata(1234),
+	}
+}
+
+// reportMetadata is reportMedia's metadata, with size as given: an int as
+// the conversation sets it, a float64 as JSON decodes it.
+func reportMetadata(size any) map[string]any {
+	return map[string]any{
+		"size":     size,
+		"origin":   map[string]any{"tool": "pdf"},
+		"sections": []any{map[string]any{"title": "intro"}},
 	}
 }
 
@@ -40,7 +50,7 @@ func wantV1ReportPart() map[string]any {
 		"raw":       base64.StdEncoding.EncodeToString(reportBytes),
 		"mediaType": types.MIMETypePDF,
 		"filename":  "report.pdf",
-		"metadata":  map[string]any{"size": float64(1234)},
+		"metadata":  reportMetadata(float64(1234)),
 	}
 }
 
@@ -53,7 +63,7 @@ func wantV03ReportPart() map[string]any {
 			"mimeType": types.MIMETypePDF,
 			"name":     "report.pdf",
 		},
-		"metadata": map[string]any{"size": float64(1234)},
+		"metadata": reportMetadata(float64(1234)),
 	}
 }
 
@@ -82,6 +92,7 @@ func TestMediaFilename_StreamedArtifactV1(t *testing.T) {
 
 	// The conversation changing its map afterwards does not change the task.
 	media.Metadata["size"] = 0
+	media.Metadata["origin"].(map[string]any)["tool"] = "changed"
 	taskID := events[0]["task"].(map[string]any)["id"].(string)
 	stored := rawResult(t, rawRPC(t, ts, "1.0", a2a.MethodV1GetTask, a2a.GetTaskRequest{ID: taskID}))
 	artifacts := stored["artifacts"].([]any)
@@ -133,12 +144,15 @@ func TestMediaFilename_SendMessageResult(t *testing.T) {
 	// The stored task keeps its own copy of the metadata: neither the
 	// conversation's map nor a copy a reader changes reaches it.
 	media.Metadata["size"] = 0
+	media.Metadata["origin"].(map[string]any)["tool"] = "changed"
 	read, err := srv.taskStore.Get(task["id"].(string))
 	require.NoError(t, err)
 	read.Artifacts[0].Parts[0].Metadata["size"] = -1
+	read.Artifacts[0].Parts[0].Metadata["origin"].(map[string]any)["tool"] = "reader"
+	read.Artifacts[0].Parts[0].Metadata["sections"].([]any)[0].(map[string]any)["title"] = "reader"
 	again, err := srv.taskStore.Get(task["id"].(string))
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"size": 1234}, again.Artifacts[0].Parts[0].Metadata)
+	assert.Equal(t, reportMetadata(1234), again.Artifacts[0].Parts[0].Metadata)
 	assert.Equal(t, "report.pdf", again.Artifacts[0].Parts[0].Filename)
 }
 

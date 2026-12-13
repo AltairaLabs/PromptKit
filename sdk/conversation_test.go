@@ -1492,6 +1492,27 @@ func TestMessageSizeValidation(t *testing.T) {
 		assert.Same(t, userMsg, msg)
 	})
 
+	t.Run("media filename and metadata count toward the limit", func(t *testing.T) {
+		conv := newTestConversation()
+		data := "QQ==" // 4 bytes of base64
+		userMsg := &types.Message{
+			Role: "user",
+			Parts: []types.ContentPart{{Type: types.ContentTypeDocument, Media: &types.MediaContent{
+				Data: &data, MIMEType: types.MIMETypePlainText,
+				Filename: "a.txt",                         // 5 bytes
+				Metadata: map[string]any{"k": "vvvvvvvv"}, // {"k":"vvvvvvvv"} is 16 bytes
+			}}},
+		}
+		conv.config.maxMessageSize = 24
+		_, err := conv.buildUserMessage(userMsg)
+		require.ErrorIs(t, err, ErrMessageTooLarge, "4 + 5 + 16 = 25 bytes, over a 24-byte limit")
+
+		conv.config.maxMessageSize = 25
+		msg, err := conv.buildUserMessage(userMsg)
+		require.NoError(t, err)
+		assert.Same(t, userMsg, msg)
+	})
+
 	t.Run("default limit allows normal messages", func(t *testing.T) {
 		conv := newTestConversation()
 		// config.maxMessageSize is 0, so defaultMaxMessageSize (10MB) is used

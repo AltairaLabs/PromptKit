@@ -37,6 +37,15 @@ func TestContentPartToA2APart_CarriesFilenameAndMetadata(t *testing.T) {
 	}
 }
 
+// nestedMetadata returns metadata with a map and a slice of maps nested in it.
+func nestedMetadata() map[string]any {
+	return map[string]any{
+		"size":   1234,
+		"origin": map[string]any{"src": "a"},
+		"tags":   []any{map[string]any{"n": "x"}},
+	}
+}
+
 // The part does not share its metadata map with the media it came from: a
 // conversation that changes its map afterwards does not change a part already
 // sent or stored.
@@ -49,14 +58,16 @@ func TestContentPartToA2APart_MetadataIsCopied(t *testing.T) {
 	}
 	for name, media := range tests {
 		t.Run(name, func(t *testing.T) {
-			media.Metadata = map[string]any{"size": 1234}
+			media.Metadata = nestedMetadata()
 
 			got, err := ContentPartToA2APart(types.ContentPart{Type: types.ContentTypeDocument, Media: media})
 			require.NoError(t, err)
 			media.Metadata["size"] = 0
 			media.Metadata["extra"] = true
+			media.Metadata["origin"].(map[string]any)["src"] = "b"
+			media.Metadata["tags"].([]any)[0].(map[string]any)["n"] = "y"
 
-			assert.Equal(t, map[string]any{"size": 1234}, got.Metadata)
+			assert.Equal(t, nestedMetadata(), got.Metadata)
 		})
 	}
 }
@@ -84,18 +95,19 @@ func TestPartToContentPart_CarriesFilenameAndMetadata(t *testing.T) {
 	for name, part := range tests {
 		t.Run(name, func(t *testing.T) {
 			part.Filename = "report.pdf"
-			part.Metadata = map[string]any{"size": float64(1234)}
+			part.Metadata = map[string]any{"size": float64(1234), "origin": map[string]any{"src": "a"}}
 
 			got, err := PartToContentPart(&part)
 
 			require.NoError(t, err)
 			require.NotNil(t, got.Media)
 			assert.Equal(t, "report.pdf", got.Media.Filename)
-			assert.Equal(t, map[string]any{"size": float64(1234)}, got.Media.Metadata)
+			want := map[string]any{"size": float64(1234), "origin": map[string]any{"src": "a"}}
+			assert.Equal(t, want, got.Media.Metadata)
 
 			part.Metadata["size"] = float64(0)
-			assert.Equal(t, map[string]any{"size": float64(1234)}, got.Media.Metadata,
-				"the media must not share the part's metadata map")
+			part.Metadata["origin"].(map[string]any)["src"] = "b"
+			assert.Equal(t, want, got.Media.Metadata, "the media must not share the part's metadata")
 		})
 	}
 }
