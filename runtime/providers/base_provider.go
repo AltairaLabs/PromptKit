@@ -590,22 +590,24 @@ func transportAuthorizer(cred Credential, custom map[string]string) func(context
 	}
 }
 
-// StreamIdleTimeout returns the configured SSE body idle timeout or the
-// package default (DefaultStreamIdleTimeout) when none is set.
+// StreamIdleTimeout returns the configured SSE body idle timeout, the
+// package default (DefaultStreamIdleTimeout) when none is set, or zero when
+// the timeout is turned off. NewIdleTimeoutReader takes zero as "no watchdog".
 func (b *BaseProvider) StreamIdleTimeout() time.Duration {
-	if b.streamIdleTimeout > 0 {
+	switch {
+	case b.streamIdleTimeout > 0:
 		return b.streamIdleTimeout
+	case b.streamIdleTimeout < 0:
+		return 0
+	default:
+		return DefaultStreamIdleTimeout
 	}
-	return DefaultStreamIdleTimeout
 }
 
-// SetStreamIdleTimeout configures the SSE body idle timeout. A zero or
-// negative value resets to DefaultStreamIdleTimeout.
+// SetStreamIdleTimeout configures the SSE body idle timeout. Zero resets to
+// DefaultStreamIdleTimeout; a negative value (DurationOff) turns the timeout
+// off, so a stream may stay silent for as long as its context allows.
 func (b *BaseProvider) SetStreamIdleTimeout(d time.Duration) {
-	if d <= 0 {
-		b.streamIdleTimeout = 0
-		return
-	}
 	b.streamIdleTimeout = d
 }
 

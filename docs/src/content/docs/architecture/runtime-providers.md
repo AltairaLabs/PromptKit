@@ -217,7 +217,7 @@ sequenceDiagram
 
 Streaming differs from a plain call in three ways.
 
-A stalled stream is cut off. If no bytes arrive for `DefaultStreamIdleTimeout` (30 seconds, configurable per provider), the response body closes. Reasoning chunks count as activity.
+A stalled stream is cut off. If no bytes arrive for `DefaultStreamIdleTimeout` (30 seconds, configurable per provider), the response body closes. Reasoning chunks count as activity. A provider set to `DurationOff` (`stream_idle_timeout: "0s"`) has no idle timer.
 
 Request timeouts do not apply to streams. A streaming call lasts as long as the model keeps sending data, and context cancellation ends it.
 

@@ -74,7 +74,7 @@ func init() {
 // request_timeout. Either alone is fine; with both, neither would be
 // obviously the one in force.
 func checkTimeoutConflict(spec inference.ProviderSpec) error {
-	if _, ok := spec.AdditionalConfig[timeoutConfigKey]; ok && spec.Tuning.RequestTimeout > 0 {
+	if _, ok := spec.AdditionalConfig[timeoutConfigKey]; ok && spec.Tuning.RequestTimeout != 0 {
 		return fmt.Errorf("inference: %s: set either additional_config.%s or request_timeout, not both",
 			spec.Type, timeoutConfigKey)
 	}

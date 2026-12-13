@@ -720,3 +720,66 @@ func TestOpenStreamWithRetry_ErrorIncludesStatusAndBody(t *testing.T) {
 		t.Errorf("error should include response body: %q", msg)
 	}
 }
+
+// DurationOff on either delay makes every retry wait zero; zero still means
+// the default backoff.
+func TestStreamRetryPolicy_DelayOffRetriesAtOnce(t *testing.T) {
+	t.Parallel()
+	for _, p := range []StreamRetryPolicy{
+		{Enabled: true, InitialDelay: DurationOff},
+		{Enabled: true, InitialDelay: time.Second, MaxDelay: DurationOff},
+		{Enabled: true, InitialDelay: -time.Second, MaxDelay: -time.Second},
+	} {
+		for attempt := range 10 {
+			if d := p.BackoffFor(attempt); d != 0 {
+				t.Errorf("%+v: BackoffFor(%d) = %v, want 0", p, attempt, d)
+			}
+		}
+		if d, ok := p.RetryDelay(0, 0); d != 0 || !ok {
+			t.Errorf("%+v: RetryDelay(0, 0) = (%v, %v), want (0, true)", p, d, ok)
+		}
+		if d, ok := p.RetryDelay(0, 40*time.Millisecond); d != 40*time.Millisecond || !ok {
+			t.Errorf("%+v: RetryDelay honors Retry-After: got (%v, %v), want (40ms, true)", p, d, ok)
+		}
+	}
+	if got := (StreamRetryPolicy{InitialDelay: DurationOff}).InitialDelayOrDefault(); got != 0 {
+		t.Errorf("InitialDelayOrDefault() with DurationOff = %v, want 0", got)
+	}
+	if got := (StreamRetryPolicy{MaxDelay: DurationOff}).MaxDelayOrDefault(); got != 0 {
+		t.Errorf("MaxDelayOrDefault() with DurationOff = %v, want 0", got)
+	}
+	if got := (StreamRetryPolicy{}).InitialDelayOrDefault(); got != DefaultStreamRetryInitialDelay {
+		t.Errorf("InitialDelayOrDefault() unset = %v, want the default", got)
+	}
+	if got := (StreamRetryPolicy{}).MaxDelayOrDefault(); got != DefaultStreamRetryMaxDelay {
+		t.Errorf("MaxDelayOrDefault() unset = %v, want the default", got)
+	}
+}
+
+// With both delays off, a retry after a 503 goes out at once: three attempts
+// finish well inside the default backoff's first wait.
+func TestOpenStreamWithRetry_DelayOffRetriesWithoutWaiting(t *testing.T) {
+	t.Parallel()
+	var hits atomic.Int32
+	server := streamTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		http.Error(w, "busy", http.StatusServiceUnavailable)
+	})
+	defer server.Close()
+
+	policy := StreamRetryPolicy{Enabled: true, MaxAttempts: 3, InitialDelay: DurationOff, MaxDelay: DurationOff}
+	start := time.Now()
+	_, err := OpenStreamWithRetry(context.Background(), policy, "test", 0,
+		func(ctx context.Context) (*http.Request, error) {
+			return http.NewRequestWithContext(ctx, http.MethodPost, server.URL, http.NoBody)
+		}, server.Client())
+	if err == nil {
+		t.Fatal("expected the 503s to fail the stream")
+	}
+	if got := hits.Load(); got != 3 {
+		t.Errorf("server saw %d attempts, want 3", got)
+	}
+	if elapsed := time.Since(start); elapsed > 200*time.Millisecond {
+		t.Errorf("three attempts took %v; with no retry delay they should not wait", elapsed)
+	}
+}

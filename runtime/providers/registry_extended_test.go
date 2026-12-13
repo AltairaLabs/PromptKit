@@ -93,6 +93,30 @@ func TestCreateProviderFromSpec_AppliesTimeouts(t *testing.T) {
 		}
 	})
 
+	t.Run("DurationOff removes both timeouts", func(t *testing.T) {
+		prov, err := CreateProviderFromSpec(ProviderSpec{
+			ID:                "t-off",
+			Type:              typeName,
+			RequestTimeout:    DurationOff,
+			StreamIdleTimeout: DurationOff,
+		})
+		if err != nil {
+			t.Fatalf("CreateProviderFromSpec returned error: %v", err)
+		}
+		tp := prov.(*timeoutAwareProvider)
+		if got := tp.GetHTTPClient().Timeout; got != 0 {
+			t.Errorf("request client timeout = %v, want 0 (none)", got)
+		}
+		if got := tp.StreamIdleTimeout(); got != 0 {
+			t.Errorf("StreamIdleTimeout() = %v, want 0 (watchdog off)", got)
+		}
+		// Setting zero afterwards restores the default.
+		tp.SetStreamIdleTimeout(0)
+		if got := tp.StreamIdleTimeout(); got != DefaultStreamIdleTimeout {
+			t.Errorf("StreamIdleTimeout() after SetStreamIdleTimeout(0) = %v, want the default", got)
+		}
+	})
+
 	t.Run("applies only the set timeout when the other is zero", func(t *testing.T) {
 		prov, err := CreateProviderFromSpec(ProviderSpec{
 			ID:             "t3",
