@@ -81,11 +81,16 @@ func isUnionTyped(prop any) bool {
 // would go over without strict and with the caller's schema. The output
 // schema spends the budget first, since it is always constrained. Without
 // this, a valid tool set (nine MCP tools with 27 optional parameters between
-// them) fails every request with a 400.
+// them) fails every request with a 400. Once the API has refused this
+// provider's strict tools as too large a grammar (withStrictGrammarFallback),
+// every tool is sent without strict.
 func (p *ToolProvider) fitStrictTools(tools any, out *claudeOutputConfig) any {
 	declared, ok := tools.([]claudeTool)
 	if !ok {
 		return tools
+	}
+	if p.strictRefused != nil && p.strictRefused.Load() {
+		return nonStrictTools(declared)
 	}
 	var spent strictCost
 	if out != nil {
