@@ -454,9 +454,7 @@ func TestPredictWithTools_VLLMParams(t *testing.T) {
 		"best_of":             3,
 		"ignore_eos":          true,
 		"skip_special_tokens": true,
-		"guided_json":         map[string]interface{}{"type": "object"},
 		"guided_regex":        "test.*",
-		"guided_choice":       []string{"a", "b", "c"},
 	}
 	p := NewProvider("vllm-test", "test-model", server.URL, providers.ProviderDefaults{}, false, additionalConfig)
 
@@ -497,14 +495,9 @@ func TestPredictWithTools_VLLMParams(t *testing.T) {
 	if receivedReq["skip_special_tokens"] != true {
 		t.Error("Expected skip_special_tokens to be true")
 	}
-	if receivedReq["guided_json"] == nil {
-		t.Error("Expected guided_json to be set")
-	}
-	if receivedReq["guided_regex"] != "test.*" {
-		t.Error("Expected guided_regex to be set")
-	}
-	if receivedReq["guided_choice"] == nil {
-		t.Error("Expected guided_choice to be set")
+	// guided_regex is an alias: it is sent as structured_outputs.regex.
+	if got, _ := json.Marshal(receivedReq["structured_outputs"]); string(got) != `{"regex":"test.*"}` {
+		t.Errorf("structured_outputs = %s, want {\"regex\":\"test.*\"}", got)
 	}
 	if receivedReq["seed"] != float64(42) {
 		t.Error("Expected seed to be 42")

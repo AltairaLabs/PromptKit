@@ -337,7 +337,7 @@ func (p *Provider) buildToolRequest(
 }
 
 // addVLLMExtensionFields copies the set vLLM-specific request fields (seed,
-// beam search, guided decoding, ...) into the request map.
+// beam search, structured outputs, ...) into the request map.
 func addVLLMExtensionFields(reqMap map[string]any, vllmReq *vllmRequest) {
 	if vllmReq.Seed != nil {
 		reqMap["seed"] = vllmReq.Seed
@@ -354,17 +354,8 @@ func addVLLMExtensionFields(reqMap map[string]any, vllmReq *vllmRequest) {
 	if vllmReq.SkipSpecialTokens {
 		reqMap["skip_special_tokens"] = vllmReq.SkipSpecialTokens
 	}
-	if vllmReq.GuidedJSON != nil {
-		reqMap["guided_json"] = vllmReq.GuidedJSON
-	}
-	if vllmReq.GuidedRegex != "" {
-		reqMap["guided_regex"] = vllmReq.GuidedRegex
-	}
-	if vllmReq.GuidedGrammar != "" {
-		reqMap["guided_grammar"] = vllmReq.GuidedGrammar
-	}
-	if vllmReq.GuidedChoice != nil {
-		reqMap["guided_choice"] = vllmReq.GuidedChoice
+	if vllmReq.StructuredOutputs != nil {
+		reqMap[structuredOutputsKey] = vllmReq.StructuredOutputs
 	}
 }
 

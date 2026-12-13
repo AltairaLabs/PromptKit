@@ -107,14 +107,13 @@ type vllmRequest struct {
 	StreamOptions *vllmStreamOptions `json:"stream_options,omitempty"`
 
 	// vLLM-specific parameters
-	UseBeamSearch     bool                   `json:"use_beam_search,omitempty"`
-	BestOf            int                    `json:"best_of,omitempty"`
-	IgnoreEOS         bool                   `json:"ignore_eos,omitempty"`
-	SkipSpecialTokens bool                   `json:"skip_special_tokens,omitempty"`
-	GuidedJSON        map[string]interface{} `json:"guided_json,omitempty"`
-	GuidedRegex       string                 `json:"guided_regex,omitempty"`
-	GuidedGrammar     string                 `json:"guided_grammar,omitempty"`
-	GuidedChoice      []string               `json:"guided_choice,omitempty"`
+	UseBeamSearch     bool `json:"use_beam_search,omitempty"`
+	BestOf            int  `json:"best_of,omitempty"`
+	IgnoreEOS         bool `json:"ignore_eos,omitempty"`
+	SkipSpecialTokens bool `json:"skip_special_tokens,omitempty"`
+	// StructuredOutputs constrains decoding (json, regex, choice, grammar,
+	// json_object); see structuredOutputs for where it comes from.
+	StructuredOutputs map[string]any `json:"structured_outputs,omitempty"`
 }
 
 // vllmStreamOptions requests that the OpenAI-compatible streaming endpoint
@@ -390,19 +389,8 @@ func (p *Provider) buildRequest( // NOSONAR
 		if skipSpecialTokens, ok := p.additionalConfig["skip_special_tokens"].(bool); ok {
 			vllmReq.SkipSpecialTokens = skipSpecialTokens
 		}
-		if guidedJSON, ok := p.additionalConfig["guided_json"].(map[string]interface{}); ok {
-			vllmReq.GuidedJSON = guidedJSON
-		}
-		if guidedRegex, ok := p.additionalConfig["guided_regex"].(string); ok {
-			vllmReq.GuidedRegex = guidedRegex
-		}
-		if guidedGrammar, ok := p.additionalConfig["guided_grammar"].(string); ok {
-			vllmReq.GuidedGrammar = guidedGrammar
-		}
-		if guidedChoice, ok := configStrings(p.additionalConfig["guided_choice"]); ok {
-			vllmReq.GuidedChoice = guidedChoice
-		}
 	}
+	vllmReq.StructuredOutputs = structuredOutputs(p.additionalConfig, req.ResponseFormat)
 
 	return vllmReq
 }
