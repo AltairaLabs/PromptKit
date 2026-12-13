@@ -299,8 +299,8 @@ func SamplePercentage(e *EvalDef) float64 {
 // When no explicit groups are configured, returns DefaultGroupsForType(e.Type),
 // which includes DefaultEvalGroup plus well-known classification groups
 // (fast-running, long-running, external) based on the eval type. An
-// "assertion" or "guardrail" wrapper is classified by the eval it wraps (its
-// eval_type param), since that is the work it does.
+// "assertion" or "guardrail" wrapper is classified by the check it runs, found
+// by UnwrapCheck through any nested wrappers, since that is the work it does.
 // When explicit groups are set, returns them as-is (overriding defaults).
 func Groups(e *EvalDef) []string {
 	if e == nil {
@@ -309,12 +309,8 @@ func Groups(e *EvalDef) []string {
 	if len(e.Groups) != 0 {
 		return e.Groups
 	}
-	if e.Type == WrapperTypeAssertion || e.Type == WrapperTypeGuardrail {
-		if inner, ok := innerEvalType(e.Params); ok {
-			return DefaultGroupsForType(inner)
-		}
-	}
-	return DefaultGroupsForType(e.Type)
+	inner, _ := UnwrapCheck(e.Type, e.Params)
+	return DefaultGroupsForType(inner)
 }
 
 // Values dereferences a slice of eval pointers into values.

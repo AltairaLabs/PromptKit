@@ -259,6 +259,16 @@ The `openai` and `nvidia-topic-control` inference types read the label probabili
 | Use an endpoint that returns logprobs | no change; the answer text is not consulted | none |
 | Call `Infer` on the `openai` provider and get a response with no choices | the error `inference: response carried no choices` | none |
 
+#### A wrapper of a wrapper is classified by the check it runs
+
+An `assertion` or `guardrail` whose `eval_type` is itself a wrapper was classified by that wrapper instead of the check at the bottom. Its default groups were those of `assertion` (`fast-running`), and as a pack validator it took the `direction` default of `assertion` (none, so `output`). Both now come from the innermost check, as they already did for one wrapper and for the provider keys `sdk.Open` checks.
+
+| If you | You will see | Change |
+|---|---|---|
+| Nest a judge, A2A or REST eval two wrappers deep and select evals with `WithEvalGroups` | it is in `long-running` and `external`, not `fast-running` | add `groups` to the eval to keep it in `fast-running` |
+| Nest `topic_policy` two wrappers deep as a pack validator | it gates the user's input before the provider call, where it judged only the reply | set `direction: output` on the validator to keep the old side |
+| Nest `topic_policy` two wrappers deep as a pack validator with `stream_hold` set | the pack fails to load with `stream_hold "...": an input guardrail holds no reply` | drop `stream_hold`, or set `direction: output` to keep holding the reply |
+
 ### Packs
 
 #### Compiled prompts no longer carry a pipeline block
