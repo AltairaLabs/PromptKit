@@ -369,8 +369,9 @@ func TestPredict_WithVLLMParams(t *testing.T) {
 		if !req.IgnoreEOS {
 			t.Error("Expected ignore_eos to be true")
 		}
-		if req.GuidedJSON == nil {
-			t.Error("Expected guided_json to be set")
+		// guided_json is an alias: it is sent as structured_outputs.json.
+		if got, _ := json.Marshal(req.StructuredOutputs); string(got) != `{"json":{"type":"object"}}` {
+			t.Errorf("structured_outputs = %s, want {\"json\":{\"type\":\"object\"}}", got)
 		}
 
 		resp := vllmChatResponse{

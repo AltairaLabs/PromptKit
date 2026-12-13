@@ -25,9 +25,12 @@ verified:
     - runtime/providers/openai/openai_tools.go
     - runtime/providers/openai/pricing_table.go
     - runtime/providers/provider.go
+    - runtime/providers/vllm/structured_outputs.go
+    - runtime/providers/vllm/structured_outputs_test.go
     - runtime/providers/vllm/vllm.go
     - runtime/providers/vllm/vllm_tools.go
     - runtime/types/message.go
+    - sdk/options.go
 ---
 Create runtime providers for OpenAI, Claude, Gemini, Azure OpenAI, Ollama and vLLM, and swap in the mock provider for tests.
 
@@ -305,8 +308,8 @@ provider := vllm.NewProvider(
     providers.ProviderDefaults{Temperature: 0.7, MaxTokens: 2048},
     false,
     map[string]interface{}{
-        "use_beam_search": false,
-        "guided_json":     jsonSchema,  // force structured output
+        "use_beam_search":    false,
+        "structured_outputs": map[string]interface{}{"json": jsonSchema}, // force structured output
     },
 )
 defer provider.Close()
@@ -334,13 +337,14 @@ All vLLM-specific settings go in `additional_config`. The provider reads these k
 | `best_of` | int | Generate *n* candidates server-side and return the best. Costs *n*× the compute. |
 | `ignore_eos` | bool | Keep generating past the EOS token, up to `max_tokens`. |
 | `skip_special_tokens` | bool | Strip special tokens from the returned text. |
-| `guided_json` | object | JSON Schema the output must satisfy. |
-| `guided_regex` | string | Regex the output must match. |
-| `guided_grammar` | string | GBNF grammar the output must follow. |
-| `guided_choice` | string[] | Closed set of permitted answers. |
+| `structured_outputs` | object | Decoding constraint, sent as written in vLLM's `structured_outputs` request field. Set one of `json` (JSON Schema), `regex`, `choice` (string list) or `grammar`. Other members, such as `disable_any_whitespace`, pass through with the constraint; a block with no constraint is not sent. |
+| `guided_json` | object or string | Alias for `structured_outputs.json`. |
+| `guided_regex` | string | Alias for `structured_outputs.regex`. |
+| `guided_grammar` | string | Alias for `structured_outputs.grammar`. |
+| `guided_choice` | string[] | Alias for `structured_outputs.choice`. |
 | `extra_body` | object | Extra request fields, merged into every request. See [Send server parameters with `extra_body`](#send-server-parameters-with-extra_body). |
 
-The four `guided_*` keys are mutually exclusive: vLLM applies one decoding constraint per request. The server enforces guided decoding, so the model cannot ignore it the way it can ignore a prompt instruction.
+The server enforces the constraint, so the model cannot ignore it the way it can ignore a prompt instruction. vLLM applies one constraint kind per request and rejects a request that sets two with a `400` error. The provider sends every constraint you set, so a conflicting config fails on the first request. A member set in `structured_outputs` wins over its `guided_*` alias.
 
 ```yaml
 id: local-llama
@@ -348,11 +352,16 @@ type: vllm
 model: meta-llama/Llama-3.2-3B-Instruct
 base_url: http://localhost:8000
 additional_config:
-  guided_choice: [refund, exchange, escalate]
+  structured_outputs:
+    choice: [refund, exchange, escalate]
   best_of: 4
 ```
 
-A value of the wrong type is ignored rather than rejected, so check a key that has no effect against the table before suspecting the server. Two keys accept the shapes a config decoder produces: `best_of` accepts a JSON number (an integer literal decodes to a float such as `4.0`) but refuses a fractional one, and `guided_choice` accepts the untyped sequence that YAML and JSON produce. A `guided_choice` list containing a non-string is refused whole, because a silently shortened list changes what the model may answer.
+A response format set on the request (`sdk.WithResponseFormat` or `sdk.WithJSONMode`) is sent as `structured_outputs.json`, or as `structured_outputs.json_object` when it carries no schema. It applies only when the provider config sets no constraint: a constraint in the config wins.
+
+The `structured_outputs` request field needs vLLM 0.11.0 or later. vLLM 0.12.0 and later ignore the top-level `guided_json`, `guided_regex`, `guided_choice` and `guided_grammar` request fields, and the provider does not send them. For a server older than 0.11.0, put those fields in `extra_body` instead. A `structured_outputs` block in `extra_body` is sent as written: the provider then builds none from the keys above or from a response format.
+
+A value of the wrong type in one of the keys above is ignored rather than rejected, so check a key that has no effect against the table before suspecting the server. Two keys accept the shapes a config decoder produces: `best_of` accepts a JSON number (an integer literal decodes to a float such as `4.0`) but refuses a fractional one, and `guided_choice` accepts the untyped sequence that YAML and JSON produce. A `guided_choice` list containing a non-string is refused whole, because a silently shortened list changes what the model may answer. The `structured_outputs` block is sent as written, and vLLM validates it.
 
 ### Send server parameters with `extra_body`
 

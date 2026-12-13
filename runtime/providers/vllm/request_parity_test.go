@@ -22,7 +22,7 @@ func wireMap(t *testing.T, v any) map[string]any {
 
 // TestRequestParity_EveryFieldReachesBothPaths pins every vllmRequest field on
 // the plain request and on the tools request. buildToolRequest copies fields
-// into a map by hand, so a field added to the struct (guided_grammar was one)
+// into a map by hand, so a field added to the struct (guided_grammar was once)
 // is silently dropped from tool requests unless it is copied there too.
 func TestRequestParity_EveryFieldReachesBothPaths(t *testing.T) {
 	seed, topK := 7, 40
@@ -32,10 +32,7 @@ func TestRequestParity_EveryFieldReachesBothPaths(t *testing.T) {
 		"best_of":             3,
 		"ignore_eos":          true,
 		"skip_special_tokens": true,
-		"guided_json":         map[string]any{"type": "object"},
-		"guided_regex":        "^[A-Z]+$",
-		"guided_grammar":      "root ::= [0-9]+",
-		"guided_choice":       []any{"a", "b"},
+		"structured_outputs":  map[string]any{"json": map[string]any{"type": "object"}, "disable_any_whitespace": true},
 	})
 	req := &providers.PredictionRequest{
 		Seed: &seed, TopK: &topK, FrequencyPenalty: &penalty, PresencePenalty: &penalty,

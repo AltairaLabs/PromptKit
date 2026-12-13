@@ -44,7 +44,7 @@ func decodeJSON(t *testing.T, src string) map[string]any {
 func TestAdditionalConfig_GuidedChoiceFromYAML(t *testing.T) {
 	req := buildFromConfig(t, decodeYAML(t, "guided_choice: [refund, exchange, escalate]"))
 
-	assert.Equal(t, []string{"refund", "exchange", "escalate"}, req.GuidedChoice)
+	assert.Equal(t, map[string]any{"choice": []string{"refund", "exchange", "escalate"}}, req.StructuredOutputs)
 }
 
 // TestAdditionalConfig_BestOfFromJSON — JSON numbers decode to float64, so an
@@ -77,9 +77,11 @@ guided_json:
 	assert.True(t, req.UseBeamSearch)
 	assert.True(t, req.IgnoreEOS)
 	assert.True(t, req.SkipSpecialTokens)
-	assert.Equal(t, "^[A-Z]+$", req.GuidedRegex)
-	assert.Equal(t, "root ::= [0-9]+", req.GuidedGrammar)
-	assert.Equal(t, map[string]any{"type": "object"}, req.GuidedJSON)
+	assert.Equal(t, map[string]any{
+		"regex":   "^[A-Z]+$",
+		"grammar": "root ::= [0-9]+",
+		"json":    map[string]any{"type": "object"},
+	}, req.StructuredOutputs)
 }
 
 // TestAdditionalConfig_WrongTypesAreIgnored — a genuinely wrong type is still
@@ -101,8 +103,8 @@ func TestAdditionalConfig_WrongTypesAreIgnored(t *testing.T) {
 			name:    "guided_choice",
 			refused: "guided_choice: 3",
 			taken:   "guided_choice: [refund]",
-			got:     func(r *vllmRequest) any { return r.GuidedChoice },
-			want:    []string{"refund"},
+			got:     func(r *vllmRequest) any { return r.StructuredOutputs },
+			want:    map[string]any{"choice": []string{"refund"}},
 		},
 		{
 			name:    "best_of",
@@ -141,8 +143,8 @@ func TestAdditionalConfig_GuidedChoiceRejectsNonStrings(t *testing.T) {
 	mixed := buildFromConfig(t, decodeYAML(t, "guided_choice: [refund, 7]"))
 	allStrings := buildFromConfig(t, decodeYAML(t, "guided_choice: [refund, seven]"))
 
-	assert.Equal(t, []string{"refund", "seven"}, allStrings.GuidedChoice,
+	assert.Equal(t, map[string]any{"choice": []string{"refund", "seven"}}, allStrings.StructuredOutputs,
 		"the control: a well-formed list is read")
-	assert.Nil(t, mixed.GuidedChoice,
+	assert.Nil(t, mixed.StructuredOutputs,
 		"one bad element refuses the whole list, rather than silently keeping [refund]")
 }

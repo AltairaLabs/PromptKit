@@ -120,27 +120,31 @@
   },
   {
    "id": 14,
-   "claim": "vLLM additional_config keys read: api_key,use_beam_search,best_of,ignore_eos,skip_special_tokens,guided_json,guided_regex,guided_grammar,guided_choice",
+   "claim": "vLLM additional_config keys read: api_key,use_beam_search,best_of,ignore_eos,skip_special_tokens,structured_outputs,guided_json,guided_regex,guided_grammar,guided_choice; structured_outputs is sent as written with a constraint (options-only block not sent); each guided_* key is an alias for one member; extra_body.structured_outputs is sent untouched and suppresses the provider-built block",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/vllm/vllm.go:381",
-    "runtime/providers/vllm/vllm.go:65"
+    "runtime/providers/vllm/structured_outputs.go",
+    "runtime/providers/vllm/structured_outputs_test.go",
+    "runtime/providers/vllm/vllm.go"
    ]
   },
   {
    "id": 15,
-   "claim": "guided_grammar is sent with tool-calling requests",
-   "verdict": "false",
+   "claim": "structured_outputs is sent on plain, streaming and tool-calling requests; no top-level guided_* field is sent",
+   "verdict": "true",
    "evidence": [
-    "runtime/providers/vllm/vllm_tools.go:341"
+    "runtime/providers/vllm/structured_outputs_test.go",
+    "runtime/providers/vllm/vllm.go",
+    "runtime/providers/vllm/vllm_tools.go"
    ]
   },
   {
    "id": 16,
-   "claim": "guided_* keys are mutually exclusive in vLLM",
-   "verdict": "unverified",
+   "claim": "vLLM rejects two constraint kinds with a 400; the provider sends every constraint set; a structured_outputs member wins over its guided_* alias",
+   "verdict": "true",
    "evidence": [
-    "runtime/providers/vllm/vllm.go:393"
+    "runtime/providers/vllm/structured_outputs.go",
+    "runtime/providers/vllm/structured_outputs_test.go"
    ]
   },
   {
@@ -180,6 +184,24 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/provider.go:251-259"
+   ]
+  },
+  {
+   "id": 21,
+   "claim": "a request ResponseFormat maps to structured_outputs.json (schema) or json_object (no schema) only when config sets no constraint kind",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/vllm/structured_outputs.go",
+    "sdk/options.go"
+   ]
+  },
+  {
+   "id": 22,
+   "claim": "structured_outputs request field needs vLLM 0.11.0+; vLLM 0.12.0+ ignores top-level guided_* fields; extra_body carries guided_* for older servers",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/extra_body.go",
+    "runtime/providers/vllm/structured_outputs.go"
    ]
   }
  ]

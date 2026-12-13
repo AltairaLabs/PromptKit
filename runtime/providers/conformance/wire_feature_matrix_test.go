@@ -196,13 +196,12 @@ func wireProviderCases() []wireProviderCase {
 			},
 		},
 		{
+			// vLLM constrains decoding through structured_outputs; the schema
+			// is sent as its json member.
 			name:       "vllm",
-			marker:     "response_format",
+			marker:     `"structured_outputs":{"json":{"type":"object"`,
 			response:   openAIReply,
-			wantOnPath: allPaths(false),
-			gap: "vllm ignores ResponseFormat entirely — no references anywhere in the " +
-				"provider. Its OpenAI-compatible server supports guided decoding via " +
-				"response_format, so this is unimplemented rather than unsupported.",
+			wantOnPath: allPaths(true),
 			build: func(t *testing.T, url string) providers.Provider {
 				t.Helper()
 				return vllm.NewProvider("vllm-wire", "test-model", url,

@@ -637,6 +637,20 @@ scenarios:
 | Run an input or output guardrail that blocks a turn on a mock realtime session | the session is given a note after the blocked turn, reported as a `context.note_added` event, where it got none; an input block also calls `ForgetTurn` with the turn's `item_id` | none |
 | Misspell the key, for example `input_transcription` | the file fails to load, naming the key and listing `input_transcript` among the valid ones | fix the key |
 
+### vLLM
+
+#### Structured-output constraints are sent as `structured_outputs`
+
+The `vllm` provider sent its decoding constraints as the top-level `guided_json`, `guided_regex`, `guided_choice` and `guided_grammar` request fields. vLLM 0.12.0 removed those fields and ignores them, so decoding ran unconstrained. The provider now sends one `structured_outputs` object (vLLM 0.11.0 and later). The `guided_*` keys in `additional_config` still work: each sets its member of `structured_outputs`. A new `structured_outputs` key sets the object directly, and a request's response format now reaches vLLM too. See [vLLM `additional_config` keys](/runtime/how-to/providers/setup-providers/#vllm-additional_config-keys).
+
+| If you | You will see | Change |
+|---|---|---|
+| Set `guided_json`, `guided_regex`, `guided_choice` or `guided_grammar` | the request carries `structured_outputs` with the matching member (`json`, `regex`, `choice`, `grammar`), and no `guided_*` field | none |
+| Run a vLLM server older than 0.11.0 | the server ignores `structured_outputs`, so decoding runs unconstrained | move the `guided_*` keys under `additional_config.extra_body`, which sends them as top-level fields |
+| Set `sdk.WithResponseFormat` or `sdk.WithJSONMode` on a vLLM conversation | the request carries `structured_outputs.json` (the schema) or `structured_outputs.json_object`, where nothing was sent | none; a constraint in `additional_config` wins over it |
+| Set two constraint kinds, for example `guided_regex` and `guided_choice` | vLLM rejects the request with a `400` error | keep one |
+| Set `structured_outputs` under `additional_config.extra_body` | the block is sent as written, as before; `guided_*` keys and a response format add nothing to it | none, or move it up to `additional_config.structured_outputs` to let a response format apply when it sets no constraint |
+
 ### Session building
 
 #### A duplex session refuses a retriever and ignores a token budget
