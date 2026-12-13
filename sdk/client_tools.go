@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
@@ -364,6 +366,10 @@ func (c *Conversation) SendToolResultMultimodal(ctx context.Context, callID stri
 //
 // callID must match one of the [PendingClientTool.CallID] values returned in
 // the [Response]. The rejection reason is sent to the LLM as the tool result.
+// WithMaxMessageSize holds the reason as it holds a result SendToolResult is
+// given, by its JSON encoding; since RejectClientTool cannot refuse one, a
+// reason over the limit is cut, at a character boundary, to the longest
+// prefix that fits.
 func (c *Conversation) RejectClientTool(_ context.Context, callID, reason string) {
 	c.mu.RLock()
 	closed := c.closed
@@ -374,8 +380,57 @@ func (c *Conversation) RejectClientTool(_ context.Context, callID, reason string
 	c.addResolution(&sdktools.ToolResolution{
 		ID:              callID,
 		Rejected:        true,
-		RejectionReason: reason,
+		RejectionReason: c.fitRejectionReason(reason),
 	})
+}
+
+// recordClientToolRejection records a rejection as RejectClientTool does,
+// but refuses a reason over WithMaxMessageSize with ErrMessageTooLarge, as
+// SendToolResult refuses a result, and a closed conversation with
+// ErrConversationClosed. Nothing is recorded then.
+func (c *Conversation) recordClientToolRejection(_ context.Context, callID, reason string) error {
+	c.mu.RLock()
+	closed := c.closed
+	c.mu.RUnlock()
+	if closed {
+		return ErrConversationClosed
+	}
+	if err := c.admitRejection(callID, reason); err != nil {
+		return err
+	}
+	c.addResolution(&sdktools.ToolResolution{ID: callID, Rejected: true, RejectionReason: reason})
+	return nil
+}
+
+// fitRejectionReason cuts reason, at a character boundary, to the longest
+// prefix admitRejection takes: one whose JSON encoding fits the
+// conversation's message size limit. A reason that fits is returned as is.
+// The encoding of a prefix cut at a character boundary grows with the cut,
+// so the cut is found by binary search.
+func (c *Conversation) fitRejectionReason(reason string) string {
+	limit := c.maxMessageSize()
+	if rejectionSize(reason) <= limit {
+		return reason
+	}
+	// The first cut that does not fit, less one, is the last that does.
+	over := sort.Search(len(reason), func(n int) bool {
+		return rejectionSize(reason[:runeBoundary(reason, n)]) > limit
+	})
+	if over == 0 {
+		return "" // not even the empty reason's quotes fit
+	}
+	return reason[:runeBoundary(reason, over-1)]
+}
+
+// runeBoundary moves n, an index into reason, back to the start of the
+// character reason[n] is in, so reason[:n] does not end in part of one. A
+// stray continuation byte is a character of its own once utf8.UTFMax-1
+// bytes have been passed.
+func runeBoundary(reason string, n int) int {
+	for back := 0; n > 0 && back < utf8.UTFMax-1 && !utf8.RuneStart(reason[n]); back++ {
+		n--
+	}
+	return n
 }
 
 // Resume continues pipeline execution after all deferred client tools have

@@ -107,12 +107,33 @@ func (c *rpcCall) decodeSendParams(params *a2a.SendMessageRequest) bool {
 	if !c.decodeParams(params) {
 		return false
 	}
+	if !c.checkClientRole(&params.Message) {
+		return false
+	}
 	if params.Configuration != nil && params.Configuration.TaskPushNotificationConfig != nil {
 		c.fail(a2a.ErrCodePushNotificationNotSupported, errPushNotSupported)
 		return false
 	}
 	if params.Configuration != nil {
 		return c.checkHistoryLength(params.Configuration.HistoryLength)
+	}
+	return true
+}
+
+// checkClientRole holds a client's message to the user's role: A2A defines
+// ROLE_USER as the role of a message from the client to the server (0.3:
+// "user for the client"). A message with no role (omitted, or 1.0's
+// ROLE_UNSPECIFIED) is taken as the user's. Any other role, the agent's or a
+// name the spec does not define, is refused with InvalidParams, since the
+// conversation would otherwise give the caller's words to the model as the
+// agent's own reply or as system prompt.
+func (c *rpcCall) checkClientRole(msg *a2a.Message) bool {
+	if msg.Role == "" {
+		msg.Role = a2a.RoleUser
+	}
+	if msg.Role != a2a.RoleUser {
+		c.fail(a2a.ErrCodeInvalidParams, "Invalid params: a client message's role must be user")
+		return false
 	}
 	return true
 }

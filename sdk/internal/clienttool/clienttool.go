@@ -22,6 +22,10 @@ type Settler interface {
 	// false for a call that already has an answer.
 	SettleClientTool(ctx context.Context, callID string, result any, failure error) (
 		prepared types.MessageToolResult, answered bool, err error)
+	// RecordClientToolRejection records a rejection of the deferred client
+	// tool call callID, as RejectClientTool does, but refuses a reason over
+	// the conversation's message size limit with its ErrMessageTooLarge.
+	RecordClientToolRejection(ctx context.Context, callID, reason string) error
 	// SettleClientToolRejection is SettleClientTool for a rejection.
 	SettleClientToolRejection(ctx context.Context, callID, reason string) (
 		prepared types.MessageToolResult, answered bool, err error)

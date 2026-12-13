@@ -64,7 +64,7 @@ conv, err := sdk.Open("./app.pack.json", "assistant",
 )
 ```
 
-`tools` is `github.com/AltairaLabs/PromptKit/runtime/v2/tools`. The consent message reaches your code as `ConsentMsg`, and `Categories` as `Categories`, on the request and on pending calls. Consent is the host's job: the SDK does not ask for it. When the user declines, return an error from the handler, or call `RejectClientTool` for a deferred call.
+`tools` is `github.com/AltairaLabs/PromptKit/runtime/v2/tools`. The consent message reaches your code as `ConsentMsg`, and `Categories` as `Categories`, on the request and on pending calls. Consent is the host's job: the SDK does not ask for it. When the user declines, return an error from the handler, or call `RejectClientTool` for a deferred call. Its reason is held to `WithMaxMessageSize` by its JSON encoding, as a result is; a longer reason is cut, at a character boundary, to fit. The AG-UI adapter fails the run with `ErrMessageTooLarge` instead.
 
 The other two consent settings are declarations for the host. `Required` (`client.consent.required` in a tool file) says the tool needs permission. The SDK does not enforce it and passes it through on the descriptor (`req.Descriptor`). `DeclineStrategy` (`client.consent.decline_strategy`) tells the model how to carry on after a decline: `error`, `fallback` or `retry`. With a strategy set, `RejectClientTool` answers the call with the strategy's text, the same text PromptArena's consent simulation uses, followed by your reason:
 

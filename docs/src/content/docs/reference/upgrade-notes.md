@@ -160,6 +160,19 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### A2A: a caller's message is the user's; a rejection's reason is bounded
+
+The A2A server copied an inbound message's role as sent. A caller that sent `ROLE_AGENT` (0.3: `agent`) had its words given to the model as the agent's own earlier reply, and at 0.3 a role the spec does not define, such as `system`, was appended to the system prompt. A2A defines `ROLE_USER` as the role of a message from the client, so the server now refuses any other role with InvalidParams (`-32602`, `Invalid params: a client message's role must be user`), on `message/send` and `message/stream`, in either server mode, before a task starts. A message with no role (omitted, or `ROLE_UNSPECIFIED`) is taken as the user's; it reached the model with an empty role before.
+
+`Conversation.RejectClientTool` returns no error, so a declined call's reason was not held to `WithMaxMessageSize`, which holds a result `SendToolResult` is given. A reason over the limit is now cut, at a character boundary, to the longest prefix whose JSON encoding fits. The AG-UI adapter refuses such a reason instead: the run fails with `ErrMessageTooLarge`, as it does for a result over the limit.
+
+| If you | You will see | Change |
+|---|---|---|
+| Send an A2A message with a role other than user | an InvalidParams error, and no task | send the message as the user |
+| Send an A2A message with no role | the model is given it as the user's message | nothing |
+| Call `RejectClientTool` with a reason over `WithMaxMessageSize` | the model is given the reason cut to fit | send a shorter reason, or raise the limit |
+| Answer an AG-UI run with a rejection whose reason is over `WithMaxMessageSize` | the run fails with `ErrMessageTooLarge`, and the call still waits for an answer | send a shorter reason, or raise the limit |
+
 ### A2A: inbound metadata, tool results and refused messages
 
 Three gaps let an A2A caller past what a conversation enforces on its own `Send`. A caller's message `metadata` became the message's `Meta` unfiltered, so a caller could set the keys the runtime reserves: `_excluded_from_model` kept the caller's message out of model context, and `_message_id` named it. A client tool result in a part's metadata (`tool_result`), or a declined call's reason, reached the conversation with no size check. And the server stored the caller's message in the task's history before the conversation refused it for its size, so a refused message was kept in full in the failed task. `a2a.MessageToMessage` now drops `Meta` keys that start with `_` (`types.IsReservedMetaKey`) and copies the rest; `SendToolResult`, `SendToolResultMultimodal`, `FailClientTool` and the AG-UI adapter hold a client's answer to `WithMaxMessageSize`; and the server asks a conversation that implements the new `a2aserver.AdmittingConversation`, as an SDK conversation does, before it records the message.
