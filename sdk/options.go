@@ -1997,7 +1997,9 @@ func WithMaxHistorySize(messages, bytes int) Option {
 
 // WithMaxMessageSize sets the maximum allowed user message size in bytes.
 //
-// When a message exceeds this limit, Send() and Stream() return
+// The size counts the message's text, each media part's inline data, filename
+// and JSON-encoded metadata, its tool calls' arguments and its tool result's
+// parts. When a message exceeds this limit, Send() and Stream() return
 // [ErrMessageTooLarge]. The default is 10 MB.
 //
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",

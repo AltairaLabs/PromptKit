@@ -128,72 +128,37 @@ func cloneContentPart(part ContentPart) ContentPart {
 // cloneMediaContent creates a deep copy of media content
 func cloneMediaContent(media *MediaContent) *MediaContent {
 	clone := &MediaContent{
-		MIMEType: media.MIMEType,
+		Data:             clonePtr(media.Data),
+		FilePath:         clonePtr(media.FilePath),
+		URL:              clonePtr(media.URL),
+		StorageReference: clonePtr(media.StorageReference),
+		MIMEType:         media.MIMEType,
+		Format:           clonePtr(media.Format),
+		SizeKB:           clonePtr(media.SizeKB),
+		Detail:           clonePtr(media.Detail),
+		Caption:          clonePtr(media.Caption),
+		Duration:         clonePtr(media.Duration),
+		BitRate:          clonePtr(media.BitRate),
+		Channels:         clonePtr(media.Channels),
+		Width:            clonePtr(media.Width),
+		Height:           clonePtr(media.Height),
+		FPS:              clonePtr(media.FPS),
+		PolicyName:       clonePtr(media.PolicyName),
+		Filename:         media.Filename,
 	}
-
-	// Clone pointer fields
-	if media.Data != nil {
-		data := *media.Data
-		clone.Data = &data
+	if media.Metadata != nil {
+		clone.Metadata, _ = cloneJSONValue(media.Metadata).(map[string]any)
 	}
-	if media.FilePath != nil {
-		path := *media.FilePath
-		clone.FilePath = &path
-	}
-	if media.URL != nil {
-		url := *media.URL
-		clone.URL = &url
-	}
-	if media.Format != nil {
-		format := *media.Format
-		clone.Format = &format
-	}
-	if media.SizeKB != nil {
-		size := *media.SizeKB
-		clone.SizeKB = &size
-	}
-	if media.Detail != nil {
-		detail := *media.Detail
-		clone.Detail = &detail
-	}
-	if media.Caption != nil {
-		caption := *media.Caption
-		clone.Caption = &caption
-	}
-	if media.Duration != nil {
-		duration := *media.Duration
-		clone.Duration = &duration
-	}
-	if media.BitRate != nil {
-		bitRate := *media.BitRate
-		clone.BitRate = &bitRate
-	}
-	if media.Channels != nil {
-		channels := *media.Channels
-		clone.Channels = &channels
-	}
-	if media.Width != nil {
-		width := *media.Width
-		clone.Width = &width
-	}
-	if media.Height != nil {
-		height := *media.Height
-		clone.Height = &height
-	}
-	if media.FPS != nil {
-		fps := *media.FPS
-		clone.FPS = &fps
-	}
-	if media.StorageReference != nil {
-		ref := *media.StorageReference
-		clone.StorageReference = &ref
-	}
-	if media.PolicyName != nil {
-		policy := *media.PolicyName
-		clone.PolicyName = &policy
-	}
-
 	return clone
+}
+
+// clonePtr returns a pointer to a copy of *p, or nil when p is nil.
+func clonePtr[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
 }
 
 // ConvertTextToMultimodal is a convenience function that creates a multimodal message

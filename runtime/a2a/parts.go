@@ -40,7 +40,8 @@ var ErrContentTypeNotSupported = errors.New("a2a: content type not supported")
 var errDataPart = errors.New("a2a: structured data parts are not supported")
 
 // PartToContentPart converts an A2A Part to a PromptKit ContentPart. A text part
-// becomes a text content part. A Raw or URL part becomes a media content part.
+// becomes a text content part. A Raw or URL part becomes a media content part
+// carrying the part's Filename and a deep copy of its Metadata.
 //
 // Its media type is MediaType when set; A2A makes that field optional, so
 // otherwise it is taken from Filename's extension, then from a data URL's
@@ -73,6 +74,8 @@ func PartToContentPart(part *Part) (types.ContentPart, error) {
 			Media: &types.MediaContent{
 				Data:     &b64,
 				MIMEType: mediaType,
+				Filename: part.Filename,
+				Metadata: cloneMetadata(part.Metadata),
 			},
 		}, nil
 
@@ -86,6 +89,8 @@ func PartToContentPart(part *Part) (types.ContentPart, error) {
 			Media: &types.MediaContent{
 				URL:      part.URL,
 				MIMEType: mediaType,
+				Filename: part.Filename,
+				Metadata: cloneMetadata(part.Metadata),
 			},
 		}, nil
 
@@ -145,8 +150,8 @@ func MessageToMessage(msg *Message) (*types.Message, error) {
 
 // ContentPartToA2APart converts a PromptKit ContentPart to an A2A Part. A text
 // part becomes a text part. A media part becomes a Raw part when it carries
-// base64 data, otherwise a URL part when it carries a URL. Any other part
-// returns an error.
+// base64 data, otherwise a URL part when it carries a URL; either carries the
+// media's Filename and a deep copy of its Metadata. Any other part returns an error.
 func ContentPartToA2APart(part types.ContentPart) (Part, error) {
 	if part.Type == types.ContentTypeText && part.Text != nil {
 		return Part{Text: part.Text}, nil
@@ -161,6 +166,8 @@ func ContentPartToA2APart(part types.ContentPart) (Part, error) {
 			return Part{
 				Raw:       raw,
 				MediaType: part.Media.MIMEType,
+				Filename:  part.Media.Filename,
+				Metadata:  cloneMetadata(part.Media.Metadata),
 			}, nil
 		}
 
@@ -168,11 +175,44 @@ func ContentPartToA2APart(part types.ContentPart) (Part, error) {
 			return Part{
 				URL:       part.Media.URL,
 				MediaType: part.Media.MIMEType,
+				Filename:  part.Media.Filename,
+				Metadata:  cloneMetadata(part.Media.Metadata),
 			}, nil
 		}
 	}
 
 	return Part{}, fmt.Errorf("a2a: content part has no text or media data")
+}
+
+// cloneMetadata returns a deep copy of part metadata: its nested maps and
+// slices are copied too, so neither holder can change what the other sees.
+// It returns nil for nil.
+func cloneMetadata(m map[string]any) map[string]any {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = cloneMetadataValue(v)
+	}
+	return out
+}
+
+// cloneMetadataValue deep-copies the maps and slices of a JSON-shaped value.
+// Other values are returned as they are.
+func cloneMetadataValue(v any) any {
+	switch val := v.(type) {
+	case map[string]any:
+		return cloneMetadata(val)
+	case []any:
+		out := make([]any, len(val))
+		for i, item := range val {
+			out[i] = cloneMetadataValue(item)
+		}
+		return out
+	default:
+		return v
+	}
 }
 
 // ContentPartsToArtifacts converts PromptKit ContentParts into A2A Artifacts.

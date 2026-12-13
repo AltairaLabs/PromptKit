@@ -121,7 +121,7 @@ Otherwise `NewServer` is less to write.
    | Event | Meaning |
    |---|---|
    | `EventText` | a chunk of the reply; with `ReplacesText` set, the chunk replaces all the text sent before it, as when an output guardrail cuts the reply |
-   | `EventMedia` | a media part of the reply |
+   | `EventMedia` | a media part of the reply (`Media`); its `Filename` becomes the file part's name and its `Metadata` the part's metadata |
    | `EventOutput` | a tool presented a file to the person (`Output`); it goes to the caller as an artifact of its own, with the URI `WithOutputURIResolver` gives it |
    | `EventClientTool` | you need the caller to run a tool; the task goes to `input_required` |
    | `EventPending` | you are waiting on something the server cannot see, such as a human approval; the task goes to `input_required` |

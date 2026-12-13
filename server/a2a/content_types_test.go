@@ -96,6 +96,7 @@ func TestServer_SendMessage_PartContentReachesConversation(t *testing.T) {
 			part: a2a.Part{Raw: []byte{0, 1, 2}, Filename: "Take 1.WAV"},
 			want: types.ContentPart{Type: types.ContentTypeAudio, Media: &types.MediaContent{
 				Data: strPtr(base64.StdEncoding.EncodeToString([]byte{0, 1, 2})), MIMEType: "audio/wav",
+				Filename: "Take 1.WAV",
 			}},
 		},
 		{
@@ -131,6 +132,7 @@ func TestServer_SendMessage_PartContentReachesConversation(t *testing.T) {
 			part: a2a.Part{Raw: jsonBytes, Filename: "data.json"},
 			want: types.ContentPart{Type: types.ContentTypeDocument, Media: &types.MediaContent{
 				Data: strPtr(base64.StdEncoding.EncodeToString(jsonBytes)), MIMEType: "application/json",
+				Filename: "data.json",
 			}},
 		},
 		{
@@ -152,6 +154,7 @@ func TestServer_SendMessage_PartContentReachesConversation(t *testing.T) {
 			part: a2a.Part{URL: strPtr("https://example.com/download?id=7"), Filename: "scan.pdf"},
 			want: types.ContentPart{Type: types.ContentTypeDocument, Media: &types.MediaContent{
 				URL: strPtr("https://example.com/download?id=7"), MIMEType: "application/pdf",
+				Filename: "scan.pdf",
 			}},
 		},
 		{

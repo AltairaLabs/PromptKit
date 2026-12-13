@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -733,7 +734,8 @@ func messageContentSize(msg *types.Message) int {
 	return total
 }
 
-// partsSize counts the text and inline data of content parts.
+// partsSize counts the text and inline data of content parts, and a media
+// part's filename and JSON-encoded metadata.
 func partsSize(parts []types.ContentPart) int {
 	total := 0
 	for _, p := range parts {
@@ -743,11 +745,26 @@ func partsSize(parts []types.ContentPart) int {
 				total += len(*p.Text)
 			}
 		default:
-			// For binary parts, count the data payload (base64 or raw).
-			if p.Media != nil && p.Media.Data != nil {
-				total += len(*p.Media.Data)
-			}
+			total += mediaSize(p.Media)
 		}
+	}
+	return total
+}
+
+// mediaSize counts a media item's inline data payload (base64 or raw), its
+// filename and its JSON-encoded metadata.
+func mediaSize(m *types.MediaContent) int {
+	if m == nil {
+		return 0
+	}
+	total := len(m.Filename)
+	if m.Data != nil {
+		total += len(*m.Data)
+	}
+	if len(m.Metadata) > 0 {
+		// Metadata that cannot be encoded cannot be stored either; it counts 0.
+		encoded, _ := json.Marshal(m.Metadata)
+		total += len(encoded)
 	}
 	return total
 }
