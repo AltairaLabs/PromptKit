@@ -327,8 +327,12 @@ func (p *nudgeScriptProvider) choicesSeen() []string {
 	return append([]string(nil), p.choices...)
 }
 
+// cancel is a call to cancel_order the platform rejects: its id, a string in
+// the tool's schema, is sent as a list, so the call fails validation and
+// never runs. Rejections, unlike a handler's error, count toward excluding
+// the tool.
 func cancel(id, order string) types.MessageToolCall {
-	return types.MessageToolCall{ID: id, Name: "cancel_order", Args: []byte(`{"id":"` + order + `"}`)}
+	return types.MessageToolCall{ID: id, Name: "cancel_order", Args: []byte(`{"id":["` + order + `"]}`)}
 }
 
 // A forced tool choice that still fits the offer a nudged round rebuilt is

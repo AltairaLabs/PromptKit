@@ -258,9 +258,9 @@ func (r *ToolRunner) classifyToolset(names []string) (map[string]*tools.ToolDesc
 }
 
 // errNotHeld is the error of a call to a name neither the session's toolset
-// nor its catalog holds.
+// nor its catalog holds: tools.ErrToolNotFound, as the registry's own.
 func errNotHeld(name string) error {
-	return fmt.Errorf("tool not found: %s", name)
+	return fmt.Errorf("%w: %s", tools.ErrToolNotFound, name)
 }
 
 // execRegistry is the registry whose limits a toolset call runs under: the

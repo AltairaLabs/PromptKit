@@ -424,7 +424,7 @@ func TestWeatherExecutor(t *testing.T) {
 
 ## Monitoring Tools
 
-The runtime emits `tool.call.started`, `tool.call.completed` and `tool.call.failed` events for each call. Subscribe to them to count calls, errors and latency per tool. When a tool's calls fail twice in one turn's tool loop, the loop stops offering it for the rest of that loop and emits `tool.excluded` with the tool's name, the reason, the failure count and the round. See [Runtime Events](/architecture/runtime-events/) for the event model.
+The runtime emits `tool.call.started`, `tool.call.completed` and `tool.call.failed` events for each call. Subscribe to them to count calls, errors and latency per tool. When a tool's calls are rejected twice in one turn's tool loop, the loop stops offering it for the rest of that loop and emits `tool.excluded` with the tool's name, the reason, the rejection count and the round. A rejected call is one that did not run: a policy, hook, approval or budget refusal, arguments that fail the tool's schema, or a name no tool has. A tool that ran and returned an error, such as an edit whose text is not in the file, is never excluded: the model reads the error and tries again. See [Runtime Events](/architecture/runtime-events/) for the event model.
 
 ## Common Patterns
 

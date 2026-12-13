@@ -68,8 +68,9 @@ func (c *Conversation) continuedResult(
 
 // failedResult is the result Continue gives the model for res, which failed.
 // An approved call's failure is worded as the stage words the failure of a
-// call it runs: "Tool execution failed: <error>", or the call-rate limit's
-// refusal as it is, classified as an approval error. Any other is
+// call it runs: "Tool execution failed: <error>", classified as an execution
+// error, or the call-rate limit's refusal as it is, classified as an approval
+// error. Any other is
 // "Tool error: <error>".
 func failedResult(call types.MessageToolCall, res *sdktools.ToolResolution) types.MessageToolResult {
 	errStr := toolResultErrorText(res.Error)
@@ -89,6 +90,7 @@ func failedResult(call types.MessageToolCall, res *sdktools.ToolResolution) type
 	// transcript keeps it as metadata beside the failure's text.
 	result := types.NewTextToolResult(res.ID, call.Name, "Tool execution failed: "+errStr)
 	result.Error = errStr
+	result.ErrorType = types.ToolErrorExecution // the call ran, as in the turn
 	result.Outputs = res.Outputs
 	return result
 }

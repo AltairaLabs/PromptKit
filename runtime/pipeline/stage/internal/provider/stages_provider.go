@@ -1435,6 +1435,9 @@ func (s *ProviderStage) executeMultiRound(
 		return loop.messages, nil
 	}
 	for round := 1; round <= loop.MaxRounds; round++ {
+		if err := contextEndedAfterRound(ctx, round); err != nil {
+			return loop.messages, err
+		}
 		loop.compactBeforeRound(round)
 		rr := RoundRef{Round: round, ProviderCallID: NewProviderCallID()}
 		response, hasToolCalls, err := s.executeRound(
@@ -1458,6 +1461,17 @@ func (s *ProviderStage) executeMultiRound(
 	// Unreachable: afterRound returns done with an error at round == maxRounds,
 	// so every exit goes through it. Kept as a compile-time fallthrough.
 	return loop.messages, nil
+}
+
+// contextEndedAfterRound is ctx's error when ctx ended before round, a round
+// after the first: the tool loop does not call the provider again once the
+// turn's context is done (its ExecutionTimeout, or the caller's cancel), even
+// with a provider that would not notice.
+func contextEndedAfterRound(ctx context.Context, round int) error {
+	if round == 1 {
+		return nil
+	}
+	return ctx.Err()
 }
 
 // stampWorkflowState records the workflow state that produced this round's
@@ -1967,6 +1981,9 @@ func (s *ProviderStage) executeStreamingMultiRound(
 		return loop.messages, nil
 	}
 	for round := 1; round <= loop.MaxRounds; round++ {
+		if err := contextEndedAfterRound(ctx, round); err != nil {
+			return loop.messages, err
+		}
 		loop.compactBeforeRound(round)
 		rr := RoundRef{Round: round, ProviderCallID: NewProviderCallID()}
 		params := &streamingRoundParams{

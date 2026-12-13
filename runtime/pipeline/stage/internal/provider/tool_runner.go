@@ -894,6 +894,7 @@ func (r *ToolRunner) buildToolResult(
 		failResult := types.NewTextToolResult(call.ID, call.Name,
 			fmt.Sprintf("Tool execution failed: %s", asyncResult.Error))
 		failResult.Error = asyncResult.Error
+		failResult.ErrorType = types.ToolErrorExecution // the tool ran: feedback, not a rejection
 		failResult.Outputs = asyncResult.Outputs
 		return failResult, nil
 
@@ -922,6 +923,7 @@ func (r *ToolRunner) buildToolResult(
 		unknownMsg := fmt.Sprintf("Unknown tool status: %v", asyncResult.Status)
 		unknownResult := types.NewTextToolResult(call.ID, call.Name, unknownMsg)
 		unknownResult.Error = unknownMsg
+		unknownResult.ErrorType = types.ToolErrorExecution
 		return unknownResult, nil
 	}
 }
@@ -948,10 +950,19 @@ func isToolBlocked(toolName string, blocklist []string) bool {
 // toolExcludedReason is the tool.excluded reason for the rejection rule.
 const toolExcludedReason = "rejected twice in one tool loop"
 
-// updateExcludedTools increments rejection counts for tools whose results have
-// errors and marks them for exclusion after the second rejection, publishing
-// tool.excluded for each. Returns true if the excluded set changed (caller
-// should rebuild provider tools).
+// isRejection reports whether tr answers a call the platform rejected rather
+// than ran: a policy, hook, gate or budget refusal (ToolErrorApproval), or an
+// invalid call (ToolErrorValidation: arguments that fail the tool's schema, or
+// a name no tool has). A tool that ran and returned an error
+// (ToolErrorExecution) is feedback the model can act on, not a rejection.
+func isRejection(tr *types.MessageToolResult) bool {
+	return tr.ErrorType == types.ToolErrorApproval || tr.ErrorType == types.ToolErrorValidation
+}
+
+// updateExcludedTools increments rejection counts for tools whose calls were
+// rejected (isRejection) and marks them for exclusion after the second
+// rejection, publishing tool.excluded for each. Returns true if the excluded
+// set changed (caller should rebuild provider tools).
 func (r *ToolRunner) updateExcludedTools(
 	ctx context.Context,
 	results []types.Message,
@@ -963,7 +974,7 @@ func (r *ToolRunner) updateExcludedTools(
 	changed := false
 	for i := range results {
 		tr := results[i].ToolResult
-		if tr == nil || tr.Error == "" {
+		if tr == nil || !isRejection(tr) {
 			continue
 		}
 		if _, no := refused.refusal(tr.Name); no {

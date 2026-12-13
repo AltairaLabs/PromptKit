@@ -344,13 +344,13 @@ func CallIDFromContext(ctx context.Context) string
 CallIDFromContext extracts the tool call ID from the context. Returns an empty string if no call ID is set.
 
 <a name="ClassifyError"></a>
-## func [ClassifyError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/error_result.go#L12>)
+## func [ClassifyError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/error_result.go#L13>)
 
 ```go
 func ClassifyError(err error) types.ToolErrorType
 ```
 
-ClassifyError is the class of a tool call's error: a validation error when err wraps a \*ValidationError, an execution error otherwise.
+ClassifyError is the class of a tool call's error: a validation error when err wraps a \*ValidationError or ErrToolNotFound \(the call names no tool\), an execution error otherwise.
 
 <a name="ConsentDeclinedMessage"></a>
 ## func [ConsentDeclinedMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L395>)
@@ -386,7 +386,7 @@ knownKeys must list every top\-level JSON key the executor's typed struct owns; 
 Returns an empty map \(not nil\) when args contains no extras, so callers can merge unconditionally without nil checks. Returns nil \+ nil when args is empty or "null" — both mean "no args at all".
 
 <a name="ErrorResult"></a>
-## func [ErrorResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/error_result.go#L25>)
+## func [ErrorResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/error_result.go#L26>)
 
 ```go
 func ErrorResult(id, name string, err error) types.MessageToolResult
