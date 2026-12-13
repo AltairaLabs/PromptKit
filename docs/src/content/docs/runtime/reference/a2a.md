@@ -335,7 +335,7 @@ func ExtractResponseText(task *Task) string
 ExtractResponseText extracts text from a completed A2A task. It returns the first text part of the status message; if there is none, the text parts of all artifacts joined with newlines. It returns "" when the task has no text.
 
 <a name="InferContentType"></a>
-## func [InferContentType](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L16>)
+## func [InferContentType](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L17>)
 
 ```go
 func InferContentType(mediaType string) string
@@ -362,7 +362,7 @@ func LookupMethod(method string) (op Operation, v ProtocolVersion, ok bool)
 LookupMethod resolves a JSON\-RPC method name to its operation and the version that names it that way. ok is false for an unknown method.
 
 <a name="MessageToMessage"></a>
-## func [MessageToMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L117>)
+## func [MessageToMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L123>)
 
 ```go
 func MessageToMessage(msg *Message) (*types.Message, error)
@@ -411,13 +411,13 @@ assistant -> hello from agent
 </details>
 
 <a name="PartToContentPart"></a>
-## func [PartToContentPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L57>)
+## func [PartToContentPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L59>)
 
 ```go
 func PartToContentPart(part *Part) (types.ContentPart, error)
 ```
 
-PartToContentPart converts an A2A Part to a PromptKit ContentPart. A text part becomes a text content part. A Raw or URL part becomes a media content part.
+PartToContentPart converts an A2A Part to a PromptKit ContentPart. A text part becomes a text content part. A Raw or URL part becomes a media content part carrying the part's Filename and a copy of its Metadata.
 
 Its media type is MediaType when set; A2A makes that field optional, so otherwise it is taken from Filename's extension, then from a data URL's header \(text/plain when the header names none, as RFC 2397 says\) or the URL path's extension, or from sniffing Raw's bytes. Every media type is reported under the name providers list: lowercase, without parameters, and with aliases such as audio/x\-wav and audio/wave given as audio/wav.
 
@@ -674,7 +674,7 @@ type Artifact struct {
 ```
 
 <a name="ContentPartsToArtifacts"></a>
-### func [ContentPartsToArtifacts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L182>)
+### func [ContentPartsToArtifacts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L192>)
 
 ```go
 func ContentPartsToArtifacts(parts []types.ContentPart) ([]Artifact, error)
@@ -1274,13 +1274,13 @@ type Part struct {
 ```
 
 <a name="ContentPartToA2APart"></a>
-### func [ContentPartToA2APart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L150>)
+### func [ContentPartToA2APart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/parts.go#L156>)
 
 ```go
 func ContentPartToA2APart(part types.ContentPart) (Part, error)
 ```
 
-ContentPartToA2APart converts a PromptKit ContentPart to an A2A Part. A text part becomes a text part. A media part becomes a Raw part when it carries base64 data, otherwise a URL part when it carries a URL. Any other part returns an error.
+ContentPartToA2APart converts a PromptKit ContentPart to an A2A Part. A text part becomes a text part. A media part becomes a Raw part when it carries base64 data, otherwise a URL part when it carries a URL; either carries the media's Filename and a copy of its Metadata. Any other part returns an error.
 
 <a name="Part.MarshalJSON"></a>
 ### func \(Part\) [MarshalJSON](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/types.go#L344>)

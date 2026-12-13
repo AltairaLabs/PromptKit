@@ -1085,6 +1085,8 @@ func cloneMediaContent(mc *types.MediaContent) *types.MediaContent {
 
 	cp := &types.MediaContent{
 		MIMEType: mc.MIMEType,
+		Filename: mc.Filename,
+		Metadata: cloneMapStringInterface(mc.Metadata),
 	}
 
 	// Batch-allocate and copy string pointers (reduces up to 8 allocs to 1)

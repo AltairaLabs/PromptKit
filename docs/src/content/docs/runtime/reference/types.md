@@ -282,7 +282,7 @@ const MetaToolsOffered = "_tools_offered"
 ```
 
 <a name="CountMediaParts"></a>
-## func [CountMediaParts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/migration.go#L258>)
+## func [CountMediaParts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/migration.go#L223>)
 
 ```go
 func CountMediaParts(msg Message) int
@@ -291,7 +291,7 @@ func CountMediaParts(msg Message) int
 CountMediaParts returns the number of media parts \(image, audio, video\) in a message
 
 <a name="CountPartsByType"></a>
-## func [CountPartsByType](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/migration.go#L273>)
+## func [CountPartsByType](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/migration.go#L238>)
 
 ```go
 func CountPartsByType(msg Message, contentType string) int
@@ -300,7 +300,7 @@ func CountPartsByType(msg Message, contentType string) int
 CountPartsByType returns the number of parts of a specific type in a message
 
 <a name="ExtractTextContent"></a>
-## func [ExtractTextContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/migration.go#L210>)
+## func [ExtractTextContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/migration.go#L175>)
 
 ```go
 func ExtractTextContent(msg Message) string
@@ -309,7 +309,7 @@ func ExtractTextContent(msg Message) string
 ExtractTextContent extracts all text content from a message, regardless of format. This is useful for backward compatibility when you need only the text.
 
 <a name="HasOnlyTextContent"></a>
-## func [HasOnlyTextContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/migration.go#L215>)
+## func [HasOnlyTextContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/migration.go#L180>)
 
 ```go
 func HasOnlyTextContent(msg Message) bool
@@ -514,7 +514,7 @@ type ContentPart struct {
 ```
 
 <a name="MetadataOnlyParts"></a>
-### func [MetadataOnlyParts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L408>)
+### func [MetadataOnlyParts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L418>)
 
 ```go
 func MetadataOnlyParts(parts []ContentPart) []ContentPart
@@ -523,7 +523,7 @@ func MetadataOnlyParts(parts []ContentPart) []ContentPart
 MetadataOnlyParts returns a copy of parts with binary data stripped. Text parts are preserved as\-is. Media parts keep metadata \(MIMEType, SizeKB, Width, Height, Duration, etc.\) and URL references, but Data and FilePath are set to nil. This is useful for event emission where binary payloads are unnecessary overhead.
 
 <a name="NewAudioPart"></a>
-### func [NewAudioPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L189>)
+### func [NewAudioPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L199>)
 
 ```go
 func NewAudioPart(filePath string) (ContentPart, error)
@@ -532,7 +532,7 @@ func NewAudioPart(filePath string) (ContentPart, error)
 NewAudioPart creates a ContentPart with audio content from a file path
 
 <a name="NewAudioPartFromData"></a>
-### func [NewAudioPartFromData](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L205>)
+### func [NewAudioPartFromData](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L215>)
 
 ```go
 func NewAudioPartFromData(base64Data, mimeType string) ContentPart
@@ -541,7 +541,7 @@ func NewAudioPartFromData(base64Data, mimeType string) ContentPart
 NewAudioPartFromData creates a ContentPart with base64\-encoded audio data
 
 <a name="NewAudioPartFromStorageRef"></a>
-### func [NewAudioPartFromStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L216>)
+### func [NewAudioPartFromStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L226>)
 
 ```go
 func NewAudioPartFromStorageRef(ref, mimeType string) ContentPart
@@ -550,7 +550,7 @@ func NewAudioPartFromStorageRef(ref, mimeType string) ContentPart
 NewAudioPartFromStorageRef creates an audio ContentPart backed by a storage reference.
 
 <a name="NewDocumentPart"></a>
-### func [NewDocumentPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L259>)
+### func [NewDocumentPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L269>)
 
 ```go
 func NewDocumentPart(filePath string) (ContentPart, error)
@@ -559,7 +559,7 @@ func NewDocumentPart(filePath string) (ContentPart, error)
 NewDocumentPart creates a ContentPart with document content from a file path
 
 <a name="NewDocumentPartFromData"></a>
-### func [NewDocumentPartFromData](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L275>)
+### func [NewDocumentPartFromData](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L285>)
 
 ```go
 func NewDocumentPartFromData(base64Data, mimeType string) ContentPart
@@ -568,7 +568,7 @@ func NewDocumentPartFromData(base64Data, mimeType string) ContentPart
 NewDocumentPartFromData creates a ContentPart with base64\-encoded document data
 
 <a name="NewDocumentPartFromStorageRef"></a>
-### func [NewDocumentPartFromStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L286>)
+### func [NewDocumentPartFromStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L296>)
 
 ```go
 func NewDocumentPartFromStorageRef(ref, mimeType string) ContentPart
@@ -577,7 +577,7 @@ func NewDocumentPartFromStorageRef(ref, mimeType string) ContentPart
 NewDocumentPartFromStorageRef creates a document ContentPart backed by a storage reference.
 
 <a name="NewImagePart"></a>
-### func [NewImagePart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L133>)
+### func [NewImagePart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L143>)
 
 ```go
 func NewImagePart(filePath string, detail *string) (ContentPart, error)
@@ -586,7 +586,7 @@ func NewImagePart(filePath string, detail *string) (ContentPart, error)
 NewImagePart creates a ContentPart with image content from a file path
 
 <a name="NewImagePartFromData"></a>
-### func [NewImagePartFromData](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L163>)
+### func [NewImagePartFromData](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L173>)
 
 ```go
 func NewImagePartFromData(base64Data, mimeType string, detail *string) ContentPart
@@ -595,7 +595,7 @@ func NewImagePartFromData(base64Data, mimeType string, detail *string) ContentPa
 NewImagePartFromData creates a ContentPart with base64\-encoded image data
 
 <a name="NewImagePartFromStorageRef"></a>
-### func [NewImagePartFromStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L177>)
+### func [NewImagePartFromStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L187>)
 
 ```go
 func NewImagePartFromStorageRef(ref, mimeType string, detail *string) ContentPart
@@ -604,7 +604,7 @@ func NewImagePartFromStorageRef(ref, mimeType string, detail *string) ContentPar
 NewImagePartFromStorageRef creates an image ContentPart backed by a durable storage reference. The reference is resolved to a URL or bytes at provider\-call time \(see providers.MediaLoader\).
 
 <a name="NewImagePartFromURL"></a>
-### func [NewImagePartFromURL](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L150>)
+### func [NewImagePartFromURL](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L160>)
 
 ```go
 func NewImagePartFromURL(url string, detail *string) ContentPart
@@ -642,7 +642,7 @@ type: image
 </details>
 
 <a name="NewTextPart"></a>
-### func [NewTextPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L90>)
+### func [NewTextPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L100>)
 
 ```go
 func NewTextPart(text string) ContentPart
@@ -651,7 +651,7 @@ func NewTextPart(text string) ContentPart
 NewTextPart creates a ContentPart with text content
 
 <a name="NewThinkingPart"></a>
-### func [NewThinkingPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L103>)
+### func [NewThinkingPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L113>)
 
 ```go
 func NewThinkingPart(text string) ContentPart
@@ -662,7 +662,7 @@ NewThinkingPart creates a ContentPart with thinking/reasoning content. Thinking 
 Deprecated: reasoning now lives on Message.Reasoning \(a ReasoningTrace\), off Parts, so it is structurally excluded from content/exports/future context. New code should populate Message.Reasoning, not a thinking ContentPart.
 
 <a name="NewVideoPart"></a>
-### func [NewVideoPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L224>)
+### func [NewVideoPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L234>)
 
 ```go
 func NewVideoPart(filePath string) (ContentPart, error)
@@ -671,7 +671,7 @@ func NewVideoPart(filePath string) (ContentPart, error)
 NewVideoPart creates a ContentPart with video content from a file path
 
 <a name="NewVideoPartFromData"></a>
-### func [NewVideoPartFromData](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L240>)
+### func [NewVideoPartFromData](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L250>)
 
 ```go
 func NewVideoPartFromData(base64Data, mimeType string) ContentPart
@@ -680,7 +680,7 @@ func NewVideoPartFromData(base64Data, mimeType string) ContentPart
 NewVideoPartFromData creates a ContentPart with base64\-encoded video data
 
 <a name="NewVideoPartFromStorageRef"></a>
-### func [NewVideoPartFromStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L251>)
+### func [NewVideoPartFromStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L261>)
 
 ```go
 func NewVideoPartFromStorageRef(ref, mimeType string) ContentPart
@@ -689,7 +689,7 @@ func NewVideoPartFromStorageRef(ref, mimeType string) ContentPart
 NewVideoPartFromStorageRef creates a video ContentPart backed by a storage reference.
 
 <a name="SplitMultimodalMessage"></a>
-### func [SplitMultimodalMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/migration.go#L224>)
+### func [SplitMultimodalMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/migration.go#L189>)
 
 ```go
 func SplitMultimodalMessage(msg Message) (text string, mediaParts []ContentPart)
@@ -698,7 +698,7 @@ func SplitMultimodalMessage(msg Message) (text string, mediaParts []ContentPart)
 SplitMultimodalMessage splits a multimodal message into separate text and media parts. Returns the text content and a slice of media content parts.
 
 <a name="ContentPart.Validate"></a>
-### func \(\*ContentPart\) [Validate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L294>)
+### func \(\*ContentPart\) [Validate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L304>)
 
 ```go
 func (cp *ContentPart) Validate() error
@@ -835,7 +835,7 @@ type MediaChunk struct {
 ```
 
 <a name="MediaContent"></a>
-## type [MediaContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L29-L51>)
+## type [MediaContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L29-L61>)
 
 MediaContent represents media data \(image, audio, video, document\) in a message. The payload is inline base64 data, a local file path, an external URL or a storage reference. Validate lists the permitted combinations.
 
@@ -862,11 +862,21 @@ type MediaContent struct {
     Height     *int    `json:"height,omitempty"`      // Optional height in pixels (for image/video)
     FPS        *int    `json:"fps,omitempty"`         // Optional frames per second (for video)
     PolicyName *string `json:"policy_name,omitempty"` // Retention policy name
+
+    // Filename is the name the media goes by as a file, such as "report.pdf".
+    // It is not sent to model providers. A2A carries it as the file part's
+    // name (filename in 1.0, file.name in 0.3), which clients use to save it.
+    Filename string `json:"filename,omitempty"`
+
+    // Metadata is application data about the media, such as its size or its
+    // origin. It is not sent to model providers. A2A carries it as the part's
+    // metadata. Its values should be JSON-encodable.
+    Metadata map[string]any `json:"metadata,omitempty"`
 }
 ```
 
 <a name="MediaContent.GetBase64Data"></a>
-### func \(\*MediaContent\) [GetBase64Data](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L349>)
+### func \(\*MediaContent\) [GetBase64Data](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L359>)
 
 ```go
 func (mc *MediaContent) GetBase64Data() (string, error)
@@ -877,7 +887,7 @@ GetBase64Data returns the base64\-encoded data for this media content. If the da
 Deprecated: For new code, use providers.MediaLoader.GetBase64Data which supports all sources including storage references and URLs with proper context handling.
 
 <a name="MediaContent.ReadData"></a>
-### func \(\*MediaContent\) [ReadData](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L379>)
+### func \(\*MediaContent\) [ReadData](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L389>)
 
 ```go
 func (mc *MediaContent) ReadData() (io.ReadCloser, error)
@@ -886,7 +896,7 @@ func (mc *MediaContent) ReadData() (io.ReadCloser, error)
 ReadData returns an io.Reader for the media content. For base64 data, it decodes and returns a reader. For file paths, it opens and returns the file. For URLs, it returns an error \(caller should fetch separately\).
 
 <a name="MediaContent.Validate"></a>
-### func \(\*MediaContent\) [Validate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L318>)
+### func \(\*MediaContent\) [Validate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L328>)
 
 ```go
 func (mc *MediaContent) Validate() error
@@ -985,7 +995,7 @@ func CloneMessage(msg Message) Message
 CloneMessage returns a copy of a message. Parts \(including their media content\), ToolCalls, ToolResult \(with its Outputs\), CostInfo, Meta and Validations are copied into new slices, maps and structs. Values nested inside them are shared with the original: tool\-call Args, ToolResult.Parts, CostInfo.Quantities, CostInfo.DimensionMatch and Breakdown, Reasoning, the values in Meta, and ValidationResult.Details.
 
 <a name="CombineTextAndMedia"></a>
-### func [CombineTextAndMedia](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/migration.go#L243>)
+### func [CombineTextAndMedia](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/migration.go#L208>)
 
 ```go
 func CombineTextAndMedia(role, text string, mediaParts []ContentPart) Message
@@ -994,7 +1004,7 @@ func CombineTextAndMedia(role, text string, mediaParts []ContentPart) Message
 CombineTextAndMedia creates a multimodal message from separate text and media parts. This is the inverse of SplitMultimodalMessage.
 
 <a name="ConvertTextToMultimodal"></a>
-### func [ConvertTextToMultimodal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/migration.go#L201>)
+### func [ConvertTextToMultimodal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/migration.go#L166>)
 
 ```go
 func ConvertTextToMultimodal(role, content string) Message
@@ -1403,7 +1413,7 @@ func (r *MessageToolResult) HasMedia() bool
 HasMedia returns true if any non\-text parts exist in the tool result.
 
 <a name="OpaqueReasoning"></a>
-## type [OpaqueReasoning](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L125-L130>)
+## type [OpaqueReasoning](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L135-L140>)
 
 OpaqueReasoning is a provider\-native reasoning token \(signature / encrypted block\) preserved for intra\-turn round\-trip. Never displayed, never content. Kind values: thinking\_signature, redacted\_thinking, thought\_signature, encrypted\_reasoning \(provider\-specific\).
 
@@ -1440,7 +1450,7 @@ type PresentedOutput struct {
 ```
 
 <a name="ReasoningTrace"></a>
-## type [ReasoningTrace](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L115-L119>)
+## type [ReasoningTrace](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/content.go#L125-L129>)
 
 ReasoningTrace holds a model's reasoning/"thinking" for one assistant turn. It is a sibling of content \(NOT a ContentPart\), so GetContent\(\)/Parts\-based consumers \(external conversation stores, exports, the events bus\) exclude it by default. Text is human\-readable \(display/record only\); Opaque holds provider round\-trip tokens that may be fed back where a provider requires, never shown.
 

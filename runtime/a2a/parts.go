@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -40,7 +41,8 @@ var ErrContentTypeNotSupported = errors.New("a2a: content type not supported")
 var errDataPart = errors.New("a2a: structured data parts are not supported")
 
 // PartToContentPart converts an A2A Part to a PromptKit ContentPart. A text part
-// becomes a text content part. A Raw or URL part becomes a media content part.
+// becomes a text content part. A Raw or URL part becomes a media content part
+// carrying the part's Filename and a copy of its Metadata.
 //
 // Its media type is MediaType when set; A2A makes that field optional, so
 // otherwise it is taken from Filename's extension, then from a data URL's
@@ -73,6 +75,8 @@ func PartToContentPart(part *Part) (types.ContentPart, error) {
 			Media: &types.MediaContent{
 				Data:     &b64,
 				MIMEType: mediaType,
+				Filename: part.Filename,
+				Metadata: maps.Clone(part.Metadata),
 			},
 		}, nil
 
@@ -86,6 +90,8 @@ func PartToContentPart(part *Part) (types.ContentPart, error) {
 			Media: &types.MediaContent{
 				URL:      part.URL,
 				MIMEType: mediaType,
+				Filename: part.Filename,
+				Metadata: maps.Clone(part.Metadata),
 			},
 		}, nil
 
@@ -145,8 +151,8 @@ func MessageToMessage(msg *Message) (*types.Message, error) {
 
 // ContentPartToA2APart converts a PromptKit ContentPart to an A2A Part. A text
 // part becomes a text part. A media part becomes a Raw part when it carries
-// base64 data, otherwise a URL part when it carries a URL. Any other part
-// returns an error.
+// base64 data, otherwise a URL part when it carries a URL; either carries the
+// media's Filename and a copy of its Metadata. Any other part returns an error.
 func ContentPartToA2APart(part types.ContentPart) (Part, error) {
 	if part.Type == types.ContentTypeText && part.Text != nil {
 		return Part{Text: part.Text}, nil
@@ -161,6 +167,8 @@ func ContentPartToA2APart(part types.ContentPart) (Part, error) {
 			return Part{
 				Raw:       raw,
 				MediaType: part.Media.MIMEType,
+				Filename:  part.Media.Filename,
+				Metadata:  maps.Clone(part.Media.Metadata),
 			}, nil
 		}
 
@@ -168,6 +176,8 @@ func ContentPartToA2APart(part types.ContentPart) (Part, error) {
 			return Part{
 				URL:       part.Media.URL,
 				MediaType: part.Media.MIMEType,
+				Filename:  part.Media.Filename,
+				Metadata:  maps.Clone(part.Media.Metadata),
 			}, nil
 		}
 	}

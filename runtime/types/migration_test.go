@@ -320,6 +320,8 @@ func TestCloneMessage_EveryMediaFieldIsCopied(t *testing.T) {
 		case f.Kind() == reflect.Ptr && f.Type().Elem().Kind() == reflect.Int64:
 			n := int64(i + 1)
 			f.Set(reflect.ValueOf(&n))
+		case f.Type() == reflect.TypeOf(map[string]any{}):
+			f.Set(reflect.ValueOf(map[string]any{"nested": map[string]any{"k": "x-" + v.Type().Field(i).Name}}))
 		default:
 			t.Fatalf("MediaContent.%s has kind %s: extend this test to populate it", v.Type().Field(i).Name, f.Type())
 		}
@@ -330,6 +332,11 @@ func TestCloneMessage_EveryMediaFieldIsCopied(t *testing.T) {
 
 	if !reflect.DeepEqual(got, media) {
 		t.Fatalf("clone differs from original:\n got  %+v\n want %+v", *got, *media)
+	}
+	got.Metadata["added"] = true
+	got.Metadata["nested"].(map[string]any)["k"] = "changed"
+	if want := (map[string]any{"nested": map[string]any{"k": "x-Metadata"}}); !reflect.DeepEqual(media.Metadata, want) {
+		t.Errorf("changing the clone's Metadata changed the original's: %v", media.Metadata)
 	}
 	gv := reflect.ValueOf(got).Elem()
 	for i := 0; i < gv.NumField(); i++ {

@@ -48,6 +48,16 @@ type MediaContent struct {
 	Height     *int    `json:"height,omitempty"`      // Optional height in pixels (for image/video)
 	FPS        *int    `json:"fps,omitempty"`         // Optional frames per second (for video)
 	PolicyName *string `json:"policy_name,omitempty"` // Retention policy name
+
+	// Filename is the name the media goes by as a file, such as "report.pdf".
+	// It is not sent to model providers. A2A carries it as the file part's
+	// name (filename in 1.0, file.name in 0.3), which clients use to save it.
+	Filename string `json:"filename,omitempty"`
+
+	// Metadata is application data about the media, such as its size or its
+	// origin. It is not sent to model providers. A2A carries it as the part's
+	// metadata. Its values should be JSON-encodable.
+	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
 // ContentType constants for different content part types
