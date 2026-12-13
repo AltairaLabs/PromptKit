@@ -76,7 +76,8 @@ guided_json:
 
 	assert.True(t, req.UseBeamSearch)
 	assert.True(t, req.IgnoreEOS)
-	assert.True(t, req.SkipSpecialTokens)
+	require.NotNil(t, req.SkipSpecialTokens)
+	assert.True(t, *req.SkipSpecialTokens)
 	assert.Equal(t, map[string]any{
 		"regex":   "^[A-Z]+$",
 		"grammar": "root ::= [0-9]+",

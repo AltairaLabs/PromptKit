@@ -107,9 +107,13 @@ func (p *Provider) applyStreamMetadata(metadata map[string]interface{}, config *
 		config.TurnDetection = nil // Disable VAD for manual turn control
 	}
 
-	// Temperature
+	// The GA session has no temperature: a metadata temperature is reported
+	// as not sent, whatever its value (#3066).
 	if temp, ok := metadata["temperature"].(float64); ok {
 		config.Temperature = temp
+		providers.WarnUnsentParams(p.ID(), &providers.PredictionRequest{
+			Temperature: float32(temp), TemperatureSet: true,
+		}, providers.ParamTemperature)
 	}
 }
 

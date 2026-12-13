@@ -45,9 +45,11 @@ const (
 // Provider implements the Provider interface for Ollama
 type Provider struct {
 	providers.BaseProvider
-	model     string
-	baseURL   string
-	keepAlive string // Ollama-specific: how long to keep model loaded (e.g., "5m")
+	model   string
+	baseURL string
+	// keepAlive is additional_config.keep_alive as given: a number of seconds
+	// or a duration string ("5m"); nil sends nothing.
+	keepAlive any
 	defaults  providers.ProviderDefaults
 	extraBody map[string]any // additional_config.extra_body, merged into every request
 	// contextWindow is additional_config.context_window; 0 means unset.
@@ -71,22 +73,37 @@ func NewProvider(
 	}
 	baseProvider := providers.NewBaseProvider(id, includeRawOutput, client)
 
-	// Extract keep_alive from additional config
-	keepAlive := ""
-	if additionalConfig != nil {
-		if ka, ok := additionalConfig["keep_alive"].(string); ok {
-			keepAlive = ka
-		}
-	}
-
 	return &Provider{
 		BaseProvider:  baseProvider,
 		model:         model,
 		baseURL:       baseURL,
-		keepAlive:     keepAlive,
+		keepAlive:     keepAliveFromConfig(id, additionalConfig),
 		defaults:      defaults,
 		extraBody:     providers.ExtraBody(id, additionalConfig),
 		contextWindow: base.ContextWindowFromConfig(additionalConfig),
+	}
+}
+
+// keepAliveFromConfig returns additional_config.keep_alive to send as given:
+// a number of seconds (0 unloads the model at once, a negative number keeps it
+// loaded) or a duration string such as "5m". YAML decodes `keep_alive: 0` as
+// an int, which used to be dropped (#3067). An absent or empty value returns
+// nil; a value of any other type is warned about and returns nil.
+func keepAliveFromConfig(providerID string, additionalConfig map[string]any) any {
+	switch ka := additionalConfig["keep_alive"].(type) {
+	case nil:
+		return nil
+	case string:
+		if ka == "" {
+			return nil
+		}
+		return ka
+	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64, json.Number:
+		return ka
+	default:
+		logger.Warn("additional_config.keep_alive is not a number or a duration string; it is not sent",
+			"provider", providerID, "type", fmt.Sprintf("%T", ka))
+		return nil
 	}
 }
 
@@ -104,7 +121,7 @@ type ollamaRequest struct {
 	MaxTokens   int              `json:"max_tokens,omitempty"` // 0 = no limit
 	Seed        *int             `json:"seed,omitempty"`
 	Stream      bool             `json:"stream"`
-	KeepAlive   string           `json:"keep_alive,omitempty"`
+	KeepAlive   any              `json:"keep_alive,omitempty"` // number of seconds or duration string
 	// Ollama's OpenAI-compatible endpoint takes both penalties; nil sends
 	// neither.
 	FrequencyPenalty *float32 `json:"frequency_penalty,omitempty"`
@@ -687,7 +704,7 @@ func (p *Provider) predictStreamWithMessages(
 		ollamaReq["seed"] = *req.Seed
 	}
 	addOllamaPenalties(p.ID(), ollamaReq, &req)
-	if p.keepAlive != "" {
+	if p.keepAlive != nil {
 		ollamaReq["keep_alive"] = p.keepAlive
 	}
 

@@ -214,6 +214,8 @@ func newRealtimeSession(
 		config = &defaultConfig
 	}
 
+	warnUnsentSessionTemperature(opts.providerID, config.Temperature)
+
 	sessionCtx, cancel := context.WithCancel(ctx)
 
 	// Create WebSocket connection
@@ -267,6 +269,24 @@ func newRealtimeSession(
 
 	return session, nil
 }
+
+// warnUnsentSessionTemperature reports a session temperature other than the
+// default as not sent: the GA Realtime session has no temperature (#3066).
+func warnUnsentSessionTemperature(providerID string, temperature float64) {
+	if temperature == 0 || temperature == defaultTemperature {
+		return
+	}
+	if providerID == "" {
+		providerID = defaultRealtimeProviderID
+	}
+	providers.WarnUnsentParams(providerID, &providers.PredictionRequest{
+		Temperature: float32(temperature), TemperatureSet: true,
+	}, providers.ParamTemperature)
+}
+
+// defaultRealtimeProviderID names a session opened by NewRealtimeSession,
+// which has no provider, in what it logs.
+const defaultRealtimeProviderID = "openai-realtime"
 
 // waitForSessionCreated waits for the initial session.created event from the server.
 func (s *RealtimeSession) waitForSessionCreated() error {
@@ -846,7 +866,7 @@ func (s *RealtimeSession) playoutEstimate() *audio.Playout {
 // interruption is also reported in-band, as an Interrupted chunk.
 func (s *RealtimeSession) handleSpeechStarted(e *InputAudioBufferSpeechStartedEvent) {
 	s.cancelGen = 0 // the caller's new turn: a pending cancel was the last one's
-	if td := s.config.TurnDetection; td != nil && td.CreateResponse {
+	if td := s.config.TurnDetection; td != nil && td.createsResponse() {
 		// The server starts the response to this speech; nothing waiting is
 		// sent meanwhile (realtime_response_queue.go).
 		s.speechTurn = true

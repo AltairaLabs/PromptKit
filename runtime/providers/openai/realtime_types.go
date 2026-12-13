@@ -73,7 +73,9 @@ type RealtimeSessionConfig struct {
 	// Default: 24000 (OpenAI Realtime API outputs 24kHz PCM).
 	OutputSampleRate int
 
-	// Temperature controls randomness (0.6-1.2, default 0.8).
+	// Temperature is not sent: the GA Realtime session has no temperature.
+	// A value other than the default (0.8) or 0 is reported as not sent,
+	// like the other sampling parameters.
 	Temperature float64
 
 	// MaxResponseOutputTokens limits response length.
@@ -109,6 +111,18 @@ type TurnDetectionConfig struct {
 	// CreateResponse determines if a response is automatically created
 	// when speech ends. Default: true
 	CreateResponse bool `json:"create_response,omitempty"`
+
+	// ThresholdSet, PrefixPaddingMsSet, SilenceDurationMsSet and
+	// CreateResponseSet mark the field of the same name as set, so its zero
+	// value (0 or false) is sent instead of being left to the server's
+	// default. A non-zero value is always sent. DefaultRealtimeSessionConfig
+	// sets all four, and decoding a turn_detection object sets the ones it
+	// carries. A semantic_vad config sends none of Threshold,
+	// PrefixPaddingMs and SilenceDurationMs, which only server_vad takes.
+	ThresholdSet         bool `json:"-"`
+	PrefixPaddingMsSet   bool `json:"-"`
+	SilenceDurationMsSet bool `json:"-"`
+	CreateResponseSet    bool `json:"-"`
 }
 
 // RealtimeToolDefinition defines a function available in the session.
@@ -141,6 +155,11 @@ func DefaultRealtimeSessionConfig() RealtimeSessionConfig {
 			PrefixPaddingMs:   defaultPrefixPaddingMs,
 			SilenceDurationMs: defaultSilenceDurationMs,
 			CreateResponse:    true,
+
+			ThresholdSet:         true,
+			PrefixPaddingMsSet:   true,
+			SilenceDurationMsSet: true,
+			CreateResponseSet:    true,
 		},
 	}
 }

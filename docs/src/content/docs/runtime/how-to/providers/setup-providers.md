@@ -108,11 +108,11 @@ priced := providers.ProviderDefaults{
 
 ## Turn on Claude extended thinking
 
-Set `thinking_budget` in the `claude` provider's `additional_config` to turn on extended thinking. Leave it out to keep thinking off.
+Set `thinking_budget` in the `claude` provider's `additional_config` to turn on extended thinking. Leave it out, or set it to `0`, to keep thinking off.
 
 | Key | Type | Effect |
 |-----|------|--------|
-| `thinking_budget` | int | Turns on extended thinking. With the `budget` shape it caps reasoning tokens (at least 1024), and `max_tokens` is raised above it when it leaves no room for an answer. The `adaptive` shape takes no budget. |
+| `thinking_budget` | int | Turns on extended thinking. `0` keeps it off, and a negative value fails provider construction. With the `budget` shape it caps reasoning tokens, must be at least 1024 (the API's minimum; a smaller value fails provider construction), and `max_tokens` is raised above it when it leaves no room for an answer. The `adaptive` shape takes no budget. |
 | `thinking_mode` | `adaptive` or `budget` | The thinking shape the model takes: `adaptive`, or `budget` (`type: enabled` with `budget_tokens`). Any other value fails provider construction. |
 
 Claude models take one of two request shapes for thinking, and the API rejects the wrong one with a 400. Models up to 4.5 take only `budget`, models from 4.7 take only `adaptive`, and 4.6 takes both.
@@ -289,6 +289,8 @@ provider := ollama.NewProvider(
 defer provider.Close()
 ```
 
+`keep_alive` sets how long Ollama keeps the model loaded after a request. It takes a duration string such as `"5m"`, or a number of seconds: `0` unloads the model at once, and a negative number keeps it loaded. The provider sends it as given. A value of any other type is not sent, and the provider logs a warning. Leave it out for Ollama's default, 5 minutes.
+
 Start the server and pull the model first:
 
 ```bash
@@ -336,7 +338,7 @@ All vLLM-specific settings go in `additional_config`. The provider reads these k
 | `use_beam_search` | bool | Beam search instead of sampling. Higher quality, higher latency. |
 | `best_of` | int | Generate *n* candidates server-side and return the best. Costs *n*× the compute. |
 | `ignore_eos` | bool | Keep generating past the EOS token, up to `max_tokens`. |
-| `skip_special_tokens` | bool | Strip special tokens from the returned text. |
+| `skip_special_tokens` | bool | Strip special tokens from the returned text. vLLM's default is `true`; set `false` to keep them. Sent only when set. |
 | `structured_outputs` | object | Decoding constraint, sent as written in vLLM's `structured_outputs` request field. Set one of `json` (JSON Schema), `regex`, `choice` (string list) or `grammar`. Other members, such as `disable_any_whitespace`, pass through with the constraint; a block with no constraint is not sent. |
 | `guided_json` | object or string | Alias for `structured_outputs.json`. |
 | `guided_regex` | string | Alias for `structured_outputs.regex`. |

@@ -158,7 +158,7 @@ func (p *ToolProvider) buildToolRequest(
 		ollamaReq["seed"] = *req.Seed
 	}
 
-	if p.keepAlive != "" {
+	if p.keepAlive != nil {
 		ollamaReq["keep_alive"] = p.keepAlive
 	}
 

@@ -419,7 +419,7 @@ func TestPredict_WithKeepAlive(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Fatalf("Failed to decode request: %v", err)
 		}
-		receivedKeepAlive = req.KeepAlive
+		receivedKeepAlive, _ = req.KeepAlive.(string)
 
 		resp := ollamaResponse{
 			Choices: []ollamaChoice{{Message: ollamaMessage{Content: "Test"}}},
