@@ -46,6 +46,7 @@ EvalRunner executes EvalDef values against an EvalContext, and EvalTypeRegistry 
 - [func ShouldRun\(trigger EvalTrigger, samplePct float64, ctx \*TriggerContext\) bool](<#ShouldRun>)
 - [func ShouldRunWhen\(raw map\[string\]any, toolCalls \[\]ToolCallRecord\) \(shouldRun bool, reason string\)](<#ShouldRunWhen>)
 - [func StripScoreThresholds\(params map\[string\]any\) map\[string\]any](<#StripScoreThresholds>)
+- [func UnwrapCheck\(checkType string, params map\[string\]any\) \(innerType string, innerParams map\[string\]any\)](<#UnwrapCheck>)
 - [func ValidateEvalTypes\(defs \[\]EvalDef, registry \*EvalTypeRegistry\) \[\]string](<#ValidateEvalTypes>)
 - [func ValidateEvalWhen\(raw map\[string\]any\) error](<#ValidateEvalWhen>)
 - [func ValidateEvals\(defs \[\]EvalDef, scope string\) \[\]string](<#ValidateEvals>)
@@ -640,6 +641,17 @@ func StripScoreThresholds(params map[string]any) map[string]any
 
 StripScoreThresholds returns params without min\_score and max\_score, so the keys never reach an inner eval handler. Handlers reject those keys with an error result that scores 0, which a guardrail reads as a block. The input map is never mutated.
 
+<a name="UnwrapCheck"></a>
+## func [UnwrapCheck](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L458>)
+
+```go
+func UnwrapCheck(checkType string, params map[string]any) (innerType string, innerParams map[string]any)
+```
+
+UnwrapCheck returns the check a declaration actually runs. For an assertion or guardrail wrapper that is the eval named by its eval\_type param, with the eval\_params the wrapper hands it, following nested wrappers to the innermost check. Any other type, or a wrapper without a usable eval\_type, is returned as given.
+
+A caller asking what a check needs \(a judge, a classifier, a provider key\) has to ask the wrapped check: the wrapper itself needs nothing, and reads its inner check's settings from eval\_params rather than its own params.
+
 <a name="ValidateEvalTypes"></a>
 ## func [ValidateEvalTypes](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/validate.go#L194>)
 
@@ -738,7 +750,7 @@ func (h *AssertionEvalHandler) Eval(ctx context.Context, evalCtx *EvalContext, p
 Eval resolves the inner handler from the registry, executes it, and applies threshold\-based pass/fail judgment.
 
 <a name="AssertionEvalHandler.EvalTimeout"></a>
-### func \(\*AssertionEvalHandler\) [EvalTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L499>)
+### func \(\*AssertionEvalHandler\) [EvalTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L532>)
 
 ```go
 func (h *AssertionEvalHandler) EvalTimeout(params map[string]any) time.Duration
@@ -747,7 +759,7 @@ func (h *AssertionEvalHandler) EvalTimeout(params map[string]any) time.Duration
 EvalTimeout delegates to the wrapped eval.
 
 <a name="AssertionEvalHandler.ParamNames"></a>
-### func \(\*AssertionEvalHandler\) [ParamNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L541>)
+### func \(\*AssertionEvalHandler\) [ParamNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L574>)
 
 ```go
 func (h *AssertionEvalHandler) ParamNames() []string
@@ -774,7 +786,7 @@ func (h *AssertionEvalHandler) Type() string
 Type returns the registered eval type name.
 
 <a name="AssertionEvalHandler.ValidateParams"></a>
-### func \(\*AssertionEvalHandler\) [ValidateParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L516>)
+### func \(\*AssertionEvalHandler\) [ValidateParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L549>)
 
 ```go
 func (h *AssertionEvalHandler) ValidateParams(params map[string]any) error
@@ -1524,7 +1536,7 @@ func (h *GuardrailEvalHandler) Eval(ctx context.Context, evalCtx *EvalContext, p
 Eval resolves the inner handler from the registry, executes it, and determines whether the guardrail was triggered.
 
 <a name="GuardrailEvalHandler.EvalTimeout"></a>
-### func \(\*GuardrailEvalHandler\) [EvalTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L504>)
+### func \(\*GuardrailEvalHandler\) [EvalTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L537>)
 
 ```go
 func (h *GuardrailEvalHandler) EvalTimeout(params map[string]any) time.Duration
@@ -1533,7 +1545,7 @@ func (h *GuardrailEvalHandler) EvalTimeout(params map[string]any) time.Duration
 EvalTimeout delegates to the wrapped eval.
 
 <a name="GuardrailEvalHandler.ParamNames"></a>
-### func \(\*GuardrailEvalHandler\) [ParamNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L546>)
+### func \(\*GuardrailEvalHandler\) [ParamNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L579>)
 
 ```go
 func (h *GuardrailEvalHandler) ParamNames() []string
@@ -1560,7 +1572,7 @@ func (h *GuardrailEvalHandler) Type() string
 Type returns the registered eval type name.
 
 <a name="GuardrailEvalHandler.ValidateParams"></a>
-### func \(\*GuardrailEvalHandler\) [ValidateParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L521>)
+### func \(\*GuardrailEvalHandler\) [ValidateParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L554>)
 
 ```go
 func (h *GuardrailEvalHandler) ValidateParams(params map[string]any) error

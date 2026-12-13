@@ -134,25 +134,35 @@ func checksOnTurn(p *pack.Pack, prompt *pack.Prompt) []turnCheck {
 
 // providerKeyRefFor returns the reference a check makes to a provider, and
 // false when it names none or needs none.
+//
+// An assertion or guardrail wrapper needs nothing itself: the check it wraps
+// does, and reads its provider from the wrapper's eval_params. So the wrapped
+// check is the one asked, and the error names both — "guardrail(llm_judge)" —
+// so the author can find the declaration.
 func providerKeyRefFor(
 	registry *evals.EvalTypeRegistry, checkType string, params map[string]any,
 ) (providerKeyRef, bool) {
-	key, _ := params[handlers.ProviderParam].(string)
+	innerType, innerParams := evals.UnwrapCheck(checkType, params)
+	key, _ := innerParams[handlers.ProviderParam].(string)
 	if key == "" {
 		return providerKeyRef{}, false
 	}
-	handler, err := registry.Get(checkType)
+	handler, err := registry.Get(innerType)
 	if err != nil {
 		// An unknown type is reported by the guardrail/eval compile paths
 		// with a better message than anything this could say.
 		return providerKeyRef{}, false
 	}
+	label := checkType
+	if innerType != checkType {
+		label = fmt.Sprintf("%s(%s)", checkType, innerType)
+	}
 	switch {
 	case handlers.RequiresJudge(handler):
-		return providerKeyRef{check: checkType, key: key,
+		return providerKeyRef{check: label, key: key,
 			resolve: func(b evals.ProviderBinding) error { _, err := b.LLM(key); return err }}, true
 	case handlers.RequiresClassifier(handler):
-		return providerKeyRef{check: checkType, key: key,
+		return providerKeyRef{check: label, key: key,
 			resolve: func(b evals.ProviderBinding) error { _, err := b.Classifier(key); return err }}, true
 	}
 	return providerKeyRef{}, false
