@@ -94,7 +94,7 @@ func (c *Conversation) settleClientTool(
 	if p, ok := result.([]types.ContentPart); ok && failure == nil {
 		result, parts = nil, p
 	}
-	res, err := clientResolution(callID, result, parts, failure)
+	res, err := c.sizedClientAnswer(callID, result, parts, failure)
 	if err != nil {
 		return types.MessageToolResult{}, false, err
 	}
@@ -267,6 +267,40 @@ func clientResolution(
 	}
 	res.ResultJSON = data
 	return res, nil
+}
+
+// sizedClientAnswer is clientResolution for an answer a client gives
+// (SendToolResult, SendToolResultMultimodal, FailClientTool), held to the
+// conversation's message size limit (WithMaxMessageSize) as a message is: the
+// answer becomes a tool result the model is given. Its size is its result's
+// JSON encoding plus its content parts (partsSize); one over the limit
+// returns ErrMessageTooLarge.
+func (c *Conversation) sizedClientAnswer(
+	callID string, result any, parts []types.ContentPart, failure error,
+) (*sdktools.ToolResolution, error) {
+	res, err := clientResolution(callID, result, parts, failure)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.validateMessageSize(len(res.ResultJSON) + partsSize(res.Parts)); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// admitToolResult returns the error SendToolResult would refuse result with
+// for its size, without recording it.
+func (c *Conversation) admitToolResult(callID string, result any) error {
+	_, err := c.sizedClientAnswer(callID, result, nil, nil)
+	return err
+}
+
+// admitMessage returns the error Send refuses msg with for its size
+// (WithMaxMessageSize, which counts its Meta), without sending it. Send and
+// Stream check a *types.Message with it, so the A2A server's admission
+// (convAdapter.AdmitMessage) and the turn hold a message to one measure.
+func (c *Conversation) admitMessage(msg *types.Message) error {
+	return c.validateMessageSize(messageContentSize(msg))
 }
 
 // answeredInHistory reports whether history already answers callID after its

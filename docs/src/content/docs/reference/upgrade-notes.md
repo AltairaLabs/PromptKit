@@ -160,6 +160,18 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### A2A: inbound metadata, tool results and refused messages
+
+Three gaps let an A2A caller past what a conversation enforces on its own `Send`. A caller's message `metadata` became the message's `Meta` unfiltered, so a caller could set the keys the runtime reserves: `_excluded_from_model` kept the caller's message out of model context, and `_message_id` named it. A client tool result in a part's metadata (`tool_result`), or a declined call's reason, reached the conversation with no size check. And the server stored the caller's message in the task's history before the conversation refused it for its size, so a refused message was kept in full in the failed task. `a2a.MessageToMessage` now drops `Meta` keys that start with `_` (`types.IsReservedMetaKey`) and copies the rest; `SendToolResult`, `SendToolResultMultimodal`, `FailClientTool` and the AG-UI adapter hold a client's answer to `WithMaxMessageSize`; and the server asks a conversation that implements the new `a2aserver.AdmittingConversation`, as an SDK conversation does, before it records the message.
+
+| If you | You will see | Change |
+|---|---|---|
+| Send A2A message metadata with keys that start with `_` | those keys no longer reach the conversation's `Meta`; others still do | rename the keys |
+| Answer a deferred client tool with `SendToolResult`, `SendToolResultMultimodal` or `FailClientTool` with a result over `WithMaxMessageSize` (10 MB by default) | `ErrMessageTooLarge`, and the call still waits for an answer | send a smaller result, or raise the limit |
+| Send an A2A client tool result, or a declined call's `rejected` reason, over the conversation's `WithMaxMessageSize` | the task fails with `message exceeds maximum size: …`, as a message over the limit does, and none of the message's results is submitted | send a smaller result, or raise the limit |
+| Read a failed task's history after the conversation refused the message for its size | the refused message is not in it; the failure's status message is | nothing |
+| Implement `a2aserver.Conversation` yourself | the same behavior as before | implement `AdmittingConversation` to refuse a message before it is stored |
+
 ### The message size limit counts a message's metadata
 
 `WithMaxMessageSize` counted a message's text, media, tool calls and tool result, and not its `Meta` or the metadata `WithMessageMetadata` attaches, so a message whose metadata was over the limit was accepted. Over A2A a message's `metadata` becomes `Meta`, so an A2A caller could send any amount of metadata up to the server's `WithMaxBodySize`. The size now counts `Meta`'s JSON encoding, `WithMessageMetadata` included, on `Send` and `Stream`, and on each message `ReplaceHistory` and `WithHistory` add. An AG-UI context block (`agui.WithInputContext`) is counted once, as the message's first part.

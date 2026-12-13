@@ -28,11 +28,11 @@ func maxSizeA2AClient(t *testing.T, v a2a.ProtocolVersion) *a2a.Client {
 }
 
 // a2aTurnOutcome sends msg over message/send, or message/stream when stream is
-// set, and describes how the turn ended: its last task state and the text of
-// its status message.
+// set, waiting for the turn to end (blockingSend), and describes how it ended:
+// its last task state and the text of its status message.
 func a2aTurnOutcome(t *testing.T, client *a2a.Client, msg *a2a.Message, stream bool) string {
 	t.Helper()
-	req := &a2a.SendMessageRequest{Message: *msg}
+	req := &a2a.SendMessageRequest{Message: *msg, Configuration: blockingSend}
 	if !stream {
 		task, err := client.SendMessage(context.Background(), req)
 		require.NoError(t, err)

@@ -973,6 +973,11 @@ func (s *Server) handleSendMessage(call *rpcCall) {
 		return
 	}
 
+	if refusal := admit(conv, pkMsg, toolResults); refusal != nil {
+		s.refuseMessage(call, &target, refusal, params.Configuration)
+		return
+	}
+
 	if len(toolResults) > 0 {
 		s.handleToolResultMessage(call, conv, &target, toolResults, params.Configuration)
 		return
@@ -990,6 +995,46 @@ func (s *Server) handleSendMessage(call *rpcCall) {
 	bgCtx := context.WithoutCancel(call.r.Context())
 	done := s.runConversation(bgCtx, target.taskID, target.contextID, conv, pkMsg)
 	s.awaitTurn(call, target.taskID, done, params.Configuration)
+}
+
+// admit asks an AdmittingConversation whether it takes the caller's message:
+// msg, or else each client tool result the message carries, a declined
+// call's reason standing for its result. It returns the conversation's
+// refusal, or nil when it takes them or cannot refuse them.
+func admit(conv Conversation, msg *types.Message, results []toolResultEntry) error {
+	ac, ok := conv.(AdmittingConversation)
+	if !ok {
+		return nil
+	}
+	if msg != nil {
+		return ac.AdmitMessage(msg)
+	}
+	for _, tr := range results {
+		result := tr.Result
+		if tr.Rejected {
+			result = tr.Reason
+		}
+		if err := ac.AdmitToolResult(tr.CallID, result); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// refuseMessage answers a message the conversation refused (see admit): the
+// target's task is created or claimed without recording the message, and
+// its turn fails at once with refusal, so the caller gets the failed task a
+// turn that returns an error gives it.
+func (s *Server) refuseMessage(
+	call *rpcCall, target *turnTarget, refusal error, cfg *a2a.SendMessageConfiguration,
+) {
+	target.msg = nil
+	if !s.beginTask(call, target) {
+		return
+	}
+	done := s.runTurn(context.WithoutCancel(call.r.Context()), target.taskID, target.contextID,
+		func(context.Context) (SendResult, error) { return nil, refusal })
+	s.awaitTurn(call, target.taskID, done, cfg)
 }
 
 // convertMessage converts an inbound message for a conversation. Content the

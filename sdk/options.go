@@ -2001,7 +2001,11 @@ func WithMaxHistorySize(messages, bytes int) Option {
 // and JSON-encoded metadata, its tool calls' arguments, its tool result's
 // parts and its JSON-encoded Meta: over A2A, the message's metadata, and the
 // metadata [WithMessageMetadata] attaches. When a message exceeds this limit,
-// Send() and Stream() return [ErrMessageTooLarge]. The default is 10 MB.
+// Send() and Stream() return [ErrMessageTooLarge]. The limit also holds a
+// client's answer to a client tool call: SendToolResult,
+// SendToolResultMultimodal and FailClientTool return ErrMessageTooLarge for a
+// result whose JSON encoding, or whose content parts, exceed it. The default
+// is 10 MB.
 //
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
 //	    sdk.WithMaxMessageSize(1024 * 1024), // 1 MB limit

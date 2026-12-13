@@ -20,6 +20,7 @@ There are two ways to supply the agent. NewServer takes a ConversationOpener and
 ## Index
 
 - [Variables](<#variables>)
+- [type AdmittingConversation](<#AdmittingConversation>)
 - [type AgentCardProvider](<#AgentCardProvider>)
 - [type Authenticator](<#Authenticator>)
 - [type CompletableConversation](<#CompletableConversation>)
@@ -134,6 +135,25 @@ var (
 var ErrTooManySubscribers = errors.New("a2a: too many subscribers")
 ```
 
+<a name="AdmittingConversation"></a>
+## type [AdmittingConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L174-L184>)
+
+AdmittingConversation is a Conversation that can refuse a caller's message or client tool result before a turn starts: one over its size limit, say \(the SDK's WithMaxMessageSize\). The server asks it before the task records the message, so a refused message is not stored in the task's history and none of its tool results is submitted; the task fails with the refusal's text, as it fails a turn that returns an error.
+
+```go
+type AdmittingConversation interface {
+    Conversation
+    // AdmitMessage returns an error when the conversation would refuse msg,
+    // the caller's message as a2a.MessageToMessage converts it.
+    AdmitMessage(msg *types.Message) error
+    // AdmitToolResult returns an error when the conversation would refuse
+    // result as the result of the client tool call callID. For a call the
+    // caller declined, result is the reason it gave, which the model is
+    // given in the result's place.
+    AdmitToolResult(callID string, result any) error
+}
+```
+
 <a name="AgentCardProvider"></a>
 ## type [AgentCardProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L95-L97>)
 
@@ -188,7 +208,7 @@ type Conversation interface {
 ```
 
 <a name="ConversationOpener"></a>
-## type [ConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L170>)
+## type [ConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L188>)
 
 ConversationOpener creates or retrieves a conversation for a given context ID. NewServer calls it once per context ID and caches the result.
 
@@ -812,7 +832,7 @@ type PendingClientToolInfo struct {
 ```
 
 <a name="RequestConversationOpener"></a>
-## type [RequestConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L178>)
+## type [RequestConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L196>)
 
 RequestConversationOpener is ConversationOpener given the HTTP request that opens the context. The A2A protocol carries no caller identity of its own: the host's authentication puts it on the request \(its context or headers\), so this is where a host reads who the conversation acts for. NewServerFor calls it once per context ID, with the request whose message first names that context, and caches the result.
 

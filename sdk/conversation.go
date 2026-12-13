@@ -502,7 +502,7 @@ func (c *Conversation) buildUserMessage(message any) (*types.Message, error) {
 		userMsg.AddTextPart(m)
 		return userMsg, nil
 	case *types.Message:
-		if err := c.validateMessageSize(messageContentSize(m)); err != nil {
+		if err := c.admitMessage(m); err != nil {
 			return nil, err
 		}
 		return m, nil

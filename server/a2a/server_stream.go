@@ -533,6 +533,18 @@ func (s *Server) resolveStreamTurn(
 		return nil, false, false
 	}
 
+	// A refused message is not recorded, and its turn fails at once, as
+	// SendMessage's does (refuseMessage).
+	if refusal := admit(conv, pkMsg, toolResults); refusal != nil {
+		target.msg = nil
+		return func(context.Context, string) <-chan StreamEvent {
+			ch := make(chan StreamEvent, 1)
+			ch <- StreamEvent{Error: refusal}
+			close(ch)
+			return ch
+		}, false, true
+	}
+
 	if len(toolResults) > 0 {
 		resumable := s.claimAndSubmit(call, target, conv, toolResults)
 		if resumable == nil {

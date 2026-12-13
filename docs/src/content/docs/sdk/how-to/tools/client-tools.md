@@ -230,9 +230,9 @@ The caller answers with `message/send` on the same task. The message carries the
 }
 ```
 
-The task returns to `working` and the context comes from the task. A result in the part's metadata as `tool_result` takes precedence over `data`. A message without a `taskId` still resumes the conversation, under a new task, and leaves the input-required one behind.
+The task returns to `working` and the context comes from the task. A result in the part's metadata as `tool_result` takes precedence over `data`. A result whose JSON encoding is over the conversation's `WithMaxMessageSize` fails the task with `message exceeds maximum size: …`, as a message over the limit does, and none of the message's results is submitted. A message without a `taskId` still resumes the conversation, under a new task, and leaves the input-required one behind.
 
-To reject a call, set `"rejected": "reason"` in the part's metadata instead of a result.
+To reject a call, set `"rejected": "reason"` in the part's metadata instead of a result. The reason is held to the same limit as a result.
 
 ## Verify
 
@@ -245,6 +245,7 @@ To reject a call, set `"rejected": "reason"` in the part's metadata instead of a
 |---|---|
 | The handler never runs and the model never sees the result | The tool is not bound as a client tool. Bind it with `OnClientTool` or `DeferClientTool` (step 3). |
 | `no resolved tool results to resume with` | `Resume` ran before `SendToolResult`, `SendToolResultMultimodal` or `RejectClientTool`. |
+| `SendToolResult`, `SendToolResultMultimodal` or `FailClientTool` returns `ErrMessageTooLarge` | The result is over `WithMaxMessageSize`: its JSON encoding, or its content parts, count as a message does. Nothing is recorded, and the call still waits for an answer. |
 | The model does not call the tool | The prompt's `tools` list does not include it. |
 
 ## Related

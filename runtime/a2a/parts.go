@@ -115,8 +115,10 @@ func dataPartToContentPart(part *Part) (types.ContentPart, error) {
 
 // MessageToMessage converts an A2A Message to a PromptKit Message. The "agent"
 // role becomes "assistant"; any other role is copied unchanged. Metadata becomes
-// Meta. Parts are converted with PartToContentPart, except that a data part
-// becomes a text part holding the value's JSON. Content is set from the text
+// Meta (inboundMeta): a deep copy without the keys the runtime reserves
+// (types.IsReservedMetaKey), which a message's sender cannot set. Parts are
+// converted with PartToContentPart, except that a data part becomes a text
+// part holding the value's JSON. Content is set from the text
 // parts. It returns an error naming the first part that fails to convert;
 // content of a type that cannot be determined wraps ErrContentTypeNotSupported.
 func MessageToMessage(msg *Message) (*types.Message, error) {
@@ -127,7 +129,7 @@ func MessageToMessage(msg *Message) (*types.Message, error) {
 
 	out := &types.Message{
 		Role: role,
-		Meta: msg.Metadata,
+		Meta: inboundMeta(msg.Metadata),
 	}
 
 	for i := range msg.Parts {
@@ -193,6 +195,26 @@ func cloneMetadata(m map[string]any) map[string]any {
 	}
 	out := make(map[string]any, len(m))
 	for k, v := range m {
+		out[k] = cloneMetadataValue(v)
+	}
+	return out
+}
+
+// inboundMeta returns a deep copy of an A2A message's metadata for a
+// PromptKit message's Meta, without the top-level keys the runtime reserves
+// for itself (types.IsReservedMetaKey): set by the message's sender, they
+// would steer the runtime, keeping the message out of model context
+// (types.MetaExcludedFromModel) or naming it (types.MetaMessageID). It
+// returns nil when no key is left.
+func inboundMeta(m map[string]any) map[string]any {
+	var out map[string]any
+	for k, v := range m {
+		if types.IsReservedMetaKey(k) {
+			continue
+		}
+		if out == nil {
+			out = make(map[string]any, len(m))
+		}
 		out[k] = cloneMetadataValue(v)
 	}
 	return out

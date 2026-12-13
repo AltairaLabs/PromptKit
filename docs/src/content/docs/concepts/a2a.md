@@ -221,7 +221,7 @@ Finished tasks are kept for an hour after their last status change, then evicted
 
 ### History
 
-Each task records the messages its turns exchange in `history`, oldest first: the caller's message when a turn begins, and the agent's status message when a turn ends with one, such as a request for a client tool or the reason a turn failed. The agent's answer is in the task's artifacts, not its history. `historyLength` on `GetTask`, `ListTasks`, `SendMessage` and the task a `SendStreamingMessage` opens with trims it (A2A 1.0 §3.2.4): unset returns it all, `0` omits the field, and `n` returns the last `n` messages. A negative `historyLength` fails with `-32602`. A message the server refuses is not recorded. A task keeps its last 100 messages; `a2aserver.WithMaxTaskHistory` changes the cap, and zero or less keeps them all. Messages are kept as sent, file parts and their bytes included, so a conversation that exchanges files holds up to that many of them per task. The in-memory store keeps history; a custom store does by implementing `a2aserver.TaskHistoryStore`, and without it tasks are served with none.
+Each task records the messages its turns exchange in `history`, oldest first: the caller's message when a turn begins, and the agent's status message when a turn ends with one, such as a request for a client tool or the reason a turn failed. The agent's answer is in the task's artifacts, not its history. `historyLength` on `GetTask`, `ListTasks`, `SendMessage` and the task a `SendStreamingMessage` opens with trims it (A2A 1.0 §3.2.4): unset returns it all, `0` omits the field, and `n` returns the last `n` messages. A negative `historyLength` fails with `-32602`. A message the server refuses is not recorded, nor is one the conversation refuses before its turn: an SDK conversation refuses a message or client tool result over its `WithMaxMessageSize`, and the task fails with that error. A custom conversation can do the same by implementing `a2aserver.AdmittingConversation`. A task keeps its last 100 messages; `a2aserver.WithMaxTaskHistory` changes the cap, and zero or less keeps them all. Messages are kept as sent, file parts and their bytes included, so a conversation that exchanges files holds up to that many of them per task. The in-memory store keeps history; a custom store does by implementing `a2aserver.TaskHistoryStore`, and without it tasks are served with none.
 
 ### Tenants
 
@@ -274,7 +274,7 @@ type Message struct {
 
 The `contextId` groups related tasks into a conversation. The server generates one when a message omits it.
 
-In conversation mode the server converts each part of an incoming message for the conversation. A stateless handler receives the A2A message as sent.
+In conversation mode the server converts each part of an incoming message for the conversation, and its `metadata` becomes the message's `Meta`, without the keys that start with `_`: the runtime reserves those for itself (`types.IsReservedMetaKey`), and one a caller set could change what it does with the message, such as keep it out of model context. A stateless handler receives the A2A message as sent.
 
 | Part | What the conversation receives |
 |------|-------------------------------|
