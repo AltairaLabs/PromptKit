@@ -69,9 +69,12 @@ type StreamRetryPolicy struct {
 	// makes no retries. The policy has no effect unless Enabled is true.
 	MaxAttempts int
 	// InitialDelay is the base backoff before the first retry. Zero falls
-	// back to the default.
+	// back to the default; DurationOff (any negative value) makes the backoff
+	// zero, so a retry goes out at once unless Retry-After asks for longer.
 	InitialDelay time.Duration
-	// MaxDelay caps per-attempt backoff. Zero falls back to the default.
+	// MaxDelay caps per-attempt backoff. Zero falls back to the default;
+	// DurationOff (any negative value) caps it at zero, so a retry goes out at
+	// once unless Retry-After asks for longer.
 	MaxDelay time.Duration
 	// Window controls which point in the stream lifecycle is eligible for
 	// retry. Empty falls back to StreamRetryWindowPreFirstChunk.
@@ -101,20 +104,29 @@ func (p StreamRetryPolicy) Attempts() int {
 	return p.MaxAttempts
 }
 
-// InitialDelayOrDefault returns the configured initial delay or the default.
+// InitialDelayOrDefault returns the configured initial delay, the default
+// when it is zero, or zero when it is DurationOff.
 func (p StreamRetryPolicy) InitialDelayOrDefault() time.Duration {
-	if p.InitialDelay > 0 {
-		return p.InitialDelay
-	}
-	return DefaultStreamRetryInitialDelay
+	return durationOrDefault(p.InitialDelay, DefaultStreamRetryInitialDelay)
 }
 
-// MaxDelayOrDefault returns the configured max delay or the default.
+// MaxDelayOrDefault returns the configured max delay, the default when it is
+// zero, or zero when it is DurationOff.
 func (p StreamRetryPolicy) MaxDelayOrDefault() time.Duration {
-	if p.MaxDelay > 0 {
-		return p.MaxDelay
+	return durationOrDefault(p.MaxDelay, DefaultStreamRetryMaxDelay)
+}
+
+// durationOrDefault resolves a duration where zero means def and a negative
+// value (DurationOff) means zero.
+func durationOrDefault(d, def time.Duration) time.Duration {
+	switch {
+	case d > 0:
+		return d
+	case d < 0:
+		return 0
+	default:
+		return def
 	}
-	return DefaultStreamRetryMaxDelay
 }
 
 // MaxRetryAfterOrDefault returns the configured Retry-After cap or the default.
@@ -142,8 +154,15 @@ func (p StreamRetryPolicy) RetryDelay(attempt int, retryAfter time.Duration) (de
 // It uses full jitter (as opposed to equal or decorrelated jitter) because
 // when a single h2 connection reset kills ~100 streams, equal jitter still
 // synchronizes the retries into narrow buckets; full jitter smears them.
+// A zero initial delay or a zero ceiling (either set to DurationOff) gives a
+// zero delay for every attempt.
 func (p StreamRetryPolicy) BackoffFor(attempt int) time.Duration {
-	return retry.FullJitter(p.InitialDelayOrDefault(), p.MaxDelayOrDefault()).Delay(attempt)
+	ceiling := p.MaxDelayOrDefault()
+	if ceiling == 0 {
+		// retry.Backoff reads a zero Max as "uncapped", not as a zero cap.
+		return 0
+	}
+	return retry.FullJitter(p.InitialDelayOrDefault(), ceiling).Delay(attempt)
 }
 
 // IsRetryableStreamError returns true if the error looks like a transient

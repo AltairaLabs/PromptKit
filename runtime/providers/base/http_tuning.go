@@ -18,7 +18,8 @@ type HTTPTuning struct {
 	// overridden: the request fails with an error naming the header instead.
 	Headers map[string]string
 	// RequestTimeout replaces the provider's HTTP client timeout when
-	// positive. Zero keeps the provider's own default.
+	// positive. Zero keeps the provider's own default; a negative value
+	// removes the timeout (a provider file's request_timeout: "0s").
 	RequestTimeout time.Duration
 	// Transport replaces the provider's HTTP transport when non-nil. A
 	// transport that applies platform auth keeps doing so: only the
@@ -33,7 +34,7 @@ type HTTPTuning struct {
 
 // IsZero reports whether t carries no settings.
 func (t HTTPTuning) IsZero() bool {
-	return len(t.Headers) == 0 && t.RequestTimeout <= 0 && t.Transport == nil && t.RateLimiter == nil
+	return len(t.Headers) == 0 && t.RequestTimeout == 0 && t.Transport == nil && t.RateLimiter == nil
 }
 
 // layeredTransport is a RoundTripper that wraps a base transport — typically
@@ -52,8 +53,8 @@ func (t HTTPTuning) Client(c *http.Client) *http.Client {
 	if c != nil {
 		*out = *c
 	}
-	if t.RequestTimeout > 0 {
-		out.Timeout = t.RequestTimeout
+	if t.RequestTimeout != 0 {
+		out.Timeout = max(t.RequestTimeout, 0)
 	}
 	if t.Transport != nil || len(t.Headers) > 0 {
 		out.Transport = t.tuneTransport(out.Transport)

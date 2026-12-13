@@ -152,6 +152,14 @@ func TestHTTPTuning_IsZero(t *testing.T) {
 	assert.False(t, base.HTTPTuning{Transport: &recordingRT{}}.IsZero())
 }
 
+// A negative RequestTimeout (a provider file's request_timeout: "0s") is a
+// setting, not the zero tuning: it removes the service's own timeout.
+func TestApplyHTTPTuning_NegativeRequestTimeoutRemovesTimeout(t *testing.T) {
+	_, f := base.NewHTTPService("k", base.HTTPServiceDefaults{Name: "x", Timeout: time.Minute})
+	require.NoError(t, base.ApplyHTTPTuning(f, "x", base.HTTPTuning{RequestTimeout: -1}))
+	assert.Equal(t, time.Duration(0), f.Client.Timeout)
+}
+
 func TestHTTPServiceFields_ApplyHTTPTuning(t *testing.T) {
 	_, f := base.NewHTTPService("k", base.HTTPServiceDefaults{Name: "x", Timeout: time.Minute})
 	require.NoError(t, f.ApplyHTTPTuning(base.HTTPTuning{RequestTimeout: 2 * time.Second}))

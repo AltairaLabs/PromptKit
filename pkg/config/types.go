@@ -198,15 +198,16 @@ type Provider struct {
 	// calls (Predict, embeddings, etc.) via http.Client.Timeout. Does NOT
 	// apply to SSE streaming calls, which are unbounded by wall-clock and
 	// governed only by StreamIdleTimeout and context cancellation. Empty
-	// falls back to the provider's default (typically 60s). Go duration
-	// string, e.g. "2m", "90s".
+	// falls back to the provider's default (typically 60s); "0s" removes the
+	// timeout. Go duration string, e.g. "2m", "90s".
 	RequestTimeout string `json:"request_timeout,omitempty" yaml:"request_timeout,omitempty"`
 	// StreamIdleTimeout bounds how long an SSE streaming body may remain
 	// silent (no bytes) between reads before the stream is aborted. The
 	// timer resets on every byte received, so legitimately long-running
 	// streams (e.g. hours-long sessions delivering sparse output) are not
 	// affected. Empty falls back to providers.DefaultStreamIdleTimeout
-	// (30s). Go duration string, e.g. "60s", "2m".
+	// (30s); "0s" turns the idle timeout off, leaving a stream bounded only by
+	// its context. Go duration string, e.g. "60s", "2m".
 	StreamIdleTimeout string `json:"stream_idle_timeout,omitempty" yaml:"stream_idle_timeout,omitempty"`
 	// StreamRetry configures bounded retry for streaming requests that fail
 	// before any content chunk has been forwarded downstream (the
@@ -302,7 +303,8 @@ type HTTPTransportConfig struct {
 	// IdleConnTimeout is how long an idle keep-alive connection lingers
 	// before being closed. Empty falls back to
 	// providers.DefaultIdleConnTimeout (90s). Go duration string, e.g.
-	// "60s", "5m".
+	// "60s", "5m". Zero or negative is ignored with a warning, keeping the
+	// default.
 	IdleConnTimeout string `json:"idle_conn_timeout,omitempty" yaml:"idle_conn_timeout,omitempty"`
 }
 
@@ -314,14 +316,18 @@ type StreamRetryConfig struct {
 	Enabled bool `json:"enabled,omitempty" yaml:"enabled,omitempty"`
 	// MaxAttempts is the total number of attempts including the initial
 	// request. A value of 2 means "initial request plus at most one retry".
-	// Values <1 are treated as 1 (no retry). Empty falls back to 2.
+	// Values <1 are treated as 1 (no retry). An absent key falls back to 2.
+	// Decoding a file or JSON reads an explicit max_attempts below 1 as 1, so
+	// it is not mistaken for the absent key; in Go, 0 is the absent key and
+	// means 2, so set 1 for no retry.
 	MaxAttempts int `json:"max_attempts,omitempty" yaml:"max_attempts,omitempty"`
 	// InitialDelay is the base delay before the first retry. Subsequent
 	// retries use exponential backoff with full jitter up to MaxDelay. Go
-	// duration string. Empty falls back to "250ms".
+	// duration string. Empty falls back to "250ms"; "0s" means no delay.
 	InitialDelay string `json:"initial_delay,omitempty" yaml:"initial_delay,omitempty"`
 	// MaxDelay caps the per-attempt backoff delay. Go duration string.
-	// Empty falls back to "2s".
+	// Empty falls back to "2s"; "0s" caps every delay at zero (no delay). A
+	// server's Retry-After still holds a retry back with either set to "0s".
 	MaxDelay string `json:"max_delay,omitempty" yaml:"max_delay,omitempty"`
 	// RetryWindow controls which point in the stream lifecycle is still
 	// eligible for retry. "pre_first_chunk" (the default) retries only if

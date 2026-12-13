@@ -285,3 +285,30 @@ func TestIdleTimeoutReader_InnerCloseCalledOnExplicitClose(t *testing.T) {
 		t.Fatal("expected inner reader Close to be called")
 	}
 }
+
+// A zero or negative timeout turns the watchdog off: a stream that pauses
+// between bytes is read to the end, not closed before its first byte.
+func TestIdleTimeoutReader_NonPositiveTimeoutNeverFires(t *testing.T) {
+	for _, timeout := range []time.Duration{0, DurationOff} {
+		sr := newSlowReader()
+		reader := NewIdleTimeoutReader(sr, timeout)
+		go func() {
+			for _, b := range []string{"a", "b", "c"} {
+				time.Sleep(20 * time.Millisecond)
+				sr.dataCh <- []byte(b)
+			}
+			_ = sr.Close()
+		}()
+
+		got, err := io.ReadAll(reader)
+		if err != nil {
+			t.Fatalf("timeout %v: read error %v", timeout, err)
+		}
+		if string(got) != "abc" {
+			t.Errorf("timeout %v: read %q, want %q", timeout, got, "abc")
+		}
+		if err := reader.Close(); err != nil {
+			t.Errorf("timeout %v: Close: %v", timeout, err)
+		}
+	}
+}

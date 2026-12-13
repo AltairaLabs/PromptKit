@@ -183,14 +183,16 @@ type ProviderSpec struct {
 	Capabilities []string
 
 	// RequestTimeout caps the wall-clock duration of request/response HTTP
-	// calls (Predict, embeddings). Zero keeps the provider's default timeout.
+	// calls (Predict, embeddings). Zero keeps the provider's default timeout;
+	// DurationOff (any negative value) removes the timeout.
 	// Does not apply to SSE streaming calls, which are unbounded by wall-clock
 	// and governed by StreamIdleTimeout and context cancellation.
 	RequestTimeout time.Duration
 
 	// StreamIdleTimeout bounds how long an SSE streaming body may remain
 	// silent before it is aborted; the timer resets on every read that returns
-	// data. Zero falls back to DefaultStreamIdleTimeout.
+	// data. Zero falls back to DefaultStreamIdleTimeout; DurationOff (any
+	// negative value) turns the timeout off.
 	StreamIdleTimeout time.Duration
 
 	// StreamRetry configures bounded retry for streaming requests that
@@ -481,12 +483,13 @@ func applySpecConfig(provider Provider, spec *ProviderSpec) {
 // and stream observer settings from spec.
 func applyStreamingConfig(provider Provider, spec *ProviderSpec) {
 	// Apply configured timeouts. Zero values leave the defaults in place
-	// (BaseProvider's constructor-time defaults / DefaultStreamIdleTimeout).
+	// (BaseProvider's constructor-time defaults / DefaultStreamIdleTimeout);
+	// DurationOff turns a timeout off (an http.Client Timeout of zero is none).
 	if tc, ok := provider.(timeoutConfigurable); ok {
-		if spec.RequestTimeout > 0 {
-			tc.SetHTTPTimeout(spec.RequestTimeout)
+		if spec.RequestTimeout != 0 {
+			tc.SetHTTPTimeout(max(spec.RequestTimeout, 0))
 		}
-		if spec.StreamIdleTimeout > 0 {
+		if spec.StreamIdleTimeout != 0 {
 			tc.SetStreamIdleTimeout(spec.StreamIdleTimeout)
 		}
 	}

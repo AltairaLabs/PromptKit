@@ -205,8 +205,8 @@ the same ID in both spellings is rejected.
 | `include_raw_output` | bool | no | Include raw API request/response in output for debugging. |
 | `additional_config` | map[string]any | no | Provider-specific configuration not covered by other fields. On `openai`, `vllm` and `ollama`, `extra_body` is a map of fields merged into every chat request; fields the provider sets itself take precedence. On `gemini`, `live_url` is the `ws://` or `wss://` URL Live sessions connect to, used as given; `base_url` does not move Live. |
 | `headers` | map[string]string | no | Extra HTTP headers sent on every request, e.g. for a gateway, except a redirect to another host, which gets none of them. A header the provider sets itself, such as its credential header, is not replaced: the request fails with an error naming the header. |
-| `request_timeout` | string | no | Wall-clock timeout for request/response calls (Predict, embeddings). Go duration string, e.g. `"2m"`. Does not apply to streaming. Default: `"60s"` for completion roles; capability roles keep the provider's own default. |
-| `stream_idle_timeout` | string | no | Longest silence allowed on a streaming body before the stream is aborted. The timer resets on every byte. Default: `"30s"`. |
+| `request_timeout` | string | no | Wall-clock timeout for request/response calls (Predict, embeddings). Go duration string, e.g. `"2m"`. `"0s"` removes the timeout. Does not apply to streaming. Default: `"60s"` for completion roles; capability roles keep the provider's own default. |
+| `stream_idle_timeout` | string | no | Longest silence allowed on a streaming body before the stream is aborted. The timer resets on every byte. `"0s"` turns the timeout off, so only the request's context ends a silent stream. Default: `"30s"`. |
 | `stream_retry` | object | no | Bounded retry for streaming requests. See [stream_retry](#stream_retry). |
 | `stream_max_concurrent` | int | no | Maximum concurrent streaming requests in flight. Requests beyond the limit wait on the caller's context. `0` means unlimited (the default). |
 | `http_transport` | object | no | HTTP connection pool tuning. See [http_transport](#http_transport). |
@@ -327,9 +327,9 @@ Retries a streaming request that fails before any content reaches the caller (th
 | Field | Type | Description |
 |-------|------|-------------|
 | `enabled` | bool | Turns retry on. Default: `false`. |
-| `max_attempts` | int | Total attempts including the first. `2` means one retry. Default: `2`. |
-| `initial_delay` | string | Base backoff before the first retry. Go duration string. Default: `"250ms"`. |
-| `max_delay` | string | Maximum backoff per attempt. Go duration string. Default: `"2s"`. A `429` or `503` with `Retry-After` waits the longer of the two; a `Retry-After` over 60 seconds is not retried. |
+| `max_attempts` | int | Total attempts including the first. `2` means one retry; `1`, `0` or a negative value means no retry. Default: `2`. |
+| `initial_delay` | string | Base backoff before the first retry. Go duration string. `"0s"` means no backoff. Default: `"250ms"`. |
+| `max_delay` | string | Maximum backoff per attempt. Go duration string. `"0s"` caps every backoff at zero. Default: `"2s"`. A `429` or `503` with `Retry-After` waits the longer of the two, even with either delay at `"0s"`; a `Retry-After` over 60 seconds is not retried. |
 | `retry_window` | string | `pre_first_chunk` (default) or `always`. |
 | `budget` | object | Token bucket shared by all in-flight requests on this provider that limits retry attempts: `rate_per_sec` (float, refill rate) and `burst` (int, maximum tokens). Without it, only `max_attempts` limits retries. |
 
@@ -341,7 +341,7 @@ Per-provider HTTP connection pool. The concurrent-stream ceiling per upstream is
 |-------|------|-------------|
 | `max_conns_per_host` | int | Maximum TCP connections to one host (in use and idle). Default: `0` (unlimited). |
 | `max_idle_conns_per_host` | int | Maximum idle keep-alive connections kept per host. Default: `100`. |
-| `idle_conn_timeout` | string | How long an idle connection is kept. Go duration string. Default: `"90s"`. |
+| `idle_conn_timeout` | string | How long an idle connection is kept. Go duration string. A zero or negative value is ignored with a warning. Default: `"90s"`. |
 
 #### rate_limit
 

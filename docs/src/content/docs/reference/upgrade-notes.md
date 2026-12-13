@@ -170,6 +170,22 @@ A `PromptConfig` file can set `spec.provider` to the `requires.providers` key th
 | Compile a prompt config without it | the same pack as before | nothing |
 | Have a prompt config that already set `spec.provider`, which the compiler used to drop | the compiled prompt now carries it, and `Open` fails unless the pack declares and the host binds that key | declare and bind the key, or remove `spec.provider` |
 
+### An explicit zero in a provider's tuning means zero
+
+`stream_retry.max_attempts: 0` retried once, and an explicit `"0s"` for `request_timeout`, `stream_idle_timeout`, `stream_retry.initial_delay` or `stream_retry.max_delay` was logged as invalid and replaced by the default. An absent key still means the default. An explicit zero now means zero: `max_attempts` below `1` is one attempt, `"0s"` turns a timeout off, and `"0s"` on a retry delay sends the retry at once (a server's `Retry-After` still holds it back). When a provider file or JSON is decoded, an explicit `max_attempts` below `1` is read as `1`, and an unknown key inside a JSON `stream_retry` is an error, as it already was in a provider file. `http_transport.idle_conn_timeout: "0s"` is still ignored with a warning.
+
+| If you | You will see | Change |
+|---|---|---|
+| Set `stream_retry.max_attempts: 0` | the request is sent once, not twice | none; remove the key for the default of two attempts |
+| Set `request_timeout: "0s"` | request/response calls have no timeout, where they had the 60s default | remove the key to keep the default |
+| Set `stream_idle_timeout: "0s"` | a silent stream is never cut off by the idle timer; only its context ends it | remove the key to keep the 30s default |
+| Set `stream_retry.initial_delay` or `max_delay` to `"0s"` | retries go out with no backoff | remove the key to keep the default backoff |
+| Build `providers.ProviderSpec` or `StreamRetryPolicy` in Go | zero still means the default; the new `providers.DurationOff` (any negative duration) turns `RequestTimeout`, `StreamIdleTimeout`, `InitialDelay` or `MaxDelay` off | use `DurationOff` for "off"; a negative value you passed before now means off rather than the default |
+| Call `BaseProvider.SetStreamIdleTimeout` with a negative value | the idle timeout is off and `StreamIdleTimeout()` returns `0` | pass `0` to restore the default |
+| Call `NewIdleTimeoutReader` with a zero or negative timeout | the reader never times out, where it closed the body at once | none |
+| Set a negative `base.HTTPTuning.RequestTimeout` | the client has no timeout, where the provider kept its own | pass `0` to keep the provider's own |
+| Set `StreamRetryConfig.MaxAttempts` in Go | `0` still means the default; a negative value now means no retry | set `1` for no retry |
+
 ### A duplex session ignores WithExecutionTimeout
 
 A VAD or `WithIngestion` session runs one pipeline execution for its whole life, so `WithExecutionTimeout` counted from the session's first input and ended the session, not a turn: every turn after the limit failed with `pipeline execution timeout` (from v2.26.0, the session ended at the limit). It is no longer applied to any duplex session, as it never was to a realtime one.

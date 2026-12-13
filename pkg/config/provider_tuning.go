@@ -16,9 +16,12 @@ import (
 // that turns a config.Provider into a providers.ProviderSpec, so a field is
 // honored the same way wherever the config is loaded.
 //
-// Malformed duration strings are logged and treated as unset, so the
-// provider falls back to its built-in default for that field rather than
-// failing to load.
+// An absent duration keeps the provider's default. An explicit zero ("0s")
+// becomes providers.DurationOff: no request timeout, no stream idle timeout,
+// no retry delay. (http_transport.idle_conn_timeout has no "off"; its zero is
+// ignored like a malformed value.) Malformed or negative duration
+// strings are logged and treated as unset, so the provider falls back to its
+// built-in default for that field rather than failing to load.
 func ApplyProviderTuning(spec *providers.ProviderSpec, p *Provider) {
 	if spec == nil || p == nil {
 		return
@@ -40,9 +43,15 @@ func streamRetryPolicy(providerID string, cfg *StreamRetryConfig) providers.Stre
 	if cfg == nil || !cfg.Enabled {
 		return providers.StreamRetryPolicy{}
 	}
+	maxAttempts := cfg.MaxAttempts
+	if maxAttempts < 0 {
+		// Negative cannot mean "unset" (zero does), so it is the documented
+		// "below 1 means no retry". A file's explicit 0 already decoded as 1.
+		maxAttempts = 1
+	}
 	policy := providers.StreamRetryPolicy{
 		Enabled:      true,
-		MaxAttempts:  cfg.MaxAttempts,
+		MaxAttempts:  maxAttempts,
 		InitialDelay: parseProviderDuration(providerID, "stream_retry.initial_delay", cfg.InitialDelay),
 		MaxDelay:     parseProviderDuration(providerID, "stream_retry.max_delay", cfg.MaxDelay),
 		Window:       providers.StreamRetryWindowPreFirstChunk,
@@ -76,22 +85,40 @@ func httpTransportOptions(providerID string, cfg *HTTPTransportConfig) providers
 	return providers.HTTPTransportOptions{
 		MaxConnsPerHost:     cfg.MaxConnsPerHost,
 		MaxIdleConnsPerHost: cfg.MaxIdleConnsPerHost,
-		IdleConnTimeout:     parseProviderDuration(providerID, "http_transport.idle_conn_timeout", cfg.IdleConnTimeout),
+		IdleConnTimeout:     idleConnTimeout(providerID, cfg.IdleConnTimeout),
 	}
 }
 
+// idleConnTimeout parses http_transport.idle_conn_timeout. The pooled
+// transport takes no "off" value for it, so an explicit zero is ignored with
+// a warning and the default applies, as for a malformed value.
+func idleConnTimeout(providerID, value string) time.Duration {
+	const field = "http_transport.idle_conn_timeout"
+	d := parseProviderDuration(providerID, field, value)
+	if d < 0 {
+		logger.Warn("config: ignoring zero provider duration, using default",
+			"provider", providerID, "field", field, "value", value)
+		return 0
+	}
+	return d
+}
+
 // parseProviderDuration parses a Go duration string from a provider field.
-// Empty yields zero (the caller's default applies). Malformed or
-// non-positive values are logged and yield zero.
+// Empty yields zero (the caller's default applies). An explicit zero ("0s",
+// "0") yields providers.DurationOff, which turns the setting off. Malformed
+// or negative values are logged and yield zero.
 func parseProviderDuration(providerID, field, value string) time.Duration {
 	if value == "" {
 		return 0
 	}
 	d, err := time.ParseDuration(value)
-	if err != nil || d <= 0 {
+	if err != nil || d < 0 {
 		logger.Warn("config: ignoring invalid provider duration, using default",
 			"provider", providerID, "field", field, "value", value)
 		return 0
+	}
+	if d == 0 {
+		return providers.DurationOff
 	}
 	return d
 }

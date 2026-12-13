@@ -36,3 +36,14 @@ func TestFactory_RejectsTimeoutSecondsWithRequestTimeout(t *testing.T) {
 		})
 	}
 }
+
+// request_timeout: "0s" (a negative tuning timeout) is a request_timeout too.
+func TestFactory_RejectsTimeoutSecondsWithRequestTimeoutOff(t *testing.T) {
+	_, err := inference.CreateFromSpec(inference.ProviderSpec{
+		Type: "openai", Model: "gpt-test", BaseURL: "http://127.0.0.1:1",
+		AdditionalConfig: map[string]any{"timeout_seconds": 10},
+		Tuning:           base.HTTPTuning{RequestTimeout: -1},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "timeout_seconds or request_timeout, not both")
+}

@@ -582,6 +582,12 @@ const DefaultStreamBufferSize = 32
 const DefaultStreamIdleTimeout = 30 * time.Second
 ```
 
+<a name="DurationOff"></a>DurationOff turns a provider duration off where zero would mean "use the default". On ProviderSpec.RequestTimeout it removes the request timeout, on ProviderSpec.StreamIdleTimeout \(and BaseProvider.SetStreamIdleTimeout\) it removes the stream idle watchdog, and on StreamRetryPolicy.InitialDelay or MaxDelay it makes every retry wait zero, so a retry goes out at once unless the server's Retry\-After asks for longer. Any negative duration is treated the same way. A provider file's explicit "0s" for request\_timeout, stream\_idle\_timeout, stream\_retry.initial\_delay or stream\_retry.max\_delay is read as DurationOff.
+
+```go
+const DurationOff time.Duration = -1
+```
+
 <a name="ExtraBodyConfigKey"></a>ExtraBodyConfigKey is the additional\_config key whose map is merged into the request body of the OpenAI\-compatible chat providers \(openai, vllm, ollama\), like the OpenAI SDK's extra\_body. It carries server\-specific request parameters PromptKit has no field for, such as vLLM's chat\_template\_kwargs:
 
 ```
@@ -696,7 +702,7 @@ func CapabilitySet(capabilities []string) map[string]bool
 CapabilitySet converts a declared capability list into a membership set for O\(1\) lookup. It returns nil for an empty list so callers can distinguish "not declared" \(nil, fall back to built\-in defaults\) from a non\-empty declaration that is authoritative.
 
 <a name="CheckHTTPError"></a>
-## func [CheckHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1122>)
+## func [CheckHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1124>)
 
 ```go
 func CheckHTTPError(resp *http.Response, url string) error
@@ -835,7 +841,7 @@ func HostFromURL(raw string) string
 HostFromURL extracts only the host portion \(without scheme or path\) from a URL string, intended for use as a Prometheus label on streaming metrics. It returns an empty string on a parse error or when the URL has no host; callers treat an empty label as an unknown host.
 
 <a name="IgnoresPlatform"></a>
-## func [IgnoresPlatform](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L630>)
+## func [IgnoresPlatform](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L633>)
 
 ```go
 func IgnoresPlatform(providerType string) bool
@@ -862,7 +868,7 @@ func IsFormatSupported(p Provider, contentType, mimeType string) bool
 IsFormatSupported checks if a provider supports a specific media format \(MIME type\)
 
 <a name="IsRetryableStreamError"></a>
-## func [IsRetryableStreamError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L157>)
+## func [IsRetryableStreamError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L176>)
 
 ```go
 func IsRetryableStreamError(err error) bool
@@ -873,7 +879,7 @@ IsRetryableStreamError returns true if the error looks like a transient streamin
 It accepts what IsTransient accepts, retryable network errors, and errors whose text names an h2 stream reset, GOAWAY, TCP reset, broken pipe or unexpected EOF. It never accepts context cancellation, a deadline, a stop at a runtime limit \(limits.ErrBudgetExhausted\), or application\-layer parse errors.
 
 <a name="IsRetryableStreamStatus"></a>
-## func [IsRetryableStreamStatus](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L205>)
+## func [IsRetryableStreamStatus](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L224>)
 
 ```go
 func IsRetryableStreamStatus(code int) bool
@@ -882,7 +888,7 @@ func IsRetryableStreamStatus(code int) bool
 IsRetryableStreamStatus returns true for HTTP status codes that are worth retrying on a streaming request: 429, 502, 503 and 504.
 
 <a name="IsStreamIdleTimeout"></a>
-## func [IsStreamIdleTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/idle_timeout.go#L83>)
+## func [IsStreamIdleTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/idle_timeout.go#L89>)
 
 ```go
 func IsStreamIdleTimeout(err error) bool
@@ -900,7 +906,7 @@ func IsTransient(err error) bool
 IsTransient returns true if err represents a transient provider failure \(retryable HTTP status or connection\-level error\). Uses errors.As to traverse wrapped error chains. Context cancellation and deadline errors are never transient, and neither is a stream idle timeout or a stop at a runtime limit \(an error matching limits.ErrBudgetExhausted, such as a turn's ExecutionTimeout or a cost budget\). A transport error built with NewTransportError while its request's context had ended names that stop, so it is not transient either.
 
 <a name="IsValidationAbort"></a>
-## func [IsValidationAbort](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L267>)
+## func [IsValidationAbort](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L278>)
 
 ```go
 func IsValidationAbort(err error) bool
@@ -1041,7 +1047,7 @@ func ParsePlatformHTTPError(platform string, statusCode int, body []byte) error
 ParsePlatformHTTPError extracts a human\-readable error from platform\-specific HTTP error responses \(Bedrock, Vertex, Azure\). These platforms return JSON like \{"message":"..."\} on HTTP 4xx/5xx. Falls back to raw body if parsing fails. When platform is empty, returns a generic error with the raw body.
 
 <a name="ReadErrorBody"></a>
-## func [ReadErrorBody](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1093>)
+## func [ReadErrorBody](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1095>)
 
 ```go
 func ReadErrorBody(body io.Reader) []byte
@@ -1050,7 +1056,7 @@ func ReadErrorBody(body io.Reader) []byte
 ReadErrorBody reads and returns an error response body, limiting the size to MaxErrorResponseSize. Error responses should be small; this is a safety net.
 
 <a name="ReadResponseBody"></a>
-## func [ReadResponseBody](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1087>)
+## func [ReadResponseBody](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1089>)
 
 ```go
 func ReadResponseBody(body io.Reader) ([]byte, error)
@@ -1211,7 +1217,7 @@ func RunProviderContractTests(t *testing.T, config ProviderContractTests)
 RunProviderContractTests executes all contract tests against a provider. Call it from each provider's test file. The tool and streaming checks run only when SupportsToolsExpected and SupportsStreamingExpected are set.
 
 <a name="SetErrorResponse"></a>
-## func [SetErrorResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1146>)
+## func [SetErrorResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1148>)
 
 ```go
 func SetErrorResponse(predictResp *PredictionResponse, respBody []byte, start time.Time)
@@ -1265,7 +1271,7 @@ func ToolResultTextWithUnsentMedia(providerID, api string, result *types.Message
 ToolResultTextWithUnsentMedia is the text of a tool message for an API whose tool messages take text only and that sends a tool's media nowhere else: the result's text, then a note \(UnsentToolMedia\) for each media part, so the model knows what the tool returned. api names the API in the notes.
 
 <a name="UnmarshalJSON"></a>
-## func [UnmarshalJSON](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1136>)
+## func [UnmarshalJSON](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1138>)
 
 ```go
 func UnmarshalJSON(respBody []byte, v any, predictResp *PredictionResponse, start time.Time) error
@@ -1623,7 +1629,7 @@ NewBaseProviderWithCredential creates a BaseProvider with an explicit credential
 The BaseProvider authenticates its requests with cred \(see AuthorizeRequest\). A provider that sends a different credential, such as the extracted key in its own header, replaces it with SetCredential.
 
 <a name="BaseProvider.AcquireStreamSlot"></a>
-### func \(\*BaseProvider\) [AcquireStreamSlot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L666>)
+### func \(\*BaseProvider\) [AcquireStreamSlot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L668>)
 
 ```go
 func (b *BaseProvider) AcquireStreamSlot(ctx context.Context) error
@@ -1670,7 +1676,7 @@ func (b *BaseProvider) Credential() Credential
 Credential returns the credential the provider authenticates its requests with, or nil when it sends none.
 
 <a name="BaseProvider.DoAndReadResponse"></a>
-### func \(\*BaseProvider\) [DoAndReadResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1101-L1103>)
+### func \(\*BaseProvider\) [DoAndReadResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1103-L1105>)
 
 ```go
 func (b *BaseProvider) DoAndReadResponse(req *http.Request, predictResp *PredictionResponse, start time.Time, providerName string) (body []byte, statusCode int, err error)
@@ -1706,7 +1712,7 @@ func (b *BaseProvider) GetStreamingHTTPClient() *http.Client
 GetStreamingHTTPClient returns a dedicated HTTP client for SSE streaming calls. It shares the non\-streaming client's transport but has Timeout=0 so long\-lived streams are not killed by a wall\-clock cap. When no dedicated streaming client is configured it falls back to the regular client so callers never receive nil.
 
 <a name="BaseProvider.HTTPTimeout"></a>
-### func \(\*BaseProvider\) [HTTPTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L962>)
+### func \(\*BaseProvider\) [HTTPTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L964>)
 
 ```go
 func (b *BaseProvider) HTTPTimeout() time.Duration
@@ -1733,7 +1739,7 @@ func (b *BaseProvider) LoggingContext(ctx context.Context, model string) context
 LoggingContext returns ctx carrying this provider's ID and model for the logs written during a call.
 
 <a name="BaseProvider.MakeJSONRequest"></a>
-### func \(\*BaseProvider\) [MakeJSONRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1177-L1183>)
+### func \(\*BaseProvider\) [MakeJSONRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1179-L1185>)
 
 ```go
 func (b *BaseProvider) MakeJSONRequest(ctx context.Context, url string, request any, headers RequestHeaders, providerName string) ([]byte, error)
@@ -1742,7 +1748,7 @@ func (b *BaseProvider) MakeJSONRequest(ctx context.Context, url string, request 
 MakeJSONRequest performs a JSON HTTP POST request with common error handling. This reduces duplication across provider implementations. providerName is used for logging purposes.
 
 <a name="BaseProvider.MakeRawRequest"></a>
-### func \(\*BaseProvider\) [MakeRawRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1245-L1251>)
+### func \(\*BaseProvider\) [MakeRawRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1247-L1253>)
 
 ```go
 func (b *BaseProvider) MakeRawRequest(ctx context.Context, url string, body []byte, headers RequestHeaders, providerName string) ([]byte, error)
@@ -1753,7 +1759,7 @@ MakeRawRequest performs an HTTP POST request with pre\-marshaled body. It automa
 Custom headers set with SetCustomHeaders are merged into the outgoing request headers up front, with a case\-insensitive collision check against the headers the caller passed and the headers the provider's credential sets. A collision fails before the retry loop runs, so it does not consume retries. Each attempt is authorized with the provider's credential \(see AuthorizeRequest\).
 
 <a name="BaseProvider.MaxPayloadSize"></a>
-### func \(\*BaseProvider\) [MaxPayloadSize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1063>)
+### func \(\*BaseProvider\) [MaxPayloadSize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1065>)
 
 ```go
 func (b *BaseProvider) MaxPayloadSize() int64
@@ -1789,7 +1795,7 @@ func (b *BaseProvider) ParamSupported(param string) bool
 ParamSupported reports whether param may be sent: the config does not list it in unsupported\_params, and the API has not rejected it for this model.
 
 <a name="BaseProvider.RateLimiter"></a>
-### func \(\*BaseProvider\) [RateLimiter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1069>)
+### func \(\*BaseProvider\) [RateLimiter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1071>)
 
 ```go
 func (b *BaseProvider) RateLimiter() *rate.Limiter
@@ -1807,7 +1813,7 @@ func (b *BaseProvider) RejectedParamNames() []string
 RejectedParamNames returns the parameters the API has rejected so far.
 
 <a name="BaseProvider.ReleaseStreamSlot"></a>
-### func \(\*BaseProvider\) [ReleaseStreamSlot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L683>)
+### func \(\*BaseProvider\) [ReleaseStreamSlot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L685>)
 
 ```go
 func (b *BaseProvider) ReleaseStreamSlot()
@@ -1825,7 +1831,7 @@ func (b *BaseProvider) RetryRejectedParams(call func() error) error
 RetryRejectedParams runs call, and while it fails because the API rejected a sampling parameter that was still being sent, records the parameter as rejected \(so the provider stops sending it, here and on later calls\) and runs call again. Each retry follows a newly rejected parameter, so it ends within len\(learnableParams\) retries. OpenAI names one parameter per 400, which is why it loops.
 
 <a name="BaseProvider.RunStreamingRequest"></a>
-### func \(\*BaseProvider\) [RunStreamingRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L725-L729>)
+### func \(\*BaseProvider\) [RunStreamingRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L727-L731>)
 
 ```go
 func (b *BaseProvider) RunStreamingRequest(ctx context.Context, req *StreamRetryRequest, consumer StreamConsumer) (<-chan StreamChunk, error)
@@ -1899,7 +1905,7 @@ CreateProviderFromSpec calls it to apply per\-provider connection pool config \(
 A nil transport resets both clients to Go's http.DefaultTransport via the http.Client zero\-value behavior. Passing nil is not the typical use case; callers should build a transport via NewPooledTransportWithOptions and wrap it with NewInstrumentedTransport so the OpenTelemetry span wiring is preserved.
 
 <a name="BaseProvider.SetMaxPayloadSize"></a>
-### func \(\*BaseProvider\) [SetMaxPayloadSize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1058>)
+### func \(\*BaseProvider\) [SetMaxPayloadSize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1060>)
 
 ```go
 func (b *BaseProvider) SetMaxPayloadSize(size int64)
@@ -1917,7 +1923,7 @@ func (b *BaseProvider) SetMediaStorageService(store storage.MediaStorageService)
 SetMediaStorageService injects the media storage service that resolves MediaContent.StorageReference values at request\-build time. Nil \(the default\) disables storage\-reference resolution. See MediaStorageConfigurable in registry.go.
 
 <a name="BaseProvider.SetRateLimit"></a>
-### func \(\*BaseProvider\) [SetRateLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L981>)
+### func \(\*BaseProvider\) [SetRateLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L983>)
 
 ```go
 func (b *BaseProvider) SetRateLimit(requestsPerSecond float64, burst int)
@@ -1937,16 +1943,16 @@ func (b *BaseProvider) SetRetryPolicy(policy pipeline.RetryPolicy)
 SetRetryPolicy configures the retry policy for this provider.
 
 <a name="BaseProvider.SetStreamIdleTimeout"></a>
-### func \(\*BaseProvider\) [SetStreamIdleTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L604>)
+### func \(\*BaseProvider\) [SetStreamIdleTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L610>)
 
 ```go
 func (b *BaseProvider) SetStreamIdleTimeout(d time.Duration)
 ```
 
-SetStreamIdleTimeout configures the SSE body idle timeout. A zero or negative value resets to DefaultStreamIdleTimeout.
+SetStreamIdleTimeout configures the SSE body idle timeout. Zero resets to DefaultStreamIdleTimeout; a negative value \(DurationOff\) turns the timeout off, so a stream may stay silent for as long as its context allows.
 
 <a name="BaseProvider.SetStreamObserver"></a>
-### func \(\*BaseProvider\) [SetStreamObserver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L652>)
+### func \(\*BaseProvider\) [SetStreamObserver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L654>)
 
 ```go
 func (b *BaseProvider) SetStreamObserver(o StreamObserver)
@@ -1955,7 +1961,7 @@ func (b *BaseProvider) SetStreamObserver(o StreamObserver)
 SetStreamObserver installs an observer that receives the events of every stream this provider opens through RunStreamingRequest. Nil \(the default\) observes nothing. See StreamObserver.
 
 <a name="BaseProvider.SetStreamRetryBudget"></a>
-### func \(\*BaseProvider\) [SetStreamRetryBudget](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L633>)
+### func \(\*BaseProvider\) [SetStreamRetryBudget](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L635>)
 
 ```go
 func (b *BaseProvider) SetStreamRetryBudget(budget *RetryBudget)
@@ -1964,7 +1970,7 @@ func (b *BaseProvider) SetStreamRetryBudget(budget *RetryBudget)
 SetStreamRetryBudget installs a token bucket that rate\-limits retry attempts across all in\-flight requests on this provider. Passing nil restores unbounded\-retry behavior.
 
 <a name="BaseProvider.SetStreamRetryPolicy"></a>
-### func \(\*BaseProvider\) [SetStreamRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L620>)
+### func \(\*BaseProvider\) [SetStreamRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L622>)
 
 ```go
 func (b *BaseProvider) SetStreamRetryPolicy(policy StreamRetryPolicy)
@@ -1973,7 +1979,7 @@ func (b *BaseProvider) SetStreamRetryPolicy(policy StreamRetryPolicy)
 SetStreamRetryPolicy configures bounded retry behavior for the pre\-first\-chunk streaming window. See StreamRetryPolicy for details.
 
 <a name="BaseProvider.SetStreamSemaphore"></a>
-### func \(\*BaseProvider\) [SetStreamSemaphore](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L645>)
+### func \(\*BaseProvider\) [SetStreamSemaphore](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L647>)
 
 ```go
 func (b *BaseProvider) SetStreamSemaphore(sem *StreamSemaphore)
@@ -2000,16 +2006,16 @@ func (b *BaseProvider) ShouldIncludeRawOutput() bool
 ShouldIncludeRawOutput returns whether to include raw API responses in output
 
 <a name="BaseProvider.StreamIdleTimeout"></a>
-### func \(\*BaseProvider\) [StreamIdleTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L595>)
+### func \(\*BaseProvider\) [StreamIdleTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L596>)
 
 ```go
 func (b *BaseProvider) StreamIdleTimeout() time.Duration
 ```
 
-StreamIdleTimeout returns the configured SSE body idle timeout or the package default \(DefaultStreamIdleTimeout\) when none is set.
+StreamIdleTimeout returns the configured SSE body idle timeout, the package default \(DefaultStreamIdleTimeout\) when none is set, or zero when the timeout is turned off. NewIdleTimeoutReader takes zero as "no watchdog".
 
 <a name="BaseProvider.StreamRetryBudget"></a>
-### func \(\*BaseProvider\) [StreamRetryBudget](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L626>)
+### func \(\*BaseProvider\) [StreamRetryBudget](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L628>)
 
 ```go
 func (b *BaseProvider) StreamRetryBudget() *RetryBudget
@@ -2018,7 +2024,7 @@ func (b *BaseProvider) StreamRetryBudget() *RetryBudget
 StreamRetryBudget returns the per\-provider retry budget. A nil return means retries are unbounded \(only MaxAttempts caps them\).
 
 <a name="BaseProvider.StreamRetryPolicy"></a>
-### func \(\*BaseProvider\) [StreamRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L614>)
+### func \(\*BaseProvider\) [StreamRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L616>)
 
 ```go
 func (b *BaseProvider) StreamRetryPolicy() StreamRetryPolicy
@@ -2027,7 +2033,7 @@ func (b *BaseProvider) StreamRetryPolicy() StreamRetryPolicy
 StreamRetryPolicy returns the configured streaming\-retry policy. The zero value \(retry disabled\) is the default.
 
 <a name="BaseProvider.StreamSemaphore"></a>
-### func \(\*BaseProvider\) [StreamSemaphore](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L639>)
+### func \(\*BaseProvider\) [StreamSemaphore](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L641>)
 
 ```go
 func (b *BaseProvider) StreamSemaphore() *StreamSemaphore
@@ -2045,7 +2051,7 @@ func (b *BaseProvider) SupportsStreaming() bool
 SupportsStreaming returns true by default \(can be overridden by providers that don't support streaming\)
 
 <a name="BaseProvider.WaitForRateLimit"></a>
-### func \(\*BaseProvider\) [WaitForRateLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1078>)
+### func \(\*BaseProvider\) [WaitForRateLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1080>)
 
 ```go
 func (b *BaseProvider) WaitForRateLimit(ctx context.Context) error
@@ -2267,7 +2273,7 @@ type ContextWindowProvider interface {
 ```
 
 <a name="Credential"></a>
-## type [Credential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L261-L267>)
+## type [Credential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L263-L269>)
 
 Credential applies authentication to HTTP requests. This is the interface that providers use to authenticate requests.
 
@@ -2371,7 +2377,7 @@ type EmbeddingProviderFactory func(spec EmbeddingProviderSpec) (EmbeddingProvide
 ```
 
 <a name="IgnoreEmbeddingPlatforms"></a>
-### func [IgnoreEmbeddingPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L651>)
+### func [IgnoreEmbeddingPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L654>)
 
 ```go
 func IgnoreEmbeddingPlatforms(providerType string, inner EmbeddingProviderFactory) EmbeddingProviderFactory
@@ -2516,7 +2522,7 @@ func EmbeddingWiringFrom(spec EmbeddingProviderSpec, tr EmbeddingTransport) Embe
 EmbeddingWiringFrom extracts the shared wiring from a spec and its resolved transport.
 
 <a name="ExecutionResult"></a>
-## type [ExecutionResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L51>)
+## type [ExecutionResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L62>)
 
 ExecutionResult is the complete result a stream's final chunk carries in StreamChunk.FinalResult. It is an empty interface so this package need not import the layers above it. A provider stream run through BaseProvider.RunStreamingRequest ends with a \*PredictionResponse; the SDK's session stream ends with a \*pipeline.ExecutionResult.
 
@@ -2631,16 +2637,16 @@ type IdleTimeoutReader struct {
 ```
 
 <a name="NewIdleTimeoutReader"></a>
-### func [NewIdleTimeoutReader](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/idle_timeout.go#L31>)
+### func [NewIdleTimeoutReader](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/idle_timeout.go#L32>)
 
 ```go
 func NewIdleTimeoutReader(r io.ReadCloser, timeout time.Duration) *IdleTimeoutReader
 ```
 
-NewIdleTimeoutReader wraps the given reader with idle timeout detection. The timeout is reset on every successful Read that returns data. If the timeout fires, the underlying reader is closed to unblock any pending Read calls.
+NewIdleTimeoutReader wraps the given reader with idle timeout detection. The timeout is reset on every successful Read that returns data. If the timeout fires, the underlying reader is closed to unblock any pending Read calls. A zero or negative timeout turns detection off: the reader only passes reads and Close through.
 
 <a name="IdleTimeoutReader.Close"></a>
-### func \(\*IdleTimeoutReader\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/idle_timeout.go#L71>)
+### func \(\*IdleTimeoutReader\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/idle_timeout.go#L75>)
 
 ```go
 func (r *IdleTimeoutReader) Close() error
@@ -2649,7 +2655,7 @@ func (r *IdleTimeoutReader) Close() error
 Close stops the idle timer and closes the underlying reader.
 
 <a name="IdleTimeoutReader.Read"></a>
-### func \(\*IdleTimeoutReader\) [Read](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/idle_timeout.go#L54>)
+### func \(\*IdleTimeoutReader\) [Read](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/idle_timeout.go#L58>)
 
 ```go
 func (r *IdleTimeoutReader) Read(p []byte) (int, error)
@@ -2893,7 +2899,7 @@ type MediaLoaderConfig struct {
 ```
 
 <a name="MediaScoped"></a>
-## type [MediaScoped](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L374-L376>)
+## type [MediaScoped](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L376-L378>)
 
 MediaScoped is implemented by a provider that can give one conversation a view of itself with that conversation's MediaSettings. The view shares the provider's clients and state; only the media settings differ, so a host that shares one provider across conversations keeps each one's store and network policy its own. Setting them on the shared provider \(MediaStorageConfigurable\) lets the last conversation opened decide for all.
 
@@ -2904,7 +2910,7 @@ type MediaScoped interface {
 ```
 
 <a name="MediaSettings"></a>
-## type [MediaSettings](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L363-L366>)
+## type [MediaSettings](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L365-L368>)
 
 MediaSettings are the media options one conversation applies: the store that resolves storage references, and whether URL media may be fetched from non\-public addresses. A zero field keeps the provider's own setting.
 
@@ -2916,7 +2922,7 @@ type MediaSettings struct {
 ```
 
 <a name="MediaStorageConfigurable"></a>
-## type [MediaStorageConfigurable](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L348-L350>)
+## type [MediaStorageConfigurable](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L350-L352>)
 
 MediaStorageConfigurable is implemented by any provider embedding \*BaseProvider. CreateProviderFromSpec uses it to inject the media storage service so providers can resolve MediaContent.StorageReference values at request\-build time.
 
@@ -3175,7 +3181,7 @@ type OutputAudioReporter interface {
 ```
 
 <a name="PlatformConfig"></a>
-## type [PlatformConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L270>)
+## type [PlatformConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L272>)
 
 PlatformConfig is an alias for credentials.PlatformConfig.
 
@@ -3321,7 +3327,7 @@ type Pricing struct {
 ```
 
 <a name="PrivateNetworkMediaConfigurable"></a>
-## type [PrivateNetworkMediaConfigurable](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L356-L358>)
+## type [PrivateNetworkMediaConfigurable](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L358-L360>)
 
 PrivateNetworkMediaConfigurable is implemented by any provider embedding \*BaseProvider. It lets a host that trusts every media URL it passes allow fetching them from non\-public addresses; see MediaLoaderConfig.AllowPrivateNetworks.
 
@@ -3361,7 +3367,7 @@ type Provider interface {
 ```
 
 <a name="CreateProviderFromSpec"></a>
-### func [CreateProviderFromSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L403>)
+### func [CreateProviderFromSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L405>)
 
 ```go
 func CreateProviderFromSpec(spec ProviderSpec) (Provider, error)
@@ -3370,7 +3376,7 @@ func CreateProviderFromSpec(spec ProviderSpec) (Provider, error)
 CreateProviderFromSpec creates a provider implementation from a spec. It fills in spec.BaseURL with the type's default \(OpenAI, Gemini, Claude, Ollama and vLLM have one\) when it is empty, calls the factory registered for spec.Type, then applies the spec's timeouts, stream retry and concurrency settings, stream observer, HTTP transport, rate limit, custom headers, media storage and message metadata template to the provider. It returns an UnsupportedProviderError when no factory is registered for spec.Type.
 
 <a name="ProviderCallEnd"></a>
-## type [ProviderCallEnd](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L178-L195>)
+## type [ProviderCallEnd](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L189-L206>)
 
 ProviderCallEnd ends one provider call of a pipeline's streamed turn: it follows the call's last text, reasoning and media, and comes before the call's tool calls run. Every provider call of the turn ends with one, the last call included, in stream order. A round that makes no provider call \(a BeforeCall block, a request refused before it is sent\) sends none.
 
@@ -3484,7 +3490,7 @@ type ProviderFactory func(spec ProviderSpec) (Provider, error)
 ```
 
 <a name="CredentialFactory"></a>
-### func [CredentialFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L682>)
+### func [CredentialFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L685>)
 
 ```go
 func CredentialFactory(withCred, withoutCred ProviderFactory) ProviderFactory
@@ -3506,7 +3512,7 @@ providers.RegisterProviderFactory("claude", providers.CredentialFactory(
 ```
 
 <a name="IgnorePlatforms"></a>
-### func [IgnorePlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L639>)
+### func [IgnorePlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L642>)
 
 ```go
 func IgnorePlatforms(providerType string, inner ProviderFactory) ProviderFactory
@@ -3515,7 +3521,7 @@ func IgnorePlatforms(providerType string, inner ProviderFactory) ProviderFactory
 IgnorePlatforms wraps the factory of a provider type no platform hosts and records the type for IgnoresPlatform. A spec that names a platform is built without it, against its own endpoint and with its own credential, and a warning says the platform has no effect.
 
 <a name="RejectPlatforms"></a>
-### func [RejectPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L612>)
+### func [RejectPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L615>)
 
 ```go
 func RejectPlatforms(rejected map[string]bool, inner ProviderFactory) ProviderFactory
@@ -3550,7 +3556,7 @@ func (e *ProviderHTTPError) Error() string
 Error redacts credential\-bearing query parameters in the URL. Some providers authenticate via the query string, so an unredacted URL in an error message writes a live credential to every log that touches it.
 
 <a name="ProviderSpec"></a>
-## type [ProviderSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L143-L246>)
+## type [ProviderSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L143-L248>)
 
 ProviderSpec holds the configuration needed to create a provider instance
 
@@ -3598,14 +3604,16 @@ type ProviderSpec struct {
     Capabilities []string
 
     // RequestTimeout caps the wall-clock duration of request/response HTTP
-    // calls (Predict, embeddings). Zero keeps the provider's default timeout.
+    // calls (Predict, embeddings). Zero keeps the provider's default timeout;
+    // DurationOff (any negative value) removes the timeout.
     // Does not apply to SSE streaming calls, which are unbounded by wall-clock
     // and governed by StreamIdleTimeout and context cancellation.
     RequestTimeout time.Duration
 
     // StreamIdleTimeout bounds how long an SSE streaming body may remain
     // silent before it is aborted; the timer resets on every read that returns
-    // data. Zero falls back to DefaultStreamIdleTimeout.
+    // data. Zero falls back to DefaultStreamIdleTimeout; DurationOff (any
+    // negative value) turns the timeout off.
     StreamIdleTimeout time.Duration
 
     // StreamRetry configures bounded retry for streaming requests that
@@ -3662,7 +3670,7 @@ type ProviderSpec struct {
 ```
 
 <a name="ProviderSpec.HasCredential"></a>
-### func \(\*ProviderSpec\) [HasCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L665>)
+### func \(\*ProviderSpec\) [HasCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L668>)
 
 ```go
 func (s *ProviderSpec) HasCredential() bool
@@ -3747,7 +3755,7 @@ type RankedDocument struct {
 ```
 
 <a name="RateLimitOptions"></a>
-## type [RateLimitOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L254-L257>)
+## type [RateLimitOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L256-L259>)
 
 RateLimitOptions is a token\-bucket limit on one provider instance's outbound requests: RequestsPerSecond sustained, with up to Burst sent at once. Every HTTP request the provider sends \(a Predict, a PredictStream, and each retry attempt of either\) takes one token, waiting for it before the request goes out. A RequestsPerSecond of zero or less is unlimited; a Burst below 1 counts as 1. The wait respects the request's context.
 
@@ -3875,7 +3883,7 @@ Register adds a provider to the registry, keyed by provider.ID\(\), and to the t
 The last registration wins in both. A provider registered under an ID that is already taken replaces the earlier one for Get, List, GetByType and GetAll alike, and the earlier provider's typed entry is removed, so the two lookups never disagree. Callers rely on this: the SDK re\-registers each pooled provider as a conversation\-scoped view \(MediaScoped\) and expects every lookup to return the view. The replaced provider is not closed.
 
 <a name="RequestHeaders"></a>
-## type [RequestHeaders](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1172>)
+## type [RequestHeaders](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L1174>)
 
 RequestHeaders is a map of HTTP header key\-value pairs
 
@@ -4309,7 +4317,7 @@ type SilentToolResponder interface {
 ```
 
 <a name="StreamChunk"></a>
-## type [StreamChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L54-L170>)
+## type [StreamChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L65-L181>)
 
 StreamChunk represents a batch of tokens with metadata
 
@@ -4440,7 +4448,7 @@ func BargeMarker() StreamChunk
 BargeMarker returns the chunk a session sends on the pump's input channel right after Barge\(\). When the pump reaches it, it drops the audio queued before it and keeps everything after it; the marker itself is not forwarded.
 
 <a name="StreamConsumer"></a>
-## type [StreamConsumer](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L693>)
+## type [StreamConsumer](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/base_provider.go#L695>)
 
 StreamConsumer is called on the success path of RunStreamingRequest inside a dedicated goroutine. It receives the \(possibly retry\-replayed\) response body and the output channel; it must fully drain the body and close outChan when done. Typical implementations wrap body in an IdleTimeoutReader \+ SSEScanner \(or equivalent\) and run the provider's existing stream parser.
 
@@ -4449,7 +4457,7 @@ type StreamConsumer func(ctx context.Context, body io.ReadCloser, outChan chan<-
 ```
 
 <a name="StreamEvent"></a>
-## type [StreamEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L207-L220>)
+## type [StreamEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L218-L231>)
 
 StreamEvent is one observation of a provider stream, built by the stream relay in BaseProvider.RunStreamingRequest for each StreamObserver callback. An observer that also implements StreamEventObserver receives it.
 
@@ -4471,7 +4479,7 @@ type StreamEvent struct {
 ```
 
 <a name="StreamEventObserver"></a>
-## type [StreamEventObserver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L247-L249>)
+## type [StreamEventObserver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L258-L260>)
 
 StreamEventObserver is implemented by a StreamObserver that also wants each observation as a StreamEvent, carrying its timestamp. OnStreamEvent is called before the matching StreamObserver callback.
 
@@ -4923,7 +4931,7 @@ func (m *StreamMetrics) StreamsInFlightInc(provider string)
 StreamsInFlightInc increments the in\-flight stream gauge for a provider. Nil\-safe.
 
 <a name="StreamObserver"></a>
-## type [StreamObserver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L238-L242>)
+## type [StreamObserver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L249-L253>)
 
 StreamObserver receives the events of every stream a provider opens through BaseProvider.RunStreamingRequest, for monitoring. Install one with BaseProvider.SetStreamObserver or ProviderSpec.StreamObserver; with none installed, nothing is observed.
 
@@ -5025,7 +5033,7 @@ func (p *StreamPump) Wait()
 Wait blocks until the pump has finished draining and closed Response\(\). Call it from the receive loop's exit, after closing the input channel and before canceling the context, so any terminal chunk is delivered first.
 
 <a name="StreamRetryPolicy"></a>
-## type [StreamRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L64-L84>)
+## type [StreamRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L64-L87>)
 
 StreamRetryPolicy governs bounded retry behavior for streaming requests. With the default window \(StreamRetryWindowPreFirstChunk\) it retries only failures that occur before any content chunk has been forwarded downstream.
 
@@ -5040,9 +5048,12 @@ type StreamRetryPolicy struct {
     // makes no retries. The policy has no effect unless Enabled is true.
     MaxAttempts int
     // InitialDelay is the base backoff before the first retry. Zero falls
-    // back to the default.
+    // back to the default; DurationOff (any negative value) makes the backoff
+    // zero, so a retry goes out at once unless Retry-After asks for longer.
     InitialDelay time.Duration
-    // MaxDelay caps per-attempt backoff. Zero falls back to the default.
+    // MaxDelay caps per-attempt backoff. Zero falls back to the default;
+    // DurationOff (any negative value) caps it at zero, so a retry goes out at
+    // once unless Retry-After asks for longer.
     MaxDelay time.Duration
     // Window controls which point in the stream lifecycle is eligible for
     // retry. Empty falls back to StreamRetryWindowPreFirstChunk.
@@ -5056,7 +5067,7 @@ type StreamRetryPolicy struct {
 ```
 
 <a name="DisabledStreamRetryPolicy"></a>
-### func [DisabledStreamRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L88>)
+### func [DisabledStreamRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L91>)
 
 ```go
 func DisabledStreamRetryPolicy() StreamRetryPolicy
@@ -5065,7 +5076,7 @@ func DisabledStreamRetryPolicy() StreamRetryPolicy
 DisabledStreamRetryPolicy returns a zero\-value policy \(retry off\). Used as the BaseProvider default so callers never see nil.
 
 <a name="StreamRetryPolicy.Attempts"></a>
-### func \(StreamRetryPolicy\) [Attempts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L94>)
+### func \(StreamRetryPolicy\) [Attempts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L97>)
 
 ```go
 func (p StreamRetryPolicy) Attempts() int
@@ -5074,34 +5085,34 @@ func (p StreamRetryPolicy) Attempts() int
 Attempts returns the normalized number of attempts \(\>=1\). Returns 1 when retry is disabled so callers can use it unconditionally in a for loop.
 
 <a name="StreamRetryPolicy.BackoffFor"></a>
-### func \(StreamRetryPolicy\) [BackoffFor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L145>)
+### func \(StreamRetryPolicy\) [BackoffFor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L159>)
 
 ```go
 func (p StreamRetryPolicy) BackoffFor(attempt int) time.Duration
 ```
 
-BackoffFor computes the delay for the given attempt index \(0\-based\) using full jitter: uniform random in \[0, min\(maxDelay, initialDelay \* 2^attempt\)\]. It uses full jitter \(as opposed to equal or decorrelated jitter\) because when a single h2 connection reset kills \~100 streams, equal jitter still synchronizes the retries into narrow buckets; full jitter smears them.
+BackoffFor computes the delay for the given attempt index \(0\-based\) using full jitter: uniform random in \[0, min\(maxDelay, initialDelay \* 2^attempt\)\]. It uses full jitter \(as opposed to equal or decorrelated jitter\) because when a single h2 connection reset kills \~100 streams, equal jitter still synchronizes the retries into narrow buckets; full jitter smears them. A zero initial delay or a zero ceiling \(either set to DurationOff\) gives a zero delay for every attempt.
 
 <a name="StreamRetryPolicy.InitialDelayOrDefault"></a>
-### func \(StreamRetryPolicy\) [InitialDelayOrDefault](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L105>)
+### func \(StreamRetryPolicy\) [InitialDelayOrDefault](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L109>)
 
 ```go
 func (p StreamRetryPolicy) InitialDelayOrDefault() time.Duration
 ```
 
-InitialDelayOrDefault returns the configured initial delay or the default.
+InitialDelayOrDefault returns the configured initial delay, the default when it is zero, or zero when it is DurationOff.
 
 <a name="StreamRetryPolicy.MaxDelayOrDefault"></a>
-### func \(StreamRetryPolicy\) [MaxDelayOrDefault](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L113>)
+### func \(StreamRetryPolicy\) [MaxDelayOrDefault](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L115>)
 
 ```go
 func (p StreamRetryPolicy) MaxDelayOrDefault() time.Duration
 ```
 
-MaxDelayOrDefault returns the configured max delay or the default.
+MaxDelayOrDefault returns the configured max delay, the default when it is zero, or zero when it is DurationOff.
 
 <a name="StreamRetryPolicy.MaxRetryAfterOrDefault"></a>
-### func \(StreamRetryPolicy\) [MaxRetryAfterOrDefault](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L121>)
+### func \(StreamRetryPolicy\) [MaxRetryAfterOrDefault](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L133>)
 
 ```go
 func (p StreamRetryPolicy) MaxRetryAfterOrDefault() time.Duration
@@ -5110,7 +5121,7 @@ func (p StreamRetryPolicy) MaxRetryAfterOrDefault() time.Duration
 MaxRetryAfterOrDefault returns the configured Retry\-After cap or the default.
 
 <a name="StreamRetryPolicy.RetryDelay"></a>
-### func \(StreamRetryPolicy\) [RetryDelay](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L133>)
+### func \(StreamRetryPolicy\) [RetryDelay](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/stream_retry.go#L145>)
 
 ```go
 func (p StreamRetryPolicy) RetryDelay(attempt int, retryAfter time.Duration) (delay time.Duration, ok bool)
@@ -5605,7 +5616,7 @@ func (e *UnsupportedContentError) Error() string
 Error returns the message, naming the part when PartIndex is not negative.
 
 <a name="UnsupportedProviderError"></a>
-## type [UnsupportedProviderError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L563-L565>)
+## type [UnsupportedProviderError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L566-L568>)
 
 UnsupportedProviderError is returned when no factory is registered for a provider type. When the type names a hosting platform \(bedrock, vertex or azure\), the message says which vendor types to use instead.
 
@@ -5616,7 +5627,7 @@ type UnsupportedProviderError struct {
 ```
 
 <a name="UnsupportedProviderError.Error"></a>
-### func \(\*UnsupportedProviderError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L582>)
+### func \(\*UnsupportedProviderError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L585>)
 
 ```go
 func (e *UnsupportedProviderError) Error() string
@@ -5625,7 +5636,7 @@ func (e *UnsupportedProviderError) Error() string
 Error returns the error message for this unsupported provider error.
 
 <a name="UnsupportedProviderPlatformError"></a>
-## type [UnsupportedProviderPlatformError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L596-L599>)
+## type [UnsupportedProviderPlatformError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L599-L602>)
 
 UnsupportedProviderPlatformError is returned when a provider type is recognized but the requested platform does not host that vendor's models \(for example openai on vertex\). It is returned at provider construction, so the failure surfaces at configuration time rather than on the first request.
 
@@ -5637,7 +5648,7 @@ type UnsupportedProviderPlatformError struct {
 ```
 
 <a name="UnsupportedProviderPlatformError.Error"></a>
-### func \(\*UnsupportedProviderPlatformError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L602>)
+### func \(\*UnsupportedProviderPlatformError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L605>)
 
 ```go
 func (e *UnsupportedProviderPlatformError) Error() string
@@ -5646,7 +5657,7 @@ func (e *UnsupportedProviderPlatformError) Error() string
 Error returns the error message for this unsupported pair.
 
 <a name="ValidationAbortError"></a>
-## type [ValidationAbortError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L255-L258>)
+## type [ValidationAbortError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L266-L269>)
 
 ValidationAbortError reports a stream a validator aborted. PromptKit's own stages do not return it: an output guardrail or chunk hook that blocks a streamed reply ends it with the guardrail's message instead. It remains for hosts that return it from their own stages.
 
@@ -5658,7 +5669,7 @@ type ValidationAbortError struct {
 ```
 
 <a name="ValidationAbortError.Error"></a>
-### func \(\*ValidationAbortError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L261>)
+### func \(\*ValidationAbortError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L272>)
 
 ```go
 func (e *ValidationAbortError) Error() string

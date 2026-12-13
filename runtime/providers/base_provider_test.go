@@ -370,11 +370,11 @@ func TestBaseProvider_StreamIdleTimeout(t *testing.T) {
 		}
 	})
 
-	t.Run("negative setter resets to default", func(t *testing.T) {
+	t.Run("negative setter turns the timeout off", func(t *testing.T) {
 		base := NewBaseProvider("test", false, &http.Client{})
 		base.SetStreamIdleTimeout(-1 * time.Second)
-		if got := base.StreamIdleTimeout(); got != DefaultStreamIdleTimeout {
-			t.Errorf("StreamIdleTimeout() = %v, want default for negative input", got)
+		if got := base.StreamIdleTimeout(); got != 0 {
+			t.Errorf("StreamIdleTimeout() = %v, want 0 (off) for negative input", got)
 		}
 	})
 }

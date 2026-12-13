@@ -27,11 +27,15 @@ type IdleTimeoutReader struct {
 // NewIdleTimeoutReader wraps the given reader with idle timeout detection.
 // The timeout is reset on every successful Read that returns data.
 // If the timeout fires, the underlying reader is closed to unblock any
-// pending Read calls.
+// pending Read calls. A zero or negative timeout turns detection off: the
+// reader only passes reads and Close through.
 func NewIdleTimeoutReader(r io.ReadCloser, timeout time.Duration) *IdleTimeoutReader {
 	itr := &IdleTimeoutReader{
 		inner:   r,
 		timeout: timeout,
+	}
+	if timeout <= 0 {
+		return itr
 	}
 
 	itr.timer = time.AfterFunc(timeout, func() {
@@ -53,7 +57,7 @@ func NewIdleTimeoutReader(r io.ReadCloser, timeout time.Duration) *IdleTimeoutRe
 // deliberate idle abort from a transient network drop.
 func (r *IdleTimeoutReader) Read(p []byte) (int, error) {
 	n, err := r.inner.Read(p)
-	if n > 0 {
+	if n > 0 && r.timer != nil {
 		r.timer.Reset(r.timeout)
 	}
 	if err != nil {
@@ -69,7 +73,9 @@ func (r *IdleTimeoutReader) Read(p []byte) (int, error) {
 
 // Close stops the idle timer and closes the underlying reader.
 func (r *IdleTimeoutReader) Close() error {
-	r.timer.Stop()
+	if r.timer != nil {
+		r.timer.Stop()
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !r.closed {

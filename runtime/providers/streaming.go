@@ -43,6 +43,17 @@ const DefaultStreamBufferSize = 32
 // duration, the response body is closed to unblock the reader.
 const DefaultStreamIdleTimeout = 30 * time.Second
 
+// DurationOff turns a provider duration off where zero would mean "use the
+// default". On ProviderSpec.RequestTimeout it removes the request timeout, on
+// ProviderSpec.StreamIdleTimeout (and BaseProvider.SetStreamIdleTimeout) it
+// removes the stream idle watchdog, and on StreamRetryPolicy.InitialDelay or
+// MaxDelay it makes every retry wait zero, so a retry goes out at once unless
+// the server's Retry-After asks for longer. Any negative duration is treated
+// the same way. A provider file's explicit "0s" for request_timeout,
+// stream_idle_timeout, stream_retry.initial_delay or stream_retry.max_delay is
+// read as DurationOff.
+const DurationOff time.Duration = -1
+
 // ExecutionResult is the complete result a stream's final chunk carries in
 // StreamChunk.FinalResult. It is an empty interface so this package need not
 // import the layers above it. A provider stream run through
