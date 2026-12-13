@@ -100,15 +100,19 @@ func TestBuildBaseRequest_ExtendedThinking(t *testing.T) {
 // TestApplyThinkingConfig reads the budget from additional_config.
 func TestApplyThinkingConfig(t *testing.T) {
 	p := &Provider{}
-	applyThinkingConfig(p, providers.ProviderSpec{
+	if err := applyThinkingConfig(p, providers.ProviderSpec{
 		AdditionalConfig: map[string]any{"thinking_budget": 1024},
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if p.thinkingBudget == nil || *p.thinkingBudget != 1024 {
 		t.Fatalf("thinkingBudget = %v, want 1024", p.thinkingBudget)
 	}
 
 	none := &Provider{}
-	applyThinkingConfig(none, providers.ProviderSpec{})
+	if err := applyThinkingConfig(none, providers.ProviderSpec{}); err != nil {
+		t.Fatal(err)
+	}
 	if none.thinkingBudget != nil {
 		t.Fatal("thinkingBudget must stay nil without config")
 	}

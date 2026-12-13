@@ -355,8 +355,8 @@ func addVLLMExtensionFields(reqMap map[string]any, vllmReq *vllmRequest) {
 	if vllmReq.IgnoreEOS {
 		reqMap["ignore_eos"] = vllmReq.IgnoreEOS
 	}
-	if vllmReq.SkipSpecialTokens {
-		reqMap["skip_special_tokens"] = vllmReq.SkipSpecialTokens
+	if vllmReq.SkipSpecialTokens != nil {
+		reqMap["skip_special_tokens"] = *vllmReq.SkipSpecialTokens
 	}
 	if vllmReq.StructuredOutputs != nil {
 		reqMap[structuredOutputsKey] = vllmReq.StructuredOutputs

@@ -45,13 +45,8 @@ func buildRealtimeSessionConfig(config RealtimeSessionConfig) SessionConfig {
 	}
 
 	if config.TurnDetection != nil {
-		cfg.Audio.Input.TurnDetection = &TurnDetectionConfig{
-			Type:              config.TurnDetection.Type,
-			Threshold:         config.TurnDetection.Threshold,
-			PrefixPaddingMs:   config.TurnDetection.PrefixPaddingMs,
-			SilenceDurationMs: config.TurnDetection.SilenceDurationMs,
-			CreateResponse:    config.TurnDetection.CreateResponse,
-		}
+		td := *config.TurnDetection // the Set flags travel with the values
+		cfg.Audio.Input.TurnDetection = &td
 	}
 
 	if len(config.Tools) > 0 {

@@ -111,10 +111,12 @@ type vllmRequest struct {
 	StreamOptions *vllmStreamOptions `json:"stream_options,omitempty"`
 
 	// vLLM-specific parameters
-	UseBeamSearch     bool `json:"use_beam_search,omitempty"`
-	BestOf            int  `json:"best_of,omitempty"`
-	IgnoreEOS         bool `json:"ignore_eos,omitempty"`
-	SkipSpecialTokens bool `json:"skip_special_tokens,omitempty"`
+	UseBeamSearch bool `json:"use_beam_search,omitempty"`
+	BestOf        int  `json:"best_of,omitempty"`
+	IgnoreEOS     bool `json:"ignore_eos,omitempty"`
+	// SkipSpecialTokens is sent only when additional_config sets it. vLLM's
+	// default is true, so an explicit false is the value worth sending (#3065).
+	SkipSpecialTokens *bool `json:"skip_special_tokens,omitempty"`
 	// StructuredOutputs constrains decoding (json, regex, choice, grammar,
 	// json_object); see structuredOutputs for where it comes from.
 	StructuredOutputs map[string]any `json:"structured_outputs,omitempty"`
@@ -395,7 +397,7 @@ func (p *Provider) buildRequest( // NOSONAR
 			vllmReq.IgnoreEOS = ignoreEOS
 		}
 		if skipSpecialTokens, ok := p.additionalConfig["skip_special_tokens"].(bool); ok {
-			vllmReq.SkipSpecialTokens = skipSpecialTokens
+			vllmReq.SkipSpecialTokens = &skipSpecialTokens
 		}
 	}
 	vllmReq.StructuredOutputs = structuredOutputs(p.additionalConfig, req.ResponseFormat)

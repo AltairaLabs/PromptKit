@@ -1088,16 +1088,18 @@ func applyThinkingModeConfig(p *Provider, spec providers.ProviderSpec) error {
 	return nil
 }
 
+// minThinkingBudget is the smallest budget_tokens the Messages API accepts.
+const minThinkingBudget = 1024
+
 // applyThinkingConfig enables Claude extended thinking from additional_config:
-//   - thinking_budget (int): reasoning-token budget (>= 1024). Sets the request's
-//     thinking block; omit to leave thinking off.
-func applyThinkingConfig(p *Provider, spec providers.ProviderSpec) {
-	if spec.AdditionalConfig == nil {
-		return
-	}
+//   - thinking_budget (int): reasoning-token budget, at least 1024. Sets the
+//     request's thinking block. 0, like leaving it out, turns thinking off;
+//     a value from 1 to 1023, or below 0, is refused here rather than by the
+//     API on every request (#3068).
+func applyThinkingConfig(p *Provider, spec providers.ProviderSpec) error {
 	v, ok := spec.AdditionalConfig["thinking_budget"]
 	if !ok {
-		return
+		return nil
 	}
 	var budget int
 	switch n := v.(type) {
@@ -1108,9 +1110,17 @@ func applyThinkingConfig(p *Provider, spec providers.ProviderSpec) {
 	case float64:
 		budget = int(n)
 	default:
-		return
+		return nil
+	}
+	if budget == 0 {
+		return nil
+	}
+	if budget < minThinkingBudget {
+		return fmt.Errorf("claude: additional_config.thinking_budget %d is invalid: the minimum is %d tokens; "+
+			"set 0 or leave it out to turn thinking off", budget, minThinkingBudget)
 	}
 	p.thinkingBudget = &budget
+	return nil
 }
 
 // applyStrictToolsConfig reads additional_config.strict_tools, the escape
@@ -1134,7 +1144,9 @@ func applySpecConfig(tp *ToolProvider, spec providers.ProviderSpec) (providers.P
 	if err := applyThinkingModeConfig(tp.Provider, spec); err != nil {
 		return nil, err
 	}
-	applyThinkingConfig(tp.Provider, spec)
+	if err := applyThinkingConfig(tp.Provider, spec); err != nil {
+		return nil, err
+	}
 	applyStrictToolsConfig(tp, spec)
 	applyContextWindowConfig(tp.Provider, spec)
 	return tp, nil

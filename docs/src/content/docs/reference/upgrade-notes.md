@@ -624,6 +624,18 @@ When the caller speaks over a reply, the session cuts the model's copy of the re
 | Watch `Response()` for errors | an `invalid_request_error` about a truncate's `audio_end_ms` no longer arrives there; it is a warning in the log | none |
 | Watch `Response()` for a rejected cancel or delete that names no event | it no longer arrives there; it is logged | none |
 
+#### Explicit `false` and `0` in turn detection are sent, and the session temperature is reported as not sent
+
+`TurnDetectionConfig` left out a `Threshold` or `PrefixPaddingMs` of `0` and a `CreateResponse` of `false`, so the server's defaults (0.5, 300 ms, `true`) applied in their place. With `CreateResponse` left out, the server started a response when the caller stopped speaking while the session assumed it would not. A field is now sent when it is non-zero or its new `Set` flag (`ThresholdSet`, `PrefixPaddingMsSet`, `SilenceDurationMsSet`, `CreateResponseSet`) is true. `DefaultRealtimeSessionConfig` sets all four flags, so editing its values to `0` or `false` sends them. A field that is zero and not marked set is still left out, and the session now assumes the server's default for it, `true` for `create_response`. A decoded `turn_detection` object marks set the fields it carries.
+
+The GA Realtime session has no `temperature`, so `RealtimeSessionConfig.Temperature` was never sent. It still is not. A value other than the default (0.8) or 0, and any `temperature` in the stream request's metadata, now logs the warning the other sampling parameters log.
+
+| If you | You will see | Change |
+|---|---|---|
+| Edit `DefaultRealtimeSessionConfig().TurnDetection` to set `CreateResponse: false`, `Threshold: 0` or `PrefixPaddingMs: 0` | the value in `session.update`, where the server default applied | none |
+| Build a `TurnDetectionConfig` literal with `CreateResponse` left `false` | `create_response` is not sent, as before, and the session now expects the server to start the response to the caller's speech | set `CreateResponseSet: true` to send `false` |
+| Set `RealtimeSessionConfig.Temperature`, or `temperature` in the stream metadata | a warning that `temperature` is not sent | remove it; the GA session has no temperature |
+
 ### Mock provider
 
 #### Mock realtime sessions transcribe scripted caller speech
@@ -670,6 +682,38 @@ The `vllm` provider sent `top_p` and `temperature` on every request, as 0 when n
 | Set neither `top_p` in the prompt nor `defaults.top_p` | the request carries no `top_p`, and vLLM answers instead of returning a `400` error | none |
 | Set neither `temperature` in the prompt nor `defaults.temperature` | the request carries no `temperature`, so vLLM samples with its default where it decoded greedily | set `temperature: 0` in the prompt to keep greedy decoding |
 | Set `defaults.temperature: 0` in the provider file | the request carries no `temperature`: a zero default counts as unset, as it does for Claude, so vLLM samples with its default | set `temperature: 0` in the prompt instead |
+
+#### `skip_special_tokens: false` is sent
+
+The `vllm` provider sent `skip_special_tokens` only when it was `true`. vLLM's default is `true`, so `skip_special_tokens: false` in `additional_config`, the only value that changes anything, never reached the server. The provider now sends the value whenever `additional_config` sets it, and leaves it out otherwise.
+
+| If you | You will see | Change |
+|---|---|---|
+| Set `skip_special_tokens: false` | the request carries `skip_special_tokens: false`, so the returned text keeps special tokens | none |
+| Leave `skip_special_tokens` out | no change: vLLM's default (`true`) applies | none |
+
+### Ollama
+
+#### A numeric `keep_alive` is sent
+
+The `ollama` provider read `keep_alive` from `additional_config` only as a string. YAML reads `keep_alive: 0` as a number, so the value was dropped without a word and Ollama kept the model loaded for its default 5 minutes. The provider now sends a number (seconds: `0` unloads the model at once, a negative number keeps it loaded) or a duration string such as `"10m"` as given. A value of any other type is not sent and logs a warning.
+
+| If you | You will see | Change |
+|---|---|---|
+| Set `keep_alive: 0` or another number | the request carries that number | none |
+| Set `keep_alive: "0"` to work around this | the string is sent as before | none, or write the number |
+| Set `keep_alive` to a value that is neither a number nor a string | a warning, and no `keep_alive` sent | fix the value |
+
+### Claude
+
+#### `thinking_budget: 0` turns thinking off, and a budget under 1024 is refused
+
+`thinking_budget: 0` in the `claude` provider's `additional_config` sent `thinking` with `budget_tokens: 0`, which the API rejects with a `400` error because the minimum is 1024; on a model that takes adaptive thinking it turned adaptive thinking on. A budget of `0` now means thinking off, the same as leaving the key out. A budget from 1 to 1023, or below 0, fails when the provider is built, with an error naming the value and the minimum, where every request failed before.
+
+| If you | You will see | Change |
+|---|---|---|
+| Set `thinking_budget: 0` | no `thinking` in the request, on any model | none |
+| Set `thinking_budget` between 1 and 1023 | `CreateProviderFromSpec` (and `sdk.Open` with that provider) returns `claude: additional_config.thinking_budget <n> is invalid: the minimum is 1024 tokens; ...` | set 1024 or more, or 0 to turn thinking off |
 
 ### Session building
 

@@ -32,9 +32,11 @@ func TestClaude_Reasoning_Live(t *testing.T) {
 		providers.ProviderDefaults{MaxTokens: 3072}, false)
 	defer tp.Close()
 
-	applyThinkingConfig(tp.Provider, providers.ProviderSpec{
+	if err := applyThinkingConfig(tp.Provider, providers.ProviderSpec{
 		AdditionalConfig: map[string]any{"thinking_budget": 2048},
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	req := providers.PredictionRequest{
 		System: "Reply with ONLY the final answer, nothing else.",
@@ -82,9 +84,11 @@ func newClaudeThinkingProvider(t *testing.T) *ToolProvider {
 	}
 	tp := NewToolProvider("claude-reasoning", model, "https://api.anthropic.com/v1",
 		providers.ProviderDefaults{MaxTokens: 4096}, false)
-	applyThinkingConfig(tp.Provider, providers.ProviderSpec{
+	if err := applyThinkingConfig(tp.Provider, providers.ProviderSpec{
 		AdditionalConfig: map[string]any{"thinking_budget": 2048},
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	return tp
 }
 
