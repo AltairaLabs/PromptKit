@@ -332,35 +332,22 @@ func (c *Conversation) buildStreamMessage(message any, opts []SendOption) (*type
 		return nil, nil, err
 	}
 
-	// Fall back to the JSON input as the user turn when the caller passes an
-	// empty message.
-	if isEmptyMessage(message) && len(sendCfg.jsonInputRaw) > 0 {
-		message = string(sendCfg.jsonInputRaw)
+	// Build the user message from input, falling back to the JSON input when
+	// the caller passes an empty message.
+	userMsg, err := c.buildUserMessageWithInput(message, sendCfg)
+	if err != nil {
+		return nil, nil, err
 	}
 
-	// Build user message from input
-	var userMsg *types.Message
-	switch m := message.(type) {
-	case string:
-		if err := c.validateMessageSize(len(m)); err != nil {
-			return nil, nil, err
-		}
-		userMsg = &types.Message{Role: roleUser}
-		userMsg.AddTextPart(m)
-	case *types.Message:
-		if err := c.validateMessageSize(messageContentSize(m)); err != nil {
-			return nil, nil, err
-		}
-		userMsg = m
-	default:
-		return nil, nil, fmt.Errorf("message must be string or *types.Message, got %T", message)
+	userMsg, err = c.withSendMetadata(userMsg, sendCfg.messageMetadata)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	// Add content parts to message
-	if err := c.addContentParts(userMsg, sendCfg.parts); err != nil {
-		return nil, nil, err
+	if partsErr := c.addContentParts(userMsg, sendCfg.parts); partsErr != nil {
+		return nil, nil, partsErr
 	}
-	userMsg = withMessageMetadata(userMsg, sendCfg.messageMetadata)
 
 	return userMsg, sendCfg, nil
 }

@@ -160,6 +160,16 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### The message size limit counts a message's metadata
+
+`WithMaxMessageSize` counted a message's text, media, tool calls and tool result, and not its `Meta` or the metadata `WithMessageMetadata` attaches, so a message whose metadata was over the limit was accepted. Over A2A a message's `metadata` becomes `Meta`, so an A2A caller could send any amount of metadata up to the server's `WithMaxBodySize`. The size now counts `Meta`'s JSON encoding, `WithMessageMetadata` included, on `Send` and `Stream`, and on each message `ReplaceHistory` and `WithHistory` add. An AG-UI context block (`agui.WithInputContext`) is counted once, as the message's first part.
+
+| If you | You will see | Change |
+|---|---|---|
+| Send a `*types.Message` with `Meta`, an A2A message with `metadata`, or use `WithMessageMetadata`, near the limit | the turn fails with `ErrMessageTooLarge` (over A2A, a failed task) where it ran | raise `WithMaxMessageSize`, or send less metadata |
+| Replace a conversation's history with messages that carry `Meta`, such as messages saved from another conversation | their metadata counts toward `WithMaxMessageSize` and `WithMaxHistorySize` | raise the limits if such a history is now refused |
+| Send messages without metadata | the same limit as before | nothing |
+
 ### A prompt config can name its provider
 
 A `PromptConfig` file can set `spec.provider` to the `requires.providers` key that runs the prompt (RFC 0017), and the pack compiler copies it into the compiled prompt's `provider`. The SDK has routed on a pack prompt's `provider` since v2.13.0, but a prompt config had no such field, so a compiled pack never carried one: a kit could route a composition step by the step's own `provider`, and could not route a workflow state at all. `prompt.Spec` gains `Provider`, and `prompt.ToConfig` carries it back.

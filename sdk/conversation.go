@@ -425,10 +425,12 @@ func (c *Conversation) Send(ctx context.Context, message any, opts ...SendOption
 	if err != nil {
 		return nil, err
 	}
+	if userMsg, err = c.withSendMetadata(userMsg, sendCfg.messageMetadata); err != nil {
+		return nil, err
+	}
 	if optErr := c.addContentParts(userMsg, sendCfg.parts); optErr != nil {
 		return nil, optErr
 	}
-	userMsg = withMessageMetadata(userMsg, sendCfg.messageMetadata)
 	if inputErr := c.startTurnInput(ctx, sendCfg); inputErr != nil {
 		return nil, inputErr
 	}
@@ -712,15 +714,30 @@ func (c *Conversation) validateMessageSize(size int) error {
 	return nil
 }
 
+// withSendMetadata attaches the send's WithMessageMetadata metadata to msg
+// (withMessageMetadata) and holds the result to the message size limit, which
+// counts the metadata. msg is returned unchanged when there is none.
+func (c *Conversation) withSendMetadata(msg *types.Message, md map[string]any) (*types.Message, error) {
+	if len(md) == 0 {
+		return msg, nil
+	}
+	out := withMessageMetadata(msg, md)
+	if err := c.validateMessageSize(messageContentSize(out)); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // messageContentSize returns the total content size of a message in bytes:
 // len(Content) for a text-only message, or the size of each part's text or
-// data payload for a multimodal one, plus its tool calls' arguments and its
-// tool result's parts.
+// data payload for a multimodal one, plus its tool calls' arguments, its
+// tool result's parts and its JSON-encoded Meta (messageMetaSize).
 func messageContentSize(msg *types.Message) int {
 	total := len(msg.Content)
 	if len(msg.Parts) > 0 {
 		total = partsSize(msg.Parts)
 	}
+	total += messageMetaSize(msg.Meta)
 	for _, tc := range msg.ToolCalls {
 		total += len(tc.Args)
 	}
@@ -757,12 +774,33 @@ func mediaSize(m *types.MediaContent) int {
 	if m.Data != nil {
 		total += len(*m.Data)
 	}
-	if len(m.Metadata) > 0 {
-		// Metadata that cannot be encoded cannot be stored either; it counts 0.
-		encoded, _ := json.Marshal(m.Metadata)
-		total += len(encoded)
+	return total + metadataSize(m.Metadata)
+}
+
+// messageMetaSize is the length of a message's Meta encoded as JSON, without
+// the AG-UI context block (types.MetaInjectedContext), which the message's
+// first part repeats and partsSize has counted.
+func messageMetaSize(meta map[string]any) int {
+	if _, ok := meta[types.MetaInjectedContext]; !ok {
+		return metadataSize(meta)
 	}
-	return total
+	rest := make(map[string]any, len(meta)-1)
+	for k, v := range meta {
+		if k != types.MetaInjectedContext {
+			rest[k] = v
+		}
+	}
+	return metadataSize(rest)
+}
+
+// metadataSize is the length of metadata's JSON encoding, 0 when it is empty.
+func metadataSize(metadata map[string]any) int {
+	if len(metadata) == 0 {
+		return 0
+	}
+	// Metadata that cannot be encoded cannot be stored either; it counts 0.
+	encoded, _ := json.Marshal(metadata)
+	return len(encoded)
 }
 
 // parseSendOptions applies all send options to a fresh sendConfig.
