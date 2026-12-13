@@ -742,13 +742,20 @@ func TestParseAndValidateClaudeResponse_EmptyContent(t *testing.T) {
 		"usage": {"input_tokens": 10, "output_tokens": 0}
 	}`
 
+	// content [] with a stop_reason is a finished, empty turn (#3046).
 	predictResp := providers.PredictionResponse{}
-	_, _, _, err := provider.parseAndValidateClaudeResponse([]byte(respJSON), predictResp, time.Now())
-	if err == nil {
-		t.Fatal("expected error for empty content, got nil")
+	_, text, _, err := provider.parseAndValidateClaudeResponse([]byte(respJSON), predictResp, time.Now())
+	if err != nil {
+		t.Fatalf("expected an empty turn, got error: %v", err)
 	}
-	if !strings.Contains(err.Error(), "no content") {
-		t.Errorf("expected 'no content' error, got: %v", err)
+	if text != "" {
+		t.Errorf("expected empty text, got %q", text)
+	}
+
+	// Without a stop_reason the body is not a finished message.
+	_, _, _, err = provider.parseAndValidateClaudeResponse([]byte(`{"content":[]}`), predictResp, time.Now())
+	if err == nil || err.Error() != "no content in response" {
+		t.Errorf("expected 'no content in response' error, got: %v", err)
 	}
 }
 

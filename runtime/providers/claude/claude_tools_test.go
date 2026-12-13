@@ -599,14 +599,22 @@ func TestClaudeParseToolResponse_EmptyContent(t *testing.T) {
 		}
 	}`
 
-	_, _, err := provider.parseToolResponse([]byte(responseJSON), &providers.PredictionResponse{}, time.Second)
-	// The current implementation returns an error for empty content
-	if err == nil {
-		t.Error("Expected error for empty content, got nil")
+	// content [] with a stop_reason is a finished, empty turn (#3046).
+	resp, calls, err := provider.parseToolResponse([]byte(responseJSON), &providers.PredictionResponse{}, time.Second)
+	if err != nil {
+		t.Fatalf("expected an empty turn, got error: %v", err)
+	}
+	if len(calls) != 0 || resp.Content != "" || resp.FinishReason != "stop" {
+		t.Errorf("got calls=%v content=%q finish=%q, want none, \"\", \"stop\"", calls, resp.Content, resp.FinishReason)
+	}
+	if resp.CostInfo == nil || resp.CostInfo.InputTokens != 10 || resp.CostInfo.OutputTokens != 5 {
+		t.Errorf("expected usage 10 in / 5 out, got %+v", resp.CostInfo)
 	}
 
-	if err != nil && !contains(err.Error(), "no content") {
-		t.Errorf("Expected 'no content' error, got '%v'", err)
+	// Without a stop_reason the body is not a finished message.
+	_, _, err = provider.parseToolResponse([]byte(`{"content":[]}`), &providers.PredictionResponse{}, time.Second)
+	if err == nil || err.Error() != "no content in Claude response" {
+		t.Errorf("expected 'no content in Claude response' error, got: %v", err)
 	}
 }
 
