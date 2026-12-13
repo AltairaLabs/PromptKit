@@ -908,7 +908,10 @@ func (p *Provider) parseAndValidateClaudeResponse(
 		return claudeResp, "", predictResp, fmt.Errorf("claude API error: %s", claudeResp.Error.Message)
 	}
 
-	if len(claudeResp.Content) == 0 {
+	// A stop_reason marks a finished turn, which may hold no text: content []
+	// (#3046) or reasoning only. Without one the body is not a finished message.
+	finished := claudeResp.StopReason != ""
+	if len(claudeResp.Content) == 0 && !finished {
 		providers.SetErrorResponse(&predictResp, respBody, start)
 		return claudeResp, "", predictResp, fmt.Errorf("no content in response")
 	}
@@ -927,7 +930,7 @@ func (p *Provider) parseAndValidateClaudeResponse(
 	}
 	predictResp.Reasoning = extractReasoning(claudeResp.Content)
 
-	if responseText == "" {
+	if responseText == "" && !finished {
 		predictResp.Latency = time.Since(start)
 		predictResp.Raw = respBody
 		return claudeResp, "", predictResp, fmt.Errorf("no text content found in response")

@@ -80,7 +80,7 @@ func TestPredict_Integration(t *testing.T) {
 			errorContains:  "401",
 		},
 		{
-			name: "Empty content in response",
+			name: "Empty content without stop_reason",
 			request: providers.PredictionRequest{
 				Messages: []types.Message{
 					{Role: "user", Content: "Hello"},
@@ -95,7 +95,7 @@ func TestPredict_Integration(t *testing.T) {
 			errorContains:  "no content in response",
 		},
 		{
-			name: "No text content found",
+			name: "No text content found without stop_reason",
 			request: providers.PredictionRequest{
 				Messages: []types.Message{
 					{Role: "user", Content: "Hello"},
@@ -660,13 +660,26 @@ func TestParseAndValidateClaudeResponse(t *testing.T) {
 			errorMsg:    "API error",
 		},
 		{
-			name:        "Empty content",
+			name:        "Empty content without stop_reason",
 			response:    claudeResponse{Content: []claudeContent{}},
 			expectError: true,
 			errorMsg:    "no content",
 		},
 		{
-			name: "No text content",
+			name:        "Empty content with stop_reason is an empty turn",
+			response:    claudeResponse{Content: []claudeContent{}, StopReason: "end_turn"},
+			expectError: false,
+		},
+		{
+			name: "Thinking only with stop_reason is a turn without text",
+			response: claudeResponse{
+				Content:    []claudeContent{{Type: "thinking", Thinking: "hmm"}},
+				StopReason: "end_turn",
+			},
+			expectError: false,
+		},
+		{
+			name: "No text content without stop_reason",
 			response: claudeResponse{
 				Content: []claudeContent{
 					{Type: "image", Text: ""},

@@ -761,7 +761,10 @@ func (p *ToolProvider) parseToolResponse(
 		return *predictResp, nil, fmt.Errorf("claude API error: %s", resp.Error.Message)
 	}
 
-	if len(resp.Content) == 0 {
+	// content [] with a stop_reason is a finished, empty turn (Claude ends a
+	// turn that way after a tool result, #3046); without one the body is not a
+	// finished message.
+	if len(resp.Content) == 0 && resp.StopReason == "" {
 		predictResp.Latency = latency
 		predictResp.Raw = respBytes
 		return *predictResp, nil, fmt.Errorf("no content in Claude response")
