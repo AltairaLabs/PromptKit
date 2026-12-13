@@ -148,7 +148,7 @@ For cloud platforms, credentials come from the platform's SDK credential chain i
 
 Temperature controls how random the model's output is. Lower values make output more focused and higher values make it more varied.
 
-PromptKit has no temperature default of its own. A `PredictionRequest` with a `Temperature` of 0 counts as unset unless `TemperatureSet` is true, and the provider then substitutes `ProviderDefaults.Temperature`, whose zero value is 0. Claude omits the field in that case and the API applies its own default. Providers that the SDK builds itself default to 0.7. To send a temperature of 0, set `TemperatureSet: true`. Even then the vendor APIs do not guarantee identical output from identical input.
+PromptKit has no temperature default of its own. A `PredictionRequest` with a `Temperature` of 0 counts as unset unless `TemperatureSet` is true, and the provider then substitutes `ProviderDefaults.Temperature`, whose zero value is 0. Claude and vLLM omit the field in that case, and the server applies its own default. Providers that the SDK builds itself default to 0.7. To send a temperature of 0, set `TemperatureSet: true`. Even then the vendor APIs do not guarantee identical output from identical input.
 
 ### Max Tokens
 

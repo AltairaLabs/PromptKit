@@ -63,6 +63,55 @@ func TestVLLMGuidedChoice_ReachesWireAsStructuredOutputs(t *testing.T) {
 	}
 }
 
+// TestVLLMUnsetTopP_IsNotSent declares a vllm provider without defaults.top_p
+// or defaults.temperature, on every way a caller declares one, and checks no
+// turn — plain or tool, sent or streamed — carries either. vLLM rejects top_p 0
+// with a 400, so sending the zero of an unset top_p failed every request; an
+// unset temperature sent as 0 forced greedy decoding (#3052).
+func TestVLLMUnsetTopP_IsNotSent(t *testing.T) {
+	ctx := context.Background()
+	for _, path := range providerPaths {
+		for _, shape := range turnShapes {
+			t.Run(path.name+"/"+shape.name, func(t *testing.T) {
+				srv := newFakeVendorServer(t)
+				conv := openHTTPConvWithPack(t, shape.pack,
+					path.opt(t, vllmVendorCase(t), srv.URL, "", "", sdk.ProviderSpec{}))
+
+				_, err := conv.Send(ctx, "one")
+				require.NoError(t, err)
+				for chunk := range conv.Stream(ctx, "two") {
+					require.NoError(t, chunk.Error)
+				}
+
+				got := srv.got()
+				require.Len(t, got, 2)
+				for _, r := range got {
+					body := requestBodyJSON(t, r)
+					assert.NotContains(t, body, "top_p", "stream=%v", body["stream"])
+					assert.NotContains(t, body, "temperature", "stream=%v", body["stream"])
+				}
+			})
+		}
+	}
+}
+
+// TestVLLMDefaultsTopP_IsSent — a provider file's defaults.top_p and
+// defaults.temperature are sent as those values.
+func TestVLLMDefaultsTopP_IsSent(t *testing.T) {
+	srv := newFakeVendorServer(t)
+	conv := openHTTPConv(t, sdk.WithProviderFile(writeProviderFile(t, vllmVendorCase(t), srv.URL, "",
+		"  defaults:\n    top_p: 0.5\n    temperature: 0.25\n")))
+
+	_, err := conv.Send(context.Background(), "one")
+	require.NoError(t, err)
+
+	got := srv.got()
+	require.Len(t, got, 1)
+	body := requestBodyJSON(t, got[0])
+	assert.Equal(t, 0.5, body["top_p"])
+	assert.Equal(t, 0.25, body["temperature"])
+}
+
 // TestVLLMResponseFormat_ReachesWireAsStructuredOutputsJSON — a schema set
 // with sdk.WithResponseFormat constrains a vllm provider's decoding: it is sent
 // as structured_outputs.json.

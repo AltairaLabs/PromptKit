@@ -302,8 +302,12 @@ func (p *Provider) buildToolRequest(
 	reqMap := make(map[string]any)
 	reqMap["model"] = vllmReq.Model
 	reqMap["messages"] = vllmReq.Messages
-	reqMap["temperature"] = vllmReq.Temperature
-	reqMap["top_p"] = vllmReq.TopP
+	if vllmReq.Temperature != nil {
+		reqMap["temperature"] = *vllmReq.Temperature
+	}
+	if vllmReq.TopP != nil {
+		reqMap["top_p"] = *vllmReq.TopP
+	}
 	if vllmReq.FrequencyPenalty != nil {
 		reqMap["frequency_penalty"] = *vllmReq.FrequencyPenalty
 	}

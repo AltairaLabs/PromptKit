@@ -350,6 +350,7 @@
    "evidence": [
     "runtime/providers/claude/claude.go:575",
     "runtime/providers/claude/claude.go:739-741",
+    "runtime/providers/vllm/vllm.go:370-377",
     "runtime/providers/provider.go:99-107",
     "sdk/conversation.go:38-41",
     "sdk/sdk.go:685"

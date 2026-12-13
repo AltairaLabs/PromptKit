@@ -74,10 +74,16 @@ var soPaths = []string{"predict", "predict_stream", "predict_with_tools", "predi
 // req down path and returns the body the server received.
 func soSend(t *testing.T, additionalConfig map[string]any, req providers.PredictionRequest, path string) map[string]any {
 	t.Helper()
+	return specSend(t, providers.ProviderSpec{AdditionalConfig: additionalConfig}, req, path)
+}
+
+// specSend builds a vllm provider from spec (its ID, type, model and base URL
+// are filled in), sends req down path and returns the body the server received.
+func specSend(t *testing.T, spec providers.ProviderSpec, req providers.PredictionRequest, path string) map[string]any {
+	t.Helper()
 	srv := newSOServer(t)
-	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
-		ID: "vllm-so", Type: "vllm", Model: "m", BaseURL: srv.srv.URL, AdditionalConfig: additionalConfig,
-	})
+	spec.ID, spec.Type, spec.Model, spec.BaseURL = "vllm-so", "vllm", "m", srv.srv.URL
+	p, err := providers.CreateProviderFromSpec(spec)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = p.Close() })
 	if len(req.Messages) == 0 {
