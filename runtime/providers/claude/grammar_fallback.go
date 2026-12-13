@@ -83,7 +83,7 @@ func (p *ToolProvider) withStrictGrammarFallback(
 	tools any, out *claudeOutputConfig, call func() error,
 ) error {
 	declared, _ := tools.([]claudeTool)
-	if p.strictRefused == nil || !hasStrictTool(declared) {
+	if p.strictRefused == nil {
 		return call()
 	}
 	err := call()
