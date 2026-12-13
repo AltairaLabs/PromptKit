@@ -195,7 +195,7 @@ Providers could not tell an unset `temperature` or `top_p` from an explicit `0`.
 | Set no `temperature` in the prompt or the provider's `defaults` | the request carries no `temperature`, so the model samples with its default where OpenAI, Gemini and Ollama decoded greedily | set `temperature: 0` in the prompt or `defaults` to keep greedy decoding |
 | Set no `top_p` | Gemini and Ollama requests carry no `top_p` where they sent `0` | none |
 | Set `defaults.temperature: 0` or `defaults.top_p: 0` in a provider file or runtime config | the request carries the `0` on every provider; writing the config keeps the key | none |
-| Set `top_p: 0` in a prompt | the request carries `top_p: 0` where the provider default replaced it; OpenAI, vLLM and the Gemini Interactions API, which reject `0`, leave it out with a warning | none |
+| Set `top_p: 0` in a prompt | the request carries `top_p: 0` where the provider default replaced it; OpenAI and vLLM, which reject `0`, leave it out with a warning | none |
 | Set `top_p` for Claude | the request carries `top_p`, which Claude never sent; Claude 4 and later models reject it alongside `temperature`, so with both set only `temperature` is sent, with a warning | drop one of the two |
 | Use OpenAI on Bedrock (gpt-oss) | a `top_p` the prompt sets is sent; the provider no longer treats `top_p` as unsupported there | none |
 | Let the SDK detect the provider from an API key, or build one from a `platform` | the request carries neither `temperature` nor `top_p` where it carried `0.7` and `1.0` | set `temperature: 0.7` in the prompt to keep the old sampling |

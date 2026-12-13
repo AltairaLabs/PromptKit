@@ -153,7 +153,7 @@ PromptKit has no default for either. Every provider decides what to send with on
 - A value the request sets wins. A request sets `Temperature` with `TemperatureSet: true` or any non-zero value, and `TopP` with `TopPSet: true` or any non-zero value. A prompt's `parameters` set them, an explicit `0` included.
 - Otherwise the provider default applies when it is set, the same way: `ProviderDefaults.TemperatureSet` and `TopPSet`, or a non-zero value. A provider file sets them with `defaults.temperature` and `defaults.top_p`, an explicit `0` included.
 - A parameter that neither sets is not sent, so the model's own default applies.
-- A set parameter the API does not take is not sent, and a warning names it once per provider: one listed in `unsupported_params` or rejected by the API for this model, a `top_p` of `0` on the OpenAI, vLLM and Gemini Interactions APIs, which require it to be above `0`, a `top_p` alongside a `temperature` on Claude 4 and later models, which reject the pair, and both on Claude with extended thinking.
+- A set parameter the API does not take is not sent, and a warning names it once per provider: one listed in `unsupported_params` or rejected by the API for this model, a `top_p` of `0` on the OpenAI and vLLM APIs, which require it to be above `0`, a `top_p` alongside a `temperature` on Claude 4 and later models, which reject the pair, and both on Claude with extended thinking.
 
 An explicit `temperature: 0` asks for the most likely tokens, but the vendor APIs do not guarantee identical output from identical input.
 
