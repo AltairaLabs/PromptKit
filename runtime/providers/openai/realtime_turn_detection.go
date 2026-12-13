@@ -13,18 +13,27 @@ type turnDetectionWire struct {
 	CreateResponse    *bool    `json:"create_response,omitempty"`
 }
 
+// turnDetectionSemanticVAD is the VAD type that takes none of Threshold,
+// PrefixPaddingMs and SilenceDurationMs: the API documents them as used only
+// for server_vad.
+const turnDetectionSemanticVAD = "semantic_vad"
+
 // MarshalJSON sends each field that is non-zero or marked set by its Set
-// flag, and omits the rest so the server's default applies.
+// flag, and omits the rest so the server's default applies. For semantic_vad
+// it omits Threshold, PrefixPaddingMs and SilenceDurationMs whatever their
+// values, since that type does not take them.
 func (c TurnDetectionConfig) MarshalJSON() ([]byte, error) {
 	w := turnDetectionWire{Type: c.Type}
-	if c.Threshold != 0 || c.ThresholdSet {
-		w.Threshold = &c.Threshold
-	}
-	if c.PrefixPaddingMs != 0 || c.PrefixPaddingMsSet {
-		w.PrefixPaddingMs = &c.PrefixPaddingMs
-	}
-	if c.SilenceDurationMs != 0 || c.SilenceDurationMsSet {
-		w.SilenceDurationMs = &c.SilenceDurationMs
+	if c.Type != turnDetectionSemanticVAD {
+		if c.Threshold != 0 || c.ThresholdSet {
+			w.Threshold = &c.Threshold
+		}
+		if c.PrefixPaddingMs != 0 || c.PrefixPaddingMsSet {
+			w.PrefixPaddingMs = &c.PrefixPaddingMs
+		}
+		if c.SilenceDurationMs != 0 || c.SilenceDurationMsSet {
+			w.SilenceDurationMs = &c.SilenceDurationMs
+		}
 	}
 	if c.CreateResponse || c.CreateResponseSet {
 		w.CreateResponse = &c.CreateResponse

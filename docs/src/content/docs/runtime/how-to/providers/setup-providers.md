@@ -112,7 +112,7 @@ Set `thinking_budget` in the `claude` provider's `additional_config` to turn on 
 
 | Key | Type | Effect |
 |-----|------|--------|
-| `thinking_budget` | int | Turns on extended thinking. `0` keeps it off. Any other value must be at least 1024, the API's minimum; a smaller one fails provider construction. With the `budget` shape it caps reasoning tokens, and `max_tokens` is raised above it when it leaves no room for an answer. The `adaptive` shape takes no budget. |
+| `thinking_budget` | int | Turns on extended thinking. `0` keeps it off, and a negative value fails provider construction. With the `budget` shape it caps reasoning tokens, must be at least 1024 (the API's minimum; a smaller value fails provider construction), and `max_tokens` is raised above it when it leaves no room for an answer. The `adaptive` shape takes no budget. |
 | `thinking_mode` | `adaptive` or `budget` | The thinking shape the model takes: `adaptive`, or `budget` (`type: enabled` with `budget_tokens`). Any other value fails provider construction. |
 
 Claude models take one of two request shapes for thinking, and the API rejects the wrong one with a 400. Models up to 4.5 take only `budget`, models from 4.7 take only `adaptive`, and 4.6 takes both.

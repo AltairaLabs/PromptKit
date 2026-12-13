@@ -112,6 +112,16 @@ func TestRealtimeTurnDetection_ExplicitValuesAreSent(t *testing.T) {
 			},
 		},
 		{
+			name: "defaults switched to semantic_vad",
+			td: func() *TurnDetectionConfig {
+				td := DefaultRealtimeSessionConfig().TurnDetection
+				td.Type = "semantic_vad"
+				return td
+			},
+			// semantic_vad takes none of the server_vad tuning fields.
+			want: map[string]any{"type": "semantic_vad", "create_response": true},
+		},
+		{
 			name: "only the type",
 			td:   func() *TurnDetectionConfig { return &TurnDetectionConfig{Type: "semantic_vad"} },
 			want: map[string]any{"type": "semantic_vad"},

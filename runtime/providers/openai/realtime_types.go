@@ -117,7 +117,8 @@ type TurnDetectionConfig struct {
 	// value (0 or false) is sent instead of being left to the server's
 	// default. A non-zero value is always sent. DefaultRealtimeSessionConfig
 	// sets all four, and decoding a turn_detection object sets the ones it
-	// carries.
+	// carries. A semantic_vad config sends none of Threshold,
+	// PrefixPaddingMs and SilenceDurationMs, which only server_vad takes.
 	ThresholdSet         bool `json:"-"`
 	PrefixPaddingMsSet   bool `json:"-"`
 	SilenceDurationMsSet bool `json:"-"`

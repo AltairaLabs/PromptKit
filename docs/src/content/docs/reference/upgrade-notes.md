@@ -626,13 +626,14 @@ When the caller speaks over a reply, the session cuts the model's copy of the re
 
 #### Explicit `false` and `0` in turn detection are sent, and the session temperature is reported as not sent
 
-`TurnDetectionConfig` left out a `Threshold` or `PrefixPaddingMs` of `0` and a `CreateResponse` of `false`, so the server's defaults (0.5, 300 ms, `true`) applied in their place. With `CreateResponse` left out, the server started a response when the caller stopped speaking while the session assumed it would not. A field is now sent when it is non-zero or its new `Set` flag (`ThresholdSet`, `PrefixPaddingMsSet`, `SilenceDurationMsSet`, `CreateResponseSet`) is true. `DefaultRealtimeSessionConfig` sets all four flags, so editing its values to `0` or `false` sends them. A field that is zero and not marked set is still left out, and the session now assumes the server's default for it, `true` for `create_response`. A decoded `turn_detection` object marks set the fields it carries.
+`TurnDetectionConfig` left out a `Threshold` or `PrefixPaddingMs` of `0` and a `CreateResponse` of `false`, so the server's defaults (0.5, 300 ms, `true`) applied in their place. With `CreateResponse` left out, the server started a response when the caller stopped speaking while the session assumed it would not. A field is now sent when it is non-zero or its new `Set` flag (`ThresholdSet`, `PrefixPaddingMsSet`, `SilenceDurationMsSet`, `CreateResponseSet`) is true. `DefaultRealtimeSessionConfig` sets all four flags, so editing its values to `0` or `false` sends them. A field that is zero and not marked set is still left out, and the session now assumes the server's default for it, `true` for `create_response`. A decoded `turn_detection` object marks set the fields it carries. With `Type: "semantic_vad"`, `threshold`, `prefix_padding_ms` and `silence_duration_ms` are never sent, since only `server_vad` takes them.
 
 The GA Realtime session has no `temperature`, so `RealtimeSessionConfig.Temperature` was never sent. It still is not. A value other than the default (0.8) or 0, and any `temperature` in the stream request's metadata, now logs the warning the other sampling parameters log.
 
 | If you | You will see | Change |
 |---|---|---|
 | Edit `DefaultRealtimeSessionConfig().TurnDetection` to set `CreateResponse: false`, `Threshold: 0` or `PrefixPaddingMs: 0` | the value in `session.update`, where the server default applied | none |
+| Switch `DefaultRealtimeSessionConfig().TurnDetection` to `semantic_vad` | `session.update` carries only `type` and `create_response`, where it also sent the `server_vad` tuning fields | none |
 | Build a `TurnDetectionConfig` literal with `CreateResponse` left `false` | `create_response` is not sent, as before, and the session now expects the server to start the response to the caller's speech | set `CreateResponseSet: true` to send `false` |
 | Set `RealtimeSessionConfig.Temperature`, or `temperature` in the stream metadata | a warning that `temperature` is not sent | remove it; the GA session has no temperature |
 
@@ -708,12 +709,12 @@ The `ollama` provider read `keep_alive` from `additional_config` only as a strin
 
 #### `thinking_budget: 0` turns thinking off, and a budget under 1024 is refused
 
-`thinking_budget: 0` in the `claude` provider's `additional_config` sent `thinking` with `budget_tokens: 0`, which the API rejects with a `400` error because the minimum is 1024; on a model that takes adaptive thinking it turned adaptive thinking on. A budget of `0` now means thinking off, the same as leaving the key out. A budget from 1 to 1023, or below 0, fails when the provider is built, with an error naming the value and the minimum, where every request failed before.
+`thinking_budget: 0` in the `claude` provider's `additional_config` sent `thinking` with `budget_tokens: 0`, which the API rejects with a `400` error because the minimum is 1024; on a model that takes adaptive thinking it turned adaptive thinking on. A budget of `0` now means thinking off on every model, the same as leaving the key out. A budget from 1 to 1023 fails when the provider is built, with an error naming the value and the minimum, where the provider sends the budget shape: `thinking_mode: budget`, or no `thinking_mode` and a model up to 4.5. Every request with such a budget failed before. The adaptive shape sends no budget, so there any positive budget still turns thinking on. A negative budget fails on every model.
 
 | If you | You will see | Change |
 |---|---|---|
-| Set `thinking_budget: 0` | no `thinking` in the request, on any model | none |
-| Set `thinking_budget` between 1 and 1023 | `CreateProviderFromSpec` (and `sdk.Open` with that provider) returns `claude: additional_config.thinking_budget <n> is invalid: the minimum is 1024 tokens; ...` | set 1024 or more, or 0 to turn thinking off |
+| Set `thinking_budget: 0` | no `thinking` in the request, on any model; on a 4.6 or later model this turns adaptive thinking off | set a positive budget to keep adaptive thinking on |
+| Set `thinking_budget` between 1 and 1023 with the budget shape | `CreateProviderFromSpec` (and `sdk.Open` with that provider) returns `claude: additional_config.thinking_budget <n> is invalid: the minimum is 1024 tokens; ...` | set 1024 or more, or 0 to turn thinking off |
 
 ### Session building
 

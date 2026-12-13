@@ -1092,10 +1092,12 @@ func applyThinkingModeConfig(p *Provider, spec providers.ProviderSpec) error {
 const minThinkingBudget = 1024
 
 // applyThinkingConfig enables Claude extended thinking from additional_config:
-//   - thinking_budget (int): reasoning-token budget, at least 1024. Sets the
-//     request's thinking block. 0, like leaving it out, turns thinking off;
-//     a value from 1 to 1023, or below 0, is refused here rather than by the
-//     API on every request (#3068).
+//   - thinking_budget (int): reasoning-token budget. Sets the request's
+//     thinking block. 0, like leaving it out, turns thinking off. A value below
+//     0, or from 1 to 1023 where the budget shape is sent (the API's minimum
+//     is 1024), is refused here rather than by the API on every request
+//     (#3068). The adaptive shape sends no budget, so any positive value
+//     turns it on. Call it after applyThinkingModeConfig.
 func applyThinkingConfig(p *Provider, spec providers.ProviderSpec) error {
 	v, ok := spec.AdditionalConfig["thinking_budget"]
 	if !ok {
@@ -1115,12 +1117,22 @@ func applyThinkingConfig(p *Provider, spec providers.ProviderSpec) error {
 	if budget == 0 {
 		return nil
 	}
-	if budget < minThinkingBudget {
+	if budget < 0 || (budget < minThinkingBudget && p.sendsThinkingBudget()) {
 		return fmt.Errorf("claude: additional_config.thinking_budget %d is invalid: the minimum is %d tokens; "+
 			"set 0 or leave it out to turn thinking off", budget, minThinkingBudget)
 	}
 	p.thinkingBudget = &budget
 	return nil
+}
+
+// sendsThinkingBudget reports whether the provider starts out sending the
+// budget thinking shape (type enabled with budget_tokens): thinking_mode says
+// so, or, with no thinking_mode, the model takes only that shape.
+func (p *Provider) sendsThinkingBudget() bool {
+	if p.thinkingMode != "" {
+		return p.thinkingMode == thinkingTypeEnabled
+	}
+	return requiresLegacyThinking(p.model)
 }
 
 // applyStrictToolsConfig reads additional_config.strict_tools, the escape
