@@ -134,7 +134,8 @@ func TestToolLoop_HookDenialPrecedesTheOfferCheck(t *testing.T) {
 	assert.Equal(t, []types.Message{policyRefusal("c1", "unlisted", "Tool unlisted blocked by hook: denied")}, got)
 }
 
-// A name the registry does not hold keeps its not-found execution error.
+// A name the registry does not hold keeps its not-found error, classified as
+// an invalid call (validation): nothing ran.
 func TestToolLoop_UnregisteredToolKeepsNotFound(t *testing.T) {
 	f := newUnofferedFixture(t, mock.NewToolProvider("test", "model", false, nil), "")
 
@@ -142,7 +143,7 @@ func TestToolLoop_UnregisteredToolKeepsNotFound(t *testing.T) {
 
 	require.Len(t, got, 1)
 	assert.Equal(t, "Error: tool not found: ghost", got[0].ToolResult.GetTextContent())
-	assert.Equal(t, types.ToolErrorExecution, got[0].ToolResult.ErrorType)
+	assert.Equal(t, types.ToolErrorValidation, got[0].ToolResult.ErrorType)
 }
 
 // A tool excluded for the turn after repeated rejections keeps its usual

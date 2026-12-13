@@ -386,7 +386,7 @@ The tools array is the first part of a request that a provider caches. A differe
 | `client_tools` | The grants differ between turns, as they do when a client sends a different set of frontend tools |
 | `selector` | The `ToolSelector` chose different tools for the turn |
 | `describe` | `DescribeTool` describes the tools differently, such as a workflow state narrowing the `skill__activate` index |
-| `excluded` | A tool was dropped after its calls failed twice (`tool.excluded`) |
+| `excluded` | A tool was dropped after its calls were rejected twice (`tool.excluded`); a call that ran and returned an error is not a rejection |
 | `exhausted` | `MaxToolCallsPerTurn` is spent, so the rest of the turn is sent no tools |
 | `structured_output_reask` | A structured-output turn re-asks its final answer under the response schema, with no tools |
 | `turn_reset` | A new turn offers again the tools the previous turn withdrew |

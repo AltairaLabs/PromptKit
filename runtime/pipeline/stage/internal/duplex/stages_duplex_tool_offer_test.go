@@ -585,26 +585,38 @@ func TestDuplexToolOffer_SpentBudgetKeepsTheSessionsTools(t *testing.T) {
 	assert.Equal(t, []string{"weather", "weather"}, exec.calls())
 }
 
-// failingExec fails every call to "flaky" and answers the rest with ok.
-type failingExec struct{}
-
-func (failingExec) Name() string { return "local" }
-
-func (failingExec) Execute(_ context.Context, d *tools.ToolDescriptor, _ json.RawMessage) (json.RawMessage, error) {
-	if d.Name == "flaky" {
-		return nil, errors.New("backend down")
-	}
-	return json.RawMessage(`"ok"`), nil
+// rejectedTool is a local tool whose schema requires a path no test call
+// sends: every call to it is rejected as invalid and never runs, the kind of
+// failure that counts toward excluding a tool for the turn (a tool that ran
+// and returned an error does not count).
+func rejectedTool(name string) *tools.ToolDescriptor {
+	return &tools.ToolDescriptor{Name: name, Description: "desc-" + name, Mode: "local",
+		InputSchema: json.RawMessage(`{"type":"object","required":["path"]}`)}
 }
 
-// A tool excluded for repeated failures on one tool turn is offered again on
+// registryWithRejected is registryWithTools(names...) plus rejected, a
+// rejectedTool.
+func registryWithRejected(t *testing.T, rejected string, names ...string) *tools.Registry {
+	t.Helper()
+	reg := registryWithTools(t, names...)
+	require.NoError(t, reg.Register(rejectedTool(rejected)))
+	return reg
+}
+
+// rejectedText is the result of a call to rejected, a rejectedTool.
+func rejectedText(rejected string) string {
+	return "Error: tool " + rejected +
+		" validation error (args_invalid): argument validation failed: [(root): path is required]"
+}
+
+// A tool excluded for repeated rejections on one tool turn is offered again on
 // the next, also when that turn starts without a user turn the stage can see
 // (audio the provider does not transcribe). With every tool excluded the
 // model can call none, so no tool round would ever restore them: the next
 // turn's reply restores them as it begins.
 func TestDuplexToolOffer_ExclusionIsLiftedAtTheNextTurnWithoutAUserTurn(t *testing.T) {
-	reg := registryWithTools(t, "flaky")
-	reg.RegisterExecutor(failingExec{})
+	reg := registryWithRejected(t, "flaky")
+	reg.RegisterExecutor(&grantingExec{})
 	h := startRealtime(t, realtimeOpts{
 		registry:  reg,
 		turnState: &core.TurnState{AllowedTools: []string{"flaky"}},
@@ -621,7 +633,7 @@ func TestDuplexToolOffer_ExclusionIsLiftedAtTheNextTurnWithoutAUserTurn(t *testi
 
 	updates, log := h.sess().toolUpdates()
 	require.Len(t, updates, 2)
-	assert.Empty(t, updates[0], "excluded after two failures")
+	assert.Empty(t, updates[0], "excluded after two rejections")
 	assert.Equal(t, []string{"flaky"}, toolNamesOf(updates[1]), "offered again on the next turn")
 	assert.Equal(t, []string{"update", "responses", "update"}, log)
 	msgs := realtimeAssistantMessages(elems)
@@ -779,8 +791,8 @@ func TestDuplexToolOffer_MixedRoundsDoNotCountTowardTheRefusalCap(t *testing.T) 
 // before it, starts a tool turn too, and that turn lifts the last turn's
 // exclusion.
 func TestDuplexToolOffer_ContentlessCompletionLiftsTheExclusion(t *testing.T) {
-	reg := registryWithTools(t, "flaky")
-	reg.RegisterExecutor(failingExec{})
+	reg := registryWithRejected(t, "flaky")
+	reg.RegisterExecutor(&grantingExec{})
 	h := startRealtime(t, realtimeOpts{
 		registry:  reg,
 		turnState: &core.TurnState{AllowedTools: []string{"flaky"}},
@@ -849,18 +861,19 @@ func TestDuplexToolOffer_WithdrawnToolTheSessionStillHoldsIsRefused(t *testing.T
 	}
 }
 
-// A tool excluded for this tool turn after repeated failures is not
+// A tool excluded for this tool turn after repeated rejections is not
 // withdrawn from the conversation: on a session that cannot drop it, and on
-// one that dropped it for the exclusion, a further call runs as it would on
-// a text turn, and is not refused.
+// one that dropped it for the exclusion, a further call takes the path it
+// would on a text turn (here validation rejects it again), and is not refused
+// as unavailable.
 func TestDuplexToolOffer_TurnExclusionIsNotAWithdrawal(t *testing.T) {
 	for name, updatable := range map[string]bool{"no updater": false, "updater": true} {
 		t.Run(name, func(t *testing.T) {
 			call := func(id string) types.MessageToolCall {
 				return types.MessageToolCall{ID: id, Name: "flaky", Args: json.RawMessage(`{"n":"` + id + `"}`)}
 			}
-			reg := registryWithTools(t, "flaky")
-			reg.RegisterExecutor(failingExec{})
+			reg := registryWithRejected(t, "flaky")
+			reg.RegisterExecutor(&grantingExec{})
 			h := startRealtime(t, realtimeOpts{
 				registry:  reg,
 				turnState: &core.TurnState{AllowedTools: []string{"flaky"}},
@@ -880,7 +893,7 @@ func TestDuplexToolOffer_TurnExclusionIsNotAWithdrawal(t *testing.T) {
 			require.Len(t, sent[1], 1)
 			assert.Equal(t, "c3", sent[1][0].ToolCallID)
 			assert.True(t, sent[1][0].IsError)
-			assert.Contains(t, sent[1][0].Result, "backend down", "the call ran")
+			assert.Equal(t, rejectedText("flaky"), sent[1][0].Result, "the call was validated, not refused")
 			assert.NotContains(t, sent[1][0].Result, "not run")
 		})
 	}

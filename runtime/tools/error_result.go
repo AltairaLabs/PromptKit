@@ -8,10 +8,11 @@ import (
 )
 
 // ClassifyError is the class of a tool call's error: a validation error when
-// err wraps a *ValidationError, an execution error otherwise.
+// err wraps a *ValidationError or ErrToolNotFound (the call names no tool),
+// an execution error otherwise.
 func ClassifyError(err error) types.ToolErrorType {
 	var valErr *ValidationError
-	if errors.As(err, &valErr) {
+	if errors.As(err, &valErr) || errors.Is(err, ErrToolNotFound) {
 		return types.ToolErrorValidation
 	}
 	return types.ToolErrorExecution

@@ -402,12 +402,13 @@ func TestDuplexToolset_UserTurnRefreshesTheToolset(t *testing.T) {
 	assert.Equal(t, []string{"session_update"}, log)
 }
 
-// flakyToolset is a session toolset offering flaky, which always fails.
+// flakyToolset is a session toolset offering flaky, a rejectedTool: every
+// call to it is rejected as invalid.
 func flakyToolset(t *testing.T) *toolset.SessionToolset {
 	t.Helper()
 	cat, err := toolset.NewCatalog(toolset.Sources{
-		PackTools: []*tools.ToolDescriptor{rtLocalTool("flaky")},
-		Executors: []tools.Executor{failingExec{}},
+		PackTools: []*tools.ToolDescriptor{rejectedTool("flaky")},
+		Executors: []tools.Executor{&grantingExec{}},
 	})
 	require.NoError(t, err)
 	return toolset.NewSessionToolset(cat, toolset.Inputs{View: capability.SessionView{PromptTools: []string{"flaky"}}})
@@ -415,8 +416,9 @@ func flakyToolset(t *testing.T) *toolset.SessionToolset {
 
 // With a toolset, a tool excluded after repeated rejections in a turn is
 // withdrawn from the session by the round's update; a call to it the model
-// makes while the session still held it runs (an exclusion is not a
-// withdrawal, #2704); and the next turn offers it again (#2697).
+// makes while the session still held it takes its usual path, here
+// validation, rather than being refused (an exclusion is not a withdrawal,
+// #2704); and the next turn offers it again (#2697).
 func TestDuplexToolset_ExclusionWithdrawsRunsWhileHeldAndIsLiftedNextTurn(t *testing.T) {
 	call := func(id string) types.MessageToolCall {
 		return types.MessageToolCall{ID: id, Name: "flaky", Args: json.RawMessage(`{"n":"` + id + `"}`)}
@@ -440,12 +442,13 @@ func TestDuplexToolset_ExclusionWithdrawsRunsWhileHeldAndIsLiftedNextTurn(t *tes
 
 	updates, _ := h.sess().toolUpdates()
 	require.GreaterOrEqual(t, len(updates), 2)
-	assert.Empty(t, updates[0], "excluded after two failures: withdrawn from the session")
+	assert.Empty(t, updates[0], "excluded after two rejections: withdrawn from the session")
 	assert.Equal(t, []string{"flaky"}, toolNamesOf(updates[len(updates)-1]), "offered again on the next turn")
 	require.Len(t, sent[1], 1)
 	assert.Equal(t, "c3", sent[1][0].ToolCallID)
 	assert.True(t, sent[1][0].IsError)
-	assert.Contains(t, sent[1][0].Result, "backend down", "the call made while the session held it ran")
+	assert.Equal(t, rejectedText("flaky"), sent[1][0].Result,
+		"the call made while the session held it was validated, not refused")
 	assert.NotContains(t, sent[1][0].Result, "not run")
 }
 

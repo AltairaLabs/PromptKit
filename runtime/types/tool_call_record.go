@@ -8,7 +8,8 @@ type ToolErrorType string
 const (
 	// ToolErrorNone indicates a successful tool call (zero value).
 	ToolErrorNone ToolErrorType = ""
-	// ToolErrorValidation indicates the LLM sent invalid arguments (schema mismatch, null args).
+	// ToolErrorValidation indicates the LLM sent an invalid call: arguments that
+	// fail the tool's schema (schema mismatch, null args), or a name no tool has.
 	ToolErrorValidation ToolErrorType = "validation"
 	// ToolErrorExecution indicates the tool ran but returned an error.
 	ToolErrorExecution ToolErrorType = "execution"

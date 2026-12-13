@@ -86,26 +86,54 @@ func TestDuplexNudgeRound_GrantExtendsTheSessionsTools(t *testing.T) {
 	assert.Equal(t, []string{"weather", "activate", "refund"}, exec.calls())
 }
 
-// flakyOrOKExec fails every call to "flaky" and answers the rest with ok,
-// recording the tools it ran.
-type flakyOrOKExec struct{ grantingExec }
+// missingStringExec fails every call as a sandbox Edit does on an old_string
+// the file lacks, recording the tools it ran.
+type missingStringExec struct{ grantingExec }
 
-func (e *flakyOrOKExec) Execute(ctx context.Context, d *tools.ToolDescriptor, args json.RawMessage) (
+func (e *missingStringExec) Execute(ctx context.Context, d *tools.ToolDescriptor, args json.RawMessage) (
 	json.RawMessage, error,
 ) {
-	out, _ := e.grantingExec.Execute(ctx, d, args)
-	if d.Name == "flaky" {
-		return nil, errors.New("backend down")
+	_, _ = e.grantingExec.Execute(ctx, d, args)
+	return nil, errors.New("old_string not found")
+}
+
+// A tool that ran and returned an error is not rejected: failing in every
+// round of a realtime tool turn, it stays on the session and every call to it
+// runs (#3044).
+func TestDuplexToolTurn_ExecutionErrorsKeepTheToolOnTheSession(t *testing.T) {
+	exec := &missingStringExec{}
+	reg := registryWithTools(t, "Edit")
+	reg.RegisterExecutor(exec)
+	h := startRealtime(t, realtimeOpts{
+		registry:  reg,
+		turnState: &core.TurnState{AllowedTools: []string{"Edit"}},
+		updatable: true,
+	})
+
+	for i, id := range []string{"c1", "c2", "c3"} {
+		h.emit(toolCallTurn(argsCall(id, "Edit", `{"old_string":"`+id+`"}`)))
+		h.awaitSent(i + 1)
 	}
-	return out, nil
+	sent := h.awaitSent(3)
+	h.finish()
+
+	updates, _ := h.sess().toolUpdates()
+	assert.Empty(t, updates, "the session's tools never changed")
+	assert.Equal(t, []string{"Edit", "Edit", "Edit"}, exec.calls())
+	failed := "Tool execution failed: old_string not found"
+	assert.Equal(t, [][]providers.ToolResponse{
+		{{ToolCallID: "c1", Result: failed, IsError: true}},
+		{{ToolCallID: "c2", Result: failed, IsError: true}},
+		{{ToolCallID: "c3", Result: failed, IsError: true}},
+	}, sent)
 }
 
 // A nudged round's rejected call counts toward the rejection rule: rejected
 // twice in the turn, the tool is taken off the session before the round's
 // responses are sent.
 func TestDuplexNudgeRound_RejectionCountsTowardExclusion(t *testing.T) {
-	exec := &flakyOrOKExec{}
-	reg := registryWithTools(t, "weather", "flaky")
+	exec := &grantingExec{}
+	reg := registryWithRejected(t, "flaky", "weather")
 	reg.RegisterExecutor(exec)
 	h := startRealtime(t, realtimeOpts{
 		registry:  reg,
@@ -126,9 +154,9 @@ func TestDuplexNudgeRound_RejectionCountsTowardExclusion(t *testing.T) {
 	assert.Equal(t, []string{"responses", "update", "responses"}, log, "the update precedes the round's responses")
 	assert.Equal(t, []providers.ToolResponse{
 		{ToolCallID: "c3", Result: nudgeText("weather")},
-		{ToolCallID: "c4", Result: "Tool execution failed: backend down", IsError: true},
+		{ToolCallID: "c4", Result: rejectedText("flaky"), IsError: true},
 	}, sent[1])
-	assert.ElementsMatch(t, []string{"weather", "flaky", "flaky"}, exec.calls())
+	assert.Equal(t, []string{"weather"}, exec.calls(), "a rejected call never runs")
 }
 
 // A call refused as over the budget did not run, so it does not count toward

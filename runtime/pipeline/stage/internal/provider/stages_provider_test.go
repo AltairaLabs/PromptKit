@@ -2223,12 +2223,10 @@ func TestUpdateExcludedTools_CountsAndExcludes(t *testing.T) {
 	rejectionCounts := map[string]int{}
 	excluded := map[string]bool{}
 
-	// First rejection: count=1, not yet excluded
+	// First rejection: count=1, not yet excluded. A hook's refusal is an
+	// approval error (ToolRefusal).
 	results := []types.Message{
-		types.NewToolResultMessage(types.MessageToolResult{
-			ID: "c1", Name: "dangerous_tool", Error: "blocked by hook",
-			Parts: []types.ContentPart{types.NewTextPart("blocked by hook")},
-		}),
+		ToolRefusal(types.MessageToolCall{ID: "c1", Name: "dangerous_tool"}, "blocked by hook"),
 	}
 	changed := stage.updateExcludedTools(context.Background(), results, rejectionCounts, excluded, 1)
 	assert.False(t, changed, "first rejection should not exclude")
@@ -2260,6 +2258,23 @@ func TestUpdateExcludedTools_IgnoresSuccessfulResults(t *testing.T) {
 	changed := stage.updateExcludedTools(context.Background(), results, rejectionCounts, excluded, 1)
 	assert.False(t, changed)
 	assert.Equal(t, 0, rejectionCounts["good_tool"])
+}
+
+// A tool that ran and returned an error is not rejected: its failures are
+// never counted, however many there are (#3044).
+func TestUpdateExcludedTools_IgnoresExecutionErrors(t *testing.T) {
+	stage := &ProviderStage{}
+	rejectionCounts := map[string]int{}
+	excluded := map[string]bool{}
+
+	failed := types.NewToolResultMessage(tools.ErrorResult("c1", "Edit", errors.New("old_string not found")))
+	require.Equal(t, types.ToolErrorExecution, failed.ToolResult.ErrorType)
+	for i := 0; i < 3; i++ {
+		changed := stage.updateExcludedTools(context.Background(), []types.Message{failed}, rejectionCounts, excluded, 1)
+		assert.False(t, changed)
+	}
+	assert.Equal(t, 0, rejectionCounts["Edit"])
+	assert.False(t, excluded["Edit"])
 }
 
 func TestBuildProviderTools_RespectsExcluded(t *testing.T) {

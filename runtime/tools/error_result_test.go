@@ -22,6 +22,8 @@ func TestClassifyError(t *testing.T) {
 	assert.Equal(t, types.ToolErrorExecution, ClassifyError(errors.New("boom")))
 	wrapped := fmt.Errorf("calling: %w", &ValidationError{Type: "args_invalid", Tool: "lookup"})
 	assert.Equal(t, types.ToolErrorValidation, ClassifyError(wrapped))
+	_, notFound := NewRegistry().GetTool("no_such_tool")
+	assert.Equal(t, types.ToolErrorValidation, ClassifyError(notFound), "a call naming no tool is invalid")
 }
 
 // Rewriting and capping a multimodal result's text part keeps the part's
