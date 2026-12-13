@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
@@ -56,11 +55,11 @@ type ToolProvider struct {
 	// without strict (warnDemoted). A pointer, so a WithMediaSettings view
 	// shares it and copying the provider copies no lock.
 	demotionsWarned *sync.Map
-	// strictRefused records that the API refused this provider's strict tools
-	// because the request's compiled grammar was too large
-	// (withStrictGrammarFallback); from then on every tool goes out without
-	// strict. A pointer, so a WithMediaSettings view shares it.
-	strictRefused *atomic.Bool
+	// strictRefused records the tool sets (toolSetKey) whose strict tools the
+	// API refused as too large a grammar (withStrictGrammarFallback); those
+	// sets go out without strict. A pointer, so a WithMediaSettings view
+	// shares it.
+	strictRefused *sync.Map
 }
 
 // NewToolProvider creates a new Claude provider with tool support
@@ -70,7 +69,7 @@ func NewToolProvider(
 	return &ToolProvider{
 		Provider:        NewProvider(id, model, baseURL, defaults, includeRawOutput),
 		demotionsWarned: &sync.Map{},
-		strictRefused:   &atomic.Bool{},
+		strictRefused:   &sync.Map{},
 	}
 }
 
@@ -85,7 +84,7 @@ func NewToolProviderWithCredential(
 			id, model, baseURL, defaults, includeRawOutput, cred, platform, platformConfig,
 		),
 		demotionsWarned: &sync.Map{},
-		strictRefused:   &atomic.Bool{},
+		strictRefused:   &sync.Map{},
 	}
 }
 
@@ -196,7 +195,7 @@ func (p *ToolProvider) PredictWithTools(
 ) (providers.PredictionResponse, []types.MessageToolCall, error) {
 	var resp providers.PredictionResponse
 	var calls []types.MessageToolCall
-	err := p.withStrictGrammarFallback(tools, func() error {
+	err := p.withStrictGrammarFallback(tools, outputConfigFor(req.ResponseFormat), func() error {
 		return p.withThinkingFallback(func() (err error) {
 			resp, calls, err = providers.RetryToolCall(&p.BaseProvider, req,
 				func(r providers.PredictionRequest) (providers.PredictionResponse, []types.MessageToolCall, error) {
@@ -898,7 +897,7 @@ func (p *ToolProvider) PredictStreamWithTools(
 	ctx context.Context, req providers.PredictionRequest, tools any, toolChoice string,
 ) (<-chan providers.StreamChunk, error) {
 	var ch <-chan providers.StreamChunk
-	err := p.withStrictGrammarFallback(tools, func() error {
+	err := p.withStrictGrammarFallback(tools, outputConfigFor(req.ResponseFormat), func() error {
 		return p.withThinkingFallback(func() (err error) {
 			ch, err = providers.RetryCall(&p.BaseProvider, req,
 				func(r providers.PredictionRequest) (<-chan providers.StreamChunk, error) {

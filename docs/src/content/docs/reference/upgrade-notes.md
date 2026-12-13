@@ -180,7 +180,7 @@ The idle timeout watched the pipeline that runs a composition, which sees nothin
 
 ### Claude drops strict tool use when the API refuses the grammar
 
-Anthropic compiles a grammar from every tool in a request, strict or not, and refuses the request with `The compiled grammar is too large` when that grammar is over a size limit the strict-tool counts do not predict: ten small tools can reach it. When the API refuses a request this way, the Claude provider logs one warning, sends the request again with every tool non-strict and the schemas as written, and sends its tools non-strict for the rest of its life. It does this with `strict_tools: true` set too, since the API will not take those tools strict. If the second request is refused as well, its error is returned.
+Anthropic compiles a grammar from every tool in a request, strict or not, and refuses the request with `The compiled grammar is too large` when that grammar is over a size limit the strict-tool counts do not predict: ten small tools can reach it. When the API refuses a request this way, the Claude provider sends it again with every tool non-strict and the schemas as written. When that succeeds, it logs a warning and sends that tool set non-strict for the rest of its life; other tool sets on the provider stay strict. It does this with `strict_tools: true` set too, since the API will not take those tools strict. If the second request is refused as well, its error is returned and the tool set stays strict.
 
 | If you | You will see | Change |
 |---|---|---|

@@ -3,6 +3,7 @@ package claude
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -234,7 +235,8 @@ func TestGrammarTooLarge_OtherBadRequestIsNotRetried(t *testing.T) {
 }
 
 // When the non-strict retry is refused too, its error is returned, with no
-// further attempt; a later call is sent once, non-strict.
+// further attempt. Strict tools were not the cause, so nothing is learned: a
+// later call is strict again.
 func TestGrammarTooLarge_RetryRefusedReturnsError(t *testing.T) {
 	rec, srv := newGrammarServer(t, true, grammarTooLargeBody)
 	tp, tools := grammarToolProvider(t, grammarSpec(srv.URL, nil))
@@ -245,7 +247,52 @@ func TestGrammarTooLarge_RetryRefusedReturnsError(t *testing.T) {
 
 	_, err = tp.PredictStreamWithTools(context.Background(), hiRequest(), tools, "auto")
 	require.ErrorContains(t, err, "compiled grammar is too large")
-	assert.Equal(t, [][]bool{{true, true}, {false, false}, {false, false}}, rec.strictFlags())
+	assert.Equal(t, [][]bool{{true, true}, {false, false}, {true, true}, {false, false}}, rec.strictFlags())
+}
+
+// What the provider learns is per tool set: another set on the same provider
+// keeps strict.
+func TestGrammarTooLarge_OtherToolSetKeepsStrict(t *testing.T) {
+	rec, srv := newGrammarServer(t, false, grammarTooLargeBody)
+	tp, tools := grammarToolProvider(t, grammarSpec(srv.URL, nil))
+	_, _, err := tp.PredictWithTools(context.Background(), hiRequest(), tools, "auto")
+	require.NoError(t, err)
+
+	one, err := tp.BuildTooling([]*providers.ToolDescriptor{
+		{Name: "lookup", Description: "Look up", InputSchema: json.RawMessage(grammarCallerSchemas[1])},
+	})
+	require.NoError(t, err)
+	_, _, err = tp.PredictWithTools(context.Background(), hiRequest(), one, "auto")
+	require.NoError(t, err)
+	_, _, err = tp.PredictWithTools(context.Background(), hiRequest(), tools, "auto")
+	require.NoError(t, err)
+
+	assert.Equal(t, [][]bool{{true, true}, {false, false}, {true}, {false}, {false, false}}, rec.strictFlags(),
+		"the one-tool set is tried strict; the learned two-tool set is not")
+}
+
+// When the request carried no strict tool (the output schema took the whole
+// strict budget), a retry would send the same request: the refusal is
+// returned after one.
+func TestGrammarTooLarge_NoStrictToolInRequestSendsOnce(t *testing.T) {
+	rec, srv := newGrammarServer(t, true, grammarTooLargeBody)
+	tp, ok := buildThinkingProvider(t, grammarSpec(srv.URL, nil)).(*ToolProvider)
+	require.True(t, ok)
+	tools, err := tp.BuildTooling([]*providers.ToolDescriptor{{Name: "search", Description: "Search",
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"q":{"type":"string"}}}`)}})
+	require.NoError(t, err)
+	props := map[string]any{}
+	for i := 0; i < maxStrictOptionalParams; i++ {
+		props[fmt.Sprintf("f%d", i)] = map[string]any{"type": "string"}
+	}
+	schema, err := json.Marshal(map[string]any{"type": "object", "properties": props})
+	require.NoError(t, err)
+	req := hiRequest()
+	req.ResponseFormat = &providers.ResponseFormat{Type: providers.ResponseFormatJSONSchema, JSONSchema: schema}
+
+	_, _, err = tp.PredictWithTools(context.Background(), req, tools, "auto")
+	require.ErrorContains(t, err, "compiled grammar is too large")
+	assert.Equal(t, [][]bool{{false}}, rec.strictFlags())
 }
 
 // With strict_tools: false no tool is strict, so a retry would send the same

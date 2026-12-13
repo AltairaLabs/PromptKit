@@ -79,6 +79,6 @@ func TestGrammarTooLarge_Live(t *testing.T) {
 	req := providers.PredictionRequest{Messages: []types.Message{{Role: "user", Content: "hi"}}}
 	_, _, err = p.PredictWithTools(context.Background(), req, tools, "auto")
 	require.NoError(t, err)
-	assert.True(t, p.strictRefused.Load(),
+	assert.True(t, p.strictRefusedFor(tools.([]claudeTool)),
 		"the API accepted the strict tools; this case no longer reproduces issue #3045")
 }

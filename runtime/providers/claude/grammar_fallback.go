@@ -40,9 +40,29 @@ func hasStrictTool(tools any) bool {
 	return false
 }
 
+// toolSetKey names a tool set: its tools' names, in order.
+func toolSetKey(declared []claudeTool) string {
+	names := make([]string, len(declared))
+	for i := range declared {
+		names[i] = declared[i].Name
+	}
+	return strings.Join(names, ",")
+}
+
+// strictRefusedFor reports whether the API has refused declared's strict
+// tools as too large a grammar on this provider (withStrictGrammarFallback).
+func (p *ToolProvider) strictRefusedFor(declared []claudeTool) bool {
+	if p.strictRefused == nil {
+		return false
+	}
+	_, refused := p.strictRefused.Load(toolSetKey(declared))
+	return refused
+}
+
 // withStrictGrammarFallback runs call, and when the API refuses the request
-// because its compiled grammar is too large, records on the provider that its
-// tools go out without strict tool use and runs call once more.
+// because its compiled grammar is too large, runs call once more with every
+// tool non-strict. When that succeeds, it records the tool set on the provider
+// so later requests with it go out non-strict from the start.
 //
 // fitStrictTools keeps a request within Anthropic's documented strict limits,
 // but the server also caps the size of the grammar compiled from the whole
@@ -53,25 +73,38 @@ func hasStrictTool(tools any) bool {
 //
 // This applies when additional_config.strict_tools is true too: the setting
 // asks for strict where the API takes it, and failing every request is worse
-// than the warning. The retry is skipped when no tool was strict (the request
-// would be the same), and when the provider had already dropped strict before
-// call ran; a second refusal is returned as is.
-func (p *ToolProvider) withStrictGrammarFallback(tools any, call func() error) error {
-	if p.strictRefused == nil || p.strictRefused.Load() || !hasStrictTool(tools) {
+// than the warning. The retry is skipped when the request carried no strict
+// tool (the retry would send the same request): the tool set was already
+// refused, or the output schema took the whole strict budget. A second
+// refusal is returned as is and nothing is recorded, so a refusal that strict
+// tools did not cause leaves later requests strict. The record is per tool set:
+// another conversation on the provider with fewer tools keeps strict.
+func (p *ToolProvider) withStrictGrammarFallback(
+	tools any, out *claudeOutputConfig, call func() error,
+) error {
+	declared, _ := tools.([]claudeTool)
+	if p.strictRefused == nil || !hasStrictTool(declared) {
 		return call()
 	}
 	err := call()
-	if !isGrammarTooLarge(err) {
+	if !isGrammarTooLarge(err) || !hasStrictTool(p.fitStrictTools(declared, out)) {
 		return err
 	}
-	if !p.strictRefused.Swap(true) {
-		logger.Warn("claude: the API refused the request's strict tools because the grammar it compiles "+
-			"from the whole request is over the server's size limit; retrying with every tool sent without "+
-			"strict tool use, and sending them that way from now on "+
-			"(set additional_config.strict_tools: false to skip the refused first request)",
-			"provider", p.ID(), "model", p.model)
+	// Mark the set for the retry with a token of this attempt, so a failed
+	// retry removes only its own mark, never one a concurrent success made.
+	key := toolSetKey(declared)
+	attempt := new(struct{ byte })
+	p.strictRefused.Store(key, attempt)
+	if err = call(); err != nil {
+		p.strictRefused.CompareAndDelete(key, attempt)
+		return err
 	}
-	return call()
+	logger.Warn("claude: the API refused the request's strict tools because the grammar it compiles "+
+		"from the whole request is over the server's size limit; sent them without strict tool use, "+
+		"as this provider will for this tool set from now on "+
+		"(set additional_config.strict_tools: false to skip the refused first request)",
+		"provider", p.ID(), "model", p.model, "tools", key)
+	return nil
 }
 
 // nonStrictTools returns declared with every tool sent without strict tool use
