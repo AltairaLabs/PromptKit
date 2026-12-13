@@ -213,13 +213,17 @@ type ProviderConfig struct {
 	// than the provider's default (providers.ResolveTemperature).
 	TemperatureSet bool
 	// TopP, FrequencyPenalty, PresencePenalty and TopK are the prompt's
-	// other sampling parameters; zero TopP and nil pointers are unset.
+	// other sampling parameters; nil pointers are unset, and a zero TopP is
+	// unset unless TopPSet is true.
 	TopP             float32
 	FrequencyPenalty *float32
 	PresencePenalty  *float32
 	TopK             *int
 	Seed             *int
 	ResponseFormat   *providers.ResponseFormat // Optional response format (JSON mode)
+	// TopPSet marks TopP as set, so a zero is requested rather than the
+	// provider's default (providers.ResolveSampling).
+	TopPSet bool
 
 	// StructuredOutputMode selects when ResponseFormat is applied to a tool
 	// loop. Empty means final_turn: the schema is withheld from tool-calling
@@ -449,7 +453,7 @@ func (s *ProviderStage) requestMessages(msgs []types.Message) []types.Message {
 func (c *ProviderConfig) CallParams() prompt.CallParams {
 	return prompt.CallParams{
 		MaxTokens: c.MaxTokens, Temperature: c.Temperature, TemperatureSet: c.TemperatureSet,
-		TopP: c.TopP, FrequencyPenalty: c.FrequencyPenalty, PresencePenalty: c.PresencePenalty,
+		TopP: c.TopP, TopPSet: c.TopPSet, FrequencyPenalty: c.FrequencyPenalty, PresencePenalty: c.PresencePenalty,
 		TopK: c.TopK,
 	}
 }
@@ -461,6 +465,7 @@ func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams) {
 	c.Temperature = p.Temperature
 	c.TemperatureSet = p.TemperatureSet
 	c.TopP = p.TopP
+	c.TopPSet = p.TopPSet
 	c.FrequencyPenalty = p.FrequencyPenalty
 	c.PresencePenalty = p.PresencePenalty
 	c.TopK = p.TopK
@@ -740,6 +745,7 @@ func applyCallParams(req *providers.PredictionRequest, p *prompt.CallParams) {
 	req.Temperature = p.Temperature
 	req.TemperatureSet = p.TemperatureSet
 	req.TopP = p.TopP
+	req.TopPSet = p.TopPSet
 	req.FrequencyPenalty = p.FrequencyPenalty
 	req.PresencePenalty = p.PresencePenalty
 	req.TopK = p.TopK
@@ -748,7 +754,7 @@ func applyCallParams(req *providers.PredictionRequest, p *prompt.CallParams) {
 // sameCallParams compares by value: the penalties and TopK are pointers.
 func sameCallParams(a, b *prompt.CallParams) bool {
 	return a.MaxTokens == b.MaxTokens && a.Temperature == b.Temperature &&
-		a.TemperatureSet == b.TemperatureSet && a.TopP == b.TopP &&
+		a.TemperatureSet == b.TemperatureSet && a.TopP == b.TopP && a.TopPSet == b.TopPSet &&
 		equalPtr(a.FrequencyPenalty, b.FrequencyPenalty) && equalPtr(a.PresencePenalty, b.PresencePenalty) &&
 		equalPtr(a.TopK, b.TopK)
 }

@@ -139,16 +139,15 @@ func (p *ToolProvider) buildToolRequest(
 		return nil, err
 	}
 
-	// Apply defaults to zero-valued request parameters
-	temperature, topP, maxTokens := p.applyRequestDefaults(req)
+	// Resolve sampling and the token limit against the provider defaults
+	sampling, maxTokens := p.applyRequestDefaults(&req)
 
 	// Build request
 	ollamaReq := map[string]any{
-		keyModel:       p.model,
-		keyMessages:    messages,
-		keyTemperature: temperature,
-		keyTopP:        topP,
+		keyModel:    p.model,
+		keyMessages: messages,
 	}
+	addOllamaSampling(ollamaReq, sampling)
 	if maxTokens > 0 {
 		ollamaReq["max_tokens"] = maxTokens
 	}
@@ -424,6 +423,9 @@ func init() {
 				spec.ID, spec.Model, spec.BaseURL, spec.Defaults,
 				spec.IncludeRawOutput, spec.AdditionalConfig,
 			)
+			// unsupported_params withholds temperature or top_p
+			// (providers.ResolveSampling).
+			p.SetUnsupportedParams(spec.UnsupportedParams)
 			if spec.HasCredential() {
 				p.SetCredential(spec.Credential)
 			}

@@ -17,8 +17,8 @@ func TestGeminiRequest_NoMaxTokens(t *testing.T) {
 			providers.ProviderDefaults{MaxTokens: defaults}, false)
 		req := providers.PredictionRequest{Messages: []types.Message{{Role: "user", Content: "hi"}}}
 
-		temperature, topP, maxTokens := p.applyRequestDefaults(req)
-		body, err := json.Marshal(p.buildGeminiRequest(nil, nil, temperature, topP, maxTokens))
+		sampling, maxTokens := p.applyRequestDefaults(&req)
+		body, err := json.Marshal(p.buildGeminiRequest(nil, nil, sampling, maxTokens))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -343,7 +343,8 @@ func TestGeminiProvider_ApplyRequestDefaults(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			provider := NewProvider("test", "gemini-2.0-flash", "", tt.defaults, false)
 
-			temp, topP, maxTokens := provider.applyRequestDefaults(tt.req)
+			sampling, maxTokens := provider.applyRequestDefaults(&tt.req)
+			temp, topP := sampling.Temperature.Value, sampling.TopP.Value
 
 			if temp != tt.expectedTemp {
 				t.Errorf("Expected temperature %.2f, got %.2f", tt.expectedTemp, temp)

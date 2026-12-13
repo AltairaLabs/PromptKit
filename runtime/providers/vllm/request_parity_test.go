@@ -39,7 +39,7 @@ func TestRequestParity_EveryFieldReachesBothPaths(t *testing.T) {
 	}
 	messages := []vllmMessage{{Role: "user", Content: "hi"}}
 
-	plain := p.buildRequest(req, messages, 0.7, 0.9, 128, true)
+	plain := p.buildRequest(req, messages, sentSampling(0.7, 0.9), 128, true)
 
 	// The fixture must populate every struct field, or a new field would
 	// escape this test the same way it escaped the tools path.
@@ -51,7 +51,7 @@ func TestRequestParity_EveryFieldReachesBothPaths(t *testing.T) {
 
 	plainWire := wireMap(t, plain)
 	toolWire := wireMap(t, p.buildToolRequest(req, messages, toolRequestParams{
-		temperature: 0.7, topP: 0.9, maxTokens: 128, stream: true,
+		sampling: sentSampling(0.7, 0.9), maxTokens: 128, stream: true,
 	}))
 
 	require.NotEmpty(t, plainWire)
@@ -59,5 +59,13 @@ func TestRequestParity_EveryFieldReachesBothPaths(t *testing.T) {
 		got, ok := toolWire[key]
 		assert.Truef(t, ok, "tools request dropped %q", key)
 		assert.Equalf(t, want, got, "tools request changed %q", key)
+	}
+}
+
+// sentSampling is a temperature and top_p that are both sent.
+func sentSampling(temperature, topP float32) providers.Sampling {
+	return providers.Sampling{
+		Temperature: providers.SampledParam{Value: temperature, Send: true},
+		TopP:        providers.SampledParam{Value: topP, Send: true},
 	}
 }

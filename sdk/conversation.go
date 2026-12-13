@@ -36,10 +36,6 @@ import (
 
 // Default parameter values for LLM calls.
 const (
-	// defaultTemperature is the temperature the SDK gives providers it builds
-	// itself. Conversations send no temperature or max tokens unless the prompt
-	// sets them, so a caller's provider defaults apply (#2144).
-	defaultTemperature      = 0.7
 	streamChannelBufferSize = 100 // Buffer size for streaming channels
 
 	// roleAssistant is the standard role string for assistant messages.

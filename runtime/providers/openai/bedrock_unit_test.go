@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -126,13 +127,15 @@ func TestNewProviderFromConfig_Bedrock(t *testing.T) {
 		}
 	})
 
-	t.Run("auto-adds top_p to unsupportedParams", func(t *testing.T) {
-		// top_p — gpt-oss rejects 0.0 and the framework default is 0; skipping
-		//         leaves the model default in place.
+	t.Run("top_p is sent only when set and valid", func(t *testing.T) {
+		// gpt-oss on Bedrock rejects top_p 0.0 (it must be in (0, 1]). Bedrock
+		// used to list top_p as unsupported on every request, because an unset
+		// top_p went out as 0; an unset top_p is now omitted and an explicit 0
+		// is withheld as on every OpenAI API, so a set top_p reaches the model.
 		// (The token limit is sent as max_completion_tokens by default for all
 		// OpenAI requests, so it no longer needs to be flagged here.)
 		p := NewProviderFromConfig(&ProviderConfig{
-			ID:       "test",
+			ID:       "test-bedrock-top-p",
 			Model:    "openai.gpt-oss-20b-1:0",
 			Platform: bedrockPlatform,
 			PlatformConfig: &providers.PlatformConfig{
@@ -140,8 +143,19 @@ func TestNewProviderFromConfig_Bedrock(t *testing.T) {
 			},
 			Credential: cred,
 		})
-		if !hasUnsupportedParam(p.unsupportedParams, "top_p") {
-			t.Errorf("Bedrock provider must mark top_p unsupported, got %v", p.unsupportedParams)
+		for _, tc := range []struct {
+			req  providers.PredictionRequest
+			want map[string]interface{}
+		}{
+			{providers.PredictionRequest{}, map[string]interface{}{}},
+			{providers.PredictionRequest{TopPSet: true}, map[string]interface{}{}},
+			{providers.PredictionRequest{TopP: 0.9}, map[string]interface{}{"top_p": float32(0.9)}},
+		} {
+			body := map[string]interface{}{}
+			addSamplingParamsToRequest(body, p.sampling(&tc.req))
+			if !reflect.DeepEqual(body, tc.want) {
+				t.Errorf("request %+v sent %v, want %v", tc.req, body, tc.want)
+			}
 		}
 		if hasUnsupportedParam(p.unsupportedParams, "max_tokens") {
 			t.Errorf("Bedrock provider should no longer flag max_tokens, got %v", p.unsupportedParams)

@@ -186,6 +186,23 @@ A `PromptConfig` file can set `spec.provider` to the `requires.providers` key th
 | Set a negative `base.HTTPTuning.RequestTimeout` | the client has no timeout, where the provider kept its own | pass `0` to keep the provider's own |
 | Set `StreamRetryConfig.MaxAttempts` in Go | `0` still means the default; a negative value now means no retry | set `1` for no retry |
 
+### Temperature and top_p are sent only when set
+
+Providers could not tell an unset `temperature` or `top_p` from an explicit `0`. OpenAI Chat Completions (Azure included), Gemini and Ollama sent `temperature: 0`, and Gemini and Ollama `top_p: 0`, when neither the prompt nor the provider defaults set one, so the model decoded greedily or answered with a `400` error. An explicit `0` in a provider file's `defaults` was dropped, by Claude, OpenAI Responses and vLLM on the wire and by the config loader when it wrote the file back. Every provider now applies one rule (`providers.ResolveSampling`): a value the prompt sets wins, then the provider default, an explicit `0` is sent, and a parameter neither sets is left out so the model's own default applies. A set value the API rejects is left out with a warning.
+
+| If you | You will see | Change |
+|---|---|---|
+| Set no `temperature` in the prompt or the provider's `defaults` | the request carries no `temperature`, so the model samples with its default where OpenAI, Gemini and Ollama decoded greedily | set `temperature: 0` in the prompt or `defaults` to keep greedy decoding |
+| Set no `top_p` | Gemini and Ollama requests carry no `top_p` where they sent `0` | none |
+| Set `defaults.temperature: 0` or `defaults.top_p: 0` in a provider file or runtime config | the request carries the `0` on every provider; writing the config keeps the key | none |
+| Set `top_p: 0` in a prompt | the request carries `top_p: 0` where the provider default replaced it; OpenAI, vLLM and the Gemini Interactions API, which reject `0`, leave it out with a warning | none |
+| Set `top_p` for Claude | the request carries `top_p`, which Claude never sent; Claude 4 and later models reject it alongside `temperature`, so with both set only `temperature` is sent, with a warning | drop one of the two |
+| Use OpenAI on Bedrock (gpt-oss) | a `top_p` the prompt sets is sent; the provider no longer treats `top_p` as unsupported there | none |
+| Let the SDK detect the provider from an API key, or build one from a `platform` | the request carries neither `temperature` nor `top_p` where it carried `0.7` and `1.0` | set `temperature: 0.7` in the prompt to keep the old sampling |
+| Compare a loaded `config.ProviderDefaults` with a literal | it carries `TemperatureSet` or `TopPSet` for a key the file names | add the flags to the literal |
+| Build `providers.ProviderDefaults` in Go with a `Temperature` or `TopP` of `0` | the zero is still unset | set `TemperatureSet` or `TopPSet` to send `0` |
+| Build a `PredictionRequest` with a `TopP` of `0` | the zero is still unset | set `TopPSet` to send `0` |
+
 ### A duplex session ignores WithExecutionTimeout
 
 A VAD or `WithIngestion` session runs one pipeline execution for its whole life, so `WithExecutionTimeout` counted from the session's first input and ended the session, not a turn: every turn after the limit failed with `pipeline execution timeout` (from v2.26.0, the session ended at the limit). It is no longer applied to any duplex session, as it never was to a realtime one.
@@ -708,7 +725,7 @@ The `vllm` provider sent `top_p` and `temperature` on every request, as 0 when n
 |---|---|---|
 | Set neither `top_p` in the prompt nor `defaults.top_p` | the request carries no `top_p`, and vLLM answers instead of returning a `400` error | none |
 | Set neither `temperature` in the prompt nor `defaults.temperature` | the request carries no `temperature`, so vLLM samples with its default where it decoded greedily | set `temperature: 0` in the prompt to keep greedy decoding |
-| Set `defaults.temperature: 0` in the provider file | the request carries no `temperature`: a zero default counts as unset, as it does for Claude, so vLLM samples with its default | set `temperature: 0` in the prompt instead |
+| Set `defaults.temperature: 0` in the provider file | the request carries `temperature: 0` (see [Temperature and top_p are sent only when set](#temperature-and-top_p-are-sent-only-when-set)) | none |
 
 #### `skip_special_tokens: false` is sent
 

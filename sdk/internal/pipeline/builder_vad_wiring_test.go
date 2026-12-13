@@ -113,10 +113,12 @@ func TestVADProviderConfig_StreamHoldBoundsJudgmentsForVoice(t *testing.T) {
 // Scalar settings still reach the stage.
 func TestVADProviderConfig_CarriesModelSettings(t *testing.T) {
 	topK := 12
-	got := vadProviderConfig(&Config{MaxTokens: 1234, Temperature: 0.25, TopK: &topK})
+	got := vadProviderConfig(&Config{MaxTokens: 1234, Temperature: 0.25, TopK: &topK, TopPSet: true})
 	assert.Equal(t, 1234, got.MaxTokens)
 	assert.InDelta(t, 0.25, got.Temperature, 0.0001)
 	assert.Equal(t, &topK, got.TopK)
+	assert.True(t, got.TopPSet, "an explicit top_p of 0 must reach the stage as set")
+	assert.False(t, vadProviderConfig(&Config{}).TopPSet)
 }
 
 // The opt-out from media-part validation reaches VAD mode's provider stage,

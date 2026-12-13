@@ -325,6 +325,11 @@ The package provides:
   - [func \(s \*SSEScanner\) DataBytes\(\) \[\]byte](<#SSEScanner.DataBytes>)
   - [func \(s \*SSEScanner\) Err\(\) error](<#SSEScanner.Err>)
   - [func \(s \*SSEScanner\) Scan\(\) bool](<#SSEScanner.Scan>)
+- [type SampledParam](<#SampledParam>)
+  - [func \(p SampledParam\) Ptr\(\) \*float32](<#SampledParam.Ptr>)
+- [type Sampling](<#Sampling>)
+  - [func ResolveSampling\(req \*PredictionRequest, defaults ProviderDefaults, rules SamplingRules\) Sampling](<#ResolveSampling>)
+- [type SamplingRules](<#SamplingRules>)
 - [type SendableContentProvider](<#SendableContentProvider>)
 - [type SilentToolResponder](<#SilentToolResponder>)
 - [type StreamChunk](<#StreamChunk>)
@@ -1172,7 +1177,7 @@ func ResolveEmbeddingCredential(ctx context.Context, providerType string, cfgDir
 ResolveEmbeddingCredential resolves an embedding provider's credential block into a concrete Credential, applying the same fallback chain as chat providers \(api\_key → file → env → default env vars\). When platform is non\-empty, the platform branch produces a platform credential \(e.g. AzureCredential\) instead of an API key. Exposed as a helper for the SDK runtime\-config layer.
 
 <a name="ResolveMaxTokens"></a>
-## func [ResolveMaxTokens](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L251>)
+## func [ResolveMaxTokens](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L257>)
 
 ```go
 func ResolveMaxTokens(requested int, defaults ProviderDefaults) int
@@ -1190,13 +1195,15 @@ func ResolveRerankCredential(ctx context.Context, providerType string, cfgDir st
 ResolveRerankCredential resolves a rerank provider's credential block into a concrete Credential, applying the same fallback chain as the embedding and chat paths \(api\_key → file → env → default env vars\).
 
 <a name="ResolveTemperature"></a>
-## func [ResolveTemperature](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L103>)
+## func [ResolveTemperature](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L109>)
 
 ```go
 func ResolveTemperature(req *PredictionRequest, def float32) float32
 ```
 
 ResolveTemperature returns the temperature req sends: its own when it set one \(explicitly, or any non\-zero value\), otherwise the provider's default def. A zero without TemperatureSet is "unset", which is what every caller that predates TemperatureSet means by it.
+
+It cannot say whether anything is sent: a zero result is either an explicit 0 or "unset". Providers use ResolveSampling, which can.
 
 <a name="RetryCall"></a>
 ## func [RetryCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/rejected_params.go#L146>)
@@ -1345,7 +1352,7 @@ func ValidateSamplingParamsAccepted(t *testing.T, provider Provider)
 ValidateSamplingParamsAccepted sends every sampling parameter a prompt can set \(an explicit temperature of 0, top\_p, both penalties and top\_k\) down each request path, and fails on any API error. Unlike the other contract checks it does not skip on an error: a 400 here means the provider sends a parameter its API rejects, which is what this guards. Exported so a provider can run it against extra configurations \(another API mode, a thinking model\).
 
 <a name="WarnUnsentParams"></a>
-## func [WarnUnsentParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L125>)
+## func [WarnUnsentParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L128>)
 
 ```go
 func WarnUnsentParams(providerID string, req *PredictionRequest, params ...string)
@@ -1363,7 +1370,7 @@ func WithoutAssistantAudio(msg types.Message) types.Message
 WithoutAssistantAudio returns msg without its audio parts when msg is an assistant message, for an API that takes no audio there: a realtime session stores each spoken reply with its audio and its transcript, and the transcript is what such a model is sent. Any other message is returned unchanged, so user audio meets the provider's own rule. The caller's message is not modified. An assistant message left with no parts keeps its Content.
 
 <a name="AudioStreamingCapabilities"></a>
-## type [AudioStreamingCapabilities](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L450-L472>)
+## type [AudioStreamingCapabilities](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L453-L475>)
 
 AudioStreamingCapabilities describes audio streaming support.
 
@@ -2249,7 +2256,7 @@ func (BedrockEventStreamFrameDetector) PeekFirstFrame(r io.Reader) ([]byte, erro
 PeekFirstFrame reads one complete event\-stream message from r and returns the raw bytes. The reader must be positioned at the start of a message boundary.
 
 <a name="ContextNoter"></a>
-## type [ContextNoter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L361-L363>)
+## type [ContextNoter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L364-L366>)
 
 ContextNoter is an optional StreamInputSession interface for a session that can add a note to the model's conversation: an instruction the model reads with the turns that follow, that asks for no reply and that the caller neither hears nor sees. The duplex pipeline adds one when a guardrail blocks a turn, since the guardrail's message is spoken outside the model's conversation and the model would otherwise not know its reply, or the caller's input, was withheld.
 
@@ -2262,7 +2269,7 @@ type ContextNoter interface {
 ```
 
 <a name="ContextWindowProvider"></a>
-## type [ContextWindowProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L305-L307>)
+## type [ContextWindowProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L311-L313>)
 
 ContextWindowProvider is an optional interface for providers that can report their context window size. The compactor budget is auto\-configured from it when a provider implements it and returns a positive value; otherwise the compactor falls back to stage.DefaultBudgetTokens. The openai, claude, gemini and ollama providers implement it.
 
@@ -2683,7 +2690,7 @@ const (
 ```
 
 <a name="InferenceProvider"></a>
-## type [InferenceProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L288>)
+## type [InferenceProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L294>)
 
 InferenceProvider is the unified name for predict\-based LLM providers. Provider remains as a deprecated alias for back\-compat with existing call sites.
 
@@ -2692,7 +2699,7 @@ type InferenceProvider = Provider
 ```
 
 <a name="AssertInferenceProvider"></a>
-### func [AssertInferenceProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L292>)
+### func [AssertInferenceProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L298>)
 
 ```go
 func AssertInferenceProvider(p base.Provider) (InferenceProvider, error)
@@ -2764,7 +2771,7 @@ func (r *JitterHealthReporter) Report(m *StreamMetrics, jb jitterHealthCounters,
 Report emits the counter deltas since the last call to m \(nil\-safe\) for the given direction \("input"/"output"\). jb is the live jitter buffer. This is a DIRECT\-UPDATE path: it never publishes to the event bus \(see the off\-bus invariant on StreamMetrics\).
 
 <a name="LateInputTranscriber"></a>
-## type [LateInputTranscriber](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L400-L404>)
+## type [LateInputTranscriber](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L403-L407>)
 
 LateInputTranscriber is an optional interface a StreamInputSupport provider implements to declare that it delivers the user's input transcription AFTER the assistant response has already begun — e.g. OpenAI Realtime, whose Whisper transcription arrives asynchronously, after the model has started replying.
 
@@ -2779,7 +2786,7 @@ type LateInputTranscriber interface {
 ```
 
 <a name="LateUsageReporter"></a>
-## type [LateUsageReporter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L417-L421>)
+## type [LateUsageReporter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L420-L424>)
 
 LateUsageReporter is an optional interface a StreamInputSupport provider implements to declare that its sessions can report a call's usage after the call has ended: Gemini Live reports a tool\-call turn's usage, and an interrupted reply's, on the turn completion that follows.
 
@@ -2935,7 +2942,7 @@ type MediaStorageConfigurable interface {
 ```
 
 <a name="MessageMetadataTemplater"></a>
-## type [MessageMetadataTemplater](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L315-L317>)
+## type [MessageMetadataTemplater](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L321-L323>)
 
 MessageMetadataTemplater is implemented by a provider that renders a message's application metadata \(types.Message.Metadata\) for the model. The provider stage fills the template's \{\{key\}\} placeholders from each message's metadata and appends the result to that message's text in the request only. An empty template means the model does not see the metadata. ProviderSpec.MessageMetadataTemplate sets it.
 
@@ -3153,7 +3160,7 @@ type OutOfBandSpeech struct {
 ```
 
 <a name="OutputAudio"></a>
-## type [OutputAudio](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L381-L389>)
+## type [OutputAudio](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L384-L392>)
 
 OutputAudio describes a session's spoken output.
 
@@ -3170,7 +3177,7 @@ type OutputAudio struct {
 ```
 
 <a name="OutputAudioReporter"></a>
-## type [OutputAudioReporter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L376-L378>)
+## type [OutputAudioReporter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L379-L381>)
 
 OutputAudioReporter is an optional StreamInputSession interface reporting the session's spoken output, so audio the pipeline plays alongside the session's replies \(a cue's clip\) matches their voice and format. ok is false for a session whose replies are not spoken.
 
@@ -3205,7 +3212,7 @@ type PlatformEmbeddingSpec struct {
 ```
 
 <a name="PlayoutHolder"></a>
-## type [PlayoutHolder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L298-L308>)
+## type [PlayoutHolder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L301-L311>)
 
 PlayoutHolder is an optional StreamInputSession interface for a session that estimates how much of a reply's audio the caller has heard from the audio it delivers: to tell a caller speaking over a reply that still plays \(barge\-in\) from one starting a new turn, and to cut its own copy of an interrupted reply to what was heard.
 
@@ -3228,7 +3235,7 @@ type PlayoutHolder interface {
 ```
 
 <a name="PredictionRequest"></a>
-## type [PredictionRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L65-L97>)
+## type [PredictionRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L64-L100>)
 
 PredictionRequest represents a request to a predict provider
 
@@ -3242,7 +3249,11 @@ type PredictionRequest struct {
     // (see ResolveTemperature).
     TemperatureSet bool    `json:"temperature_set,omitempty"`
     TopP           float32 `json:"top_p"`
-    MaxTokens      int     `json:"max_tokens"`
+    // TopPSet marks TopP as set explicitly, so a zero is sent as zero
+    // instead of being replaced by the provider's default (see
+    // ResolveSampling). An API that rejects a top_p of 0 does not send it.
+    TopPSet   bool `json:"top_p_set,omitempty"`
+    MaxTokens int  `json:"max_tokens"`
     // FrequencyPenalty and PresencePenalty are sent by providers whose API
     // takes them; nil sends nothing.
     FrequencyPenalty *float32 `json:"frequency_penalty,omitempty"`
@@ -3269,7 +3280,7 @@ type PredictionRequest struct {
 ```
 
 <a name="PredictionRequest.NormalizeMessages"></a>
-### func \(\*PredictionRequest\) [NormalizeMessages](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L165>)
+### func \(\*PredictionRequest\) [NormalizeMessages](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L163>)
 
 ```go
 func (r *PredictionRequest) NormalizeMessages()
@@ -3282,7 +3293,7 @@ Ordering: existing System content first, then system\-role message content in or
 This method is idempotent: calling it on an already\-normalized request \(no system\-role messages in Messages\) is a no\-op.
 
 <a name="PredictionResponse"></a>
-## type [PredictionResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L201-L216>)
+## type [PredictionResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L199-L214>)
 
 PredictionResponse represents a response from a predict provider
 
@@ -3315,7 +3326,7 @@ func RetryToolCall(b *BaseProvider, req PredictionRequest, call func(PredictionR
 RetryToolCall is RetryCall for PredictWithTools, which also returns the tool calls.
 
 <a name="Pricing"></a>
-## type [Pricing](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L221-L224>)
+## type [Pricing](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L219-L222>)
 
 Pricing holds flat cost\-per\-1K\-token rates for input and output. When both are positive they take precedence over a provider's built\-in per\-model price table, which serves as a fallback and is not an authoritative price list.
 
@@ -3338,7 +3349,7 @@ type PrivateNetworkMediaConfigurable interface {
 ```
 
 <a name="Provider"></a>
-## type [Provider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L264-L284>)
+## type [Provider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L270-L290>)
 
 Provider interface defines the contract for predict providers. It embeds base.Provider for cross\-cutting concerns \(identity, lifecycle, pricing\) and adds inference\-specific operations.
 
@@ -3433,11 +3444,13 @@ type ProviderContractTests struct {
 ```
 
 <a name="ProviderDefaults"></a>
-## type [ProviderDefaults](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L236-L244>)
+## type [ProviderDefaults](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L238-L250>)
 
 ProviderDefaults holds default parameters for providers.
 
-Each applies only when the request leaves the field at zero; a positive request value always wins. A MaxTokens of zero or MaxTokensUnlimited sends no output\-token limit, except on Claude, where zero falls back to 4096.
+Each applies only when the request leaves the field unset; a request value always wins. A MaxTokens of zero or MaxTokensUnlimited sends no output\-token limit, except on Claude, where zero falls back to 4096.
+
+Temperature and TopP count as set when non\-zero or when their Set flag is true; unset, the request sends neither, so the API's own default applies \(ResolveSampling\).
 
 ```go
 type ProviderDefaults struct {
@@ -3445,6 +3458,10 @@ type ProviderDefaults struct {
     TopP        float32
     MaxTokens   int
     Pricing     Pricing
+    // TemperatureSet and TopPSet mark Temperature and TopP as set explicitly,
+    // so a default of 0 is sent as 0 rather than read as "no default".
+    TemperatureSet bool
+    TopPSet        bool
     // DisablePromptCaching, when true, disables Anthropic prompt caching.
     // Default (false) means caching is on for all models that support it.
     DisablePromptCaching bool
@@ -3679,7 +3696,7 @@ func (s *ProviderSpec) HasCredential() bool
 HasCredential returns true if the spec has a credential whose type is not "none". Factory functions use it to choose between credential\-based and environment\-variable\-based constructors.
 
 <a name="ProviderTools"></a>
-## type [ProviderTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L337>)
+## type [ProviderTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L343>)
 
 ProviderTools represents provider\-specific tool configuration. Each provider returns its own native format, an unexported type that callers treat as opaque. A provider may return nil when given no descriptors.
 
@@ -4061,7 +4078,7 @@ type RerankUsage struct {
 ```
 
 <a name="ResponseFormat"></a>
-## type [ResponseFormat](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L52-L62>)
+## type [ResponseFormat](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L51-L61>)
 
 ResponseFormat specifies the format of the model's response
 
@@ -4080,7 +4097,7 @@ type ResponseFormat struct {
 ```
 
 <a name="ResponseFormatType"></a>
-## type [ResponseFormatType](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L40>)
+## type [ResponseFormatType](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L39>)
 
 ResponseFormatType defines the type of response format
 
@@ -4102,7 +4119,7 @@ const (
 ```
 
 <a name="ResponseInterrupter"></a>
-## type [ResponseInterrupter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L273-L275>)
+## type [ResponseInterrupter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L276-L278>)
 
 ResponseInterrupter is an optional StreamInputSession interface for a session that can stop a reply on the caller's behalf, the way a barge\-in stops it. The duplex pipeline calls it when a guardrail blocks the reply.
 
@@ -4290,6 +4307,78 @@ func (s *SSEScanner) Scan() bool
 
 Scan advances to the next "data:" line and reports whether one was found.
 
+<a name="SampledParam"></a>
+## type [SampledParam](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sampling.go#L8-L11>)
+
+SampledParam is one sampling parameter as a request sends it: Send reports whether it goes on the wire at all, and Value is what is sent. A parameter that is not sent has Value 0.
+
+```go
+type SampledParam struct {
+    Value float32
+    Send  bool
+}
+```
+
+<a name="SampledParam.Ptr"></a>
+### func \(SampledParam\) [Ptr](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sampling.go#L15>)
+
+```go
+func (p SampledParam) Ptr() *float32
+```
+
+Ptr returns a pointer to Value when the parameter is sent, else nil, for a wire struct whose field is a pointer with omitempty.
+
+<a name="Sampling"></a>
+## type [Sampling](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sampling.go#L24-L27>)
+
+Sampling is the temperature and top\_p one request sends.
+
+```go
+type Sampling struct {
+    Temperature SampledParam
+    TopP        SampledParam
+}
+```
+
+<a name="ResolveSampling"></a>
+### func [ResolveSampling](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sampling.go#L62>)
+
+```go
+func ResolveSampling(req *PredictionRequest, defaults ProviderDefaults, rules SamplingRules) Sampling
+```
+
+ResolveSampling decides the temperature and top\_p a request sends, the one rule every provider applies:
+
+- A parameter the request sets wins over the provider default. The request sets it with its Set flag \(TemperatureSet, TopPSet\) or any non\-zero value.
+- Otherwise the provider default applies when it is set, the same way \(ProviderDefaults.TemperatureSet, TopPSet, or a non\-zero value\).
+- A parameter neither sets is not sent, so the API's own default applies. An explicit 0 is sent as 0.
+- A set parameter the API does not take \(rules.Supported\), whose value it rejects \(a top\_p of 0 under rules.TopPZeroInvalid\), or that it rejects alongside the other \(top\_p with a temperature, under rules.TemperatureOrTopP\) is not sent, with a warning.
+
+<a name="SamplingRules"></a>
+## type [SamplingRules](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sampling.go#L30-L46>)
+
+SamplingRules is what one API accepts, for ResolveSampling.
+
+```go
+type SamplingRules struct {
+    // ProviderID names the provider in the warning logged, once per provider
+    // and parameter, for a parameter that is set but not sent.
+    ProviderID string
+    // Supported reports whether the API takes param (ParamTemperature or
+    // ParamTopP) for this model: BaseProvider.ParamSupported, or the
+    // provider's own unsupported_params check. Nil takes both.
+    Supported func(param string) bool
+    // TopPZeroInvalid is true for an API that rejects a top_p of 0 (it
+    // requires top_p > 0, as OpenAI and vLLM do). An explicit 0 is then not
+    // sent, and the API's own default applies.
+    TopPZeroInvalid bool
+    // TemperatureOrTopP is true for an API that rejects temperature and
+    // top_p together (Claude 4 and later models). When both are set, top_p
+    // is not sent.
+    TemperatureOrTopP bool
+}
+```
+
 <a name="SendableContentProvider"></a>
 ## type [SendableContentProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/multimodal.go#L117-L119>)
 
@@ -4302,7 +4391,7 @@ type SendableContentProvider interface {
 ```
 
 <a name="SilentToolResponder"></a>
-## type [SilentToolResponder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L559-L563>)
+## type [SilentToolResponder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L562-L566>)
 
 SilentToolResponder is an optional interface for streaming sessions that can answer the model's tool calls without asking it for a reply: the results join the conversation, and the model replies next to the caller's next input. The duplex pipeline uses it for the calls of a tool turn a runtime limit stopped, so the stop costs no further paid reply. A session without it is closed instead of being sent those results.
 
@@ -4613,7 +4702,7 @@ type StreamInputSession interface {
 ```
 
 <a name="StreamInputSupport"></a>
-## type [StreamInputSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L236-L251>)
+## type [StreamInputSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L239-L254>)
 
 StreamInputSupport extends the Provider interface for bidirectional streaming. Providers that implement this interface can handle streaming media input \(e.g., real\-time audio\) and provide streaming responses.
 
@@ -5293,7 +5382,7 @@ Release returns one slot to the semaphore. Nil\-safe.
 Release of a token that was not acquired will cause semaphore.Weighted to panic — callers must pair each successful Acquire with exactly one Release, typically via defer.
 
 <a name="StreamSessionUpdate"></a>
-## type [StreamSessionUpdate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L212-L217>)
+## type [StreamSessionUpdate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L215-L220>)
 
 StreamSessionUpdate is a change of a live session's tools and instructions, applied together.
 
@@ -5307,7 +5396,7 @@ type StreamSessionUpdate struct {
 ```
 
 <a name="StreamSessionUpdater"></a>
-## type [StreamSessionUpdater](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L229-L231>)
+## type [StreamSessionUpdater](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L232-L234>)
 
 StreamSessionUpdater is an optional interface for streaming sessions whose tools and instructions can be replaced together, in one update, so the model never answers with one changed and the other not: a workflow state change gives the session the new state's tools and prompt at once. OpenAI Realtime \(and Azure, which is the same session\) implements it with one session.update. A nil error means the update was sent, as for StreamToolUpdater.
 
@@ -5320,7 +5409,7 @@ type StreamSessionUpdater interface {
 ```
 
 <a name="StreamToolUpdater"></a>
-## type [StreamToolUpdater](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L206-L208>)
+## type [StreamToolUpdater](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L209-L211>)
 
 StreamToolUpdater is an optional interface for streaming sessions whose tools can change after the session is set up. UpdateTools replaces the session's tools with tools; an empty list leaves it none. A nil error means the update was sent, not that the provider applied it: a provider that rejects it reports so asynchronously, as an error chunk on the session's response stream.
 
@@ -5333,7 +5422,7 @@ type StreamToolUpdater interface {
 ```
 
 <a name="StreamingCapabilities"></a>
-## type [StreamingCapabilities](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L424-L447>)
+## type [StreamingCapabilities](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L427-L450>)
 
 StreamingCapabilities describes what streaming features a provider supports.
 
@@ -5402,7 +5491,7 @@ type StreamingInputConfig struct {
 ```
 
 <a name="StreamingInputConfig.Validate"></a>
-### func \(\*StreamingInputConfig\) [Validate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L509>)
+### func \(\*StreamingInputConfig\) [Validate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L512>)
 
 ```go
 func (r *StreamingInputConfig) Validate() error
@@ -5411,9 +5500,9 @@ func (r *StreamingInputConfig) Validate() error
 Validate checks that the streaming media Config is valid.
 
 <a name="StreamingSampling"></a>
-## type [StreamingSampling](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L167-L175>)
+## type [StreamingSampling](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L167-L177>)
 
-StreamingSampling is a prompt's sampling parameters for a realtime session, with PredictionRequest's meaning: zero MaxTokens and TopP, and nil pointers, are unset, and Temperature counts only with TemperatureSet or when non\-zero.
+StreamingSampling is a prompt's sampling parameters for a realtime session, with PredictionRequest's meaning: zero MaxTokens and nil pointers are unset, and Temperature and TopP count only with their Set flag or when non\-zero.
 
 ```go
 type StreamingSampling struct {
@@ -5424,11 +5513,13 @@ type StreamingSampling struct {
     TopK             *int     `json:"top_k,omitempty"`
     FrequencyPenalty *float32 `json:"frequency_penalty,omitempty"`
     PresencePenalty  *float32 `json:"presence_penalty,omitempty"`
+    // TopPSet marks TopP as set, so a zero is sent as zero.
+    TopPSet bool `json:"top_p_set,omitempty"`
 }
 ```
 
 <a name="StreamingSampling.Request"></a>
-### func \(\*StreamingSampling\) [Request](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L179>)
+### func \(\*StreamingSampling\) [Request](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L181>)
 
 ```go
 func (s *StreamingSampling) Request() *PredictionRequest
@@ -5437,7 +5528,7 @@ func (s *StreamingSampling) Request() *PredictionRequest
 Request returns s as a PredictionRequest's sampling fields, for WarnUnsentParams. A nil s returns an empty request.
 
 <a name="StreamingToolDefinition"></a>
-## type [StreamingToolDefinition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L190-L194>)
+## type [StreamingToolDefinition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L193-L197>)
 
 StreamingToolDefinition represents a function/tool available in streaming sessions.
 
@@ -5450,7 +5541,7 @@ type StreamingToolDefinition struct {
 ```
 
 <a name="ToolDescriptor"></a>
-## type [ToolDescriptor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L320-L325>)
+## type [ToolDescriptor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L326-L331>)
 
 ToolDescriptor represents a tool that can be used by providers
 
@@ -5464,7 +5555,7 @@ type ToolDescriptor struct {
 ```
 
 <a name="ToolResponse"></a>
-## type [ToolResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L537-L547>)
+## type [ToolResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L540-L550>)
 
 ToolResponse represents a single tool execution result.
 
@@ -5483,7 +5574,7 @@ type ToolResponse struct {
 ```
 
 <a name="ToolResponsePartsSupport"></a>
-## type [ToolResponsePartsSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L569-L571>)
+## type [ToolResponsePartsSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L572-L574>)
 
 ToolResponsePartsSupport is an optional interface for streaming sessions that can send a tool result's media parts \(ToolResponse.Parts\) to the model. A session without it, or returning false, is sent the same responses and sends only their text Result.
 
@@ -5494,7 +5585,7 @@ type ToolResponsePartsSupport interface {
 ```
 
 <a name="ToolResponseSupport"></a>
-## type [ToolResponseSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L523-L534>)
+## type [ToolResponseSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L526-L537>)
 
 ToolResponseSupport is an optional interface for streaming sessions that support tool calling. When the model returns a tool call, the caller can execute the tool and send the result back using this interface. The session will then continue generating a response based on the tool result.
 
@@ -5522,7 +5613,7 @@ type ToolResponseSupport interface {
 ```
 
 <a name="ToolResult"></a>
-## type [ToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L329>)
+## type [ToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L335>)
 
 ToolResult represents the result of a tool execution This is an alias to types.MessageToolResult for provider\-specific context
 
@@ -5531,7 +5622,7 @@ type ToolResult = types.MessageToolResult
 ```
 
 <a name="ToolSupport"></a>
-## type [ToolSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L340-L364>)
+## type [ToolSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L346-L370>)
 
 ToolSupport interface for providers that support tool/function calling
 
@@ -5564,7 +5655,7 @@ type ToolSupport interface {
 ```
 
 <a name="TranscriptLagger"></a>
-## type [TranscriptLagger](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L317-L321>)
+## type [TranscriptLagger](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L320-L324>)
 
 TranscriptLagger is an optional StreamInputSession interface for a session whose transcript of a reply's audio can arrive after that audio. A pipeline that releases a reply's audio as the guardrails pass its transcript would otherwise release audio whose words were not judged yet, so it holds back OutputTranscriptLag of the audio received most recently. A session that does not implement it delivers each piece of transcript no later than the last of its audio.
 
@@ -5577,7 +5668,7 @@ type TranscriptLagger interface {
 ```
 
 <a name="TurnForgetter"></a>
-## type [TurnForgetter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L341-L343>)
+## type [TurnForgetter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L344-L346>)
 
 TurnForgetter is an optional StreamInputSession interface for a session that can take a turn out of the model's conversation. The duplex pipeline calls it when an input guardrail blocks a spoken turn: the model heard the audio before its transcript existed, so cutting the reply leaves the caller's turn, and what was said back, in the model's context, and a later turn can revive what the guardrail blocked.
 
@@ -5678,7 +5769,7 @@ func (e *ValidationAbortError) Error() string
 Error returns the error message for this validation abort error.
 
 <a name="VideoResolution"></a>
-## type [VideoResolution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L498-L501>)
+## type [VideoResolution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L501-L504>)
 
 VideoResolution represents a video resolution.
 
@@ -5690,7 +5781,7 @@ type VideoResolution struct {
 ```
 
 <a name="VideoResolution.String"></a>
-### func \(VideoResolution\) [String](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L504>)
+### func \(VideoResolution\) [String](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L507>)
 
 ```go
 func (r VideoResolution) String() string
@@ -5699,7 +5790,7 @@ func (r VideoResolution) String() string
 String returns a string representation of the resolution \(e.g., "1920x1080"\)
 
 <a name="VideoStreamingCapabilities"></a>
-## type [VideoStreamingCapabilities](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L475-L495>)
+## type [VideoStreamingCapabilities](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming_input.go#L478-L498>)
 
 VideoStreamingCapabilities describes video streaming support.
 

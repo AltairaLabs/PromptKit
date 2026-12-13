@@ -21,10 +21,10 @@ func TestAddMaxTokensToRequest_NoLimit(t *testing.T) {
 func TestApplyRequestDefaults_UnlimitedMaxTokens(t *testing.T) {
 	p := NewProvider("test", "gpt-4o", "http://localhost",
 		providers.ProviderDefaults{MaxTokens: providers.MaxTokensUnlimited}, false)
-	if _, _, maxTokens := p.applyRequestDefaults(providers.PredictionRequest{}); maxTokens != 0 {
+	if _, maxTokens := p.applyRequestDefaults(&providers.PredictionRequest{}); maxTokens != 0 {
 		t.Errorf("maxTokens = %d, want 0 (no limit)", maxTokens)
 	}
-	if _, _, maxTokens := p.applyRequestDefaults(providers.PredictionRequest{MaxTokens: 77}); maxTokens != 77 {
+	if _, maxTokens := p.applyRequestDefaults(&providers.PredictionRequest{MaxTokens: 77}); maxTokens != 77 {
 		t.Errorf("maxTokens = %d, want the request's 77", maxTokens)
 	}
 }

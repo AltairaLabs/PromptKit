@@ -491,7 +491,7 @@ func TestMarshalPartnerRequest(t *testing.T) {
 			Messages:    []claudeToolMessage{},
 			System:      []claudeContentBlock{{Type: "text", Text: "system prompt"}},
 			Temperature: f32Ptr(0.7),
-			TopP:        0.9,
+			TopP:        f32Ptr(0.9),
 		}
 
 		data, err := provider.marshalPartnerRequest(&req)

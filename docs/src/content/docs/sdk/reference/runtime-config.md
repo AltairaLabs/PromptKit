@@ -273,8 +273,9 @@ Credentials are resolved in order of precedence: `api_key` > `credential_file` >
 #### defaults
 
 Default generation parameters, applied to a request that does not set its own. A
-prompt's `parameters` override them. Every field is optional. An omitted field is unset, and for `temperature`, `top_p` and
-`max_tokens` a zero is unset too: the provider's own default applies.
+prompt's `parameters` override them. Every field is optional, and an omitted field is unset: the request carries no
+value of its own for it, so the model's default applies. An explicit `temperature: 0` or `top_p: 0` is a setting and
+is sent, except a `top_p` of `0` on an API that rejects it (OpenAI, vLLM). A `max_tokens` of `0` is unset.
 
 | Field | Type | Description |
 |-------|------|-------------|

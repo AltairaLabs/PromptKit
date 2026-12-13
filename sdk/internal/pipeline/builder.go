@@ -122,11 +122,12 @@ type Config struct {
 	// Temperature for LLM response
 	Temperature float32
 
-	// TemperatureSet, TopP, FrequencyPenalty, PresencePenalty and TopK are
-	// the prompt's other sampling parameters, with stage.ProviderConfig's
-	// meaning.
+	// TemperatureSet, TopP, TopPSet, FrequencyPenalty, PresencePenalty and
+	// TopK are the prompt's other sampling parameters, with
+	// stage.ProviderConfig's meaning.
 	TemperatureSet   bool
 	TopP             float32
+	TopPSet          bool
 	FrequencyPenalty *float32
 	PresencePenalty  *float32
 	TopK             *int
@@ -1092,6 +1093,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			Temperature:      cfg.Temperature,
 			TemperatureSet:   cfg.TemperatureSet,
 			TopP:             cfg.TopP,
+			TopPSet:          cfg.TopPSet,
 			FrequencyPenalty: cfg.FrequencyPenalty,
 			PresencePenalty:  cfg.PresencePenalty,
 			TopK:             cfg.TopK,
@@ -1247,7 +1249,8 @@ func (c *Config) streamSessionConfig() *providers.StreamingInputConfig {
 	}
 	out.Sampling = &providers.StreamingSampling{
 		MaxTokens: c.MaxTokens, Temperature: c.Temperature, TemperatureSet: c.TemperatureSet,
-		TopP: c.TopP, TopK: c.TopK, FrequencyPenalty: c.FrequencyPenalty, PresencePenalty: c.PresencePenalty,
+		TopP: c.TopP, TopPSet: c.TopPSet, TopK: c.TopK,
+		FrequencyPenalty: c.FrequencyPenalty, PresencePenalty: c.PresencePenalty,
 	}
 	return &out
 }
@@ -1259,6 +1262,7 @@ func (c *Config) SetCallParams(p prompt.CallParams) {
 	c.Temperature = p.Temperature
 	c.TemperatureSet = p.TemperatureSet
 	c.TopP = p.TopP
+	c.TopPSet = p.TopPSet
 	c.FrequencyPenalty = p.FrequencyPenalty
 	c.PresencePenalty = p.PresencePenalty
 	c.TopK = p.TopK

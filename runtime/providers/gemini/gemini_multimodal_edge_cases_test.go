@@ -212,18 +212,18 @@ func TestGeminiProvider_BuildGeminiRequest(t *testing.T) {
 		},
 	}
 
-	req := provider.buildGeminiRequest(contentMaps(t, contents), sysInst, 0.7, 0.9, 1000)
+	req := provider.buildGeminiRequest(contentMaps(t, contents), sysInst, sentSampling(0.7, 0.9), 1000)
 
 	// Verify the request structure
 	if len(req.Contents) != 1 {
 		t.Error("Contents not set correctly")
 	}
 
-	if req.GenerationConfig.Temperature != 0.7 {
+	if derefF32(req.GenerationConfig.Temperature) != 0.7 {
 		t.Error("Temperature not set correctly")
 	}
 
-	if req.GenerationConfig.TopP != 0.9 {
+	if derefF32(req.GenerationConfig.TopP) != 0.9 {
 		t.Error("TopP not set correctly")
 	}
 

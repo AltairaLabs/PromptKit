@@ -802,11 +802,11 @@ func TestClaudeToolProvider_BuildToolRequest_AppliesDefaults(t *testing.T) {
 				t.Errorf("Expected temperature %.2f, got %v", tt.expectedTemp, gotTemp)
 			}
 
-			// Note: top_p is intentionally NOT included in the request
-			// Claude 4+ doesn't support both temperature and top_p simultaneously
-			// See buildToolRequest() comment for details
-			if request.TopP != 0 {
-				t.Errorf("top_p should not be in request (Claude 4+ doesn't support both temp and top_p)")
+			// claude-3-opus takes temperature and top_p together, so the
+			// resolved top_p is sent (Claude 4 and later drop it when a
+			// temperature is sent: TestClaudeSampling_TemperatureOrTopP).
+			if request.TopP == nil || *request.TopP != tt.expectedTopP {
+				t.Errorf("Expected top_p %.2f, got %v", tt.expectedTopP, request.TopP)
 			}
 
 			if request.MaxTokens != tt.expectedMaxTokens {

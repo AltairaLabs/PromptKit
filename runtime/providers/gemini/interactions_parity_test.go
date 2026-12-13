@@ -212,7 +212,7 @@ func TestInteractions_UnsentSamplingParamsWarn(t *testing.T) {
 				TopK: &topK, FrequencyPenalty: &penalty, PresencePenalty: &penalty,
 			}, stream)
 
-			if got, want := srv.generationConfig(t), `{"temperature":0}`; got != want {
+			if got, want := srv.generationConfig(t), `null`; got != want {
 				t.Errorf("generation_config = %s, want %s", got, want)
 			}
 			for _, param := range []string{"top_k", "frequency_penalty", "presence_penalty"} {
@@ -239,14 +239,14 @@ func TestInteractions_ThinkingConfigReachesRequest(t *testing.T) {
 		warnBudget bool
 	}{
 		{"level", map[string]any{"thinking_level": "Medium"},
-			`{"temperature":0,"thinking_level":"medium"}`, false},
+			`{"thinking_level":"medium"}`, false},
 		{"level with thoughts", map[string]any{"thinking_level": "high", "include_thoughts": true},
-			`{"temperature":0,"thinking_level":"high","thinking_summaries":"auto"}`, false},
+			`{"thinking_level":"high","thinking_summaries":"auto"}`, false},
 		{"level and budget", map[string]any{"thinking_level": "low", "thinking_budget": 512},
-			`{"temperature":0,"thinking_level":"low"}`, false},
+			`{"thinking_level":"low"}`, false},
 		{"budget only", map[string]any{"thinking_budget": 512},
-			`{"temperature":0}`, true},
-		{"none", nil, `{"temperature":0}`, false},
+			`null`, true},
+		{"none", nil, `null`, false},
 	} {
 		for _, stream := range []bool{false, true} {
 			name := tc.name + map[bool]string{false: "/unary", true: "/stream"}[stream]
@@ -405,8 +405,8 @@ func TestThinkingLevel_MinimalReachesBothAPIs(t *testing.T) {
 	for _, tc := range []struct {
 		level, wantGenerate, wantInteractions string
 	}{
-		{"minimal", `{"thinkingLevel":"minimal"}`, `{"temperature":0,"thinking_level":"minimal"}`},
-		{"xhigh", `null`, `{"temperature":0}`},
+		{"minimal", `{"thinkingLevel":"minimal"}`, `{"thinking_level":"minimal"}`},
+		{"xhigh", `null`, `null`},
 	} {
 		t.Run(tc.level+"/generateContent", func(t *testing.T) {
 			logs := captureWarnings(t)

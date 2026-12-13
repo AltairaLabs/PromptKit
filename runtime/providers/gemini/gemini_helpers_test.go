@@ -175,7 +175,7 @@ func TestPrepareGeminiRequest(t *testing.T) {
 
 			prep, prepErr := provider.prepareGeminiRequest(context.Background(), tt.req)
 			contents, systemInstruction, temp, topP, maxTokens :=
-				prep.contents, prep.systemInstruction, prep.temperature, prep.topP, prep.maxTokens
+				prep.contents, prep.systemInstruction, prep.sampling.Temperature.Value, prep.sampling.TopP.Value, prep.maxTokens
 			require.NoError(t, prepErr)
 
 			// Check contents
@@ -260,7 +260,8 @@ func TestBuildGeminiRequest(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := provider.buildGeminiRequest(contentMaps(t, tt.contents), tt.systemInstruction, tt.temperature, tt.topP, tt.maxTokens)
+			req := provider.buildGeminiRequest(contentMaps(t, tt.contents), tt.systemInstruction,
+				sentSampling(tt.temperature, tt.topP), tt.maxTokens)
 
 			// Check contents
 			if len(req.Contents) != len(tt.contents) {
@@ -275,13 +276,11 @@ func TestBuildGeminiRequest(t *testing.T) {
 			}
 
 			// Check generation config
-			if req.GenerationConfig.Temperature != tt.temperature {
-				t.Errorf("Expected temperature %.2f, got %.2f",
-					tt.temperature, req.GenerationConfig.Temperature)
+			if got := derefF32(req.GenerationConfig.Temperature); got != tt.temperature {
+				t.Errorf("Expected temperature %.2f, got %.2f", tt.temperature, got)
 			}
-			if req.GenerationConfig.TopP != tt.topP {
-				t.Errorf("Expected topP %.2f, got %.2f",
-					tt.topP, req.GenerationConfig.TopP)
+			if got := derefF32(req.GenerationConfig.TopP); got != tt.topP {
+				t.Errorf("Expected topP %.2f, got %.2f", tt.topP, got)
 			}
 			if req.GenerationConfig.MaxOutputTokens != tt.maxTokens {
 				t.Errorf("Expected maxTokens %d, got %d",
@@ -328,7 +327,7 @@ func TestGeminiHelpers_Integration(t *testing.T) {
 		// Step 1: Prepare request
 		prep, prepErr := provider.prepareGeminiRequest(context.Background(), req)
 		contents, systemInstruction, temp, topP, maxTokens :=
-			prep.contents, prep.systemInstruction, prep.temperature, prep.topP, prep.maxTokens
+			prep.contents, prep.systemInstruction, prep.sampling.Temperature.Value, prep.sampling.TopP.Value, prep.maxTokens
 		require.NoError(t, prepErr)
 
 		if len(contents) != 3 {
@@ -358,7 +357,7 @@ func TestGeminiHelpers_Integration(t *testing.T) {
 		}
 
 		// Step 2: Build request
-		geminiReq := provider.buildGeminiRequest(contents, systemInstruction, temp, topP, maxTokens)
+		geminiReq := provider.buildGeminiRequest(contents, systemInstruction, prep.sampling, maxTokens)
 
 		if geminiReq.SystemInstruction == nil {
 			t.Error("Expected system instruction in built request")
@@ -371,3 +370,22 @@ func TestGeminiHelpers_Integration(t *testing.T) {
 		}
 	})
 }
+
+// sentSampling is a temperature and top_p that are both sent.
+func sentSampling(temperature, topP float32) providers.Sampling {
+	return providers.Sampling{
+		Temperature: providers.SampledParam{Value: temperature, Send: true},
+		TopP:        providers.SampledParam{Value: topP, Send: true},
+	}
+}
+
+// derefF32 returns *p, or -1 for nil so an absent value never equals a sent 0.
+func derefF32(p *float32) float32 {
+	if p == nil {
+		return -1
+	}
+	return *p
+}
+
+// genF32 returns a pointer to v, for a geminiGenConfig literal.
+func genF32(v float32) *float32 { return &v }

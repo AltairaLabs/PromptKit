@@ -147,8 +147,8 @@ func TestOllamaRequest_Structure(t *testing.T) {
 		Messages: []map[string]any{
 			{"role": "user", "content": "Hello"},
 		},
-		Temperature: 0.7,
-		TopP:        0.9,
+		Temperature: (providers.SampledParam{Value: 0.7, Send: true}).Ptr(),
+		TopP:        (providers.SampledParam{Value: 0.9, Send: true}).Ptr(),
 		MaxTokens:   1000,
 		Seed:        &seed,
 		Stream:      false,
@@ -163,7 +163,7 @@ func TestOllamaRequest_Structure(t *testing.T) {
 		t.Error("Messages count mismatch")
 	}
 
-	if req.Temperature != 0.7 {
+	if req.Temperature == nil || *req.Temperature != 0.7 {
 		t.Error("Temperature mismatch")
 	}
 
@@ -482,12 +482,12 @@ func TestPredict_AppliesDefaults(t *testing.T) {
 		t.Fatalf("Expected no error, got %v", err)
 	}
 
-	if receivedReq.Temperature != 0.8 {
-		t.Errorf("Expected temperature 0.8, got %f", receivedReq.Temperature)
+	if receivedReq.Temperature == nil || *receivedReq.Temperature != 0.8 {
+		t.Errorf("Expected temperature 0.8, got %v", receivedReq.Temperature)
 	}
 
-	if receivedReq.TopP != 0.95 {
-		t.Errorf("Expected top_p 0.95, got %f", receivedReq.TopP)
+	if receivedReq.TopP == nil || *receivedReq.TopP != 0.95 {
+		t.Errorf("Expected top_p 0.95, got %v", receivedReq.TopP)
 	}
 
 	if receivedReq.MaxTokens != 2000 {

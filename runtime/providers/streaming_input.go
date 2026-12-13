@@ -162,8 +162,8 @@ type StreamingInputConfig struct {
 }
 
 // StreamingSampling is a prompt's sampling parameters for a realtime session,
-// with PredictionRequest's meaning: zero MaxTokens and TopP, and nil pointers,
-// are unset, and Temperature counts only with TemperatureSet or when non-zero.
+// with PredictionRequest's meaning: zero MaxTokens and nil pointers are unset,
+// and Temperature and TopP count only with their Set flag or when non-zero.
 type StreamingSampling struct {
 	MaxTokens        int      `json:"max_tokens,omitempty"`
 	Temperature      float32  `json:"temperature,omitempty"`
@@ -172,6 +172,8 @@ type StreamingSampling struct {
 	TopK             *int     `json:"top_k,omitempty"`
 	FrequencyPenalty *float32 `json:"frequency_penalty,omitempty"`
 	PresencePenalty  *float32 `json:"presence_penalty,omitempty"`
+	// TopPSet marks TopP as set, so a zero is sent as zero.
+	TopPSet bool `json:"top_p_set,omitempty"`
 }
 
 // Request returns s as a PredictionRequest's sampling fields, for
@@ -182,7 +184,8 @@ func (s *StreamingSampling) Request() *PredictionRequest {
 	}
 	return &PredictionRequest{
 		MaxTokens: s.MaxTokens, Temperature: s.Temperature, TemperatureSet: s.TemperatureSet,
-		TopP: s.TopP, TopK: s.TopK, FrequencyPenalty: s.FrequencyPenalty, PresencePenalty: s.PresencePenalty,
+		TopP: s.TopP, TopPSet: s.TopPSet, TopK: s.TopK,
+		FrequencyPenalty: s.FrequencyPenalty, PresencePenalty: s.PresencePenalty,
 	}
 }
 

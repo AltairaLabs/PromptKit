@@ -634,7 +634,8 @@ func TestApplyRequestDefaults_AllZero(t *testing.T) {
 		MaxTokens:   0,
 	}
 
-	temp, topP, maxTokens := provider.applyRequestDefaults(&req)
+	sampling, maxTokens := provider.applyRequestDefaults(&req)
+	temp, topP := sampling.Temperature.Value, sampling.TopP.Value
 
 	if temp != 0.8 {
 		t.Errorf("Expected temperature 0.8, got %f", temp)
@@ -661,7 +662,8 @@ func TestApplyRequestDefaults_NonZero(t *testing.T) {
 		MaxTokens:   1000,
 	}
 
-	temp, topP, maxTokens := provider.applyRequestDefaults(&req)
+	sampling, maxTokens := provider.applyRequestDefaults(&req)
+	temp, topP := sampling.Temperature.Value, sampling.TopP.Value
 
 	if temp != 0.5 {
 		t.Errorf("Expected temperature 0.5, got %f", temp)

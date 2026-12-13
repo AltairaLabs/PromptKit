@@ -93,8 +93,9 @@ type vllmRequest struct {
 	Messages []vllmMessage `json:"messages"`
 	// Temperature and TopP are nil when neither the request nor the provider
 	// defaults set them, so vLLM applies its own default (the model's
-	// generation_config, or 1.0). vLLM rejects a top_p of 0, and a temperature
-	// of 0 asks for greedy decoding (#3052).
+	// generation_config, or 1.0). vLLM rejects a top_p of 0, so an explicit 0
+	// is not sent either; a temperature of 0 asks for greedy decoding and is
+	// sent when set (#3052, #3064).
 	Temperature *float32 `json:"temperature,omitempty"`
 	TopP        *float32 `json:"top_p,omitempty"`
 	MaxTokens   int      `json:"max_tokens,omitempty"` // 0 = no limit
@@ -290,20 +291,16 @@ func newVLLMMessage(msg types.Message, content any) vllmMessage {
 	return out
 }
 
-// applyRequestDefaults applies provider defaults to zero-valued request parameters
-func (p *Provider) applyRequestDefaults(
-	req *providers.PredictionRequest,
-) (temperature, topP float32, maxTokens int) {
-	temperature = providers.ResolveTemperature(req, p.defaults.Temperature)
-
-	topP = req.TopP
-	if topP == 0 {
-		topP = p.defaults.TopP
-	}
-
-	maxTokens = providers.ResolveMaxTokens(req.MaxTokens, p.defaults)
-
-	return temperature, topP, maxTokens
+// applyRequestDefaults resolves req's sampling parameters (see
+// providers.ResolveSampling) and output-token limit against the provider
+// defaults. vLLM requires top_p > 0, so an explicit 0 is not sent.
+func (p *Provider) applyRequestDefaults(req *providers.PredictionRequest) (providers.Sampling, int) {
+	sampling := providers.ResolveSampling(req, p.defaults, providers.SamplingRules{
+		ProviderID:      p.ID(),
+		Supported:       p.ParamSupported,
+		TopPZeroInvalid: true,
+	})
+	return sampling, providers.ResolveMaxTokens(req.MaxTokens, p.defaults)
 }
 
 // configInt reads an integer from additional_config across the shapes a config
@@ -358,24 +355,18 @@ func configStrings(v any) ([]string, bool) {
 func (p *Provider) buildRequest( // NOSONAR
 	req *providers.PredictionRequest,
 	messages []vllmMessage,
-	temperature, topP float32,
+	sampling providers.Sampling,
 	maxTokens int,
 	stream bool,
 ) *vllmRequest {
 	vllmReq := &vllmRequest{
-		Model:     p.model,
-		Messages:  messages,
-		MaxTokens: maxTokens,
-		Seed:      req.Seed,
-		Stream:    stream,
-	}
-	// A zero temperature is sent only when the request asked for it; a zero
-	// top_p is never valid, so it always means unset.
-	if temperature != 0 || req.TemperatureSet {
-		vllmReq.Temperature = &temperature
-	}
-	if topP != 0 {
-		vllmReq.TopP = &topP
+		Model:       p.model,
+		Messages:    messages,
+		Temperature: sampling.Temperature.Ptr(),
+		TopP:        sampling.TopP.Ptr(),
+		MaxTokens:   maxTokens,
+		Seed:        req.Seed,
+		Stream:      stream,
 	}
 	vllmReq.FrequencyPenalty = req.FrequencyPenalty
 	vllmReq.PresencePenalty = req.PresencePenalty
@@ -477,10 +468,10 @@ func (p *Provider) predictWithMessages(
 	start := time.Now()
 
 	// Apply provider defaults for zero values
-	temperature, topP, maxTokens := p.applyRequestDefaults(&req)
+	sampling, maxTokens := p.applyRequestDefaults(&req)
 
 	// Build request with vLLM-specific parameters
-	vllmReq := p.buildRequest(&req, messages, temperature, topP, maxTokens, false)
+	vllmReq := p.buildRequest(&req, messages, sampling, maxTokens, false)
 
 	reqBody, err := providers.MarshalWithExtraBody(p.ID(), vllmReq, p.extraBody)
 	if err != nil {
@@ -585,10 +576,10 @@ func (p *Provider) predictStreamWithMessages(
 	ctx = p.LoggingContext(ctx, p.model)
 
 	// Apply provider defaults for zero values
-	temperature, topP, maxTokens := p.applyRequestDefaults(&req)
+	sampling, maxTokens := p.applyRequestDefaults(&req)
 
 	// Build request with vLLM-specific parameters
-	vllmReq := p.buildRequest(&req, messages, temperature, topP, maxTokens, true)
+	vllmReq := p.buildRequest(&req, messages, sampling, maxTokens, true)
 
 	reqBody, err := providers.MarshalWithExtraBody(p.ID(), vllmReq, p.extraBody)
 	if err != nil {

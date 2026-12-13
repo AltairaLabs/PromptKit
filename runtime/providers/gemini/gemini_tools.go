@@ -707,12 +707,16 @@ func (p *ToolProvider) buildToolRequest(
 		return nil, err
 	}
 
-	// Apply defaults to zero-valued request parameters
-	temperature, topP, maxTokens := p.applyRequestDefaults(req)
+	// Resolve the sampling parameters and output-token limit against the
+	// provider defaults; an unset parameter is left out.
+	sampling, maxTokens := p.applyRequestDefaults(&req)
 
-	genConfig := map[string]any{
-		wireKeyTemperature: temperature,
-		"topP":             topP,
+	genConfig := map[string]any{}
+	if sampling.Temperature.Send {
+		genConfig[wireKeyTemperature] = sampling.Temperature.Value
+	}
+	if sampling.TopP.Send {
+		genConfig["topP"] = sampling.TopP.Value
 	}
 	if req.TopK != nil && p.ParamSupported(providers.ParamTopK) {
 		genConfig["topK"] = *req.TopK

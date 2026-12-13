@@ -64,7 +64,7 @@ func TestVLLMStreaming_RequestsUsage(t *testing.T) {
 	messages, err := p.prepareMessages(t.Context(), req)
 	require.NoError(t, err)
 
-	vllmReq := p.buildRequest(req, messages, 0.7, 0.9, 100, true)
+	vllmReq := p.buildRequest(req, messages, sentSampling(0.7, 0.9), 100, true)
 
 	require.NotNil(t, vllmReq.StreamOptions)
 	assert.True(t, vllmReq.StreamOptions.IncludeUsage)
@@ -79,7 +79,7 @@ func TestVLLMStreaming_NonStreamingRequestOmitsStreamOptions(t *testing.T) {
 	messages, err := p.prepareMessages(t.Context(), req)
 	require.NoError(t, err)
 
-	vllmReq := p.buildRequest(req, messages, 0.7, 0.9, 100, false)
+	vllmReq := p.buildRequest(req, messages, sentSampling(0.7, 0.9), 100, false)
 
 	assert.Nil(t, vllmReq.StreamOptions)
 }
@@ -95,7 +95,7 @@ func TestVLLMToolStreamRequest_IncludesStreamOptions(t *testing.T) {
 	require.NoError(t, err)
 
 	reqMap := p.buildToolRequest(req, messages, toolRequestParams{
-		temperature: 0.7, topP: 0.9, maxTokens: 100, stream: true,
+		sampling: sentSampling(0.7, 0.9), maxTokens: 100, stream: true,
 	})
 
 	streamOpts, ok := reqMap["stream_options"].(*vllmStreamOptions)

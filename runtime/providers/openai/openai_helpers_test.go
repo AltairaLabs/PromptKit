@@ -197,7 +197,8 @@ func TestApplyRequestDefaults(t *testing.T) {
 				defaults: tt.defaults,
 			}
 
-			temp, topP, maxTokens := provider.applyRequestDefaults(tt.req)
+			sampling, maxTokens := provider.applyRequestDefaults(&tt.req)
+			temp, topP := sampling.Temperature.Value, sampling.TopP.Value
 
 			if temp != tt.expectedTemp {
 				t.Errorf("Expected temperature %.2f, got %.2f", tt.expectedTemp, temp)
@@ -575,7 +576,8 @@ func TestOpenAIHelpers_Integration(t *testing.T) {
 		}
 
 		// Step 2: Apply defaults
-		temp, topP, maxTokens := provider.applyRequestDefaults(req)
+		sampling, maxTokens := provider.applyRequestDefaults(&req)
+		temp, topP := sampling.Temperature.Value, sampling.TopP.Value
 		if temp != 0.7 {
 			t.Errorf("Expected temperature 0.7 (default), got %.2f", temp)
 		}
@@ -735,7 +737,10 @@ func TestAddSamplingParamsToRequest(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := make(map[string]interface{})
-			addSamplingParamsToRequest(req, tt.unsupportedParams, tt.temperature, tt.topP)
+			p := &Provider{unsupportedParams: tt.unsupportedParams}
+			addSamplingParamsToRequest(req, p.sampling(&providers.PredictionRequest{
+				Temperature: tt.temperature, TopP: tt.topP,
+			}))
 
 			_, hasTemp := req["temperature"]
 			_, hasTopP := req["top_p"]

@@ -131,7 +131,7 @@ additional_config:
   thinking_mode: budget
 ```
 
-With extended thinking on, the provider does not send `temperature` or `top_k`, because the API rejects both alongside thinking.
+With extended thinking on, the provider does not send `temperature`, `top_p` or `top_k`, because the API rejects them alongside thinking. Without thinking, Claude 4 and later models reject `temperature` and `top_p` together, so when both are set the provider sends `temperature` and logs a warning that `top_p` is not sent.
 
 ## Fall back across providers
 
