@@ -1463,18 +1463,6 @@ func (s *ProviderStage) executeMultiRound(
 	return loop.messages, nil
 }
 
-// keepInterruptedReply appends and persists a streamed round's partial reply
-// when the round failed because it was interrupted, and returns the loop's
-// messages. The turn's context may be the thing that was canceled, and the
-// partial reply is exactly what must not be lost with it.
-func (tl *toolLoop) keepInterruptedReply(ctx context.Context, response *types.Message, round int) []types.Message {
-	if response.FinishReason == types.FinishReasonInterrupted {
-		tl.messages = append(tl.messages, *response)
-		tl.persistMessages(context.WithoutCancel(ctx), round)
-	}
-	return tl.messages
-}
-
 // contextEndedAfterRound is ctx's error when ctx ended before round, a round
 // after the first: the tool loop does not call the provider again once the
 // turn's context is done (its ExecutionTimeout, or the caller's cancel), even
@@ -1647,6 +1635,18 @@ type toolLoop struct {
 	// reportsRounds sends each tool round's messages on output as the round
 	// happens (ElementMetadata.RoundMessages).
 	reportsRounds bool
+}
+
+// keepInterruptedReply appends and persists a streamed round's partial reply
+// when the round failed because it was interrupted, and returns the loop's
+// messages. The turn's context may be the thing that was canceled, and the
+// partial reply is exactly what must not be lost with it.
+func (tl *toolLoop) keepInterruptedReply(ctx context.Context, response *types.Message, round int) []types.Message {
+	if response.FinishReason == types.FinishReasonInterrupted {
+		tl.messages = append(tl.messages, *response)
+		tl.persistMessages(context.WithoutCancel(ctx), round)
+	}
+	return tl.messages
 }
 
 // reportRound sends msgs, a tool round's messages, downstream as a
