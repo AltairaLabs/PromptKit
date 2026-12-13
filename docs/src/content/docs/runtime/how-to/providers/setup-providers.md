@@ -337,7 +337,7 @@ All vLLM-specific settings go in `additional_config`. The provider reads these k
 | `best_of` | int | Generate *n* candidates server-side and return the best. Costs *n*× the compute. |
 | `ignore_eos` | bool | Keep generating past the EOS token, up to `max_tokens`. |
 | `skip_special_tokens` | bool | Strip special tokens from the returned text. |
-| `structured_outputs` | object | Decoding constraint, sent as written in vLLM's `structured_outputs` request field. Set one of `json` (JSON Schema), `regex`, `choice` (string list) or `grammar`. Other members, such as `disable_any_whitespace`, pass through. |
+| `structured_outputs` | object | Decoding constraint, sent as written in vLLM's `structured_outputs` request field. Set one of `json` (JSON Schema), `regex`, `choice` (string list) or `grammar`. Other members, such as `disable_any_whitespace`, pass through with the constraint; a block with no constraint is not sent. |
 | `guided_json` | object or string | Alias for `structured_outputs.json`. |
 | `guided_regex` | string | Alias for `structured_outputs.regex`. |
 | `guided_grammar` | string | Alias for `structured_outputs.grammar`. |
@@ -359,7 +359,7 @@ additional_config:
 
 A response format set on the request (`sdk.WithResponseFormat` or `sdk.WithJSONMode`) is sent as `structured_outputs.json`, or as `structured_outputs.json_object` when it carries no schema. It applies only when the provider config sets no constraint: a constraint in the config wins.
 
-The `structured_outputs` request field needs vLLM 0.11.0 or later. vLLM 0.12.0 and later ignore the top-level `guided_json`, `guided_regex`, `guided_choice` and `guided_grammar` request fields, and the provider does not send them. For a server older than 0.11.0, put those fields in `extra_body` instead.
+The `structured_outputs` request field needs vLLM 0.11.0 or later. vLLM 0.12.0 and later ignore the top-level `guided_json`, `guided_regex`, `guided_choice` and `guided_grammar` request fields, and the provider does not send them. For a server older than 0.11.0, put those fields in `extra_body` instead. A `structured_outputs` block in `extra_body` is sent as written: the provider then builds none from the keys above or from a response format.
 
 A value of the wrong type in one of the keys above is ignored rather than rejected, so check a key that has no effect against the table before suspecting the server. Two keys accept the shapes a config decoder produces: `best_of` accepts a JSON number (an integer literal decodes to a float such as `4.0`) but refuses a fractional one, and `guided_choice` accepts the untyped sequence that YAML and JSON produce. A `guided_choice` list containing a non-string is refused whole, because a silently shortened list changes what the model may answer. The `structured_outputs` block is sent as written, and vLLM validates it.
 

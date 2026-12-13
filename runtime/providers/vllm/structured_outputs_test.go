@@ -310,6 +310,14 @@ func TestStructuredOutputs_ResponseFormatJSONObject(t *testing.T) {
 	}
 }
 
+// TestStructuredOutputs_ResponseFormatJSONSchemaWithoutSchema — a json_schema
+// format that carries no schema asks for JSON only: json_object.
+func TestStructuredOutputs_ResponseFormatJSONSchemaWithoutSchema(t *testing.T) {
+	req := providers.PredictionRequest{ResponseFormat: &providers.ResponseFormat{Type: providers.ResponseFormatJSONSchema}}
+	body := soSend(t, nil, req, "predict")
+	assert.Equal(t, map[string]any{"json_object": true}, body["structured_outputs"])
+}
+
 // TestStructuredOutputs_ResponseFormatText — the text format is no constraint.
 func TestStructuredOutputs_ResponseFormatText(t *testing.T) {
 	req := providers.PredictionRequest{ResponseFormat: &providers.ResponseFormat{Type: providers.ResponseFormatText}}
@@ -363,5 +371,37 @@ func TestStructuredOutputs_ResponseFormatDoesNotLeakIntoLaterRequests(t *testing
 
 	_, err = p.Predict(context.Background(), providers.PredictionRequest{Messages: msgs})
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"disable_any_whitespace": true}, srv.lastBody()["structured_outputs"])
+	assert.NotContains(t, srv.lastBody(), "structured_outputs",
+		"the configured block holds options only, so with no format it constrains nothing")
+}
+
+// TestStructuredOutputs_OptionsWithoutConstraintAreNotSent — a native block
+// holding only options names no constraint kind; it is not sent on its own.
+func TestStructuredOutputs_OptionsWithoutConstraintAreNotSent(t *testing.T) {
+	cfg := decodeYAML(t, "structured_outputs:\n  disable_any_whitespace: true")
+	for _, path := range soPaths {
+		t.Run(path, func(t *testing.T) {
+			body := soSend(t, cfg, providers.PredictionRequest{}, path)
+			assert.NotContains(t, body, "structured_outputs")
+		})
+	}
+}
+
+// TestStructuredOutputs_ExtraBodyBlockIsSentUntouched — a structured_outputs
+// block in extra_body is sent as written: neither a guided_* alias nor the
+// request's ResponseFormat replaces it.
+func TestStructuredOutputs_ExtraBodyBlockIsSentUntouched(t *testing.T) {
+	cfg := decodeYAML(t, `
+guided_choice: [a, b]
+extra_body:
+  structured_outputs:
+    regex: "[0-9]{3}"
+`)
+	req := providers.PredictionRequest{ResponseFormat: &providers.ResponseFormat{Type: providers.ResponseFormatJSON}}
+	for _, path := range soPaths {
+		t.Run(path, func(t *testing.T) {
+			body := soSend(t, cfg, req, path)
+			assert.Equal(t, map[string]any{"regex": "[0-9]{3}"}, body["structured_outputs"])
+		})
+	}
 }

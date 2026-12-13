@@ -120,10 +120,11 @@
   },
   {
    "id": 14,
-   "claim": "vLLM additional_config keys read: api_key,use_beam_search,best_of,ignore_eos,skip_special_tokens,structured_outputs,guided_json,guided_regex,guided_grammar,guided_choice; structured_outputs is sent as written and each guided_* key is an alias for one structured_outputs member",
+   "claim": "vLLM additional_config keys read: api_key,use_beam_search,best_of,ignore_eos,skip_special_tokens,structured_outputs,guided_json,guided_regex,guided_grammar,guided_choice; structured_outputs is sent as written with a constraint (options-only block not sent); each guided_* key is an alias for one member; extra_body.structured_outputs is sent untouched and suppresses the provider-built block",
    "verdict": "true",
    "evidence": [
     "runtime/providers/vllm/structured_outputs.go",
+    "runtime/providers/vllm/structured_outputs_test.go",
     "runtime/providers/vllm/vllm.go"
    ]
   },

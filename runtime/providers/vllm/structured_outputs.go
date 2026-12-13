@@ -71,6 +71,10 @@ func readJSONSchema(v any) (any, bool) {
 //   - a guided_* alias fills its member when the native block does not set it.
 //   - the caller's ResponseFormat applies only when the config sets no
 //     constraint kind: a provider configured for a regex keeps its regex.
+//   - options without a constraint kind are not sent: they constrain nothing.
+//   - a structured_outputs block in additional_config.extra_body is the
+//     author's verbatim request field. The provider then builds none, so
+//     extra_body's block reaches vLLM untouched rather than being replaced.
 //
 // Two constraint kinds from config (guided_regex and guided_choice, say) are
 // both sent. vLLM rejects that with a 400, which reports the conflict; picking
@@ -79,6 +83,11 @@ func readJSONSchema(v any) (any, bool) {
 // The returned map is fresh on every call, so a request's ResponseFormat never
 // sticks to the provider's configuration.
 func structuredOutputs(cfg map[string]any, rf *providers.ResponseFormat) map[string]any {
+	if extra, ok := cfg[providers.ExtraBodyConfigKey].(map[string]any); ok {
+		if _, set := extra[structuredOutputsKey]; set {
+			return nil
+		}
+	}
 	out := map[string]any{}
 	if native, ok := cfg[structuredOutputsKey].(map[string]any); ok {
 		for k, v := range native {
@@ -96,7 +105,7 @@ func structuredOutputs(cfg map[string]any, rf *providers.ResponseFormat) map[str
 	if !hasConstraintKind(out) {
 		applyResponseFormat(out, rf)
 	}
-	if len(out) == 0 {
+	if !hasConstraintKind(out) {
 		return nil
 	}
 	return out

@@ -639,6 +639,7 @@ The `vllm` provider sent its decoding constraints as the top-level `guided_json`
 | Run a vLLM server older than 0.11.0 | the server ignores `structured_outputs`, so decoding runs unconstrained | move the `guided_*` keys under `additional_config.extra_body`, which sends them as top-level fields |
 | Set `sdk.WithResponseFormat` or `sdk.WithJSONMode` on a vLLM conversation | the request carries `structured_outputs.json` (the schema) or `structured_outputs.json_object`, where nothing was sent | none; a constraint in `additional_config` wins over it |
 | Set two constraint kinds, for example `guided_regex` and `guided_choice` | vLLM rejects the request with a `400` error | keep one |
+| Set `structured_outputs` under `additional_config.extra_body` | the block is sent as written, as before; `guided_*` keys and a response format add nothing to it | none, or move it up to `additional_config.structured_outputs` to let a response format apply when it sets no constraint |
 
 ### Session building
 
