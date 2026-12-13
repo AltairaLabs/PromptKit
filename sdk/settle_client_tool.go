@@ -112,6 +112,7 @@ func (c *Conversation) settleClientTool(
 func (c *Conversation) settleClientToolRejection(
 	ctx context.Context, callID, reason string,
 ) (prepared types.MessageToolResult, answered bool, err error) {
+	reason = validReason(reason)
 	if err := c.admitRejection(callID, reason); err != nil {
 		return types.MessageToolResult{}, false, err
 	}

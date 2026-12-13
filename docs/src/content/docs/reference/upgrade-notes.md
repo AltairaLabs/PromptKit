@@ -164,7 +164,7 @@ Unreleased holds changes that are on `main` and in no release.
 
 The A2A server copied an inbound message's role as sent. A caller that sent `ROLE_AGENT` (0.3: `agent`) had its words given to the model as the agent's own earlier reply, and at 0.3 a role the spec does not define, such as `system`, was appended to the system prompt. A2A defines `ROLE_USER` as the role of a message from the client, so the server now refuses any other role with InvalidParams (`-32602`, `Invalid params: a client message's role must be user`), on `message/send` and `message/stream`, in either server mode, before a task starts. A message with no role (omitted, or `ROLE_UNSPECIFIED`) is taken as the user's; it reached the model with an empty role before.
 
-`Conversation.RejectClientTool` returns no error, so a declined call's reason was not held to `WithMaxMessageSize`, which holds a result `SendToolResult` is given. A reason over the limit is now cut, at a character boundary, to the longest prefix whose JSON encoding fits. The AG-UI adapter refuses such a reason instead: the run fails with `ErrMessageTooLarge`, as it does for a result over the limit.
+`Conversation.RejectClientTool` returns no error, so a declined call's reason was not held to `WithMaxMessageSize`, which holds a result `SendToolResult` is given. Invalid UTF-8 in a reason is now replaced with U+FFFD, and a reason over the limit is cut, at a character boundary, to the longest prefix whose JSON encoding fits. The AG-UI adapter refuses such a reason instead: the run fails with `ErrMessageTooLarge`, as it does for a result over the limit.
 
 | If you | You will see | Change |
 |---|---|---|

@@ -119,10 +119,13 @@ func TestRejectClientTool_ReasonIsCutToMaxMessageSize(t *testing.T) {
 		{name: "four-byte, room for part of one", limit: 65, reason: strings.Repeat("😀", 20), want: strings.Repeat("😀", 15)},
 		// JSON escapes < as \u003c, six bytes: 10 of them plus quotes is 62.
 		{name: "escaped", reason: strings.Repeat("<", 50), want: strings.Repeat("<", 10)},
-		// So does a stray continuation byte, from the first byte on.
-		{name: "stray continuation bytes", reason: strings.Repeat("\x80", 50), want: strings.Repeat("\x80", 20)},
-		// An invalid byte encodes as U+FFFD, three bytes: 20 of them plus quotes is 62.
-		{name: "invalid UTF-8", reason: strings.Repeat("\xff", 50), want: strings.Repeat("\xff", 20)},
+		// Invalid UTF-8 becomes U+FFFD, three bytes, before the reason is
+		// measured, whatever the Go release's JSON encoder does with it:
+		// 15 of "z\uFFFD" and a z is 61 bytes, plus quotes 63.
+		{name: "invalid UTF-8", reason: strings.Repeat("z\xff", 40), want: strings.Repeat("z\uFFFD", 15) + "z"},
+		{name: "stray continuation bytes", reason: strings.Repeat("z\x80", 40), want: strings.Repeat("z\uFFFD", 15) + "z"},
+		// A run of invalid bytes becomes one U+FFFD.
+		{name: "invalid UTF-8 within the limit", reason: "no\xff\xfe", want: "no\uFFFD"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -170,4 +173,34 @@ func TestFitRejectionReason_LimitBelowTheQuotes(t *testing.T) {
 	assert.Equal(t, "", c.fitRejectionReason("no"))
 	c.config.maxMessageSize = 3
 	assert.Equal(t, "n", c.fitRejectionReason("no"))
+}
+
+// The checked rejections replace invalid UTF-8 in the reason with U+FFFD, as
+// RejectClientTool does, so the model is given valid text.
+func TestCheckedRejections_ReplaceInvalidUTF8(t *testing.T) {
+	cases := map[string]func(*Conversation, string) error{
+		"RecordClientToolRejection": func(c *Conversation, id string) error {
+			return clientToolSettler{c}.RecordClientToolRejection(context.Background(), id, "no\xff")
+		},
+		"settleClientToolRejection": func(c *Conversation, id string) error {
+			_, _, err := c.settleClientToolRejection(context.Background(), id, "no\xff")
+			return err
+		},
+	}
+	for name, reject := range cases {
+		t.Run(name, func(t *testing.T) {
+			conv, provider := openBindingConv(t)
+			conv.DeferClientTool("get_location")
+			ctx := context.Background()
+			resp, err := conv.Send(ctx, "Where am I?")
+			require.NoError(t, err)
+			pending := resp.ClientTools()
+			require.Len(t, pending, 1)
+
+			require.NoError(t, reject(conv, pending[0].CallID))
+			_, err = conv.Resume(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"Tool rejected: no\uFFFD"}, provider.toolResults())
+		})
+	}
 }

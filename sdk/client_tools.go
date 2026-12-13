@@ -366,8 +366,9 @@ func (c *Conversation) SendToolResultMultimodal(ctx context.Context, callID stri
 //
 // callID must match one of the [PendingClientTool.CallID] values returned in
 // the [Response]. The rejection reason is sent to the LLM as the tool result.
-// WithMaxMessageSize holds the reason as it holds a result SendToolResult is
-// given, by its JSON encoding; since RejectClientTool cannot refuse one, a
+// Invalid UTF-8 in the reason is replaced with U+FFFD. WithMaxMessageSize
+// holds the reason as it holds a result SendToolResult is given, by its JSON
+// encoding; since RejectClientTool cannot refuse one, a
 // reason over the limit is cut, at a character boundary, to the longest
 // prefix that fits.
 func (c *Conversation) RejectClientTool(_ context.Context, callID, reason string) {
@@ -380,7 +381,7 @@ func (c *Conversation) RejectClientTool(_ context.Context, callID, reason string
 	c.addResolution(&sdktools.ToolResolution{
 		ID:              callID,
 		Rejected:        true,
-		RejectionReason: c.fitRejectionReason(reason),
+		RejectionReason: c.fitRejectionReason(validReason(reason)),
 	})
 }
 
@@ -395,6 +396,7 @@ func (c *Conversation) recordClientToolRejection(_ context.Context, callID, reas
 	if closed {
 		return ErrConversationClosed
 	}
+	reason = validReason(reason)
 	if err := c.admitRejection(callID, reason); err != nil {
 		return err
 	}
@@ -423,14 +425,20 @@ func (c *Conversation) fitRejectionReason(reason string) string {
 }
 
 // runeBoundary moves n, an index into reason, back to the start of the
-// character reason[n] is in, so reason[:n] does not end in part of one. A
-// stray continuation byte is a character of its own once utf8.UTFMax-1
-// bytes have been passed.
+// character reason[n] is in, so reason[:n] does not end in part of one.
 func runeBoundary(reason string, n int) int {
-	for back := 0; n > 0 && back < utf8.UTFMax-1 && !utf8.RuneStart(reason[n]); back++ {
+	for n > 0 && !utf8.RuneStart(reason[n]) {
 		n--
 	}
 	return n
+}
+
+// validReason replaces each run of invalid UTF-8 in reason with U+FFFD, so
+// the reason the model is given, and the size it is measured by, do not
+// depend on how the Go release encodes invalid UTF-8 as JSON (Go 1.26
+// writes \ufffd for each invalid byte, Go 1.27 the character itself).
+func validReason(reason string) string {
+	return strings.ToValidUTF8(reason, "\uFFFD")
 }
 
 // Resume continues pipeline execution after all deferred client tools have
