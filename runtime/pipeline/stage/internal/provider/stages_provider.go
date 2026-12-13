@@ -1463,6 +1463,18 @@ func (s *ProviderStage) executeMultiRound(
 	return loop.messages, nil
 }
 
+// keepInterruptedReply appends and persists a streamed round's partial reply
+// when the round failed because it was interrupted, and returns the loop's
+// messages. The turn's context may be the thing that was canceled, and the
+// partial reply is exactly what must not be lost with it.
+func (tl *toolLoop) keepInterruptedReply(ctx context.Context, response *types.Message, round int) []types.Message {
+	if response.FinishReason == types.FinishReasonInterrupted {
+		tl.messages = append(tl.messages, *response)
+		tl.persistMessages(context.WithoutCancel(ctx), round)
+	}
+	return tl.messages
+}
+
 // contextEndedAfterRound is ctx's error when ctx ended before round, a round
 // after the first: the tool loop does not call the provider again once the
 // turn's context is done (its ExecutionTimeout, or the caller's cancel), even
@@ -1998,13 +2010,7 @@ func (s *ProviderStage) executeStreamingMultiRound(
 		}
 		response, hasToolCalls, err := s.executeStreamingRound(ctx, params, output)
 		if err != nil {
-			if response.FinishReason == types.FinishReasonInterrupted {
-				loop.messages = append(loop.messages, response)
-				// The turn's context may be the thing that was canceled, and
-				// the partial reply is exactly what must not be lost with it.
-				loop.persistMessages(context.WithoutCancel(ctx), round)
-			}
-			return loop.messages, err
+			return loop.keepInterruptedReply(ctx, &response, round), err
 		}
 		// Same per-round stamp/handoff as the unary loop — the next round's
 		// streamingRoundParams re-read acc.systemPrompt and loop.providerTools,
