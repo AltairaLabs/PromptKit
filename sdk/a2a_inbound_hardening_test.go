@@ -22,12 +22,18 @@ var inboundVersions = []a2a.ProtocolVersion{a2a.ProtocolVersion03, a2a.ProtocolV
 // inboundModes names message/send (false) and message/stream (true).
 var inboundModes = map[bool]string{false: "/send", true: "/stream"}
 
+// blockingSend makes message/send wait for the turn to end at both protocol
+// versions: 1.0 waits by default, but 0.3 answers after a short settle time
+// unless the request sets blocking, and a turn still running then is
+// reported as working.
+var blockingSend = &a2a.SendMessageConfiguration{Blocking: true}
+
 // inboundTurn sends msg over message/send, or message/stream when stream is
 // set, and returns the task's id and how its turn ended: the last task state
 // and the text of its status message.
 func inboundTurn(t *testing.T, client *a2a.Client, msg *a2a.Message, stream bool) (taskID, outcome string) {
 	t.Helper()
-	req := &a2a.SendMessageRequest{Message: *msg}
+	req := &a2a.SendMessageRequest{Message: *msg, Configuration: blockingSend}
 	if !stream {
 		task, err := client.SendMessage(context.Background(), req)
 		require.NoError(t, err)
@@ -101,7 +107,8 @@ func TestA2AServer_ClientToolResultIsHeldToMaxMessageSize(t *testing.T) {
 
 				ask := func() *a2a.Task {
 					task, err := client.SendMessage(context.Background(), &a2a.SendMessageRequest{
-						Message: a2a.Message{Role: a2a.RoleUser, Parts: []a2a.Part{{Text: a2aTextPtr("where am I")}}},
+						Configuration: blockingSend,
+						Message:       a2a.Message{Role: a2a.RoleUser, Parts: []a2a.Part{{Text: a2aTextPtr("where am I")}}},
 					})
 					require.NoError(t, err)
 					require.Equal(t, a2a.TaskStateInputRequired, task.Status.State)

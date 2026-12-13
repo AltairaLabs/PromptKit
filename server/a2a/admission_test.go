@@ -83,12 +83,18 @@ var _ AdmittingConversation = (*admittingConv)(nil)
 
 var errTooBig = errors.New("message exceeds maximum size: 9 bytes exceeds limit of 4 bytes")
 
+// blockingSend makes message/send wait for the turn to end at both protocol
+// versions: 1.0 waits by default, but 0.3 answers after a short settle time
+// unless the request sets blocking, and a turn still running then is
+// reported as working.
+var blockingSend = &a2a.SendMessageConfiguration{Blocking: true}
+
 // admissionTurn sends msg over message/send, or message/stream when stream is
 // set, and returns the task's id and how its turn ended: its last state and
 // the text of its status message.
 func admissionTurn(t *testing.T, client *a2a.Client, msg *a2a.Message, stream bool) (taskID, outcome string) {
 	t.Helper()
-	req := &a2a.SendMessageRequest{Message: *msg}
+	req := &a2a.SendMessageRequest{Message: *msg, Configuration: blockingSend}
 	text := func(m *a2a.Message) string {
 		if m == nil || len(m.Parts) == 0 || m.Parts[0].Text == nil {
 			return ""
@@ -194,7 +200,8 @@ func TestAdmission_RefusedToolResultFailsTheTask(t *testing.T) {
 				client := admissionClient(t, conv, v)
 
 				answer := func(results ...string) (string, string) {
-					first, err := client.SendMessage(context.Background(), &a2a.SendMessageRequest{Message: userMessage("")})
+					first, err := client.SendMessage(context.Background(),
+						&a2a.SendMessageRequest{Message: userMessage(""), Configuration: blockingSend})
 					require.NoError(t, err)
 					require.Equal(t, a2a.TaskStateInputRequired, first.Status.State)
 					msg := a2a.Message{MessageID: "m2", TaskID: first.ID, Role: a2a.RoleUser}
@@ -244,7 +251,8 @@ func TestAdmission_DeclinedCallsReasonIsAdmittedAsItsResult(t *testing.T) {
 	client := admissionClient(t, conv, a2a.ProtocolVersion10)
 
 	decline := func(reason string) string {
-		first, err := client.SendMessage(context.Background(), &a2a.SendMessageRequest{Message: userMessage("")})
+		first, err := client.SendMessage(context.Background(),
+			&a2a.SendMessageRequest{Message: userMessage(""), Configuration: blockingSend})
 		require.NoError(t, err)
 		require.Equal(t, a2a.TaskStateInputRequired, first.Status.State)
 		_, outcome := admissionTurn(t, client, &a2a.Message{
