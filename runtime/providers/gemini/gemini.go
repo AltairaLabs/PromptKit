@@ -393,18 +393,17 @@ type geminiSafetyRating struct {
 // applyRequestDefaults resolves req's sampling parameters and output-token
 // limit against the provider defaults.
 func (p *Provider) applyRequestDefaults(req *providers.PredictionRequest) (providers.Sampling, int) {
-	return p.sampling(req, false), providers.ResolveMaxTokens(req.MaxTokens, p.defaults)
+	return p.sampling(req), providers.ResolveMaxTokens(req.MaxTokens, p.defaults)
 }
 
 // sampling resolves the temperature and top_p req sends (see
-// providers.ResolveSampling). generateContent takes a top_p of 0;
-// topPZeroInvalid is for an API that does not. A parameter in
-// unsupported_params, or one the API rejected for this model, is not sent.
-func (p *Provider) sampling(req *providers.PredictionRequest, topPZeroInvalid bool) providers.Sampling {
+// providers.ResolveSampling). generateContent and the Interactions API both
+// take a top_p of 0. A parameter in unsupported_params, or one the API
+// rejected for this model, is not sent.
+func (p *Provider) sampling(req *providers.PredictionRequest) providers.Sampling {
 	return providers.ResolveSampling(req, p.defaults, providers.SamplingRules{
-		ProviderID:      p.ID(),
-		Supported:       p.ParamSupported,
-		TopPZeroInvalid: topPZeroInvalid,
+		ProviderID: p.ID(),
+		Supported:  p.ParamSupported,
 	})
 }
 

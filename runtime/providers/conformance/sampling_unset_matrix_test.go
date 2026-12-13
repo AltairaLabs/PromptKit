@@ -49,7 +49,7 @@ func samplingProviderCases() []samplingProviderCase {
 		{name: "gemini_interactions", spec: providers.ProviderSpec{Type: "gemini", Model: "gemini-2.5-flash",
 			AdditionalConfig: map[string]any{"api_mode": "interactions"}},
 			reply:  `{"id":"i","status":"completed","outputs":[{"type":"text","text":"ok"}]}`,
-			config: "generation_config", topP: "top_p", topPZeroInvalid: true},
+			config: "generation_config", topP: "top_p"},
 		{name: "vllm", spec: providers.ProviderSpec{Type: "vllm", Model: "qwen3"}, reply: openAIReply,
 			topP: "top_p", topPZeroInvalid: true},
 		{name: "ollama", spec: providers.ProviderSpec{Type: "ollama", Model: "llama3"}, reply: openAIReply,
