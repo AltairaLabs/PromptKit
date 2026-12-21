@@ -99,7 +99,7 @@ The pack's `skills` array lists skill sources. Each entry takes one of three sha
 }
 ```
 
-A directory source registers every `SKILL.md` found beneath it, at any depth. Relative paths resolve against the process working directory, not the pack file's directory.
+A directory source registers every `SKILL.md` found beneath it, at any depth. Relative paths resolve against the process working directory, not the pack file's directory. A source path that is a symlink to a directory is followed, and its skills keep the source's path, so a workflow state's `skills` filter written against it still matches. Symlinks below the source directory are not followed. A directory source with no `SKILL.md` beneath it is logged at WARN (`skills: no skills found in source directory`), naming the path.
 
 An inline skill has no directory, so `skill__read_resource` fails for it and a path filter on a workflow state never admits it.
 
