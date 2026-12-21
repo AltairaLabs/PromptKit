@@ -289,6 +289,9 @@ func newEvalMiddleware(conv *Conversation) *evalMiddleware {
 	for _, h := range conv.config.evalHooks {
 		runner.AddHook(h)
 	}
+	if pct := conv.config.evalDefaultSample; pct != nil {
+		runner.SetDefaultSamplePercentage(*pct)
+	}
 
 	// Build emitter from event bus (nil-safe), populating session ID if available.
 	emitter := conv.newEmitter(conv.config.eventBus)

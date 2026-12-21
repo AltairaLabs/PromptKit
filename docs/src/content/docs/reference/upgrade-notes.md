@@ -160,6 +160,10 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Evals: a host sets the default sample rate
+
+`sdk.WithDefaultEvalSamplePercentage(pct)` (and `evals.WithDefaultSamplePercentage` on a runner) sets the rate for a sampled eval that sets no `sample_percentage`, in place of 5%. An eval's own rate still wins. Nothing changes unless you set it.
+
 ### Skills: a symlinked skills directory is followed
 
 A skills source whose path was a symlink to a directory registered no skills, and nothing said so, so every `skill__activate` call failed with `skill "<name>" not found`. The link is now followed, and the skills keep the source's path. A directory source that finds no `SKILL.md` is logged at WARN, naming its path.

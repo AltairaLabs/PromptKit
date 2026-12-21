@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/inference"
@@ -23,6 +24,9 @@ type EvalRunner struct {
 	emitter  *events.Emitter   // optional: emits eval.completed/failed events
 	hooks    []EvalHook        // optional: observers invoked per result
 	rejected map[string]string // optional: def id -> why it must not run
+	// defaultSample is the sample rate for a sampled eval with no
+	// sample_percentage of its own; nil means DefaultSamplePercentage.
+	defaultSample *float64
 }
 
 // RunnerOption configures an EvalRunner.
@@ -31,6 +35,16 @@ type RunnerOption func(*EvalRunner)
 // WithTimeout sets the per-eval execution timeout.
 func WithTimeout(d time.Duration) RunnerOption {
 	return func(r *EvalRunner) { r.timeout = d }
+}
+
+// WithDefaultSamplePercentage sets the sample rate (0–100) the runner uses
+// for a sampled eval (sample_turns, sample_sessions) that sets no
+// sample_percentage of its own, in place of DefaultSamplePercentage. An
+// eval's own sample_percentage still wins. It lets a host decide how often
+// a pack's evals run without rewriting the pack. A rate outside 0–100, or
+// NaN, is ignored with a warning, and the runner keeps its default.
+func WithDefaultSamplePercentage(pct float64) RunnerOption {
+	return func(r *EvalRunner) { r.SetDefaultSamplePercentage(pct) }
 }
 
 // WithEmitter configures the runner to emit eval.completed/eval.failed events.
@@ -63,9 +77,10 @@ func WithEvalHook(h EvalHook) RunnerOption {
 // mutate the source. The emitter is dropped; wire a fresh one with SetEmitter.
 func (r *EvalRunner) Clone() *EvalRunner {
 	clone := &EvalRunner{
-		registry: r.registry,
-		timeout:  r.timeout,
-		rejected: r.rejected,
+		registry:      r.registry,
+		timeout:       r.timeout,
+		rejected:      r.rejected,
+		defaultSample: r.defaultSample,
 	}
 	if len(r.hooks) > 0 {
 		clone.hooks = make([]EvalHook, len(r.hooks))
@@ -89,6 +104,17 @@ func (r *EvalRunner) SetEmitter(e *events.Emitter) {
 	r.emitter = e
 }
 
+// SetDefaultSamplePercentage sets the runner's default sample rate, as
+// WithDefaultSamplePercentage does. Call it during setup, before evals start
+// running; there is no locking.
+func (r *EvalRunner) SetDefaultSamplePercentage(pct float64) {
+	if math.IsNaN(pct) || pct < 0 || pct > 100 {
+		logger.Warn("evals: ignoring a default sample percentage outside 0–100", "sample_percentage", pct)
+		return
+	}
+	r.defaultSample = &pct
+}
+
 // AddHook appends an EvalHook to the runner. Call it during setup, before evals
 // start running; there is no locking. Nil hooks are ignored.
 func (r *EvalRunner) AddHook(h EvalHook) {
@@ -110,6 +136,15 @@ func NewEvalRunner(
 		opt(r)
 	}
 	return r
+}
+
+// samplePercentage is def's sample rate: its own, else the runner's
+// default, else DefaultSamplePercentage.
+func (r *EvalRunner) samplePercentage(def *EvalDef) float64 {
+	if def.SamplePercentage == nil && r.defaultSample != nil {
+		return *r.defaultSample
+	}
+	return SamplePercentage(def)
 }
 
 // RunTurnEvals runs turn-level evals (every_turn and sample_turns triggers).
@@ -275,7 +310,7 @@ func (r *EvalRunner) runOne(
 	}
 
 	// Check sampling
-	if !ShouldRun(EvalTrigger(def.Trigger), SamplePercentage(def), trigCtx) {
+	if !ShouldRun(EvalTrigger(def.Trigger), r.samplePercentage(def), trigCtx) {
 		logger.Debug("evals: skipping eval, sampling excluded", "eval_id", def.ID)
 		return nil
 	}
