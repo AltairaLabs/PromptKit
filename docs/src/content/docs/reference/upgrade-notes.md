@@ -160,6 +160,15 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Skills: a symlinked skills directory is followed
+
+A skills source whose path was a symlink to a directory registered no skills, and nothing said so, so every `skill__activate` call failed with `skill "<name>" not found`. The link is now followed, and the skills keep the source's path. A directory source that finds no `SKILL.md` is logged at WARN, naming its path.
+
+| If you | You will see | Change |
+|---|---|---|
+| Point a skills source at a symlink to a directory | its skills are registered | drop a per-skill-directory workaround if you used one |
+| Point a skills source at a directory with no `SKILL.md` | a WARN `skills: no skills found in source directory` naming it | fix the path, or ignore it if the directory is meant to be empty |
+
 ### Tools: the repeated-call breaker compares results
 
 The repeated-identical-call breaker counted every call with the same tool and arguments across the turn, so a state-reading call made again after other calls changed what it reads (`write_file`, `check`, `write_file`, `check`, ...) was skipped on its third use and ended the turn on its fourth. It now skips a call when the previous `MaxIdenticalToolCalls` - 1 calls of it got the same result and no other call that ran has got a new result since: a new result, for that call or any other call that ran, starts the count again. A call that did not run (refused, or rejected for its arguments) restarts nothing. A turn whose calls keep getting the results they got before is still caught, so a round repeated verbatim still is, a round or two later than before. Results compare by content and error message, a call held pending counts as the same result each time, and latency is not compared.

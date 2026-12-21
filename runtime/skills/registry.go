@@ -112,26 +112,35 @@ func (r *Registry) resolveSource(src *SkillSource) (SkillSource, error) {
 
 // discoverDirectory walks a directory looking for SKILL.md files and registers each skill found.
 // Must be called with r.mu held.
+//
+// A source directory that is a symlink is followed: filepath.Walk lstats its
+// root, so the walk starts at the link's target, and each skill is presented
+// under the path the source named, so workflow filters written against it
+// still match. A source that yields no SKILL.md is reported at Warn, naming
+// it: a wrong path or an empty directory is otherwise silent.
 func (r *Registry) discoverDirectory(src SkillSource) error {
 	absDir, err := filepath.Abs(src.EffectiveDir())
 	if err != nil {
 		return fmt.Errorf("resolving directory path: %w", err)
 	}
+	walkRoot := walkRootOf(absDir)
 
-	return filepath.Walk(absDir, func(path string, info os.FileInfo, err error) error {
+	found := 0
+	err = filepath.Walk(walkRoot, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
 		if info.IsDir() || info.Name() != skillMDFile {
 			return nil
 		}
+		found++
 
 		meta, parseErr := ParseSkillMetadata(path)
 		if parseErr != nil {
 			return fmt.Errorf("parsing %s: %w", path, parseErr)
 		}
 
-		skillDir := filepath.Dir(path)
+		skillDir := underSource(absDir, walkRoot, filepath.Dir(path))
 		virtualPath := computeVirtualPath(absDir, skillDir, src.MountAs)
 		if existing, exists := r.skills[meta.Name]; exists {
 			// First source wins and the later copy's content is dropped; only
@@ -155,6 +164,35 @@ func (r *Registry) discoverDirectory(src SkillSource) error {
 		}
 		return nil
 	})
+	if err == nil && found == 0 {
+		logger.Warn("skills: no skills found in source directory", "path", absDir)
+	}
+	return err
+}
+
+// walkRootOf returns where to walk a source at absDir: the directory a
+// symlink to a directory points at, or absDir itself for anything else (a
+// directory, a SKILL.md file named directly or through a link, or a path that
+// does not resolve), which filepath.Walk handles as it always has.
+func walkRootOf(absDir string) string {
+	if info, err := os.Stat(absDir); err != nil || !info.IsDir() {
+		return absDir
+	}
+	resolved, err := filepath.EvalSymlinks(absDir)
+	if err != nil {
+		return absDir
+	}
+	return resolved
+}
+
+// underSource returns path, found walking walkRoot (the source directory
+// absDir with its symlinks resolved), as the same path under absDir.
+func underSource(absDir, walkRoot, path string) string {
+	rel, err := filepath.Rel(walkRoot, path)
+	if err != nil {
+		return path
+	}
+	return filepath.Join(absDir, rel)
 }
 
 // computeVirtualPath returns the path that consumers see for a discovered skill.
