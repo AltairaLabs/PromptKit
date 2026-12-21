@@ -1894,10 +1894,14 @@ func WithMemoryContextFormatter(fn memory.ContextFormatter) MemoryOption {
 // WithExecutionTimeout sets a hard limit on how long one pipeline execution may
 // run. By default there is no execution limit and the idle timeout
 // ([WithIdleTimeout]) is the liveness check. Pass 0 to remove a limit set
-// earlier. Duplex sessions ([OpenDuplex], [OpenVoice]: realtime, VAD or
-// [WithIngestion]) never apply this limit: one execution runs for the whole
-// session, so it would end the session rather than bound a turn. A turn that
-// reaches it fails with an error that matches stage.ErrExecutionTimeout and
+// earlier. A VAD or [WithIngestion] session ([OpenDuplex], [OpenVoice]) runs
+// one execution for its whole life, so there the limit bounds each turn
+// instead: the turn's generation, its model calls and tool rounds, and
+// handing on its streamed reply. The session goes on after a turn that
+// reaches it, with what the user said and the tool rounds that completed
+// kept. A realtime session
+// has no such turns and never applies it. A turn that reaches the limit fails
+// with an error that matches stage.ErrExecutionTimeout and
 // [ErrBudgetExhausted], with the limit "max_execution_time".
 //
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
