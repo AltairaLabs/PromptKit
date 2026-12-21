@@ -204,6 +204,15 @@ func (s *ProviderStage) SetWorkflowStateResolver(r WorkflowStateResolver) {
 
 // ProviderConfig contains configuration for the provider stage.
 type ProviderConfig struct {
+	// TurnTimeout bounds each turn of a streaming (continuous-input) session,
+	// a cascaded or VAD one: the turn's generation, from its first model call
+	// to its last, tool rounds and handing on its streamed reply included. A
+	// turn that reaches it fails with an error that wraps
+	// core.ErrExecutionTimeout; what the user said and the tool rounds that
+	// completed stay in the history, and the session goes on. Zero, the
+	// default, leaves a turn unbounded. It does not apply to a unary
+	// execution, which the pipeline's ExecutionTimeout bounds.
+	TurnTimeout time.Duration
 	// MaxTokens limits the tokens in a response. Zero leaves the provider's default.
 	MaxTokens int
 	// Temperature is the sampling temperature. Zero is the provider's default
@@ -1139,6 +1148,12 @@ func (s *ProviderStage) fireStreamingTurn(
 		metadata:     metadata,
 	}
 
+	if d := s.turnTimeout(); d > 0 {
+		var cancel context.CancelFunc
+		genCtx, cancel = context.WithTimeoutCause(genCtx, d, core.ErrExecutionTimeout)
+		defer cancel()
+	}
+
 	var full []types.Message
 	var err error
 	if s.callProvider().SupportsStreaming() {
@@ -1147,7 +1162,7 @@ func (s *ProviderStage) fireStreamingTurn(
 		full, err = s.executeMultiRound(genCtx, acc)
 	}
 	if err != nil {
-		return s.endFailedStreamingTurn(forwardCtx, err, full, history, pending, output)
+		return s.endFailedStreamingTurn(forwardCtx, turnTimedOut(genCtx, err), full, history, pending, output)
 	}
 
 	// full = (history + pending) + new assistant/tool messages. The user
@@ -1166,6 +1181,26 @@ func (s *ProviderStage) fireStreamingTurn(
 	return core.SendStreamElement(forwardCtx, endOfTurnFor(full[min(newStart, len(full)):], turn), output)
 }
 
+// turnTimeout is the configured TurnTimeout, zero when there is none.
+func (s *ProviderStage) turnTimeout() time.Duration {
+	if s.config == nil {
+		return 0
+	}
+	return s.config.TurnTimeout
+}
+
+// turnTimedOut returns err, from a turn whose generation ran under genCtx,
+// wrapped in core.ErrExecutionTimeout when the turn's TurnTimeout ended it
+// (the deadline passed and err is the deadline's, not a failure of its own),
+// so the caller can tell the limit from its own cancellation.
+func turnTimedOut(genCtx context.Context, err error) error {
+	if errors.Is(context.Cause(genCtx), core.ErrExecutionTimeout) && errors.Is(err, context.DeadlineExceeded) &&
+		!errors.Is(err, core.ErrExecutionTimeout) {
+		return fmt.Errorf("%w: %w", core.ErrExecutionTimeout, err)
+	}
+	return err
+}
+
 // endFailedStreamingTurn ends a streaming turn whose generation returned err.
 // full is what the tool loop produced (history + pending + any partial reply).
 func (s *ProviderStage) endFailedStreamingTurn(
@@ -1175,6 +1210,9 @@ func (s *ProviderStage) endFailedStreamingTurn(
 	newStart := len(*history) + len(pending)
 	if ep, ok := tools.IsErrToolsPending(err); ok && forwardCtx.Err() == nil {
 		return s.holdStreamingTurn(forwardCtx, ep.Pending, full, newStart, history, output)
+	}
+	if errors.Is(err, core.ErrExecutionTimeout) && forwardCtx.Err() == nil {
+		return s.endTimedOutTurn(forwardCtx, err, full, newStart, history, pending, output)
 	}
 	if !endsInterrupted(full) && errors.Is(err, context.Canceled) && forwardCtx.Err() == nil {
 		// A barge-in after one or more rounds completed (a tool ran, its
@@ -1208,6 +1246,28 @@ func (s *ProviderStage) endFailedStreamingTurn(
 		return nil
 	}
 	logger.Error("ProviderStage streaming turn failed", "error", err)
+	return core.SendStreamElement(forwardCtx, core.NewErrorElement(err), output)
+}
+
+// endTimedOutTurn ends a streaming turn its TurnTimeout cut. Like a
+// barge-in it keeps what happened: what the user said, and the tool rounds
+// that completed (emitted for the transcript, their calls and results as
+// pairs), so the next turn sees them. Then it reports err; the session goes
+// on.
+func (s *ProviderStage) endTimedOutTurn(
+	forwardCtx context.Context, err error, full []types.Message, newStart int,
+	history *[]types.Message, pending []types.Message, output chan<- core.StreamElement,
+) error {
+	rounds := completedRounds(full[min(newStart, len(full)):])
+	if emitErr := s.emitResponseMessages(forwardCtx, rounds, output); emitErr != nil {
+		return emitErr
+	}
+	kept := make([]types.Message, 0, len(*history)+len(pending)+len(rounds))
+	kept = append(kept, *history...)
+	kept = append(kept, pending...)
+	kept = append(kept, rounds...)
+	*history = kept
+	logger.Warn("ProviderStage streaming turn reached its timeout", "error", err)
 	return core.SendStreamElement(forwardCtx, core.NewErrorElement(err), output)
 }
 

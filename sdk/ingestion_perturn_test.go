@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -171,10 +173,11 @@ func TestOpenDuplexWithIngestion_FiresAgentPerTurn(t *testing.T) {
 }
 
 // A WithIngestion (or VAD) session runs one pipeline execution for its whole
-// life, so WithExecutionTimeout is not applied there, as on a realtime
-// session: a turn sent after the timeout has passed since the session's first
-// input still reaches the model. Applied, it ended the session at the timeout.
-func TestOpenDuplexWithIngestion_IgnoresExecutionTimeout(t *testing.T) {
+// life, so WithExecutionTimeout does not bound that execution, only each
+// turn: a turn sent after the timeout has passed since the session's first
+// input still reaches the model. Applied to the execution, it ended the
+// session at the timeout.
+func TestOpenDuplexWithIngestion_ExecutionTimeoutDoesNotEndTheSession(t *testing.T) {
 	packFile := writeIngestionTestPack(t)
 	prov := &recordingTurnProvider{}
 	ingest := IngestionFunc(func(b *stage.PipelineBuilder) (string, error) {
@@ -205,4 +208,66 @@ func TestOpenDuplexWithIngestion_IgnoresExecutionTimeout(t *testing.T) {
 
 	require.Eventually(t, func() bool { return prov.turnCount() == 2 }, 5*time.Second, 10*time.Millisecond,
 		"a turn after the timeout has passed since the first input still reaches the model")
+}
+
+// stallFirstTurnProvider blocks its first call until the call's context ends,
+// and answers the rest as recordingTurnProvider does.
+type stallFirstTurnProvider struct {
+	recordingTurnProvider
+	stalled atomic.Bool
+}
+
+func (p *stallFirstTurnProvider) Predict(
+	ctx context.Context, req providers.PredictionRequest,
+) (providers.PredictionResponse, error) {
+	if p.stalled.CompareAndSwap(false, true) {
+		<-ctx.Done()
+		return providers.PredictionResponse{}, ctx.Err()
+	}
+	return p.recordingTurnProvider.Predict(ctx, req)
+}
+
+// On a WithIngestion (or VAD) session WithExecutionTimeout bounds each turn:
+// a turn that runs past it fails with the execution-timeout error, and the
+// session goes on to answer the next turn (#3094).
+func TestOpenDuplexWithIngestion_ExecutionTimeoutBoundsEachTurn(t *testing.T) {
+	packFile := writeIngestionTestPack(t)
+	prov := &stallFirstTurnProvider{}
+	ingest := IngestionFunc(func(b *stage.PipelineBuilder) (string, error) {
+		b.AddStage(newTurnEmitterStage("turn_emitter"))
+		return "turn_emitter", nil
+	})
+
+	conv, err := OpenDuplex(packFile, "main",
+		WithProvider(prov),
+		WithSkipSchemaValidation(),
+		WithIngestion(ingest),
+		WithExecutionTimeout(50*time.Millisecond),
+	)
+	require.NoError(t, err)
+	defer func() { _ = conv.Close() }()
+	responseCh, err := conv.Response()
+	require.NoError(t, err)
+	turnErrs := make(chan error, 4)
+	go func() {
+		for chunk := range responseCh {
+			if chunk.Error != nil {
+				turnErrs <- chunk.Error
+			}
+		}
+	}()
+
+	ctx := context.Background()
+	require.NoError(t, conv.SendChunk(ctx, &providers.StreamChunk{Content: "slow turn", Source: "caller"}))
+	select {
+	case turnErr := <-turnErrs:
+		assert.ErrorIs(t, turnErr, ErrBudgetExhausted)
+		assert.ErrorIs(t, turnErr, stage.ErrExecutionTimeout)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stalled turn never failed")
+	}
+
+	require.NoError(t, conv.SendChunk(ctx, &providers.StreamChunk{Content: "next turn", Source: "caller"}))
+	require.Eventually(t, func() bool { return prov.turnCount() == 1 }, 5*time.Second, 10*time.Millisecond,
+		"the session answers the turn after the one that timed out")
 }

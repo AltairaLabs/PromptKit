@@ -243,6 +243,9 @@ func vadProviderConfig(cfg *Config) *stage.ProviderConfig {
 		// utterance — rather than the unary default that drains the whole
 		// input channel and fires once at session close (#1644).
 		Streaming: true,
+		// WithExecutionTimeout bounds each voice turn, as it bounds a text
+		// turn; the session itself has no ceiling (#3094).
+		TurnTimeout: turnTimeout(cfg),
 		// The same opt-out from media-part validation as text.
 		SkipContentValidation: cfg.SkipContentValidation,
 		// Provider hooks read the pack's declaration of the prompt the model

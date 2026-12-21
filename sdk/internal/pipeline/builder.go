@@ -596,7 +596,9 @@ func pipelineConfigFor(cfg *Config) *stage.PipelineConfig {
 	case cfg.continuousInput():
 		// A duplex session (realtime, VAD or a custom ingestion graph) runs
 		// one execution for its whole life, so an execution timeout would end
-		// the session, not bound a turn: it is not applied.
+		// the session, not bound a turn: it is not applied to the execution.
+		// A VAD or ingestion session's provider stage bounds each turn with
+		// it instead (turnTimeout).
 		pc.ExecutionTimeout = 0
 	case cfg.ExecutionTimeout != nil:
 		pc.ExecutionTimeout = *cfg.ExecutionTimeout
@@ -607,6 +609,19 @@ func pipelineConfigFor(cfg *Config) *stage.PipelineConfig {
 		pc.IdleTimeout = *cfg.IdleTimeout
 	}
 	return pc
+}
+
+// turnTimeout is the per-turn ceiling for a cascaded or VAD session
+// (stage.ProviderConfig.TurnTimeout): the execution timeout, which such a
+// session's one long execution does not apply (pipelineConfigFor). The
+// provider stage reads it only on a streaming turn, so a unary conversation,
+// whose execution is its turn and is bounded by the pipeline, and a realtime
+// session, which has no such turns, never apply it.
+func turnTimeout(cfg *Config) time.Duration {
+	if cfg.ExecutionTimeout == nil {
+		return 0
+	}
+	return *cfg.ExecutionTimeout
 }
 
 // callOrigin is the run, session and conversation the conversation's tool
@@ -1110,6 +1125,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			CallOrigin:       callOrigin(cfg),
 			BlockedMessage:   cfg.BlockedMessage,
 			Streaming:        cfg.Ingestion != nil,
+			TurnTimeout:      turnTimeout(cfg),
 
 			StructuredOutputMode:  cfg.StructuredOutputMode,
 			PromptDeclarations:    cfg.PromptDeclarations,

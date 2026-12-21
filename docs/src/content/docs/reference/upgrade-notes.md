@@ -160,6 +160,14 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### WithExecutionTimeout bounds each turn of a VAD or ingestion session
+
+A VAD or `WithIngestion` session applied no execution timeout, so a turn whose model call or tool round stalled after the caller stopped speaking had no ceiling. `WithExecutionTimeout` now bounds each such turn: its model calls and tool rounds, and handing on its streamed reply. A turn that reaches it fails with an error that matches `stage.ErrExecutionTimeout` and `sdk.ErrBudgetExhausted`, delivered on the response channel. What the user said and the tool rounds that completed stay in the conversation, and the session goes on. This replaces the rule in [A duplex session ignores WithExecutionTimeout](#a-duplex-session-ignores-withexecutiontimeout) for VAD and ingestion sessions. A realtime session is unchanged: it has no turns of its own to bound.
+
+| If you | You will see | Change |
+|---|---|---|
+| Set `WithExecutionTimeout` on a VAD or `WithIngestion` session | a turn that runs past it ends with an error chunk; later turns still run | raise the limit if your turns legitimately take longer, or leave it unset for no ceiling |
+
 ### Skills: a symlinked skills directory is followed
 
 A skills source whose path was a symlink to a directory registered no skills, and nothing said so, so every `skill__activate` call failed with `skill "<name>" not found`. The link is now followed, and the skills keep the source's path. A directory source that finds no `SKILL.md` is logged at WARN, naming its path.
@@ -270,7 +278,7 @@ Providers could not tell an unset `temperature` or `top_p` from an explicit `0`.
 
 ### A duplex session ignores WithExecutionTimeout
 
-A VAD or `WithIngestion` session runs one pipeline execution for its whole life, so `WithExecutionTimeout` counted from the session's first input and ended the session, not a turn: every turn after the limit failed with `pipeline execution timeout` (from v2.26.0, the session ended at the limit). It is no longer applied to any duplex session, as it never was to a realtime one.
+A VAD or `WithIngestion` session runs one pipeline execution for its whole life, so `WithExecutionTimeout` counted from the session's first input and ended the session, not a turn: every turn after the limit failed with `pipeline execution timeout` (from v2.26.0, the session ended at the limit). It is no longer applied to any duplex session, as it never was to a realtime one. (A later release applies it to each turn of a VAD or `WithIngestion` session; see [WithExecutionTimeout bounds each turn of a VAD or ingestion session](#withexecutiontimeout-bounds-each-turn-of-a-vad-or-ingestion-session).)
 
 | If you | You will see | Change |
 |---|---|---|
