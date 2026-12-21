@@ -3,7 +3,9 @@ package sdk
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
+	"math"
 	"sync"
 	"testing"
 	"time"
@@ -17,6 +19,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/inference"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/metrics"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/pack"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
@@ -1340,4 +1343,15 @@ func TestEvalMiddleware_NoRegistryLeavesContextClean(t *testing.T) {
 	defer probe.mu.Unlock()
 	require.True(t, probe.ran)
 	require.Nil(t, probe.seen, "no registry configured → FromContext should stay nil")
+}
+
+// A default eval sample rate outside 0–100 fails Open.
+func TestWithDefaultEvalSamplePercentage_OutOfRangeFailsOpen(t *testing.T) {
+	for _, pct := range []float64{-1, 100.5, math.NaN()} {
+		_, err := Open(writeWorkflowTestPack(t, noWorkflowPackJSON), "chat",
+			WithProvider(mock.NewProvider("m", "m", false)), WithSkipSchemaValidation(),
+			WithDefaultEvalSamplePercentage(pct))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "WithDefaultEvalSamplePercentage: "+fmt.Sprint(pct)+" is outside 0–100")
+	}
 }

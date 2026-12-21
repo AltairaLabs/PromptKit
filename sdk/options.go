@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/url"
 	"slices"
 	"sort"
@@ -363,6 +364,10 @@ type config struct {
 	evalTriggers       []evals.EvalTrigger
 	evalsDisabled      bool
 	maxConcurrentEvals int
+
+	// evalDefaultSample is WithDefaultEvalSamplePercentage's rate; nil leaves
+	// the runner's own.
+	evalDefaultSample *float64
 
 	// Workflow context carry-forward (used by OpenWorkflow)
 	contextCarryForward bool
@@ -4319,6 +4324,31 @@ func WithEvalRunner(r *evals.EvalRunner) Option {
 func WithEvalRegistry(r *evals.EvalTypeRegistry) Option {
 	return func(c *config) error {
 		c.evalRegistry = r
+		return nil
+	}
+}
+
+// WithDefaultEvalSamplePercentage sets the sample rate (0–100) for the
+// pack's sampled evals (sample_turns, sample_sessions) that set no
+// sample_percentage of their own, in place of evals.DefaultSamplePercentage
+// (5). An eval's own sample_percentage still wins. It lets a host decide how
+// often a pack's evals run without rewriting the pack.
+//
+// It applies to the runner the conversation builds and to one supplied with
+// WithEvalRunner, whose own default it replaces for this conversation. A
+// value outside 0–100 fails Open.
+//
+// Example:
+//
+//	conv, _ := sdk.Open("./chat.pack.json", "assistant",
+//	    sdk.WithDefaultEvalSamplePercentage(100), // every sampled eval, every time
+//	)
+func WithDefaultEvalSamplePercentage(pct float64) Option {
+	return func(c *config) error {
+		if math.IsNaN(pct) || pct < 0 || pct > 100 {
+			return fmt.Errorf("WithDefaultEvalSamplePercentage: %v is outside 0–100", pct)
+		}
+		c.evalDefaultSample = &pct
 		return nil
 	}
 }

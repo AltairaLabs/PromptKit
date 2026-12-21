@@ -156,6 +156,16 @@ conv, err := sdk.Resume(conversationID, "./app.pack.json", "chat",
 
 Without `WithEvalTriggers` every trigger runs. Triggers match exactly: list `evals.TriggerSampleTurns` too if the pack samples turns, and `evals.TriggerOnWorkflowStep` in a workflow that has step evals. The option composes with `WithEvalGroups`, and an unknown trigger, or none, fails `Open`.
 
+A sampled eval (`sample_turns`, `sample_sessions`) with no `sample_percentage` of its own runs at 5% by default. The host sets that rate without editing the pack:
+
+```go
+conv, err := sdk.Open("./app.pack.json", "chat",
+    sdk.WithDefaultEvalSamplePercentage(100), // every sampled eval that sets no rate, every time
+)
+```
+
+An eval's own `sample_percentage` still wins. The option applies to the conversation's runner, including one passed with `WithEvalRunner`; a runner built directly takes `evals.WithDefaultSamplePercentage`. A value outside 0–100 fails `Open`.
+
 A worker that runs these evals from an event bus uses `evals.EvalWorker`. It runs turn events from `eval.turn.*`, session events from `eval.session.*` (publish one at each close) and conversation events from `eval.conversation.*` (publish one when the conversation is finished).
 
 ## Supply a judge

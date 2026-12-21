@@ -120,6 +120,7 @@ var mxCoverage = map[string]string{
 	"WithEmbeddingProvider":                   "none: chooses or authenticates a provider; the matrix's recording provider stands in for any provider",
 	"WithEvalGroups":                          "feature: WithEvalGroups runs only the selected group",
 	"WithEvalHook":                            "feature: pack evals and WithEvalHook run for the turn",
+	"WithDefaultEvalSamplePercentage":         "feature: WithDefaultEvalSamplePercentage samples the pack's evals",
 	"WithEvalRegistry":                        "feature: WithEvalGroups runs only the selected group",
 	"WithEvalRunner":                          "feature: WithEvalRunner runs the pack's evals",
 	"WithEvalTriggers":                        "feature: WithEvalTriggers runs only the selected trigger",
