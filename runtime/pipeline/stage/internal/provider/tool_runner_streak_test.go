@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -15,8 +16,9 @@ import (
 )
 
 // projectExec is a project a turn edits: "write" changes it, "check" and
-// "status" report it. "status" always gives the same answer.
-type projectExec struct{ version int }
+// "status" report it. "status" always gives the same answer. A round's calls
+// run concurrently, so the version is atomic.
+type projectExec struct{ version atomic.Int64 }
 
 func (e *projectExec) Name() string { return "project" }
 
@@ -25,10 +27,10 @@ func (e *projectExec) Execute(
 ) (json.RawMessage, error) {
 	switch d.Name {
 	case "write":
-		e.version++
+		e.version.Add(1)
 		return json.RawMessage(`"written"`), nil
 	case "check":
-		return json.RawMessage(fmt.Sprintf(`"version %d"`, e.version)), nil
+		return json.RawMessage(fmt.Sprintf(`"version %d"`, e.version.Load())), nil
 	}
 	return json.RawMessage(`"idle"`), nil
 }
