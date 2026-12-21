@@ -154,7 +154,7 @@ func checkWrapperThreshold(handler EvalTypeHandler, def *EvalDef) error {
 // which a judge that reports no passed verdict is read as passing. Judges
 // seldom give a reply they consider fine a perfect 1.0, so the 1.0 floor every
 // other guardrail defaults to replaced most passing replies with the
-// guardrail's message (#3099).
+// guardrail's message.
 const JudgeGuardrailDefaultMin = 0.5
 
 // GuardrailDefaultMinScorer is implemented by a check whose score has a pass

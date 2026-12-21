@@ -116,7 +116,7 @@ func (h *TopicPolicyHandler) RequiresClassifier() bool { return true }
 
 // GuardrailDefaultMinScore reports evals.JudgeGuardrailDefaultMin: a guardrail
 // around a free-form judge with no threshold fires below 0.5, the line the
-// judge's own passed fallback uses, not below a perfect 1.0 (#3099). The
+// judge's own passed fallback uses, not below a perfect 1.0. The
 // safety and RAG judges do not implement it and keep the 1.0 floor: their
 // partial credit means borderline harm, which a guardrail blocks.
 func (h *LLMJudgeHandler) GuardrailDefaultMinScore() float64 { return evals.JudgeGuardrailDefaultMin }

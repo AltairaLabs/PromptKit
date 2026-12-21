@@ -263,7 +263,7 @@ const DefaultExecEvalHookTimeout = 5 * time.Second
 const DefaultSamplePercentage = 5.0
 ```
 
-<a name="JudgeGuardrailDefaultMin"></a>JudgeGuardrailDefaultMin is the floor a guardrail around a free\-form LLM judge \(llm\_judge, llm\_judge\_session, llm\_judge\_tool\_calls\) uses when it sets neither min\_score nor max\_score: it fires on a score below 0.5, the line at which a judge that reports no passed verdict is read as passing. Judges seldom give a reply they consider fine a perfect 1.0, so the 1.0 floor every other guardrail defaults to replaced most passing replies with the guardrail's message \(\#3099\).
+<a name="JudgeGuardrailDefaultMin"></a>JudgeGuardrailDefaultMin is the floor a guardrail around a free\-form LLM judge \(llm\_judge, llm\_judge\_session, llm\_judge\_tool\_calls\) uses when it sets neither min\_score nor max\_score: it fires on a score below 0.5, the line at which a judge that reports no passed verdict is read as passing. Judges seldom give a reply they consider fine a perfect 1.0, so the 1.0 floor every other guardrail defaults to replaced most passing replies with the guardrail's message.
 
 ```go
 const JudgeGuardrailDefaultMin = 0.5
