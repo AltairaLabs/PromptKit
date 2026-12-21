@@ -1,229 +1,185 @@
-// Benchmarks for SDK v2.
+// Benchmarks of SDK operations through the public API, with an in-process
+// provider and the default in-memory state store. Per-Send cost across history
+// sizes is BenchmarkPipeline_PerSend (sdk/integration).
 //
-// Run with: go test -bench=. -benchmem ./sdk/...
+// Run with: go -C sdk test -run '^$' -bench . -benchmem .
 package sdk_test
 
 import (
-	"sync"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync/atomic"
 	"testing"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+	"github.com/AltairaLabs/PromptKit/sdk/v2"
 )
 
-// BenchmarkVariableAccess measures variable get/set performance.
+const benchPackJSON = `{
+	"id": "bench",
+	"version": "1.0.0",
+	"prompts": {
+		"chat": {
+			"id": "chat", "name": "Chat",
+			"system_template": "You help {{customer}}.",
+			"tools": ["lookup_order"]
+		}
+	},
+	"tools": {
+		"lookup_order": {"name": "lookup_order", "description": "Look up an order", "mode": "local",
+			"parameters": {"type": "object", "properties": {"id": {"type": "string"}}}}
+	}
+}`
+
+// benchToolProvider calls lookup_order once per turn: when the last message
+// is not a tool result it asks for the tool, otherwise it answers "done".
+type benchToolProvider struct {
+	*mock.ToolProvider
+}
+
+func newBenchToolProvider() *benchToolProvider {
+	return &benchToolProvider{ToolProvider: mock.NewToolProvider("bench", "bench-model", false, nil)}
+}
+
+func (p *benchToolProvider) SupportsStreaming() bool { return false }
+
+func (p *benchToolProvider) PredictWithTools(
+	_ context.Context, req providers.PredictionRequest, _ providers.ProviderTools, _ string,
+) (providers.PredictionResponse, []types.MessageToolCall, error) {
+	if n := len(req.Messages); n > 0 && req.Messages[n-1].Role == "tool" {
+		return providers.PredictionResponse{Content: "done"}, nil, nil
+	}
+	calls := []types.MessageToolCall{{ID: "call-1", Name: "lookup_order", Args: json.RawMessage(`{"id":"42"}`)}}
+	return providers.PredictionResponse{ToolCalls: calls}, calls, nil
+}
+
+func (p *benchToolProvider) Predict(
+	ctx context.Context, req providers.PredictionRequest,
+) (providers.PredictionResponse, error) {
+	resp, _, err := p.PredictWithTools(ctx, req, nil, "")
+	return resp, err
+}
+
+func writeBenchPack(b *testing.B) string {
+	b.Helper()
+	path := filepath.Join(b.TempDir(), "bench.pack.json")
+	if err := os.WriteFile(path, []byte(benchPackJSON), 0o644); err != nil {
+		b.Fatal(err)
+	}
+	return path
+}
+
+func openBench(b *testing.B, packPath string, provider providers.Provider) *sdk.Conversation {
+	b.Helper()
+	conv, err := sdk.Open(packPath, "chat", sdk.WithProvider(provider), sdk.WithSkipSchemaValidation())
+	if err != nil {
+		b.Fatalf("Open: %v", err)
+	}
+	return conv
+}
+
+// BenchmarkOpen measures sdk.Open of a pack with one prompt and one tool, and
+// its Close.
+func BenchmarkOpen(b *testing.B) {
+	packPath := writeBenchPack(b)
+	provider := newBenchToolProvider()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		conv := openBench(b, packPath, provider)
+		if err := conv.Close(); err != nil {
+			b.Fatalf("Close: %v", err)
+		}
+	}
+}
+
+// BenchmarkVariableAccess measures Conversation.SetVar and GetVar, alone and
+// from parallel goroutines.
 func BenchmarkVariableAccess(b *testing.B) {
+	conv := openBench(b, writeBenchPack(b), newBenchToolProvider())
+	b.Cleanup(func() { _ = conv.Close() })
+
 	b.Run("SetVar", func(b *testing.B) {
-		conv := &benchConversation{
-			variables: make(map[string]string),
-		}
-		b.ResetTimer()
+		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
-			conv.SetVar("key", "value")
+			conv.SetVar("customer", "Ada")
 		}
 	})
-
 	b.Run("GetVar", func(b *testing.B) {
-		conv := &benchConversation{
-			variables: map[string]string{"key": "value"},
-		}
+		conv.SetVar("customer", "Ada")
+		b.ReportAllocs()
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
-			_, _ = conv.GetVar("key")
+			if v, ok := conv.GetVar("customer"); !ok || v != "Ada" {
+				b.Fatalf("GetVar = %q, %v; want Ada", v, ok)
+			}
 		}
 	})
-
-	b.Run("SetVar_Concurrent", func(b *testing.B) {
-		conv := &benchConversation{
-			variables: make(map[string]string),
-		}
-		b.ResetTimer()
+	b.Run("Parallel", func(b *testing.B) {
+		var n atomic.Int64
+		b.ReportAllocs()
 		b.RunParallel(func(pb *testing.PB) {
 			for pb.Next() {
-				conv.SetVar("key", "value")
-			}
-		})
-	})
-
-	b.Run("GetVar_Concurrent", func(b *testing.B) {
-		conv := &benchConversation{
-			variables: map[string]string{"key": "value"},
-		}
-		b.ResetTimer()
-		b.RunParallel(func(pb *testing.PB) {
-			for pb.Next() {
-				_, _ = conv.GetVar("key")
+				if n.Add(1)%2 == 0 {
+					conv.SetVar("customer", "Ada")
+				} else {
+					conv.GetVar("customer")
+				}
 			}
 		})
 	})
 }
 
-// BenchmarkToolHandlerRegistration measures handler registration overhead.
-func BenchmarkToolHandlerRegistration(b *testing.B) {
-	b.Run("OnTool_Single", func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			conv := &benchConversation{
-				handlers: make(map[string]func(map[string]any) (any, error)),
-			}
-			conv.OnTool("test", func(args map[string]any) (any, error) {
-				return nil, nil
-			})
-		}
-	})
-
-	b.Run("OnTool_Multiple", func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			conv := &benchConversation{
-				handlers: make(map[string]func(map[string]any) (any, error)),
-			}
-			for j := 0; j < 10; j++ {
-				name := string(rune('a' + j))
-				conv.OnTool(name, func(args map[string]any) (any, error) {
-					return nil, nil
-				})
-			}
-		}
-	})
-}
-
-// BenchmarkHandlerLookup measures tool handler lookup performance.
-func BenchmarkHandlerLookup(b *testing.B) {
-	conv := &benchConversation{
-		handlers: make(map[string]func(map[string]any) (any, error)),
+// BenchmarkOnTool measures registering a tool handler with
+// Conversation.OnTool.
+func BenchmarkOnTool(b *testing.B) {
+	conv := openBench(b, writeBenchPack(b), newBenchToolProvider())
+	b.Cleanup(func() { _ = conv.Close() })
+	handler := func(map[string]any) (any, error) { return "shipped", nil }
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		conv.OnTool(fmt.Sprintf("tool_%d", i%64), handler)
 	}
+}
 
-	// Register 100 handlers
-	for i := 0; i < 100; i++ {
-		name := string(rune('a'+i/26)) + string(rune('a'+i%26))
-		conv.OnTool(name, func(args map[string]any) (any, error) {
-			return nil, nil
+// BenchmarkSendWithToolCall measures one Send whose model round calls a
+// registered tool: the provider round, the tool dispatch through the
+// executor, and the second round that answers. Each iteration uses a new
+// conversation (opened untimed) so history does not grow.
+func BenchmarkSendWithToolCall(b *testing.B) {
+	packPath := writeBenchPack(b)
+	provider := newBenchToolProvider()
+	var calls atomic.Int64
+	ctx := context.Background()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		b.StopTimer()
+		conv := openBench(b, packPath, provider)
+		conv.SetVar("customer", "Ada")
+		conv.OnTool("lookup_order", func(map[string]any) (any, error) {
+			calls.Add(1)
+			return "shipped", nil
 		})
+		b.StartTimer()
+
+		resp, err := conv.Send(ctx, "where is order 42?")
+
+		b.StopTimer()
+		if err != nil || resp.Text() != "done" {
+			b.Fatalf("Send = %v, %v; want done", resp, err)
+		}
+		_ = conv.Close()
+		b.StartTimer()
 	}
-
-	b.Run("Lookup_First", func(b *testing.B) {
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
-			_ = conv.GetHandler("aa")
-		}
-	})
-
-	b.Run("Lookup_Last", func(b *testing.B) {
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
-			_ = conv.GetHandler("dv")
-		}
-	})
-
-	b.Run("Lookup_NotFound", func(b *testing.B) {
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
-			_ = conv.GetHandler("zz")
-		}
-	})
-}
-
-// BenchmarkToolExecution measures tool execution overhead.
-func BenchmarkToolExecution(b *testing.B) {
-	b.Run("Simple_Handler", func(b *testing.B) {
-		handler := func(args map[string]any) (any, error) {
-			return "result", nil
-		}
-		args := map[string]any{"key": "value"}
-
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
-			_, _ = handler(args)
-		}
-	})
-
-	b.Run("Map_Result_Handler", func(b *testing.B) {
-		handler := func(args map[string]any) (any, error) {
-			return map[string]any{
-				"status": "ok",
-				"count":  42,
-			}, nil
-		}
-		args := map[string]any{"key": "value"}
-
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
-			_, _ = handler(args)
-		}
-	})
-}
-
-// BenchmarkConversationCreation measures conversation initialization.
-func BenchmarkConversationCreation(b *testing.B) {
-	b.Run("New_Conversation", func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			_ = &benchConversation{
-				variables: make(map[string]string),
-				handlers:  make(map[string]func(map[string]any) (any, error)),
-			}
-		}
-	})
-
-	b.Run("New_With_Variables", func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			conv := &benchConversation{
-				variables: make(map[string]string),
-				handlers:  make(map[string]func(map[string]any) (any, error)),
-			}
-			conv.SetVar("name", "Alice")
-			conv.SetVar("role", "User")
-			conv.SetVar("context", "Testing")
-		}
-	})
-}
-
-// BenchmarkMessageHistory measures message history operations.
-func BenchmarkMessageHistory(b *testing.B) {
-	b.Run("AddMessage_100", func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			history := make([]string, 0, 100)
-			for j := 0; j < 100; j++ {
-				history = append(history, "test message")
-			}
-		}
-	})
-
-	b.Run("AddMessage_1000", func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			history := make([]string, 0, 1000)
-			for j := 0; j < 1000; j++ {
-				history = append(history, "test message")
-			}
-		}
-	})
-}
-
-// benchConversation is a minimal mock for benchmarking.
-type benchConversation struct {
-	variables  map[string]string
-	varMu      sync.RWMutex
-	handlers   map[string]func(map[string]any) (any, error)
-	handlersMu sync.RWMutex
-}
-
-func (c *benchConversation) SetVar(name, value string) {
-	c.varMu.Lock()
-	c.variables[name] = value
-	c.varMu.Unlock()
-}
-
-func (c *benchConversation) GetVar(name string) (string, bool) {
-	c.varMu.RLock()
-	v, ok := c.variables[name]
-	c.varMu.RUnlock()
-	return v, ok
-}
-
-func (c *benchConversation) OnTool(name string, handler func(map[string]any) (any, error)) {
-	c.handlersMu.Lock()
-	c.handlers[name] = handler
-	c.handlersMu.Unlock()
-}
-
-func (c *benchConversation) GetHandler(name string) func(map[string]any) (any, error) {
-	c.handlersMu.RLock()
-	h := c.handlers[name]
-	c.handlersMu.RUnlock()
-	return h
+	b.StopTimer()
+	if got := calls.Load(); got != int64(b.N) {
+		b.Fatalf("tool ran %d times over %d sends", got, b.N)
+	}
 }
