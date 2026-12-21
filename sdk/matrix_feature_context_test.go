@@ -483,6 +483,21 @@ var _ = mxRegister(&mxFeature{
 	check: mxCtxCheckEvals("mx-ctx-run"),
 })
 
+// WithDefaultEvalSamplePercentage sets the rate of a sampled eval with no
+// sample_percentage of its own, over the host runner's default (0 here); an
+// eval's own rate (0) still wins.
+var _ = mxRegister(&mxFeature{
+	name: "WithDefaultEvalSamplePercentage samples the pack's evals",
+	pack: mxCtxEvals(
+		map[string]any{"id": "mx-ctx-default-rate", "trigger": "sample_turns"},
+		map[string]any{"id": "mx-ctx-own-rate", "trigger": "sample_turns", "sample_percentage": 0}),
+	opts: func(*testing.T, *mxEnv) []Option {
+		runner := evals.NewEvalRunner(mxCtxEvalRegistry(), evals.WithDefaultSamplePercentage(0))
+		return []Option{WithEvalRunner(runner), WithDefaultEvalSamplePercentage(100)}
+	},
+	check: mxCtxCheckEvals("mx-ctx-default-rate"),
+})
+
 // mxCtxClassifier is a topic classifier that judges off topic any input that
 // holds the round's input ("ada", or TriggerStart's "begin"), and every
 // other on topic, recording the text it judged.

@@ -168,6 +168,10 @@ A VAD or `WithIngestion` session applied no execution timeout, so a turn whose m
 |---|---|---|
 | Set `WithExecutionTimeout` on a VAD or `WithIngestion` session | a turn that runs past it ends with an error chunk; later turns still run | raise the limit if your turns legitimately take longer, or leave it unset for no ceiling |
 
+### Evals: a host sets the default sample rate
+
+`sdk.WithDefaultEvalSamplePercentage(pct)` (and `evals.WithDefaultSamplePercentage` on a runner) sets the rate for a sampled eval that sets no `sample_percentage`, in place of 5%. An eval's own rate still wins. Nothing changes unless you set it.
+
 ### Skills: a symlinked skills directory is followed
 
 A skills source whose path was a symlink to a directory registered no skills, and nothing said so, so every `skill__activate` call failed with `skill "<name>" not found`. The link is now followed, and the skills keep the source's path. A directory source that finds no `SKILL.md` is logged at WARN, naming its path.
