@@ -134,40 +134,43 @@ func (r *Registry) discoverDirectory(src SkillSource) error {
 			return nil
 		}
 		found++
-
-		meta, parseErr := ParseSkillMetadata(path)
-		if parseErr != nil {
-			return fmt.Errorf("parsing %s: %w", path, parseErr)
-		}
-
-		skillDir := underSource(absDir, walkRoot, filepath.Dir(path))
-		virtualPath := computeVirtualPath(absDir, skillDir, src.MountAs)
-		if existing, exists := r.skills[meta.Name]; exists {
-			// First source wins and the later copy's content is dropped; only
-			// its preload flag is merged. A host mounting an override directory
-			// after a base one gets the base skill, so name both sides (#1954).
-			upgraded := src.Preload && !existing.preload
-			if upgraded {
-				existing.preload = true
-			}
-			logger.Warn("skills: duplicate skill name, keeping first",
-				"skill", meta.Name, "kept", keptPath(existing), "dropped", skillDir,
-				"preload_upgraded", upgraded)
-			return nil
-		}
-
-		r.skills[meta.Name] = &registeredSkill{
-			metadata:    *meta,
-			realPath:    skillDir,
-			virtualPath: virtualPath,
-			preload:     src.Preload,
-		}
-		return nil
+		return r.registerDirectorySkill(src, absDir, underSource(absDir, walkRoot, filepath.Dir(path)), path)
 	})
 	if err == nil && found == 0 {
 		logger.Warn("skills: no skills found in source directory", "path", absDir)
 	}
 	return err
+}
+
+// registerDirectorySkill registers the skill whose SKILL.md is at path, in
+// skillDir (under the source directory absDir as the source named it). The
+// first source to register a name wins.
+// Must be called with r.mu held.
+func (r *Registry) registerDirectorySkill(src SkillSource, absDir, skillDir, path string) error {
+	meta, err := ParseSkillMetadata(path)
+	if err != nil {
+		return fmt.Errorf("parsing %s: %w", path, err)
+	}
+	if existing, exists := r.skills[meta.Name]; exists {
+		// First source wins and the later copy's content is dropped; only
+		// its preload flag is merged. A host mounting an override directory
+		// after a base one gets the base skill, so name both sides (#1954).
+		upgraded := src.Preload && !existing.preload
+		if upgraded {
+			existing.preload = true
+		}
+		logger.Warn("skills: duplicate skill name, keeping first",
+			"skill", meta.Name, "kept", keptPath(existing), "dropped", skillDir,
+			"preload_upgraded", upgraded)
+		return nil
+	}
+	r.skills[meta.Name] = &registeredSkill{
+		metadata:    *meta,
+		realPath:    skillDir,
+		virtualPath: computeVirtualPath(absDir, skillDir, src.MountAs),
+		preload:     src.Preload,
+	}
+	return nil
 }
 
 // walkRootOf returns where to walk a source at absDir: the directory a
