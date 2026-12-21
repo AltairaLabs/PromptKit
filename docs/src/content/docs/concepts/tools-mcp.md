@@ -213,7 +213,7 @@ conv, err := sdk.Open("./app.pack.json", "builder",
   - An admitted call counts for one minute from its admission. A call that is rejected, abandoned by a new `Send` or never answered is never counted, and neither is a call to an unknown tool or one the tool registry's own rate limit refuses.
   - The trade-off: a held call is checked when it is approved, not when the model makes it, so a human may approve a call that then hits the limit.
 - `MaxCostUSD`: the spend a tool loop may reach, counting the cost recorded on the history it is given. In a conversation, that history is the earlier turns, so the budget spans them. A composition step is given only its own input, so each step has the full budget. The round that crosses it fails the turn with `provider stage: cost budget exceeded`. The error is a `*limits.CostBudgetError`, which gives the spend and the limit and matches `limits.ErrBudgetExhausted`.
-- `MaxIdenticalToolCalls`: how many times the same call with the same arguments may run before the model is told to change course. Defaults to 3.
+- `MaxIdenticalToolCalls`: how many times the same call with the same arguments may be made, while it keeps getting the same result, before the model is told to change course. A new result, for that call or any other call that ran, starts the count again, so a tool that reads state, such as `run_tests`, can be called again after another call changed something. Defaults to 3.
 - `MaxParallelToolCalls`: how many of one round's calls run at once. Defaults to 10.
 - `StopOnTool`: the loop ends after the round that calls this tool.
 
