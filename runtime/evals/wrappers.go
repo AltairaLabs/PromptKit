@@ -32,7 +32,9 @@ const (
 // guardrail hook adapter; evals themselves never apply it.
 type ScoreThresholds struct {
 	// Min triggers on a score below it. Max triggers on a score above it. Both
-	// are optional; with neither set, Triggered requires a score of 1.0.
+	// are optional; with neither set, Triggered requires a score of 1.0. A
+	// guardrail around a free-form LLM judge sets a lower floor first (see
+	// GuardrailDefaultMin).
 	Min *float64
 	Max *float64
 
@@ -144,6 +146,58 @@ func checkWrapperThreshold(handler EvalTypeHandler, def *EvalDef) error {
 	}
 	_, err := wrapperThresholds(def.Params, def.Threshold)
 	return err
+}
+
+// JudgeGuardrailDefaultMin is the floor a guardrail around a free-form LLM
+// judge (llm_judge, llm_judge_session, llm_judge_tool_calls) uses when it sets
+// neither min_score nor max_score: it fires on a score below 0.5, the line at
+// which a judge that reports no passed verdict is read as passing. Judges
+// seldom give a reply they consider fine a perfect 1.0, so the 1.0 floor every
+// other guardrail defaults to replaced most passing replies with the
+// guardrail's message.
+const JudgeGuardrailDefaultMin = 0.5
+
+// GuardrailDefaultMinScorer is implemented by a check whose score has a pass
+// line below 1.0, so that a guardrail around it with no threshold fires below
+// that line instead of below 1.0. The free-form LLM judges implement it; the
+// safety and RAG judges do not, and keep the 1.0 floor.
+type GuardrailDefaultMinScorer interface {
+	// GuardrailDefaultMinScore is the min_score a guardrail around this check
+	// applies when it sets no threshold.
+	GuardrailDefaultMinScore() float64
+}
+
+// GuardrailDefaultMin reports the floor a guardrail declared as checkType
+// with params applies when it sets no threshold, or nil for the 1.0 default.
+// The check asked is the innermost one (see UnwrapCheck): a guardrail
+// declared as `type: guardrail` around a judge, or around an assertion around
+// one, takes the judge's default as the bare judge does.
+func GuardrailDefaultMin(registry *EvalTypeRegistry, checkType string, params map[string]any) *float64 {
+	if registry == nil {
+		return nil
+	}
+	innerType, _ := UnwrapCheck(checkType, params)
+	handler, err := registry.Get(innerType)
+	if err != nil {
+		return nil
+	}
+	scorer, ok := handler.(GuardrailDefaultMinScorer)
+	if !ok {
+		return nil
+	}
+	floor := scorer.GuardrailDefaultMinScore()
+	return &floor
+}
+
+// OrDefaultMin returns t with Min set to floor when t sets neither bound and
+// floor is not nil, and t unchanged otherwise.
+func (t ScoreThresholds) OrDefaultMin(floor *float64) ScoreThresholds {
+	if t.Min != nil || t.Max != nil || floor == nil {
+		return t
+	}
+	f := *floor
+	t.Min = &f
+	return t
 }
 
 // ExtractScoreThresholds reads min_score and max_score from wrapper params.
@@ -356,8 +410,9 @@ func (h *AssertionEvalHandler) passes(result *EvalResult, t ScoreThresholds) boo
 // The result is the inner eval's result with Kind set to EvalKindGuardrail,
 // Passed set to the inverse of triggered, and Details["triggered"] and
 // Details["action"] set. A guardrail is triggered under ScoreThresholds.Triggered:
-// the score is below min_score or above max_score (min_score defaults to 1.0
-// when neither is set), or the inner result has no score.
+// the score is below min_score or above max_score, or the inner result has no
+// score. With neither set, min_score defaults to 1.0, or to the inner check's
+// own default when it states one (see GuardrailDefaultMin).
 //
 // When EvalRunner runs a def with a Threshold, the threshold sets the line
 // instead, as for AssertionEvalHandler.
@@ -401,6 +456,7 @@ func (h *GuardrailEvalHandler) evalWithThreshold(
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", WrapperTypeGuardrail, err)
 	}
+	thresholds = thresholds.OrDefaultMin(GuardrailDefaultMin(h.registry, WrapperTypeGuardrail, params))
 
 	result, err := handler.Eval(ctx, evalCtx, innerParams)
 	if err != nil {

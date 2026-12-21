@@ -87,7 +87,7 @@ Handlers return a `Score` (0.0 to 1.0 for the built-in checks, except `cosine_si
 | Role | Rule |
 |------|------|
 | Assertion wrapper | Passes when `Score >= min_score` and `Score <= max_score`. With neither set, `min_score` is `1.0`. A result with an `Error` fails whatever the thresholds. A result with no score passes. |
-| Guardrail | Triggers when `Score < min_score` (default `1.0`) or `Score > max_score`. A nil result or nil score triggers. |
+| Guardrail | Triggers when `Score < min_score` or `Score > max_score`. With neither set, `min_score` is `0.5` for a free-form [LLM judge](#llm-judge-checks) and `1.0` for any other check. A nil result or nil score triggers. |
 | Eval | No verdict. |
 
 Handlers in the classifier, judge, RAG, safety, composition, REST, A2A, `tool_exec` and `topic_policy` families, and `cosine_similarity`, reject `min_score` and `max_score` in their own params with an error result (`tool_exec` and `topic_policy` reject them when the pack loads). Put thresholds on the [`assertion`](#assertion-wrapper) wrapper. The other handlers ignore the keys.
@@ -861,7 +861,7 @@ Same shape as `assertion`, evaluated as a guardrail.
 | `eval_type` | string | Yes | The inner check type. |
 | `eval_params` | object | Yes | Params passed to the inner check. |
 | `action` | string | No | Default `block`. Recorded in `Details.action`. |
-| `min_score` | float | No | Trigger when the inner score is below this. Default `1.0` when no threshold is set. |
+| `min_score` | float | No | Trigger when the inner score is below this. When no threshold is set, the default is `0.5` when the innermost check is a free-form LLM judge and `1.0` for any other. |
 | `max_score` | float | No | Trigger when the inner score is above this. |
 
 The result sets `Passed` to the inverse of `Details.triggered`.
@@ -871,6 +871,8 @@ The result sets `Passed` to the inverse of `Details.triggered`.
 ## LLM judge checks
 
 LLM judge checks send the assistant output, or the full session, to a language model. The judge returns a score (0.0 to 1.0) and reasoning; the handler emits the score as `Score` and keeps the judge's own `passed` opinion in `Details`. Without a judge provider the check cannot run and scores 0. As a guardrail, a judge-backed check that names no `provider` needs a default judge from the host (`sdk.WithJudgeProvider`), or the pack fails to load.
+
+A guardrail around `llm_judge`, `llm_judge_session` or `llm_judge_tool_calls` that sets neither `min_score` nor `max_score` triggers on a score below `0.5`, declared directly or inside a `guardrail` or `assertion` wrapper. Judges seldom give a reply they consider fine a perfect `1.0`, so the `1.0` floor other guardrails default to would block most passing replies. `0.5` is also the line a judge that returns no `passed` is read against. The guardrail reads the score, not the judge's `passed`. The RAG and safety checks keep the `1.0` floor, because their partial credit means a borderline problem. Set `min_score` to draw the line elsewhere. An assertion around a judge still defaults to `1.0`.
 
 Judge params, shared by `llm_judge`, `llm_judge_session`, `llm_judge_tool_calls`, the RAG checks and the safety checks:
 
@@ -1116,7 +1118,7 @@ evals:
 | `guardrail_triggered` | `validator_type` (string, required; alias param `validator`), `should_trigger` (bool, default `true`), `direction` (`input` \| `output` \| `both`) | 1 or 0 |
 | `invariant_fields_preserved` | `tool` (string, required), `fields` (string[], required) | Fraction of fields preserved |
 
-`guardrail_triggered` searches the prior results in the same batch, newest first, for one whose type or eval ID equals `validator_type`. The validator counts as triggered when its score is below `1.0`. Guardrail firings in the assistant message's validations are seeded into the prior results. With no matching result, the check passes only when `should_trigger` is `false`.
+`guardrail_triggered` searches the prior results in the same batch, newest first, for one whose type or eval ID equals `validator_type`. A result from a `guardrail` eval counts as triggered when its `Passed` is `false`, under the thresholds the guardrail applied. Any other result counts as triggered when its score is below `1.0`. Guardrail firings in the assistant message's validations are seeded into the prior results. With no matching result, the check passes only when `should_trigger` is `false`.
 
 `direction` narrows the match to firings recorded on that side (`input`, before the LLM call; `output`, the assistant response). Omitted or `both` matches either side. A firing recorded without a direction never matches a direction-qualified check, and an unrecognized value is rejected when the eval definitions are validated.
 

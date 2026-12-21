@@ -207,7 +207,7 @@ The result is an error, not a score of 0, when the process exits non-zero, runs 
 ### How callers use the result
 
 - Assertions: `AssertionEvalHandler` (`runtime/evals/wrappers.go`) fails a result that carries an error, then checks `min_score` / `max_score`. With neither set, the score must be at least 1.0. A result with no score passes.
-- Guardrails: `GuardrailHookAdapter` triggers on a result with no score, a score below `min_score`, or a score above `max_score` (`ScoreThresholds.Triggered`, `runtime/evals/wrappers.go`). With neither threshold set, `min_score` is 1.0. The adapter then enforces or monitors.
+- Guardrails: `GuardrailHookAdapter` triggers on a result with no score, a score below `min_score`, or a score above `max_score` (`ScoreThresholds.Triggered`, `runtime/evals/wrappers.go`). With neither threshold set, `min_score` is 1.0 (0.5 for a free-form LLM judge; an exec eval is not one). The adapter then enforces or monitors.
 - Standalone evals: the score is recorded as a metric.
 
 ## Hook protocol

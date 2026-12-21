@@ -169,6 +169,7 @@ func NewGuardrailHookFromRegistry(
 		direction:         direction,
 		streamHold:        hold,
 		streamHoldTimeout: holdTimeout,
+		defaultMin:        evals.GuardrailDefaultMin(registry, typeName, normalized),
 	}
 	for _, opt := range opts {
 		opt(adapter)

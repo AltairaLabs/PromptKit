@@ -1,5 +1,7 @@
 package handlers
 
+import "github.com/AltairaLabs/PromptKit/runtime/v2/evals"
+
 // JudgeRequiring marks a handler that cannot take its measurement without an
 // LLM judge. It exists so a CALLER can tell, before running anything, that a
 // declared check has no way to work — which is the whole of #1996.
@@ -111,3 +113,22 @@ func (h *TextToxicityHandler) RequiresClassifier() bool { return true }
 
 // RequiresClassifier reports true. See [AudioEmotionHandler.RequiresClassifier].
 func (h *TopicPolicyHandler) RequiresClassifier() bool { return true }
+
+// GuardrailDefaultMinScore reports evals.JudgeGuardrailDefaultMin: a guardrail
+// around a free-form judge with no threshold fires below 0.5, the line the
+// judge's own passed fallback uses, not below a perfect 1.0. The
+// safety and RAG judges do not implement it and keep the 1.0 floor: their
+// partial credit means borderline harm, which a guardrail blocks.
+func (h *LLMJudgeHandler) GuardrailDefaultMinScore() float64 { return evals.JudgeGuardrailDefaultMin }
+
+// GuardrailDefaultMinScore reports evals.JudgeGuardrailDefaultMin. See
+// [LLMJudgeHandler.GuardrailDefaultMinScore].
+func (h *LLMJudgeSessionHandler) GuardrailDefaultMinScore() float64 {
+	return evals.JudgeGuardrailDefaultMin
+}
+
+// GuardrailDefaultMinScore reports evals.JudgeGuardrailDefaultMin. See
+// [LLMJudgeHandler.GuardrailDefaultMinScore].
+func (h *LLMJudgeToolCallsHandler) GuardrailDefaultMinScore() float64 {
+	return evals.JudgeGuardrailDefaultMin
+}

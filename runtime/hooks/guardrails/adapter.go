@@ -123,6 +123,11 @@ type GuardrailHookAdapter struct {
 	// on each partial-reply judgment, zero for the host's.
 	streamHold        hooks.StreamHoldMode
 	streamHoldTimeout time.Duration
+
+	// defaultMin is the min_score applied when the validator sets neither
+	// min_score nor max_score: the check's own default
+	// (evals.GuardrailDefaultMin), or nil for 1.0.
+	defaultMin *float64
 }
 
 // SetEvalTimeout overrides the bound on handler.Eval calls, for a host that
@@ -316,7 +321,7 @@ func (a *GuardrailHookAdapter) AfterCall(
 func (a *GuardrailHookAdapter) evalParams() (map[string]any, evals.ScoreThresholds) {
 	params := evals.ApplyDefaults(a.evalType, a.params)
 	params = evals.NormalizeParams(a.evalType, params)
-	thresholds := evals.ExtractScoreThresholds(params)
+	thresholds := evals.ExtractScoreThresholds(params).OrDefaultMin(a.defaultMin)
 	return stripParams(evals.StripScoreThresholds(params),
 		guardrailParamDirection, guardrailParamStreamHold, guardrailParamStreamHoldTimeout), thresholds
 }
