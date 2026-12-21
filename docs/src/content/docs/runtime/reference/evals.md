@@ -31,6 +31,7 @@ EvalRunner executes EvalDef values against an EvalContext, and EvalTypeRegistry 
 - [func ExtractWorkflowExtras\(messages \[\]types.Message\) map\[string\]any](<#ExtractWorkflowExtras>)
 - [func FlakinessScore\(results \[\]bool\) float64](<#FlakinessScore>)
 - [func Groups\(e \*EvalDef\) \[\]string](<#Groups>)
+- [func GuardrailDefaultMin\(registry \*EvalTypeRegistry, checkType string, params map\[string\]any\) \*float64](<#GuardrailDefaultMin>)
 - [func IsEnabled\(e \*EvalDef\) bool](<#IsEnabled>)
 - [func MetricLabels\(m \*MetricDef\) map\[string\]string](<#MetricLabels>)
 - [func NormalizeParams\(evalType string, params map\[string\]any\) map\[string\]any](<#NormalizeParams>)
@@ -107,6 +108,7 @@ EvalRunner executes EvalDef values against an EvalContext, and EvalTypeRegistry 
   - [func \(h \*ExecEvalHook\) OnEvalResult\(ctx context.Context, \_ \*EvalDef, \_ \*EvalContext, result \*EvalResult\)](<#ExecEvalHook.OnEvalResult>)
 - [type ExecEvalHookConfig](<#ExecEvalHookConfig>)
 - [type GroupDeclarer](<#GroupDeclarer>)
+- [type GuardrailDefaultMinScorer](<#GuardrailDefaultMinScorer>)
 - [type GuardrailEvalHandler](<#GuardrailEvalHandler>)
   - [func \(h \*GuardrailEvalHandler\) Eval\(ctx context.Context, evalCtx \*EvalContext, params map\[string\]any\) \(\*EvalResult, error\)](<#GuardrailEvalHandler.Eval>)
   - [func \(h \*GuardrailEvalHandler\) EvalTimeout\(params map\[string\]any\) time.Duration](<#GuardrailEvalHandler.EvalTimeout>)
@@ -139,6 +141,7 @@ EvalRunner executes EvalDef values against an EvalContext, and EvalTypeRegistry 
 - [type ScoreThresholds](<#ScoreThresholds>)
   - [func ExtractScoreThresholds\(params map\[string\]any\) ScoreThresholds](<#ExtractScoreThresholds>)
   - [func ScoreThresholdsFromSpec\(t \*Threshold\) \(ScoreThresholds, error\)](<#ScoreThresholdsFromSpec>)
+  - [func \(t ScoreThresholds\) OrDefaultMin\(floor \*float64\) ScoreThresholds](<#ScoreThresholds.OrDefaultMin>)
   - [func \(t ScoreThresholds\) Triggered\(result \*EvalResult\) bool](<#ScoreThresholds.Triggered>)
 - [type StreamableEvalHandler](<#StreamableEvalHandler>)
 - [type StreamableRequestEvalHandler](<#StreamableRequestEvalHandler>)
@@ -258,6 +261,12 @@ const DefaultExecEvalHookTimeout = 5 * time.Second
 
 ```go
 const DefaultSamplePercentage = 5.0
+```
+
+<a name="JudgeGuardrailDefaultMin"></a>JudgeGuardrailDefaultMin is the floor a guardrail around a free\-form LLM judge \(llm\_judge, llm\_judge\_session, llm\_judge\_tool\_calls\) uses when it sets neither min\_score nor max\_score: it fires on a score below 0.5, the line at which a judge that reports no passed verdict is read as passing. Judges seldom give a reply they consider fine a perfect 1.0, so the 1.0 floor every other guardrail defaults to replaced most passing replies with the guardrail's message \(\#3099\).
+
+```go
+const JudgeGuardrailDefaultMin = 0.5
 ```
 
 <a name="MetaToolsOffered"></a>MetaToolsOffered is the message\-meta key carrying the tool names a turn handed the provider. The provider stage stamps it onto the assistant message it produces, so the set is still readable when evals run later against stored messages.
@@ -488,6 +497,15 @@ func Groups(e *EvalDef) []string
 
 Groups returns the groups an eval belongs to. When no explicit groups are configured, returns DefaultGroupsForType\(e.Type\), which includes DefaultEvalGroup plus well\-known classification groups \(fast\-running, long\-running, external\) based on the eval type. An "assertion" or "guardrail" wrapper is classified by the check it runs, found by UnwrapCheck through any nested wrappers, since that is the work it does. When explicit groups are set, returns them as\-is \(overriding defaults\).
 
+<a name="GuardrailDefaultMin"></a>
+## func [GuardrailDefaultMin](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L175>)
+
+```go
+func GuardrailDefaultMin(registry *EvalTypeRegistry, checkType string, params map[string]any) *float64
+```
+
+GuardrailDefaultMin reports the floor a guardrail declared as checkType with params applies when it sets no threshold, or nil for the 1.0 default. The check asked is the innermost one \(see UnwrapCheck\): a guardrail declared as \`type: guardrail\` around a judge, or around an assertion around one, takes the judge's default as the bare judge does.
+
 <a name="IsEnabled"></a>
 ## func [IsEnabled](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/types.go#L282>)
 
@@ -569,7 +587,7 @@ func RegisterTypeGroups(evalType string, groups []string)
 RegisterTypeGroups registers the classification groups DefaultGroupsForType returns for a dynamic eval type, such as an exec handler that classifies itself as long\-running or external. It takes precedence over groups a handler declares through GroupDeclarer. It keeps a copy of groups, and is safe to call concurrently with DefaultGroupsForType.
 
 <a name="ResultReplacement"></a>
-## func [ResultReplacement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L224>)
+## func [ResultReplacement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L278>)
 
 ```go
 func ResultReplacement(result *EvalResult) string
@@ -633,7 +651,7 @@ A \`when\` that ValidateEvalWhen rejects does not run, and the validation error 
 It takes the raw map because EvalDef.When is a map\[string\]any; EvalWhen is the runtime's reading of it.
 
 <a name="StripScoreThresholds"></a>
-## func [StripScoreThresholds](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L162>)
+## func [StripScoreThresholds](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L216>)
 
 ```go
 func StripScoreThresholds(params map[string]any) map[string]any
@@ -642,7 +660,7 @@ func StripScoreThresholds(params map[string]any) map[string]any
 StripScoreThresholds returns params without min\_score and max\_score, so the keys never reach an inner eval handler. Handlers reject those keys with an error result that scores 0, which a guardrail reads as a block. The input map is never mutated.
 
 <a name="UnwrapCheck"></a>
-## func [UnwrapCheck](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L458>)
+## func [UnwrapCheck](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L514>)
 
 ```go
 func UnwrapCheck(checkType string, params map[string]any) (innerType string, innerParams map[string]any)
@@ -715,7 +733,7 @@ func WithProviderBinding(ctx context.Context, b ProviderBinding) context.Context
 WithProviderBinding attaches a host's binding to ctx. Mirrors inference.WithRegistry: the pipeline attaches it once and every stage and handler below reads it from the context it was given.
 
 <a name="AssertionEvalHandler"></a>
-## type [AssertionEvalHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L289-L291>)
+## type [AssertionEvalHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L343-L345>)
 
 AssertionEvalHandler is a registered eval type \("assertion"\) that wraps an inner eval and applies pass/fail judgment based on score thresholds.
 
@@ -741,7 +759,7 @@ type AssertionEvalHandler struct {
 ```
 
 <a name="AssertionEvalHandler.Eval"></a>
-### func \(\*AssertionEvalHandler\) [Eval](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L298-L300>)
+### func \(\*AssertionEvalHandler\) [Eval](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L352-L354>)
 
 ```go
 func (h *AssertionEvalHandler) Eval(ctx context.Context, evalCtx *EvalContext, params map[string]any) (*EvalResult, error)
@@ -750,7 +768,7 @@ func (h *AssertionEvalHandler) Eval(ctx context.Context, evalCtx *EvalContext, p
 Eval resolves the inner handler from the registry, executes it, and applies threshold\-based pass/fail judgment.
 
 <a name="AssertionEvalHandler.EvalTimeout"></a>
-### func \(\*AssertionEvalHandler\) [EvalTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L532>)
+### func \(\*AssertionEvalHandler\) [EvalTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L588>)
 
 ```go
 func (h *AssertionEvalHandler) EvalTimeout(params map[string]any) time.Duration
@@ -759,7 +777,7 @@ func (h *AssertionEvalHandler) EvalTimeout(params map[string]any) time.Duration
 EvalTimeout delegates to the wrapped eval.
 
 <a name="AssertionEvalHandler.ParamNames"></a>
-### func \(\*AssertionEvalHandler\) [ParamNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L574>)
+### func \(\*AssertionEvalHandler\) [ParamNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L630>)
 
 ```go
 func (h *AssertionEvalHandler) ParamNames() []string
@@ -777,7 +795,7 @@ func (h *AssertionEvalHandler) ScopedToTurn(params map[string]any) bool
 ScopedToTurn reports whether the wrapped eval judges one turn.
 
 <a name="AssertionEvalHandler.Type"></a>
-### func \(\*AssertionEvalHandler\) [Type](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L294>)
+### func \(\*AssertionEvalHandler\) [Type](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L348>)
 
 ```go
 func (h *AssertionEvalHandler) Type() string
@@ -786,7 +804,7 @@ func (h *AssertionEvalHandler) Type() string
 Type returns the registered eval type name.
 
 <a name="AssertionEvalHandler.ValidateParams"></a>
-### func \(\*AssertionEvalHandler\) [ValidateParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L549>)
+### func \(\*AssertionEvalHandler\) [ValidateParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L605>)
 
 ```go
 func (h *AssertionEvalHandler) ValidateParams(params map[string]any) error
@@ -1499,12 +1517,25 @@ type GroupDeclarer interface {
 }
 ```
 
+<a name="GuardrailDefaultMinScorer"></a>
+## type [GuardrailDefaultMinScorer](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L164-L168>)
+
+GuardrailDefaultMinScorer is implemented by a check whose score has a pass line below 1.0, so that a guardrail around it with no threshold fires below that line instead of below 1.0. The free\-form LLM judges implement it; the safety and RAG judges do not, and keep the 1.0 floor.
+
+```go
+type GuardrailDefaultMinScorer interface {
+    // GuardrailDefaultMinScore is the min_score a guardrail around this check
+    // applies when it sets no threshold.
+    GuardrailDefaultMinScore() float64
+}
+```
+
 <a name="GuardrailEvalHandler"></a>
-## type [GuardrailEvalHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L374-L376>)
+## type [GuardrailEvalHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L429-L431>)
 
 GuardrailEvalHandler is a registered eval type \("guardrail"\) that wraps an inner eval and determines whether the guardrail was triggered.
 
-The result is the inner eval's result with Kind set to EvalKindGuardrail, Passed set to the inverse of triggered, and Details\["triggered"\] and Details\["action"\] set. A guardrail is triggered under ScoreThresholds.Triggered: the score is below min\_score or above max\_score \(min\_score defaults to 1.0 when neither is set\), or the inner result has no score.
+The result is the inner eval's result with Kind set to EvalKindGuardrail, Passed set to the inverse of triggered, and Details\["triggered"\] and Details\["action"\] set. A guardrail is triggered under ScoreThresholds.Triggered: the score is below min\_score or above max\_score, or the inner result has no score. With neither set, min\_score defaults to 1.0, or to the inner check's own default when it states one \(see GuardrailDefaultMin\).
 
 When EvalRunner runs a def with a Threshold, the threshold sets the line instead, as for AssertionEvalHandler.
 
@@ -1527,7 +1558,7 @@ type GuardrailEvalHandler struct {
 ```
 
 <a name="GuardrailEvalHandler.Eval"></a>
-### func \(\*GuardrailEvalHandler\) [Eval](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L383-L385>)
+### func \(\*GuardrailEvalHandler\) [Eval](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L438-L440>)
 
 ```go
 func (h *GuardrailEvalHandler) Eval(ctx context.Context, evalCtx *EvalContext, params map[string]any) (*EvalResult, error)
@@ -1536,7 +1567,7 @@ func (h *GuardrailEvalHandler) Eval(ctx context.Context, evalCtx *EvalContext, p
 Eval resolves the inner handler from the registry, executes it, and determines whether the guardrail was triggered.
 
 <a name="GuardrailEvalHandler.EvalTimeout"></a>
-### func \(\*GuardrailEvalHandler\) [EvalTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L537>)
+### func \(\*GuardrailEvalHandler\) [EvalTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L593>)
 
 ```go
 func (h *GuardrailEvalHandler) EvalTimeout(params map[string]any) time.Duration
@@ -1545,7 +1576,7 @@ func (h *GuardrailEvalHandler) EvalTimeout(params map[string]any) time.Duration
 EvalTimeout delegates to the wrapped eval.
 
 <a name="GuardrailEvalHandler.ParamNames"></a>
-### func \(\*GuardrailEvalHandler\) [ParamNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L579>)
+### func \(\*GuardrailEvalHandler\) [ParamNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L635>)
 
 ```go
 func (h *GuardrailEvalHandler) ParamNames() []string
@@ -1563,7 +1594,7 @@ func (h *GuardrailEvalHandler) ScopedToTurn(params map[string]any) bool
 ScopedToTurn reports whether the wrapped eval judges one turn.
 
 <a name="GuardrailEvalHandler.Type"></a>
-### func \(\*GuardrailEvalHandler\) [Type](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L379>)
+### func \(\*GuardrailEvalHandler\) [Type](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L434>)
 
 ```go
 func (h *GuardrailEvalHandler) Type() string
@@ -1572,7 +1603,7 @@ func (h *GuardrailEvalHandler) Type() string
 Type returns the registered eval type name.
 
 <a name="GuardrailEvalHandler.ValidateParams"></a>
-### func \(\*GuardrailEvalHandler\) [ValidateParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L554>)
+### func \(\*GuardrailEvalHandler\) [ValidateParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L610>)
 
 ```go
 func (h *GuardrailEvalHandler) ValidateParams(params map[string]any) error
@@ -1856,14 +1887,16 @@ func WithTimeout(d time.Duration) RunnerOption
 WithTimeout sets the per\-eval execution timeout.
 
 <a name="ScoreThresholds"></a>
-## type [ScoreThresholds](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L33-L46>)
+## type [ScoreThresholds](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L33-L48>)
 
 ScoreThresholds turns an eval score into a verdict. It is the shared implementation used by the "guardrail" eval type here and by the pipeline's guardrail hook adapter; evals themselves never apply it.
 
 ```go
 type ScoreThresholds struct {
     // Min triggers on a score below it. Max triggers on a score above it. Both
-    // are optional; with neither set, Triggered requires a score of 1.0.
+    // are optional; with neither set, Triggered requires a score of 1.0. A
+    // guardrail around a free-form LLM judge sets a lower floor first (see
+    // GuardrailDefaultMin).
     Min *float64
     Max *float64
 
@@ -1878,7 +1911,7 @@ type ScoreThresholds struct {
 ```
 
 <a name="ExtractScoreThresholds"></a>
-### func [ExtractScoreThresholds](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L151>)
+### func [ExtractScoreThresholds](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L205>)
 
 ```go
 func ExtractScoreThresholds(params map[string]any) ScoreThresholds
@@ -1887,7 +1920,7 @@ func ExtractScoreThresholds(params map[string]any) ScoreThresholds
 ExtractScoreThresholds reads min\_score and max\_score from wrapper params. A value that is missing or not a number is left unset.
 
 <a name="ScoreThresholdsFromSpec"></a>
-### func [ScoreThresholdsFromSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L71>)
+### func [ScoreThresholdsFromSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L73>)
 
 ```go
 func ScoreThresholdsFromSpec(t *Threshold) (ScoreThresholds, error)
@@ -1895,8 +1928,17 @@ func ScoreThresholdsFromSpec(t *Threshold) (ScoreThresholds, error)
 
 ScoreThresholdsFromSpec converts an eval's spec\-shaped threshold \(\{operator, value\}\) into ScoreThresholds. The operators are gte \(\>=\), gt \(\>\), lte \(\<=\), lt \(\<\) and eq \(==\); gt and lt are strict. A nil threshold yields the zero ScoreThresholds. An unknown operator or a missing value is an error.
 
+<a name="ScoreThresholds.OrDefaultMin"></a>
+### func \(ScoreThresholds\) [OrDefaultMin](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L194>)
+
+```go
+func (t ScoreThresholds) OrDefaultMin(floor *float64) ScoreThresholds
+```
+
+OrDefaultMin returns t with Min set to floor when t sets neither bound and floor is not nil, and t unchanged otherwise.
+
 <a name="ScoreThresholds.Triggered"></a>
-### func \(ScoreThresholds\) [Triggered](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L191>)
+### func \(ScoreThresholds\) [Triggered](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/wrappers.go#L245>)
 
 ```go
 func (t ScoreThresholds) Triggered(result *EvalResult) bool

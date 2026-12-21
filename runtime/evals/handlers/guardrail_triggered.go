@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 )
 
@@ -66,8 +67,7 @@ func (h *GuardrailTriggeredHandler) Eval(
 	// Check PriorResults — includes both earlier evals in this batch and
 	// pipeline-level guardrail results seeded by BuildEvalContext.
 	if prior := findPriorResult(evalCtx.PriorResults, validatorType, direction); prior != nil {
-		triggered := prior.Score != nil && *prior.Score < 1.0
-		return h.buildResult(validatorType, direction, triggered, shouldTrigger), nil
+		return h.buildResult(validatorType, direction, priorTriggered(prior), shouldTrigger), nil
 	}
 
 	// Not found.
@@ -137,6 +137,17 @@ func describeValidator(validatorType, direction string) string {
 		return fmt.Sprintf("%q", validatorType)
 	}
 	return fmt.Sprintf("%q (direction %q)", validatorType, direction)
+}
+
+// priorTriggered reports whether a prior result is a firing. A guardrail
+// result states its own verdict in Passed, under the thresholds it applied,
+// which may sit below 1.0 (a free-form judge's 0.5 default). Any other result
+// states none, and counts as a firing when its score is below 1.0.
+func priorTriggered(prior *evals.EvalResult) bool {
+	if prior.Kind == events.EvalKindGuardrail && prior.Passed != nil {
+		return !*prior.Passed
+	}
+	return prior.Score != nil && *prior.Score < 1.0
 }
 
 // findPriorResult searches PriorResults for a matching eval by Type or EvalID,
