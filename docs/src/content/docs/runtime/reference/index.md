@@ -176,7 +176,7 @@ for serverName, tools := range serverTools {
 | `MaxCallsPerMinute` | `int` | 0 (unlimited) | Maximum calls to each tool in any one-minute window of a conversation; a call over the limit is not executed, and the model is told the tool's limit is reached |
 | `MaxCostUSD` | `float64` | 0 (unlimited) | Cumulative cost budget; the turn fails with an error once exceeded |
 | `Blocklist` | `[]string` | none | Tool names the stage refuses to execute; the model receives a "blocked by policy" result |
-| `MaxIdenticalToolCalls` | `int` | 3 | The call that repeats the same tool and arguments this many times is skipped; the model receives a stop-repeating result; a second loop after that fails the turn |
+| `MaxIdenticalToolCalls` | `int` | 3 | The call that repeats the same tool and arguments this many times, while each earlier one got the same result, is skipped; the model receives a stop-repeating result; a second loop after that fails the turn |
 | `StopOnTool` | `string` | none | Ends the tool loop after the round in which this tool was called |
 | `UsePackLimits` | `bool` | `false` | Honors the prompt's deprecated `max_rounds` and `max_tool_calls_per_turn`, which can then only lower `MaxRounds` and `MaxToolCallsPerTurn` |
 

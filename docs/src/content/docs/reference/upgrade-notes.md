@@ -160,6 +160,17 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Tools: the repeated-call breaker compares results
+
+The repeated-identical-call breaker counted every call with the same tool and arguments across the turn, so a state-reading call made again after other calls changed what it reads (`write_file`, `check`, `write_file`, `check`, ...) was skipped on its third use and ended the turn on its fourth. It now skips a call when the previous `MaxIdenticalToolCalls` - 1 calls of it got the same result and no other call that ran has got a new result since: a new result, for that call or any other call that ran, starts the count again. A call that did not run (refused, or rejected for its arguments) restarts nothing. A turn whose calls keep getting the results they got before is still caught, so a round repeated verbatim still is, a round or two later than before. Results compare by content and error message, a call held pending counts as the same result each time, and latency is not compared.
+
+| If you | You will see | Change |
+|---|---|---|
+| Call the same tool with the same arguments again after a change it reports | it runs | nothing |
+| Call it again and get the same result `MaxIdenticalToolCalls` - 1 times | the next identical call is skipped and the model told to stop, as before | nothing |
+| Set `MaxIdenticalToolCalls` to `2` | the second identical call is skipped whatever the first returned: one result gives nothing to compare | set `3` or more to compare results |
+| Call a tool whose result or error message changes on every call (a timestamp, a request ID) | the breaker never stops it; `MaxRounds` and `MaxToolCallsPerTurn` still do | nothing |
+
 ### Guardrails: a free-form judge guardrail with no threshold fires below 0.5
 
 A guardrail with neither `min_score` nor `max_score` fired on any score below `1.0`. Judges seldom give a reply they consider fine a perfect `1.0`, so a guardrail around `llm_judge`, `llm_judge_session` or `llm_judge_tool_calls` replaced most passing replies with its message. Such a guardrail now fires on a score below `0.5` (`evals.JudgeGuardrailDefaultMin`), declared directly or inside a `guardrail` or `assertion` wrapper, as a pipeline guardrail and as a `type: guardrail` eval. A check states its own default by implementing `evals.GuardrailDefaultMinScorer`. The RAG and safety checks, every other guardrail and every assertion keep the `1.0` default. `guardrail_triggered` now reads a `guardrail` eval's own verdict instead of comparing its score to `1.0`.

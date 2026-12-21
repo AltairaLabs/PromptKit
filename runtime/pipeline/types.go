@@ -39,7 +39,11 @@ type ToolPolicy struct {
 	MaxCostUSD        float64  `json:"max_cost_usd,omitempty"` // Cost budget in USD (0=unlimited)
 	Blocklist         []string `json:"blocklist,omitempty"`
 	// MaxIdenticalToolCalls is the number of times the same tool may be called with
-	// identical arguments before the loop guard steps in. The first time, the repeated
+	// identical arguments, while every call gets the same answer, before the loop guard
+	// steps in: the call is skipped when the previous MaxIdenticalToolCalls-1 such calls
+	// got the same result and no other call that ran has got a new result since. A new
+	// result, for that call or any other, starts the count again, so a check made again
+	// after another call changed something runs. The first time, the repeated
 	// call is skipped (not executed) and the model gets a "stop repeating this call"
 	// result in its place. If the model keeps repeating after that, the turn fails with
 	// an error. 0/unset means use the default (3). Never set to unlimited — use a large

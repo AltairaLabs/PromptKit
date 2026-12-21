@@ -1032,14 +1032,15 @@ func (r *ToolRunner) getMaxIdenticalToolCalls() int {
 // excluded, counted and spent. RunRound runs a round's calls against it;
 // AddCost charges a provider call to it. A new turn starts a new ToolTurn.
 type ToolTurn struct {
-	r                   *ToolRunner
-	MaxRounds           int
-	Excluded            map[string]bool
-	rejectionCounts     map[string]int
-	identicalCallCounts map[string]int // keyed by "toolName\x00<canonical-args>"
-	CumulativeCost      float64        // the run's spend: the history's plus this turn's
-	nudgedLoop          bool           // already fed an identical-loop back to the model once
-	toolCallsExecuted   int            // tool calls let through this turn, for max_tool_calls_per_turn
+	r                 *ToolRunner
+	MaxRounds         int
+	Excluded          map[string]bool
+	rejectionCounts   map[string]int
+	identicalCalls    map[string]*repeatRun // keyed by "toolName\x00<canonical-args>"
+	answers           int                   // calls that got an answer new for their pair
+	CumulativeCost    float64               // the run's spend: the history's plus this turn's
+	nudgedLoop        bool                  // already fed an identical-loop back to the model once
+	toolCallsExecuted int                   // tool calls let through this turn, for max_tool_calls_per_turn
 }
 
 // RoundOutcome is what one tool round produced and what the turn does next.
@@ -1083,12 +1084,12 @@ type RoundOutcome struct {
 // with new information, not a loop.
 func (r *ToolRunner) NewTurn(history []types.Message, maxRounds int) *ToolTurn {
 	t := &ToolTurn{
-		r:                   r,
-		MaxRounds:           maxRounds,
-		Excluded:            map[string]bool{},
-		rejectionCounts:     map[string]int{},
-		identicalCallCounts: map[string]int{},
-		CumulativeCost:      SumHistoryCost(history),
+		r:               r,
+		MaxRounds:       maxRounds,
+		Excluded:        map[string]bool{},
+		rejectionCounts: map[string]int{},
+		identicalCalls:  map[string]*repeatRun{},
+		CumulativeCost:  SumHistoryCost(history),
 	}
 	t.countTurnCalls(history)
 	return t
@@ -1204,6 +1205,7 @@ func (t *ToolTurn) runRound(
 	if err != nil {
 		return RoundOutcome{Err: fmt.Errorf("provider stage: tool execution failed: %w", err)}
 	}
+	t.recordAnswers(plan, slots)
 	nudges := t.loopNudges(looping)
 	for i := range nudges {
 		slots[loopingAt[i]] = &nudges[i]
@@ -1348,10 +1350,12 @@ const (
 	callOverBudget
 )
 
-// roundPlan is how a round answers each of its calls, by position.
+// roundPlan is how a round answers each of its calls, by position, with
+// each call's breaker key.
 type roundPlan struct {
 	calls []types.MessageToolCall
 	kinds []callKind
+	keys  []string
 }
 
 // callsOf returns the calls the plan answers as kind, in order, with each
@@ -1377,36 +1381,57 @@ func (p roundPlan) rest() []types.MessageToolCall {
 	return rest
 }
 
+// repeatRun is a (tool, arguments) pair's run of identical answers: the
+// answer its last call got, how many of its calls in a row got it, and the
+// turn's count of new answers (ToolTurn.answers) when it last got it.
+type repeatRun struct {
+	answer string
+	calls  int
+	at     int
+}
+
 // planRound decides, call by call, how the round answers each of its calls,
 // counting each toward the repeated-identical-call breaker and the per-turn
-// budget as it goes:
+// budget as it goes.
+//
+// The breaker counts a (tool, arguments) pair's calls since its answer last
+// changed (recordAnswers), plus its calls earlier in this round, which have
+// no answer yet. The count holds only while no call has got a new answer
+// since the pair's last one: a call that reads state the turn changes
+// (write, then check) may answer differently after another call did
+// something new, so it runs again to find out. A turn whose calls keep
+// getting the answers they got before is stuck, whatever its calls are, and
+// a call repeated in it is a loop.
 //
 //   - A call the round refuses as to a tool the model may not call counts
 //     toward the breaker, but it never runs, so it is answered with its
 //     refusal: it neither gets the nudge nor uses it up, and no budget counts
 //     it.
-//   - A call whose (tool, arguments) pair has reached the breaker's threshold
-//     is looping: the breaker answers it, and it does not run.
+//   - A call whose pair has reached the breaker's threshold is looping: the
+//     breaker answers it, and it does not run.
 //   - Any other call runs within the budget and counts toward it, or is over
 //     the budget and refused. A call over the budget did not run, so it does
 //     not count toward the breaker either.
 func (t *ToolTurn) planRound(calls []types.MessageToolCall, refused RoundDecision) roundPlan {
 	threshold := t.r.getMaxIdenticalToolCalls()
 	limit := t.r.getMaxToolCallsPerTurn()
-	p := roundPlan{calls: calls, kinds: make([]callKind, len(calls))}
+	p := roundPlan{calls: calls, kinds: make([]callKind, len(calls)), keys: make([]string, len(calls))}
+	inRound := map[string]int{}
 	for i, tc := range calls {
 		key := tc.Name + "\x00" + canonicalArgs(tc.Args)
-		t.identicalCallCounts[key]++
+		p.keys[i] = key
 		_, no := refused.refusal(tc.Name)
 		switch {
 		case no:
+			inRound[key]++
 			p.kinds[i] = callRuns
-		case t.identicalCallCounts[key] >= threshold:
+		case t.repeatedCalls(key)+inRound[key]+1 >= threshold:
+			inRound[key]++
 			p.kinds[i] = callLoops
 		case limit > 0 && t.toolCallsExecuted >= limit:
-			t.identicalCallCounts[key]--
 			p.kinds[i] = callOverBudget
 		default:
+			inRound[key]++
 			t.toolCallsExecuted++
 			p.kinds[i] = callRuns
 		}
@@ -1414,9 +1439,104 @@ func (t *ToolTurn) planRound(calls []types.MessageToolCall, refused RoundDecisio
 	return p
 }
 
+// repeatedCalls is how many calls in a row of the pair keyed key got the
+// same answer, or 0 when a call has got a new answer since.
+func (t *ToolTurn) repeatedCalls(key string) int {
+	if run := t.identicalCalls[key]; run != nil && run.at == t.answers {
+		return run.calls
+	}
+	return 0
+}
+
+// answerPending is the answer of a call held pending: the same every time.
+const answerPending = "\x00pending"
+
+// recordAnswers records the answer each call the round ran got, in slots by
+// position, with a held call's (no slot) as answerPending.
+//
+// A call whose answer is its pair's last one, while that run is current,
+// extends the run. Any other starts a new run: a different answer, or the
+// same answer after the run went stale. A call that executed and got an
+// answer new for its pair is a new answer: after the round, every run but
+// its own is stale (ToolTurn.answers moves on). A call that did not run
+// (held, or refused before running) changed nothing, so its answer is not
+// new.
+//
+// The round's calls are concurrent, so their order in it does not matter: a
+// new answer makes the round's other runs stale too, since a call beside it
+// may have read before it changed something.
+func (t *ToolTurn) recordAnswers(plan roundPlan, slots []*types.Message) {
+	current := t.answers
+	newAnswers := 0
+	var runs []*repeatRun
+	var isNew []bool
+	for i, kind := range plan.kinds {
+		if kind != callRuns {
+			continue
+		}
+		run, fresh := t.recordAnswer(plan.keys[i], slots[i], current)
+		if fresh {
+			newAnswers++
+		}
+		runs = append(runs, run)
+		isNew = append(isNew, fresh)
+	}
+	if newAnswers > 0 {
+		t.answers++
+	}
+	for i, run := range runs {
+		others := newAnswers
+		if isNew[i] {
+			others--
+		}
+		run.at = current
+		if others == 0 {
+			run.at = t.answers
+		}
+	}
+}
+
+// recordAnswer records the answer one call got (slot, nil when it is held)
+// against the run of its pair keyed key, and returns the run and whether the
+// answer is new: the call executed and got an answer its pair did not have.
+// current is ToolTurn.answers at the start of the round.
+func (t *ToolTurn) recordAnswer(key string, slot *types.Message, current int) (*repeatRun, bool) {
+	answer, executed := answerPending, false
+	if slot != nil && slot.ToolResult != nil {
+		answer, executed = answerOf(slot.ToolResult), ranAndAnswered(slot.ToolResult)
+	}
+	run := t.identicalCalls[key]
+	if run == nil || run.answer != answer {
+		run = &repeatRun{answer: answer, calls: 1}
+		t.identicalCalls[key] = run
+		return run, executed
+	}
+	if run.at == current {
+		run.calls++
+	} else {
+		run.calls = 1
+	}
+	return run, false
+}
+
+// ranAndAnswered reports whether a result is the answer of a call that ran:
+// not one refused before running (ToolErrorApproval: unavailable, blocked,
+// denied, over a limit) or rejected for its arguments (ToolErrorValidation).
+func ranAndAnswered(r *types.MessageToolResult) bool {
+	return r.ErrorType != types.ToolErrorApproval && r.ErrorType != types.ToolErrorValidation
+}
+
+// answerOf is what a call's result told the model, for comparing two
+// answers: its error and content, not its latency. Content parts are plain
+// data, so marshaling them cannot fail.
+func answerOf(r *types.MessageToolResult) string {
+	parts, _ := json.Marshal(r.Parts) //nolint:errchkjson // ContentPart holds only plain data
+	return r.Error + "\x00" + string(parts)
+}
+
 // nudgeOnce applies the repeated-identical-call breaker to a round's looping
 // calls. The first time the same tool is called with identical arguments too
-// many times, the loop is fed back to the model once (loopNudges) and it may
+// many times without its answer changing, the loop is fed back to the model once (loopNudges) and it may
 // self-correct: loops are often transient confusion, such as a model retrying
 // a failing call verbatim. If it loops again after the nudge, the error stops
 // the turn.
