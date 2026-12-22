@@ -2,8 +2,6 @@ package systemone
 
 import (
 	"fmt"
-	"net"
-	"net/url"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/inference"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
@@ -13,14 +11,19 @@ import (
 // alongside `role: inference`.
 const providerType = "systemone"
 
+// The hosted services that speak the protocol, which need a key. A server at
+// any other base_url is a self-hosted model, and may need none.
+const (
+	typeSafeDomain      = "typesafe.ai"
+	vercelGatewayDomain = "ai-gateway.vercel.sh"
+)
+
 //nolint:gochecknoinits // Factory registration requires init.
 func init() {
 	inference.RegisterFactory(providerType, func(spec inference.ProviderSpec) (inference.Provider, error) {
 		apiKey := base.APIKeyFromCredential(spec.Credential)
-		if apiKey == "" && !isLoopbackBaseURL(spec.BaseURL) {
-			return nil, fmt.Errorf(
-				"inference: %s: credential is required unless base_url is loopback (self-hosted simple-jev)",
-				providerType)
+		if apiKey == "" && base.IsVendorHost(spec.BaseURL, typeSafeDomain, vercelGatewayDomain) {
+			return nil, fmt.Errorf("inference: %s: credential is required for %s", providerType, spec.BaseURL)
 		}
 		return New(Config{
 			APIKey:  apiKey,
@@ -28,27 +31,4 @@ func init() {
 			Model:   spec.Model,
 		})
 	})
-}
-
-// isLoopbackBaseURL reports whether rawURL's host is 127.0.0.1, localhost or
-// ::1 — the only hosts systemone.New is allowed to accept without a
-// credential (self-hosted simple-jev stays keyless; every other host,
-// including the Vercel AI Gateway and TypeSafe's hosted Jev, must present
-// one).
-func isLoopbackBaseURL(rawURL string) bool {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return false
-	}
-	host := u.Hostname()
-	if host == "" {
-		return false
-	}
-	if host == "localhost" {
-		return true
-	}
-	if ip := net.ParseIP(host); ip != nil {
-		return ip.IsLoopback()
-	}
-	return false
 }

@@ -801,7 +801,7 @@ Every backend receives the same prompt (the policy as the instruction, ending wi
 |-----------------|---------|-------|
 | `nvidia-topic-control` | NemoGuard topic control (`nvidia/llama-3.1-nemoguard-8b-topic-control`) on an OpenAI-compatible endpoint (NIM) | An alias for `openai` with that model; `base_url` is required |
 | `openai` | Any OpenAI-compatible chat model (OpenAI, vLLM, LiteLLM, gateways) | `model` is required. `OPENAI_API_KEY` is used only for OpenAI's own endpoint; any other `base_url` needs an explicit `credential` |
-| `systemone` | TypeSafe's Jev, through the Vercel AI Gateway (`base_url: https://ai-gateway.vercel.sh/typesafe/v1`, `model: typesafe-ai/jev`) or a self-hosted server speaking the same API | Needs an explicit `credential` unless `base_url` is loopback |
+| `systemone` | TypeSafe's Jev, through the Vercel AI Gateway (`base_url: https://ai-gateway.vercel.sh/typesafe/v1`, `model: typesafe-ai/jev`) or a self-hosted server speaking the same API | TypeSafe's API and the gateway need an explicit `credential`. A self-hosted server needs one only if it asks for it: with none, no `Authorization` header is sent |
 
 The `openai` and `nvidia-topic-control` types ask for logprobs and read the probabilities from them. An endpoint that returns no logprobs still works: the label the model answered as text decides, and `confidence` is `1.0`. That value means the model answered the label, not that it was certain. The answer matches a label when, ignoring case, surrounding whitespace, quotes and a trailing period, it is the label or the label's first word (`on` for `on-topic`). Any other answer is not a decision and resolves through `on_unknown`. An empty answer is an error and resolves through `on_error`.
 

@@ -128,6 +128,11 @@ func findAPIKey(cfg ResolverConfig) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("failed to read credential file: %w", err)
 		}
+		if key == "" {
+			// As an unset credential_env: a secret that is declared but not
+			// there is a mistake, not a provider that needs no key.
+			return "", fmt.Errorf("credential file %s is empty", cfg.CredentialConfig.CredentialFile)
+		}
 		logger.Debug("credential resolved via credential_file",
 			"provider", cfg.ProviderType)
 		return key, nil

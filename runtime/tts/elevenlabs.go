@@ -205,9 +205,11 @@ func (s *ElevenLabsService) Synthesize(
 	}
 
 	headers := map[string]string{
-		"xi-api-key":      s.APIKey,
 		headerContentType: mimeJSON,
 		"Accept":          mimeAudioMPEG,
+	}
+	if s.APIKey != "" {
+		headers["xi-api-key"] = s.APIKey
 	}
 	return postJSONForAudio(ctx, s.Client, providerElevenLabs, endpoint, reqBody, headers, s.handleError)
 }

@@ -40,6 +40,9 @@ import (
 // (e.g. replicate, fireworks).
 const DefaultBaseURL = "https://router.huggingface.co/hf-inference"
 
+// vendorDomain is the domain of Hugging Face's own API, which needs a token.
+const vendorDomain = "huggingface.co"
+
 // defaultContentType is the request Content-Type used when the caller
 // didn't tag the media payload — HF accepts most media as raw bytes under
 // application/octet-stream and routes by model / endpoint.
@@ -87,7 +90,7 @@ const multiLabelParamKey = "multi_label"
 
 // Config configures a Provider.
 type Config struct {
-	// APIKey is the HF token.
+	// APIKey is the HF token. Empty sends no Authorization header (see New).
 	APIKey string
 
 	// BaseURL overrides DefaultBaseURL. Used for HF Inference Endpoints
@@ -130,14 +133,15 @@ type Provider struct {
 
 var _ inference.Provider = (*Provider)(nil)
 
-// New builds a Provider from cfg. APIKey is required.
+// New builds a Provider from cfg. APIKey is required for Hugging Face's own
+// API; a server at another BaseURL is called without one when it is empty.
 func New(cfg Config) (*Provider, error) {
-	if cfg.APIKey == "" {
-		return nil, errors.New("huggingface: api key is required")
-	}
 	base := cfg.BaseURL
 	if base == "" {
 		base = DefaultBaseURL
+	}
+	if cfg.APIKey == "" && provbase.IsVendorHost(base, vendorDomain) {
+		return nil, errors.New("huggingface: api key is required")
 	}
 	// A caller-supplied client is used through a copy carrying the credential
 	// redirect policy, so the key never follows a redirect to another host.
@@ -464,7 +468,9 @@ func (p *Provider) sendWithTransientRetry(
 		if err != nil {
 			return nil, fmt.Errorf("huggingface: build request: %w", err)
 		}
-		httpReq.Header.Set("Authorization", "Bearer "+p.apiKey)
+		if p.apiKey != "" {
+			httpReq.Header.Set("Authorization", "Bearer "+p.apiKey)
+		}
 		httpReq.Header.Set("Content-Type", contentType)
 
 		resp, err := p.http.Do(httpReq)

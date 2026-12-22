@@ -46,6 +46,12 @@ Set the API key for each hosted provider. Each provider reads the first variable
 
 Ollama needs no key. vLLM takes an optional `api_key` in `additional_config`.
 
+A key is required only for a vendor's own API. A provider whose `base_url` points at another host, such as a model you serve yourself, is built without one and sends no credential header. If that server needs a key, set `credential`.
+
+:::caution[Default environment variables]
+Except for `role: inference`, a provider with no `credential` uses its type's default environment variable whatever its `base_url` is. With `OPENAI_API_KEY` set, an `openai` LLM pointed at your own server sends that server your OpenAI key. Set a `credential` for that provider, or leave the variable unset in its process.
+:::
+
 A credential in the provider's `credential` block (`ProviderSpec.Credential`) takes precedence for these providers too:
 
 - vLLM sends it instead of `additional_config.api_key`.

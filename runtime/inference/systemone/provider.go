@@ -62,7 +62,7 @@ type Config struct {
 	// simple-jev root). Required.
 	BaseURL string
 	// APIKey authenticates via "Authorization: Bearer <key>". May be empty
-	// for a keyless self-hosted server (see register.go's loopback rule).
+	// for a self-hosted server that needs none.
 	APIKey string
 	// Model overrides DefaultModel.
 	Model string

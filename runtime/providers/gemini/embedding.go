@@ -59,6 +59,7 @@ const (
 // API constants
 const (
 	geminiEmbeddingBaseURL    = "https://generativelanguage.googleapis.com/v1beta"
+	geminiVendorDomain        = "googleapis.com"
 	embedContentPath          = "/models/%s:embedContent"
 	batchEmbedContentsPath    = "/models/%s:batchEmbedContents"
 	maxGeminiBatch            = 100 // Gemini batch limit
@@ -166,7 +167,7 @@ func NewEmbeddingProvider(opts ...EmbeddingOption) (*EmbeddingProvider, error) {
 			_, apiKey := providers.NewBaseProviderWithAPIKey("", false, "GEMINI_API_KEY", "GOOGLE_API_KEY")
 			p.APIKey = apiKey
 		}
-		if p.APIKey == "" {
+		if p.APIKey == "" && base.IsVendorHost(p.BaseURL, geminiVendorDomain) {
 			return nil, fmt.Errorf("gemini API key not found: set GEMINI_API_KEY environment variable")
 		}
 	}
