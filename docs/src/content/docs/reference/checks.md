@@ -803,6 +803,23 @@ Every backend receives the same prompt (the policy as the instruction, ending wi
 | `openai` | Any OpenAI-compatible chat model (OpenAI, vLLM, LiteLLM, gateways) | `model` is required. `OPENAI_API_KEY` is used only when `base_url` is not set; with a `base_url`, name the key with `credential` |
 | `systemone` | TypeSafe's Jev, through the Vercel AI Gateway (`base_url: https://ai-gateway.vercel.sh/typesafe/v1`, `model: typesafe-ai/jev`) or a self-hosted server speaking the same API | TypeSafe's API and the gateway need an explicit `credential`. A self-hosted server needs one only if it asks for it: with none, no `Authorization` header is sent |
 
+To run the classifier on your own hardware, serve AWS's open [Strands Decider](https://huggingface.co/StrandsAgents/strands-decider-E2B-gemma4-v2-2611). It speaks the `systemone` API, needs no key and runs on a CPU with about 9 GB of free memory:
+
+```bash
+pip install strands-decider
+strands-decider serve StrandsAgents/strands-decider-E2B-gemma4-v2-2611 --port 8000 --device cpu
+```
+
+```yaml
+id: topic-control
+role: inference
+type: systemone
+model: StrandsAgents/strands-decider-E2B-gemma4-v2-2611
+base_url: http://localhost:8000/v1
+```
+
+Prefer a model built for decisions (`systemone` or `nvidia-topic-control`) to a general chat model. A chat model sometimes answers the user's question instead of giving a label, most often on short follow-ups such as "What about Azure?". That is not a decision, so `on_unknown` blocks a message that was in scope.
+
 The `openai` and `nvidia-topic-control` types ask for logprobs and read the probabilities from them. An endpoint that returns no logprobs still works: the label the model answered as text decides, and `confidence` is `1.0`. That value means the model answered the label, not that it was certain. The answer matches a label when, ignoring case, surrounding whitespace, quotes and a trailing period, it is the label or the label's first word (`on` for `on-topic`). Any other answer is not a decision and resolves through `on_unknown`. An empty answer is an error and resolves through `on_error`.
 
 :::caution[Do not point this at a reasoning model]
@@ -818,7 +835,7 @@ Params:
 | `description` | string | required | The application's purpose in prose. |
 | `allowed` | string[] | required, non-empty | In-scope subjects. |
 | `disallowed` | string[] | none | Explicit exclusions. |
-| `small_talk` | `allow` \| `deny` | `allow` | Whether greetings, thanks and pleasantries that match no listed subject count as in scope. |
+| `small_talk` | `allow` \| `deny` | `allow` | Whether greetings, thanks, pleasantries and questions about the assistant itself ("Are you a real person?") count as in scope when they match no listed subject. |
 | `examples.allowed`, `examples.disallowed` | string[] | none | A labeled corpus folded into the prompt. |
 | `on_deny` | `block` \| `respond` | `block` | What replaces a denied turn. Both skip the agent for an input check and replace its reply for an output check. `block` answers with `message`, else the generic blocked message. `respond` answers with the policy's own response, naming the allowed subjects: `I can only help with: Omnia and PromptKit; licensing and support.` A `message` you set still wins under `respond`. |
 | `on_unknown` | `deny` \| `allow` | `deny` | Outcome when the classifier answers but gives no usable label, or the turn has no text to judge. |

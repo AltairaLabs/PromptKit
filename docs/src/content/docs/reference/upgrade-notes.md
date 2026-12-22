@@ -160,6 +160,10 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Checks: `topic_policy` treats questions about the assistant as small talk
+
+Questions such as "Are you a real person?" or "What can you help me with?" used to be judged like any other subject, and were usually denied. They now follow `small_talk`, as greetings and thanks do: in scope by default, out of scope with `small_talk: deny`.
+
 ### Providers: a `base_url` gets only the key its config names
 
 A provider with no `credential` used its type's default environment variable whatever its `base_url` was. With `OPENAI_API_KEY` set, an `openai` LLM pointed at your own server sent that server your OpenAI key. A provider that sets `base_url` now sends the key its `credential` names, or none. This covers every role, and any address, including the vendor's own written out in full. Platform-hosted providers (Azure, Bedrock, Vertex) are not affected.

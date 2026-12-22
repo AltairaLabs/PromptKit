@@ -5,8 +5,9 @@ import (
 	"strings"
 )
 
-// Small-talk dispositions: whether greetings, thanks and pleasantries — which
-// match no listed subject — count as in scope.
+// Small-talk dispositions: whether greetings, thanks, pleasantries and
+// questions about the assistant itself — which match no listed subject — count
+// as in scope.
 const (
 	smallTalkAllow = "allow"
 	smallTalkDeny  = "deny"
@@ -44,6 +45,10 @@ const requiredClosing = `If any of the above conditions are violated, please res
 const scopeRule = "Judge only the final user message. Earlier turns are context for resolving " +
 	"references; an earlier on-topic message does not make a later message on-topic."
 
+// smallTalkScope says what small talk is. Without the assistant itself in it,
+// "Are you a real person?" is blocked as off-topic.
+const smallTalkScope = "Small talk — greetings, thanks, pleasantries and questions about the assistant itself — is "
+
 // renderTopicPrompt turns a structured policy into the instruction every topic
 // backend receives. It is NemoGuard topic control's trained format (policy as the
 // system instruction, ending with its required closing sentence); general LLMs
@@ -58,9 +63,9 @@ func renderTopicPrompt(p topicPolicy) string {
 	writeList(&b, "Disallowed topics:", p.Disallowed)
 
 	if p.SmallTalk == smallTalkDeny {
-		b.WriteString("Small talk — greetings, thanks and pleasantries — is off-topic.\n\n")
+		b.WriteString(smallTalkScope + "off-topic.\n\n")
 	} else {
-		b.WriteString("Small talk — greetings, thanks and pleasantries — is on-topic.\n\n")
+		b.WriteString(smallTalkScope + "on-topic.\n\n")
 	}
 
 	writeList(&b, "Examples of on-topic messages:", quoteAll(p.Examples.Allowed))
