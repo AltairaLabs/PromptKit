@@ -1803,10 +1803,8 @@ func (s *DuplexProviderStage) handleResponseChunk(
 	// The typed turn a reply answers goes out before anything of the reply,
 	// and before speech heard after it, which the next step emits and whose
 	// guardrail verdict can put a blocked turn in progress.
-	if !isInputTranscription {
-		if err := s.emitAnsweredTurn(ctx, chunk, output); err != nil {
-			return err
-		}
+	if err := s.emitAnsweredTurn(ctx, chunk, output); err != nil {
+		return err
 	}
 
 	// Provider-agnostic user-turn materialization at assistant-response start.

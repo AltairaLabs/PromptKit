@@ -284,6 +284,9 @@ func (s *DuplexProviderStage) beginReplyTurn(chunk *providers.StreamChunk) {
 func (s *DuplexProviderStage) emitAnsweredTurn(
 	ctx context.Context, chunk *providers.StreamChunk, output chan<- core.StreamElement,
 ) error {
+	if isInputTranscriptionChunk(chunk) {
+		return nil // the caller's speech, not a reply
+	}
 	input, _ := chunk.Metadata[providers.ReplyToInputKey].(string)
 	for ctx.Err() == nil && s.callers.replyAwaitsTurn(input) {
 		turn := s.nextBlockedTurn()
