@@ -77,7 +77,24 @@ TOPIC_CONTROL_MODEL=nvidia/llama-3.1-nemoguard-8b-topic-control \
 go run .
 ```
 
-The backend is an OpenAI-compatible chat client that asks for one of two labels,
+To run it against a model on your own machine, serve AWS's open Strands Decider,
+which speaks the `systemone` API:
+
+```bash
+pip install strands-decider
+strands-decider serve StrandsAgents/strands-decider-E2B-gemma4-v2-2611 --port 8000 --device cpu
+```
+
+This takes about 19 GB of memory on a CPU, and about 10 GB on a GPU.
+
+```bash
+TOPIC_CONTROL_TYPE=systemone \
+TOPIC_CONTROL_BASE_URL=http://localhost:8000/v1 \
+TOPIC_CONTROL_MODEL=StrandsAgents/strands-decider-E2B-gemma4-v2-2611 \
+go run .
+```
+
+The `nvidia-topic-control` backend is an OpenAI-compatible chat client that asks for one of two labels,
 so any endpoint speaking that protocol works. Do not point it at a reasoning
 model: it answers with its thinking rather than a bare label, every
 classification parses as unknown, `on_unknown` denies, and the guardrail blocks

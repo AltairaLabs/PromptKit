@@ -31,6 +31,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
@@ -146,10 +147,11 @@ func main() {
 	// That is deliberate — a safety control that silently does not run is the
 	// failure it exists to prevent.
 	if baseURL := os.Getenv("TOPIC_CONTROL_BASE_URL"); baseURL != "" {
-		fmt.Printf("Classifier: nvidia-topic-control at %s\n\n", baseURL)
+		classifierType := cmp.Or(os.Getenv("TOPIC_CONTROL_TYPE"), "nvidia-topic-control")
+		fmt.Printf("Classifier: %s at %s\n\n", classifierType, baseURL)
 		opts = append(opts, sdk.WithInferenceProvider(sdk.ProviderSpec{
 			ID:      "topic-control",
-			Type:    "nvidia-topic-control",
+			Type:    classifierType,
 			BaseURL: baseURL,
 			Model:   os.Getenv("TOPIC_CONTROL_MODEL"),
 		}))
