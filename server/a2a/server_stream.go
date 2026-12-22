@@ -219,7 +219,8 @@ func (st *streamTurn) addArtifact(artifact a2a.Artifact) {
 // stream.
 //
 // Only a completed turn stores its artifacts, as the task's result: a failed
-// or interrupted one must not leave a partial answer behind as its output.
+// or interrupted one must not leave a partial answer behind as its output. A
+// turn that stopped for credentials keeps them in the task's history instead.
 // They are stored before the state changes, so a consumer that reacts to the
 // final state and immediately reads the task cannot race the write. If the
 // state cannot be set — CancelTask got there first — the caller is told the
@@ -240,6 +241,9 @@ func (st *streamTurn) finish(state a2a.TaskState, msg *a2a.Message) {
 		st.srv.logStateWriteError(st.taskID, state, err)
 		st.reportActualState()
 		return
+	}
+	if state == a2a.TaskStateAuthRequired {
+		st.srv.recordUnfinishedReply(st.taskID, st.contextID, st.artifacts)
 	}
 	st.srv.recordHistory(st.taskID, msg)
 	st.emit(TaskEvent{StatusUpdate: &a2a.TaskStatusUpdateEvent{
@@ -346,6 +350,10 @@ func (st *streamTurn) handle(ctx context.Context, evt StreamEvent) (done bool) {
 			msg = &a2a.Message{Parts: []a2a.Part{clientToolPart(*evt.ClientTool)}}
 		}
 		st.finish(a2a.TaskStateInputRequired, msg)
+		return true
+
+	case EventAuthRequired:
+		st.finish(a2a.TaskStateAuthRequired, authRequiredMessage(evt.AuthRequired))
 		return true
 
 	case EventPending:

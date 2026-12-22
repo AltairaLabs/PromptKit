@@ -640,6 +640,9 @@ func clonePart(p *a2a.Part) a2a.Part {
 		s := *p.URL
 		cp.URL = &s
 	}
+	if p.Data != nil {
+		cp.Data, _ = deepCopyJSON(p.Data).(map[string]any)
+	}
 	if len(p.Metadata) > 0 {
 		cp.Metadata, _ = deepCopyJSON(p.Metadata).(map[string]any)
 	}
@@ -647,7 +650,7 @@ func clonePart(p *a2a.Part) a2a.Part {
 }
 
 // deepCopyJSON copies a decoded JSON value with its nested maps and slices,
-// so a part's metadata a reader changes never reaches the stored task.
+// so a part's data or metadata a reader changes never reaches the stored task.
 func deepCopyJSON(v any) any {
 	switch val := v.(type) {
 	case map[string]any:
