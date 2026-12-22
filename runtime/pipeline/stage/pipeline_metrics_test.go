@@ -24,7 +24,7 @@ func TestInstrumentStageInput_CountsElements(t *testing.T) {
 	input <- StreamElement{Text: &text}
 	close(input)
 
-	instrumented := instrumentStageInput("test-stage", input, nil)
+	instrumented := instrumentStageInput("test-stage", input, nil, 0)
 
 	// Drain
 	count := 0
@@ -53,7 +53,7 @@ func TestInstrumentStageInput_NilMetricsPassthrough(t *testing.T) {
 	input <- StreamElement{}
 	close(input)
 
-	result := instrumentStageInput("test-stage", input, nil)
+	result := instrumentStageInput("test-stage", input, nil, 0)
 
 	// Should be the same channel (no wrapper goroutine).
 	count := 0
@@ -75,7 +75,7 @@ func TestInstrumentStageInput_StopsWhenTheStageReturns(t *testing.T) {
 
 	input := make(chan StreamElement) // unbuffered: so is the relay's output
 	stageDone := make(chan struct{})
-	instrumented := instrumentStageInput("test-stage", input, stageDone)
+	instrumented := instrumentStageInput("test-stage", input, stageDone, 0)
 	input <- StreamElement{} // the relay now waits to hand it on; nobody reads
 	close(stageDone)
 
@@ -102,7 +102,7 @@ func TestInstrumentStageInput_IdleRelayStopsWhenTheStageReturns(t *testing.T) {
 	input := make(chan StreamElement)
 	defer close(input)
 	stageDone := make(chan struct{})
-	instrumented := instrumentStageInput("test-stage", input, stageDone)
+	instrumented := instrumentStageInput("test-stage", input, stageDone, 0)
 	close(stageDone)
 
 	select {

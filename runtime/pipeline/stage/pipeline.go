@@ -776,6 +776,7 @@ func gateInput(
 			select {
 			case out <- elem:
 			case <-consumerDone:
+				discard(in, size)
 				return
 			}
 		}
@@ -793,6 +794,17 @@ func gateInput(
 		}
 	}()
 	return out
+}
+
+// discard takes up to n elements from in and drops them. A gate whose reader
+// has returned uses it for the part of ChannelBufferSize it held, so an
+// upstream still sending can finish as many elements as that allows.
+func discard(in <-chan StreamElement, n int) {
+	for range n {
+		if _, ok := <-in; !ok {
+			return
+		}
+	}
 }
 
 // distributeInput is the gate for a shared channel read by several downstream
@@ -1330,13 +1342,13 @@ func (p *StreamPipeline) runStage(
 	if mi, ok := stage.(MultiInputStage); ok && len(inputs) > 1 {
 		instrumented := make([]<-chan StreamElement, len(inputs))
 		for i, in := range inputs {
-			instrumented[i] = p.orderInput(instrumentStageInput(stage.Name(), in, run.done), run.done)
+			instrumented[i] = p.orderInput(p.instrumentedInput(stage.Name(), in, run.done), run.done)
 		}
 		err = mi.ProcessMultiple(ctx, instrumented, output)
 	} else {
 		var in <-chan StreamElement
 		if len(inputs) > 0 {
-			in = p.orderInput(instrumentStageInput(stage.Name(), inputs[0], run.done), run.done)
+			in = p.orderInput(p.instrumentedInput(stage.Name(), inputs[0], run.done), run.done)
 		}
 		err = stage.Process(ctx, in, output)
 	}
@@ -1370,6 +1382,20 @@ func (p *StreamPipeline) runStage(
 			"stage", stage.Name(), "type", stage.Type(),
 			"duration", duration)
 	}
+}
+
+// instrumentedInput is instrumentStageInput with the buffer the stage's input
+// allows: the root's keeps the capacity of the caller's channel. Any other
+// stage's gets none, because the gate it reads already holds its share of
+// ChannelBufferSize (splitBuffer), and counting must not let more wait.
+func (p *StreamPipeline) instrumentedInput(
+	stageName string, input <-chan StreamElement, stageDone <-chan struct{},
+) <-chan StreamElement {
+	size := 0
+	if p.isRootStage(stageName) {
+		size = cap(input)
+	}
+	return instrumentStageInput(stageName, input, stageDone, size)
 }
 
 // orderInput returns a stage's input as the stage reads it: in priority order
@@ -1449,15 +1475,13 @@ func queueReady(ctx context.Context, in <-chan StreamElement, pc *PriorityChanne
 // one waiting to hand an element to a stage that stopped reading (a stage
 // canceled mid-session) would otherwise wait forever (#2847).
 func instrumentStageInput(
-	stageName string, input <-chan StreamElement, stageDone <-chan struct{},
+	stageName string, input <-chan StreamElement, stageDone <-chan struct{}, size int,
 ) <-chan StreamElement {
 	metrics := providers.DefaultStreamMetrics()
 	if metrics == nil {
 		return input
 	}
-	// Unbuffered: input holds what ChannelBufferSize allows, and counting it
-	// must not let more wait.
-	instrumented := make(chan StreamElement)
+	instrumented := make(chan StreamElement, size)
 	go relayCounted(input, instrumented, stageDone, func(elem *StreamElement) {
 		metrics.PipelineStageElementInc(stageName)
 		if elem.Audio != nil && len(elem.Audio.Samples) > 0 {
