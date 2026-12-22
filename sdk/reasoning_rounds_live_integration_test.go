@@ -129,7 +129,6 @@ func TestLive_SDKConsumer_ReceivesReasoningAndRounds(t *testing.T) {
 		ID:               "claude-live",
 		Type:             "claude",
 		Model:            model,
-		BaseURL:          "https://api.anthropic.com/v1",
 		Defaults:         providers.ProviderDefaults{MaxTokens: 4096},
 		AdditionalConfig: map[string]interface{}{"thinking_budget": 2048},
 	})
@@ -272,7 +271,6 @@ func TestLive_NonRecordingConsumer_GetsCorrelatedReasoning(t *testing.T) {
 		ID:               "claude-live",
 		Type:             "claude",
 		Model:            model,
-		BaseURL:          "https://api.anthropic.com/v1",
 		Defaults:         providers.ProviderDefaults{MaxTokens: 4096},
 		AdditionalConfig: map[string]interface{}{"thinking_budget": 2048},
 	})
@@ -434,7 +432,6 @@ func liveReasoningProviders() []liveReasoningProvider {
 			reasonsOnToolRounds: true,
 			spec: providers.ProviderSpec{
 				ID: "claude-live", Type: "claude", Model: claudeModel,
-				BaseURL:          "https://api.anthropic.com/v1",
 				Defaults:         providers.ProviderDefaults{MaxTokens: 4096},
 				AdditionalConfig: map[string]interface{}{"thinking_budget": 2048},
 			},
@@ -445,7 +442,6 @@ func liveReasoningProviders() []liveReasoningProvider {
 			reasonsOnToolRounds: true,
 			spec: providers.ProviderSpec{
 				ID: "gemini-live", Type: "gemini", Model: geminiModel,
-				BaseURL:  "https://generativelanguage.googleapis.com/v1beta",
 				Defaults: providers.ProviderDefaults{MaxTokens: 4096},
 				// include_thoughts is what makes the thought parts visible;
 				// without it the model still thinks but returns no summary.
@@ -466,7 +462,6 @@ func liveReasoningProviders() []liveReasoningProvider {
 			reasonsOnToolRounds: false,
 			spec: providers.ProviderSpec{
 				ID: "openai-live", Type: "openai", Model: openaiModel,
-				BaseURL:  "https://api.openai.com/v1",
 				Defaults: providers.ProviderDefaults{MaxTokens: 4096},
 				// Reasoning text is only available through the Responses API,
 				// and only when a summary is requested.

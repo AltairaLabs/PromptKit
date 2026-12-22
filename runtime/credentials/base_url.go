@@ -3,6 +3,7 @@ package credentials
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 
@@ -42,7 +43,7 @@ func ForBaseURL(cred Credential, id, providerType, baseURL string) Credential {
 		}
 		logger.Warn("base_url is set and no credential is, so no API key is sent; to send this one, "+
 			"set credential: {credential_env: "+name+"}",
-			"provider", id, "type", providerType, "base_url", baseURL)
+			"provider", id, "type", providerType, "host", hostOf(baseURL))
 		break
 	}
 	return withheldCredential{}
@@ -52,7 +53,7 @@ func ForBaseURL(cred Credential, id, providerType, baseURL string) Credential {
 // was given apiKey and baseURL, either of them maybe empty. As with ForBaseURL,
 // the provider type's default environment variable is read only when neither
 // was given. An empty baseURL becomes defaultBaseURL.
-func KeyAndBaseURL(apiKey, baseURL, providerType, defaultBaseURL string) (key, url string) {
+func KeyAndBaseURL(apiKey, baseURL, providerType, defaultBaseURL string) (key, resolvedURL string) {
 	if baseURL != "" {
 		return apiKey, baseURL
 	}
@@ -60,6 +61,33 @@ func KeyAndBaseURL(apiKey, baseURL, providerType, defaultBaseURL string) (key, u
 		apiKey = findDefaultEnvKey(providerType)
 	}
 	return apiKey, defaultBaseURL
+}
+
+// KeyForVendor returns the key for a connection that goes to the vendor's own
+// address whatever the provider's base_url is, such as a realtime session:
+// apiKey, or, when cred was withheld from the base_url, the provider type's
+// default environment variable, which was withheld from that address only.
+func KeyForVendor(apiKey string, cred Credential, providerType string) string {
+	if apiKey == "" && IsWithheld(cred) {
+		return findDefaultEnvKey(providerType)
+	}
+	return apiKey
+}
+
+// IsWithheld reports whether cred is the one ForBaseURL returns in place of a
+// key the config does not name.
+func IsWithheld(cred Credential) bool {
+	_, ok := cred.(withheldCredential)
+	return ok
+}
+
+// hostOf is the host of baseURL for a log, without any user and password.
+func hostOf(baseURL string) string {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return ""
+	}
+	return u.Host
 }
 
 // isDeclared reports whether cred comes from the provider's own config or

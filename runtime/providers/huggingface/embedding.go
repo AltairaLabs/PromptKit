@@ -74,10 +74,11 @@ func NewEmbeddingProvider(opts ...EmbeddingOption) (*EmbeddingProvider, error) {
 	for _, opt := range opts {
 		opt(p)
 	}
+	key, baseURL := credentials.KeyAndBaseURL(p.APIKey, p.BaseURL, "huggingface", DefaultBaseURL)
+	p.BaseURL = strings.TrimSuffix(baseURL, "/")
 	if !p.PlatformAuth {
-		p.APIKey, p.BaseURL = credentials.KeyAndBaseURL(p.APIKey, p.BaseURL, "huggingface", DefaultBaseURL)
+		p.APIKey = key
 	}
-	p.BaseURL = strings.TrimSuffix(p.BaseURL, "/")
 	if p.APIKey == "" && !p.dedicated && base.IsVendorHost(p.BaseURL, vendorDomain) {
 		return nil, fmt.Errorf("hugging face token not found: set HF_TOKEN, or pass the token when a base URL is set")
 	}

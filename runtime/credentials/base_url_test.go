@@ -81,8 +81,10 @@ func TestForBaseURL_WarnsWhenAVariableIsSet(t *testing.T) {
 	assert.NotContains(t, buf.String(), "level=WARN")
 
 	t.Setenv("OPENAI_TOKEN", "sk-secret")
-	ForBaseURL(nil, "judge", "openai", "http://x")
+	ForBaseURL(nil, "judge", "openai", "http://user:p4ss@own:8000/v1")
 	assert.Contains(t, buf.String(), "level=WARN")
+	assert.Contains(t, buf.String(), "host=own:8000")
+	assert.NotContains(t, buf.String(), "p4ss")
 	assert.Contains(t, buf.String(), "provider=judge")
 	assert.Contains(t, buf.String(), "credential_env: OPENAI_TOKEN")
 	assert.NotContains(t, buf.String(), "sk-secret")
@@ -122,3 +124,19 @@ type callersCredential struct{ _ int }
 
 func (*callersCredential) Apply(context.Context, *http.Request) error { return nil }
 func (*callersCredential) Type() string                               { return "callers" }
+
+// A connection that always goes to the vendor keeps the default key that was
+// withheld from the base_url, and never invents one for any other credential.
+func TestKeyForVendor(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "from-env")
+	withheld := ForBaseURL(nil, "p", "openai", "http://own")
+	assert.Equal(t, "from-env", KeyForVendor("", withheld, "openai"))
+	assert.Equal(t, "named", KeyForVendor("named", withheld, "openai"))
+	assert.Equal(t, "", KeyForVendor("", nil, "openai"))
+	assert.Equal(t, "", KeyForVendor("", &callersCredential{}, "openai"))
+}
+
+func TestHostOf(t *testing.T) {
+	assert.Equal(t, "own:8000", hostOf("http://user:p4ss@own:8000/v1"))
+	assert.Equal(t, "", hostOf("http://user:p4ss@own:bad port"))
+}

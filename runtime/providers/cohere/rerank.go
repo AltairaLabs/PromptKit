@@ -95,8 +95,10 @@ func NewRerankProvider(opts ...RerankOption) (*RerankProvider, error) {
 		opt(p)
 	}
 
+	key, baseURL := credentials.KeyAndBaseURL(p.APIKey, p.BaseURL, "cohere", cohereBaseURL)
+	p.BaseURL = baseURL
 	if !p.PlatformAuth {
-		p.APIKey, p.BaseURL = credentials.KeyAndBaseURL(p.APIKey, p.BaseURL, "cohere", cohereBaseURL)
+		p.APIKey = key
 		if p.APIKey == "" && base.IsVendorHost(p.BaseURL, cohereVendorDomain, cohereOldVendorDomain) {
 			return nil, fmt.Errorf("cohere API key not found: set COHERE_API_KEY, or pass the key when a base URL is set")
 		}

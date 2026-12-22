@@ -69,7 +69,7 @@ func TestLiveSpokenConversationResumesOnText(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			text, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 				ID: "openai-text", Type: "openai", Model: rtlEnvOr("OPENAI_TEXT_MODEL", "gpt-4o-mini"),
-				BaseURL: "https://api.openai.com/v1", Defaults: providers.ProviderDefaults{MaxTokens: 60},
+				Defaults:         providers.ProviderDefaults{MaxTokens: 60},
 				AdditionalConfig: map[string]any{"api_mode": mode},
 			})
 			require.NoError(t, err)

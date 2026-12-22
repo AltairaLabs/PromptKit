@@ -163,8 +163,10 @@ func NewEmbeddingProvider(opts ...EmbeddingOption) (*EmbeddingProvider, error) {
 
 	// Platform auth is applied by the HTTP client's transport; static key
 	// path only applies when not in platform mode.
+	key, baseURL := credentials.KeyAndBaseURL(p.APIKey, p.BaseURL, "gemini", geminiEmbeddingBaseURL)
+	p.BaseURL = baseURL
 	if !p.PlatformAuth {
-		p.APIKey, p.BaseURL = credentials.KeyAndBaseURL(p.APIKey, p.BaseURL, "gemini", geminiEmbeddingBaseURL)
+		p.APIKey = key
 		if p.APIKey == "" && base.IsVendorHost(p.BaseURL, geminiVendorDomain) {
 			return nil, fmt.Errorf("gemini API key not found: set GEMINI_API_KEY, or pass the key when a base URL is set")
 		}

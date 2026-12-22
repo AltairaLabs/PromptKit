@@ -42,7 +42,6 @@ func TestGemini_Interactions_ToolLessTurns_Live(t *testing.T) {
 	}
 	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 		ID: "gemini-int-all-turns", Type: "gemini", Model: model,
-		BaseURL:          "https://generativelanguage.googleapis.com/v1beta",
 		Defaults:         providers.ProviderDefaults{MaxTokens: 2048},
 		AdditionalConfig: map[string]any{"api_mode": "interactions"},
 	})
@@ -195,7 +194,6 @@ func TestGemini_Interactions_PreambleThenToolCall_Live(t *testing.T) {
 	}
 	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 		ID: "gemini-int-preamble", Type: "gemini", Model: model,
-		BaseURL:          "https://generativelanguage.googleapis.com/v1beta",
 		Defaults:         providers.ProviderDefaults{MaxTokens: 2048},
 		AdditionalConfig: map[string]any{"api_mode": "interactions"},
 	})

@@ -13,15 +13,19 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/classify"
+	_ "github.com/AltairaLabs/PromptKit/runtime/v2/classify/backends/all" // registers the classify factories
 	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/inference"
 	_ "github.com/AltairaLabs/PromptKit/runtime/v2/inference/all" // registers the inference factories
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	_ "github.com/AltairaLabs/PromptKit/runtime/v2/providers/all" // registers the LLM factories
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
-	_ "github.com/AltairaLabs/PromptKit/runtime/v2/providers/cohere"      // registers the cohere factories
-	_ "github.com/AltairaLabs/PromptKit/runtime/v2/providers/huggingface" // registers the huggingface factories
-	_ "github.com/AltairaLabs/PromptKit/runtime/v2/providers/voyageai"    // registers the voyageai factories
+	_ "github.com/AltairaLabs/PromptKit/runtime/v2/providers/cohere" // registers the cohere factories
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/gemini"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/huggingface"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/openai"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/voyageai"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/stt"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tts"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -70,6 +74,17 @@ func callProvider(ctx context.Context, role, typ, url string, cred credentials.C
 		if rc, err := p.Synthesize(ctx, "hi", tts.SynthesisConfig{}); err == nil {
 			_ = rc.Close()
 		}
+	case "classify":
+		b, err := classify.CreateFromSpec(capability)
+		if err != nil {
+			return err
+		}
+		if c, ok := b.(classify.TextClassifier); ok {
+			_, _ = c.ClassifyText(ctx, "hi", classify.TextOptions{Model: "m"})
+		}
+		if c, ok := b.(classify.TopicClassifier); ok {
+			_, _ = c.ClassifyTopic(ctx, classify.TopicRequest{Message: "hi"})
+		}
 	case "inference":
 		p, err := inference.CreateFromSpec(capability)
 		if err != nil {
@@ -114,6 +129,7 @@ func TestBaseURL_GetsOnlyTheKeyItsConfigNames(t *testing.T) {
 		"llm": providers.RegisteredProviderTypes(), "embedding": providers.RegisteredEmbeddingProviderTypes(),
 		"rerank": providers.RegisteredRerankProviderTypes(), "stt": stt.RegisteredTypes(),
 		"tts": tts.RegisteredTypes(), "inference": inference.RegisteredTypes(),
+		"classify": classify.RegisteredTypes(),
 	}
 	// No network, or only through a platform block.
 	skip := []string{"mock", "replay", "test-provider", "bedrock", "vertex"}
@@ -154,3 +170,60 @@ func TestBaseURL_GetsOnlyTheKeyItsConfigNames(t *testing.T) {
 		}
 	}
 }
+
+// A platform spec with no credential is built as a direct provider, and a
+// base_url gets no default key from it either.
+func TestBaseURL_PlatformWithoutACredentialGetsNoDefaultKey(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "FROM-ENV")
+	got := make(chan string, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got <- r.Header.Get("Authorization") + r.Header.Get("Api-Key")
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer srv.Close()
+	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
+		ID: "p", Type: "openai", Model: "m", BaseURL: srv.URL, Platform: "azure",
+		PlatformConfig: &providers.PlatformConfig{Type: "azure", Endpoint: srv.URL}})
+	require.NoError(t, err)
+	_, _ = p.Predict(t.Context(), providers.PredictionRequest{
+		Messages: []types.Message{{Role: "user", Content: "hi"}}, MaxTokens: 5})
+	assert.Empty(t, <-got)
+}
+
+// Platform auth passed to a constructor without a base URL still goes to the
+// vendor's own address: the client adds the auth, not the address.
+func TestPlatformAuth_KeepsTheVendorsAddress(t *testing.T) {
+	var host string
+	client := &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		host = r.URL.Host
+		return &http.Response{StatusCode: http.StatusBadRequest, Body: http.NoBody, Request: r}, nil
+	})}
+	embedders := map[string]func() (providers.EmbeddingProvider, error){
+		"api.voyageai.com": func() (providers.EmbeddingProvider, error) {
+			return voyageai.NewEmbeddingProvider(voyageai.WithHTTPClient(client), voyageai.WithPlatformAuth())
+		},
+		"api.openai.com": func() (providers.EmbeddingProvider, error) {
+			return openai.NewEmbeddingProvider(openai.WithEmbeddingWiring(
+				providers.EmbeddingWiring{Client: client, PlatformAuth: true}))
+		},
+		"generativelanguage.googleapis.com": func() (providers.EmbeddingProvider, error) {
+			return gemini.NewEmbeddingProvider(gemini.WithGeminiEmbeddingWiring(
+				providers.EmbeddingWiring{Client: client, PlatformAuth: true}))
+		},
+		"router.huggingface.co": func() (providers.EmbeddingProvider, error) {
+			return huggingface.NewEmbeddingProvider(huggingface.WithWiring(
+				providers.EmbeddingWiring{Client: client, PlatformAuth: true}), huggingface.WithAPIKey("k"))
+		},
+	}
+	for want, build := range embedders {
+		host = ""
+		p, err := build()
+		require.NoError(t, err, want)
+		_, _ = p.Embed(t.Context(), providers.EmbeddingRequest{Texts: []string{"a"}})
+		assert.Equal(t, want, host)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

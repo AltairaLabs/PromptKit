@@ -37,6 +37,13 @@ func (p *Provider) realtimeDial() (realtimeDial, error) {
 	}
 }
 
+// realtimeKey is the static key for a session. Without a platform one always
+// goes to OpenAI's own endpoint, so a base_url set for chat does not withhold
+// the default key from it.
+func (p *Provider) realtimeKey() string {
+	return credentials.KeyForVendor(p.apiKey, p.credential, "openai")
+}
+
 // azureRealtimeDial targets the resource's GA realtime route and authenticates
 // each handshake with the platform credential, fetched at dial time so an
 // expiring Entra token is never reused from when the provider was built.

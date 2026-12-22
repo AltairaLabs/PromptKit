@@ -136,7 +136,6 @@ func structuredCases() []structuredCase {
 				// pass while the configured one still failed.
 				p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 					ID: "openai-gpt5-live", Type: "openai", Model: model,
-					BaseURL:  "https://api.openai.com/v1",
 					Defaults: providers.ProviderDefaults{MaxTokens: 4096},
 				})
 				require.NoError(t, err)

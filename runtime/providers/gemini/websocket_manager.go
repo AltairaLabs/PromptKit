@@ -52,7 +52,9 @@ func newWebSocketManager(
 ) *WebSocketManager {
 	headers := http.Header{}
 	if dialHeaders == nil {
-		headers.Set(apiKeyHeader, apiKey)
+		if apiKey != "" {
+			headers.Set(apiKeyHeader, apiKey)
+		}
 	}
 
 	return &WebSocketManager{

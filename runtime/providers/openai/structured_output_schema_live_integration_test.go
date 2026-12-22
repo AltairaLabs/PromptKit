@@ -164,7 +164,6 @@ func predictWithStrictSchema(t *testing.T, schema, prompt string) string {
 
 	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 		ID: "openai-schema-live", Type: "openai", Model: liveOpenAISchemaModel(),
-		BaseURL:  "https://api.openai.com/v1",
 		Defaults: providers.ProviderDefaults{MaxTokens: 1024},
 	})
 	require.NoError(t, err)
@@ -246,7 +245,6 @@ func TestOpenAI_ToolSchema_Strict_Live(t *testing.T) {
 	t.Run("the adapter must send a tool the API accepts", func(t *testing.T) {
 		p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 			ID: "openai-tool-schema-live", Type: "openai", Model: liveOpenAISchemaModel(),
-			BaseURL:  "https://api.openai.com/v1",
 			Defaults: providers.ProviderDefaults{MaxTokens: 1024},
 		})
 		require.NoError(t, err)
@@ -386,7 +384,6 @@ func liveStrictIncompatibleTool(t *testing.T, mode, schema string) json.RawMessa
 	t.Helper()
 	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 		ID: "openai-strict-incompatible-live", Type: "openai", Model: liveOpenAISchemaModel(),
-		BaseURL:          "https://api.openai.com/v1",
 		Defaults:         providers.ProviderDefaults{MaxTokens: 1024},
 		AdditionalConfig: map[string]any{"api_mode": mode},
 	})

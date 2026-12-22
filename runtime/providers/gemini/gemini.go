@@ -61,6 +61,8 @@ type Provider struct {
 	// liveURL, from additional_config.live_url, replaces the Gemini API Live
 	// endpoint (a gateway fronting Live). Empty means geminiLiveAPIURL.
 	liveURL string
+	// liveKeyWithheld is set when liveURL was given and no key was named for it.
+	liveKeyWithheld bool
 	// capabilities holds the declared capability set from the provider config.
 	// When non-nil it is authoritative for multimodal support; nil falls back
 	// to Gemini's built-in defaults (images + audio + video + documents).

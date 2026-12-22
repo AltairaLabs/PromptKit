@@ -74,7 +74,6 @@ func TestGemini_ResponseSchema_PortableSchema_Live(t *testing.T) {
 	t.Run("the adapter strips it and the turn completes", func(t *testing.T) {
 		p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 			ID: "gemini-schema-live", Type: "gemini", Model: liveGeminiSchemaModel(),
-			BaseURL:  "https://generativelanguage.googleapis.com/v1beta",
 			Defaults: providers.ProviderDefaults{MaxTokens: 1024},
 		})
 		require.NoError(t, err)
@@ -172,7 +171,6 @@ func TestGemini_ToolSchema_PortableSchema_Live(t *testing.T) {
 	t.Run("the adapter strips it and the tool call happens", func(t *testing.T) {
 		p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 			ID: "gemini-tool-schema-live", Type: "gemini", Model: liveGeminiSchemaModel(),
-			BaseURL:  "https://generativelanguage.googleapis.com/v1beta",
 			Defaults: providers.ProviderDefaults{MaxTokens: 1024},
 		})
 		require.NoError(t, err)

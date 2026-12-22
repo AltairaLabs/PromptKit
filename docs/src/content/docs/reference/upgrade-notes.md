@@ -168,6 +168,7 @@ A provider with no `credential` used its type's default environment variable wha
 |---|---|---|
 | Set `base_url` and rely on a default variable such as `OPENAI_API_KEY`, for a proxy, a gateway or the vendor's own address | calls fail with 401, and a warning at startup names the variable | add `credential: {credential_env: OPENAI_API_KEY}`, or remove `base_url` if it is the vendor's own |
 | Point a provider at your own server, which needs no key | your vendor key is no longer sent to it | none |
+| Set `live_url` on a Gemini provider and rely on `GEMINI_API_KEY` | the Live handshake sends no key | add a `credential` |
 | Pass a base URL option and no key to an embedding or rerank constructor in Go | the variable is not read | pass the key with the constructor's API key option |
 
 ### Providers: a self-hosted server no longer needs a dummy API key

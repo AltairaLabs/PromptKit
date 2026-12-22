@@ -126,14 +126,15 @@ var (
 	_ classify.Embedder        = (*Client)(nil)
 )
 
-// NewClient constructs a Client. APIKey is required.
+// NewClient constructs a Client. APIKey is required for Hugging Face's own API; a
+// server at another BaseURL is called without one when it is empty.
 func NewClient(cfg Config) (*Client, error) {
-	if cfg.APIKey == "" {
-		return nil, fmt.Errorf("hf: api key is required")
-	}
 	base := cfg.BaseURL
 	if base == "" {
 		base = DefaultBaseURL
+	}
+	if cfg.APIKey == "" && provbase.IsVendorHost(base, "huggingface.co") {
+		return nil, fmt.Errorf("hf: api key is required")
 	}
 	// A caller-supplied client is used through a copy carrying the credential
 	// redirect policy, so the key never follows a redirect to another host.
@@ -201,7 +202,9 @@ func (c *Client) do(ctx context.Context, modelURL, contentType string, body []by
 		if err != nil {
 			return nil, fmt.Errorf("hf: build request: %w", err)
 		}
-		req.Header.Set("Authorization", "Bearer "+c.apiKey)
+		if c.apiKey != "" {
+			req.Header.Set("Authorization", "Bearer "+c.apiKey)
+		}
 		req.Header.Set("Content-Type", contentType)
 
 		resp, err := c.httpClient.Do(req)

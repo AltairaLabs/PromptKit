@@ -187,7 +187,6 @@ func rtlTextProvider(t *testing.T) providers.Provider {
 	t.Helper()
 	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 		ID: "openai-text", Type: "openai", Model: rtlEnvOr("OPENAI_TEXT_MODEL", "gpt-4o-mini"),
-		BaseURL:  "https://api.openai.com/v1",
 		Defaults: providers.ProviderDefaults{MaxTokens: 300},
 	})
 	require.NoError(t, err)

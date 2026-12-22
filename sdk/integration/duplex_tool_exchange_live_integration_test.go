@@ -35,7 +35,7 @@ func liveOpenAIText(t *testing.T, apiMode string) providers.Provider {
 		model = "gpt-4o-mini"
 	}
 	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
-		ID: "openai-text", Type: "openai", Model: model, BaseURL: "https://api.openai.com/v1",
+		ID: "openai-text", Type: "openai", Model: model,
 		Defaults:         providers.ProviderDefaults{MaxTokens: 60},
 		AdditionalConfig: map[string]any{"api_mode": apiMode},
 	})

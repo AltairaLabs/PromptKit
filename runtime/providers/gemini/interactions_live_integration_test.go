@@ -350,7 +350,6 @@ func newInteractionsLiveProvider(t *testing.T, id string, maxTokens int, extra m
 	}
 	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 		ID: id, Type: "gemini", Model: interactionsLiveModel(),
-		BaseURL:          "https://generativelanguage.googleapis.com/v1beta",
 		Defaults:         providers.ProviderDefaults{MaxTokens: maxTokens},
 		AdditionalConfig: cfg, IncludeRawOutput: true,
 	})

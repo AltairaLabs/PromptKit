@@ -144,8 +144,10 @@ func NewEmbeddingProvider(opts ...EmbeddingOption) (*EmbeddingProvider, error) {
 
 	// Platform auth is applied by the HTTP client's transport; the static
 	// key path (env fallback + guard) only applies when not in platform mode.
+	key, baseURL := credentials.KeyAndBaseURL(p.APIKey, p.BaseURL, "openai", defaultEmbeddingBaseURL)
+	p.BaseURL = baseURL
 	if !p.PlatformAuth {
-		p.APIKey, p.BaseURL = credentials.KeyAndBaseURL(p.APIKey, p.BaseURL, "openai", defaultEmbeddingBaseURL)
+		p.APIKey = key
 		// Require a key only for the canonical OpenAI endpoint. A custom base
 		// URL (a local/self-hosted server or proxy) may be keyless;
 		// DoEmbeddingRequest omits the Authorization header when no key is set,
