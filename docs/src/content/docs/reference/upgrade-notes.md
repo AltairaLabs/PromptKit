@@ -160,6 +160,10 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Providers: Cartesia streaming follows `base_url`
+
+A `cartesia` TTS provider with a `base_url` used that server for `Synthesize` and still streamed from Cartesia's own, with the other server's key. `SynthesizeStream` now connects to `tts/websocket` under `base_url`. If your server does not serve that path, set `additional_config.ws_url` to the address streaming should use.
+
 ### Providers: a credential that is not an API key is no longer dropped
 
 This affects Go hosts that pass their own `credentials.Credential` in a provider spec. Many types used the credential only when it was an API key. They dropped any other kind, and embedding and rerank providers then used the key in the process's environment.

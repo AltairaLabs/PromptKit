@@ -1,6 +1,8 @@
 package tts
 
-import "github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
+import (
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
+)
 
 //nolint:gochecknoinits // Factory registration requires init
 func init() {

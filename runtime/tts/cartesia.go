@@ -18,7 +18,8 @@ import (
 
 const (
 	cartesiaBaseURL = "https://api.cartesia.ai"
-	cartesiaWSURL   = "wss://api.cartesia.ai/tts/websocket"
+	// cartesiaWSPath is the streaming endpoint under the base URL.
+	cartesiaWSPath = "tts/websocket"
 
 	// cartesiaAPIKeyHeader carries the credential. Preferred over a ?api_key=
 	// query parameter so the key never enters a URL, and therefore never enters
@@ -85,7 +86,8 @@ var cartesiaDefaultPricing = &base.PricingDescriptor{
 type CartesiaService struct {
 	*base.Implementation    // provides Name, Type, Pricing, Validate, Init, HealthCheck, Close
 	*base.HTTPServiceFields // APIKey, BaseURL, Model, Client
-	wsURL                   string
+	// wsURL is the streaming endpoint. Empty means the one under BaseURL.
+	wsURL string
 	// wsHeaders are custom headers from HTTPTuning, sent on the websocket
 	// dial as well as on REST requests.
 	wsHeaders map[string]string
@@ -113,7 +115,8 @@ func (s *CartesiaService) ApplyHTTPTuning(t base.HTTPTuning) error {
 // Use WithCartesiaWSURL for Cartesia-specific options.
 type CartesiaOption = base.HTTPServiceOption
 
-// WithCartesiaWSURL sets a custom WebSocket URL.
+// WithCartesiaWSURL sets the WebSocket URL SynthesizeStream connects to. Without
+// it that is tts/websocket under the base URL.
 func WithCartesiaWSURL(url string) func(*CartesiaService) {
 	return func(s *CartesiaService) {
 		s.wsURL = url
@@ -133,7 +136,6 @@ func NewCartesia(apiKey string, opts ...CartesiaOption) *CartesiaService {
 	return &CartesiaService{
 		Implementation:    impl,
 		HTTPServiceFields: fields,
-		wsURL:             cartesiaWSURL,
 	}
 }
 
