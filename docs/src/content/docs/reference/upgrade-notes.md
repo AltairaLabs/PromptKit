@@ -160,6 +160,15 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Pipeline: a stage that returns early no longer blocks the one feeding it
+
+When a stage failed, or returned before reading all its input, the stage feeding it blocked once `ChannelBufferSize` elements (32 by default) were waiting. The execution then stayed open until the idle timeout canceled it, holding its `MaxConcurrentPipelines` slot and any `Shutdown`, and a router stopped feeding its other branches. What is sent to a returned stage is now discarded. Once every terminal stage has returned, a stage that goes on to send more than `ChannelBufferSize` elements ends the execution at once, as the idle timeout did. The caller's result is the one the terminal stages gave, as before, and `pipeline.failed` still reports a stage that was cut short. A branch that fails while others run no longer slows them, so what feeds it keeps working, model calls included, until they end or the caller cancels.
+
+| If you | You will see | Change |
+|---|---|---|
+| Have a stage that returns before its input ends | the stages before it finish or are canceled right away, not after the idle timeout; `pipeline.failed` then carries a cancellation instead of `ErrIdleTimeout` | none; a stage that produces without end must watch its context, as before |
+| Run a pipeline with several terminal stages and one branch fails | the error arrives as soon as that branch ends, and output from the other branches can follow it | keep reading until the output closes |
+
 ### Realtime: a typed turn is saved before a fast reply to it
 
 On a realtime session, text sent with `SendText` could be saved after the reply to it when the provider answered very quickly, leaving the stored history out of order. The user's turn now comes first. When one reply answers several texts sent together, the provider does not say which text a later reply is for, so that order can still vary. Nothing to change; conversations already stored are not reordered.

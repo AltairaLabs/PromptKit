@@ -296,9 +296,13 @@ func TestCollectOutput_ConcurrentLeafStages(t *testing.T) {
 	channels["stageC"] <- StreamElement{Text: &text2}
 	close(channels["stageC"])
 
+	ended := make(chan struct{})
+	close(ended)
+	runs := map[string]*stageRun{"stageB": {done: ended}, "stageC": {done: ended}}
+
 	output := make(chan StreamElement, 10)
 	go func() {
-		pipeline.collectOutput(channels, &callerOutput{ch: output}, &completionTotals{}, nil)
+		pipeline.collectOutput(channels, runs, &callerOutput{ch: output}, &completionTotals{}, nil)
 		close(output)
 	}()
 

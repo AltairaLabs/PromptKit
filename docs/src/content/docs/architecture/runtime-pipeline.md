@@ -254,7 +254,7 @@ The channel buffer holds 32 elements by default. The execution timeout is off by
 
 A stage fails the turn by returning an error from `Process`. The pipeline emits a stage-failed event and records the first failure. The caller receives the error wrapped in a `StageError` that names the stage, except when the stage already emitted it as an error element (the provider stage does), in which case the caller receives it as emitted. A context error that comes from the caller's own cancellation is not a failure. The pipeline's own `ExecutionTimeout` or `IdleTimeout` is: it fails the turn with an error that wraps `ErrExecutionTimeout` or `ErrIdleTimeout`. `ErrExecutionTimeout` also matches `limits.ErrBudgetExhausted` (limit `max_execution_time`); `ErrIdleTimeout` does not.
 
-The pipeline does not cancel anything. The other stages keep running and drain, so the messages the turn already produced still reach `IncrementalSaveStage` and persist.
+The other stages keep running and drain, so the messages the turn already produced still reach `IncrementalSaveStage` and persist. What a stage sends to one that has returned is discarded, and any other branch it feeds still gets everything. Once every terminal stage has returned the turn is over: a stage may still finish up to `ChannelBufferSize` elements, and one that sends more ends the execution, so a model stops generating for a turn nobody will see.
 
 A failing stage closes its output like any stage that returns. A closed channel alone cannot tell the next stage whether its input is complete or cut short, and a provider stage that treats a cut-short input as complete calls the model without its system prompt. The pipeline closes that gap in-band:
 
