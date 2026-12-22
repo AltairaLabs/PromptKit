@@ -85,6 +85,8 @@ pip install strands-decider
 strands-decider serve StrandsAgents/strands-decider-E2B-gemma4-v2-2611 --port 8000 --device cpu
 ```
 
+This takes about 19 GB of memory on a CPU, and about 10 GB on a GPU.
+
 ```bash
 TOPIC_CONTROL_TYPE=systemone \
 TOPIC_CONTROL_BASE_URL=http://localhost:8000/v1 \

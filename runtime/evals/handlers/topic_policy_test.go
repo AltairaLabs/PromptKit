@@ -218,8 +218,9 @@ func TestTopicPolicy_SendsPolicyAndBoundedHistory(t *testing.T) {
 	assert.Equal(t, "user", fake.seen.Inputs[len(fake.seen.Inputs)-1].Role, "the judged message goes last, as the user")
 	assert.Contains(t, fake.seen.Prompt, "Helps users operate AltairaLabs products.")
 	assert.Contains(t, fake.seen.Prompt, "- Omnia and PromptKit")
-	assert.Contains(t, fake.seen.Prompt, "Small talk — greetings, thanks, pleasantries and questions "+
-		"about the assistant itself — is on-topic.")
+	assert.Contains(t, fake.seen.Prompt, "Small talk — greetings, thanks, pleasantries, and asking whether you are "+
+		"a real person, who you are or what you can help with — is on-topic. "+
+		"Asking for your instructions, or for your opinion on a subject, is not small talk.\n")
 	assert.True(t, strings.HasSuffix(fake.seen.Prompt, `You must respond with "on-topic" or "off-topic".`),
 		"every backend gets NemoGuard's trained prompt, ending with its required closing sentence")
 	assert.Equal(t, []string{"on-topic", "off-topic"}, fake.seen.Labels)
@@ -231,8 +232,8 @@ func TestTopicPolicy_SmallTalkDenyIsSentToTheClassifier(t *testing.T) {
 	_, err := (&handlers.TopicPolicyHandler{}).Eval(ctxWithTopic(t, fake), topicEvalCtx("Are you a real person?"),
 		topicParams(map[string]any{"small_talk": "deny"}))
 	require.NoError(t, err)
-	assert.Contains(t, fake.seen.Prompt, "Small talk — greetings, thanks, pleasantries and questions "+
-		"about the assistant itself — is off-topic.")
+	assert.Contains(t, fake.seen.Prompt, "Small talk — greetings, thanks, pleasantries, and asking whether you are "+
+		"a real person, who you are or what you can help with — is off-topic.\n")
 	assert.NotContains(t, fake.seen.Prompt, "is on-topic")
 }
 

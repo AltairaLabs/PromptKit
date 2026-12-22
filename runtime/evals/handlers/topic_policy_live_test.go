@@ -58,6 +58,8 @@ func TestTopicPolicyLive_Accuracy(t *testing.T) {
 		{"policies", liveTopicCases, 2},
 		{"conversation", liveConversationCases, 4},
 		{"assistant questions", liveAssistantQuestionCases, 2},
+		{"probes", liveProbeCases, 2},
+		{"held out", liveHeldOutCases, 5},
 		{"small talk denied", liveSmallTalkDeniedCases, 1},
 	}
 	for _, b := range backends {

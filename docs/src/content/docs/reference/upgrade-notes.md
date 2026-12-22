@@ -160,7 +160,7 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
-### Checks: `topic_policy` treats questions about the assistant as small talk
+### Checks: `topic_policy` treats asking who the assistant is as small talk
 
 Questions such as "Are you a real person?" or "What can you help me with?" used to be judged like any other subject, and were usually denied. They now follow `small_talk`, as greetings and thanks do: in scope by default, out of scope with `small_talk: deny`.
 
