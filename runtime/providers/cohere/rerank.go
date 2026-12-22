@@ -34,9 +34,12 @@ const (
 
 // API constants.
 const (
-	cohereBaseURL        = "https://api.cohere.com/v2"
-	cohereRerankEndpoint = "/rerank"
-	cohereTimeout        = 60 * time.Second
+	cohereBaseURL      = "https://api.cohere.com/v2"
+	cohereVendorDomain = "cohere.com"
+	// cohereOldVendorDomain still serves the API.
+	cohereOldVendorDomain = "cohere.ai"
+	cohereRerankEndpoint  = "/rerank"
+	cohereTimeout         = 60 * time.Second
 	// cohereRerankMaxDocs is Cohere's documented per-request document cap.
 	cohereRerankMaxDocs = 1000
 )
@@ -96,7 +99,7 @@ func NewRerankProvider(opts ...RerankOption) (*RerankProvider, error) {
 		if p.APIKey == "" {
 			p.APIKey = os.Getenv("COHERE_API_KEY")
 		}
-		if p.APIKey == "" {
+		if p.APIKey == "" && base.IsVendorHost(p.BaseURL, cohereVendorDomain, cohereOldVendorDomain) {
 			return nil, fmt.Errorf("cohere API key not found: set COHERE_API_KEY environment variable")
 		}
 	}

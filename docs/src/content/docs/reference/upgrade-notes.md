@@ -160,6 +160,16 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Providers: a self-hosted server no longer needs a dummy API key
+
+The `systemone` and `huggingface` inference types, the `gemini`, `voyageai` and `huggingface` embedding types, and the `voyageai` and `cohere` rerank types refused to start without a key even when `base_url` was not the vendor's API. A key is now required only for the vendor's own API, as for the other types. Without one, no credential header is sent. Cartesia and ElevenLabs TTS and OpenAI Realtime no longer send an empty key header. An empty `credential_file` is now an error, as an unset `credential_env` is.
+
+| If you | You will see | Change |
+|---|---|---|
+| Set a dummy key for a self-hosted server | the same as before | remove it if the server needs none. First make sure the type's default environment variable, such as `VOYAGE_API_KEY`, is unset: without a `credential` it is sent to that server |
+| Mount a `credential_file` that is empty | the provider fails to start | fill it, or remove `credential_file` |
+| Point one of these types at your own proxy and forget its key | the provider starts, and calls fail with the proxy's 401 | set `credential` |
+
 ### Pipeline: a stage that returns early no longer blocks the one feeding it
 
 When a stage failed, or returned before reading all its input, the stage feeding it blocked once `ChannelBufferSize` elements (32 by default) were waiting. The execution then stayed open until the idle timeout canceled it, holding its `MaxConcurrentPipelines` slot and any `Shutdown`, and a router stopped feeding its other branches. What is sent to a returned stage is now discarded. Once every terminal stage has returned, a stage that goes on to send more than `ChannelBufferSize` elements ends the execution at once, as the idle timeout did. The caller's result is the one the terminal stages gave, as before, and `pipeline.failed` still reports a stage that was cut short. A branch that fails while others run no longer slows them, so what feeds it keeps working, model calls included, until they end or the caller cancels.

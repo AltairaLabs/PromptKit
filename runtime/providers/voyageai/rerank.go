@@ -87,7 +87,7 @@ func NewRerankProvider(opts ...RerankOption) (*RerankProvider, error) {
 		if p.APIKey == "" {
 			p.APIKey = os.Getenv("VOYAGE_API_KEY")
 		}
-		if p.APIKey == "" {
+		if p.APIKey == "" && base.IsVendorHost(p.BaseURL, voyageVendorDomain) {
 			return nil, fmt.Errorf("voyage AI API key not found: set VOYAGE_API_KEY environment variable")
 		}
 	}

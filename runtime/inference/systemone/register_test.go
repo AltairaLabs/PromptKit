@@ -1,6 +1,7 @@
 package systemone
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
@@ -46,33 +47,23 @@ func TestCreateFromSpec_UsesModelAsConfiguredDefault(t *testing.T) {
 	}
 }
 
-func TestCreateFromSpec_NonLoopbackWithoutCredential_Errors(t *testing.T) {
-	_, err := inference.CreateFromSpec(inference.ProviderSpec{
-		ID:      "jev",
-		Type:    providerType,
-		BaseURL: "https://api.typesafe.ai/v1",
-	})
-	if err == nil {
-		t.Fatal("non-loopback base_url with no credential must be rejected")
-	}
-}
-
-func TestCreateFromSpec_LoopbackWithoutCredential_OK(t *testing.T) {
-	for _, baseURL := range []string{
-		"http://127.0.0.1:8080",
-		"http://localhost:8080",
-		"http://[::1]:8080",
+// A key is required only for the hosted services. Any other host may be a
+// self-hosted model, such as another service in the cluster, that needs none.
+func TestCreateFromSpec_KeyOnlyRequiredForHostedServices(t *testing.T) {
+	for baseURL, wantErr := range map[string]bool{
+		"https://api.typesafe.ai/v1":                true,
+		"https://ai-gateway.vercel.sh/typesafe/v1":  true,
+		"http://127.0.0.1:8080":                     false,
+		"http://localhost:8080":                     false,
+		"http://strands-decider.models.svc:8000/v1": false,
+		"https://decider.example.internal/v1":       false,
 	} {
-		got, err := inference.CreateFromSpec(inference.ProviderSpec{
-			ID:      "simple-jev",
-			Type:    providerType,
-			BaseURL: baseURL,
-		})
-		if err != nil {
-			t.Fatalf("CreateFromSpec(%q): %v", baseURL, err)
+		_, err := inference.CreateFromSpec(inference.ProviderSpec{ID: "d", Type: providerType, BaseURL: baseURL})
+		if gotErr := err != nil; gotErr != wantErr {
+			t.Errorf("CreateFromSpec(%q) error = %v, want an error: %v", baseURL, err, wantErr)
 		}
-		if _, ok := got.(*Provider); !ok {
-			t.Fatalf("got %T, want *Provider", got)
+		if wantErr && err != nil && !strings.Contains(err.Error(), "credential is required") {
+			t.Errorf("CreateFromSpec(%q) error = %q", baseURL, err)
 		}
 	}
 }

@@ -13,11 +13,13 @@ import (
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 )
 
 const (
 	// DefaultBaseURL is the serverless router's hf-inference provider.
 	DefaultBaseURL = "https://router.huggingface.co/hf-inference"
+	vendorDomain   = "huggingface.co"
 	// DefaultModel is a small, widely used sentence-embedding model.
 	DefaultModel = "sentence-transformers/all-MiniLM-L6-v2"
 
@@ -75,7 +77,7 @@ func NewEmbeddingProvider(opts ...EmbeddingOption) (*EmbeddingProvider, error) {
 	if p.APIKey == "" && !p.PlatformAuth {
 		_, p.APIKey = providers.NewBaseProviderWithAPIKey("", false, "HF_TOKEN", "HUGGING_FACE_HUB_TOKEN")
 	}
-	if p.APIKey == "" && !p.dedicated {
+	if p.APIKey == "" && !p.dedicated && base.IsVendorHost(p.BaseURL, vendorDomain) {
 		return nil, fmt.Errorf("hugging face token not found: set HF_TOKEN")
 	}
 	return p, nil

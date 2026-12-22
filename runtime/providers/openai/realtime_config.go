@@ -162,6 +162,8 @@ func realtimeWSURL(endpoint, model string) string {
 // schema).
 func realtimeWSHeaders(apiKey string) http.Header {
 	headers := http.Header{}
-	headers.Set("Authorization", "Bearer "+apiKey)
+	if apiKey != "" {
+		headers.Set("Authorization", "Bearer "+apiKey)
+	}
 	return headers
 }

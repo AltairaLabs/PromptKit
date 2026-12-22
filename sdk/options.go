@@ -8,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"math"
-	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -741,17 +740,7 @@ func envKeyAllowedFor(providerType, baseURL string) bool {
 	if !ok || strings.TrimSpace(baseURL) == "" {
 		return true
 	}
-	u, err := url.Parse(baseURL)
-	if err != nil {
-		return false
-	}
-	host := strings.ToLower(u.Hostname())
-	for _, h := range hosts {
-		if host == h || strings.HasSuffix(host, "."+h) {
-			return true
-		}
-	}
-	return false
+	return base.IsVendorHost(baseURL, hosts...)
 }
 
 // buildInferenceProvider resolves credentials, constructs the provider for the

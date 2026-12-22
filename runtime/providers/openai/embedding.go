@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
@@ -150,7 +149,7 @@ func NewEmbeddingProvider(opts ...EmbeddingOption) (*EmbeddingProvider, error) {
 		// URL (a local/self-hosted server or proxy) may be keyless;
 		// DoEmbeddingRequest omits the Authorization header when no key is set,
 		// so a dummy key is never needed for keyless local servers.
-		if p.APIKey == "" && strings.Contains(p.BaseURL, "api.openai.com") {
+		if p.APIKey == "" && base.IsVendorHost(p.BaseURL, "openai.com") {
 			return nil, fmt.Errorf("OpenAI API key not found: set OPENAI_API_KEY environment variable")
 		}
 	}

@@ -58,6 +58,7 @@ const (
 // API constants.
 const (
 	voyageBaseURL       = "https://api.voyageai.com/v1"
+	voyageVendorDomain  = "voyageai.com"
 	voyageEmbedEndpoint = "/embeddings"
 	voyageTimeout       = 60 * time.Second
 	voyageMaxBatch      = 128 // Reasonable default; actual limit is token-based
@@ -154,7 +155,7 @@ func NewEmbeddingProvider(opts ...EmbeddingOption) (*EmbeddingProvider, error) {
 		if p.APIKey == "" {
 			p.APIKey = os.Getenv("VOYAGE_API_KEY")
 		}
-		if p.APIKey == "" {
+		if p.APIKey == "" && base.IsVendorHost(p.BaseURL, voyageVendorDomain) {
 			return nil, fmt.Errorf("voyage AI API key not found: set VOYAGE_API_KEY environment variable")
 		}
 	}

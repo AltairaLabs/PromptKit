@@ -240,9 +240,11 @@ func (s *CartesiaService) Synthesize(
 	}
 
 	headers := map[string]string{
-		"X-API-Key":        s.APIKey,
 		headerContentType:  mimeJSON,
 		"Cartesia-Version": "2026-03-01",
+	}
+	if s.APIKey != "" {
+		headers[cartesiaAPIKeyHeader] = s.APIKey
 	}
 	return postJSONForAudio(
 		ctx, s.Client, providerCartesia, s.BaseURL+cartesiaRESTURL, reqBody, headers,
