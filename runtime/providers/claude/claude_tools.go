@@ -819,15 +819,15 @@ func (p *ToolProvider) parseToolResponse(
 // through the same custom-header collision check.
 func (p *ToolProvider) applyToolRequestHeaders(ctx context.Context, req *http.Request) error {
 	req.Header.Set(contentTypeHeader, applicationJSON)
+	if !p.usesCredentialAuth() {
+		req.Header.Set(anthropicVersionKey, anthropicVersionValue)
+	}
 	if p.usesCredentialAuth() || credentials.IsNonKey(p.credential) {
 		if err := p.AuthorizeRequest(ctx, req); err != nil {
 			return fmt.Errorf("failed to apply authentication: %w", err)
 		}
 	} else if p.apiKey != "" {
 		req.Header.Set(apiKeyHeader, p.apiKey)
-	}
-	if !p.usesCredentialAuth() {
-		req.Header.Set(anthropicVersionKey, anthropicVersionValue)
 	}
 	return p.ApplyCustomHeaders(req)
 }

@@ -846,7 +846,7 @@ func HostFromURL(raw string) string
 HostFromURL extracts only the host portion \(without scheme or path\) from a URL string, intended for use as a Prometheus label on streaming metrics. It returns an empty string on a parse error or when the URL has no host; callers treat an empty label as an unknown host.
 
 <a name="IgnoresPlatform"></a>
-## func [IgnoresPlatform](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L636>)
+## func [IgnoresPlatform](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L641>)
 
 ```go
 func IgnoresPlatform(providerType string) bool
@@ -2384,7 +2384,7 @@ type EmbeddingProviderFactory func(spec EmbeddingProviderSpec) (EmbeddingProvide
 ```
 
 <a name="IgnoreEmbeddingPlatforms"></a>
-### func [IgnoreEmbeddingPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L657>)
+### func [IgnoreEmbeddingPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L662>)
 
 ```go
 func IgnoreEmbeddingPlatforms(providerType string, inner EmbeddingProviderFactory) EmbeddingProviderFactory
@@ -3508,7 +3508,7 @@ type ProviderFactory func(spec ProviderSpec) (Provider, error)
 ```
 
 <a name="CredentialFactory"></a>
-### func [CredentialFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L690>)
+### func [CredentialFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L695>)
 
 ```go
 func CredentialFactory(withCred, withoutCred ProviderFactory) ProviderFactory
@@ -3530,7 +3530,7 @@ providers.RegisterProviderFactory("claude", providers.CredentialFactory(
 ```
 
 <a name="IgnorePlatforms"></a>
-### func [IgnorePlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L645>)
+### func [IgnorePlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L650>)
 
 ```go
 func IgnorePlatforms(providerType string, inner ProviderFactory) ProviderFactory
@@ -3539,7 +3539,7 @@ func IgnorePlatforms(providerType string, inner ProviderFactory) ProviderFactory
 IgnorePlatforms wraps the factory of a provider type no platform hosts and records the type for IgnoresPlatform. A spec that names a platform is built without it, against its own endpoint and with its own credential, and a warning says the platform has no effect.
 
 <a name="RejectPlatforms"></a>
-### func [RejectPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L618>)
+### func [RejectPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L623>)
 
 ```go
 func RejectPlatforms(rejected map[string]bool, inner ProviderFactory) ProviderFactory
@@ -3688,7 +3688,7 @@ type ProviderSpec struct {
 ```
 
 <a name="ProviderSpec.HasCredential"></a>
-### func \(\*ProviderSpec\) [HasCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L673>)
+### func \(\*ProviderSpec\) [HasCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L678>)
 
 ```go
 func (s *ProviderSpec) HasCredential() bool
@@ -5708,7 +5708,7 @@ func (e *UnsupportedContentError) Error() string
 Error returns the message, naming the part when PartIndex is not negative.
 
 <a name="UnsupportedProviderError"></a>
-## type [UnsupportedProviderError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L569-L571>)
+## type [UnsupportedProviderError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L574-L576>)
 
 UnsupportedProviderError is returned when no factory is registered for a provider type. When the type names a hosting platform \(bedrock, vertex or azure\), the message says which vendor types to use instead.
 
@@ -5719,7 +5719,7 @@ type UnsupportedProviderError struct {
 ```
 
 <a name="UnsupportedProviderError.Error"></a>
-### func \(\*UnsupportedProviderError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L588>)
+### func \(\*UnsupportedProviderError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L593>)
 
 ```go
 func (e *UnsupportedProviderError) Error() string
@@ -5728,7 +5728,7 @@ func (e *UnsupportedProviderError) Error() string
 Error returns the error message for this unsupported provider error.
 
 <a name="UnsupportedProviderPlatformError"></a>
-## type [UnsupportedProviderPlatformError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L602-L605>)
+## type [UnsupportedProviderPlatformError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L607-L610>)
 
 UnsupportedProviderPlatformError is returned when a provider type is recognized but the requested platform does not host that vendor's models \(for example openai on vertex\). It is returned at provider construction, so the failure surfaces at configuration time rather than on the first request.
 
@@ -5740,7 +5740,7 @@ type UnsupportedProviderPlatformError struct {
 ```
 
 <a name="UnsupportedProviderPlatformError.Error"></a>
-### func \(\*UnsupportedProviderPlatformError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L608>)
+### func \(\*UnsupportedProviderPlatformError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L613>)
 
 ```go
 func (e *UnsupportedProviderPlatformError) Error() string

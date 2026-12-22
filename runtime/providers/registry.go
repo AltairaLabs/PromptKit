@@ -405,6 +405,11 @@ func openAIBuildsPlatformBaseURL(platform string) bool {
 // storage and message metadata template to the provider. It returns an UnsupportedProviderError
 // when no factory is registered for spec.Type.
 func CreateProviderFromSpec(spec ProviderSpec) (Provider, error) {
+	if spec.Platform != "" && spec.BaseURL == "" && IgnoresPlatform(spec.Type) {
+		// The call goes to the type's default address, not to the platform. With
+		// a base_url the host chose the credential for that server.
+		spec.Credential = credentials.WithoutPlatform(spec.Credential)
+	}
 	spec.Credential = credentials.ForBaseURL(spec.Credential, spec.ID, spec.Type, spec.BaseURL)
 	baseURL := defaultBaseURLForSpec(&spec)
 

@@ -368,6 +368,53 @@ func TestIgnoredPlatform_LLMKeepsTheHostsCredential(t *testing.T) {
 	}
 }
 
+// With no base_url the call goes to the type's default address, which the
+// ignored platform's token is not for.
+func TestIgnoredPlatform_LLMSendsNoTokenToItsDefaultAddress(t *testing.T) {
+	t.Setenv("GOOGLE_API_KEY", "own-key")
+	for typ, wantHost := range map[string]string{
+		"imagen": "generativelanguage.googleapis.com", "ollama": "localhost:11434", "vllm": "localhost:8000",
+	} {
+		t.Run(typ, func(t *testing.T) {
+			var hdr http.Header
+			var host string
+			p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
+				ID: "p", Type: typ, Model: "m", Credential: tenantCredential{}, Platform: "azure"})
+			require.NoError(t, err)
+			tunable, ok := p.(interface{ SetHTTPTransport(http.RoundTripper) })
+			require.True(t, ok, "%T takes no transport", p)
+			tunable.SetHTTPTransport(roundTrip(func(r *http.Request) (*http.Response, error) {
+				hdr, host = r.Header, r.URL.Host
+				return &http.Response{StatusCode: http.StatusBadRequest, Body: http.NoBody, Request: r}, nil
+			}))
+			_, _ = p.Predict(t.Context(), providers.PredictionRequest{
+				Messages: []types.Message{{Role: "user", Content: "hi"}}, MaxTokens: 5})
+			assert.Equal(t, wantHost, host)
+			assert.Empty(t, hdr.Get("X-Tenant"))
+		})
+	}
+}
+
+// versionSigner records the Anthropic-Version a request has when it is signed.
+type versionSigner struct{ saw *[]string }
+
+func (c versionSigner) Apply(_ context.Context, r *http.Request) error {
+	*c.saw = append(*c.saw, r.Header.Get("Anthropic-Version"))
+	return nil
+}
+func (versionSigner) Type() string { return "signer" }
+
+// A credential that signs headers sees the same ones on every request path.
+func TestNonKeyCredential_ClaudeSignsTheVersionHeader(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer srv.Close()
+	var saw []string
+	require.NoError(t, callProvider(t.Context(), "llm", "claude", srv.URL, versionSigner{&saw}))
+	assert.Equal(t, []string{"2023-06-01", "2023-06-01", "2023-06-01", "2023-06-01"}, saw)
+}
+
 // Platform auth passed to a constructor without a base URL still goes to the
 // vendor's own address: the client adds the auth, not the address.
 func TestPlatformAuth_KeepsTheVendorsAddress(t *testing.T) {
