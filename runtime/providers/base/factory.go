@@ -139,6 +139,7 @@ func (r *FactoryRegistry[T]) Create(spec CapabilitySpec) (T, error) {
 		// had no effect.
 		WarnPlatformIgnored(spec.ID, spec.Type, spec.Platform.Type)
 		spec.Platform = nil
+		spec.Credential = credentials.WithoutPlatform(spec.Credential)
 	}
 	// With a platform and no credential the factories refuse by name, so nil
 	// stays nil.

@@ -63,3 +63,14 @@ func TestRealtimeDial_AppliesANonKeyCredential(t *testing.T) {
 	assert.Equal(t, http.Header{"X-Tenant": {"t1"}}, h)
 	assert.Empty(t, tp.realtimeKey())
 }
+
+// A credential for the gateway in base_url is not sent to OpenAI, where
+// realtime sessions always connect.
+func TestRealtimeDial_RefusesAGatewaysCredential(t *testing.T) {
+	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
+		ID: "p", Type: "openai", Model: "gpt-realtime", BaseURL: "https://gw.example/v1", Credential: tenantCredential{}})
+	require.NoError(t, err)
+	_, err = p.(*ToolProvider).realtimeDial()
+	require.EqualError(t, err, `realtime sessions connect to OpenAI, not to base_url: the "tenant" credential for `+
+		`gw.example is not sent there; use a separate provider for realtime`)
+}

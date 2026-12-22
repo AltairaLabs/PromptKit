@@ -648,6 +648,7 @@ func IgnorePlatforms(providerType string, inner ProviderFactory) ProviderFactory
 		if spec.Platform != "" {
 			base.WarnPlatformIgnored(spec.ID, spec.Type, spec.Platform)
 			spec.Platform, spec.PlatformConfig = "", nil
+			spec.Credential = credentials.WithoutPlatform(spec.Credential)
 		}
 		return inner(spec)
 	}
@@ -660,6 +661,7 @@ func IgnoreEmbeddingPlatforms(providerType string, inner EmbeddingProviderFactor
 		if spec.Platform != "" {
 			base.WarnPlatformIgnored(spec.ID, spec.Type, spec.Platform)
 			spec.Platform, spec.PlatformConfig = "", nil
+			spec.Credential = credentials.WithoutPlatform(spec.Credential)
 		}
 		return inner(spec)
 	}

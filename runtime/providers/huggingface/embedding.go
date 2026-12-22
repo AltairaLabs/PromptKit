@@ -79,7 +79,7 @@ func NewEmbeddingProvider(opts ...EmbeddingOption) (*EmbeddingProvider, error) {
 	if !p.PlatformAuth {
 		p.APIKey = key
 	}
-	if p.APIKey == "" && !p.dedicated && base.IsVendorHost(p.BaseURL, vendorDomain) {
+	if p.APIKey == "" && !p.PlatformAuth && !p.dedicated && base.IsVendorHost(p.BaseURL, vendorDomain) {
 		return nil, fmt.Errorf("hugging face token not found: set HF_TOKEN, or pass the token when a base URL is set")
 	}
 	return p, nil

@@ -115,3 +115,14 @@ func TestLiveDial_AppliesANonKeyCredential(t *testing.T) {
 		assert.Equal(t, http.Header{"X-Tenant": {"t1"}}, h)
 	}
 }
+
+// A credential for the gateway in base_url is not sent to Google, where Live
+// connects without a live_url.
+func TestLiveDial_RefusesAGatewaysCredential(t *testing.T) {
+	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
+		ID: "p", Type: "gemini", Model: "m", BaseURL: "https://gw.example/v1beta", Credential: tenantCredential{}})
+	require.NoError(t, err)
+	_, _, err = p.(*ToolProvider).liveDial(&StreamSessionConfig{})
+	require.EqualError(t, err, `live sessions connect to Google, not to base_url: the "tenant" credential for `+
+		`gw.example is not sent there; set additional_config.live_url`)
+}

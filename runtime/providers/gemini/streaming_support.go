@@ -102,24 +102,15 @@ func (p *Provider) CreateStreamSession(
 // On the Gemini API that is the provider's additional_config.live_url, else the
 // public endpoint, with the static key. base_url does not move Live, so a
 // REST-only proxy there leaves Live on Google, with the key for Google. A
-// live_url, like a base_url, gets only the key the config names. On Vertex it is the location's
-// Live endpoint, the model's Vertex resource name, and the platform token
+// live_url, like a base_url, gets only the key the config names. A
+// credential that is not an API key is for the server it was given with, so with
+// a base_url elsewhere and no live_url the session is refused. On Vertex it is
+// the location's Live endpoint, the model's Vertex resource name, and the platform token
 // fetched at every dial. Any other platform is refused before dialing.
 func (p *Provider) liveDial(config *StreamSessionConfig) (wsURL, apiKey string, err error) {
 	switch p.platform {
 	case "":
-		if credentials.IsNonKey(p.credential) {
-			wsURL = cmp.Or(p.liveURL, geminiLiveAPIURL)
-			config.dialHeaders = streaming.CredentialDialHeaders(p.credential, wsURL)
-			return wsURL, "", nil
-		}
-		if p.liveURL == "" {
-			return geminiLiveAPIURL, credentials.KeyForVendor(p.apiKey, p.credential, "gemini"), nil
-		}
-		if p.liveKeyWithheld {
-			return p.liveURL, "", nil
-		}
-		return p.liveURL, p.apiKey, nil
+		return p.geminiDial(config)
 	case vertexPlatform:
 		pc := p.platformConfig
 		if pc == nil || pc.Project == "" || pc.Region == "" {
@@ -134,6 +125,27 @@ func (p *Provider) liveDial(config *StreamSessionConfig) (wsURL, apiKey string, 
 	default:
 		return "", "", fmt.Errorf("live sessions are not available on platform %q (supported: vertex)", p.platform)
 	}
+}
+
+// geminiDial is liveDial for the Gemini API.
+func (p *Provider) geminiDial(config *StreamSessionConfig) (wsURL, apiKey string, err error) {
+	if credentials.IsNonKey(p.credential) {
+		if p.liveURL == "" && p.baseURL != "" && !base.IsVendorHost(p.baseURL, "googleapis.com") {
+			return "", "", fmt.Errorf("live sessions connect to Google, not to base_url: the %q credential for %s "+
+				"is not sent there; set additional_config.live_url",
+				p.credential.Type(), providers.HostFromURL(p.baseURL))
+		}
+		wsURL = cmp.Or(p.liveURL, geminiLiveAPIURL)
+		config.dialHeaders = streaming.CredentialDialHeaders(p.credential, wsURL)
+		return wsURL, "", nil
+	}
+	if p.liveURL == "" {
+		return geminiLiveAPIURL, credentials.KeyForVendor(p.apiKey, p.credential, "gemini"), nil
+	}
+	if p.liveKeyWithheld {
+		return p.liveURL, "", nil
+	}
+	return p.liveURL, p.apiKey, nil
 }
 
 // applyLiveURLConfig sets the Live endpoint from additional_config.live_url,

@@ -230,20 +230,54 @@ func TestNonKeyCredential_IsAppliedOrRefused(t *testing.T) {
 // With no base_url an embedding provider still calls the vendor with the
 // caller's credential, not with the environment's key.
 func TestNonKeyCredential_EmbeddingAtTheVendorsAddress(t *testing.T) {
-	t.Setenv("VOYAGE_API_KEY", "FROM-ENV")
-	var hdr http.Header
-	var host string
-	p, err := providers.CreateEmbeddingProviderFromSpec(providers.EmbeddingProviderSpec{
-		ID: "e", Type: "voyageai", Credential: tenantCredential{}, Tuning: base.HTTPTuning{
-			Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
-				hdr, host = r.Header, r.URL.Host
-				return &http.Response{StatusCode: http.StatusBadRequest, Body: http.NoBody, Request: r}, nil
-			})}})
+	for typ, want := range map[string]string{
+		"voyageai": "api.voyageai.com", "openai": "api.openai.com",
+		"gemini": "generativelanguage.googleapis.com", "huggingface": "router.huggingface.co",
+	} {
+		t.Run(typ, func(t *testing.T) {
+			for _, name := range []string{"VOYAGE_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "HF_TOKEN"} {
+				t.Setenv(name, "")
+			}
+			t.Setenv(credentials.DefaultEnvVars[typ][0], "FROM-ENV")
+			var hdr http.Header
+			var host string
+			p, err := providers.CreateEmbeddingProviderFromSpec(providers.EmbeddingProviderSpec{
+				ID: "e", Type: typ, Credential: tenantCredential{}, Tuning: base.HTTPTuning{
+					Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+						hdr, host = r.Header, r.URL.Host
+						return &http.Response{StatusCode: http.StatusBadRequest, Body: http.NoBody, Request: r}, nil
+					})}})
+			require.NoError(t, err)
+			_, _ = p.Embed(t.Context(), providers.EmbeddingRequest{Texts: []string{"a"}})
+			assert.Equal(t, want, host)
+			assert.Equal(t, "FROM-TENANT", hdr.Get("X-Tenant"))
+			assert.Empty(t, hdr.Get("Authorization")+hdr.Get("X-Goog-Api-Key"))
+		})
+	}
+}
+
+// A type that runs on no platform ignores the one its spec names, and that
+// platform's credential with it: the token is not for this server.
+func TestIgnoredPlatform_ItsCredentialIsNotSent(t *testing.T) {
+	got := make(chan http.Header, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got <- r.Header
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer srv.Close()
+	e, err := providers.CreateEmbeddingProviderFromSpec(providers.EmbeddingProviderSpec{
+		ID: "e", Type: "ollama", BaseURL: srv.URL, Platform: "azure", Credential: tenantCredential{},
+		PlatformConfig: &providers.PlatformConfig{Type: "azure"}})
 	require.NoError(t, err)
-	_, _ = p.Embed(t.Context(), providers.EmbeddingRequest{Texts: []string{"a"}})
-	assert.Equal(t, "api.voyageai.com", host)
-	assert.Equal(t, "FROM-TENANT", hdr.Get("X-Tenant"))
-	assert.Empty(t, hdr.Get("Authorization"))
+	_, _ = e.Embed(t.Context(), providers.EmbeddingRequest{Texts: []string{"a"}})
+	assert.Empty(t, (<-got).Get("X-Tenant"))
+
+	inf, err := inference.CreateFromSpec(base.CapabilitySpec{ID: "i", Type: "openai", Model: "m", BaseURL: srv.URL,
+		Platform: &credentials.PlatformConfig{Type: "azure"}, Credential: tenantCredential{}})
+	require.NoError(t, err)
+	_, _ = inf.Infer(t.Context(), inference.Request{Prompt: "p", Labels: []string{"a", "b"},
+		Inputs: []types.Message{{Role: "user", Content: "hi"}}})
+	assert.Empty(t, (<-got).Get("X-Tenant"))
 }
 
 // A platform spec whose config names no credential keeps the platform's

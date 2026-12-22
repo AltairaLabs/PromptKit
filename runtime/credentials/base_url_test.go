@@ -141,6 +141,12 @@ func TestHostOf(t *testing.T) {
 	assert.Equal(t, "", hostOf("http://user:p4ss@own:bad port"))
 }
 
+// keylessKeyCredential calls itself an API key and offers no way to read it.
+type keylessKeyCredential struct{ callersCredential }
+
+func (keylessKeyCredential) Apply(context.Context, *http.Request) error { return nil }
+func (keylessKeyCredential) Type() string                               { return "api_key" }
+
 func TestKeyOfAndIsNonKey(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "")
 	tests := map[string]struct {
@@ -148,12 +154,13 @@ func TestKeyOfAndIsNonKey(t *testing.T) {
 		key    string
 		nonKey bool
 	}{
-		"nil":        {nil, "", false},
-		"no-op":      {&NoOpCredential{}, "", false},
-		"withheld":   {ForBaseURL(nil, "p", "openai", "http://own"), "", false},
-		"API key":    {NewAPIKeyCredential("k"), "k", false},
-		"host's own": {&callersCredential{}, "", true},
-		"platform's": {&AzureCredential{}, "", true},
+		"nil":                          {nil, "", false},
+		"no-op":                        {&NoOpCredential{}, "", false},
+		"withheld":                     {ForBaseURL(nil, "p", "openai", "http://own"), "", false},
+		"API key":                      {NewAPIKeyCredential("k"), "k", false},
+		"api_key type, no key to read": {keylessKeyCredential{}, "", true},
+		"host's own":                   {&callersCredential{}, "", true},
+		"platform's":                   {&AzureCredential{}, "", true},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

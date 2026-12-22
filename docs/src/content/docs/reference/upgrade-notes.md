@@ -162,12 +162,15 @@ Unreleased holds changes that are on `main` and in no release.
 
 ### Providers: a credential that is not an API key is no longer dropped
 
-This affects Go hosts that pass their own `credentials.Credential` in a provider spec, with no platform. Many types used the credential only when it was an API key. They dropped any other kind, and embedding and rerank providers then used the key in the process's environment.
+This affects Go hosts that pass their own `credentials.Credential` in a provider spec. Many types used the credential only when it was an API key. They dropped any other kind, and embedding and rerank providers then used the key in the process's environment.
 
 | Role | Now |
 |---|---|
-| LLM (Gemini Live and OpenAI Realtime included), embedding | the credential is applied to every request |
+| LLM, embedding | the credential is applied to every request |
+| Gemini Live, OpenAI Realtime | the credential is applied to the handshake. With a `base_url` that is not the vendor's, or a credential that changes the URL, opening the session fails |
 | rerank, STT, TTS, inference, classify | building the provider fails: `cohere provider "r" takes an API key and cannot use a "tenant" credential` |
+
+A type that ignores its spec's platform, such as `ollama`, no longer sends that platform's credential either.
 
 For a role that refuses, pass an API key credential (`credentials.NewAPIKeyCredential`). An `ollama` embedding provider also sends the key its `credential` names, which it used to ignore.
 
