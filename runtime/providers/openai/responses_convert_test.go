@@ -354,14 +354,15 @@ func TestConvertResponseFormatToResponses(t *testing.T) {
 	if format["type"] != "json_schema" {
 		t.Fatalf("type = %v, want json_schema", format["type"])
 	}
-	js := format["json_schema"].(map[string]any)
-	if js["name"] != "my_schema" {
-		t.Errorf("name = %v, want my_schema", js["name"])
+	// The Responses API takes these in format itself; Chat Completions nests
+	// them under json_schema.
+	if format["name"] != "my_schema" {
+		t.Errorf("name = %v, want my_schema", format["name"])
 	}
-	if js["strict"] != true {
-		t.Errorf("strict = %v, want true", js["strict"])
+	if format["strict"] != true {
+		t.Errorf("strict = %v, want true", format["strict"])
 	}
-	if js["schema"] == nil {
+	if format["schema"] == nil {
 		t.Errorf("schema should be populated")
 	}
 
@@ -371,9 +372,9 @@ func TestConvertResponseFormatToResponses(t *testing.T) {
 		JSONSchema: json.RawMessage(`{"type":"object"}`),
 	}
 	got = p.convertResponseFormatToResponses(defRF)
-	js = got["format"].(map[string]any)["json_schema"].(map[string]any)
-	if js["name"] != defaultResponseSchema {
-		t.Errorf("default name = %v, want %v", js["name"], defaultResponseSchema)
+	format = got["format"].(map[string]any)
+	if format["name"] != defaultResponseSchema {
+		t.Errorf("default name = %v, want %v", format["name"], defaultResponseSchema)
 	}
 
 	// JSON schema type but empty schema ⇒ falls back to the bare {type:json_schema} format.
@@ -383,8 +384,8 @@ func TestConvertResponseFormatToResponses(t *testing.T) {
 	if format["type"] != string(providers.ResponseFormatJSONSchema) {
 		t.Errorf("empty-schema format type = %v", format["type"])
 	}
-	if _, hasJS := format["json_schema"]; hasJS {
-		t.Errorf("empty schema should not populate json_schema block")
+	if _, hasSchema := format["schema"]; hasSchema {
+		t.Errorf("empty schema should not populate schema")
 	}
 }
 

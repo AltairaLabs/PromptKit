@@ -320,7 +320,7 @@ func TestLive_ReasoningAndRounds(t *testing.T) {
 	// nothing.
 	lastAssistantIdx := -1
 	for i, d := range recorded {
-		if d.Role == roleAssistant {
+		if d.Role == "assistant" {
 			lastAssistantIdx = i
 		}
 	}

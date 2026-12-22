@@ -227,8 +227,8 @@ func TestStrictResponseFormat_CompatibleSchemaIsSentStrictAndRewritten(t *testin
 				}
 				require.NoError(t, json.Unmarshal(reqs[0], &body))
 				if sp.name == "responses" {
-					assert.JSONEq(t, `{"type":"json_schema","json_schema":{"name":"answer","strict":true,`+
-						`"schema":`+strictCompatibleResponseSchemaRewritten+`}}`, string(body.Text.Format))
+					assert.JSONEq(t, `{"type":"json_schema","name":"answer","strict":true,`+
+						`"schema":`+strictCompatibleResponseSchemaRewritten+`}`, string(body.Text.Format))
 					return
 				}
 				assert.JSONEq(t, `{"type":"json_schema","json_schema":{"name":"answer","strict":true,`+
