@@ -615,7 +615,7 @@ func (s *CartesiaService) Synthesize(ctx context.Context, text string, config Sy
 Synthesize converts text to audio using Cartesia's REST API. For streaming output, use SynthesizeStream instead.
 
 <a name="CartesiaService.SynthesizeStream"></a>
-### func \(\*CartesiaService\) [SynthesizeStream](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia_interactive.go#L48-L50>)
+### func \(\*CartesiaService\) [SynthesizeStream](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia_interactive.go#L57-L59>)
 
 ```go
 func (s *CartesiaService) SynthesizeStream(ctx context.Context, text string, config SynthesisConfig) (<-chan audio.Chunk, error)

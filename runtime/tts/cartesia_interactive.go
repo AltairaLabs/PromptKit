@@ -2,6 +2,8 @@ package tts
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -31,16 +33,23 @@ func (s *CartesiaService) wsDialHeader() (http.Header, error) {
 
 // streamURL is where SynthesizeStream connects: the configured WebSocket URL,
 // else the endpoint under BaseURL, so streaming and Synthesize use one server.
-func (s *CartesiaService) streamURL() (string, error) {
+// A user in BaseURL is returned apart: a websocket dial refuses it in the URL.
+func (s *CartesiaService) streamURL() (endpoint string, user *url.Userinfo, err error) {
 	if s.wsURL != "" {
-		return s.wsURL, nil
+		return s.wsURL, nil, nil
 	}
 	u, err := url.Parse(s.BaseURL)
 	if err != nil {
-		return "", err
+		// url.Error quotes the URL, which may hold a password.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return "", nil, err
 	}
+	user, u.User = u.User, nil
 	u.Scheme = "ws" + strings.TrimPrefix(u.Scheme, "http")
-	return u.JoinPath(cartesiaWSPath).String(), nil
+	return u.JoinPath(cartesiaWSPath).String(), user, nil
 }
 
 // SynthesizeStream converts text to audio with streaming output via WebSocket.
@@ -70,7 +79,7 @@ func (s *CartesiaService) SynthesizeStream(
 	// A credential in a URL ends up inside *url.Error on any dial failure, and
 	// that error is wrapped into a SynthesisError and logged. This endpoint
 	// accepts the header, with the version left in the query where it is harmless.
-	endpoint, err := s.streamURL()
+	endpoint, user, err := s.streamURL()
 	if err != nil {
 		return nil, NewSynthesisError("cartesia", "", "invalid base URL", err, false)
 	}
@@ -79,6 +88,11 @@ func (s *CartesiaService) SynthesizeStream(
 	header, err := s.wsDialHeader()
 	if err != nil {
 		return nil, NewSynthesisError("cartesia", "", "invalid custom header", err, false)
+	}
+	if user != nil && header.Get("Authorization") == "" {
+		password, _ := user.Password()
+		header.Set("Authorization", "Basic "+
+			base64.StdEncoding.EncodeToString([]byte(user.Username()+":"+password)))
 	}
 
 	dialer := websocket.DefaultDialer
