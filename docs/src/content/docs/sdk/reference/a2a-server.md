@@ -22,6 +22,7 @@ There are two ways to supply the agent. NewServer takes a ConversationOpener and
 - [Variables](<#variables>)
 - [type AdmittingConversation](<#AdmittingConversation>)
 - [type AgentCardProvider](<#AgentCardProvider>)
+- [type AuthRequiredInfo](<#AuthRequiredInfo>)
 - [type Authenticator](<#Authenticator>)
 - [type CompletableConversation](<#CompletableConversation>)
 - [type Conversation](<#Conversation>)
@@ -136,7 +137,7 @@ var ErrTooManySubscribers = errors.New("a2a: too many subscribers")
 ```
 
 <a name="AdmittingConversation"></a>
-## type [AdmittingConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L174-L184>)
+## type [AdmittingConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L200-L210>)
 
 AdmittingConversation is a Conversation that can refuse a caller's message or client tool result before a turn starts: one over its size limit, say \(the SDK's WithMaxMessageSize\). The server asks it before the task records the message, so a refused message is not stored in the task's history and none of its tool results is submitted; the task fails with the refusal's text, as it fails a turn that returns an error.
 
@@ -167,6 +168,21 @@ type AgentCardProvider interface {
 }
 ```
 
+<a name="AuthRequiredInfo"></a>
+## type [AuthRequiredInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L114-L120>)
+
+AuthRequiredInfo is the status message of a task waiting for credentials \(EventAuthRequired\).
+
+```go
+type AuthRequiredInfo struct {
+    // Text is the reason, for a person to read. It is sent as a text part.
+    Text string
+    // Data is what the client needs to obtain the credentials, such as the
+    // scheme, issuer and scopes. It is sent as a data part.
+    Data map[string]any
+}
+```
+
 <a name="Authenticator"></a>
 ## type [Authenticator](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/server.go#L83-L85>)
 
@@ -179,7 +195,7 @@ type Authenticator interface {
 ```
 
 <a name="CompletableConversation"></a>
-## type [CompletableConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L137-L141>)
+## type [CompletableConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L163-L167>)
 
 CompletableConversation is a Conversation the server can end rather than release. With WithCompleteOnEviction, the server calls Complete instead of Close when it evicts an idle conversation that implements it. An SDK conversation's Complete runs its on\_conversation\_complete evals.
 
@@ -192,7 +208,7 @@ type CompletableConversation interface {
 ```
 
 <a name="Conversation"></a>
-## type [Conversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L124-L131>)
+## type [Conversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L150-L157>)
 
 Conversation is the non\-streaming conversation interface the server uses.
 
@@ -208,7 +224,7 @@ type Conversation interface {
 ```
 
 <a name="ConversationOpener"></a>
-## type [ConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L188>)
+## type [ConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L214>)
 
 ConversationOpener creates or retrieves a conversation for a given context ID. NewServer calls it once per context ID and caches the result.
 
@@ -254,6 +270,19 @@ const (
     // such as a chart or report produced in a sandbox. The server sends it to
     // the caller as an artifact of its own (see WithOutputURIResolver).
     EventOutput
+
+    // EventAuthRequired ends the turn waiting for the caller to supply
+    // credentials, such as after signing the user in. AuthRequired carries the
+    // status message. The task moves to auth-required instead of completed.
+    // What the turn sent before it is kept in the task's history as an agent
+    // message, not stored as the task's result (a TaskStore that is not a
+    // TaskHistoryStore keeps no history, so there it is dropped). The caller resumes with a
+    // message on the same task, which reaches the handler as any other.
+    //
+    // EventClientTool ends a turn too, so of the two the one sent first
+    // decides the task's state. After an EventPending, EventAuthRequired
+    // decides it.
+    EventAuthRequired
 )
 ```
 
@@ -832,7 +861,7 @@ type PendingClientToolInfo struct {
 ```
 
 <a name="RequestConversationOpener"></a>
-## type [RequestConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L196>)
+## type [RequestConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L222>)
 
 RequestConversationOpener is ConversationOpener given the HTTP request that opens the context. The A2A protocol carries no caller identity of its own: the host's authentication puts it on the request \(its context or headers\), so this is where a host reads who the conversation acts for. NewServerFor calls it once per context ID, with the request whose message first names that context, and caches the result.
 
@@ -841,7 +870,7 @@ type RequestConversationOpener func(r *http.Request, contextID string) (Conversa
 ```
 
 <a name="ResumableConversation"></a>
-## type [ResumableConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L154-L166>)
+## type [ResumableConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L180-L192>)
 
 ResumableConversation extends Conversation with the ability to submit client\-side tool results and resume pipeline execution.
 
@@ -989,7 +1018,7 @@ func (s *StaticCard) AgentCard(*http.Request) (*a2a.AgentCard, error)
 AgentCard returns the static card.
 
 <a name="StreamEvent"></a>
-## type [StreamEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L100-L121>)
+## type [StreamEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L123-L147>)
 
 StreamEvent is a single event on a streaming channel.
 
@@ -1013,13 +1042,16 @@ type StreamEvent struct {
     // Output is the file of an EventOutput event: a reference the host
     // resolves, never the file's bytes.
     Output *types.PresentedOutput
+    // AuthRequired is the status message of an EventAuthRequired event. Nil
+    // sends the state with no message.
+    AuthRequired *AuthRequiredInfo
     // Error, when non-nil, ends the turn and fails the task.
     Error error
 }
 ```
 
 <a name="StreamingConversation"></a>
-## type [StreamingConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L145-L150>)
+## type [StreamingConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L171-L176>)
 
 StreamingConversation extends Conversation with streaming support. A conversation that does not implement it is streamed from its Send result.
 

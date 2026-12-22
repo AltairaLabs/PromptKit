@@ -1258,11 +1258,17 @@ func (s *Server) cancelLocal(taskID string) {
 // history, and publishes it to the task's subscribers. A failed store write
 // is logged and not published: a subscriber must never see a state the store
 // does not hold.
-func (s *Server) setState(taskID, contextID string, state a2a.TaskState, msg *a2a.Message) {
+//
+// unfinished is what a turn that stopped for credentials had produced. It goes
+// in the history ahead of msg, and only once the state is accepted.
+func (s *Server) setState(
+	taskID, contextID string, state a2a.TaskState, msg *a2a.Message, unfinished ...a2a.Artifact,
+) {
 	if err := s.taskStore.SetState(taskID, state, msg); err != nil {
 		s.logStateWriteError(taskID, state, err)
 		return
 	}
+	s.recordUnfinishedReply(taskID, contextID, unfinished)
 	s.recordHistory(taskID, msg)
 	s.publishStatus(taskID, contextID, s.recordedStatus(taskID, state, msg))
 }
@@ -1390,11 +1396,20 @@ func (s *Server) awaitTurn(
 }
 
 // finalizeTask handles the terminal state of a task based on the SendResult.
+// If a handler's turn ended waiting for credentials, it sets auth_required.
 // If client tools are pending, it sets input_required with tool metadata.
 // Otherwise it stores artifacts and marks the task completed: the reply's,
 // then one per output the turn presented (see WithOutputURIResolver), which
 // are resolved with ctx.
 func (s *Server) finalizeTask(ctx context.Context, taskID, contextID string, resp SendResult) {
+	if r, ok := resp.(*streamResult); ok && r.auth {
+		said, _ := s.turnArtifacts(ctx, resp)
+		if r.authMsg != nil {
+			r.authMsg.MessageID, r.authMsg.ContextID, r.authMsg.TaskID = generateID(), contextID, taskID
+		}
+		s.setState(taskID, contextID, a2a.TaskStateAuthRequired, r.authMsg, said...)
+		return
+	}
 	if resp.HasPendingTools() {
 		msg := buildPendingToolsMessage(resp)
 		if msg != nil {
@@ -1404,11 +1419,7 @@ func (s *Server) finalizeTask(ctx context.Context, taskID, contextID string, res
 		return
 	}
 
-	artifacts, fromText := replyArtifacts(resp)
-	for _, output := range resultOutputs(resp) {
-		id := fmt.Sprintf("artifact-%d", len(artifacts)+1)
-		artifacts = append(artifacts, s.outputArtifact(ctx, id, output))
-	}
+	artifacts, fromText := s.turnArtifacts(ctx, resp)
 	if len(artifacts) > 0 {
 		if err := s.taskStore.AddArtifacts(taskID, artifacts); err != nil {
 			msg := "a2a: failed to add task artifacts"
@@ -1425,6 +1436,53 @@ func (s *Server) finalizeTask(ctx context.Context, taskID, contextID string, res
 		}})
 	}
 	s.setState(taskID, contextID, a2a.TaskStateCompleted, nil)
+}
+
+// turnArtifacts returns what a turn produced as artifacts: the reply's, then
+// one per output it presented. fromText is replyArtifacts'.
+func (s *Server) turnArtifacts(ctx context.Context, resp SendResult) (artifacts []a2a.Artifact, fromText bool) {
+	artifacts, fromText = replyArtifacts(resp)
+	for _, output := range resultOutputs(resp) {
+		id := fmt.Sprintf("artifact-%d", len(artifacts)+1)
+		artifacts = append(artifacts, s.outputArtifact(ctx, id, output))
+	}
+	return artifacts, fromText
+}
+
+// recordUnfinishedReply keeps in the task's history, as one agent message,
+// what a turn produced before it stopped to wait for credentials. It is not
+// the task's result, so it is not stored as an artifact.
+func (s *Server) recordUnfinishedReply(taskID, contextID string, artifacts []a2a.Artifact) {
+	var parts []a2a.Part
+	for i := range artifacts {
+		parts = append(parts, artifacts[i].Parts...)
+	}
+	if len(parts) == 0 {
+		return
+	}
+	s.recordHistory(taskID, &a2a.Message{
+		MessageID: generateID(), ContextID: contextID, TaskID: taskID, Role: a2a.RoleAgent, Parts: parts,
+	})
+}
+
+// authRequiredMessage is the status message of an auth-required task: a text
+// part and a data part, each only when set, or nil with neither.
+func authRequiredMessage(info *AuthRequiredInfo) *a2a.Message {
+	if info == nil {
+		return nil
+	}
+	var parts []a2a.Part
+	if info.Text != "" {
+		parts = append(parts, a2a.Part{Text: &info.Text})
+	}
+	// Copied: the handler may reuse its map while the task is being read.
+	if data, _ := deepCopyJSON(info.Data).(map[string]any); len(data) > 0 {
+		parts = append(parts, a2a.Part{Data: data})
+	}
+	if len(parts) == 0 {
+		return nil
+	}
+	return &a2a.Message{Role: a2a.RoleAgent, Parts: parts}
 }
 
 // replyArtifacts returns the artifacts of a turn's reply: its parts, or its

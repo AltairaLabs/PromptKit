@@ -127,7 +127,11 @@ type streamResult struct {
 	outputs     []types.PresentedOutput
 	clientTools []PendingClientToolInfo
 	pending     bool
-	err         error
+	// auth records an EventAuthRequired: the turn ended waiting for
+	// credentials, with the status message to send, if any.
+	auth    bool
+	authMsg *a2a.Message
+	err     error
 }
 
 // drain consumes a handler's event channel, stopping when it closes or the
@@ -189,6 +193,9 @@ func (r *streamResult) consume(evt StreamEvent) (done bool) {
 		if evt.Text != "" {
 			r.texts = append(r.texts, evt.Text)
 		}
+	case EventAuthRequired:
+		r.auth, r.authMsg = true, authRequiredMessage(evt.AuthRequired)
+		return true
 	case EventToolCall:
 		// Suppressed, as on the streaming path: agent opacity.
 	case EventDone:
