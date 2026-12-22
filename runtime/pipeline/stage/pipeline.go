@@ -736,7 +736,8 @@ func (p *StreamPipeline) gateStageInputs(
 		case distributed[ups[i]][self] != nil:
 			gated[i] = distributed[ups[i]][self]
 		default:
-			gated[i] = gateInput(in, runs[ups[i]], runs[self].done)
+			_, gateSize := splitBuffer(p.config.ChannelBufferSize)
+			gated[i] = gateInput(in, runs[ups[i]], runs[self].done, gateSize)
 		}
 	}
 	return gated
@@ -760,9 +761,12 @@ func (p *StreamPipeline) isCompetitiveFanOut(stageName string) bool {
 // The caller still gets the error once (see collectOutput). Each error element
 // that passes is tagged with the upstream as its source, unless an earlier
 // stage already was. consumerDone stops it when the stage reading the returned
-// channel has returned.
-func gateInput(in <-chan StreamElement, upstream *stageRun, consumerDone <-chan struct{}) <-chan StreamElement {
-	out := make(chan StreamElement)
+// channel has returned. size is the returned channel's buffer (see
+// splitBuffer).
+func gateInput(
+	in <-chan StreamElement, upstream *stageRun, consumerDone <-chan struct{}, size int,
+) <-chan StreamElement {
+	out := make(chan StreamElement, size)
 	go func() {
 		defer close(out)
 		signaled := false
@@ -772,6 +776,7 @@ func gateInput(in <-chan StreamElement, upstream *stageRun, consumerDone <-chan 
 			select {
 			case out <- elem:
 			case <-consumerDone:
+				discard(in, size)
 				return
 			}
 		}
@@ -789,6 +794,17 @@ func gateInput(in <-chan StreamElement, upstream *stageRun, consumerDone <-chan 
 		}
 	}()
 	return out
+}
+
+// discard takes up to n elements from in and drops them. A gate whose reader
+// has returned uses it for the part of ChannelBufferSize it held, so an
+// upstream still sending can finish as many elements as that allows.
+func discard(in <-chan StreamElement, n int) {
+	for range n {
+		if _, ok := <-in; !ok {
+			return
+		}
+	}
 }
 
 // distributeInput is the gate for a shared channel read by several downstream
@@ -1163,12 +1179,26 @@ func (p *StreamPipeline) createChannels() (
 
 	// Create a channel for each stage's output
 	for _, stage := range p.stages {
-		channels[stage.Name()] = make(chan StreamElement, p.config.ChannelBufferSize)
+		size := p.config.ChannelBufferSize
+		if len(p.edges[stage.Name()]) == 1 {
+			size, _ = splitBuffer(size)
+		}
+		channels[stage.Name()] = make(chan StreamElement, size)
 	}
 
 	edgeChannels := p.registerMultiOutputEdges()
 
 	return channels, edgeChannels
+}
+
+// splitBuffer divides the buffer between two stages over the two channels an
+// element crosses: the upstream stage's output and the gate that reads it
+// (gateInput). With both buffered, neither side parks and wakes for every
+// element, which is most of what a hop costs. Together they hold size, so
+// ChannelBufferSize still bounds what waits between the stages.
+func splitBuffer(size int) (output, gate int) {
+	gate = size / 2 //nolint:mnd // half each
+	return size - gate, gate
 }
 
 // registerMultiOutputEdges creates one dedicated channel per downstream edge
@@ -1196,7 +1226,8 @@ func (p *StreamPipeline) registerMultiOutputEdges() map[string]map[string]chan S
 		downstreams := p.edges[name]
 		perEdge := make(map[string]chan StreamElement, len(downstreams))
 		for _, d := range downstreams {
-			ch := make(chan StreamElement, p.config.ChannelBufferSize)
+			size, _ := splitBuffer(p.config.ChannelBufferSize)
+			ch := make(chan StreamElement, size)
 			perEdge[d] = ch
 			mo.RegisterOutput(d, ch)
 		}
@@ -1311,13 +1342,13 @@ func (p *StreamPipeline) runStage(
 	if mi, ok := stage.(MultiInputStage); ok && len(inputs) > 1 {
 		instrumented := make([]<-chan StreamElement, len(inputs))
 		for i, in := range inputs {
-			instrumented[i] = p.orderInput(instrumentStageInput(stage.Name(), in, run.done), run.done)
+			instrumented[i] = p.orderInput(p.instrumentedInput(stage.Name(), in, run.done), run.done)
 		}
 		err = mi.ProcessMultiple(ctx, instrumented, output)
 	} else {
 		var in <-chan StreamElement
 		if len(inputs) > 0 {
-			in = p.orderInput(instrumentStageInput(stage.Name(), inputs[0], run.done), run.done)
+			in = p.orderInput(p.instrumentedInput(stage.Name(), inputs[0], run.done), run.done)
 		}
 		err = stage.Process(ctx, in, output)
 	}
@@ -1351,6 +1382,20 @@ func (p *StreamPipeline) runStage(
 			"stage", stage.Name(), "type", stage.Type(),
 			"duration", duration)
 	}
+}
+
+// instrumentedInput is instrumentStageInput with the buffer the stage's input
+// allows: the root's keeps the capacity of the caller's channel. Any other
+// stage's gets none, because the gate it reads already holds its share of
+// ChannelBufferSize (splitBuffer), and counting must not let more wait.
+func (p *StreamPipeline) instrumentedInput(
+	stageName string, input <-chan StreamElement, stageDone <-chan struct{},
+) <-chan StreamElement {
+	size := 0
+	if p.isRootStage(stageName) {
+		size = cap(input)
+	}
+	return instrumentStageInput(stageName, input, stageDone, size)
 }
 
 // orderInput returns a stage's input as the stage reads it: in priority order
@@ -1430,13 +1475,13 @@ func queueReady(ctx context.Context, in <-chan StreamElement, pc *PriorityChanne
 // one waiting to hand an element to a stage that stopped reading (a stage
 // canceled mid-session) would otherwise wait forever (#2847).
 func instrumentStageInput(
-	stageName string, input <-chan StreamElement, stageDone <-chan struct{},
+	stageName string, input <-chan StreamElement, stageDone <-chan struct{}, size int,
 ) <-chan StreamElement {
 	metrics := providers.DefaultStreamMetrics()
 	if metrics == nil {
 		return input
 	}
-	instrumented := make(chan StreamElement, cap(input))
+	instrumented := make(chan StreamElement, size)
 	go relayCounted(input, instrumented, stageDone, func(elem *StreamElement) {
 		metrics.PipelineStageElementInc(stageName)
 		if elem.Audio != nil && len(elem.Audio.Samples) > 0 {

@@ -268,7 +268,7 @@ Use it for Gemini Live and other real-time voice conversations.
 
 ### Goroutine lifecycle
 
-`Execute` creates one buffered channel per stage, sized by `PipelineConfig.ChannelBufferSize` (default 32), and starts each stage in its own goroutine. A stage that returns an error ends its turn; the pipeline reports the first such error. The output channel closes when the leaf stages finish.
+`Execute` connects the stages with buffered channels and starts each stage in its own goroutine. At most `PipelineConfig.ChannelBufferSize` elements (default 32) wait between two stages, and a stage whose reader falls further behind is held back. A stage that returns an error ends its turn; the pipeline reports the first such error. The output channel closes when the leaf stages finish.
 
 `PipelineConfig.MaxConcurrentPipelines` (default 100) bounds how many executions of one pipeline run at once. A zero value removes the limit. When the limit is reached, `Execute` waits for a running execution to finish. It returns the context's error if the context ends first, and `ErrPipelineShuttingDown` if `Shutdown` is called first.
 
