@@ -325,7 +325,9 @@ func (p *Provider) convertToolsToResponsesFormat(tools any) []any {
 	return result
 }
 
-// convertResponseFormatToResponses converts response format to Responses API format
+// convertResponseFormatToResponses converts response format to Responses API
+// format. The Responses API takes name, schema and strict in text.format itself,
+// where Chat Completions nests them under json_schema.
 func (p *Provider) convertResponseFormatToResponses(rf *providers.ResponseFormat) map[string]any {
 	if rf == nil {
 		return nil
@@ -345,12 +347,10 @@ func (p *Provider) convertResponseFormatToResponses(rf *providers.ResponseFormat
 				schemaName = defaultResponseSchema
 			}
 			result[keyFormat] = map[string]any{
-				keyType: typeJSONSchema,
-				typeJSONSchema: map[string]any{
-					keyName:   schemaName,
-					"schema":  schema,
-					keyStrict: rf.Strict,
-				},
+				keyType:   typeJSONSchema,
+				keyName:   schemaName,
+				"schema":  schema,
+				keyStrict: rf.Strict,
 			}
 		}
 	}

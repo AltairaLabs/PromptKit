@@ -32,7 +32,7 @@ func TestOpenAI_ResponsesWithSeed_Live(t *testing.T) {
 	}
 	model := os.Getenv("OPENAI_RESPONSES_MODEL")
 	if model == "" {
-		model = "gpt-5"
+		model = "gpt-6-luna"
 	}
 
 	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{

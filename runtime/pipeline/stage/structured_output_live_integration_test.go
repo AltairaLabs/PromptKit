@@ -127,7 +127,7 @@ func structuredCases() []structuredCase {
 			// it is the shape a programmatic caller writes by default.
 			name:    "openai_gpt5_bare_config",
 			envKeys: []string{"OPENAI_API_KEY"},
-			model:   envOrDefault("OPENAI_GPT5_MODEL", "gpt-5"),
+			model:   envOrDefault("OPENAI_GPT5_MODEL", "gpt-6-luna"),
 			build: func(t *testing.T, model string) providers.Provider {
 				t.Helper()
 				// Through CreateProviderFromSpec, not the constructor: the
