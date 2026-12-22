@@ -443,13 +443,13 @@ func SynthesizeWithRetry(ctx context.Context, svc Service, text string, config S
 SynthesizeWithRetry calls svc.Synthesize with bounded retry on transient errors. Only errors where SynthesisError.Retryable is true are retried; all others are returned immediately. Uses full jitter backoff to avoid synchronized retries across concurrent callers. A SynthesisError's RetryAfter replaces the backoff; one past MaxDelay is not waited, and the error is returned at once.
 
 <a name="WithCartesiaWSURL"></a>
-## func [WithCartesiaWSURL](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L117>)
+## func [WithCartesiaWSURL](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L120>)
 
 ```go
 func WithCartesiaWSURL(url string) func(*CartesiaService)
 ```
 
-WithCartesiaWSURL sets a custom WebSocket URL.
+WithCartesiaWSURL sets the WebSocket URL SynthesizeStream connects to. Without it that is tts/websocket under the base URL.
 
 <a name="AudioFormat"></a>
 ## type [AudioFormat](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L173-L188>)
@@ -485,7 +485,7 @@ func (f AudioFormat) String() string
 String returns the format name.
 
 <a name="CartesiaOption"></a>
-## type [CartesiaOption](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L114>)
+## type [CartesiaOption](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L116>)
 
 CartesiaOption configures the Cartesia TTS service. It is a type alias for base.HTTPServiceOption so callers can pass base.WithBaseURL, base.WithClient, base.WithModel, etc. directly. Use WithCartesiaWSURL for Cartesia\-specific options.
 
@@ -494,7 +494,7 @@ type CartesiaOption = base.HTTPServiceOption
 ```
 
 <a name="CartesiaService"></a>
-## type [CartesiaService](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L85-L92>)
+## type [CartesiaService](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L86-L94>)
 
 CartesiaService implements TTS using Cartesia's ultra\-low latency API. It supports REST synthesis \(Synthesize\) and WebSocket streaming \(SynthesizeStream\).
 
@@ -507,7 +507,7 @@ type CartesiaService struct {
 ```
 
 <a name="NewCartesia"></a>
-### func [NewCartesia](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L124>)
+### func [NewCartesia](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L127>)
 
 ```go
 func NewCartesia(apiKey string, opts ...CartesiaOption) *CartesiaService
@@ -516,7 +516,7 @@ func NewCartesia(apiKey string, opts ...CartesiaOption) *CartesiaService
 NewCartesia creates a Cartesia TTS service.
 
 <a name="CartesiaService.ApplyHTTPTuning"></a>
-### func \(\*CartesiaService\) [ApplyHTTPTuning](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L97>)
+### func \(\*CartesiaService\) [ApplyHTTPTuning](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L99>)
 
 ```go
 func (s *CartesiaService) ApplyHTTPTuning(t base.HTTPTuning) error
@@ -543,7 +543,7 @@ func (s *CartesiaService) HealthCheck(_ context.Context) error
 HealthCheck reports liveness \(no\-op for TTS services\).
 
 <a name="CartesiaService.ImplName"></a>
-### func \(\*CartesiaService\) [ImplName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L141>)
+### func \(\*CartesiaService\) [ImplName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L143>)
 
 ```go
 func (s *CartesiaService) ImplName() string
@@ -561,7 +561,7 @@ func (s *CartesiaService) Init(_ context.Context) error
 Init performs asynchronous setup \(no\-op for TTS services\).
 
 <a name="CartesiaService.ModelName"></a>
-### func \(\*CartesiaService\) [ModelName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L144>)
+### func \(\*CartesiaService\) [ModelName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L146>)
 
 ```go
 func (s *CartesiaService) ModelName() string
@@ -570,7 +570,7 @@ func (s *CartesiaService) ModelName() string
 ModelName returns the configured model name for cost tracking.
 
 <a name="CartesiaService.PersonaRubric"></a>
-### func \(\*CartesiaService\) [PersonaRubric](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L151>)
+### func \(\*CartesiaService\) [PersonaRubric](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L153>)
 
 ```go
 func (s *CartesiaService) PersonaRubric() string
@@ -579,7 +579,7 @@ func (s *CartesiaService) PersonaRubric() string
 PersonaRubric implements [PersonaRubricProvider](<#PersonaRubricProvider>). Returns the emotion\-only rubric: the adapter maps only emotion tags \(excited, content, sad, angry\) onto Cartesia's generation config, so only those are advertised. Other tags \(e.g. whispers, pause\) are dropped from the request, so the rubric omits them.
 
 <a name="CartesiaService.SpokenText"></a>
-### func \(\*CartesiaService\) [SpokenText](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L258>)
+### func \(\*CartesiaService\) [SpokenText](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L260>)
 
 ```go
 func (s *CartesiaService) SpokenText(text string, _ SynthesisConfig) string
@@ -588,7 +588,7 @@ func (s *CartesiaService) SpokenText(text string, _ SynthesisConfig) string
 SpokenText reports the text Cartesia will actually speak for the given input: emotion tags become generation config, so the spoken transcript is the text with tags removed. Implements tts.SpokenTextReporter.
 
 <a name="CartesiaService.SupportedFormats"></a>
-### func \(\*CartesiaService\) [SupportedFormats](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L482>)
+### func \(\*CartesiaService\) [SupportedFormats](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L484>)
 
 ```go
 func (s *CartesiaService) SupportedFormats() []AudioFormat
@@ -597,7 +597,7 @@ func (s *CartesiaService) SupportedFormats() []AudioFormat
 SupportedFormats returns audio formats supported by Cartesia.
 
 <a name="CartesiaService.SupportedVoices"></a>
-### func \(\*CartesiaService\) [SupportedVoices](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L466>)
+### func \(\*CartesiaService\) [SupportedVoices](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L468>)
 
 ```go
 func (s *CartesiaService) SupportedVoices() []Voice
@@ -606,7 +606,7 @@ func (s *CartesiaService) SupportedVoices() []Voice
 SupportedVoices returns a sample of available Cartesia voices.
 
 <a name="CartesiaService.Synthesize"></a>
-### func \(\*CartesiaService\) [Synthesize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L196-L198>)
+### func \(\*CartesiaService\) [Synthesize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia.go#L198-L200>)
 
 ```go
 func (s *CartesiaService) Synthesize(ctx context.Context, text string, config SynthesisConfig) (io.ReadCloser, error)
@@ -615,7 +615,7 @@ func (s *CartesiaService) Synthesize(ctx context.Context, text string, config Sy
 Synthesize converts text to audio using Cartesia's REST API. For streaming output, use SynthesizeStream instead.
 
 <a name="CartesiaService.SynthesizeStream"></a>
-### func \(\*CartesiaService\) [SynthesizeStream](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia_interactive.go#L32-L34>)
+### func \(\*CartesiaService\) [SynthesizeStream](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/cartesia_interactive.go#L48-L50>)
 
 ```go
 func (s *CartesiaService) SynthesizeStream(ctx context.Context, text string, config SynthesisConfig) (<-chan audio.Chunk, error)

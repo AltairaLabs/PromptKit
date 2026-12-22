@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -25,6 +27,20 @@ func (s *CartesiaService) wsDialHeader() (http.Header, error) {
 		header.Set(k, v)
 	}
 	return header, nil
+}
+
+// streamURL is where SynthesizeStream connects: the configured WebSocket URL,
+// else the endpoint under BaseURL, so streaming and Synthesize use one server.
+func (s *CartesiaService) streamURL() (string, error) {
+	if s.wsURL != "" {
+		return s.wsURL, nil
+	}
+	u, err := url.Parse(s.BaseURL)
+	if err != nil {
+		return "", err
+	}
+	u.Scheme = "ws" + strings.TrimPrefix(u.Scheme, "http")
+	return u.JoinPath(cartesiaWSPath).String(), nil
 }
 
 // SynthesizeStream converts text to audio with streaming output via WebSocket.
@@ -54,7 +70,11 @@ func (s *CartesiaService) SynthesizeStream(
 	// A credential in a URL ends up inside *url.Error on any dial failure, and
 	// that error is wrapped into a SynthesisError and logged. This endpoint
 	// accepts the header, with the version left in the query where it is harmless.
-	wsURL := fmt.Sprintf("%s?cartesia_version=%s", s.wsURL, cartesiaAPIVersion)
+	endpoint, err := s.streamURL()
+	if err != nil {
+		return nil, NewSynthesisError("cartesia", "", "invalid base URL", err, false)
+	}
+	wsURL := fmt.Sprintf("%s?cartesia_version=%s", endpoint, cartesiaAPIVersion)
 
 	header, err := s.wsDialHeader()
 	if err != nil {
