@@ -94,7 +94,30 @@ const (
 	// such as a chart or report produced in a sandbox. The server sends it to
 	// the caller as an artifact of its own (see WithOutputURIResolver).
 	EventOutput
+
+	// EventAuthRequired ends the turn waiting for the caller to supply
+	// credentials, such as after signing the user in. AuthRequired carries the
+	// status message. The task moves to auth-required instead of completed.
+	// What the turn sent before it is kept in the task's history as an agent
+	// message, not stored as the task's result (a TaskStore that is not a
+	// TaskHistoryStore keeps no history, so there it is dropped). The caller resumes with a
+	// message on the same task, which reaches the handler as any other.
+	//
+	// EventClientTool ends a turn too, so of the two the one sent first
+	// decides the task's state. After an EventPending, EventAuthRequired
+	// decides it.
+	EventAuthRequired
 )
+
+// AuthRequiredInfo is the status message of a task waiting for credentials
+// (EventAuthRequired).
+type AuthRequiredInfo struct {
+	// Text is the reason, for a person to read. It is sent as a text part.
+	Text string
+	// Data is what the client needs to obtain the credentials, such as the
+	// scheme, issuer and scopes. It is sent as a data part.
+	Data map[string]any
+}
 
 // StreamEvent is a single event on a streaming channel.
 type StreamEvent struct {
@@ -116,6 +139,9 @@ type StreamEvent struct {
 	// Output is the file of an EventOutput event: a reference the host
 	// resolves, never the file's bytes.
 	Output *types.PresentedOutput
+	// AuthRequired is the status message of an EventAuthRequired event. Nil
+	// sends the state with no message.
+	AuthRequired *AuthRequiredInfo
 	// Error, when non-nil, ends the turn and fails the task.
 	Error error
 }

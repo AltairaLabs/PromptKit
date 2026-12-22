@@ -125,12 +125,27 @@ Otherwise `NewServer` is less to write.
    | `EventOutput` | a tool presented a file to the person (`Output`); it goes to the caller as an artifact of its own, with the URI `WithOutputURIResolver` gives it |
    | `EventClientTool` | you need the caller to run a tool; the task goes to `input_required` |
    | `EventPending` | you are waiting on something the server cannot see, such as a human approval; the task goes to `input_required` |
+   | `EventAuthRequired` | you need the caller to supply credentials, such as after a sign-in (`AuthRequired`); the turn ends and the task goes to `auth_required` |
    | `EventDone` | the turn is complete |
    | `Error` set | the turn failed |
 
    A handler also receives the A2A 1.0 tenant the request names in `MessageRequest.Tenant` and `ToolResultRequest.Tenant`, empty when it names none. Two tenants may send the same `contextID`, so key your sessions by tenant and context together.
 
    For `message/send`, the server drains your stream and builds the result. The text is the concatenation of your text events, and the parts are one per text run and one per media event, text first. To get a distinct part, emit a distinct event. Presented outputs follow the reply, one artifact each, in the order you sent them.
+
+   When a tool acts for the user and the user has not signed in, or the credential has expired or lacks a scope, end the turn with `EventAuthRequired`. `Text` is for a person to read, and `Data` tells the client what to obtain:
+
+   ```go
+   events <- a2aserver.StreamEvent{
+       Kind: a2aserver.EventAuthRequired,
+       AuthRequired: &a2aserver.AuthRequiredInfo{
+           Text: "Sign in to let me manage your calendar.",
+           Data: map[string]any{"scheme": "oidc", "issuer": issuer, "scopes": scopes},
+       },
+   }
+   ```
+
+   Both go to the caller as the parts of the status message. The caller signs the user in and sends a message with the task's `taskId` and the new credentials. That message reaches `Handle` like any other, with the same `TaskID`, so read the credentials from its context. `EventClientTool` ends a turn too: if you send both, the first one decides the state.
 
 4. If callers run client tools, also implement `ToolResultHandler`, and their results come back to you:
 

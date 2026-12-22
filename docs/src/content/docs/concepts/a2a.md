@@ -307,7 +307,7 @@ A task can produce several artifacts, such as a text response and a generated im
 
 ### Presented outputs
 
-A tool can present files to the person, such as a chart or a report it produced in a sandbox (`types.PresentedOutput`). The server sends each one as an artifact of its own, named after the file. `SendMessage` stores them after the reply's artifacts, in the order they were presented; a stream sends each as it is presented, between the text runs around it. A turn that ends in `input-required` stores none, as it stores no reply.
+A tool can present files to the person, such as a chart or a report it produced in a sandbox (`types.PresentedOutput`). The server sends each one as an artifact of its own, named after the file. `SendMessage` stores them after the reply's artifacts, in the order they were presented; a stream sends each as it is presented, between the text runs around it. A turn that ends in `input-required` stores none, as it stores no reply. A turn that ends in `auth-required` stores no artifacts either; its reply so far and its outputs go in the task's history as one agent message. A custom `TaskStore` keeps them only if it implements `a2aserver.TaskHistoryStore`.
 
 PromptKit holds only a reference to the file: an opaque ID the host issued when it stored it. `a2aserver.WithOutputURIResolver` gives the server the URI a client fetches the file from. The resolver runs with the turn's context, which carries the values of the request that started the turn, so the host can scope or sign the URI for that caller:
 
@@ -341,7 +341,7 @@ On the calling side, the A2A executor reads these artifacts back. A PromptKit ag
 1. **The Task** comes first, already `working`.
 2. **Artifact updates** follow as the agent produces output. A run of text is a single artifact: the first chunk opens it, later chunks carry `append: true`, and the last carries `lastChunk: true`. Media parts are artifacts of their own.
    When an output guardrail cuts the reply, the replacement text restarts the artifact: its update goes out without `append`, so the client replaces the artifact's text, and the finished task keeps only the replacement. A blocking `SendMessage` drops the cut text the same way.
-3. **A status update** ends the stream when the task finishes (`completed`, `failed`, `canceled`) or needs the caller (`input-required`).
+3. **A status update** ends the stream when the task finishes (`completed`, `failed`, `canceled`) or needs the caller (`input-required`, or `auth-required` when it must supply credentials).
 
 In 1.0 each result is wrapped by what it is:
 

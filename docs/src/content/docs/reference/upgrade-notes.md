@@ -160,6 +160,14 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Realtime: a typed turn is saved before a fast reply to it
+
+On a realtime session, text sent with `SendText` could be saved after the reply to it when the provider answered very quickly, leaving the stored history out of order. The user's turn now comes first. When one reply answers several texts sent together, the provider does not say which text a later reply is for, so that order can still vary. Nothing to change; conversations already stored are not reordered.
+
+### A2A server: a handler can end a turn in auth-required
+
+A `MessageHandler` sends `a2aserver.EventAuthRequired` to stop a turn until the caller supplies credentials. The task goes to `auth-required` with the `AuthRequired` text and data as its status message, over `message/send` and `message/stream`, and a message on the same task resumes it. Handlers that do not send it behave as before.
+
 ### WithExecutionTimeout bounds each turn of a VAD or ingestion session
 
 A VAD or `WithIngestion` session applied no execution timeout, so a turn whose model call or tool round stalled after the caller stopped speaking had no ceiling. `WithExecutionTimeout` now bounds each such turn: its model calls and tool rounds, and handing on its streamed reply. A turn that reaches it fails with an error that matches `stage.ErrExecutionTimeout` and `sdk.ErrBudgetExhausted`, delivered on the response channel. What the user said and the tool rounds that completed stay in the conversation, and the session goes on. This replaces the rule in [A duplex session ignores WithExecutionTimeout](#a-duplex-session-ignores-withexecutiontimeout) for VAD and ingestion sessions. A realtime session is unchanged: it has no turns of its own to bound.
