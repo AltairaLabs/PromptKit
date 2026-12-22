@@ -736,7 +736,8 @@ func (p *StreamPipeline) gateStageInputs(
 		case distributed[ups[i]][self] != nil:
 			gated[i] = distributed[ups[i]][self]
 		default:
-			gated[i] = gateInput(in, runs[ups[i]], runs[self].done)
+			_, gateSize := splitBuffer(p.config.ChannelBufferSize)
+			gated[i] = gateInput(in, runs[ups[i]], runs[self].done, gateSize)
 		}
 	}
 	return gated
@@ -760,9 +761,12 @@ func (p *StreamPipeline) isCompetitiveFanOut(stageName string) bool {
 // The caller still gets the error once (see collectOutput). Each error element
 // that passes is tagged with the upstream as its source, unless an earlier
 // stage already was. consumerDone stops it when the stage reading the returned
-// channel has returned.
-func gateInput(in <-chan StreamElement, upstream *stageRun, consumerDone <-chan struct{}) <-chan StreamElement {
-	out := make(chan StreamElement)
+// channel has returned. size is the returned channel's buffer (see
+// splitBuffer).
+func gateInput(
+	in <-chan StreamElement, upstream *stageRun, consumerDone <-chan struct{}, size int,
+) <-chan StreamElement {
+	out := make(chan StreamElement, size)
 	go func() {
 		defer close(out)
 		signaled := false
@@ -1163,12 +1167,26 @@ func (p *StreamPipeline) createChannels() (
 
 	// Create a channel for each stage's output
 	for _, stage := range p.stages {
-		channels[stage.Name()] = make(chan StreamElement, p.config.ChannelBufferSize)
+		size := p.config.ChannelBufferSize
+		if len(p.edges[stage.Name()]) == 1 {
+			size, _ = splitBuffer(size)
+		}
+		channels[stage.Name()] = make(chan StreamElement, size)
 	}
 
 	edgeChannels := p.registerMultiOutputEdges()
 
 	return channels, edgeChannels
+}
+
+// splitBuffer divides the buffer between two stages over the two channels an
+// element crosses: the upstream stage's output and the gate that reads it
+// (gateInput). With both buffered, neither side parks and wakes for every
+// element, which is most of what a hop costs. Together they hold size, so
+// ChannelBufferSize still bounds what waits between the stages.
+func splitBuffer(size int) (output, gate int) {
+	gate = size / 2 //nolint:mnd // half each
+	return size - gate, gate
 }
 
 // registerMultiOutputEdges creates one dedicated channel per downstream edge
@@ -1196,7 +1214,8 @@ func (p *StreamPipeline) registerMultiOutputEdges() map[string]map[string]chan S
 		downstreams := p.edges[name]
 		perEdge := make(map[string]chan StreamElement, len(downstreams))
 		for _, d := range downstreams {
-			ch := make(chan StreamElement, p.config.ChannelBufferSize)
+			size, _ := splitBuffer(p.config.ChannelBufferSize)
+			ch := make(chan StreamElement, size)
 			perEdge[d] = ch
 			mo.RegisterOutput(d, ch)
 		}
@@ -1436,7 +1455,9 @@ func instrumentStageInput(
 	if metrics == nil {
 		return input
 	}
-	instrumented := make(chan StreamElement, cap(input))
+	// Unbuffered: input holds what ChannelBufferSize allows, and counting it
+	// must not let more wait.
+	instrumented := make(chan StreamElement)
 	go relayCounted(input, instrumented, stageDone, func(elem *StreamElement) {
 		metrics.PipelineStageElementInc(stageName)
 		if elem.Audio != nil && len(elem.Audio.Samples) > 0 {
