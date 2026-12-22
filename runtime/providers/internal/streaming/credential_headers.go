@@ -18,8 +18,12 @@ func CredentialDialHeaders(cred credentials.Credential, target string) func(cont
 		if err != nil {
 			return nil, err
 		}
+		before := req.URL.String()
 		if err := cred.Apply(ctx, req); err != nil {
 			return nil, fmt.Errorf("applying %s credential: %w", cred.Type(), err)
+		}
+		if req.URL.String() != before {
+			return nil, fmt.Errorf("a %s credential changes the URL, which a websocket session does not support", cred.Type())
 		}
 		return req.Header, nil
 	}

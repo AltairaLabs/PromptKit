@@ -17,7 +17,11 @@ func init() {
 		if spec.BaseURL != "" {
 			opts = append(opts, base.WithBaseURL(spec.BaseURL))
 		}
-		svc := NewElevenLabs(APIKeyFromCredential(spec.Credential), opts...)
+		key, err := base.StaticAPIKey(spec.Type, spec.ID, spec.Credential)
+		if err != nil {
+			return nil, err
+		}
+		svc := NewElevenLabs(key, opts...)
 		if p := PricingFromSpec(spec); p != nil {
 			svc.SetPricing(p)
 		}

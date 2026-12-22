@@ -21,7 +21,10 @@ const (
 //nolint:gochecknoinits // Factory registration requires init.
 func init() {
 	inference.RegisterFactory(providerType, func(spec inference.ProviderSpec) (inference.Provider, error) {
-		apiKey := base.APIKeyFromCredential(spec.Credential)
+		apiKey, err := base.StaticAPIKey(spec.Type, spec.ID, spec.Credential)
+		if err != nil {
+			return nil, err
+		}
 		if apiKey == "" && base.IsVendorHost(spec.BaseURL, typeSafeDomain, vercelGatewayDomain) {
 			return nil, fmt.Errorf("inference: %s: credential is required for %s", providerType, spec.BaseURL)
 		}

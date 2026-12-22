@@ -1,6 +1,7 @@
 package gemini
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -81,4 +82,47 @@ func TestWebSocketManager_NoKeySendsNoKeyHeader(t *testing.T) {
 		require.Error(t, err, "the server refuses the handshake")
 		assert.Equal(t, want, got, "key %q", key)
 	}
+}
+
+type tenantCredential struct{}
+
+func (tenantCredential) Apply(_ context.Context, r *http.Request) error {
+	r.Header.Set("X-Tenant", "t1")
+	return nil
+}
+func (tenantCredential) Type() string { return "tenant" }
+
+// A credential that is not an API key authenticates the Live handshake, and
+// the environment's key does not take its place.
+func TestLiveDial_AppliesANonKeyCredential(t *testing.T) {
+	t.Setenv("GEMINI_API_KEY", "from-env")
+	for liveURL, wantURL := range map[string]string{"": geminiLiveAPIURL, "wss://gw.example/live": "wss://gw.example/live"} {
+		spec := providers.ProviderSpec{ID: "p", Type: "gemini", Model: "m", Credential: tenantCredential{},
+			AdditionalConfig: map[string]any{}}
+		if liveURL != "" {
+			spec.AdditionalConfig["live_url"] = liveURL
+		}
+		p, err := providers.CreateProviderFromSpec(spec)
+		require.NoError(t, err)
+		cfg := &StreamSessionConfig{}
+		url, key, err := p.(*ToolProvider).liveDial(cfg)
+		require.NoError(t, err)
+		assert.Equal(t, wantURL, url)
+		assert.Empty(t, key)
+		require.NotNil(t, cfg.dialHeaders)
+		h, err := cfg.dialHeaders(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, http.Header{"X-Tenant": {"t1"}}, h)
+	}
+}
+
+// A credential for the gateway in base_url is not sent to Google, where Live
+// connects without a live_url.
+func TestLiveDial_RefusesAGatewaysCredential(t *testing.T) {
+	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
+		ID: "p", Type: "gemini", Model: "m", BaseURL: "https://gw.example/v1beta", Credential: tenantCredential{}})
+	require.NoError(t, err)
+	_, _, err = p.(*ToolProvider).liveDial(&StreamSessionConfig{})
+	require.EqualError(t, err, `live sessions connect to Google, not to base_url: the "tenant" credential for `+
+		`gw.example is not sent there; set additional_config.live_url`)
 }

@@ -12,7 +12,11 @@ func init() {
 		if spec.BaseURL != "" {
 			opts = append(opts, base.WithBaseURL(spec.BaseURL))
 		}
-		svc := NewCartesia(APIKeyFromCredential(spec.Credential), opts...)
+		key, err := base.StaticAPIKey(spec.Type, spec.ID, spec.Credential)
+		if err != nil {
+			return nil, err
+		}
+		svc := NewCartesia(key, opts...)
 		if v, ok := spec.AdditionalConfig["ws_url"].(string); ok && v != "" {
 			WithCartesiaWSURL(v)(svc)
 		}

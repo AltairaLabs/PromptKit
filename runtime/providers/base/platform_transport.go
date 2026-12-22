@@ -117,7 +117,8 @@ func AzureOpenAIServiceOptions(spec *CapabilitySpec, timeout time.Duration) ([]H
 // that host it there and no key.
 func OpenAIWireAuth(spec *CapabilitySpec, timeout time.Duration) ([]HTTPServiceOption, string, error) {
 	if spec.Platform == nil {
-		return nil, APIKeyFromCredential(spec.Credential), nil
+		key, err := StaticAPIKey(spec.Type, spec.ID, spec.Credential)
+		return nil, key, err
 	}
 	opts, err := AzureOpenAIServiceOptions(spec, timeout)
 	if err != nil {

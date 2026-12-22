@@ -7,6 +7,8 @@ import (
 	"net/url"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/internal/streaming"
 )
 
@@ -28,7 +30,16 @@ type realtimeDial struct {
 func (p *Provider) realtimeDial() (realtimeDial, error) {
 	switch p.platform {
 	case "":
-		return realtimeDial{endpoint: RealtimeAPIEndpoint}, nil
+		dial := realtimeDial{endpoint: RealtimeAPIEndpoint}
+		if credentials.IsNonKey(p.credential) {
+			if p.baseURL != "" && !base.IsVendorHost(p.baseURL, "openai.com") {
+				return realtimeDial{}, fmt.Errorf("realtime sessions connect to OpenAI, not to base_url: the %q credential "+
+					"for %s is not sent there; use a separate provider for realtime",
+					p.credential.Type(), providers.HostFromURL(p.baseURL))
+			}
+			dial.dialHeaders = streaming.CredentialDialHeaders(p.credential, dial.endpoint)
+		}
+		return dial, nil
 	case azurePlatform:
 		return p.azureRealtimeDial()
 	default:

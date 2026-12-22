@@ -190,7 +190,11 @@ func registerAPIKeyFactory(
 		if spec.BaseURL != "" {
 			opts = append(opts, base.WithBaseURL(spec.BaseURL))
 		}
-		svc := newService(APIKeyFromCredential(spec.Credential), opts...)
+		key, err := base.StaticAPIKey(spec.Type, spec.ID, spec.Credential)
+		if err != nil {
+			return nil, err
+		}
+		svc := newService(key, opts...)
 		if p := PricingFromSpec(spec); p != nil {
 			svc.SetPricing(p)
 		}

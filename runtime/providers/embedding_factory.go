@@ -26,8 +26,9 @@ type EmbeddingProviderSpec struct {
 	Model string
 	// BaseURL overrides the provider's default API endpoint.
 	BaseURL string
-	// Credential carries the resolved API key. May be nil for
-	// providers that don't require auth (e.g. ollama).
+	// Credential authenticates the calls. An API key is sent in the type's
+	// own header; any other credential is applied to every request. May be
+	// nil for providers that don't require auth (e.g. ollama).
 	Credential credentials.Credential
 	// AdditionalConfig carries provider-specific extras (voyage
 	// dimensions/input_type, etc.). Unknown keys are ignored.
@@ -132,13 +133,7 @@ func ResolveEmbeddingCredential(ctx context.Context, providerType string,
 // header-application machinery. Per-provider init() functions use it to
 // build their factory closures.
 func APIKeyFromCredential(c credentials.Credential) string {
-	if c == nil {
-		return ""
-	}
-	if k, ok := c.(*credentials.APIKeyCredential); ok {
-		return k.APIKey()
-	}
-	return ""
+	return credentials.KeyOf(c)
 }
 
 // IntFromConfig returns cfg[key] coerced to int, supporting the

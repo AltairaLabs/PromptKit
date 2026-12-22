@@ -139,6 +139,7 @@ func (r *FactoryRegistry[T]) Create(spec CapabilitySpec) (T, error) {
 		// had no effect.
 		WarnPlatformIgnored(spec.ID, spec.Type, spec.Platform.Type)
 		spec.Platform = nil
+		spec.Credential = credentials.WithoutPlatform(spec.Credential)
 	}
 	// With a platform and no credential the factories refuse by name, so nil
 	// stays nil.
@@ -180,11 +181,16 @@ func WarnPlatformIgnored(id, providerType, platform string) {
 // APIKeyFromCredential returns the raw API key from an APIKey credential, or
 // "" for any other credential shape (or nil).
 func APIKeyFromCredential(c credentials.Credential) string {
-	if c == nil {
-		return ""
+	return credentials.KeyOf(c)
+}
+
+// StaticAPIKey returns the API key of a provider that authenticates with one
+// and nothing else: "" when cred carries none, and an error when cred is some
+// other kind of credential, which the provider would otherwise drop.
+func StaticAPIKey(providerType, id string, cred credentials.Credential) (string, error) {
+	if credentials.IsNonKey(cred) {
+		return "", fmt.Errorf("%s provider %q takes an API key and cannot use a %q credential",
+			providerType, id, cred.Type())
 	}
-	if k, ok := c.(*credentials.APIKeyCredential); ok {
-		return k.APIKey()
-	}
-	return ""
+	return credentials.KeyOf(cred), nil
 }

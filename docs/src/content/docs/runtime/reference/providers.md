@@ -671,7 +671,7 @@ var ErrStreamIdleTimeout = errors.New("stream idle timeout: no data received")
 ```
 
 <a name="APIKeyFromCredential"></a>
-## func [APIKeyFromCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L134>)
+## func [APIKeyFromCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L135>)
 
 ```go
 func APIKeyFromCredential(c credentials.Credential) string
@@ -846,7 +846,7 @@ func HostFromURL(raw string) string
 HostFromURL extracts only the host portion \(without scheme or path\) from a URL string, intended for use as a Prometheus label on streaming metrics. It returns an empty string on a parse error or when the URL has no host; callers treat an empty label as an unknown host.
 
 <a name="IgnoresPlatform"></a>
-## func [IgnoresPlatform](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L636>)
+## func [IgnoresPlatform](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L641>)
 
 ```go
 func IgnoresPlatform(providerType string) bool
@@ -855,7 +855,7 @@ func IgnoresPlatform(providerType string) bool
 IgnoresPlatform reports whether no platform hosts providerType \(a self\-hosted server, say\). A spec's platform then must not choose its credential: resolve the type's own credential and leave the platform out.
 
 <a name="IntFromConfig"></a>
-## func [IntFromConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L147>)
+## func [IntFromConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L142>)
 
 ```go
 func IntFromConfig(cfg map[string]any, key string) (int, bool)
@@ -1085,7 +1085,7 @@ This is a backstop, not the primary defense. A credential is better kept out of 
 The host, path and non\-secret parameters are preserved: an error that cannot say which endpoint failed is not much use.
 
 <a name="RegisterEmbeddingProviderFactory"></a>
-## func [RegisterEmbeddingProviderFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L63>)
+## func [RegisterEmbeddingProviderFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L64>)
 
 ```go
 func RegisterEmbeddingProviderFactory(providerType string, factory EmbeddingProviderFactory)
@@ -1123,7 +1123,7 @@ func RegisterRerankProviderFactory(providerType string, factory RerankProviderFa
 RegisterRerankProviderFactory registers a factory for the given provider type. Typically called from a per\-provider package init\(\). Re\-registration overwrites silently, matching the embedding and chat paths.
 
 <a name="RegisteredEmbeddingProviderTypes"></a>
-## func [RegisteredEmbeddingProviderTypes](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L73>)
+## func [RegisteredEmbeddingProviderTypes](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L74>)
 
 ```go
 func RegisteredEmbeddingProviderTypes() []string
@@ -1168,7 +1168,7 @@ func ResetDefaultStreamMetrics()
 ResetDefaultStreamMetrics clears the process\-wide instance. Intended for tests only — production code should not need to reset metrics.
 
 <a name="ResolveEmbeddingCredential"></a>
-## func [ResolveEmbeddingCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L114-L116>)
+## func [ResolveEmbeddingCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L115-L117>)
 
 ```go
 func ResolveEmbeddingCredential(ctx context.Context, providerType string, cfgDir string, cred *credentials.CredentialConfig, platform *credentials.PlatformConfig) (credentials.Credential, error)
@@ -2366,7 +2366,7 @@ type EmbeddingProvider interface {
 ```
 
 <a name="CreateEmbeddingProviderFromSpec"></a>
-### func [CreateEmbeddingProviderFromSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L90>)
+### func [CreateEmbeddingProviderFromSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L91>)
 
 ```go
 func CreateEmbeddingProviderFromSpec(spec EmbeddingProviderSpec) (EmbeddingProvider, error)
@@ -2375,7 +2375,7 @@ func CreateEmbeddingProviderFromSpec(spec EmbeddingProviderSpec) (EmbeddingProvi
 CreateEmbeddingProviderFromSpec returns an EmbeddingProvider implementation for the given spec. Like CreateProviderFromSpec for chat providers, it calls the registered factory, then applies spec.Tuning \(headers, request timeout, transport\) when it is set. It returns an error when no factory is registered for spec.Type, and when Tuning is set for a provider that is not base.HTTPTunable.
 
 <a name="EmbeddingProviderFactory"></a>
-## type [EmbeddingProviderFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L52>)
+## type [EmbeddingProviderFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L53>)
 
 EmbeddingProviderFactory builds an EmbeddingProvider from a spec. Per\-provider packages register one of these via init\(\) so the providers package never needs to import them \(the implementations already import providers for the interface\).
 
@@ -2384,7 +2384,7 @@ type EmbeddingProviderFactory func(spec EmbeddingProviderSpec) (EmbeddingProvide
 ```
 
 <a name="IgnoreEmbeddingPlatforms"></a>
-### func [IgnoreEmbeddingPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L657>)
+### func [IgnoreEmbeddingPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L662>)
 
 ```go
 func IgnoreEmbeddingPlatforms(providerType string, inner EmbeddingProviderFactory) EmbeddingProviderFactory
@@ -2393,7 +2393,7 @@ func IgnoreEmbeddingPlatforms(providerType string, inner EmbeddingProviderFactor
 IgnoreEmbeddingPlatforms is IgnorePlatforms for an embedding factory.
 
 <a name="EmbeddingProviderSpec"></a>
-## type [EmbeddingProviderSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L18-L46>)
+## type [EmbeddingProviderSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L18-L47>)
 
 EmbeddingProviderSpec is the runtime form of an embedding\-provider declaration, used by CreateEmbeddingProviderFromSpec to construct an EmbeddingProvider implementation. The SDK's runtime\-config layer translates pkg/config.EmbeddingProviderConfig into this struct after resolving credentials.
 
@@ -2409,8 +2409,9 @@ type EmbeddingProviderSpec struct {
     Model string
     // BaseURL overrides the provider's default API endpoint.
     BaseURL string
-    // Credential carries the resolved API key. May be nil for
-    // providers that don't require auth (e.g. ollama).
+    // Credential authenticates the calls. An API key is sent in the type's
+    // own header; any other credential is applied to every request. May be
+    // nil for providers that don't require auth (e.g. ollama).
     Credential credentials.Credential
     // AdditionalConfig carries provider-specific extras (voyage
     // dimensions/input_type, etc.). Unknown keys are ignored.
@@ -2463,12 +2464,12 @@ type EmbeddingResponse struct {
 ```
 
 <a name="EmbeddingTransport"></a>
-## type [EmbeddingTransport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_transport.go#L35-L40>)
+## type [EmbeddingTransport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_transport.go#L37-L42>)
 
 EmbeddingTransport is the resolved HTTP wiring for a vendor embedding factory. Exactly one of the two modes is populated:
 
 - static key: Client==nil, PlatformAuth==false, APIKey may be set
-- platform: Client\!=nil, PlatformAuth==true, APIKey==""
+- platform, or a credential that is not an API key: Client\!=nil, PlatformAuth==true, APIKey==""
 
 BaseURL is the platform\-resolved endpoint, or the spec's BaseURL override, or "" \(provider keeps its built\-in default\).
 
@@ -2482,13 +2483,13 @@ type EmbeddingTransport struct {
 ```
 
 <a name="ResolveEmbeddingTransport"></a>
-### func [ResolveEmbeddingTransport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_transport.go#L49>)
+### func [ResolveEmbeddingTransport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_transport.go#L52>)
 
 ```go
 func ResolveEmbeddingTransport(spec EmbeddingProviderSpec) (EmbeddingTransport, error)
 ```
 
-ResolveEmbeddingTransport decides between the static\-API\-key path and a hyperscaler\-platform path for an embedding provider, mirroring the chat path's credential and platform handling. With no spec.Platform it returns the spec's BaseURL and API key. With a platform \(azure, bedrock or vertex\) it returns an HTTP client that applies the credential per request and the platform's endpoint, or an error when the provider type or platform settings do not fit.
+ResolveEmbeddingTransport decides between the static\-API\-key path and a hyperscaler\-platform path for an embedding provider, mirroring the chat path's credential and platform handling. With no spec.Platform it returns the spec's BaseURL and API key, or a client that applies the credential when it is not an API key. With a platform \(azure, bedrock or vertex\) it returns an HTTP client that applies the credential per request and the platform's endpoint, or an error when the provider type or platform settings do not fit.
 
 <a name="EmbeddingUsage"></a>
 ## type [EmbeddingUsage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding.go#L27-L30>)
@@ -3507,7 +3508,7 @@ type ProviderFactory func(spec ProviderSpec) (Provider, error)
 ```
 
 <a name="CredentialFactory"></a>
-### func [CredentialFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L688>)
+### func [CredentialFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L695>)
 
 ```go
 func CredentialFactory(withCred, withoutCred ProviderFactory) ProviderFactory
@@ -3529,7 +3530,7 @@ providers.RegisterProviderFactory("claude", providers.CredentialFactory(
 ```
 
 <a name="IgnorePlatforms"></a>
-### func [IgnorePlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L645>)
+### func [IgnorePlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L650>)
 
 ```go
 func IgnorePlatforms(providerType string, inner ProviderFactory) ProviderFactory
@@ -3538,7 +3539,7 @@ func IgnorePlatforms(providerType string, inner ProviderFactory) ProviderFactory
 IgnorePlatforms wraps the factory of a provider type no platform hosts and records the type for IgnoresPlatform. A spec that names a platform is built without it, against its own endpoint and with its own credential, and a warning says the platform has no effect.
 
 <a name="RejectPlatforms"></a>
-### func [RejectPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L618>)
+### func [RejectPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L623>)
 
 ```go
 func RejectPlatforms(rejected map[string]bool, inner ProviderFactory) ProviderFactory
@@ -3687,7 +3688,7 @@ type ProviderSpec struct {
 ```
 
 <a name="ProviderSpec.HasCredential"></a>
-### func \(\*ProviderSpec\) [HasCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L671>)
+### func \(\*ProviderSpec\) [HasCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L678>)
 
 ```go
 func (s *ProviderSpec) HasCredential() bool
@@ -5707,7 +5708,7 @@ func (e *UnsupportedContentError) Error() string
 Error returns the message, naming the part when PartIndex is not negative.
 
 <a name="UnsupportedProviderError"></a>
-## type [UnsupportedProviderError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L569-L571>)
+## type [UnsupportedProviderError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L574-L576>)
 
 UnsupportedProviderError is returned when no factory is registered for a provider type. When the type names a hosting platform \(bedrock, vertex or azure\), the message says which vendor types to use instead.
 
@@ -5718,7 +5719,7 @@ type UnsupportedProviderError struct {
 ```
 
 <a name="UnsupportedProviderError.Error"></a>
-### func \(\*UnsupportedProviderError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L588>)
+### func \(\*UnsupportedProviderError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L593>)
 
 ```go
 func (e *UnsupportedProviderError) Error() string
@@ -5727,7 +5728,7 @@ func (e *UnsupportedProviderError) Error() string
 Error returns the error message for this unsupported provider error.
 
 <a name="UnsupportedProviderPlatformError"></a>
-## type [UnsupportedProviderPlatformError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L602-L605>)
+## type [UnsupportedProviderPlatformError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L607-L610>)
 
 UnsupportedProviderPlatformError is returned when a provider type is recognized but the requested platform does not host that vendor's models \(for example openai on vertex\). It is returned at provider construction, so the failure surfaces at configuration time rather than on the first request.
 
@@ -5739,7 +5740,7 @@ type UnsupportedProviderPlatformError struct {
 ```
 
 <a name="UnsupportedProviderPlatformError.Error"></a>
-### func \(\*UnsupportedProviderPlatformError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L608>)
+### func \(\*UnsupportedProviderPlatformError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L613>)
 
 ```go
 func (e *UnsupportedProviderPlatformError) Error() string

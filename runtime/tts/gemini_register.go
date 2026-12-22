@@ -36,7 +36,11 @@ func newGeminiFromSpec(spec ProviderSpec) (Service, error) {
 		}
 		svc = NewGeminiOnVertex(spec.Credential, pc.Project, pc.Region, opts...)
 	} else {
-		svc = NewGemini(APIKeyFromCredential(spec.Credential), opts...)
+		key, err := base.StaticAPIKey(spec.Type, spec.ID, spec.Credential)
+		if err != nil {
+			return nil, err
+		}
+		svc = NewGemini(key, opts...)
 	}
 	if p := PricingFromSpec(spec); p != nil {
 		svc.SetPricing(p)

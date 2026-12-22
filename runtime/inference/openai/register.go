@@ -30,42 +30,53 @@ const (
 
 //nolint:gochecknoinits // Factory registration requires init.
 func init() {
-	inference.RegisterFactory(providerType, func(spec inference.ProviderSpec) (inference.Provider, error) {
-		if strings.TrimSpace(spec.Model) == "" {
-			return nil, fmt.Errorf("inference: %s: model is required", providerType)
-		}
-		if err := checkTimeoutConflict(spec); err != nil {
-			return nil, err
-		}
-		return New(Config{
-			APIKey:  base.APIKeyFromCredential(spec.Credential),
-			BaseURL: spec.BaseURL,
-			Model:   spec.Model,
-			Timeout: timeoutFromConfig(spec.AdditionalConfig, timeoutConfigKey),
-		})
-	})
+	inference.RegisterFactory(providerType, newFromSpec)
+	inference.RegisterFactory(nvidiaProviderType, newNemoGuardFromSpec)
+}
 
-	inference.RegisterFactory(nvidiaProviderType, func(spec inference.ProviderSpec) (inference.Provider, error) {
-		if strings.TrimSpace(spec.BaseURL) == "" {
-			return nil, fmt.Errorf("inference: %s: base_url is required", nvidiaProviderType)
-		}
-		if err := checkTimeoutConflict(spec); err != nil {
-			return nil, err
-		}
-		model := spec.Model
-		if strings.TrimSpace(model) == "" {
-			model = NemoGuardModel
-		}
-		timeout := timeoutFromConfig(spec.AdditionalConfig, timeoutConfigKey)
-		if timeout <= 0 {
-			timeout = nemoGuardHTTPTimeout
-		}
-		return New(Config{
-			APIKey:  base.APIKeyFromCredential(spec.Credential),
-			BaseURL: spec.BaseURL,
-			Model:   model,
-			Timeout: timeout,
-		})
+func newFromSpec(spec inference.ProviderSpec) (inference.Provider, error) {
+	if strings.TrimSpace(spec.Model) == "" {
+		return nil, fmt.Errorf("inference: %s: model is required", providerType)
+	}
+	if err := checkTimeoutConflict(spec); err != nil {
+		return nil, err
+	}
+	key, err := base.StaticAPIKey(spec.Type, spec.ID, spec.Credential)
+	if err != nil {
+		return nil, err
+	}
+	return New(Config{
+		APIKey:  key,
+		BaseURL: spec.BaseURL,
+		Model:   spec.Model,
+		Timeout: timeoutFromConfig(spec.AdditionalConfig, timeoutConfigKey),
+	})
+}
+
+func newNemoGuardFromSpec(spec inference.ProviderSpec) (inference.Provider, error) {
+	if strings.TrimSpace(spec.BaseURL) == "" {
+		return nil, fmt.Errorf("inference: %s: base_url is required", nvidiaProviderType)
+	}
+	if err := checkTimeoutConflict(spec); err != nil {
+		return nil, err
+	}
+	model := spec.Model
+	if strings.TrimSpace(model) == "" {
+		model = NemoGuardModel
+	}
+	timeout := timeoutFromConfig(spec.AdditionalConfig, timeoutConfigKey)
+	if timeout <= 0 {
+		timeout = nemoGuardHTTPTimeout
+	}
+	key, err := base.StaticAPIKey(spec.Type, spec.ID, spec.Credential)
+	if err != nil {
+		return nil, err
+	}
+	return New(Config{
+		APIKey:  key,
+		BaseURL: spec.BaseURL,
+		Model:   model,
+		Timeout: timeout,
 	})
 }
 

@@ -29,6 +29,12 @@ type HeaderNamer interface {
 	HeaderNames() []string
 }
 
+// Credential types this package tells apart.
+const (
+	typeAPIKey = "api_key"
+	typeNone   = "none"
+)
+
 // APIKeyCredential implements header-based API key authentication.
 // It supports flexible header names for different providers.
 type APIKeyCredential struct {
@@ -88,7 +94,7 @@ func (c *APIKeyCredential) Apply(_ context.Context, req *http.Request) error {
 
 // Type returns "api_key".
 func (c *APIKeyCredential) Type() string {
-	return "api_key"
+	return typeAPIKey
 }
 
 // HeaderNames returns the header Apply sets, or none when the key is empty.
@@ -119,5 +125,5 @@ func (c *NoOpCredential) HeaderNames() []string { return nil }
 
 // Type returns "none".
 func (c *NoOpCredential) Type() string {
-	return "none"
+	return typeNone
 }

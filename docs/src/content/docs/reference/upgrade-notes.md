@@ -160,6 +160,20 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Providers: a credential that is not an API key is no longer dropped
+
+This affects Go hosts that pass their own `credentials.Credential` in a provider spec. Many types used the credential only when it was an API key. They dropped any other kind, and embedding and rerank providers then used the key in the process's environment.
+
+| Role | Now |
+|---|---|
+| LLM, embedding | the credential is applied to every request |
+| Gemini Live, OpenAI Realtime | the credential is applied to the handshake. With a `base_url` that is not the vendor's, or a credential that changes the URL, opening the session fails |
+| rerank, STT, TTS, inference, classify | building the provider fails: `cohere provider "r" takes an API key and cannot use a "tenant" credential` |
+
+An `imagen`, `ollama` or `vllm` LLM runs on no platform. When its spec names one and sets no `base_url`, that platform's credential is no longer sent to the type's default address.
+
+For a role that refuses, pass an API key credential (`credentials.NewAPIKeyCredential`). An `ollama` embedding provider also sends the key its `credential` names, which it used to ignore.
+
 ### Checks: `topic_policy` treats asking who the assistant is as small talk
 
 Questions such as "Are you a real person?" or "What can you help me with?" used to be judged like any other subject, and were usually denied. They now follow `small_talk`, as greetings and thanks do: in scope by default, out of scope with `small_talk: deny`.

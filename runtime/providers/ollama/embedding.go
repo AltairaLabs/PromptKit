@@ -44,7 +44,8 @@ const (
 const DefaultOllamaURL = "http://localhost:11434"
 
 // EmbeddingProvider implements embedding generation via the Ollama API.
-// No API key is needed — Ollama runs locally or on a private network.
+// Ollama needs no API key; a configured credential is sent for a proxy in front
+// of it.
 type EmbeddingProvider struct {
 	*providers.BaseEmbeddingProvider
 	// dimsExplicit records that the caller set Dimensions, so it is sent as
@@ -159,7 +160,7 @@ func (p *EmbeddingProvider) embedTexts(
 	body, err := p.DoEmbeddingRequest(ctx, providers.HTTPRequestConfig{
 		URL:       p.BaseURL + ollamaEmbedPath,
 		Body:      jsonBody,
-		UseAPIKey: false, // Ollama needs no auth
+		UseAPIKey: true, // sent only when a credential names one, for a proxy in front
 	})
 	if err != nil {
 		return providers.EmbeddingResponse{}, fmt.Errorf("ollama embed: %w", err)

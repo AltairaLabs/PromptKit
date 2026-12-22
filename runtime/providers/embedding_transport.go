@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	provbase "github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 
@@ -28,7 +29,8 @@ const (
 // EmbeddingTransport is the resolved HTTP wiring for a vendor embedding
 // factory. Exactly one of the two modes is populated:
 //   - static key: Client==nil, PlatformAuth==false, APIKey may be set
-//   - platform:   Client!=nil, PlatformAuth==true, APIKey==""
+//   - platform, or a credential that is not an API key:
+//     Client!=nil, PlatformAuth==true, APIKey==""
 //
 // BaseURL is the platform-resolved endpoint, or the spec's BaseURL
 // override, or "" (provider keeps its built-in default).
@@ -42,11 +44,19 @@ type EmbeddingTransport struct {
 // ResolveEmbeddingTransport decides between the static-API-key path and a
 // hyperscaler-platform path for an embedding provider, mirroring the chat
 // path's credential and platform handling. With no spec.Platform it returns
-// the spec's BaseURL and API key. With a platform (azure, bedrock or vertex) it
+// the spec's BaseURL and API key, or a client that applies the credential when it
+// is not an API key. With a platform (azure, bedrock or vertex) it
 // returns an HTTP client that applies the credential per request and the
 // platform's endpoint, or an error when the provider type or platform
 // settings do not fit.
 func ResolveEmbeddingTransport(spec EmbeddingProviderSpec) (EmbeddingTransport, error) {
+	if spec.Platform == "" && credentials.IsNonKey(spec.Credential) {
+		return EmbeddingTransport{
+			Client:       credentialClient(spec.Credential),
+			BaseURL:      spec.BaseURL,
+			PlatformAuth: true,
+		}, nil
+	}
 	if spec.Platform == "" {
 		return EmbeddingTransport{
 			BaseURL: spec.BaseURL,
@@ -64,6 +74,19 @@ func ResolveEmbeddingTransport(spec EmbeddingProviderSpec) (EmbeddingTransport, 
 		BaseURL:      baseURL,
 		PlatformAuth: true,
 	}, nil
+}
+
+// credentialClientTimeout bounds one embedding call made with a credential that
+// is not an API key.
+const credentialClientTimeout = 60 * time.Second
+
+// credentialClient returns a client that applies cred to every request.
+func credentialClient(cred credentials.Credential) *http.Client {
+	return &http.Client{
+		Timeout:       credentialClientTimeout,
+		Transport:     &provbase.CredentialTransport{Base: http.DefaultTransport, Cred: cred},
+		CheckRedirect: provbase.CredentialRedirectPolicy(nil, nil),
+	}
 }
 
 // buildPlatformEmbeddingClient resolves the platform endpoint and an HTTP

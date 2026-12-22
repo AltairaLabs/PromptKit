@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -809,21 +810,24 @@ func (p *ToolProvider) parseToolResponse(
 
 // applyToolRequestHeaders sets content-type, anthropic auth, and custom
 // headers on req. Credential-based auth (Bedrock SigV4 / Vertex Bearer /
-// Azure Bearer) goes via the resolved Credential; the direct API uses
-// x-api-key + anthropic-version headers. Azure pins the API contract via
+// Azure Bearer, or a host's own on the direct API) goes via the resolved
+// Credential; the direct API otherwise uses x-api-key, and always
+// anthropic-version. Azure pins the API contract via
 // the api-version query parameter so it does not need the
 // anthropic-version header. Centralizing this keeps the caller functions
 // below cognitive-complexity limits and ensures every request path goes
 // through the same custom-header collision check.
 func (p *ToolProvider) applyToolRequestHeaders(ctx context.Context, req *http.Request) error {
 	req.Header.Set(contentTypeHeader, applicationJSON)
-	if p.usesCredentialAuth() {
+	if !p.usesCredentialAuth() {
+		req.Header.Set(anthropicVersionKey, anthropicVersionValue)
+	}
+	if p.usesCredentialAuth() || credentials.IsNonKey(p.credential) {
 		if err := p.AuthorizeRequest(ctx, req); err != nil {
 			return fmt.Errorf("failed to apply authentication: %w", err)
 		}
-	} else {
+	} else if p.apiKey != "" {
 		req.Header.Set(apiKeyHeader, p.apiKey)
-		req.Header.Set(anthropicVersionKey, anthropicVersionValue)
 	}
 	return p.ApplyCustomHeaders(req)
 }
