@@ -160,6 +160,10 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Realtime: a typed turn is saved before a fast reply to it
+
+On a realtime session, text sent with `SendText` could be saved after the reply to it when the provider answered very quickly, leaving the stored history out of order. The user's turn now comes first. When one reply answers several texts sent together, the provider does not say which text a later reply is for, so that order can still vary. Nothing to change; conversations already stored are not reordered.
+
 ### A2A server: a handler can end a turn in auth-required
 
 A `MessageHandler` sends `a2aserver.EventAuthRequired` to stop a turn until the caller supplies credentials. The task goes to `auth-required` with the `AuthRequired` text and data as its status message, over `message/send` and `message/stream`, and a message on the same task resumes it. Handlers that do not send it behave as before.

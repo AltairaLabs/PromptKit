@@ -74,6 +74,9 @@ type callerTurn struct {
 	transcribed bool
 	// input is the provider's ID for the turn's speech, when it named one.
 	input string
+	// queued is set while a typed turn waits in the stage's queue for the
+	// response loop to emit it.
+	queued bool
 }
 
 // resumedCallerTurns is how many caller turns a stored conversation already
@@ -144,6 +147,31 @@ func (c *callerTurns) typed() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.pushLocked(callerTurn{}).index
+}
+
+// setQueued records whether typed turn index waits for the response loop to
+// emit it. It is set before the turn enters the stage's queue, and cleared as
+// the turn is emitted.
+func (c *callerTurns) setQueued(index int, queued bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i := range c.queue {
+		if c.queue[i].index == index {
+			c.queue[i].queued = queued
+		}
+	}
+}
+
+// replyAwaitsTurn reports whether a reply that began now, to input (see
+// replyBegins), would answer a typed turn the response loop has yet to emit:
+// the oldest turn waiting for a reply is one. A reply to a named input answers
+// speech, the only input a provider names, and the reply to a tool round goes
+// on with the turn that made it. When the oldest turn waiting was emitted
+// already, nothing says the reply is not to that one.
+func (c *callerTurns) replyAwaitsTurn(input string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return input == "" && !c.replying && !c.toolsSince && len(c.queue) > 0 && c.queue[0].queued
 }
 
 // heardSpeech records the caller's speech: a barge-in (not transcribed) or a
