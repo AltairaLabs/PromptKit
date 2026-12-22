@@ -994,8 +994,9 @@ func (s *DuplexProviderStage) queueTypedUserTurn(ctx context.Context) error {
 	if user == nil {
 		return nil
 	}
+	s.callers.setQueued(s.typedTurn, true)
 	select {
-	case s.blockedTurns <- &duplexBlockedTurn{user: user, userOnly: true}:
+	case s.blockedTurns <- &duplexBlockedTurn{user: user, userOnly: true, turn: s.typedTurn}:
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
@@ -1379,8 +1380,8 @@ func (s *DuplexProviderStage) forwardResponseElements(
 
 	for {
 		// Blocked turns waiting between assistant turns go first, ahead of
-		// the next reply's first chunk, so the order does not depend on which
-		// channel select picks.
+		// the next reply's first chunk. One queued after this look, when
+		// select picks the reply to it, is emitted by emitAnsweredTurn.
 		if err := s.emitWaitingBlockedTurns(ctx, output); err != nil {
 			return err
 		}
@@ -1797,6 +1798,15 @@ func (s *DuplexProviderStage) handleResponseChunk(
 	// turn already shown, is placed (or dropped), not taken as a new user turn.
 	if handled, err := s.takeInputTranscription(ctx, chunk, isInputTranscription, output); handled {
 		return err
+	}
+
+	// The typed turn a reply answers goes out before anything of the reply,
+	// and before speech heard after it, which the next step emits and whose
+	// guardrail verdict can put a blocked turn in progress.
+	if !isInputTranscription {
+		if err := s.emitAnsweredTurn(ctx, chunk, output); err != nil {
+			return err
+		}
 	}
 
 	// Provider-agnostic user-turn materialization at assistant-response start.

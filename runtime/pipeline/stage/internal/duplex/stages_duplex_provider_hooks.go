@@ -273,6 +273,30 @@ func (s *DuplexProviderStage) beginReplyTurn(chunk *providers.StreamChunk) {
 	s.callers.replyBegins(input)
 }
 
+// emitAnsweredTurn emits the typed turn the reply starting with chunk
+// answers, when it is still queued, with any blocked turn queued ahead of it.
+// The response loop looks at the queue on each pass, but a turn can be queued
+// after that look and the loop then take the first chunk of its reply: once
+// the reply is in progress the turn waits for it to end, and the transcript
+// held the reply ahead of what it answers. A turn is queued before its text
+// reaches the session, so it is here by the time its reply is. Turns the
+// reply does not answer stay queued. Response goroutine only.
+func (s *DuplexProviderStage) emitAnsweredTurn(
+	ctx context.Context, chunk *providers.StreamChunk, output chan<- core.StreamElement,
+) error {
+	input, _ := chunk.Metadata[providers.ReplyToInputKey].(string)
+	for ctx.Err() == nil && s.callers.replyAwaitsTurn(input) {
+		turn := s.nextBlockedTurn()
+		if turn == nil {
+			return nil
+		}
+		if err := s.emitBlockedTurn(ctx, turn, output); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // stampCallerTurn marks the element that ends a reply with the caller turn the
 // reply answers (ElementMetadata.CallerTurn), whether the turn's transcript is
 // still to come (AwaitsTranscript), and ends the reply. An element already
@@ -373,6 +397,7 @@ func (s *DuplexProviderStage) guardInputText(
 	}
 	// The response loop emits it, between assistant turns, so it cannot land
 	// inside a reply that is still streaming, and records it as it emits it.
+	s.callers.setQueued(blocked.turn, true)
 	select {
 	case s.blockedTurns <- blocked:
 		return true, nil
@@ -532,6 +557,7 @@ func (s *DuplexProviderStage) dropTurnID(elem *core.StreamElement) {
 func (s *DuplexProviderStage) emitBlockedTurn(
 	ctx context.Context, turn *duplexBlockedTurn, output chan<- core.StreamElement,
 ) error {
+	s.callers.setQueued(turn.turn, false)
 	if turn.user != nil {
 		if err := s.emitTypedUserTurn(ctx, turn.user, output); err != nil {
 			return err
