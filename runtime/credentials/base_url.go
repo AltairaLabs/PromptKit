@@ -29,7 +29,8 @@ func (withheldCredential) Type() string { return "withheld" }
 // when it does not. The provider type's default environment variable is only
 // for a provider that declares no base_url: a server someone names gets the
 // key they name for it, or none. With an empty baseURL cred is returned as it
-// is.
+// is, and so is any platform credential: a platform behind a gateway keeps its
+// auth.
 //
 // When a default variable is set but not used, that is logged with what to
 // set to send it. id and providerType name the provider in the log.

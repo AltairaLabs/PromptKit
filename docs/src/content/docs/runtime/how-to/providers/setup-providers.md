@@ -58,7 +58,7 @@ spec:
 
 Without a `credential`, a provider with a `base_url` sends no key, which suits a model you serve yourself. This holds for every role and for any address, the vendor's own included. If a default variable is set but not used for this reason, a warning names it.
 
-OpenAI Realtime and Gemini Live connect to the vendor whatever `base_url` is, so they still use the default variable. Gemini's `additional_config.live_url` moves Live to a server you name, and follows the same rule as `base_url`.
+OpenAI Realtime and Gemini Live connect to the vendor whatever `base_url` is, so they still use the default variable. They also send the vendor a key you name with `credential`, so give chat behind a gateway and realtime sessions separate providers when their keys differ. Gemini's `additional_config.live_url` moves Live to a server you name, and follows the same rule as `base_url`.
 
 A Go constructor that takes no key, such as `openai.NewProvider`, reads the variable whatever base URL you pass. Use the `WithCredential` form, such as `openai.NewProviderWithCredential`, to choose the key.
 

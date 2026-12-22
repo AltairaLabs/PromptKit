@@ -56,6 +56,18 @@ func TestLiveDial_KeyFollowsTheAddress(t *testing.T) {
 	}
 }
 
+// A key withheld from a base_url is no platform credential: Live on Vertex goes
+// to Google, not to the base_url, and is refused by name before dialing.
+func TestLiveDial_VertexRefusesAWithheldCredential(t *testing.T) {
+	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
+		ID: "p", Type: "gemini", Model: "m", BaseURL: "http://own", Platform: "vertex",
+		PlatformConfig: &providers.PlatformConfig{Type: "vertex", Project: "pr", Region: "us-central1"},
+	})
+	require.NoError(t, err)
+	_, _, err = p.(*ToolProvider).liveDial(&StreamSessionConfig{})
+	require.EqualError(t, err, "live sessions on vertex need a platform credential")
+}
+
 // With no key the handshake has no key header, rather than an empty one.
 func TestWebSocketManager_NoKeySendsNoKeyHeader(t *testing.T) {
 	for key, want := range map[string][]string{"": nil, "k": {"k"}} {

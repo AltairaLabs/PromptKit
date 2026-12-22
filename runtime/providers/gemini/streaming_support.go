@@ -119,7 +119,7 @@ func (p *Provider) liveDial(config *StreamSessionConfig) (wsURL, apiKey string, 
 		if pc == nil || pc.Project == "" || pc.Region == "" {
 			return "", "", fmt.Errorf("live sessions on vertex need platform.project and platform.region")
 		}
-		if p.credential == nil {
+		if p.credential == nil || credentials.IsWithheld(p.credential) {
 			return "", "", fmt.Errorf("live sessions on vertex need a platform credential")
 		}
 		config.Model = vertexLiveModel(pc, config.Model)

@@ -171,23 +171,46 @@ func TestBaseURL_GetsOnlyTheKeyItsConfigNames(t *testing.T) {
 	}
 }
 
-// A platform spec with no credential is built as a direct provider, and a
-// base_url gets no default key from it either.
+// A platform spec whose config names no credential keeps the platform's
+// request shape, for a gateway in front of it that needs no key, and its
+// base_url gets no default key, whichever way the host passed "no credential".
 func TestBaseURL_PlatformWithoutACredentialGetsNoDefaultKey(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "FROM-ENV")
-	got := make(chan string, 4)
+	fromEnv, err := credentials.Resolve(t.Context(), credentials.ResolverConfig{ProviderType: "openai"})
+	require.NoError(t, err)
+	require.Equal(t, "FROM-ENV", providers.ExtractAPIKey(fromEnv), "the host resolves the default key")
+	type request struct {
+		path, key string
+		azure     bool // has the api-version Azure requires
+	}
+	got := make(chan request, 4)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got <- r.Header.Get("Authorization") + r.Header.Get("Api-Key")
+		got <- request{r.URL.Path, r.Header.Get("Authorization") + r.Header.Get("Api-Key"),
+			r.URL.Query().Has("api-version")}
 		w.WriteHeader(http.StatusBadRequest)
 	}))
 	defer srv.Close()
-	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
-		ID: "p", Type: "openai", Model: "m", BaseURL: srv.URL, Platform: "azure",
-		PlatformConfig: &providers.PlatformConfig{Type: "azure", Endpoint: srv.URL}})
-	require.NoError(t, err)
-	_, _ = p.Predict(t.Context(), providers.PredictionRequest{
-		Messages: []types.Message{{Role: "user", Content: "hi"}}, MaxTokens: 5})
-	assert.Empty(t, <-got)
+	platform := &providers.PlatformConfig{Type: "azure", Endpoint: srv.URL}
+	for name, cred := range map[string]credentials.Credential{
+		"nil": nil, "no-op": &credentials.NoOpCredential{}, "default key resolved by the host": fromEnv,
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
+				ID: "p", Type: "openai", Model: "m", BaseURL: srv.URL, Credential: cred,
+				Platform: "azure", PlatformConfig: platform})
+			require.NoError(t, err)
+			_, _ = p.Predict(t.Context(), providers.PredictionRequest{
+				Messages: []types.Message{{Role: "user", Content: "hi"}}, MaxTokens: 5})
+			assert.Equal(t, request{path: "/chat/completions", azure: true}, <-got)
+
+			e, err := providers.CreateEmbeddingProviderFromSpec(providers.EmbeddingProviderSpec{
+				ID: "e", Type: "openai", Model: "m", BaseURL: srv.URL, Credential: cred,
+				Platform: "azure", PlatformConfig: platform})
+			require.NoError(t, err)
+			_, _ = e.Embed(t.Context(), providers.EmbeddingRequest{Texts: []string{"a"}})
+			assert.Equal(t, request{path: "/openai/deployments/m/embeddings", azure: true}, <-got)
+		})
+	}
 }
 
 // Platform auth passed to a constructor without a base URL still goes to the
