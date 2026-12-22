@@ -671,7 +671,7 @@ var ErrStreamIdleTimeout = errors.New("stream idle timeout: no data received")
 ```
 
 <a name="APIKeyFromCredential"></a>
-## func [APIKeyFromCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L134>)
+## func [APIKeyFromCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L135>)
 
 ```go
 func APIKeyFromCredential(c credentials.Credential) string
@@ -855,7 +855,7 @@ func IgnoresPlatform(providerType string) bool
 IgnoresPlatform reports whether no platform hosts providerType \(a self\-hosted server, say\). A spec's platform then must not choose its credential: resolve the type's own credential and leave the platform out.
 
 <a name="IntFromConfig"></a>
-## func [IntFromConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L141>)
+## func [IntFromConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L142>)
 
 ```go
 func IntFromConfig(cfg map[string]any, key string) (int, bool)
@@ -1085,7 +1085,7 @@ This is a backstop, not the primary defense. A credential is better kept out of 
 The host, path and non\-secret parameters are preserved: an error that cannot say which endpoint failed is not much use.
 
 <a name="RegisterEmbeddingProviderFactory"></a>
-## func [RegisterEmbeddingProviderFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L63>)
+## func [RegisterEmbeddingProviderFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L64>)
 
 ```go
 func RegisterEmbeddingProviderFactory(providerType string, factory EmbeddingProviderFactory)
@@ -1123,7 +1123,7 @@ func RegisterRerankProviderFactory(providerType string, factory RerankProviderFa
 RegisterRerankProviderFactory registers a factory for the given provider type. Typically called from a per\-provider package init\(\). Re\-registration overwrites silently, matching the embedding and chat paths.
 
 <a name="RegisteredEmbeddingProviderTypes"></a>
-## func [RegisteredEmbeddingProviderTypes](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L73>)
+## func [RegisteredEmbeddingProviderTypes](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L74>)
 
 ```go
 func RegisteredEmbeddingProviderTypes() []string
@@ -1168,7 +1168,7 @@ func ResetDefaultStreamMetrics()
 ResetDefaultStreamMetrics clears the process\-wide instance. Intended for tests only — production code should not need to reset metrics.
 
 <a name="ResolveEmbeddingCredential"></a>
-## func [ResolveEmbeddingCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L114-L116>)
+## func [ResolveEmbeddingCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L115-L117>)
 
 ```go
 func ResolveEmbeddingCredential(ctx context.Context, providerType string, cfgDir string, cred *credentials.CredentialConfig, platform *credentials.PlatformConfig) (credentials.Credential, error)
@@ -2366,7 +2366,7 @@ type EmbeddingProvider interface {
 ```
 
 <a name="CreateEmbeddingProviderFromSpec"></a>
-### func [CreateEmbeddingProviderFromSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L90>)
+### func [CreateEmbeddingProviderFromSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L91>)
 
 ```go
 func CreateEmbeddingProviderFromSpec(spec EmbeddingProviderSpec) (EmbeddingProvider, error)
@@ -2375,7 +2375,7 @@ func CreateEmbeddingProviderFromSpec(spec EmbeddingProviderSpec) (EmbeddingProvi
 CreateEmbeddingProviderFromSpec returns an EmbeddingProvider implementation for the given spec. Like CreateProviderFromSpec for chat providers, it calls the registered factory, then applies spec.Tuning \(headers, request timeout, transport\) when it is set. It returns an error when no factory is registered for spec.Type, and when Tuning is set for a provider that is not base.HTTPTunable.
 
 <a name="EmbeddingProviderFactory"></a>
-## type [EmbeddingProviderFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L52>)
+## type [EmbeddingProviderFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L53>)
 
 EmbeddingProviderFactory builds an EmbeddingProvider from a spec. Per\-provider packages register one of these via init\(\) so the providers package never needs to import them \(the implementations already import providers for the interface\).
 
@@ -2384,7 +2384,7 @@ type EmbeddingProviderFactory func(spec EmbeddingProviderSpec) (EmbeddingProvide
 ```
 
 <a name="IgnoreEmbeddingPlatforms"></a>
-### func [IgnoreEmbeddingPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L658>)
+### func [IgnoreEmbeddingPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L657>)
 
 ```go
 func IgnoreEmbeddingPlatforms(providerType string, inner EmbeddingProviderFactory) EmbeddingProviderFactory
@@ -2393,7 +2393,7 @@ func IgnoreEmbeddingPlatforms(providerType string, inner EmbeddingProviderFactor
 IgnoreEmbeddingPlatforms is IgnorePlatforms for an embedding factory.
 
 <a name="EmbeddingProviderSpec"></a>
-## type [EmbeddingProviderSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L18-L46>)
+## type [EmbeddingProviderSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L18-L47>)
 
 EmbeddingProviderSpec is the runtime form of an embedding\-provider declaration, used by CreateEmbeddingProviderFromSpec to construct an EmbeddingProvider implementation. The SDK's runtime\-config layer translates pkg/config.EmbeddingProviderConfig into this struct after resolving credentials.
 
@@ -2409,8 +2409,9 @@ type EmbeddingProviderSpec struct {
     Model string
     // BaseURL overrides the provider's default API endpoint.
     BaseURL string
-    // Credential carries the resolved API key. May be nil for
-    // providers that don't require auth (e.g. ollama).
+    // Credential authenticates the calls. An API key is sent in the type's
+    // own header; any other credential is applied to every request. May be
+    // nil for providers that don't require auth (e.g. ollama).
     Credential credentials.Credential
     // AdditionalConfig carries provider-specific extras (voyage
     // dimensions/input_type, etc.). Unknown keys are ignored.

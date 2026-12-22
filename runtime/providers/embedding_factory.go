@@ -26,8 +26,9 @@ type EmbeddingProviderSpec struct {
 	Model string
 	// BaseURL overrides the provider's default API endpoint.
 	BaseURL string
-	// Credential carries the resolved API key. May be nil for
-	// providers that don't require auth (e.g. ollama).
+	// Credential authenticates the calls. An API key is sent in the type's
+	// own header; any other credential is applied to every request. May be
+	// nil for providers that don't require auth (e.g. ollama).
 	Credential credentials.Credential
 	// AdditionalConfig carries provider-specific extras (voyage
 	// dimensions/input_type, etc.). Unknown keys are ignored.

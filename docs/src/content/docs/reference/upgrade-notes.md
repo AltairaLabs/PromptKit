@@ -170,8 +170,6 @@ This affects Go hosts that pass their own `credentials.Credential` in a provider
 | Gemini Live, OpenAI Realtime | the credential is applied to the handshake. With a `base_url` that is not the vendor's, or a credential that changes the URL, opening the session fails |
 | rerank, STT, TTS, inference, classify | building the provider fails: `cohere provider "r" takes an API key and cannot use a "tenant" credential` |
 
-A type that ignores its spec's platform, such as `ollama`, no longer sends that platform's credential either.
-
 For a role that refuses, pass an API key credential (`credentials.NewAPIKeyCredential`). An `ollama` embedding provider also sends the key its `credential` names, which it used to ignore.
 
 ### Checks: `topic_policy` treats asking who the assistant is as small talk

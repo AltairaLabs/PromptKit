@@ -2,6 +2,7 @@ package providers_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -31,8 +32,16 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
+func drain(ch <-chan providers.StreamChunk, err error) {
+	if err != nil {
+		return
+	}
+	for range ch { //nolint:revive // only the request matters
+	}
+}
+
 // callProvider builds a role's provider from its spec, as a config-driven host
-// does, and makes one call. The call's own error is of no interest: the
+// does, and makes one call on each of its request paths. The call's own error is of no interest: the
 // server answers every request with 400.
 func callProvider(ctx context.Context, role, typ, url string, cred credentials.Credential) error {
 	msgs := []types.Message{{Role: "user", Content: "hi"}}
@@ -45,7 +54,18 @@ func callProvider(ctx context.Context, role, typ, url string, cred credentials.C
 		if err != nil {
 			return err
 		}
-		_, _ = p.Predict(ctx, providers.PredictionRequest{Messages: msgs, MaxTokens: 5})
+		req := providers.PredictionRequest{Messages: msgs, MaxTokens: 5}
+		_, _ = p.Predict(ctx, req)
+		drain(p.PredictStream(ctx, req))
+		if tp, ok := p.(providers.ToolSupport); ok {
+			tools, err := tp.BuildTooling([]*providers.ToolDescriptor{{Name: "t", Description: "d",
+				InputSchema: json.RawMessage(`{"type":"object","properties":{}}`)}})
+			if err != nil {
+				return err
+			}
+			_, _, _ = tp.PredictWithTools(ctx, req, tools, "auto")
+			drain(tp.PredictStreamWithTools(ctx, req, tools, "auto"))
+		}
 	case "embedding":
 		p, err := providers.CreateEmbeddingProviderFromSpec(providers.EmbeddingProviderSpec{
 			ID: "p", Type: typ, Model: "m", BaseURL: url, Credential: cred})
@@ -209,10 +229,12 @@ func TestNonKeyCredential_IsAppliedOrRefused(t *testing.T) {
 			t.Run(role+"/"+typ, func(t *testing.T) {
 				require.NoError(t, callProvider(t.Context(), role, typ, srv.URL, tenantCredential{}))
 				require.NotEmpty(t, got, "no request reached the server")
-				req := <-got
-				assert.Contains(t, req, "X-Tenant: FROM-TENANT")
-				assert.NotContains(t, req, "FROM-ENV")
-				assert.NotRegexp(t, `(?m)^(Authorization: Bearer|X-Goog-Api-Key:|X-Api-Key:)\s*$`, req, "an empty key header")
+				for len(got) > 0 {
+					req := <-got
+					assert.Contains(t, req, "X-Tenant: FROM-TENANT")
+					assert.NotContains(t, req, "FROM-ENV")
+					assert.NotRegexp(t, `(?m)^(Authorization: Bearer|X-Goog-Api-Key:|X-Api-Key:)\s*$`, req, "an empty key header")
+				}
 			})
 		}
 	}
@@ -318,6 +340,30 @@ func TestBaseURL_PlatformWithoutACredentialGetsNoDefaultKey(t *testing.T) {
 			require.NoError(t, err)
 			_, _ = e.Embed(t.Context(), providers.EmbeddingRequest{Texts: []string{"a"}})
 			assert.Equal(t, request{path: "/openai/deployments/m/embeddings", azure: true}, <-got)
+		})
+	}
+}
+
+// An LLM type that ignores its spec's platform still sends the credential the
+// host chose for its base_url, and never a key from the environment instead.
+func TestIgnoredPlatform_LLMKeepsTheHostsCredential(t *testing.T) {
+	t.Setenv("GOOGLE_API_KEY", "FROM-ENV")
+	got := make(chan http.Header, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got <- r.Header
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer srv.Close()
+	for _, typ := range []string{"imagen", "vllm", "ollama"} {
+		t.Run(typ, func(t *testing.T) {
+			p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
+				ID: "p", Type: typ, Model: "m", BaseURL: srv.URL, Credential: tenantCredential{}, Platform: "azure"})
+			require.NoError(t, err)
+			_, _ = p.Predict(t.Context(), providers.PredictionRequest{
+				Messages: []types.Message{{Role: "user", Content: "hi"}}, MaxTokens: 5})
+			hdr := <-got
+			assert.Equal(t, "FROM-TENANT", hdr.Get("X-Tenant"))
+			assert.Empty(t, hdr.Get("X-Goog-Api-Key"))
 		})
 	}
 }
