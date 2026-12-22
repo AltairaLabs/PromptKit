@@ -367,7 +367,7 @@ if err := s.criticalOperation(elem); err != nil {
 }
 ```
 
-The pipeline does not cancel the other stages. It tells the failed stage's downstream stages by sending the error as the last element on their input, so a stage such as the provider stage does not act on a turn that failed. The other stages drain and persist, and the output channel ends with the error as an element. The error reaches the caller as a `*StageError` that unwraps to the stage's error, unless the stage emitted it as an error element before returning it, in which case the caller gets it as emitted.
+The pipeline leaves the other stages to finish, unless one goes on sending once every terminal stage has returned, when it cancels them. It tells the failed stage's downstream stages by sending the error as the last element on their input, so a stage such as the provider stage does not act on a turn that failed. The other stages drain and persist, and the output channel ends with the error as an element. With several terminal stages the error arrives as soon as the failed branch ends, and other branches' output can follow it. The error reaches the caller as a `*StageError` that unwraps to the stage's error, unless the stage emitted it as an error element before returning it, in which case the caller gets it as emitted.
 
 ### Context cancellation
 

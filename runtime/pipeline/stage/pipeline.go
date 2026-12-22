@@ -97,10 +97,16 @@ func (p *StreamPipeline) RunsToolCalls() bool {
 // Returns an output channel that will receive all elements from terminal stages.
 // The pipeline executes in background goroutines and closes the output channel when complete.
 //
-// The first stage error ends the turn. Nothing is canceled: the failed stage's
-// downstream stages receive the error in-band and pass it on without acting on
-// the incomplete turn, and the other stages drain as usual. The error reaches the
-// caller as an element with Error set, the last element before the output closes.
+// The first stage error ends the turn. The failed stage's downstream stages
+// receive the error in-band and pass it on without acting on the incomplete
+// turn, and the other stages drain as usual. What a stage sends to one that has
+// returned is discarded. Once every terminal stage has returned the turn is over,
+// and a stage that goes on to send more than ChannelBufferSize elements ends the
+// execution's context: the caller has the turn's result by then, and the
+// pipeline.failed event reports the stage cut short. The error reaches
+// the caller as an element with Error set, the last element before the output
+// closes, or, when the pipeline has several terminal stages, as soon as the
+// failed branch ends.
 // A stage that emits its own error as an error element before returning it (the
 // provider stage does) delivers that error as emitted. Any other stage's error
 // arrives as a *StageError, which unwraps to the stage's error. A context error
@@ -278,8 +284,12 @@ func (p *StreamPipeline) executeBackground(
 
 	// The first stage error ends the turn. It is recorded here and
 	// signaled to the failed stage's downstream stages in-band, as an error
-	// element on their input (see gateInput). Nothing is canceled, so the
+	// element on their input (see gateInput). Nothing is
+	// canceled while a terminal stage runs (see turnEnd.discard), so the
 	// other stages drain and persist exactly as before.
+	ctx, cancelExec := context.WithCancelCause(ctx)
+	defer cancelExec(nil)
+	end := &turnEnd{leavesDone: make(chan struct{}), cancel: cancelExec}
 	failure := &turnFailure{caller: callerCtx, exec: ctx}
 	if p.config.ExecutionTimeout > 0 {
 		input = cutInputAtExecutionTimeout(ctx, input, failure)
@@ -289,8 +299,8 @@ func (p *StreamPipeline) executeBackground(
 	// counts as output elements flow through, so the completion event reports
 	// real numbers instead of zeros.
 	totals := &completionTotals{}
-	stageErrors, runs := p.startStages(ctx, input, channels, edgeChannels, failure)
-	outputDone := p.startOutputCollection(channels, out, totals, failure)
+	stageErrors, runs := p.startStages(ctx, input, channels, edgeChannels, failure, end)
+	outputDone := p.startOutputCollection(channels, runs, out, totals, failure)
 	<-outputDone
 
 	// The output is complete once the leaf stages have returned. Their own
@@ -305,16 +315,20 @@ func (p *StreamPipeline) executeBackground(
 			<-runs[stage.Name()].done
 		}
 	}
-	if err := failure.get(); err != nil && !totals.delivered(err) {
+	// The turn's result, read before a stage still running can be canceled: how
+	// that one ends is for the completion event, not the caller.
+	turnErr := failure.get()
+	close(end.leavesDone)
+	if turnErr != nil && !totals.delivered(turnErr) {
 		// Bounded by the caller's context, not the execution's: after the
 		// pipeline's own timeout the execution's is already done, and the
 		// failure must still reach a caller that is reading.
-		deliverTurnFailure(callerCtx, out, err)
+		deliverTurnFailure(callerCtx, out, turnErr)
 	}
 	// A stream that lost output to a reader that fell behind must not look
 	// complete: end it with an error saying so.
-	out.finish(failure.get(), callerCtx.Done())
-	out.endErr = failure.get()
+	out.finish(turnErr, callerCtx.Done())
+	out.endErr = turnErr
 	if out.truncation != nil {
 		out.endErr = out.truncation
 	}
@@ -614,14 +628,22 @@ func (f *turnFailure) record(err error) {
 }
 
 func (f *turnFailure) get() error {
+	if err := f.first(); err != nil || f == nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.cut
+}
+
+// first returns the first stage failure recorded so far, nil when no stage has
+// failed.
+func (f *turnFailure) first() error {
 	if f == nil {
 		return nil
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.err == nil {
-		return f.cut
-	}
 	return f.err
 }
 
@@ -672,6 +694,7 @@ func (p *StreamPipeline) startStages(
 	channels map[string]chan StreamElement,
 	edgeChannels map[string]map[string]chan StreamElement,
 	failure *turnFailure,
+	end *turnEnd,
 ) (stageErrors <-chan error, runs map[string]*stageRun) {
 	stageWg := sync.WaitGroup{}
 	errs := make(chan error, len(p.stages))
@@ -688,7 +711,7 @@ func (p *StreamPipeline) startStages(
 	for _, stage := range p.stages {
 		if p.isCompetitiveFanOut(stage.Name()) {
 			distributed[stage.Name()] = distributeInput(channels[stage.Name()], runs[stage.Name()],
-				p.edges[stage.Name()], runs)
+				p.edges[stage.Name()], runs, end)
 		}
 	}
 
@@ -696,7 +719,7 @@ func (p *StreamPipeline) startStages(
 		stageInputs := p.getStageInputs(stage, input, channels, edgeChannels)
 		if !p.isRootStage(stage.Name()) {
 			stageInputs = p.gateStageInputs(stageInputs, p.findUpstreamStages(stage.Name()),
-				runs, distributed, stage.Name())
+				runs, distributed, stage.Name(), end)
 		}
 		stageOutput := p.getStageOutput(stage, channels)
 
@@ -722,11 +745,11 @@ func (p *StreamPipeline) startStages(
 // element of its input, as a turn-failure signal (see IsTurnFailureSignal).
 //
 // ups is in the same order as inputs (both come from findUpstreamStages). A
-// gate stops reading once its own stage has returned. An input from a shared
+// gate discards what is left once its own stage has returned. An input from a shared
 // competitive fan-out channel comes from that channel's distributor instead.
 func (p *StreamPipeline) gateStageInputs(
 	inputs []<-chan StreamElement, ups []string, runs map[string]*stageRun,
-	distributed map[string]map[string]<-chan StreamElement, self string,
+	distributed map[string]map[string]<-chan StreamElement, self string, end *turnEnd,
 ) []<-chan StreamElement {
 	gated := make([]<-chan StreamElement, len(inputs))
 	for i, in := range inputs {
@@ -737,7 +760,7 @@ func (p *StreamPipeline) gateStageInputs(
 			gated[i] = distributed[ups[i]][self]
 		default:
 			_, gateSize := splitBuffer(p.config.ChannelBufferSize)
-			gated[i] = gateInput(in, runs[ups[i]], runs[self].done, gateSize)
+			gated[i] = gateInput(in, runs[ups[i]], runs[self].done, gateSize, end)
 		}
 	}
 	return gated
@@ -760,11 +783,12 @@ func (p *StreamPipeline) isCompetitiveFanOut(stageName string) bool {
 // element: a downstream stage cannot tell that element from a non-fatal report.
 // The caller still gets the error once (see collectOutput). Each error element
 // that passes is tagged with the upstream as its source, unless an earlier
-// stage already was. consumerDone stops it when the stage reading the returned
-// channel has returned. size is the returned channel's buffer (see
+// stage already was. Once consumerDone closes (the stage reading the returned
+// channel has returned), it discards the rest of in. size is the returned channel's buffer (see
 // splitBuffer).
 func gateInput(
 	in <-chan StreamElement, upstream *stageRun, consumerDone <-chan struct{}, size int,
+	end *turnEnd,
 ) <-chan StreamElement {
 	out := make(chan StreamElement, size)
 	go func() {
@@ -776,7 +800,7 @@ func gateInput(
 			select {
 			case out <- elem:
 			case <-consumerDone:
-				discard(in, size)
+				end.discard(in, cap(in)+size)
 				return
 			}
 		}
@@ -796,12 +820,37 @@ func gateInput(
 	return out
 }
 
-// discard takes up to n elements from in and drops them. A gate whose reader
-// has returned uses it for the part of ChannelBufferSize it held, so an
-// upstream still sending can finish as many elements as that allows.
-func discard(in <-chan StreamElement, n int) {
-	for range n {
-		if _, ok := <-in; !ok {
+// errTurnOver is the cause an execution's context ends with when a stage goes
+// on sending after the turn is over (turnEnd). It is a cancellation.
+var errTurnOver = fmt.Errorf("the turn is over and nothing reads its output: %w", context.Canceled)
+
+// turnEnd ends an execution whose output is complete. leavesDone closes once
+// every terminal stage has returned, so nothing sent from then on reaches the
+// caller. cancel ends the execution's context.
+type turnEnd struct {
+	leavesDone chan struct{}
+	cancel     context.CancelCauseFunc
+}
+
+// discard drops what a stage still sends on in, once the stage reading it has
+// returned: blocked, it would hold the execution open until the idle timeout,
+// and starve any other branch it feeds.
+//
+// Once the turn is over too, the stage may finish allowance elements, what the
+// buffer between the stages holds. At more than that the execution is
+// canceled, as the idle timeout would, so a model does not go on generating,
+// and calling tools, for a turn nobody will see. Nothing more is taken then: a
+// stage that does not watch its context blocks, rather than run on.
+func (e *turnEnd) discard(in <-chan StreamElement, allowance int) {
+	for range in {
+		select {
+		case <-e.leavesDone:
+		default: // another branch is running, and may share what feeds this one
+			continue
+		}
+		allowance--
+		if allowance < 0 {
+			e.cancel(errTurnOver)
 			return
 		}
 	}
@@ -815,8 +864,10 @@ func discard(in <-chan StreamElement, n int) {
 // turn-failure signal.
 func distributeInput(
 	in <-chan StreamElement, upstream *stageRun, readers []string, runs map[string]*stageRun,
+	end *turnEnd,
 ) map[string]<-chan StreamElement {
 	d := &distributor{
+		end:        end,
 		outs:       make([]chan StreamElement, len(readers)),
 		readerDone: make([]<-chan struct{}, len(readers)),
 		live:       make([]bool, len(readers)),
@@ -838,6 +889,7 @@ const casesPerReader = 2
 
 // distributor is the state of one distributeInput goroutine.
 type distributor struct {
+	end        *turnEnd
 	outs       []chan StreamElement
 	readerDone []<-chan struct{}
 	live       []bool
@@ -871,6 +923,7 @@ func (d *distributor) run(in <-chan StreamElement, upstream *stageRun) {
 			forwarded = &sig
 		}
 		if !d.send(elem) {
+			d.end.discard(in, cap(in))
 			return
 		}
 	}
@@ -1013,13 +1066,14 @@ func sameFailure(failure error, e sourcedError) bool {
 // is left to the caller, which may still have the turn's error to deliver.
 func (p *StreamPipeline) startOutputCollection(
 	channels map[string]chan StreamElement,
+	runs map[string]*stageRun,
 	output *callerOutput,
 	totals *completionTotals,
 	failure *turnFailure,
 ) <-chan struct{} {
 	outputDone := make(chan struct{})
 	go func() {
-		p.collectOutput(channels, output, totals, failure)
+		p.collectOutput(channels, runs, output, totals, failure)
 		close(outputDone)
 	}()
 	return outputDone
@@ -1335,23 +1389,7 @@ func (p *StreamPipeline) runStage(
 		p.eventEmitter.StageStarted(stage.Name(), 0, stage.Type())
 	}
 
-	// Run the stage. Wrap input(s) with Prometheus metrics so operators can see
-	// element and audio-byte flow per stage. The wrapper is a zero-overhead
-	// passthrough when DefaultStreamMetrics() returns nil (no host has registered).
-	var err error
-	if mi, ok := stage.(MultiInputStage); ok && len(inputs) > 1 {
-		instrumented := make([]<-chan StreamElement, len(inputs))
-		for i, in := range inputs {
-			instrumented[i] = p.orderInput(p.instrumentedInput(stage.Name(), in, run.done), run.done)
-		}
-		err = mi.ProcessMultiple(ctx, instrumented, output)
-	} else {
-		var in <-chan StreamElement
-		if len(inputs) > 0 {
-			in = p.orderInput(p.instrumentedInput(stage.Name(), inputs[0], run.done), run.done)
-		}
-		err = stage.Process(ctx, in, output)
-	}
+	err := p.process(ctx, stage, inputs, output, run)
 	duration := time.Since(start)
 	err = failure.withTimeoutCause(err)
 
@@ -1382,6 +1420,27 @@ func (p *StreamPipeline) runStage(
 			"stage", stage.Name(), "type", stage.Type(),
 			"duration", duration)
 	}
+}
+
+// process calls the stage's Process, or ProcessMultiple for a fan-in stage. It
+// wraps the inputs with Prometheus metrics so operators can see element and
+// audio-byte flow per stage. The wrapper is a zero-overhead passthrough when
+// DefaultStreamMetrics() returns nil (no host has registered).
+func (p *StreamPipeline) process(
+	ctx context.Context, stage Stage, inputs []<-chan StreamElement, output chan<- StreamElement, run *stageRun,
+) error {
+	if mi, ok := stage.(MultiInputStage); ok && len(inputs) > 1 {
+		instrumented := make([]<-chan StreamElement, len(inputs))
+		for i, in := range inputs {
+			instrumented[i] = p.orderInput(p.instrumentedInput(stage.Name(), in, run.done), run.done)
+		}
+		return mi.ProcessMultiple(ctx, instrumented, output)
+	}
+	var in <-chan StreamElement
+	if len(inputs) > 0 {
+		in = p.orderInput(p.instrumentedInput(stage.Name(), inputs[0], run.done), run.done)
+	}
+	return stage.Process(ctx, in, output)
 }
 
 // instrumentedInput is instrumentStageInput with the buffer the stage's input
@@ -1533,11 +1592,32 @@ func forwardOutput(
 	output.send(failure.namedCause(elem), nil)
 }
 
+// forwardFailure sends the caller the first stage failure, unless there is none
+// or it was delivered already.
+func forwardFailure(output *callerOutput, totals *completionTotals, failure *turnFailure) {
+	err := failure.first()
+	if err == nil {
+		return
+	}
+	// Observed as the signal it stands for, so it is delivered once, whichever
+	// of the leaves, and of the stage's own report, comes first.
+	signal := core.NewTurnFailureSignal(err)
+	if totals.observe(&signal) {
+		// As deliverTurnFailure, not waiting for a caller that has gone.
+		output.send(NewErrorElement(err), failure.caller.Done())
+	}
+}
+
 // collectOutput collects output from all leaf stages into the pipeline output
 // channel. Leaf stages are read concurrently so that a slow leaf does not
 // block faster ones.
+//
+// With several, a leaf that ends hands over the turn's failure, if there is
+// one the caller has not had: the other leaves may run on for as long as a
+// session does, and the caller must not wait for them to learn of it.
 func (p *StreamPipeline) collectOutput(
 	channels map[string]chan StreamElement,
+	runs map[string]*stageRun,
 	output *callerOutput,
 	totals *completionTotals,
 	failure *turnFailure,
@@ -1569,6 +1649,8 @@ func (p *StreamPipeline) collectOutput(
 			for elem := range src {
 				forwardOutput(leaf, elem, output, totals, failure)
 			}
+			<-runs[leaf].done // its own failure is recorded by then
+			forwardFailure(output, totals, failure)
 		}(leaf, channels[leaf])
 	}
 	wg.Wait()
@@ -1607,6 +1689,11 @@ func (p *StreamPipeline) ExecuteSync(ctx context.Context, input ...StreamElement
 // reader missed that error's element.
 func (p *StreamPipeline) accumulateSync(output <-chan StreamElement, out *callerOutput) (*ExecutionResult, error) {
 	result, err := p.accumulateResult(output)
+	// Another branch can report an error of its own after the one that ended
+	// the turn.
+	if out.endErr != nil && !sameFailure(out.endErr, sourcedError{err: err}) {
+		err = out.endErr
+	}
 	if out.truncation != nil {
 		err = out.truncation
 	}

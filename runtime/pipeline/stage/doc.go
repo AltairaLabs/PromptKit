@@ -29,10 +29,12 @@
 //
 // # Failure
 //
-// The first stage error ends the turn. The pipeline does not cancel the other
-// stages. It sends the error in-band to the failed stage's downstream stages as
+// The first stage error ends the turn. The pipeline leaves the other stages to
+// finish, unless one goes on sending once every terminal stage has returned,
+// when it cancels them. It sends the error in-band to the failed stage's downstream stages as
 // an error element, and they pass it on instead of acting on the incomplete
-// turn. The error reaches the caller as the last element on the output channel.
+// turn. The error reaches the caller as the last element on the output channel,
+// or, with several terminal stages, as soon as the failed branch ends.
 // A provider error arrives as the provider stage emitted it. The error of any
 // other stage arrives as a *StageError, which unwraps to the stage's own error.
 // ExecuteSync returns the error alongside the result.
