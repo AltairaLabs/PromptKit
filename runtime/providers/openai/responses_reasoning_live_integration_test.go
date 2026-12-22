@@ -41,7 +41,6 @@ func TestOpenAI_ResponsesStreamingReasoning_Live(t *testing.T) {
 
 	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 		ID: "openai-live", Type: "openai", Model: model,
-		BaseURL:  "https://api.openai.com/v1",
 		Defaults: providers.ProviderDefaults{MaxTokens: 4096},
 		AdditionalConfig: map[string]interface{}{
 			"api_mode":          "responses",

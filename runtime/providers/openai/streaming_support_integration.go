@@ -90,7 +90,7 @@ func (p *Provider) CreateStreamSession(
 	p.applyStreamSampling(req.Sampling, &config)
 	p.applyStreamTools(req, &config)
 
-	session, err := newRealtimeSession(ctx, p.apiKey, &config,
+	session, err := newRealtimeSession(ctx, p.realtimeKey(), &config,
 		realtimeSessionOpts{endpoint: dial.endpoint, dialHeaders: dial.dialHeaders,
 			mediaLoader: p.MediaLoader, providerID: providerID})
 	if err != nil {

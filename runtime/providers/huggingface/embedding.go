@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 )
@@ -67,18 +68,19 @@ func WithDedicatedEndpoint() EmbeddingOption {
 func NewEmbeddingProvider(opts ...EmbeddingOption) (*EmbeddingProvider, error) {
 	p := &EmbeddingProvider{
 		BaseEmbeddingProvider: providers.NewBaseEmbeddingProvider(
-			"huggingface-embedding", DefaultModel, DefaultBaseURL, 0, defaultBatchSize, defaultTimeout,
+			"huggingface-embedding", DefaultModel, "", 0, defaultBatchSize, defaultTimeout,
 		),
 	}
 	for _, opt := range opts {
 		opt(p)
 	}
-	p.BaseURL = strings.TrimSuffix(p.BaseURL, "/")
-	if p.APIKey == "" && !p.PlatformAuth {
-		_, p.APIKey = providers.NewBaseProviderWithAPIKey("", false, "HF_TOKEN", "HUGGING_FACE_HUB_TOKEN")
+	key, baseURL := credentials.KeyAndBaseURL(p.APIKey, p.BaseURL, "huggingface", DefaultBaseURL)
+	p.BaseURL = strings.TrimSuffix(baseURL, "/")
+	if !p.PlatformAuth {
+		p.APIKey = key
 	}
 	if p.APIKey == "" && !p.dedicated && base.IsVendorHost(p.BaseURL, vendorDomain) {
-		return nil, fmt.Errorf("hugging face token not found: set HF_TOKEN")
+		return nil, fmt.Errorf("hugging face token not found: set HF_TOKEN, or pass the token when a base URL is set")
 	}
 	return p, nil
 }

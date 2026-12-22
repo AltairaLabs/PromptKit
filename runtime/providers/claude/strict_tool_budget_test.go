@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -167,10 +168,10 @@ func TestStrictTools_StrictOffReportsNothing(t *testing.T) {
 	h := &warnRecords{}
 	logger.SetLogger(slog.New(h))
 	t.Cleanup(func() { logger.SetLogger(nil) })
-	t.Setenv("ANTHROPIC_API_KEY", "test-key")
 	var captured map[string]interface{}
 	server := newParamCaptureServer(t, &captured, false)
 	spec := newClaudeSpec(server.URL, nil)
+	spec.Credential = credentials.NewAPIKeyCredential("test-key", credentials.WithHeaderName("X-API-Key"), credentials.WithPrefix(""))
 	spec.AdditionalConfig = map[string]interface{}{"strict_tools": false}
 	p, err := providers.CreateProviderFromSpec(spec)
 	require.NoError(t, err)

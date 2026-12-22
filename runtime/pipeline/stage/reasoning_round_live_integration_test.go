@@ -54,10 +54,9 @@ func liveThinkingProvider(t *testing.T) providers.Provider {
 	}
 
 	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
-		ID:      "claude-live-reasoning",
-		Type:    "claude",
-		Model:   model,
-		BaseURL: "https://api.anthropic.com/v1",
+		ID:    "claude-live-reasoning",
+		Type:  "claude",
+		Model: model,
 		Defaults: providers.ProviderDefaults{
 			MaxTokens: 4096,
 		},
@@ -320,7 +319,7 @@ func TestLive_ReasoningAndRounds(t *testing.T) {
 	// nothing.
 	lastAssistantIdx := -1
 	for i, d := range recorded {
-		if d.Role == roleAssistant {
+		if d.Role == "assistant" {
 			lastAssistantIdx = i
 		}
 	}

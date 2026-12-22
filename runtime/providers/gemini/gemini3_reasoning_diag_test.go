@@ -39,7 +39,6 @@ func TestGemini_ReasoningAcrossPaths_Live(t *testing.T) {
 		t.Run(model, func(t *testing.T) {
 			spec := providers.ProviderSpec{
 				ID: "gem", Type: "gemini", Model: model,
-				BaseURL:          "https://generativelanguage.googleapis.com/v1beta",
 				Defaults:         providers.ProviderDefaults{MaxTokens: 4096},
 				AdditionalConfig: thinkingConfigFor(model),
 			}
@@ -156,7 +155,6 @@ func TestGemini3_StreamingToolRound_NoReasoning_Live(t *testing.T) {
 
 	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 		ID: "gem", Type: "gemini", Model: model,
-		BaseURL:          "https://generativelanguage.googleapis.com/v1beta",
 		Defaults:         providers.ProviderDefaults{MaxTokens: 4096},
 		AdditionalConfig: thinkingConfigFor(model),
 	})

@@ -105,7 +105,6 @@ func TestLive_A2AToolGovernance(t *testing.T) {
 		ID:       "claude-live",
 		Type:     "claude",
 		Model:    envOrLive("A2A_GOVERNANCE_MODEL", "claude-haiku-4-5"),
-		BaseURL:  "https://api.anthropic.com/v1",
 		Defaults: providers.ProviderDefaults{MaxTokens: 512},
 	})
 	require.NoError(t, err)

@@ -580,18 +580,6 @@ func TestWithInferenceProvider_EnvKeyNeverGoesToAnotherHost(t *testing.T) {
 	assert.Empty(t, gotAuth, "the OpenAI key must not be sent to a non-OpenAI base_url")
 }
 
-func TestEnvKeyAllowedFor(t *testing.T) {
-	assert.True(t, envKeyAllowedFor("openai", ""), "the vendor's default endpoint")
-	assert.True(t, envKeyAllowedFor("openai", "https://api.openai.com/v1"))
-	assert.False(t, envKeyAllowedFor("openai", "https://ai-gateway.example.com/v1"))
-	assert.False(t, envKeyAllowedFor("openai", "http://localhost:8000/v1"))
-	assert.True(t, envKeyAllowedFor("huggingface", "https://x.us-east-1.aws.endpoints.huggingface.cloud"),
-		"a dedicated HF endpoint is still HF")
-	assert.False(t, envKeyAllowedFor("openai", "https://api.openai.com.evil.example/v1"))
-	assert.True(t, envKeyAllowedFor("systemone", "https://ai-gateway.vercel.sh/typesafe/v1"),
-		"types with no vendor key are unaffected (they have no env default)")
-}
-
 func TestWithStreamingVideo_UnsetQualityUsesDefault(t *testing.T) {
 	cfg := &VideoStreamConfig{TargetFPS: 2}
 

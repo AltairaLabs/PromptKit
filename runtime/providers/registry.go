@@ -396,6 +396,8 @@ func openAIBuildsPlatformBaseURL(platform string) bool {
 }
 
 // CreateProviderFromSpec creates a provider implementation from a spec.
+// A spec that sets BaseURL gets the credential its config names or none, never
+// the type's default environment variable (credentials.ForBaseURL).
 // It fills in spec.BaseURL with the type's default (OpenAI, Gemini, Claude,
 // Ollama and vLLM have one) when it is empty, calls the factory registered for
 // spec.Type, then applies the spec's timeouts, stream retry and concurrency
@@ -403,6 +405,7 @@ func openAIBuildsPlatformBaseURL(platform string) bool {
 // storage and message metadata template to the provider. It returns an UnsupportedProviderError
 // when no factory is registered for spec.Type.
 func CreateProviderFromSpec(spec ProviderSpec) (Provider, error) {
+	spec.Credential = credentials.ForBaseURL(spec.Credential, spec.ID, spec.Type, spec.BaseURL)
 	baseURL := defaultBaseURLForSpec(&spec)
 
 	// Update spec with default baseURL

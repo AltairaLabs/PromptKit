@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -60,13 +61,12 @@ func TestToolProvider_CustomHeaders_CollisionRejected(t *testing.T) {
 	}))
 	defer server.Close()
 
-	t.Setenv("ANTHROPIC_API_KEY", "test-key")
-
 	spec := providers.ProviderSpec{
-		ID:      "test-claude",
-		Type:    "claude",
-		Model:   "claude-3-5-sonnet-20241022",
-		BaseURL: server.URL,
+		Credential: credentials.NewAPIKeyCredential("test-key", credentials.WithHeaderName("X-API-Key"), credentials.WithPrefix("")),
+		ID:         "test-claude",
+		Type:       "claude",
+		Model:      "claude-3-5-sonnet-20241022",
+		BaseURL:    server.URL,
 		Headers: map[string]string{
 			"X-Api-Key": "conflict", // collides with built-in x-api-key header
 		},

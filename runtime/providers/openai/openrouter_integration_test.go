@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -27,16 +28,14 @@ func TestOpenRouter_CustomHeaders_Integration(t *testing.T) {
 		t.Skip("OPENROUTER_API_KEY not set")
 	}
 
-	// The OpenAI provider reads OPENAI_API_KEY; override it with the
-	// OpenRouter key for this test. OpenRouter accepts the same Bearer
-	// token scheme as OpenAI at its /api/v1 endpoint.
-	t.Setenv("OPENAI_API_KEY", apiKey)
-
+	// OpenRouter accepts the same Bearer token scheme as OpenAI at its /api/v1
+	// endpoint.
 	spec := providers.ProviderSpec{
-		ID:      "test-openrouter",
-		Type:    "openai",
-		Model:   "openai/gpt-4o-mini",
-		BaseURL: "https://openrouter.ai/api/v1",
+		ID:         "test-openrouter",
+		Type:       "openai",
+		Model:      "openai/gpt-4o-mini",
+		BaseURL:    "https://openrouter.ai/api/v1",
+		Credential: credentials.NewAPIKeyCredential(apiKey),
 		Headers: map[string]string{
 			"HTTP-Referer": "https://github.com/AltairaLabs/PromptKit",
 			"X-Title":      "PromptKit Integration Test",
@@ -92,13 +91,12 @@ func TestOpenRouter_CollisionDetection_Integration(t *testing.T) {
 		t.Skip("OPENROUTER_API_KEY not set")
 	}
 
-	t.Setenv("OPENAI_API_KEY", apiKey)
-
 	spec := providers.ProviderSpec{
-		ID:      "test-openrouter-collision",
-		Type:    "openai",
-		Model:   "openai/gpt-4o-mini",
-		BaseURL: "https://openrouter.ai/api/v1",
+		ID:         "test-openrouter-collision",
+		Type:       "openai",
+		Model:      "openai/gpt-4o-mini",
+		BaseURL:    "https://openrouter.ai/api/v1",
+		Credential: credentials.NewAPIKeyCredential(apiKey),
 		Headers: map[string]string{
 			// Collides with the provider's built-in Authorization header.
 			"Authorization": "Bearer fake-conflict",

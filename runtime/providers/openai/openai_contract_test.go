@@ -124,7 +124,6 @@ func TestSamplingParams_Contract(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 				ID: "openai-sampling-" + tc.name, Type: "openai", Model: tc.model,
-				BaseURL:          "https://api.openai.com/v1",
 				Defaults:         providers.ProviderDefaults{MaxTokens: 100},
 				AdditionalConfig: apiModeConfig(tc.mode),
 			})

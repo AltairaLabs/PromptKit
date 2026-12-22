@@ -87,7 +87,6 @@ func TestLive_SlowToolSurvivesDefaultIdleTimeout(t *testing.T) {
 		ID:       "claude-live",
 		Type:     "claude",
 		Model:    envOrLive("SLOW_TOOL_MODEL", "claude-haiku-4-5"),
-		BaseURL:  "https://api.anthropic.com/v1",
 		Defaults: providers.ProviderDefaults{MaxTokens: 512},
 	})
 	require.NoError(t, err)

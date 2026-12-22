@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
@@ -74,7 +74,7 @@ func NewRerankProvider(opts ...RerankOption) (*RerankProvider, error) {
 		BaseRerankProvider: providers.NewBaseRerankProvider(
 			"voyageai-rerank",
 			DefaultRerankModel,
-			voyageBaseURL,
+			"", // set below
 			voyageRerankMaxDocs,
 			voyageTimeout,
 		),
@@ -83,12 +83,12 @@ func NewRerankProvider(opts ...RerankOption) (*RerankProvider, error) {
 		opt(p)
 	}
 
+	key, baseURL := credentials.KeyAndBaseURL(p.APIKey, p.BaseURL, "voyageai", voyageBaseURL)
+	p.BaseURL = baseURL
 	if !p.PlatformAuth {
-		if p.APIKey == "" {
-			p.APIKey = os.Getenv("VOYAGE_API_KEY")
-		}
+		p.APIKey = key
 		if p.APIKey == "" && base.IsVendorHost(p.BaseURL, voyageVendorDomain) {
-			return nil, fmt.Errorf("voyage AI API key not found: set VOYAGE_API_KEY environment variable")
+			return nil, fmt.Errorf("voyage AI API key not found: set VOYAGE_API_KEY, or pass the key when a base URL is set")
 		}
 	}
 	return p, nil

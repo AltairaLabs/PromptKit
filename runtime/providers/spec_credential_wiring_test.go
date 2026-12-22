@@ -93,10 +93,8 @@ func TestSpecCredential_ReachesVLLMOllamaImagen(t *testing.T) {
 	}
 }
 
-// Without a credential the fallbacks still work, in their documented order.
+// Without a credential a key in additional_config still works.
 func TestSpecCredential_FallbacksWithoutOne(t *testing.T) {
-	t.Setenv("GOOGLE_API_KEY", "env-google-key")
-	t.Setenv("GEMINI_API_KEY", "env-gemini-key")
 	none := &credentials.NoOpCredential{}
 	cases := map[string]struct {
 		spec          providers.ProviderSpec
@@ -111,10 +109,6 @@ func TestSpecCredential_FallbacksWithoutOne(t *testing.T) {
 		"ollama sends nothing": {
 			spec: providers.ProviderSpec{Type: "ollama", Model: "m", Credential: none},
 			body: openAIChatOK, header: "Authorization", value: "",
-		},
-		"imagen GOOGLE_API_KEY first": {
-			spec: providers.ProviderSpec{Type: "imagen", Credential: none},
-			body: `{}`, header: "X-Goog-Api-Key", value: "env-google-key",
 		},
 	}
 	for name, tc := range cases {
@@ -151,22 +145,7 @@ func TestSpecCredential_ImagenAppliesNonKeyCredential(t *testing.T) {
 func TestSpecCredential_ImagenWithoutAnyKeyRefuses(t *testing.T) {
 	t.Setenv("GOOGLE_API_KEY", "")
 	t.Setenv("GEMINI_API_KEY", "")
-	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{ID: "i", Type: "imagen", BaseURL: "http://127.0.0.1:1"})
+	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{ID: "i", Type: "imagen"})
 	require.NoError(t, err)
 	require.ErrorContains(t, predictHi(t, p), "no credential")
-}
-
-// The SDK and Arena always resolve a credential. For Imagen with no
-// credential block that is the default env key, and it must be the same one
-// Imagen always read first: GOOGLE_API_KEY.
-func TestSpecCredential_ImagenResolvedEnvKeyKeepsGoogleFirst(t *testing.T) {
-	t.Setenv("GOOGLE_API_KEY", "env-google-key")
-	t.Setenv("GEMINI_API_KEY", "env-gemini-key")
-	cred, err := credentials.Resolve(context.Background(), credentials.ResolverConfig{ProviderType: "imagen"})
-	require.NoError(t, err)
-	u, got := headerServer(t, `{}`)
-	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{ID: "i", Type: "imagen", BaseURL: u, Credential: cred})
-	require.NoError(t, err)
-	_ = predictHi(t, p)
-	assert.Equal(t, "env-google-key", received(got).Get("X-Goog-Api-Key"))
 }

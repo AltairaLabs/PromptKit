@@ -98,19 +98,28 @@ func (p *Provider) CreateStreamSession(
 }
 
 // liveDial resolves where a Live session connects and how it authenticates.
-// On the Gemini API that is the static key; on Vertex it is the location's
+// On the Gemini API that is the provider's additional_config.live_url, else the
+// public endpoint, with the static key. base_url does not move Live, so a
+// REST-only proxy there leaves Live on Google, with the key for Google. A
+// live_url, like a base_url, gets only the key the config names. On Vertex it is the location's
 // Live endpoint, the model's Vertex resource name, and the platform token
 // fetched at every dial. Any other platform is refused before dialing.
 func (p *Provider) liveDial(config *StreamSessionConfig) (wsURL, apiKey string, err error) {
 	switch p.platform {
 	case "":
-		return p.geminiLiveURL(), p.apiKey, nil
+		if p.liveURL == "" {
+			return geminiLiveAPIURL, credentials.KeyForVendor(p.apiKey, p.credential, "gemini"), nil
+		}
+		if p.liveKeyWithheld {
+			return p.liveURL, "", nil
+		}
+		return p.liveURL, p.apiKey, nil
 	case vertexPlatform:
 		pc := p.platformConfig
 		if pc == nil || pc.Project == "" || pc.Region == "" {
 			return "", "", fmt.Errorf("live sessions on vertex need platform.project and platform.region")
 		}
-		if p.credential == nil {
+		if p.credential == nil || credentials.IsWithheld(p.credential) {
 			return "", "", fmt.Errorf("live sessions on vertex need a platform credential")
 		}
 		config.Model = vertexLiveModel(pc, config.Model)
@@ -119,17 +128,6 @@ func (p *Provider) liveDial(config *StreamSessionConfig) (wsURL, apiKey string, 
 	default:
 		return "", "", fmt.Errorf("live sessions are not available on platform %q (supported: vertex)", p.platform)
 	}
-}
-
-// geminiLiveURL returns where Gemini API Live sessions connect: the
-// provider's additional_config.live_url when set, the public endpoint
-// otherwise. base_url does not move Live, so a REST-only proxy in base_url
-// leaves Live on Google.
-func (p *Provider) geminiLiveURL() string {
-	if p.liveURL != "" {
-		return p.liveURL
-	}
-	return geminiLiveAPIURL
 }
 
 // applyLiveURLConfig sets the Live endpoint from additional_config.live_url,
@@ -152,6 +150,7 @@ func applyLiveURLConfig(p *Provider, spec providers.ProviderSpec) error {
 			"provider", spec.ID, "live_url", s)
 	}
 	p.liveURL = s
+	p.liveKeyWithheld = credentials.IsWithheld(credentials.ForBaseURL(spec.Credential, spec.ID, spec.Type, s))
 	return nil
 }
 

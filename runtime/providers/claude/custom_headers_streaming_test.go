@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -16,13 +17,12 @@ import (
 // applyToolRequestHeaders so this test covers every branch that runs
 // custom headers through the streaming pipeline.
 func TestStreamingPaths_CustomHeaderCollision(t *testing.T) {
-	t.Setenv("ANTHROPIC_API_KEY", "test-key")
-
 	spec := providers.ProviderSpec{
-		ID:      "test-claude-stream",
-		Type:    "claude",
-		Model:   "claude-3-5-sonnet-20241022",
-		BaseURL: "https://example.invalid",
+		Credential: credentials.NewAPIKeyCredential("test-key", credentials.WithHeaderName("X-API-Key"), credentials.WithPrefix("")),
+		ID:         "test-claude-stream",
+		Type:       "claude",
+		Model:      "claude-3-5-sonnet-20241022",
+		BaseURL:    "https://example.invalid",
 		Headers: map[string]string{
 			"X-Api-Key": "conflict",
 		},

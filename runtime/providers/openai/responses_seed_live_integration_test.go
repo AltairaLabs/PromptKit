@@ -37,7 +37,6 @@ func TestOpenAI_ResponsesWithSeed_Live(t *testing.T) {
 
 	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 		ID: "openai-seed-live", Type: "openai", Model: model,
-		BaseURL:          "https://api.openai.com/v1",
 		Defaults:         providers.ProviderDefaults{MaxTokens: 2048},
 		AdditionalConfig: map[string]interface{}{"api_mode": "responses"},
 	})

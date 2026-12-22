@@ -107,7 +107,6 @@ func liveSDKCases() []liveSDKCase {
 			spec: func(model string) providers.ProviderSpec {
 				return providers.ProviderSpec{
 					ID: "claude-live", Type: "claude", Model: model,
-					BaseURL:  "https://api.anthropic.com/v1",
 					Defaults: providers.ProviderDefaults{MaxTokens: 2048},
 				}
 			},
@@ -121,7 +120,6 @@ func liveSDKCases() []liveSDKCase {
 				// temperature and top_p, both of which gpt-5 rejects (#1856).
 				return providers.ProviderSpec{
 					ID: "openai-live", Type: "openai", Model: model,
-					BaseURL:  "https://api.openai.com/v1",
 					Defaults: providers.ProviderDefaults{MaxTokens: 2048, Temperature: 1},
 				}
 			},
@@ -135,7 +133,6 @@ func liveSDKCases() []liveSDKCase {
 			spec: func(model string) providers.ProviderSpec {
 				return providers.ProviderSpec{
 					ID: "gemini-live", Type: "gemini", Model: model,
-					BaseURL:  "https://generativelanguage.googleapis.com/v1beta",
 					Defaults: providers.ProviderDefaults{MaxTokens: 4096},
 				}
 			},

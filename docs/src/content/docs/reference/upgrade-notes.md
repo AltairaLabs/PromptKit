@@ -160,13 +160,24 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Providers: a `base_url` gets only the key its config names
+
+A provider with no `credential` used its type's default environment variable whatever its `base_url` was. With `OPENAI_API_KEY` set, an `openai` LLM pointed at your own server sent that server your OpenAI key. A provider that sets `base_url` now sends the key its `credential` names, or none. This covers every role, and any address, including the vendor's own written out in full. Platform-hosted providers (Azure, Bedrock, Vertex) are not affected.
+
+| If you | You will see | Change |
+|---|---|---|
+| Set `base_url` and rely on a default variable such as `OPENAI_API_KEY`, for a proxy, a gateway or the vendor's own address | calls fail with 401, and a warning at startup names the variable | add `credential: {credential_env: OPENAI_API_KEY}`, or remove `base_url` if it is the vendor's own |
+| Point a provider at your own server, which needs no key | your vendor key is no longer sent to it | none |
+| Set `live_url` on a Gemini provider and rely on `GEMINI_API_KEY` | the Live handshake sends no key | add a `credential` |
+| Pass a base URL option and no key to an embedding or rerank constructor in Go | the variable is not read | pass the key with the constructor's API key option |
+
 ### Providers: a self-hosted server no longer needs a dummy API key
 
 The `systemone` and `huggingface` inference types, the `gemini`, `voyageai` and `huggingface` embedding types, and the `voyageai` and `cohere` rerank types refused to start without a key even when `base_url` was not the vendor's API. A key is now required only for the vendor's own API, as for the other types. Without one, no credential header is sent. Cartesia and ElevenLabs TTS and OpenAI Realtime no longer send an empty key header. An empty `credential_file` is now an error, as an unset `credential_env` is.
 
 | If you | You will see | Change |
 |---|---|---|
-| Set a dummy key for a self-hosted server | the same as before | remove it if the server needs none. First make sure the type's default environment variable, such as `VOYAGE_API_KEY`, is unset: without a `credential` it is sent to that server |
+| Set a dummy key for a self-hosted server | the same as before | remove it if the server needs none |
 | Mount a `credential_file` that is empty | the provider fails to start | fill it, or remove `credential_file` |
 | Point one of these types at your own proxy and forget its key | the provider starts, and calls fail with the proxy's 401 | set `credential` |
 

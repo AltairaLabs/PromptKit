@@ -147,7 +147,6 @@ func TestClaude_ToolSchema_Strict_Live(t *testing.T) {
 	t.Run("the adapter must send a tool the API accepts", func(t *testing.T) {
 		p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 			ID: "claude-tool-schema-live", Type: "claude", Model: liveClaudeModel(),
-			BaseURL:  "https://api.anthropic.com/v1",
 			Defaults: providers.ProviderDefaults{MaxTokens: 1024},
 		})
 		require.NoError(t, err)
@@ -281,7 +280,6 @@ func predictWithSchema(t *testing.T, schema, prompt string) string {
 
 	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 		ID: "claude-schema-live", Type: "claude", Model: liveClaudeModel(),
-		BaseURL:  "https://api.anthropic.com/v1",
 		Defaults: providers.ProviderDefaults{MaxTokens: 1024},
 	})
 	require.NoError(t, err)
