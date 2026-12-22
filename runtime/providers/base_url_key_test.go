@@ -1,0 +1,156 @@
+package providers_test
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/inference"
+	_ "github.com/AltairaLabs/PromptKit/runtime/v2/inference/all" // registers the inference factories
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	_ "github.com/AltairaLabs/PromptKit/runtime/v2/providers/all" // registers the LLM factories
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
+	_ "github.com/AltairaLabs/PromptKit/runtime/v2/providers/cohere"      // registers the cohere factories
+	_ "github.com/AltairaLabs/PromptKit/runtime/v2/providers/huggingface" // registers the huggingface factories
+	_ "github.com/AltairaLabs/PromptKit/runtime/v2/providers/voyageai"    // registers the voyageai factories
+	"github.com/AltairaLabs/PromptKit/runtime/v2/stt"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tts"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+)
+
+// callProvider builds a role's provider from its spec, as a config-driven host
+// does, and makes one call. The call's own error is of no interest: the
+// server answers every request with 400.
+func callProvider(ctx context.Context, role, typ, url string, cred credentials.Credential) error {
+	msgs := []types.Message{{Role: "user", Content: "hi"}}
+	capability := base.CapabilitySpec{ID: "p", Type: typ, Model: "m", BaseURL: url, Credential: cred,
+		AdditionalConfig: map[string]any{"dedicated": true}}
+	switch role {
+	case "llm":
+		p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
+			ID: "p", Type: typ, Model: "m", BaseURL: url, Credential: cred})
+		if err != nil {
+			return err
+		}
+		_, _ = p.Predict(ctx, providers.PredictionRequest{Messages: msgs, MaxTokens: 5})
+	case "embedding":
+		p, err := providers.CreateEmbeddingProviderFromSpec(providers.EmbeddingProviderSpec{
+			ID: "p", Type: typ, Model: "m", BaseURL: url, Credential: cred})
+		if err != nil {
+			return err
+		}
+		_, _ = p.Embed(ctx, providers.EmbeddingRequest{Texts: []string{"a"}})
+	case "rerank":
+		p, err := providers.CreateRerankProviderFromSpec(providers.RerankProviderSpec{
+			ID: "p", Type: typ, Model: "m", BaseURL: url, Credential: cred})
+		if err != nil {
+			return err
+		}
+		_, _ = p.Rerank(ctx, providers.RerankRequest{Query: "q", Documents: []string{"a"}})
+	case "stt":
+		p, err := stt.CreateFromSpec(capability)
+		if err != nil {
+			return err
+		}
+		_, _ = p.Transcribe(ctx, base.STTRequest{Audio: make([]byte, 3200)})
+	case "tts":
+		p, err := tts.CreateFromSpec(capability)
+		if err != nil {
+			return err
+		}
+		if rc, err := p.Synthesize(ctx, "hi", tts.SynthesisConfig{}); err == nil {
+			_ = rc.Close()
+		}
+	case "inference":
+		p, err := inference.CreateFromSpec(capability)
+		if err != nil {
+			return err
+		}
+		req := inference.Request{Inputs: msgs}
+		if typ != "huggingface" {
+			req.Prompt, req.Labels = "p", []string{"a", "b"}
+		}
+		_, _ = p.Infer(ctx, req)
+	}
+	return nil
+}
+
+// A provider with a base_url sends that server the key its config names, or
+// none, whatever keys the process has in its environment: in every role, for
+// every type.
+func TestBaseURL_GetsOnlyTheKeyItsConfigNames(t *testing.T) {
+	for _, name := range []string{
+		"ANTHROPIC_API_KEY", "CLAUDE_API_KEY", "OPENAI_API_KEY", "OPENAI_TOKEN", "GEMINI_API_KEY", "GOOGLE_API_KEY",
+		"HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "COHERE_API_KEY", "VOYAGE_API_KEY", "ELEVENLABS_API_KEY",
+		"CARTESIA_API_KEY",
+	} {
+		t.Setenv(name, "FROM-ENV")
+	}
+	t.Setenv("MY_KEY", "FROM-CONFIG")
+
+	var mu sync.Mutex
+	var requests []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		var b strings.Builder
+		_ = r.Header.Write(&b)
+		mu.Lock()
+		requests = append(requests, r.URL.String()+"\n"+b.String())
+		mu.Unlock()
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer srv.Close()
+
+	roles := map[string][]string{
+		"llm": providers.RegisteredProviderTypes(), "embedding": providers.RegisteredEmbeddingProviderTypes(),
+		"rerank": providers.RegisteredRerankProviderTypes(), "stt": stt.RegisteredTypes(),
+		"tts": tts.RegisteredTypes(), "inference": inference.RegisteredTypes(),
+	}
+	// No network, or only through a platform block.
+	skip := []string{"mock", "replay", "test-provider", "bedrock", "vertex"}
+	noCredential := []string{"embedding/ollama"} // takes no credential (#3118)
+
+	for role, typs := range roles {
+		for _, typ := range typs {
+			if slices.Contains(skip, typ) || strings.HasPrefix(typ, "stub-") { // stub-: other tests' types
+				continue
+			}
+			call := func(t *testing.T, cfg *credentials.CredentialConfig) string {
+				t.Helper()
+				cred, err := credentials.Resolve(t.Context(),
+					credentials.ResolverConfig{ProviderType: typ, CredentialConfig: cfg})
+				require.NoError(t, err)
+				mu.Lock()
+				requests = nil
+				mu.Unlock()
+				require.NoError(t, callProvider(t.Context(), role, typ, srv.URL, cred))
+				mu.Lock()
+				defer mu.Unlock()
+				return strings.Join(requests, "\n")
+			}
+			id := role + "/" + typ
+			t.Run(id+"/none named", func(t *testing.T) {
+				got := call(t, nil)
+				require.NotEmpty(t, got, "no request reached the server")
+				assert.NotContains(t, got, "FROM-ENV")
+			})
+			t.Run(id+"/one named", func(t *testing.T) {
+				if slices.Contains(noCredential, id) {
+					t.Skip("the type takes no credential")
+				}
+				got := call(t, &credentials.CredentialConfig{CredentialEnv: "MY_KEY"})
+				assert.Contains(t, got, "FROM-CONFIG")
+				assert.NotContains(t, got, "FROM-ENV")
+			})
+		}
+	}
+}

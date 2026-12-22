@@ -9,9 +9,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
@@ -86,7 +86,7 @@ func NewRerankProvider(opts ...RerankOption) (*RerankProvider, error) {
 		BaseRerankProvider: providers.NewBaseRerankProvider(
 			"cohere-rerank",
 			DefaultRerankModel,
-			cohereBaseURL,
+			"", // set below
 			cohereRerankMaxDocs,
 			cohereTimeout,
 		),
@@ -96,11 +96,9 @@ func NewRerankProvider(opts ...RerankOption) (*RerankProvider, error) {
 	}
 
 	if !p.PlatformAuth {
-		if p.APIKey == "" {
-			p.APIKey = os.Getenv("COHERE_API_KEY")
-		}
+		p.APIKey, p.BaseURL = credentials.KeyAndBaseURL(p.APIKey, p.BaseURL, "cohere", cohereBaseURL)
 		if p.APIKey == "" && base.IsVendorHost(p.BaseURL, cohereVendorDomain, cohereOldVendorDomain) {
-			return nil, fmt.Errorf("cohere API key not found: set COHERE_API_KEY environment variable")
+			return nil, fmt.Errorf("cohere API key not found: set COHERE_API_KEY, or pass the key when a base URL is set")
 		}
 	}
 	return p, nil

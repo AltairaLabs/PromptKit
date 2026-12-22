@@ -6,12 +6,16 @@ import (
 	"net/http"
 	"time"
 
+	credentials "github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 )
 
 // Embedding model constants
+// defaultEmbeddingBaseURL is OpenAI's own API.
+const defaultEmbeddingBaseURL = "https://api.openai.com/v1"
+
 const (
 	// DefaultEmbeddingModel is the default model for embeddings
 	DefaultEmbeddingModel = "text-embedding-3-small"
@@ -123,7 +127,7 @@ func NewEmbeddingProvider(opts ...EmbeddingOption) (*EmbeddingProvider, error) {
 		BaseEmbeddingProvider: providers.NewBaseEmbeddingProvider(
 			"openai-embedding",
 			DefaultEmbeddingModel,
-			"https://api.openai.com/v1",
+			"", // set below
 			dimensions3Small,
 			maxEmbeddingBatch,
 			embeddingTimeoutSec*time.Second,
@@ -141,16 +145,13 @@ func NewEmbeddingProvider(opts ...EmbeddingOption) (*EmbeddingProvider, error) {
 	// Platform auth is applied by the HTTP client's transport; the static
 	// key path (env fallback + guard) only applies when not in platform mode.
 	if !p.PlatformAuth {
-		if p.APIKey == "" {
-			_, apiKey := providers.NewBaseProviderWithAPIKey("", false, "OPENAI_API_KEY", "OPENAI_TOKEN")
-			p.APIKey = apiKey
-		}
+		p.APIKey, p.BaseURL = credentials.KeyAndBaseURL(p.APIKey, p.BaseURL, "openai", defaultEmbeddingBaseURL)
 		// Require a key only for the canonical OpenAI endpoint. A custom base
 		// URL (a local/self-hosted server or proxy) may be keyless;
 		// DoEmbeddingRequest omits the Authorization header when no key is set,
 		// so a dummy key is never needed for keyless local servers.
 		if p.APIKey == "" && base.IsVendorHost(p.BaseURL, "openai.com") {
-			return nil, fmt.Errorf("OpenAI API key not found: set OPENAI_API_KEY environment variable")
+			return nil, fmt.Errorf("OpenAI API key not found: set OPENAI_API_KEY, or pass the key when a base URL is set")
 		}
 	}
 

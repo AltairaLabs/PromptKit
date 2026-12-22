@@ -21,7 +21,6 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio/cueclip"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals/handlers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
@@ -724,38 +723,15 @@ func (c *config) registerInferenceProvider(id string, p inference.Provider) erro
 	return nil
 }
 
-// vendorKeyHosts lists, for types whose default key env var belongs to one
-// vendor, the hosts that key may be sent to.
-var vendorKeyHosts = map[string][]string{
-	"openai":      {"api.openai.com"},
-	"huggingface": {"huggingface.co", "huggingface.cloud"},
-}
-
-// envKeyAllowedFor reports whether a type's default key env var may be used for
-// baseURL: always for the vendor's own endpoint (an empty base_url means the
-// default), never for another host — a gateway or self-hosted server gets an
-// explicit credential or none, so a vendor key is never sent to the wrong host.
-func envKeyAllowedFor(providerType, baseURL string) bool {
-	hosts, ok := vendorKeyHosts[providerType]
-	if !ok || strings.TrimSpace(baseURL) == "" {
-		return true
-	}
-	return base.IsVendorHost(baseURL, hosts...)
-}
-
 // buildInferenceProvider resolves credentials, constructs the provider for the
 // spec's type, and wraps it so every call reports inference metrics.
 func buildInferenceProvider(
 	c *config, id, providerType, model, baseURL string, cred *pkgconfig.CredentialConfig, additional map[string]any,
 	platform *pkgconfig.PlatformConfig, tuning base.HTTPTuning,
 ) (inference.Provider, error) {
-	var resolved credentials.Credential
-	if cred != nil || envKeyAllowedFor(providerType, baseURL) {
-		var err error
-		resolved, err = inference.ResolveCredential(context.Background(), providerType, "", cred)
-		if err != nil {
-			return nil, fmt.Errorf("resolving credential: %w", err)
-		}
+	resolved, err := inference.ResolveCredential(context.Background(), providerType, "", cred)
+	if err != nil {
+		return nil, fmt.Errorf("resolving credential: %w", err)
 	}
 	p, err := inference.CreateFromSpec(inference.ProviderSpec{
 		ID:               id,

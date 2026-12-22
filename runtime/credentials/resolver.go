@@ -40,7 +40,8 @@ const headerAuthorization = "Authorization"
 const bearerPrefix = "Bearer "
 
 // DefaultEnvVars maps provider types to their default environment variable names.
-// This maintains backward compatibility with existing configurations.
+// They are used only for a provider that declares neither a credential nor a
+// base_url (ForBaseURL).
 var DefaultEnvVars = map[string][]string{
 	providerClaude: {"ANTHROPIC_API_KEY", "CLAUDE_API_KEY"},
 	providerOpenAI: {"OPENAI_API_KEY", "OPENAI_TOKEN"},
@@ -52,6 +53,8 @@ var DefaultEnvVars = map[string][]string{
 	// they share this map. HF_TOKEN is canonical; HUGGING_FACE_HUB_TOKEN
 	// is the legacy alias that some CI runners use.
 	"huggingface": {"HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"},
+	"voyageai":    {"VOYAGE_API_KEY"},
+	"cohere":      {"COHERE_API_KEY"},
 }
 
 // ProviderHeaderConfig maps provider types to their API key header configuration.
@@ -100,7 +103,7 @@ func Resolve(ctx context.Context, cfg ResolverConfig) (Credential, error) {
 
 // resolveAPIKeyCredential resolves API key credentials from various sources.
 func resolveAPIKeyCredential(cfg ResolverConfig) (Credential, error) {
-	apiKey, err := findAPIKey(cfg)
+	apiKey, fromDefaultEnv, err := findAPIKey(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -110,47 +113,49 @@ func resolveAPIKeyCredential(cfg ResolverConfig) (Credential, error) {
 		return &NoOpCredential{}, nil
 	}
 
-	return createAPIKeyCredential(apiKey, cfg.ProviderType), nil
+	cred := createAPIKeyCredential(apiKey, cfg.ProviderType)
+	cred.fromDefaultEnv = fromDefaultEnv
+	return cred, nil
 }
 
 // findAPIKey searches for an API key in the resolution chain.
-func findAPIKey(cfg ResolverConfig) (string, error) {
+func findAPIKey(cfg ResolverConfig) (key string, fromDefaultEnv bool, err error) {
 	// 1. Try explicit api_key
 	if cfg.CredentialConfig != nil && cfg.CredentialConfig.APIKey != "" {
 		logger.Debug("credential resolved via explicit api_key",
 			"provider", cfg.ProviderType)
-		return cfg.CredentialConfig.APIKey, nil
+		return cfg.CredentialConfig.APIKey, false, nil
 	}
 
 	// 2. Try credential_file
 	if cfg.CredentialConfig != nil && cfg.CredentialConfig.CredentialFile != "" {
-		key, err := readCredentialFile(cfg.CredentialConfig.CredentialFile, cfg.ConfigDir)
+		fileKey, err := readCredentialFile(cfg.CredentialConfig.CredentialFile, cfg.ConfigDir)
 		if err != nil {
-			return "", fmt.Errorf("failed to read credential file: %w", err)
+			return "", false, fmt.Errorf("failed to read credential file: %w", err)
 		}
-		if key == "" {
+		if fileKey == "" {
 			// As an unset credential_env: a secret that is declared but not
 			// there is a mistake, not a provider that needs no key.
-			return "", fmt.Errorf("credential file %s is empty", cfg.CredentialConfig.CredentialFile)
+			return "", false, fmt.Errorf("credential file %s is empty", cfg.CredentialConfig.CredentialFile)
 		}
 		logger.Debug("credential resolved via credential_file",
 			"provider", cfg.ProviderType)
-		return key, nil
+		return fileKey, false, nil
 	}
 
 	// 3. Try credential_env
 	if cfg.CredentialConfig != nil && cfg.CredentialConfig.CredentialEnv != "" {
-		key := os.Getenv(cfg.CredentialConfig.CredentialEnv)
-		if key == "" {
-			return "", fmt.Errorf("environment variable %s is not set", cfg.CredentialConfig.CredentialEnv)
+		envKey := os.Getenv(cfg.CredentialConfig.CredentialEnv)
+		if envKey == "" {
+			return "", false, fmt.Errorf("environment variable %s is not set", cfg.CredentialConfig.CredentialEnv)
 		}
 		logger.Debug("credential resolved via credential_env",
 			"provider", cfg.ProviderType, "env_var", cfg.CredentialConfig.CredentialEnv)
-		return key, nil
+		return envKey, false, nil
 	}
 
 	// 4. Try default env vars for provider type
-	key := findDefaultEnvKey(cfg.ProviderType)
+	key = findDefaultEnvKey(cfg.ProviderType)
 	if key != "" {
 		logger.Debug("credential resolved via default env var",
 			"provider", cfg.ProviderType)
@@ -158,7 +163,7 @@ func findAPIKey(cfg ResolverConfig) (string, error) {
 		logger.Debug("no credential found, using NoOp",
 			"provider", cfg.ProviderType)
 	}
-	return key, nil
+	return key, true, nil
 }
 
 // findDefaultEnvKey looks for API keys in default environment variables.

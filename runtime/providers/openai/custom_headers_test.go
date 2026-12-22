@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -60,13 +61,12 @@ func TestToolProvider_CustomHeaders_CollisionRejected(t *testing.T) {
 	}))
 	defer server.Close()
 
-	t.Setenv("OPENAI_API_KEY", "test-key")
-
 	spec := providers.ProviderSpec{
-		ID:      "test-openai",
-		Type:    "openai",
-		Model:   "gpt-4o-mini",
-		BaseURL: server.URL,
+		Credential: credentials.NewAPIKeyCredential("test-key"),
+		ID:         "test-openai",
+		Type:       "openai",
+		Model:      "gpt-4o-mini",
+		BaseURL:    server.URL,
 		Headers: map[string]string{
 			"Authorization": "Bearer conflict",
 		},

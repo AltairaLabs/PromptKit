@@ -35,6 +35,9 @@ type APIKeyCredential struct {
 	apiKey     string
 	headerName string
 	prefix     string // Optional prefix like bearerPrefix
+	// fromDefaultEnv marks a key read from the provider type's default
+	// environment variable, which nothing in the config named (ForBaseURL).
+	fromDefaultEnv bool
 }
 
 // APIKeyOption configures an APIKeyCredential.

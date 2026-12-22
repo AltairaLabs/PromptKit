@@ -93,6 +93,7 @@ func CreateRerankProviderFromSpec(spec RerankProviderSpec) (RerankProvider, erro
 		return nil, fmt.Errorf("unsupported rerank provider type %q (registered: %v)",
 			spec.Type, registered)
 	}
+	spec.Credential = credentials.ForBaseURL(spec.Credential, spec.ID, spec.Type, spec.BaseURL)
 	p, err := factory(spec)
 	if err != nil {
 		return p, err

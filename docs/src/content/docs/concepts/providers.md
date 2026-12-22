@@ -136,7 +136,7 @@ Code written against `providers.Provider` changes provider by changing the value
 
 ## Credential Configuration
 
-A provider's credential resolves through a chain, so that an explicit setting beats an implicit one and a deployment can choose where secrets live. The chain tries, in order, `api_key` (an explicit key in configuration), `credential_file` (a key read from a file path), `credential_env` (a key read from a named environment variable), and finally the default environment variables for the provider type, such as `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`.
+A provider's credential resolves through a chain, so that an explicit setting beats an implicit one and a deployment can choose where secrets live. The chain tries, in order, `api_key` (an explicit key in configuration), `credential_file` (a key read from a file path), `credential_env` (a key read from a named environment variable), and finally the default environment variables for the provider type, such as `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`. A provider that sets `base_url` skips that last step: the server it names gets the key its `credential` names, or none, so a vendor's key never reaches a server by accident.
 
 Each step suits a different deployment. A file path fits secrets mounted by an orchestrator. A named environment variable lets two providers of the same type, such as `openai-prod` and `openai-dev`, use different keys. An inline `api_key` suits local experiments and not production configuration. For the credential fields and YAML examples, see the [runtime config reference](/sdk/reference/runtime-config/).
 

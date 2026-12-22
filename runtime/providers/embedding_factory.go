@@ -94,6 +94,9 @@ func CreateEmbeddingProviderFromSpec(spec EmbeddingProviderSpec) (EmbeddingProvi
 	if !ok {
 		return nil, fmt.Errorf("unsupported embedding provider type: %s", spec.Type)
 	}
+	if spec.Platform == "" || IgnoresPlatform(spec.Type) {
+		spec.Credential = credentials.ForBaseURL(spec.Credential, spec.ID, spec.Type, spec.BaseURL)
+	}
 	p, err := factory(spec)
 	if err != nil {
 		return p, err

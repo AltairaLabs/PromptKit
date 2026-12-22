@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
@@ -145,7 +146,7 @@ func NewEmbeddingProvider(opts ...EmbeddingOption) (*EmbeddingProvider, error) {
 		BaseEmbeddingProvider: providers.NewBaseEmbeddingProvider(
 			"gemini-embedding",
 			DefaultGeminiEmbeddingModel,
-			geminiEmbeddingBaseURL,
+			"", // set below
 			dimensionsGeminiEmbedding,
 			maxGeminiBatch,
 			geminiEmbeddingTimeoutSec*time.Second,
@@ -163,12 +164,9 @@ func NewEmbeddingProvider(opts ...EmbeddingOption) (*EmbeddingProvider, error) {
 	// Platform auth is applied by the HTTP client's transport; static key
 	// path only applies when not in platform mode.
 	if !p.PlatformAuth {
-		if p.APIKey == "" {
-			_, apiKey := providers.NewBaseProviderWithAPIKey("", false, "GEMINI_API_KEY", "GOOGLE_API_KEY")
-			p.APIKey = apiKey
-		}
+		p.APIKey, p.BaseURL = credentials.KeyAndBaseURL(p.APIKey, p.BaseURL, "gemini", geminiEmbeddingBaseURL)
 		if p.APIKey == "" && base.IsVendorHost(p.BaseURL, geminiVendorDomain) {
-			return nil, fmt.Errorf("gemini API key not found: set GEMINI_API_KEY environment variable")
+			return nil, fmt.Errorf("gemini API key not found: set GEMINI_API_KEY, or pass the key when a base URL is set")
 		}
 	}
 
