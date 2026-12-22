@@ -206,6 +206,9 @@ func (p *Provider) authCredential() providers.Credential {
 		// header here would send an AI Studio credential to Vertex.
 		return p.credential
 	}
+	if credentials.IsNonKey(p.credential) {
+		return p.credential
+	}
 	return providers.HeaderKeyCredential(p.apiKey, apiKeyHeader, "")
 }
 

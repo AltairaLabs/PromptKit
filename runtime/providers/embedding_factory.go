@@ -132,13 +132,7 @@ func ResolveEmbeddingCredential(ctx context.Context, providerType string,
 // header-application machinery. Per-provider init() functions use it to
 // build their factory closures.
 func APIKeyFromCredential(c credentials.Credential) string {
-	if c == nil {
-		return ""
-	}
-	if k, ok := c.(*credentials.APIKeyCredential); ok {
-		return k.APIKey()
-	}
-	return ""
+	return credentials.KeyOf(c)
 }
 
 // IntFromConfig returns cfg[key] coerced to int, supporting the

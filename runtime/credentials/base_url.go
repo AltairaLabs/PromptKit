@@ -82,6 +82,24 @@ func IsWithheld(cred Credential) bool {
 	return ok
 }
 
+// KeyOf returns the key cred carries, or "" when it is not an API key.
+func KeyOf(cred Credential) string {
+	if k, ok := cred.(interface{ APIKey() string }); ok && cred.Type() == typeAPIKey {
+		return k.APIKey()
+	}
+	return ""
+}
+
+// IsNonKey reports whether cred authenticates a request only through Apply: a
+// host's own credential or a platform's, not an API key, and not one of the
+// credentials that send nothing.
+func IsNonKey(cred Credential) bool {
+	if cred == nil || IsWithheld(cred) {
+		return false
+	}
+	return cred.Type() != typeNone && cred.Type() != typeAPIKey
+}
+
 // hostOf is the host of baseURL for a log, without any user and password.
 func hostOf(baseURL string) string {
 	u, err := url.Parse(baseURL)

@@ -1,6 +1,7 @@
 package gemini
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/url"
@@ -107,6 +108,11 @@ func (p *Provider) CreateStreamSession(
 func (p *Provider) liveDial(config *StreamSessionConfig) (wsURL, apiKey string, err error) {
 	switch p.platform {
 	case "":
+		if credentials.IsNonKey(p.credential) {
+			wsURL = cmp.Or(p.liveURL, geminiLiveAPIURL)
+			config.dialHeaders = streaming.CredentialDialHeaders(p.credential, wsURL)
+			return wsURL, "", nil
+		}
 		if p.liveURL == "" {
 			return geminiLiveAPIURL, credentials.KeyForVendor(p.apiKey, p.credential, "gemini"), nil
 		}

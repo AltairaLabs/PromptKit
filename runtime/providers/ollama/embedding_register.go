@@ -1,13 +1,25 @@
 package ollama
 
-import "github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+import (
+	"time"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+)
 
 //nolint:gochecknoinits // Factory registration requires init
 func init() {
 	// Ollama is self-hosted: it calls BaseURL whatever the platform.
 	providers.RegisterEmbeddingProviderFactory("ollama", providers.IgnoreEmbeddingPlatforms("ollama",
 		func(spec providers.EmbeddingProviderSpec) (providers.EmbeddingProvider, error) {
-			opts := []EmbeddingOption{}
+			tr, err := providers.ResolveEmbeddingTransport(spec)
+			if err != nil {
+				return nil, err
+			}
+			opts := []EmbeddingOption{func(p *EmbeddingProvider) { p.APIKey = tr.APIKey }}
+			if tr.Client != nil {
+				tr.Client.Timeout = embeddingTimeoutSec * time.Second
+				opts = append(opts, WithEmbeddingHTTPClient(tr.Client))
+			}
 			if spec.Model != "" {
 				opts = append(opts, WithEmbeddingModel(spec.Model))
 			}

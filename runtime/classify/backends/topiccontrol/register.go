@@ -19,8 +19,12 @@ const timeoutConfigKey = "timeout_seconds"
 //nolint:gochecknoinits // Factory registration requires init.
 func init() {
 	classify.RegisterFactory(providerType, func(spec classify.ProviderSpec) (classify.Backend, error) {
+		key, err := base.StaticAPIKey(spec.Type, spec.ID, spec.Credential)
+		if err != nil {
+			return nil, err
+		}
 		return New(Config{
-			APIKey:  base.APIKeyFromCredential(spec.Credential),
+			APIKey:  key,
 			BaseURL: spec.BaseURL,
 			Model:   spec.Model,
 			Timeout: timeoutFromConfig(spec.AdditionalConfig, timeoutConfigKey),

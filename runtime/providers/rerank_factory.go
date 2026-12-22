@@ -137,10 +137,11 @@ func ResolveRerankTransport(spec RerankProviderSpec) (RerankTransport, error) {
 				"configure the vendor's direct API instead",
 			spec.idOrType(), spec.Platform)
 	}
-	return RerankTransport{
-		BaseURL: spec.BaseURL,
-		APIKey:  APIKeyFromCredential(spec.Credential),
-	}, nil
+	key, err := base.StaticAPIKey(spec.Type, spec.idOrType(), spec.Credential)
+	if err != nil {
+		return RerankTransport{}, err
+	}
+	return RerankTransport{BaseURL: spec.BaseURL, APIKey: key}, nil
 }
 
 // idOrType returns the spec's ID, falling back to its Type, for error text.

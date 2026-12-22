@@ -28,7 +28,11 @@ type realtimeDial struct {
 func (p *Provider) realtimeDial() (realtimeDial, error) {
 	switch p.platform {
 	case "":
-		return realtimeDial{endpoint: RealtimeAPIEndpoint}, nil
+		dial := realtimeDial{endpoint: RealtimeAPIEndpoint}
+		if credentials.IsNonKey(p.credential) {
+			dial.dialHeaders = streaming.CredentialDialHeaders(p.credential, dial.endpoint)
+		}
+		return dial, nil
 	case azurePlatform:
 		return p.azureRealtimeDial()
 	default:

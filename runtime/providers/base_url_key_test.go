@@ -133,7 +133,6 @@ func TestBaseURL_GetsOnlyTheKeyItsConfigNames(t *testing.T) {
 	}
 	// No network, or only through a platform block.
 	skip := []string{"mock", "replay", "test-provider", "bedrock", "vertex"}
-	noCredential := []string{"embedding/ollama"} // takes no credential (#3118)
 
 	for role, typs := range roles {
 		for _, typ := range typs {
@@ -160,15 +159,91 @@ func TestBaseURL_GetsOnlyTheKeyItsConfigNames(t *testing.T) {
 				assert.NotContains(t, got, "FROM-ENV")
 			})
 			t.Run(id+"/one named", func(t *testing.T) {
-				if slices.Contains(noCredential, id) {
-					t.Skip("the type takes no credential")
-				}
 				got := call(t, &credentials.CredentialConfig{CredentialEnv: "MY_KEY"})
 				assert.Contains(t, got, "FROM-CONFIG")
 				assert.NotContains(t, got, "FROM-ENV")
 			})
 		}
 	}
+}
+
+// tenantCredential is a host's own kind of credential, not an API key.
+type tenantCredential struct{}
+
+func (tenantCredential) Apply(_ context.Context, r *http.Request) error {
+	r.Header.Set("X-Tenant", "FROM-TENANT")
+	return nil
+}
+func (tenantCredential) Type() string { return "tenant" }
+
+// A credential that is not an API key is applied to the request, or refused
+// when the provider is built. It is never dropped, and the environment's key
+// never takes its place: that call would be made and billed as someone else.
+func TestNonKeyCredential_IsAppliedOrRefused(t *testing.T) {
+	for _, name := range []string{
+		"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "HF_TOKEN", "COHERE_API_KEY",
+		"VOYAGE_API_KEY", "ELEVENLABS_API_KEY", "CARTESIA_API_KEY",
+	} {
+		t.Setenv(name, "FROM-ENV")
+	}
+	applied := map[string][]string{
+		"llm":       {"claude", "gemini", "imagen", "ollama", "openai", "vllm"},
+		"embedding": {"gemini", "huggingface", "ollama", "openai", "voyageai"},
+	}
+	refused := map[string][]string{
+		"rerank": {"cohere", "voyageai"}, "stt": {"cartesia", "elevenlabs", "openai"},
+		"tts":       {"cartesia", "elevenlabs", "gemini", "openai"},
+		"inference": {"huggingface", "nvidia-topic-control", "openai", "systemone"},
+		"classify":  {"huggingface", "nvidia-topic-control"},
+	}
+	got := make(chan string, 16)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b strings.Builder
+		_ = r.Header.Write(&b)
+		got <- r.URL.String() + "\n" + b.String()
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer srv.Close()
+	for role, types := range applied {
+		for _, typ := range types {
+			t.Run(role+"/"+typ, func(t *testing.T) {
+				require.NoError(t, callProvider(t.Context(), role, typ, srv.URL, tenantCredential{}))
+				require.NotEmpty(t, got, "no request reached the server")
+				req := <-got
+				assert.Contains(t, req, "X-Tenant: FROM-TENANT")
+				assert.NotContains(t, req, "FROM-ENV")
+				assert.NotRegexp(t, `(?m)^(Authorization: Bearer|X-Goog-Api-Key:|X-Api-Key:)\s*$`, req, "an empty key header")
+			})
+		}
+	}
+	for role, types := range refused {
+		for _, typ := range types {
+			t.Run(role+"/"+typ, func(t *testing.T) {
+				err := callProvider(t.Context(), role, typ, srv.URL, tenantCredential{})
+				require.EqualError(t, err, typ+` provider "p" takes an API key and cannot use a "tenant" credential`)
+				assert.Empty(t, got, "no request may be sent")
+			})
+		}
+	}
+}
+
+// With no base_url an embedding provider still calls the vendor with the
+// caller's credential, not with the environment's key.
+func TestNonKeyCredential_EmbeddingAtTheVendorsAddress(t *testing.T) {
+	t.Setenv("VOYAGE_API_KEY", "FROM-ENV")
+	var hdr http.Header
+	var host string
+	p, err := providers.CreateEmbeddingProviderFromSpec(providers.EmbeddingProviderSpec{
+		ID: "e", Type: "voyageai", Credential: tenantCredential{}, Tuning: base.HTTPTuning{
+			Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+				hdr, host = r.Header, r.URL.Host
+				return &http.Response{StatusCode: http.StatusBadRequest, Body: http.NoBody, Request: r}, nil
+			})}})
+	require.NoError(t, err)
+	_, _ = p.Embed(t.Context(), providers.EmbeddingRequest{Texts: []string{"a"}})
+	assert.Equal(t, "api.voyageai.com", host)
+	assert.Equal(t, "FROM-TENANT", hdr.Get("X-Tenant"))
+	assert.Empty(t, hdr.Get("Authorization"))
 }
 
 // A platform spec whose config names no credential keeps the platform's

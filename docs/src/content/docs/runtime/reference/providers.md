@@ -855,7 +855,7 @@ func IgnoresPlatform(providerType string) bool
 IgnoresPlatform reports whether no platform hosts providerType \(a self\-hosted server, say\). A spec's platform then must not choose its credential: resolve the type's own credential and leave the platform out.
 
 <a name="IntFromConfig"></a>
-## func [IntFromConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L147>)
+## func [IntFromConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_factory.go#L141>)
 
 ```go
 func IntFromConfig(cfg map[string]any, key string) (int, bool)
@@ -2463,12 +2463,12 @@ type EmbeddingResponse struct {
 ```
 
 <a name="EmbeddingTransport"></a>
-## type [EmbeddingTransport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_transport.go#L35-L40>)
+## type [EmbeddingTransport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_transport.go#L37-L42>)
 
 EmbeddingTransport is the resolved HTTP wiring for a vendor embedding factory. Exactly one of the two modes is populated:
 
 - static key: Client==nil, PlatformAuth==false, APIKey may be set
-- platform: Client\!=nil, PlatformAuth==true, APIKey==""
+- platform, or a credential that is not an API key: Client\!=nil, PlatformAuth==true, APIKey==""
 
 BaseURL is the platform\-resolved endpoint, or the spec's BaseURL override, or "" \(provider keeps its built\-in default\).
 
@@ -2482,13 +2482,13 @@ type EmbeddingTransport struct {
 ```
 
 <a name="ResolveEmbeddingTransport"></a>
-### func [ResolveEmbeddingTransport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_transport.go#L49>)
+### func [ResolveEmbeddingTransport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding_transport.go#L52>)
 
 ```go
 func ResolveEmbeddingTransport(spec EmbeddingProviderSpec) (EmbeddingTransport, error)
 ```
 
-ResolveEmbeddingTransport decides between the static\-API\-key path and a hyperscaler\-platform path for an embedding provider, mirroring the chat path's credential and platform handling. With no spec.Platform it returns the spec's BaseURL and API key. With a platform \(azure, bedrock or vertex\) it returns an HTTP client that applies the credential per request and the platform's endpoint, or an error when the provider type or platform settings do not fit.
+ResolveEmbeddingTransport decides between the static\-API\-key path and a hyperscaler\-platform path for an embedding provider, mirroring the chat path's credential and platform handling. With no spec.Platform it returns the spec's BaseURL and API key, or a client that applies the credential when it is not an API key. With a platform \(azure, bedrock or vertex\) it returns an HTTP client that applies the credential per request and the platform's endpoint, or an error when the provider type or platform settings do not fit.
 
 <a name="EmbeddingUsage"></a>
 ## type [EmbeddingUsage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/embedding.go#L27-L30>)

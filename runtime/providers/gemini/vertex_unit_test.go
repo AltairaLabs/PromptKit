@@ -124,15 +124,15 @@ func TestProvider_ApplyAuth(t *testing.T) {
 		}
 	})
 
-	t.Run("ai studio does not invoke credential", func(t *testing.T) {
+	t.Run("ai studio applies a credential that is not an API key", func(t *testing.T) {
 		cred := &mockBearerCredential{}
 		p := &Provider{platform: "", credential: cred}
 		req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://example.com", http.NoBody)
 		if err := applyAuthCredential(context.Background(), p, req); err != nil {
 			t.Fatalf("authCredential returned error: %v", err)
 		}
-		if cred.applied {
-			t.Error("ai studio authCredential must not call credential.Apply (it sends the API key header)")
+		if !cred.applied {
+			t.Error("ai studio authCredential dropped the credential it was given (#3118)")
 		}
 	})
 }

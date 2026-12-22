@@ -13,8 +13,12 @@ const providerType = "huggingface"
 //nolint:gochecknoinits // Factory registration requires init.
 func init() {
 	inference.RegisterFactory(providerType, func(spec inference.ProviderSpec) (inference.Provider, error) {
+		key, err := base.StaticAPIKey(spec.Type, spec.ID, spec.Credential)
+		if err != nil {
+			return nil, err
+		}
 		return New(Config{
-			APIKey:    base.APIKeyFromCredential(spec.Credential),
+			APIKey:    key,
 			BaseURL:   spec.BaseURL,
 			Model:     spec.Model,
 			Dedicated: boolFromConfig(spec.AdditionalConfig, "dedicated"),
