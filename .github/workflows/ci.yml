@@ -132,7 +132,7 @@ jobs:
         echo "nested-module examples OK"
 
     - name: Publish Test Results
-      uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+      uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
       if: always()
       with:
         name: Test Results
@@ -185,7 +185,7 @@ jobs:
         wc -l coverage.out 2>/dev/null || echo "Cannot read coverage.out"
 
     - name: SonarCloud Scan
-      uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+      uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -214,7 +214,7 @@ jobs:
         gotestsum --junitfile test-results/integration.xml --format testname -- -race -v -count=1 -coverpkg=github.com/AltairaLabs/PromptKit/sdk/v2/... -coverprofile=sdk-integration-coverage.out ./sdk/integration/...
 
     - name: Publish Integration Test Results
-      uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+      uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
       if: always()
       with:
         name: SDK Integration Tests
