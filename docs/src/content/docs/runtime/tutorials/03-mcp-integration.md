@@ -103,7 +103,7 @@ go run .
 The program prints the server's tools. The order varies between runs:
 
 ```text
-filesystem: 16 tools
+filesystem: 18 tools
   read_file
   read_text_file
   read_media_file
@@ -117,6 +117,8 @@ filesystem: 16 tools
   directory_tree
   move_file
   copy_file
+  delete_file
+  delete_directory
   search_files
   get_file_info
   list_allowed_directories
@@ -124,11 +126,13 @@ filesystem: 16 tools
 
 ## Step 3: Give the tools to the model
 
-The model can call a tool only when the pipeline's tool registry holds it. Replace `main.go` with the chatbot below. It does three things on top of Step 2:
+The model can call a tool only when the pipeline's tool registry holds it and the turn allows it. Replace `main.go` with the chatbot below. It does five things on top of Step 2:
 
 - It registers `tools.NewMCPExecutor`, which sends tool calls to the MCP server.
 - It registers a `ToolDescriptor` with `Mode: "mcp"` for each tool the server lists.
-- It passes the tool registry and a `ToolPolicy` to `stage.NewProviderStage`, so the stage runs up to five tool rounds per message.
+- It creates the model with `openai.NewToolProvider`. A provider from `openai.NewProvider` cannot call tools.
+- It adds each tool's name to `AllowedTools` on a `TurnState`. The model is offered only the tools named there.
+- It passes the tool registry, a `ToolPolicy` and the `TurnState` to `stage.NewProviderStageWithTurnState`, so the stage runs up to five tool rounds per message.
 
 ```go
 package main
@@ -181,7 +185,7 @@ func main() {
 	// Make each MCP tool callable from the pipeline.
 	toolReg := tools.NewRegistry()
 	toolReg.RegisterExecutor(tools.NewMCPExecutor(mcpReg))
-	registered := 0
+	turnState := stage.NewTurnState()
 	for _, list := range serverTools {
 		for _, t := range list {
 			err := toolReg.Register(&tools.ToolDescriptor{
@@ -193,17 +197,18 @@ func main() {
 			if err != nil {
 				log.Fatal(err)
 			}
-			registered++
+			turnState.AllowedTools = append(turnState.AllowedTools, t.Name)
 		}
 	}
-	fmt.Printf("Registered %d MCP tools\n", registered)
+	fmt.Printf("Registered %d MCP tools\n", len(turnState.AllowedTools))
 
-	provider := openai.NewProvider(
+	provider := openai.NewToolProvider(
 		"openai",
-		"gpt-4o-mini",
+		"gpt-6-luna",
 		"",
-		providers.ProviderDefaults{Temperature: 0.7, MaxTokens: 2000},
+		providers.ProviderDefaults{MaxTokens: 2000},
 		false,
+		nil, nil, // no extra configuration, no unsupported parameters
 	)
 	defer provider.Close()
 
@@ -213,9 +218,9 @@ func main() {
 	pipe, err := stage.NewPipelineBuilder().
 		Chain(
 			stage.NewStateStoreLoadStage(storeConfig),
-			stage.NewProviderStage(provider, toolReg,
+			stage.NewProviderStageWithTurnState(provider, toolReg,
 				&pipeline.ToolPolicy{ToolChoice: "auto", MaxRounds: 5},
-				&stage.ProviderConfig{MaxTokens: 1500, Temperature: 0.7},
+				&stage.ProviderConfig{MaxTokens: 1500}, nil, nil, turnState,
 			),
 			stage.NewIncrementalSaveStage(&stage.IncrementalSaveConfig{StateStoreConfig: storeConfig}),
 		).
@@ -258,7 +263,7 @@ go run .
 The program prints how many tools it registered and the absolute path of the allowed directory. Include that path in your prompts. The replies vary, but the model typically calls a file tool for each request:
 
 ```text
-Registered 16 MCP tools
+Registered 18 MCP tools
 Allowed directory: <dir>
 Type 'exit' to quit.
 

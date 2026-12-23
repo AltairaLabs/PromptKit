@@ -104,7 +104,7 @@ const defaultMaxSummaryMessages = 10
 // for the workflow's entry state prompt_task.
 //
 //	wc, err := sdk.OpenWorkflow("./support.pack.json",
-//	    sdk.WithModel("gpt-4o"),
+//	    sdk.WithModel("gpt-6-luna"),
 //	)
 func OpenWorkflow(packPath string, opts ...Option) (*WorkflowConversation, error) {
 	return openWorkflowAtState(packPath, "", opts...)

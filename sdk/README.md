@@ -63,7 +63,7 @@ conv, _ := sdk.Open("./demo.pack.json", "troubleshooting")
 
 // With options - override model, provider, etc.
 conv, _ := sdk.Open("./demo.pack.json", "troubleshooting",
-    sdk.WithModel("gpt-4o"),
+    sdk.WithModel("gpt-6-luna"),
     sdk.WithAPIKey(os.Getenv("MY_OPENAI_KEY")),
 )
 ```
@@ -136,12 +136,8 @@ StateStoreLoad → VariableProvider → PromptAssembly → Template → DuplexPr
 
 ```go
 conv, _ := sdk.Open("./pack.json", "chat",
-    sdk.WithProvider(openai.NewProvider(openai.Config{
-        APIKey: os.Getenv("OPENAI_API_KEY"),
-    })),
-    sdk.WithModel("gpt-4o"),
-    sdk.WithMaxTokens(1000),
-    sdk.WithTemperature(0.7),
+    sdk.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
+    sdk.WithModel("gpt-6-luna"),
 )
 ```
 

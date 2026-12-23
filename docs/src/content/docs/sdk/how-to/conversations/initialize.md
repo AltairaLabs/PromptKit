@@ -39,7 +39,7 @@ Open a conversation from a pack file with `sdk.Open()`, send a message, and clos
 
    ```go
    conv, err := sdk.Open("./app.pack.json", "assistant",
-       sdk.WithModel("gpt-4o"),
+       sdk.WithModel("gpt-6-luna"),
    )
    ```
 
@@ -90,7 +90,7 @@ import (
 
 func main() {
     conv, err := sdk.Open("./app.pack.json", "assistant",
-        sdk.WithModel("gpt-4o"),
+        sdk.WithModel("gpt-6-luna"),
     )
     if err != nil {
         log.Fatal(err)

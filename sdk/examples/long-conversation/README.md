@@ -74,7 +74,7 @@ This ensures that when a user says "going back to the billing issue," the releva
 
 ```go
 summaryProvider := openai.NewProvider(
-    "summarizer", "gpt-4o-mini", "https://api.openai.com/v1",
+    "summarizer", "gpt-6-luna", "https://api.openai.com/v1",
     providers.ProviderDefaults{MaxTokens: 1024}, false,
 )
 sdk.WithAutoSummarize(summaryProvider, 6, 4)
@@ -82,7 +82,7 @@ sdk.WithAutoSummarize(summaryProvider, 6, 4)
 
 When the total message count exceeds 6, the 4 oldest unsummarized messages are compressed into a summary using the specified LLM provider. Summaries are prepended to the context as system messages, preserving key information while reducing token count.
 
-Using a smaller model like `gpt-4o-mini` for summarization keeps costs low while the primary conversation can use a more capable model.
+Using a smaller model like `gpt-6-luna` for summarization keeps costs low while the primary conversation can use a more capable model.
 
 ## Configuration Reference
 
@@ -107,7 +107,7 @@ When context management options are set, the SDK inserts two pipeline stages:
 - **Choose the right embedding model**: `text-embedding-3-small` is fast and cheap; `text-embedding-3-large` is more accurate. Voyage AI (`voyage-3.5`) is recommended for Claude-based systems.
 - **Tune the context window** to your use case: 10-20 messages is typical for support; 5-10 for focused Q&A.
 - **Set summarization threshold** based on your model's context size and average message length.
-- **Use a cheap summarizer**: `gpt-4o-mini` or a similar small model works well for generating summaries.
+- **Use a cheap summarizer**: `gpt-6-luna` or a similar small model works well for generating summaries.
 
 ## See Also
 

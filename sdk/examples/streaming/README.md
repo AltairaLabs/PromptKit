@@ -20,7 +20,7 @@ The pack does not name a provider — the SDK detects one from the environment,
 so any of these works:
 
 ```bash
-export OPENAI_API_KEY=your-key       # uses gpt-4o
+export OPENAI_API_KEY=your-key       # uses gpt-5.6-terra
 # or
 export ANTHROPIC_API_KEY=your-key
 # or

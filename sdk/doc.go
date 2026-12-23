@@ -28,7 +28,7 @@
 //
 //	// With options - override model, provider, etc.
 //	conv, _ := sdk.Open("./demo.pack.json", "troubleshooting",
-//	    sdk.WithModel("gpt-4o"),
+//	    sdk.WithModel("gpt-6-luna"),
 //	    sdk.WithAPIKey(os.Getenv("MY_OPENAI_KEY")),
 //	)
 //

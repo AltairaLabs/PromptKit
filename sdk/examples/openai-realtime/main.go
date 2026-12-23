@@ -13,7 +13,7 @@
 //
 // Requirements:
 //   - OpenAI API key with Realtime API access
-//   - Model: gpt-realtime
+//   - Model: gpt-realtime-2.1
 //
 // Run with:
 //
@@ -56,7 +56,7 @@ func main() {
 	conv, err := sdk.OpenDuplex(
 		"./openai-realtime.pack.json",
 		"assistant",
-		sdk.WithModel("gpt-realtime"),
+		sdk.WithModel("gpt-realtime-2.1"),
 		sdk.WithAPIKey(apiKey),
 		sdk.WithStreamingConfig(&providers.StreamingInputConfig{
 			Config: types.StreamingMediaConfig{

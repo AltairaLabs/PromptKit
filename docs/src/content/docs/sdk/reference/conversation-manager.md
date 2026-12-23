@@ -42,7 +42,7 @@ conv, _ := sdk.Open("./demo.pack.json", "troubleshooting")
 
 // With options - override model, provider, etc.
 conv, _ := sdk.Open("./demo.pack.json", "troubleshooting",
-    sdk.WithModel("gpt-4o"),
+    sdk.WithModel("gpt-6-luna"),
     sdk.WithAPIKey(os.Getenv("MY_OPENAI_KEY")),
 )
 ```
@@ -1705,7 +1705,7 @@ With options:
 
 ```
 conv, err := sdk.Open("./assistant.pack.json", "chat",
-    sdk.WithModel("gpt-4o"),
+    sdk.WithModel("gpt-6-luna"),
     sdk.WithAPIKey(os.Getenv("MY_KEY")),
     sdk.WithStateStore(redisStore),
 )
@@ -5406,7 +5406,7 @@ WithModel overrides the default model specified in the pack.
 
 ```
 conv, _ := sdk.Open("./chat.pack.json", "assistant",
-    sdk.WithModel("gpt-4o"),
+    sdk.WithModel("gpt-6-luna"),
 )
 ```
 
@@ -5424,7 +5424,7 @@ This is how a host answers a pack's \`requires\` entry for an ancillary model â€
 ```
 conv, _ := sdk.Open("./chat.pack.json", "chat",
     sdk.WithProvider(agent),
-    sdk.WithNamedProvider(sdk.ProviderSpec{ID: "grader", Type: "openai", Model: "gpt-4.1-mini"}),
+    sdk.WithNamedProvider(sdk.ProviderSpec{ID: "grader", Type: "openai", Model: "gpt-6-luna"}),
 )
 ```
 
@@ -5473,7 +5473,7 @@ WithProvider uses a custom provider instance.
 This bypasses auto\-detection and uses the provided provider directly. WithProvider\(nil\) is a no\-op. Use this for custom provider implementations or when you need full control over provider configuration.
 
 ```
-provider := openai.NewProvider(openai.Config{...})
+provider := openai.NewToolProvider("openai", "gpt-6-luna", "", defaults, false, nil, nil)
 conv, _ := sdk.Open("./chat.pack.json", "assistant",
     sdk.WithProvider(provider),
 )
@@ -6475,7 +6475,7 @@ sttService := stt.NewOpenAI(os.Getenv("OPENAI_API_KEY"))
 ttsService := tts.NewOpenAI(os.Getenv("OPENAI_API_KEY"))
 
 conv, _ := sdk.OpenDuplex("./assistant.pack.json", "voice-chat",
-    sdk.WithProvider(openai.NewProvider(openai.Config{...})),
+    sdk.WithProvider(openai.NewToolProvider("openai", "gpt-6-luna", "", defaults, false, nil, nil)),
     sdk.WithVADMode(sttService, ttsService, nil), // nil uses defaults
 )
 ```
@@ -6484,7 +6484,7 @@ With custom config:
 
 ```
 conv, _ := sdk.OpenDuplex("./assistant.pack.json", "voice-chat",
-    sdk.WithProvider(openai.NewProvider(openai.Config{...})),
+    sdk.WithProvider(openai.NewToolProvider("openai", "gpt-6-luna", "", defaults, false, nil, nil)),
     sdk.WithVADMode(sttService, ttsService, &sdk.VADModeConfig{
         SilenceDuration: 500 * time.Millisecond,
         Voice:           "nova",
@@ -8666,7 +8666,7 @@ The pack must contain a workflow section. The initial conversation is opened for
 
 ```
 wc, err := sdk.OpenWorkflow("./support.pack.json",
-    sdk.WithModel("gpt-4o"),
+    sdk.WithModel("gpt-6-luna"),
 )
 ```
 

@@ -11,7 +11,7 @@
 //
 // Requirements:
 //   - OpenAI API key with Realtime API access
-//   - Model: gpt-realtime
+//   - Model: gpt-realtime-2.1
 //   - Microphone input
 //   - PortAudio library (brew install portaudio on macOS)
 //
@@ -151,7 +151,7 @@ func runInteractiveMode(ctx context.Context, apiKey string) error {
 
 	conv, err := sdk.OpenVoice(
 		"./openai-realtime.pack.json", "assistant",
-		sdk.WithModel("gpt-realtime"),
+		sdk.WithModel("gpt-realtime-2.1"),
 		sdk.WithAPIKey(apiKey),
 		sdk.WithStreamingConfig(realtimeStreamingConfig("alloy", false)),
 		sdk.WithAudioSession(session),
@@ -182,7 +182,7 @@ func runToolsDemo(ctx context.Context, apiKey string) error {
 
 	conv, err := sdk.OpenVoice(
 		"./openai-realtime.pack.json", "assistant",
-		sdk.WithModel("gpt-realtime"),
+		sdk.WithModel("gpt-realtime-2.1"),
 		sdk.WithAPIKey(apiKey),
 		sdk.WithStreamingConfig(realtimeStreamingConfig("alloy", true)),
 		sdk.WithAudioSession(session),
@@ -209,7 +209,7 @@ func runTranslatorMode(ctx context.Context, apiKey string) error {
 
 	conv, err := sdk.OpenVoice(
 		"./openai-realtime.pack.json", "translator",
-		sdk.WithModel("gpt-realtime"),
+		sdk.WithModel("gpt-realtime-2.1"),
 		sdk.WithAPIKey(apiKey),
 		sdk.WithVariables(map[string]string{"target_language": "Spanish"}),
 		sdk.WithStreamingConfig(realtimeStreamingConfig("shimmer", false)),

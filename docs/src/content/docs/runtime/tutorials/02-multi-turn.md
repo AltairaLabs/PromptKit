@@ -63,9 +63,9 @@ func main() {
 
 	provider := openai.NewProvider(
 		"openai",
-		"gpt-4o-mini",
+		"gpt-6-luna",
 		"",
-		providers.ProviderDefaults{Temperature: 0.7, MaxTokens: 2000},
+		providers.ProviderDefaults{MaxTokens: 2000},
 		false,
 	)
 	defer provider.Close()
@@ -88,8 +88,7 @@ func main() {
 				Strategy:         stage.TruncateOldest,
 			}),
 			stage.NewProviderStage(provider, nil, nil, &stage.ProviderConfig{
-				MaxTokens:   500,
-				Temperature: 0.7,
+				MaxTokens: 500,
 			}),
 			stage.NewIncrementalSaveStage(&stage.IncrementalSaveConfig{StateStoreConfig: storeConfig}),
 		).

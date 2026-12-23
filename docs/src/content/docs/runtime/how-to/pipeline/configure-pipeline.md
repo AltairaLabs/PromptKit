@@ -42,9 +42,9 @@ Build a stage-based pipeline that sends a message to an LLM provider, then tune 
 ```go
 provider := openai.NewProvider(
     "openai",
-    "gpt-4o-mini",
+    "gpt-6-luna",
     "", // default base URL
-    providers.ProviderDefaults{Temperature: 0.7, MaxTokens: 2000},
+    providers.ProviderDefaults{MaxTokens: 2000},
     false, // omit raw provider output
 )
 defer provider.Close()
@@ -58,8 +58,7 @@ defer provider.Close()
 pipe, err := stage.NewPipelineBuilder().
     Chain(
         stage.NewProviderStage(provider, nil, nil, &stage.ProviderConfig{
-            MaxTokens:   1500,
-            Temperature: 0.7,
+            MaxTokens: 1500,
         }),
     ).
     Build()

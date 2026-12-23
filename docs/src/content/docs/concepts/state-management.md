@@ -39,7 +39,7 @@ Each conversation has an ID. The SDK generates one, or you set it with `sdk.With
 store := statestore.NewMemoryStore()
 
 conv, err := sdk.Open("./assistant.pack.json", "chat",
-    sdk.WithModel("gpt-4o-mini"),
+    sdk.WithModel("gpt-6-luna"),
     sdk.WithStateStore(store),
     sdk.WithConversationID("user-123-conv-1"),
 )
@@ -54,7 +54,7 @@ if _, err := conv.Send(ctx, "Hello"); err != nil {
 
 // Later: reopen the same conversation.
 conv, err = sdk.Resume("user-123-conv-1", "./assistant.pack.json", "chat",
-    sdk.WithModel("gpt-4o-mini"),
+    sdk.WithModel("gpt-6-luna"),
     sdk.WithStateStore(store),
 )
 ```

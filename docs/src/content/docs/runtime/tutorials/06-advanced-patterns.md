@@ -382,8 +382,8 @@ import (
 )
 
 func main() {
-	provider := openai.NewProvider("openai", "gpt-4o-mini", "",
-		providers.ProviderDefaults{Temperature: 0.7, MaxTokens: 2000}, false)
+	provider := openai.NewProvider("openai", "gpt-6-luna", "",
+		providers.ProviderDefaults{MaxTokens: 2000}, false)
 	defer provider.Close()
 
 	cache := NewResponseCache(10 * time.Minute)
