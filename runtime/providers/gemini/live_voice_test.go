@@ -159,6 +159,8 @@ func geminiSpec(live any) providers.ProviderSpec {
 // A live_url must be a WebSocket URL; ws:// is allowed with a warning that the
 // API key travels in plaintext, anything else is refused when the provider is built.
 func TestLive_LiveURLValidation(t *testing.T) {
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GOOGLE_API_KEY", "")
 	var logs bytes.Buffer
 	logger.SetLogger(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
 	t.Cleanup(func() { logger.SetLogger(nil) })

@@ -50,7 +50,7 @@ func newSchemaToolsServer(t *testing.T, replies ...string) *schemaToolsServer {
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		gen, _ := body[keyGenerationConfig].(map[string]any)
-		_, genSchema := gen["responseSchema"]
+		_, genSchema := gen["responseJsonSchema"]
 		_, genMime := gen["responseMimeType"]
 		_, intSchema := body["response_format"]
 		_, hasTools := body["tools"]

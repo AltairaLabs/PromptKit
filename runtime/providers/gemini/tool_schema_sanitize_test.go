@@ -10,79 +10,127 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 )
 
-// TestGeminiBuildTooling_SanitizesParameters is the tool half of #2055.
-//
-// responseSchema has been sanitized since it was added; function-declaration
-// parameters never were, and they go through the same OpenAPI-subset parser:
-//
-//	Unknown name "additionalProperties" at
-//	'tools[0].function_declarations[0].parameters': Cannot find field
-//
-// A pack tool schema carries additionalProperties because OpenAI and Anthropic
-// strict mode require it, so the portable schema was the one Gemini refused.
-func TestGeminiBuildTooling_SanitizesParameters(t *testing.T) {
+// fullSchema uses keywords Gemini's OpenAPI-subset fields (parameters,
+// responseSchema) refuse with a 400, on nested nodes too, and names properties
+// after keywords.
+const fullSchema = `{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "seconds": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 60, "multipleOf": 0.5},
+    "unit": {"const": "s"},
+    "note": {"type": ["string", "null"], "default": null},
+    "opts": {"$ref": "#/$defs/opts"},
+    "definitions": {"type": "string"},
+    "additionalProperties": {"type": "string"}
+  },
+  "required": ["seconds"],
+  "additionalProperties": false,
+  "$defs": {"opts": {"type": "object", "patternProperties": {"^x": {"type": "string"}}, "additionalProperties": false}}
+}`
+
+func newSchemaTestProvider(t *testing.T) *ToolProvider {
+	t.Helper()
 	tp := NewToolProvider("gemini-tools", "gemini-2.5-flash",
-		"https://generativelanguage.googleapis.com/v1beta",
-		providers.ProviderDefaults{}, false)
-	defer func() { _ = tp.Close() }()
-
-	built, err := tp.BuildTooling([]*providers.ToolDescriptor{{
-		Name:        "get_weather",
-		Description: "weather",
-		InputSchema: json.RawMessage(`{
-		  "$schema": "http://json-schema.org/draft-07/schema#",
-		  "type": "object",
-		  "properties": {
-		    "city": {"type": "string"},
-		    "opts": {"type": "object", "properties": {"units": {"type": "string"}}, "additionalProperties": false}
-		  },
-		  "required": ["city"],
-		  "additionalProperties": false
-		}`),
-	}})
-	require.NoError(t, err)
-
-	decl, ok := built.(geminiToolDeclaration)
-	require.True(t, ok, "expected geminiToolDeclaration, got %T", built)
-	require.Len(t, decl.FunctionDeclarations, 1)
-
-	var params map[string]any
-	require.NoError(t, json.Unmarshal(decl.FunctionDeclarations[0].Parameters, &params))
-
-	assert.NotContains(t, params, "additionalProperties", "root")
-	assert.NotContains(t, params, "$schema")
-
-	opts := params["properties"].(map[string]any)["opts"].(map[string]any)
-	assert.NotContains(t, opts, "additionalProperties",
-		"the nested object is rejected just as loudly as the root")
-
-	// The parts Gemini does accept must survive — this is a removal, not a
-	// rewrite of the caller's data model.
-	assert.Equal(t, "object", params["type"])
-	assert.Equal(t, []any{"city"}, params["required"])
-	assert.Contains(t, params["properties"].(map[string]any), "city")
-	assert.Contains(t, opts["properties"], "units")
+		"https://generativelanguage.googleapis.com/v1beta", providers.ProviderDefaults{}, false)
+	t.Cleanup(func() { _ = tp.Close() })
+	return tp
 }
 
-// TestSanitizeGeminiSchema_KeepsPropertiesNamedLikeKeywords guards the
-// traversal change: these keys are also legal property names, and the previous
-// blunt walk deleted a caller's field called "definitions".
-func TestSanitizeGeminiSchema_KeepsPropertiesNamedLikeKeywords(t *testing.T) {
-	out := sanitizeGeminiSchemaRaw(json.RawMessage(`{
-	  "type": "object",
-	  "properties": {
-	    "definitions": {"type": "string"},
-	    "additionalProperties": {"type": "string"}
-	  },
-	  "additionalProperties": false
-	}`))
+// wire returns v as the JSON object it is sent as.
+func wire(t *testing.T, v any) map[string]json.RawMessage {
+	t.Helper()
+	b, err := json.Marshal(v)
+	require.NoError(t, err)
+	var out map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(b, &out))
+	return out
+}
 
-	var doc map[string]any
-	require.NoError(t, json.Unmarshal(out, &doc))
+// A tool's schema reaches every Gemini API whole, in the field that takes JSON
+// Schema: nothing is refused and no constraint is lost.
+func TestGeminiToolSchema_IsSentWhole(t *testing.T) {
+	built, err := newSchemaTestProvider(t).BuildTooling([]*providers.ToolDescriptor{
+		{Name: "timer", Description: "d", InputSchema: json.RawMessage(fullSchema)}})
+	require.NoError(t, err)
 
-	assert.NotContains(t, doc, "additionalProperties", "the keyword goes")
-	props := doc["properties"].(map[string]any)
-	assert.Contains(t, props, "definitions", "the caller's field stays")
-	assert.Contains(t, props, "additionalProperties",
-		"a property may legally be named after a keyword")
+	decl := wire(t, built.(geminiToolDeclaration).FunctionDeclarations[0])
+	assert.JSONEq(t, fullSchema, string(decl["parametersJsonSchema"]))
+	assert.NotContains(t, decl, "parameters", "the API takes one of the two")
+
+	inter := buildInteractionsTools(built)
+	require.Len(t, inter, 1)
+	assert.JSONEq(t, fullSchema, string(inter[0].Parameters))
+
+	var params map[string]any
+	require.NoError(t, json.Unmarshal([]byte(fullSchema), &params))
+	live := wire(t, buildFunctionDeclaration(ToolDefinition{Name: "timer", Parameters: params}))
+	assert.JSONEq(t, fullSchema, string(live["parametersJsonSchema"]))
+	assert.NotContains(t, live, "parameters")
+}
+
+// The same for a response schema.
+func TestGeminiResponseSchema_IsSentWhole(t *testing.T) {
+	var req geminiRequest
+	newSchemaTestProvider(t).applyResponseFormat(&req, &providers.ResponseFormat{
+		Type: providers.ResponseFormatJSONSchema, JSONSchema: json.RawMessage(fullSchema)})
+	cfg := wire(t, req.GenerationConfig)
+	assert.JSONEq(t, fullSchema, string(cfg["responseJsonSchema"]))
+	assert.NotContains(t, cfg, "responseSchema")
+}
+
+// A schema with nothing to drop goes out byte for byte: the model writes fields
+// in the order the schema lists them, and a large integer must not be rounded.
+func TestGeminiSchema_IsNotRewritten(t *testing.T) {
+	const schema = `{"type":"object","properties":{"reasoning":{"type":"string"},` +
+		`"answer":{"type":"integer","enum":[9007199254740993]}}}`
+	built, err := newSchemaTestProvider(t).BuildTooling([]*providers.ToolDescriptor{
+		{Name: "t", InputSchema: json.RawMessage(schema)}})
+	require.NoError(t, err)
+	assert.Equal(t, schema, string(wire(t, built.(geminiToolDeclaration).FunctionDeclarations[0])["parametersJsonSchema"]))
+
+	rf := &providers.ResponseFormat{Type: providers.ResponseFormatJSONSchema, JSONSchema: json.RawMessage(schema)}
+	var req geminiRequest
+	newSchemaTestProvider(t).applyResponseFormat(&req, rf)
+	assert.Equal(t, schema, string(wire(t, req.GenerationConfig)["responseJsonSchema"]))
+	assert.Equal(t, schema, string(interactionsResponseFormat(rf).Schema))
+}
+
+// A response schema that is not JSON fails the request on the Interactions API,
+// rather than leaving the answer unconstrained.
+func TestInteractionsResponseFormat_InvalidSchemaIsNotReplaced(t *testing.T) {
+	_, err := json.Marshal(interactionsResponseFormat(&providers.ResponseFormat{
+		Type: providers.ResponseFormatJSONSchema, JSONSchema: json.RawMessage(`{"type":"object",`)}))
+	require.Error(t, err)
+}
+
+// The JSON Schema fields refuse a keyword set to null and a reference to
+// another document. Both carry nothing, so they are left out.
+func TestGeminiSchema_DropsWhatTheAPIRefuses(t *testing.T) {
+	for name, tc := range map[string]struct{ in, want string }{
+		"null keywords": {
+			`{"type":"object","required":null,"properties":{"s":{"type":"string","description":null}}}`,
+			`{"type":"object","properties":{"s":{"type":"string"}}}`},
+		"null as a value": {
+			`{"type":"object","properties":{"s":{"default":null},"c":{"const":null}}}`,
+			`{"type":"object","properties":{"s":{"default":null},"c":{"const":null}}}`},
+		"reference elsewhere": {
+			`{"type":"object","properties":{"s":{"$ref":"http://x/y.json","description":"d"},"r":{"$ref":"#"}}}`,
+			`{"type":"object","properties":{"s":{"description":"d"},"r":{"$ref":"#"}}}`},
+		"a property named $ref": {
+			`{"type":"object","properties":{"$ref":{"type":"string"}}}`,
+			`{"type":"object","properties":{"$ref":{"type":"string"}}}`},
+		"reference by the schema's own $id": {
+			`{"$id":"https://x/s.json","type":"object","required":null,"properties":{"a":{"$ref":"https://x/s.json#/$defs/A"}}}`,
+			`{"$id":"https://x/s.json","type":"object","properties":{"a":{"$ref":"https://x/s.json#/$defs/A"}}}`},
+		"null": {`null`, `{}`},
+		"none": {``, `{}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			built, err := newSchemaTestProvider(t).BuildTooling([]*providers.ToolDescriptor{
+				{Name: "t", InputSchema: json.RawMessage(tc.in)}})
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.want, string(built.(geminiToolDeclaration).FunctionDeclarations[0].Parameters))
+		})
+	}
 }
