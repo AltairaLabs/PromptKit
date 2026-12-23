@@ -143,8 +143,8 @@ func NewServer() (*Server, error) {
 
 	return &Server{
 		providers: []providers.Provider{
-			openai.NewProvider("openai", "gpt-4o-mini", "",
-				providers.ProviderDefaults{Temperature: 0.7, MaxTokens: 2000}, false),
+			openai.NewProvider("openai", "gpt-6-luna", "",
+				providers.ProviderDefaults{MaxTokens: 2000}, false),
 			claude.NewProvider("claude", "claude-haiku-4-5", "",
 				providers.ProviderDefaults{Temperature: 0.7, MaxTokens: 2000}, false),
 		},

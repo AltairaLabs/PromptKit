@@ -117,9 +117,9 @@ func setupFor(name string) (*providerSetup, error) {
 	switch name {
 	case "openai":
 		return &providerSetup{
-			name: "OpenAI Realtime", envKey: "OPENAI_API_KEY", model: "gpt-realtime",
-			inputRate: 24000, encoding: "pcm16", judgeType: "openai", judgeModel: "gpt-4.1-mini",
-			textName: "OpenAI", textModel: "gpt-4.1-mini",
+			name: "OpenAI Realtime", envKey: "OPENAI_API_KEY", model: "gpt-realtime-2.1",
+			inputRate: 24000, encoding: "pcm16", judgeType: "openai", judgeModel: "gpt-6-luna",
+			textName: "OpenAI", textModel: "gpt-6-luna",
 			metadata: map[string]interface{}{"voice": "alloy", "modalities": []string{"audio"}},
 			build: func(model string) providers.Provider {
 				return openai.NewProvider("openai-realtime", model, "https://api.openai.com",
@@ -184,7 +184,7 @@ func parseFlags() (*providerSetup, error) {
 	flag.StringVar(&f.mode, "mode", modeASM,
 		"asm: the provider's realtime audio model; vad: VAD, an STT service, the provider's text model, a TTS service")
 	flag.StringVar(&f.model, "model", "",
-		"model (default: gpt-realtime / gemini-3.8-live; with -mode vad, gpt-4.1-mini / gemini-2.5-flash)")
+		"model (default: gpt-realtime-2.1 / gemini-3.8-live; with -mode vad, gpt-6-luna / gemini-2.5-flash)")
 	flag.StringVar(&f.tts, "tts", "",
 		"-mode asm: TTS service that speaks guardrail messages: openai or gemini (default: none, a tone); "+
 			"-mode vad: TTS service that speaks every reply: openai (default), elevenlabs, cartesia or gemini")

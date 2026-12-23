@@ -396,7 +396,7 @@ func TestRenderNumberPNG(t *testing.T) {
 func TestSetupFor(t *testing.T) {
 	oa, err := setupFor("openai")
 	require.NoError(t, err)
-	assert.Equal(t, "gpt-realtime", oa.model)
+	assert.Equal(t, "gpt-realtime-2.1", oa.model)
 	assert.Equal(t, 4800, oa.streamingConfig().Config.ChunkSize)
 	gm, err := setupFor("gemini")
 	require.NoError(t, err)
@@ -446,11 +446,11 @@ func TestResolve_Modes(t *testing.T) {
 	t.Setenv("ELEVENLABS_API_KEY", "test-key")
 	t.Setenv("CARTESIA_API_KEY", "")
 
-	asm, err := resolve(flags{provider: "openai", mode: modeASM, model: "gpt-realtime-mini"})
+	asm, err := resolve(flags{provider: "openai", mode: modeASM, model: "gpt-realtime-2.1-mini"})
 	require.NoError(t, err)
 	assert.Equal(t, modeASM, asm.mode)
-	assert.Equal(t, "gpt-realtime-mini", asm.model, "-model is the realtime model in ASM mode")
-	assert.Equal(t, "Realtime showcase - ASM mode: OpenAI Realtime (gpt-realtime-mini); guardrail messages: "+
+	assert.Equal(t, "gpt-realtime-2.1-mini", asm.model, "-model is the realtime model in ASM mode")
+	assert.Equal(t, "Realtime showcase - ASM mode: OpenAI Realtime (gpt-realtime-2.1-mini); guardrail messages: "+
 		"the session's own voice when it can speak out of band, else a short tone (add -tts openai to hear the words)",
 		asm.banner())
 
@@ -467,7 +467,7 @@ func TestResolve_Modes(t *testing.T) {
 
 	el, err := resolve(flags{provider: "openai", mode: modeVAD, tts: "elevenlabs", voice: "rachel"})
 	require.NoError(t, err)
-	assert.Equal(t, "Realtime showcase - VAD mode: OpenAI gpt-4.1-mini, openai-whisper STT, elevenlabs TTS "+
+	assert.Equal(t, "Realtime showcase - VAD mode: OpenAI gpt-6-luna, openai-whisper STT, elevenlabs TTS "+
 		"(voice rachel); guardrail messages: spoken by elevenlabs TTS, as every reply is",
 		el.banner())
 	assert.Equal(t, "rachel", el.vadConfig().Voice)

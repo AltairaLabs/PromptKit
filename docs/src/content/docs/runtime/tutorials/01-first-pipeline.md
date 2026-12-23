@@ -74,9 +74,9 @@ func main() {
 	// Create the provider.
 	provider := openai.NewProvider(
 		"openai",      // provider ID
-		"gpt-4o-mini", // model
+		"gpt-6-luna",  // model
 		"",            // base URL; empty uses the default
-		providers.ProviderDefaults{Temperature: 0.7, MaxTokens: 2000},
+		providers.ProviderDefaults{MaxTokens: 2000},
 		false, // do not include raw responses
 	)
 	defer provider.Close()
@@ -85,8 +85,7 @@ func main() {
 	pipe, err := stage.NewPipelineBuilder().
 		Chain(
 			stage.NewProviderStage(provider, nil, nil, &stage.ProviderConfig{
-				MaxTokens:   500,
-				Temperature: 0.7,
+				MaxTokens: 500,
 			}),
 		).
 		Build()
@@ -136,8 +135,7 @@ Lower `MaxTokens` in the `ProviderConfig` to shorten the reply:
 
 ```go
 stage.NewProviderStage(provider, nil, nil, &stage.ProviderConfig{
-	MaxTokens:   100,
-	Temperature: 0.7,
+	MaxTokens: 100,
 })
 ```
 

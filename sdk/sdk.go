@@ -76,7 +76,7 @@ func setLoggerOnce(l *slog.Logger) {
 // With options:
 //
 //	conv, err := sdk.Open("./assistant.pack.json", "chat",
-//	    sdk.WithModel("gpt-4o"),
+//	    sdk.WithModel("gpt-6-luna"),
 //	    sdk.WithAPIKey(os.Getenv("MY_KEY")),
 //	    sdk.WithStateStore(redisStore),
 //	)

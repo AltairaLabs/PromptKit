@@ -55,7 +55,7 @@ List the members the entry agent may call in the entry agent's prompt `tools`, b
 
 ```go
 session, err := sdk.OpenMultiAgent("./support.pack.json",
-	sdk.WithModel("gpt-4o"),
+	sdk.WithModel("gpt-6-luna"),
 )
 if err != nil {
 	return err

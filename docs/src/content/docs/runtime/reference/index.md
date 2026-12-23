@@ -90,7 +90,7 @@ import (
 func main() {
     provider := openai.NewProvider(
         "openai",
-        "gpt-4o-mini",
+        "gpt-6-luna",
         "", // default base URL; the API key comes from the environment
         providers.ProviderDefaults{Temperature: 0.7, MaxTokens: 1500},
         false, // includeRawOutput

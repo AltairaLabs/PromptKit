@@ -42,7 +42,7 @@ conv, _ := sdk.Open("./demo.pack.json", "troubleshooting")
 
 // With options - override model, provider, etc.
 conv, _ := sdk.Open("./demo.pack.json", "troubleshooting",
-    sdk.WithModel("gpt-4o"),
+    sdk.WithModel("gpt-6-luna"),
     sdk.WithAPIKey(os.Getenv("MY_OPENAI_KEY")),
 )
 ```
@@ -1705,7 +1705,7 @@ With options:
 
 ```
 conv, err := sdk.Open("./assistant.pack.json", "chat",
-    sdk.WithModel("gpt-4o"),
+    sdk.WithModel("gpt-6-luna"),
     sdk.WithAPIKey(os.Getenv("MY_KEY")),
     sdk.WithStateStore(redisStore),
 )
@@ -5406,7 +5406,7 @@ WithModel overrides the default model specified in the pack.
 
 ```
 conv, _ := sdk.Open("./chat.pack.json", "assistant",
-    sdk.WithModel("gpt-4o"),
+    sdk.WithModel("gpt-6-luna"),
 )
 ```
 
@@ -5424,7 +5424,7 @@ This is how a host answers a pack's \`requires\` entry for an ancillary model â€
 ```
 conv, _ := sdk.Open("./chat.pack.json", "chat",
     sdk.WithProvider(agent),
-    sdk.WithNamedProvider(sdk.ProviderSpec{ID: "grader", Type: "openai", Model: "gpt-4.1-mini"}),
+    sdk.WithNamedProvider(sdk.ProviderSpec{ID: "grader", Type: "openai", Model: "gpt-6-luna"}),
 )
 ```
 
@@ -8666,7 +8666,7 @@ The pack must contain a workflow section. The initial conversation is opened for
 
 ```
 wc, err := sdk.OpenWorkflow("./support.pack.json",
-    sdk.WithModel("gpt-4o"),
+    sdk.WithModel("gpt-6-luna"),
 )
 ```
 

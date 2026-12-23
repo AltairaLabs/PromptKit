@@ -253,7 +253,7 @@ A pipeline without an emitter emits nothing. A stage that needs its own events t
 `sdk.WithEventBus` supplies a shared bus; the conversation creates one otherwise. The `hooks` package subscribes to a conversation's bus:
 
 ```go
-conv, _ := sdk.Open("./assistant.pack.json", "chat", sdk.WithModel("gpt-4o-mini"))
+conv, _ := sdk.Open("./assistant.pack.json", "chat", sdk.WithModel("gpt-6-luna"))
 defer conv.Close()
 
 hooks.OnEvent(conv, func(e *events.Event) {

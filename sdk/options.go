@@ -577,7 +577,7 @@ type Option func(*config) error
 // WithModel overrides the default model specified in the pack.
 //
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
-//	    sdk.WithModel("gpt-4o"),
+//	    sdk.WithModel("gpt-6-luna"),
 //	)
 func WithModel(model string) Option {
 	return func(c *config) error {
@@ -3281,7 +3281,7 @@ func (s ProviderSpec) capabilityTuning(role string) (base.HTTPTuning, error) {
 //
 //	conv, _ := sdk.Open("./chat.pack.json", "chat",
 //	    sdk.WithProvider(agent),
-//	    sdk.WithNamedProvider(sdk.ProviderSpec{ID: "grader", Type: "openai", Model: "gpt-4.1-mini"}),
+//	    sdk.WithNamedProvider(sdk.ProviderSpec{ID: "grader", Type: "openai", Model: "gpt-6-luna"}),
 //	)
 func WithNamedProvider(spec ProviderSpec) Option {
 	return func(c *config) error {

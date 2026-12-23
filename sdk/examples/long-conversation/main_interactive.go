@@ -36,10 +36,10 @@ func main() {
 	}
 
 	// 3. Create a provider for auto-summarization.
-	//    Using gpt-4o-mini keeps summarization fast and cheap.
+	//    Using gpt-6-luna keeps summarization fast and cheap.
 	summaryProvider := openai.NewProvider(
 		"summarizer",
-		"gpt-4o-mini",
+		"gpt-6-luna",
 		"https://api.openai.com/v1",
 		providers.ProviderDefaults{MaxTokens: 1024},
 		false,
