@@ -137,6 +137,28 @@ func TestSpec_PlatformNeedsItsCredential(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "https://api.openai.com/v1/responses", calledURL(t, p))
 
+	// Named only in its config, the platform still decides the address.
+	azure := &providers.PlatformConfig{Type: "Azure", Endpoint: "https://res.openai.azure.com"}
+	p, err = providers.CreateProviderFromSpec(providers.ProviderSpec{
+		ID: "p", Type: "openai", Model: "m", Credential: tenantCredential{}, PlatformConfig: azure})
+	require.NoError(t, err)
+	assert.Equal(t, "https://res.openai.azure.com/openai/deployments/m/chat/completions", calledURL(t, p))
+
+	// With a base URL the call has an address of its own, so it is built.
+	p, err = providers.CreateProviderFromSpec(providers.ProviderSpec{
+		ID: "p", Type: "openai", Model: "m", Platform: "azure", BaseURL: "https://gw.example/v1"})
+	require.NoError(t, err)
+	assert.Contains(t, calledURL(t, p), "https://gw.example/v1/")
+
+	var seen string
+	providers.RegisterProviderFactory("stub-sees-platform", func(spec providers.ProviderSpec) (providers.Provider, error) {
+		seen = spec.Platform
+		return p, nil
+	})
+	_, err = providers.CreateProviderFromSpec(providers.ProviderSpec{Type: "stub-sees-platform", Platform: "Azure"})
+	require.NoError(t, err)
+	assert.Equal(t, "Azure", seen, "another type's platform is its own business")
+
 	built := false
 	providers.RegisterProviderFactory("stub-own-platform", providers.CredentialFactory(nil,
 		func(providers.ProviderSpec) (providers.Provider, error) { built = true; return p, nil }))
