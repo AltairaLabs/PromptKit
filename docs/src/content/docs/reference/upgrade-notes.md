@@ -221,13 +221,14 @@ A Realtime model is a conversational model told to read the text aloud. It can c
 
 ### Transcription: OpenAI's older models stop working on February 26, 2027
 
-OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` on that date. The `openai` STT provider and OpenAI Realtime's transcripts of what the user says now use `gpt-transcribe` when you name no model. Azure, and an STT provider with its own `base_url`, keep `whisper-1`.
+OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-transcribe-diarize` and `gpt-4o-mini-transcribe` on that date. The `openai` STT provider and OpenAI Realtime's transcripts of what the user says now use `gpt-transcribe` when you name no model. Azure, and an STT provider with its own `base_url`, keep `whisper-1`.
 
 | If you | Change |
 |---|---|
 | Name one of the old models | set `gpt-transcribe`. An STT provider logs a warning until you do |
 | Read numbers or codes from a transcript | accept words as well as digits: `gpt-transcribe` writes "A seven three nine two" where `whisper-1` wrote "A7392", and a prompt did not change that |
 | Name no model | none. It costs $0.0045 a minute where `whisper-1` cost $0.006, and returns an empty transcript for silence, where `whisper-1` invents a word |
+| Pin `gpt-4o-mini-transcribe-2025-03-20` | change it by January 20, when OpenAI shuts that snapshot down |
 
 ### Gemini: tool and response schemas are sent whole
 

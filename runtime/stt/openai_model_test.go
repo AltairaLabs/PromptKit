@@ -74,21 +74,37 @@ func TestOpenAI_PricesTheModelOfTheCall(t *testing.T) {
 }
 
 func TestOpenAI_WarnsThatItsTranscriptionModelIsShuttingDown(t *testing.T) {
-	for model, want := range map[string]bool{
-		"": false, "gpt-transcribe": false, "gpt-4o-transcribe-diarize": false,
-		"whisper-1": true, "gpt-4o-transcribe": true, "gpt-4o-mini-transcribe": true,
-		"gpt-4o-mini-transcribe-2025-12-15": true,
+	for model, ends := range map[string]string{
+		"": "", "gpt-transcribe": "",
+		"whisper-1": "2027-02-26", "gpt-4o-transcribe": "2027-02-26", "gpt-4o-mini-transcribe": "2027-02-26",
+		"gpt-4o-transcribe-diarize": "2027-02-26", "gpt-4o-mini-transcribe-2025-03-20": "2027-01-20",
 	} {
 		for _, baseURL := range []string{"https://api.openai.com/v1", "http://localhost:9/v1"} {
 			var logs bytes.Buffer
 			logger.SetLogger(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
 			stt.NewOpenAI("k", base.WithModel(model), base.WithBaseURL(baseURL))
 			logger.SetLogger(nil)
-			if !want || strings.Contains(baseURL, "localhost") {
+			if ends == "" || strings.Contains(baseURL, "localhost") {
 				assert.Empty(t, logs.String(), "%s at %s", model, baseURL)
 				continue
 			}
-			assert.Contains(t, logs.String(), "OpenAI shuts down "+model+" on 2027-02-26: use the model gpt-transcribe")
+			assert.Contains(t, logs.String(), "OpenAI shuts down "+model+" on "+ends+": use the model gpt-transcribe")
 		}
+	}
+}
+
+// The language hint goes in the field the model takes.
+func TestOpenAI_SendsTheLanguage(t *testing.T) {
+	for model, want := range map[string]string{"gpt-transcribe": "languages[]", "whisper-1": "language"} {
+		var form map[string][]string
+		svc := stt.NewOpenAI("k", base.WithModel(model), base.WithClient(&http.Client{Transport: answer(
+			func(r *http.Request) string {
+				require.NoError(t, r.ParseMultipartForm(1<<20))
+				form = r.MultipartForm.Value
+				return `{"text":"salut"}`
+			})}))
+		_, err := svc.TranscribeBytes(t.Context(), make([]byte, 3200), stt.TranscriptionConfig{Language: "fr"})
+		require.NoError(t, err)
+		assert.Equal(t, map[string][]string{"model": {model}, want: {"fr"}}, form)
 	}
 }

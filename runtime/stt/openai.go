@@ -8,7 +8,6 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
-	"regexp"
 	"strconv"
 	"time"
 
@@ -34,10 +33,8 @@ const (
 	// default at any other base URL. OpenAI shuts it down on 2027-02-26.
 	ModelWhisper1 = "whisper-1"
 
-	// openAITranscriptionShutdown is when OpenAI stops serving whisper-1,
-	// gpt-4o-transcribe and gpt-4o-mini-transcribe.
-	// https://developers.openai.com/api/docs/deprecations
-	openAITranscriptionShutdown = "2027-02-26"
+	// languageField is the form field, and the request hint, for the language.
+	languageField = "language"
 
 	// Default timeout for STT requests.
 	defaultOpenAITimeout = 60 * time.Second
@@ -116,9 +113,9 @@ func NewOpenAI(apiKey string, opts ...OpenAIOption) *OpenAIService {
 		}
 	}
 	impl.SetPricing(openAIPricing(fields.Model))
-	if onOpenAI && shutDownTranscriptionModel.MatchString(fields.Model) {
+	if ends, ok := openAITranscriptionShutdowns[fields.Model]; ok && onOpenAI {
 		logger.Warn(fmt.Sprintf("OpenAI shuts down %s on %s: use the model %s",
-			fields.Model, openAITranscriptionShutdown, ModelGPTTranscribe),
+			fields.Model, ends, ModelGPTTranscribe),
 			"provider", "openai", "model", fields.Model, "role", "stt")
 	}
 	return &OpenAIService{Implementation: impl, HTTPServiceFields: fields}
@@ -132,9 +129,20 @@ func openAIPricing(model string) *base.PricingDescriptor {
 	return openAIDefaultPricing
 }
 
-// shutDownTranscriptionModel matches the models OpenAI is shutting down, dated
-// snapshots included.
-var shutDownTranscriptionModel = regexp.MustCompile(`^(whisper-1|gpt-4o(-mini)?-transcribe(-\d{4}-\d\d-\d\d)?)$`)
+// openAITranscriptionShutdown is when OpenAI stops serving most of its older
+// transcription models.
+const openAITranscriptionShutdown = "2027-02-26"
+
+// openAITranscriptionShutdowns is when OpenAI stops serving a model.
+// https://developers.openai.com/api/docs/deprecations
+var openAITranscriptionShutdowns = map[string]string{
+	"gpt-4o-mini-transcribe-2025-03-20": "2027-01-20",
+	ModelWhisper1:                       openAITranscriptionShutdown,
+	"gpt-4o-transcribe":                 openAITranscriptionShutdown,
+	"gpt-4o-transcribe-diarize":         openAITranscriptionShutdown,
+	"gpt-4o-mini-transcribe":            openAITranscriptionShutdown,
+	"gpt-4o-mini-transcribe-2025-12-15": openAITranscriptionShutdown,
+}
 
 // --- base.STTProvider ---
 
@@ -215,7 +223,7 @@ func transcriptionConfigFromRequest(req base.STTRequest) TranscriptionConfig {
 			cfg.Channels = n
 		}
 	}
-	if v := req.Hints["language"]; v != "" {
+	if v := req.Hints[languageField]; v != "" {
 		cfg.Language = v
 	}
 	if v := req.Hints["model"]; v != "" {
@@ -361,7 +369,7 @@ func (s *OpenAIService) buildMultipartForm(
 		return nil, "", err
 	}
 
-	if err := s.writeOptionalFields(writer, config); err != nil {
+	if err := s.writeOptionalFields(writer, nc.model, config); err != nil {
 		return nil, "", err
 	}
 
@@ -399,9 +407,16 @@ func (s *OpenAIService) writeModelField(writer *multipart.Writer, model string) 
 }
 
 // writeOptionalFields writes optional language and prompt fields.
-func (s *OpenAIService) writeOptionalFields(writer *multipart.Writer, config *TranscriptionConfig) error {
+// gpt-transcribe takes a list of languages, which the other models refuse.
+func (s *OpenAIService) writeOptionalFields(
+	writer *multipart.Writer, model string, config *TranscriptionConfig,
+) error {
+	field := languageField
+	if model == ModelGPTTranscribe {
+		field = "languages[]"
+	}
 	if config.Language != "" {
-		if err := writer.WriteField("language", config.Language); err != nil {
+		if err := writer.WriteField(field, config.Language); err != nil {
 			return fmt.Errorf("failed to write language field: %w", err)
 		}
 	}
