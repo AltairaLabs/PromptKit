@@ -83,6 +83,8 @@ spec:
 | `stt` | `elevenlabs` | ElevenLabs Scribe |
 | `stt` | `cartesia` | Cartesia Ink |
 
+OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) every model the `openai` TTS type can use on its own API on January 6, 2027. Use another type for speech, or set `base_url` to a compatible server.
+
 Cartesia streams from `tts/websocket` under its `base_url`. Set `additional_config.ws_url` only when streaming needs a different address.
 
 An `openai` TTS entry sends the directives of the text's markup tags in the request's `instructions` field, on any model. `tts-1` and `tts-1-hd` accept the field and ignore it. To spend no persona tokens on tags such a model cannot act on, set `additional_config.instructions: false`: the service then offers no markup rubric and strips the tags. Programmatically, call `SetInstructions(false)` on the `tts.OpenAIService`.

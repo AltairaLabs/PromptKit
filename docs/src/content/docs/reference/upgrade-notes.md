@@ -160,6 +160,10 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Speech: OpenAI's models stop working on January 6, 2027
+
+OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` on that date, whatever PromptKit version you run. No model replaces them on the same API. An `openai` TTS provider now logs a warning when it is created, and the error OpenAI returns after the date says what happened. Move to an `elevenlabs`, `cartesia` or `gemini` TTS provider. Azure and servers at your own `base_url` are not affected by this date.
+
 ### Providers: Cartesia streaming follows `base_url`
 
 A `cartesia` TTS provider with a `base_url` used that server for `Synthesize` and still streamed from Cartesia's own, with the other server's key. `SynthesizeStream` now connects to `tts/websocket` under `base_url`. If your server does not serve that path, set `additional_config.ws_url` to the address streaming should use.

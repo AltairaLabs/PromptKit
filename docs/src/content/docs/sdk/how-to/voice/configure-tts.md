@@ -37,6 +37,10 @@ geminiTTS := tts.NewGemini(os.Getenv("GEMINI_API_KEY"))
 
 No constructor makes a network call.
 
+:::caution[OpenAI speech ends on January 6, 2027]
+OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` on that date and has no replacement on the same API. Use ElevenLabs, Cartesia or Gemini for new work, and move existing OpenAI services before then. PromptKit logs a warning when it creates a service on one of these models. OpenAI-compatible servers at your own `base_url` are not affected.
+:::
+
 On Vertex AI, `tts.NewGeminiOnVertex(cred, project, location)` builds the Gemini service with a GCP credential in place of the API key.
 
 ## Step 2: Set the voice, format and model
