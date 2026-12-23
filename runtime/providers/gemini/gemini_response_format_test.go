@@ -94,10 +94,10 @@ func TestApplyResponseFormatToMap_MatchesStructPath(t *testing.T) {
 
 	structSchema, err := json.Marshal(structReq.GenerationConfig.ResponseSchema)
 	require.NoError(t, err)
-	mapSchema, err := json.Marshal(mapCfg["responseSchema"])
+	mapSchema, err := json.Marshal(mapCfg["responseJsonSchema"])
 	require.NoError(t, err)
 	assert.JSONEq(t, string(structSchema), string(mapSchema),
-		"map and struct builders disagree on responseSchema")
+		"map and struct builders disagree on responseJsonSchema")
 }
 
 // TestApplyResponseFormatToMap_LeavesMapCleanWhenUnset keeps "caller asked for
@@ -111,7 +111,7 @@ func TestApplyResponseFormatToMap_LeavesMapCleanWhenUnset(t *testing.T) {
 		cfg := map[string]any{"maxOutputTokens": 100}
 		p.applyResponseFormatToMap(cfg, rf)
 		assert.NotContains(t, cfg, "responseMimeType")
-		assert.NotContains(t, cfg, "responseSchema")
+		assert.NotContains(t, cfg, "responseJsonSchema")
 	}
 }
 
@@ -178,7 +178,7 @@ func TestBuildToolRequest_SchemaOnlyOnToolFreeRounds(t *testing.T) {
 	for _, model := range []string{"gemini-2.5-flash", "gemini-3.7-flash"} {
 		t.Run(model+"/with_tools_drops_schema", func(t *testing.T) {
 			gen := toolRequestGenConfig(t, model, rf, true)
-			assert.NotContains(t, gen, "responseSchema",
+			assert.NotContains(t, gen, "responseJsonSchema",
 				"a schema sent alongside tools fails the turn (2.5) or prevents the model "+
 					"from ever answering (3.x)")
 			assert.NotContains(t, gen, "responseMimeType")
@@ -186,7 +186,7 @@ func TestBuildToolRequest_SchemaOnlyOnToolFreeRounds(t *testing.T) {
 
 		t.Run(model+"/without_tools_keeps_schema", func(t *testing.T) {
 			gen := toolRequestGenConfig(t, model, rf, false)
-			assert.Contains(t, gen, "responseSchema",
+			assert.Contains(t, gen, "responseJsonSchema",
 				"a tool-free round has no conflict and must honor the caller's schema")
 			assert.Equal(t, "application/json", gen["responseMimeType"])
 		})
@@ -199,7 +199,7 @@ func TestBuildToolRequest_SchemaOnlyOnToolFreeRounds(t *testing.T) {
 func TestBuildToolRequest_NoSchemaConfigured(t *testing.T) {
 	for _, withTools := range []bool{true, false} {
 		gen := toolRequestGenConfig(t, "gemini-2.5-flash", nil, withTools)
-		assert.NotContains(t, gen, "responseSchema")
+		assert.NotContains(t, gen, "responseJsonSchema")
 		assert.NotContains(t, gen, "responseMimeType")
 	}
 }

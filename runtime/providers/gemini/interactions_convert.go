@@ -326,17 +326,13 @@ func buildInteractionsTools(tools providers.ProviderTools) []interactionsTool {
 }
 
 // interactionsResponseFormat maps the caller's ResponseFormat.
-//
-// The schema is passed through UNSANITIZED, unlike generateContent: that path
-// strips keywords such as additionalProperties because Gemini's responseSchema
-// is an OpenAPI 3.0 subset, while this API accepts a full JSON Schema.
 func interactionsResponseFormat(rf *providers.ResponseFormat) *interactionsRespFmt {
 	if !wantsSchema(rf) {
 		return nil
 	}
 	out := &interactionsRespFmt{Type: stepTypeText, MIMEType: applicationJSON}
 	if rf.Type == providers.ResponseFormatJSONSchema && len(rf.JSONSchema) > 0 {
-		out.Schema = rf.JSONSchema
+		out.Schema = geminiJSONSchema(rf.JSONSchema)
 	}
 	return out
 }

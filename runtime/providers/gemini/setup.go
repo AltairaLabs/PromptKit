@@ -1,6 +1,7 @@
 package gemini
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -206,7 +207,9 @@ func buildFunctionDeclaration(tool ToolDefinition) map[string]interface{} {
 		funcDecl["description"] = tool.Description
 	}
 	if len(tool.Parameters) > 0 {
-		funcDecl["parameters"] = tool.Parameters
+		if raw, err := json.Marshal(tool.Parameters); err == nil {
+			funcDecl["parametersJsonSchema"] = geminiJSONSchema(raw)
+		}
 	}
 	return funcDecl
 }

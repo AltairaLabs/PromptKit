@@ -160,6 +160,12 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Gemini: tool and response schemas are sent whole
+
+A tool whose schema used a keyword such as `exclusiveMinimum`, `const` or `type: ["string", "null"]` made every Gemini request that offered it fail with a 400. Others, such as `$ref` and `additionalProperties`, were removed, so the model never saw them. Schemas now go to Gemini in the fields that take standard JSON Schema, on every API: `generateContent`, Interactions, Live and Vertex. The model may follow constraints it was not told about before.
+
+These still fail with a 400 and need fixing in the schema: `items` given as a list (use `prefixItems`), `exclusiveMinimum: true` (give the number), a limit given as a string, and a `$ref` to a definition that is not there.
+
 ### Providers: Cartesia streaming follows `base_url`
 
 A `cartesia` TTS provider with a `base_url` used that server for `Synthesize` and still streamed from Cartesia's own, with the other server's key. `SynthesizeStream` now connects to `tts/websocket` under `base_url`. If your server does not serve that path, set `additional_config.ws_url` to the address streaming should use.

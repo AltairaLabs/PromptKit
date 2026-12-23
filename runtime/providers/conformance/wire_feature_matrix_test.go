@@ -158,7 +158,7 @@ func wireProviderCases() []wireProviderCase {
 			// last request on the tool paths is that answer round, which
 			// carries the schema.
 			name:       "gemini_2.5",
-			marker:     "responseSchema",
+			marker:     "responseJsonSchema",
 			response:   geminiReply,
 			wantOnPath: allPaths(true),
 			build: func(t *testing.T, url string) providers.Provider {
@@ -171,7 +171,7 @@ func wireProviderCases() []wireProviderCase {
 		{
 			// The same rule for Gemini 3: the API, not the model, decides.
 			name:       "gemini_3",
-			marker:     "responseSchema",
+			marker:     "responseJsonSchema",
 			response:   geminiReply,
 			wantOnPath: allPaths(true),
 			build: func(t *testing.T, url string) providers.Provider {

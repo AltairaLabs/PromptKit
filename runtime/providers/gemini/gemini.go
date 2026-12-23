@@ -294,9 +294,9 @@ type geminiGenConfig struct {
 	Temperature      *float32              `json:"temperature,omitempty"`
 	TopP             *float32              `json:"topP,omitempty"`
 	TopK             *int                  `json:"topK,omitempty"`
-	MaxOutputTokens  int                   `json:"maxOutputTokens,omitempty"`  // 0 = no limit
-	ResponseMimeType string                `json:"responseMimeType,omitempty"` // "text/plain" or "application/json"
-	ResponseSchema   interface{}           `json:"responseSchema,omitempty"`   // JSON Schema for structured output
+	MaxOutputTokens  int                   `json:"maxOutputTokens,omitempty"`    // 0 = no limit
+	ResponseMimeType string                `json:"responseMimeType,omitempty"`   // "text/plain" or "application/json"
+	ResponseSchema   interface{}           `json:"responseJsonSchema,omitempty"` // JSON Schema for structured output
 	ThinkingConfig   *geminiThinkingConfig `json:"thinkingConfig,omitempty"`
 }
 
@@ -521,7 +521,7 @@ func (p *Provider) applyResponseFormatToMap(genConfig map[string]any, rf *provid
 		genConfig["responseMimeType"] = mime
 	}
 	if schema != nil {
-		genConfig["responseSchema"] = schema
+		genConfig["responseJsonSchema"] = schema
 	}
 }
 
@@ -535,7 +535,7 @@ func wantsSchema(rf *providers.ResponseFormat) bool {
 }
 
 // responseFormatFields maps a provider ResponseFormat onto Gemini's
-// responseMimeType / responseSchema pair. Returns zero values when nothing
+// responseMimeType / responseJsonSchema pair. Returns zero values when nothing
 // should be sent, so "text" and nil stay indistinguishable from unset.
 func responseFormatFields(rf *providers.ResponseFormat) (mimeType string, schema interface{}) {
 	if rf == nil {
@@ -550,13 +550,10 @@ func responseFormatFields(rf *providers.ResponseFormat) (mimeType string, schema
 		if len(rf.JSONSchema) == 0 {
 			return applicationJSON, nil
 		}
-		var parsed interface{}
-		if err := json.Unmarshal(rf.JSONSchema, &parsed); err != nil {
+		if !json.Valid(rf.JSONSchema) {
 			return applicationJSON, nil
 		}
-		// Gemini's responseSchema is an OpenAPI 3.0 subset and rejects
-		// standard JSON Schema keywords like $schema/additionalProperties.
-		return applicationJSON, sanitizeGeminiSchema(parsed)
+		return applicationJSON, geminiJSONSchema(rf.JSONSchema)
 	case providers.ResponseFormatText:
 		// Text is default, no changes needed
 		return "", nil
@@ -564,52 +561,27 @@ func responseFormatFields(rf *providers.ResponseFormat) (mimeType string, schema
 	return "", nil
 }
 
-// geminiUnsupportedSchemaKeys are JSON Schema keywords that Gemini's
-// responseSchema (an OpenAPI 3.0 Schema subset) does not accept and that cause
-// a 400 INVALID_ARGUMENT if present.
-var geminiUnsupportedSchemaKeys = map[string]bool{
-	"$schema":              true,
-	"$id":                  true,
-	"$ref":                 true,
-	"$defs":                true,
-	"definitions":          true,
-	"$comment":             true,
-	"additionalProperties": true,
-}
-
-// sanitizeGeminiSchema removes the JSON Schema keywords Gemini rejects from
-// every schema node, so a standard pack schema can be reused as a Gemini
-// responseSchema or function-declaration parameters block.
+// geminiJSONSchema prepares a caller's schema for the fields that take JSON
+// Schema: parametersJsonSchema and responseJsonSchema, and the Interactions
+// API's own. They accept standard keywords, unlike parameters and
+// responseSchema, whose OpenAPI subset refuses most of them with a 400.
 //
-// Walking schema structure rather than every map in the document matters:
-// these keys are also legal property NAMES. A pack whose data model has a
-// field called "definitions" or "additionalProperties" used to have that field
-// deleted from its own schema.
-func sanitizeGeminiSchema(v interface{}) interface{} {
-	node, ok := v.(map[string]interface{})
-	if !ok {
-		return v
+// Two things those fields do refuse carry no meaning, and are left out: a
+// keyword set to null (except default and const, whose value it may be) and a
+// $ref to another document, which nothing here can resolve.
+func geminiJSONSchema(raw json.RawMessage) json.RawMessage {
+	raw = types.NormalizeRawMessage(raw)
+	if string(bytes.TrimSpace(raw)) == "null" {
+		return json.RawMessage(`{}`)
 	}
-	schemaadapt.Walk(node, func(n map[string]any) {
-		for k := range geminiUnsupportedSchemaKeys {
-			delete(n, k)
-		}
-	})
-	return node
-}
-
-// sanitizeGeminiSchemaRaw is the same rewrite over raw JSON, for the tool
-// paths, which carry schemas as json.RawMessage.
-//
-// Tool parameters need it for exactly the same reason responseSchema does:
-// `Unknown name "additionalProperties" at 'tools[0].function_declarations[0]
-// .parameters': Cannot find field`. A pack tool schema that carries the
-// keyword — which it must, to work under OpenAI or Anthropic strict mode —
-// took down the whole request.
-func sanitizeGeminiSchemaRaw(raw json.RawMessage) json.RawMessage {
 	return schemaadapt.Rewrite(raw, func(n map[string]any) {
-		for k := range geminiUnsupportedSchemaKeys {
-			delete(n, k)
+		for k, v := range n {
+			if v == nil && k != "default" && k != "const" {
+				delete(n, k)
+			}
+		}
+		if ref, ok := n["$ref"].(string); ok && !strings.HasPrefix(ref, "#") {
+			delete(n, "$ref")
 		}
 	})
 }

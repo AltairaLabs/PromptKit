@@ -169,8 +169,8 @@ type StreamSessionConfig struct {
 
 	// Tools defines the function declarations available to the model.
 	// When tools are configured, the model will return structured tool calls
-	// instead of speaking them as text. Tool definitions should match the
-	// OpenAPI schema subset supported by Gemini.
+	// instead of speaking them as text. Their
+	// parameters are standard JSON Schema.
 	Tools []ToolDefinition
 
 	// OutputSampleRate is the sample rate in Hz for audio output from the model.
