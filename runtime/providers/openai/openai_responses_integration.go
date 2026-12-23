@@ -2,7 +2,6 @@
 package openai
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -1045,7 +1044,7 @@ func (p *Provider) streamResponsesResponse(
 	idleBody := providers.NewIdleTimeoutReader(body, p.StreamIdleTimeout())
 	defer idleBody.Close()
 
-	scanner := bufio.NewScanner(idleBody)
+	scanner := providers.NewSSEScanner(idleBody)
 	var sb strings.Builder
 	totalTokens := 0
 	var accumulatedToolCalls []types.MessageToolCall
@@ -1065,19 +1064,7 @@ func (p *Provider) streamResponsesResponse(
 		default:
 		}
 
-		line := scanner.Text()
-
-		// Skip empty lines and comments
-		if line == "" || strings.HasPrefix(line, ":") {
-			continue
-		}
-
-		// Parse SSE data
-		if !strings.HasPrefix(line, "data: ") {
-			continue
-		}
-
-		data := strings.TrimPrefix(line, "data: ")
+		data := scanner.Data()
 		if data == sseStreamDone {
 			p.sendFinalChunk(outChan, sb.String(), accumulatedToolCalls, totalTokens, usage)
 			return

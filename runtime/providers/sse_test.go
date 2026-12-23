@@ -1,7 +1,10 @@
 package providers
 
 import (
+	"bufio"
 	"bytes"
+	"errors"
+	"io"
 	"strings"
 	"testing"
 )
@@ -216,3 +219,24 @@ data: event3
 		t.Errorf("Expected 3 events, got %d", count)
 	}
 }
+
+func TestSSEScanner_LongLines(t *testing.T) {
+	long := strings.Repeat("x", 1<<20)
+	s := NewSSEScanner(strings.NewReader("data: " + long + "\ndata: next\n"))
+	var got []string
+	for s.Scan() {
+		got = append(got, s.Data())
+	}
+	if s.Err() != nil || len(got) != 2 || got[0] != long || got[1] != "next" {
+		t.Errorf("got %d events, error %v; want the long one and the next", len(got), s.Err())
+	}
+
+	s = NewSSEScanner(io.MultiReader(strings.NewReader("data: "), io.LimitReader(endless{}, maxSSELine)))
+	if s.Scan() || !errors.Is(s.Err(), bufio.ErrTooLong) {
+		t.Errorf("a line over the limit: error %v, want %v", s.Err(), bufio.ErrTooLong)
+	}
+}
+
+type endless struct{}
+
+func (endless) Read(p []byte) (int, error) { return len(p), nil }
