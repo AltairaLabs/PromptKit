@@ -42,7 +42,7 @@ const (
 	realtimeDefaultVoice = VoiceMarin
 
 	// realtimeTries is how many times a text is asked for before a reply with
-	// no sound in it is an error.
+	// no sound in it is an error, which a caller does not retry again.
 	realtimeTries = 3
 
 	// The range of the Realtime API's speed.
@@ -463,7 +463,7 @@ func (r *realtimeSpeech) start(session realtimeSession) error {
 		return nil
 	}
 	if errors.Is(r.err, io.EOF) {
-		return NewSynthesisError(providerOpenAI, "", "the model returned no audio", nil, true)
+		return NewSynthesisError(providerOpenAI, "", "the model returned no audio", nil, false)
 	}
 	return r.err
 }

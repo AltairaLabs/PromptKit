@@ -544,7 +544,7 @@ func TestOpenAIRealtime_Errors(t *testing.T) {
 			"no such voice", tts.ErrInvalidVoice, false},
 		"no quota by type": {`{"type":"error","error":{"type":"insufficient_quota","message":"pay"}}`, "pay",
 			tts.ErrQuotaExceeded, false},
-		"no audio": {spoken, "no audio", nil, true},
+		"no audio": {spoken, "no audio", nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := speak(tc.event)
