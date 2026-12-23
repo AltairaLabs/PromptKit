@@ -79,6 +79,31 @@ func TestGeminiResponseSchema_IsSentWhole(t *testing.T) {
 	assert.NotContains(t, cfg, "responseSchema")
 }
 
+// A schema with nothing to drop goes out byte for byte: the model writes fields
+// in the order the schema lists them, and a large integer must not be rounded.
+func TestGeminiSchema_IsNotRewritten(t *testing.T) {
+	const schema = `{"type":"object","properties":{"reasoning":{"type":"string"},` +
+		`"answer":{"type":"integer","enum":[9007199254740993]}}}`
+	built, err := newSchemaTestProvider(t).BuildTooling([]*providers.ToolDescriptor{
+		{Name: "t", InputSchema: json.RawMessage(schema)}})
+	require.NoError(t, err)
+	assert.Equal(t, schema, string(wire(t, built.(geminiToolDeclaration).FunctionDeclarations[0])["parametersJsonSchema"]))
+
+	rf := &providers.ResponseFormat{Type: providers.ResponseFormatJSONSchema, JSONSchema: json.RawMessage(schema)}
+	var req geminiRequest
+	newSchemaTestProvider(t).applyResponseFormat(&req, rf)
+	assert.Equal(t, schema, string(wire(t, req.GenerationConfig)["responseJsonSchema"]))
+	assert.Equal(t, schema, string(interactionsResponseFormat(rf).Schema))
+}
+
+// A response schema that is not JSON fails the request on the Interactions API,
+// rather than leaving the answer unconstrained.
+func TestInteractionsResponseFormat_InvalidSchemaIsNotReplaced(t *testing.T) {
+	_, err := json.Marshal(interactionsResponseFormat(&providers.ResponseFormat{
+		Type: providers.ResponseFormatJSONSchema, JSONSchema: json.RawMessage(`{"type":"object",`)}))
+	require.Error(t, err)
+}
+
 // The JSON Schema fields refuse a keyword set to null and a reference to
 // another document. Both carry nothing, so they are left out.
 func TestGeminiSchema_DropsWhatTheAPIRefuses(t *testing.T) {
@@ -95,6 +120,9 @@ func TestGeminiSchema_DropsWhatTheAPIRefuses(t *testing.T) {
 		"a property named $ref": {
 			`{"type":"object","properties":{"$ref":{"type":"string"}}}`,
 			`{"type":"object","properties":{"$ref":{"type":"string"}}}`},
+		"reference by the schema's own $id": {
+			`{"$id":"https://x/s.json","type":"object","required":null,"properties":{"a":{"$ref":"https://x/s.json#/$defs/A"}}}`,
+			`{"$id":"https://x/s.json","type":"object","properties":{"a":{"$ref":"https://x/s.json#/$defs/A"}}}`},
 		"null": {`null`, `{}`},
 		"none": {``, `{}`},
 	} {

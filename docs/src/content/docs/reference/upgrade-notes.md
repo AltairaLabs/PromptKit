@@ -166,7 +166,9 @@ OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `tts-1`
 
 ### Gemini: tool and response schemas are sent whole
 
-A tool whose schema used a keyword such as `exclusiveMinimum`, `const` or `type: ["string", "null"]` made every Gemini request that offered it fail with a 400. Others, such as `$ref` and `additionalProperties`, were removed, so the model never saw them. Schemas now go to Gemini in the fields that take standard JSON Schema, on every API: `generateContent`, Interactions, Live and Vertex. The model may follow constraints it was not told about before.
+A tool whose schema used a keyword such as `exclusiveMinimum`, `const` or `type: ["string", "null"]` made every Gemini request that offered it fail with a 400. Others, such as `$ref` and `additionalProperties`, were removed, so the model never saw them. Schemas now go to Gemini in the fields that take standard JSON Schema, on every API: `generateContent`, Interactions, Live and Vertex. The model may follow constraints it was not told about before, and it writes a response's fields in the order the schema lists them, not alphabetically.
+
+Two things are still left out, because Gemini refuses them: a keyword set to `null`, and a `$ref` to another document.
 
 These still fail with a 400 and need fixing in the schema: `items` given as a list (use `prefixItems`), `exclusiveMinimum: true` (give the number), a limit given as a string, and a `$ref` to a definition that is not there.
 

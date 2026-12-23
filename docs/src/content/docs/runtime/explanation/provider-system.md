@@ -119,7 +119,7 @@ Tool definitions differ in the same way. Runtime hands every provider a `ToolDes
 ```
 
 ```json
-{ "function_declarations": [ { "name": "get_weather", "description": "...", "parameters": { } } ] }
+{ "function_declarations": [ { "name": "get_weather", "description": "...", "parametersJsonSchema": { } } ] }
 ```
 
 The first shape is OpenAI's, the second Claude's, the third Gemini's. Callers see none of it.

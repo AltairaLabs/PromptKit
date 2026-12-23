@@ -2,6 +2,7 @@ package gemini
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -332,7 +333,10 @@ func interactionsResponseFormat(rf *providers.ResponseFormat) *interactionsRespF
 	}
 	out := &interactionsRespFmt{Type: stepTypeText, MIMEType: applicationJSON}
 	if rf.Type == providers.ResponseFormatJSONSchema && len(rf.JSONSchema) > 0 {
-		out.Schema = geminiJSONSchema(rf.JSONSchema)
+		out.Schema = rf.JSONSchema
+		if json.Valid(rf.JSONSchema) {
+			out.Schema = geminiJSONSchema(rf.JSONSchema)
+		}
 	}
 	return out
 }

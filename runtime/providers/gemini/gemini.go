@@ -568,22 +568,48 @@ func responseFormatFields(rf *providers.ResponseFormat) (mimeType string, schema
 //
 // Two things those fields do refuse carry no meaning, and are left out: a
 // keyword set to null (except default and const, whose value it may be) and a
-// $ref to another document, which nothing here can resolve.
+// $ref to another document, which nothing here can resolve. A schema with
+// neither is returned as it is, because the model writes fields in the order
+// the schema lists them.
 func geminiJSONSchema(raw json.RawMessage) json.RawMessage {
 	raw = types.NormalizeRawMessage(raw)
 	if string(bytes.TrimSpace(raw)) == "null" {
 		return json.RawMessage(`{}`)
 	}
+	var doc map[string]any
+	if json.Unmarshal(raw, &doc) != nil {
+		return raw
+	}
+	id, _ := doc["$id"].(string)
+	clean := true
+	schemaadapt.Walk(doc, func(n map[string]any) {
+		clean = clean && len(refusedSchemaKeys(n, id)) == 0
+	})
+	if clean {
+		return raw
+	}
 	return schemaadapt.Rewrite(raw, func(n map[string]any) {
-		for k, v := range n {
-			if v == nil && k != "default" && k != "const" {
-				delete(n, k)
-			}
-		}
-		if ref, ok := n["$ref"].(string); ok && !strings.HasPrefix(ref, "#") {
-			delete(n, "$ref")
+		for _, k := range refusedSchemaKeys(n, id) {
+			delete(n, k)
 		}
 	})
+}
+
+// refusedSchemaKeys lists the keywords of one schema node that Gemini's JSON
+// Schema fields refuse. id is the document's own $id.
+func refusedSchemaKeys(n map[string]any, id string) []string {
+	var out []string
+	for k, v := range n {
+		if v == nil && k != "default" && k != "const" {
+			out = append(out, k)
+		}
+	}
+	if ref, ok := n["$ref"].(string); ok {
+		if document, _, _ := strings.Cut(ref, "#"); document != "" && document != id {
+			out = append(out, "$ref")
+		}
+	}
+	return out
 }
 
 // handleGeminiFinishReason processes error finish reasons from Gemini responses
