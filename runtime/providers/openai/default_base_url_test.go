@@ -26,6 +26,8 @@ func TestNewProviderFromConfig_AddressAndKey(t *testing.T) {
 		"platform, other case":  {ProviderConfig{Platform: "Azure", PlatformConfig: azure}, deployment, "azure", ""},
 		"platform, no endpoint": {ProviderConfig{Platform: "azure"}, "", "azure", ""},
 		"unknown platform":      {ProviderConfig{Platform: "other"}, "", "other", "env"},
+		"platform and a base URL": {ProviderConfig{Platform: "azure", PlatformConfig: azure, BaseURL: "https://gw"},
+			"https://gw", "azure", "env"},
 		"platform and a key": {ProviderConfig{PlatformConfig: azure, Credential: credentials.NewAPIKeyCredential("own")},
 			deployment, "azure", "own"},
 	} {

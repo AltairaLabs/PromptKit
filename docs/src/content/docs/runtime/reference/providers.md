@@ -737,7 +737,7 @@ func ContextStopError(ctx context.Context, err error) error
 ContextStopError returns err as an error that names why ctx ended, when it has: it matches both ctx.Err\(\) and context.Cause\(ctx\). net/http reports a request whose context ended with the context's cause, which may match neither a deadline nor a cancellation \(an idle timeout, a turn's ExecutionTimeout, a stop at a limit\); this puts the stop back in the chain. It returns err unchanged while ctx is live or err already names both.
 
 <a name="DefaultBaseURL"></a>
-## func [DefaultBaseURL](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L473>)
+## func [DefaultBaseURL](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L481>)
 
 ```go
 func DefaultBaseURL(providerType string) string
@@ -858,7 +858,7 @@ func HostFromURL(raw string) string
 HostFromURL extracts only the host portion \(without scheme or path\) from a URL string, intended for use as a Prometheus label on streaming metrics. It returns an empty string on a parse error or when the URL has no host; callers treat an empty label as an unknown host.
 
 <a name="HostingPlatform"></a>
-## func [HostingPlatform](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L459>)
+## func [HostingPlatform](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L467>)
 
 ```go
 func HostingPlatform(platform string, pc *PlatformConfig) string
@@ -867,7 +867,7 @@ func HostingPlatform(platform string, pc *PlatformConfig) string
 HostingPlatform returns the platform a chat provider is hosted on, azure, bedrock or vertex, or "" when it is on none. The name is platform or, when that is empty, pc.Type, in any case. Any other name is a label, not a host.
 
 <a name="IgnoresPlatform"></a>
-## func [IgnoresPlatform](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L648>)
+## func [IgnoresPlatform](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L656>)
 
 ```go
 func IgnoresPlatform(providerType string) bool
@@ -2301,7 +2301,7 @@ type ContextWindowProvider interface {
 ```
 
 <a name="Credential"></a>
-## type [Credential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L264-L270>)
+## type [Credential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L267-L273>)
 
 Credential applies authentication to HTTP requests. This is the interface that providers use to authenticate requests.
 
@@ -2405,7 +2405,7 @@ type EmbeddingProviderFactory func(spec EmbeddingProviderSpec) (EmbeddingProvide
 ```
 
 <a name="IgnoreEmbeddingPlatforms"></a>
-### func [IgnoreEmbeddingPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L669>)
+### func [IgnoreEmbeddingPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L677>)
 
 ```go
 func IgnoreEmbeddingPlatforms(providerType string, inner EmbeddingProviderFactory) EmbeddingProviderFactory
@@ -2928,7 +2928,7 @@ type MediaLoaderConfig struct {
 ```
 
 <a name="MediaScoped"></a>
-## type [MediaScoped](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L377-L379>)
+## type [MediaScoped](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L380-L382>)
 
 MediaScoped is implemented by a provider that can give one conversation a view of itself with that conversation's MediaSettings. The view shares the provider's clients and state; only the media settings differ, so a host that shares one provider across conversations keeps each one's store and network policy its own. Setting them on the shared provider \(MediaStorageConfigurable\) lets the last conversation opened decide for all.
 
@@ -2939,7 +2939,7 @@ type MediaScoped interface {
 ```
 
 <a name="MediaSettings"></a>
-## type [MediaSettings](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L366-L369>)
+## type [MediaSettings](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L369-L372>)
 
 MediaSettings are the media options one conversation applies: the store that resolves storage references, and whether URL media may be fetched from non\-public addresses. A zero field keeps the provider's own setting.
 
@@ -2951,7 +2951,7 @@ type MediaSettings struct {
 ```
 
 <a name="MediaStorageConfigurable"></a>
-## type [MediaStorageConfigurable](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L351-L353>)
+## type [MediaStorageConfigurable](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L354-L356>)
 
 MediaStorageConfigurable is implemented by any provider embedding \*BaseProvider. CreateProviderFromSpec uses it to inject the media storage service so providers can resolve MediaContent.StorageReference values at request\-build time.
 
@@ -3210,7 +3210,7 @@ type OutputAudioReporter interface {
 ```
 
 <a name="PlatformConfig"></a>
-## type [PlatformConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L273>)
+## type [PlatformConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L276>)
 
 PlatformConfig is an alias for credentials.PlatformConfig.
 
@@ -3360,7 +3360,7 @@ type Pricing struct {
 ```
 
 <a name="PrivateNetworkMediaConfigurable"></a>
-## type [PrivateNetworkMediaConfigurable](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L359-L361>)
+## type [PrivateNetworkMediaConfigurable](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L362-L364>)
 
 PrivateNetworkMediaConfigurable is implemented by any provider embedding \*BaseProvider. It lets a host that trusts every media URL it passes allow fetching them from non\-public addresses; see MediaLoaderConfig.AllowPrivateNetworks.
 
@@ -3400,13 +3400,13 @@ type Provider interface {
 ```
 
 <a name="CreateProviderFromSpec"></a>
-### func [CreateProviderFromSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L390>)
+### func [CreateProviderFromSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L394>)
 
 ```go
 func CreateProviderFromSpec(spec ProviderSpec) (Provider, error)
 ```
 
-CreateProviderFromSpec creates a provider implementation from a spec. A spec that sets BaseURL gets the credential its config names or none, never the type's default environment variable \(credentials.ForBaseURL\). It fills in spec.BaseURL with the type's default \(OpenAI, Gemini, Claude, Ollama and vLLM have one\) when it is empty, calls the factory registered for spec.Type, then applies the spec's timeouts, stream retry and concurrency settings, stream observer, HTTP transport, rate limit, custom headers, media storage and message metadata template to the provider. It returns an UnsupportedProviderError when no factory is registered for spec.Type.
+CreateProviderFromSpec creates a provider implementation from a spec. A spec that sets BaseURL gets the credential its config names or none, never the type's default environment variable \(credentials.ForBaseURL\). It fills in spec.BaseURL with the type's default \(OpenAI, Gemini, Claude, Ollama and vLLM have one\) when it is empty, except on a hosting platform, whose address the factory derives from PlatformConfig. It calls the factory registered for spec.Type, then applies the spec's timeouts, stream retry and concurrency settings, stream observer, HTTP transport, rate limit, custom headers, media storage and message metadata template to the provider. It returns an UnsupportedProviderError when no factory is registered for spec.Type.
 
 <a name="ProviderCallEnd"></a>
 ## type [ProviderCallEnd](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L189-L206>)
@@ -3529,7 +3529,7 @@ type ProviderFactory func(spec ProviderSpec) (Provider, error)
 ```
 
 <a name="CredentialFactory"></a>
-### func [CredentialFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L715>)
+### func [CredentialFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L723>)
 
 ```go
 func CredentialFactory(withCred, withoutCred ProviderFactory) ProviderFactory
@@ -3551,7 +3551,7 @@ providers.RegisterProviderFactory("claude", providers.CredentialFactory(
 ```
 
 <a name="IgnorePlatforms"></a>
-### func [IgnorePlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L657>)
+### func [IgnorePlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L665>)
 
 ```go
 func IgnorePlatforms(providerType string, inner ProviderFactory) ProviderFactory
@@ -3560,7 +3560,7 @@ func IgnorePlatforms(providerType string, inner ProviderFactory) ProviderFactory
 IgnorePlatforms wraps the factory of a provider type no platform hosts and records the type for IgnoresPlatform. A spec that names a platform is built without it, against its own endpoint and with its own credential, and a warning says the platform has no effect.
 
 <a name="NeedsPlatformCredential"></a>
-### func [NeedsPlatformCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L693>)
+### func [NeedsPlatformCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L701>)
 
 ```go
 func NeedsPlatformCredential(inner ProviderFactory) ProviderFactory
@@ -3569,7 +3569,7 @@ func NeedsPlatformCredential(inner ProviderFactory) ProviderFactory
 NeedsPlatformCredential wraps the factory a vendor's provider type uses without a credential. A spec hosted on a platform is refused there: built without its platform, the provider would call the vendor with the key in the environment. One with a base URL still names where it calls, and is built.
 
 <a name="RejectPlatforms"></a>
-### func [RejectPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L630>)
+### func [RejectPlatforms](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L638>)
 
 ```go
 func RejectPlatforms(rejected map[string]bool, inner ProviderFactory) ProviderFactory
@@ -3604,7 +3604,7 @@ func (e *ProviderHTTPError) Error() string
 Error redacts credential\-bearing query parameters in the URL. Some providers authenticate via the query string, so an unredacted URL in an error message writes a live credential to every log that touches it.
 
 <a name="ProviderSpec"></a>
-## type [ProviderSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L144-L249>)
+## type [ProviderSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L144-L252>)
 
 ProviderSpec holds the configuration needed to create a provider instance
 
@@ -3629,15 +3629,18 @@ type ProviderSpec struct {
     BaseDir string
 
     // Credential holds the resolved credential for this provider.
-    // If nil, providers fall back to environment variable lookup.
+    // If nil, providers fall back to environment variable lookup, except on
+    // Azure, Bedrock and Vertex: openai, claude and gemini are refused there
+    // without a credential unless BaseURL is set.
     Credential Credential
 
     // Platform identifies the hosting platform (e.g., "bedrock", "vertex", "azure").
-    // Empty string means direct API access to the provider.
+    // When it is empty, PlatformConfig.Type names the platform. With neither, the
+    // provider calls its own API directly.
     Platform string
 
-    // PlatformConfig holds platform-specific configuration.
-    // Only set when Platform is non-empty.
+    // PlatformConfig holds platform-specific configuration. Its Type names the
+    // platform when Platform is empty.
     PlatformConfig *PlatformConfig
 
     // UnsupportedParams lists sampling parameters the model does not take
@@ -3718,7 +3721,7 @@ type ProviderSpec struct {
 ```
 
 <a name="ProviderSpec.HasCredential"></a>
-### func \(\*ProviderSpec\) [HasCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L685>)
+### func \(\*ProviderSpec\) [HasCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L693>)
 
 ```go
 func (s *ProviderSpec) HasCredential() bool
@@ -3803,7 +3806,7 @@ type RankedDocument struct {
 ```
 
 <a name="RateLimitOptions"></a>
-## type [RateLimitOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L257-L260>)
+## type [RateLimitOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L260-L263>)
 
 RateLimitOptions is a token\-bucket limit on one provider instance's outbound requests: RequestsPerSecond sustained, with up to Burst sent at once. Every HTTP request the provider sends \(a Predict, a PredictStream, and each retry attempt of either\) takes one token, waiting for it before the request goes out. A RequestsPerSecond of zero or less is unlimited; a Burst below 1 counts as 1. The wait respects the request's context.
 
@@ -5738,7 +5741,7 @@ func (e *UnsupportedContentError) Error() string
 Error returns the message, naming the part when PartIndex is not negative.
 
 <a name="UnsupportedProviderError"></a>
-## type [UnsupportedProviderError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L581-L583>)
+## type [UnsupportedProviderError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L589-L591>)
 
 UnsupportedProviderError is returned when no factory is registered for a provider type. When the type names a hosting platform \(bedrock, vertex or azure\), the message says which vendor types to use instead.
 
@@ -5749,7 +5752,7 @@ type UnsupportedProviderError struct {
 ```
 
 <a name="UnsupportedProviderError.Error"></a>
-### func \(\*UnsupportedProviderError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L600>)
+### func \(\*UnsupportedProviderError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L608>)
 
 ```go
 func (e *UnsupportedProviderError) Error() string
@@ -5758,7 +5761,7 @@ func (e *UnsupportedProviderError) Error() string
 Error returns the error message for this unsupported provider error.
 
 <a name="UnsupportedProviderPlatformError"></a>
-## type [UnsupportedProviderPlatformError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L614-L617>)
+## type [UnsupportedProviderPlatformError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L622-L625>)
 
 UnsupportedProviderPlatformError is returned when a provider type is recognized but the requested platform does not host that vendor's models \(for example openai on vertex\). It is returned at provider construction, so the failure surfaces at configuration time rather than on the first request.
 
@@ -5770,7 +5773,7 @@ type UnsupportedProviderPlatformError struct {
 ```
 
 <a name="UnsupportedProviderPlatformError.Error"></a>
-### func \(\*UnsupportedProviderPlatformError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L620>)
+### func \(\*UnsupportedProviderPlatformError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/registry.go#L628>)
 
 ```go
 func (e *UnsupportedProviderPlatformError) Error() string

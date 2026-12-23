@@ -150,6 +150,22 @@ func TestSpec_PlatformNeedsItsCredential(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, calledURL(t, p), "https://gw.example/v1/")
 
+	// An unknown platform's credential is not for the vendor.
+	p, err = providers.CreateProviderFromSpec(providers.ProviderSpec{
+		ID: "p", Type: "openai", Model: "m", Platform: "azure-openai", Credential: tenantCredential{}})
+	require.NoError(t, err)
+	assert.NotContains(t, calledURL(t, p), "openai.com")
+
+	// imagen refuses Vertex however it is named.
+	for _, spec := range []providers.ProviderSpec{
+		{ID: "p", Type: "imagen", Platform: "Vertex", Credential: tenantCredential{}},
+		{ID: "p", Type: "imagen", PlatformConfig: &providers.PlatformConfig{Type: "vertex"}, Credential: tenantCredential{}},
+	} {
+		_, err = providers.CreateProviderFromSpec(spec)
+		var refused *providers.UnsupportedProviderPlatformError
+		require.ErrorAs(t, err, &refused)
+	}
+
 	var seen string
 	providers.RegisterProviderFactory("stub-sees-platform", func(spec providers.ProviderSpec) (providers.Provider, error) {
 		seen = spec.Platform

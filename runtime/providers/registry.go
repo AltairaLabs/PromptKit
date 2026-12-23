@@ -161,15 +161,18 @@ type ProviderSpec struct {
 	BaseDir string
 
 	// Credential holds the resolved credential for this provider.
-	// If nil, providers fall back to environment variable lookup.
+	// If nil, providers fall back to environment variable lookup, except on
+	// Azure, Bedrock and Vertex: openai, claude and gemini are refused there
+	// without a credential unless BaseURL is set.
 	Credential Credential
 
 	// Platform identifies the hosting platform (e.g., "bedrock", "vertex", "azure").
-	// Empty string means direct API access to the provider.
+	// When it is empty, PlatformConfig.Type names the platform. With neither, the
+	// provider calls its own API directly.
 	Platform string
 
-	// PlatformConfig holds platform-specific configuration.
-	// Only set when Platform is non-empty.
+	// PlatformConfig holds platform-specific configuration. Its Type names the
+	// platform when Platform is empty.
 	PlatformConfig *PlatformConfig
 
 	// UnsupportedParams lists sampling parameters the model does not take
@@ -382,19 +385,21 @@ type MediaScoped interface {
 // A spec that sets BaseURL gets the credential its config names or none, never
 // the type's default environment variable (credentials.ForBaseURL).
 // It fills in spec.BaseURL with the type's default (OpenAI, Gemini, Claude,
-// Ollama and vLLM have one) when it is empty, calls the factory registered for
+// Ollama and vLLM have one) when it is empty, except on a hosting platform,
+// whose address the factory derives from PlatformConfig. It calls the factory registered for
 // spec.Type, then applies the spec's timeouts, stream retry and concurrency
 // settings, stream observer, HTTP transport, rate limit, custom headers, media
 // storage and message metadata template to the provider. It returns an UnsupportedProviderError
 // when no factory is registered for spec.Type.
 func CreateProviderFromSpec(spec ProviderSpec) (Provider, error) {
+	if host := HostingPlatform(spec.Platform, spec.PlatformConfig); host != "" &&
+		(isVendorChatType(spec.Type) || IgnoresPlatform(spec.Type)) {
+		spec.Platform = host
+	}
 	if spec.Platform != "" && spec.BaseURL == "" && IgnoresPlatform(spec.Type) {
 		// The call goes to the type's default address, not to the platform. With
 		// a base_url the host chose the credential for that server.
 		spec.Credential = credentials.WithoutPlatform(spec.Credential)
-	}
-	if host := HostingPlatform(spec.Platform, spec.PlatformConfig); host != "" && isVendorChatType(spec.Type) {
-		spec.Platform = host
 	}
 	spec.Credential = credentials.ForBaseURL(spec.Credential, spec.ID, spec.Type, spec.BaseURL)
 	baseURL := defaultBaseURLForSpec(&spec)
@@ -437,7 +442,10 @@ func defaultBaseURLForSpec(spec *ProviderSpec) string {
 	// platform's own from PlatformConfig when the base URL is empty (#1010,
 	// #1029), and when it cannot, the platform's credential must not go to the
 	// vendor.
-	if HostingPlatform(spec.Platform, spec.PlatformConfig) != "" && isVendorChatType(spec.Type) {
+	// Nor does the credential of a platform this package does not know.
+	hosted := HostingPlatform(spec.Platform, spec.PlatformConfig) != "" ||
+		(spec.Platform != "" && credentials.IsNonKey(spec.Credential))
+	if hosted && isVendorChatType(spec.Type) {
 		return ""
 	}
 	return DefaultBaseURL(spec.Type)

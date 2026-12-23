@@ -323,7 +323,9 @@ func NewProviderFromConfig(cfg *ProviderConfig) *Provider {
 	}
 	var bp providers.BaseProvider
 	var apiKey string
-	if cfg.Credential != nil || host != "" { // a platform host never gets OpenAI's key
+	// The platform's own address never gets OpenAI's key. A base URL is a server
+	// the caller chose, and gets it as it does off a platform.
+	if cfg.Credential != nil || (host != "" && cfg.BaseURL == "") {
 		bp, apiKey = providers.NewBaseProviderWithCredential(
 			cfg.ID, cfg.IncludeRawOutput, httpClientTimeout, cfg.Credential,
 		)

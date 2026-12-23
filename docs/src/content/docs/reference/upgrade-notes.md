@@ -164,7 +164,9 @@ Unreleased holds changes that are on `main` and in no release.
 
 A Go constructor given an empty base URL, such as `openai.NewProvider("openai", model, "", defaults, false)`, failed on its first call with `unsupported protocol scheme`. It now uses the vendor's own API, or the local port for `ollama` and `vllm`, as a provider in a config file always did. `providers.DefaultBaseURL(type)` returns the address. No change is needed.
 
-An `openai`, `claude` or `gemini` spec in Go that names Azure, Bedrock or Vertex and has neither a credential nor a base URL is now refused when it is built: `openai provider "p" on azure needs a platform credential`. Its calls already failed. The platform may be named in `Platform` or only in `PlatformConfig.Type`, which used to be ignored. Resolve the credential with `credentials.Resolve`, as the SDK does.
+An `openai`, `claude` or `gemini` spec in Go that names Azure, Bedrock or Vertex and has neither a credential nor a base URL is now refused when it is built: `openai provider "p" on azure needs a platform credential`.
+
+The platform now counts in any letter case, and when only `PlatformConfig.Type` names it. Such a provider used to call the vendor's own API, with the environment's key or the platform's credential. It now calls the platform. If you want the vendor's API, remove the platform. Resolve the credential with `credentials.Resolve`, as the SDK does.
 
 ### Images: `imagen` uses Google's Gemini image models
 
