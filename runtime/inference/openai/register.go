@@ -45,7 +45,12 @@ func newFromSpec(spec inference.ProviderSpec) (inference.Provider, error) {
 	if err != nil {
 		return nil, err
 	}
+	mode, err := apiModeFromConfig(spec)
+	if err != nil {
+		return nil, err
+	}
 	return New(Config{
+		APIMode: mode,
 		APIKey:  key,
 		BaseURL: spec.BaseURL,
 		Model:   spec.Model,
@@ -73,11 +78,27 @@ func newNemoGuardFromSpec(spec inference.ProviderSpec) (inference.Provider, erro
 		return nil, err
 	}
 	return New(Config{
+		APIMode: APIModeCompletions,
 		APIKey:  key,
 		BaseURL: spec.BaseURL,
 		Model:   model,
 		Timeout: timeout,
 	})
+}
+
+// apiModeFromConfig reads additional_config.api_mode, which must be a string.
+// New checks its value.
+func apiModeFromConfig(spec inference.ProviderSpec) (string, error) {
+	raw, set := spec.AdditionalConfig["api_mode"]
+	if !set {
+		return "", nil
+	}
+	mode, ok := raw.(string)
+	if !ok {
+		return "", fmt.Errorf("inference: %s: api_mode must be %s or %s, got %v",
+			spec.Type, APIModeDecisions, APIModeCompletions, raw)
+	}
+	return mode, nil
 }
 
 // checkTimeoutConflict rejects a spec that sets the per-call timeout twice:
