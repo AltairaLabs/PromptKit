@@ -20,7 +20,7 @@ import (
 // pause between them: a slow but live stream.
 func pausingStreamServer(t *testing.T, pause time.Duration) *httptest.Server {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		flusher := w.(http.Flusher)
 		chunk := func(delta string) {
@@ -29,7 +29,11 @@ func pausingStreamServer(t *testing.T, pause time.Duration) *httptest.Server {
 			flusher.Flush()
 		}
 		chunk("slow ")
-		time.Sleep(pause)
+		select {
+		case <-time.After(pause):
+		case <-r.Context().Done(): // the client gave up
+			return
+		}
 		chunk("reply")
 		_, _ = io.WriteString(w, `data: {"id":"c1","object":"chat.completion.chunk","model":"gpt-4o",`+
 			`"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`+"\n\n")
@@ -80,7 +84,7 @@ func TestStreamIdleTimeoutOff_SlowStreamCompletes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "slow reply", text)
 
-	_, err = streamText(t, spec(pausingStreamServer(t, pause).URL, 20*time.Millisecond))
-	require.Error(t, err, "a 20ms idle timeout must cut off an 80ms pause")
+	_, err = streamText(t, spec(pausingStreamServer(t, time.Minute).URL, 20*time.Millisecond))
+	require.Error(t, err, "a 20ms idle timeout must cut off a longer pause")
 	assert.True(t, providers.IsStreamIdleTimeout(err), "error %v is not a stream idle timeout", err)
 }

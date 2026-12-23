@@ -11,9 +11,11 @@ type ToolGroup = stage.ToolGroup
 
 // WithToolSearch has the model search for the tools it needs instead of being
 // sent every tool definition on every call, for a conversation with many tools
-// (about 30 or more). It uses the provider's own tool search, which Claude has
-// from version 4.5 on. A provider or model without one is sent every definition
-// as before, with a warning.
+// (about 30 or more). That leaves more of the context free, and costs less while
+// the provider has not cached the definitions. It uses the provider's own tool
+// search, which Claude has from version 4.5 on and OpenAI's Responses API from
+// GPT-5.4 on. A provider or model without one is sent every definition as before,
+// with a warning.
 //
 // What the model may call does not change. The capability tools (workflow, skill,
 // memory, ...) are always sent; name others the model uses on most turns with

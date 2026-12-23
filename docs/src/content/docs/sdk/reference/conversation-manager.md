@@ -6323,13 +6323,13 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithToolSearch"></a>
-### func [WithToolSearch](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_search.go#L31>)
+### func [WithToolSearch](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_search.go#L33>)
 
 ```go
 func WithToolSearch(opts ...ToolSearchOption) Option
 ```
 
-WithToolSearch has the model search for the tools it needs instead of being sent every tool definition on every call, for a conversation with many tools \(about 30 or more\). It uses the provider's own tool search, which Claude has from version 4.5 on. A provider or model without one is sent every definition as before, with a warning.
+WithToolSearch has the model search for the tools it needs instead of being sent every tool definition on every call, for a conversation with many tools \(about 30 or more\). That leaves more of the context free, and costs less while the provider has not cached the definitions. It uses the provider's own tool search, which Claude has from version 4.5 on and OpenAI's Responses API from GPT\-5.4 on. A provider or model without one is sent every definition as before, with a warning.
 
 What the model may call does not change. The capability tools \(workflow, skill, memory, ...\) are always sent; name others the model uses on most turns with [ToolSearchAlwaysLoad](<#ToolSearchAlwaysLoad>).
 
@@ -8351,7 +8351,7 @@ type ToolSearchOption func(*stage.ToolSearch)
 ```
 
 <a name="ToolSearchAlwaysLoad"></a>
-### func [ToolSearchAlwaysLoad](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_search.go#L43>)
+### func [ToolSearchAlwaysLoad](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_search.go#L45>)
 
 ```go
 func ToolSearchAlwaysLoad(names ...string) ToolSearchOption
@@ -8360,7 +8360,7 @@ func ToolSearchAlwaysLoad(names ...string) ToolSearchOption
 ToolSearchAlwaysLoad names tools whose definitions the model is always sent: a name, or a prefix ending in "\*".
 
 <a name="ToolSearchLine"></a>
-### func [ToolSearchLine](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_search.go#L58>)
+### func [ToolSearchLine](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/tool_search.go#L60>)
 
 ```go
 func ToolSearchLine(fn func(groups []ToolGroup) string) ToolSearchOption

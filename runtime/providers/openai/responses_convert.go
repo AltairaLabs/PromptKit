@@ -148,15 +148,18 @@ func isOpenAIHost(baseURL string) bool {
 	return err == nil && u.Hostname() == openAIHost
 }
 
-// convertMessagesToResponsesInput converts messages to Responses API input format
-// The Responses API expects a flat list where tool calls are separate function_call items
-func (p *Provider) convertMessagesToResponsesInput(messages []types.Message) []any {
+// convertMessagesToResponsesInput converts messages to Responses API input
+// format, a flat list where tool calls are separate function_call items. tools is
+// what the request declares (searchHistory).
+func (p *Provider) convertMessagesToResponsesInput(messages []types.Message, tools []openAITool) []any {
 	// Allocate extra capacity for tool calls which become separate items
 	const toolCallCapacityMultiplier = 2
 	input := make([]any, 0, len(messages)*toolCallCapacityMultiplier)
+	searches := newSearchHistory(tools)
 	for i := range messages {
-		items := p.convertSingleMessageToResponsesInput(&messages[i])
-		for _, item := range items {
+		input = append(input, searches.itemsBefore(&messages[i])...)
+		for _, item := range p.convertSingleMessageToResponsesInput(&messages[i]) {
+			searches.nameSpace(item)
 			input = append(input, item)
 		}
 	}
@@ -297,32 +300,6 @@ func imageURLFromMedia(media *types.MediaContent) string {
 		return "data:" + mimeType + ";base64," + *media.Data
 	}
 	return ""
-}
-
-// convertToolsToResponsesFormat converts tools to Responses API format
-func (p *Provider) convertToolsToResponsesFormat(tools any) []any {
-	// Tools format is similar but uses "function" type with slightly different structure
-	openAITools, ok := tools.([]openAITool)
-	if !ok {
-		return nil
-	}
-
-	result := make([]any, len(openAITools))
-	for i, tool := range openAITools {
-		// strict is always sent. Omitted, the Responses API tries to normalize
-		// the schema into strict mode ("To keep non-strict behavior, set
-		// strict: false explicitly" —
-		// https://developers.openai.com/api/docs/guides/function-calling), which
-		// undoes BuildTooling sending a strict-incompatible tool non-strict.
-		result[i] = map[string]any{
-			keyType:       typeFunction,
-			keyName:       tool.Function.Name,
-			"description": tool.Function.Description,
-			"parameters":  tool.Function.Parameters,
-			keyStrict:     tool.Function.Strict,
-		}
-	}
-	return result
 }
 
 // convertResponseFormatToResponses converts response format to Responses API
