@@ -162,6 +162,9 @@ func TestGetReasoningEffort_DirectParsing(t *testing.T) {
 		{"low", map[string]any{"reasoning_effort": "low"}, "low"},
 		{"medium", map[string]any{"reasoning_effort": "medium"}, "medium"},
 		{"high", map[string]any{"reasoning_effort": "high"}, "high"},
+		{"none", map[string]any{"reasoning_effort": "none"}, "none"},
+		{"xhigh", map[string]any{"reasoning_effort": "xhigh"}, "xhigh"},
+		{"max", map[string]any{"reasoning_effort": "max"}, "max"},
 		{"uppercase", map[string]any{"reasoning_effort": "HIGH"}, "high"},
 		{"mixed case", map[string]any{"reasoning_effort": "Low"}, "low"},
 	}

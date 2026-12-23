@@ -48,7 +48,8 @@ func isOSeriesModel(model string) bool {
 	return model[0] == 'o' && model[1] >= '0' && model[1] <= '9'
 }
 
-// firstGenGPT5Models are the GPT-5 models that accept only temperature 1.
+// firstGenGPT5Models are the GPT-5 models that accept only temperature 1, and
+// no top_p.
 //
 // An explicit list rather than a prefix: gpt-5.1 and gpt-5.2 take any
 // temperature, so "gpt-5" as a prefix would wrongly withhold it from them. That
@@ -61,6 +62,32 @@ var firstGenGPT5Models = []string{modelGPT5, modelGPT5 + "-mini", modelGPT5 + "-
 // modelGPT5 is the base first-generation GPT-5 model name, shared with the
 // pricing table.
 const modelGPT5 = "gpt-5"
+
+// effortNone is the reasoning_effort that turns reasoning off.
+const effortNone = "none"
+
+// samplingNeedsNoReasoning are the GPT families that take temperature and top_p
+// only with reasoning_effort: none. They reason by default, and answer 400 to
+// either parameter when they do. Measured live on 2026-12-23, on both APIs.
+var samplingNeedsNoReasoning = []string{modelGPT5 + ".5", modelGPT5 + ".6", "gpt-6"}
+
+// refusesSampling reports whether model answers a temperature or top_p with a
+// 400 at the given reasoning effort, "" being the model's default.
+func refusesSampling(model, effort string) bool {
+	if isFirstGenGPT5(model) {
+		return true
+	}
+	if effort == effortNone {
+		return false
+	}
+	for _, family := range samplingNeedsNoReasoning {
+		// The family itself, a model or snapshot of it, or a later minor version.
+		if rest, ok := strings.CutPrefix(model, family); ok && (rest == "" || rest[0] == '-' || rest[0] == '.') {
+			return true
+		}
+	}
+	return false
+}
 
 // isFirstGenGPT5 reports whether a model is in that generation.
 //
@@ -163,6 +190,9 @@ func (p *Provider) unsupported() []string {
 // unsupported_params lists it.
 const paramTemperature = "temperature"
 
+// paramTopP is the same for top_p.
+const paramTopP = "top_p"
+
 // addPenaltiesToRequest sets frequency_penalty and presence_penalty when the
 // request carries them; Chat Completions takes both. Models that reject them
 // are handled by unsupportedParams.
@@ -264,8 +294,9 @@ type ProviderConfig struct {
 }
 
 // defaultUnsupportedParams returns the configured unsupported_params, or the
-// best-effort model/platform default when none are declared.
-func defaultUnsupportedParams(cfg *ProviderConfig) []string {
+// best-effort default for the model when none are declared. effort is the
+// reasoning effort its requests ask for, "" for the model's own.
+func defaultUnsupportedParams(cfg *ProviderConfig, effort string) []string {
 	unsupported := cfg.UnsupportedParams
 	// Fallback for configs that don't declare unsupported_params: o-series
 	// reasoning models don't accept temperature, top_p or the penalties.
@@ -274,15 +305,13 @@ func defaultUnsupportedParams(cfg *ProviderConfig) []string {
 	// (The output token limit is handled uniformly by addMaxTokensToRequest,
 	// which defaults to max_completion_tokens, so it's not listed here.)
 	if len(unsupported) == 0 && isOSeriesModel(cfg.Model) {
-		unsupported = []string{paramTemperature, "top_p", "frequency_penalty", "presence_penalty"}
+		unsupported = []string{paramTemperature, paramTopP, "frequency_penalty", "presence_penalty"}
 	}
-	// Same best-effort default for the first GPT-5 generation, which accepts
-	// only temperature 1. Measured live: gpt-5, gpt-5-mini and gpt-5-nano
-	// reject both 0 and 0.6, while gpt-5.1 and gpt-5.2 accept any value — so
-	// this is deliberately NOT a "gpt-5" prefix match, which would withhold
-	// temperature from models that handle it fine.
-	if len(unsupported) == 0 && isFirstGenGPT5(cfg.Model) {
-		unsupported = []string{paramTemperature}
+	// Same best-effort default for the GPT models that refuse sampling
+	// parameters. This is deliberately NOT a "gpt-5" prefix match, which would
+	// withhold them from gpt-5.1 to gpt-5.4, which take them.
+	if len(unsupported) == 0 && refusesSampling(cfg.Model, effort) {
+		unsupported = []string{paramTemperature, paramTopP}
 	}
 	return unsupported
 }
@@ -335,8 +364,11 @@ func NewProviderFromConfig(cfg *ProviderConfig) *Provider {
 		)
 	}
 
-	unsupported := defaultUnsupportedParams(cfg)
 	baseURL := platformBaseURL(cfg)
+	apiMode := getAPIMode(cfg.Model, baseURL, cfg.AdditionalConfig)
+	effort := getReasoningEffort(cfg.AdditionalConfig)
+	extraBody := providers.ExtraBody(cfg.ID, cfg.AdditionalConfig)
+	unsupported := defaultUnsupportedParams(cfg, sentReasoningEffort(apiMode, effort, extraBody))
 
 	p := &Provider{
 		BaseProvider:      bp,
@@ -345,16 +377,16 @@ func NewProviderFromConfig(cfg *ProviderConfig) *Provider {
 		apiKey:            apiKey,
 		credential:        cfg.Credential,
 		defaults:          cfg.Defaults,
-		apiMode:           getAPIMode(cfg.Model, baseURL, cfg.AdditionalConfig),
+		apiMode:           apiMode,
 		apiModeDeclared:   declaredAPIMode(cfg.AdditionalConfig) != "",
 		learnedResponses:  &atomic.Bool{},
 		additionalConfig:  cfg.AdditionalConfig,
-		extraBody:         providers.ExtraBody(cfg.ID, cfg.AdditionalConfig),
+		extraBody:         extraBody,
 		platform:          cfg.Platform,
 		platformConfig:    cfg.PlatformConfig,
 		unsupportedParams: unsupported,
 		capabilities:      providers.CapabilitySet(cfg.Capabilities),
-		reasoningEffort:   getReasoningEffort(cfg.AdditionalConfig),
+		reasoningEffort:   effort,
 		reasoningSummary:  getReasoningSummary(cfg.AdditionalConfig),
 		parallelToolCalls: getParallelToolCalls(cfg.AdditionalConfig),
 	}
@@ -388,7 +420,8 @@ func (p *Provider) supportsAudioInput() bool {
 // getReasoningEffort resolves the reasoning.effort setting for the OpenAI
 // Responses API from additional_config. Returns "" when the key is missing,
 // empty, or an unrecognized value, causing the request to omit the field and
-// fall back to OpenAI's per-model default.
+// fall back to OpenAI's per-model default. Which values a model takes differs:
+// "none", which turns reasoning off, and "xhigh" need a recent one.
 func getReasoningEffort(additionalConfig map[string]any) string {
 	if additionalConfig == nil {
 		return ""
@@ -398,13 +431,28 @@ func getReasoningEffort(additionalConfig map[string]any) string {
 		return ""
 	}
 	switch strings.ToLower(raw) {
-	case "minimal", "low", "medium", "high":
+	case effortNone, "minimal", "low", "medium", "high", "xhigh", "max":
 		return strings.ToLower(raw)
 	default:
 		logger.Warn("openai: ignoring unrecognized reasoning_effort",
-			"value", raw, "accepted", "minimal|low|medium|high")
+			"value", raw, "accepted", "none|minimal|low|medium|high|xhigh|max")
 		return ""
 	}
+}
+
+// sentReasoningEffort returns the reasoning effort a request carries in mode, ""
+// when it leaves the choice to the model. Only a Responses request sends the
+// configured one. extra_body is merged into either request and wins.
+func sentReasoningEffort(mode APIMode, configured string, extraBody map[string]any) string {
+	if mode != APIModeResponses {
+		effort, _ := extraBody["reasoning_effort"].(string)
+		return effort
+	}
+	reasoning, _ := extraBody["reasoning"].(map[string]any)
+	if effort, ok := reasoning["effort"].(string); ok {
+		return effort
+	}
+	return configured
 }
 
 // getReasoningSummary resolves reasoning.summary for the Responses API from
