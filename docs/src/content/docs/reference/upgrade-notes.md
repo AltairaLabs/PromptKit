@@ -226,6 +226,7 @@ An `openai` provider with `role: inference` that uses chat completions now quote
 | If you | Change |
 |---|---|
 | Serve NemoGuard topic control under a name without `nemoguard` in it, with `type: openai` | set `type: nvidia-topic-control`, which keeps the format that model was trained on |
+| Use a chat model you fine-tuned to classify conversations | set `additional_config.conversation_format: turns`, which keeps the old request |
 | Use any other chat model | none |
 
 ### Gemini: tool and response schemas are sent whole
