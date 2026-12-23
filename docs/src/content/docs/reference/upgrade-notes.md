@@ -203,6 +203,16 @@ An `openai` provider with `role: inference` reads label probabilities from a one
 | Use a GPT-4 model on OpenAI, for `topic_policy` or your own checks | set `model: gpt-6-luna` before January 14. Its probabilities differ, so check any threshold you set |
 | Set a `base_url` for vLLM, LiteLLM, NemoGuard or a gateway | none. For a gateway that offers the Decisions API, you can set `additional_config.api_mode: decisions` |
 
+### Topic policy: a general chat model labels instead of answering
+
+An `openai` provider with `role: inference` that uses chat completions now quotes the conversation in one message and asks for the label. A general chat model, such as Llama on vLLM, used to answer some follow-ups instead of labeling them, and `topic_policy` blocked them. Answers and probabilities can differ, so check any threshold you set.
+
+| If you | Change |
+|---|---|
+| Serve NemoGuard topic control under a name without `nemoguard` in it, with `type: openai` | set `type: nvidia-topic-control`, which keeps the format that model was trained on |
+| Use a chat model you fine-tuned to classify conversations | set `additional_config.conversation_format: turns`, which keeps the old request |
+| Use any other chat model | none |
+
 ### Speech: OpenAI TTS moves to the Realtime API
 
 OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` on January 6, 2027, whatever PromptKit version you run. The `openai` TTS provider can now speak with OpenAI's Realtime models instead, and uses `gpt-realtime-2.1-mini` when it names no model. Azure and servers at your own `base_url` keep the speech API and its `tts-1` default.
@@ -218,16 +228,6 @@ OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `tts-1`
 A service whose HTTP client has a transport other than an `*http.Transport` keeps `tts-1` until you name a model or change the transport, because a Realtime session is a WebSocket and cannot go through it.
 
 A Realtime model is a conversational model told to read the text aloud. It can change a word, which the provider logs as a warning. For speech that must be exact, use an `elevenlabs`, `cartesia` or `gemini` TTS provider.
-
-### Topic policy: a general chat model labels instead of answering
-
-An `openai` provider with `role: inference` that uses chat completions now quotes the conversation in one message and asks for the label. A general chat model, such as Llama on vLLM, used to answer some follow-ups instead of labeling them, and `topic_policy` blocked them. Answers and probabilities can differ, so check any threshold you set.
-
-| If you | Change |
-|---|---|
-| Serve NemoGuard topic control under a name without `nemoguard` in it, with `type: openai` | set `type: nvidia-topic-control`, which keeps the format that model was trained on |
-| Use a chat model you fine-tuned to classify conversations | set `additional_config.conversation_format: turns`, which keeps the old request |
-| Use any other chat model | none |
 
 ### Transcription: OpenAI's older models stop working on February 26, 2027
 
