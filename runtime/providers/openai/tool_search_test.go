@@ -115,6 +115,13 @@ func TestToolSearch_ReplyKeepsItsSearches(t *testing.T) {
 		for last = range chunks {
 		}
 		assert.Equal(t, want, last.ToolSearch, "streamed")
+
+		body := `data: {"type":"response.incomplete","response":{"output":[` + output + `]}}` + "\n\n"
+		cut := make(chan providers.StreamChunk, 5)
+		p.streamResponsesResponse(t.Context(), io.NopCloser(strings.NewReader(body)), cut)
+		for last = range cut {
+		}
+		assert.Equal(t, want, last.ToolSearch, "cut short")
 	}
 }
 
@@ -205,16 +212,30 @@ func TestToolSearch_Supported(t *testing.T) {
 		return NewToolProvider("o", model, baseURL, providers.ProviderDefaults{}, false, config, nil).SupportsToolSearch()
 	}
 	got := map[string]bool{}
-	for _, model := range []string{"gpt-6-luna", "gpt-6.1-sol", "gpt-5.6", "gpt-5.4-mini", "gpt-5.4-pro", "gpt-5.3-codex", "gpt-5.2", "ft:gpt-5.4:org",
-		"gpt-5.4-nano", "gpt-5.2-pro", "gpt-5.1", "gpt-5", "gpt-5-mini", "gpt-4.1", "ft:gpt-4.1:org", "gpt-4o", "o3", "o4-mini"} {
+	for _, model := range []string{"gpt-6-luna", "gpt-6.1-sol", "gpt-5.6", "gpt-5.4-mini", "gpt-5.4-pro", "ft:gpt-5.4:org",
+		"gpt-5.4-nano", "gpt-5.3-codex", "gpt-5.2", "codex-mini-latest", "gpt-5.2-pro", "gpt-5.1", "gpt-5", "gpt-5-mini", "gpt-4.1", "ft:gpt-4.1:org", "gpt-4o", "o3", "o4-mini"} {
 		if supports(model, "", nil) {
 			got[model] = true
 		}
 	}
 	assert.Equal(t, map[string]bool{"gpt-6-luna": true, "gpt-6.1-sol": true, "gpt-5.6": true, "gpt-5.4-mini": true, "gpt-5.4-pro": true,
-		"gpt-5.3-codex": true, "gpt-5.2": true, "ft:gpt-5.4:org": true}, got)
+		"ft:gpt-5.4:org": true}, got)
 	assert.False(t, supports("gpt-6-luna", "http://localhost:8000/v1", map[string]any{"api_mode": "responses"}), "a compatible server")
 	assert.False(t, supports("gpt-6-luna", "", map[string]any{"api_mode": "completions"}), "Chat Completions")
 	azure := NewToolProviderWithCredential("o", "gpt-6-luna", "", providers.ProviderDefaults{}, false, map[string]any{"api_mode": "responses"}, nil, "azure", nil, nil)
 	assert.False(t, azure.SupportsToolSearch(), "Azure")
+}
+
+func TestResponses_CallArguments(t *testing.T) {
+	for sent, want := range map[string]string{
+		`,"arguments":"{\"id\":\"42\"}"`: `{"id":"42"}`,
+		`,"arguments":{"id":"42"}`:       `{"id":"42"}`, // a compatible server
+		"":                               "",
+	} {
+		p, _ := searchingOpenAI(t, `{"type":"function_call","call_id":"c","name":"refund"`+sent+`}`)
+		_, calls, err := p.PredictWithTools(t.Context(), providers.PredictionRequest{Messages: []types.Message{{Role: "user", Content: "Hi"}}}, nil, "auto")
+		require.NoError(t, err)
+		require.Len(t, calls, 1)
+		assert.Equal(t, want, string(calls[0].Args))
+	}
 }

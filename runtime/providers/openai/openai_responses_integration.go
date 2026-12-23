@@ -554,12 +554,10 @@ func (p *Provider) extractResponsesOutput(
 				}
 			}
 		case typeFunctionCall:
-			var args string
-			_ = json.Unmarshal(output.Args, &args) // a call without arguments has none
 			toolCalls = append(toolCalls, types.MessageToolCall{
 				ID:   output.CallID,
 				Name: output.Name,
-				Args: json.RawMessage(args),
+				Args: callArguments(output.Args),
 			})
 		case typeReasoning:
 			for _, s := range output.Summary {
@@ -573,6 +571,16 @@ func (p *Provider) extractResponsesOutput(
 		rt = &types.ReasoningTrace{Text: reasoning.String()}
 	}
 	return content.String(), toolCalls, rt
+}
+
+// callArguments is a function call's arguments: the JSON in the string OpenAI
+// sends, or raw itself when a compatible server sent an object.
+func callArguments(raw json.RawMessage) json.RawMessage {
+	var args string
+	if json.Unmarshal(raw, &args) != nil {
+		return raw
+	}
+	return json.RawMessage(args)
 }
 
 // predictStreamWithResponses performs a streaming prediction using the Responses API
@@ -976,25 +984,29 @@ func (p *Provider) handleIncomplete(
 	outChan chan<- providers.StreamChunk,
 ) *responsesUsage {
 	var incomplete struct {
-		Response struct {
-			Usage             *responsesUsage             `json:"usage"`
-			IncompleteDetails *responsesIncompleteDetails `json:"incomplete_details"`
-		} `json:"response"`
+		Response json.RawMessage `json:"response"`
 	}
-	_ = json.Unmarshal([]byte(data), &incomplete)
-	reason := responsesFinishReason(true, incomplete.Response.IncompleteDetails, len(toolCalls) > 0)
+	var response struct {
+		Usage             *responsesUsage             `json:"usage"`
+		IncompleteDetails *responsesIncompleteDetails `json:"incomplete_details"`
+	}
+	if err := json.Unmarshal([]byte(data), &incomplete); err == nil {
+		_ = json.Unmarshal(incomplete.Response, &response) // without details, the limit is the length
+	}
+	reason := responsesFinishReason(true, response.IncompleteDetails, len(toolCalls) > 0)
 	finalChunk := providers.StreamChunk{
 		Content:      accumulated,
 		ToolCalls:    toolCalls,
 		TokenCount:   totalTokens,
 		FinishReason: &reason,
+		ToolSearch:   searchesIn(incomplete.Response),
 	}
-	if usage := incomplete.Response.Usage; usage != nil {
+	if usage := response.Usage; usage != nil {
 		cost := p.costFromUsage(responsesUsageToOpenAIUsage(usage))
 		finalChunk.CostInfo = &cost
 	}
 	outChan <- finalChunk
-	return incomplete.Response.Usage
+	return response.Usage
 }
 
 // handleFailed processes response.failed, which ends the stream in an error.

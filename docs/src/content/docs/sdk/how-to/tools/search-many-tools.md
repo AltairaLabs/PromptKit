@@ -8,12 +8,25 @@ verified:
   sources:
     - runtime/pipeline/stage/internal/provider/tool_search.go
     - runtime/providers/claude/tool_search.go
+    - runtime/providers/openai/tool_search.go
     - sdk/tool_search.go
 ---
 
-Every tool definition is sent to the model on every call. With many tools, such as a few large MCP servers, the definitions take up most of the context and most of the cost. Tool search keeps them out of the model's context until the model looks them up.
+Every tool definition is sent to the model on every call. With many tools, such as a few large MCP servers, the definitions take up most of the context. Tool search keeps them out of the model's context until the model looks them up.
 
-Turn it on for about 30 tools or more. In a test with 100 tools it cut the cost of a conversation on Claude Haiku 5.5 by about half; with 20 tools it saved nothing.
+## Decide whether to use it
+
+Consider it for about 30 tools or more. We tested 100 tools with requests that did not name the service they needed, in conversations of seven requests:
+
+| | Claude Haiku 5.5 | GPT-6 Luna, tools from MCP servers |
+|---|---|---|
+| Input tokens, cached ones included | About a third | About half |
+| Cost, when the tool definitions are not cached yet | About a third less | About 40% less |
+| Cost, when they are | About the same | About the same |
+| Time | Up to a third longer | About 60% longer |
+| Requests that got the right tool | 29 to 31 of 35, against 35 | 34 or 35 of 35, against 32 or more |
+
+The provider caches the definitions, so a busy application pays little for sending them all. Tool search saves the most when conversations start far apart, when the set of tools changes often, or when the definitions do not leave enough room in the context. Measure it on your own tools.
 
 ## Turn it on
 
@@ -36,10 +49,13 @@ The search is the provider's own, and it happens inside the model's reply:
 | Provider | What happens |
 |---|---|
 | Claude 4.5 and later | The model searches |
+| GPT-5.4 and later, on OpenAI's own Responses API | The model searches. GPT-5.4 Nano cannot |
 | Any other provider or model | Every definition is sent, as without the option, and a warning is logged once |
 | Realtime sessions | The same, on every provider |
 
 What the model may call does not change. A tool the prompt does not allow stays refused.
+
+On OpenAI, the tools of an MCP server are found as a group: the model is shown each server's name and the names of its tools. A tool from anywhere else is shown on its own with its description, which takes more of the context.
 
 ## Always send the tools used most
 
@@ -77,4 +93,4 @@ The function gets the searchable tools, grouped by MCP server. Return `""` to ad
 
 ## What is stored
 
-The searches the model made are kept in the reply's message metadata and sent back with it, so a resumed conversation still knows the tools it found.
+The searches the model made are kept in the reply's message metadata and sent back with it, so a resumed conversation still knows the tools it found. Another provider ignores them.

@@ -26,12 +26,12 @@ const (
 //
 //nolint:goconst // model names
 var noToolSearch = []string{
-	"gpt-3", "gpt-4", "chatgpt-", "o1", "o3", "o4",
-	"gpt-5-", "gpt-5.1", "gpt-5.2-pro", "gpt-5.4-nano",
+	"gpt-3", "gpt-4", "chatgpt-", "codex-", "o1", "o3", "o4",
+	"gpt-5-", "gpt-5.1", "gpt-5.2", "gpt-5.3", "gpt-5.4-nano",
 }
 
 // SupportsToolSearch reports whether the model can look up tools that are sent
-// deferred: on OpenAI's own Responses API, from GPT-5.2.
+// deferred: on OpenAI's own Responses API, from GPT-5.4.
 func (p *Provider) SupportsToolSearch() bool {
 	if p.currentAPIMode() != APIModeResponses || p.platform != "" || !isOpenAIHost(p.baseURL) {
 		return false
