@@ -162,9 +162,14 @@ Unreleased holds changes that are on `main` and in no release.
 
 ### OpenAI: sampling settings are left out for models that refuse them
 
-GPT-5.5, GPT-5.6 and GPT-6 models refuse `temperature` and `top_p` while they reason. A provider that set one had its first request rejected and sent again without it. Both are now left out from the start, and a warning still says so. No change is needed.
+GPT-5.5, GPT-5.6 and GPT-6 models refuse `temperature` and `top_p` while they reason. A provider that set one had its first request rejected and sent again without it. Both are now left out from the start, and a warning still says so.
 
-To use them, turn reasoning off with `additional_config.reasoning_effort: none`, on a model that allows it. `none`, `xhigh` and `max` used to be ignored as unknown values, and are now sent.
+To use them, turn reasoning off on a model that allows it:
+
+- On the Responses API, the default on OpenAI, set `additional_config.reasoning_effort: none`.
+- On Chat Completions, which Azure and `api_mode: completions` use, `reasoning_effort` is not sent. Set `additional_config.extra_body: {reasoning_effort: none}`.
+
+`none`, `xhigh` and `max` used to be ignored as unknown values, and are now sent. If your config has one on a model that does not take it, such as `none` on `gpt-5-mini`, remove it: every request would fail.
 
 ### Providers: an empty base URL in Go is the default
 

@@ -367,11 +367,8 @@ func NewProviderFromConfig(cfg *ProviderConfig) *Provider {
 	baseURL := platformBaseURL(cfg)
 	apiMode := getAPIMode(cfg.Model, baseURL, cfg.AdditionalConfig)
 	effort := getReasoningEffort(cfg.AdditionalConfig)
-	sentEffort := effort
-	if apiMode != APIModeResponses { // only a Responses request carries it
-		sentEffort = ""
-	}
-	unsupported := defaultUnsupportedParams(cfg, sentEffort)
+	extraBody := providers.ExtraBody(cfg.ID, cfg.AdditionalConfig)
+	unsupported := defaultUnsupportedParams(cfg, sentReasoningEffort(apiMode, effort, extraBody))
 
 	p := &Provider{
 		BaseProvider:      bp,
@@ -384,7 +381,7 @@ func NewProviderFromConfig(cfg *ProviderConfig) *Provider {
 		apiModeDeclared:   declaredAPIMode(cfg.AdditionalConfig) != "",
 		learnedResponses:  &atomic.Bool{},
 		additionalConfig:  cfg.AdditionalConfig,
-		extraBody:         providers.ExtraBody(cfg.ID, cfg.AdditionalConfig),
+		extraBody:         extraBody,
 		platform:          cfg.Platform,
 		platformConfig:    cfg.PlatformConfig,
 		unsupportedParams: unsupported,
@@ -441,6 +438,21 @@ func getReasoningEffort(additionalConfig map[string]any) string {
 			"value", raw, "accepted", "none|minimal|low|medium|high|xhigh|max")
 		return ""
 	}
+}
+
+// sentReasoningEffort returns the reasoning effort a request carries in mode, ""
+// when it leaves the choice to the model. Only a Responses request sends the
+// configured one. extra_body is merged into either request and wins.
+func sentReasoningEffort(mode APIMode, configured string, extraBody map[string]any) string {
+	if mode != APIModeResponses {
+		effort, _ := extraBody["reasoning_effort"].(string)
+		return effort
+	}
+	reasoning, _ := extraBody["reasoning"].(map[string]any)
+	if effort, ok := reasoning["effort"].(string); ok {
+		return effort
+	}
+	return configured
 }
 
 // getReasoningSummary resolves reasoning.summary for the Responses API from

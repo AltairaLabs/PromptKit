@@ -79,3 +79,33 @@ func TestFirstRequest_SamplingByModel(t *testing.T) {
 		})
 	}
 }
+
+// extra_body reaches every request, so reasoning turned off there counts too.
+// It is the only way to say it on Chat Completions.
+func TestSentReasoningEffort(t *testing.T) {
+	off := map[string]any{"reasoning_effort": "none"}
+	offResponses := map[string]any{"reasoning": map[string]any{"effort": "none"}}
+	for name, tc := range map[string]struct {
+		mode       APIMode
+		configured string
+		extra      map[string]any
+		want       string
+	}{
+		"configured":                     {APIModeResponses, "low", nil, "low"},
+		"configured, chat does not send": {APIModeCompletions, "none", nil, ""},
+		"extra_body on chat":             {APIModeCompletions, "", off, "none"},
+		"extra_body on responses":        {APIModeResponses, "", offResponses, "none"},
+		"extra_body wins":                {APIModeResponses, "high", offResponses, "none"},
+		"extra_body for the other API":   {APIModeResponses, "", off, ""},
+		"extra_body with something else": {APIModeCompletions, "", map[string]any{"x": 1}, ""},
+		"extra_body with another type":   {APIModeResponses, "low", map[string]any{"reasoning": "none"}, "low"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, sentReasoningEffort(tc.mode, tc.configured, tc.extra))
+		})
+	}
+
+	p := NewProviderWithConfig("p", "gpt-6-luna", "", providers.ProviderDefaults{}, false,
+		map[string]any{"api_mode": "completions", "extra_body": off})
+	assert.Empty(t, p.unsupportedParams, "the model takes temperature with reasoning off")
+}
