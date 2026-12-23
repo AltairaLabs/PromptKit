@@ -67,8 +67,8 @@ import (
 func main() {
     // Create provider
     provider := openai.NewProvider(
-        "openai", "gpt-4o-mini", "",
-        providers.ProviderDefaults{Temperature: 0.7, MaxTokens: 1500},
+        "openai", "gpt-6-luna", "",
+        providers.ProviderDefaults{MaxTokens: 1500},
         false,
     )
 
@@ -76,8 +76,7 @@ func main() {
     pipeline, err := stage.NewPipelineBuilder().
         Chain(
             stage.NewProviderStage(provider, nil, nil, &stage.ProviderConfig{
-                MaxTokens:   1500,
-                Temperature: 0.7,
+                MaxTokens: 1500,
             }),
         ).
         Build()

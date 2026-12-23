@@ -53,9 +53,9 @@ go run . -provider openai
 go run . -provider gemini
 ```
 
-`-model` overrides the model: `gpt-realtime` for OpenAI, `gemini-3.8-live`
+`-model` overrides the model: `gpt-realtime-2.1` for OpenAI, `gemini-3.8-live`
 for Gemini. The `no-bruno-topic` guardrail's judge is a text model on the same
-API key: `gpt-4.1-mini` for OpenAI, `gemini-2.5-flash` for Gemini, set in
+API key: `gpt-6-luna` for OpenAI, `gemini-2.5-flash` for Gemini, set in
 `setupFor` in `showcase.go`.
 
 ### What a guardrail's message sounds like
@@ -123,7 +123,7 @@ an STT service, sends the text to the provider's text model, and speaks the
 reply with a TTS service.
 
 ```bash
-go run . -mode vad -provider openai                    # gpt-4.1-mini
+go run . -mode vad -provider openai                    # gpt-6-luna
 go run . -mode vad -provider gemini                    # gemini-2.5-flash
 go run . -mode vad -provider openai -tts elevenlabs    # ElevenLabs speaks the replies
 go run -tags portaudio . -mode vad -provider openai    # microphone and speaker
@@ -131,7 +131,7 @@ go run -tags portaudio . -mode vad -provider openai    # microphone and speaker
 
 | Flag | In VAD mode |
 |---|---|
-| `-model` | the text model (default `gpt-4.1-mini` / `gemini-2.5-flash`, set in `setupFor`) |
+| `-model` | the text model (default `gpt-6-luna` / `gemini-2.5-flash`, set in `setupFor`) |
 | `-stt` | the STT service, built by the runtime's STT factory: `openai` (default, needs `OPENAI_API_KEY`) or any other type registered there |
 | `-tts` | the TTS service that speaks every reply, built by the runtime's TTS factory: `openai` (default), `elevenlabs`, `cartesia` or `gemini`, with the key in `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `CARTESIA_API_KEY` or `GEMINI_API_KEY` |
 | `-voice` | the TTS voice; by default the service's own default voice |

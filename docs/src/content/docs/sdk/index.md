@@ -84,7 +84,7 @@ conv, err := sdk.Open("./myapp.pack.json", "assistant")
 
 // Open with options
 conv, err := sdk.Open("./myapp.pack.json", "assistant",
-    sdk.WithModel("gpt-4o"),
+    sdk.WithModel("gpt-6-luna"),
 )
 ```
 

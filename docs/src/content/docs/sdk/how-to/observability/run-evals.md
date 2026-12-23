@@ -202,7 +202,10 @@ Judge-backed evals (`llm_judge`, `llm_judge_session`, `bias`, `toxicity`, `pii_l
        PromptName: "chat",
        Messages:   messages,
        JudgeTargets: map[string]any{
-           "grader": providers.ProviderSpec{ID: "grader", Type: "openai", Model: "gpt-4.1-mini"},
+           "grader": providers.ProviderSpec{
+               ID: "grader", Type: "openai", Model: "gpt-6-luna",
+               UnsupportedParams: []string{"temperature"}, // checks grade at temperature 0
+           },
        },
    })
    ```
@@ -215,7 +218,8 @@ Judge-backed evals (`llm_judge`, `llm_judge_session`, `bias`, `toxicity`, `pii_l
    conv, err := sdk.Open("./app.pack.json", "chat",
        sdk.WithProvider(agent),
        sdk.WithNamedProvider(sdk.ProviderSpec{
-           ID: "grader", Type: "openai", Model: "gpt-4.1-mini",
+           ID: "grader", Type: "openai", Model: "gpt-6-luna",
+           UnsupportedParams: []string{"temperature"},
        }),
    )
    ```

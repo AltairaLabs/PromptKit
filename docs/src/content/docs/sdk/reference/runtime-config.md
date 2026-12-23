@@ -158,7 +158,7 @@ spec:
     - id: judge                    # stays in the pool, reachable by ID
       role: llm
       type: openai
-      model: gpt-4o
+      model: gpt-6-luna
 
     - id: voice
       role: tts                    # fills the TTS slot, not the agent slot
@@ -195,7 +195,7 @@ the same ID in both spellings is rejected.
 | `id` | string | no | Unique provider identifier. Other config refers to this provider by this value. Defaults to `type`. |
 | `role` | string | no | What this provider is for: `llm` (default), `image`, `video`, `tts`, `stt`, `embedding`, `inference`, `rerank`. |
 | `type` | string | yes | Provider type. Not an enum — it names a registered factory, and which factories exist depends on which provider packages are linked in. See [provider types](#provider-types). |
-| `model` | string | for completion roles, except type `imagen` | Model name (e.g., `claude-sonnet-4-20250514`, `gpt-4o`). Optional for capability roles, where it overrides the provider default. |
+| `model` | string | for completion roles, except type `imagen` | Model name (e.g., `claude-sonnet-4-20250514`, `gpt-6-luna`). Optional for capability roles, where it overrides the provider default. |
 | `base_url` | string | no | Custom API base URL. Overrides the default endpoint for the provider type. |
 | `credential` | object | no | API key configuration. See [credential](#credential). |
 | `defaults` | object | no | Default generation parameters. See [defaults](#defaults). |

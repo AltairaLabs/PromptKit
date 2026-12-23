@@ -577,7 +577,7 @@ type Option func(*config) error
 // WithModel overrides the default model specified in the pack.
 //
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
-//	    sdk.WithModel("gpt-4o"),
+//	    sdk.WithModel("gpt-6-luna"),
 //	)
 func WithModel(model string) Option {
 	return func(c *config) error {
@@ -605,7 +605,7 @@ func WithAPIKey(key string) Option {
 // Use this for custom provider implementations or when you need full
 // control over provider configuration.
 //
-//	provider := openai.NewProvider(openai.Config{...})
+//	provider := openai.NewToolProvider("openai", "gpt-6-luna", "", defaults, false, nil, nil)
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
 //	    sdk.WithProvider(provider),
 //	)
@@ -3281,7 +3281,7 @@ func (s ProviderSpec) capabilityTuning(role string) (base.HTTPTuning, error) {
 //
 //	conv, _ := sdk.Open("./chat.pack.json", "chat",
 //	    sdk.WithProvider(agent),
-//	    sdk.WithNamedProvider(sdk.ProviderSpec{ID: "grader", Type: "openai", Model: "gpt-4.1-mini"}),
+//	    sdk.WithNamedProvider(sdk.ProviderSpec{ID: "grader", Type: "openai", Model: "gpt-6-luna"}),
 //	)
 func WithNamedProvider(spec ProviderSpec) Option {
 	return func(c *config) error {
@@ -3667,14 +3667,14 @@ func DefaultVADModeConfig() *VADModeConfig {
 //	ttsService := tts.NewOpenAI(os.Getenv("OPENAI_API_KEY"))
 //
 //	conv, _ := sdk.OpenDuplex("./assistant.pack.json", "voice-chat",
-//	    sdk.WithProvider(openai.NewProvider(openai.Config{...})),
+//	    sdk.WithProvider(openai.NewToolProvider("openai", "gpt-6-luna", "", defaults, false, nil, nil)),
 //	    sdk.WithVADMode(sttService, ttsService, nil), // nil uses defaults
 //	)
 //
 // With custom config:
 //
 //	conv, _ := sdk.OpenDuplex("./assistant.pack.json", "voice-chat",
-//	    sdk.WithProvider(openai.NewProvider(openai.Config{...})),
+//	    sdk.WithProvider(openai.NewToolProvider("openai", "gpt-6-luna", "", defaults, false, nil, nil)),
 //	    sdk.WithVADMode(sttService, ttsService, &sdk.VADModeConfig{
 //	        SilenceDuration: 500 * time.Millisecond,
 //	        Voice:           "nova",

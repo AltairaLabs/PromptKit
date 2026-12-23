@@ -82,6 +82,7 @@ for serverName, tools := range serverTools {
 ```go
 toolRegistry := tools.NewRegistry()
 toolRegistry.RegisterExecutor(tools.NewMCPExecutor(registry))
+turnState := stage.NewTurnState()
 
 for _, mcpTools := range serverTools {
     for _, t := range mcpTools {
@@ -94,19 +95,24 @@ for _, mcpTools := range serverTools {
         if err != nil {
             log.Fatal(err)
         }
+        turnState.AllowedTools = append(turnState.AllowedTools, t.Name)
     }
 }
 ```
 
+The model is offered only the tools named in `AllowedTools`. A pipeline with a `PromptAssemblyStage` takes the list from the prompt instead.
+
 ### 4. Give the tool registry to the provider stage
+
+The provider must support tools. Create it with a tool constructor, such as `openai.NewToolProvider`, `claude.NewToolProvider` or `gemini.NewToolProvider`, or with `providers.CreateProviderFromSpec`. The model gets no tools from one created with `NewProvider`.
 
 ```go
 pipe, err := stage.NewPipelineBuilder().
-    Chain(stage.NewProviderStage(provider, toolRegistry, &pipeline.ToolPolicy{
+    Chain(stage.NewProviderStageWithTurnState(provider, toolRegistry, &pipeline.ToolPolicy{
         ToolChoice:          "auto",
         MaxRounds:           5,
         MaxToolCallsPerTurn: 10,
-    }, &stage.ProviderConfig{MaxTokens: 1500, Temperature: 0.7})).
+    }, &stage.ProviderConfig{MaxTokens: 1500}, nil, nil, turnState)).
     Build()
 if err != nil {
     log.Fatal(err)

@@ -128,7 +128,7 @@ import (
 )
 
 func main() {
-	conv, err := sdk.Open("./app.pack.json", "chat", sdk.WithModel("gpt-4o"))
+	conv, err := sdk.Open("./app.pack.json", "chat", sdk.WithModel("gpt-6-luna"))
 	if err != nil {
 		log.Fatal(err)
 	}
