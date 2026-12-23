@@ -241,7 +241,9 @@ func (p *ToolProvider) predictWithToolsOnce(
 	latency := time.Since(start)
 
 	// Parse response and extract tool calls
-	return p.parseToolResponse(respBytes, &predictResp, latency)
+	resp, calls, err := p.parseToolResponse(respBytes, &predictResp, latency)
+	bindThinking(resp.Reasoning, requestPrefix(&claudeReq))
+	return resp, calls, err
 }
 
 // processClaudeToolResult converts a tool message to Claude's tool_result format.
@@ -364,12 +366,16 @@ type claudeThinkingBlock struct {
 	Type      string `json:"type"`
 	Thinking  string `json:"thinking"`
 	Signature string `json:"signature"`
+	// prefix is the thinkingPrefix the block was produced after.
+	prefix string
 }
 
 // claudeRedactedThinkingBlock replays a redacted_thinking block.
 type claudeRedactedThinkingBlock struct {
 	Type string `json:"type"`
 	Data string `json:"data"`
+	// prefix is the thinkingPrefix the block was produced after.
+	prefix string
 }
 
 // thinkingBlocks rebuilds an assistant turn's thinking and redacted_thinking
@@ -389,9 +395,10 @@ func thinkingBlocks(rt *types.ReasoningTrace) []any {
 		case op.Kind == thinkingSignatureKind && !thought:
 			thought = true
 			blocks = append(blocks, claudeThinkingBlock{
-				Type: types.ContentTypeThinking, Thinking: rt.Text, Signature: op.Data})
+				Type: types.ContentTypeThinking, Thinking: rt.Text, Signature: op.Data, prefix: op.Ref})
 		case op.Kind == redactedThinking:
-			blocks = append(blocks, claudeRedactedThinkingBlock{Type: redactedThinking, Data: op.Data})
+			blocks = append(blocks, claudeRedactedThinkingBlock{
+				Type: redactedThinking, Data: op.Data, prefix: op.Ref})
 		}
 	}
 	return blocks
@@ -655,6 +662,7 @@ func (p *ToolProvider) buildToolRequest(
 	if tools != nil {
 		addClaudeToolConfig(&request, p.fitStrictTools(tools, request.OutputConfig), toolChoice)
 	}
+	dropStaleThinking(&request)
 
 	return request, nil
 }
@@ -955,7 +963,7 @@ func (p *ToolProvider) streamVertexToolRequest(
 	if err != nil {
 		return nil, fmt.Errorf(errMarshalRequestFailed, err)
 	}
-	return p.runSSEToolStream(ctx, reqBody)
+	return p.runSSEToolStream(ctx, reqBody, requestPrefix(claudeReq))
 }
 
 // runSSEToolStream is the shared SSE streaming engine for tool-calling
@@ -965,7 +973,7 @@ func (p *ToolProvider) streamVertexToolRequest(
 // partner-shape body with anthropic_version+no model+no stream). URL,
 // header set, and SSE scanner are identical.
 func (p *ToolProvider) runSSEToolStream(
-	ctx context.Context, reqBody []byte,
+	ctx context.Context, reqBody []byte, prefix string,
 ) (<-chan providers.StreamChunk, error) {
 	url := p.messagesStreamURL()
 	requestFn := p.buildDirectStreamingRequestFn(url, reqBody)
@@ -980,7 +988,7 @@ func (p *ToolProvider) runSSEToolStream(
 	}, func(ctx context.Context, body io.ReadCloser, outChan chan<- providers.StreamChunk) {
 		idleBody := providers.NewIdleTimeoutReader(body, p.StreamIdleTimeout())
 		scanner := providers.NewSSEScanner(idleBody)
-		p.streamResponse(ctx, idleBody, scanner, outChan)
+		p.streamBoundResponse(ctx, idleBody, scanner, outChan, prefix)
 	})
 }
 
@@ -995,7 +1003,7 @@ func (p *ToolProvider) streamBedrockToolRequest(
 	if err != nil {
 		return nil, fmt.Errorf(errMarshalRequestFailed, err)
 	}
-	url := p.messagesStreamURL()
+	url, prefix := p.messagesStreamURL(), requestPrefix(claudeReq)
 	requestFn := p.buildBedrockStreamingRequestFn(url, reqBody)
 	return p.RunStreamingRequest(ctx, &providers.StreamRetryRequest{
 		Policy:        p.StreamRetryPolicy(),
@@ -1009,7 +1017,7 @@ func (p *ToolProvider) streamBedrockToolRequest(
 	}, func(ctx context.Context, body io.ReadCloser, outChan chan<- providers.StreamChunk) {
 		idleBody := providers.NewIdleTimeoutReader(body, p.StreamIdleTimeout())
 		scanner := providers.NewBedrockEventScanner(idleBody)
-		p.streamResponse(ctx, idleBody, scanner, outChan)
+		p.streamBoundResponse(ctx, idleBody, scanner, outChan, prefix)
 	})
 }
 
@@ -1024,7 +1032,7 @@ func (p *ToolProvider) streamDirectToolRequest(
 	if err != nil {
 		return nil, fmt.Errorf(errMarshalRequestFailed, err)
 	}
-	return p.runSSEToolStream(ctx, requestBytes)
+	return p.runSSEToolStream(ctx, requestBytes, requestPrefix(claudeReq))
 }
 
 // buildBedrockStreamingRequestFn returns a RequestFn for the Bedrock
