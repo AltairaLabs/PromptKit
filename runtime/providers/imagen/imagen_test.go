@@ -290,7 +290,7 @@ func TestProviderDefaultValues(t *testing.T) {
 		Defaults:         providers.ProviderDefaults{},
 	})
 
-	expectedModel := "imagen-4.0-generate-001"
+	expectedModel := "gemini-nano-banana-2.1"
 	if provider.Model() != expectedModel {
 		t.Errorf("Expected default model %q, got %q", expectedModel, provider.Model())
 	}

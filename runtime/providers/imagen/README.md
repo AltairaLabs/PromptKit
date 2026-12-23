@@ -1,57 +1,28 @@
-# Google Imagen Provider
+# Google image provider (`imagen`)
 
-Google Imagen 4.0 provider for image generation using the Gemini API.
+Generates images with Google's models over the Gemini API.
 
-## Requirements
-
-✅ **Works with AI Studio API keys** - No Google Cloud billing required!
-
-- Google AI Studio API key (same as Gemini)
-- Access via `generativelanguage.googleapis.com` endpoint
-- Model: `imagen-4.0-generate-001`
-
-## Configuration
+Google shut its Imagen models down on 2026-08-17. The provider keeps its type name and now uses the Gemini image models. The default is `gemini-nano-banana-2.1`, the successor Google names.
 
 ```yaml
-apiVersion: promptkit.altairalabs.ai/v1alpha1
-kind: Provider
-metadata:
-  name: imagen-provider
-spec:
-  type: imagen
-  model: imagen-4.0-generate-001
+id: images
+role: image
+type: imagen
+model: gemini-nano-banana-2.1 # optional
 ```
 
-**Note**: Project ID and location are no longer required when using the Gemini API endpoint.
+Set `GEMINI_API_KEY` or `GOOGLE_API_KEY`, or name a key with `credential`.
 
-## Environment Variables
+| Model name | API method | Images per call | Cost |
+|---|---|---|---|
+| `gemini-*` | `:generateContent` | 1, so a count of 3 is three calls | tokens, from the response's usage |
+| `imagen-*` | `:predict` | up to 4 | a flat rate per image |
 
-- `GOOGLE_API_KEY` or `GEMINI_API_KEY` - Required for authentication
+`imagen-*` names work only through a `base_url` that still serves them.
 
-## Cost
+- **Size** is sent as the nearest aspect ratio the model takes. The output resolution is the model's own.
+- **Count** is 1 to 4. When some of the calls fail, the images that were made are returned and the failure is logged.
+- **Quality** is not sent. The model decides it.
+- **Format** is the model's own, JPEG or PNG, and the response says which.
 
-- **$0.04 per image** (fixed cost, not token-based)
-- No token counting
-
-## API Details
-
-- Endpoint: `https://generativelanguage.googleapis.com/v1beta/models/{model}:predict`
-- Authentication: `x-goog-api-key` header (same as Gemini)
-- Method: POST
-- Request format: `{"instances": [{"prompt": "..."}], "parameters": {"sampleCount": 1, ...}}`
-- Response format: `{"predictions": [{"bytesBase64Encoded": "...", "mimeType": "image/png"}]}`
-
-## Limitations
-
-- No streaming support
-- **Works with AI Studio API keys** (no GCP billing required!)
-- Only supports image generation (no analysis or multimodal understanding)
-- **Always generates PNG format** - cannot generate JPEG, WebP, or other formats
-- Cannot convert or manipulate existing images
-- Generates one image per request (even if prompt asks for multiple)
-
-## Alternative for Testing
-
-For testing image generation scenarios without GCP billing:
-- Use the `mock` provider with pre-generated images
-- Or implement an OpenAI DALL-E provider (requires OpenAI API key)
+It does not stream, and it does not edit existing images.

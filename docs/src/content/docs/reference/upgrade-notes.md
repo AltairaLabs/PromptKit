@@ -160,6 +160,17 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Images: `imagen` uses Google's Gemini image models
+
+Google [shut down](https://ai.google.dev/gemini-api/docs/deprecations) every Imagen model on August 17, 2026, so an `imagen` provider failed whatever its model. Its default is now `gemini-nano-banana-2.1`, and any model not named `imagen-*` is called the way the Gemini image models are.
+
+| If you | Change |
+|---|---|
+| Set no `model` | none |
+| Set `model: imagen-4.0-…` | remove it, or name a Gemini image model |
+| Set a `base_url` for a server that serves an `imagen-*` model | none if you name that model. If you set no `model`, name it now |
+| Read the cost of an image | it comes from the tokens used, not a flat rate per image. `Quantities["image"]` is still there |
+
 ### Speech: OpenAI's models stop working on January 6, 2027
 
 OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` on that date, whatever PromptKit version you run. No model replaces them on the same API. An `openai` TTS provider now logs a warning when it is created, and the error OpenAI returns after the date says what happened. Move to an `elevenlabs`, `cartesia` or `gemini` TTS provider. Azure and servers at your own `base_url` are not affected by this date.

@@ -235,7 +235,7 @@ Importing the SDK registers these:
 | Role | Types |
 |------|-------|
 | `llm` | `claude`, `openai`, `gemini`, `ollama` |
-| `image` | `imagen` |
+| `image` | `imagen` (Google's image models; `gemini-nano-banana-2.1` by default) |
 | `embedding` | `openai`, `gemini`, `ollama`, `voyageai`, `bedrock`, `vertex`, `huggingface` |
 | `rerank` | `voyageai`, `cohere`, `mock` |
 | `inference` | `huggingface`, `openai`, `systemone`, `nvidia-topic-control` (alias: `openai` + NemoGuard topic control) |
