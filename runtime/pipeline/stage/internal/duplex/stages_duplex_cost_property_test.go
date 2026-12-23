@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,9 +51,9 @@ type costScenario struct {
 	gen   int64
 	sent  int
 	log   []string
-	// userRounds are the indexes, in started order, of the first call after
-	// each user turn.
-	firstAfterUser []int
+	// lastBeforeUser are the IDs of the last call started before each user
+	// turn, "" when there was none.
+	lastBeforeUser []string
 	// over is set once the session has ended (a guardrail denied a turn).
 	over bool
 	// expected is each completed generation's full text; audio its audio.
@@ -64,7 +65,6 @@ type costScenario struct {
 	// sessionLevelOK counts the operations that may report usage with no
 	// call (a forgotten generation; unnumbered usage before any call).
 	sessionLevelOK int
-	started        func() []*events.ProviderCallStartedData
 }
 
 func (sc *costScenario) cost() *types.CostInfo {
@@ -150,11 +150,23 @@ func (sc *costScenario) userTurn() {
 		return // a turn is under way: the user's turn would keep its call
 	}
 	sc.log = append(sc.log, "user")
-	before := len(sc.started())
+	before := sc.lastCall()
 	user := types.Message{Role: core.RoleUser, Content: "next"}
 	sc.h.input <- core.StreamElement{Message: &user}
 	sc.awaitUserTurn()
-	sc.firstAfterUser = append(sc.firstAfterUser, before)
+	sc.lastBeforeUser = append(sc.lastBeforeUser, before)
+}
+
+// lastCall is the ID of the last call the stage started. It is read from the
+// stage, because the started events reach the test some time after the calls.
+func (sc *costScenario) lastCall() string {
+	ct := sc.h.stage.calls
+	ct.mu.Lock()
+	defer ct.mu.Unlock()
+	if ct.last == nil {
+		return ""
+	}
+	return ct.last.rr.ProviderCallID
 }
 
 func (sc *costScenario) blockedTurn() {
@@ -376,7 +388,7 @@ func runCostScenario(t *testing.T, shape costShape, seed int64) costTotals {
 		opts.policy = &pipeline.ToolPolicy{MaxCostUSD: 0.8}
 	}
 	h := startRealtime(t, opts)
-	sc := &costScenario{t: t, h: h, rng: rand.New(rand.NewSource(seed)), shape: shape, started: startedSnapshot}
+	sc := &costScenario{t: t, h: h, rng: rand.New(rand.NewSource(seed)), shape: shape}
 
 	ops := []func(){sc.reply, sc.toolTurn, sc.bargeIn, sc.playoutBargeIn, sc.usageOnly, sc.userTurn, sc.blockedTurn,
 		sc.userDuringReply, sc.bargeBeforeOutput, sc.zeroTokenEnd, sc.deniedReply, sc.manyGenerations,
@@ -459,7 +471,8 @@ func runCostScenario(t *testing.T, shape costShape, seed int64) costTotals {
 	assert.Nilf(t, h.stage.calls.open, "%s seed %d %v: a call left open", shape, seed, sc.log)
 	h.stage.calls.mu.Unlock()
 	all := startedSnapshot()
-	for _, i := range sc.firstAfterUser {
+	for _, id := range sc.lastBeforeUser {
+		i := 1 + slices.IndexFunc(all, func(d *events.ProviderCallStartedData) bool { return d.CallID == id })
 		if i < len(all) { // the user's turn starts with the next call
 			assert.Equalf(t, 1, all[i].Round, "%s seed %d %v: a user turn's first call is round 1", shape, seed, sc.log)
 		}

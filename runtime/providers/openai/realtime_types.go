@@ -86,7 +86,7 @@ type RealtimeSessionConfig struct {
 // TranscriptionConfig configures audio transcription.
 type TranscriptionConfig struct {
 	// Model specifies the transcription model.
-	// Default: "whisper-1"
+	// Default: "gpt-transcribe", or "whisper-1" on Azure
 	Model string `json:"model,omitempty"`
 }
 
