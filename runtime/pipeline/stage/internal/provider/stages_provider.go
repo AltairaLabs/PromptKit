@@ -124,6 +124,9 @@ type ProviderStage struct {
 	// created on first use (offerLog).
 	offerHistory *ToolOfferHistory
 
+	// toolsDropped is set once warnToolsDropped has logged.
+	toolsDropped atomic.Bool
+
 	// streamTurn is the caller turn a continuous-mode turn being fired
 	// answers, plus one (0 outside one): see fireStreamingTurn.
 	streamTurn atomic.Int64
@@ -2159,6 +2162,9 @@ func (s *ProviderStage) newToolLoop(acc *providerInput) (*toolLoop, error) {
 	}
 	if err != nil {
 		return nil, fmt.Errorf("provider stage: %w", err)
+	}
+	if providerTools == nil {
+		s.warnToolsDropped(acc.allowedTools)
 	}
 	s.noteTurnOffer(acc)
 	cachingSupported := supportsPromptCaching(s.callProvider())
