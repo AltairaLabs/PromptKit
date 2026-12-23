@@ -250,7 +250,7 @@ go run ./voice
 ffplay -autoexit -f s16le -ar 24000 reply.pcm
 ```
 
-After the transcript and the reply text, the program prints the length of the reply clip, and `ffplay` speaks the reply in the default `alloy` voice.
+After the transcript and the reply text, the program prints the length of the reply clip, and `ffplay` speaks the reply in the default `marin` voice.
 
 ## Next steps
 

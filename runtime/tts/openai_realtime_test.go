@@ -40,6 +40,8 @@ type realtimeAPI struct {
 	session  map[string]any
 	input    string
 	speech   map[string]any // the last /audio/speech body
+	silent   int            // how many responses to answer with silence first
+	asked    atomic.Int32   // responses asked for
 }
 
 // newRealtimeAPI answers response.create with events, each sent as it is. After
@@ -73,7 +75,11 @@ func newRealtimeAPI(t *testing.T, events ...string) *realtimeAPI {
 				resp := msg["response"].(map[string]any)
 				item := resp["input"].([]any)[0].(map[string]any)
 				api.input = item["content"].([]any)[0].(map[string]any)["text"].(string)
-				for _, e := range events {
+				answer := events
+				if int(api.asked.Add(1)) <= api.silent {
+					answer = []string{audioDelta(strings.Repeat("\x50\x00", 2400)), said("Hi"), spoken}
+				}
+				for _, e := range answer {
 					_ = conn.WriteMessage(websocket.TextMessage, []byte(e))
 				}
 			}
@@ -135,6 +141,30 @@ func TestOpenAIRealtime_SpeaksTheText(t *testing.T) {
 	assert.Contains(t, api.input, "Hi there")
 	assert.NotContains(t, api.input, "[whispers]")
 	assert.Empty(t, logs.String())
+}
+
+// The model sometimes reports that it spoke and sends only silence. Nothing has
+// been heard then, so it is asked again, in the same session.
+func TestOpenAIRealtime_AsksAgainAfterASilentReply(t *testing.T) {
+	for silent, wantAsked := range map[int]int32{0: 1, 1: 2, 2: 3, 3: 3} {
+		api := newRealtimeAPI(t, audioDelta("abcd"), said("Hi"), spoken)
+		api.silent = silent
+		logs := warnings(t)
+		r, err := realtimeVoice(api).Synthesize(t.Context(), "Hi", tts.SynthesisConfig{Format: tts.FormatPCM16})
+		assert.EqualValues(t, 1, api.sessions.Load())
+		if silent == 3 {
+			require.ErrorContains(t, err, "no audio")
+			assert.Equal(t, wantAsked, api.asked.Load())
+			continue
+		}
+		require.NoError(t, err)
+		got, err := io.ReadAll(r)
+		require.NoError(t, err)
+		assert.Equal(t, "abcd", string(got), "none of the silence is left")
+		assert.Equal(t, "Hi", r.(tts.TranscriptReporter).Transcript(), "only of the reply that is heard")
+		assert.Equal(t, wantAsked, api.asked.Load())
+		assert.Empty(t, logs.String())
+	}
 }
 
 // The first audio is returned while the rest is still being made, and a caller
@@ -451,7 +481,7 @@ func TestOpenAIRealtime_ReportsTheTranscript(t *testing.T) {
 // A voice Realtime does not have speaks as the nearest it has, and says so.
 func TestOpenAIRealtime_ReplacesMissingVoices(t *testing.T) {
 	for voice, want := range map[string]string{
-		"nova": "marin", "onyx": "cedar", "fable": "ballad", "": "alloy", "verse": "verse", "my-voice": "my-voice",
+		"nova": "marin", "onyx": "cedar", "fable": "ballad", "": "marin", "verse": "verse", "my-voice": "my-voice",
 	} {
 		api := newRealtimeAPI(t, audioDelta("ab"), spoken)
 		logs := warnings(t)
@@ -514,7 +544,7 @@ func TestOpenAIRealtime_Errors(t *testing.T) {
 			"no such voice", tts.ErrInvalidVoice, false},
 		"no quota by type": {`{"type":"error","error":{"type":"insufficient_quota","message":"pay"}}`, "pay",
 			tts.ErrQuotaExceeded, false},
-		"no audio": {spoken, "no audio", nil, true},
+		"no audio": {spoken, "no audio", nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := speak(tc.event)

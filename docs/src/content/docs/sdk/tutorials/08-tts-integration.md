@@ -42,7 +42,7 @@ func main() {
 	speaker := tts.NewOpenAI(os.Getenv("OPENAI_API_KEY"))
 
 	cfg := tts.SynthesisConfig{
-		Voice:  "alloy",
+		Voice:  "marin",
 		Format: tts.FormatWAV,
 		Speed:  1.0,
 	}
@@ -72,7 +72,7 @@ go run ./speak
 ffplay -autoexit greeting.wav
 ```
 
-`greeting.wav` holds the sentence, spoken in the `alloy` voice.
+`greeting.wav` holds the sentence, spoken in the `marin` voice.
 
 ## Step 2: List the voices
 
@@ -120,11 +120,11 @@ cedar: Cedar (en, )
 
 ## Step 3: Change the voice and speed
 
-In `speak/main.go`, change the config to use the `marin` voice and a slightly faster rate:
+In `speak/main.go`, change the config to use the `cedar` voice and a slightly faster rate:
 
 ```go
 	cfg := tts.SynthesisConfig{
-		Voice:  "marin",
+		Voice:  "cedar",
 		Format: tts.FormatWAV,
 		Speed:  1.1,
 	}
@@ -137,7 +137,7 @@ go run ./speak
 ffplay -autoexit greeting.wav
 ```
 
-The same sentence now plays in the `marin` voice, a little faster.
+The same sentence now plays in the `cedar` voice, a little faster.
 
 ## Step 4: Speak a model's reply
 
@@ -175,7 +175,7 @@ func main() {
 	fmt.Println(resp.Text())
 
 	speaker := tts.NewOpenAI(os.Getenv("OPENAI_API_KEY"))
-	audio, err := speaker.Synthesize(ctx, resp.Text(), tts.SynthesisConfig{Voice: "marin", Format: tts.FormatWAV})
+	audio, err := speaker.Synthesize(ctx, resp.Text(), tts.SynthesisConfig{Voice: "cedar", Format: tts.FormatWAV})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -198,7 +198,7 @@ go run ./reply
 ffplay -autoexit joke.wav
 ```
 
-The program prints the joke, which differs from run to run, and `joke.wav` speaks it in the `marin` voice.
+The program prints the joke, which differs from run to run, and `joke.wav` speaks it in the `cedar` voice.
 
 ## Step 5: Give the voice session a voice
 
@@ -207,7 +207,7 @@ A VAD voice session synthesizes its replies with the same TTS service. Its voice
 ```go
 	vadCfg := sdk.DefaultVADModeConfig()
 	vadCfg.SampleRate = sampleRate
-	vadCfg.Voice = "marin"
+	vadCfg.Voice = "cedar"
 	vadCfg.Speed = 1.1
 ```
 
@@ -218,7 +218,7 @@ go run ./voice
 ffplay -autoexit -f s16le -ar 24000 reply.pcm
 ```
 
-The reply to the spoken question now plays in the `marin` voice instead of `alloy`.
+The reply to the spoken question now plays in the `cedar` voice instead of `marin`.
 
 ## Next steps
 

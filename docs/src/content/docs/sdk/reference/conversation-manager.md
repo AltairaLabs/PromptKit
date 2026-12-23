@@ -8336,7 +8336,7 @@ type VADModeConfig struct {
     Language string
 
     // Voice is the TTS voice to use, one the TTS service has.
-    // Default: "", the TTS service's own default voice (alloy for OpenAI TTS)
+    // Default: "", the TTS service's own default voice (marin for OpenAI TTS)
     Voice string
 
     // Speed is the TTS speech rate (0.5-2.0).

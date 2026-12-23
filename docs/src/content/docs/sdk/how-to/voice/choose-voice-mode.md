@@ -81,7 +81,7 @@ func main() {
 }
 ```
 
-A field left at its zero value takes its default (800ms silence, 200ms minimum speech, 30s maximum turn, 16000 Hz); the [`VADModeConfig` reference](/sdk/reference/conversation-manager/#VADModeConfig) lists every field. With no `Voice`, the TTS service speaks in its own default voice (`alloy` for OpenAI TTS). Set `Voice` to one of that service's voices: a voice name from another service, such as `alloy` on ElevenLabs, fails every synthesis.
+A field left at its zero value takes its default (800ms silence, 200ms minimum speech, 30s maximum turn, 16000 Hz); the [`VADModeConfig` reference](/sdk/reference/conversation-manager/#VADModeConfig) lists every field. With no `Voice`, the TTS service speaks in its own default voice (`marin` for OpenAI TTS). Set `Voice` to one of that service's voices: a voice name from another service, such as `alloy` on ElevenLabs, fails every synthesis.
 
 VAD mode does not resample the input: send audio at `SampleRate`.
 
