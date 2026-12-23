@@ -9,11 +9,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/storage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -34,6 +36,9 @@ func bound(req map[string]any, messages []any) string {
 		case map[string]any:
 			out := map[string]any{}
 			for k, e := range v {
+				if link, ok := e.(string); ok && k == "url" {
+					e, _, _ = strings.Cut(link, "?") // stands for the file it fetches
+				}
 				if k != "cache_control" {
 					out[k] = strip(e)
 				}
@@ -64,7 +69,11 @@ func newBoundClaude(t *testing.T) *boundClaude {
 		_ = json.Unmarshal(raw, &req)
 		b.requests = append(b.requests, req)
 		messages, _ := req["messages"].([]any)
+		mode, _ := req["thinking"].(map[string]any)["type"].(string)
 		for i, m := range messages {
+			if mode == "enabled" {
+				break // the models that take a thinking budget check nothing
+			}
 			for j, c := range m.(map[string]any)["content"].([]any) {
 				block := c.(map[string]any)
 				sig, _ := block["signature"].(string)
@@ -169,6 +178,52 @@ func TestThinking_IsLeftOutOnceItsPrefixChanges(t *testing.T) {
 			})
 		}
 	}
+}
+
+// A model that takes a thinking budget checks nothing, so it keeps its reasoning.
+func TestThinking_IsKeptForAModelThatTakesABudget(t *testing.T) {
+	api := newBoundClaude(t)
+	p := NewToolProvider("c", "claude-haiku-4-5", api.URL, providers.ProviderDefaults{MaxTokens: 4000}, false)
+	budget := 2000
+	p.thinkingBudget = &budget
+	messages := []types.Message{{Role: "user", Content: "Help."}}
+	for _, system := range []string{"Triage.", "Billing."} {
+		reply, err := callTools(t.Context(), p, providers.PredictionRequest{System: system, Messages: messages}, nil, false)
+		require.NoError(t, err)
+		messages = append(messages, reply, types.NewToolResultMessage(types.NewTextToolResult(reply.ToolCalls[0].ID, "look", "seen")))
+	}
+	assert.Equal(t, []string{"hm 1"}, api.thinkingSent())
+}
+
+// signingStore signs a new URL for the same media every time it is asked.
+type signingStore struct {
+	refStore
+	signed *int
+}
+
+func (s signingStore) GetURL(context.Context, storage.Reference, time.Duration) (string, error) {
+	*s.signed++
+	return fmt.Sprintf("https://s3/img?expires=1&sig=%d", *s.signed), nil
+}
+
+// Claude compares the file behind a URL, so a freshly signed URL for it is no
+// change, in a message or in a tool result.
+func TestThinking_IsKeptWhenAStoredImageIsSignedAgain(t *testing.T) {
+	api := newBoundClaude(t)
+	p := NewToolProvider("c", "claude-haiku-5-5", api.URL, providers.ProviderDefaults{MaxTokens: 4000}, false)
+	budget, signed := 2000, 0
+	p.thinkingBudget = &budget
+	p.SetMediaStorageService(signingStore{signed: &signed})
+	image := types.NewImagePartFromStorageRef("s3://b/k", types.MIMETypeImagePNG, nil)
+	messages := []types.Message{{Role: "user", Parts: []types.ContentPart{image}}}
+	for range 3 {
+		reply, err := callTools(t.Context(), p, providers.PredictionRequest{System: "Triage.", Messages: messages}, nil, true)
+		require.NoError(t, err)
+		messages = append(messages, reply, types.NewToolResultMessage(
+			types.MessageToolResult{ID: reply.ToolCalls[0].ID, Name: "look", Parts: []types.ContentPart{image}}))
+	}
+	assert.Greater(t, signed, 3)
+	assert.Equal(t, []string{"hm 1", "hm 2"}, api.thinkingSent())
 }
 
 // callTools makes one provider call and returns the reply as the pipeline would

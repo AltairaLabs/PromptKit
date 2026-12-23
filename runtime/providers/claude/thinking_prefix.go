@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"regexp"
 	"slices"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -13,6 +14,10 @@ import (
 // cacheMarker is a cache breakpoint as it is marshaled into a block. Quotes in
 // a message's own text are escaped, so its text never matches.
 var cacheMarker = []byte(`,"cache_control":{"type":"` + cacheTypeEphemeral + `"}`)
+
+// urlQuery is the query of a media URL as it is marshaled into a block's source.
+// Claude compares the file, and a stored file is signed again for every request.
+var urlQuery = regexp.MustCompile(`("source":\{"type":"url","url":"[^"?]*)\?[^"]*`)
 
 // thinkingPrefix identifies everything Claude read before the reply that follows
 // messages: the system prompt, the tools and the messages. Claude's newer models
@@ -33,7 +38,8 @@ func thinkingPrefix(request *claudeRequest, messages []claudeToolMessage) string
 	if err != nil {
 		return "" // the request itself cannot be marshaled either
 	}
-	sum := sha256.Sum256(bytes.ReplaceAll(raw, cacheMarker, nil))
+	raw = urlQuery.ReplaceAll(bytes.ReplaceAll(raw, cacheMarker, nil), []byte("$1"))
+	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
 
@@ -51,10 +57,11 @@ func prefixOf(block any) (prefix string, thinking bool) {
 
 // dropStaleThinking removes from request the thinking whose prefix is no longer
 // what it was. Thinking with no recorded prefix, from a conversation saved by an
-// earlier version, is kept.
+// earlier version, is kept, and so is that of a model that takes a thinking
+// budget: those models check nothing.
 func dropStaleThinking(request *claudeRequest) {
 	messages, ok := request.Messages.([]claudeToolMessage)
-	if !ok {
+	if !ok || request.Thinking == nil || request.Thinking.Type == thinkingTypeEnabled {
 		return
 	}
 	for i := range messages {
