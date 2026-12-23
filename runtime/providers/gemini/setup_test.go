@@ -1,6 +1,7 @@
 package gemini
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 )
@@ -266,7 +267,7 @@ func TestBuildFunctionDeclaration(t *testing.T) {
 		if _, ok := got["description"]; ok {
 			t.Error("expected no description key")
 		}
-		if _, ok := got["parameters"]; ok {
+		if _, ok := got["parametersJsonSchema"]; ok {
 			t.Error("expected no parameters key")
 		}
 	})
@@ -281,8 +282,8 @@ func TestBuildFunctionDeclaration(t *testing.T) {
 		if got["description"] != "search the web" {
 			t.Errorf("description = %v", got["description"])
 		}
-		if !reflect.DeepEqual(got["parameters"], params) {
-			t.Errorf("parameters = %v", got["parameters"])
+		if want := json.RawMessage(`{"type":"object"}`); !reflect.DeepEqual(got["parametersJsonSchema"], want) {
+			t.Errorf("parameters = %v", got["parametersJsonSchema"])
 		}
 	})
 
@@ -291,7 +292,7 @@ func TestBuildFunctionDeclaration(t *testing.T) {
 			Name:       "n",
 			Parameters: map[string]interface{}{},
 		})
-		if _, ok := got["parameters"]; ok {
+		if _, ok := got["parametersJsonSchema"]; ok {
 			t.Error("expected empty parameters map to be omitted")
 		}
 	})

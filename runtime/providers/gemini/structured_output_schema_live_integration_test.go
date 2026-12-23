@@ -3,14 +3,11 @@
 package gemini
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"io"
-	"net/http"
 	"os"
-	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,221 +16,91 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
-// The Gemini half of issue #2055's question: does the same caller schema work
-// here? It does, and only because sanitizeGeminiSchema strips the keyword
-// Gemini rejects.
+// The live half of the schema tests: every Gemini API accepts fullSchema, whose
+// keywords the OpenAPI-subset fields refuse, and a schema with what the JSON
+// Schema fields refuse.
 //
-// The two providers enforce opposite rules on the identical schema —
-// Anthropic REQUIRES additionalProperties: false on every object, Gemini
-// REJECTS the keyword outright — which is the argument for normalizing in the
-// adapter rather than asking callers to write a portable schema. There isn't
-// one.
-//
-// Run:
-//
-//	GEMINI_API_KEY=... go test -tags integration ./runtime/providers/gemini/ \
-//	    -run TestGemini_ResponseSchema_PortableSchema_Live -v
+//	GEMINI_API_KEY=... go test -tags integration ./runtime/providers/gemini/ -run TestGemini_Schema_Live -v
 
-// portableSchemaWithAdditionalProperties is the same schema the Claude live
-// guard uses: additionalProperties at the top level, absent on the object
-// nested in the array.
-const portableSchemaWithAdditionalProperties = `{
-  "type": "object",
-  "properties": {
-    "items": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {"name": {"type": "string"}},
-        "required": ["name"]
-      }
-    }
-  },
-  "required": ["items"],
-  "additionalProperties": false
-}`
+// sloppySchema has a null keyword and a reference to another document.
+const sloppySchema = `{"type":"object","required":null,"properties":{` +
+	`"seconds":{"type":"number","description":null},"extra":{"$ref":"http://example.com/x.json"}}}`
 
-func TestGemini_ResponseSchema_PortableSchema_Live(t *testing.T) {
-	key := os.Getenv("GEMINI_API_KEY")
-	if key == "" {
-		key = os.Getenv("GOOGLE_API_KEY")
-	}
-	if key == "" {
+func requireGeminiKey(t *testing.T) {
+	t.Helper()
+	if os.Getenv("GEMINI_API_KEY") == "" && os.Getenv("GOOGLE_API_KEY") == "" {
 		t.Skip("GEMINI_API_KEY not set")
 	}
+}
 
-	t.Run("the API rejects additionalProperties", func(t *testing.T) {
-		status, body := postRawResponseSchema(t, key, portableSchemaWithAdditionalProperties)
-		require.Equal(t, http.StatusBadRequest, status,
-			"premise gone: Gemini now tolerates additionalProperties, so the "+
-				"sanitizer below is no longer load-bearing. body=%s", body)
-		assert.Contains(t, body, "additionalProperties",
-			"expected the rejection to name the keyword; body=%s", body)
-	})
+func TestGemini_Schema_Live(t *testing.T) {
+	requireGeminiKey(t)
+	for _, model := range []struct{ name, mode string }{
+		{"gemini-2.5-flash", "generate_content"},
+		{"gemini-3.8-flash", "generate_content"},
+		{"gemini-3.8-flash", "interactions"},
+	} {
+		for name, schema := range map[string]string{"full": fullSchema, "sloppy": sloppySchema} {
+			t.Run(model.name+"/"+model.mode+"/"+name, func(t *testing.T) {
+				p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
+					ID: "gemini-schema-live", Type: "gemini", Model: model.name,
+					Defaults:         providers.ProviderDefaults{MaxTokens: 2048},
+					AdditionalConfig: map[string]any{"api_mode": model.mode},
+				})
+				require.NoError(t, err)
+				defer func() { _ = p.Close() }()
+				tp := p.(*ToolProvider)
+				ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+				defer cancel()
 
-	t.Run("the adapter strips it and the turn completes", func(t *testing.T) {
-		p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
-			ID: "gemini-schema-live", Type: "gemini", Model: liveGeminiSchemaModel(),
-			Defaults: providers.ProviderDefaults{MaxTokens: 1024},
+				tools, err := tp.BuildTooling([]*providers.ToolDescriptor{{
+					Name: "start_timer", Description: "Start a timer", InputSchema: json.RawMessage(schema)}})
+				require.NoError(t, err)
+				_, calls, err := tp.PredictWithTools(ctx, providers.PredictionRequest{MaxTokens: 2048,
+					Messages: []types.Message{{Role: "user", Content: "Start a 30 second timer. Use the tool."}},
+				}, tools, "auto")
+				require.NoError(t, err)
+				require.Len(t, calls, 1)
+				var args struct{ Seconds float64 }
+				require.NoError(t, json.Unmarshal(calls[0].Args, &args))
+				assert.InDelta(t, 30, args.Seconds, 0)
+
+				resp, err := tp.Predict(ctx, providers.PredictionRequest{MaxTokens: 2048,
+					Messages: []types.Message{{Role: "user", Content: "Describe a 30 second timer."}},
+					ResponseFormat: &providers.ResponseFormat{
+						Type: providers.ResponseFormatJSONSchema, JSONSchema: json.RawMessage(schema)},
+				})
+				require.NoError(t, err)
+				require.NoError(t, json.Unmarshal([]byte(resp.Content), &args), resp.Content)
+				assert.InDelta(t, 30, args.Seconds, 0)
+			})
+		}
+	}
+}
+
+// A Live session's setup carries the tools; the API closes the socket on a
+// schema it refuses.
+func TestGemini_Schema_LiveSession_Live(t *testing.T) {
+	requireGeminiKey(t)
+	for name, schema := range map[string]string{"full": fullSchema, "sloppy": sloppySchema} {
+		t.Run(name, func(t *testing.T) {
+			var params map[string]any
+			require.NoError(t, json.Unmarshal([]byte(schema), &params))
+			p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
+				ID: "gemini-schema-live", Type: "gemini", Model: defaultLiveModel})
+			require.NoError(t, err)
+			defer func() { _ = p.Close() }()
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			req := liveAudioRequest()
+			req.Metadata = map[string]any{"response_modalities": []string{"AUDIO"}}
+			req.Tools = []providers.StreamingToolDefinition{
+				{Name: "start_timer", Description: "Start a timer", Parameters: params}}
+			session, err := p.(*ToolProvider).CreateStreamSession(ctx, req)
+			if err != nil {
+				t.Fatalf("the Live API refused the setup: %v", err)
+			}
+			require.NoError(t, session.Close())
 		})
-		require.NoError(t, err)
-		defer func() { _ = p.Close() }()
-
-		resp, err := p.Predict(context.Background(), providers.PredictionRequest{
-			Messages:  []types.Message{{Role: "user", Content: "List two fruit names."}},
-			MaxTokens: 1024,
-			ResponseFormat: &providers.ResponseFormat{
-				Type:       providers.ResponseFormatJSONSchema,
-				JSONSchema: json.RawMessage(portableSchemaWithAdditionalProperties),
-			},
-		})
-		require.NoError(t, err,
-			"the adapter must strip what Gemini rejects — the caller's schema is "+
-				"written for a pack, not for one vendor")
-		assert.NotEmpty(t, resp.Content)
-	})
-}
-
-func liveGeminiSchemaModel() string {
-	if m := os.Getenv("GEMINI_MODEL"); m != "" {
-		return m
 	}
-	return "gemini-2.5-flash"
-}
-
-// postRawResponseSchema is the oracle: the schema goes to generateContent with
-// no adapter in the path.
-func postRawResponseSchema(t *testing.T, key, schema string) (int, string) {
-	t.Helper()
-
-	payload := map[string]any{
-		"contents": []map[string]any{
-			{"role": "user", "parts": []map[string]any{{"text": "List two fruit names."}}},
-		},
-		"generationConfig": map[string]any{
-			"responseMimeType": "application/json",
-			"responseSchema":   json.RawMessage(schema),
-		},
-	}
-	body, err := json.Marshal(payload)
-	require.NoError(t, err)
-
-	url := "https://generativelanguage.googleapis.com/v1beta/models/" +
-		liveGeminiSchemaModel() + ":generateContent?key=" + key
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, url,
-		bytes.NewReader(body))
-	require.NoError(t, err)
-	req.Header.Set("content-type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	defer func() { _ = resp.Body.Close() }()
-
-	raw, err := io.ReadAll(resp.Body)
-	require.NoError(t, err)
-	return resp.StatusCode, strings.TrimSpace(string(raw))
-}
-
-// TestGemini_ToolSchema_PortableSchema_Live is the input-schema half.
-//
-// Function-declaration parameters go through the same OpenAPI-subset parser as
-// responseSchema, and were never sanitized. A pack tool schema carries
-// additionalProperties — it has to, for OpenAI and Anthropic strict mode — so
-// the portable schema was the one Gemini refused.
-func TestGemini_ToolSchema_PortableSchema_Live(t *testing.T) {
-	key := os.Getenv("GEMINI_API_KEY")
-	if key == "" {
-		key = os.Getenv("GOOGLE_API_KEY")
-	}
-	if key == "" {
-		t.Skip("GEMINI_API_KEY not set")
-	}
-
-	toolSchema := `{
-	  "type": "object",
-	  "properties": {
-	    "city": {"type": "string"},
-	    "opts": {"type": "object", "properties": {"units": {"type": "string"}}, "additionalProperties": false}
-	  },
-	  "required": ["city"],
-	  "additionalProperties": false
-	}`
-
-	t.Run("the API rejects the parameters as written", func(t *testing.T) {
-		status, body := postRawFunctionDeclaration(t, key, toolSchema)
-		require.Equal(t, http.StatusBadRequest, status,
-			"premise gone: Gemini now tolerates additionalProperties in tool "+
-				"parameters. body=%s", body)
-		assert.Contains(t, body, "additionalProperties",
-			"expected the rejection to name the keyword; body=%s", body)
-	})
-
-	t.Run("the adapter strips it and the tool call happens", func(t *testing.T) {
-		p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
-			ID: "gemini-tool-schema-live", Type: "gemini", Model: liveGeminiSchemaModel(),
-			Defaults: providers.ProviderDefaults{MaxTokens: 1024},
-		})
-		require.NoError(t, err)
-		defer func() { _ = p.Close() }()
-
-		tp, ok := p.(*ToolProvider)
-		require.True(t, ok, "gemini spec must build a ToolProvider, got %T", p)
-
-		tools, err := tp.BuildTooling([]*providers.ToolDescriptor{{
-			Name:        "get_weather",
-			Description: "Get the current weather for a city",
-			InputSchema: json.RawMessage(toolSchema),
-		}})
-		require.NoError(t, err)
-
-		resp, calls, err := tp.PredictWithTools(context.Background(),
-			providers.PredictionRequest{
-				Messages: []types.Message{{
-					Role:    "user",
-					Content: "What's the weather in Bristol? Use the tool.",
-				}},
-				MaxTokens: 1024,
-			}, tools, "auto")
-		require.NoError(t, err,
-			"a pack tool schema must not 400 the call — the adapter has to strip "+
-				"what Gemini rejects (#2055)")
-		require.NotEmpty(t, calls,
-			"the model did not call the tool, so nothing is proven; content=%.80q",
-			resp.Content)
-	})
-}
-
-// postRawFunctionDeclaration is the oracle for the tool path.
-func postRawFunctionDeclaration(t *testing.T, key, schema string) (int, string) {
-	t.Helper()
-
-	payload := map[string]any{
-		"contents": []map[string]any{
-			{"role": "user", "parts": []map[string]any{{"text": "Weather in Bristol?"}}},
-		},
-		"tools": []map[string]any{{
-			"functionDeclarations": []map[string]any{{
-				"name":        "get_weather",
-				"description": "Get the current weather for a city",
-				"parameters":  json.RawMessage(schema),
-			}},
-		}},
-	}
-	body, err := json.Marshal(payload)
-	require.NoError(t, err)
-
-	url := "https://generativelanguage.googleapis.com/v1beta/models/" +
-		liveGeminiSchemaModel() + ":generateContent?key=" + key
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, url,
-		bytes.NewReader(body))
-	require.NoError(t, err)
-	req.Header.Set("content-type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	defer func() { _ = resp.Body.Close() }()
-
-	raw, err := io.ReadAll(resp.Body)
-	require.NoError(t, err)
-	return resp.StatusCode, strings.TrimSpace(string(raw))
 }

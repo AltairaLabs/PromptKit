@@ -5,7 +5,7 @@
 // not merely different in degree — they contradict:
 //
 //	Anthropic  REQUIRES additionalProperties: false on every object node
-//	Gemini     REJECTS  the additionalProperties keyword outright
+//	Gemini     takes standard JSON Schema, but no null keyword or external $ref
 //	OpenAI     REQUIRES additionalProperties: false AND every property in required
 //
 // So there is no schema a pack author can write that is portable, and the

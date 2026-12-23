@@ -42,7 +42,7 @@ func ForBaseURL(cred Credential, id, providerType, baseURL string) Credential {
 		if os.Getenv(name) == "" {
 			continue
 		}
-		logger.Warn("base_url is set and no credential is, so no API key is sent; to send this one, "+
+		logger.Warn("the config names a server and no credential, so no API key is sent there; to send this one, "+
 			"set credential: {credential_env: "+name+"}",
 			"provider", id, "type", providerType, "host", hostOf(baseURL))
 		break
