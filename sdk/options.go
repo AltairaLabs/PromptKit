@@ -400,6 +400,7 @@ type config struct {
 	selectors          map[string]selection.Selector
 	skillsSelectorName string
 	toolSelectorName   string
+	toolSearch         *stage.ToolSearch // nil is off
 
 	// Telemetry: OTel TracerProvider for distributed tracing
 	tracerProvider trace.TracerProvider

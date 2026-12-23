@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -100,6 +101,9 @@ type claudeTool struct {
 	// outputs give the response, and it costs nothing but the schema rules —
 	// which is why the schema is adapted before it goes out.
 	Strict bool `json:"strict,omitempty"`
+	// DeferLoading keeps the tool out of the model's context until it is found
+	// with the tool search (withToolSearch).
+	DeferLoading bool `json:"defer_loading,omitempty"`
 	// callerSchema is the caller's schema, sent instead of the adapted one when
 	// the tool goes out without strict (fitStrictTools).
 	callerSchema json.RawMessage
@@ -151,7 +155,9 @@ func (p *ToolProvider) BuildTooling(descriptors []*providers.ToolDescriptor) (pr
 		callerSchema := types.NormalizeRawMessage(desc.InputSchema)
 		schema := callerSchema
 		var cost strictCost
-		if strict {
+		// A deferred tool leaves the request's strict budget to the others.
+		toolStrict := strict && !desc.Deferred
+		if toolStrict {
 			// Strict tool use enforces the same schema rules structured
 			// outputs do, so the same adaptation applies. The descriptor is
 			// not touched: tools.SchemaValidator still validates the model's
@@ -163,7 +169,8 @@ func (p *ToolProvider) BuildTooling(descriptors []*providers.ToolDescriptor) (pr
 			Name:         desc.Name,
 			Description:  desc.Description,
 			InputSchema:  schema,
-			Strict:       strict,
+			Strict:       toolStrict,
+			DeferLoading: desc.Deferred,
 			callerSchema: callerSchema,
 			cost:         cost,
 		}
@@ -337,6 +344,8 @@ func (p *Provider) buildClaudeMessageContent(
 		return nil, err
 	}
 	content = append(content, blocks...)
+
+	content = withSearches(&msg, content)
 
 	// Add tool calls if this is an assistant message
 	if msg.Role == roleAssistant && len(msg.ToolCalls) > 0 {
@@ -660,21 +669,24 @@ func (p *ToolProvider) buildToolRequest(
 	request.OutputConfig = outputConfigFor(req.ResponseFormat)
 
 	if tools != nil {
-		addClaudeToolConfig(&request, p.fitStrictTools(tools, request.OutputConfig), toolChoice)
+		addClaudeToolConfig(&request, withToolSearch(p.fitStrictTools(tools, request.OutputConfig)), toolChoice)
 	}
+	placeSearches(messages, request.Tools)
 	dropStaleThinking(&request)
 
 	return request, nil
 }
 
-// extractTextContentFromResponse extracts text content from Claude response
+// extractTextContentFromResponse returns the reply's text: every text block, as
+// a tool search can come between two of them.
 func extractTextContentFromResponse(content []claudeContent) string {
+	var text strings.Builder
 	for _, c := range content {
 		if c.Type == contentTypeText {
-			return c.Text
+			text.WriteString(c.Text)
 		}
 	}
-	return ""
+	return text.String()
 }
 
 // extractContentParts converts Claude content blocks to typed ContentParts.
@@ -702,6 +714,10 @@ const (
 // text (with its signature as an opaque round-trip token) and redacted_thinking
 // (opaque, marked Redacted). Returns nil when the response carries no reasoning.
 func extractReasoning(content []claudeContent) *types.ReasoningTrace {
+	// Thinking after a tool search is not sent back: see serverToolUse.
+	if i := slices.IndexFunc(content, func(c claudeContent) bool { return c.Type == serverToolUse }); i >= 0 {
+		content = content[:i]
+	}
 	var rt types.ReasoningTrace
 	for _, c := range content {
 		switch c.Type {
@@ -774,6 +790,12 @@ func (p *ToolProvider) parseToolResponse(
 		return *predictResp, nil, fmt.Errorf("failed to parse Claude response: %w", err)
 	}
 
+	if resp.StopReason == stopReasonPause && searchesIn(respBytes) != "" {
+		predictResp.Latency = latency
+		predictResp.Raw = respBytes
+		return *predictResp, nil, errSearchPaused
+	}
+
 	if resp.Error != nil {
 		predictResp.Latency = latency
 		predictResp.Raw = respBytes
@@ -804,6 +826,7 @@ func (p *ToolProvider) parseToolResponse(
 	predictResp.Content = textContent
 	predictResp.Parts = extractContentParts(resp.Content)
 	predictResp.Reasoning = extractReasoning(resp.Content)
+	predictResp.ToolSearch = searchesIn(respBytes)
 	predictResp.CostInfo = &costBreakdown
 	predictResp.Latency = latency
 	predictResp.Raw = respBytes

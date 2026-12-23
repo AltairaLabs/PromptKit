@@ -199,6 +199,12 @@ func TestVADProviderConfig_CarriesToolSelector(t *testing.T) {
 	assert.Same(t, sel, got.ToolSelector)
 }
 
+// Tool search must reach VAD mode's provider stage.
+func TestVADProviderConfig_CarriesToolSearch(t *testing.T) {
+	search := &stage.ToolSearch{AlwaysLoad: []string{"lookup"}}
+	assert.Same(t, search, vadProviderConfig(&Config{ToolSearch: search}).ToolSearch)
+}
+
 // Compaction must reach VAD mode's provider stage, built the same way the
 // streaming sibling builds it.
 //

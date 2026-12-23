@@ -19,6 +19,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks/sandbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/mcp"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/skills"
@@ -323,6 +324,9 @@ func applySelectorBindings(c *config, spec *pkgconfig.RuntimeConfigSpec) {
 	}
 	if spec.ToolSelector != "" {
 		c.toolSelectorName = spec.ToolSelector
+	}
+	if spec.ToolSearch != nil && c.toolSearch == nil { // WithToolSearch wins
+		c.toolSearch = &stage.ToolSearch{AlwaysLoad: spec.ToolSearch.AlwaysLoad}
 	}
 	//nolint:staticcheck // SA1019: read only to warn that it is ignored (#2955)
 	if loading := spec.ToolLoading; loading != nil && loading.Mode != "" {

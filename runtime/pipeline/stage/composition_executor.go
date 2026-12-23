@@ -186,6 +186,10 @@ type CompositionExecutorDeps struct {
 	// running. Nil: no narrowing.
 	ToolSelector selection.Selector
 
+	// ToolSearch has each prompt and agent step's model search for the tools it
+	// needs (ProviderConfig.ToolSearch).
+	ToolSearch *ToolSearch
+
 	// Compactor folds stale tool results between an agent step's rounds
 	// (ProviderConfig.Compactor), as the conversation's own tool loop does.
 	// Nil: no compaction.
@@ -398,6 +402,7 @@ func (deps CompositionExecutorDeps) stepProviderConfig(
 		BlockedMessage:        deps.BlockedMessage,
 		Compactor:             deps.Compactor,
 		ToolSelector:          deps.ToolSelector,
+		ToolSearch:            deps.ToolSearch,
 	}
 	// The step's prompt parameters, with its model_overrides entry for the
 	// provider that runs the step, as an opened prompt gets them.

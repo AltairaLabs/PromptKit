@@ -235,6 +235,7 @@ func callTools(
 	if !stream {
 		resp, calls, err := p.PredictWithTools(ctx, req, tools, "auto")
 		reply.ToolCalls, reply.Reasoning = calls, resp.Reasoning
+		reply.Meta = map[string]any{types.MetaToolSearch: resp.ToolSearch}
 		return reply, err
 	}
 	chunks, err := p.PredictStreamWithTools(ctx, req, tools, "auto")
@@ -247,6 +248,9 @@ func callTools(
 			return reply, c.Error
 		}
 		reply.Reasoning.Text += c.Reasoning
+		if c.ToolSearch != "" {
+			reply.Meta = map[string]any{types.MetaToolSearch: c.ToolSearch}
+		}
 		reply.Reasoning.Opaque = append(reply.Reasoning.Opaque, c.OpaqueReasoning...)
 		if len(c.ToolCalls) > 0 {
 			reply.ToolCalls = c.ToolCalls

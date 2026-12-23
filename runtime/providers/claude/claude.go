@@ -415,14 +415,15 @@ const (
 // future model wants, so an unrecognized model gets it automatically. An
 // allowlist would 400 every new release until someone added it.
 var legacyThinkingFamilies = []string{
-	"claude-3", modelOpus41, "claude-sonnet-4-5", "claude-haiku-4-5", modelOpus45,
+	familyClaude3, modelOpus41, "claude-sonnet-4-5", "claude-haiku-4-5", modelOpus45,
 }
 
 // modelOpus41 is referenced by both the thinking-shape denylist and the pricing
 // table, so it lives in one place.
 const (
-	modelOpus41 = "claude-opus-4-1"
-	modelOpus45 = "claude-opus-4-5"
+	familyClaude3 = "claude-3" // starts the name of every Claude 3 model
+	modelOpus41   = "claude-opus-4-1"
+	modelOpus45   = "claude-opus-4-5"
 )
 
 // requiresLegacyThinking reports whether a model needs the enabled+budget_tokens
@@ -706,6 +707,7 @@ func (p *Provider) convertPlainMessages(
 	if err != nil {
 		return nil, err
 	}
+	placeSearches(messages, nil) // no tools, so no tool search
 	if p.supportsCaching() {
 		markLastBlockCacheable(messages, messageCacheMinTokens*charsPerToken) // ~8192 characters of text
 	}

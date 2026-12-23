@@ -983,6 +983,7 @@ func (c *Conversation) buildPipelineConfig(
 		CompactionStrategy:    c.config.compactionStrategy,
 		CompactionRules:       c.config.compactionRules,
 		ToolSelector:          c.config.selectors[c.config.toolSelectorName],
+		ToolSearch:            c.config.toolSearch,
 		Toolset:               c.toolset(),
 		RefreshTools:          c.refreshTools,
 		UserTurn:              c.selectUserTurnSkills,

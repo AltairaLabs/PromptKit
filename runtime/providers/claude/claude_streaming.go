@@ -339,6 +339,9 @@ func (p *Provider) streamBoundResponse(
 	var currentToolCallIndex = -1
 	var currentToolCallJSON strings.Builder
 
+	var searches searchStream
+	searched := false // thinking after a search is not sent back: serverToolUse
+
 	for scanner.Scan() {
 		select {
 		case <-ctx.Done():
@@ -389,6 +392,7 @@ func (p *Provider) streamBoundResponse(
 				} `json:"content_block,omitempty"`
 			}
 			if err := json.Unmarshal([]byte(data), &blockStartEvent); err == nil {
+				searched = searches.start(data) || searched
 				if blockStartEvent.ContentBlock != nil && blockStartEvent.ContentBlock.Type == contentTypeToolUse {
 					// Start a new tool call
 					currentToolCallIndex = len(accumulatedToolCalls)
@@ -417,12 +421,12 @@ func (p *Provider) streamBoundResponse(
 					switch deltaEvent.Delta.Type {
 					case "thinking_delta":
 						// Extended-thinking text streams on Reasoning, never content.
-						if deltaEvent.Delta.Thinking != "" {
+						if deltaEvent.Delta.Thinking != "" && !searched {
 							outChan <- providers.StreamChunk{Reasoning: deltaEvent.Delta.Thinking}
 						}
 					case "signature_delta":
 						// Opaque round-trip token for the thinking block; never displayed.
-						if deltaEvent.Delta.Signature != "" {
+						if deltaEvent.Delta.Signature != "" && !searched {
 							outChan <- providers.StreamChunk{OpaqueReasoning: []types.OpaqueReasoning{{
 								Provider: providerClaude, Kind: thinkingSignatureKind, Data: deltaEvent.Delta.Signature,
 								Ref: prefix,
@@ -439,6 +443,7 @@ func (p *Provider) streamBoundResponse(
 						}
 						totalTokens = p.processClaudeContentDeltaInternal(textDelta, &sb, totalTokens, outChan)
 					case "input_json_delta":
+						searches.delta(deltaEvent.Delta.PartialJSON)
 						// Handle tool call input JSON delta
 						if currentToolCallIndex >= 0 && currentToolCallIndex < len(accumulatedToolCalls) {
 							currentToolCallJSON.WriteString(deltaEvent.Delta.PartialJSON)
@@ -456,6 +461,7 @@ func (p *Provider) streamBoundResponse(
 			}
 
 		case "content_block_stop":
+			searches.stop()
 			// Reset current tool call tracking when block ends
 			currentToolCallIndex = -1
 			currentToolCallJSON.Reset()
@@ -474,6 +480,11 @@ func (p *Provider) streamBoundResponse(
 				}
 				if messageDeltaEvent.Usage != nil {
 					outputTokens = messageDeltaEvent.Usage.OutputTokens
+					// A tool search has the model read its input again, which
+					// only this later count includes.
+					inputTokens = max(inputTokens, messageDeltaEvent.Usage.InputTokens)
+					cachedTokens = max(cachedTokens, messageDeltaEvent.Usage.CacheReadInputTokens)
+					cacheWriteTokens = max(cacheWriteTokens, messageDeltaEvent.Usage.CacheCreationInputTokens)
 				}
 			}
 
@@ -488,6 +499,11 @@ func (p *Provider) streamBoundResponse(
 				ToolCalls:    accumulatedToolCalls,
 				TokenCount:   totalTokens,
 				FinishReason: &finishReason,
+				ToolSearch:   encodeSearches(searches.blocks),
+			}
+			if stopReason == stopReasonPause && len(searches.blocks) > 0 {
+				finalChunk.Error = errSearchPaused
+				finalChunk.FinishReason = providers.StringPtr(finishReasonError)
 			}
 
 			// Calculate cost from accumulated usage, including cache writes
