@@ -112,6 +112,13 @@ updates:
       include: "scope"
 
   # GitHub Actions workflows
+    ignore:
+      # The site renders with the Mermaid major that public/mermaid-init.js loads
+      # from the CDN; the package only checks syntax and has to match it. Mermaid
+      # 13 drops the text of flowchart boxes with the site's settings.
+      - dependency-name: "mermaid"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
