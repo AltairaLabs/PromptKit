@@ -115,7 +115,8 @@ func TestGenerate_CountIsThatManyCalls(t *testing.T) {
 	assert.InDelta(t, geminiImageCost, resp.Cost.TotalCost, 1e-9)
 }
 
-// A partial result is logged, a whole one is not, and no result is an error.
+// A result short of what was asked is logged with what it cost, a whole one is
+// not, and no image at all is an error.
 func TestGenerate_ReportsFailedCalls(t *testing.T) {
 	for name, tc := range map[string]struct {
 		replies []string
@@ -124,7 +125,7 @@ func TestGenerate_ReportsFailedCalls(t *testing.T) {
 	}{
 		"all made":    {[]string{geminiImageReply}, false, false},
 		"some failed": {[]string{"", geminiImageReply}, true, false},
-		"all failed":  {[]string{""}, false, true},
+		"all refused": {[]string{`{"usageMetadata":{"promptTokenCount":10}}`}, true, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var logs bytes.Buffer
@@ -134,7 +135,7 @@ func TestGenerate_ReportsFailedCalls(t *testing.T) {
 			_, err := NewProvider(Config{BaseURL: url, ApiKey: "k"}).Generate(t.Context(),
 				base.ImageRequest{Prompt: "x", Count: 2})
 			assert.Equal(t, tc.wantErr, err != nil)
-			assert.Equal(t, tc.wantLog, strings.Contains(logs.String(), "requested=2 generated=1"), logs.String())
+			assert.Equal(t, tc.wantLog, strings.Contains(logs.String(), "requested=2 generated="), logs.String())
 		})
 	}
 }
@@ -196,6 +197,58 @@ func TestGenerate_MixedTypesBecomePNG(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, 2, cfg.Width)
 	}
+}
+
+// An image that cannot be converted costs that image, not the paid batch.
+func TestGenerate_UnconvertibleImageIsDropped(t *testing.T) {
+	// A 1x1 PNG. It is not decoded: the PNG in a mixed batch is kept as it is.
+	const good = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+	reply := func(mime, data string) string {
+		return `{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"` + mime + `","data":"` + data + `"}}]}}]}`
+	}
+	for name, tc := range map[string]struct {
+		replies  []string
+		wantType string
+	}{
+		"one converts":  {[]string{reply("image/webp", "V0VCUA=="), reply("image/png", good)}, "image/png"},
+		"none converts": {[]string{reply("image/webp", "V0VCUA=="), reply("image/heic", "V0VCUA==")}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			url, _ := geminiImageServer(t, tc.replies...)
+			resp, err := NewProvider(Config{BaseURL: url, ApiKey: "k"}).Generate(t.Context(),
+				base.ImageRequest{Prompt: "x", Count: 2})
+			require.NoError(t, err)
+			assert.Len(t, resp.Images, 1)
+			if tc.wantType != "" {
+				assert.Equal(t, tc.wantType, resp.MIMEType)
+				assert.Equal(t, good, string(resp.Images[0]))
+			}
+		})
+	}
+}
+
+// Pricing and CalculateCost agree with what a call is charged.
+func TestPricing_MatchesTheModel(t *testing.T) {
+	imageRate := func(p *Provider, unit string) float64 {
+		for _, it := range p.Pricing().Items {
+			if it.Unit == unit {
+				return it.Rate
+			}
+		}
+		return 0
+	}
+	pro := NewProvider(Config{Model: "google/gemini-3-pro-image"})
+	assert.InDelta(t, 120.0/1e6, imageRate(pro, base.UnitImageOutputToken), 1e-12)
+	assert.InDelta(t, (10*2+1120*120)/1e6, pro.CalculateCost(10, 1120, 0).TotalCost, 1e-9)
+	assert.InDelta(t, (6*2+4*0.2+1120*120)/1e6, pro.CalculateCost(10, 1120, 4).TotalCost, 1e-9, "4 of the 10 were cached")
+
+	unknown := NewProvider(Config{Model: "gemini-next-image"})
+	assert.Zero(t, imageRate(unknown, unitImage), "not Imagen's flat rate")
+	configured := NewProvider(Config{Model: "gemini-next-image", Defaults: providers.ProviderDefaults{
+		Pricing: providers.Pricing{InputCostPer1K: 1, OutputCostPer1K: 2}}})
+	assert.InDelta(t, (10*1.0+1120*2.0)/1000, configured.CalculateCost(10, 1120, 0).TotalCost, 1e-9)
+
+	assert.InDelta(t, costPerImage, NewProvider(Config{Model: "imagen-4.0-generate-001"}).CalculateCost(10, 1120, 0).TotalCost, 1e-9)
 }
 
 func TestUsesPredict(t *testing.T) {

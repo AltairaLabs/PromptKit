@@ -169,7 +169,7 @@ Google [shut down](https://ai.google.dev/gemini-api/docs/deprecations) every Ima
 | Set no `model` | none |
 | Set `model: imagen-4.0-…` | remove it, or name a Gemini image model |
 | Set a `base_url` for a server that serves an `imagen-*` model | none if you name that model. If you set no `model`, name it now |
-| Read the cost of an image | it comes from the tokens used, not a flat rate per image. `Quantities["image"]` is still there. `pricing` in the provider config applies, per 1,000 tokens |
+| Read the cost of an image | it comes from the tokens used, not a flat rate per image. `Quantities["image"]` is still there. `pricing` in the provider config applies when both its rates are set, per 1,000 tokens |
 
 ### Speech: OpenAI's models stop working on January 6, 2027
 

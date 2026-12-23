@@ -35,6 +35,7 @@ func TestImageCost(t *testing.T) {
 }
 
 func TestImagePricing(t *testing.T) {
-	assert.Same(t, nanoBanana21, ImagePricing("gemini-nano-banana-2.1"))
-	assert.Nil(t, ImagePricing("imagen-4.0-generate-001"))
+	assert.Same(t, nanoBanana21, ImagePricing("gemini-nano-banana-2.1", base.FlatPricing{}))
+	assert.Same(t, nanoBanana21, ImagePricing("google/gemini-nano-banana-2.1", base.FlatPricing{}))
+	assert.Empty(t, ImagePricing("some-image-model", base.FlatPricing{}).Items)
 }

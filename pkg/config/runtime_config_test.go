@@ -927,7 +927,7 @@ func TestValidateProviders_ModelOptionalForCapabilityRoles(t *testing.T) {
 	// TTS, STT, embedding, inference and rerank all treat model as an optional
 	// override of the provider's own default — the four capability blocks never
 	// required it and the published JSON schema requires only `type`.
-	for _, role := range []string{RoleTTS, RoleSTT, RoleEmbedding, RoleInference, RoleRerank, RoleImage} {
+	for _, role := range []string{RoleTTS, RoleSTT, RoleEmbedding, RoleInference, RoleRerank} {
 		s := &RuntimeConfigSpec{Providers: []Provider{{Type: "openai", Role: role}}}
 		if err := s.Validate(); err != nil {
 			t.Errorf("role %q: model should be optional, got %v", role, err)
@@ -937,11 +937,19 @@ func TestValidateProviders_ModelOptionalForCapabilityRoles(t *testing.T) {
 
 func TestValidateProviders_ModelRequiredForCompletionRoles(t *testing.T) {
 	// An empty role defaults to llm, so it keeps the pre-existing requirement.
-	for _, role := range []string{"", RoleLLM, RoleVideo} {
+	for _, role := range []string{"", RoleLLM, RoleImage, RoleVideo} {
 		s := &RuntimeConfigSpec{Providers: []Provider{{Type: "openai", Role: role}}}
 		if err := s.Validate(); err == nil {
 			t.Errorf("role %q: model should be required", role)
 		}
+	}
+}
+
+// imagen is the one type of a completion role with a default model.
+func TestValidateProviders_ImagenNeedsNoModel(t *testing.T) {
+	s := &RuntimeConfigSpec{Providers: []Provider{{Type: "imagen", Role: RoleImage}}}
+	if err := s.Validate(); err != nil {
+		t.Errorf("model should be optional, got %v", err)
 	}
 }
 

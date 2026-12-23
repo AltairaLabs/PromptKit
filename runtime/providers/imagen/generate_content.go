@@ -111,15 +111,16 @@ func (p *Provider) generateContentImages(ctx context.Context, prompt, aspect str
 			all.raw = r.raw
 		}
 	}
+	all.cost = base.AggregateCost(costs...)
 	err := errors.Join(errs...)
+	if err != nil {
+		// An answer without an image is billed for its prompt and thinking.
+		logger.Warn("imagen: some images were not generated", "provider", p.ID(),
+			"requested", count, "generated", len(all.images), "cost_usd", all.cost.TotalCost, "error", err)
+	}
 	if len(all.images) == 0 {
 		return nil, err
 	}
-	if err != nil {
-		logger.Warn("imagen: some images were not generated", "provider", p.ID(),
-			"requested", count, "generated", len(all.images), "error", err)
-	}
-	all.cost = base.AggregateCost(costs...)
 	return all, nil
 }
 
@@ -141,8 +142,7 @@ func (p *Provider) generateContentImage(ctx context.Context, prompt, aspect stri
 		return nil, fmt.Errorf("failed to unmarshal response: %w", err)
 	}
 	out := &generated{images: resp.images(), raw: body}
-	pricing := base.FlatPricing{Input: p.Defaults.Pricing.InputCostPer1K, Output: p.Defaults.Pricing.OutputCostPer1K}
-	if out.cost, err = gemini.ImageCost(p.ID(), p.modelName, pricing, resp.UsageMetadata); err != nil {
+	if out.cost, err = gemini.ImageCost(p.ID(), p.modelName, p.configuredPricing(), resp.UsageMetadata); err != nil {
 		logger.Warn("imagen: the cost of a call is unknown", "provider", p.ID(), "error", err)
 	}
 	if out.cost.Quantities == nil {
@@ -190,35 +190,50 @@ func (r *contentResponse) whyNone() string {
 	return b.String()
 }
 
-// sameType gives every image one MIME type, the one an ImageResponse has room
-// for. When a model answered with different ones, all become PNG.
-func sameType(images []madeImage) error {
+// sameType returns images with one MIME type, the one an ImageResponse has room
+// for. When a model answered with different ones, all become PNG. One that
+// cannot be converted is left out with a warning, so the rest are not lost.
+func (p *Provider) sameType(images []madeImage) []madeImage {
 	mixed := false
 	for i := range images {
 		mixed = mixed || images[i].mimeType != images[0].mimeType
 	}
 	if !mixed {
-		return nil
+		return images
 	}
-	for i := range images {
-		if images[i].mimeType == types.MIMETypeImagePNG {
+	var out []madeImage
+	for _, img := range images {
+		converted, err := toPNG(img)
+		if err != nil {
+			logger.Warn("imagen: an image was left out: it cannot be converted to PNG like the others",
+				"provider", p.ID(), "mime_type", img.mimeType, "error", err)
 			continue
 		}
-		raw, err := base64.StdEncoding.DecodeString(images[i].data)
-		if err != nil {
-			return fmt.Errorf("imagen: decode image: %w", err)
-		}
-		decoded, _, err := image.Decode(bytes.NewReader(raw))
-		if err != nil {
-			return fmt.Errorf("imagen: convert %s to PNG: %w", images[i].mimeType, err)
-		}
-		var buf bytes.Buffer
-		if err := png.Encode(&buf, decoded); err != nil {
-			return fmt.Errorf("imagen: convert %s to PNG: %w", images[i].mimeType, err)
-		}
-		images[i] = madeImage{base64.StdEncoding.EncodeToString(buf.Bytes()), types.MIMETypeImagePNG}
+		out = append(out, converted)
 	}
-	return nil
+	if len(out) == 0 {
+		return images[:1]
+	}
+	return out
+}
+
+func toPNG(img madeImage) (madeImage, error) {
+	if img.mimeType == types.MIMETypeImagePNG {
+		return img, nil
+	}
+	raw, err := base64.StdEncoding.DecodeString(img.data)
+	if err != nil {
+		return img, err
+	}
+	decoded, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return img, err
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, decoded); err != nil {
+		return img, err
+	}
+	return madeImage{base64.StdEncoding.EncodeToString(buf.Bytes()), types.MIMETypeImagePNG}, nil
 }
 
 // finishCost stamps what every image call's cost carries.

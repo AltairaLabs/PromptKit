@@ -174,9 +174,9 @@ spec:
         credential_env: OPENAI_API_KEY
 ```
 
-Validation requires `type` on every entry, and `model` on completion roles only
-— for capability roles, `model` is an optional override of the provider's own
-default. Two entries may not share an ID *within a role*; the same ID under two
+Validation requires `type` on every entry, and `model` on completion roles,
+except for `imagen`, which has a default. For capability roles, `model` is an
+optional override of the provider's own default. Two entries may not share an ID *within a role*; the same ID under two
 different roles is fine, since the slots are separate.
 
 A provider supplied programmatically (`WithProvider`, `WithTTS`, …) always wins
@@ -195,7 +195,7 @@ the same ID in both spellings is rejected.
 | `id` | string | no | Unique provider identifier. Other config refers to this provider by this value. Defaults to `type`. |
 | `role` | string | no | What this provider is for: `llm` (default), `image`, `video`, `tts`, `stt`, `embedding`, `inference`, `rerank`. |
 | `type` | string | yes | Provider type. Not an enum — it names a registered factory, and which factories exist depends on which provider packages are linked in. See [provider types](#provider-types). |
-| `model` | string | for completion roles | Model name (e.g., `claude-sonnet-4-20250514`, `gpt-4o`). Optional for capability roles, where it overrides the provider default. |
+| `model` | string | for completion roles, except type `imagen` | Model name (e.g., `claude-sonnet-4-20250514`, `gpt-4o`). Optional for capability roles, where it overrides the provider default. |
 | `base_url` | string | no | Custom API base URL. Overrides the default endpoint for the provider type. |
 | `credential` | object | no | API key configuration. See [credential](#credential). |
 | `defaults` | object | no | Default generation parameters. See [defaults](#defaults). |
@@ -286,7 +286,7 @@ is sent, except a `top_p` of `0` on an API that rejects it (OpenAI, vLLM). A `ma
 
 #### pricing
 
-Used for cost tracking and reporting. Both fields are optional: an omitted field, or a zero, is unset. `openai`, `claude` and `gemini` price usage from their built-in price tables unless both rates are positive. `vllm` prices usage at $0 unless both rates are positive. With both rates set, cache-written input bills at `input_cost_per_1k`. `ollama` ignores `pricing`.
+Used for cost tracking and reporting. Both fields are optional: an omitted field, or a zero, is unset. `openai`, `claude`, `gemini` and `imagen` price usage from their built-in price tables unless both rates are positive. An `imagen-*` model has a flat rate per image and ignores `pricing`. `vllm` prices usage at $0 unless both rates are positive. With both rates set, cache-written input bills at `input_cost_per_1k`. `ollama` ignores `pricing`.
 
 | Field | Type | Description |
 |-------|------|-------------|

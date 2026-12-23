@@ -8,9 +8,11 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
-// ImagePricing returns the built-in per-token prices of a Gemini image model,
-// or nil for a model there are none for.
-func ImagePricing(model string) *base.PricingDescriptor { return geminiPricingTable[model] }
+// ImagePricing returns the per-token prices ImageCost charges a Gemini image
+// model at: the configured ones, else the built-in ones, else none.
+func ImagePricing(model string, configured base.FlatPricing) *base.PricingDescriptor {
+	return base.ResolveLLMPricing(nil, configured, geminiPricingTable, model)
+}
 
 // ImageCost prices one generateContent call that made images, from the
 // response's usageMetadata: the prompt, the model's thinking and the image
@@ -25,6 +27,6 @@ func ImageCost(
 			return types.CostInfo{}, fmt.Errorf("gemini: usageMetadata: %w", err)
 		}
 	}
-	desc := base.ResolveLLMPricing(nil, configured, geminiPricingTable, model)
-	return base.PriceUsage(desc, providerID, base.ProviderTypeImage, geminiUsageToTokens(u), nil, 0), nil
+	return base.PriceUsage(ImagePricing(model, configured), providerID,
+		base.ProviderTypeImage, geminiUsageToTokens(u), nil, 0), nil
 }

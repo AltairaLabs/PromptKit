@@ -489,14 +489,19 @@ func (s *RuntimeConfigSpec) validateToolLoading() error {
 }
 
 // completionRoles are the roles built through the chat-completion provider
-// factory, which needs an explicit model. Image providers are built there too,
-// but have a default. Every other role treats model as an
+// factory, which needs an explicit model unless the type is in
+// completionTypesWithDefault. Every other role treats model as an
 // optional override of the provider's own default — matching both the four
 // capability blocks and the published JSON schema, which requires only `type`.
 var completionRoles = map[string]bool{
 	RoleLLM:   true,
+	RoleImage: true,
 	RoleVideo: true,
 }
+
+// completionTypesWithDefault are the provider types of a completion role that
+// have a default model.
+var completionTypesWithDefault = map[string]bool{"imagen": true}
 
 func (s *RuntimeConfigSpec) validateProviders() error {
 	// Slots are per-role, so "openai" may legitimately appear as both the LLM
@@ -518,7 +523,7 @@ func (s *RuntimeConfigSpec) validateProviders() error {
 			}
 		}
 		role := p.GetRole()
-		if completionRoles[role] && p.Model == "" {
+		if completionRoles[role] && !completionTypesWithDefault[p.Type] && p.Model == "" {
 			return &ValidationError{
 				Field:   fmt.Sprintf("providers[%d].model", i),
 				Message: "provider model is required",

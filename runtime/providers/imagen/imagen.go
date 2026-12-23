@@ -83,11 +83,17 @@ func (p *Provider) Type() base.ProviderType {
 	return base.ProviderTypeImage
 }
 
-// Pricing returns the model's built-in prices: per token for a Gemini image
-// model, per image for an Imagen one.
+// configuredPricing is the flat pricing set in the provider config. It applies
+// to the models billed per token.
+func (p *Provider) configuredPricing() base.FlatPricing {
+	return base.FlatPricing{Input: p.Defaults.Pricing.InputCostPer1K, Output: p.Defaults.Pricing.OutputCostPer1K}
+}
+
+// Pricing returns the model's prices: per token for a Gemini image model, per
+// image for an Imagen one.
 func (p *Provider) Pricing() *base.PricingDescriptor {
-	if d := gemini.ImagePricing(p.modelName); d != nil {
-		return d
+	if !p.usesPredict() {
+		return gemini.ImagePricing(p.modelName, p.configuredPricing())
 	}
 	return defaultImagenPricing
 }
@@ -254,9 +260,7 @@ func (p *Provider) generate(ctx context.Context, prompt, aspect string, count in
 			out.images[i].mimeType = types.MIMETypeImagePNG
 		}
 	}
-	if err := sameType(out.images); err != nil {
-		return nil, err
-	}
+	out.images = p.sameType(out.images)
 	finishCost(&out.cost, aspect, time.Since(start))
 	return out, nil
 }
@@ -495,9 +499,15 @@ func (p *Provider) shutdownHint(status int) string {
 	return fmt.Sprintf(". Google shut down its Imagen models on %s: use %s", imagenShutdown, defaultModel)
 }
 
-// CalculateCost returns the price of one image at Imagen's flat rate, whatever
-// the tokens. The cost of a call is on its response.
+// CalculateCost prices one image. A Gemini image model bills the tokens:
+// inputTokens includes the cached ones, and all output counts as the image. An
+// Imagen model has a flat rate whatever the tokens.
 func (p *Provider) CalculateCost(inputTokens, outputTokens, cachedTokens int) types.CostInfo {
+	if !p.usesPredict() {
+		return base.PriceUsage(p.Pricing(), p.ID(), base.ProviderTypeImage,
+			base.TokenUsage{Input: inputTokens - cachedTokens, CacheRead: cachedTokens, ImageOutput: outputTokens},
+			nil, 0)
+	}
 	return types.CostInfo{
 		InputTokens:  inputTokens,
 		OutputTokens: outputTokens,
