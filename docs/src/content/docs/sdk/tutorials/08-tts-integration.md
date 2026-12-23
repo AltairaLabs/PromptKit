@@ -16,6 +16,10 @@ verified:
 
 In this tutorial we build programs that speak. We synthesize a sentence to an MP3 file with OpenAI text-to-speech, pick a voice, speak a model's reply from a text conversation, and give the voice session from Tutorial 7 a different voice.
 
+:::caution[OpenAI speech ends on January 6, 2027]
+OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) the speech models this tutorial uses on that date. [Configure text-to-speech](/sdk/how-to/voice/configure-tts/) covers the other providers.
+:::
+
 ## Prerequisites
 
 - Completed [Tutorial 7: Audio sessions](/sdk/tutorials/07-audio-sessions/), with its module, `voice-assistant.pack.json` and `voice/main.go`

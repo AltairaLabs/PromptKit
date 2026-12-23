@@ -25,6 +25,8 @@ const (
 	openAIBaseURL     = "https://api.openai.com/v1"
 	openAITTSEndpoint = "/audio/speech"
 
+	// OpenAI shuts the three models below down on 2027-01-06.
+
 	// ModelTTS1 is the OpenAI TTS model optimized for speed. It accepts
 	// the `instructions` field and ignores it, so characterization tags
 	// change nothing in its speech; a service on it can be declared not to
@@ -110,7 +112,9 @@ func (s *OpenAIService) SetInstructions(on bool) { s.noInstructions = !on }
 // base.WithBaseURL, base.WithClient, base.WithModel, etc. directly.
 type OpenAIOption = base.HTTPServiceOption
 
-// NewOpenAI creates an OpenAI TTS service.
+// NewOpenAI creates an OpenAI TTS service. OpenAI shuts down every model it can
+// use on 2027-01-06, which it logs as a warning; a base URL elsewhere is not
+// affected.
 func NewOpenAI(apiKey string, opts ...OpenAIOption) *OpenAIService {
 	impl, fields := base.NewHTTPService(apiKey, base.HTTPServiceDefaults{
 		Name:    providerOpenAI,
@@ -120,7 +124,9 @@ func NewOpenAI(apiKey string, opts ...OpenAIOption) *OpenAIService {
 		Model:   ModelTTS1,
 		Timeout: defaultOpenAITimeout,
 	}, opts...)
-	return &OpenAIService{Implementation: impl, HTTPServiceFields: fields}
+	svc := &OpenAIService{Implementation: impl, HTTPServiceFields: fields}
+	svc.warnShutdown()
+	return svc
 }
 
 // ImplName returns the implementation name for cost tracking.
@@ -226,7 +232,7 @@ func (s *OpenAIService) Synthesize(
 
 	if resp.StatusCode != http.StatusOK {
 		defer resp.Body.Close()
-		return nil, withRetryAfter(s.handleError(resp), resp)
+		return nil, withRetryAfter(s.explainShutdown(s.handleError(resp), resp.StatusCode, model), resp)
 	}
 
 	// The speech API's PCM is always 24 kHz and raw PCM carries no header
