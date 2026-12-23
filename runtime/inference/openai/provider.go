@@ -65,6 +65,7 @@ const (
 
 	chatCompletionsPath = "/chat/completions"
 	roleSystem          = "system"
+	roleUser            = "user"
 )
 
 // Config configures a Provider.
@@ -80,6 +81,10 @@ type Config struct {
 	// APIMode is APIModeDecisions or APIModeCompletions. Empty chooses by host
 	// and model.
 	APIMode string
+	// NemoGuard sends the conversation as chat turns, the format NVIDIA's topic
+	// control model was trained on. It is implied by a model name with
+	// "nemoguard" in it. Any other chat model gets the conversation quoted.
+	NemoGuard bool
 }
 
 // Provider answers inference.Request calls using a chat model's logprobs
@@ -87,6 +92,7 @@ type Config struct {
 type Provider struct {
 	baseURL, apiKey, model string
 	apiMode                string
+	nemoGuard              bool
 	http                   *http.Client
 	retryPolicy            pipeline.RetryPolicy
 }
@@ -116,7 +122,7 @@ func New(cfg Config) (*Provider, error) {
 	if cfg.RetryPolicy != nil {
 		retry = *cfg.RetryPolicy
 	}
-	return &Provider{baseURL: base, apiKey: cfg.APIKey, model: cfg.Model, apiMode: cfg.APIMode,
+	return &Provider{baseURL: base, apiKey: cfg.APIKey, model: cfg.Model, apiMode: cfg.APIMode, nemoGuard: cfg.NemoGuard,
 		http: hc, retryPolicy: retry}, nil
 }
 
@@ -340,23 +346,51 @@ type chatResponse struct {
 	} `json:"usage"`
 }
 
-// extraMessages is the count of chat turns buildMessages adds beyond
-// req.Inputs: the system prompt and the final label-instruction turn.
-const extraMessages = 2
-
-// buildMessages assembles the chat turns: one system message, then the input
-// messages verbatim, so the judged message is the last turn — the one a
-// fine-tuned classifier such as NemoGuard topic control is trained to judge.
-// A caller's Prompt is the system message as-is (it names its own labels);
-// without one, the system message names the allowed labels.
-func buildMessages(req inference.Request) []chatMessage {
-	msgs := make([]chatMessage, 0, len(req.Inputs)+extraMessages)
-	msgs = append(msgs, chatMessage{Role: roleSystem, Content: instructions(req)})
+// buildMessages assembles the chat turns: one system message, then what to
+// judge. A caller's Prompt is the system message as-is (it names its own
+// labels); without one, the system message names the allowed labels.
+//
+// A NemoGuard model gets the input messages verbatim, the judged one last, as
+// it was trained to. Any other chat model would sometimes carry on that
+// conversation instead of labeling it, so it gets the conversation quoted in one
+// user message that ends by asking for the label.
+func (p *Provider) buildMessages(model string, req inference.Request) []chatMessage {
+	system := chatMessage{Role: roleSystem, Content: instructions(req)}
+	if !p.nemoGuard && !strings.Contains(strings.ToLower(model), "nemoguard") {
+		return []chatMessage{system, {Role: roleUser, Content: quotedInput(req)}}
+	}
+	msgs := []chatMessage{system}
 	for i := range req.Inputs {
 		m := &req.Inputs[i]
 		msgs = append(msgs, chatMessage{Role: m.Role, Content: m.GetContent()})
 	}
 	return msgs
+}
+
+// quoteTags takes quotedInput's own tags out of a message, which could
+// otherwise end its quotation and add instructions after it.
+var quoteTags = strings.NewReplacer("<conversation>", "", "</conversation>", "", "<message>", "", "</message>", "")
+
+// quotedInput is the conversation so far, the message to judge, and the request
+// for a label.
+func quotedInput(req inference.Request) string {
+	var b strings.Builder
+	last := len(req.Inputs) - 1
+	if last > 0 {
+		b.WriteString("<conversation>\n")
+		for i := range req.Inputs[:last] {
+			m := &req.Inputs[i]
+			fmt.Fprintf(&b, "%s: %s\n", m.Role, quoteTags.Replace(m.GetContent()))
+		}
+		b.WriteString("</conversation>\n\n")
+	}
+	if last >= 0 {
+		fmt.Fprintf(&b, "The message to classify:\n<message>\n%s\n</message>\n\n",
+			quoteTags.Replace(req.Inputs[last].GetContent()))
+	}
+	fmt.Fprintf(&b, "Do not reply to the message. Classify it. Answer with exactly one of: %s.",
+		strings.Join(req.Labels, ", "))
+	return b.String()
 }
 
 // instructions is the caller's prompt, or one that names the labels.
@@ -387,7 +421,7 @@ func (p *Provider) complete(
 ) (completion, error) {
 	payload, err := p.post(ctx, chatCompletionsPath, chatRequest{
 		Model:       model,
-		Messages:    buildMessages(req),
+		Messages:    p.buildMessages(model, req),
 		MaxTokens:   1,
 		Temperature: 0,
 		Logprobs:    true,

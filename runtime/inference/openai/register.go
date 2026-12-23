@@ -78,11 +78,12 @@ func newNemoGuardFromSpec(spec inference.ProviderSpec) (inference.Provider, erro
 		return nil, err
 	}
 	return New(Config{
-		APIMode: APIModeCompletions,
-		APIKey:  key,
-		BaseURL: spec.BaseURL,
-		Model:   model,
-		Timeout: timeout,
+		NemoGuard: true,
+		APIMode:   APIModeCompletions,
+		APIKey:    key,
+		BaseURL:   spec.BaseURL,
+		Model:     model,
+		Timeout:   timeout,
 	})
 }
 

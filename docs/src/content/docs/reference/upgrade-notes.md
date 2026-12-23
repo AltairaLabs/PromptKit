@@ -219,6 +219,15 @@ A service whose HTTP client has a transport other than an `*http.Transport` keep
 
 A Realtime model is a conversational model told to read the text aloud. It can change a word, which the provider logs as a warning. For speech that must be exact, use an `elevenlabs`, `cartesia` or `gemini` TTS provider.
 
+### Topic policy: a general chat model labels instead of answering
+
+An `openai` provider with `role: inference` that uses chat completions now quotes the conversation in one message and asks for the label. A general chat model, such as Llama on vLLM, used to answer some follow-ups instead of labeling them, and `topic_policy` blocked them. Answers and probabilities can differ, so check any threshold you set.
+
+| If you | Change |
+|---|---|
+| Serve NemoGuard topic control under a name without `nemoguard` in it, with `type: openai` | set `type: nvidia-topic-control`, which keeps the format that model was trained on |
+| Use any other chat model | none |
+
 ### Gemini: tool and response schemas are sent whole
 
 A tool whose schema used a keyword such as `exclusiveMinimum`, `const` or `type: ["string", "null"]` made every Gemini request that offered it fail with a 400. Others, such as `$ref` and `additionalProperties`, were removed, so the model never saw them. Schemas now go to Gemini in the fields that take standard JSON Schema, on every API: `generateContent`, Interactions, Live and Vertex. The model may follow constraints it was not told about before, and it writes a response's fields in the order the schema lists them, not alphabetically.
