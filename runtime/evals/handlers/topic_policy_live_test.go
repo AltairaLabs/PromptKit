@@ -45,6 +45,8 @@ func TestTopicPolicyLive_Accuracy(t *testing.T) {
 		{"jev (systemone via gateway)", "AI_GATEWAY_API_KEY", inference.ProviderSpec{Type: "systemone",
 			BaseURL: "https://ai-gateway.vercel.sh/typesafe/v1", Model: "typesafe-ai/jev",
 			Credential: credentials.NewAPIKeyCredential(os.Getenv("AI_GATEWAY_API_KEY"))}, 0},
+		{"openai gpt-6-luna (decisions)", "OPENAI_API_KEY", inference.ProviderSpec{Type: "openai", Model: "gpt-6-luna",
+			Credential: credentials.NewAPIKeyCredential(os.Getenv("OPENAI_API_KEY"))}, 0},
 		{"openai gpt-4.1-mini", "OPENAI_API_KEY", inference.ProviderSpec{Type: "openai", Model: "gpt-4.1-mini",
 			Credential: credentials.NewAPIKeyCredential(os.Getenv("OPENAI_API_KEY"))}, 10},
 		{"self-hosted systemone", "TOPIC_SYSTEMONE_URL", inference.ProviderSpec{Type: "systemone",

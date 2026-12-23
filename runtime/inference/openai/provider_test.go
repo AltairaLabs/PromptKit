@@ -120,7 +120,7 @@ func TestInfer_TooFewLabels_ErrLabelsRequired(t *testing.T) {
 }
 
 func TestInfer_TooManyLabels_Errors(t *testing.T) {
-	p, err := openai.New(openai.Config{Model: "gpt-test"})
+	p, err := openai.New(openai.Config{APIMode: openai.APIModeCompletions, Model: "gpt-test"})
 	require.NoError(t, err)
 
 	labels := make([]string, 11)

@@ -1,8 +1,13 @@
-// Package openai implements inference.Provider over any OpenAI-compatible
-// chat-completions endpoint — OpenAI itself, NVIDIA's hosted NemoGuard
+// Package openai implements inference.Provider over OpenAI's Decisions API and
+// over any OpenAI-compatible chat-completions endpoint: NVIDIA's NemoGuard
 // models, vLLM, LiteLLM and most gateways.
 //
-// Each Infer call becomes one single-token completion: the candidate labels
+// OpenAI's own API is asked through /v1/decisions, which returns the
+// probability of each label. Its current models refuse the chat request below;
+// only its GPT-4 and GPT-3.5 models still take it. Config.APIMode overrides
+// the choice.
+//
+// On chat completions each Infer call becomes one single-token completion: the candidate labels
 // are the allowed answer set, the model is asked for exactly one of them,
 // and the response is the softmax of the labels' logprobs, renormalized over
 // the allowed set — read from the endpoint's top_logprobs rather than a
@@ -59,6 +64,7 @@ const (
 	providerName = "openai-inference"
 
 	chatCompletionsPath = "/chat/completions"
+	roleSystem          = "system"
 )
 
 // Config configures a Provider.
@@ -71,12 +77,16 @@ type Config struct {
 	// RetryPolicy governs retries of transient failures (429, 502-504,
 	// network errors). Nil uses providers.DefaultRetryPolicy().
 	RetryPolicy *pipeline.RetryPolicy
+	// APIMode is APIModeDecisions or APIModeCompletions. Empty chooses by host
+	// and model.
+	APIMode string
 }
 
 // Provider answers inference.Request calls using a chat model's logprobs
 // over a single-token completion.
 type Provider struct {
 	baseURL, apiKey, model string
+	apiMode                string
 	http                   *http.Client
 	retryPolicy            pipeline.RetryPolicy
 }
@@ -85,6 +95,9 @@ var _ inference.Provider = (*Provider)(nil)
 
 // New builds a Provider from cfg.
 func New(cfg Config) (*Provider, error) {
+	if err := checkAPIMode(cfg.APIMode); err != nil {
+		return nil, err
+	}
 	base := strings.TrimSuffix(strings.TrimSpace(cfg.BaseURL), "/")
 	if base == "" {
 		base = defaultBaseURL
@@ -103,7 +116,8 @@ func New(cfg Config) (*Provider, error) {
 	if cfg.RetryPolicy != nil {
 		retry = *cfg.RetryPolicy
 	}
-	return &Provider{baseURL: base, apiKey: cfg.APIKey, model: cfg.Model, http: hc, retryPolicy: retry}, nil
+	return &Provider{baseURL: base, apiKey: cfg.APIKey, model: cfg.Model, apiMode: cfg.APIMode,
+		http: hc, retryPolicy: retry}, nil
 }
 
 // HTTPTimeout reports the per-call timeout this Provider will apply.
@@ -111,8 +125,9 @@ func New(cfg Config) (*Provider, error) {
 // for it to expire.
 func (p *Provider) HTTPTimeout() time.Duration { return provbase.ClientTimeout(p.http) }
 
-// Infer asks the configured model to answer with exactly one of req.Labels,
-// and returns the renormalized label distribution read from the
+// Infer asks the configured model to choose one of req.Labels, and returns each
+// label's probability, highest first. On chat completions it asks for
+// exactly one of them, and returns the renormalized label distribution read from the
 // completion's top_logprobs. When the endpoint returns no logprobs, the label
 // the model answered as text scores 1.0 and every other label 0 (see
 // answerScores); an answer that is not a label returns no scores.
@@ -121,14 +136,16 @@ func (p *Provider) Infer(ctx context.Context, req inference.Request) (inference.
 		return inference.Response{}, fmt.Errorf("%w: got %d, need at least %d",
 			inference.ErrLabelsRequired, len(req.Labels), minLabels)
 	}
-	if len(req.Labels) > maxLabels {
-		return inference.Response{}, fmt.Errorf(
-			"inference: at most %d labels are supported (top_logprobs window), got %d", maxLabels, len(req.Labels))
-	}
-
 	model := req.Model
 	if model == "" {
 		model = p.model
+	}
+	if p.usesDecisions(model) {
+		return p.decide(ctx, model, req)
+	}
+	if len(req.Labels) > maxLabels {
+		return inference.Response{}, fmt.Errorf(
+			"inference: at most %d labels are supported (top_logprobs window), got %d", maxLabels, len(req.Labels))
 	}
 
 	out, err := p.complete(ctx, model, req)
@@ -334,16 +351,20 @@ const extraMessages = 2
 // without one, the system message names the allowed labels.
 func buildMessages(req inference.Request) []chatMessage {
 	msgs := make([]chatMessage, 0, len(req.Inputs)+extraMessages)
-	system := req.Prompt
-	if system == "" {
-		system = "Answer with exactly one of: " + strings.Join(req.Labels, ", ")
-	}
-	msgs = append(msgs, chatMessage{Role: "system", Content: system})
+	msgs = append(msgs, chatMessage{Role: roleSystem, Content: instructions(req)})
 	for i := range req.Inputs {
 		m := &req.Inputs[i]
 		msgs = append(msgs, chatMessage{Role: m.Role, Content: m.GetContent()})
 	}
 	return msgs
+}
+
+// instructions is the caller's prompt, or one that names the labels.
+func instructions(req inference.Request) string {
+	if req.Prompt != "" {
+		return req.Prompt
+	}
+	return "Answer with exactly one of: " + strings.Join(req.Labels, ", ")
 }
 
 // completion is what complete reads from one chat-completions response.
@@ -364,7 +385,7 @@ type completion struct {
 func (p *Provider) complete(
 	ctx context.Context, model string, req inference.Request,
 ) (completion, error) {
-	body, err := json.Marshal(chatRequest{
+	payload, err := p.post(ctx, chatCompletionsPath, chatRequest{
 		Model:       model,
 		Messages:    buildMessages(req),
 		MaxTokens:   1,
@@ -373,40 +394,7 @@ func (p *Provider) complete(
 		TopLogprobs: maxTopLogprobs,
 	})
 	if err != nil {
-		return completion{}, fmt.Errorf("inference: encode request: %w", err)
-	}
-	url := p.baseURL + chatCompletionsPath
-
-	doFn := func() (*http.Response, error) {
-		httpReq, buildErr := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
-		if buildErr != nil {
-			return nil, fmt.Errorf("inference: build request: %w", buildErr)
-		}
-		httpReq.Header.Set("Content-Type", "application/json")
-		if p.apiKey != "" {
-			httpReq.Header.Set("Authorization", "Bearer "+p.apiKey)
-		}
-		return p.http.Do(httpReq)
-	}
-
-	resp, err := providers.DoWithRetry(ctx, p.retryPolicy, providerName, doFn)
-	if err != nil {
-		return completion{}, fmt.Errorf("inference: call model: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	payload, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return completion{}, fmt.Errorf("inference: read response: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		return completion{}, &providers.ProviderHTTPError{
-			StatusCode: resp.StatusCode,
-			URL:        url,
-			Body:       string(payload),
-			Provider:   providerName,
-		}
+		return completion{}, err
 	}
 
 	var decoded chatResponse
@@ -428,4 +416,46 @@ func (p *Provider) complete(
 		top[t.Token] = t.Logprob
 	}
 	return completion{hasLogprobs: true, top: top, raw: sampled.Token, usage: usage}, nil
+}
+
+// post sends request to path, retrying transient failures, and returns the body
+// of a 200 response. Any other status is a *providers.ProviderHTTPError.
+func (p *Provider) post(ctx context.Context, path string, request any) ([]byte, error) {
+	body, err := json.Marshal(request)
+	if err != nil {
+		return nil, fmt.Errorf("inference: encode request: %w", err)
+	}
+	url := p.baseURL + path
+
+	doFn := func() (*http.Response, error) {
+		httpReq, buildErr := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+		if buildErr != nil {
+			return nil, fmt.Errorf("inference: build request: %w", buildErr)
+		}
+		httpReq.Header.Set("Content-Type", "application/json")
+		if p.apiKey != "" {
+			httpReq.Header.Set("Authorization", "Bearer "+p.apiKey)
+		}
+		return p.http.Do(httpReq)
+	}
+
+	resp, err := providers.DoWithRetry(ctx, p.retryPolicy, providerName, doFn)
+	if err != nil {
+		return nil, fmt.Errorf("inference: call model: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	payload, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("inference: read response: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, &providers.ProviderHTTPError{
+			StatusCode: resp.StatusCode,
+			URL:        url,
+			Body:       string(payload),
+			Provider:   providerName,
+		}
+	}
+	return payload, nil
 }
