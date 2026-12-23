@@ -197,7 +197,7 @@ IMPORTANT:
 		)
 	case interview.ModeVAD:
 		// VAD mode: turn-based conversation using pipeline stages
-		// Requires OPENAI_API_KEY for STT (Whisper) and TTS
+		// Requires OPENAI_API_KEY for STT and TTS
 		openaiKey := os.Getenv("OPENAI_API_KEY")
 		if openaiKey == "" {
 			log.Fatal("OPENAI_API_KEY environment variable required for VAD mode (speech services)")

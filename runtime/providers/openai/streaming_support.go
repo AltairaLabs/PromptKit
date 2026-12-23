@@ -14,8 +14,13 @@ import (
 var _ providers.StreamInputSupport = (*Provider)(nil)
 
 // defaultInputTranscriptionModel transcribes a realtime session's input audio
-// unless metadata["input_transcription_model"] names another model.
-const defaultInputTranscriptionModel = "whisper-1"
+// on OpenAI's own API unless metadata["input_transcription_model"] names another
+// model. platformInputTranscriptionModel does on a platform (Azure), whose
+// models have a schedule of their own.
+const (
+	defaultInputTranscriptionModel  = "gpt-transcribe"
+	platformInputTranscriptionModel = "whisper-1"
+)
 
 // validateStreamRequest validates the streaming input configuration.
 func (p *Provider) validateStreamRequest(req *providers.StreamingInputConfig) error {
@@ -64,12 +69,12 @@ func (p *Provider) buildRealtimeSessionConfig(req *providers.StreamingInputConfi
 // inputTranscriptionFromMetadata returns the session's input audio
 // transcription config. Transcription is on by default for debugging and
 // logging, and off when metadata["input_transcription"] is false; the model
-// is metadata["input_transcription_model"], whisper-1 when unset (#2692).
-func inputTranscriptionFromMetadata(metadata map[string]interface{}) *TranscriptionConfig {
+// is metadata["input_transcription_model"], or defaultModel when that is unset.
+func inputTranscriptionFromMetadata(metadata map[string]interface{}, defaultModel string) *TranscriptionConfig {
 	if enabled, ok := metadata["input_transcription"].(bool); ok && !enabled {
 		return nil
 	}
-	model := defaultInputTranscriptionModel
+	model := defaultModel
 	if m, ok := metadata["input_transcription_model"].(string); ok && m != "" {
 		model = m
 	}
@@ -100,7 +105,11 @@ func (p *Provider) applyStreamMetadata(metadata map[string]interface{}, config *
 		}
 	}
 
-	config.InputAudioTranscription = inputTranscriptionFromMetadata(metadata)
+	transcriber := defaultInputTranscriptionModel
+	if p.platform != "" {
+		transcriber = platformInputTranscriptionModel
+	}
+	config.InputAudioTranscription = inputTranscriptionFromMetadata(metadata, transcriber)
 
 	// Turn detection / VAD settings
 	if vadDisabled, ok := metadata["vad_disabled"].(bool); ok && vadDisabled {
