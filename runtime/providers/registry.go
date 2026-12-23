@@ -377,24 +377,6 @@ type MediaScoped interface {
 	WithMediaSettings(MediaSettings) Provider
 }
 
-// openAIBuildsPlatformBaseURL reports whether the openai factory derives the
-// base URL itself from PlatformConfig — Azure's deployment URL, Bedrock's
-// regional invoke URL, Vertex's Model Garden endpoint.
-//
-// For those, applying the api.openai.com default here would clobber spec.BaseURL
-// and make the platform branch in NewProviderFromConfig unreachable (#1010).
-// Kept as a named list because the failure is silent: the provider constructs
-// fine and simply talks to the wrong host. A platform added to the factory's
-// switch and forgotten here looks implemented and is not (#1768).
-func openAIBuildsPlatformBaseURL(platform string) bool {
-	switch platform {
-	case platformAzure, platformBedrock, platformVertex:
-		return true
-	default:
-		return false
-	}
-}
-
 // CreateProviderFromSpec creates a provider implementation from a spec.
 // A spec that sets BaseURL gets the credential its config names or none, never
 // the type's default environment variable (credentials.ForBaseURL).
@@ -447,20 +429,22 @@ func defaultBaseURLForSpec(spec *ProviderSpec) string {
 	if spec.BaseURL != "" {
 		return spec.BaseURL
 	}
-	// Skip the vendor's address on a platform that hosts the type: the factory
-	// builds the platform URL from PlatformConfig when the base URL is empty,
-	// and a default here would make that branch unreachable (#1010, #1029).
+	// A platform gets no vendor address: the factory builds the platform's own
+	// from PlatformConfig when the base URL is empty (#1010, #1029), and when it
+	// cannot, the platform's credential must not go to the vendor.
 	switch spec.Type {
-	case providerTypeOpenAI, providerTypeClaude:
-		if openAIBuildsPlatformBaseURL(spec.Platform) {
-			return ""
-		}
-	case providerTypeGemini:
-		if spec.Platform == platformVertex {
+	case providerTypeOpenAI, providerTypeClaude, providerTypeGemini:
+		if spec.Platform != "" {
 			return ""
 		}
 	}
 	return DefaultBaseURL(spec.Type)
+}
+
+// UsesPlatform reports whether a constructor's platform arguments name a
+// platform, in either place.
+func UsesPlatform(platform string, pc *PlatformConfig) bool {
+	return platform != "" || (pc != nil && pc.Type != "")
 }
 
 // DefaultBaseURL returns the address a chat provider type uses when it is given
@@ -683,7 +667,8 @@ func (s *ProviderSpec) HasCredential() bool {
 }
 
 // CredentialFactory builds a ProviderFactory that calls withCred when the spec
-// has a credential (HasCredential) and withoutCred otherwise.
+// has a credential (HasCredential) and withoutCred otherwise. A spec that names a
+// platform and has neither a credential nor a base URL is refused.
 //
 // Example, in a provider's init():
 //
@@ -699,6 +684,11 @@ func CredentialFactory(withCred, withoutCred ProviderFactory) ProviderFactory {
 	return func(spec ProviderSpec) (Provider, error) {
 		if spec.HasCredential() {
 			return withCred(spec)
+		}
+		if spec.Platform != "" && spec.BaseURL == "" {
+			// Without its platform the provider would call the vendor with the
+			// key in the environment.
+			return nil, fmt.Errorf("%s provider %q on %s needs a platform credential", spec.Type, spec.ID, spec.Platform)
 		}
 		return withoutCred(spec)
 	}

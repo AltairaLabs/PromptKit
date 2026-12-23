@@ -293,7 +293,7 @@ func platformBaseURL(cfg *ProviderConfig) string {
 	baseURL := cfg.BaseURL
 	if baseURL == "" {
 		switch {
-		case cfg.Platform == "":
+		case !providers.UsesPlatform(cfg.Platform, cfg.PlatformConfig):
 			baseURL = providers.DefaultBaseURL("openai")
 		case cfg.Platform == azurePlatform && cfg.PlatformConfig != nil && cfg.PlatformConfig.Endpoint != "":
 			baseURL = credentials.AzureOpenAIEndpoint(cfg.PlatformConfig.Endpoint, cfg.Model)

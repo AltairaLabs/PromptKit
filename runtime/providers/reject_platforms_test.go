@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 )
 
 func TestRejectPlatforms_RejectsListedPlatform(t *testing.T) {
@@ -85,28 +87,13 @@ func TestCreateProviderFromSpec_AllowsOpenAIVertex(t *testing.T) {
 		PlatformConfig: &PlatformConfig{
 			Type: "vertex", Project: "my-project", Region: "us-central1",
 		},
+		Credential: credentials.NewAPIKeyCredential("token"),
 	})
 	if err != nil {
 		t.Fatalf("openai+vertex must construct, got %v", err)
 	}
 	if p == nil {
 		t.Fatal("provider = nil")
-	}
-}
-
-// The default base URL must be skipped for every platform whose factory builds
-// its own, or the platform branch is unreachable (#1010) — the defect that made
-// #1768 look implemented while it was not.
-func TestOpenAIBuildsPlatformBaseURL(t *testing.T) {
-	for _, platform := range []string{"azure", "bedrock", "vertex"} {
-		if !openAIBuildsPlatformBaseURL(platform) {
-			t.Errorf("openAIBuildsPlatformBaseURL(%q) = false, want true", platform)
-		}
-	}
-	for _, platform := range []string{"", "none", "openai"} {
-		if openAIBuildsPlatformBaseURL(platform) {
-			t.Errorf("openAIBuildsPlatformBaseURL(%q) = true, want false", platform)
-		}
 	}
 }
 
