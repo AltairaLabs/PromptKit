@@ -187,7 +187,8 @@ func (r *Response) Validations() []types.ValidationResult {
 	return r.validations
 }
 
-// TokensUsed returns the total number of tokens this turn used (input + output).
+// TokensUsed returns the total number of tokens this response used (input +
+// output), as [Response.Cost] counts them.
 func (r *Response) TokensUsed() int {
 	if r.message == nil || r.message.CostInfo == nil {
 		return 0
@@ -195,7 +196,8 @@ func (r *Response) TokensUsed() int {
 	return r.message.CostInfo.InputTokens + r.message.CostInfo.OutputTokens
 }
 
-// InputTokens returns the number of input (prompt) tokens this turn used.
+// InputTokens returns the number of input (prompt) tokens this response
+// used, as [Response.Cost] counts them.
 func (r *Response) InputTokens() int {
 	if r.message == nil || r.message.CostInfo == nil {
 		return 0
@@ -203,7 +205,8 @@ func (r *Response) InputTokens() int {
 	return r.message.CostInfo.InputTokens
 }
 
-// OutputTokens returns the number of output (completion) tokens this turn used.
+// OutputTokens returns the number of output (completion) tokens this response
+// used, as [Response.Cost] counts them.
 func (r *Response) OutputTokens() int {
 	if r.message == nil || r.message.CostInfo == nil {
 		return 0
@@ -211,8 +214,10 @@ func (r *Response) OutputTokens() int {
 	return r.message.CostInfo.OutputTokens
 }
 
-// Cost returns the total cost in USD of this turn, every model call in it
-// included. Add up the turns for the cost of a conversation.
+// Cost returns the total cost in USD of the model calls made for this response.
+// A turn held for a client tool or an approval returns one response when it is
+// held and another when it is resumed, each with its own calls. So the responses
+// of a conversation add up to its cost.
 func (r *Response) Cost() float64 {
 	if r.message == nil || r.message.CostInfo == nil {
 		return 0

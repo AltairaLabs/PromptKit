@@ -163,9 +163,9 @@ Unreleased holds changes that are on `main` and in no release.
 
 ### SDK: a response's cost is that of its turn
 
-`Response.Cost()`, `InputTokens()`, `OutputTokens()` and `TokensUsed()` are documented as the turn's, but from the second turn on they included every earlier turn. So did the `pipeline.completed` event and the pipeline span in traces. All of them now cover the one turn.
+`Response.Cost()`, `InputTokens()`, `OutputTokens()` and `TokensUsed()` are documented as the turn's, but from the second turn on they included every earlier turn. So did the `pipeline.completed` event and the pipeline span in traces. All of them now cover only the model calls made for that response.
 
-If you read the last response's cost as the cost of the conversation, add up the responses instead. If you add them up already, your totals were too high, and are now right. `ExecutionResult.CostInfo` in the runtime still covers the whole conversation.
+If you read the last response's cost as the cost of the conversation, add up the responses instead. If you add them up already, your totals were too high, and are now right. A turn held for a client tool or an approval has two responses, one when it is held and one when it is resumed, so add both. `ExecutionResult.CostInfo` in the runtime still covers the whole conversation.
 
 ## v2.28.0
 
