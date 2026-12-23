@@ -6865,7 +6865,7 @@ func (t *PackTemplate) Pack() *pack.Pack
 Pack returns the loaded pack for inspection. The returned pack must not be modified.
 
 <a name="PendingClientTool"></a>
-## type [PendingClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L258-L274>)
+## type [PendingClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L279-L295>)
 
 PendingClientTool represents a client tool call that was deferred because the tool has no handler \(see [Conversation.DeferClientTool](<#Conversation.DeferClientTool>)\). The caller must supply a result via [Conversation.SendToolResult](<#Conversation.SendToolResult>) or reject it via [Conversation.RejectClientTool](<#Conversation.RejectClientTool>) and then call [Conversation.Resume](<#Conversation.Resume>).
 
@@ -6890,7 +6890,7 @@ type PendingClientTool struct {
 ```
 
 <a name="PendingTool"></a>
-## type [PendingTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L221-L236>)
+## type [PendingTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L242-L257>)
 
 PendingTool represents a tool call that requires external approval.
 
@@ -7249,7 +7249,7 @@ type RelevanceConfig struct {
 ```
 
 <a name="Response"></a>
-## type [Response](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L31-L52>)
+## type [Response](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L32-L53>)
 
 Response represents the result of a conversation turn.
 
@@ -7292,7 +7292,7 @@ func NewResponseForTest(text string, toolCalls []types.MessageToolCall, opts ...
 NewResponseForTest creates a Response for use in tests outside the sdk package. This is not intended for production use.
 
 <a name="Response.ClientTools"></a>
-### func \(\*Response\) [ClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L244>)
+### func \(\*Response\) [ClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L265>)
 
 ```go
 func (r *Response) ClientTools() []PendingClientTool
@@ -7303,7 +7303,7 @@ ClientTools returns client tools awaiting fulfillment by the caller.
 When the model calls a client tool that has no handler \(bound with [Conversation.DeferClientTool](<#Conversation.DeferClientTool>)\), the pipeline suspends and the pending client tools are returned here. The caller should fulfill them via [Conversation.SendToolResult](<#Conversation.SendToolResult>) or [Conversation.RejectClientTool](<#Conversation.RejectClientTool>), then call [Conversation.Resume](<#Conversation.Resume>).
 
 <a name="Response.CompositionOutput"></a>
-### func \(\*Response\) [CompositionOutput](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L87>)
+### func \(\*Response\) [CompositionOutput](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L102>)
 
 ```go
 func (r *Response) CompositionOutput() json.RawMessage
@@ -7312,16 +7312,16 @@ func (r *Response) CompositionOutput() json.RawMessage
 CompositionOutput returns the composition's structured output for a turn that ran a composition state, as raw JSON. For other turns it returns the assistant message content unchanged, which is valid JSON only if the model produced JSON. Nil when there is no message.
 
 <a name="Response.Cost"></a>
-### func \(\*Response\) [Cost](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L200>)
+### func \(\*Response\) [Cost](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L221>)
 
 ```go
 func (r *Response) Cost() float64
 ```
 
-Cost returns the total cost in USD for this response.
+Cost returns the total cost in USD of the model calls made for this response. A turn held for a client tool or an approval returns one response when it is held and another when it is resumed, each with its own calls. So the responses of a conversation add up to its cost.
 
 <a name="Response.Duration"></a>
-### func \(\*Response\) [Duration](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L208>)
+### func \(\*Response\) [Duration](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L229>)
 
 ```go
 func (r *Response) Duration() time.Duration
@@ -7330,7 +7330,7 @@ func (r *Response) Duration() time.Duration
 Duration returns how long the request took.
 
 <a name="Response.HasMedia"></a>
-### func \(\*Response\) [HasMedia](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L146>)
+### func \(\*Response\) [HasMedia](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L161>)
 
 ```go
 func (r *Response) HasMedia() bool
@@ -7339,7 +7339,7 @@ func (r *Response) HasMedia() bool
 HasMedia returns true if the response contains any media content.
 
 <a name="Response.HasPendingClientTools"></a>
-### func \(\*Response\) [HasPendingClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L250>)
+### func \(\*Response\) [HasPendingClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L271>)
 
 ```go
 func (r *Response) HasPendingClientTools() bool
@@ -7348,7 +7348,7 @@ func (r *Response) HasPendingClientTools() bool
 HasPendingClientTools returns true if the response contains client tools that the caller must fulfill before the conversation can continue.
 
 <a name="Response.HasToolCalls"></a>
-### func \(\*Response\) [HasToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L163>)
+### func \(\*Response\) [HasToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L178>)
 
 ```go
 func (r *Response) HasToolCalls() bool
@@ -7357,16 +7357,16 @@ func (r *Response) HasToolCalls() bool
 HasToolCalls returns true if the response contains tool calls.
 
 <a name="Response.InputTokens"></a>
-### func \(\*Response\) [InputTokens](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L184>)
+### func \(\*Response\) [InputTokens](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L201>)
 
 ```go
 func (r *Response) InputTokens() int
 ```
 
-InputTokens returns the number of input \(prompt\) tokens used.
+InputTokens returns the number of input \(prompt\) tokens this response used, as [Response.Cost](<#Response.Cost>) counts them.
 
 <a name="Response.Message"></a>
-### func \(\*Response\) [Message](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L110>)
+### func \(\*Response\) [Message](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L125>)
 
 ```go
 func (r *Response) Message() *types.Message
@@ -7377,16 +7377,16 @@ Message returns the underlying runtime Message.
 Use this when you need direct access to the message structure, such as for serialization or passing to other runtime components.
 
 <a name="Response.OutputTokens"></a>
-### func \(\*Response\) [OutputTokens](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L192>)
+### func \(\*Response\) [OutputTokens](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L210>)
 
 ```go
 func (r *Response) OutputTokens() int
 ```
 
-OutputTokens returns the number of output \(completion\) tokens used.
+OutputTokens returns the number of output \(completion\) tokens this response used, as [Response.Cost](<#Response.Cost>) counts them.
 
 <a name="Response.Outputs"></a>
-### func \(\*Response\) [Outputs](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L131>)
+### func \(\*Response\) [Outputs](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L146>)
 
 ```go
 func (r *Response) Outputs() []types.PresentedOutput
@@ -7395,7 +7395,7 @@ func (r *Response) Outputs() []types.PresentedOutput
 Outputs returns the files the turn's tool calls presented to the person, in the order they were presented, across every round of the turn. A tool handler presents files by returning a [PresentedResult](<#PresentedResult>). The outputs are not part of [Response.Parts](<#Response.Parts>), which hold only the model's reply. A composition's turn lists those its steps' calls presented \(types.MetaPresentedOutputs\). Nil when no call presented any.
 
 <a name="Response.Parts"></a>
-### func \(\*Response\) [Parts](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L118>)
+### func \(\*Response\) [Parts](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L133>)
 
 ```go
 func (r *Response) Parts() []types.ContentPart
@@ -7406,7 +7406,7 @@ Parts returns all content parts in the response.
 Use this for multimodal responses that may contain text, images, audio, or other content types.
 
 <a name="Response.PendingTools"></a>
-### func \(\*Response\) [PendingTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L216>)
+### func \(\*Response\) [PendingTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L237>)
 
 ```go
 func (r *Response) PendingTools() []PendingTool
@@ -7417,7 +7417,7 @@ PendingTools returns tools that are awaiting external approval.
 This is used for Human\-in\-the\-Loop \(HITL\) workflows where certain tools require approval before execution.
 
 <a name="Response.Text"></a>
-### func \(\*Response\) [Text](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L99>)
+### func \(\*Response\) [Text](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L114>)
 
 ```go
 func (r *Response) Text() string
@@ -7428,16 +7428,16 @@ Text returns the text content of the response.
 This is a convenience method that extracts all text parts and joins them. For responses with only text content, this returns the full response. For multimodal responses, use [Response.Parts](<#Response.Parts>) to access all content.
 
 <a name="Response.TokensUsed"></a>
-### func \(\*Response\) [TokensUsed](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L176>)
+### func \(\*Response\) [TokensUsed](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L192>)
 
 ```go
 func (r *Response) TokensUsed() int
 ```
 
-TokensUsed returns the total number of tokens used \(input \+ output\).
+TokensUsed returns the total number of tokens this response used \(input \+ output\), as [Response.Cost](<#Response.Cost>) counts them.
 
 <a name="Response.ToolCalls"></a>
-### func \(\*Response\) [ToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L158>)
+### func \(\*Response\) [ToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L173>)
 
 ```go
 func (r *Response) ToolCalls() []types.MessageToolCall
@@ -7448,7 +7448,7 @@ ToolCalls returns the tool calls made during this turn.
 Tool calls are requests from the LLM to execute functions. If you have registered handlers via [Conversation.OnTool](<#Conversation.OnTool>), they will be executed automatically and the results sent back to the LLM.
 
 <a name="Response.TurnMessages"></a>
-### func \(\*Response\) [TurnMessages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L63>)
+### func \(\*Response\) [TurnMessages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L64>)
 
 ```go
 func (r *Response) TurnMessages() []types.Message
@@ -7459,7 +7459,7 @@ TurnMessages returns every message this turn produced, in order: the user input 
 [Response.Text](<#Response.Text>) and [Response.ToolCalls](<#Response.ToolCalls>) describe only the final assistant round. A turn that called a tool and then answered holds two assistant messages, and only this method sees the first one and its calls. Messages loaded from earlier turns are not included. The slice is nil when the pipeline reported no messages.
 
 <a name="Response.Validations"></a>
-### func \(\*Response\) [Validations](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L171>)
+### func \(\*Response\) [Validations](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L186>)
 
 ```go
 func (r *Response) Validations() []types.ValidationResult
