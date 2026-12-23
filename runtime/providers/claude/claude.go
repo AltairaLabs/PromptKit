@@ -3,6 +3,7 @@ package claude
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -141,8 +142,10 @@ func (p *Provider) setCapabilities(capabilities []string) {
 	p.capabilities = providers.CapabilitySet(capabilities)
 }
 
-// NewProvider creates a new Claude provider
+// NewProvider creates a new Claude provider. An empty baseURL is Anthropic's own
+// API.
 func NewProvider(id, model, baseURL string, defaults providers.ProviderDefaults, includeRawOutput bool) *Provider {
+	baseURL = cmp.Or(baseURL, providers.DefaultBaseURL("claude"))
 	baseProvider, apiKey := providers.NewBaseProviderWithAPIKey(
 		id, includeRawOutput, "ANTHROPIC_API_KEY", "CLAUDE_API_KEY",
 	)
@@ -172,6 +175,9 @@ func NewProviderWithCredential(
 ) *Provider {
 	baseProvider, apiKey := providers.NewBaseProviderWithCredential(id, includeRawOutput, httpClientTimeout, cred)
 
+	if platform == "" {
+		baseURL = cmp.Or(baseURL, providers.DefaultBaseURL("claude"))
+	}
 	if baseURL == "" && platformConfig != nil {
 		switch {
 		case platform == vertexPlatform &&

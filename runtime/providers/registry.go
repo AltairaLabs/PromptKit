@@ -434,49 +434,52 @@ func CreateProviderFromSpec(spec ProviderSpec) (Provider, error) {
 	return provider, nil
 }
 
-// providerTypeOpenAI is the provider type name of the OpenAI provider.
-const providerTypeOpenAI = "openai"
+// Provider type names of the vendor chat providers.
+const (
+	providerTypeOpenAI = "openai"
+	providerTypeClaude = "claude"
+	providerTypeGemini = "gemini"
+)
 
 // defaultBaseURLForSpec returns spec.BaseURL, or the provider type's default
 // base URL when it is empty.
 func defaultBaseURLForSpec(spec *ProviderSpec) string {
-	// Use default base URLs if not specified.
-	baseURL := spec.BaseURL
-	if baseURL == "" {
-		switch spec.Type {
-		case providerTypeOpenAI:
-			if !openAIBuildsPlatformBaseURL(spec.Platform) {
-				baseURL = "https://api.openai.com/v1"
-			}
-		case "gemini":
-			// Skip the AI Studio default for Vertex — the gemini
-			// factory builds the publisher-models URL from
-			// PlatformConfig.Region+Project. Same #1010 root cause as
-			// openai+azure: the default would clobber spec.BaseURL
-			// and make the Vertex branch unreachable.
-			if spec.Platform != platformVertex {
-				baseURL = DefaultGeminiBaseURL
-			}
-		case "claude":
-			// Skip the api.anthropic.com default for hyperscaler-hosted
-			// Anthropic — the claude factory builds the platform URL from
-			// PlatformConfig (Vertex: publishers/anthropic/models; Azure:
-			// openai/deployments/{deployment}; Bedrock:
-			// bedrock-runtime.{region}.amazonaws.com). Same #1010 root cause.
-			// See #1029 for the Bedrock case that previously fell through.
-			if spec.Platform != platformVertex && spec.Platform != platformAzure &&
-				spec.Platform != platformBedrock {
-				baseURL = "https://api.anthropic.com"
-			}
-		case "ollama":
-			baseURL = "http://localhost:11434"
-		case "vllm":
-			baseURL = "http://localhost:8000"
-		case "mock":
-			// No base URL needed for mock provider
+	if spec.BaseURL != "" {
+		return spec.BaseURL
+	}
+	// Skip the vendor's address on a platform that hosts the type: the factory
+	// builds the platform URL from PlatformConfig when the base URL is empty,
+	// and a default here would make that branch unreachable (#1010, #1029).
+	switch spec.Type {
+	case providerTypeOpenAI, providerTypeClaude:
+		if openAIBuildsPlatformBaseURL(spec.Platform) {
+			return ""
+		}
+	case providerTypeGemini:
+		if spec.Platform == platformVertex {
+			return ""
 		}
 	}
-	return baseURL
+	return DefaultBaseURL(spec.Type)
+}
+
+// DefaultBaseURL returns the address a chat provider type uses when it is given
+// no base URL and no platform: the vendor's own API, or for ollama and vllm
+// the port each serves on locally. It is "" for a type that has none.
+func DefaultBaseURL(providerType string) string {
+	switch providerType {
+	case providerTypeOpenAI:
+		return "https://api.openai.com/v1"
+	case providerTypeClaude:
+		return "https://api.anthropic.com" // the provider adds /v1
+	case providerTypeGemini:
+		return DefaultGeminiBaseURL
+	case "ollama":
+		return "http://localhost:11434"
+	case "vllm":
+		return "http://localhost:8000"
+	}
+	return ""
 }
 
 // applySpecConfig applies the spec's optional runtime settings (timeouts,

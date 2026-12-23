@@ -3,6 +3,7 @@ package ollama
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -59,13 +60,15 @@ type Provider struct {
 // Default timeout for Ollama requests (longer for local inference)
 const ollamaHTTPTimeout = 120 * time.Second
 
-// NewProvider creates a new Ollama provider
+// NewProvider creates a new Ollama provider. An empty baseURL is
+// http://localhost:11434.
 func NewProvider(
 	id, model, baseURL string,
 	defaults providers.ProviderDefaults,
 	includeRawOutput bool,
 	additionalConfig map[string]any,
 ) *Provider {
+	baseURL = cmp.Or(baseURL, providers.DefaultBaseURL("ollama"))
 	// Ollama doesn't require API keys - create base provider without key lookup
 	client := &http.Client{
 		Timeout:   ollamaHTTPTimeout,

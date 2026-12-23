@@ -2,6 +2,7 @@ package gemini
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -110,8 +111,9 @@ func (p *Provider) setCapabilities(capabilities []string) {
 	p.capabilities = providers.CapabilitySet(capabilities)
 }
 
-// NewProvider creates a new Gemini provider
+// NewProvider creates a new Gemini provider. An empty baseURL is the Gemini API.
 func NewProvider(id, model, baseURL string, defaults providers.ProviderDefaults, includeRawOutput bool) *Provider {
+	baseURL = cmp.Or(baseURL, providers.DefaultGeminiBaseURL)
 	baseProvider, apiKey := providers.NewBaseProviderWithAPIKey(id, includeRawOutput, "GEMINI_API_KEY", "GOOGLE_API_KEY")
 
 	p := &Provider{
@@ -140,6 +142,9 @@ func NewProviderWithCredential(
 ) *Provider {
 	baseProvider, apiKey := providers.NewBaseProviderWithCredential(id, includeRawOutput, httpClientTimeout, cred)
 
+	if platform == "" {
+		baseURL = cmp.Or(baseURL, providers.DefaultGeminiBaseURL)
+	}
 	if baseURL == "" && platform == vertexPlatform &&
 		platformConfig != nil && platformConfig.Region != "" && platformConfig.Project != "" {
 		baseURL = vertexGeminiEndpoint(platformConfig.Region, platformConfig.Project)

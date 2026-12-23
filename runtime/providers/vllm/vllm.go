@@ -3,6 +3,7 @@ package vllm
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -45,13 +46,15 @@ const (
 // Default timeout for vLLM requests (configurable via additional_config)
 const vllmHTTPTimeout = 120 * time.Second
 
-// NewProvider creates a new vLLM provider
+// NewProvider creates a new vLLM provider. An empty baseURL is
+// http://localhost:8000.
 func NewProvider(
 	id, model, baseURL string,
 	defaults providers.ProviderDefaults,
 	includeRawOutput bool,
 	additionalConfig map[string]any,
 ) *Provider {
+	baseURL = cmp.Or(baseURL, providers.DefaultBaseURL("vllm"))
 	// vLLM can optionally require API keys - check for it
 	client := &http.Client{
 		Timeout:   vllmHTTPTimeout,

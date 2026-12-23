@@ -160,6 +160,10 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Providers: an empty base URL in Go is the default
+
+A Go constructor given an empty base URL, such as `openai.NewProvider("openai", model, "", defaults, false)`, failed on its first call with `unsupported protocol scheme`. It now uses the vendor's own API, or the local port for `ollama` and `vllm`, as a provider in a config file always did. `providers.DefaultBaseURL(type)` returns the address. No change is needed.
+
 ### Images: `imagen` uses Google's Gemini image models
 
 Google [shut down](https://ai.google.dev/gemini-api/docs/deprecations) every Imagen model on August 17, 2026, so an `imagen` provider failed whatever its model. Its default is now `gemini-nano-banana-2.1`, and any model not named `imagen-*` is called the way the Gemini image models are.

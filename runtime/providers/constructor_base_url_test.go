@@ -1,0 +1,81 @@
+package providers_test
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/claude"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/gemini"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/ollama"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/openai"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/vllm"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+)
+
+// calledURL makes one call on p and returns where it went, without sending it.
+func calledURL(t *testing.T, p providers.Provider) string {
+	t.Helper()
+	tunable, ok := p.(interface{ SetHTTPTransport(http.RoundTripper) })
+	require.True(t, ok, "%T takes no transport", p)
+	var url string
+	tunable.SetHTTPTransport(roundTrip(func(r *http.Request) (*http.Response, error) {
+		url = r.URL.Scheme + "://" + r.URL.Host + r.URL.Path
+		return &http.Response{StatusCode: http.StatusBadRequest, Body: http.NoBody, Request: r}, nil
+	}))
+	_, _ = p.Predict(t.Context(), providers.PredictionRequest{
+		Messages: []types.Message{{Role: "user", Content: "hi"}}, MaxTokens: 5})
+	return url
+}
+
+// An empty base URL passed to a constructor is the type's own address, as it is
+// in a provider spec.
+func TestConstructors_EmptyBaseURLIsTheDefault(t *testing.T) {
+	for _, name := range []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"} {
+		t.Setenv(name, "k")
+	}
+	d := providers.ProviderDefaults{}
+	cred := credentials.NewAPIKeyCredential("k")
+	const (
+		openaiURL = "https://api.openai.com/v1/responses"
+		claudeURL = "https://api.anthropic.com/v1/messages"
+		geminiURL = "https://generativelanguage.googleapis.com/v1beta/models/m:generateContent"
+	)
+	for name, tc := range map[string]struct {
+		p    providers.Provider
+		want string
+	}{
+		"openai":             {openai.NewProvider("p", "m", "", d, false), openaiURL},
+		"openai tools":       {openai.NewToolProvider("p", "m", "", d, false, nil, nil), openaiURL},
+		"openai credential":  {openai.NewProviderWithCredential("p", "m", "", d, false, cred, "", nil), openaiURL},
+		"claude":             {claude.NewProvider("p", "m", "", d, false), claudeURL},
+		"claude tools":       {claude.NewToolProvider("p", "m", "", d, false), claudeURL},
+		"claude credential":  {claude.NewProviderWithCredential("p", "m", "", d, false, cred, "", nil), claudeURL},
+		"gemini":             {gemini.NewProvider("p", "m", "", d, false), geminiURL},
+		"gemini tools":       {gemini.NewToolProvider("p", "m", "", d, false), geminiURL},
+		"gemini credential":  {gemini.NewProviderWithCredential("p", "m", "", d, false, cred, "", nil), geminiURL},
+		"ollama":             {ollama.NewProvider("p", "m", "", d, false, nil), "http://localhost:11434/v1/chat/completions"},
+		"ollama tools":       {ollama.NewToolProvider("p", "m", "", d, false, nil), "http://localhost:11434/v1/chat/completions"},
+		"vllm":               {vllm.NewProvider("p", "m", "", d, false, nil), "http://localhost:8000/v1/chat/completions"},
+		"a base URL is kept": {openai.NewProvider("p", "m", "http://own/v1", d, false), "http://own/v1/chat/completions"},
+	} {
+		t.Run(name, func(t *testing.T) { assert.Equal(t, tc.want, calledURL(t, tc.p)) })
+	}
+}
+
+// A platform whose address cannot be worked out does not fall back to the
+// vendor's: its credential is not for that server.
+func TestConstructors_PlatformHasNoVendorDefault(t *testing.T) {
+	d, cred := providers.ProviderDefaults{}, tenantCredential{}
+	for name, p := range map[string]providers.Provider{
+		"openai on azure":  openai.NewProviderWithCredential("p", "m", "", d, false, cred, "azure", nil),
+		"claude on vertex": claude.NewProviderWithCredential("p", "m", "", d, false, cred, "vertex", nil),
+		"gemini on vertex": gemini.NewProviderWithCredential("p", "m", "", d, false, cred, "vertex", nil),
+	} {
+		assert.NotRegexp(t, `openai\.com|anthropic\.com|googleapis\.com`, calledURL(t, p), name)
+	}
+}
