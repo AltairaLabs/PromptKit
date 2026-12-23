@@ -268,7 +268,7 @@ func newDisplayObserver(withTools bool) func(providers.StreamChunk) {
 		}
 	}
 	return func(c providers.StreamChunk) {
-		// User transcripts (Whisper) arrive asynchronously — often mid-reply, in the
+		// User transcripts arrive asynchronously — often mid-reply, in the
 		// middle of the assistant's line. Break the line first so the turn is legible
 		// instead of spliced into the assistant's words.
 		if t, ok := c.Metadata["input_transcription"].(string); ok && t != "" {

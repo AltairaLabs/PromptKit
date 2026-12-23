@@ -23,7 +23,7 @@ const (
 )
 
 // Service transcribes audio to text.
-// This interface abstracts different STT providers (OpenAI Whisper, Google, etc.)
+// This interface abstracts different STT providers (OpenAI, Google, etc.)
 // enabling voice AI applications to use any provider interchangeably.
 //
 // Service extends base.STTProvider so the STT stage and retry layer work with
@@ -63,7 +63,7 @@ type TranscriptionConfig struct {
 	Language string
 
 	// Model is the STT model to use (provider-specific).
-	// For OpenAI: "whisper-1"
+	// For OpenAI: ModelGPTTranscribe or ModelWhisper1.
 	Model string
 
 	// Prompt is a text prompt to guide transcription (provider-specific).

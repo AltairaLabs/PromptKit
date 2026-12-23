@@ -8,9 +8,11 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"regexp"
 	"strconv"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 )
 
@@ -24,8 +26,18 @@ const (
 	openAIBaseURL            = "https://api.openai.com/v1"
 	openAITranscribeEndpoint = "/audio/transcriptions"
 
-	// ModelWhisper1 is the OpenAI Whisper model for transcription.
+	// ModelGPTTranscribe is OpenAI's replacement for its older transcription
+	// models, and the default on OpenAI's own API. It writes some numbers as
+	// words where Whisper wrote digits.
+	ModelGPTTranscribe = "gpt-transcribe"
+	// ModelWhisper1 is the OpenAI Whisper model for transcription, and the
+	// default at any other base URL. OpenAI shuts it down on 2027-02-26.
 	ModelWhisper1 = "whisper-1"
+
+	// openAITranscriptionShutdown is when OpenAI stops serving whisper-1,
+	// gpt-4o-transcribe and gpt-4o-mini-transcribe.
+	// https://developers.openai.com/api/docs/deprecations
+	openAITranscriptionShutdown = "2027-02-26"
 
 	// Default timeout for STT requests.
 	defaultOpenAITimeout = 60 * time.Second
@@ -36,6 +48,9 @@ const (
 	// openAIWhisperPerSecondRate is the per-second cost for OpenAI Whisper:
 	// $0.006/minute = $0.0001/second.
 	openAIWhisperPerSecondRate = 0.0001
+	// openAITranscribePerSecondRate is the per-second cost of gpt-transcribe:
+	// $0.0045/minute.
+	openAITranscribePerSecondRate = 0.0045 / 60
 
 	// bitsPerByte is the number of bits in a byte, used for PCM byte-rate computation.
 	bitsPerByte = 8
@@ -62,7 +77,16 @@ var openAIDefaultPricing = &base.PricingDescriptor{
 	},
 }
 
-// OpenAIService implements STT using OpenAI's Whisper API.
+// openAITranscribePricing is the inline pricing descriptor for gpt-transcribe.
+var openAITranscribePricing = &base.PricingDescriptor{
+	Source:   base.PricingSourceInline,
+	Currency: currencyUSD,
+	Items: []base.PriceItem{
+		{Unit: unitSecond, Rate: openAITranscribePerSecondRate},
+	},
+}
+
+// OpenAIService implements STT using OpenAI's transcription API.
 type OpenAIService struct {
 	*base.Implementation    // provides Name, Type, Pricing, Validate, Init, HealthCheck, Close
 	*base.HTTPServiceFields // APIKey, BaseURL, Model, Client
@@ -73,25 +97,52 @@ type OpenAIService struct {
 // base.WithBaseURL, base.WithClient, base.WithModel, etc. directly.
 type OpenAIOption = base.HTTPServiceOption
 
-// NewOpenAI creates an OpenAI STT service using Whisper.
+// NewOpenAI creates an OpenAI STT service. With no model it uses
+// ModelGPTTranscribe on OpenAI's own API and ModelWhisper1 at another base URL.
+// A model OpenAI is shutting down there logs a warning.
 func NewOpenAI(apiKey string, opts ...OpenAIOption) *OpenAIService {
 	impl, fields := base.NewHTTPService(apiKey, base.HTTPServiceDefaults{
 		Name:    "openai-whisper",
 		Type:    base.ProviderTypeSTT,
 		Pricing: openAIDefaultPricing,
 		BaseURL: openAIBaseURL,
-		Model:   ModelWhisper1,
 		Timeout: defaultOpenAITimeout,
 	}, opts...)
+	onOpenAI := base.IsVendorHost(fields.BaseURL, "openai.com")
+	if fields.Model == "" {
+		fields.Model = ModelWhisper1
+		if onOpenAI {
+			fields.Model = ModelGPTTranscribe
+		}
+	}
+	impl.SetPricing(openAIPricing(fields.Model))
+	if onOpenAI && shutDownTranscriptionModel.MatchString(fields.Model) {
+		logger.Warn(fmt.Sprintf("OpenAI shuts down %s on %s: use the model %s",
+			fields.Model, openAITranscriptionShutdown, ModelGPTTranscribe),
+			"provider", "openai", "model", fields.Model, "role", "stt")
+	}
 	return &OpenAIService{Implementation: impl, HTTPServiceFields: fields}
 }
+
+// openAIPricing is the default price of model.
+func openAIPricing(model string) *base.PricingDescriptor {
+	if model == ModelGPTTranscribe {
+		return openAITranscribePricing
+	}
+	return openAIDefaultPricing
+}
+
+// shutDownTranscriptionModel matches the models OpenAI is shutting down, dated
+// snapshots included.
+var shutDownTranscriptionModel = regexp.MustCompile(`^(whisper-1|gpt-4o(-mini)?-transcribe(-\d{4}-\d\d-\d\d)?)$`)
 
 // --- base.STTProvider ---
 
 // Transcribe implements base.STTProvider. It converts audio to text and
 // returns the transcript with cost metadata. Every model is asked for json,
 // the only format the gpt-4o-*-transcribe models accept. Cost quantities come
-// from the response's usage — seconds for duration-billed models (whisper),
+// from the response's usage — seconds for duration-billed models (whisper-1
+// and gpt-transcribe),
 // tokens for token-billed ones — or, when it has none, the audio length of
 // PCM/WAV input.
 func (s *OpenAIService) Transcribe(ctx context.Context, req base.STTRequest) (base.STTResponse, error) {
@@ -130,7 +181,11 @@ func (s *OpenAIService) Transcribe(ctx context.Context, req base.STTRequest) (ba
 		Latency: latency,
 	}
 
-	if pricing := s.Pricing(); pricing != nil && len(quantities) > 0 {
+	pricing := s.Pricing()
+	if pricing == openAIPricing(s.Model) { // not one the caller set
+		pricing = openAIPricing(nc.model)
+	}
+	if pricing != nil && len(quantities) > 0 {
 		resp.Cost = base.MakeCostInfo(
 			pricing,
 			s.Name(),
@@ -529,7 +584,7 @@ func (s *OpenAIService) handleError(statusCode int, body []byte) error {
 	)
 }
 
-// SupportedFormats returns audio formats supported by OpenAI Whisper.
+// SupportedFormats returns audio formats supported by OpenAI transcription.
 func (s *OpenAIService) SupportedFormats() []string {
 	return []string{
 		formatFLAC,
