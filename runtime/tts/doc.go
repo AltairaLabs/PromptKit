@@ -45,7 +45,8 @@
 // # Available Providers
 //
 // The package includes implementations for:
-//   - OpenAI TTS (tts-1, tts-1-hd and gpt-4o-mini-tts models)
+//   - OpenAI TTS (tts-1, tts-1-hd and gpt-4o-mini-tts models, which OpenAI
+//     shuts down on 2027-01-06)
 //   - ElevenLabs
 //   - Cartesia (REST and WebSocket streaming)
 //   - Gemini (speech generation on the Gemini API or Vertex AI; PCM output,

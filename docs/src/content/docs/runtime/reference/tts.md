@@ -63,7 +63,7 @@ for chunk := range chunks {
 
 The package includes implementations for:
 
-- OpenAI TTS \(tts\-1, tts\-1\-hd and gpt\-4o\-mini\-tts models\)
+- OpenAI TTS \(tts\-1, tts\-1\-hd and gpt\-4o\-mini\-tts models, which OpenAI shuts down on 2027\-01\-06\)
 - ElevenLabs
 - Cartesia \(REST and WebSocket streaming\)
 - Gemini \(speech generation on the Gemini API or Vertex AI; PCM output, Gemini Live's prebuilt voices\)
@@ -911,7 +911,7 @@ func (s *GeminiService) SynthesizeTTS(ctx context.Context, req base.TTSRequest) 
 SynthesizeTTS implements base.TTSProvider for GeminiService. Gemini TTS produces PCM only, so that is the default format.
 
 <a name="OpenAIOption"></a>
-## type [OpenAIOption](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L111>)
+## type [OpenAIOption](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L113>)
 
 OpenAIOption configures the OpenAI TTS service. It is a type alias for base.HTTPServiceOption so callers can pass base.WithBaseURL, base.WithClient, base.WithModel, etc. directly.
 
@@ -920,7 +920,7 @@ type OpenAIOption = base.HTTPServiceOption
 ```
 
 <a name="OpenAIService"></a>
-## type [OpenAIService](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L91-L97>)
+## type [OpenAIService](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L93-L99>)
 
 OpenAIService implements TTS using OpenAI's text\-to\-speech API.
 
@@ -933,13 +933,13 @@ type OpenAIService struct {
 ```
 
 <a name="NewOpenAI"></a>
-### func [NewOpenAI](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L114>)
+### func [NewOpenAI](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L118>)
 
 ```go
 func NewOpenAI(apiKey string, opts ...OpenAIOption) *OpenAIService
 ```
 
-NewOpenAI creates an OpenAI TTS service.
+NewOpenAI creates an OpenAI TTS service. OpenAI shuts down every model it can use on 2027\-01\-06, which it logs as a warning; a base URL elsewhere is not affected.
 
 <a name="OpenAIService.Close"></a>
 ### func \(\*OpenAIService\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/base_provider.go#L28>)
@@ -960,7 +960,7 @@ func (s *OpenAIService) HealthCheck(_ context.Context) error
 HealthCheck reports liveness \(no\-op for TTS services\).
 
 <a name="OpenAIService.ImplName"></a>
-### func \(\*OpenAIService\) [ImplName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L127>)
+### func \(\*OpenAIService\) [ImplName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L133>)
 
 ```go
 func (s *OpenAIService) ImplName() string
@@ -978,7 +978,7 @@ func (s *OpenAIService) Init(_ context.Context) error
 Init performs asynchronous setup \(no\-op for TTS services\).
 
 <a name="OpenAIService.ModelName"></a>
-### func \(\*OpenAIService\) [ModelName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L130>)
+### func \(\*OpenAIService\) [ModelName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L136>)
 
 ```go
 func (s *OpenAIService) ModelName() string
@@ -987,7 +987,7 @@ func (s *OpenAIService) ModelName() string
 ModelName returns the configured model name for cost tracking.
 
 <a name="OpenAIService.PersonaRubric"></a>
-### func \(\*OpenAIService\) [PersonaRubric](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L135>)
+### func \(\*OpenAIService\) [PersonaRubric](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L141>)
 
 ```go
 func (s *OpenAIService) PersonaRubric() string
@@ -996,7 +996,7 @@ func (s *OpenAIService) PersonaRubric() string
 PersonaRubric implements [PersonaRubricProvider](<#PersonaRubricProvider>). Returns the full markup rubric, or the empty string on a service declared not to send instructions \(SetInstructions\), whose tags would only waste persona tokens.
 
 <a name="OpenAIService.SetInstructions"></a>
-### func \(\*OpenAIService\) [SetInstructions](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L106>)
+### func \(\*OpenAIService\) [SetInstructions](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L108>)
 
 ```go
 func (s *OpenAIService) SetInstructions(on bool)
@@ -1005,7 +1005,7 @@ func (s *OpenAIService) SetInstructions(on bool)
 SetInstructions declares whether the service's model honors the request's instructions field, which carries the directives of the markup tags in the text \(see runtime/tts/markup\). It is on by default: the API takes the field on every speech model, and tts\-1 and tts\-1\-hd ignore it. Off, the tags are stripped from the spoken text, their directives are not sent, and PersonaRubric offers no rubric, so a persona spends no tokens on tags the model cannot act on. The declarative form is additional\_config.instructions.
 
 <a name="OpenAIService.SpokenText"></a>
-### func \(\*OpenAIService\) [SpokenText](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L245>)
+### func \(\*OpenAIService\) [SpokenText](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L251>)
 
 ```go
 func (s *OpenAIService) SpokenText(text string, config SynthesisConfig) string
@@ -1014,7 +1014,7 @@ func (s *OpenAIService) SpokenText(text string, config SynthesisConfig) string
 SpokenText reports the text OpenAI will actually speak for the given input, after markup lowering: the bracket tags become the \`instructions\` field, or are dropped on a service that sends none, so the spoken text is the stripped remainder. Implements tts.SpokenTextReporter.
 
 <a name="OpenAIService.SupportedFormats"></a>
-### func \(\*OpenAIService\) [SupportedFormats](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L372>)
+### func \(\*OpenAIService\) [SupportedFormats](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L378>)
 
 ```go
 func (s *OpenAIService) SupportedFormats() []AudioFormat
@@ -1023,7 +1023,7 @@ func (s *OpenAIService) SupportedFormats() []AudioFormat
 SupportedFormats returns audio formats supported by OpenAI TTS.
 
 <a name="OpenAIService.SupportedVoices"></a>
-### func \(\*OpenAIService\) [SupportedVoices](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L353>)
+### func \(\*OpenAIService\) [SupportedVoices](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L359>)
 
 ```go
 func (s *OpenAIService) SupportedVoices() []Voice
@@ -1032,7 +1032,7 @@ func (s *OpenAIService) SupportedVoices() []Voice
 SupportedVoices returns the OpenAI voices. tts\-1 and tts\-1\-hd lack ballad, verse, marin and cedar, which their descriptions say.
 
 <a name="OpenAIService.Synthesize"></a>
-### func \(\*OpenAIService\) [Synthesize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L156-L158>)
+### func \(\*OpenAIService\) [Synthesize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L162-L164>)
 
 ```go
 func (s *OpenAIService) Synthesize(ctx context.Context, text string, config SynthesisConfig) (io.ReadCloser, error)

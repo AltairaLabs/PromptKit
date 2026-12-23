@@ -160,6 +160,10 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Speech: OpenAI's models stop working on January 6, 2027
+
+OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` on that date, whatever PromptKit version you run. No model replaces them on the same API. An `openai` TTS provider now logs a warning when it is created, and the error OpenAI returns after the date says what happened. Move to an `elevenlabs`, `cartesia` or `gemini` TTS provider. Azure and servers at your own `base_url` are not affected by this date.
+
 ### Gemini: tool and response schemas are sent whole
 
 A tool whose schema used a keyword such as `exclusiveMinimum`, `const` or `type: ["string", "null"]` made every Gemini request that offered it fail with a 400. Others, such as `$ref` and `additionalProperties`, were removed, so the model never saw them. Schemas now go to Gemini in the fields that take standard JSON Schema, on every API: `generateContent`, Interactions, Live and Vertex. The model may follow constraints it was not told about before.
