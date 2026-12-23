@@ -138,7 +138,6 @@ StateStoreLoad → VariableProvider → PromptAssembly → Template → DuplexPr
 conv, _ := sdk.Open("./pack.json", "chat",
     sdk.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
     sdk.WithModel("gpt-6-luna"),
-    sdk.WithMaxTokens(1000),
 )
 ```
 

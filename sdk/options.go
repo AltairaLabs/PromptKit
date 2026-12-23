@@ -605,7 +605,7 @@ func WithAPIKey(key string) Option {
 // Use this for custom provider implementations or when you need full
 // control over provider configuration.
 //
-//	provider := openai.NewProvider(openai.Config{...})
+//	provider := openai.NewToolProvider("openai", "gpt-6-luna", "", defaults, false, nil, nil)
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
 //	    sdk.WithProvider(provider),
 //	)
@@ -3667,14 +3667,14 @@ func DefaultVADModeConfig() *VADModeConfig {
 //	ttsService := tts.NewOpenAI(os.Getenv("OPENAI_API_KEY"))
 //
 //	conv, _ := sdk.OpenDuplex("./assistant.pack.json", "voice-chat",
-//	    sdk.WithProvider(openai.NewProvider(openai.Config{...})),
+//	    sdk.WithProvider(openai.NewToolProvider("openai", "gpt-6-luna", "", defaults, false, nil, nil)),
 //	    sdk.WithVADMode(sttService, ttsService, nil), // nil uses defaults
 //	)
 //
 // With custom config:
 //
 //	conv, _ := sdk.OpenDuplex("./assistant.pack.json", "voice-chat",
-//	    sdk.WithProvider(openai.NewProvider(openai.Config{...})),
+//	    sdk.WithProvider(openai.NewToolProvider("openai", "gpt-6-luna", "", defaults, false, nil, nil)),
 //	    sdk.WithVADMode(sttService, ttsService, &sdk.VADModeConfig{
 //	        SilenceDuration: 500 * time.Millisecond,
 //	        Voice:           "nova",
