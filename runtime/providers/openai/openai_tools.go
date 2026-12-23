@@ -58,6 +58,10 @@ func NewToolProviderWithCredential(
 type openAITool struct {
 	Type     string             `json:"type"`
 	Function openAIToolFunction `json:"function"`
+
+	// deferred and group are the ToolDescriptor's Deferred and Group.
+	deferred bool
+	group    string
 }
 
 type openAIToolFunction struct {
@@ -109,6 +113,8 @@ func (p *ToolProvider) BuildTooling(descriptors []*providers.ToolDescriptor) (pr
 				Parameters:  params,
 				Strict:      strict,
 			},
+			deferred: desc.Deferred,
+			group:    desc.Group,
 		}
 	}
 

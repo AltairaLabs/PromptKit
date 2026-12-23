@@ -182,7 +182,7 @@ func TestConvertMessagesToResponsesInput_FlattensAll(t *testing.T) {
 			{ID: "call_1", Name: "t", Args: json.RawMessage(`{}`)},
 		}},
 	}
-	input := p.convertMessagesToResponsesInput(msgs)
+	input := p.convertMessagesToResponsesInput(msgs, nil)
 	// user(1) + assistant-text(1) + function_call(1) = 3
 	if len(input) != 3 {
 		t.Fatalf("expected 3 flattened items, got %d", len(input))
@@ -292,13 +292,6 @@ func TestConvertPartToResponsesFormat(t *testing.T) {
 }
 
 func TestConvertToolsToResponsesFormat(t *testing.T) {
-	p := &Provider{}
-
-	// Wrong type ⇒ nil.
-	if got := p.convertToolsToResponsesFormat("not tools"); got != nil {
-		t.Errorf("expected nil for wrong type, got %v", got)
-	}
-
 	tools := []openAITool{
 		{Type: "function", Function: openAIToolFunction{
 			Name: "a", Description: "desc a", Parameters: json.RawMessage(`{"type":"object"}`), Strict: true,
@@ -307,7 +300,7 @@ func TestConvertToolsToResponsesFormat(t *testing.T) {
 			Name: "b", Description: "desc b", Parameters: json.RawMessage(`{}`), Strict: false,
 		}},
 	}
-	got := p.convertToolsToResponsesFormat(tools)
+	got := responsesTools(tools, nil)
 	if len(got) != 2 {
 		t.Fatalf("expected 2 tools, got %d", len(got))
 	}

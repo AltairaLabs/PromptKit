@@ -110,9 +110,11 @@ type responsesOutput struct {
 	ID      string             `json:"id,omitempty"`
 	Role    string             `json:"role,omitempty"`
 	Content []responsesContent `json:"content,omitempty"`
-	Name    string             `json:"name,omitempty"`      // For function calls
-	CallID  string             `json:"call_id,omitempty"`   // For function calls
-	Args    string             `json:"arguments,omitempty"` // For function calls
+	Name    string             `json:"name,omitempty"`    // For function calls
+	CallID  string             `json:"call_id,omitempty"` // For function calls
+	// Args is a function call's arguments, a string of JSON. A tool search has an
+	// object here (searchesIn).
+	Args json.RawMessage `json:"arguments,omitempty"`
 	// Summary holds reasoning summary parts on a type:"reasoning" output item.
 	Summary []responsesSummaryPart `json:"summary,omitempty"`
 }
@@ -279,7 +281,15 @@ func resolvedImageMedia(media *types.MediaContent, converted any) *types.MediaCo
 
 func (p *Provider) buildResponsesRequest(req providers.PredictionRequest, tools any, toolChoice string) map[string]any {
 	// Convert messages to Responses API input format
-	input := p.convertMessagesToResponsesInput(req.Messages)
+	declared, _ := tools.([]openAITool)
+	active := req.ActiveTools
+	if anyDeferred(declared) {
+		declared = searchableTools(declared, toolChoice, active)
+		if len(active) > 0 {
+			active = nil // only those are declared
+		}
+	}
+	input := p.convertMessagesToResponsesInput(req.Messages, declared)
 
 	// Apply defaults
 	sampling, maxTokens := p.applyRequestDefaults(&req)
@@ -311,7 +321,7 @@ func (p *Provider) buildResponsesRequest(req providers.PredictionRequest, tools 
 	// same reason as the completions builder — it is only valid alongside a
 	// declared tools array.
 	if tools != nil {
-		p.addResponsesTools(responsesReq, tools, toolChoice, req.ActiveTools)
+		p.addResponsesTools(responsesReq, declared, toolChoice, active)
 	}
 
 	// Seed is deliberately NOT sent. The Responses API rejects the parameter
@@ -359,8 +369,14 @@ func (p *Provider) buildResponsesRequest(req providers.PredictionRequest, tools 
 // addResponsesTools adds the tools, a non-auto tool_choice (or one restricted
 // to active, PredictionRequest.ActiveTools: restrictedToolChoice) and
 // parallel_tool_calls to a Responses API request that declares tools.
-func (p *Provider) addResponsesTools(responsesReq map[string]any, tools any, toolChoice string, active []string) {
-	responsesReq["tools"] = p.convertToolsToResponsesFormat(tools)
+func (p *Provider) addResponsesTools(
+	responsesReq map[string]any, tools []openAITool, toolChoice string, active []string,
+) {
+	sent := responsesTools(tools, describeGroups(tools))
+	if anyDeferred(tools) {
+		sent = append(sent, map[string]any{keyType: typeToolSearch})
+	}
+	responsesReq["tools"] = sent
 	if restricted, ok := p.restrictedToolChoice(toolChoice, active, true); ok {
 		responsesReq["tool_choice"] = restricted
 	} else if toolChoice != "" && toolChoice != toolChoiceAuto {
@@ -510,6 +526,7 @@ func (p *Provider) predictWithResponses(
 	predictResp.CostInfo = costInfo
 	predictResp.Latency = latency
 	predictResp.Reasoning = reasoning
+	predictResp.ToolSearch = searchesIn(respBody)
 	predictResp.Raw = respBody
 	predictResp.FinishReason = responsesFinishReason(
 		responsesResp.Status == responsesStatusIncomplete, responsesResp.IncompleteDetails, len(toolCalls) > 0)
@@ -536,11 +553,13 @@ func (p *Provider) extractResponsesOutput(
 					content.WriteString(c.Text)
 				}
 			}
-		case "function_call":
+		case typeFunctionCall:
+			var args string
+			_ = json.Unmarshal(output.Args, &args) // a call without arguments has none
 			toolCalls = append(toolCalls, types.MessageToolCall{
 				ID:   output.CallID,
 				Name: output.Name,
-				Args: json.RawMessage(output.Args),
+				Args: json.RawMessage(args),
 			})
 		case typeReasoning:
 			for _, s := range output.Summary {
@@ -622,6 +641,7 @@ func (p *Provider) sendFinalChunk(
 	toolCalls []types.MessageToolCall,
 	totalTokens int,
 	usage *responsesUsage,
+	searches string,
 ) {
 	reason := responsesFinishReason(false, nil, len(toolCalls) > 0)
 	finalChunk := providers.StreamChunk{
@@ -629,6 +649,7 @@ func (p *Provider) sendFinalChunk(
 		ToolCalls:    toolCalls,
 		TokenCount:   totalTokens,
 		FinishReason: &reason,
+		ToolSearch:   searches,
 	}
 	if usage != nil {
 		cost := p.costFromUsage(responsesUsageToOpenAIUsage(usage))
@@ -933,16 +954,16 @@ func (p *Provider) handleCompleted(
 	outChan chan<- providers.StreamChunk,
 ) *responsesUsage {
 	var completed struct {
-		Response struct {
-			Usage *responsesUsage `json:"usage"`
-		} `json:"response"`
+		Response json.RawMessage `json:"response"`
 	}
-	var usage *responsesUsage
+	var response struct {
+		Usage *responsesUsage `json:"usage"`
+	}
 	if err := json.Unmarshal([]byte(data), &completed); err == nil {
-		usage = completed.Response.Usage
+		_ = json.Unmarshal(completed.Response, &response) // without usage, the cost is unknown
 	}
-	p.sendFinalChunk(outChan, accumulated, toolCalls, totalTokens, usage)
-	return usage
+	p.sendFinalChunk(outChan, accumulated, toolCalls, totalTokens, response.Usage, searchesIn(completed.Response))
+	return response.Usage
 }
 
 // handleIncomplete processes response.incomplete: the reply ended early on a
@@ -1066,7 +1087,7 @@ func (p *Provider) streamResponsesResponse(
 
 		data := scanner.Data()
 		if data == sseStreamDone {
-			p.sendFinalChunk(outChan, sb.String(), accumulatedToolCalls, totalTokens, usage)
+			p.sendFinalChunk(outChan, sb.String(), accumulatedToolCalls, totalTokens, usage, "")
 			return
 		}
 
