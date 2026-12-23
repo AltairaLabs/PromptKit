@@ -6487,7 +6487,7 @@ conv, _ := sdk.OpenDuplex("./assistant.pack.json", "voice-chat",
     sdk.WithProvider(openai.NewToolProvider("openai", "gpt-6-luna", "", defaults, false, nil, nil)),
     sdk.WithVADMode(sttService, ttsService, &sdk.VADModeConfig{
         SilenceDuration: 500 * time.Millisecond,
-        Voice:           "nova",
+        Voice:           "marin",
     }),
 )
 ```
@@ -6516,7 +6516,7 @@ func main() {
 	conv, err := sdk.OpenDuplex("./assistant.pack.json", "voice-chat",
 		sdk.WithVADMode(sttService, ttsService, &sdk.VADModeConfig{
 			SilenceDuration: 500 * time.Millisecond,
-			Voice:           "nova",
+			Voice:           "marin",
 		}),
 	)
 	if err != nil {

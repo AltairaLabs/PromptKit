@@ -142,7 +142,7 @@ func approxEqual(a, b float64) bool {
 // TestComputeTTSCost_OpenAI verifies the real OpenAI pricing descriptor
 // produces a sensible cost for a known character count.
 func TestComputeTTSCost_OpenAI(t *testing.T) {
-	svc := NewOpenAI("test-key")
+	svc := NewOpenAI("test-key", base.WithModel(ModelTTS1))
 	const chars = 1000
 	text := strings.Repeat("a", chars)
 	ci := ComputeTTSCost(svc, text, time.Millisecond)

@@ -22,6 +22,7 @@ func init() {
 			return nil, err
 		}
 		svc := NewOpenAI(apiKey, append(opts, authOpts...)...)
+		svc.onPlatform = spec.Platform != nil
 		if p := PricingFromSpec(spec); p != nil {
 			svc.SetPricing(p)
 		}

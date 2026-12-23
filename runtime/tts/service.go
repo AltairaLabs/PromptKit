@@ -33,6 +33,7 @@ const (
 	headerContentType = "Content-Type"
 	// mimeJSON is the JSON MIME type for request bodies.
 	mimeJSON = "application/json"
+	mimePCM  = "audio/pcm"
 	// mimeAudioMPEG is the MIME type for MP3 audio.
 	mimeAudioMPEG = "audio/mpeg"
 
@@ -107,7 +108,7 @@ type SynthesisConfig struct {
 	Voice string
 
 	// Format is the output audio format. If the zero value, the provider uses its
-	// default format (MP3 for OpenAI).
+	// default format (for OpenAI, WAV on a Realtime model and MP3 on the others).
 	Format AudioFormat
 
 	// Speed is the speech rate multiplier (default 1.0).
@@ -126,7 +127,7 @@ type SynthesisConfig struct {
 	Language string
 
 	// Model is the TTS model to use (provider-specific). If empty, the service's
-	// configured model is used. For OpenAI: ModelTTS1, ModelTTS1HD or ModelGPT4oMiniTTS.
+	// configured model is used. For OpenAI: ModelGPTRealtime21Mini, or ModelTTS1, ModelTTS1HD or ModelGPT4oMiniTTS.
 	Model string
 
 	// PreviousText and NextText are the text spoken just before and just
@@ -228,7 +229,7 @@ var (
 	// FormatPCM16 is raw 16-bit PCM (for processing).
 	FormatPCM16 = AudioFormat{
 		Name:       formatPCM,
-		MIMEType:   "audio/pcm",
+		MIMEType:   mimePCM,
 		SampleRate: sampleRateDefault,
 		BitDepth:   bitDepthDefault,
 		Channels:   1,

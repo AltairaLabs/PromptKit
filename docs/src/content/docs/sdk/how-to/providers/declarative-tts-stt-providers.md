@@ -83,11 +83,11 @@ spec:
 | `stt` | `elevenlabs` | ElevenLabs Scribe |
 | `stt` | `cartesia` | Cartesia Ink |
 
-OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) every model the `openai` TTS type can use on its own API on January 6, 2027. Use another type for speech, or set `base_url` to a compatible server.
+An `openai` TTS entry whose `model` starts with `gpt-realtime` speaks through the Realtime API, as PCM or WAV. Any other model uses the speech API, whose models OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) on January 6, 2027. With no `model`, the entry uses `gpt-realtime-2.1-mini` on OpenAI's own API and `tts-1` at another `base_url`. On the Realtime API, `request_timeout` is how long the server may stay silent.
 
 Cartesia streams from `tts/websocket` under its `base_url`. Set `additional_config.ws_url` only when streaming needs a different address.
 
-An `openai` TTS entry sends the directives of the text's markup tags in the request's `instructions` field, on any model. `tts-1` and `tts-1-hd` accept the field and ignore it. To spend no persona tokens on tags such a model cannot act on, set `additional_config.instructions: false`: the service then offers no markup rubric and strips the tags. Programmatically, call `SetInstructions(false)` on the `tts.OpenAIService`.
+An `openai` TTS entry sends the directives of the text's markup tags as `instructions`, on any model. `tts-1` and `tts-1-hd` accept the field and ignore it. To spend no persona tokens on tags such a model cannot act on, set `additional_config.instructions: false`: the service then offers no markup rubric and strips the tags. Programmatically, call `SetInstructions(false)` on the `tts.OpenAIService`.
 
 An `elevenlabs` TTS entry sends markup tags as written to a model whose ID starts with `eleven_v3`, and offers it the markup rubric. Every other model gets the text with the tags stripped and no rubric. `additional_config.inline_tags` declares it for the entry's `model` instead: `true` keeps the tags and offers the rubric, and `false` strips them. A request that names another model in `SynthesisConfig.Model` is decided by that model's ID. A value that is not a boolean is ignored with a warning, and the model ID decides. Programmatically, call `SetInlineTags` on the `tts.ElevenLabsService`.
 

@@ -203,9 +203,19 @@ An `openai` provider with `role: inference` reads label probabilities from a one
 | Use a GPT-4 model on OpenAI, for `topic_policy` or your own checks | set `model: gpt-6-luna` before January 14. Its probabilities differ, so check any threshold you set |
 | Set a `base_url` for vLLM, LiteLLM, NemoGuard or a gateway | none. For a gateway that offers the Decisions API, you can set `additional_config.api_mode: decisions` |
 
-### Speech: OpenAI's models stop working on January 6, 2027
+### Speech: OpenAI TTS moves to the Realtime API
 
-OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` on that date, whatever PromptKit version you run. No model replaces them on the same API. An `openai` TTS provider now logs a warning when it is created, and the error OpenAI returns after the date says what happened. Move to an `elevenlabs`, `cartesia` or `gemini` TTS provider. Azure and servers at your own `base_url` are not affected by this date.
+OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` on January 6, 2027, whatever PromptKit version you run. The `openai` TTS provider can now speak with OpenAI's Realtime models instead, and uses `gpt-realtime-2.1-mini` when it names no model. Azure and servers at your own `base_url` keep the speech API and its `tts-1` default.
+
+| If you | Change |
+|---|---|
+| Name one of the old models | set `gpt-realtime-2.1-mini`, or name none. The provider logs a warning until you do |
+| Name no model and ask for PCM or WAV, as a VAD voice session does | none. The voice sounds different, and costs about $30 per million characters where `tts-1` cost $15 |
+| Name no model and ask for MP3, Opus, AAC or FLAC, or for no format | ask for `tts.FormatWAV` or `tts.FormatPCM16`: Realtime makes no other format. Until January 6 these still come from `tts-1`, with a warning |
+| Use the voice `nova`, `onyx` or `fable` | pick another. Realtime has none of them, so `marin`, `cedar` and `ballad` speak instead, with a warning |
+| Set `Speed` above 1.5 | none. 1.5 is the fastest a Realtime model speaks |
+
+A Realtime model is a conversational model told to read the text aloud. It can change a word, which the provider logs as a warning. For speech that must be exact, use an `elevenlabs`, `cartesia` or `gemini` TTS provider.
 
 ### Gemini: tool and response schemas are sent whole
 

@@ -219,7 +219,7 @@ IMPORTANT:
 				MinSpeechDuration: 200 * time.Millisecond,
 				SampleRate:        audio.InputSampleRate,
 				Language:          "en",
-				Voice:             "nova",
+				Voice:             "marin",
 				Speed:             1.0,
 			}),
 		)

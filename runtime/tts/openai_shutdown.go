@@ -26,7 +26,8 @@ func (s *OpenAIService) shutdownNotice(model string) string {
 		return ""
 	}
 	return fmt.Sprintf("OpenAI shuts down %s on %s and has no replacement on its speech API: "+
-		"use an elevenlabs, cartesia or gemini TTS provider", model, openAISpeechShutdown)
+		"use the model %s, or an elevenlabs, cartesia or gemini TTS provider",
+		model, openAISpeechShutdown, ModelGPTRealtime21Mini)
 }
 
 // warnShutdown logs the notice for the service's own model, if it has one.

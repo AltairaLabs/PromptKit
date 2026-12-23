@@ -67,7 +67,7 @@ func main() {
 		MaxTurnDuration:   20 * time.Second,
 		SampleRate:        16000,
 		Language:          "en",
-		Voice:             "nova",
+		Voice:             "marin",
 		Speed:             1.1,
 	}
 

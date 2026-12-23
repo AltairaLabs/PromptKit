@@ -63,7 +63,7 @@ for chunk := range chunks {
 
 The package includes implementations for:
 
-- OpenAI TTS \(tts\-1, tts\-1\-hd and gpt\-4o\-mini\-tts models, which OpenAI shuts down on 2027\-01\-06\)
+- OpenAI TTS \(gpt\-realtime models through the Realtime API; the speech API's tts\-1, tts\-1\-hd and gpt\-4o\-mini\-tts, which OpenAI shuts down on 2027\-01\-06\)
 - ElevenLabs
 - Cartesia \(REST and WebSocket streaming\)
 - Gemini \(speech generation on the Gemini API or Vertex AI; PCM output, Gemini Live's prebuilt voices\)
@@ -134,6 +134,7 @@ The package includes implementations for:
 - [type OpenAIOption](<#OpenAIOption>)
 - [type OpenAIService](<#OpenAIService>)
   - [func NewOpenAI\(apiKey string, opts ...OpenAIOption\) \*OpenAIService](<#NewOpenAI>)
+  - [func \(s \*OpenAIService\) ApplyHTTPTuning\(t base.HTTPTuning\) error](<#OpenAIService.ApplyHTTPTuning>)
   - [func \(s \*OpenAIService\) Close\(\) error](<#OpenAIService.Close>)
   - [func \(s \*OpenAIService\) HealthCheck\(\_ context.Context\) error](<#OpenAIService.HealthCheck>)
   - [func \(s \*OpenAIService\) ImplName\(\) string](<#OpenAIService.ImplName>)
@@ -250,6 +251,18 @@ const (
 )
 ```
 
+<a name="ModelGPTRealtime21Mini"></a>
+
+```go
+const (
+    // ModelGPTRealtime21Mini is the Realtime model an OpenAI TTS service uses
+    // when it names none. OpenAI gives it as the replacement for its speech
+    // models. It is a conversational model told to read a text aloud, so its
+    // words can differ from the text, which is logged as a warning.
+    ModelGPTRealtime21Mini = "gpt-realtime-2.1-mini"
+)
+```
+
 ## Variables
 
 <a name="ErrInvalidVoice"></a>Common TTS errors.
@@ -325,7 +338,7 @@ var (
     // FormatPCM16 is raw 16-bit PCM (for processing).
     FormatPCM16 = AudioFormat{
         Name:       formatPCM,
-        MIMEType:   "audio/pcm",
+        MIMEType:   mimePCM,
         SampleRate: sampleRateDefault,
         BitDepth:   bitDepthDefault,
         Channels:   1,
@@ -452,7 +465,7 @@ func WithCartesiaWSURL(url string) func(*CartesiaService)
 WithCartesiaWSURL sets the WebSocket URL SynthesizeStream connects to. Without it that is tts/websocket under the base URL.
 
 <a name="AudioFormat"></a>
-## type [AudioFormat](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L173-L188>)
+## type [AudioFormat](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L174-L189>)
 
 AudioFormat describes an audio output format.
 
@@ -476,7 +489,7 @@ type AudioFormat struct {
 ```
 
 <a name="AudioFormat.String"></a>
-### func \(AudioFormat\) [String](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L248>)
+### func \(AudioFormat\) [String](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L249>)
 
 ```go
 func (f AudioFormat) String() string
@@ -911,7 +924,7 @@ func (s *GeminiService) SynthesizeTTS(ctx context.Context, req base.TTSRequest) 
 SynthesizeTTS implements base.TTSProvider for GeminiService. Gemini TTS produces PCM only, so that is the default format.
 
 <a name="OpenAIOption"></a>
-## type [OpenAIOption](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L113>)
+## type [OpenAIOption](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L137>)
 
 OpenAIOption configures the OpenAI TTS service. It is a type alias for base.HTTPServiceOption so callers can pass base.WithBaseURL, base.WithClient, base.WithModel, etc. directly.
 
@@ -920,7 +933,7 @@ type OpenAIOption = base.HTTPServiceOption
 ```
 
 <a name="OpenAIService"></a>
-## type [OpenAIService](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L93-L99>)
+## type [OpenAIService](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L98-L112>)
 
 OpenAIService implements TTS using OpenAI's text\-to\-speech API.
 
@@ -933,13 +946,24 @@ type OpenAIService struct {
 ```
 
 <a name="NewOpenAI"></a>
-### func [NewOpenAI](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L118>)
+### func [NewOpenAI](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L146>)
 
 ```go
 func NewOpenAI(apiKey string, opts ...OpenAIOption) *OpenAIService
 ```
 
-NewOpenAI creates an OpenAI TTS service. OpenAI shuts down every model it can use on 2027\-01\-06, which it logs as a warning; a base URL elsewhere is not affected.
+NewOpenAI creates an OpenAI TTS service. A model named gpt\-realtime\-\* speaks through the Realtime API, any other through the speech API.
+
+With no model it uses ModelGPTRealtime21Mini on OpenAI's own API, except for audio other than PCM and WAV, which still comes from ModelTTS1. OpenAI shuts that and its other speech models down on 2027\-01\-06; a service that names one logs a warning. At another base URL the default is ModelTTS1.
+
+<a name="OpenAIService.ApplyHTTPTuning"></a>
+### func \(\*OpenAIService\) [ApplyHTTPTuning](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L117>)
+
+```go
+func (s *OpenAIService) ApplyHTTPTuning(t base.HTTPTuning) error
+```
+
+ApplyHTTPTuning tunes the HTTP client and keeps the custom headers for a Realtime handshake. On Realtime the request timeout is how long the API may stay silent, and the transport and rate limit do not apply.
 
 <a name="OpenAIService.Close"></a>
 ### func \(\*OpenAIService\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/base_provider.go#L28>)
@@ -960,7 +984,7 @@ func (s *OpenAIService) HealthCheck(_ context.Context) error
 HealthCheck reports liveness \(no\-op for TTS services\).
 
 <a name="OpenAIService.ImplName"></a>
-### func \(\*OpenAIService\) [ImplName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L133>)
+### func \(\*OpenAIService\) [ImplName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L167>)
 
 ```go
 func (s *OpenAIService) ImplName() string
@@ -978,7 +1002,7 @@ func (s *OpenAIService) Init(_ context.Context) error
 Init performs asynchronous setup \(no\-op for TTS services\).
 
 <a name="OpenAIService.ModelName"></a>
-### func \(\*OpenAIService\) [ModelName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L136>)
+### func \(\*OpenAIService\) [ModelName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L170>)
 
 ```go
 func (s *OpenAIService) ModelName() string
@@ -987,7 +1011,7 @@ func (s *OpenAIService) ModelName() string
 ModelName returns the configured model name for cost tracking.
 
 <a name="OpenAIService.PersonaRubric"></a>
-### func \(\*OpenAIService\) [PersonaRubric](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L141>)
+### func \(\*OpenAIService\) [PersonaRubric](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L175>)
 
 ```go
 func (s *OpenAIService) PersonaRubric() string
@@ -996,7 +1020,7 @@ func (s *OpenAIService) PersonaRubric() string
 PersonaRubric implements [PersonaRubricProvider](<#PersonaRubricProvider>). Returns the full markup rubric, or the empty string on a service declared not to send instructions \(SetInstructions\), whose tags would only waste persona tokens.
 
 <a name="OpenAIService.SetInstructions"></a>
-### func \(\*OpenAIService\) [SetInstructions](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L108>)
+### func \(\*OpenAIService\) [SetInstructions](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L132>)
 
 ```go
 func (s *OpenAIService) SetInstructions(on bool)
@@ -1005,7 +1029,7 @@ func (s *OpenAIService) SetInstructions(on bool)
 SetInstructions declares whether the service's model honors the request's instructions field, which carries the directives of the markup tags in the text \(see runtime/tts/markup\). It is on by default: the API takes the field on every speech model, and tts\-1 and tts\-1\-hd ignore it. Off, the tags are stripped from the spoken text, their directives are not sent, and PersonaRubric offers no rubric, so a persona spends no tokens on tags the model cannot act on. The declarative form is additional\_config.instructions.
 
 <a name="OpenAIService.SpokenText"></a>
-### func \(\*OpenAIService\) [SpokenText](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L251>)
+### func \(\*OpenAIService\) [SpokenText](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L285>)
 
 ```go
 func (s *OpenAIService) SpokenText(text string, config SynthesisConfig) string
@@ -1014,31 +1038,31 @@ func (s *OpenAIService) SpokenText(text string, config SynthesisConfig) string
 SpokenText reports the text OpenAI will actually speak for the given input, after markup lowering: the bracket tags become the \`instructions\` field, or are dropped on a service that sends none, so the spoken text is the stripped remainder. Implements tts.SpokenTextReporter.
 
 <a name="OpenAIService.SupportedFormats"></a>
-### func \(\*OpenAIService\) [SupportedFormats](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L378>)
+### func \(\*OpenAIService\) [SupportedFormats](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L418>)
 
 ```go
 func (s *OpenAIService) SupportedFormats() []AudioFormat
 ```
 
-SupportedFormats returns audio formats supported by OpenAI TTS.
+SupportedFormats returns audio formats supported by OpenAI TTS: PCM and WAV on a service told to use a Realtime model, and all of them on any other.
 
 <a name="OpenAIService.SupportedVoices"></a>
-### func \(\*OpenAIService\) [SupportedVoices](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L359>)
+### func \(\*OpenAIService\) [SupportedVoices](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L394>)
 
 ```go
 func (s *OpenAIService) SupportedVoices() []Voice
 ```
 
-SupportedVoices returns the OpenAI voices. tts\-1 and tts\-1\-hd lack ballad, verse, marin and cedar, which their descriptions say.
+SupportedVoices returns the OpenAI voices. tts\-1 and tts\-1\-hd lack ballad, verse, marin and cedar, which their descriptions say. A Realtime model lacks fable, onyx and nova, which are left out of its list.
 
 <a name="OpenAIService.Synthesize"></a>
-### func \(\*OpenAIService\) [Synthesize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L162-L164>)
+### func \(\*OpenAIService\) [Synthesize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/openai.go#L197-L199>)
 
 ```go
 func (s *OpenAIService) Synthesize(ctx context.Context, text string, config SynthesisConfig) (io.ReadCloser, error)
 ```
 
-Synthesize converts text to audio using OpenAI's TTS API.
+Synthesize converts text to audio with OpenAI's Realtime or speech API, whichever serves the model \(see NewOpenAI\).
 
 <a name="OpenAIService.SynthesizeTTS"></a>
 ### func \(\*OpenAIService\) [SynthesizeTTS](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/base_provider.go#L33>)
@@ -1068,7 +1092,7 @@ func (s *OpenAIService) Validate() error
 Validate performs synchronous config validation \(no\-op for TTS services\).
 
 <a name="PersonaRubricProvider"></a>
-## type [PersonaRubricProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L99-L101>)
+## type [PersonaRubricProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L100-L102>)
 
 PersonaRubricProvider is an optional extension interface that TTS adapters implement to advertise the bracket\-tag rubric an upstream persona / script should splice into its system prompt. Implementations return the empty string when the configured model cannot consume characterization markup. Callers must treat the empty string as "do not inject any rubric", so that persona tokens are not spent on tags that would be silently dropped.
 
@@ -1117,7 +1141,7 @@ func DefaultRetryConfig() RetryConfig
 DefaultRetryConfig returns sensible defaults for TTS retry.
 
 <a name="Service"></a>
-## type [Service](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L50-L64>)
+## type [Service](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L51-L65>)
 
 Service converts text to speech audio. This interface abstracts different TTS providers \(OpenAI, ElevenLabs, etc.\) enabling voice AI applications to use any provider interchangeably.
 
@@ -1149,7 +1173,7 @@ func CreateFromSpec(spec ProviderSpec) (Service, error)
 CreateFromSpec returns a Service implementation for the given spec.
 
 <a name="SpokenTextReporter"></a>
-## type [SpokenTextReporter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L73-L77>)
+## type [SpokenTextReporter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L74-L78>)
 
 SpokenTextReporter is an optional Service extension: given the input text and config, it returns the exact text that will be submitted to the synthesis engine after PromptKit's bracket\-tag markup is lowered. The result is provider\- and model\-specific \(e.g. OpenAI gpt\-4o\-mini\-tts moves tags to \`instructions\`, so the spoken text is the stripped remainder; ElevenLabs v3 keeps inline tags\). The lowering is pure, so this reports the value without synthesizing. Returns "" when unknown, letting consumers fall back to the LLM text.
 
@@ -1162,7 +1186,7 @@ type SpokenTextReporter interface {
 ```
 
 <a name="StreamingService"></a>
-## type [StreamingService](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L81-L88>)
+## type [StreamingService](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L82-L89>)
 
 StreamingService extends Service with streaming synthesis capabilities. Streaming TTS provides lower latency by returning audio chunks as they're generated.
 
@@ -1178,7 +1202,7 @@ type StreamingService interface {
 ```
 
 <a name="SynthesisConfig"></a>
-## type [SynthesisConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L104-L139>)
+## type [SynthesisConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L105-L140>)
 
 SynthesisConfig configures text\-to\-speech synthesis.
 
@@ -1189,7 +1213,7 @@ type SynthesisConfig struct {
     Voice string
 
     // Format is the output audio format. If the zero value, the provider uses its
-    // default format (MP3 for OpenAI).
+    // default format (for OpenAI, WAV on a Realtime model and MP3 on the others).
     Format AudioFormat
 
     // Speed is the speech rate multiplier (default 1.0).
@@ -1208,7 +1232,7 @@ type SynthesisConfig struct {
     Language string
 
     // Model is the TTS model to use (provider-specific). If empty, the service's
-    // configured model is used. For OpenAI: ModelTTS1, ModelTTS1HD or ModelGPT4oMiniTTS.
+    // configured model is used. For OpenAI: ModelGPTRealtime21Mini, or ModelTTS1, ModelTTS1HD or ModelGPT4oMiniTTS.
     Model string
 
     // PreviousText and NextText are the text spoken just before and just
@@ -1222,7 +1246,7 @@ type SynthesisConfig struct {
 ```
 
 <a name="DefaultSynthesisConfig"></a>
-### func [DefaultSynthesisConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L142>)
+### func [DefaultSynthesisConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L143>)
 
 ```go
 func DefaultSynthesisConfig() SynthesisConfig
@@ -1308,7 +1332,7 @@ func (e *SynthesisError) Unwrap() error
 Unwrap returns the underlying error.
 
 <a name="Voice"></a>
-## type [Voice](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L152-L170>)
+## type [Voice](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/service.go#L153-L171>)
 
 Voice describes a TTS voice available from a provider.
 
