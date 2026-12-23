@@ -67,8 +67,8 @@ func sessionUpdateTranscription(t *testing.T, metadata map[string]any) map[strin
 	return tr
 }
 
-// The input transcription model is selectable from metadata (#2692); whisper-1
-// stays the default, and turning transcription off still wins.
+// The input transcription model is selectable from metadata (#2692). On a
+// platform whisper-1 is the default, and turning transcription off still wins.
 func TestRealtime_InputTranscriptionModelFromMetadata(t *testing.T) {
 	cases := map[string]struct {
 		metadata  map[string]any
@@ -92,5 +92,16 @@ func TestRealtime_InputTranscriptionModelFromMetadata(t *testing.T) {
 			}
 			require.Equal(t, tc.wantModel, tr["model"])
 		})
+	}
+}
+
+// OpenAI shuts whisper-1 down on 2027-02-26, so its own API gets the model that
+// replaces it. A session without a platform always connects there.
+func TestRealtime_InputTranscriptionDefaultOnOpenAI(t *testing.T) {
+	for _, baseURL := range []string{"", "http://localhost:9/v1"} {
+		p := NewProviderFromConfig(&ProviderConfig{ID: "rt", Model: "gpt-realtime-2.1", BaseURL: baseURL})
+		config := DefaultRealtimeSessionConfig()
+		p.applyStreamMetadata(map[string]any{"voice": "alloy"}, &config)
+		require.Equal(t, &TranscriptionConfig{Model: "gpt-transcribe"}, config.InputAudioTranscription)
 	}
 }

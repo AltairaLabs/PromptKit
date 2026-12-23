@@ -12,7 +12,7 @@
 //
 // # Usage
 //
-// Basic usage with OpenAI Whisper via base.STTProvider:
+// Basic usage with OpenAI via base.STTProvider:
 //
 //	service := stt.NewOpenAI(os.Getenv("OPENAI_API_KEY"))
 //	resp, err := service.Transcribe(ctx, base.STTRequest{
@@ -28,7 +28,7 @@
 // # Available Providers
 //
 // The package includes implementations for:
-//   - OpenAI transcription (NewOpenAI, whisper-1 by default)
+//   - OpenAI transcription (NewOpenAI, gpt-transcribe by default)
 //   - ElevenLabs Scribe (NewElevenLabs, scribe_v3 by default)
 //   - Cartesia Ink (NewCartesia, ink-whisper by default)
 //   - More providers can be added following the Service interface

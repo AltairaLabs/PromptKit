@@ -223,6 +223,17 @@ A Realtime model is a conversational model told to read the text aloud. It can c
 
 Every OpenAI Realtime session was reported at `gpt-realtime` prices, with cached input at the full rate. Costs now use the session's own model: a mini session is reported at about a third of what it was or less, and the text output of `gpt-realtime-2` and later at half as much again. Long sessions of any model are reported lower, because most of their input is cached audio. Its count is in `CostInfo.Quantities` as `audio_cache_read_token`, and `InputTokens` no longer includes it: `CachedTokens` does. A limit on input or total tokens, such as `cost_budget`'s, therefore lets a long session run further, as it already does for cached text: lower it if you rely on it. OpenAI's bill has not changed.
 
+### Transcription: OpenAI's older models stop working on February 26, 2027
+
+OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-transcribe-diarize` and `gpt-4o-mini-transcribe` on that date. The `openai` STT provider and OpenAI Realtime's transcripts of what the user says now use `gpt-transcribe` when you name no model. Azure, and an STT provider with its own `base_url`, keep `whisper-1`.
+
+| If you | Change |
+|---|---|
+| Name one of the old models | set `gpt-transcribe`. An STT provider logs a warning until you do |
+| Read numbers or codes from a transcript | accept words as well as digits: `gpt-transcribe` writes "A seven three nine two" where `whisper-1` wrote "A7392", and a prompt did not change that |
+| Name no model | none. It costs $0.0045 a minute where `whisper-1` cost $0.006, and returns an empty transcript for silence, where `whisper-1` invents a word |
+| Pin `gpt-4o-mini-transcribe-2025-03-20` | change it by January 20, when OpenAI shuts that snapshot down |
+
 ### Gemini: tool and response schemas are sent whole
 
 A tool whose schema used a keyword such as `exclusiveMinimum`, `const` or `type: ["string", "null"]` made every Gemini request that offered it fail with a 400. Others, such as `$ref` and `additionalProperties`, were removed, so the model never saw them. Schemas now go to Gemini in the fields that take standard JSON Schema, on every API: `generateContent`, Interactions, Live and Vertex. The model may follow constraints it was not told about before, and it writes a response's fields in the order the schema lists them, not alphabetically.

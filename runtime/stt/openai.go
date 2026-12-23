@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 )
 
@@ -24,8 +25,16 @@ const (
 	openAIBaseURL            = "https://api.openai.com/v1"
 	openAITranscribeEndpoint = "/audio/transcriptions"
 
-	// ModelWhisper1 is the OpenAI Whisper model for transcription.
+	// ModelGPTTranscribe is OpenAI's replacement for its older transcription
+	// models, and the default on OpenAI's own API. It writes some numbers as
+	// words where Whisper wrote digits.
+	ModelGPTTranscribe = "gpt-transcribe"
+	// ModelWhisper1 is the OpenAI Whisper model for transcription, and the
+	// default at any other base URL. OpenAI shuts it down on 2027-02-26.
 	ModelWhisper1 = "whisper-1"
+
+	// languageField is the form field, and the request hint, for the language.
+	languageField = "language"
 
 	// Default timeout for STT requests.
 	defaultOpenAITimeout = 60 * time.Second
@@ -36,6 +45,9 @@ const (
 	// openAIWhisperPerSecondRate is the per-second cost for OpenAI Whisper:
 	// $0.006/minute = $0.0001/second.
 	openAIWhisperPerSecondRate = 0.0001
+	// openAITranscribePerSecondRate is the per-second cost of gpt-transcribe:
+	// $0.0045/minute.
+	openAITranscribePerSecondRate = 0.0045 / 60
 
 	// bitsPerByte is the number of bits in a byte, used for PCM byte-rate computation.
 	bitsPerByte = 8
@@ -62,7 +74,16 @@ var openAIDefaultPricing = &base.PricingDescriptor{
 	},
 }
 
-// OpenAIService implements STT using OpenAI's Whisper API.
+// openAITranscribePricing is the inline pricing descriptor for gpt-transcribe.
+var openAITranscribePricing = &base.PricingDescriptor{
+	Source:   base.PricingSourceInline,
+	Currency: currencyUSD,
+	Items: []base.PriceItem{
+		{Unit: unitSecond, Rate: openAITranscribePerSecondRate},
+	},
+}
+
+// OpenAIService implements STT using OpenAI's transcription API.
 type OpenAIService struct {
 	*base.Implementation    // provides Name, Type, Pricing, Validate, Init, HealthCheck, Close
 	*base.HTTPServiceFields // APIKey, BaseURL, Model, Client
@@ -73,17 +94,54 @@ type OpenAIService struct {
 // base.WithBaseURL, base.WithClient, base.WithModel, etc. directly.
 type OpenAIOption = base.HTTPServiceOption
 
-// NewOpenAI creates an OpenAI STT service using Whisper.
+// NewOpenAI creates an OpenAI STT service. With no model it uses
+// ModelGPTTranscribe on OpenAI's own API and ModelWhisper1 at another base URL.
+// A model OpenAI is shutting down there logs a warning.
 func NewOpenAI(apiKey string, opts ...OpenAIOption) *OpenAIService {
 	impl, fields := base.NewHTTPService(apiKey, base.HTTPServiceDefaults{
 		Name:    "openai-whisper",
 		Type:    base.ProviderTypeSTT,
 		Pricing: openAIDefaultPricing,
 		BaseURL: openAIBaseURL,
-		Model:   ModelWhisper1,
 		Timeout: defaultOpenAITimeout,
 	}, opts...)
+	onOpenAI := base.IsVendorHost(fields.BaseURL, "openai.com")
+	if fields.Model == "" {
+		fields.Model = ModelWhisper1
+		if onOpenAI {
+			fields.Model = ModelGPTTranscribe
+		}
+	}
+	impl.SetPricing(openAIPricing(fields.Model))
+	if ends, ok := openAITranscriptionShutdowns[fields.Model]; ok && onOpenAI {
+		logger.Warn(fmt.Sprintf("OpenAI shuts down %s on %s: use the model %s",
+			fields.Model, ends, ModelGPTTranscribe),
+			"provider", "openai", "model", fields.Model, "role", "stt")
+	}
 	return &OpenAIService{Implementation: impl, HTTPServiceFields: fields}
+}
+
+// openAIPricing is the default price of model.
+func openAIPricing(model string) *base.PricingDescriptor {
+	if model == ModelGPTTranscribe {
+		return openAITranscribePricing
+	}
+	return openAIDefaultPricing
+}
+
+// openAITranscriptionShutdown is when OpenAI stops serving most of its older
+// transcription models.
+const openAITranscriptionShutdown = "2027-02-26"
+
+// openAITranscriptionShutdowns is when OpenAI stops serving a model.
+// https://developers.openai.com/api/docs/deprecations
+var openAITranscriptionShutdowns = map[string]string{
+	"gpt-4o-mini-transcribe-2025-03-20": "2027-01-20",
+	ModelWhisper1:                       openAITranscriptionShutdown,
+	"gpt-4o-transcribe":                 openAITranscriptionShutdown,
+	"gpt-4o-transcribe-diarize":         openAITranscriptionShutdown,
+	"gpt-4o-mini-transcribe":            openAITranscriptionShutdown,
+	"gpt-4o-mini-transcribe-2025-12-15": openAITranscriptionShutdown,
 }
 
 // --- base.STTProvider ---
@@ -91,7 +149,8 @@ func NewOpenAI(apiKey string, opts ...OpenAIOption) *OpenAIService {
 // Transcribe implements base.STTProvider. It converts audio to text and
 // returns the transcript with cost metadata. Every model is asked for json,
 // the only format the gpt-4o-*-transcribe models accept. Cost quantities come
-// from the response's usage — seconds for duration-billed models (whisper),
+// from the response's usage — seconds for duration-billed models (whisper-1
+// and gpt-transcribe),
 // tokens for token-billed ones — or, when it has none, the audio length of
 // PCM/WAV input.
 func (s *OpenAIService) Transcribe(ctx context.Context, req base.STTRequest) (base.STTResponse, error) {
@@ -130,7 +189,11 @@ func (s *OpenAIService) Transcribe(ctx context.Context, req base.STTRequest) (ba
 		Latency: latency,
 	}
 
-	if pricing := s.Pricing(); pricing != nil && len(quantities) > 0 {
+	pricing := s.Pricing()
+	if pricing == openAIPricing(s.Model) { // not one the caller set
+		pricing = openAIPricing(nc.model)
+	}
+	if pricing != nil && len(quantities) > 0 {
 		resp.Cost = base.MakeCostInfo(
 			pricing,
 			s.Name(),
@@ -160,7 +223,7 @@ func transcriptionConfigFromRequest(req base.STTRequest) TranscriptionConfig {
 			cfg.Channels = n
 		}
 	}
-	if v := req.Hints["language"]; v != "" {
+	if v := req.Hints[languageField]; v != "" {
 		cfg.Language = v
 	}
 	if v := req.Hints["model"]; v != "" {
@@ -306,7 +369,7 @@ func (s *OpenAIService) buildMultipartForm(
 		return nil, "", err
 	}
 
-	if err := s.writeOptionalFields(writer, config); err != nil {
+	if err := s.writeOptionalFields(writer, nc.model, config); err != nil {
 		return nil, "", err
 	}
 
@@ -344,9 +407,16 @@ func (s *OpenAIService) writeModelField(writer *multipart.Writer, model string) 
 }
 
 // writeOptionalFields writes optional language and prompt fields.
-func (s *OpenAIService) writeOptionalFields(writer *multipart.Writer, config *TranscriptionConfig) error {
+// gpt-transcribe takes a list of languages, which the other models refuse.
+func (s *OpenAIService) writeOptionalFields(
+	writer *multipart.Writer, model string, config *TranscriptionConfig,
+) error {
+	field := languageField
+	if model == ModelGPTTranscribe {
+		field = "languages[]"
+	}
 	if config.Language != "" {
-		if err := writer.WriteField("language", config.Language); err != nil {
+		if err := writer.WriteField(field, config.Language); err != nil {
 			return fmt.Errorf("failed to write language field: %w", err)
 		}
 	}
@@ -529,7 +599,7 @@ func (s *OpenAIService) handleError(statusCode int, body []byte) error {
 	)
 }
 
-// SupportedFormats returns audio formats supported by OpenAI Whisper.
+// SupportedFormats returns audio formats supported by OpenAI transcription.
 func (s *OpenAIService) SupportedFormats() []string {
 	return []string{
 		formatFLAC,
