@@ -18,7 +18,7 @@
 //	service := tts.NewOpenAI(os.Getenv("OPENAI_API_KEY"))
 //	reader, err := service.Synthesize(ctx, "Hello world", tts.SynthesisConfig{
 //	    Voice:  "alloy",
-//	    Format: tts.FormatMP3,
+//	    Format: tts.FormatPCM16,
 //	})
 //	if err != nil {
 //	    log.Fatal(err)
