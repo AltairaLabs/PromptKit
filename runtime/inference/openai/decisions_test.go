@@ -33,6 +33,7 @@ func TestInfer_ChoosesTheAPI(t *testing.T) {
 	}{
 		"current OpenAI model":      {"", "gpt-6-luna", "", "/v1/decisions"},
 		"GPT-4 model":               {"", "gpt-4o-mini", "", "/v1/chat/completions"},
+		"fine-tuned GPT-4 model":    {"", "ft:gpt-4o-mini-2024-07-18:org::id", "", "/v1/chat/completions"},
 		"GPT-3.5 model":             {"", "gpt-3.5-turbo", "", "/v1/chat/completions"},
 		"a compatible server":       {"http://own:8000/v1", "gpt-6-luna", "", "/v1/chat/completions"},
 		"a server told to":          {"http://own:8000/v1", "m", "decisions", "/v1/decisions"},
@@ -108,6 +109,29 @@ func TestDecisions_LabelsNeedNoPromptAndNoLimit(t *testing.T) {
 	assert.Equal(t, "billing issue", resp.Scores[0].Label)
 	assert.Equal(t, "gpt-6-luna", resp.Model, "the model asked for, when the answer names none")
 	assert.Contains(t, *body, `"instructions":"Answer with exactly one of: billing issue, billing question,`)
+}
+
+// A refusal to judge is an answer without a decision, not a failed call, so a
+// caller's policy for "no usable label" applies and not its policy for outages.
+func TestDecisions_RefusalHasNoScores(t *testing.T) {
+	const reply = `{"model":"gpt-6-luna","answers":[{"type":"refusal","name":"label"}],"usage":{"input_tokens":9}}`
+	p, _ := decisionServer(t, http.StatusOK, reply)
+	resp, err := p.Infer(t.Context(), inference.Request{Labels: []string{"a", "b"}})
+	require.NoError(t, err)
+	assert.Empty(t, resp.Scores)
+	assert.Equal(t, reply, resp.Raw)
+	assert.Equal(t, 9, resp.Usage.InputTokens)
+}
+
+// OpenAI's 404 for a model the Decisions API does not serve says it is missing,
+// so the error adds where it was asked.
+func TestDecisions_UnservedModelNamesTheAPI(t *testing.T) {
+	for status, want := range map[int]bool{http.StatusNotFound: true, http.StatusBadRequest: false} {
+		p, _ := decisionServer(t, status, `{}`)
+		_, err := p.Infer(t.Context(), inference.Request{Labels: []string{"a", "b"}})
+		require.Error(t, err)
+		assert.Equal(t, want, strings.Contains(err.Error(), "additional_config.api_mode: completions"), err.Error())
+	}
 }
 
 func TestDecisions_Errors(t *testing.T) {
