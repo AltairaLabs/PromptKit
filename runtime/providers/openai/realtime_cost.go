@@ -83,8 +83,8 @@ func realtimeDescriptor(model string, audioInRate, audioOutRate float64) *base.P
 // rates for a realtime session.
 //
 // The wire counts cached tokens in the text and audio totals too, so each kind
-// is taken out of its full-price count. CachedTokensDetails says how many of
-// each there are; a response without it is taken to have cached text.
+// is taken out of its full-price count. CachedTextTokens and CachedAudioTokens say
+// how many of each there are; a response without them is taken to have cached text.
 func realtimeUsageToTokens(u *UsageInfo) base.TokenUsage {
 	inAudio, inText := u.InputTokenDetails.AudioTokens, u.InputTokenDetails.TextTokens
 	outAudio, outText := u.OutputTokenDetails.AudioTokens, u.OutputTokenDetails.TextTokens
@@ -97,8 +97,7 @@ func realtimeUsageToTokens(u *UsageInfo) base.TokenUsage {
 		outAudio = u.OutputTokens
 	}
 
-	cachedText := u.InputTokenDetails.CachedTokensDetails.TextTokens
-	cachedAudio := u.InputTokenDetails.CachedTokensDetails.AudioTokens
+	cachedText, cachedAudio := u.CachedTextTokens, u.CachedAudioTokens
 	if cachedText == 0 && cachedAudio == 0 {
 		cachedText = u.InputTokenDetails.CachedTokens
 	}

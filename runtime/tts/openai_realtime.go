@@ -153,7 +153,7 @@ func (s *OpenAIService) modelFor(config *SynthesisConfig) string {
 		return config.Model
 	}
 	if s.defaulted && s.usesRealtime(s.Model) && !isRealtimeFormat(config.Format.Name) {
-		s.warnCompressed.Do(func() {
+		s.realtime.warnCompressed.Do(func() {
 			logger.Warn(s.shutdownNotice(ModelTTS1)+"; ask for pcm or wav audio to use "+s.Model,
 				"provider", providerOpenAI, "model", ModelTTS1, "role", "tts")
 		})
@@ -258,7 +258,7 @@ func (s *OpenAIService) realtimeVoice(voice string) string {
 	if !missing {
 		return voice
 	}
-	if _, warned := s.warnedVoices.LoadOrStore(voice, true); !warned {
+	if _, warned := s.realtime.warnedVoices.LoadOrStore(voice, true); !warned {
 		logger.Warn("openai tts: the Realtime API does not have this voice; the nearest it has speaks instead",
 			"voice", voice, "replacement", replacement)
 	}
@@ -409,7 +409,7 @@ func (s *OpenAIService) realtimeRequest(model string) (endpoint string, header h
 	if s.APIKey != "" {
 		header.Set(headerAuthorization, "Bearer "+s.APIKey)
 	}
-	for k, v := range s.wsHeaders {
+	for k, v := range s.realtime.wsHeaders {
 		if header.Get(k) != "" {
 			return "", nil, NewSynthesisError(providerOpenAI, "", "invalid custom header",
 				fmt.Errorf("custom header %q collides with built-in header set by provider", k), false)

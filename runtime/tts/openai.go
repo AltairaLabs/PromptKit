@@ -105,15 +105,20 @@ type OpenAIService struct {
 	defaulted bool
 	// onPlatform is set when a platform (Azure) hosts the service.
 	onPlatform bool
-	// wsHeaders are the custom headers, for the Realtime handshake.
-	wsHeaders map[string]string
 	// transport and limiter are the caller's HTTP settings, which the
 	// handshake follows too.
 	transport http.RoundTripper
 	limiter   base.TokenWaiter
 	// modelPricing is the price the service set from its model, as opposed to
 	// one the caller declared.
-	modelPricing   *base.PricingDescriptor
+	modelPricing *base.PricingDescriptor
+	// realtime is behind a pointer so that the service stays comparable.
+	realtime *openAIRealtimeState
+}
+
+// openAIRealtimeState is what the service keeps for its Realtime sessions.
+type openAIRealtimeState struct {
+	wsHeaders      map[string]string // the custom headers, for the handshake
 	warnCompressed sync.Once
 	warnedVoices   sync.Map
 }
@@ -125,7 +130,7 @@ func (s *OpenAIService) ApplyHTTPTuning(t base.HTTPTuning) error {
 	if err := s.HTTPServiceFields.ApplyHTTPTuning(t); err != nil {
 		return err
 	}
-	s.wsHeaders = maps.Clone(t.Headers)
+	s.realtime.wsHeaders = maps.Clone(t.Headers)
 	if t.RateLimiter != nil {
 		s.limiter = t.RateLimiter
 	}
@@ -167,7 +172,8 @@ func NewOpenAI(apiKey string, opts ...OpenAIOption) *OpenAIService {
 		BaseURL: openAIBaseURL,
 		Timeout: defaultOpenAITimeout,
 	}, opts...)
-	svc := &OpenAIService{Implementation: impl, HTTPServiceFields: fields, defaulted: fields.Model == ""}
+	svc := &OpenAIService{Implementation: impl, HTTPServiceFields: fields, defaulted: fields.Model == "",
+		realtime: &openAIRealtimeState{}}
 	svc.transport = base.ClientTransport(fields.Client)
 	if fields.Client != nil {
 		if limited, ok := fields.Client.Transport.(*base.RateLimitTransport); ok {

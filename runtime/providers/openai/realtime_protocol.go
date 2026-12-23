@@ -300,16 +300,38 @@ type UsageInfo struct {
 		CachedTokens int `json:"cached_tokens"`
 		TextTokens   int `json:"text_tokens"`
 		AudioTokens  int `json:"audio_tokens"`
-		// CachedTokensDetails splits CachedTokens by what was cached.
-		CachedTokensDetails struct {
-			TextTokens  int `json:"text_tokens"`
-			AudioTokens int `json:"audio_tokens"`
-		} `json:"cached_tokens_details"`
 	} `json:"input_token_details"`
 	OutputTokenDetails struct {
 		TextTokens  int `json:"text_tokens"`
 		AudioTokens int `json:"audio_tokens"`
 	} `json:"output_token_details"`
+	// CachedTextTokens and CachedAudioTokens split
+	// InputTokenDetails.CachedTokens by what was cached. They are the wire's
+	// input_token_details.cached_tokens_details.
+	CachedTextTokens  int `json:"-"`
+	CachedAudioTokens int `json:"-"`
+}
+
+// UnmarshalJSON decodes the usage, with the split of its cached tokens.
+func (u *UsageInfo) UnmarshalJSON(data []byte) error {
+	type plain UsageInfo // without this method
+	var cached struct {
+		InputTokenDetails struct {
+			CachedTokensDetails struct {
+				TextTokens  int `json:"text_tokens"`
+				AudioTokens int `json:"audio_tokens"`
+			} `json:"cached_tokens_details"`
+		} `json:"input_token_details"`
+	}
+	if err := json.Unmarshal(data, (*plain)(u)); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, &cached); err != nil {
+		return err
+	}
+	split := cached.InputTokenDetails.CachedTokensDetails
+	u.CachedTextTokens, u.CachedAudioTokens = split.TextTokens, split.AudioTokens
+	return nil
 }
 
 // ResponseDoneEvent indicates a response completed.
