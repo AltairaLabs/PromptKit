@@ -136,12 +136,9 @@ StateStoreLoad → VariableProvider → PromptAssembly → Template → DuplexPr
 
 ```go
 conv, _ := sdk.Open("./pack.json", "chat",
-    sdk.WithProvider(openai.NewProvider(openai.Config{
-        APIKey: os.Getenv("OPENAI_API_KEY"),
-    })),
+    sdk.WithAPIKey(os.Getenv("OPENAI_API_KEY")),
     sdk.WithModel("gpt-6-luna"),
     sdk.WithMaxTokens(1000),
-    sdk.WithTemperature(0.7),
 )
 ```
 

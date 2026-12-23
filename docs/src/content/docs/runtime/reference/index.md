@@ -92,7 +92,7 @@ func main() {
         "openai",
         "gpt-6-luna",
         "", // default base URL; the API key comes from the environment
-        providers.ProviderDefaults{Temperature: 0.7, MaxTokens: 1500},
+        providers.ProviderDefaults{MaxTokens: 1500},
         false, // includeRawOutput
     )
     defer provider.Close()

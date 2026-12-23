@@ -117,6 +117,8 @@ filesystem: 18 tools
   directory_tree
   move_file
   copy_file
+  delete_file
+  delete_directory
   search_files
   get_file_info
   list_allowed_directories
@@ -206,7 +208,7 @@ func main() {
 		"",
 		providers.ProviderDefaults{MaxTokens: 2000},
 		false,
-		nil, nil, // no extra configuration, no declared capabilities
+		nil, nil, // no extra configuration, no unsupported parameters
 	)
 	defer provider.Close()
 
