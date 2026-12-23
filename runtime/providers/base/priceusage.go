@@ -47,7 +47,7 @@ func PriceUsage(
 // Breakdown, preserving TotalCost == InputCostUSD + OutputCostUSD + CachedCostUSD.
 //
 //	InputCostUSD  <- input + cache_write + audio_input + image_input + video_input
-//	CachedCostUSD <- cache_read
+//	CachedCostUSD <- cache_read + audio_cache_read
 //	OutputCostUSD <- output + reasoning + audio_output + image_output
 //
 // Any other unit (e.g. a custom unit priced via TokenUsage.Extra) falls into
@@ -63,7 +63,7 @@ func deriveHeadlines(ci *types.CostInfo) {
 		switch li.Unit {
 		case UnitInputToken, UnitCacheWriteToken, UnitAudioInputToken, UnitImageInputToken, UnitVideoInputToken:
 			ci.InputCostUSD += li.USD
-		case UnitCacheReadToken:
+		case UnitCacheReadToken, UnitAudioCacheReadToken:
 			ci.CachedCostUSD += li.USD
 		case UnitOutputToken, UnitReasoningToken, UnitAudioOutputToken, UnitImageOutputToken:
 			ci.OutputCostUSD += li.USD
@@ -75,7 +75,7 @@ func deriveHeadlines(ci *types.CostInfo) {
 	}
 	q := ci.Quantities
 	ci.InputTokens = int(q[UnitInputToken] + q[UnitAudioInputToken] + q[UnitImageInputToken] + q[UnitVideoInputToken])
-	ci.CachedTokens = int(q[UnitCacheReadToken])
+	ci.CachedTokens = int(q[UnitCacheReadToken] + q[UnitAudioCacheReadToken])
 	ci.OutputTokens = int(q[UnitOutputToken] + q[UnitAudioOutputToken] + q[UnitImageOutputToken])
 }
 

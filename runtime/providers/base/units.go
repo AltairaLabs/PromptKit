@@ -6,16 +6,19 @@ package base
 // Canonical token units. Providers MUST emit these names; pricing tables MUST
 // price them by the same names.
 const (
-	UnitInputToken       = "input_token"        // full-price, uncached input
-	UnitCacheReadToken   = "cache_read_token"   // prompt-cache read (discounted input)
-	UnitCacheWriteToken  = "cache_write_token"  //nolint:gosec // prompt-cache creation (premium input), not a credential
-	UnitOutputToken      = "output_token"       // visible output only, EXCLUDES reasoning
-	UnitReasoningToken   = "reasoning_token"    // thinking tokens, priced additively
-	UnitAudioInputToken  = "audio_input_token"  //nolint:gosec // realtime audio in, not a credential
-	UnitAudioOutputToken = "audio_output_token" // realtime audio out
-	UnitImageInputToken  = "image_input_token"  // image input, where a model prices it apart from text
-	UnitVideoInputToken  = "video_input_token"  // video input, where a model prices it apart from text
-	UnitImageOutputToken = "image_output_token" // generated images, billed per token
+	UnitInputToken     = "input_token"      // full-price, uncached input
+	UnitCacheReadToken = "cache_read_token" // prompt-cache read (discounted input)
+	// UnitAudioCacheReadToken is cached audio input, where a model prices it
+	// apart from cached text.
+	UnitAudioCacheReadToken = "audio_cache_read_token"
+	UnitCacheWriteToken     = "cache_write_token"  //nolint:gosec // cache creation (premium input), not a credential
+	UnitOutputToken         = "output_token"       // visible output only, EXCLUDES reasoning
+	UnitReasoningToken      = "reasoning_token"    // thinking tokens, priced additively
+	UnitAudioInputToken     = "audio_input_token"  //nolint:gosec // realtime audio in, not a credential
+	UnitAudioOutputToken    = "audio_output_token" // realtime audio out
+	UnitImageInputToken     = "image_input_token"  // image input, where a model prices it apart from text
+	UnitVideoInputToken     = "video_input_token"  // video input, where a model prices it apart from text
+	UnitImageOutputToken    = "image_output_token" // generated images, billed per token
 )
 
 // TokenUsage is the normalized, provider-agnostic usage a provider hands to
@@ -30,9 +33,11 @@ type TokenUsage struct {
 	Reasoning   int
 	AudioInput  int
 	AudioOutput int
-	ImageInput  int
-	VideoInput  int
-	ImageOutput int
+	// AudioCacheRead is cached audio input; CacheRead is then the rest.
+	AudioCacheRead int
+	ImageInput     int
+	VideoInput     int
+	ImageOutput    int
 	// Extra carries future/uncommon units keyed by canonical unit name.
 	//
 	// Deprecated: a token count gets its own field. Usage that is not tokens
@@ -43,7 +48,7 @@ type TokenUsage struct {
 
 // tokenUsageUnitCount is the number of canonical unit fields on TokenUsage,
 // used to pre-size the Quantities map.
-const tokenUsageUnitCount = 10
+const tokenUsageUnitCount = 11
 
 // Quantities converts the usage into the unit-keyed map the pricing engine
 // consumes, omitting zero-valued units.
@@ -56,6 +61,7 @@ func (u TokenUsage) Quantities() map[string]float64 {
 	}
 	set(UnitInputToken, u.Input)
 	set(UnitCacheReadToken, u.CacheRead)
+	set(UnitAudioCacheReadToken, u.AudioCacheRead)
 	set(UnitCacheWriteToken, u.CacheWrite)
 	set(UnitOutputToken, u.Output)
 	set(UnitReasoningToken, u.Reasoning)
