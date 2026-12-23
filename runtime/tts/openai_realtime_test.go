@@ -6,8 +6,10 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -18,9 +20,11 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/time/rate"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tts"
 )
@@ -178,48 +182,140 @@ func TestOpenAIRealtime_Formats(t *testing.T) {
 	assert.ErrorContains(t, err, `gpt-realtime-2.1-mini makes pcm and wav audio, not "mp3"`)
 }
 
-// A service that names no model speaks through Realtime. MP3 and the other
-// compressed formats, which only the old speech models make, still come from
-// tts-1 while OpenAI serves it, with a warning. An unset format was always MP3.
+// atOpenAI is a transport whose every connection to api.openai.com lands on
+// api instead, so a service can be tested at OpenAI's own address.
+func atOpenAI(api *realtimeAPI) *http.Transport {
+	return &http.Transport{DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if addr != "api.openai.com:443" {
+			return nil, fmt.Errorf("dialed %s", addr)
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, strings.TrimSuffix(strings.TrimPrefix(api.url, "http://"), "/v1"))
+	}}
+}
+
+// A service that names no model speaks through Realtime, over the caller's own
+// transport. MP3 and the other compressed formats, which only the old speech
+// models make, still come from tts-1 while OpenAI serves it, at tts-1's price
+// and with a warning. An unset format was always MP3.
 func TestOpenAI_DefaultModel(t *testing.T) {
 	assert.Equal(t, "gpt-realtime-2.1-mini", tts.NewOpenAI("k").ModelName())
 	assert.Equal(t, "tts-1", tts.NewOpenAI("k", base.WithBaseURL("http://own/v1")).ModelName(),
 		"another server of the speech API")
 
-	for name, tc := range map[string]struct {
-		format       tts.AudioFormat
-		wantRealtime bool
-	}{
-		"pcm": {tts.FormatPCM16, true}, "wav": {tts.FormatWAV, true},
-		"mp3": {tts.FormatMP3, false}, "opus": {tts.FormatOpus, false}, "unset": {tts.AudioFormat{}, false},
-	} {
-		t.Run(name, func(t *testing.T) {
+	for name, wantRealtime := range map[string]bool{"pcm": true, "wav": true, "mp3": false, "opus": false, "": false} {
+		t.Run("format "+name, func(t *testing.T) {
 			logs := warnings(t)
-			var speech string
-			svc := tts.NewOpenAI("k", base.WithClient(&http.Client{Transport: speechAPI(
-				func(r *http.Request) (*http.Response, error) {
-					raw, _ := io.ReadAll(r.Body)
-					speech = string(raw)
-					return &http.Response{StatusCode: 200, Request: r, Header: http.Header{},
-						Body: io.NopCloser(strings.NewReader("MP3"))}, nil
-				})}))
+			api := newRealtimeAPI(t, audioDelta("ab"), spoken)
+			svc := tts.NewOpenAI("k", base.WithClient(&http.Client{Transport: atOpenAI(api)}))
 			assert.Empty(t, logs.String(), "the default needs no warning")
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			if tc.wantRealtime {
-				cancel() // so that nothing is dialed
-			}
-			_, err := svc.Synthesize(ctx, "Hi", tts.SynthesisConfig{Format: tc.format})
-			if tc.wantRealtime {
-				require.Error(t, err, "the dial is cut off here")
-				assert.Empty(t, speech)
+			r, err := svc.Synthesize(t.Context(), "Hi", tts.SynthesisConfig{Format: tts.AudioFormat{Name: name}})
+			require.NoError(t, err)
+			_, err = io.ReadAll(r)
+			require.NoError(t, err)
+			if wantRealtime {
+				assert.Nil(t, api.speech)
+				assert.EqualValues(t, 1, api.sessions.Load())
+				assert.Empty(t, logs.String())
 				return
 			}
-			require.NoError(t, err)
-			assert.Contains(t, speech, `"model":"tts-1"`)
+			assert.Equal(t, "tts-1", api.speech["model"])
+			assert.Zero(t, api.sessions.Load())
 			assert.Contains(t, logs.String(), "2027-01-06")
 			assert.Contains(t, logs.String(), "ask for pcm or wav")
 		})
+	}
+}
+
+func TestOpenAI_SynthesizeTTSPricesTheModelThatSpoke(t *testing.T) {
+	cost := func(format string, declared *base.PricingDescriptor) float64 {
+		api := newRealtimeAPI(t, audioDelta("ab"), spoken)
+		svc := tts.NewOpenAI("k", base.WithClient(&http.Client{Transport: atOpenAI(api)}))
+		if declared != nil {
+			svc.SetPricing(declared)
+		}
+		s, err := svc.SynthesizeTTS(t.Context(), base.TTSRequest{Text: strings.Repeat("a", 1000), Format: format})
+		require.NoError(t, err)
+		for range s.Chunks() {
+		}
+		return s.Cost().TotalCost
+	}
+	assert.InDelta(t, 0.030, cost("pcm", nil), 1e-9)
+	assert.InDelta(t, 0.015, cost("mp3", nil), 1e-9)
+	own := &base.PricingDescriptor{Items: []base.PriceItem{{Unit: "character", Rate: 0.001}}}
+	assert.InDelta(t, 1, cost("mp3", own), 1e-9, "a declared price is every model's")
+}
+
+// A session cannot go through a RoundTripper that hides its connections, and
+// must not go around it.
+func TestOpenAIRealtime_FollowsTheTransport(t *testing.T) {
+	hidden := base.WithClient(&http.Client{Transport: speechAPI(nil)})
+	svc := tts.NewOpenAI("k", hidden)
+	assert.Equal(t, "tts-1", svc.ModelName(), "the default keeps to the speech API")
+	assert.InDelta(t, 0.015, tts.ComputeTTSCost(svc, strings.Repeat("a", 1000), 0).TotalCost, 1e-9)
+	_, err := tts.NewOpenAI("k", hidden, base.WithModel("gpt-realtime-2.1")).
+		Synthesize(t.Context(), "Hi", tts.SynthesisConfig{Format: tts.FormatPCM16})
+	require.ErrorContains(t, err, "use an *http.Transport")
+
+	// The http_transport of a provider file is one a session can use.
+	fromFile := func(rt http.RoundTripper) string {
+		svc, err := tts.CreateFromSpec(tts.ProviderSpec{ID: "v", Type: "openai", Tuning: base.HTTPTuning{Transport: rt}})
+		require.NoError(t, err)
+		return svc.(*tts.OpenAIService).ModelName()
+	}
+	assert.Equal(t, "gpt-realtime-2.1-mini", fromFile(providers.NewProviderTransport(providers.HTTPTransportOptions{})))
+	assert.Equal(t, "tts-1", fromFile(speechAPI(nil)))
+}
+
+func TestOpenAIRealtime_RateLimit(t *testing.T) {
+	api := newRealtimeAPI(t, audioDelta("ab"), spoken)
+	svc := realtimeVoice(api)
+	require.NoError(t, svc.ApplyHTTPTuning(base.HTTPTuning{RateLimiter: rate.NewLimiter(rate.Every(time.Hour), 1)}))
+	speak := func() error {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		r, err := svc.Synthesize(ctx, "Hi", tts.SynthesisConfig{Format: tts.FormatPCM16})
+		if err == nil {
+			_, err = io.ReadAll(r)
+		}
+		return err
+	}
+	require.NoError(t, speak())
+	require.ErrorContains(t, speak(), "rate limit")
+	assert.EqualValues(t, 1, api.sessions.Load())
+}
+
+// Tags with no words leave nothing to read, and a model asked to read nothing
+// makes something up.
+func TestOpenAIRealtime_OnlyTags(t *testing.T) {
+	api := newRealtimeAPI(t, audioDelta("ab"), spoken)
+	_, err := realtimeVoice(api).Synthesize(t.Context(), "[whispers][/]", tts.SynthesisConfig{Format: tts.FormatPCM16})
+	require.ErrorIs(t, err, tts.ErrEmptyText)
+	assert.Zero(t, api.sessions.Load())
+}
+
+// The user of a base URL goes in a header, as it does for the speech API.
+func TestOpenAIRealtime_BaseURLUser(t *testing.T) {
+	api := newRealtimeAPI(t, audioDelta("ab"), spoken)
+	for key, want := range map[string]string{"": "Basic dTpw", "k": "Bearer k"} {
+		svc := tts.NewOpenAI(key, base.WithModel("gpt-realtime-2.1"),
+			base.WithBaseURL(strings.Replace(api.url, "http://", "http://u:p@", 1)))
+		r, err := svc.Synthesize(t.Context(), "Hi", tts.SynthesisConfig{Format: tts.FormatPCM16})
+		require.NoError(t, err)
+		require.NoError(t, r.Close())
+		assert.Equal(t, want, api.header.Get("Authorization"))
+	}
+}
+
+// What the model says it said is there for a caller that must not keep a
+// misreading, whatever format the audio was asked for in.
+func TestOpenAIRealtime_ReportsTheTranscript(t *testing.T) {
+	for _, format := range []tts.AudioFormat{tts.FormatPCM16, tts.FormatWAV, {Name: "pcm", SampleRate: 16000}} {
+		r, err := realtimeVoice(newRealtimeAPI(t, audioDelta("abcd"), said("Hello!"), spoken)).
+			Synthesize(t.Context(), "Hi", tts.SynthesisConfig{Format: format})
+		require.NoError(t, err)
+		_, err = io.ReadAll(r)
+		require.NoError(t, err)
+		assert.Equal(t, "Hello!", r.(tts.TranscriptReporter).Transcript())
 	}
 }
 
@@ -284,6 +380,11 @@ func TestOpenAIRealtime_Errors(t *testing.T) {
 			"failed", tts.ErrQuotaExceeded, false},
 		"filtered": {`{"type":"response.done","response":{"status":"incomplete","status_details":{"reason":"content_filter"}}}`,
 			"incomplete: content_filter", nil, false},
+		"their fault": {`{"type":"error","error":{"type":"server_error","message":"oops"}}`, "oops", nil, true},
+		"voice": {`{"type":"error","error":{"code":"invalid_value","param":"session.audio.output.voice","message":"no such voice"}}`,
+			"no such voice", tts.ErrInvalidVoice, false},
+		"no quota by type": {`{"type":"error","error":{"type":"insufficient_quota","message":"pay"}}`, "pay",
+			tts.ErrQuotaExceeded, false},
 		"no audio": {spoken, "no audio", nil, true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -307,16 +408,54 @@ func TestOpenAIRealtime_Errors(t *testing.T) {
 }
 
 func TestOpenAIRealtime_RefusedHandshake(t *testing.T) {
-	for status, wantRetry := range map[int]bool{401: false, 429: true, 503: true} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
-		_, err := tts.NewOpenAI("s3cret", base.WithBaseURL(srv.URL), base.WithModel("gpt-realtime-2.1")).
-			Synthesize(t.Context(), "Hi", tts.SynthesisConfig{Format: tts.FormatPCM16})
-		srv.Close()
-		var se *tts.SynthesisError
-		require.ErrorAs(t, err, &se)
-		assert.Equal(t, wantRetry, se.Retryable, status)
-		assert.NotContains(t, err.Error(), "s3cret")
+	for name, tc := range map[string]struct {
+		status    int
+		body      string
+		want      string
+		is        error
+		retryable bool
+	}{
+		"key":      {401, `{"error":{"message":"Incorrect API key"}}`, "Incorrect API key", nil, false},
+		"model":    {404, `{"error":{"message":"no access","code":"model_not_found"}}`, "no access", nil, false},
+		"limited":  {429, `{"error":{"message":"slow down"}}`, "slow down", tts.ErrRateLimited, true},
+		"no quota": {429, `{"error":{"code":"insufficient_quota","message":"pay"}}`, "pay", tts.ErrQuotaExceeded, true},
+		"a proxy":  {429, "busy", "429", nil, true},
+		"down":     {503, "", "503", nil, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Retry-After", "7")
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer srv.Close()
+			_, err := tts.NewOpenAI("s3cret", base.WithBaseURL(srv.URL), base.WithModel("gpt-realtime-2.1")).
+				Synthesize(t.Context(), "Hi", tts.SynthesisConfig{Format: tts.FormatPCM16})
+			var se *tts.SynthesisError
+			require.ErrorAs(t, err, &se)
+			require.ErrorContains(t, err, tc.want)
+			assert.Equal(t, tc.retryable, se.Retryable)
+			assert.Equal(t, 7*time.Second, se.RetryAfter)
+			assert.NotContains(t, err.Error(), "s3cret")
+			if tc.is != nil {
+				assert.ErrorIs(t, err, tc.is)
+			}
+		})
 	}
+}
+
+// A caller that gives up is not told to try again.
+func TestOpenAIRealtime_Canceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	r, err := realtimeVoice(newRealtimeAPI(t, audioDelta("ab"))).Synthesize(ctx, "Hi",
+		tts.SynthesisConfig{Format: tts.FormatPCM16})
+	require.NoError(t, err)
+	cancel()
+	_, err = io.ReadAll(r)
+	var se *tts.SynthesisError
+	require.ErrorAs(t, err, &se)
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.False(t, se.Retryable)
 }
 
 // Custom headers and the timeout in a provider file reach the session too.
@@ -324,7 +463,7 @@ func TestOpenAIRealtime_ProviderFileSettings(t *testing.T) {
 	api := newRealtimeAPI(t) // never answers
 	svc, err := tts.CreateFromSpec(tts.ProviderSpec{ID: "v", Type: "openai", Model: "gpt-realtime-2.1-mini",
 		BaseURL: api.url, Tuning: base.HTTPTuning{Headers: map[string]string{"X-Team": "a"},
-			RequestTimeout: 50 * time.Millisecond}})
+			RequestTimeout: 50 * time.Millisecond, RateLimiter: rate.NewLimiter(rate.Inf, 1)}})
 	require.NoError(t, err)
 	_, err = svc.Synthesize(t.Context(), "Hi", tts.SynthesisConfig{Format: tts.FormatPCM16})
 	require.ErrorContains(t, err, "stopped answering")
@@ -339,6 +478,7 @@ func TestOpenAIRealtime_Cost(t *testing.T) {
 		return tts.ComputeTTSCost(tts.NewOpenAI("k", base.WithModel(model)), text, 0).TotalCost
 	}
 	assert.InDelta(t, 0.030, cost("gpt-realtime-2.1-mini"), 1e-9)
+	assert.InDelta(t, 0.030, cost("gpt-realtime-mini-2025-10-06"), 1e-9)
 	assert.InDelta(t, 0.096, cost("gpt-realtime-2.1"), 1e-9)
 	assert.InDelta(t, 0.015, cost("tts-1"), 1e-9)
 }

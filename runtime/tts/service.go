@@ -64,6 +64,15 @@ type Service interface {
 	SupportedFormats() []AudioFormat
 }
 
+// TranscriptReporter is an optional extension of the reader Synthesize returns.
+// A model that can say other words than it was given (OpenAI's Realtime models)
+// reports what it said. Compare it with the text before keeping the audio.
+type TranscriptReporter interface {
+	// Transcript is what the model says it said, once the audio has been read
+	// to its end. It is empty when the provider reports none.
+	Transcript() string
+}
+
 // SpokenTextReporter is an optional Service extension: given the input text and
 // config, it returns the exact text that will be submitted to the synthesis
 // engine after PromptKit's bracket-tag markup is lowered. The result is provider-
@@ -139,7 +148,9 @@ type SynthesisConfig struct {
 	NextText     string
 }
 
-// DefaultSynthesisConfig returns sensible defaults for synthesis.
+// DefaultSynthesisConfig returns sensible defaults for synthesis. Its format is
+// MP3, which OpenAI's Realtime models and Gemini do not make: set Format to
+// FormatPCM16 or, for OpenAI, FormatWAV there.
 func DefaultSynthesisConfig() SynthesisConfig {
 	return SynthesisConfig{
 		Voice:  "alloy", // OpenAI default

@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/time/rate"
+
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tts/markup"
@@ -106,19 +108,31 @@ type OpenAIService struct {
 	// onPlatform is set when a platform (Azure) hosts the service.
 	onPlatform bool
 	// wsHeaders are the custom headers, for the Realtime handshake.
-	wsHeaders      map[string]string
+	wsHeaders map[string]string
+	// transport and limiter are the caller's HTTP settings, which the
+	// handshake follows too.
+	transport http.RoundTripper
+	limiter   *rate.Limiter
+	// modelPricing is the price the service set from its model, as opposed to
+	// one the caller declared.
+	modelPricing   *base.PricingDescriptor
 	warnCompressed sync.Once
 	warnedVoices   sync.Map
 }
 
-// ApplyHTTPTuning tunes the HTTP client and keeps the custom headers for a
-// Realtime handshake. On Realtime the request timeout is how long the API may
-// stay silent, and the transport and rate limit do not apply.
+// ApplyHTTPTuning tunes the HTTP client and keeps the settings for a Realtime
+// session. There the request timeout is how long the API may stay silent, and a
+// token of the rate limit is one session, which speaks one text.
 func (s *OpenAIService) ApplyHTTPTuning(t base.HTTPTuning) error {
 	if err := s.HTTPServiceFields.ApplyHTTPTuning(t); err != nil {
 		return err
 	}
 	s.wsHeaders = maps.Clone(t.Headers)
+	s.limiter = t.RateLimiter
+	if t.Transport != nil {
+		s.transport = t.Transport
+		s.chooseModel()
+	}
 	return nil
 }
 
@@ -141,8 +155,10 @@ type OpenAIOption = base.HTTPServiceOption
 //
 // With no model it uses ModelGPTRealtime21Mini on OpenAI's own API, except for
 // audio other than PCM and WAV, which still comes from ModelTTS1. OpenAI shuts
-// that and its other speech models down on 2027-01-06; a service that names one
-// logs a warning. At another base URL the default is ModelTTS1.
+// that and its other speech models down on 2027-01-06; a service that uses one
+// logs a warning. The default is ModelTTS1 at another base URL, and with an HTTP
+// client whose transport is not an *http.Transport, which a Realtime session
+// cannot be sent through.
 func NewOpenAI(apiKey string, opts ...OpenAIOption) *OpenAIService {
 	impl, fields := base.NewHTTPService(apiKey, base.HTTPServiceDefaults{
 		Name:    providerOpenAI,
@@ -152,15 +168,39 @@ func NewOpenAI(apiKey string, opts ...OpenAIOption) *OpenAIService {
 		Timeout: defaultOpenAITimeout,
 	}, opts...)
 	svc := &OpenAIService{Implementation: impl, HTTPServiceFields: fields, defaulted: fields.Model == ""}
-	if svc.defaulted {
-		svc.Model = ModelTTS1
-		if base.IsVendorHost(svc.BaseURL, "openai.com") {
-			svc.Model = ModelGPTRealtime21Mini
-		}
+	svc.transport = base.ClientTransport(fields.Client)
+	svc.chooseModel()
+	if !svc.defaulted {
+		svc.warnShutdown()
 	}
-	svc.SetPricing(openAIPricing(svc.Model))
-	svc.warnShutdown()
 	return svc
+}
+
+// chooseModel settles the model of a service that names none, and the price of
+// any that has not declared one. A Realtime session cannot be dialed through a
+// RoundTripper that hides its *http.Transport, so a service with one keeps the
+// speech API rather than going around it.
+func (s *OpenAIService) chooseModel() {
+	if s.defaulted {
+		s.Model = ModelTTS1
+		if _, dialable := s.dialTransport(); dialable && base.IsVendorHost(s.BaseURL, "openai.com") {
+			s.Model = ModelGPTRealtime21Mini
+		}
+		s.warnShutdown()
+	}
+	if s.Pricing() == openAIDefaultPricing || s.Pricing() == s.modelPricing {
+		s.modelPricing = openAIPricing(s.Model)
+		s.SetPricing(s.modelPricing)
+	}
+}
+
+// pricingFor is the price of speech made by model: the declared one, or else
+// the model's own.
+func (s *OpenAIService) pricingFor(model string) *base.PricingDescriptor {
+	if s.Pricing() != s.modelPricing {
+		return s.Pricing()
+	}
+	return openAIPricing(model)
 }
 
 // ImplName returns the implementation name for cost tracking.
@@ -344,19 +384,19 @@ type openAIErrorResponse struct {
 
 // handleError processes an error response from OpenAI.
 func (s *OpenAIService) handleError(resp *http.Response) error {
+	retryable := resp.StatusCode == http.StatusTooManyRequests ||
+		resp.StatusCode >= openAIServerErrorThreshold
+
 	var errResp openAIErrorResponse
 	if err := json.NewDecoder(resp.Body).Decode(&errResp); err != nil {
 		return NewSynthesisError(
 			providerOpenAI,
 			fmt.Sprintf("%d", resp.StatusCode),
-			"unknown error",
+			fmt.Sprintf("unknown error (status %d)", resp.StatusCode),
 			err,
-			resp.StatusCode >= openAIServerErrorThreshold,
+			retryable,
 		)
 	}
-
-	retryable := resp.StatusCode == http.StatusTooManyRequests ||
-		resp.StatusCode >= openAIServerErrorThreshold
 
 	var cause error
 	switch resp.StatusCode {

@@ -83,7 +83,7 @@ spec:
 | `stt` | `elevenlabs` | ElevenLabs Scribe |
 | `stt` | `cartesia` | Cartesia Ink |
 
-An `openai` TTS entry whose `model` starts with `gpt-realtime` speaks through the Realtime API, as PCM or WAV. Any other model uses the speech API, whose models OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) on January 6, 2027. With no `model`, the entry uses `gpt-realtime-2.1-mini` on OpenAI's own API and `tts-1` at another `base_url`. On the Realtime API, `request_timeout` is how long the server may stay silent.
+An `openai` TTS entry whose `model` starts with `gpt-realtime` speaks through the Realtime API, as PCM or WAV. Any other model uses the speech API, whose models OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) on January 6, 2027. With no `model`, the entry uses `gpt-realtime-2.1-mini` on OpenAI's own API and `tts-1` at another `base_url`. On the Realtime API, `request_timeout` is how long the server may stay silent, and `rate_limit` counts one request per synthesis.
 
 Cartesia streams from `tts/websocket` under its `base_url`. Set `additional_config.ws_url` only when streaming needs a different address.
 

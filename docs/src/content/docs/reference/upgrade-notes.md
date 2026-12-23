@@ -211,9 +211,11 @@ OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `tts-1`
 |---|---|
 | Name one of the old models | set `gpt-realtime-2.1-mini`, or name none. The provider logs a warning until you do |
 | Name no model and ask for PCM or WAV, as a VAD voice session does | none. The voice sounds different, and costs about $30 per million characters where `tts-1` cost $15 |
-| Name no model and ask for MP3, Opus, AAC or FLAC, or for no format | ask for `tts.FormatWAV` or `tts.FormatPCM16`: Realtime makes no other format. Until January 6 these still come from `tts-1`, with a warning |
+| Name no model and ask for MP3, Opus, AAC or FLAC, or for no format; `tts.DefaultSynthesisConfig()` asks for MP3 | ask for `tts.FormatWAV` or `tts.FormatPCM16`: Realtime makes no other format. Until January 6 these still come from `tts-1`, with a warning |
 | Use the voice `nova`, `onyx` or `fable` | pick another. Realtime has none of them, so `marin`, `cedar` and `ballad` speak instead, with a warning |
 | Set `Speed` above 1.5 | none. 1.5 is the fastest a Realtime model speaks |
+
+A service whose HTTP client has a transport other than an `*http.Transport` keeps `tts-1` until you name a model or change the transport, because a Realtime session is a WebSocket and cannot go through it.
 
 A Realtime model is a conversational model told to read the text aloud. It can change a word, which the provider logs as a warning. For speech that must be exact, use an `elevenlabs`, `cartesia` or `gemini` TTS provider.
 

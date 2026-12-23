@@ -47,7 +47,7 @@ func (s *OpenAIService) SynthesizeTTS(ctx context.Context, req base.TTSRequest) 
 	if err != nil {
 		return nil, err
 	}
-	return newReaderStream(reader, req.Text, s.Pricing(), s.ImplName()), nil
+	return newReaderStream(reader, req.Text, s.pricingFor(s.modelFor(&cfg)), s.ImplName()), nil
 }
 
 // --- ElevenLabsService ---

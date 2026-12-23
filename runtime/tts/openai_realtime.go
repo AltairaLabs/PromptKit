@@ -58,8 +58,8 @@ var realtimeVoiceReplacements = map[string]string{
 	VoiceFable: VoiceBallad,
 }
 
-// realtimeRequest is a client event.
-type realtimeRequest struct {
+// realtimeMessage is a client event.
+type realtimeMessage struct {
 	Type     string            `json:"type"`
 	Session  *realtimeSession  `json:"session,omitempty"`
 	Response *realtimeResponse `json:"response,omitempty"`
@@ -114,8 +114,10 @@ type realtimeEvent struct {
 }
 
 type realtimeError struct {
+	Type    string `json:"type"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	Param   string `json:"param"`
 }
 
 // usesRealtime reports whether model speaks through the Realtime API. A
@@ -154,6 +156,9 @@ func (s *OpenAIService) synthesizeRealtime(
 			fmt.Sprintf("%s makes pcm and wav audio, not %q", model, format), ErrInvalidFormat, false)
 	}
 	spoken, directions := s.lowerMarkup(text, model)
+	if strings.TrimSpace(spoken) == "" {
+		return nil, ErrEmptyText // a model asked to read nothing makes something up
+	}
 	speech, err := s.dialRealtime(ctx, model)
 	if err != nil {
 		return nil, err
@@ -180,8 +185,21 @@ func (s *OpenAIService) synthesizeRealtime(
 	if err != nil {
 		return nil, err
 	}
-	return io.NopCloser(bytes.NewReader(stt.WrapPCMAsWAV(samples, rate, 1, openAIBitDepth16))), nil
+	wav := bytes.NewReader(stt.WrapPCMAsWAV(samples, rate, 1, openAIBitDepth16))
+	return &transcribedAudio{Reader: wav, transcript: speech.Transcript()}, nil
 }
+
+// transcribedAudio is finished speech with its transcript.
+type transcribedAudio struct {
+	io.Reader
+	transcript string
+}
+
+// Transcript implements TranscriptReporter.
+func (a *transcribedAudio) Transcript() string { return a.transcript }
+
+// Close does nothing: the speech is finished.
+func (a *transcribedAudio) Close() error { return nil }
 
 // newRealtimeSession is the session.update payload: read aloud, in this voice.
 func (s *OpenAIService) newRealtimeSession(directions string, config *SynthesisConfig) realtimeSession {
@@ -222,48 +240,70 @@ func (s *OpenAIService) realtimeVoice(voice string) string {
 type realtimeSpeech struct {
 	conn *websocket.Conn
 	ctx  context.Context
-	// idle is how long the API may stay silent before the speech fails.
-	idle      time.Duration
-	text      string
-	pcm       []byte // received and not yet read
-	err       error  // what Read returns once pcm is read
-	closeOnce sync.Once
-	stop      func() bool // detaches ctx from conn
+	// idle is how long the API may stay silent before the speech fails; 0 is
+	// without limit.
+	idle       time.Duration
+	text       string
+	transcript string // what the model says it said
+	pcm        []byte // received and not yet read
+	err        error  // what Read returns once pcm is read
+	closeOnce  sync.Once
+	stop       func() bool // detaches ctx from conn
+}
+
+// dialTransport returns the transport whose connection settings a Realtime
+// dial copies, or false when the caller's RoundTripper cannot be dialed through.
+func (s *OpenAIService) dialTransport() (*http.Transport, bool) {
+	rt := s.transport
+	if rt == nil {
+		rt = http.DefaultTransport
+	}
+	if c, ok := rt.(interface{ ConnTransport() *http.Transport }); ok {
+		t := c.ConnTransport()
+		return t, t != nil
+	}
+	t, ok := rt.(*http.Transport)
+	return t, ok
 }
 
 func (s *OpenAIService) dialRealtime(ctx context.Context, model string) (*realtimeSpeech, error) {
-	endpoint, err := s.realtimeURL(model)
+	transport, ok := s.dialTransport()
+	if !ok {
+		return nil, NewSynthesisError(providerOpenAI, "", fmt.Sprintf(
+			"%s needs a WebSocket, which cannot go through the HTTP client's %T: use an *http.Transport",
+			model, s.transport), nil, false)
+	}
+	endpoint, header, err := s.realtimeRequest(model)
 	if err != nil {
-		return nil, NewSynthesisError(providerOpenAI, "", "invalid base URL", err, false)
+		return nil, err
 	}
-	header := http.Header{}
-	if s.APIKey != "" {
-		header.Set(headerAuthorization, "Bearer "+s.APIKey)
-	}
-	for k, v := range s.wsHeaders {
-		if header.Get(k) != "" {
-			return nil, NewSynthesisError(providerOpenAI, "", "invalid custom header",
-				fmt.Errorf("custom header %q collides with built-in header set by provider", k), false)
+	if s.limiter != nil {
+		if err = s.limiter.Wait(ctx); err != nil {
+			return nil, NewSynthesisError(providerOpenAI, "", "waiting for the rate limit", err, false)
 		}
-		header.Set(k, v)
 	}
-	conn, resp, err := websocket.DefaultDialer.DialContext(ctx, endpoint, header)
-	if resp != nil && resp.Body != nil {
-		_ = resp.Body.Close()
+	dialer := websocket.Dialer{
+		Proxy: transport.Proxy, NetDialContext: transport.DialContext, NetDialTLSContext: transport.DialTLSContext,
 	}
+	if transport.TLSClientConfig != nil {
+		dialer.TLSClientConfig = transport.TLSClientConfig.Clone()
+		dialer.TLSClientConfig.NextProtos = nil // a WebSocket is HTTP/1.1
+	}
+	dialer.HandshakeTimeout = base.ClientTimeout(s.Client)
+	conn, resp, err := dialer.DialContext(ctx, endpoint, header)
 	if err != nil {
-		return nil, realtimeDialError(err, resp)
+		return nil, s.realtimeDialError(ctx, err, resp, model)
 	}
-	speech := &realtimeSpeech{conn: conn, ctx: ctx, idle: defaultOpenAITimeout}
-	if s.Client != nil && s.Client.Timeout > 0 {
-		speech.idle = s.Client.Timeout
-	}
-	speech.stop = context.AfterFunc(ctx, func() { _ = conn.Close() })
-	return speech, nil
+	return &realtimeSpeech{
+		conn: conn, ctx: ctx, idle: dialer.HandshakeTimeout,
+		stop: context.AfterFunc(ctx, func() { _ = conn.Close() }),
+	}, nil
 }
 
-// realtimeURL is the Realtime endpoint beside the speech one, under BaseURL.
-func (s *OpenAIService) realtimeURL(model string) (string, error) {
+// realtimeRequest is the handshake: the Realtime endpoint beside the speech
+// one, under BaseURL, and its headers. A user in BaseURL goes in a header, since
+// a WebSocket dial refuses it in the URL.
+func (s *OpenAIService) realtimeRequest(model string) (endpoint string, header http.Header, err error) {
 	u, err := url.Parse(s.BaseURL)
 	if err != nil {
 		// url.Error quotes the URL, which may hold a password.
@@ -271,29 +311,42 @@ func (s *OpenAIService) realtimeURL(model string) (string, error) {
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return "", err
+		return "", nil, NewSynthesisError(providerOpenAI, "", "invalid base URL", err, false)
 	}
+	header = http.Header{}
+	if s.APIKey != "" {
+		header.Set(headerAuthorization, "Bearer "+s.APIKey)
+	}
+	for k, v := range s.wsHeaders {
+		if header.Get(k) != "" {
+			return "", nil, NewSynthesisError(providerOpenAI, "", "invalid custom header",
+				fmt.Errorf("custom header %q collides with built-in header set by provider", k), false)
+		}
+		header.Set(k, v)
+	}
+	if u.User != nil && header.Get(headerAuthorization) == "" {
+		password, _ := u.User.Password()
+		header.Set(headerAuthorization, "Basic "+
+			base64.StdEncoding.EncodeToString([]byte(u.User.Username()+":"+password)))
+	}
+	u.User = nil
 	u.Scheme = "ws" + strings.TrimPrefix(u.Scheme, "http")
 	u = u.JoinPath(realtimePath)
 	u.RawQuery = url.Values{"model": {model}}.Encode()
-	return u.String(), nil
+	return u.String(), header, nil
 }
 
-func realtimeDialError(err error, resp *http.Response) error {
+// realtimeDialError is the error for a session that did not open. A server that
+// answered gave its reason in the speech API's shape.
+func (s *OpenAIService) realtimeDialError(ctx context.Context, err error, resp *http.Response, model string) error {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return NewSynthesisError(providerOpenAI, "", "canceled", ctxErr, false)
+	}
 	if resp == nil {
 		return NewSynthesisError(providerOpenAI, "", "realtime connection failed", err, true)
 	}
-	status := resp.StatusCode
-	cause := err
-	switch status {
-	case http.StatusUnauthorized:
-		cause = errors.New("invalid API key")
-	case http.StatusTooManyRequests:
-		cause = ErrRateLimited
-	}
-	return withRetryAfter(NewSynthesisError(providerOpenAI, fmt.Sprintf("%d", status),
-		fmt.Sprintf("realtime connection refused with status %d", status), quotaCause(cause, status),
-		status == http.StatusTooManyRequests || status >= openAIServerErrorThreshold), resp)
+	defer resp.Body.Close()
+	return s.explainShutdown(withRetryAfter(s.handleError(resp), resp), resp.StatusCode, model)
 }
 
 // start asks for the speech and waits for its first audio, so that a refusal is
@@ -303,7 +356,7 @@ func (r *realtimeSpeech) start(session realtimeSession) error {
 	response.Input = []realtimeItem{{Type: "message", Role: realtimeRole, Content: []realtimeText{{
 		Type: "input_text", Text: "Read this aloud exactly:\n\"" + r.text + "\"",
 	}}}}
-	for _, msg := range []realtimeRequest{
+	for _, msg := range []realtimeMessage{
 		{Type: "session.update", Session: &session},
 		{Type: "response.create", Response: &response},
 	} {
@@ -322,6 +375,9 @@ func (r *realtimeSpeech) start(session realtimeSession) error {
 	}
 	return r.err
 }
+
+// Transcript implements TranscriptReporter.
+func (r *realtimeSpeech) Transcript() string { return r.transcript }
 
 // Read returns the speech as it arrives.
 func (r *realtimeSpeech) Read(p []byte) (int, error) {
@@ -348,7 +404,9 @@ func (r *realtimeSpeech) Close() error {
 
 // receive takes one server event. It sets err at the end of the speech.
 func (r *realtimeSpeech) receive() {
-	_ = r.conn.SetReadDeadline(time.Now().Add(r.idle))
+	if r.idle > 0 {
+		_ = r.conn.SetReadDeadline(time.Now().Add(r.idle))
+	}
 	_, raw, err := r.conn.ReadMessage()
 	if err != nil {
 		r.err = r.broken("the realtime session stopped answering", err)
@@ -368,7 +426,8 @@ func (r *realtimeSpeech) receive() {
 		}
 		r.pcm = append(r.pcm, pcm...)
 	case "response.output_audio_transcript.done":
-		r.checkWords(e.Transcript)
+		r.transcript = e.Transcript
+		r.checkWords()
 	case "error":
 		r.err = realtimeFailure("the realtime API refused the request", e.Error)
 	case "response.done":
@@ -395,12 +454,16 @@ func realtimeFailure(msg string, e *realtimeError) error {
 	if e.Message != "" {
 		msg += ": " + e.Message
 	}
+	is := func(code string) bool { return e.Code == code || e.Type == code }
 	var cause error
-	retryable := e.Code == "server_error"
-	if e.Code == "rate_limit_exceeded" {
-		cause, retryable = ErrRateLimited, true
+	switch {
+	case is("rate_limit_exceeded"):
+		cause = ErrRateLimited
+	case is("invalid_voice"), e.Param == "session.audio.output.voice":
+		cause = ErrInvalidVoice
 	}
-	return NewSynthesisError(providerOpenAI, e.Code, msg, quotaCause(cause, 0, e.Code), retryable)
+	cause = quotaCause(cause, 0, e.Code, e.Type)
+	return NewSynthesisError(providerOpenAI, e.Code, msg, cause, is("server_error") || errors.Is(cause, ErrRateLimited))
 }
 
 // broken is the error for a connection that failed, or the caller's own
@@ -413,12 +476,12 @@ func (r *realtimeSpeech) broken(msg string, err error) error {
 }
 
 // checkWords warns when the model says other words than it was given.
-func (r *realtimeSpeech) checkWords(transcript string) {
-	if transcript == "" || sameWords(transcript, r.text) {
+func (r *realtimeSpeech) checkWords() {
+	if r.transcript == "" || sameWords(r.transcript, r.text) {
 		return
 	}
 	logger.Warn("openai tts: the model did not read the text as written",
-		"text_length", len(r.text), "spoken_length", len(transcript))
+		"text_length", len(r.text), "spoken_length", len(r.transcript))
 }
 
 // sameWords compares two texts by their letters and digits only.
@@ -440,7 +503,7 @@ func openAIPricing(model string) *base.PricingDescriptor {
 	switch {
 	case !strings.HasPrefix(model, realtimeModelPrefix):
 		return openAIDefaultPricing
-	case strings.HasSuffix(model, "-mini"):
+	case strings.Contains(model, "-mini"):
 		rate = realtimeMiniCharRate
 	default:
 		rate = realtimeCharRate
