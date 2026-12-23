@@ -301,12 +301,22 @@ func (p *Provider) streamPartnerRequest(
 	})
 }
 
-// streamResponse reads a stream from Claude and sends chunks.
+// streamResponse is streamBoundResponse for a request whose thinking is never
+// sent back.
+func (p *Provider) streamResponse(
+	ctx context.Context, body io.ReadCloser, scanner providers.StreamScanner, outChan chan<- providers.StreamChunk,
+) {
+	p.streamBoundResponse(ctx, body, scanner, outChan, "")
+}
+
+// streamBoundResponse reads a stream from Claude and sends chunks. prefix is the
+// request's requestPrefix, recorded on the thinking it returns.
 // The scanner parameter abstracts the underlying transport format (SSE or binary event-stream).
 //
 //nolint:gocognit // complexity is inherent in event handling
-func (p *Provider) streamResponse(
+func (p *Provider) streamBoundResponse(
 	ctx context.Context, body io.ReadCloser, scanner providers.StreamScanner, outChan chan<- providers.StreamChunk,
+	prefix string,
 ) {
 	defer close(outChan)
 
@@ -415,6 +425,7 @@ func (p *Provider) streamResponse(
 						if deltaEvent.Delta.Signature != "" {
 							outChan <- providers.StreamChunk{OpaqueReasoning: []types.OpaqueReasoning{{
 								Provider: providerClaude, Kind: thinkingSignatureKind, Data: deltaEvent.Delta.Signature,
+								Ref: prefix,
 							}}}
 						}
 					case textDeltaType:

@@ -1,0 +1,82 @@
+package claude
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"slices"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+)
+
+// cacheMarker is a cache breakpoint as it is marshaled into a block. Quotes in
+// a message's own text are escaped, so its text never matches.
+var cacheMarker = []byte(`,"cache_control":{"type":"` + cacheTypeEphemeral + `"}`)
+
+// thinkingPrefix identifies everything Claude read before the reply that follows
+// messages: the system prompt, the tools and the messages. Claude's newer models
+// refuse a thinking block that comes back after any of it has changed
+// (https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks).
+// Cache breakpoints and other thinking blocks are no part of it.
+func thinkingPrefix(request *claudeRequest, messages []claudeToolMessage) string {
+	read := make([]claudeToolMessage, len(messages))
+	for i, m := range messages {
+		read[i] = claudeToolMessage{Role: m.Role}
+		for _, block := range m.Content {
+			if _, thinking := prefixOf(block); !thinking {
+				read[i].Content = append(read[i].Content, block)
+			}
+		}
+	}
+	raw, err := json.Marshal([]any{request.System, request.Tools, read})
+	if err != nil {
+		return "" // the request itself cannot be marshaled either
+	}
+	sum := sha256.Sum256(bytes.ReplaceAll(raw, cacheMarker, nil))
+	return hex.EncodeToString(sum[:])
+}
+
+// prefixOf returns the thinkingPrefix block was produced after, and whether it
+// is a thinking block at all.
+func prefixOf(block any) (prefix string, thinking bool) {
+	switch b := block.(type) {
+	case claudeThinkingBlock:
+		return b.prefix, true
+	case claudeRedactedThinkingBlock:
+		return b.prefix, true
+	}
+	return "", false
+}
+
+// dropStaleThinking removes from request the thinking whose prefix is no longer
+// what it was. Thinking with no recorded prefix, from a conversation saved by an
+// earlier version, is kept.
+func dropStaleThinking(request *claudeRequest) {
+	messages, ok := request.Messages.([]claudeToolMessage)
+	if !ok {
+		return
+	}
+	for i := range messages {
+		messages[i].Content = slices.DeleteFunc(messages[i].Content, func(block any) bool {
+			prefix, thinking := prefixOf(block)
+			return thinking && prefix != "" && prefix != thinkingPrefix(request, messages[:i])
+		})
+	}
+}
+
+// bindThinking records on rt's blocks the prefix they were produced after.
+func bindThinking(rt *types.ReasoningTrace, prefix string) {
+	if rt == nil {
+		return
+	}
+	for i := range rt.Opaque {
+		rt.Opaque[i].Ref = prefix
+	}
+}
+
+// requestPrefix is the thinkingPrefix of the reply to request.
+func requestPrefix(request *claudeRequest) string {
+	messages, _ := request.Messages.([]claudeToolMessage)
+	return thinkingPrefix(request, messages)
+}
