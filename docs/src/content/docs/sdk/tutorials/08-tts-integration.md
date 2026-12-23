@@ -17,7 +17,7 @@ verified:
 In this tutorial we build programs that speak. We synthesize a sentence to an MP3 file with OpenAI text-to-speech, pick a voice, speak a model's reply from a text conversation, and give the voice session from Tutorial 7 a different voice.
 
 :::caution[OpenAI speech ends on January 6, 2027]
-OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) the speech models this tutorial uses on that date. To follow it with Gemini, replace `tts.NewOpenAI(os.Getenv("OPENAI_API_KEY"))` with `tts.NewGemini(os.Getenv("GEMINI_API_KEY"))` and pick a voice and format it supports. See [Configure text-to-speech](/sdk/how-to/voice/configure-tts/).
+OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) the speech models this tutorial uses on that date. [Configure text-to-speech](/sdk/how-to/voice/configure-tts/) covers the other providers.
 :::
 
 ## Prerequisites
