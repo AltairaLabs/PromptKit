@@ -96,7 +96,7 @@ func newDecisionRequest(model string, req inference.Request) decisionRequest {
 		role := m.Role
 		if role != "assistant" && role != roleSystem {
 			// A tool result has no call to match here, so it goes as text.
-			role = "user"
+			role = roleUser
 		}
 		input[i] = chatMessage{Role: role, Content: m.GetContent()}
 	}

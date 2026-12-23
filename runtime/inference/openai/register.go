@@ -49,12 +49,17 @@ func newFromSpec(spec inference.ProviderSpec) (inference.Provider, error) {
 	if err != nil {
 		return nil, err
 	}
+	format, err := conversationFormatFromConfig(spec)
+	if err != nil {
+		return nil, err
+	}
 	return New(Config{
-		APIMode: mode,
-		APIKey:  key,
-		BaseURL: spec.BaseURL,
-		Model:   spec.Model,
-		Timeout: timeoutFromConfig(spec.AdditionalConfig, timeoutConfigKey),
+		ConversationFormat: format,
+		APIMode:            mode,
+		APIKey:             key,
+		BaseURL:            spec.BaseURL,
+		Model:              spec.Model,
+		Timeout:            timeoutFromConfig(spec.AdditionalConfig, timeoutConfigKey),
 	})
 }
 
@@ -78,11 +83,12 @@ func newNemoGuardFromSpec(spec inference.ProviderSpec) (inference.Provider, erro
 		return nil, err
 	}
 	return New(Config{
-		APIMode: APIModeCompletions,
-		APIKey:  key,
-		BaseURL: spec.BaseURL,
-		Model:   model,
-		Timeout: timeout,
+		ConversationFormat: ConversationTurns,
+		APIMode:            APIModeCompletions,
+		APIKey:             key,
+		BaseURL:            spec.BaseURL,
+		Model:              model,
+		Timeout:            timeout,
 	})
 }
 
@@ -141,4 +147,19 @@ func timeoutFromConfig(m map[string]any, key string) time.Duration {
 		return 0
 	}
 	return time.Duration(seconds * float64(time.Second))
+}
+
+// conversationFormatFromConfig reads additional_config.conversation_format,
+// which must be a string. New checks its value.
+func conversationFormatFromConfig(spec inference.ProviderSpec) (string, error) {
+	raw, set := spec.AdditionalConfig["conversation_format"]
+	if !set {
+		return "", nil
+	}
+	format, ok := raw.(string)
+	if !ok || format == "" {
+		return "", fmt.Errorf("inference: %s: conversation_format must be %s or %s, got %v",
+			providerType, ConversationTurns, ConversationQuoted, raw)
+	}
+	return format, nil
 }

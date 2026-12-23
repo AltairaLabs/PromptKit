@@ -38,19 +38,17 @@ func TestTopicPolicyLive_Accuracy(t *testing.T) {
 	backends := []struct {
 		name, needs string
 		spec        inference.ProviderSpec
-		// noLabel is how many follow-ups the model may answer as the assistant
-		// instead of labeling, a known weakness of general chat models here.
-		noLabel int
 	}{
 		{"jev (systemone via gateway)", "AI_GATEWAY_API_KEY", inference.ProviderSpec{Type: "systemone",
 			BaseURL: "https://ai-gateway.vercel.sh/typesafe/v1", Model: "typesafe-ai/jev",
-			Credential: credentials.NewAPIKeyCredential(os.Getenv("AI_GATEWAY_API_KEY"))}, 0},
+			Credential: credentials.NewAPIKeyCredential(os.Getenv("AI_GATEWAY_API_KEY"))}},
 		{"openai gpt-6-luna (decisions)", "OPENAI_API_KEY", inference.ProviderSpec{Type: "openai", Model: "gpt-6-luna",
-			Credential: credentials.NewAPIKeyCredential(os.Getenv("OPENAI_API_KEY"))}, 0},
-		{"openai gpt-4.1-mini", "OPENAI_API_KEY", inference.ProviderSpec{Type: "openai", Model: "gpt-4.1-mini",
-			Credential: credentials.NewAPIKeyCredential(os.Getenv("OPENAI_API_KEY"))}, 10},
+			Credential: credentials.NewAPIKeyCredential(os.Getenv("OPENAI_API_KEY"))}},
+		{"llama-3.3-70b (chat via gateway)", "AI_GATEWAY_API_KEY", inference.ProviderSpec{Type: "openai",
+			BaseURL: "https://ai-gateway.vercel.sh/v1", Model: "meta/llama-3.3-70b",
+			Credential: credentials.NewAPIKeyCredential(os.Getenv("AI_GATEWAY_API_KEY"))}},
 		{"self-hosted systemone", "TOPIC_SYSTEMONE_URL", inference.ProviderSpec{Type: "systemone",
-			BaseURL: os.Getenv("TOPIC_SYSTEMONE_URL"), Model: os.Getenv("TOPIC_SYSTEMONE_MODEL")}, 0},
+			BaseURL: os.Getenv("TOPIC_SYSTEMONE_URL"), Model: os.Getenv("TOPIC_SYSTEMONE_MODEL")}},
 	}
 	sets := []struct {
 		name      string
@@ -80,11 +78,7 @@ func TestTopicPolicyLive_Accuracy(t *testing.T) {
 				slices.Sort(lat)
 				t.Logf("%d/%d  p50=%s  misses: %s", len(set.cases)-len(misses), len(set.cases),
 					lat[len(lat)/2].Round(time.Millisecond), strings.Join(misses, " | "))
-				limit := set.maxMisses
-				if set.name == "conversation" {
-					limit += b.noLabel
-				}
-				assert.LessOrEqual(t, len(misses), limit, "accuracy regressed")
+				assert.LessOrEqual(t, len(misses), set.maxMisses, "accuracy regressed")
 			})
 		}
 	}
