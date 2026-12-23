@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -679,4 +680,9 @@ func TestOpenAIRealtime_NotOnAzure(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "SPEECH", string(got))
 	assert.Zero(t, api.sessions.Load())
+}
+
+// Callers may use a service as a map key or compare two.
+func TestOpenAIService_IsComparable(t *testing.T) {
+	assert.True(t, reflect.TypeFor[tts.OpenAIService]().Comparable())
 }
