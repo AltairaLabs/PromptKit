@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"time"
 
@@ -78,20 +79,25 @@ type openAIFunctionCall struct {
 }
 
 // BuildTooling converts tool descriptors to OpenAI format.
-// By default, strict mode is enabled for reliable argument generation.
-// Set additional_config.strict_tools: false in provider config to disable.
+// A tool whose parameters are all required is sent in strict mode, for reliable
+// argument generation. additional_config.strict_tools: false turns that off, and
+// true extends it to tools with optional parameters, which the model must then
+// always send.
 func (p *ToolProvider) BuildTooling(descriptors []*providers.ToolDescriptor) (providers.ProviderTools, error) {
 	if len(descriptors) == 0 {
 		return nil, nil
 	}
 
 	useStrict := p.useStrictTools()
+	forced, _ := p.additionalConfig["strict_tools"].(bool)
 	tools := make([]openAITool, len(descriptors))
 	for i, desc := range descriptors {
 		params := types.NormalizeRawMessage(desc.InputSchema)
 		// Strict is decided per tool: a schema strict mode cannot express is
 		// sent non-strict and verbatim, and costs no other tool strict mode.
-		strict := useStrict && strictCompatible(params)
+		// An optional parameter costs a tool strict mode too, unless the config
+		// asks for it: see hasOptionalProperty.
+		strict := useStrict && strictCompatible(params) && (forced || !hasOptionalProperty(params))
 		if strict {
 			params = ensureStrictSchema(params)
 		}
@@ -229,6 +235,25 @@ var strictSupportedFormats = map[string]bool{
 // to report.
 func strictCompatible(schema json.RawMessage) bool {
 	return strictViolationOf(schema) == nil
+}
+
+// hasOptionalProperty reports whether any object in schema has a property that
+// is not in its required list. Strict mode requires every property, and a model
+// that has to send an optional one makes up a value for it.
+func hasOptionalProperty(schema json.RawMessage) bool {
+	var doc any
+	if len(schema) == 0 || json.Unmarshal(schema, &doc) != nil {
+		return false
+	}
+	found := false
+	schemaadapt.Walk(doc, func(node map[string]any) {
+		props, _ := node["properties"].(map[string]any)
+		required, _ := node["required"].([]any)
+		for name := range props {
+			found = found || !slices.Contains(required, any(name))
+		}
+	})
+	return found
 }
 
 // strictViolation is the first thing in a schema that strict mode cannot
