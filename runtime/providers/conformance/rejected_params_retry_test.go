@@ -81,10 +81,11 @@ func TestProviders_RetryWithoutRejectedSamplingParams(t *testing.T) {
 		reply      string
 		rejections []rejection
 	}{
-		{name: "openai_chat_completions", spec: providers.ProviderSpec{Type: "openai", Model: "gpt-6.1-sol",
+		// A model PromptKit does not know refuses temperature, so it learns.
+		{name: "openai_chat_completions", spec: providers.ProviderSpec{Type: "openai", Model: "gpt-next",
 			AdditionalConfig: map[string]any{"api_mode": "completions"}}, reply: openAIReply,
 			rejections: []rejection{{"temperature", openAITemp}, {"top_p", openAITopP}}},
-		{name: "openai_responses", spec: providers.ProviderSpec{Type: "openai", Model: "gpt-6.1-sol",
+		{name: "openai_responses", spec: providers.ProviderSpec{Type: "openai", Model: "gpt-next",
 			AdditionalConfig: map[string]any{"api_mode": "responses"}}, reply: `{"id":"r","object":"response","output":[]}`,
 			rejections: []rejection{{"temperature", openAITemp}, {"top_p", openAITopP}}},
 		{name: "claude", spec: providers.ProviderSpec{Type: "claude", Model: "claude-sonnet-5-5"}, reply: claudeReply,

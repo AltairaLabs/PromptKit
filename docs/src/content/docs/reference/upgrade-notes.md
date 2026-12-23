@@ -160,6 +160,12 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### OpenAI: sampling settings are left out for models that refuse them
+
+GPT-5.5, GPT-5.6 and GPT-6 models refuse `temperature` and `top_p` while they reason. A provider that set one had its first request rejected and sent again without it. Both are now left out from the start, and a warning still says so. No change is needed.
+
+To use them, turn reasoning off with `additional_config.reasoning_effort: none`, on a model that allows it. `none`, `xhigh` and `max` used to be ignored as unknown values, and are now sent.
+
 ### Providers: an empty base URL in Go is the default
 
 A Go constructor given an empty base URL, such as `openai.NewProvider("openai", model, "", defaults, false)`, failed on its first call with `unsupported protocol scheme`. It now uses the vendor's own API, or the local port for `ollama` and `vllm`, as a provider in a config file always did. `providers.DefaultBaseURL(type)` returns the address. No change is needed.
