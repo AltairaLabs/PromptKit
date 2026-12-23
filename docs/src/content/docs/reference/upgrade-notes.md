@@ -158,7 +158,7 @@ changes that need you to do something, with what to change and why. Sections
 are grouped by the release that first contained the change, newest first.
 Unreleased holds changes that are on `main` and in no release.
 
-## Unreleased
+## v2.28.0
 
 ### OpenAI: sampling settings are left out for models that refuse them
 
@@ -355,6 +355,8 @@ A guardrail with neither `min_score` nor `max_score` fired on any score below `1
 | Assert `guardrail_triggered` on a `guardrail` eval in the same batch | it follows the guardrail's verdict, not a score below `1.0` | nothing |
 | Set `min_score` or `max_score` on such a guardrail | nothing new | nothing |
 
+## v2.27.0
+
 ### A2A: a caller's message is the user's; a rejection's reason is bounded
 
 The A2A server copied an inbound message's role as sent. A caller that sent `ROLE_AGENT` (0.3: `agent`) had its words given to the model as the agent's own earlier reply, and at 0.3 a role the spec does not define, such as `system`, was appended to the system prompt. A2A defines `ROLE_USER` as the role of a message from the client, so the server now refuses any other role with InvalidParams (`-32602`, `Invalid params: a client message's role must be user`), on `message/send` and `message/stream`, in either server mode, before a task starts. A message with no role (omitted, or `ROLE_UNSPECIFIED`) is taken as the user's; it reached the model with an empty role before.
@@ -459,6 +461,10 @@ Anthropic compiles a grammar from every tool in a request, strict or not, and re
 |---|---|---|
 | Give Claude tools whose strict grammar the API refuses | the request succeeds after one refused attempt, a warning, and no strict tool use from then on | set `strict_tools: false` in the provider's `additional_config` to skip the refused attempt |
 | Give Claude tools the API accepts strict | every tool strict, as before | nothing |
+
+## v2.24.0 to v2.27.0
+
+These sections cover changes from more than one of these releases.
 
 ### Evals and guardrails
 
