@@ -10,6 +10,18 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 )
 
+// strict_tools: true asks for the guarantee and accepts its price.
+func TestBuildTooling_StrictToolsTrueKeepsOptionalParametersStrict(t *testing.T) {
+	const schema = `{"type":"object","properties":{"mode":{"enum":["a"]},"limit":{"type":"number"}},"required":["mode"]}`
+	built, err := (&ToolProvider{Provider: &Provider{additionalConfig: map[string]any{"strict_tools": true}}}).BuildTooling(
+		[]*providers.ToolDescriptor{{Name: "t", InputSchema: json.RawMessage(schema)}})
+	require.NoError(t, err)
+	fn := built.([]openAITool)[0].Function
+	assert.True(t, fn.Strict)
+	assert.JSONEq(t, `{"type":"object","properties":{"mode":{"enum":["a"]},"limit":{"type":"number"}},`+
+		`"required":["limit","mode"],"additionalProperties":false}`, string(fn.Parameters))
+}
+
 // Strict mode would make an optional parameter required, and the model then
 // makes up a value for it. So a tool with one, at any depth, goes out as
 // written, and one whose parameters are all required stays strict.

@@ -79,20 +79,25 @@ type openAIFunctionCall struct {
 }
 
 // BuildTooling converts tool descriptors to OpenAI format.
-// By default, strict mode is enabled for reliable argument generation.
-// Set additional_config.strict_tools: false in provider config to disable.
+// A tool whose parameters are all required is sent in strict mode, for reliable
+// argument generation. additional_config.strict_tools: false turns that off, and
+// true extends it to tools with optional parameters, which the model must then
+// always send.
 func (p *ToolProvider) BuildTooling(descriptors []*providers.ToolDescriptor) (providers.ProviderTools, error) {
 	if len(descriptors) == 0 {
 		return nil, nil
 	}
 
 	useStrict := p.useStrictTools()
+	forced, _ := p.additionalConfig["strict_tools"].(bool)
 	tools := make([]openAITool, len(descriptors))
 	for i, desc := range descriptors {
 		params := types.NormalizeRawMessage(desc.InputSchema)
 		// Strict is decided per tool: a schema strict mode cannot express is
 		// sent non-strict and verbatim, and costs no other tool strict mode.
-		strict := useStrict && strictCompatible(params)
+		// An optional parameter costs a tool strict mode too, unless the config
+		// asks for it: see hasOptionalProperty.
+		strict := useStrict && strictCompatible(params) && (forced || !hasOptionalProperty(params))
 		if strict {
 			params = ensureStrictSchema(params)
 		}
@@ -220,9 +225,7 @@ var strictSupportedFormats = map[string]bool{
 //     would change the tool's contract; a map would accept no keys at all;
 //   - a nested free-form object: an object below the root that declares no
 //     properties and no additionalProperties, so accepts any keys. Closing it
-//     would leave it accepting none;
-//   - an optional property. Strict mode requires every property, and a model that
-//     has to send one makes up a value for it.
+//     would leave it accepting none.
 //
 // An object that declares properties but no additionalProperties keeps the
 // standard strict rewrite: that is how most hand-written schemas spell a
@@ -231,11 +234,12 @@ var strictSupportedFormats = map[string]bool{
 // not decode is left to the strict path, which sends it unchanged for the API
 // to report.
 func strictCompatible(schema json.RawMessage) bool {
-	return strictViolationOf(schema) == nil && !hasOptionalProperty(schema)
+	return strictViolationOf(schema) == nil
 }
 
 // hasOptionalProperty reports whether any object in schema has a property that
-// is not in its required list.
+// is not in its required list. Strict mode requires every property, and a model
+// that has to send an optional one makes up a value for it.
 func hasOptionalProperty(schema json.RawMessage) bool {
 	var doc any
 	if len(schema) == 0 || json.Unmarshal(schema, &doc) != nil {

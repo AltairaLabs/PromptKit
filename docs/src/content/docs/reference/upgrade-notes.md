@@ -162,7 +162,7 @@ Unreleased holds changes that are on `main` and in no release.
 
 ### OpenAI: optional tool parameters are optional
 
-A tool sent to OpenAI in strict mode had every optional parameter marked as required, so the model made up a value for each, such as `head: 0`. A tool with an optional parameter, at any depth, now goes out as written, without strict mode. Tools whose parameters are all required stay strict. Your tools will stop receiving values the model invented. If you want strict mode's guarantee for a tool, list all its properties in `required`.
+A tool sent to OpenAI in strict mode had every optional parameter marked as required, so the model made up a value for each, such as `head: 0`. A tool with an optional parameter, at any depth, now goes out as written, without strict mode. Tools whose parameters are all required stay strict. Your tools will stop receiving values the model invented. To keep strict mode's guarantee for such tools, set `additional_config.strict_tools: true` and accept that the model always sends every parameter. In your own tool, you can instead list the parameter in `required` and let it be null, as in `"type": ["number", "null"]`.
 
 ### Images: `imagen` uses Google's Gemini image models
 
