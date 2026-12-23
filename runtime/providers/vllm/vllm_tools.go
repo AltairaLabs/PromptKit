@@ -1,7 +1,6 @@
 package vllm
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -395,7 +394,7 @@ func (p *Provider) streamToolResponse(ctx context.Context, body io.ReadCloser, c
 		_ = body.Close()
 	}()
 
-	scanner := bufio.NewScanner(body)
+	scanner := providers.NewSSEScanner(body)
 	st := &toolStreamState{}
 
 	for scanner.Scan() {
@@ -405,10 +404,7 @@ func (p *Provider) streamToolResponse(ctx context.Context, body io.ReadCloser, c
 			return
 		}
 
-		data, ok := sseDataLine(scanner.Text())
-		if !ok {
-			continue
-		}
+		data := scanner.Data()
 		if data == sseDoneMessage {
 			// No usage chunk came (include_usage unsupported): end with the
 			// finish reason alone.
@@ -494,15 +490,6 @@ func (st *toolStreamState) applyToolCallDelta(tc *vllmStreamToolCall) {
 	if tc.Function.Arguments != "" {
 		st.toolCalls[idx].Args = append(st.toolCalls[idx].Args, []byte(tc.Function.Arguments)...)
 	}
-}
-
-// sseDataLine returns the payload of an SSE "data: " line.
-func sseDataLine(line string) (string, bool) {
-	line = strings.TrimSpace(line)
-	if !strings.HasPrefix(line, "data: ") {
-		return "", false
-	}
-	return strings.TrimPrefix(line, "data: "), true
 }
 
 // handleToolStreamChunk emits the content delta, accumulates tool-call deltas

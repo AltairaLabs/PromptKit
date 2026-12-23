@@ -16,8 +16,8 @@ type StreamScanner interface {
 
 // SSEScanner scans Server-Sent Events (SSE) streams. Each Scan advances to the
 // next line that starts with "data:"; other lines, including blank lines and
-// comments, are skipped. A line longer than bufio.MaxScanTokenSize (64 KB)
-// ends the scan with an error.
+// comments, are skipped. A line longer than 16 MB ends the scan with an
+// error.
 type SSEScanner struct {
 	scanner *bufio.Scanner
 	data    string // lazy: only materialized on first Data() call per Scan
@@ -26,9 +26,14 @@ type SSEScanner struct {
 	err     error
 }
 
+// maxSSELine is the longest line an SSEScanner reads. A server may repeat a whole
+// request in one event, as OpenAI's does its tools.
+const maxSSELine = 16 << 20
+
 // NewSSEScanner creates a new SSE scanner
 func NewSSEScanner(r io.Reader) *SSEScanner {
 	scanner := bufio.NewScanner(r)
+	scanner.Buffer(nil, maxSSELine)
 	return &SSEScanner{
 		scanner: scanner,
 	}

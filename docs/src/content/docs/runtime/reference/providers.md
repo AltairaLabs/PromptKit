@@ -4293,7 +4293,7 @@ If the stream closes cleanly right after the first event without a trailing blan
 <a name="SSEScanner"></a>
 ## type [SSEScanner](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sse.go#L21-L27>)
 
-SSEScanner scans Server\-Sent Events \(SSE\) streams. Each Scan advances to the next line that starts with "data:"; other lines, including blank lines and comments, are skipped. A line longer than bufio.MaxScanTokenSize \(64 KB\) ends the scan with an error.
+SSEScanner scans Server\-Sent Events \(SSE\) streams. Each Scan advances to the next line that starts with "data:"; other lines, including blank lines and comments, are skipped. A line longer than 16 MB ends the scan with an error.
 
 ```go
 type SSEScanner struct {
@@ -4302,7 +4302,7 @@ type SSEScanner struct {
 ```
 
 <a name="NewSSEScanner"></a>
-### func [NewSSEScanner](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sse.go#L30>)
+### func [NewSSEScanner](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sse.go#L34>)
 
 ```go
 func NewSSEScanner(r io.Reader) *SSEScanner
@@ -4311,7 +4311,7 @@ func NewSSEScanner(r io.Reader) *SSEScanner
 NewSSEScanner creates a new SSE scanner
 
 <a name="SSEScanner.Data"></a>
-### func \(\*SSEScanner\) [Data](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sse.go#L65>)
+### func \(\*SSEScanner\) [Data](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sse.go#L70>)
 
 ```go
 func (s *SSEScanner) Data() string
@@ -4320,7 +4320,7 @@ func (s *SSEScanner) Data() string
 Data returns the current event data as a string. The string is lazily allocated on first call per Scan to avoid unnecessary heap allocations when only DataBytes is needed.
 
 <a name="SSEScanner.DataBytes"></a>
-### func \(\*SSEScanner\) [DataBytes](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sse.go#L76>)
+### func \(\*SSEScanner\) [DataBytes](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sse.go#L81>)
 
 ```go
 func (s *SSEScanner) DataBytes() []byte
@@ -4329,7 +4329,7 @@ func (s *SSEScanner) DataBytes() []byte
 DataBytes returns the current event data as a byte slice. The returned slice is only valid until the next call to Scan. Use this to avoid the string→\[\]byte conversion in json.Unmarshal.
 
 <a name="SSEScanner.Err"></a>
-### func \(\*SSEScanner\) [Err](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sse.go#L81>)
+### func \(\*SSEScanner\) [Err](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sse.go#L86>)
 
 ```go
 func (s *SSEScanner) Err() error
@@ -4338,7 +4338,7 @@ func (s *SSEScanner) Err() error
 Err returns any scanning error
 
 <a name="SSEScanner.Scan"></a>
-### func \(\*SSEScanner\) [Scan](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sse.go#L38>)
+### func \(\*SSEScanner\) [Scan](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/sse.go#L43>)
 
 ```go
 func (s *SSEScanner) Scan() bool
