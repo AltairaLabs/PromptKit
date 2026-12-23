@@ -148,13 +148,18 @@ func (c *replyCollector) snapshot() ([]byte, string) {
 	return out, c.text.String()
 }
 
-// waitForReply polls until at least minBytes of spoken reply have arrived.
-// A quarter second of speech is far more than any stray artifact.
+// waitForReply polls until at least minBytes of spoken reply have arrived and
+// no more has for a second, so that all of it is there to transcribe. A quarter
+// second of speech is far more than any stray artifact.
 func (c *replyCollector) waitForReply(minBytes int, timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
+	size, grew := 0, time.Now()
 	for time.Now().Before(deadline) {
 		audio, _ := c.snapshot()
-		if len(audio) >= minBytes {
+		if len(audio) != size {
+			size, grew = len(audio), time.Now()
+		}
+		if size >= minBytes && time.Since(grew) > time.Second {
 			return true
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -263,8 +268,8 @@ func TestVADModeLiveRepliesMidSessionEndToEnd(t *testing.T) {
 	replies := &replyCollector{}
 	go replies.consume(responseCh)
 
-	// A second of 16-bit mono speech: enough to hear the reply's first word whole.
-	const minReplyBytes = liveSampleRate * 2
+	// A quarter second of 16-bit mono speech.
+	const minReplyBytes = liveSampleRate / 4 * 2
 	const replyTimeout = 45 * time.Second
 
 	// Turn one.

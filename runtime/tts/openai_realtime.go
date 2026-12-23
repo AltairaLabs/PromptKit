@@ -36,6 +36,15 @@ const (
 	realtimePath        = "realtime"
 	realtimeRole        = "user"
 
+	// realtimeDefaultVoice is one of the two voices OpenAI recommends. Alloy,
+	// the speech API's default, is silent in about 3% of replies on Realtime,
+	// measured on 2026-12-23; the other voices almost never are.
+	realtimeDefaultVoice = VoiceMarin
+
+	// realtimeTries is how many times a text is asked for before a reply with
+	// no sound in it is an error.
+	realtimeTries = 3
+
 	// The range of the Realtime API's speed.
 	realtimeMinSpeed = 0.25
 	realtimeMaxSpeed = 1.5
@@ -243,7 +252,7 @@ func (s *OpenAIService) newRealtimeSession(directions string, config *SynthesisC
 // realtimeVoice returns voice, or the nearest one Realtime has.
 func (s *OpenAIService) realtimeVoice(voice string) string {
 	if voice == "" {
-		return VoiceAlloy
+		return realtimeDefaultVoice
 	}
 	replacement, missing := realtimeVoiceReplacements[voice]
 	if !missing {
@@ -266,10 +275,12 @@ type realtimeSpeech struct {
 	idle time.Duration
 	text string
 	stop func() bool // detaches ctx from conn
+	ask  realtimeMessage
 
 	// mu guards what listen writes; more signals a change to it.
 	mu         sync.Mutex
 	more       sync.Cond
+	tries      int    // how many times the text has been asked for
 	transcript string // what the model says it said
 	pcm        []byte // received and not yet read
 	held       []byte // the silence after pcm
@@ -437,10 +448,9 @@ func (r *realtimeSpeech) start(session realtimeSession) error {
 	response.Input = []realtimeItem{{Type: "message", Role: realtimeRole, Content: []realtimeText{{
 		Type: "input_text", Text: "Read this aloud exactly:\n\"" + r.text + "\"",
 	}}}}
-	for _, msg := range []realtimeMessage{
-		{Type: "session.update", Session: &session},
-		{Type: "response.create", Response: &response},
-	} {
+	r.ask = realtimeMessage{Type: "response.create", Response: &response}
+	r.tries = 1
+	for _, msg := range []realtimeMessage{{Type: "session.update", Session: &session}, r.ask} {
 		if err := r.conn.WriteJSON(msg); err != nil {
 			return r.broken("failed to send request", err)
 		}
@@ -537,10 +547,25 @@ func (r *realtimeSpeech) receive(raw []byte) {
 		r.err = realtimeFailure("the realtime API refused the request", e.Error)
 	case "response.done":
 		r.err = r.finished(&e)
+		if errors.Is(r.err, io.EOF) && !r.heard && r.tries < realtimeTries {
+			r.askAgain()
+			return
+		}
 		r.checkWords()
 		if r.heard {
 			r.pcm = append(r.pcm, r.held[:min(len(r.held), realtimeEndSilence)]...)
 		}
+	}
+}
+
+// askAgain drops a reply with no sound in it and asks for another. The model
+// sometimes reports that it spoke and sends only silence.
+func (r *realtimeSpeech) askAgain() {
+	logger.Debug("openai tts: the model sent only silence; asking again", "try", r.tries)
+	r.tries++
+	r.err, r.held, r.transcript = nil, nil, ""
+	if err := r.conn.WriteJSON(r.ask); err != nil {
+		r.err = r.broken("failed to send request", err)
 	}
 }
 
