@@ -2,6 +2,7 @@ package claude
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 
@@ -21,11 +22,15 @@ const (
 	// serverToolUse and searchResult are the blocks of a search Claude's servers
 	// ran, and of what it found. A reply keeps them (searchLog), and they go back
 	// with it. They go back before its text, so thinking that came after a search
-	// is not sent back: it was produced with something else before it
-	// (thinkingPrefix).
+	// is left out of the reply's reasoning: it was produced with something else
+	// before it (thinkingPrefix), and the text of what does go back must be whole.
 	serverToolUse = "server_tool_use"
 	searchResult  = "tool_search_tool_result"
 )
+
+// errSearchPaused is a reply the API stopped after too many searches in it. It is
+// unfinished, so it is not passed off as an answer.
+var errSearchPaused = errors.New("claude: the model searched for tools too many times in one reply")
 
 // claudeSearchTool declares the tool search.
 type claudeSearchTool struct {
@@ -35,7 +40,7 @@ type claudeSearchTool struct {
 
 // noToolSearch are the model families without tool search. It came with 4.5.
 var noToolSearch = []string{familyClaude3, "claude-2", "claude-instant", "claude-opus-4-0", "claude-opus-4-1",
-	"claude-opus-4-2025", "claude-sonnet-4-0", "claude-sonnet-4-2025"}
+	"claude-opus-4-2025", "claude-opus-4@", "claude-sonnet-4-0", "claude-sonnet-4-2025", "claude-sonnet-4@"}
 
 // SupportsToolSearch implements providers.ToolSearcher.
 func (p *ToolProvider) SupportsToolSearch() bool {
@@ -96,19 +101,39 @@ func searchesOf(msg *types.Message) keptSearches {
 	return log.Blocks
 }
 
-// placeSearches puts the blocks of each reply's searches in messages. It leaves
-// out a search that found a tool this request does not declare, or that has no
-// result, since Claude refuses either; without a tool search declared, that is
-// all of them.
-func placeSearches(messages []claudeToolMessage, tools any) {
-	declared := map[string]bool{}
-	if all, ok := tools.([]any); ok { // withToolSearch declared the search
-		for _, t := range all {
-			if t, ok := t.(claudeTool); ok {
-				declared[t.Name] = true
-			}
+// searchBlock is what placeSearches reads of a search or its result.
+type searchBlock struct {
+	Type, ID  string
+	ToolUseID string `json:"tool_use_id"`
+	Content   struct {
+		Found []struct {
+			Name string `json:"tool_name"`
+		} `json:"tool_references"`
+	}
+	raw json.RawMessage
+}
+
+func (k keptSearches) parse() []searchBlock {
+	var out []searchBlock
+	for _, raw := range k {
+		b := searchBlock{raw: raw}
+		if json.Unmarshal(raw, &b) == nil {
+			out = append(out, b)
 		}
 	}
+	return out
+}
+
+// placeSearches puts the blocks of each reply's searches in messages. It leaves
+// out a search that found a tool this request does not declare, which Claude
+// refuses; without a tool search declared, that is all of them.
+//
+// A search made beside a call to another tool runs only once that call's result
+// is sent, and its result comes in the next reply. So a search still waiting goes
+// back while the tool results after it are the last message, and is otherwise
+// left out; and a search and its result may be in two replies.
+func placeSearches(messages []claudeToolMessage, tools any) {
+	usable := usableSearches(messages, declaredWithSearch(tools))
 	for i := range messages {
 		content := make([]any, 0, len(messages[i].Content))
 		for _, block := range messages[i].Content {
@@ -117,48 +142,60 @@ func placeSearches(messages []claudeToolMessage, tools any) {
 				content = append(content, block)
 				continue
 			}
-			for _, b := range kept.usable(declared) {
-				content = append(content, b)
+			for _, b := range kept.parse() {
+				if usable[b.ID] || usable[b.ToolUseID] {
+					content = append(content, b.raw)
+				}
 			}
 		}
 		messages[i].Content = content
 	}
 }
 
-// usable returns the blocks of the searches that found only declared tools.
-func (k keptSearches) usable(declared map[string]bool) []json.RawMessage {
+// usableSearches is the IDs of the searches in messages that can go back, given
+// the tools declared with a tool search.
+func usableSearches(messages []claudeToolMessage, declared map[string]bool) map[string]bool {
+	usable := map[string]bool{}
 	if len(declared) == 0 {
-		return nil
+		return usable
 	}
-	type block struct {
-		Type, ID  string
-		ToolUseID string `json:"tool_use_id"`
-		Content   struct {
-			Found []struct {
-				Name string `json:"tool_name"`
-			} `json:"tool_references"`
-		}
-	}
-	uses := map[string]json.RawMessage{}
-	var out []json.RawMessage
-	for _, raw := range k {
-		var b block
-		if json.Unmarshal(raw, &b) != nil {
-			continue
-		}
-		if b.Type == serverToolUse {
-			uses[b.ID] = raw
-			continue
-		}
-		lost := false
-		for _, f := range b.Content.Found {
-			lost = lost || !declared[f.Name]
-		}
-		if use, ok := uses[b.ToolUseID]; ok && !lost {
-			out = append(out, use, raw)
+	for i := range messages {
+		beforeLast := i+1 == len(messages)-1
+		for _, block := range messages[i].Content {
+			kept, _ := block.(keptSearches)
+			for _, b := range kept.parse() {
+				if b.Type == serverToolUse {
+					usable[b.ID] = beforeLast // waiting, unless its result is found
+				} else if _, searched := usable[b.ToolUseID]; searched {
+					usable[b.ToolUseID] = b.foundOnly(declared)
+				}
+			}
 		}
 	}
-	return out
+	return usable
+}
+
+// foundOnly reports whether everything the search found is in declared.
+func (b *searchBlock) foundOnly(declared map[string]bool) bool {
+	for _, f := range b.Content.Found {
+		if !declared[f.Name] {
+			return false
+		}
+	}
+	return true
+}
+
+// declaredWithSearch is the names of tools when they come with a tool search
+// (withToolSearch), and nothing otherwise.
+func declaredWithSearch(tools any) map[string]bool {
+	all, _ := tools.([]any)
+	declared := make(map[string]bool, len(all))
+	for _, t := range all {
+		if t, ok := t.(claudeTool); ok {
+			declared[t.Name] = true
+		}
+	}
+	return declared
 }
 
 // searchesIn returns the searchLog text of a response body.

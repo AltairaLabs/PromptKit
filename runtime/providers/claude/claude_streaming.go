@@ -421,7 +421,7 @@ func (p *Provider) streamBoundResponse(
 					switch deltaEvent.Delta.Type {
 					case "thinking_delta":
 						// Extended-thinking text streams on Reasoning, never content.
-						if deltaEvent.Delta.Thinking != "" {
+						if deltaEvent.Delta.Thinking != "" && !searched {
 							outChan <- providers.StreamChunk{Reasoning: deltaEvent.Delta.Thinking}
 						}
 					case "signature_delta":
@@ -480,6 +480,11 @@ func (p *Provider) streamBoundResponse(
 				}
 				if messageDeltaEvent.Usage != nil {
 					outputTokens = messageDeltaEvent.Usage.OutputTokens
+					// A tool search has the model read its input again, which
+					// only this later count includes.
+					inputTokens = max(inputTokens, messageDeltaEvent.Usage.InputTokens)
+					cachedTokens = max(cachedTokens, messageDeltaEvent.Usage.CacheReadInputTokens)
+					cacheWriteTokens = max(cacheWriteTokens, messageDeltaEvent.Usage.CacheCreationInputTokens)
 				}
 			}
 
@@ -495,6 +500,10 @@ func (p *Provider) streamBoundResponse(
 				TokenCount:   totalTokens,
 				FinishReason: &finishReason,
 				ToolSearch:   encodeSearches(searches.blocks),
+			}
+			if stopReason == stopReasonPause && len(searches.blocks) > 0 {
+				finalChunk.Error = errSearchPaused
+				finalChunk.FinishReason = providers.StringPtr(finishReasonError)
 			}
 
 			// Calculate cost from accumulated usage, including cache writes

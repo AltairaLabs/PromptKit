@@ -7187,7 +7187,7 @@ type ToolCallRunner interface {
 ```
 
 <a name="ToolGroup"></a>
-## type [ToolGroup](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/tool_search.go#L33-L38>)
+## type [ToolGroup](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/tool_search.go#L35-L40>)
 
 ToolGroup is what one source of searchable tools has.
 
@@ -7276,7 +7276,7 @@ func NewToolOfferHistory() *ToolOfferHistory
 NewToolOfferHistory returns a history of no calls.
 
 <a name="ToolSearch"></a>
-## type [ToolSearch](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/tool_search.go#L20-L30>)
+## type [ToolSearch](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/tool_search.go#L22-L32>)
 
 ToolSearch has the model look tools up instead of reading every definition on every call \(ProviderConfig.ToolSearch\), for a conversation with many tools. It uses the search the provider's API has \(providers.ToolSearcher\); a provider without one is sent every definition, with a warning.
 

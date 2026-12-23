@@ -1,11 +1,13 @@
 package provider
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tokenizer"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -84,7 +86,6 @@ func (t *ToolSearch) searchLine(deferred []*providers.ToolDescriptor) string {
 // line that goes with them. It leaves them alone without ToolSearch, or for a
 // provider that has no tool search.
 func (s *ProviderStage) deferTools(descriptors []*providers.ToolDescriptor, provider providers.ToolSupport) {
-	s.offerState().setSearchLine("")
 	if s.config == nil || s.config.ToolSearch == nil {
 		return
 	}
@@ -95,15 +96,23 @@ func (s *ProviderStage) deferTools(descriptors []*providers.ToolDescriptor, prov
 		}
 		return
 	}
+	forced := "" // the model is made to call this tool, so it has to know it
+	if policy := s.policy(); policy != nil {
+		forced = policy.ToolChoice
+	}
 	var deferred []*providers.ToolDescriptor
 	for _, d := range descriptors {
-		if s.config.ToolSearch.defersTool(d.Name) {
+		if d.Name != forced && s.config.ToolSearch.defersTool(d.Name) {
 			d.Deferred, d.Group = true, mcpServer(d.Name)
 			deferred = append(deferred, d)
 		}
 	}
 	if len(deferred) > 0 {
-		s.offerState().setSearchLine(s.config.ToolSearch.searchLine(deferred))
+		size := 0
+		if raw, err := json.Marshal(deferred); err == nil {
+			size = tokenizer.CountTokens(string(raw))
+		}
+		s.offerState().setSearch(s.config.ToolSearch.searchLine(deferred), size)
 	}
 }
 
@@ -120,10 +129,19 @@ func mcpServer(name string) string {
 	return server
 }
 
-func (o *ToolOffer) setSearchLine(line string) {
+// setSearch records the tool search line and the tokens of the definitions that
+// are out of the model's context.
+func (o *ToolOffer) setSearch(line string, deferredTokens int) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.searchLine = line
+	o.searchLine, o.deferredTokens = line, deferredTokens
+}
+
+// inContext is what of tokens, the size of the tools array, the model reads.
+func (o *ToolOffer) inContext(tokens int) int {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return max(tokens-o.deferredTokens, 0)
 }
 
 // withSearchLine is sys with the tool search line at its end.

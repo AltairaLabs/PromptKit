@@ -238,6 +238,8 @@ func vadProviderConfig(cfg *Config) *stage.ProviderConfig {
 		// whose skill__activate index follows the workflow state's skills
 		// filter (#1957, #2326).
 		ToolSelector: cfg.ToolSelector,
+		// Voice looks tools up as text does.
+		ToolSearch: cfg.ToolSearch,
 		// Run the continuous multi-turn loop: fire the tool loop per
 		// EndOfTurn, thread history across turns, and stay open for the next
 		// utterance — rather than the unary default that drains the whole

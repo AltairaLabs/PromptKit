@@ -1783,7 +1783,7 @@ func (tl *toolLoop) reservedTokens() int {
 		if err != nil {
 			logger.Debug("tool definitions not counted toward the compaction reserve", "error", err)
 		} else {
-			tokens += tokenizer.CountTokens(string(raw))
+			tokens += tl.stage.offerState().inContext(tokenizer.CountTokens(string(raw)))
 		}
 	}
 	tl.reserve, tl.reserveValid = tokens, true
@@ -4230,6 +4230,7 @@ func (s *ProviderStage) buildProviderToolsFrom(
 	r := s.runner()
 	r.MarkBuilt(offer)
 	r.markSent(nil) // until a tools array is built for the provider
+	s.offerState().setSearch("", 0)
 	s.offerLog().setCurrent(s.snapshotOf(nil))
 	if toolProvider == nil {
 		return nil, "", nil

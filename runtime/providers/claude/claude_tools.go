@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -676,14 +677,16 @@ func (p *ToolProvider) buildToolRequest(
 	return request, nil
 }
 
-// extractTextContentFromResponse extracts text content from Claude response
+// extractTextContentFromResponse returns the reply's text: every text block, as
+// a tool search can come between two of them.
 func extractTextContentFromResponse(content []claudeContent) string {
+	var text strings.Builder
 	for _, c := range content {
 		if c.Type == contentTypeText {
-			return c.Text
+			text.WriteString(c.Text)
 		}
 	}
-	return ""
+	return text.String()
 }
 
 // extractContentParts converts Claude content blocks to typed ContentParts.
@@ -711,27 +714,25 @@ const (
 // text (with its signature as an opaque round-trip token) and redacted_thinking
 // (opaque, marked Redacted). Returns nil when the response carries no reasoning.
 func extractReasoning(content []claudeContent) *types.ReasoningTrace {
+	// Thinking after a tool search is not sent back: see serverToolUse.
+	if i := slices.IndexFunc(content, func(c claudeContent) bool { return c.Type == serverToolUse }); i >= 0 {
+		content = content[:i]
+	}
 	var rt types.ReasoningTrace
-	searched := false // thinking after a search is not sent back: serverToolUse
 	for _, c := range content {
-		if c.Type == serverToolUse {
-			searched = true
-		}
 		switch c.Type {
 		case types.ContentTypeThinking:
 			rt.Text += c.Thinking
-			if c.Signature != "" && !searched {
+			if c.Signature != "" {
 				rt.Opaque = append(rt.Opaque, types.OpaqueReasoning{
 					Provider: providerClaude, Kind: thinkingSignatureKind, Data: c.Signature,
 				})
 			}
 		case redactedThinking:
 			rt.Redacted = true
-			if !searched {
-				rt.Opaque = append(rt.Opaque, types.OpaqueReasoning{
-					Provider: providerClaude, Kind: redactedThinking, Data: c.Data,
-				})
-			}
+			rt.Opaque = append(rt.Opaque, types.OpaqueReasoning{
+				Provider: providerClaude, Kind: redactedThinking, Data: c.Data,
+			})
 		}
 	}
 	if rt.Text == "" && len(rt.Opaque) == 0 {
@@ -787,6 +788,12 @@ func (p *ToolProvider) parseToolResponse(
 		predictResp.Latency = latency
 		predictResp.Raw = respBytes
 		return *predictResp, nil, fmt.Errorf("failed to parse Claude response: %w", err)
+	}
+
+	if resp.StopReason == stopReasonPause && searchesIn(respBytes) != "" {
+		predictResp.Latency = latency
+		predictResp.Raw = respBytes
+		return *predictResp, nil, errSearchPaused
 	}
 
 	if resp.Error != nil {

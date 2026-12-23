@@ -1632,6 +1632,8 @@ type ToolOffer struct {
 	// searchLine ends the system prompt while the tools array holds tools the
 	// model has to search for (deferTools).
 	searchLine string
+	// deferredTokens is the size of those tools' definitions.
+	deferredTokens int
 }
 
 // stableOffer is a stable-mode round's offer: the tools the model may call

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
@@ -97,4 +98,45 @@ func TestToolSearch(t *testing.T) {
 			assert.Equal(t, want, strings.Count(logs.String(), "tool search is on"))
 		})
 	}
+}
+
+// The tool the policy makes the model call is one it has to know already.
+func TestToolSearch_ForcedToolIsSent(t *testing.T) {
+	reg := tools.NewRegistry()
+	for _, tool := range []string{"lookup", "refund"} {
+		require.NoError(t, reg.Register(&tools.ToolDescriptor{Name: tool, Description: tool, InputSchema: json.RawMessage(`{"type":"object"}`)}))
+	}
+	prov := &searchProvider{toolOfferRecorder: &toolOfferRecorder{}, searches: true}
+	st := NewProviderStageWithTurnState(prov, reg, &pipeline.ToolPolicy{ToolChoice: "lookup"}, &ProviderConfig{ToolSearch: &ToolSearch{}}, nil, nil,
+		&core.TurnState{SystemPrompt: "Help.", AllowedTools: []string{"lookup", "refund"}})
+	runTestStage(t, st, []core.StreamElement{newTestMsgElement("user", "hi")})
+	require.Len(t, prov.sent, 2)
+	assert.Equal(t, map[string]bool{"lookup": false, "refund": true},
+		map[string]bool{prov.sent[0].Name: prov.sent[0].Deferred, prov.sent[1].Name: prov.sent[1].Deferred})
+}
+
+// Without tools to find, the prompt does not say there are any; and definitions
+// the model does not read take none of its context.
+func TestToolSearch_LineAndReserveFollowTheOffer(t *testing.T) {
+	st := NewProviderStageWithTurnState(&searchProvider{toolOfferRecorder: &toolOfferRecorder{}, searches: true}, tools.NewRegistry(), nil,
+		&ProviderConfig{ToolSearch: &ToolSearch{}}, nil, nil, core.NewTurnState())
+	provider := st.provider.(providers.ToolSupport)
+	offer := []*tools.ToolDescriptor{{Name: "refund", Description: strings.Repeat("long ", 500), InputSchema: json.RawMessage(`{}`)}}
+	const line = "\n\nMore tools can be found with tool search."
+	build := func(o []*tools.ToolDescriptor) *toolLoop {
+		array, _, err := st.buildProviderToolsFrom(o, provider)
+		require.NoError(t, err)
+		return &toolLoop{stage: st, providerTools: array}
+	}
+
+	loop := build(offer)
+	assert.Equal(t, "Hi."+line, st.roundSystemPrompt("Hi."))
+	assert.Zero(t, loop.reservedTokens(), "the only tool is deferred")
+	build(nil)
+	assert.Equal(t, "Hi.", st.roundSystemPrompt("Hi."), "no tools")
+	build(offer)
+	st.withdrawOffer("spent")
+	assert.Equal(t, "Hi.", st.roundSystemPrompt("Hi."), "withdrawn")
+	st.config.ToolSearch = nil
+	assert.Greater(t, build(offer).reservedTokens(), 400, "a definition that is sent counts")
 }

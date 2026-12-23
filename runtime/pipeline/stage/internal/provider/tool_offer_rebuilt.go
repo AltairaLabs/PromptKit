@@ -300,6 +300,7 @@ func (tl *toolLoop) noteRoundOffer(offerChanged bool) {
 // withdrawOffer records that the rest of the turn is sent no tools, because
 // reason withdrew them.
 func (s *ProviderStage) withdrawOffer(reason string) {
+	s.offerState().setSearch("", 0)
 	o := s.offerLog()
 	o.setCurrent(offerSnapshot{provider: s.callProvider()})
 	o.noteCause(reason)
