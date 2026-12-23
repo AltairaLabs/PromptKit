@@ -93,7 +93,7 @@ func rtlSynthesize(t *testing.T, svc tts.Service, text string) []byte {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	rc, err := svc.Synthesize(ctx, text,
-		tts.SynthesisConfig{Voice: tts.VoiceAlloy, Format: tts.FormatPCM16, Model: tts.ModelTTS1, Speed: 1.0})
+		tts.SynthesisConfig{Voice: tts.VoiceAlloy, Format: tts.FormatPCM16, Model: tts.ModelGPTRealtime21Mini, Speed: 1.0})
 	require.NoError(t, err)
 	defer func() { _ = rc.Close() }()
 	pcm, err := io.ReadAll(rc)

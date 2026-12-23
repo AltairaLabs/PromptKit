@@ -14,11 +14,7 @@ verified:
 ---
 ## What we will build
 
-In this tutorial we build programs that speak. We synthesize a sentence to an MP3 file with OpenAI text-to-speech, pick a voice, speak a model's reply from a text conversation, and give the voice session from Tutorial 7 a different voice.
-
-:::caution[OpenAI speech ends on January 6, 2027]
-OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) the speech models this tutorial uses on that date. [Configure text-to-speech](/sdk/how-to/voice/configure-tts/) covers the other providers.
-:::
+In this tutorial we build programs that speak. We synthesize a sentence to a WAV file with OpenAI text-to-speech, pick a voice, speak a model's reply from a text conversation, and give the voice session from Tutorial 7 a different voice.
 
 ## Prerequisites
 
@@ -47,7 +43,7 @@ func main() {
 
 	cfg := tts.SynthesisConfig{
 		Voice:  "alloy",
-		Format: tts.FormatMP3,
+		Format: tts.FormatWAV,
 		Speed:  1.0,
 	}
 
@@ -57,26 +53,26 @@ func main() {
 	}
 	defer audio.Close()
 
-	mp3, err := io.ReadAll(audio)
+	wav, err := io.ReadAll(audio)
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := os.WriteFile("greeting.mp3", mp3, 0o644); err != nil {
+	if err := os.WriteFile("greeting.wav", wav, 0o644); err != nil {
 		log.Fatal(err)
 	}
 }
 ```
 
-`tts.NewOpenAI` makes no network call. The request goes out when `Synthesize` runs, and the returned reader streams the audio.
+`tts.NewOpenAI` makes no network call. The request goes out when `Synthesize` runs. A WAV file states its length at the start, so `Synthesize` returns when all the speech has been made; `tts.FormatPCM16` streams it as it is spoken.
 
 Run it and play the file:
 
 ```bash
 go run ./speak
-ffplay -autoexit greeting.mp3
+ffplay -autoexit greeting.wav
 ```
 
-`greeting.mp3` holds the sentence, spoken in the `alloy` voice.
+`greeting.wav` holds the sentence, spoken in the `alloy` voice.
 
 ## Step 2: List the voices
 
@@ -115,9 +111,6 @@ ash: Ash (en, )
 ballad: Ballad (en, )
 coral: Coral (en, )
 echo: Echo (en, male)
-fable: Fable (en, female)
-onyx: Onyx (en, male)
-nova: Nova (en, female)
 sage: Sage (en, )
 shimmer: Shimmer (en, female)
 verse: Verse (en, )
@@ -125,18 +118,15 @@ marin: Marin (en, )
 cedar: Cedar (en, )
 ```
 
-The default `tts-1` model and `tts-1-hd` cannot speak with `ballad`, `verse`, `marin` or `cedar`. Each of those voices says so in its `Description`.
+## Step 3: Change the voice and speed
 
-## Step 3: Change the voice, speed and model
-
-In `speak/main.go`, change the config to use the `nova` voice, a slightly faster rate and the higher-quality model:
+In `speak/main.go`, change the config to use the `marin` voice and a slightly faster rate:
 
 ```go
 	cfg := tts.SynthesisConfig{
-		Voice:  "nova",
-		Format: tts.FormatMP3,
+		Voice:  "marin",
+		Format: tts.FormatWAV,
 		Speed:  1.1,
-		Model:  tts.ModelTTS1HD,
 	}
 ```
 
@@ -144,10 +134,10 @@ Run it and play the file again:
 
 ```bash
 go run ./speak
-ffplay -autoexit greeting.mp3
+ffplay -autoexit greeting.wav
 ```
 
-The same sentence now plays in the `nova` voice, a little faster. Without `Model`, the service uses `tts-1`.
+The same sentence now plays in the `marin` voice, a little faster.
 
 ## Step 4: Speak a model's reply
 
@@ -185,17 +175,17 @@ func main() {
 	fmt.Println(resp.Text())
 
 	speaker := tts.NewOpenAI(os.Getenv("OPENAI_API_KEY"))
-	audio, err := speaker.Synthesize(ctx, resp.Text(), tts.SynthesisConfig{Voice: "nova", Format: tts.FormatMP3})
+	audio, err := speaker.Synthesize(ctx, resp.Text(), tts.SynthesisConfig{Voice: "marin", Format: tts.FormatWAV})
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer audio.Close()
 
-	mp3, err := io.ReadAll(audio)
+	wav, err := io.ReadAll(audio)
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := os.WriteFile("joke.mp3", mp3, 0o644); err != nil {
+	if err := os.WriteFile("joke.wav", wav, 0o644); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -205,10 +195,10 @@ Run it and play the joke:
 
 ```bash
 go run ./reply
-ffplay -autoexit joke.mp3
+ffplay -autoexit joke.wav
 ```
 
-The program prints the joke, which differs from run to run, and `joke.mp3` speaks it in the `nova` voice.
+The program prints the joke, which differs from run to run, and `joke.wav` speaks it in the `marin` voice.
 
 ## Step 5: Give the voice session a voice
 
@@ -217,7 +207,7 @@ A VAD voice session synthesizes its replies with the same TTS service. Its voice
 ```go
 	vadCfg := sdk.DefaultVADModeConfig()
 	vadCfg.SampleRate = sampleRate
-	vadCfg.Voice = "nova"
+	vadCfg.Voice = "marin"
 	vadCfg.Speed = 1.1
 ```
 
@@ -228,7 +218,7 @@ go run ./voice
 ffplay -autoexit -f s16le -ar 24000 reply.pcm
 ```
 
-The reply to the spoken question now plays in the `nova` voice instead of `alloy`.
+The reply to the spoken question now plays in the `marin` voice instead of `alloy`.
 
 ## Next steps
 

@@ -149,8 +149,10 @@ func NewInstrumentedTransport(next http.RoundTripper) http.RoundTripper {
 // Capability providers (tts, stt, embedding, inference, rerank) get this
 // transport only when their provider file sets http_transport.
 func NewProviderTransport(opts HTTPTransportOptions) http.RoundTripper {
-	rt := NewInstrumentedTransport(NewPooledTransportWithOptions(opts))
-	return newConnTrackingTransport(rt, DefaultStreamMetrics())
+	pooled := NewPooledTransportWithOptions(opts)
+	rt := newConnTrackingTransport(NewInstrumentedTransport(pooled), DefaultStreamMetrics())
+	rt.pooled = pooled
+	return rt
 }
 
 // BaseProvider provides common functionality shared across all provider implementations.

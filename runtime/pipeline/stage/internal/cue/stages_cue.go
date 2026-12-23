@@ -34,8 +34,8 @@ type Config struct {
 	// with no clip otherwise. The clip itself is kept for the next cue.
 	OnDemandBudget time.Duration
 	// RenderTimeout bounds one clip's render; default 3s. The session's own
-	// audio gets it for each of its tries (it is asked again when it says
-	// other than the text). A render that
+	// audio, and a TTS service that reports what it said, get it for each of
+	// their tries (they are asked again when they say other than the text). A render that
 	// finishes after OnDemandBudget, or after a cut dropped its cue, still
 	// keeps its clip for the next cue with that text.
 	RenderTimeout time.Duration

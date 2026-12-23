@@ -3677,7 +3677,7 @@ func DefaultVADModeConfig() *VADModeConfig {
 //	    sdk.WithProvider(openai.NewToolProvider("openai", "gpt-6-luna", "", defaults, false, nil, nil)),
 //	    sdk.WithVADMode(sttService, ttsService, &sdk.VADModeConfig{
 //	        SilenceDuration: 500 * time.Millisecond,
-//	        Voice:           "nova",
+//	        Voice:           "marin",
 //	    }),
 //	)
 func WithVADMode(sttService stt.Service, ttsService tts.Service, cfg *VADModeConfig) Option {

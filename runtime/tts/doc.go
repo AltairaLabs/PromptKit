@@ -18,7 +18,7 @@
 //	service := tts.NewOpenAI(os.Getenv("OPENAI_API_KEY"))
 //	reader, err := service.Synthesize(ctx, "Hello world", tts.SynthesisConfig{
 //	    Voice:  "alloy",
-//	    Format: tts.FormatMP3,
+//	    Format: tts.FormatPCM16,
 //	})
 //	if err != nil {
 //	    log.Fatal(err)
@@ -45,8 +45,9 @@
 // # Available Providers
 //
 // The package includes implementations for:
-//   - OpenAI TTS (tts-1, tts-1-hd and gpt-4o-mini-tts models, which OpenAI
-//     shuts down on 2027-01-06)
+//   - OpenAI TTS (gpt-realtime models through the Realtime API; the speech
+//     API's tts-1, tts-1-hd and gpt-4o-mini-tts, which OpenAI shuts down on
+//     2027-01-06)
 //   - ElevenLabs
 //   - Cartesia (REST and WebSocket streaming)
 //   - Gemini (speech generation on the Gemini API or Vertex AI; PCM output,

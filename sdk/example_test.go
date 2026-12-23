@@ -249,7 +249,7 @@ func ExampleWithVADMode() {
 	conv, err := sdk.OpenDuplex("./assistant.pack.json", "voice-chat",
 		sdk.WithVADMode(sttService, ttsService, &sdk.VADModeConfig{
 			SilenceDuration: 500 * time.Millisecond,
-			Voice:           "nova",
+			Voice:           "marin",
 		}),
 	)
 	if err != nil {

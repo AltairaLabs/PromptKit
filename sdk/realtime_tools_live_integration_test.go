@@ -598,7 +598,7 @@ func TestLiveRealtimeTools_BasicRound_VAD(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	rc, err := ttsSvc.Synthesize(ctx, "What is the weather in Paris right now? Use the weather tool.",
-		tts.SynthesisConfig{Voice: tts.VoiceAlloy, Format: tts.FormatPCM16, Model: tts.ModelTTS1, Speed: 1.0})
+		tts.SynthesisConfig{Voice: tts.VoiceAlloy, Format: tts.FormatPCM16, Model: tts.ModelGPTRealtime21Mini, Speed: 1.0})
 	require.NoError(t, err)
 	pcm, err := io.ReadAll(rc)
 	_ = rc.Close()

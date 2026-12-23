@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
@@ -24,6 +27,8 @@ var (
 const (
 	openAIBaseURL     = "https://api.openai.com/v1"
 	openAITTSEndpoint = "/audio/speech"
+
+	headerAuthorization = "Authorization"
 
 	// OpenAI shuts the three models below down on 2027-01-06.
 
@@ -96,6 +101,39 @@ type OpenAIService struct {
 	// noInstructions declares that the model takes no instructions: markup
 	// tags are stripped and their directives dropped (SetInstructions).
 	noInstructions bool
+	// defaulted is set when the service names no model of its own.
+	defaulted bool
+	// onPlatform is set when a platform (Azure) hosts the service.
+	onPlatform bool
+	// wsHeaders are the custom headers, for the Realtime handshake.
+	wsHeaders map[string]string
+	// transport and limiter are the caller's HTTP settings, which the
+	// handshake follows too.
+	transport http.RoundTripper
+	limiter   base.TokenWaiter
+	// modelPricing is the price the service set from its model, as opposed to
+	// one the caller declared.
+	modelPricing   *base.PricingDescriptor
+	warnCompressed sync.Once
+	warnedVoices   sync.Map
+}
+
+// ApplyHTTPTuning tunes the HTTP client and keeps the settings for a Realtime
+// session. There the request timeout is how long the API may stay silent, and a
+// token of the rate limit is one session, which speaks one text.
+func (s *OpenAIService) ApplyHTTPTuning(t base.HTTPTuning) error {
+	if err := s.HTTPServiceFields.ApplyHTTPTuning(t); err != nil {
+		return err
+	}
+	s.wsHeaders = maps.Clone(t.Headers)
+	if t.RateLimiter != nil {
+		s.limiter = t.RateLimiter
+	}
+	if t.Transport != nil {
+		s.transport = t.Transport
+		s.chooseModel()
+	}
+	return nil
 }
 
 // SetInstructions declares whether the service's model honors the request's
@@ -112,21 +150,62 @@ func (s *OpenAIService) SetInstructions(on bool) { s.noInstructions = !on }
 // base.WithBaseURL, base.WithClient, base.WithModel, etc. directly.
 type OpenAIOption = base.HTTPServiceOption
 
-// NewOpenAI creates an OpenAI TTS service. OpenAI shuts down every model it can
-// use on 2027-01-06, which it logs as a warning; a base URL elsewhere is not
-// affected.
+// NewOpenAI creates an OpenAI TTS service. A model named gpt-realtime-* speaks
+// through the Realtime API, any other through the speech API.
+//
+// With no model it uses ModelGPTRealtime21Mini on OpenAI's own API, except for
+// audio other than PCM and WAV, which still comes from ModelTTS1. OpenAI shuts
+// that and its other speech models down on 2027-01-06; a service that uses one
+// logs a warning. The default is ModelTTS1 at another base URL, and with an HTTP
+// client whose transport is not an *http.Transport, which a Realtime session
+// cannot be sent through.
 func NewOpenAI(apiKey string, opts ...OpenAIOption) *OpenAIService {
 	impl, fields := base.NewHTTPService(apiKey, base.HTTPServiceDefaults{
 		Name:    providerOpenAI,
 		Type:    base.ProviderTypeTTS,
 		Pricing: openAIDefaultPricing,
 		BaseURL: openAIBaseURL,
-		Model:   ModelTTS1,
 		Timeout: defaultOpenAITimeout,
 	}, opts...)
-	svc := &OpenAIService{Implementation: impl, HTTPServiceFields: fields}
-	svc.warnShutdown()
+	svc := &OpenAIService{Implementation: impl, HTTPServiceFields: fields, defaulted: fields.Model == ""}
+	svc.transport = base.ClientTransport(fields.Client)
+	if fields.Client != nil {
+		if limited, ok := fields.Client.Transport.(*base.RateLimitTransport); ok {
+			svc.limiter = limited.Limiter
+		}
+	}
+	svc.chooseModel()
+	if !svc.defaulted {
+		svc.warnShutdown()
+	}
 	return svc
+}
+
+// chooseModel settles the model of a service that names none, and the price of
+// any that has not declared one. A Realtime session cannot be dialed through a
+// RoundTripper that hides its *http.Transport, so a service with one keeps the
+// speech API rather than going around it.
+func (s *OpenAIService) chooseModel() {
+	if s.defaulted {
+		s.Model = ModelTTS1
+		if _, dialable := s.dialTransport(); dialable && base.IsVendorHost(s.BaseURL, "openai.com") {
+			s.Model = ModelGPTRealtime21Mini
+		}
+		s.warnShutdown()
+	}
+	if s.Pricing() == openAIDefaultPricing || s.Pricing() == s.modelPricing {
+		s.modelPricing = openAIPricing(s.Model)
+		s.SetPricing(s.modelPricing)
+	}
+}
+
+// pricingFor is the price of speech made by model: the declared one, or else
+// the model's own.
+func (s *OpenAIService) pricingFor(model string) *base.PricingDescriptor {
+	if s.Pricing() != s.modelPricing {
+		return s.Pricing()
+	}
+	return openAIPricing(model)
 }
 
 // ImplName returns the implementation name for cost tracking.
@@ -158,12 +237,18 @@ type openAIRequest struct {
 	Instructions string `json:"instructions,omitempty"`
 }
 
-// Synthesize converts text to audio using OpenAI's TTS API.
+// Synthesize converts text to audio with OpenAI's Realtime or speech API,
+// whichever serves the model (see NewOpenAI).
 func (s *OpenAIService) Synthesize(
 	ctx context.Context, text string, config SynthesisConfig,
 ) (io.ReadCloser, error) {
 	if text == "" {
 		return nil, ErrEmptyText
+	}
+
+	model := s.modelFor(&config)
+	if s.usesRealtime(model) {
+		return s.synthesizeRealtime(ctx, text, model, &config)
 	}
 
 	// Use config voice or default
@@ -182,12 +267,6 @@ func (s *OpenAIService) Synthesize(
 	speed := config.Speed
 	if speed == 0 {
 		speed = 1.0
-	}
-
-	// Use config model or service default
-	model := config.Model
-	if model == "" {
-		model = s.Model
 	}
 
 	// Lower markup tags into `instructions` (see lowerOpenAIMarkup). Plain-text
@@ -221,7 +300,7 @@ func (s *OpenAIService) Synthesize(
 
 	if s.APIKey != "" {
 		// Empty when a platform credential authenticates through the client.
-		req.Header.Set("Authorization", "Bearer "+s.APIKey)
+		req.Header.Set(headerAuthorization, "Bearer "+s.APIKey)
 	}
 	req.Header.Set(headerContentType, mimeJSON)
 
@@ -310,19 +389,19 @@ type openAIErrorResponse struct {
 
 // handleError processes an error response from OpenAI.
 func (s *OpenAIService) handleError(resp *http.Response) error {
+	retryable := resp.StatusCode == http.StatusTooManyRequests ||
+		resp.StatusCode >= openAIServerErrorThreshold
+
 	var errResp openAIErrorResponse
 	if err := json.NewDecoder(resp.Body).Decode(&errResp); err != nil {
 		return NewSynthesisError(
 			providerOpenAI,
 			fmt.Sprintf("%d", resp.StatusCode),
-			"unknown error",
+			fmt.Sprintf("unknown error (status %d)", resp.StatusCode),
 			err,
-			resp.StatusCode >= openAIServerErrorThreshold,
+			retryable,
 		)
 	}
-
-	retryable := resp.StatusCode == http.StatusTooManyRequests ||
-		resp.StatusCode >= openAIServerErrorThreshold
 
 	var cause error
 	switch resp.StatusCode {
@@ -355,9 +434,10 @@ const (
 )
 
 // SupportedVoices returns the OpenAI voices. tts-1 and tts-1-hd lack ballad,
-// verse, marin and cedar, which their descriptions say.
+// verse, marin and cedar, which their descriptions say. A Realtime model lacks
+// fable, onyx and nova, which are left out of its list.
 func (s *OpenAIService) SupportedVoices() []Voice {
-	return []Voice{
+	voices := []Voice{
 		makeVoice(VoiceAlloy, "Alloy", "en", "neutral", "Balanced, versatile voice"),
 		makeVoice(VoiceAsh, "Ash", "en", "", ""),
 		makeVoice(VoiceBallad, "Ballad", "en", "", voiceNotOnTTS1),
@@ -372,16 +452,25 @@ func (s *OpenAIService) SupportedVoices() []Voice {
 		makeVoice(VoiceMarin, "Marin", "en", "", voiceBestQuality),
 		makeVoice(VoiceCedar, "Cedar", "en", "", voiceBestQuality),
 	}
+	if s.usesRealtime(s.Model) {
+		voices = slices.DeleteFunc(voices, func(v Voice) bool { return realtimeVoiceReplacements[v.ID] != "" })
+	}
+	return voices
 }
 
-// SupportedFormats returns audio formats supported by OpenAI TTS.
+// SupportedFormats returns audio formats supported by OpenAI TTS: PCM and WAV on
+// a service told to use a Realtime model, and all of them on any other.
 func (s *OpenAIService) SupportedFormats() []AudioFormat {
+	pcm := makeFormat("pcm", mimePCM, openAISampleRate24, openAIBitDepth16)
+	if s.usesRealtime(s.Model) && !s.defaulted {
+		return []AudioFormat{FormatWAV, pcm}
+	}
 	return []AudioFormat{
 		FormatMP3,
 		FormatOpus,
 		FormatAAC,
 		FormatFLAC,
 		FormatWAV,
-		makeFormat("pcm", "audio/pcm", openAISampleRate24, openAIBitDepth16),
+		pcm,
 	}
 }

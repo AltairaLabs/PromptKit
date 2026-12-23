@@ -37,8 +37,8 @@ geminiTTS := tts.NewGemini(os.Getenv("GEMINI_API_KEY"))
 
 No constructor makes a network call.
 
-:::caution[OpenAI speech ends on January 6, 2027]
-OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` on that date and has no replacement on the same API. Use ElevenLabs, Cartesia or Gemini for new work, and move existing OpenAI services before then. PromptKit logs a warning when it creates a service on one of these models. OpenAI-compatible servers at your own `base_url` are not affected.
+:::caution[OpenAI's speech models end on January 6, 2027]
+OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` on that date. PromptKit logs a warning when it creates a service that names one. Use `tts.ModelGPTRealtime21Mini`, the default, or another provider. OpenAI-compatible servers at your own `base_url` are not affected.
 :::
 
 On Vertex AI, `tts.NewGeminiOnVertex(cred, project, location)` builds the Gemini service with a GCP credential in place of the API key.
@@ -49,18 +49,22 @@ Pass a `tts.SynthesisConfig` to `Synthesize`:
 
 ```go
 config := tts.SynthesisConfig{
-	Voice:    "nova",          // voice ID; empty uses the service's default voice
-	Format:   tts.FormatMP3,   // output format
-	Speed:    1.0,             // speech rate (0.25-4.0)
+	Voice:    "marin",         // voice ID; empty uses the service's default voice
+	Format:   tts.FormatWAV,   // output format
+	Speed:    1.0,             // speech rate
 	Language: "en-US",         // language code
-	Model:    tts.ModelTTS1HD, // model (provider-specific)
+	Model:    "",              // model; empty uses the service's own
 }
 ```
 
 - Voice IDs differ per service. `SupportedVoices()` lists them.
-- Each service supports a subset of the formats `FormatMP3`, `FormatOpus`, `FormatAAC`, `FormatFLAC`, `FormatPCM16` and `FormatWAV`. `SupportedFormats()` lists them with their sample rates. OpenAI supports all six, ElevenLabs MP3 and PCM, Cartesia PCM, MP3 and WAV, and Gemini PCM only.
+- Each service supports a subset of the formats `FormatMP3`, `FormatOpus`, `FormatAAC`, `FormatFLAC`, `FormatPCM16` and `FormatWAV`. `SupportedFormats()` lists them with their sample rates. OpenAI's Realtime models support PCM and WAV and its speech models all six, ElevenLabs MP3 and PCM, Cartesia PCM, MP3 and WAV, and Gemini PCM only.
 - `SynthesisConfig.Pitch` has no effect on the built-in services. The OpenAI, ElevenLabs, Cartesia and Gemini speech APIs take no pitch parameter.
-- The OpenAI models are `tts.ModelTTS1` (the default), `tts.ModelTTS1HD` and `tts.ModelGPT4oMiniTTS`.
+- The OpenAI model defaults to `tts.ModelGPTRealtime21Mini`. A model whose name starts with `gpt-realtime` speaks through the Realtime API, and any other through the speech API. The older `tts.ModelTTS1`, `tts.ModelTTS1HD` and `tts.ModelGPT4oMiniTTS` are the ones OpenAI is shutting down. A service that names no model still uses `tts.ModelTTS1` for MP3, Opus, AAC, FLAC and an empty `Format`, with a warning, and for everything at another `base_url`.
+- An OpenAI Realtime model is a conversational model told to read the text aloud. It can change a word: PromptKit compares the transcript the model returns with the text, and logs a warning when the words differ. The reader `Synthesize` returns implements `tts.TranscriptReporter`, so you can check before keeping the audio, as the SDK does for guardrail cue clips. Use another provider for speech that must be exact.
+- A Realtime model ends its speech with silence, up to several seconds of it. PromptKit keeps a tenth of a second. Text with no letters or digits, such as an emoji on its own, is a tenth of a second of silence.
+- `Speed` applies to OpenAI only: 0.25 to 1.5 on a Realtime model, which holds a value outside that range to its nearest limit, and 0.25 to 4.0 on the speech API.
+- The voices `nova`, `onyx` and `fable` exist only on OpenAI's speech API. On a Realtime model `marin`, `cedar` and `ballad` speak instead, with a warning.
 - The Gemini model defaults to `tts.GeminiModelFlashTTS`; set another with `base.WithModel` or `SynthesisConfig.Model`. Its voices are Gemini's prebuilt voices, the same names a Gemini Live session takes in its streaming metadata `voice`, so a clip can match the session's voice. With no voice it speaks Puck, Gemini Live's default. Its audio is PCM at `Format.SampleRate`, or at 24 kHz when that is 0. An unknown voice fails with `tts.ErrInvalidVoice` and an unknown model with `tts.ErrInvalidModel`.
 
 For a VAD voice session, set the voice and speed on `sdk.VADModeConfig` instead. See [Choose a voice mode](/sdk/how-to/voice/choose-voice-mode/).

@@ -34,7 +34,8 @@ func TestOpenAI_WarnsThatItsModelIsShuttingDown(t *testing.T) {
 	for name, tc := range map[string]struct {
 		model, baseURL, want string
 	}{
-		"the default model":    {"", "", "model=tts-1 "},
+		"the default model":    {"", "", ""},
+		"the old default":      {"tts-1", "", "model=tts-1 "},
 		"a named model":        {"gpt-4o-mini-tts", "", "model=gpt-4o-mini-tts "},
 		"a snapshot":           {"gpt-4o-mini-tts-2025-12-15", "", "model=gpt-4o-mini-tts-2025-12-15 "},
 		"a model not affected": {"some-new-tts", "", ""},
@@ -60,7 +61,7 @@ func TestOpenAI_WarnsThatItsModelIsShuttingDown(t *testing.T) {
 // Once OpenAI refuses the model, the error says why and what to use.
 func TestOpenAI_RefusedModelErrorNamesTheShutdown(t *testing.T) {
 	const why = "OpenAI shuts down tts-1-hd on 2027-01-06 and has no replacement on its speech API: " +
-		"use an elevenlabs, cartesia or gemini TTS provider"
+		"use the model gpt-realtime-2.1-mini, or an elevenlabs, cartesia or gemini TTS provider"
 	client := &http.Client{Transport: speechAPI(refuses)}
 	for name, tc := range map[string]struct {
 		opts      []tts.OpenAIOption

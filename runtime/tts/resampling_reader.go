@@ -53,5 +53,13 @@ func (r *resamplingReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
+// Transcript is the source's (see TranscriptReporter).
+func (r *resamplingReader) Transcript() string {
+	if t, ok := r.src.(TranscriptReporter); ok {
+		return t.Transcript()
+	}
+	return ""
+}
+
 // Close closes the source body.
 func (r *resamplingReader) Close() error { return r.src.Close() }

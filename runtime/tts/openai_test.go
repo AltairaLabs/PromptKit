@@ -27,8 +27,8 @@ func TestNewOpenAI(t *testing.T) {
 		t.Errorf("BaseURL = %v, want %v", service.BaseURL, openAIBaseURL)
 	}
 
-	if service.Model != ModelTTS1 {
-		t.Errorf("Model = %v, want %v", service.Model, ModelTTS1)
+	if service.Model != ModelGPTRealtime21Mini {
+		t.Errorf("Model = %v, want %v", service.Model, ModelGPTRealtime21Mini)
 	}
 }
 
@@ -299,11 +299,8 @@ func TestOpenAIService_Synthesize_InstructionsWhateverTheModelName(t *testing.T)
 // tts-1-hd lack say so.
 func TestOpenAIService_SupportedVoices(t *testing.T) {
 	const all = "alloy,ash,ballad,coral,echo,fable,onyx,nova,sage,shimmer,verse,marin,cedar"
-	for _, model := range []string{"", ModelTTS1HD, ModelGPT4oMiniTTS, "my-deployment"} {
-		opts := []OpenAIOption{}
-		if model != "" {
-			opts = append(opts, base.WithModel(model))
-		}
+	for _, model := range []string{ModelTTS1, ModelTTS1HD, ModelGPT4oMiniTTS, "my-deployment"} {
+		opts := []OpenAIOption{base.WithModel(model)}
 		ids := make([]string, 0)
 		var ballad Voice
 		for _, v := range NewOpenAI("test-key", opts...).SupportedVoices() {
@@ -424,8 +421,8 @@ func TestOpenAIService_ImplName(t *testing.T) {
 
 func TestOpenAIService_ModelName(t *testing.T) {
 	svc := NewOpenAI("test-key")
-	if got := svc.ModelName(); got != ModelTTS1 {
-		t.Errorf("ModelName() = %q, want %q", got, ModelTTS1)
+	if got := svc.ModelName(); got != ModelGPTRealtime21Mini {
+		t.Errorf("ModelName() = %q, want %q", got, ModelGPTRealtime21Mini)
 	}
 	svc2 := NewOpenAI("test-key", base.WithModel(ModelTTS1HD))
 	if got := svc2.ModelName(); got != ModelTTS1HD {

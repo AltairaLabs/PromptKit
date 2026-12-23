@@ -22,13 +22,18 @@ import (
 type connTrackingTransport struct {
 	base    http.RoundTripper
 	metrics *StreamMetrics
+	pooled  *http.Transport // beneath base, when known
 }
+
+// ConnTransport returns the transport that opens the connections, for a client
+// that dials a WebSocket with its settings. It is nil when unknown.
+func (t *connTrackingTransport) ConnTransport() *http.Transport { return t.pooled }
 
 // newConnTrackingTransport wraps base with conn-lifecycle tracking
 // against the given metrics. A nil base is treated as
 // http.DefaultTransport so callers can chain wrappers without
 // pre-checking.
-func newConnTrackingTransport(base http.RoundTripper, metrics *StreamMetrics) http.RoundTripper {
+func newConnTrackingTransport(base http.RoundTripper, metrics *StreamMetrics) *connTrackingTransport {
 	if base == nil {
 		base = http.DefaultTransport
 	}

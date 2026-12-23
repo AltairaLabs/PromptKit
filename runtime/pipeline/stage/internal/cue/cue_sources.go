@@ -79,6 +79,10 @@ func (earconSource) render(_ context.Context, _ string, format cueclip.Format) (
 	return earconClip(format.SampleRate), nil, nil
 }
 
+// ttsTries is how many times a TTS service is asked to say a text: one that is
+// a conversational model sometimes says something else.
+const ttsTries = 2
+
 // ttsClipSource renders with a TTS service as PCM16.
 type ttsClipSource struct {
 	svc tts.Service
@@ -144,20 +148,42 @@ func (s *ttsClipSource) kind() string               { return "tts:" + s.svc.Name
 func (s *ttsClipSource) voice() string              { return s.voiceID }
 func (s *ttsClipSource) keyText(text string) string { return text }
 
+// tries is how many renders one clip can take: each gets RenderTimeout.
+func (s *ttsClipSource) tries() int { return ttsTries }
+
+// render has the service say text. A service that reports what it said is
+// checked: other words are rendered once more, then fail the text, so that a
+// clip saying something else is never cached. Every try's cost is reported.
 func (s *ttsClipSource) render(ctx context.Context, text string, format cueclip.Format) (
 	Clip, *clipRenderCost, error,
 ) {
 	start := time.Now()
-	rc, err := s.svc.Synthesize(ctx, text, tts.SynthesisConfig{Voice: s.voiceID, Format: s.request})
-	if err != nil {
-		return Clip{}, nil, err
+	config := tts.SynthesisConfig{Voice: s.voiceID, Format: s.request}
+	want := text
+	if r, ok := s.svc.(tts.SpokenTextReporter); ok {
+		want = r.SpokenText(text, config)
 	}
-	pcm, err := io.ReadAll(rc)
-	_ = rc.Close()
-	if err != nil {
-		return Clip{}, nil, err
+	var cost *clipRenderCost
+	var pcm []byte
+	for try := 1; ; try++ {
+		var said string
+		var err error
+		if pcm, said, err = s.speak(ctx, ttsTries-try+1, text, config); err != nil {
+			return Clip{}, cost, err
+		}
+		if cost == nil {
+			cost = &clipRenderCost{svc: s.svc}
+		}
+		cost.text += text
+		cost.duration = time.Since(start)
+		if said == "" || sameSpeech(said, want) {
+			break
+		}
+		logger.Debug("CueStage: the TTS service said other than the text", "said", said, "try", try)
+		if try == ttsTries {
+			return Clip{}, cost, fmt.Errorf("the TTS service said %q", said)
+		}
 	}
-	cost := &clipRenderCost{svc: s.svc, text: text, duration: time.Since(start)}
 	if len(pcm)%core.BytesPerSamplePCM16 != 0 {
 		pcm = pcm[:len(pcm)-1]
 	}
@@ -167,6 +193,31 @@ func (s *ttsClipSource) render(ctx context.Context, text string, format cueclip.
 		return Clip{}, cost, errors.New("the TTS service returned no audible audio")
 	}
 	return readyClip(ready, format.SampleRate), cost, nil
+}
+
+// speak is the service's audio for text, and what it reports it said, if
+// anything. It takes at most its share of ctx's time, with left tries to go, so
+// that a service that hangs is given up on after RenderTimeout.
+func (s *ttsClipSource) speak(ctx context.Context, left int, text string, config tts.SynthesisConfig) (
+	pcm []byte, said string, err error,
+) {
+	if deadline, ok := ctx.Deadline(); ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Until(deadline)/time.Duration(left))
+		defer cancel()
+	}
+	rc, err := s.svc.Synthesize(ctx, text, config)
+	if err != nil {
+		return nil, "", err
+	}
+	defer rc.Close()
+	if pcm, err = io.ReadAll(rc); err != nil {
+		return nil, "", err
+	}
+	if r, ok := rc.(tts.TranscriptReporter); ok {
+		said = r.Transcript()
+	}
+	return pcm, said, nil
 }
 
 // readyClip is pcm, ready to play at rate, as a clip.
