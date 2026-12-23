@@ -37,8 +37,6 @@ const (
 	// down on imagenShutdown.
 	defaultModel   = "gemini-nano-banana-2.1"
 	imagenShutdown = "2026-08-17"
-	// imagenModelPrefix marks the models served by :predict.
-	imagenModelPrefix = "imagen-"
 	// roleUser is the chat role of the prompting message.
 	roleUser = "user"
 )
@@ -233,8 +231,11 @@ func (p *Provider) Predict(ctx context.Context, req providers.PredictionRequest)
 }
 
 // usesPredict reports whether the model is served by :predict rather than
-// :generateContent.
-func (p *Provider) usesPredict() bool { return strings.HasPrefix(p.modelName, imagenModelPrefix) }
+// :generateContent. A gateway may put a vendor before the name.
+func (p *Provider) usesPredict() bool {
+	name := p.modelName[strings.LastIndex(p.modelName, "/")+1:]
+	return strings.HasPrefix(name, "imagen") || strings.HasPrefix(name, "imagegeneration")
+}
 
 // generate makes count images with the API the model is served by. It returns
 // at least one, each with a MIME type.
@@ -252,6 +253,9 @@ func (p *Provider) generate(ctx context.Context, prompt, aspect string, count in
 		if out.images[i].mimeType == "" {
 			out.images[i].mimeType = types.MIMETypeImagePNG
 		}
+	}
+	if err := sameType(out.images); err != nil {
+		return nil, err
 	}
 	finishCost(&out.cost, aspect, time.Since(start))
 	return out, nil
@@ -416,7 +420,7 @@ func (p *Provider) predictImages(ctx context.Context, prompt, aspect string, cou
 	out := &generated{raw: body}
 	for _, pred := range resp.Predictions {
 		if pred.BytesBase64Encoded != "" {
-			out.images = append(out.images, image{pred.BytesBase64Encoded, pred.MimeType})
+			out.images = append(out.images, madeImage{pred.BytesBase64Encoded, pred.MimeType})
 		}
 	}
 	if len(out.images) == 0 {

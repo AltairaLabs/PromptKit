@@ -1,10 +1,15 @@
 package imagen
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/jpeg" // decoded by sameType
+	"image/png"
 	"strings"
 	"sync"
 	"time"
@@ -66,14 +71,14 @@ type contentResponse struct {
 	UsageMetadata json.RawMessage `json:"usageMetadata"`
 }
 
-// image is one generated image, base64-encoded as the API sends it.
-type image struct {
+// madeImage is one generated image, base64-encoded as the API sends it.
+type madeImage struct {
 	data, mimeType string
 }
 
 // generated is what one or more calls produced.
 type generated struct {
-	images []image
+	images []madeImage
 	cost   types.CostInfo
 	raw    []byte
 }
@@ -94,41 +99,32 @@ func (p *Provider) generateContentImages(ctx context.Context, prompt, aspect str
 	}
 	wg.Wait()
 
-	var all *generated
+	all := &generated{}
+	costs := make([]*types.CostInfo, 0, count)
 	for _, r := range results {
-		switch {
-		case r == nil:
-		case all == nil:
-			all = r
-		default:
-			all.images = append(all.images, r.images...)
-			addCost(&all.cost, &r.cost)
+		if r == nil {
+			continue
+		}
+		costs = append(costs, &r.cost)
+		all.images = append(all.images, r.images...)
+		if len(r.images) > 0 && all.raw == nil {
+			all.raw = r.raw
 		}
 	}
 	err := errors.Join(errs...)
-	if all == nil {
+	if len(all.images) == 0 {
 		return nil, err
 	}
 	if err != nil {
 		logger.Warn("imagen: some images were not generated", "provider", p.ID(),
 			"requested", count, "generated", len(all.images), "error", err)
 	}
+	all.cost = base.AggregateCost(costs...)
 	return all, nil
 }
 
-func addCost(sum, c *types.CostInfo) {
-	sum.InputTokens += c.InputTokens
-	sum.OutputTokens += c.OutputTokens
-	sum.CachedTokens += c.CachedTokens
-	sum.InputCostUSD += c.InputCostUSD
-	sum.OutputCostUSD += c.OutputCostUSD
-	sum.CachedCostUSD += c.CachedCostUSD
-	sum.TotalCost += c.TotalCost
-	for unit, n := range c.Quantities {
-		sum.Quantities[unit] += n
-	}
-}
-
+// generateContentImage makes one call. With an error it still returns the cost
+// of a call that was answered without an image.
 func (p *Provider) generateContentImage(ctx context.Context, prompt, aspect string) (*generated, error) {
 	body, err := p.post(ctx, "generateContent", contentRequest{
 		Contents: []content{{Role: roleUser, Parts: []part{{Text: prompt}}}},
@@ -144,29 +140,29 @@ func (p *Provider) generateContentImage(ctx context.Context, prompt, aspect stri
 	if err = json.Unmarshal(body, &resp); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal response: %w", err)
 	}
-	images := resp.images()
-	if len(images) == 0 {
-		return nil, fmt.Errorf("imagen: %s returned no image%s", p.modelName, resp.whyNone())
+	out := &generated{images: resp.images(), raw: body}
+	pricing := base.FlatPricing{Input: p.Defaults.Pricing.InputCostPer1K, Output: p.Defaults.Pricing.OutputCostPer1K}
+	if out.cost, err = gemini.ImageCost(p.ID(), p.modelName, pricing, resp.UsageMetadata); err != nil {
+		logger.Warn("imagen: the cost of a call is unknown", "provider", p.ID(), "error", err)
 	}
-	cost, err := gemini.ImageCost(p.ID(), p.modelName, resp.UsageMetadata)
-	if err != nil {
-		return nil, err
+	if out.cost.Quantities == nil {
+		out.cost.Quantities = map[string]float64{}
 	}
-	if cost.Quantities == nil {
-		cost.Quantities = map[string]float64{}
+	out.cost.Quantities[unitImage] = float64(len(out.images))
+	if len(out.images) == 0 {
+		return out, fmt.Errorf("imagen: %s returned no image%s", p.modelName, resp.whyNone())
 	}
-	cost.Quantities[unitImage] = float64(len(images))
-	return &generated{images: images, cost: cost, raw: body}, nil
+	return out, nil
 }
 
 // images returns the answer's images, without the drafts a thinking model made
 // on the way.
-func (r *contentResponse) images() []image {
-	var out []image
+func (r *contentResponse) images() []madeImage {
+	var out []madeImage
 	for i := range r.Candidates {
 		for _, pt := range r.Candidates[i].Content.Parts {
 			if pt.InlineData != nil && pt.InlineData.Data != "" && !pt.Thought {
-				out = append(out, image{pt.InlineData.Data, pt.InlineData.MimeType})
+				out = append(out, madeImage{pt.InlineData.Data, pt.InlineData.MimeType})
 			}
 		}
 	}
@@ -192,6 +188,37 @@ func (r *contentResponse) whyNone() string {
 		fmt.Fprintf(&b, ": %s", text)
 	}
 	return b.String()
+}
+
+// sameType gives every image one MIME type, the one an ImageResponse has room
+// for. When a model answered with different ones, all become PNG.
+func sameType(images []madeImage) error {
+	mixed := false
+	for i := range images {
+		mixed = mixed || images[i].mimeType != images[0].mimeType
+	}
+	if !mixed {
+		return nil
+	}
+	for i := range images {
+		if images[i].mimeType == types.MIMETypeImagePNG {
+			continue
+		}
+		raw, err := base64.StdEncoding.DecodeString(images[i].data)
+		if err != nil {
+			return fmt.Errorf("imagen: decode image: %w", err)
+		}
+		decoded, _, err := image.Decode(bytes.NewReader(raw))
+		if err != nil {
+			return fmt.Errorf("imagen: convert %s to PNG: %w", images[i].mimeType, err)
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, decoded); err != nil {
+			return fmt.Errorf("imagen: convert %s to PNG: %w", images[i].mimeType, err)
+		}
+		images[i] = madeImage{base64.StdEncoding.EncodeToString(buf.Bytes()), types.MIMETypeImagePNG}
+	}
+	return nil
 }
 
 // finishCost stamps what every image call's cost carries.

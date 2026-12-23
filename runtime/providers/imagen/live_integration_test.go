@@ -5,7 +5,7 @@ package imagen
 import (
 	"bytes"
 	"encoding/base64"
-	stdimage "image"
+	"image"
 	_ "image/jpeg" // decodes the model's JPEGs
 	_ "image/png"  // decodes the model's PNGs
 	"os"
@@ -35,7 +35,7 @@ func TestGenerate_DefaultModel_Live(t *testing.T) {
 	for _, img := range resp.Images {
 		raw, err := base64.StdEncoding.DecodeString(string(img))
 		require.NoError(t, err)
-		cfg, format, err := stdimage.DecodeConfig(bytes.NewReader(raw))
+		cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
 		require.NoError(t, err)
 		assert.Equal(t, resp.MIMEType, "image/"+format)
 		assert.InDelta(t, 16.0/9, float64(cfg.Width)/float64(cfg.Height), 0.05)

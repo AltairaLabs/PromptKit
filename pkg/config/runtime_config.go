@@ -489,12 +489,12 @@ func (s *RuntimeConfigSpec) validateToolLoading() error {
 }
 
 // completionRoles are the roles built through the chat-completion provider
-// factory, which needs an explicit model. Every other role treats model as an
+// factory, which needs an explicit model. Image providers are built there too,
+// but have a default. Every other role treats model as an
 // optional override of the provider's own default — matching both the four
 // capability blocks and the published JSON schema, which requires only `type`.
 var completionRoles = map[string]bool{
 	RoleLLM:   true,
-	RoleImage: true,
 	RoleVideo: true,
 }
 

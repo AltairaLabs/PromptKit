@@ -2,6 +2,10 @@ package imagen
 
 import (
 	"bytes"
+	"encoding/base64"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"log/slog"
 	"net/http"
@@ -100,6 +104,8 @@ func TestGenerate_CountIsThatManyCalls(t *testing.T) {
 	assert.Len(t, resp.Images, 3)
 	assert.InDelta(t, 3*geminiImageCost, resp.Cost.TotalCost, 1e-9)
 	assert.Equal(t, 3.0, resp.Cost.Quantities[unitImage])
+	rolledUp := base.AggregateCost(resp.Cost)
+	assert.InDelta(t, 3*geminiImageCost, rolledUp.TotalCost, 1e-9, "every call is in the breakdown a roll-up reads")
 
 	url, _ = geminiImageServer(t, "", geminiImageReply)
 	p = NewProvider(Config{ID: "img", BaseURL: url, ApiKey: "k"})
@@ -130,6 +136,74 @@ func TestGenerate_ReportsFailedCalls(t *testing.T) {
 			assert.Equal(t, tc.wantErr, err != nil)
 			assert.Equal(t, tc.wantLog, strings.Contains(logs.String(), "requested=2 generated=1"), logs.String())
 		})
+	}
+}
+
+// A call that made no image was billed for its prompt and thinking, so a batch
+// with one costs that too.
+func TestGenerate_RefusedCallsAreInTheCost(t *testing.T) {
+	url, _ := geminiImageServer(t, `{"candidates":[{"finishReason":"IMAGE_SAFETY"}],`+
+		`"usageMetadata":{"promptTokenCount":10,"thoughtsTokenCount":400}}`, geminiImageReply)
+	resp, err := NewProvider(Config{BaseURL: url, ApiKey: "k"}).Generate(t.Context(),
+		base.ImageRequest{Prompt: "x", Count: 2})
+	require.NoError(t, err)
+	assert.Len(t, resp.Images, 1)
+	assert.InDelta(t, geminiImageCost+(10*1.5+400*7.5)/1e6, resp.Cost.TotalCost, 1e-9)
+	assert.Equal(t, 1.0, resp.Cost.Quantities[unitImage])
+}
+
+// Prices set in the provider config win over the built-in ones, and price a
+// model that has none.
+func TestGenerate_ConfiguredPricing(t *testing.T) {
+	url, _ := geminiImageServer(t, geminiImageReply)
+	p := NewProvider(Config{Model: "gemini-next-image", BaseURL: url, ApiKey: "k", Defaults: providers.ProviderDefaults{
+		Pricing: providers.Pricing{InputCostPer1K: 1, OutputCostPer1K: 2}}})
+	resp, err := p.Generate(t.Context(), base.ImageRequest{Prompt: "x"})
+	require.NoError(t, err)
+	assert.InDelta(t, (10*1.0+1520*2.0)/1000, resp.Cost.TotalCost, 1e-9)
+}
+
+// An image is not thrown away because its usage cannot be read.
+func TestGenerate_UnreadableUsageKeepsTheImage(t *testing.T) {
+	url, _ := geminiImageServer(t, `{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"SU1H"}}]}}],`+
+		`"usageMetadata":{"promptTokenCount":"10"}}`)
+	resp, err := NewProvider(Config{BaseURL: url, ApiKey: "k"}).Generate(t.Context(), base.ImageRequest{Prompt: "x"})
+	require.NoError(t, err)
+	assert.Len(t, resp.Images, 1)
+	assert.Zero(t, resp.Cost.TotalCost)
+}
+
+// One response has one MIME type, so images of different types become PNG.
+func TestGenerate_MixedTypesBecomePNG(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 2, 1))
+	var jpg, pngBuf bytes.Buffer
+	require.NoError(t, jpeg.Encode(&jpg, img, nil))
+	require.NoError(t, png.Encode(&pngBuf, img))
+	reply := func(mime string, data []byte) string {
+		return `{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"` + mime + `","data":"` +
+			base64.StdEncoding.EncodeToString(data) + `"}}]}}]}`
+	}
+	url, _ := geminiImageServer(t, reply("image/jpeg", jpg.Bytes()), reply("image/png", pngBuf.Bytes()))
+	resp, err := NewProvider(Config{BaseURL: url, ApiKey: "k"}).Generate(t.Context(),
+		base.ImageRequest{Prompt: "x", Count: 2})
+	require.NoError(t, err)
+	assert.Equal(t, "image/png", resp.MIMEType)
+	require.Len(t, resp.Images, 2)
+	for _, data := range resp.Images {
+		raw, err := base64.StdEncoding.DecodeString(string(data))
+		require.NoError(t, err)
+		cfg, err := png.DecodeConfig(bytes.NewReader(raw))
+		require.NoError(t, err)
+		assert.Equal(t, 2, cfg.Width)
+	}
+}
+
+func TestUsesPredict(t *testing.T) {
+	for model, want := range map[string]bool{
+		"imagen-4.0-generate-001": true, "google/imagen-4.0-generate-001": true, "imagegeneration@006": true,
+		"gemini-nano-banana-2.1": false, "google/gemini-3-pro-image": false,
+	} {
+		assert.Equal(t, want, NewProvider(Config{Model: model}).usesPredict(), model)
 	}
 }
 

@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 )
 
 // Each kind of token is priced at its own rate, and an unknown model at none.
@@ -18,17 +20,17 @@ func TestImageCost(t *testing.T) {
 		"gemini-3-pro-image":     (10*2 + 400*12 + 1120*120) / 1e6,
 		"some-image-model":       0,
 	} {
-		c, err := ImageCost("img", model, usage)
+		c, err := ImageCost("img", model, base.FlatPricing{}, usage)
 		require.NoError(t, err)
 		assert.InDelta(t, want, c.TotalCost, 1e-9, model)
 		assert.Equal(t, "img", c.ProviderName)
 		assert.Equal(t, "image", c.Capability)
 	}
 
-	c, err := ImageCost("img", "gemini-nano-banana-2.1", nil)
+	c, err := ImageCost("img", "gemini-nano-banana-2.1", base.FlatPricing{}, nil)
 	require.NoError(t, err)
 	assert.Zero(t, c.TotalCost, "no usage reported")
-	_, err = ImageCost("img", "gemini-nano-banana-2.1", json.RawMessage(`[]`))
+	_, err = ImageCost("img", "gemini-nano-banana-2.1", base.FlatPricing{}, json.RawMessage(`[]`))
 	require.ErrorContains(t, err, "gemini: usageMetadata")
 }
 
