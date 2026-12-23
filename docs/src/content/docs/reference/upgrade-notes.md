@@ -160,6 +160,17 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Images: `imagen` uses Google's Gemini image models
+
+Google [shut down](https://ai.google.dev/gemini-api/docs/deprecations) every Imagen model on August 17, 2026, so an `imagen` provider failed whatever its model. Its default is now `gemini-nano-banana-2.1`, and any model not named `imagen-*` is called the way the Gemini image models are.
+
+| If you | Change |
+|---|---|
+| Set no `model` | none |
+| Set `model: imagen-4.0-…` | remove it, or name a Gemini image model |
+| Set a `base_url` for a server that serves an `imagen-*` model | none if you name that model. If you set no `model`, name it now |
+| Read the cost of an image | it comes from the tokens used, not a flat rate per image. `Quantities["image"]` is still there. `pricing` in the provider config applies when both its rates are set, per 1,000 tokens |
+
 ### Inference: `openai` uses OpenAI's Decisions API
 
 An `openai` provider with `role: inference` reads label probabilities from a one-token chat completion. OpenAI's current models refuse that request, and it [shuts down](https://developers.openai.com/api/docs/deprecations) the last ones that take it, such as `gpt-4o-mini` and `gpt-4.1-mini`, on January 14, 2027. On OpenAI's own API the provider now uses the Decisions API for every model but the GPT-4 and GPT-3.5 ones.

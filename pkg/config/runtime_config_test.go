@@ -945,6 +945,14 @@ func TestValidateProviders_ModelRequiredForCompletionRoles(t *testing.T) {
 	}
 }
 
+// imagen is the one type of a completion role with a default model.
+func TestValidateProviders_ImagenNeedsNoModel(t *testing.T) {
+	s := &RuntimeConfigSpec{Providers: []Provider{{Type: "imagen", Role: RoleImage}}}
+	if err := s.Validate(); err != nil {
+		t.Errorf("model should be optional, got %v", err)
+	}
+}
+
 func TestValidateProviders_UnknownRoleRejected(t *testing.T) {
 	s := &RuntimeConfigSpec{Providers: []Provider{
 		{Type: "openai", Model: "m", Role: "bogus"},

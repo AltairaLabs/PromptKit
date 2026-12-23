@@ -57,6 +57,7 @@ func ResolveLLMPricing(
 			{Unit: UnitCacheWriteToken, Rate: in},
 			{Unit: UnitOutputToken, Rate: out},
 			{Unit: UnitAudioOutputToken, Rate: out},
+			{Unit: UnitImageOutputToken, Rate: out},
 			{Unit: UnitReasoningToken, Rate: out},
 		}}
 	}

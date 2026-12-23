@@ -260,6 +260,7 @@ var geminiPricingTable = map[string]*base.PricingDescriptor{
 	"gemini-2.5-flash-native-audio-preview-12-2025": gemini25NativeAudio,
 
 	// Image-generation models.
+	"gemini-nano-banana-3":        nanoBanana21, // same rates
 	"gemini-nano-banana-2.1":      nanoBanana21,
 	"gemini-3.1-flash-image":      gemini31FlashImage,
 	"gemini-3.1-flash-lite-image": gemini31FlashLiteImage,
