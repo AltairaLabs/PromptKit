@@ -80,6 +80,9 @@ type StreamChunk struct {
 	// so a provider can feed it back where required (intra-turn).
 	OpaqueReasoning []types.OpaqueReasoning `json:"opaque_reasoning,omitempty"`
 
+	// ToolSearch is, on the last chunk, the reply's PredictionResponse.ToolSearch.
+	ToolSearch string `json:"tool_search,omitempty"`
+
 	// MediaData contains raw streaming media bytes (audio, video, images).
 	// Data is always raw bytes, never base64. Providers decode at source.
 	MediaData *StreamMediaData `json:"-"`

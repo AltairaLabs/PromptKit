@@ -382,3 +382,22 @@ type ToolOfferHistory = provider.ToolOfferHistory
 func NewToolOfferHistory() *ToolOfferHistory {
 	return provider.NewToolOfferHistory()
 }
+
+// ToolSearch has the model look tools up instead of reading every definition on
+// every call (ProviderConfig.ToolSearch), for a conversation with many tools.
+// It uses the search the provider's API has (providers.ToolSearcher); a provider
+// without one is sent every definition, with a warning.
+//
+// What the model may call does not change, only which definitions are in its
+// context. The capability tools (workflow, skill, memory, ...) are always in it.
+type ToolSearch = provider.ToolSearch
+
+// ToolGroup is what one source of searchable tools has.
+type ToolGroup = provider.ToolGroup
+
+// DefaultToolSearchLine names the MCP servers that have searchable tools. It does
+// not list the tools: with their names in the prompt a model tends to call one it
+// has not looked up.
+func DefaultToolSearchLine(groups []ToolGroup) string {
+	return provider.DefaultToolSearchLine(groups)
+}

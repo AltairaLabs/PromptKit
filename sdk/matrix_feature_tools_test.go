@@ -315,6 +315,15 @@ var _ = mxRegister(&mxFeature{
 })
 
 var _ = mxRegister(&mxFeature{
+	name: "WithToolSearch offers every tool on a provider that cannot search",
+	pack: func(p mxPack) { mxToolsDefine(p, "mxt_doc") },
+	opts: func(*testing.T, *mxEnv) []Option { return []Option{WithToolSearch()} },
+	check: func(t *testing.T, obs *mxObs) {
+		assert.Contains(t, obs.round(t).tools, "mxt_doc")
+	},
+})
+
+var _ = mxRegister(&mxFeature{
 	name:  "WithToolExecutor runs the pack tool",
 	pack:  func(p mxPack) { mxToolsDefine(p, "mxt_exec") },
 	opts:  func(_ *testing.T, env *mxEnv) []Option { return mxToolsHost(env, "mxt_exec") },

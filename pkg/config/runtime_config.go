@@ -133,6 +133,12 @@ type RuntimeConfigSpec struct {
 	//nolint:lll // jsonschema tags require single line
 	ToolSelector string `yaml:"tool_selector,omitempty" json:"tool_selector,omitempty" jsonschema:"title=ToolSelector,description=Name of a selector declared under spec.selectors used to narrow the LLM-visible tool set per turn"`
 
+	// ToolSearch, when present, has the model search for the tools it needs
+	// instead of being sent every definition on every call, on a provider whose
+	// API has a tool search. For a conversation with many tools.
+	//nolint:lll // jsonschema tags require single line
+	ToolSearch *ToolSearchConfig `yaml:"tool_search,omitempty" json:"tool_search,omitempty" jsonschema:"title=Tool Search,description=Has the model search for tools instead of being sent every definition"`
+
 	// ToolLoading sets how the tools array sent to the provider follows a
 	// change to what the model may call. Omitted, the array is rebuilt on
 	// each change. A provider stage that offers tools from a session's
@@ -143,6 +149,15 @@ type RuntimeConfigSpec struct {
 	// configuration; the toolset's array and active set replace both modes.
 	//nolint:lll // jsonschema tags require single line
 	ToolLoading *ToolLoadingConfig `yaml:"tool_loading,omitempty" json:"tool_loading,omitempty" jsonschema:"title=Tool Loading,description=How the tools array sent to the provider follows a change to what the model may call"`
+}
+
+// ToolSearchConfig is RuntimeConfig's spec.tool_search. An empty one turns tool
+// search on.
+type ToolSearchConfig struct {
+	// AlwaysLoad names tools whose definitions the model is always sent: a name,
+	// or a prefix ending in "*". Capability tools always are.
+	//nolint:lll // jsonschema tags require single line
+	AlwaysLoad []string `yaml:"always_load,omitempty" json:"always_load,omitempty" jsonschema:"title=Always Load,description=Tools the model is always sent: a name or a prefix ending in *"`
 }
 
 // Tool loading modes (ToolLoadingConfig.Mode).

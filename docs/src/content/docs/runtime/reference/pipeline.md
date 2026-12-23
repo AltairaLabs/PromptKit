@@ -41,6 +41,7 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
 - [func BudgetTokensFor\(p providers.Provider\) int](<#BudgetTokensFor>)
 - [func CompositionEngineLimits\(deps CompositionExecutorDeps\) limits.Limits](<#CompositionEngineLimits>)
 - [func CosineSimilarity\(a, b \[\]float32\) float64](<#CosineSimilarity>)
+- [func DefaultToolSearchLine\(groups \[\]ToolGroup\) string](<#DefaultToolSearchLine>)
 - [func DescribeCapabilities\(stage Stage\) string](<#DescribeCapabilities>)
 - [func ExcludeFromModelContext\(msgs \[\]types.Message\) \[\]types.Message](<#ExcludeFromModelContext>)
 - [func IsTranscriptMessage\(elem \*StreamElement\) bool](<#IsTranscriptMessage>)
@@ -473,11 +474,13 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
   - [func ReserveToolCallOn\(target any\) \(ToolCallReservation, error\)](<#ReserveToolCallOn>)
 - [type ToolCallReserver](<#ToolCallReserver>)
 - [type ToolCallRunner](<#ToolCallRunner>)
+- [type ToolGroup](<#ToolGroup>)
 - [type ToolLoading](<#ToolLoading>)
   - [func \(l ToolLoading\) Stable\(\) bool](<#ToolLoading.Stable>)
 - [type ToolLoadingMode](<#ToolLoadingMode>)
 - [type ToolOfferHistory](<#ToolOfferHistory>)
   - [func NewToolOfferHistory\(\) \*ToolOfferHistory](<#NewToolOfferHistory>)
+- [type ToolSearch](<#ToolSearch>)
 - [type TranscriptReorderStage](<#TranscriptReorderStage>)
   - [func NewTranscriptReorderStage\(placeholder string\) \*TranscriptReorderStage](<#NewTranscriptReorderStage>)
   - [func NewTranscriptReorderStageWithTimeout\(placeholder string, holdTimeout time.Duration\) \*TranscriptReorderStage](<#NewTranscriptReorderStageWithTimeout>)
@@ -803,6 +806,15 @@ For text embeddings, values typically range from 0.0 to 1.0, with higher values 
 
 Returns 0.0 if vectors have different lengths, are empty, or have zero magnitude.
 
+<a name="DefaultToolSearchLine"></a>
+## func [DefaultToolSearchLine](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L401>)
+
+```go
+func DefaultToolSearchLine(groups []ToolGroup) string
+```
+
+DefaultToolSearchLine names the MCP servers that have searchable tools. It does not list the tools: with their names in the prompt a model tends to call one it has not looked up.
+
 <a name="DescribeCapabilities"></a>
 ## func [DescribeCapabilities](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L74>)
 
@@ -840,7 +852,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L287>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L291>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1606,7 +1618,7 @@ type CompactionStrategy interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L70-L228>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L70-L232>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -1729,6 +1741,10 @@ type CompositionExecutorDeps struct {
     // the step's input, and a call to a tool it left out is refused without
     // running. Nil: no narrowing.
     ToolSelector selection.Selector
+
+    // ToolSearch has each prompt and agent step's model search for the tools it
+    // needs (ProviderConfig.ToolSearch).
+    ToolSearch *ToolSearch
 
     // Compactor folds stale tool results between an agent step's rounds
     // (ProviderConfig.Compactor), as the conversation's own tool loop does.
@@ -4842,7 +4858,7 @@ type ProviderBudgetedCompaction interface {
 ```
 
 <a name="ProviderConfig"></a>
-## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L209-L443>)
+## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L213-L451>)
 
 ProviderConfig contains configuration for the provider stage.
 
@@ -5073,6 +5089,10 @@ type ProviderConfig struct {
     // constructor may be nil.
     Toolset *toolset.SessionToolset
 
+    // ToolSearch, when set, has the model search for the tools it needs instead
+    // of being sent every definition. See ToolSearch.
+    ToolSearch *ToolSearch
+
     // RequestMessages, when set, rewrites the messages each round sends the
     // model, after interrupted replies and blocked turns are left out and
     // before the request is built. It is given a slice it may not modify, and
@@ -5085,7 +5105,7 @@ type ProviderConfig struct {
 ```
 
 <a name="ProviderConfig.ApplyCallParams"></a>
-### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L475>)
+### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L483>)
 
 ```go
 func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
@@ -5094,7 +5114,7 @@ func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
 ApplyCallParams sets c's sampling fields from a prompt's resolved parameters \(prompt.Registry.CallParameters\).
 
 <a name="ProviderConfig.CallParams"></a>
-### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L465>)
+### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L473>)
 
 ```go
 func (c *ProviderConfig) CallParams() prompt.CallParams
@@ -5103,7 +5123,7 @@ func (c *ProviderConfig) CallParams() prompt.CallParams
 CallParams returns c's sampling fields as one value.
 
 <a name="ProviderStage"></a>
-## type [ProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L81-L147>)
+## type [ProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L81-L151>)
 
 ProviderStage executes LLM calls and handles tool execution.
 
@@ -5155,7 +5175,7 @@ func NewProviderStageWithTurnState(provider providers.Provider, toolRegistry *to
 NewProviderStageWithTurnState creates a provider stage that sources system\_prompt, allowed\_tools, and provider\-bound metadata from the shared \*TurnState. Pass nil for ad\-hoc / test usage where TurnState is not wired.
 
 <a name="ProviderStage.Process"></a>
-### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L863-L867>)
+### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L871-L875>)
 
 ```go
 func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -5164,7 +5184,7 @@ func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement,
 Process executes the LLM provider call and handles tool execution.
 
 <a name="ProviderStage.RunsToolCalls"></a>
-### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L527>)
+### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L535>)
 
 ```go
 func (s *ProviderStage) RunsToolCalls() bool
@@ -5173,7 +5193,7 @@ func (s *ProviderStage) RunsToolCalls() bool
 RunsToolCalls reports whether the stage runs the model's tool calls itself: it does whenever it has a tool registry or a toolset \(ToolCallRunner\).
 
 <a name="ProviderStage.SetWorkflowStateResolver"></a>
-### func \(\*ProviderStage\) [SetWorkflowStateResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L204>)
+### func \(\*ProviderStage\) [SetWorkflowStateResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L208>)
 
 ```go
 func (s *ProviderStage) SetWorkflowStateResolver(r WorkflowStateResolver)
@@ -7166,6 +7186,20 @@ type ToolCallRunner interface {
 }
 ```
 
+<a name="ToolGroup"></a>
+## type [ToolGroup](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/tool_search.go#L33-L38>)
+
+ToolGroup is what one source of searchable tools has.
+
+```go
+type ToolGroup struct {
+    // Name is the tools' MCP server, or "" for tools that belong to none.
+    Name string
+    // Tools are the tools' names, sorted.
+    Tools []string
+}
+```
+
 <a name="ToolLoading"></a>
 ## type [ToolLoading](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/tool_loading.go#L44-L55>)
 
@@ -7240,6 +7274,27 @@ func NewToolOfferHistory() *ToolOfferHistory
 ```
 
 NewToolOfferHistory returns a history of no calls.
+
+<a name="ToolSearch"></a>
+## type [ToolSearch](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/tool_search.go#L20-L30>)
+
+ToolSearch has the model look tools up instead of reading every definition on every call \(ProviderConfig.ToolSearch\), for a conversation with many tools. It uses the search the provider's API has \(providers.ToolSearcher\); a provider without one is sent every definition, with a warning.
+
+What the model may call does not change, only which definitions are in its context. The capability tools \(workflow, skill, memory, ...\) are always in it.
+
+```go
+type ToolSearch struct {
+    // AlwaysLoad names more tools whose definitions are always in the model's
+    // context, as an allowed_tools entry does: a name, or a prefix ending in
+    // "*". Name the few the model uses on most turns.
+    AlwaysLoad []string
+    // Line returns a line for the end of the system prompt that says what can be
+    // searched for; "" adds none. Nil is DefaultToolSearchLine. Without a line
+    // Claude often searches for the wrong thing when a request does not name the
+    // service it needs.
+    Line func(groups []ToolGroup) string
+}
+```
 
 <a name="TranscriptReorderStage"></a>
 ## type [TranscriptReorderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/transcript_reorder.go#L54-L87>)

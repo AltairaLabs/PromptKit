@@ -100,6 +100,9 @@ type claudeTool struct {
 	// outputs give the response, and it costs nothing but the schema rules —
 	// which is why the schema is adapted before it goes out.
 	Strict bool `json:"strict,omitempty"`
+	// DeferLoading keeps the tool out of the model's context until it is found
+	// with the tool search (withToolSearch).
+	DeferLoading bool `json:"defer_loading,omitempty"`
 	// callerSchema is the caller's schema, sent instead of the adapted one when
 	// the tool goes out without strict (fitStrictTools).
 	callerSchema json.RawMessage
@@ -151,7 +154,9 @@ func (p *ToolProvider) BuildTooling(descriptors []*providers.ToolDescriptor) (pr
 		callerSchema := types.NormalizeRawMessage(desc.InputSchema)
 		schema := callerSchema
 		var cost strictCost
-		if strict {
+		// A deferred tool leaves the request's strict budget to the others.
+		toolStrict := strict && !desc.Deferred
+		if toolStrict {
 			// Strict tool use enforces the same schema rules structured
 			// outputs do, so the same adaptation applies. The descriptor is
 			// not touched: tools.SchemaValidator still validates the model's
@@ -163,7 +168,8 @@ func (p *ToolProvider) BuildTooling(descriptors []*providers.ToolDescriptor) (pr
 			Name:         desc.Name,
 			Description:  desc.Description,
 			InputSchema:  schema,
-			Strict:       strict,
+			Strict:       toolStrict,
+			DeferLoading: desc.Deferred,
 			callerSchema: callerSchema,
 			cost:         cost,
 		}
@@ -337,6 +343,8 @@ func (p *Provider) buildClaudeMessageContent(
 		return nil, err
 	}
 	content = append(content, blocks...)
+
+	content = withSearches(&msg, content)
 
 	// Add tool calls if this is an assistant message
 	if msg.Role == roleAssistant && len(msg.ToolCalls) > 0 {
@@ -660,8 +668,9 @@ func (p *ToolProvider) buildToolRequest(
 	request.OutputConfig = outputConfigFor(req.ResponseFormat)
 
 	if tools != nil {
-		addClaudeToolConfig(&request, p.fitStrictTools(tools, request.OutputConfig), toolChoice)
+		addClaudeToolConfig(&request, withToolSearch(p.fitStrictTools(tools, request.OutputConfig)), toolChoice)
 	}
+	placeSearches(messages, request.Tools)
 	dropStaleThinking(&request)
 
 	return request, nil
@@ -703,20 +712,26 @@ const (
 // (opaque, marked Redacted). Returns nil when the response carries no reasoning.
 func extractReasoning(content []claudeContent) *types.ReasoningTrace {
 	var rt types.ReasoningTrace
+	searched := false // thinking after a search is not sent back: serverToolUse
 	for _, c := range content {
+		if c.Type == serverToolUse {
+			searched = true
+		}
 		switch c.Type {
 		case types.ContentTypeThinking:
 			rt.Text += c.Thinking
-			if c.Signature != "" {
+			if c.Signature != "" && !searched {
 				rt.Opaque = append(rt.Opaque, types.OpaqueReasoning{
 					Provider: providerClaude, Kind: thinkingSignatureKind, Data: c.Signature,
 				})
 			}
 		case redactedThinking:
 			rt.Redacted = true
-			rt.Opaque = append(rt.Opaque, types.OpaqueReasoning{
-				Provider: providerClaude, Kind: redactedThinking, Data: c.Data,
-			})
+			if !searched {
+				rt.Opaque = append(rt.Opaque, types.OpaqueReasoning{
+					Provider: providerClaude, Kind: redactedThinking, Data: c.Data,
+				})
+			}
 		}
 	}
 	if rt.Text == "" && len(rt.Opaque) == 0 {
@@ -804,6 +819,7 @@ func (p *ToolProvider) parseToolResponse(
 	predictResp.Content = textContent
 	predictResp.Parts = extractContentParts(resp.Content)
 	predictResp.Reasoning = extractReasoning(resp.Content)
+	predictResp.ToolSearch = searchesIn(respBytes)
 	predictResp.CostInfo = &costBreakdown
 	predictResp.Latency = latency
 	predictResp.Raw = respBytes

@@ -211,6 +211,10 @@ type PredictionResponse struct {
 	// FinishReason is the canonical (normalized) reason the model stopped,
 	// or "" if the provider did not report one. See runtime/types FinishReason* constants.
 	FinishReason string `json:"finish_reason,omitempty"`
+	// ToolSearch is the tool searches the model made inside the reply, as JSON in
+	// the provider's own format, or "". The pipeline keeps it on the message
+	// (types.MetaToolSearch) for the provider to send back.
+	ToolSearch string `json:"tool_search,omitempty"`
 }
 
 // Pricing holds flat cost-per-1K-token rates for input and output. When both
@@ -328,6 +332,20 @@ type ToolDescriptor struct {
 	Description  string          `json:"description"`
 	InputSchema  json.RawMessage `json:"input_schema"`
 	OutputSchema json.RawMessage `json:"output_schema"`
+	// Deferred leaves the definition out of the model's context until the
+	// model finds the tool with the provider's tool search. Only a ToolSearcher
+	// that supports it is given a deferred tool.
+	Deferred bool `json:"deferred,omitempty"`
+	// Group is what the tool belongs to, such as its MCP server; "" for none.
+	Group string `json:"group,omitempty"`
+}
+
+// ToolSearcher is implemented by a ToolSupport provider whose API has a tool
+// search: BuildTooling then takes descriptors marked Deferred, and adds the
+// search to the tools the model is sent.
+type ToolSearcher interface {
+	// SupportsToolSearch reports whether the provider's model can search.
+	SupportsToolSearch() bool
 }
 
 // ToolResult represents the result of a tool execution

@@ -183,6 +183,12 @@ const MetaInjectedContext = "_injected_context"
 // A message stored before ids were assigned has none; ID returns "" for it.
 const MetaMessageID = "_message_id"
 
+// MetaToolSearch is the Message.Meta key holding the tool searches the model made
+// inside a reply (JSON text in the provider's own format). The provider that made
+// it sends it back with the reply for the rest of the conversation; without it a
+// model tends to guess the names of tools it has not looked up.
+const MetaToolSearch = "_tool_search"
+
 // MetaReservedPrefix starts the Message.Meta keys the runtime reserves for
 // itself, those that change what it does with a message
 // (MetaExcludedFromModel, MetaMessageID, MetaBlockedInput, ...). Metadata

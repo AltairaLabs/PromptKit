@@ -415,6 +415,7 @@ The package provides:
 - [type ToolResponsePartsSupport](<#ToolResponsePartsSupport>)
 - [type ToolResponseSupport](<#ToolResponseSupport>)
 - [type ToolResult](<#ToolResult>)
+- [type ToolSearcher](<#ToolSearcher>)
 - [type ToolSupport](<#ToolSupport>)
 - [type TranscriptLagger](<#TranscriptLagger>)
 - [type TurnForgetter](<#TurnForgetter>)
@@ -932,7 +933,7 @@ func IsTransient(err error) bool
 IsTransient returns true if err represents a transient provider failure \(retryable HTTP status or connection\-level error\). Uses errors.As to traverse wrapped error chains. Context cancellation and deadline errors are never transient, and neither is a stream idle timeout or a stop at a runtime limit \(an error matching limits.ErrBudgetExhausted, such as a turn's ExecutionTimeout or a cost budget\). A transport error built with NewTransportError while its request's context had ended names that stop, so it is not transient either.
 
 <a name="IsValidationAbort"></a>
-## func [IsValidationAbort](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L278>)
+## func [IsValidationAbort](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L281>)
 
 ```go
 func IsValidationAbort(err error) bool
@@ -1198,7 +1199,7 @@ func ResolveEmbeddingCredential(ctx context.Context, providerType string, cfgDir
 ResolveEmbeddingCredential resolves an embedding provider's credential block into a concrete Credential, applying the same fallback chain as chat providers \(api\_key → file → env → default env vars\). When platform is non\-empty, the platform branch produces a platform credential \(e.g. AzureCredential\) instead of an API key. Exposed as a helper for the SDK runtime\-config layer.
 
 <a name="ResolveMaxTokens"></a>
-## func [ResolveMaxTokens](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L257>)
+## func [ResolveMaxTokens](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L261>)
 
 ```go
 func ResolveMaxTokens(requested int, defaults ProviderDefaults) int
@@ -2290,7 +2291,7 @@ type ContextNoter interface {
 ```
 
 <a name="ContextWindowProvider"></a>
-## type [ContextWindowProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L311-L313>)
+## type [ContextWindowProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L315-L317>)
 
 ContextWindowProvider is an optional interface for providers that can report their context window size. The compactor budget is auto\-configured from it when a provider implements it and returns a positive value; otherwise the compactor falls back to stage.DefaultBudgetTokens. The openai, claude, gemini and ollama providers implement it.
 
@@ -2712,7 +2713,7 @@ const (
 ```
 
 <a name="InferenceProvider"></a>
-## type [InferenceProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L294>)
+## type [InferenceProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L298>)
 
 InferenceProvider is the unified name for predict\-based LLM providers. Provider remains as a deprecated alias for back\-compat with existing call sites.
 
@@ -2721,7 +2722,7 @@ type InferenceProvider = Provider
 ```
 
 <a name="AssertInferenceProvider"></a>
-### func [AssertInferenceProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L298>)
+### func [AssertInferenceProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L302>)
 
 ```go
 func AssertInferenceProvider(p base.Provider) (InferenceProvider, error)
@@ -2964,7 +2965,7 @@ type MediaStorageConfigurable interface {
 ```
 
 <a name="MessageMetadataTemplater"></a>
-## type [MessageMetadataTemplater](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L321-L323>)
+## type [MessageMetadataTemplater](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L325-L327>)
 
 MessageMetadataTemplater is implemented by a provider that renders a message's application metadata \(types.Message.Metadata\) for the model. The provider stage fills the template's \{\{key\}\} placeholders from each message's metadata and appends the result to that message's text in the request only. An empty template means the model does not see the metadata. ProviderSpec.MessageMetadataTemplate sets it.
 
@@ -3315,7 +3316,7 @@ Ordering: existing System content first, then system\-role message content in or
 This method is idempotent: calling it on an already\-normalized request \(no system\-role messages in Messages\) is a no\-op.
 
 <a name="PredictionResponse"></a>
-## type [PredictionResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L199-L214>)
+## type [PredictionResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L199-L218>)
 
 PredictionResponse represents a response from a predict provider
 
@@ -3335,6 +3336,10 @@ type PredictionResponse struct {
     // FinishReason is the canonical (normalized) reason the model stopped,
     // or "" if the provider did not report one. See runtime/types FinishReason* constants.
     FinishReason string `json:"finish_reason,omitempty"`
+    // ToolSearch is the tool searches the model made inside the reply, as JSON in
+    // the provider's own format, or "". The pipeline keeps it on the message
+    // (types.MetaToolSearch) for the provider to send back.
+    ToolSearch string `json:"tool_search,omitempty"`
 }
 ```
 
@@ -3348,7 +3353,7 @@ func RetryToolCall(b *BaseProvider, req PredictionRequest, call func(PredictionR
 RetryToolCall is RetryCall for PredictWithTools, which also returns the tool calls.
 
 <a name="Pricing"></a>
-## type [Pricing](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L219-L222>)
+## type [Pricing](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L223-L226>)
 
 Pricing holds flat cost\-per\-1K\-token rates for input and output. When both are positive they take precedence over a provider's built\-in per\-model price table, which serves as a fallback and is not an authoritative price list.
 
@@ -3371,7 +3376,7 @@ type PrivateNetworkMediaConfigurable interface {
 ```
 
 <a name="Provider"></a>
-## type [Provider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L270-L290>)
+## type [Provider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L274-L294>)
 
 Provider interface defines the contract for predict providers. It embeds base.Provider for cross\-cutting concerns \(identity, lifecycle, pricing\) and adds inference\-specific operations.
 
@@ -3409,7 +3414,7 @@ func CreateProviderFromSpec(spec ProviderSpec) (Provider, error)
 CreateProviderFromSpec creates a provider implementation from a spec. A spec that sets BaseURL gets the credential its config names or none, never the type's default environment variable \(credentials.ForBaseURL\). It fills in spec.BaseURL with the type's default \(OpenAI, Gemini, Claude, Ollama and vLLM have one\) when it is empty, except on a hosting platform, whose address the factory derives from PlatformConfig. It calls the factory registered for spec.Type, then applies the spec's timeouts, stream retry and concurrency settings, stream observer, HTTP transport, rate limit, custom headers, media storage and message metadata template to the provider. It returns an UnsupportedProviderError when no factory is registered for spec.Type.
 
 <a name="ProviderCallEnd"></a>
-## type [ProviderCallEnd](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L189-L206>)
+## type [ProviderCallEnd](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L192-L209>)
 
 ProviderCallEnd ends one provider call of a pipeline's streamed turn: it follows the call's last text, reasoning and media, and comes before the call's tool calls run. Every provider call of the turn ends with one, the last call included, in stream order. A round that makes no provider call \(a BeforeCall block, a request refused before it is sent\) sends none.
 
@@ -3466,7 +3471,7 @@ type ProviderContractTests struct {
 ```
 
 <a name="ProviderDefaults"></a>
-## type [ProviderDefaults](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L238-L250>)
+## type [ProviderDefaults](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L242-L254>)
 
 ProviderDefaults holds default parameters for providers.
 
@@ -3730,7 +3735,7 @@ func (s *ProviderSpec) HasCredential() bool
 HasCredential returns true if the spec has a credential whose type is not "none". Factory functions use it to choose between credential\-based and environment\-variable\-based constructors.
 
 <a name="ProviderTools"></a>
-## type [ProviderTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L343>)
+## type [ProviderTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L361>)
 
 ProviderTools represents provider\-specific tool configuration. Each provider returns its own native format, an unexported type that callers treat as opaque. A provider may return nil when given no descriptors.
 
@@ -4440,7 +4445,7 @@ type SilentToolResponder interface {
 ```
 
 <a name="StreamChunk"></a>
-## type [StreamChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L65-L181>)
+## type [StreamChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L65-L184>)
 
 StreamChunk represents a batch of tokens with metadata
 
@@ -4462,6 +4467,9 @@ type StreamChunk struct {
     // encrypted blocks) for this chunk. Never displayed, never content; preserved
     // so a provider can feed it back where required (intra-turn).
     OpaqueReasoning []types.OpaqueReasoning `json:"opaque_reasoning,omitempty"`
+
+    // ToolSearch is, on the last chunk, the reply's PredictionResponse.ToolSearch.
+    ToolSearch string `json:"tool_search,omitempty"`
 
     // MediaData contains raw streaming media bytes (audio, video, images).
     // Data is always raw bytes, never base64. Providers decode at source.
@@ -4580,7 +4588,7 @@ type StreamConsumer func(ctx context.Context, body io.ReadCloser, outChan chan<-
 ```
 
 <a name="StreamEvent"></a>
-## type [StreamEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L218-L231>)
+## type [StreamEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L221-L234>)
 
 StreamEvent is one observation of a provider stream, built by the stream relay in BaseProvider.RunStreamingRequest for each StreamObserver callback. An observer that also implements StreamEventObserver receives it.
 
@@ -4602,7 +4610,7 @@ type StreamEvent struct {
 ```
 
 <a name="StreamEventObserver"></a>
-## type [StreamEventObserver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L258-L260>)
+## type [StreamEventObserver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L261-L263>)
 
 StreamEventObserver is implemented by a StreamObserver that also wants each observation as a StreamEvent, carrying its timestamp. OnStreamEvent is called before the matching StreamObserver callback.
 
@@ -5054,7 +5062,7 @@ func (m *StreamMetrics) StreamsInFlightInc(provider string)
 StreamsInFlightInc increments the in\-flight stream gauge for a provider. Nil\-safe.
 
 <a name="StreamObserver"></a>
-## type [StreamObserver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L249-L253>)
+## type [StreamObserver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L252-L256>)
 
 StreamObserver receives the events of every stream a provider opens through BaseProvider.RunStreamingRequest, for monitoring. Install one with BaseProvider.SetStreamObserver or ProviderSpec.StreamObserver; with none installed, nothing is observed.
 
@@ -5575,7 +5583,7 @@ type StreamingToolDefinition struct {
 ```
 
 <a name="ToolDescriptor"></a>
-## type [ToolDescriptor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L326-L331>)
+## type [ToolDescriptor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L330-L341>)
 
 ToolDescriptor represents a tool that can be used by providers
 
@@ -5585,6 +5593,12 @@ type ToolDescriptor struct {
     Description  string          `json:"description"`
     InputSchema  json.RawMessage `json:"input_schema"`
     OutputSchema json.RawMessage `json:"output_schema"`
+    // Deferred leaves the definition out of the model's context until the
+    // model finds the tool with the provider's tool search. Only a ToolSearcher
+    // that supports it is given a deferred tool.
+    Deferred bool `json:"deferred,omitempty"`
+    // Group is what the tool belongs to, such as its MCP server; "" for none.
+    Group string `json:"group,omitempty"`
 }
 ```
 
@@ -5647,7 +5661,7 @@ type ToolResponseSupport interface {
 ```
 
 <a name="ToolResult"></a>
-## type [ToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L335>)
+## type [ToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L353>)
 
 ToolResult represents the result of a tool execution This is an alias to types.MessageToolResult for provider\-specific context
 
@@ -5655,8 +5669,20 @@ ToolResult represents the result of a tool execution This is an alias to types.M
 type ToolResult = types.MessageToolResult
 ```
 
+<a name="ToolSearcher"></a>
+## type [ToolSearcher](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L346-L349>)
+
+ToolSearcher is implemented by a ToolSupport provider whose API has a tool search: BuildTooling then takes descriptors marked Deferred, and adds the search to the tools the model is sent.
+
+```go
+type ToolSearcher interface {
+    // SupportsToolSearch reports whether the provider's model can search.
+    SupportsToolSearch() bool
+}
+```
+
 <a name="ToolSupport"></a>
-## type [ToolSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L346-L370>)
+## type [ToolSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L364-L388>)
 
 ToolSupport interface for providers that support tool/function calling
 
@@ -5782,7 +5808,7 @@ func (e *UnsupportedProviderPlatformError) Error() string
 Error returns the error message for this unsupported pair.
 
 <a name="ValidationAbortError"></a>
-## type [ValidationAbortError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L266-L269>)
+## type [ValidationAbortError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L269-L272>)
 
 ValidationAbortError reports a stream a validator aborted. PromptKit's own stages do not return it: an output guardrail or chunk hook that blocks a streamed reply ends it with the guardrail's message instead. It remains for hosts that return it from their own stages.
 
@@ -5794,7 +5820,7 @@ type ValidationAbortError struct {
 ```
 
 <a name="ValidationAbortError.Error"></a>
-### func \(\*ValidationAbortError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L272>)
+### func \(\*ValidationAbortError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L275>)
 
 ```go
 func (e *ValidationAbortError) Error() string

@@ -140,6 +140,10 @@ type ProviderStage struct {
 	// ignored beside a toolset (warnToolLoadingIgnored).
 	toolLoadingWarned atomic.Bool
 
+	// toolSearchWarned records that the stage logged that its provider has no
+	// tool search (deferTools).
+	toolSearchWarned atomic.Bool
+
 	// toolsetLimits is the registry whose limits a toolset call runs under
 	// when the stage has no registry: one with no limits of its own, made on
 	// first use (runner).
@@ -432,6 +436,10 @@ type ProviderConfig struct {
 	// constructor may be nil.
 	Toolset *toolset.SessionToolset
 
+	// ToolSearch, when set, has the model search for the tools it needs instead
+	// of being sent every definition. See ToolSearch.
+	ToolSearch *ToolSearch
+
 	// RequestMessages, when set, rewrites the messages each round sends the
 	// model, after interrupted replies and blocked turns are left out and
 	// before the request is built. It is given a slice it may not modify, and
@@ -447,9 +455,9 @@ type ProviderConfig struct {
 // returns it now (core.RoundSystemPrompt). Once a workflow state resolver
 // has supplied the state's prompt (applyStateHandoff), prompt is the
 // resolver's, which it renders, suffix included, every round, and is sent as
-// it is.
+// it is. The tool search line, when there is one, ends it (deferTools).
 func (s *ProviderStage) roundSystemPrompt(sys string) string {
-	return core.RoundSystemPrompt(s.turnState, sys)
+	return s.offerState().withSearchLine(core.RoundSystemPrompt(s.turnState, sys))
 }
 
 // requestMessages returns msgs as config's RequestMessages rewrites them, or
@@ -2685,6 +2693,7 @@ func (s *ProviderStage) executeRound(
 		FinishReason: resp.FinishReason,
 	}
 
+	stampToolSearch(&responseMsg, resp.ToolSearch)
 	s.stampToolsOffered(&responseMsg)
 
 	// Run AfterCall hooks
@@ -2834,6 +2843,7 @@ func (s *ProviderStage) executeStreamingRound(
 		FinishReason: finishReason,
 		Validations:  chunkValidations,
 	}
+	stampToolSearch(&responseMsg, got.toolSearch)
 	s.stampToolsOffered(&responseMsg)
 	withStableID(&responseMsg, rr.messageID)
 	if got.cut != nil {
@@ -3047,6 +3057,7 @@ type streamedRound struct {
 	toolCalls    []types.MessageToolCall
 	costInfo     *types.CostInfo // from the final chunk; usually nil when interrupted
 	reasoning    *types.ReasoningTrace
+	toolSearch   string                   // providers.StreamChunk.ToolSearch
 	validations  []types.ValidationResult // chunk-interceptor firings
 	finishReason string
 	// replaced is set when a chunk interceptor replaced the reply with its
@@ -3454,6 +3465,7 @@ type streamAccumulator struct {
 	costInfo           *types.CostInfo
 	reasoning          strings.Builder
 	opaqueReasoning    []types.OpaqueReasoning
+	toolSearch         string
 	pendingValidations []types.ValidationResult
 	finishReason       string
 	// replaced is set when an enforcing chunk interceptor replaced the reply
@@ -3472,6 +3484,7 @@ func (a *streamAccumulator) reset() {
 	a.costInfo = nil
 	a.reasoning.Reset()
 	a.opaqueReasoning = nil
+	a.toolSearch = ""
 }
 
 // absorb folds one (non-reset, non-error) chunk into the accumulated state.
@@ -3493,6 +3506,9 @@ func (a *streamAccumulator) absorb(chunk *providers.StreamChunk) {
 	// Message.Reasoning, never as content or future context.
 	a.reasoning.WriteString(chunk.Reasoning)
 	a.opaqueReasoning = append(a.opaqueReasoning, chunk.OpaqueReasoning...)
+	if chunk.ToolSearch != "" {
+		a.toolSearch = chunk.ToolSearch
+	}
 }
 
 // collected returns the round's output so far.
@@ -3500,6 +3516,7 @@ func (a *streamAccumulator) collected() streamedRound {
 	r := streamedRound{
 		content: a.content, toolCalls: a.toolCalls, costInfo: a.costInfo,
 		validations: a.pendingValidations, finishReason: a.finishReason, replaced: a.replaced, cut: a.cut,
+		toolSearch: a.toolSearch,
 	}
 	if a.reasoning.Len() > 0 || len(a.opaqueReasoning) > 0 {
 		r.reasoning = &types.ReasoningTrace{Text: a.reasoning.String(), Opaque: a.opaqueReasoning}
@@ -4226,6 +4243,8 @@ func (s *ProviderStage) buildProviderToolsFrom(
 	if len(descriptors) == 0 {
 		return nil, "", nil
 	}
+
+	s.deferTools(descriptors, toolProvider)
 
 	// Build provider-specific tools
 	providerTools, err = toolProvider.BuildTooling(descriptors)

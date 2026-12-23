@@ -1629,6 +1629,9 @@ type ToolOffer struct {
 	// toolset is what DescribeTool last made of a toolset's array, for a
 	// stage with a toolset (toolsetOffer).
 	toolset *toolsetView
+	// searchLine ends the system prompt while the tools array holds tools the
+	// model has to search for (deferTools).
+	searchLine string
 }
 
 // stableOffer is a stable-mode round's offer: the tools the model may call
