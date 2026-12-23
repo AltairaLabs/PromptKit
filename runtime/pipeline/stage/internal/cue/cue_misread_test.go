@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -64,4 +65,29 @@ func TestTTSClipSource_RefusesAMisreading(t *testing.T) {
 			assert.NotEmpty(t, clip.Audio.Samples)
 		})
 	}
+}
+
+// A service that never answers is given up on after RenderTimeout, though a
+// misreading would get another.
+func TestTTSClipSource_AHungServiceGetsOneTry(t *testing.T) {
+	svc := newFakeTTS(nil)
+	svc.gate = make(chan struct{})
+	ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
+	defer cancel()
+	deadline := time.Now().Add(30 * time.Minute)
+	probe := &deadlineTTS{fakeTTS: svc}
+	_, _, err := newTTSClipSource(probe, "alloy", 24000).render(ctx, "Hi", cueclip.Format{SampleRate: 24000, Channels: 1})
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.WithinDuration(t, deadline, probe.deadline, time.Minute, "half of what covers both tries")
+}
+
+// deadlineTTS records the deadline it is given and answers as if it passed.
+type deadlineTTS struct {
+	*fakeTTS
+	deadline time.Time
+}
+
+func (d *deadlineTTS) Synthesize(ctx context.Context, _ string, _ tts.SynthesisConfig) (io.ReadCloser, error) {
+	d.deadline, _ = ctx.Deadline()
+	return nil, context.DeadlineExceeded
 }

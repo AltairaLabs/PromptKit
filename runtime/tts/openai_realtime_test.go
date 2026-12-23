@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -155,7 +156,7 @@ func TestOpenAIRealtime_StreamsAndStops(t *testing.T) {
 }
 
 func TestOpenAIRealtime_Formats(t *testing.T) {
-	pcm := strings.Repeat("\x01\x00", 2400) // 0.1 s at 24 kHz
+	pcm := strings.Repeat("\x00\x10", 2400) // 0.1 s at 24 kHz
 	read := func(format tts.AudioFormat) ([]byte, error) {
 		r, err := realtimeVoice(newRealtimeAPI(t, audioDelta(pcm), spoken)).Synthesize(t.Context(), "Hi",
 			tts.SynthesisConfig{Format: format})
@@ -280,16 +281,92 @@ func TestOpenAIRealtime_RateLimit(t *testing.T) {
 		return err
 	}
 	require.NoError(t, speak())
-	require.ErrorContains(t, speak(), "rate limit")
+	require.ErrorIs(t, speak(), base.ErrRateLimitPastDeadline)
 	assert.EqualValues(t, 1, api.sessions.Load())
+
+	// So is the limit already on the caller's client.
+	api = newRealtimeAPI(t, audioDelta("ab"), spoken)
+	client := &http.Client{}
+	base.ApplyRateLimit(client, rate.NewLimiter(rate.Every(time.Hour), 1))
+	svc = tts.NewOpenAI("k", base.WithClient(client), base.WithBaseURL(api.url), base.WithModel("gpt-realtime-2.1"))
+	require.NoError(t, speak())
+	require.ErrorIs(t, speak(), base.ErrRateLimitPastDeadline)
 }
 
-// Tags with no words leave nothing to read, and a model asked to read nothing
-// makes something up.
-func TestOpenAIRealtime_OnlyTags(t *testing.T) {
+// A proxy is used, one behind TLS too, as it is for the speech API.
+func TestOpenAIRealtime_Proxy(t *testing.T) {
 	api := newRealtimeAPI(t, audioDelta("ab"), spoken)
-	_, err := realtimeVoice(api).Synthesize(t.Context(), "[whispers][/]", tts.SynthesisConfig{Format: tts.FormatPCM16})
-	require.ErrorIs(t, err, tts.ErrEmptyText)
+	target := strings.TrimSuffix(strings.TrimPrefix(api.url, "http://"), "/v1")
+	var tunneled atomic.Int32
+	proxy := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect || r.Host != "speech.test:80" {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		tunneled.Add(1)
+		up, err := net.Dial("tcp", target)
+		if err != nil {
+			return
+		}
+		down, _, _ := w.(http.Hijacker).Hijack()
+		_, _ = io.WriteString(down, "HTTP/1.1 200 OK\r\n\r\n")
+		go func() { _, _ = io.Copy(up, down); _ = up.Close() }()
+		_, _ = io.Copy(down, up)
+		_ = down.Close()
+	})
+	plain, secure := httptest.NewServer(proxy), httptest.NewTLSServer(proxy)
+	defer plain.Close()
+	defer secure.Close()
+	for i, srv := range []*httptest.Server{plain, secure} {
+		at, _ := url.Parse(srv.URL)
+		transport := srv.Client().Transport.(*http.Transport).Clone()
+		transport.Proxy = http.ProxyURL(at)
+		svc := tts.NewOpenAI("k", base.WithClient(&http.Client{Transport: transport}),
+			base.WithBaseURL("http://speech.test/v1"), base.WithModel("gpt-realtime-2.1"))
+		r, err := svc.Synthesize(t.Context(), "Hi", tts.SynthesisConfig{Format: tts.FormatPCM16})
+		require.NoError(t, err, at.Scheme)
+		got, err := io.ReadAll(r)
+		require.NoError(t, err)
+		assert.Equal(t, "ab", string(got))
+		assert.EqualValues(t, i+1, tunneled.Load())
+	}
+}
+
+// The speech is taken off the connection as it comes, however slowly it is
+// read: here the whole of it, and the session's end, before any is.
+func TestOpenAIRealtime_SlowReader(t *testing.T) {
+	const parts = 200
+	loud := strings.Repeat("\x00\x10", 48000) // 2 s
+	events := make([]string, 0, parts+1)
+	for range parts {
+		events = append(events, audioDelta(loud))
+	}
+	api := newRealtimeAPI(t, append(events, spoken)...)
+	r, err := realtimeVoice(api).Synthesize(t.Context(), "Hi", tts.SynthesisConfig{Format: tts.FormatPCM16})
+	require.NoError(t, err)
+	select {
+	case <-api.closed:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the speech waited for its reader")
+	}
+	n, err := io.Copy(io.Discard, r)
+	require.NoError(t, err)
+	assert.EqualValues(t, parts*len(loud), n)
+}
+
+// Text with no words, such as a tag or an emoji on its own, is a moment of
+// silence: a model asked to read nothing makes something up.
+func TestOpenAIRealtime_NothingToSay(t *testing.T) {
+	api := newRealtimeAPI(t, audioDelta("ab"), spoken)
+	for _, text := range []string{"[whispers][/]", "\U0001F44D", "..."} {
+		for format, want := range map[string]int{"pcm": 4800, "wav": 4844} {
+			r, err := realtimeVoice(api).Synthesize(t.Context(), text, tts.SynthesisConfig{Format: tts.AudioFormat{Name: format}})
+			require.NoError(t, err)
+			got, err := io.ReadAll(r)
+			require.NoError(t, err)
+			assert.Len(t, got, want)
+		}
+	}
 	assert.Zero(t, api.sessions.Load())
 }
 
@@ -304,6 +381,58 @@ func TestOpenAIRealtime_BaseURLUser(t *testing.T) {
 		require.NoError(t, r.Close())
 		assert.Equal(t, want, api.header.Get("Authorization"))
 	}
+}
+
+// A model that speaks in two parts reports two transcripts, and said both.
+func TestOpenAIRealtime_JoinsTheTranscripts(t *testing.T) {
+	for heard, wantWarning := range map[[2]string]bool{{"Hello", "there."}: false, {"Sure!", "Hello there."}: true} {
+		logs := warnings(t)
+		r, err := realtimeVoice(newRealtimeAPI(t, audioDelta("ab"), said(heard[0]), audioDelta("cd"), said(heard[1]), spoken)).
+			Synthesize(t.Context(), "Hello there.", tts.SynthesisConfig{Format: tts.FormatPCM16})
+		require.NoError(t, err)
+		_, err = io.ReadAll(r)
+		require.NoError(t, err)
+		assert.Equal(t, heard[0]+" "+heard[1], r.(tts.TranscriptReporter).Transcript())
+		assert.Equal(t, wantWarning, strings.Contains(logs.String(), "did not read the text as written"))
+	}
+}
+
+// The model ends most speech with silence, seconds of it at times. A pause
+// between words stays; past the last word only a tenth of a second does.
+func TestOpenAIRealtime_TrimsTheSilenceAtTheEnd(t *testing.T) {
+	loud := strings.Repeat("\x00\x10", 2400) // 0.1 s
+	low := strings.Repeat("\x38\xff", 2400)  // 0.1 s at -200, the loudest that is silence
+	quiet := func(n int) string { return strings.Repeat(low, n) }
+	speak := func(deltas ...string) (string, error) {
+		events := make([]string, 0, len(deltas)+1)
+		for _, d := range deltas {
+			events = append(events, audioDelta(d))
+		}
+		r, err := realtimeVoice(newRealtimeAPI(t, append(events, spoken)...)).Synthesize(t.Context(), "Hi",
+			tts.SynthesisConfig{Format: tts.FormatPCM16})
+		if err != nil {
+			return "", err
+		}
+		got, err := io.ReadAll(r)
+		return string(got), err
+	}
+	for name, tc := range map[string]struct {
+		deltas []string
+		want   string
+	}{
+		"long end":         {[]string{loud + quiet(5), quiet(20)}, loud + quiet(1)},
+		"pause":            {[]string{loud + quiet(5), quiet(5) + loud}, loud + quiet(10) + loud},
+		"short end":        {[]string{loud, low[:200]}, loud + low[:200]},
+		"split mid-sample": {[]string{loud[:101], loud[101:]}, loud},
+		"starts quiet":     {[]string{quiet(2), loud}, quiet(2) + loud},
+	} {
+		got, err := speak(tc.deltas...)
+		require.NoError(t, err, name)
+		assert.Equal(t, len(tc.want), len(got), name)
+		assert.True(t, tc.want == got, name)
+	}
+	_, err := speak(quiet(3))
+	require.ErrorContains(t, err, "no audio")
 }
 
 // What the model says it said is there for a caller that must not keep a

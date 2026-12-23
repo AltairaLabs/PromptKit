@@ -168,7 +168,7 @@ func (s *ttsClipSource) render(ctx context.Context, text string, format cueclip.
 	for try := 1; ; try++ {
 		var said string
 		var err error
-		if pcm, said, err = s.speak(ctx, text, config); err != nil {
+		if pcm, said, err = s.speak(ctx, ttsTries-try+1, text, config); err != nil {
 			return Clip{}, cost, err
 		}
 		if cost == nil {
@@ -196,10 +196,16 @@ func (s *ttsClipSource) render(ctx context.Context, text string, format cueclip.
 }
 
 // speak is the service's audio for text, and what it reports it said, if
-// anything.
-func (s *ttsClipSource) speak(ctx context.Context, text string, config tts.SynthesisConfig) (
+// anything. It takes at most its share of ctx's time, with left tries to go, so
+// that a service that hangs is given up on after RenderTimeout.
+func (s *ttsClipSource) speak(ctx context.Context, left int, text string, config tts.SynthesisConfig) (
 	pcm []byte, said string, err error,
 ) {
+	if deadline, ok := ctx.Deadline(); ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Until(deadline)/time.Duration(left))
+		defer cancel()
+	}
 	rc, err := s.svc.Synthesize(ctx, text, config)
 	if err != nil {
 		return nil, "", err

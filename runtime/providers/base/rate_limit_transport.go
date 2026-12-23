@@ -147,6 +147,16 @@ func waitForToken(ctx context.Context, limiter TokenWaiter) error {
 	return fmt.Errorf("%w: %w", ErrRateLimitPastDeadline, context.DeadlineExceeded)
 }
 
+// WaitForToken waits on limiter as RateLimitTransport does before a request,
+// for a sender whose requests do not go through one, such as a WebSocket dial.
+// A nil limiter does not wait.
+func WaitForToken(ctx context.Context, limiter TokenWaiter) error {
+	if !hasLimiter(limiter) {
+		return nil
+	}
+	return waitForToken(ctx, limiter)
+}
+
 // ApplyRateLimit puts limiter in front of c's transport, replacing any limit c
 // already has, so applying a new one never stacks two. c's Timeout moves onto
 // the RateLimitTransport so the wait does not use it up. A nil limiter removes

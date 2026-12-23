@@ -75,7 +75,7 @@ func synthesizeSpeech(t *testing.T, svc tts.Service, text string) []byte {
 		Voice:  tts.VoiceAlloy,
 		Format: tts.FormatPCM16,
 		Speed:  1.0,
-		Model:  tts.ModelTTS1,
+		Model:  tts.ModelGPTRealtime21Mini,
 	})
 	require.NoError(t, err, "TTS synthesis of %q", text)
 	defer func() { _ = rc.Close() }()
@@ -263,8 +263,8 @@ func TestVADModeLiveRepliesMidSessionEndToEnd(t *testing.T) {
 	replies := &replyCollector{}
 	go replies.consume(responseCh)
 
-	// A quarter second of 16-bit mono speech.
-	const minReplyBytes = liveSampleRate / 4 * 2
+	// A second of 16-bit mono speech: enough to hear the reply's first word whole.
+	const minReplyBytes = liveSampleRate * 2
 	const replyTimeout = 45 * time.Second
 
 	// Turn one.

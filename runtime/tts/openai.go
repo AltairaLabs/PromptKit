@@ -12,8 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/time/rate"
-
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tts/markup"
@@ -112,7 +110,7 @@ type OpenAIService struct {
 	// transport and limiter are the caller's HTTP settings, which the
 	// handshake follows too.
 	transport http.RoundTripper
-	limiter   *rate.Limiter
+	limiter   base.TokenWaiter
 	// modelPricing is the price the service set from its model, as opposed to
 	// one the caller declared.
 	modelPricing   *base.PricingDescriptor
@@ -128,7 +126,9 @@ func (s *OpenAIService) ApplyHTTPTuning(t base.HTTPTuning) error {
 		return err
 	}
 	s.wsHeaders = maps.Clone(t.Headers)
-	s.limiter = t.RateLimiter
+	if t.RateLimiter != nil {
+		s.limiter = t.RateLimiter
+	}
 	if t.Transport != nil {
 		s.transport = t.Transport
 		s.chooseModel()
@@ -169,6 +169,11 @@ func NewOpenAI(apiKey string, opts ...OpenAIOption) *OpenAIService {
 	}, opts...)
 	svc := &OpenAIService{Implementation: impl, HTTPServiceFields: fields, defaulted: fields.Model == ""}
 	svc.transport = base.ClientTransport(fields.Client)
+	if fields.Client != nil {
+		if limited, ok := fields.Client.Transport.(*base.RateLimitTransport); ok {
+			svc.limiter = limited.Limiter
+		}
+	}
 	svc.chooseModel()
 	if !svc.defaulted {
 		svc.warnShutdown()

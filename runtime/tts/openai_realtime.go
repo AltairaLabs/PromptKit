@@ -3,11 +3,14 @@ package tts
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -36,6 +39,13 @@ const (
 	// The range of the Realtime API's speed.
 	realtimeMinSpeed = 0.25
 	realtimeMaxSpeed = 1.5
+
+	bytesPerSample = 2
+	// realtimeSilence is the loudest a 16-bit sample of silence is.
+	realtimeSilence = 200
+	// realtimeEndSilence is how many bytes of silence are kept after the last
+	// sound: 0.1 s, about what the speech API leaves.
+	realtimeEndSilence = openAISampleRate24 * bytesPerSample / 10
 
 	// What a character costs on a Realtime model, in USD. The API bills tokens:
 	// text in, and text and audio out. These are what those came to per
@@ -156,23 +166,18 @@ func (s *OpenAIService) synthesizeRealtime(
 			fmt.Sprintf("%s makes pcm and wav audio, not %q", model, format), ErrInvalidFormat, false)
 	}
 	spoken, directions := s.lowerMarkup(text, model)
-	if strings.TrimSpace(spoken) == "" {
-		return nil, ErrEmptyText // a model asked to read nothing makes something up
-	}
-	speech, err := s.dialRealtime(ctx, model)
-	if err != nil {
+	var pcm io.ReadCloser
+	var err error
+	if letters(spoken) == "" {
+		// A tag or an emoji on its own. A model asked to read nothing makes
+		// something up, and an error would end the reply it is part of.
+		pcm = &transcribedAudio{Reader: bytes.NewReader(make([]byte, realtimeEndSilence))}
+	} else if pcm, err = s.speakRealtime(ctx, spoken, directions, model, config); err != nil {
 		return nil, err
 	}
-	speech.text = spoken
-	if err = speech.start(s.newRealtimeSession(directions, config)); err != nil {
-		_ = speech.Close()
-		return nil, err
-	}
-
-	var pcm io.ReadCloser = speech
 	rate := openAISampleRate24
 	if want := config.Format.SampleRate; want > 0 && want != rate {
-		if pcm, err = newResamplingReader(speech, rate, want); err != nil {
+		if pcm, err = newResamplingReader(pcm, rate, want); err != nil {
 			return nil, err
 		}
 		rate = want
@@ -186,7 +191,23 @@ func (s *OpenAIService) synthesizeRealtime(
 		return nil, err
 	}
 	wav := bytes.NewReader(stt.WrapPCMAsWAV(samples, rate, 1, openAIBitDepth16))
-	return &transcribedAudio{Reader: wav, transcript: speech.Transcript()}, nil
+	return &transcribedAudio{Reader: wav, transcript: pcm.(TranscriptReporter).Transcript()}, nil
+}
+
+// speakRealtime returns the session reading text once its audio has begun.
+func (s *OpenAIService) speakRealtime(
+	ctx context.Context, text, directions, model string, config *SynthesisConfig,
+) (*realtimeSpeech, error) {
+	speech, err := s.dialRealtime(ctx, model)
+	if err != nil {
+		return nil, err
+	}
+	speech.text = text
+	if err := speech.start(s.newRealtimeSession(directions, config)); err != nil {
+		_ = speech.Close()
+		return nil, err
+	}
+	return speech, nil
 }
 
 // transcribedAudio is finished speech with its transcript.
@@ -242,13 +263,18 @@ type realtimeSpeech struct {
 	ctx  context.Context
 	// idle is how long the API may stay silent before the speech fails; 0 is
 	// without limit.
-	idle       time.Duration
-	text       string
+	idle time.Duration
+	text string
+	stop func() bool // detaches ctx from conn
+
+	// mu guards what listen writes; more signals a change to it.
+	mu         sync.Mutex
+	more       sync.Cond
 	transcript string // what the model says it said
 	pcm        []byte // received and not yet read
+	held       []byte // the silence after pcm
+	heard      bool   // whether there has been any sound
 	err        error  // what Read returns once pcm is read
-	closeOnce  sync.Once
-	stop       func() bool // detaches ctx from conn
 }
 
 // dialTransport returns the transport whose connection settings a Realtime
@@ -277,27 +303,82 @@ func (s *OpenAIService) dialRealtime(ctx context.Context, model string) (*realti
 	if err != nil {
 		return nil, err
 	}
-	if s.limiter != nil {
-		if err = s.limiter.Wait(ctx); err != nil {
-			return nil, NewSynthesisError(providerOpenAI, "", "waiting for the rate limit", err, false)
-		}
+	if err = base.WaitForToken(ctx, s.limiter); err != nil {
+		return nil, NewSynthesisError(providerOpenAI, "", "waiting for the rate limit", err, false)
 	}
-	dialer := websocket.Dialer{
-		Proxy: transport.Proxy, NetDialContext: transport.DialContext, NetDialTLSContext: transport.DialTLSContext,
-	}
-	if transport.TLSClientConfig != nil {
-		dialer.TLSClientConfig = transport.TLSClientConfig.Clone()
-		dialer.TLSClientConfig.NextProtos = nil // a WebSocket is HTTP/1.1
+	dialer, err := realtimeDialer(ctx, transport, endpoint)
+	if err != nil {
+		return nil, NewSynthesisError(providerOpenAI, "", "finding the proxy", err, false)
 	}
 	dialer.HandshakeTimeout = base.ClientTimeout(s.Client)
 	conn, resp, err := dialer.DialContext(ctx, endpoint, header)
 	if err != nil {
 		return nil, s.realtimeDialError(ctx, err, resp, model)
 	}
-	return &realtimeSpeech{
-		conn: conn, ctx: ctx, idle: dialer.HandshakeTimeout,
-		stop: context.AfterFunc(ctx, func() { _ = conn.Close() }),
-	}, nil
+	speech := &realtimeSpeech{conn: conn, ctx: ctx, idle: dialer.HandshakeTimeout}
+	speech.more.L = &speech.mu
+	speech.stop = context.AfterFunc(ctx, func() { _ = conn.Close() })
+	return speech, nil
+}
+
+// realtimeDialer is a dialer that reaches endpoint as transport would. The
+// WebSocket library does not know a proxy that is itself behind TLS, so the
+// dialer opens that TLS before the library speaks to the proxy.
+func realtimeDialer(ctx context.Context, transport *http.Transport, endpoint string) (*websocket.Dialer, error) {
+	dialer := &websocket.Dialer{NetDialContext: transport.DialContext, NetDialTLSContext: transport.DialTLSContext}
+	if transport.TLSClientConfig != nil {
+		dialer.TLSClientConfig = transport.TLSClientConfig.Clone()
+		dialer.TLSClientConfig.NextProtos = nil // a WebSocket is HTTP/1.1
+	}
+	if transport.Proxy == nil {
+		return dialer, nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http"+strings.TrimPrefix(endpoint, "ws"), http.NoBody)
+	if err != nil {
+		return nil, err
+	}
+	proxy, err := transport.Proxy(req)
+	if err != nil || proxy == nil {
+		return dialer, err
+	}
+	dialer.NetDialTLSContext = nil // net/http does not use it through a proxy either
+	if proxy.Scheme == "https" {
+		dialer.NetDialContext = dialTLSProxy(dialer.NetDialContext, dialer.TLSClientConfig, proxy.Hostname())
+		plain := *proxy
+		plain.Scheme = "http"
+		if plain.Port() == "" {
+			plain.Host = net.JoinHostPort(plain.Hostname(), "443")
+		}
+		proxy = &plain
+	}
+	dialer.Proxy = http.ProxyURL(proxy)
+	return dialer, nil
+}
+
+type dialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
+
+// dialTLSProxy wraps dial to open TLS with the proxy at host.
+func dialTLSProxy(dial dialFunc, config *tls.Config, host string) dialFunc {
+	if dial == nil {
+		dial = (&net.Dialer{}).DialContext
+	}
+	if config == nil {
+		config = &tls.Config{MinVersion: tls.VersionTLS12}
+	}
+	config = config.Clone()
+	config.ServerName = host
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := dial(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		secure := tls.Client(conn, config)
+		if err := secure.HandshakeContext(ctx); err != nil {
+			_ = conn.Close()
+			return nil, err
+		}
+		return secure, nil
+	}
 }
 
 // realtimeRequest is the handshake: the Realtime endpoint beside the speech
@@ -364,9 +445,10 @@ func (r *realtimeSpeech) start(session realtimeSession) error {
 			return r.broken("failed to send request", err)
 		}
 	}
-	for len(r.pcm) == 0 && r.err == nil {
-		r.receive()
-	}
+	go r.listen()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.wait()
 	if len(r.pcm) > 0 {
 		return nil
 	}
@@ -377,16 +459,49 @@ func (r *realtimeSpeech) start(session realtimeSession) error {
 }
 
 // Transcript implements TranscriptReporter.
-func (r *realtimeSpeech) Transcript() string { return r.transcript }
+func (r *realtimeSpeech) Transcript() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.transcript
+}
+
+// wait returns once there is audio to read or the speech is over. The caller
+// holds mu.
+func (r *realtimeSpeech) wait() {
+	for len(r.pcm) == 0 && r.err == nil {
+		r.more.Wait()
+	}
+}
+
+// listen receives the speech until it is over, then closes the session. It does
+// not wait for Read: the API makes speech faster than it plays, and drops a
+// client that leaves it on the connection.
+func (r *realtimeSpeech) listen() {
+	defer r.Close()
+	for over := false; !over; {
+		if r.idle > 0 {
+			_ = r.conn.SetReadDeadline(time.Now().Add(r.idle))
+		}
+		_, raw, err := r.conn.ReadMessage()
+		r.mu.Lock()
+		if err != nil {
+			r.err = r.broken("the realtime session stopped answering", err)
+		} else {
+			r.receive(raw)
+		}
+		over = r.err != nil
+		r.more.Broadcast()
+		r.mu.Unlock()
+	}
+}
 
 // Read returns the speech as it arrives.
 func (r *realtimeSpeech) Read(p []byte) (int, error) {
-	for len(r.pcm) == 0 {
-		if r.err != nil {
-			_ = r.Close()
-			return 0, r.err
-		}
-		r.receive()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.wait()
+	if len(r.pcm) == 0 {
+		return 0, r.err
 	}
 	n := copy(p, r.pcm)
 	r.pcm = r.pcm[n:]
@@ -395,23 +510,13 @@ func (r *realtimeSpeech) Read(p []byte) (int, error) {
 
 // Close ends the session, whether or not the speech is finished.
 func (r *realtimeSpeech) Close() error {
-	r.closeOnce.Do(func() {
-		r.stop()
-		_ = r.conn.Close()
-	})
+	r.stop()
+	_ = r.conn.Close()
 	return nil
 }
 
 // receive takes one server event. It sets err at the end of the speech.
-func (r *realtimeSpeech) receive() {
-	if r.idle > 0 {
-		_ = r.conn.SetReadDeadline(time.Now().Add(r.idle))
-	}
-	_, raw, err := r.conn.ReadMessage()
-	if err != nil {
-		r.err = r.broken("the realtime session stopped answering", err)
-		return
-	}
+func (r *realtimeSpeech) receive(raw []byte) {
 	var e realtimeEvent
 	if err := json.Unmarshal(raw, &e); err != nil {
 		r.err = NewSynthesisError(providerOpenAI, "", "decoding a realtime event", err, true)
@@ -424,14 +529,37 @@ func (r *realtimeSpeech) receive() {
 			r.err = NewSynthesisError(providerOpenAI, "", "decoding the audio", err, true)
 			return
 		}
-		r.pcm = append(r.pcm, pcm...)
+		r.take(pcm)
 	case "response.output_audio_transcript.done":
-		r.transcript = e.Transcript
-		r.checkWords()
+		// One for each part the model speaks in.
+		r.transcript = strings.TrimSpace(r.transcript + " " + e.Transcript)
 	case "error":
 		r.err = realtimeFailure("the realtime API refused the request", e.Error)
 	case "response.done":
 		r.err = r.finished(&e)
+		r.checkWords()
+		if r.heard {
+			r.pcm = append(r.pcm, r.held[:min(len(r.held), realtimeEndSilence)]...)
+		}
+	}
+}
+
+// take queues audio up to its last sound. The silence after it is held until
+// more sound follows, because the model ends most speech with silence, seconds
+// of it at times, which would keep the next sentence waiting.
+func (r *realtimeSpeech) take(pcm []byte) {
+	r.held = append(r.held, pcm...)
+	end := len(r.held) / bytesPerSample * bytesPerSample
+	for ; end > 0; end -= bytesPerSample {
+		sample := int(int16(binary.LittleEndian.Uint16(r.held[end-bytesPerSample:]))) //nolint:gosec // G115: PCM is signed
+		if sample > realtimeSilence || sample < -realtimeSilence {
+			break
+		}
+	}
+	if end > 0 {
+		r.heard = true
+		r.pcm = append(r.pcm, r.held[:end]...)
+		r.held = append([]byte(nil), r.held[end:]...)
 	}
 }
 
@@ -477,7 +605,7 @@ func (r *realtimeSpeech) broken(msg string, err error) error {
 
 // checkWords warns when the model says other words than it was given.
 func (r *realtimeSpeech) checkWords() {
-	if r.transcript == "" || sameWords(r.transcript, r.text) {
+	if !errors.Is(r.err, io.EOF) || r.transcript == "" || sameWords(r.transcript, r.text) {
 		return
 	}
 	logger.Warn("openai tts: the model did not read the text as written",
@@ -485,16 +613,16 @@ func (r *realtimeSpeech) checkWords() {
 }
 
 // sameWords compares two texts by their letters and digits only.
-func sameWords(a, b string) bool {
-	letters := func(s string) string {
-		return strings.Map(func(c rune) rune {
-			if unicode.IsLetter(c) || unicode.IsDigit(c) || unicode.IsMark(c) {
-				return unicode.ToLower(c)
-			}
-			return -1
-		}, s)
-	}
-	return letters(a) == letters(b)
+func sameWords(a, b string) bool { return letters(a) == letters(b) }
+
+// letters is s without anything but its letters and digits, in lower case.
+func letters(s string) string {
+	return strings.Map(func(c rune) rune {
+		if unicode.IsLetter(c) || unicode.IsDigit(c) || unicode.IsMark(c) {
+			return unicode.ToLower(c)
+		}
+		return -1
+	}, s)
 }
 
 // openAIPricing returns the default price per character of model.
