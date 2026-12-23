@@ -2308,6 +2308,9 @@ func (tl *toolLoop) applyRound(
 // useTools makes rebuilt the tools array the next round is offered, and
 // decides the tool choice for it (chooseTool).
 func (tl *toolLoop) useTools(rebuilt interface{}) {
+	if rebuilt == nil {
+		tl.stage.warnToolsDropped(tl.acc.allowedTools)
+	}
 	tl.providerTools = rebuilt
 	tl.invalidateReserve()
 	tl.chooseTool(false, false)

@@ -134,6 +134,9 @@ func (tl *toolLoop) syncStable() (bool, error) {
 		tl.providerTools, tl.catalog = providerTools, catalog
 		tl.invalidateReserve()
 	}
+	if tl.providerTools == nil {
+		s.warnToolsDropped(tl.acc.allowedTools)
+	}
 	tl.prepareActive()
 	return rebuilt, nil
 }
