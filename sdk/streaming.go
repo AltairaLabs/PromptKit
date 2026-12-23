@@ -731,7 +731,7 @@ func (c *Conversation) buildStreamingResponse(
 			Role:     roleAssistant,
 			Content:  result.Response.Content,
 			Parts:    result.Response.Parts,
-			CostInfo: &result.CostInfo,
+			CostInfo: turnCost(result.Messages),
 		}
 
 		if len(result.Response.ToolCalls) > 0 {

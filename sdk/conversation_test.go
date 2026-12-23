@@ -1090,11 +1090,11 @@ func TestBuildResponse(t *testing.T) {
 				Role:    "assistant",
 				Content: "Test response",
 			},
-			CostInfo: types.CostInfo{
-				InputTokens:  10,
-				OutputTokens: 20,
-				TotalCost:    0.03,
-			},
+			Messages: []types.Message{{
+				Role:     "assistant",
+				Content:  "Test response",
+				CostInfo: &types.CostInfo{InputTokens: 10, OutputTokens: 20, TotalCost: 0.03},
+			}},
 		}
 
 		resp := conv.buildResponse(context.Background(), result, time.Now())

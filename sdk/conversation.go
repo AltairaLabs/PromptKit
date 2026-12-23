@@ -1455,7 +1455,7 @@ func (c *Conversation) buildResponse(
 			Role:     roleAssistant,
 			Content:  result.Response.Content,
 			Parts:    result.Response.Parts,
-			CostInfo: &result.CostInfo,
+			CostInfo: turnCost(result.Messages),
 		}
 		// The pipeline's Response type is narrower than types.Message and does
 		// not carry FinishReason, but ExecutionResult.Messages holds the full

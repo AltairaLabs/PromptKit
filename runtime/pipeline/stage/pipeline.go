@@ -1137,7 +1137,8 @@ func (t *completionTotals) observe(elem *StreamElement) bool {
 		return true
 	}
 	t.messageCount++
-	if elem.Message.Role == core.RoleAssistant && elem.Message.CostInfo != nil {
+	// A message loaded from history was counted by the run that made it.
+	if elem.Message.Role == core.RoleAssistant && elem.Message.CostInfo != nil && core.IsNewMessage(elem.Message) {
 		t.inputTokens += elem.Message.CostInfo.InputTokens
 		t.outputTokens += elem.Message.CostInfo.OutputTokens
 		t.totalCost += elem.Message.CostInfo.TotalCost
@@ -1706,7 +1707,7 @@ type ExecutionResult struct {
 	Messages     []types.Message              // All messages in the conversation
 	Response     *Response                    // The final response
 	Trace        ExecutionTrace               // Execution trace
-	CostInfo     types.CostInfo               // Cost information
+	CostInfo     types.CostInfo               // Cost of all of Messages, those loaded from history included
 	PendingTools []tools.PendingToolExecution // Tool calls suspended awaiting out-of-band completion
 	Metadata     map[string]interface{}       // Additional metadata
 }

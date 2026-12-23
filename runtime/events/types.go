@@ -245,7 +245,8 @@ type PipelineStartedData struct {
 	MiddlewareCount int
 }
 
-// PipelineCompletedData contains data for pipeline completion events.
+// PipelineCompletedData contains data for pipeline completion events. The cost
+// and tokens are those of this run, without any history it loaded.
 type PipelineCompletedData struct {
 	baseEventData
 	Duration     time.Duration

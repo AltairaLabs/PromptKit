@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -78,6 +79,20 @@ func turnMessagesOf(msgs []types.Message) []types.Message {
 		out = append(out, msgs[i])
 	}
 	return out
+}
+
+// turnCost is the cost of the turn that ended in msgs. ExecutionResult.CostInfo
+// includes the history the turn loaded.
+func turnCost(msgs []types.Message) *types.CostInfo {
+	var costs []*types.CostInfo
+	turn := turnMessagesOf(msgs)
+	for i := range turn {
+		if turn[i].Role == roleAssistant { // AggregateCost skips a nil cost
+			costs = append(costs, turn[i].CostInfo)
+		}
+	}
+	total := base.AggregateCost(costs...)
+	return &total
 }
 
 // CompositionOutput returns the composition's structured output for a turn that
@@ -172,7 +187,7 @@ func (r *Response) Validations() []types.ValidationResult {
 	return r.validations
 }
 
-// TokensUsed returns the total number of tokens used (input + output).
+// TokensUsed returns the total number of tokens this turn used (input + output).
 func (r *Response) TokensUsed() int {
 	if r.message == nil || r.message.CostInfo == nil {
 		return 0
@@ -180,7 +195,7 @@ func (r *Response) TokensUsed() int {
 	return r.message.CostInfo.InputTokens + r.message.CostInfo.OutputTokens
 }
 
-// InputTokens returns the number of input (prompt) tokens used.
+// InputTokens returns the number of input (prompt) tokens this turn used.
 func (r *Response) InputTokens() int {
 	if r.message == nil || r.message.CostInfo == nil {
 		return 0
@@ -188,7 +203,7 @@ func (r *Response) InputTokens() int {
 	return r.message.CostInfo.InputTokens
 }
 
-// OutputTokens returns the number of output (completion) tokens used.
+// OutputTokens returns the number of output (completion) tokens this turn used.
 func (r *Response) OutputTokens() int {
 	if r.message == nil || r.message.CostInfo == nil {
 		return 0
@@ -196,7 +211,8 @@ func (r *Response) OutputTokens() int {
 	return r.message.CostInfo.OutputTokens
 }
 
-// Cost returns the total cost in USD for this response.
+// Cost returns the total cost in USD of this turn, every model call in it
+// included. Add up the turns for the cost of a conversation.
 func (r *Response) Cost() float64 {
 	if r.message == nil || r.message.CostInfo == nil {
 		return 0
