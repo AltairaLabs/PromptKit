@@ -33,6 +33,11 @@ updates:
     ignore:
       # Internal modules are versioned by the release pipeline, not Dependabot.
       - dependency-name: "github.com/AltairaLabs/PromptKit/*"
+      # k8s.io/api 0.37 does not compile against apimachinery 0.38, and
+      # controller-runtime 0.25 needs k8s.io/api 0.37, so 0.38 here breaks
+      # projects that use both. Remove once controller-runtime moves to 0.38.
+      - dependency-name: "k8s.io/apimachinery"
+        versions: [">=0.38.0"]
 
   # Go modules - SDK
   - package-ecosystem: "gomod"
@@ -67,6 +72,11 @@ updates:
       include: "scope"
     ignore:
       - dependency-name: "github.com/AltairaLabs/PromptKit/*"
+      # k8s.io/api 0.37 does not compile against apimachinery 0.38, and
+      # controller-runtime 0.25 needs k8s.io/api 0.37, so 0.38 here breaks
+      # projects that use both. Remove once controller-runtime moves to 0.38.
+      - dependency-name: "k8s.io/apimachinery"
+        versions: [">=0.38.0"]
 
   # Go modules - A2A server
   - package-ecosystem: "gomod"
