@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"time"
 
@@ -219,7 +220,9 @@ var strictSupportedFormats = map[string]bool{
 //     would change the tool's contract; a map would accept no keys at all;
 //   - a nested free-form object: an object below the root that declares no
 //     properties and no additionalProperties, so accepts any keys. Closing it
-//     would leave it accepting none.
+//     would leave it accepting none;
+//   - an optional property. Strict mode requires every property, and a model that
+//     has to send one makes up a value for it.
 //
 // An object that declares properties but no additionalProperties keeps the
 // standard strict rewrite: that is how most hand-written schemas spell a
@@ -228,7 +231,25 @@ var strictSupportedFormats = map[string]bool{
 // not decode is left to the strict path, which sends it unchanged for the API
 // to report.
 func strictCompatible(schema json.RawMessage) bool {
-	return strictViolationOf(schema) == nil
+	return strictViolationOf(schema) == nil && !hasOptionalProperty(schema)
+}
+
+// hasOptionalProperty reports whether any object in schema has a property that
+// is not in its required list.
+func hasOptionalProperty(schema json.RawMessage) bool {
+	var doc any
+	if len(schema) == 0 || json.Unmarshal(schema, &doc) != nil {
+		return false
+	}
+	found := false
+	schemaadapt.Walk(doc, func(node map[string]any) {
+		props, _ := node["properties"].(map[string]any)
+		required, _ := node["required"].([]any)
+		for name := range props {
+			found = found || !slices.Contains(required, any(name))
+		}
+	})
+	return found
 }
 
 // strictViolation is the first thing in a schema that strict mode cannot

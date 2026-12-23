@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/schemaadapt"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -145,7 +148,7 @@ func TestBuildTooling_StrictIncompatibleToolIsSentNonStrictVerbatim(t *testing.T
 func TestBuildTooling_StrictFallbackIsPerTool(t *testing.T) {
 	got := sentTools(t, openAISpec("completions"), []*providers.ToolDescriptor{
 		desc("dream_propose", dreamProposeSchema),
-		desc("get_weather", `{"type":"object","properties":{"city":{"type":"string"}}}`),
+		desc("get_weather", `{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`),
 	})
 	assert.JSONEq(t, `[
 	  {"type":"function","function":{"name":"dream_propose","description":"d","parameters":`+dreamProposeSchema+`}},
@@ -153,6 +156,18 @@ func TestBuildTooling_StrictFallbackIsPerTool(t *testing.T) {
 	    "parameters":{"type":"object","properties":{"city":{"type":"string"}},
 	      "additionalProperties":false,"required":["city"]}}}
 	]`, got)
+}
+
+// requireEveryProperty lists every property as required, so that an optional one
+// is never the reason a schema is sent non-strict
+// (TestBuildTooling_OptionalParametersStayOptional covers that).
+func requireEveryProperty(t *testing.T, schema string) string {
+	t.Helper()
+	return string(schemaadapt.Rewrite(json.RawMessage(schema), func(node map[string]any) {
+		if props, _ := node["properties"].(map[string]any); len(props) > 0 {
+			node["required"] = slices.Sorted(maps.Keys(props))
+		}
+	}))
 }
 
 // Each shape strict mode cannot express sends its tool non-strict and
@@ -185,6 +200,7 @@ func TestBuildTooling_StrictCompatibilityIsDecidedBySchema(t *testing.T) {
 	}
 	for name, schema := range nonStrict {
 		t.Run("non-strict: "+name, func(t *testing.T) {
+			schema := requireEveryProperty(t, schema)
 			got := sentTools(t, openAISpec("completions"), []*providers.ToolDescriptor{desc("t", schema)})
 			assert.JSONEq(t, `[{"type":"function","function":{"name":"t","description":"d","parameters":`+
 				schema+`}}]`, got)
@@ -223,7 +239,8 @@ func TestBuildTooling_StrictCompatibilityIsDecidedBySchema(t *testing.T) {
 	}
 	for name, tc := range strict {
 		t.Run("strict: "+name, func(t *testing.T) {
-			got := sentTools(t, openAISpec("completions"), []*providers.ToolDescriptor{desc("t", tc.schema)})
+			got := sentTools(t, openAISpec("completions"), []*providers.ToolDescriptor{
+				desc("t", requireEveryProperty(t, tc.schema))})
 			assert.JSONEq(t, `[{"type":"function","function":{"name":"t","description":"d","strict":true,`+
 				`"parameters":`+tc.want+`}}]`, got)
 		})

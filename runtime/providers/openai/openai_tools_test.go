@@ -111,7 +111,7 @@ func TestOpenAIBuildTooling_Empty(t *testing.T) {
 func TestOpenAIBuildTooling_SingleTool(t *testing.T) {
 	provider := NewToolProvider("test", "gpt-4", "https://api.openai.com/v1", providers.ProviderDefaults{}, false, nil, nil)
 
-	schema := json.RawMessage(`{"type": "object", "properties": {"query": {"type": "string"}}}`)
+	schema := json.RawMessage(`{"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}`)
 	descriptors := []*providers.ToolDescriptor{
 		{
 			Name:        "search",
