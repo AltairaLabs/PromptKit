@@ -1179,12 +1179,12 @@ func init() {
 			)
 			return applySpecConfig(tp, spec)
 		},
-		func(spec providers.ProviderSpec) (providers.Provider, error) {
+		providers.NeedsPlatformCredential(func(spec providers.ProviderSpec) (providers.Provider, error) {
 			tp := NewToolProvider(
 				spec.ID, spec.Model, spec.BaseURL, spec.Defaults, spec.IncludeRawOutput,
 			)
 			return applySpecConfig(tp, spec)
-		},
+		}),
 	)
 	providers.RegisterProviderFactory("claude", func(spec providers.ProviderSpec) (providers.Provider, error) {
 		if err := validateDefaults(spec.Defaults); err != nil {

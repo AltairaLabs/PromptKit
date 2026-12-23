@@ -204,7 +204,8 @@ func (p *Provider) sampling(req *providers.PredictionRequest) providers.Sampling
 	})
 }
 
-// NewProvider creates a new OpenAI provider
+// NewProvider creates a new OpenAI provider. An empty baseURL is OpenAI's own
+// API.
 func NewProvider(id, model, baseURL string, defaults providers.ProviderDefaults, includeRawOutput bool) *Provider {
 	return NewProviderWithConfig(id, model, baseURL, defaults, includeRawOutput, nil)
 }
@@ -286,12 +287,14 @@ func defaultUnsupportedParams(cfg *ProviderConfig) []string {
 	return unsupported
 }
 
-// platformBaseURL returns cfg.BaseURL, or the platform-derived base URL
-// (Azure, Bedrock, Vertex) when it is empty and the platform config allows.
+// platformBaseURL returns cfg.BaseURL. When that is empty it is OpenAI's own
+// API, or on a platform the URL derived from the platform config, if it allows.
 func platformBaseURL(cfg *ProviderConfig) string {
 	baseURL := cfg.BaseURL
 	if baseURL == "" {
 		switch {
+		case cfg.Platform == "":
+			baseURL = providers.DefaultBaseURL("openai")
 		case cfg.Platform == azurePlatform && cfg.PlatformConfig != nil && cfg.PlatformConfig.Endpoint != "":
 			baseURL = credentials.AzureOpenAIEndpoint(cfg.PlatformConfig.Endpoint, cfg.Model)
 		case cfg.Platform == bedrockPlatform && cfg.PlatformConfig != nil && cfg.PlatformConfig.Region != "":
@@ -312,9 +315,17 @@ func platformBaseURL(cfg *ProviderConfig) string {
 
 // NewProviderFromConfig creates a provider from a full config struct.
 func NewProviderFromConfig(cfg *ProviderConfig) *Provider {
+	host := providers.HostingPlatform(cfg.Platform, cfg.PlatformConfig)
+	if host != "" && host != cfg.Platform {
+		named := *cfg
+		named.Platform = host
+		cfg = &named
+	}
 	var bp providers.BaseProvider
 	var apiKey string
-	if cfg.Credential != nil {
+	// The platform's own address never gets OpenAI's key. A base URL is a server
+	// the caller chose, and gets it as it does off a platform.
+	if cfg.Credential != nil || (host != "" && cfg.BaseURL == "") {
 		bp, apiKey = providers.NewBaseProviderWithCredential(
 			cfg.ID, cfg.IncludeRawOutput, httpClientTimeout, cfg.Credential,
 		)

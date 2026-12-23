@@ -160,6 +160,14 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Providers: an empty base URL in Go is the default
+
+A Go constructor given an empty base URL, such as `openai.NewProvider("openai", model, "", defaults, false)`, failed on its first call with `unsupported protocol scheme`. It now uses the vendor's own API, or the local port for `ollama` and `vllm`, as a provider in a config file always did. `providers.DefaultBaseURL(type)` returns the address. No change is needed.
+
+An `openai`, `claude` or `gemini` spec in Go that names Azure, Bedrock or Vertex and has neither a credential nor a base URL is now refused when it is built: `openai provider "p" on azure needs a platform credential`.
+
+The platform now counts in any letter case, and when only `PlatformConfig.Type` names it. Such a provider used to call the vendor's own API, with the environment's key or the platform's credential. It now calls the platform. If you want the vendor's API, remove the platform. Resolve the credential with `credentials.Resolve`, as the SDK does.
+
 ### OpenAI: optional tool parameters are optional
 
 A tool sent to OpenAI in strict mode had every optional parameter marked as required, so the model made up a value for each, such as `head: 0`. A tool with an optional parameter, at any depth, now goes out as written, without strict mode. Tools whose parameters are all required stay strict. Your tools will stop receiving values the model invented. To keep strict mode's guarantee for such tools, set `additional_config.strict_tools: true` and accept that the model always sends every parameter. In your own tool, you can instead list the parameter in `required` and let it be null, as in `"type": ["number", "null"]`.

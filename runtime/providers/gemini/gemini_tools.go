@@ -1128,7 +1128,7 @@ func init() {
 				}
 				return tp, nil
 			},
-			func(spec providers.ProviderSpec) (providers.Provider, error) {
+			providers.NeedsPlatformCredential(func(spec providers.ProviderSpec) (providers.Provider, error) {
 				tp := NewToolProvider(
 					spec.ID, spec.Model, spec.BaseURL, spec.Defaults, spec.IncludeRawOutput,
 				)
@@ -1148,7 +1148,7 @@ func init() {
 					return nil, err
 				}
 				return tp, nil
-			},
+			}),
 		),
 	))
 }

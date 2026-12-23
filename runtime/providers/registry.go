@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -160,15 +161,18 @@ type ProviderSpec struct {
 	BaseDir string
 
 	// Credential holds the resolved credential for this provider.
-	// If nil, providers fall back to environment variable lookup.
+	// If nil, providers fall back to environment variable lookup, except on
+	// Azure, Bedrock and Vertex: openai, claude and gemini are refused there
+	// without a credential unless BaseURL is set.
 	Credential Credential
 
 	// Platform identifies the hosting platform (e.g., "bedrock", "vertex", "azure").
-	// Empty string means direct API access to the provider.
+	// When it is empty, PlatformConfig.Type names the platform. With neither, the
+	// provider calls its own API directly.
 	Platform string
 
-	// PlatformConfig holds platform-specific configuration.
-	// Only set when Platform is non-empty.
+	// PlatformConfig holds platform-specific configuration. Its Type names the
+	// platform when Platform is empty.
 	PlatformConfig *PlatformConfig
 
 	// UnsupportedParams lists sampling parameters the model does not take
@@ -377,34 +381,21 @@ type MediaScoped interface {
 	WithMediaSettings(MediaSettings) Provider
 }
 
-// openAIBuildsPlatformBaseURL reports whether the openai factory derives the
-// base URL itself from PlatformConfig — Azure's deployment URL, Bedrock's
-// regional invoke URL, Vertex's Model Garden endpoint.
-//
-// For those, applying the api.openai.com default here would clobber spec.BaseURL
-// and make the platform branch in NewProviderFromConfig unreachable (#1010).
-// Kept as a named list because the failure is silent: the provider constructs
-// fine and simply talks to the wrong host. A platform added to the factory's
-// switch and forgotten here looks implemented and is not (#1768).
-func openAIBuildsPlatformBaseURL(platform string) bool {
-	switch platform {
-	case platformAzure, platformBedrock, platformVertex:
-		return true
-	default:
-		return false
-	}
-}
-
 // CreateProviderFromSpec creates a provider implementation from a spec.
 // A spec that sets BaseURL gets the credential its config names or none, never
 // the type's default environment variable (credentials.ForBaseURL).
 // It fills in spec.BaseURL with the type's default (OpenAI, Gemini, Claude,
-// Ollama and vLLM have one) when it is empty, calls the factory registered for
+// Ollama and vLLM have one) when it is empty, except on a hosting platform,
+// whose address the factory derives from PlatformConfig. It calls the factory registered for
 // spec.Type, then applies the spec's timeouts, stream retry and concurrency
 // settings, stream observer, HTTP transport, rate limit, custom headers, media
 // storage and message metadata template to the provider. It returns an UnsupportedProviderError
 // when no factory is registered for spec.Type.
 func CreateProviderFromSpec(spec ProviderSpec) (Provider, error) {
+	if host := HostingPlatform(spec.Platform, spec.PlatformConfig); host != "" &&
+		(isVendorChatType(spec.Type) || IgnoresPlatform(spec.Type)) {
+		spec.Platform = host
+	}
 	if spec.Platform != "" && spec.BaseURL == "" && IgnoresPlatform(spec.Type) {
 		// The call goes to the type's default address, not to the platform. With
 		// a base_url the host chose the credential for that server.
@@ -434,49 +425,73 @@ func CreateProviderFromSpec(spec ProviderSpec) (Provider, error) {
 	return provider, nil
 }
 
-// providerTypeOpenAI is the provider type name of the OpenAI provider.
-const providerTypeOpenAI = "openai"
+// Provider type names of the vendor chat providers.
+const (
+	providerTypeOpenAI = "openai"
+	providerTypeClaude = "claude"
+	providerTypeGemini = "gemini"
+)
 
 // defaultBaseURLForSpec returns spec.BaseURL, or the provider type's default
 // base URL when it is empty.
 func defaultBaseURLForSpec(spec *ProviderSpec) string {
-	// Use default base URLs if not specified.
-	baseURL := spec.BaseURL
-	if baseURL == "" {
-		switch spec.Type {
-		case providerTypeOpenAI:
-			if !openAIBuildsPlatformBaseURL(spec.Platform) {
-				baseURL = "https://api.openai.com/v1"
-			}
-		case "gemini":
-			// Skip the AI Studio default for Vertex — the gemini
-			// factory builds the publisher-models URL from
-			// PlatformConfig.Region+Project. Same #1010 root cause as
-			// openai+azure: the default would clobber spec.BaseURL
-			// and make the Vertex branch unreachable.
-			if spec.Platform != platformVertex {
-				baseURL = DefaultGeminiBaseURL
-			}
-		case "claude":
-			// Skip the api.anthropic.com default for hyperscaler-hosted
-			// Anthropic — the claude factory builds the platform URL from
-			// PlatformConfig (Vertex: publishers/anthropic/models; Azure:
-			// openai/deployments/{deployment}; Bedrock:
-			// bedrock-runtime.{region}.amazonaws.com). Same #1010 root cause.
-			// See #1029 for the Bedrock case that previously fell through.
-			if spec.Platform != platformVertex && spec.Platform != platformAzure &&
-				spec.Platform != platformBedrock {
-				baseURL = "https://api.anthropic.com"
-			}
-		case "ollama":
-			baseURL = "http://localhost:11434"
-		case "vllm":
-			baseURL = "http://localhost:8000"
-		case "mock":
-			// No base URL needed for mock provider
-		}
+	if spec.BaseURL != "" {
+		return spec.BaseURL
 	}
-	return baseURL
+	// A hosting platform gets no vendor address: the factory builds the
+	// platform's own from PlatformConfig when the base URL is empty (#1010,
+	// #1029), and when it cannot, the platform's credential must not go to the
+	// vendor.
+	// Nor does the credential of a platform this package does not know.
+	hosted := HostingPlatform(spec.Platform, spec.PlatformConfig) != "" ||
+		(spec.Platform != "" && credentials.IsNonKey(spec.Credential))
+	if hosted && isVendorChatType(spec.Type) {
+		return ""
+	}
+	return DefaultBaseURL(spec.Type)
+}
+
+// isVendorChatType reports whether a provider type calls a vendor's own API
+// when it runs on no platform.
+func isVendorChatType(providerType string) bool {
+	switch providerType {
+	case providerTypeOpenAI, providerTypeClaude, providerTypeGemini:
+		return true
+	}
+	return false
+}
+
+// HostingPlatform returns the platform a chat provider is hosted on, azure,
+// bedrock or vertex, or "" when it is on none. The name is platform or, when
+// that is empty, pc.Type, in any case. Any other name is a label, not a host.
+func HostingPlatform(platform string, pc *PlatformConfig) string {
+	if platform == "" && pc != nil {
+		platform = pc.Type
+	}
+	switch name := strings.ToLower(platform); name {
+	case platformAzure, platformBedrock, platformVertex:
+		return name
+	}
+	return ""
+}
+
+// DefaultBaseURL returns the address a chat provider type uses when it is given
+// no base URL and no platform: the vendor's own API, or for ollama and vllm
+// the port each serves on locally. It is "" for a type that has none.
+func DefaultBaseURL(providerType string) string {
+	switch providerType {
+	case providerTypeOpenAI:
+		return "https://api.openai.com/v1"
+	case providerTypeClaude:
+		return "https://api.anthropic.com" // the provider adds /v1
+	case providerTypeGemini:
+		return DefaultGeminiBaseURL
+	case "ollama":
+		return "http://localhost:11434"
+	case "vllm":
+		return "http://localhost:8000"
+	}
+	return ""
 }
 
 // applySpecConfig applies the spec's optional runtime settings (timeouts,
@@ -677,6 +692,19 @@ func IgnoreEmbeddingPlatforms(providerType string, inner EmbeddingProviderFactor
 // environment-variable-based constructors.
 func (s *ProviderSpec) HasCredential() bool {
 	return s.Credential != nil && s.Credential.Type() != "none"
+}
+
+// NeedsPlatformCredential wraps the factory a vendor's provider type uses
+// without a credential. A spec hosted on a platform is refused there: built
+// without its platform, the provider would call the vendor with the key in the
+// environment. One with a base URL still names where it calls, and is built.
+func NeedsPlatformCredential(inner ProviderFactory) ProviderFactory {
+	return func(spec ProviderSpec) (Provider, error) {
+		if host := HostingPlatform(spec.Platform, spec.PlatformConfig); host != "" && spec.BaseURL == "" {
+			return nil, fmt.Errorf("%s provider %q on %s needs a platform credential", spec.Type, spec.ID, host)
+		}
+		return inner(spec)
+	}
 }
 
 // CredentialFactory builds a ProviderFactory that calls withCred when the spec
