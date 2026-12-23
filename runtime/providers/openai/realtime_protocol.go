@@ -300,6 +300,11 @@ type UsageInfo struct {
 		CachedTokens int `json:"cached_tokens"`
 		TextTokens   int `json:"text_tokens"`
 		AudioTokens  int `json:"audio_tokens"`
+		// CachedTokensDetails splits CachedTokens by what was cached.
+		CachedTokensDetails struct {
+			TextTokens  int `json:"text_tokens"`
+			AudioTokens int `json:"audio_tokens"`
+		} `json:"cached_tokens_details"`
 	} `json:"input_token_details"`
 	OutputTokenDetails struct {
 		TextTokens  int `json:"text_tokens"`

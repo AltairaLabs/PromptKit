@@ -1,10 +1,12 @@
 package openai
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 )
@@ -42,7 +44,7 @@ func TestRealtimeCost_PricesCachedTokens(t *testing.T) {
 	u.OutputTokenDetails.AudioTokens = 400
 	u.OutputTokenDetails.TextTokens = 100
 
-	ci := realtimeCostInfo(u, 0, 0)
+	ci := realtimeCostInfo("gpt-realtime", u, 0, 0)
 
 	assert.Equal(t, 200.0, ci.Quantities[base.UnitCacheReadToken])
 	assert.Equal(t, 700.0, ci.Quantities[base.UnitAudioInputToken])
@@ -52,7 +54,7 @@ func TestRealtimeCost_PricesCachedTokens(t *testing.T) {
 
 // TestRealtimeCost_NilUsageReturnsNil verifies the nil-usage short-circuit.
 func TestRealtimeCost_NilUsageReturnsNil(t *testing.T) {
-	if realtimeCostInfo(nil, 0, 0) != nil {
+	if realtimeCostInfo("gpt-realtime", nil, 0, 0) != nil {
 		t.Fatal("expected nil cost for nil usage")
 	}
 }
@@ -180,7 +182,7 @@ func TestRealtimeCost_DollarAmounts(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := realtimeCostInfo(tt.usage, tt.inOverride, tt.outOverride)
+			got := realtimeCostInfo("gpt-realtime", tt.usage, tt.inOverride, tt.outOverride)
 			if got == nil {
 				t.Fatal("expected non-nil cost")
 			}
@@ -201,17 +203,17 @@ func TestRealtimeCost_DollarAmounts(t *testing.T) {
 // same token count costs ~8x more billed as audio than as text. The
 // missing-breakdown fallback deliberately errs toward the audio (higher) side.
 func TestRealtimeCost_AudioVsTextMisbill(t *testing.T) {
-	asAudio := realtimeCostInfo(usageWith(1000, 0, 1000, 0, 0, 0), 0, 0)
-	asText := realtimeCostInfo(usageWith(1000, 0, 0, 1000, 0, 0), 0, 0)
+	asAudio := realtimeCostInfo("gpt-realtime", usageWith(1000, 0, 1000, 0, 0, 0), 0, 0)
+	asText := realtimeCostInfo("gpt-realtime", usageWith(1000, 0, 0, 1000, 0, 0), 0, 0)
 
 	if asAudio.InputCostUSD <= asText.InputCostUSD {
 		t.Fatalf("audio billing (%v) should exceed text billing (%v)",
 			asAudio.InputCostUSD, asText.InputCostUSD)
 	}
 	ratio := asAudio.InputCostUSD / asText.InputCostUSD
-	if !approxEqual(ratio, defaultAudioInputCostPer1K/defaultTextInputCostPer1K) {
+	if !approxEqual(ratio, 8.0) {
 		t.Errorf("audio/text ratio = %v, want %v", ratio,
-			defaultAudioInputCostPer1K/defaultTextInputCostPer1K)
+			8.0)
 	}
 }
 
@@ -239,7 +241,37 @@ func TestRealtimeSession_calculateCost_DelegatesOverrides(t *testing.T) {
 // real token counts. The headlines used to count text alone, so a voice session
 // showed almost no tokens in metrics and telemetry.
 func TestRealtimeCost_HeadlineTokensIncludeAudio(t *testing.T) {
-	ci := realtimeCostInfo(usageWith(1000, 500, 800, 200, 400, 100), 0, 0)
+	ci := realtimeCostInfo("gpt-realtime", usageWith(1000, 500, 800, 200, 400, 100), 0, 0)
 	assert.Equal(t, 1000, ci.InputTokens)
 	assert.Equal(t, 500, ci.OutputTokens)
+}
+
+// Every model has its own prices, and cached audio, which is most of the input
+// of a long call, costs a fraction of fresh audio. The usage is the fourth turn
+// of a live gpt-realtime-2.1-mini session on 2026-12-23.
+func TestRealtimeSession_PricesItsModel(t *testing.T) {
+	var usage UsageInfo
+	require.NoError(t, json.Unmarshal([]byte(`{"total_tokens": 3237, "input_tokens": 3025, "output_tokens": 212,
+		"input_token_details": {"text_tokens": 1973, "audio_tokens": 1052, "image_tokens": 0, "cached_tokens": 2688,
+			"cached_tokens_details": {"text_tokens": 1920, "audio_tokens": 768, "image_tokens": 0}},
+		"output_token_details": {"text_tokens": 72, "audio_tokens": 140, "reasoning_tokens": 27}}`), &usage))
+	// Fresh text 53, cached text 1920, fresh audio 284, cached audio 768.
+	type cost struct{ in, cached, out float64 }
+	mini := cost{in: 0.0028718, cached: 0.0003456, out: 0.0029728}
+	first := cost{in: 0.0093, cached: 0.0010752, out: 0.010112}
+	second := cost{in: 0.0093, cached: 0.0010752, out: 0.010688}
+	for model, want := range map[string]cost{
+		"gpt-realtime-2.1-mini": mini, "gpt-realtime-mini-2025-12-15": mini,
+		"gpt-realtime-2.1": second, "gpt-realtime-2": second,
+		"gpt-realtime": first, "gpt-realtime-1.5": first, "gpt-realtime-2025-08-28": first, "support-mini-bot": first,
+	} {
+		got := (&RealtimeSession{config: RealtimeSessionConfig{Model: model}}).calculateCost(&usage)
+		assert.InDelta(t, want.in, got.InputCostUSD, 1e-9, model)
+		assert.InDelta(t, want.cached, got.CachedCostUSD, 1e-9, model)
+		assert.InDelta(t, want.out, got.OutputCostUSD, 1e-9, model)
+		assert.InDelta(t, want.in+want.cached+want.out, got.TotalCost, 1e-9, model)
+		assert.Equal(t, 337, got.InputTokens)
+		assert.Equal(t, 2688, got.CachedTokens)
+		assert.Equal(t, 212, got.OutputTokens)
+	}
 }

@@ -391,7 +391,7 @@ func TestSpeakOutOfBand_RequestsAResponseOutsideTheConversation(t *testing.T) {
 	usage.OutputTokenDetails.TextTokens = 10
 	usage.OutputTokenDetails.AudioTokens = 50
 	require.NotNil(t, r.speech.Cost)
-	assert.Equal(t, realtimeCostInfo(usage, 0, 0), r.speech.Cost)
+	assert.Equal(t, realtimeCostInfo(session.config.Model, usage, 0, 0), r.speech.Cost)
 	assert.Positive(t, r.speech.Cost.TotalCost)
 }
 

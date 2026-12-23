@@ -1192,8 +1192,8 @@ func (s *RealtimeSession) handleRateLimits(e *RateLimitsUpdatedEvent) {
 }
 
 // calculateCost delegates to the pure realtimeCostInfo, passing the
-// session's per-1K audio-rate overrides (0 ⇒ use the GA defaults). The money
+// session's per-1K audio-rate overrides (0 ⇒ use the model's own). The money
 // math lives in realtime_cost.go so it can be unit-tested in isolation.
 func (s *RealtimeSession) calculateCost(usage *UsageInfo) *types.CostInfo {
-	return realtimeCostInfo(usage, s.inputCostPer1K, s.outputCostPer1K)
+	return realtimeCostInfo(s.config.Model, usage, s.inputCostPer1K, s.outputCostPer1K)
 }
