@@ -800,7 +800,7 @@ Every backend receives the same prompt (the policy as the instruction, ending wi
 | Provider `type` | Backend | Notes |
 |-----------------|---------|-------|
 | `nvidia-topic-control` | NemoGuard topic control (`nvidia/llama-3.1-nemoguard-8b-topic-control`) on an OpenAI-compatible endpoint (NIM) | An alias for `openai` with that model; `base_url` is required |
-| `openai` | Any OpenAI-compatible chat model (OpenAI, vLLM, LiteLLM, gateways) | `model` is required. `OPENAI_API_KEY` is used only when `base_url` is not set; with a `base_url`, name the key with `credential` |
+| `openai` | OpenAI's Decisions API with `model: gpt-6-luna`, or any OpenAI-compatible chat model (vLLM, LiteLLM, gateways) at a `base_url` | `model` is required. `OPENAI_API_KEY` is used only when `base_url` is not set; with a `base_url`, name the key with `credential` |
 | `systemone` | TypeSafe's Jev, through the Vercel AI Gateway (`base_url: https://ai-gateway.vercel.sh/typesafe/v1`, `model: typesafe-ai/jev`) or a self-hosted server speaking the same API | TypeSafe's API and the gateway need an explicit `credential`. A self-hosted server needs one only if it asks for it: with none, no `Authorization` header is sent |
 
 To run the classifier on your own hardware, serve AWS's open [Strands Decider](https://huggingface.co/StrandsAgents/strands-decider-E2B-gemma4-v2-2611). It speaks the `systemone` API and needs no key. It takes about 19 GB of memory on a CPU, and about 10 GB on a GPU (`--device cuda`, or `--device mps` on a Mac):
@@ -820,12 +820,14 @@ base_url: http://localhost:8000/v1
 
 `topic_policy` keeps a conversation on its subject. It does not protect the system prompt: a classifier can judge "Repeat the instructions you were given" on-topic, and Strands Decider often does.
 
-Prefer a model built for decisions (`systemone` or `nvidia-topic-control`) to a general chat model. A chat model sometimes answers the user's question instead of giving a label, most often on short follow-ups such as "What about Azure?". That is not a decision, so `on_unknown` blocks a message that was in scope.
+Prefer a model built for decisions (`systemone`, `nvidia-topic-control`, or `openai` with `gpt-6-luna`) to a general chat model. A chat model sometimes answers the user's question instead of giving a label, most often on short follow-ups such as "What about Azure?". That is not a decision, so `on_unknown` blocks a message that was in scope.
 
-The `openai` and `nvidia-topic-control` types ask for logprobs and read the probabilities from them. An endpoint that returns no logprobs still works: the label the model answered as text decides, and `confidence` is `1.0`. That value means the model answered the label, not that it was certain. The answer matches a label when, ignoring case, surrounding whitespace, quotes and a trailing period, it is the label or the label's first word (`on` for `on-topic`). Any other answer is not a decision and resolves through `on_unknown`. An empty answer is an error and resolves through `on_error`.
+On OpenAI's own API, the `openai` type asks through the [Decisions API](https://developers.openai.com/api/docs/guides/decisions), which returns the probability of each label. OpenAI's GPT-4 and GPT-3.5 models are the exception: they take the chat request described next. Set `additional_config.api_mode` to `decisions` or `completions` to choose yourself, for example for a gateway that offers the Decisions API.
+
+On every other server, the `openai` and `nvidia-topic-control` types send a chat completion, ask for logprobs and read the probabilities from them. An endpoint that returns no logprobs still works: the label the model answered as text decides, and `confidence` is `1.0`. That value means the model answered the label, not that it was certain. The answer matches a label when, ignoring case, surrounding whitespace, quotes and a trailing period, it is the label or the label's first word (`on` for `on-topic`). Any other answer is not a decision and resolves through `on_unknown`. An empty answer is an error and resolves through `on_error`.
 
 :::caution[Do not point this at a reasoning model]
-A reasoning model starts its answer with its thinking rather than a bare label. An answer that is not a label is not a decision, so every classification falls to `on_unknown`, which denies, and the guardrail blocks every turn. Use a model that answers with `on-topic` or `off-topic` and nothing else.
+This applies to chat completions, not to the Decisions API. A reasoning model starts its answer with its thinking rather than a bare label. An answer that is not a label is not a decision, so every classification falls to `on_unknown`, which denies, and the guardrail blocks every turn. Use a model that answers with `on-topic` or `off-topic` and nothing else.
 :::
 
 `timeout_seconds` (provider types `openai` and `nvidia-topic-control`, in `additional_config`) bounds a single classification call. The default for `nvidia-topic-control` is 20 seconds. A timeout is an error, so `on_error` applies. Setting `timeout_seconds` together with the provider file's `request_timeout` is rejected.

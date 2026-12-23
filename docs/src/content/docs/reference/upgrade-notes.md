@@ -171,6 +171,15 @@ Google [shut down](https://ai.google.dev/gemini-api/docs/deprecations) every Ima
 | Set a `base_url` for a server that serves an `imagen-*` model | none if you name that model. If you set no `model`, name it now |
 | Read the cost of an image | it comes from the tokens used, not a flat rate per image. `Quantities["image"]` is still there. `pricing` in the provider config applies when both its rates are set, per 1,000 tokens |
 
+### Inference: `openai` uses OpenAI's Decisions API
+
+An `openai` provider with `role: inference` reads label probabilities from a one-token chat completion. OpenAI's current models refuse that request, and it [shuts down](https://developers.openai.com/api/docs/deprecations) the last ones that take it, such as `gpt-4o-mini` and `gpt-4.1-mini`, on January 14, 2027. On OpenAI's own API the provider now uses the Decisions API for every model but the GPT-4 and GPT-3.5 ones.
+
+| If you | Change |
+|---|---|
+| Use a GPT-4 model on OpenAI, for `topic_policy` or your own checks | set `model: gpt-6-luna` before January 14. Its probabilities differ, so check any threshold you set |
+| Set a `base_url` for vLLM, LiteLLM, NemoGuard or a gateway | none. For a gateway that offers the Decisions API, you can set `additional_config.api_mode: decisions` |
+
 ### Speech: OpenAI's models stop working on January 6, 2027
 
 OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` on that date, whatever PromptKit version you run. No model replaces them on the same API. An `openai` TTS provider now logs a warning when it is created, and the error OpenAI returns after the date says what happened. Move to an `elevenlabs`, `cartesia` or `gemini` TTS provider. Azure and servers at your own `base_url` are not affected by this date.
