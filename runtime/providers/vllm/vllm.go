@@ -47,7 +47,7 @@ const (
 const vllmHTTPTimeout = 120 * time.Second
 
 // NewProvider creates a new vLLM provider. An empty baseURL is
-// http://localhost:8000.
+// port 8000 on localhost.
 func NewProvider(
 	id, model, baseURL string,
 	defaults providers.ProviderDefaults,

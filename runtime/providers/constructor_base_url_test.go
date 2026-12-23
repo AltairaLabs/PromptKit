@@ -2,6 +2,8 @@ package providers_test
 
 import (
 	"net/http"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -68,37 +70,77 @@ func TestConstructors_EmptyBaseURLIsTheDefault(t *testing.T) {
 }
 
 // A platform whose address cannot be worked out does not fall back to the
-// vendor's: its credential is not for that server.
+// vendor's: its credential is not for that server. Nor does one named only in
+// its config, which is the platform all the same.
 func TestConstructors_PlatformHasNoVendorDefault(t *testing.T) {
 	d, cred := providers.ProviderDefaults{}, tenantCredential{}
-	for name, p := range map[string]providers.Provider{
-		"openai on azure":  openai.NewProviderWithCredential("p", "m", "", d, false, cred, "azure", nil),
-		"claude on vertex": claude.NewProviderWithCredential("p", "m", "", d, false, cred, "vertex", nil),
-		"gemini on vertex": gemini.NewProviderWithCredential("p", "m", "", d, false, cred, "vertex", nil),
-		"openai, platform only in its config": openai.NewProviderWithCredential("p", "m", "", d, false, cred, "",
-			&providers.PlatformConfig{Type: "azure"}),
-		"claude, platform only in its config": claude.NewProviderWithCredential("p", "m", "", d, false, cred, "",
-			&providers.PlatformConfig{Type: "vertex"}),
-		"gemini, platform only in its config": gemini.NewProviderWithCredential("p", "m", "", d, false, cred, "",
-			&providers.PlatformConfig{Type: "vertex"}),
+	azure := &providers.PlatformConfig{Type: "azure", Endpoint: "https://res.openai.azure.com"}
+	vertex := &providers.PlatformConfig{Type: "vertex", Project: "p", Region: "us-east5"}
+	for name, tc := range map[string]struct {
+		p        providers.Provider
+		wantHost string
+	}{
+		"openai, no endpoint": {openai.NewProviderWithCredential("p", "m", "", d, false, cred, "azure", nil), ""},
+		"claude, no project":  {claude.NewProviderWithCredential("p", "m", "", d, false, cred, "vertex", nil), ""},
+		"gemini, no project":  {gemini.NewProviderWithCredential("p", "m", "", d, false, cred, "vertex", nil), ""},
+		"openai, config only": {openai.NewProviderWithCredential("p", "m", "", d, false, cred, "", azure), "res.openai.azure.com"},
+		"claude, config only": {claude.NewProviderWithCredential("p", "m", "", d, false, cred, "", vertex), "us-east5-aiplatform.googleapis.com"},
+		"gemini, config only": {gemini.NewProviderWithCredential("p", "m", "", d, false, cred, "", vertex), "us-east5-aiplatform.googleapis.com"},
+		"openai, upper case":  {openai.NewProviderWithCredential("p", "m", "", d, false, cred, "Azure", azure), "res.openai.azure.com"},
+		"an unknown platform": {openai.NewProviderWithCredential("p", "m", "", d, false, cred, "other", nil), ""},
 	} {
-		assert.NotRegexp(t, `openai\.com|anthropic\.com|googleapis\.com`, calledURL(t, p), name)
+		t.Run(name, func(t *testing.T) {
+			u, err := url.Parse(calledURL(t, tc.p))
+			if tc.wantHost == "" {
+				require.Error(t, err, "no address")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantHost, u.Host)
+		})
 	}
 }
 
-// A spec on a platform never becomes a call to the vendor: without a credential
-// it is refused, and an unknown platform gets no address.
-func TestSpec_PlatformHasNoVendorDefault(t *testing.T) {
+// Without a credential a platform host is not sent OpenAI's key.
+func TestConstructors_PlatformGetsNoVendorKey(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "FROM-ENV")
+	p := openai.NewProviderFromConfig(&openai.ProviderConfig{ID: "p", Model: "m",
+		PlatformConfig: &providers.PlatformConfig{Type: "azure", Endpoint: "https://res.openai.azure.com"}})
+	var hdr http.Header
+	p.SetHTTPTransport(roundTrip(func(r *http.Request) (*http.Response, error) {
+		hdr = r.Header
+		return &http.Response{StatusCode: http.StatusBadRequest, Body: http.NoBody, Request: r}, nil
+	}))
+	_, _ = p.Predict(t.Context(), providers.PredictionRequest{
+		Messages: []types.Message{{Role: "user", Content: "hi"}}, MaxTokens: 5})
+	require.NotNil(t, hdr, "no request was made")
+	assert.Empty(t, strings.TrimPrefix(hdr.Get("Authorization"), "Bearer "))
+}
+
+// A spec on a platform without a credential is refused, so it never becomes a
+// call to the vendor. A label that is no host leaves the type on the vendor's
+// API, and a host's own type decides for itself.
+func TestSpec_PlatformNeedsItsCredential(t *testing.T) {
 	for _, name := range []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"} {
 		t.Setenv(name, "FROM-ENV")
 	}
 	for typ, platform := range map[string]string{"openai": "azure", "claude": "azure", "gemini": "vertex"} {
-		_, err := providers.CreateProviderFromSpec(providers.ProviderSpec{ID: "p", Type: typ, Model: "m", Platform: platform})
-		require.EqualError(t, err, typ+` provider "p" on `+platform+` needs a platform credential`)
+		for _, spec := range []providers.ProviderSpec{
+			{ID: "p", Type: typ, Model: "m", Platform: platform},
+			{ID: "p", Type: typ, Model: "m", PlatformConfig: &providers.PlatformConfig{Type: platform}},
+		} {
+			_, err := providers.CreateProviderFromSpec(spec)
+			require.EqualError(t, err, typ+` provider "p" on `+platform+` needs a platform credential`)
+		}
 	}
-	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
-		ID: "p", Type: "openai", Model: "m", Platform: "azure-openai", Credential: tenantCredential{}})
-	if err == nil {
-		assert.NotContains(t, calledURL(t, p), "openai.com")
-	}
+	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{ID: "p", Type: "openai", Model: "m", Platform: "none"})
+	require.NoError(t, err)
+	assert.Equal(t, "https://api.openai.com/v1/responses", calledURL(t, p))
+
+	built := false
+	providers.RegisterProviderFactory("stub-own-platform", providers.CredentialFactory(nil,
+		func(providers.ProviderSpec) (providers.Provider, error) { built = true; return p, nil }))
+	_, err = providers.CreateProviderFromSpec(providers.ProviderSpec{Type: "stub-own-platform", Platform: "bedrock"})
+	require.NoError(t, err)
+	assert.True(t, built)
 }

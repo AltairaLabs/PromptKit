@@ -293,7 +293,7 @@ func platformBaseURL(cfg *ProviderConfig) string {
 	baseURL := cfg.BaseURL
 	if baseURL == "" {
 		switch {
-		case !providers.UsesPlatform(cfg.Platform, cfg.PlatformConfig):
+		case cfg.Platform == "":
 			baseURL = providers.DefaultBaseURL("openai")
 		case cfg.Platform == azurePlatform && cfg.PlatformConfig != nil && cfg.PlatformConfig.Endpoint != "":
 			baseURL = credentials.AzureOpenAIEndpoint(cfg.PlatformConfig.Endpoint, cfg.Model)
@@ -315,9 +315,15 @@ func platformBaseURL(cfg *ProviderConfig) string {
 
 // NewProviderFromConfig creates a provider from a full config struct.
 func NewProviderFromConfig(cfg *ProviderConfig) *Provider {
+	host := providers.HostingPlatform(cfg.Platform, cfg.PlatformConfig)
+	if host != "" && host != cfg.Platform {
+		named := *cfg
+		named.Platform = host
+		cfg = &named
+	}
 	var bp providers.BaseProvider
 	var apiKey string
-	if cfg.Credential != nil {
+	if cfg.Credential != nil || host != "" { // a platform host never gets OpenAI's key
 		bp, apiKey = providers.NewBaseProviderWithCredential(
 			cfg.ID, cfg.IncludeRawOutput, httpClientTimeout, cfg.Credential,
 		)

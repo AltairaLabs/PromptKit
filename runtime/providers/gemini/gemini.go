@@ -142,7 +142,9 @@ func NewProviderWithCredential(
 ) *Provider {
 	baseProvider, apiKey := providers.NewBaseProviderWithCredential(id, includeRawOutput, httpClientTimeout, cred)
 
-	if !providers.UsesPlatform(platform, platformConfig) {
+	if host := providers.HostingPlatform(platform, platformConfig); host != "" {
+		platform = host
+	} else if platform == "" {
 		baseURL = cmp.Or(baseURL, providers.DefaultGeminiBaseURL)
 	}
 	if baseURL == "" && platform == vertexPlatform &&

@@ -874,14 +874,14 @@ func init() {
 				tp.setCapabilities(spec.Capabilities)
 				return tp, nil
 			},
-			func(spec providers.ProviderSpec) (providers.Provider, error) {
+			providers.NeedsPlatformCredential(func(spec providers.ProviderSpec) (providers.Provider, error) {
 				tp := NewToolProvider(
 					spec.ID, spec.Model, spec.BaseURL, spec.Defaults,
 					spec.IncludeRawOutput, spec.AdditionalConfig, spec.UnsupportedParams,
 				)
 				tp.setCapabilities(spec.Capabilities)
 				return tp, nil
-			},
+			}),
 		),
 	)
 }

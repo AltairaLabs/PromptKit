@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -392,6 +393,9 @@ func CreateProviderFromSpec(spec ProviderSpec) (Provider, error) {
 		// a base_url the host chose the credential for that server.
 		spec.Credential = credentials.WithoutPlatform(spec.Credential)
 	}
+	if host := HostingPlatform(spec.Platform, spec.PlatformConfig); host != "" && isVendorChatType(spec.Type) {
+		spec.Platform = host
+	}
 	spec.Credential = credentials.ForBaseURL(spec.Credential, spec.ID, spec.Type, spec.BaseURL)
 	baseURL := defaultBaseURLForSpec(&spec)
 
@@ -429,22 +433,38 @@ func defaultBaseURLForSpec(spec *ProviderSpec) string {
 	if spec.BaseURL != "" {
 		return spec.BaseURL
 	}
-	// A platform gets no vendor address: the factory builds the platform's own
-	// from PlatformConfig when the base URL is empty (#1010, #1029), and when it
-	// cannot, the platform's credential must not go to the vendor.
-	switch spec.Type {
-	case providerTypeOpenAI, providerTypeClaude, providerTypeGemini:
-		if spec.Platform != "" {
-			return ""
-		}
+	// A hosting platform gets no vendor address: the factory builds the
+	// platform's own from PlatformConfig when the base URL is empty (#1010,
+	// #1029), and when it cannot, the platform's credential must not go to the
+	// vendor.
+	if HostingPlatform(spec.Platform, spec.PlatformConfig) != "" && isVendorChatType(spec.Type) {
+		return ""
 	}
 	return DefaultBaseURL(spec.Type)
 }
 
-// UsesPlatform reports whether a constructor's platform arguments name a
-// platform, in either place.
-func UsesPlatform(platform string, pc *PlatformConfig) bool {
-	return platform != "" || (pc != nil && pc.Type != "")
+// isVendorChatType reports whether a provider type calls a vendor's own API
+// when it runs on no platform.
+func isVendorChatType(providerType string) bool {
+	switch providerType {
+	case providerTypeOpenAI, providerTypeClaude, providerTypeGemini:
+		return true
+	}
+	return false
+}
+
+// HostingPlatform returns the platform a chat provider is hosted on, azure,
+// bedrock or vertex, or "" when it is on none. The name is platform or, when
+// that is empty, pc.Type, in any case. Any other name is a label, not a host.
+func HostingPlatform(platform string, pc *PlatformConfig) string {
+	if platform == "" && pc != nil {
+		platform = pc.Type
+	}
+	switch name := strings.ToLower(platform); name {
+	case platformAzure, platformBedrock, platformVertex:
+		return name
+	}
+	return ""
 }
 
 // DefaultBaseURL returns the address a chat provider type uses when it is given
@@ -666,9 +686,21 @@ func (s *ProviderSpec) HasCredential() bool {
 	return s.Credential != nil && s.Credential.Type() != "none"
 }
 
+// NeedsPlatformCredential wraps the factory a vendor's provider type uses
+// without a credential. A spec hosted on a platform is refused there: built
+// without its platform, the provider would call the vendor with the key in the
+// environment. One with a base URL still names where it calls, and is built.
+func NeedsPlatformCredential(inner ProviderFactory) ProviderFactory {
+	return func(spec ProviderSpec) (Provider, error) {
+		if host := HostingPlatform(spec.Platform, spec.PlatformConfig); host != "" && spec.BaseURL == "" {
+			return nil, fmt.Errorf("%s provider %q on %s needs a platform credential", spec.Type, spec.ID, host)
+		}
+		return inner(spec)
+	}
+}
+
 // CredentialFactory builds a ProviderFactory that calls withCred when the spec
-// has a credential (HasCredential) and withoutCred otherwise. A spec that names a
-// platform and has neither a credential nor a base URL is refused.
+// has a credential (HasCredential) and withoutCred otherwise.
 //
 // Example, in a provider's init():
 //
@@ -684,11 +716,6 @@ func CredentialFactory(withCred, withoutCred ProviderFactory) ProviderFactory {
 	return func(spec ProviderSpec) (Provider, error) {
 		if spec.HasCredential() {
 			return withCred(spec)
-		}
-		if spec.Platform != "" && spec.BaseURL == "" {
-			// Without its platform the provider would call the vendor with the
-			// key in the environment.
-			return nil, fmt.Errorf("%s provider %q on %s needs a platform credential", spec.Type, spec.ID, spec.Platform)
 		}
 		return withoutCred(spec)
 	}
