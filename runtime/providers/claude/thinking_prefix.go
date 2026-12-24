@@ -12,7 +12,8 @@ import (
 
 // cacheMarker is a cache breakpoint as it is marshaled into a block. Quotes in
 // a message's own text are escaped, so its text never matches.
-var cacheMarker = regexp.MustCompile(`,"cache_control":\{"type":"[^"]*"(,"ttl":"[^"]*")?\}`)
+var cacheMarker = regexp.MustCompile(
+	`,"cache_control":\{"type":"` + cacheTypeEphemeral + `"(,"ttl":"` + cacheTTLHour + `")?\}`)
 
 // urlQuery is the query of a media URL as it is marshaled into a block's source.
 // Claude compares the file, and a stored file is signed again for every request.

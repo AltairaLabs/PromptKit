@@ -678,6 +678,12 @@ type claudeUsage struct {
 	OutputTokens             int `json:"output_tokens"`
 	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
 	CacheReadInputTokens     int `json:"cache_read_input_tokens,omitempty"`
+	// CacheCreation splits CacheCreationInputTokens by how long they are kept.
+	CacheCreation *claudeCacheCreation `json:"cache_creation,omitempty"`
+}
+
+type claudeCacheCreation struct {
+	Hour int `json:"ephemeral_1h_input_tokens"`
 }
 
 type claudeError struct {
@@ -1073,22 +1079,41 @@ func (p *Provider) costFromUsage(u claudeUsage) types.CostInfo {
 		p.Pricing(),
 		base.FlatPricing{Input: p.defaults.Pricing.InputCostPer1K, Output: p.defaults.Pricing.OutputCostPer1K},
 		claudePricingTable, p.model)
-	return base.PriceUsage(desc, p.ID(), base.ProviderTypeInference, claudeUsageToTokens(u), p.priceDims(u), 0)
+	dims := promptSizeDims(u)
+	hour := p.hourWrites(u)
+	u.CacheCreationInputTokens -= hour
+	cost := base.PriceUsage(desc, p.ID(), base.ProviderTypeInference, claudeUsageToTokens(u), dims, 0)
+	if hour == 0 {
+		return cost
+	}
+	dims[cacheTTLDimension] = cacheTTLHour
+	hourCost := base.PriceUsage(desc, p.ID(), base.ProviderTypeInference, base.TokenUsage{CacheWrite: hour}, dims, 0)
+	return base.AggregateCost(&cost, &hourCost)
 }
 
-// priceDims says which of a model's rates a request pays. One whose prompt (all
-// input, cached or not) is over longPromptThreshold tokens pays the higher rates
-// of a model priced by prompt length (Haiku 5.5), and one that caches for an hour
-// pays more to write to the cache.
-func (p *Provider) priceDims(u claudeUsage) map[string]string {
+// promptSizeDims marks a request whose prompt (all input, cached or not) is
+// over longPromptThreshold tokens, so a model priced by prompt length
+// (Haiku 5.5) matches its higher rates.
+func promptSizeDims(u claudeUsage) map[string]string {
 	dims := map[string]string{}
 	if u.InputTokens+u.CacheReadInputTokens+u.CacheCreationInputTokens > longPromptThreshold {
 		dims[promptSizeDimension] = promptSizeOver100K
 	}
-	if p.cacheTTL != "" {
-		dims[cacheTTLDimension] = p.cacheTTL
-	}
 	return dims
+}
+
+// hourWrites is how many of the tokens written to the cache are kept for an hour.
+// Claude keeps what it caches by itself, the result of a server tool, for five
+// minutes whatever the request asks for. Without a report of its own, they are
+// all taken to have the lifetime asked for.
+func (p *Provider) hourWrites(u claudeUsage) int {
+	switch {
+	case u.CacheCreation != nil:
+		return u.CacheCreation.Hour
+	case p.cacheTTL == cacheTTLHour:
+		return u.CacheCreationInputTokens
+	}
+	return 0
 }
 
 // CalculateCost calculates detailed cost breakdown including optional cached

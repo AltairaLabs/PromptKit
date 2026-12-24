@@ -101,6 +101,38 @@ func TestPromptCacheTTL_LongPrompt(t *testing.T) {
 	assert.Greater(t, write("claude-haiku-5-5", cacheTTLHour, 200_000), 2*write("claude-haiku-5-5", cacheTTLHour, 100_000))
 }
 
+// Claude keeps the result of a server tool for five minutes, whatever the
+// request asks for, and says so.
+func TestPromptCacheTTL_ReportedSplit(t *testing.T) {
+	const usage = `"usage":{"input_tokens":1,"cache_creation_input_tokens":%s,"cache_creation":{"ephemeral_5m_input_tokens":400000,"ephemeral_1h_input_tokens":600000},"output_tokens":1}`
+	late := strings.Replace(usage, "%s", "1000000", 1)
+	for name, reply := range map[string]string{
+		"message_start": `data: {"type":"message_start","message":{` + late + "}}\n\n",
+		"message_delta": `data: {"type":"message_start","message":{"usage":{"input_tokens":1,"cache_creation_input_tokens":600000,"cache_creation":{"ephemeral_1h_input_tokens":600000}}}}` + "\n\n" +
+			`data: {"type":"message_delta",` + late + "}\n\n",
+		"whole reply": `{"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn",` + late + `}`,
+	} {
+		p, _ := scripted(t, reply+map[bool]string{true: `data: {"type":"message_stop"}` + "\n\n"}[strings.HasPrefix(reply, "data")])
+		p.model, p.cacheTTL = "claude-sonnet-4-6", cacheTTLHour
+		req := providers.PredictionRequest{Messages: []types.Message{{Role: "user", Content: "Hi"}}}
+		var cost *types.CostInfo
+		if name == "whole reply" {
+			resp, err := p.Predict(t.Context(), req)
+			require.NoError(t, err)
+			cost = resp.CostInfo
+		} else {
+			chunks, err := p.PredictStreamWithTools(t.Context(), req, nil, "auto")
+			require.NoError(t, err)
+			for c := range chunks {
+				cost = c.CostInfo
+			}
+		}
+		require.NotNil(t, cost, name)
+		assert.InDelta(t, 0.4*3.75+0.6*6, cost.TotalCost, 0.001, name)
+		assert.Equal(t, 1_000_000, cost.CacheWriteTokens(), name)
+	}
+}
+
 func TestPromptCacheTTL_Invalid(t *testing.T) {
 	for _, ttl := range []any{"30m", "", 60} {
 		_, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
@@ -117,4 +149,11 @@ func TestPromptCacheTTL_IsNoPartOfTheThinkingPrefix(t *testing.T) {
 	}
 	assert.Equal(t, prefix(nil), prefix(&claudeCacheControl{Type: cacheTypeEphemeral}))
 	assert.Equal(t, prefix(nil), prefix(&claudeCacheControl{Type: cacheTypeEphemeral, TTL: cacheTTLHour}))
+
+	// A tool's own parameter of that name is something Claude read.
+	schema := func(kind string) string {
+		return thinkingPrefix(&claudeRequest{Tools: []any{claudeTool{Name: "purge",
+			InputSchema: json.RawMessage(`{"properties":{"a":{},"cache_control":{"type":"` + kind + `"}}}`)}}}, nil)
+	}
+	assert.NotEqual(t, schema("string"), schema("boolean"))
 }
