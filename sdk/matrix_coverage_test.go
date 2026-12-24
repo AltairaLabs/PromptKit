@@ -205,6 +205,7 @@ var mxCoverage = map[string]string{
 	"WithToolHook":                            "feature: WithToolHook sees the call and its decision applies",
 	"WithToolLoading":                         "none: deprecated and ignored (sdk/tool_loading.go)",
 	"WithToolPolicy":                          "feature: WithToolPolicy blocklist refuses a call",
+	"WithPrograms":                            "feature: WithPrograms runs a program that calls the pack tool",
 	"WithToolSearch":                          "feature: WithToolSearch offers every tool on a provider that cannot search",
 	"WithToolRegistry":                        "feature: host tool registered on a WithToolRegistry registry after Open",
 	"WithTracerProvider":                      "none: sets the OpenTelemetry tracer; spans are not part of a round's request, results or transcript",

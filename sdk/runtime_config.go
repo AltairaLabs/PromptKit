@@ -144,6 +144,16 @@ func applyRuntimeSandboxHooks(
 	return resolved, nil
 }
 
+// applyRuntimePrograms applies spec.programs, in one of the declared sandboxes.
+// WithPrograms wins.
+func applyRuntimePrograms(c *config, p *pkgconfig.ProgramsConfig, sandboxes map[string]sandbox.Sandbox) error {
+	if p == nil || c.programs != nil {
+		return nil
+	}
+	return WithPrograms(sandboxes[p.Sandbox], ProgramTools(p.Tools...),
+		ProgramTimeout(time.Duration(p.TimeoutMs)*time.Millisecond), ProgramMaxCalls(p.MaxCalls))(c)
+}
+
 // applyRuntimeConfig applies a RuntimeConfigSpec to the SDK config struct.
 //
 // # Security: Trust Boundary
@@ -204,6 +214,9 @@ func applyRuntimeConfig(c *config, spec *pkgconfig.RuntimeConfigSpec) error {
 	// binding. Programmatic selectors registered via WithSelector are
 	// already in c.selectors and take precedence over exec entries of
 	// the same name.
+	if err := applyRuntimePrograms(c, spec.Programs, resolved); err != nil {
+		return err
+	}
 	if err := applySelectors(c, spec.Selectors, resolved); err != nil {
 		return fmt.Errorf("applying selectors from runtime config: %w", err)
 	}

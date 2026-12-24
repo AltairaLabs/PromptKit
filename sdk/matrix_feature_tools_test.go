@@ -15,7 +15,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks/sandbox/direct"
 	rtpipeline "github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/programs"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	sdktools "github.com/AltairaLabs/PromptKit/sdk/v2/tools"
@@ -320,6 +322,22 @@ var _ = mxRegister(&mxFeature{
 	opts: func(*testing.T, *mxEnv) []Option { return []Option{WithToolSearch()} },
 	check: func(t *testing.T, obs *mxObs) {
 		assert.Contains(t, obs.round(t).tools, "mxt_doc")
+	},
+})
+
+var _ = mxRegister(&mxFeature{
+	name: "WithPrograms runs a program that calls the pack tool",
+	pack: func(p mxPack) {
+		mxToolsDefine(p, "mxt_prog")
+		mxSrcAddStepTools(p, programs.ToolName)
+	},
+	opts: func(_ *testing.T, env *mxEnv) []Option {
+		return append(mxToolsHost(env, "mxt_prog"), WithPrograms(programBox{direct.New("")}, ProgramTools("mxt_prog")))
+	},
+	calls: []types.MessageToolCall{{ID: "mxt-pg", Name: programs.ToolName, Args: json.RawMessage(`{"code":"print(mxt_prog(n=7)['host'])"}`)}},
+	check: func(t *testing.T, obs *mxObs) {
+		assert.JSONEq(t, `{"output":"mxt_prog\n"}`, obs.results["mxt-pg"], "the model got what the program printed")
+		assert.Equal(t, []mxRan{{Name: "mxt_prog", Args: `{"n":7}`}}, mxToolsRuns(obs), "the tool ran for the program")
 	},
 })
 

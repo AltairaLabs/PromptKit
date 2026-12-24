@@ -43,6 +43,10 @@ var knownNamespaces = map[string]bool{
 	types.ContentTypeVideo: true,
 }
 
+// ProgramToolName is the tool the model runs a program with (runtime/programs). It is
+// the only system tool in its namespace: applications may have others of their own.
+const ProgramToolName = "program__run"
+
 // ParseToolName splits a qualified tool name on the first NamespaceSep.
 // "a2a__weather__forecast" → ("a2a", "weather__forecast")
 // "get_weather"            → ("", "get_weather")
@@ -68,7 +72,7 @@ func QualifyToolName(namespace, localName string) string {
 // IsSystemTool returns true if name belongs to a known system namespace.
 func IsSystemTool(name string) bool {
 	ns, _ := ParseToolName(name)
-	return knownNamespaces[ns]
+	return knownNamespaces[ns] || name == ProgramToolName
 }
 
 // MatchToolPattern reports whether a tool name matches an allowed_tools entry.
@@ -89,7 +93,7 @@ func MatchToolPattern(pattern, name string) bool {
 // by an mcp__<server>__* wildcard), so they are excluded here.
 func IsImplicitTool(name string) bool {
 	ns, _ := ParseToolName(name)
-	return knownNamespaces[ns] && ns != modeMCP
+	return knownNamespaces[ns] && ns != modeMCP || name == ProgramToolName
 }
 
 // ToolConfig represents a K8s-style tool configuration manifest

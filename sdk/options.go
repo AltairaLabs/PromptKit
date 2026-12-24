@@ -33,6 +33,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/metrics"
 	rtpipeline "github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/programs"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/selection"
@@ -400,7 +401,8 @@ type config struct {
 	selectors          map[string]selection.Selector
 	skillsSelectorName string
 	toolSelectorName   string
-	toolSearch         *stage.ToolSearch // nil is off
+	toolSearch         *stage.ToolSearch    // nil is off
+	programs           *programs.Capability // nil is off
 
 	// Telemetry: OTel TracerProvider for distributed tracing
 	tracerProvider trace.TracerProvider
