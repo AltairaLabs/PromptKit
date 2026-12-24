@@ -171,8 +171,9 @@ func TestKeepEdits(t *testing.T) {
 // Folds only, and only before end.
 func TestRecordFolds(t *testing.T) {
 	msgs := viewMessages()
-	got, ok := RecordFolds(msgs, foldAt(msgs, map[int]string{2: "[read]", 3: "[shot]"}), 3)
-	require.True(t, ok)
+	msgs[2].Meta = map[string]any{} // as a store may load it
+	got, count := RecordFolds(msgs, foldAt(msgs, map[int]string{2: "[read]", 3: "[shot]"}), 3)
+	assert.Equal(t, 1, count)
 	assert.Equal(t, viewMessages(), withoutMark(got))
 	view := ModelView(got)
 	assert.Equal(t, "[read]", view[2].GetContent())
@@ -180,9 +181,12 @@ func TestRecordFolds(t *testing.T) {
 
 	rewritten := foldAt(msgs, map[int]string{2: "[read]"})
 	rewritten.Messages[0].Role = "system"
-	for name, res := range map[string]*CompactResult{"rewrote": rewritten, "removed": foldAt(msgs, nil, 0), "unreported": {Messages: msgs[1:]}} {
-		_, ok := RecordFolds(msgs, res, 3)
-		assert.False(t, ok, name)
+	for name, res := range map[string]*CompactResult{
+		"rewrote": rewritten, "removed": foldAt(msgs, nil, 0), "unreported": {Messages: msgs[1:]}, "folded only the rest": foldAt(msgs, map[int]string{3: "[shot]"}),
+	} {
+		got, count := RecordFolds(msgs, res, 3)
+		assert.Equal(t, msgs, got, name)
+		assert.Zero(t, count, name)
 	}
 }
 

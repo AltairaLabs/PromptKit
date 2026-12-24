@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -1848,13 +1849,13 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 	defer func() {
 		tl.sent = sentRound{provider: tl.stage.callProvider(), messages: len(tl.messages), reserve: tl.reservedTokens()}
 	}()
-	if round == 1 && sameProvider(tl.stage.callProvider(), tl.stage.provider) {
-		tl.fitFirstRound()
-		return
-	}
 	compactor := tl.stage.config.Compactor
 	if pb, ok := compactor.(compaction.ProviderBudgetedCompaction); ok {
 		compactor = pb.ForProvider(tl.stage.callProvider())
+	}
+	if round == 1 && sameProvider(tl.stage.callProvider(), tl.stage.provider) {
+		tl.fitFirstRound(compactor)
+		return
 	}
 	// Compact against the round's whole input: the messages plus what else it
 	// sends, so a large system prompt or many tools leave the messages less
@@ -1900,22 +1901,49 @@ const firstRoundLimit = 0.9
 // Only what the model has already had is folded, not what came since its last reply, and
 // nothing is removed or rewritten: a strategy that does more than fold changes nothing
 // here, as the messages are the conversation's and not this turn's.
-func (tl *toolLoop) fitFirstRound() {
-	compactor := tl.stage.config.Compactor
+func (tl *toolLoop) fitFirstRound(compactor compaction.CompactionStrategy) {
 	budget := compactor.TokenBudget()
-	input := tl.firstInputTokens()
-	if budget <= 0 || float64(input) <= firstRoundLimit*float64(budget) {
+	if budget <= 0 {
 		return
 	}
-	cr := compactor.Compact(compaction.Copy(tl.modelMessages()), input)
-	folded, ok := compaction.RecordFolds(tl.messages, &cr, lastReply(tl.messages))
-	if !ok || cr.MessagesFolded == 0 {
+	// The messages the model is sent, and where they are in the turn's.
+	var history []types.Message
+	var at []int
+	left := hist.ModelContextMask(tl.messages)
+	for i := range tl.messages {
+		if len(left) == 0 || !left[i] {
+			history, at = append(history, tl.messages[i]), append(at, i)
+		}
+	}
+	view := compaction.ModelView(history)
+	size := tokenizer.CountMessageTokensDefault(view)
+	input := size + tl.reservedTokens()
+	if input <= tl.firstRoundRoom(budget) {
 		return
 	}
-	tl.messages = folded
+	cr := compactor.Compact(compaction.Copy(view), input)
+	folded, count := compaction.RecordFolds(history, &cr, lastReply(history))
+	if count == 0 {
+		return
+	}
+	tl.messages = slices.Clone(tl.messages)
+	for i := range folded {
+		tl.messages[at[i]] = folded[i]
+	}
 	if tl.stage.emitter != nil {
-		tl.stage.emitter.ContextCompacted(0, cr.OriginalTokens, cr.CompactedTokens, cr.MessagesFolded, budget)
+		saved := size - tokenizer.CountMessageTokensDefault(compaction.ModelView(folded))
+		tl.stage.emitter.ContextCompacted(0, input, input-saved, count, budget)
 	}
+}
+
+// firstRoundRoom is how many tokens of a window of budget a turn's first request may
+// take, with the reply it asks for left room.
+func (tl *toolLoop) firstRoundRoom(budget int) int {
+	room := int(firstRoundLimit * float64(budget))
+	if reply := tl.stage.activeCallOrDefault().params.MaxTokens; reply < budget {
+		room = min(room, budget-reply)
+	}
+	return room
 }
 
 // lastReply is the index of the last assistant message, or 0 when there is none.
@@ -1926,23 +1954,6 @@ func lastReply(msgs []types.Message) int {
 		}
 	}
 	return 0
-}
-
-// firstInputTokens is the size of a turn's first request: the larger of an estimate of
-// it, and what the provider counted for the last reply with an estimate of what has been
-// added. The count sees what the estimate cannot, such as documents, and the estimate
-// sees what was folded for that reply and is whole again.
-func (tl *toolLoop) firstInputTokens() int {
-	sent := hist.ExcludeFromModelContext(tl.messages)
-	estimate := tokenizer.CountMessageTokensDefault(sent) + tl.reservedTokens()
-	last := lastReply(sent)
-	if len(sent) == 0 || sent[last].CostInfo == nil || sent[last].Meta[types.MetaToolSearch] != nil ||
-		sent[last].CostInfo.ProviderName != tl.stage.provider.Name() {
-		return estimate
-	}
-	cost := sent[last].CostInfo
-	counted := cost.InputTokens + cost.CachedTokens + cost.CacheWriteTokens()
-	return max(estimate, counted+tokenizer.CountMessageTokensDefault(sent[last:]))
 }
 
 // modelMessages is the loop's messages as the model is sent them: with what

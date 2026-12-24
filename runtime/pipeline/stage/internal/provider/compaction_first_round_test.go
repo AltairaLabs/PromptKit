@@ -2,11 +2,14 @@ package provider
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/compaction"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tokenizer"
@@ -35,46 +38,92 @@ func firstRoundHistory(before, after int) []types.Message {
 func TestFirstRound_FoldedOnlyWhenItDoesNotFit(t *testing.T) {
 	msgs := firstRoundHistory(10, 6)
 	size := tokenizer.CountMessageTokensDefault(msgs)
-	reported := func(provider string, tokens int) *types.CostInfo {
-		return &types.CostInfo{ProviderName: provider, InputTokens: tokens / 2, CachedTokens: tokens / 2}
-	}
-	blocked := []types.Message{{Role: "user", Content: strings.Repeat("a blocked document ", 1000)},
-		{Role: "assistant", Content: "I can't help with that.", Meta: map[string]any{types.MetaBlockedInput: true}}}
+	document := types.Message{Role: "user", Content: strings.Repeat("a blocked document ", 1000)}
+	refusal := types.Message{Role: "assistant", Content: "I can't help with that.", Meta: map[string]any{types.MetaBlockedInput: true}}
 
 	for name, tt := range map[string]struct {
-		window int
-		cost   *types.CostInfo // of the last reply
-		before []types.Message
-		folds  bool
+		window, reply int
+		before, after []types.Message
+		folds         bool
 	}{
 		"fits, though over the threshold":      {window: size * 100 / 85},
 		"does not fit":                         {window: size * 100 / 95, folds: true},
-		"counted by the provider as too large": {window: size * 10, cost: reported("p", size*10), folds: true},
-		"counted by another provider":          {window: size * 10, cost: reported("other", size*10)},
-		"counted lower than it is now":         {window: size * 100 / 95, cost: reported("p", 10), folds: true},
-		"with a message the model is not sent": {window: size * 2, before: blocked},
+		"leaves no room for the reply":         {window: size * 100 / 85, reply: size / 2, folds: true},
+		"asks for a reply larger than it all":  {window: size * 100 / 85, reply: size * 2},
+		"with a message the model is not sent": {window: size * 2, before: []types.Message{document, refusal}},
+		"ends in a canned reply":               {window: size * 100 / 95, after: []types.Message{refusal}, folds: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			provider := newCallRecordingProvider("p", false)
-			stage := newCallHandoffStage(t, provider, nil)
+			stage := newCallHandoffStage(t, newCallRecordingProvider("p", false), nil)
 			stage.hookRegistry = hooks.NewRegistry(hooks.WithProviderHook(&secretHook{}))
 			stage.config.Compactor = &compaction.ContextCompactor{BudgetTokens: tt.window}
-			history := append(append([]types.Message{}, tt.before...), msgs...)
-			reply := len(tt.before) + 11
-			if tt.cost != nil && tt.cost.ProviderName == "p" {
-				tt.cost.ProviderName = provider.Name()
-			}
-			history[reply].CostInfo = tt.cost
+			stage.config.MaxTokens = tt.reply
+			history := slices.Concat(tt.before, msgs, tt.after)
 			loop := &toolLoop{stage: stage, messages: history}
 
 			loop.compactBeforeRound(1)
 
 			sent := loop.modelMessages()
 			assert.Equal(t, tt.folds, transcriptCompacted(sent))
-			assert.False(t, transcriptCompacted(sent[reply:]), "what the model has not had yet is whole")
+			assert.False(t, transcriptCompacted(sent[len(tt.before)+11:]), "what the model has not had yet is whole")
 			assert.False(t, transcriptCompacted(loop.messages), "the turn's messages are whole")
 			assert.Len(t, sent, len(history))
 		})
+	}
+}
+
+// What is folded depends on what is sent alone, not on a message that is left out.
+func TestFirstRound_LeftOutMessagesDoNotCount(t *testing.T) {
+	folded := func(history []types.Message) (n int) {
+		stage := newCallHandoffStage(t, newCallRecordingProvider("p", false), nil)
+		stage.config.Compactor = &compaction.ContextCompactor{BudgetTokens: tokenizer.CountMessageTokensDefault(firstRoundHistory(20, 0))}
+		loop := &toolLoop{stage: stage, messages: history}
+		loop.compactBeforeRound(1)
+		for _, m := range loop.modelMessages() {
+			if transcriptCompacted([]types.Message{m}) {
+				n++
+			}
+		}
+		return n
+	}
+	interrupted := types.Message{Role: "assistant", Content: strings.Repeat("a long reply ", 5000), FinishReason: types.FinishReasonInterrupted}
+	history := firstRoundHistory(20, 0)
+	want := folded(history)
+	assert.Positive(t, want)
+	assert.Equal(t, want, folded(append([]types.Message{interrupted}, history...)))
+}
+
+// The window is that of the provider the turn runs on, as for the other rounds.
+func TestFirstRound_WindowOfTheProvider(t *testing.T) {
+	size := tokenizer.CountMessageTokensDefault(firstRoundHistory(10, 0))
+	provider := &windowedProvider{callRecordingProvider: newCallRecordingProvider("p", false), window: size}
+	stage := newCallHandoffStage(t, provider, nil)
+	stage.config.Compactor = &compaction.ContextCompactor{BudgetTokens: size * 10, BudgetFromProvider: true}
+	loop := &toolLoop{stage: stage, messages: firstRoundHistory(10, 0)}
+	loop.compactBeforeRound(1)
+	assert.True(t, transcriptCompacted(loop.modelMessages()))
+}
+
+// The event says what was folded: here two of the strategy's four, as the others came
+// after the model's last reply.
+func TestFirstRound_Event(t *testing.T) {
+	bus := events.NewEventBus()
+	defer bus.Close()
+	got := make(chan *events.ContextCompactionData, 2)
+	bus.Subscribe(events.EventContextCompacted, func(e *events.Event) { got <- e.Data.(*events.ContextCompactionData) })
+	stage := newCallHandoffStage(t, newCallRecordingProvider("p", false), nil)
+	stage.emitter = events.NewEmitter(bus, "run", "sess", "conv")
+	stage.config.Compactor = &compaction.ContextCompactor{BudgetTokens: 100, PinRecentCount: 1}
+	loop := &toolLoop{stage: stage, messages: firstRoundHistory(2, 2)}
+	before := tokenizer.CountMessageTokensDefault(loop.messages)
+	loop.compactBeforeRound(1)
+	want := &events.ContextCompactionData{OriginalTokens: before, CompactedTokens: tokenizer.CountMessageTokensDefault(loop.modelMessages()),
+		MessagesFolded: 2, BudgetTokens: 100}
+	select {
+	case data := <-got:
+		assert.Equal(t, want, data)
+	case <-time.After(5 * time.Second):
+		t.Fatal("no event")
 	}
 }
 
@@ -104,4 +153,36 @@ func (s *inputSpyOver) Compact(m []types.Message, _ int) compaction.CompactResul
 	}
 	m[0] = types.Message{Role: "system", Content: "a summary"}
 	return compaction.CompactResult{Messages: m, MessagesFolded: 1}
+}
+
+// The first request is measured with the system prompt.
+func TestFirstRound_Size(t *testing.T) {
+	spy := &firstRoundSpy{}
+	stage := newCallHandoffStage(t, newCallRecordingProvider("p", false), nil)
+	stage.config.Compactor = spy
+	msgs := firstRoundHistory(2, 1)
+	loop := &toolLoop{stage: stage, messages: msgs, acc: &providerInput{systemPrompt: "Be brief."}}
+	loop.compactBeforeRound(1)
+	assert.Equal(t, []int{tokenizer.CountMessageTokensDefault(msgs) + tokenizer.CountTokens("Be brief.")}, spy.seen)
+}
+
+// firstRoundSpy is over its budget whatever it is given, and records the size.
+type firstRoundSpy struct{ seen []int }
+
+func (*firstRoundSpy) TokenBudget() int { return 1 }
+func (s *firstRoundSpy) Compact(m []types.Message, in int) compaction.CompactResult {
+	s.seen = append(s.seen, in)
+	return compaction.CompactResult{Messages: m}
+}
+
+func TestFirstRound_LimitIsNinetyPercent(t *testing.T) {
+	msgs := firstRoundHistory(10, 0)
+	size := tokenizer.CountMessageTokensDefault(msgs)
+	for window, folds := range map[int]bool{size * 100 / 89: false, size * 100 / 91: true} {
+		stage := newCallHandoffStage(t, newCallRecordingProvider("p", false), nil)
+		stage.config.Compactor = &compaction.ContextCompactor{BudgetTokens: window}
+		loop := &toolLoop{stage: stage, messages: firstRoundHistory(10, 0)}
+		loop.compactBeforeRound(1)
+		assert.Equal(t, folds, transcriptCompacted(loop.modelMessages()))
+	}
 }

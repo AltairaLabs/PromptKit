@@ -165,7 +165,7 @@ Unreleased holds changes that are on `main` and in no release.
 
 ### Context: a turn's first request is made to fit
 
-Context compaction ran between the requests of a turn, not before its first. A conversation that fitted because its last turn was compacted could overflow the context window on the next message, above all with a message log, which has every result whole. When a turn's first request would take over 90% of the window, the older tool results in it are now folded first. One that fits is sent as before, so its prompt cache is kept.
+Context compaction ran between the requests of a turn, not before its first. A conversation that fitted because its last turn was compacted could overflow the context window on the next message, above all with a message log, which has every result whole. When a turn's first request would take over 90% of the window, or leave no room for `max_tokens`, the older tool results in it are now folded first. One that fits is sent as before, so its prompt cache is kept.
 
 | If you... | What happens | Do this |
 |---|---|---|

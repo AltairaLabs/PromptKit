@@ -76,18 +76,17 @@ func (foldEveryCall) TokenBudget() int { return 1 }
 // TestContract_CompactionRunsOncePerProviderRound pins the per-Send budget
 // for context compaction.
 //
-// Compaction is invoked by ProviderStage once before every tool-loop round, the
-// first included when the request would not fit, as with this strategy's budget. A
-// Send whose model calls a tool on its first two rounds runs three rounds, so
-// the compactor runs exactly three times. It
+// Compaction is invoked by ProviderStage between tool-loop rounds: once
+// before every round after the first. A Send whose model calls a tool on its
+// first two rounds runs three rounds, so the compactor runs exactly twice. It
 // must NEVER scale with conversation history depth — that would make
 // compaction itself O(N) on top of the work it is meant to amortise.
 func TestContract_CompactionRunsOncePerProviderRound(t *testing.T) {
-	const toolRounds, rounds = 2, 3
+	const toolRounds = 2
 	contract := probes.StageContract{
 		Stage: "compaction",
 		PerSend: probes.Ops{
-			"events.context.compacted": probes.Exactly(rounds),
+			"events.context.compacted": probes.Exactly(toolRounds),
 		},
 	}
 
@@ -124,8 +123,8 @@ func TestContract_CompactionRunsOncePerProviderRound(t *testing.T) {
 			// Compaction events are bus-async; wait for the expected count so
 			// the assertion reads the settled total, not a partial one.
 			require.True(t, p.WaitForCount(
-				probes.Op("events."+string(events.EventContextCompacted)), rounds, time.Second),
-				"the compactor ran fewer times than the tool loop has rounds")
+				probes.Op("events."+string(events.EventContextCompacted)), toolRounds, time.Second),
+				"the compactor ran fewer times than the tool loop has later rounds")
 			time.Sleep(50 * time.Millisecond)
 
 			contract.AssertHolds(t, p.Snapshot())
