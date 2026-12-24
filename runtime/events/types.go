@@ -189,7 +189,7 @@ const (
 	// EventClientToolResolved marks a client-mode tool that has been resolved by the caller.
 	EventClientToolResolved EventType = "tool.client.resolved"
 
-	// EventContextCompacted marks context compaction before a tool-loop round.
+	// EventContextCompacted marks context compaction between tool-loop rounds.
 	EventContextCompacted EventType = "context.compacted"
 
 	// EventTemplateStarted marks the start of template rendering.

@@ -1607,7 +1607,7 @@ FoldToolResults returns the default compaction rule that folds large tool result
 <a name="CompactionStrategy"></a>
 ## type [CompactionStrategy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L38-L42>)
 
-CompactionStrategy is the top\-level interface for context compaction. Called by ProviderStage before each tool loop round. Implementations must be safe for concurrent use if the provider stage is used concurrently across conversations \(each conversation has its own message slice\).
+CompactionStrategy is the top\-level interface for context compaction. Called by ProviderStage between tool loop rounds. Implementations must be safe for concurrent use if the provider stage is used concurrently across conversations \(each conversation has its own message slice\).
 
 ```go
 type CompactionStrategy interface {
@@ -4931,7 +4931,7 @@ type ProviderConfig struct {
     // they heard of it in the history the next turn sends the model. Optional.
     HeardReplies *HeardReplies
 
-    // Compactor folds stale tool results before a round when token usage
+    // Compactor folds stale tool results between rounds when token usage
     // exceeds the configured threshold. Nil = disabled.
     Compactor CompactionStrategy
 

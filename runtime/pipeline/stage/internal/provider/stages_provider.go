@@ -265,7 +265,7 @@ type ProviderConfig struct {
 	// they heard of it in the history the next turn sends the model. Optional.
 	HeardReplies *heard.HeardReplies
 
-	// Compactor folds stale tool results before a round when token usage
+	// Compactor folds stale tool results between rounds when token usage
 	// exceeds the configured threshold. Nil = disabled.
 	Compactor compaction.CompactionStrategy
 
@@ -1838,9 +1838,9 @@ func (tl *toolLoop) movePersistedBoundary(before int, cr *compaction.CompactResu
 // compactBeforeRound folds stale tool results to the budget of the provider
 // round runs on, once, just before it: after the previous round's results
 // were appended and after any workflow handoff switched the provider, which
-// may have a smaller context window. A turn's first round is compacted too: its
-// history can be whole where the last turn's requests had it folded, as from a
-// message log.
+// may have a smaller context window. A turn's first round is compacted like that
+// only when a handoff already moved it off the stage's own provider (a resumed
+// turn), and else only when it does not fit (fitFirstRound).
 func (tl *toolLoop) compactBeforeRound(round int) {
 	if tl.stage.config == nil || tl.stage.config.Compactor == nil {
 		return
@@ -1848,6 +1848,10 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 	defer func() {
 		tl.sent = sentRound{provider: tl.stage.callProvider(), messages: len(tl.messages), reserve: tl.reservedTokens()}
 	}()
+	if round == 1 && sameProvider(tl.stage.callProvider(), tl.stage.provider) {
+		tl.fitFirstRound()
+		return
+	}
 	compactor := tl.stage.config.Compactor
 	if pb, ok := compactor.(compaction.ProviderBudgetedCompaction); ok {
 		compactor = pb.ForProvider(tl.stage.callProvider())
@@ -1883,6 +1887,62 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 		tl.stage.emitter.ContextCompacted(round-1, cr.OriginalTokens, cr.CompactedTokens,
 			cr.MessagesFolded, compactor.TokenBudget())
 	}
+}
+
+// firstRoundLimit is the share of the context window a turn's first request may take.
+const firstRoundLimit = 0.9
+
+// fitFirstRound folds the history of a turn whose first request would not fit the
+// context window. The last turn's requests may have fitted because it was compacted,
+// and the history is whole again: a message log has it so. A history that fits is left
+// alone, as folding it would cost the provider's prompt cache on every turn.
+//
+// Only what the model has already had is folded, not what came since its last reply, and
+// nothing is removed or rewritten: a strategy that does more than fold changes nothing
+// here, as the messages are the conversation's and not this turn's.
+func (tl *toolLoop) fitFirstRound() {
+	compactor := tl.stage.config.Compactor
+	budget := compactor.TokenBudget()
+	input := tl.firstInputTokens()
+	if budget <= 0 || float64(input) <= firstRoundLimit*float64(budget) {
+		return
+	}
+	cr := compactor.Compact(compaction.Copy(tl.modelMessages()), input)
+	folded, ok := compaction.RecordFolds(tl.messages, &cr, lastReply(tl.messages))
+	if !ok || cr.MessagesFolded == 0 {
+		return
+	}
+	tl.messages = folded
+	if tl.stage.emitter != nil {
+		tl.stage.emitter.ContextCompacted(0, cr.OriginalTokens, cr.CompactedTokens, cr.MessagesFolded, budget)
+	}
+}
+
+// lastReply is the index of the last assistant message, or 0 when there is none.
+func lastReply(msgs []types.Message) int {
+	for i := len(msgs) - 1; i > 0; i-- {
+		if msgs[i].Role == core.RoleAssistant {
+			return i
+		}
+	}
+	return 0
+}
+
+// firstInputTokens is the size of a turn's first request: the larger of an estimate of
+// it, and what the provider counted for the last reply with an estimate of what has been
+// added. The count sees what the estimate cannot, such as documents, and the estimate
+// sees what was folded for that reply and is whole again.
+func (tl *toolLoop) firstInputTokens() int {
+	sent := hist.ExcludeFromModelContext(tl.messages)
+	estimate := tokenizer.CountMessageTokensDefault(sent) + tl.reservedTokens()
+	last := lastReply(sent)
+	if len(sent) == 0 || sent[last].CostInfo == nil || sent[last].Meta[types.MetaToolSearch] != nil ||
+		sent[last].CostInfo.ProviderName != tl.stage.provider.Name() {
+		return estimate
+	}
+	cost := sent[last].CostInfo
+	counted := cost.InputTokens + cost.CachedTokens + cost.CacheWriteTokens()
+	return max(estimate, counted+tokenizer.CountMessageTokensDefault(sent[last:]))
 }
 
 // modelMessages is the loop's messages as the model is sent them: with what

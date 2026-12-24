@@ -32,7 +32,7 @@ type CompactResult struct {
 }
 
 // CompactionStrategy is the top-level interface for context compaction.
-// Called by ProviderStage before each tool loop round. Implementations must
+// Called by ProviderStage between tool loop rounds. Implementations must
 // be safe for concurrent use if the provider stage is used concurrently
 // across conversations (each conversation has its own message slice).
 type CompactionStrategy interface {

@@ -26,12 +26,8 @@ func ModelView(msgs []types.Message) []types.Message {
 		if !ok {
 			continue
 		}
+		view[i] = Whole(view[i])
 		applyFold(&view[i], text)
-		view[i].Meta = maps.Clone(view[i].Meta)
-		delete(view[i].Meta, types.MetaCompacted)
-		if len(view[i].Meta) == 0 {
-			view[i].Meta = nil
-		}
 	}
 	return view
 }
@@ -86,6 +82,36 @@ func Record(msgs []types.Message, res *CompactResult, keep int) []types.Message 
 		kept[i].Meta = withFold(kept[i].Meta, text)
 	}
 	return kept
+}
+
+// RecordFolds is Record for a compaction that may only fold, and only the messages before
+// end: what else it folded is left as it was. It reports false when it did anything more.
+func RecordFolds(msgs []types.Message, res *CompactResult, end int) ([]types.Message, bool) {
+	if len(res.RemovedIndices) > 0 || len(res.Messages) != len(msgs) {
+		return nil, false
+	}
+	view := ModelView(msgs)
+	folds := CompactResult{Messages: slices.Concat(res.Messages[:end], view[end:])}
+	marked := Record(msgs, &folds, end)
+	for i := range marked {
+		if !reflect.DeepEqual(Whole(marked[i]), Whole(msgs[i])) {
+			return nil, false
+		}
+	}
+	return marked, true
+}
+
+// Whole returns msg without the mark of what the model is sent in its place.
+func Whole(msg types.Message) types.Message {
+	if _, ok := folded(&msg); !ok {
+		return msg
+	}
+	msg.Meta = maps.Clone(msg.Meta)
+	delete(msg.Meta, types.MetaCompacted)
+	if len(msg.Meta) == 0 {
+		msg.Meta = nil
+	}
+	return msg
 }
 
 // withFold returns a copy of meta marked with the text the model is sent.

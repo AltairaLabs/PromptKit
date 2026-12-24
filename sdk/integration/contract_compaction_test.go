@@ -76,7 +76,8 @@ func (foldEveryCall) TokenBudget() int { return 1 }
 // TestContract_CompactionRunsOncePerProviderRound pins the per-Send budget
 // for context compaction.
 //
-// Compaction is invoked by ProviderStage once before every tool-loop round. A
+// Compaction is invoked by ProviderStage once before every tool-loop round, the
+// first included when the request would not fit, as with this strategy's budget. A
 // Send whose model calls a tool on its first two rounds runs three rounds, so
 // the compactor runs exactly three times. It
 // must NEVER scale with conversation history depth — that would make

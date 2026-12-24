@@ -163,14 +163,14 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
-### Context: a turn's first request is compacted too
+### Context: a turn's first request is made to fit
 
-Context compaction ran between the requests of a turn, not before its first. A conversation that fitted because its last turn was compacted could overflow the context window on the next message, above all with a message log, which has every result whole.
+Context compaction ran between the requests of a turn, not before its first. A conversation that fitted because its last turn was compacted could overflow the context window on the next message, above all with a message log, which has every result whole. When a turn's first request would take over 90% of the window, the older tool results in it are now folded first. One that fits is sent as before, so its prompt cache is kept.
 
 | If you... | What happens | Do this |
 |---|---|---|
-| Use the default context compaction | a long conversation is folded before the first request of a turn, when it is over 70% of the window. The provider can then lose its prompt cache for that request | nothing |
-| Supply your own `CompactionStrategy` | `Compact` is called once more in each turn, before the first request | nothing, unless it counts its calls |
+| Use the default context compaction | a request that would have been too long is folded. While the conversation stays that long, the start of each turn can lose the prompt cache | to avoid it, limit the history, for one with `WithTokenBudget` |
+| Supply your own `CompactionStrategy` or rules | `Compact` is also called before such a first request. Only what it folds is used: if it removes or rewrites a message, the request is sent as it was | nothing |
 | Listen for `context.compacted` | an event with `Round` 0 is from before the first request | nothing |
 
 ### Context: compaction no longer changes the saved conversation
