@@ -131,6 +131,7 @@ The `spec` object contains all runtime configuration. Every field in `spec` is o
 | `selectors` | map[string]SelectorConfig | External selector processes keyed by selector name. |
 | `skills` | SkillsConfig | Runtime skill wiring. |
 | `tool_search` | object | Has the model look tools up instead of being sent every definition. See [spec.tool_search](#spectool_search) |
+| `programs` | object | Lets the model call tools from a program it writes. See [spec.programs](#specprograms) |
 | `tool_selector` | string | Name of a selector under `selectors` that narrows the tool set offered to the LLM each turn. |
 | `tool_loading` | ToolLoadingConfig | Deprecated and ignored. |
 
@@ -464,6 +465,19 @@ Map of external selector processes. Keys are selector names, which `skills.selec
 |-------|------|----------|-------------|
 | `selector` | string | no | Name of a selector under [`spec.selectors`](#specselectors) that narrows, each turn, which skills `skill__activate` may activate. The `skill__activate` index still lists every skill the workflow state admits. Without it, every eligible skill may be activated. |
 | `deactivate` | string | no | What `skill__deactivate` does: `revoke` (the default) stops the model calling the skill's tools and leaves the tools array, history and system prompt as they are until the next state change; `noop` succeeds and changes nothing; `revoke_and_forget` also strips the skill's instructions from what the model is sent, which loses the prompt cache from that point. Any other value fails validation. See [Deactivate mode](/reference/skills/#deactivate-mode). |
+
+---
+
+### spec.programs
+
+Lets the model [call tools from a program](/sdk/how-to/tools/call-tools-from-programs/) it writes, which runs in a sandbox. `sdk.WithPrograms` replaces it.
+
+| Field | Type | Description |
+|---|---|---|
+| `sandbox` | string | Required. A sandbox under `sandboxes` that isolates what it runs. `direct` is refused |
+| `tools` | list of strings | Required. The tools a program may call: a name, or a prefix ending in `*` |
+| `timeout_ms` | int | How long a program may run, the tools it calls included. Default: `60000` |
+| `max_calls` | int | How many tool calls a program may make. Default: `100` |
 
 ---
 

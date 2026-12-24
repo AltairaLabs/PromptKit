@@ -32,6 +32,7 @@ Task-focused guides for the PromptKit SDK. Each page assumes you have a conversa
 - [Define Exec Tools](/sdk/how-to/tools/exec-tools/): bind tools to external subprocesses in any language
 - [Act for a caller](/sdk/how-to/tools/act-for-a-caller/): set who a conversation acts for with `WithCaller`
 - [Configure MCP Servers](/sdk/how-to/tools/configure-mcp/): connect MCP tool servers with `NewMCPServer()` and `WithMCPServer()`
+- [Call Tools from Programs](/sdk/how-to/tools/call-tools-from-programs/): let the model write a program that calls your tools in a sandbox, for tasks with many calls or large results
 - [Search a Large Tool Set](/sdk/how-to/tools/search-many-tools/): have the model look tools up with `WithToolSearch()` instead of reading every definition
 - [Override Capability Tool Definitions](/sdk/how-to/tools/override-capability-tools/): patch the descriptors that memory, workflow and A2A register
 - [Resolve MCP Server Endpoints at Runtime](/sdk/how-to/tools/resolve-mcp-endpoints/): declare servers by name and supply URLs with `WithMCPEndpoints`

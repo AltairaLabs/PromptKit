@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1041,5 +1042,18 @@ func TestRuntimeConfigSpec_Validate_ServerRuntimeOnlyForTools(t *testing.T) {
 				t.Fatalf("Validate() = %v, want a ValidationError on %s", err, tt.wantField)
 			}
 		})
+	}
+}
+
+func TestRuntimeConfig_Programs(t *testing.T) {
+	for want, spec := range map[string]*RuntimeConfigSpec{
+		"":                    {Sandboxes: map[string]*SandboxConfig{"box": {Mode: "m"}}, Programs: &ProgramsConfig{Sandbox: "box", Tools: []string{"a"}}},
+		"programs.tools":      {Sandboxes: map[string]*SandboxConfig{"box": {Mode: "m"}}, Programs: &ProgramsConfig{Sandbox: "box"}},
+		msgSandboxNotDeclared: {Programs: &ProgramsConfig{Sandbox: "box", Tools: []string{"a"}}},
+	} {
+		err := spec.Validate()
+		if got := fmt.Sprint(err); want == "" && err != nil || !strings.Contains(got, want) {
+			t.Errorf("Validate() = %v, want %q", err, want)
+		}
 	}
 }

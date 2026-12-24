@@ -139,6 +139,11 @@ type RuntimeConfigSpec struct {
 	//nolint:lll // jsonschema tags require single line
 	ToolSearch *ToolSearchConfig `yaml:"tool_search,omitempty" json:"tool_search,omitempty" jsonschema:"title=Tool Search,description=Has the model search for tools instead of being sent every definition"`
 
+	// Programs, when present, lets the model call tools from a program it writes,
+	// run in a sandbox declared under spec.sandboxes.
+	//nolint:lll // jsonschema tags require single line
+	Programs *ProgramsConfig `yaml:"programs,omitempty" json:"programs,omitempty" jsonschema:"title=Programs,description=Lets the model call tools from a program it writes that runs in a sandbox"`
+
 	// ToolLoading sets how the tools array sent to the provider follows a
 	// change to what the model may call. Omitted, the array is rebuilt on
 	// each change. A provider stage that offers tools from a session's
@@ -158,6 +163,23 @@ type ToolSearchConfig struct {
 	// or a prefix ending in "*". Capability tools always are.
 	//nolint:lll // jsonschema tags require single line
 	AlwaysLoad []string `yaml:"always_load,omitempty" json:"always_load,omitempty" jsonschema:"title=Always Load,description=Tools the model is always sent: a name or a prefix ending in *"`
+}
+
+// ProgramsConfig is RuntimeConfig's spec.programs.
+type ProgramsConfig struct {
+	// Sandbox names the sandbox, declared under spec.sandboxes, that programs run
+	// in. It must isolate what it runs.
+	//nolint:lll // jsonschema tags require single line
+	Sandbox string `yaml:"sandbox" json:"sandbox" jsonschema:"title=Sandbox,description=Name of a sandbox declared under spec.sandboxes"`
+	// Tools names the tools a program may call: a name, or a prefix ending in "*".
+	//nolint:lll // jsonschema tags require single line
+	Tools []string `yaml:"tools" json:"tools" jsonschema:"title=Tools,description=Tools a program may call: a name or a prefix ending in *"`
+	// TimeoutMs bounds a program, the tools it calls included. Zero is one minute.
+	//nolint:lll // jsonschema tags require single line
+	TimeoutMs int `yaml:"timeout_ms,omitempty" json:"timeout_ms,omitempty" jsonschema:"title=Timeout,description=Longest a program may run in milliseconds,default=60000"`
+	// MaxCalls is how many tool calls one program may make. Zero is 100.
+	//nolint:lll // jsonschema tags require single line
+	MaxCalls int `yaml:"max_calls,omitempty" json:"max_calls,omitempty" jsonschema:"title=Max Calls,description=Tool calls one program may make,default=100"`
 }
 
 // Tool loading modes (ToolLoadingConfig.Mode).
@@ -422,6 +444,7 @@ func (s *RuntimeConfigSpec) Validate() error {
 		s.validateMCPServers,
 		s.validateEvals,
 		s.validateSandboxes,
+		s.validatePrograms,
 		s.validateHooks,
 		s.validateToolLoading,
 		s.validateToolMockOutputs,
@@ -901,6 +924,18 @@ func (s *RuntimeConfigSpec) validateSandboxes() error {
 				Message: "sandbox mode is required",
 			}
 		}
+	}
+	return nil
+}
+
+func (s *RuntimeConfigSpec) validatePrograms() error {
+	switch p := s.Programs; {
+	case p == nil:
+		return nil
+	case len(p.Tools) == 0:
+		return &ValidationError{Field: "programs.tools", Message: "name the tools a program may call"}
+	case s.Sandboxes[p.Sandbox] == nil:
+		return &ValidationError{Field: "programs.sandbox", Message: msgSandboxNotDeclared, Value: p.Sandbox}
 	}
 	return nil
 }

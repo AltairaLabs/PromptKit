@@ -159,6 +159,9 @@ func (c *Conversation) runtimeCapabilities() []capability.Capability {
 	if c.config.workflowCapability != nil {
 		out = append(out, c.config.workflowCapability)
 	}
+	if c.config.programs != nil {
+		out = append(out, c.config.programs)
+	}
 	return out
 }
 
