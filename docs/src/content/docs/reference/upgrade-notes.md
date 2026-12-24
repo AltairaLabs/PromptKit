@@ -113,6 +113,7 @@ verified:
     - runtime/storage/local/filestore.go
     - runtime/storage/types.go
     - runtime/stt/openai.go
+    - runtime/tokenizer/tokenizer.go
     - runtime/tools/child_registry.go
     - runtime/tools/exec_executor.go
     - runtime/tools/http_executor.go
@@ -161,6 +162,18 @@ are grouped by the release that first contained the change, newest first.
 Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
+
+### Context: token estimates count text without spaces
+
+The token estimate went by the words between spaces, so it saw about 4% of a compact JSON result, 25% of a log and 40% of code. It now goes by characters too, and is between 55% and 155% of what Claude, OpenAI and Gemini count for the text it was measured on. Context compaction no longer estimates a whole conversation: it takes the input tokens the provider reported for the last call, and estimates only what was added since.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Use the default context compaction with tools | it starts when the input reaches 70% of the context window; it could start far later, or never | nothing |
+| Set a token budget (`WithTokenBudget`, `ContextBuilderPolicy`, `TokenBudgetStage`) | fewer old messages fit in it, as each is counted nearer to its real size. A send fails with `token budget too small` or `token budget exceeded` when the system prompt and the latest message no longer fit | raise the budget if it was set by trial |
+| Supply your own `CompactionStrategy` | `lastInputTokens` is the provider's count plus an estimate of what is new, not an estimate of it all | nothing |
+| Call `tokenizer.CountTokens`, or a counter for a model | higher counts for JSON, code, logs and languages without spaces | check any limit you compare them with |
+| Use `NewHeuristicTokenCounterWithRatio` or `SetRatio` | nothing changes: your ratio is applied to the words | nothing |
 
 ### Tools: JSON results are sent to the model without extra spaces
 

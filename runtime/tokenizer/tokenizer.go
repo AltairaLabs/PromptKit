@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -69,13 +70,17 @@ var tokenRatios = map[ModelFamily]float64{
 	ModelFamilyDefault: 1.35, // Conservative middle ground
 }
 
-// HeuristicTokenCounter estimates token counts using word-based heuristics.
+// HeuristicTokenCounter estimates token counts from a text's words and characters.
+// A counter for a model family takes the larger of the two estimates, as much text,
+// such as compact JSON, has few spaces to tell words by. One given a ratio of the
+// caller's own counts words only.
 // This is fast and suitable for context management decisions where exact
 // counts are not required. For accurate counts, use a tokenizer library
 // like tiktoken-go.
 type HeuristicTokenCounter struct {
-	ratio float64
-	mu    sync.RWMutex
+	ratio     float64
+	wordsOnly bool // the ratio is the caller's own
+	mu        sync.RWMutex
 }
 
 // NewHeuristicTokenCounter creates a token counter for the specified model family.
@@ -91,9 +96,9 @@ func NewHeuristicTokenCounter(family ModelFamily) *HeuristicTokenCounter {
 // Use this when you have measured the actual token ratio for your specific use case.
 func NewHeuristicTokenCounterWithRatio(ratio float64) *HeuristicTokenCounter {
 	if ratio <= 0 {
-		ratio = tokenRatios[ModelFamilyDefault]
+		return NewHeuristicTokenCounter(ModelFamilyDefault)
 	}
-	return &HeuristicTokenCounter{ratio: ratio}
+	return &HeuristicTokenCounter{ratio: ratio, wordsOnly: true}
 }
 
 // CountTokens estimates token count for the given text.
@@ -102,12 +107,52 @@ func (h *HeuristicTokenCounter) CountTokens(text string) int {
 	if text == "" {
 		return 0
 	}
+	return h.estimate(text, 1)
+}
+
+// estimate returns the tokens of text, with its words weighted by multiplier.
+func (h *HeuristicTokenCounter) estimate(text string, multiplier float64) int {
 	h.mu.RLock()
-	ratio := h.ratio
+	ratio, wordsOnly := h.ratio, h.wordsOnly
 	h.mu.RUnlock()
 
-	words := strings.Fields(text)
-	return int(float64(len(words)) * ratio)
+	words := len(strings.Fields(text))
+	tokens := float64(words) * ratio * multiplier
+	if words > 0 && !wordsOnly {
+		tokens = max(tokens, tokensByCharacter(text))
+	}
+	return int(tokens)
+}
+
+// Tokens per character by its kind. Measured on JSON, code, logs and prose with the
+// token counts of Claude, OpenAI and Gemini, and set between the three: they differ by
+// up to 1.7 times on the same text.
+const (
+	tokensPerLetter      = 0.25
+	tokensPerDigitOrSign = 0.6
+	tokensPerSpace       = 0.15
+	tokensPerCJK         = 0.8
+	tokensPerOther       = 0.3
+)
+
+// tokensByCharacter estimates the tokens of text from its characters.
+func tokensByCharacter(text string) float64 {
+	tokens := 0.0
+	for _, r := range text {
+		switch {
+		case r >= utf8.RuneSelf && isCJK(r):
+			tokens += tokensPerCJK
+		case r >= utf8.RuneSelf:
+			tokens += tokensPerOther
+		case unicode.IsLetter(r):
+			tokens += tokensPerLetter
+		case unicode.IsSpace(r):
+			tokens += tokensPerSpace
+		default:
+			tokens += tokensPerDigitOrSign
+		}
+	}
+	return tokens
 }
 
 // CountMultiple returns the total token count for multiple text segments.
@@ -125,7 +170,7 @@ func (h *HeuristicTokenCounter) SetRatio(ratio float64) {
 		return
 	}
 	h.mu.Lock()
-	h.ratio = ratio
+	h.ratio, h.wordsOnly = ratio, true
 	h.mu.Unlock()
 }
 
@@ -281,13 +326,7 @@ func (h *HeuristicTokenCounter) CountTokensContentAware(text string) int {
 	if text == "" {
 		return 0
 	}
-	h.mu.RLock()
-	ratio := h.ratio
-	h.mu.RUnlock()
-
-	multiplier := DetectContentType(text)
-	words := strings.Fields(text)
-	return int(float64(len(words)) * ratio * multiplier)
+	return h.estimate(text, DetectContentType(text))
 }
 
 // CountMessageTokens estimates the total token count for a slice of messages.
