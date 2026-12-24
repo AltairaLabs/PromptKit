@@ -151,6 +151,7 @@ During multi-round tool execution, the context compactor runs between rounds and
 
 - It triggers when the next call's input exceeds 70% of the provider's context window. The window comes from the provider when it implements `providers.ContextWindowProvider`, otherwise 128,000 tokens. The Claude, OpenAI and Gemini providers report a limit for each model in a built-in context window table, and `additional_config.context_window` overrides it. Ollama and vLLM report a limit only through that setting. A dated snapshot ID uses its alias's entry. A model the table does not list reports 0, so the compactor keeps the 128,000 default, and the runtime logs `no built-in context window for model` once for that model.
 - It measures that input from the token count the provider reported for the last call, plus an estimate of what was added since.
+- It runs before a turn's first request only when that would take over 90% of the window, and then only folds results from before the model's last reply.
 - It folds the oldest tool results first, down to 50% of the window, and keeps the 4 most recent messages as written.
 - It leaves error results, system messages and non-tool messages unchanged.
 - It changes only what the model is sent. The saved conversation and the response keep every result whole.

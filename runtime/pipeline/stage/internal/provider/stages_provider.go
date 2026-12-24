@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -1838,9 +1839,9 @@ func (tl *toolLoop) movePersistedBoundary(before int, cr *compaction.CompactResu
 // compactBeforeRound folds stale tool results to the budget of the provider
 // round runs on, once, just before it: after the previous round's results
 // were appended and after any workflow handoff switched the provider, which
-// may have a smaller context window. The first round of an execution is
-// compacted only when a handoff already moved it off the stage's own
-// provider (a resumed turn); otherwise compaction stays between rounds.
+// may have a smaller context window. A turn's first round is compacted like that
+// only when a handoff already moved it off the stage's own provider (a resumed
+// turn), and else only when it does not fit (fitFirstRound).
 func (tl *toolLoop) compactBeforeRound(round int) {
 	if tl.stage.config == nil || tl.stage.config.Compactor == nil {
 		return
@@ -1848,12 +1849,13 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 	defer func() {
 		tl.sent = sentRound{provider: tl.stage.callProvider(), messages: len(tl.messages), reserve: tl.reservedTokens()}
 	}()
-	if round == 1 && sameProvider(tl.stage.callProvider(), tl.stage.provider) {
-		return
-	}
 	compactor := tl.stage.config.Compactor
 	if pb, ok := compactor.(compaction.ProviderBudgetedCompaction); ok {
 		compactor = pb.ForProvider(tl.stage.callProvider())
+	}
+	if round == 1 && sameProvider(tl.stage.callProvider(), tl.stage.provider) {
+		tl.fitFirstRound(compactor)
+		return
 	}
 	// Compact against the round's whole input: the messages plus what else it
 	// sends, so a large system prompt or many tools leave the messages less
@@ -1886,6 +1888,66 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 		tl.stage.emitter.ContextCompacted(round-1, cr.OriginalTokens, cr.CompactedTokens,
 			cr.MessagesFolded, compactor.TokenBudget())
 	}
+}
+
+// firstRoundLimit is the share of the context window a turn's first request may take.
+const firstRoundLimit = 0.9
+
+// fitFirstRound folds the history of a turn whose first request would not fit the
+// context window. The last turn's requests may have fitted because it was compacted,
+// and the history is whole again: a message log has it so. A history that fits is left
+// alone, as folding it would cost the provider's prompt cache on every turn.
+//
+// Only what the model has already had is folded, not what came since its last reply, and
+// nothing is removed or rewritten: a strategy that does more than fold changes nothing
+// here, as the messages are the conversation's and not this turn's.
+func (tl *toolLoop) fitFirstRound(compactor compaction.CompactionStrategy) {
+	budget := compactor.TokenBudget()
+	if budget <= 0 {
+		return
+	}
+	// The messages the model is sent, and where they are in the turn's.
+	var history []types.Message
+	var at []int
+	left := hist.ModelContextMask(tl.messages)
+	for i := range tl.messages {
+		if len(left) == 0 || !left[i] {
+			history, at = append(history, tl.messages[i]), append(at, i)
+		}
+	}
+	view := compaction.ModelView(history)
+	size := tokenizer.CountMessageTokensDefault(view)
+	input := size + tl.reservedTokens()
+	if input <= int(firstRoundLimit*float64(budget)) {
+		return
+	}
+	cr := compactor.Compact(compaction.Copy(view), input)
+	folded, count := compaction.RecordFolds(history, &cr, lastReply(history))
+	if count == 0 {
+		return
+	}
+	if tl.stage.hookRegistry.HasProviderHooks() {
+		// A hook that redacts sees only the folded text, so the whole is not kept.
+		folded = compaction.ModelView(folded)
+	}
+	tl.messages = slices.Clone(tl.messages)
+	for i := range folded {
+		tl.messages[at[i]] = folded[i]
+	}
+	if tl.stage.emitter != nil {
+		saved := size - tokenizer.CountMessageTokensDefault(compaction.ModelView(folded))
+		tl.stage.emitter.ContextCompacted(0, input, input-saved, count, budget)
+	}
+}
+
+// lastReply is the index of the last assistant message, or 0 when there is none.
+func lastReply(msgs []types.Message) int {
+	for i := len(msgs) - 1; i > 0; i-- {
+		if msgs[i].Role == core.RoleAssistant {
+			return i
+		}
+	}
+	return 0
 }
 
 // modelMessages is the loop's messages as the model is sent them: with what

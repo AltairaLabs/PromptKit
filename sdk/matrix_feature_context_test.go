@@ -606,7 +606,13 @@ var _ = mxRegister(&mxFeature{
 		// A multi-agent session's agents each subscribe the store to the bus
 		// they share, so it can hold a copy per agent: every copy is redacted.
 		assert.Equal(t, []string{"[city]"}, slices.Compact(stored), "the event store's copy is redacted")
-		assert.Equal(t, []string{"Oslo"}, callArgs(obs.env.seen()), "the bus's event is untouched")
+		// The store and the test each get the event in their own time.
+		var seen []string
+		require.Eventually(t, func() bool {
+			seen = callArgs(obs.env.seen())
+			return len(seen) > 0
+		}, mxWait, mxTick, "the bus never gave the call's tool.call.started")
+		assert.Equal(t, []string{"Oslo"}, seen, "the bus's event is untouched")
 		if obs.env.is("composition") {
 			return // a step's tool result is not recorded (mxObsvComposedTail)
 		}

@@ -21,7 +21,7 @@ type inputSpy struct {
 	dropOver int
 }
 
-func (*inputSpy) TokenBudget() int { return 1000 }
+func (*inputSpy) TokenBudget() int { return 100_000 }
 func (s *inputSpy) Compact(m []types.Message, in int) compaction.CompactResult {
 	s.seen = append(s.seen, in)
 	if s.dropOver > 0 && in > s.dropOver {

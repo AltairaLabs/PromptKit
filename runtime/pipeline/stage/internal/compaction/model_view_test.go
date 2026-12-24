@@ -168,6 +168,28 @@ func TestKeepEdits(t *testing.T) {
 	assert.Equal(t, []string{"go ****", "", "[read ****]", "[shot]", "next"}, texts(ModelView(got)))
 }
 
+// Folds only, and only before end.
+func TestRecordFolds(t *testing.T) {
+	msgs := viewMessages()
+	msgs[2].Meta = map[string]any{} // as a store may load it
+	got, count := RecordFolds(msgs, foldAt(msgs, map[int]string{2: "[read]", 3: "[shot]"}), 3)
+	assert.Equal(t, 1, count)
+	assert.Equal(t, viewMessages(), withoutMark(got))
+	view := ModelView(got)
+	assert.Equal(t, "[read]", view[2].GetContent())
+	assert.Equal(t, "a picture", view[3].GetContent())
+
+	rewritten := foldAt(msgs, map[int]string{2: "[read]"})
+	rewritten.Messages[0].Role = "system"
+	for name, res := range map[string]*CompactResult{
+		"rewrote": rewritten, "removed": foldAt(msgs, nil, 0), "unreported": {Messages: msgs[1:]}, "folded only the rest": foldAt(msgs, map[int]string{3: "[shot]"}),
+	} {
+		got, count := RecordFolds(msgs, res, 3)
+		assert.Equal(t, msgs, got, name)
+		assert.Zero(t, count, name)
+	}
+}
+
 // What the model is sent has no mark, so nothing applies it a second time over what a
 // strategy wrote since.
 func TestModelView_HasNoMarks(t *testing.T) {
