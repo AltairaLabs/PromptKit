@@ -14,6 +14,7 @@
 package tokenizer
 
 import (
+	"cmp"
 	"encoding/base64"
 	"image"
 	_ "image/gif"  // image sizes
@@ -90,6 +91,7 @@ type HeuristicTokenCounter struct {
 	mu        sync.RWMutex
 
 	flatImages bool // the model counts every image the same
+	perPage    int  // tokens of a document's page
 }
 
 // NewHeuristicTokenCounter creates a token counter for the specified model family.
@@ -98,7 +100,11 @@ func NewHeuristicTokenCounter(family ModelFamily) *HeuristicTokenCounter {
 	if !ok {
 		ratio = tokenRatios[ModelFamilyDefault]
 	}
-	return &HeuristicTokenCounter{ratio: ratio, flatImages: family == ModelFamilyGemini}
+	return &HeuristicTokenCounter{
+		ratio:      ratio,
+		flatImages: family == ModelFamilyGemini,
+		perPage:    cmp.Or(pageTokens[family], tokensPerPage),
+	}
 }
 
 // NewHeuristicTokenCounterWithRatio creates a token counter with a custom ratio.
@@ -107,7 +113,7 @@ func NewHeuristicTokenCounterWithRatio(ratio float64) *HeuristicTokenCounter {
 	if ratio <= 0 {
 		return NewHeuristicTokenCounter(ModelFamilyDefault)
 	}
-	return &HeuristicTokenCounter{ratio: ratio, wordsOnly: true}
+	return &HeuristicTokenCounter{ratio: ratio, wordsOnly: true, perPage: tokensPerPage}
 }
 
 // CountTokens estimates token count for the given text.
@@ -393,12 +399,7 @@ func (h *HeuristicTokenCounter) countContentPart(part *types.ContentPart) int {
 		return h.imageTokens(part.Media)
 
 	default:
-		// Audio, video, document — use a conservative estimate
-		// based on any caption text present.
-		if part.Media != nil && part.Media.Caption != nil {
-			return h.CountTokensContentAware(*part.Media.Caption)
-		}
-		return 0
+		return h.mediaTokens(part.Type, part.Media)
 	}
 }
 
