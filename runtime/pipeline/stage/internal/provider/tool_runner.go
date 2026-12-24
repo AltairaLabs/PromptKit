@@ -1184,6 +1184,26 @@ func (t *ToolTurn) RunRoundPastPending(
 	return t.runRound(ctx, calls, rr, true)
 }
 
+// WithArguments is calls with {} for the arguments of a call that has none, which
+// a provider may send as empty text. No tool can read that.
+//
+// When the reply ended on its token limit (cutOff), its last call may have been
+// cut before its arguments came. Without any, it is given none, which every tool
+// refuses, rather than run as if the model had meant that.
+func WithArguments(calls []types.MessageToolCall, cutOff bool) []types.MessageToolCall {
+	calls = slices.Clone(calls)
+	for i := range calls {
+		if args := string(calls[i].Args); args != "" && args != "{}" {
+			continue
+		}
+		calls[i].Args = json.RawMessage("{}")
+		if cutOff && i == len(calls)-1 {
+			calls[i].Args = nil
+		}
+	}
+	return calls
+}
+
 // runRound is RunRound, going on past held calls when pastPending is set.
 func (t *ToolTurn) runRound(
 	ctx context.Context, calls []types.MessageToolCall, rr RoundRef, pastPending bool,

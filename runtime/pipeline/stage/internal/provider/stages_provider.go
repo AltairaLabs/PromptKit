@@ -2251,7 +2251,8 @@ func (tl *toolLoop) afterRound(
 		return true, tl.messages, nil
 	}
 
-	return tl.applyRound(ctx, allowedTools, tl.RunRound(ctx, response.ToolCalls, rr), round)
+	calls := WithArguments(response.ToolCalls, response.FinishReason == types.FinishReasonMaxOutputTokens)
+	return tl.applyRound(ctx, allowedTools, tl.RunRound(ctx, calls, rr), round)
 }
 
 // applyRound folds a tool round's outcome into the loop: appends its results,
