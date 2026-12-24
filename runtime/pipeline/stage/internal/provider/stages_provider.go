@@ -1726,9 +1726,10 @@ type toolLoop struct {
 // sentRound is the last round's input: what was sent, and the tokens the provider
 // counted for it.
 type sentRound struct {
+	provider providers.Provider
 	messages int // how many of the loop's messages
 	reserve  int // reservedTokens at the time
-	tokens   int // all input tokens, cached or not; 0 when not reported
+	tokens   int // all input tokens, cached or not; 0 when not known
 }
 
 // keepInterruptedReply appends and persists a streamed round's partial reply
@@ -1842,7 +1843,9 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 	if tl.stage.config == nil || tl.stage.config.Compactor == nil {
 		return
 	}
-	defer func() { tl.sent = sentRound{messages: len(tl.messages), reserve: tl.reservedTokens()} }()
+	defer func() {
+		tl.sent = sentRound{provider: tl.stage.callProvider(), messages: len(tl.messages), reserve: tl.reservedTokens()}
+	}()
 	if round == 1 && sameProvider(tl.stage.callProvider(), tl.stage.provider) {
 		return
 	}
@@ -1878,13 +1881,21 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 
 // inputTokens is the size of the next round's input, of which reserved is not
 // messages: what the provider counted for the last round, and an estimate of only
-// what has changed since. All of it is an estimate when the provider reported none.
+// what has changed since. All of it is an estimate when there is no count to go by:
+// none was reported, the round goes to another provider, which counts differently, or
+// the count is under half the estimate, so it leaves out part of the input.
 func (tl *toolLoop) inputTokens(reserved int) int {
-	if tl.sent.tokens == 0 || tl.sent.messages > len(tl.messages) {
-		return tokenizer.CountMessageTokensDefault(tl.messages) + reserved
+	estimate := tokenizer.CountMessageTokensDefault(tl.messages) + reserved
+	if tl.sent.tokens == 0 || tl.sent.messages > len(tl.messages) ||
+		!sameProvider(tl.sent.provider, tl.stage.callProvider()) {
+		return estimate
 	}
-	return tl.sent.tokens + reserved - tl.sent.reserve +
+	counted := tl.sent.tokens + reserved - tl.sent.reserve +
 		tokenizer.CountMessageTokensDefault(tl.messages[tl.sent.messages:])
+	if counted < estimate/2 {
+		return estimate
+	}
+	return counted
 }
 
 // applyHandoffCall switches the next round to call's provider and parameters.
@@ -2258,7 +2269,7 @@ func (tl *toolLoop) afterRound(
 	}
 
 	// Track cumulative cost for budget enforcement
-	tl.addRoundTokens(response.CostInfo)
+	tl.addRoundTokens(response)
 	costErr := tl.AddCost(response.CostInfo)
 	tl.warnIfCachingStalled(round)
 	if costErr != nil {
@@ -2384,13 +2395,17 @@ func isForcedChoice(choice string) bool {
 
 // addRoundTokens accumulates a round's token usage for the caching-stall
 // warning, and notes its input for the next compaction. A nil cost adds nothing.
-func (tl *toolLoop) addRoundTokens(cost *types.CostInfo) {
+func (tl *toolLoop) addRoundTokens(response *types.Message) {
+	cost := response.CostInfo
 	if cost == nil {
 		return
 	}
 	tl.cumulativeInput += cost.InputTokens
 	tl.cumulativeCached += cost.CachedTokens
-	tl.sent.tokens = cost.InputTokens + cost.CachedTokens + cost.CacheWriteTokens()
+	if response.Meta[types.MetaToolSearch] == nil {
+		// A tool search has the model read its input again, and Claude counts both.
+		tl.sent.tokens = cost.InputTokens + cost.CachedTokens + cost.CacheWriteTokens()
+	}
 }
 
 // rebuildToolsIfChanged rebuilds the tools array when this round changed what

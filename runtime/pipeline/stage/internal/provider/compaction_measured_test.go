@@ -49,7 +49,7 @@ func TestCompactBeforeRound_MeasuresFromReportedInput(t *testing.T) {
 		spy := &inputSpy{}
 		loop := setup(spy)
 		loop.compactBeforeRound(1)
-		loop.addRoundTokens(reported(100, 5000, 300))
+		loop.addRoundTokens(&types.Message{CostInfo: reported(100, 5000, 300)})
 		loop.messages = append(loop.messages, added...)
 		loop.compactBeforeRound(2)
 		assert.Equal(t, []int{5400 + estimate(added...)}, spy.seen)
@@ -59,7 +59,7 @@ func TestCompactBeforeRound_MeasuresFromReportedInput(t *testing.T) {
 			spy := &inputSpy{}
 			loop := setup(spy)
 			loop.compactBeforeRound(1)
-			loop.addRoundTokens(cost)
+			loop.addRoundTokens(&types.Message{CostInfo: cost})
 			loop.messages = append(loop.messages, added...)
 			loop.compactBeforeRound(2)
 			assert.Equal(t, []int{estimate(loop.messages...) + tokenizer.CountTokens("Be brief.")}, spy.seen)
@@ -69,9 +69,9 @@ func TestCompactBeforeRound_MeasuresFromReportedInput(t *testing.T) {
 		spy := &inputSpy{}
 		loop := setup(spy)
 		loop.compactBeforeRound(1)
-		loop.addRoundTokens(reported(9000, 0, 0))
+		loop.addRoundTokens(&types.Message{CostInfo: reported(9000, 0, 0)})
 		loop.compactBeforeRound(2)
-		loop.addRoundTokens(nil)
+		loop.addRoundTokens(&types.Message{CostInfo: nil})
 		loop.compactBeforeRound(3)
 		assert.Equal(t, []int{9000, estimate(loop.messages...) + tokenizer.CountTokens("Be brief.")}, spy.seen)
 	})
@@ -79,18 +79,48 @@ func TestCompactBeforeRound_MeasuresFromReportedInput(t *testing.T) {
 		spy := &inputSpy{dropOver: 8000}
 		loop := setup(spy)
 		loop.compactBeforeRound(1)
-		loop.addRoundTokens(reported(9000, 0, 0))
+		loop.addRoundTokens(&types.Message{CostInfo: reported(9000, 0, 0)})
 		loop.compactBeforeRound(2)
-		loop.addRoundTokens(reported(700, 0, 0))
+		loop.addRoundTokens(&types.Message{CostInfo: reported(700, 0, 0)})
 		loop.messages = append(loop.messages, added...)
 		loop.compactBeforeRound(3)
 		assert.Equal(t, []int{9000, 700 + estimate(added...)}, spy.seen)
+	})
+	t.Run("not after a tool search, which has the model read its input again", func(t *testing.T) {
+		spy := &inputSpy{}
+		loop := setup(spy)
+		loop.compactBeforeRound(1)
+		loop.addRoundTokens(&types.Message{CostInfo: reported(9000, 0, 0), Meta: map[string]any{types.MetaToolSearch: []any{"x"}}})
+		loop.compactBeforeRound(2)
+		assert.Equal(t, []int{estimate(loop.messages...) + tokenizer.CountTokens("Be brief.")}, spy.seen)
+	})
+	t.Run("not from another provider", func(t *testing.T) {
+		spy := &inputSpy{}
+		loop := setup(spy)
+		loop.compactBeforeRound(1)
+		loop.addRoundTokens(&types.Message{CostInfo: reported(9000, 0, 0)})
+		loop.stage.applyHandoffCall(&HandoffCall{Provider: newCallRecordingProvider("other", false)})
+		loop.compactBeforeRound(2)
+		assert.Equal(t, []int{estimate(loop.messages...) + tokenizer.CountTokens("Be brief.")}, spy.seen)
+	})
+	t.Run("not when it leaves out most of the input", func(t *testing.T) {
+		big := textMsgs(strings.Repeat("a long question ", 1000)) // about 4,000 tokens
+		whole := estimate(big...) + tokenizer.CountTokens("Be brief.")
+		for counted, want := range map[int]int{whole/2 - 1: whole, whole/2 + 1: whole/2 + 1} {
+			spy := &inputSpy{}
+			loop := setup(spy)
+			loop.messages = big
+			loop.compactBeforeRound(1)
+			loop.addRoundTokens(&types.Message{CostInfo: reported(counted, 0, 0)})
+			loop.compactBeforeRound(2)
+			assert.Equal(t, []int{want}, spy.seen)
+		}
 	})
 	t.Run("with a longer system prompt", func(t *testing.T) {
 		spy := &inputSpy{}
 		loop := setup(spy)
 		loop.compactBeforeRound(1)
-		loop.addRoundTokens(reported(9000, 0, 0))
+		loop.addRoundTokens(&types.Message{CostInfo: reported(9000, 0, 0)})
 		longer := strings.Repeat("Be very brief. ", 100)
 		loop.acc.systemPrompt = longer
 		loop.invalidateReserve()

@@ -170,7 +170,7 @@ The token estimate went by the words between spaces, so it saw about 4% of a com
 | If you... | What happens | Do this |
 |---|---|---|
 | Use the default context compaction with tools | it starts when the input reaches 70% of the context window; it could start far later, or never | nothing |
-| Set a token budget (`WithTokenBudget`, `ContextBuilderPolicy`, `TokenBudgetStage`) | fewer old messages fit in it, as each is counted nearer to its real size | raise the budget if it was set by trial |
+| Set a token budget (`WithTokenBudget`, `ContextBuilderPolicy`, `TokenBudgetStage`) | fewer old messages fit in it, as each is counted nearer to its real size. A send fails with `token budget too small` or `token budget exceeded` when the system prompt and the latest message no longer fit | raise the budget if it was set by trial |
 | Supply your own `CompactionStrategy` | `lastInputTokens` is the provider's count plus an estimate of what is new, not an estimate of it all | nothing |
 | Call `tokenizer.CountTokens`, or a counter for a model | higher counts for JSON, code, logs and languages without spaces | check any limit you compare them with |
 | Use `NewHeuristicTokenCounterWithRatio` or `SetRatio` | nothing changes: your ratio is applied to the words | nothing |
