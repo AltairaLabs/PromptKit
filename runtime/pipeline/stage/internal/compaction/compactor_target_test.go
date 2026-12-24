@@ -148,10 +148,14 @@ func TestCompact_CountsForTheProvider(t *testing.T) {
 	}
 	gemini := tokenizer.NewHeuristicTokenCounter(tokenizer.ModelFamilyGemini)
 	size := gemini.CountMessageTokens(messages)
-	c := &ContextCompactor{BudgetTokens: 1, BudgetFromProvider: true, Rules: []CompactionRule{&budgetSpy{}}}
-	res := c.ForProvider(geminiModel{window: size}).Compact(messages, size)
-	assert.Equal(t, gemini.CountMessageTokens(res.Messages), res.CompactedTokens)
-	assert.Equal(t, 4, res.MessagesFolded) // of 10, 4 of them pinned, to under 0.4 + 0.3*5/7 of the window
+	for _, c := range []*ContextCompactor{{BudgetTokens: 1, BudgetFromProvider: true}, {BudgetTokens: size}} {
+		c.Rules = []CompactionRule{&budgetSpy{}}
+		strategy := c.ForProvider(geminiModel{window: size})
+		assert.Equal(t, size, strategy.TokenBudget())
+		res := strategy.Compact(messages, size)
+		assert.Equal(t, gemini.CountMessageTokens(res.Messages), res.CompactedTokens)
+		assert.Equal(t, 4, res.MessagesFolded) // of 10, 4 of them pinned, to under 0.4 + 0.3*5/7 of the window
+	}
 }
 
 // geminiModel is a provider of a Gemini model, as far as the compactor asks.

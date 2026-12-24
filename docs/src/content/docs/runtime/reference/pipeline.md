@@ -2274,7 +2274,7 @@ type ContextCompactor struct {
 ```
 
 <a name="ContextCompactor.Compact"></a>
-### func \(\*ContextCompactor\) [Compact](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L166>)
+### func \(\*ContextCompactor\) [Compact](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L170>)
 
 ```go
 func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int) CompactResult
@@ -2283,16 +2283,16 @@ func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int
 Compact applies rules to fold stale messages, once they are over the threshold, until they are down to the target. lastInputTokens is the round's whole input \(messages, system prompt and tool definitions\) when known; 0 counts the messages alone. Safe to call on a nil receiver \(returns messages unchanged\).
 
 <a name="ContextCompactor.ForProvider"></a>
-### func \(\*ContextCompactor\) [ForProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L136>)
+### func \(\*ContextCompactor\) [ForProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L137>)
 
 ```go
 func (c *ContextCompactor) ForProvider(p providers.Provider) CompactionStrategy
 ```
 
-ForProvider implements ProviderBudgetedCompaction. With BudgetFromProvider it returns a copy budgeted for p's context window; otherwise c itself.
+ForProvider implements ProviderBudgetedCompaction. It returns a copy that counts tokens as for p's model and, with BudgetFromProvider, is budgeted for p's context window; or c itself when neither differs.
 
 <a name="ContextCompactor.TokenBudget"></a>
-### func \(\*ContextCompactor\) [TokenBudget](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L154>)
+### func \(\*ContextCompactor\) [TokenBudget](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L158>)
 
 ```go
 func (c *ContextCompactor) TokenBudget() int

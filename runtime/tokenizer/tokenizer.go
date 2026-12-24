@@ -14,7 +14,6 @@
 package tokenizer
 
 import (
-	"cmp"
 	"encoding/base64"
 	"image"
 	_ "image/gif"  // image sizes
@@ -91,8 +90,7 @@ type HeuristicTokenCounter struct {
 	wordsOnly bool // the ratio is the caller's own
 	mu        sync.RWMutex
 
-	flatImages bool // the model counts every image the same
-	perPage    int  // tokens of a document's page
+	family ModelFamily // what images and other media take depends on it
 }
 
 // NewHeuristicTokenCounter creates a token counter for the specified model family.
@@ -101,11 +99,7 @@ func NewHeuristicTokenCounter(family ModelFamily) *HeuristicTokenCounter {
 	if !ok {
 		ratio = tokenRatios[ModelFamilyDefault]
 	}
-	return &HeuristicTokenCounter{
-		ratio:      ratio,
-		flatImages: family == ModelFamilyGemini,
-		perPage:    cmp.Or(pageTokens[family], tokensPerPage),
-	}
+	return &HeuristicTokenCounter{ratio: ratio, family: family}
 }
 
 // NewHeuristicTokenCounterWithRatio creates a token counter with a custom ratio.
@@ -114,7 +108,7 @@ func NewHeuristicTokenCounterWithRatio(ratio float64) *HeuristicTokenCounter {
 	if ratio <= 0 {
 		return NewHeuristicTokenCounter(ModelFamilyDefault)
 	}
-	return &HeuristicTokenCounter{ratio: ratio, wordsOnly: true, perPage: tokensPerPage}
+	return &HeuristicTokenCounter{ratio: ratio, wordsOnly: true, family: ModelFamilyDefault}
 }
 
 // CountTokens estimates token count for the given text.
@@ -405,7 +399,7 @@ func (h *HeuristicTokenCounter) countContentPart(part *types.ContentPart) int {
 // imageTokens returns an estimated token count for an image from its size, when that
 // is known. Detail "high" and "auto" count the same: they are the default.
 func (h *HeuristicTokenCounter) imageTokens(media *types.MediaContent) int {
-	if h.flatImages {
+	if h.family == ModelFamilyGemini {
 		return imageTokensGemini
 	}
 	if media == nil {

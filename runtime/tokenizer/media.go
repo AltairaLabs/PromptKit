@@ -2,6 +2,7 @@ package tokenizer
 
 import (
 	"bytes"
+	"cmp"
 	"compress/zlib"
 	"encoding/base64"
 	"encoding/binary"
@@ -26,8 +27,9 @@ const (
 	tokensPerPageGPT    = 715
 	tokensPerPageGemini = 560
 
-	tokensPerAudioSecond = 32  // Gemini
-	tokensPerVideoSecond = 100 // Gemini
+	tokensPerAudioSecond    = 32 // Gemini
+	tokensPerAudioSecondGPT = 10
+	tokensPerVideoSecond    = 100 // Gemini
 
 	// Bytes a second, for audio and video that does not say how long it is: 128 kbit/s
 	// and 1 Mbit/s.
@@ -89,23 +91,32 @@ func (h *HeuristicTokenCounter) mediaTokens(kind string, media *types.MediaConte
 		if facts.pages == 0 {
 			facts.pages = min(facts.bytes/bytesPerPage+1, maxGuessedPages)
 		}
-		return tokens + facts.pages*h.perPage
+		return tokens + facts.pages*cmp.Or(pageTokens[h.family], tokensPerPage)
 	case types.ContentTypeAudio:
-		return tokens + int(mediaSeconds(media, maxGuessedAudioSeconds)*tokensPerAudioSecond)
+		return tokens + int(mediaSeconds(media, maxGuessedAudioSeconds)*h.audioRate())
 	case types.ContentTypeVideo:
 		return tokens + int(mediaSeconds(media, maxGuessedVideoSeconds)*tokensPerVideoSecond)
 	}
 	return tokens
 }
 
+// audioRate returns the tokens of a second of audio.
+func (h *HeuristicTokenCounter) audioRate() float64 {
+	if h.family == ModelFamilyGPT {
+		return tokensPerAudioSecondGPT
+	}
+	return tokensPerAudioSecond
+}
+
 // CountMedia estimates the tokens of a message's parts that are not text: images,
-// documents, audio and video. It leaves out the audio of a spoken reply, as the model is
-// sent back only its text.
+// documents, audio and video. It leaves out the audio of a spoken reply, as models other
+// than Gemini are sent back only its text.
 func (h *HeuristicTokenCounter) CountMedia(msg *types.Message) int {
 	tokens := 0
 	for i := range msg.Parts {
 		kind := msg.Parts[i].Type
-		if kind == types.ContentTypeText || kind == types.ContentTypeAudio && msg.Role == "assistant" {
+		if kind == types.ContentTypeText ||
+			kind == types.ContentTypeAudio && msg.Role == "assistant" && h.family != ModelFamilyGemini {
 			continue
 		}
 		tokens += h.countContentPart(&msg.Parts[i])

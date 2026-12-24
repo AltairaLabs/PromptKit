@@ -205,6 +205,18 @@ func TestMediaTokens_EmptyDataWithFile(t *testing.T) {
 	assert.Equal(t, 4*1500, partTokens(DefaultTokenCounter, part))
 }
 
+// Measured on gpt-audio and Gemini 3 Flash. Gemini is sent back the audio of a spoken reply.
+func TestMediaTokens_AudioByFamily(t *testing.T) {
+	part := mediaPart(types.ContentTypeAudio, "audio/wav", wavFile(30))
+	for family, want := range map[ModelFamily]struct{ asked, spoken int }{
+		ModelFamilyGPT: {300, 0}, ModelFamilyGemini: {960, 960}, ModelFamilyClaude: {960, 0}, ModelFamilyDefault: {960, 0},
+	} {
+		c := NewHeuristicTokenCounter(family)
+		assert.Equal(t, want.asked, c.CountMedia(&types.Message{Role: "user", Parts: []types.ContentPart{part}}), family)
+		assert.Equal(t, want.spoken, c.CountMedia(&types.Message{Role: "assistant", Parts: []types.ContentPart{part}}), family)
+	}
+}
+
 func TestCountMedia(t *testing.T) {
 	parts := []types.ContentPart{types.NewTextPart("not counted"), {Type: types.ContentTypeImage},
 		mediaPart(types.ContentTypeAudio, "audio/wav", wavFile(10))}

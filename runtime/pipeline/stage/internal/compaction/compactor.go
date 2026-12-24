@@ -131,14 +131,18 @@ func BudgetTokensFor(p providers.Provider) int {
 	return DefaultBudgetTokens
 }
 
-// ForProvider implements ProviderBudgetedCompaction. With BudgetFromProvider
-// it returns a copy budgeted for p's context window; otherwise c itself.
+// ForProvider implements ProviderBudgetedCompaction. It returns a copy that counts tokens
+// as for p's model and, with BudgetFromProvider, is budgeted for p's context window; or c
+// itself when neither differs.
 func (c *ContextCompactor) ForProvider(p providers.Provider) CompactionStrategy {
 	// A zero budget means compaction is off, and stays off.
-	if c == nil || !c.BudgetFromProvider || p == nil || c.BudgetTokens <= 0 {
+	if c == nil || p == nil || c.BudgetTokens <= 0 {
 		return c
 	}
-	budget, family := BudgetTokensFor(p), tokenizer.GetModelFamily(p.Model())
+	budget, family := c.BudgetTokens, tokenizer.GetModelFamily(p.Model())
+	if c.BudgetFromProvider {
+		budget = BudgetTokensFor(p)
+	}
 	if budget == c.BudgetTokens && family == tokenizer.ModelFamilyDefault {
 		return c
 	}
