@@ -526,6 +526,9 @@ func (l *OTelEventListener) startTool(evt *events.Event) {
 		attribute.String("gen_ai.tool.call.id", data.CallID),
 		attribute.String("gen_ai.tool.type", toolType),
 	}
+	if data.ParentCallID != "" {
+		attrs = append(attrs, attribute.String("promptkit.tool.parent_call_id", data.ParentCallID))
+	}
 	// Arguments are content: the model composes them, and they carry whatever
 	// the caller's tool takes — order ids, addresses, free text, and under
 	// on-behalf-of token exchange, live delegated credentials.

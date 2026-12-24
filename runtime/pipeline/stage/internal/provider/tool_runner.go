@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -105,6 +106,11 @@ type RoundDecision struct {
 	// entries holds, by name, the toolset entry each call runs on, when the
 	// runner has a toolset.
 	entries map[string]toolset.Entry
+	// excluded is the turn's exclusions the round was decided with, and takeCall
+	// counts a call toward the turn's cap, or reports that it is spent (nil: no
+	// cap). A call made by one of the round's calls is held to both.
+	excluded map[string]bool
+	takeCall func() bool
 }
 
 // refusal returns the refusal of a call to name, if the round refuses it.
@@ -138,7 +144,7 @@ func (r *ToolRunner) ClassifyRound(calls []types.MessageToolCall, excluded map[s
 			names = append(names, tc.Name)
 		}
 	}
-	var d RoundDecision
+	d := RoundDecision{excluded: maps.Clone(excluded)}
 	if r.Toolset != nil {
 		d.resolved, d.entries = r.classifyToolset(names)
 	} else {
@@ -505,6 +511,10 @@ func (r *ToolRunner) holdForApproval(
 	if info.ToolName == "" {
 		info.ToolName = toolCall.Name
 	}
+	if rr.ParentCallID != "" {
+		err := errOnlyModel(toolCall.Name, "it needs approval")
+		return r.refuseCall(ctx, toolCall, err.Error(), err, rr), true
+	}
 	return r.buildPendingResult(ctx, toolCall, &tools.ToolExecutionResult{
 		Status:      tools.ToolStatusPending,
 		PendingInfo: info,
@@ -619,7 +629,11 @@ func (r *ToolRunner) executeSingleToolCall(
 	// The registry admits the call under ToolPolicy.MaxCallsPerMinute once its
 	// own checks pass, immediately before the executor runs it.
 	admission := r.callRateAdmission(toolCall)
-	asyncResult, err := r.execute(ctx, toolCall, refused, admission.admit)
+	call := r.registryCall(toolCall)
+	if rr.ParentCallID == "" {
+		call.CallTool = r.toolCaller(toolCall.ID, rr, refused)
+	}
+	asyncResult, err := r.execute(ctx, call, refused, admission.admit)
 	core.ResetIdleFromContext(ctx)
 	if refusal, limited := callRateRefusal(toolCall, err); limited {
 		r.emitToolFailed(ctx, toolCall, err, startTime, labels, rr)
@@ -631,6 +645,10 @@ func (r *ToolRunner) executeSingleToolCall(
 
 	if asyncResult.Status == tools.ToolStatusPending {
 		admission.withdraw() // a deferred call is admitted when its result is used
+		if rr.ParentCallID != "" {
+			only := errOnlyModel(toolCall.Name, "its result comes later")
+			return r.toolCallFailed(ctx, toolCall, only, startTime, labels, rr)
+		}
 		return r.buildPendingResult(ctx, toolCall, asyncResult)
 	}
 
@@ -648,6 +666,7 @@ func (r *ToolRunner) executeSingleToolCall(
 			Labels:         labels,
 			Round:          rr.Round,
 			ProviderCallID: rr.ProviderCallID,
+			ParentCallID:   rr.ParentCallID,
 		})
 	}
 	r.emitOutputsPresented(ctx, toolCall, result.Outputs, rr)
@@ -661,20 +680,20 @@ func (r *ToolRunner) executeSingleToolCall(
 	return toolCallResult{message: resultMsg}
 }
 
-// execute runs toolCall, admitted by admit: on its toolset entry's executor
+// execute runs call, admitted by admit: on its toolset entry's executor
 // when the runner has a toolset (the round resolved it), else through the
 // registry.
 func (r *ToolRunner) execute(
-	ctx context.Context, toolCall types.MessageToolCall, refused RoundDecision, admit func() error,
+	ctx context.Context, call tools.ToolCall, refused RoundDecision, admit func() error,
 ) (*tools.ToolExecutionResult, error) {
 	if r.Toolset == nil {
-		return r.Registry.ExecuteCallAsyncAdmitted(ctx, r.registryCall(toolCall), admit)
+		return r.Registry.ExecuteCallAsyncAdmitted(ctx, call, admit)
 	}
-	e, ok := refused.entries[toolCall.Name]
+	e, ok := refused.entries[call.Name]
 	if !ok {
-		return nil, errNotHeld(toolCall.Name)
+		return nil, errNotHeld(call.Name)
 	}
-	return r.execRegistry().ExecuteCallWith(ctx, e.Descriptor, e.Executor, r.registryCall(toolCall), admit)
+	return r.execRegistry().ExecuteCallWith(ctx, e.Descriptor, e.Executor, call, admit)
 }
 
 // toolRequest is the hook request for a tool call, built once per call:
@@ -754,6 +773,7 @@ func (r *ToolRunner) emitToolFailed(
 		Labels:         labels,
 		Round:          rr.Round,
 		ProviderCallID: rr.ProviderCallID,
+		ParentCallID:   rr.ParentCallID,
 	})
 }
 
@@ -788,6 +808,7 @@ func (r *ToolRunner) emitToolStarted(
 		Labels:         labels,
 		Round:          rr.Round,
 		ProviderCallID: rr.ProviderCallID,
+		ParentCallID:   rr.ParentCallID,
 	})
 }
 
@@ -1041,6 +1062,9 @@ type ToolTurn struct {
 	CumulativeCost    float64               // the run's spend: the history's plus this turn's
 	nudgedLoop        bool                  // already fed an identical-loop back to the model once
 	toolCallsExecuted int                   // tool calls let through this turn, for max_tool_calls_per_turn
+	// callsMu guards toolCallsExecuted while a round's calls make calls of their
+	// own (takeCall).
+	callsMu sync.Mutex
 }
 
 // RoundOutcome is what one tool round produced and what the turn does next.
@@ -1210,6 +1234,7 @@ func (t *ToolTurn) runRound(
 ) RoundOutcome {
 	// What the model may call is decided once, before any call runs.
 	refused := t.r.ClassifyRound(calls, t.Excluded)
+	refused.takeCall = t.takeCall
 	plan := t.planRound(calls, refused)
 	looping, loopingAt := plan.callsOf(callLoops)
 	if err := t.nudgeOnce(looping); err != nil {

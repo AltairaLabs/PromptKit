@@ -457,6 +457,10 @@ type ToolCallEventData struct {
 	// round apart, after a policy refusal, which is two model decisions rather
 	// than one repeated.
 	ProviderCallID string
+
+	// ParentCallID is the CallID of the tool call that made this one
+	// (tools.ToolCall.CallTool), or "" when the model made it.
+	ParentCallID string
 }
 
 type (

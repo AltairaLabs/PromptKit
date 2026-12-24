@@ -517,6 +517,9 @@ type streamingRoundParams struct {
 type RoundRef struct {
 	Round          int
 	ProviderCallID string
+	// ParentCallID is the ID of the tool call these calls are made for
+	// (ToolRunner.toolCaller), or "" for the model's own.
+	ParentCallID string
 	// messageID is the stable id of the round's reply (types.MetaMessageID),
 	// set before it streams: its text elements carry it, and the reply is
 	// stored under it.

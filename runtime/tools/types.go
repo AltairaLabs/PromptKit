@@ -421,7 +421,25 @@ type ToolCall struct {
 	// its file outputs (MockOutput.File), files it under them. A field is
 	// empty when the host did not say. It is not serialized.
 	Origin CallOrigin `json:"-"`
+
+	// CallTool runs another of the tools the model may call, on behalf of this
+	// call. It is set when a tool loop runs a call the model made, and nil
+	// otherwise, on a call made with CallTool itself included. It is not
+	// serialized.
+	CallTool ToolCaller `json:"-"`
 }
+
+// ToolCaller runs the tool called name with args for a tool that is itself being
+// called (ToolCall.CallTool), and returns its result as the model would see it.
+//
+// The call is held to what the model's own calls are: which tools are available
+// this turn, the tool policy, hooks, approval, rate limits, and the turn's and
+// the workflow's call limits. It publishes the same events, with ParentCallID
+// set. A call that does not run or fails has Error set on its result; so has one
+// that needs approval or is answered later, which only the model can make.
+//
+// It is safe for concurrent use, until the call it belongs to returns.
+type ToolCaller func(ctx context.Context, name string, args json.RawMessage) types.MessageToolResult
 
 // CallOrigin identifies the run, session and conversation a tool call is made
 // in. Each field is empty when unknown.
