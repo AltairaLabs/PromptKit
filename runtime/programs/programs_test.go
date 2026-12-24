@@ -52,6 +52,8 @@ func (c *caller) call(_ context.Context, name string, args json.RawMessage) tool
 		time.Sleep(20 * time.Millisecond)
 	case "stuck":
 		time.Sleep(700 * time.Millisecond) // whatever its context says
+	case "huge":
+		value.MessageToolResult = types.NewTextToolResult("i", name, strings.Repeat("9", 5000))
 	case "zip":
 		return text("90210")
 	case "file":
@@ -76,7 +78,7 @@ func runProgram(t *testing.T, cfg Config, code string) (string, *caller, error) 
 		cfg.Sandbox = newBox()
 	}
 	if cfg.Tools == nil {
-		cfg.Tools = []string{"echo", "text", "broken", "slow", "mcp__crm__*", "zip", "empty", "image", "se*", "file", "no", "stuck"}
+		cfg.Tools = []string{"echo", "text", "broken", "slow", "mcp__crm__*", "zip", "empty", "image", "se*", "file", "no", "stuck", "huge"}
 	}
 	c, err := New(cfg)
 	require.NoError(t, err)
@@ -150,6 +152,20 @@ func TestProgram(t *testing.T) {
 		"a name that is none": {
 			code: "for name in (None, '', 5):\n    try:\n        call_tool(name)\n    except TypeError as e:\n        print(e)",
 			want: `{"output":"the name of a tool is a string, not None\nthe name of a tool is a string, not ''\nthe name of a tool is a string, not 5\n"}`,
+		},
+		"a copy of the program ends": {
+			code:   "import os\npid = os.fork()\nif pid:\n    os.wait()\n    print('parent', echo(n=1)['n'])\nelse:\n    print('child')\n    1/0",
+			want:   `{"output":"child\nTraceback (most recent call last):\n  File \"program.py\", line 8, in \u003cmodule\u003e\nZeroDivisionError: division by zero\nparent 1\n"}`,
+			called: []string{`echo{"n":1}`},
+		},
+		"a result Python cannot read": {
+			code: "try:\n    huge()\nexcept ToolError as e:\n    print(str(e)[:44])\nprint(echo(n=1)['n'])",
+			want: `{"output":"the tool ran, and its result cannot be read:\n1\n"}`, called: []string{"huge{}", `echo{"n":1}`},
+		},
+		"fails while a thread runs": {
+			cfg:  Config{Timeout: 700 * time.Millisecond},
+			code: "import threading\nthreading.Thread(target=threading.Event().wait).start()\nraise KeyError('x')",
+			want: `{"output":"","error":"Traceback (most recent call last):\n  File \"program.py\", line 3, in \u003cmodule\u003e\nKeyError: 'x'\nthe program was stopped: it ran for more than 700ms"}`,
 		},
 		"from another process": {
 			code: "import os\nif os.fork() == 0:\n    try:\n        echo(n=1)\n    except ToolError as e:\n        print(e)\n    os._exit(0)\nos.wait()\nprint(echo(n=2)['n'])",

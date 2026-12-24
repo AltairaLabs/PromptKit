@@ -6,11 +6,12 @@
 #   out  {"id": 1, "call": "get_limit", "args": {...}}    any number, at any time
 #   in   {"id": 1, "result": ...} or {"id": 1, "error": "..."}
 #   out  {"output": "..."}                                as the program prints
-#   out  {"done": true, "error": "..."}
+#   out  {"error": "..."}                                 when it fails
+#   out  {"done": true}
 #
 # The program has neither: it, and what it starts, read nothing and print into a
 # pipe that is passed on.
-import builtins, codecs, io, itertools, json, os, queue, sys, threading, traceback
+import builtins, codecs, io, itertools, json, os, queue, re, sys, threading, traceback
 
 
 class ToolError(Exception):
@@ -38,7 +39,11 @@ def main():
 
     def read_replies():
         for line in replies:
-            reply = json.loads(line)
+            try:
+                reply = json.loads(line)
+            except Exception as e:  # a number too long for Python, for one
+                call = int(re.match(r'\{"id":(\d+)', line).group(1))
+                reply = {"id": call, "error": "the tool ran, and its result cannot be read: %r" % e}
             answer = waiting.pop(reply["id"], None)
             if answer:
                 answer.put(reply)
@@ -105,6 +110,12 @@ def main():
         # From the program's first line on: what is above it is this file.
         e.__traceback__ = e.__traceback__.tb_next
         error = "".join(traceback.format_exception(type(e), e, e.__traceback__))
+    if os.getpid() != process:  # a copy the program made of itself: only it ends
+        if error:
+            sys.stderr.write(error)
+        os._exit(1 if error else 0)
+    if error:
+        send({"error": error[-4000:]})
     # As Python does before it exits: wait for the threads the program started.
     threading._shutdown()
     # The pipe ends once nothing prints into it. Something the program left running
@@ -112,7 +123,7 @@ def main():
     os.dup2(nothing, 1)
     os.dup2(nothing, 2)
     output.join(1)
-    send({"done": True, "error": error[-4000:]})
+    send({"done": True})
     os._exit(0)
 
 

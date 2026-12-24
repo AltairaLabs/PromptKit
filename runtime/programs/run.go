@@ -81,9 +81,9 @@ func (e *executor) ExecuteCall(
 	case !r.ready:
 		return nil, nil, e.notStarted(resp.Err)
 	case errors.Is(resp.Err, context.DeadlineExceeded):
-		r.result.Error = fmt.Sprintf("the program was stopped: it ran for more than %s", e.cfg.Timeout)
+		r.result.Error += fmt.Sprintf("the program was stopped: it ran for more than %s", e.cfg.Timeout)
 	default: // killed for its memory, for one
-		r.result.Error = fmt.Sprintf("the program ended before it finished: %v", resp.Err)
+		r.result.Error += fmt.Sprintf("the program ended before it finished: %v", resp.Err)
 	}
 	r.result.Output = r.output.String()
 	raw, err := json.Marshal(r.result)
@@ -132,11 +132,12 @@ func (r *run) talk(ctx context.Context, stdin io.Writer, stdout io.Reader) error
 		}
 		switch {
 		case m.Done:
-			r.done, r.result.Error = true, m.Error
+			r.done = true
 			return nil
 		case m.ID == 0:
 			r.ready = r.ready || m.Ready
 			r.print(m.Output)
+			r.result.Error += m.Error
 			continue
 		}
 		made++
