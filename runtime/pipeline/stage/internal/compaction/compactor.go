@@ -273,11 +273,12 @@ func (c *ContextCompactor) effectiveTarget(threshold float64) float64 {
 	return min(c.Target, threshold)
 }
 
-// foldableTokens returns the tokens of the messages a rule can fold.
+// foldableTokens returns the tokens of the messages a rule can fold, and of the calls to
+// tools, which a rule may remove with the result it folds (CollapsePairs).
 func foldableTokens(rules []CompactionRule, messages []types.Message, ctx *CompactionContext) int {
 	tokens := 0
 	for i := range messages {
-		if firstFoldableRule(rules, &messages[i], i, ctx) != nil {
+		if len(messages[i].ToolCalls) > 0 || firstFoldableRule(rules, &messages[i], i, ctx) != nil {
 			tokens += tokenizer.CountMessageTokensDefault(messages[i : i+1])
 		}
 	}

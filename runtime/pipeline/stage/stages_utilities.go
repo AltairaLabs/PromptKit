@@ -1187,13 +1187,7 @@ func (s *ContextBuilderStage) truncateOldest(messages []types.Message, budget in
 	// Start from most recent, work backwards, collecting in reverse order
 	for i := len(messages) - 1; i >= 0; i-- {
 		msg := messages[i]
-		msgTokens := s.countTokens(msg.GetContent())
-
-		// Add tool call tokens
-		for _, tc := range msg.ToolCalls {
-			msgTokens += s.countTokens(string(tc.Args))
-		}
-
+		msgTokens := s.countMessageTokens(&msg)
 		if used+msgTokens > budget {
 			break
 		}
@@ -1230,7 +1224,7 @@ func (s *ContextBuilderStage) truncateBySummarization(
 	splitIdx := len(messages) // index where we start keeping messages
 
 	for i := len(messages) - 1; i >= 0; i-- {
-		msgTokens := s.countTokens(messages[i].GetContent())
+		msgTokens := s.countMessageTokens(&messages[i])
 		if keptTokens+msgTokens > halfBudget {
 			splitIdx = i + 1
 			break

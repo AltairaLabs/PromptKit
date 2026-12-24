@@ -109,6 +109,7 @@ func TestMediaTokens_AudioAndVideo(t *testing.T) {
 		"MP4 of unknown length, version 1": {mediaPart(types.ContentTypeVideo, "video/mp4", mp4Unknown(1)), 0},
 		"MP4 that says two days":           {mediaPart(types.ContentTypeVideo, "video/mp4", mp4File(0, 172_800)), 0},
 		"raw audio":                        {mediaPart(types.ContentTypeAudio, "audio/pcm", make([]byte, 480_000)), 10 * 32},
+		"raw audio with another rate":      {mediaPart(types.ContentTypeAudio, "audio/pcm;bitrate=16;rate=24000", make([]byte, 480_000)), 10 * 32},
 		"raw audio with its rate":          {mediaPart(types.ContentTypeAudio, "audio/L16; rate=16000; channels=1", make([]byte, 320_000)), 10 * 32},
 		"kept in storage": {types.ContentPart{Type: types.ContentTypeAudio,
 			Media: &types.MediaContent{MIMEType: "audio/mpeg", StorageReference: strPtr("ref"), SizeKB: &stored}}, 160 * 1024 / 500},
@@ -157,6 +158,19 @@ func TestMediaTokens_DocumentBySize(t *testing.T) {
 		}
 		assert.Equal(t, want, partTokens(DefaultTokenCounter, part), name)
 	}
+}
+
+// A text document that is not at hand goes by its size too.
+func TestMediaTokens_StoredTextDocument(t *testing.T) {
+	size := int64(100)
+	part := types.ContentPart{Type: types.ContentTypeDocument, Media: &types.MediaContent{MIMEType: "text/csv", StorageReference: strPtr("ref"), SizeKB: &size}}
+	assert.Equal(t, 100*1024*3/10, partTokens(DefaultTokenCounter, part))
+}
+
+// The count of a page tree may be kept in another object, whose number is not the count.
+func TestPDFPages_CountElsewhere(t *testing.T) {
+	assert.Equal(t, 30, pdfPages([]byte("%PDF-1.4\n<</Type/Pages/Count 5 0 R>>"+strings.Repeat("<</Type /Page >>\n", 30))))
+	assert.Equal(t, 5, pdfPages([]byte("%PDF-1.4\n<</Type/Pages/Count 5/Kids[]>>"+strings.Repeat("<</Type /Page >>\n", 30))))
 }
 
 // Pages are not counted twice in a file that was edited, and a header need not come first.

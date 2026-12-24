@@ -92,7 +92,7 @@ func TestCompact_RuleSeesTarget(t *testing.T) {
 
 type budgetSpy struct{ budget int }
 
-func (*budgetSpy) Name() string { return "spy" }
+func (*budgetSpy) Name() string                                         { return "spy" }
 func (*budgetSpy) CanFold(*types.Message, int, *CompactionContext) bool { return true }
 func (s *budgetSpy) Fold(_ *types.Message, _ int, ctx *CompactionContext) (string, []int) {
 	s.budget = ctx.Budget
@@ -115,4 +115,19 @@ func TestCompact_TargetLeavesOutWhatNoRuleFolds(t *testing.T) {
 	want := c.Compact(pages, size).MessagesFolded
 	assert.Positive(t, want)
 	assert.Equal(t, want, c.Compact(with, size).MessagesFolded)
+}
+
+// Collapsing a pair frees its call too, which can be most of it.
+func TestCompact_TargetCountsTheCallsOfPairs(t *testing.T) {
+	var messages []types.Message
+	for i := range 30 {
+		id := string(rune('a' + i))
+		messages = append(messages, types.Message{Role: "assistant", ToolCalls: []types.MessageToolCall{{ID: id, Name: "save",
+			Args: []byte(`{"text":"` + strings.Repeat("some words to save ", 100) + `"}`)}}},
+			types.NewToolResultMessage(types.NewTextToolResult(id, "save", strings.Repeat("saved ", 12))))
+	}
+	size := tokenizer.CountMessageTokensDefault(messages)
+	c := &ContextCompactor{BudgetTokens: int(float64(size-10) / defaultCompactThreshold), Rules: []CompactionRule{CollapsePairs(), FoldToolResults()}}
+	res := c.Compact(messages, 0)
+	assert.InDelta(t, 0.5, float64(res.CompactedTokens)/float64(c.BudgetTokens), 0.05)
 }

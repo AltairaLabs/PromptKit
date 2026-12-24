@@ -1,9 +1,12 @@
 package stage
 
 import (
+	"encoding/base64"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tokenizer"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -29,4 +32,19 @@ func TestContextBuilder_CountsMedia(t *testing.T) {
 		s := NewContextBuilderStage(&ContextBuilderPolicy{TokenBudget: 1000, TokenCounter: counter})
 		assert.Equal(t, want, s.countMessagesTokens(msgs))
 	}
+}
+
+// What is over the budget because of a document is brought under it.
+func TestContextBuilder_DropsADocumentOverBudget(t *testing.T) {
+	document := types.NewDocumentPartFromData(base64.StdEncoding.EncodeToString(
+		[]byte("%PDF-1.4 "+strings.Repeat("/Type /Page ", 20))), "application/pdf")
+	msgs := []types.Message{
+		{Role: "user", Parts: []types.ContentPart{types.NewTextPart("read this"), document}},
+		{Role: "assistant", Content: "Done."},
+		{Role: "user", Content: "thanks"},
+	}
+	s := NewContextBuilderStage(&ContextBuilderPolicy{TokenBudget: 8000, Strategy: TruncateOldest})
+	kept, err := s.truncateMessages(t.Context(), msgs, 8000)
+	require.NoError(t, err)
+	assert.Equal(t, msgs[2:], kept)
 }

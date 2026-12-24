@@ -42,6 +42,9 @@ const (
 	// or an encrypted PDF.
 	bytesPerPage = 50_000
 
+	// tokensPerByte is for a text document that is not at hand.
+	tokensPerByte = 0.3
+
 	// maxMediaFile is the largest file read to be counted; a larger one goes by its size.
 	maxMediaFile = 64 << 20
 	// maxUnpacked is the most that is unpacked of a PDF's object streams together.
@@ -70,7 +73,10 @@ func (h *HeuristicTokenCounter) mediaTokens(kind string, media *types.MediaConte
 	switch kind {
 	case types.ContentTypeDocument:
 		if isText(media.MIMEType) {
-			return tokens + h.CountTokens(string(contents(media)))
+			if text := contents(media); len(text) > 0 {
+				return tokens + h.CountTokens(string(text))
+			}
+			return tokens + int(float64(inspect(media).bytes)*tokensPerByte)
 		}
 		facts := inspect(media)
 		if facts.pages == 0 {
@@ -114,9 +120,9 @@ func audioRate(mimeType string) float64 {
 	if base != "audio/pcm" && base != "audio/l16" {
 		return audioBytesPerSecond
 	}
-	if _, value, ok := strings.Cut(params, "rate="); ok {
-		value, _, _ = strings.Cut(value, ";")
-		if rate, err := strconv.Atoi(strings.TrimSpace(value)); err == nil && rate > 0 {
+	for _, param := range strings.Split(params, ";") {
+		name, value, _ := strings.Cut(strings.TrimSpace(param), "=")
+		if rate, err := strconv.Atoi(value); name == "rate" && err == nil && rate > 0 {
 			return float64(rate * bytesPerSample)
 		}
 	}
@@ -223,7 +229,7 @@ func contents(media *types.MediaContent) []byte {
 
 var (
 	pdfPage         = regexp.MustCompile(`/Type\s*/Page\b`)
-	pdfCount        = regexp.MustCompile(`/Count\s+(\d+)`)
+	pdfCount        = regexp.MustCompile(`/Count\s+(\d+)(\s+\d+\s+R\b)?`)
 	pdfObjectStream = regexp.MustCompile(`/Type\s*/ObjStm[^\0]*?stream\r?\n`)
 )
 
@@ -261,7 +267,8 @@ func pdfPages(data []byte) int {
 // that of the pages, if not that of a longer table of contents.
 func pdfPagesIn(data []byte) (pages, count int) {
 	for _, m := range pdfCount.FindAllSubmatch(data, -1) {
-		if n, err := strconv.Atoi(string(m[1])); err == nil {
+		// Followed by "0 R", it is the number of the object that has the count.
+		if n, err := strconv.Atoi(string(m[1])); err == nil && len(m[2]) == 0 {
 			count = max(count, n)
 		}
 	}

@@ -20,6 +20,7 @@ import (
 	_ "image/gif"  // image sizes
 	_ "image/jpeg" // image sizes
 	_ "image/png"  // image sizes
+	"regexp"
 	"strings"
 	"sync"
 	"unicode"
@@ -205,32 +206,27 @@ func CountTokens(text string) int {
 	return DefaultTokenCounter.CountTokens(text)
 }
 
-// GetModelFamily returns the appropriate ModelFamily for a model name.
-// This performs prefix matching to categorize models.
+// GetModelFamily returns the ModelFamily for a model name, wherever in it a platform
+// put the model's own: Bedrock has us.anthropic.claude-haiku-5-5.
 func GetModelFamily(modelName string) ModelFamily {
-	modelLower := strings.ToLower(modelName)
-
+	name := strings.ToLower(modelName)
 	switch {
-	case strings.HasPrefix(modelLower, "gpt-") ||
-		strings.HasPrefix(modelLower, "text-davinci") ||
-		strings.HasPrefix(modelLower, "text-embedding"):
-		return ModelFamilyGPT
-
-	case strings.HasPrefix(modelLower, "claude"):
+	case strings.Contains(name, "claude"):
 		return ModelFamilyClaude
-
-	case strings.HasPrefix(modelLower, "gemini") ||
-		strings.HasPrefix(modelLower, "models/gemini"):
+	case strings.Contains(name, "gemini"):
 		return ModelFamilyGemini
-
-	case strings.HasPrefix(modelLower, "llama") ||
-		strings.HasPrefix(modelLower, "meta-llama"):
+	case strings.Contains(name, "llama"):
 		return ModelFamilyLlama
-
+	case strings.Contains(name, "gpt-"), strings.HasPrefix(name, "text-davinci"),
+		strings.HasPrefix(name, "text-embedding"), openAIReasoningModel.MatchString(name):
+		return ModelFamilyGPT
 	default:
 		return ModelFamilyDefault
 	}
 }
+
+// openAIReasoningModel matches o1, o3-mini and the like.
+var openAIReasoningModel = regexp.MustCompile(`^o\d`)
 
 // NewTokenCounterForModel creates a token counter appropriate for the given model.
 func NewTokenCounterForModel(modelName string) TokenCounter {

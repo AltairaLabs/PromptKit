@@ -212,6 +212,7 @@ The token estimate went by the words between spaces, so it saw about 4% of a com
 | Send documents | a PDF counts as 1,500 tokens a page (2,600, 715 or 560 for a Claude, GPT or Gemini model), a text, JSON or XML document as its text, and any other by its size. Each was 0 | raise a token budget that is too small for them |
 | Send audio or video | it counts as 32 or 100 tokens a second, from the length given, its header or its size. It was 0, and still is when none of these is known, as for a URL | set `Duration` on the media |
 | Set a token budget with your own `TokenCounter` | images, documents, audio and video count only if it has a `CountMedia` method, as `tokenizer.HeuristicTokenCounter` does | add one |
+| Call `tokenizer.GetModelFamily` | it knows a model by its name anywhere in the text, such as `us.anthropic.claude-haiku-5-5`, and OpenAI's o-series | nothing |
 | Call `tokenizer.CountTokens`, or a counter for a model | higher counts for JSON, code, logs and languages without spaces | check any limit you compare them with |
 | Use `NewHeuristicTokenCounterWithRatio` or `SetRatio` | nothing changes: your ratio is applied to the words | nothing |
 
