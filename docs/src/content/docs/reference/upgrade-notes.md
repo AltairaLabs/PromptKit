@@ -165,15 +165,14 @@ Unreleased holds changes that are on `main` and in no release.
 
 ### Context: compaction no longer changes the saved conversation
 
-When context compaction folded a tool result, the folded text replaced it in the conversation too, unless the conversation had a message log. The store, the response's messages, exports and evals now have the whole result, and only the model is sent the folded text. A message that was folded or removed for the model is marked with `types.MetaCompacted` in its `Meta`, which holds what the model is sent instead.
+When context compaction folded a tool result, the folded text replaced it in the conversation too, unless the conversation had a message log. The store, the response's messages, exports and evals now have the whole result, and only the model is sent the folded text. So are judges, summaries and retrieval. A message that was folded has the text the model is sent in `Meta[types.MetaCompacted]`.
 
 | If you... | What happens | Do this |
 |---|---|---|
 | Save conversations with `WithStateStore` | a compacted conversation takes more space, as its results are saved whole. Results already saved folded stay so | nothing |
 | Look for `compacted` in the text of saved messages | it is no longer there | check `Meta[types.MetaCompacted]` |
-| Supply your own `CompactionStrategy` that removes messages | the saved conversation keeps them if you report their positions in `CompactResult.RemovedIndices`; otherwise it has what your strategy returned, as before | set `RemovedIndices` |
-| Use retrieval (`WithContextRetrieval`) | an old result that was folded is found by its whole text, and the model is given it whole | nothing |
-| Supply a strategy that adds or rewrites messages other than by replacing their text | the saved conversation has what it returned, as before | nothing |
+| Use `CollapsePairs`, or a strategy that removes messages | removed messages are still removed from the saved conversation, unless it has a message log | nothing |
+| Supply a strategy that adds messages, or changes more of one than its text | the saved conversation has what it returned, as before | nothing |
 
 ### Context: compaction folds to half the window, to keep the prompt cache
 

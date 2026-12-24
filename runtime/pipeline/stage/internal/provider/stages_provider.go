@@ -1868,19 +1868,12 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 		}
 		input = tl.inputTokens(reserved)
 	}
-	view := tl.modelMessages()
-	cr := compactor.Compact(view, input)
-	if marked, ok := compaction.Record(tl.messages, &cr); ok {
-		// The turn keeps the messages whole, for the store and whoever reads the
-		// response, and only the model is sent what they were compacted to.
-		tl.messages = marked
-	} else {
-		// The strategy's messages replace the turn's. What it was given is the
-		// view, so the boundary is first moved to the same place in that.
-		tl.persistedIdx = len(compaction.ModelView(tl.messages[:min(tl.persistedIdx, len(tl.messages))]))
-		tl.messages = cr.Messages
-		tl.movePersistedBoundary(len(view), &cr)
-	}
+	before := len(tl.messages)
+	cr := compactor.Compact(tl.modelMessages(), input)
+	// The turn keeps what was folded whole, for the store and whoever reads the
+	// response. Only the model is sent the folded text.
+	tl.messages = compaction.Record(tl.messages, &cr)
+	tl.movePersistedBoundary(before, &cr)
 	if cr.MessagesFolded > 0 && tl.stage.emitter != nil {
 		// Reported against the round whose results were compacted.
 		tl.stage.emitter.ContextCompacted(round-1, cr.OriginalTokens, cr.CompactedTokens,
@@ -1889,7 +1882,7 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 }
 
 // modelMessages is the loop's messages as the model is sent them: with what
-// compaction folded or removed.
+// compaction folded.
 func (tl *toolLoop) modelMessages() []types.Message { return compaction.ModelView(tl.messages) }
 
 // inputTokens is the size of the next round's input, of which reserved is not

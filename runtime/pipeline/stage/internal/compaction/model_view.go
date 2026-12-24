@@ -8,88 +8,67 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
-// Removed reports whether a compaction took msg out of what the model is sent.
-func Removed(msg *types.Message) bool {
-	gone, _ := msg.Meta[types.MetaCompacted].(bool)
-	return gone
+// folded returns the text the model is sent in place of msg, if compaction folded it.
+func folded(msg *types.Message) (text string, ok bool) {
+	text, ok = msg.Meta[types.MetaCompacted].(string)
+	return text, ok
 }
 
-// Whole returns msg without the mark of what the model is sent in its place.
-func Whole(msg types.Message) types.Message {
-	if msg.Meta[types.MetaCompacted] == nil {
-		return msg
-	}
-	msg.Meta = maps.Clone(msg.Meta)
-	delete(msg.Meta, types.MetaCompacted)
-	if len(msg.Meta) == 0 {
-		msg.Meta = nil
-	}
-	return msg
-}
-
-// ModelView returns msgs as the model is sent them: without the messages Record
-// marked removed, and with the folded text of the ones it marked folded. msgs is
-// returned as it is when it has neither. What it returns has no marks.
+// ModelView returns msgs as the model is sent them: with the folded text, and no mark,
+// of the ones Record marked. msgs is returned as it is when none are marked.
 func ModelView(msgs []types.Message) []types.Message {
-	if !slices.ContainsFunc(msgs, func(m types.Message) bool { return m.Meta[types.MetaCompacted] != nil }) {
+	if !slices.ContainsFunc(msgs, func(m types.Message) bool { _, ok := folded(&m); return ok }) {
 		return msgs
 	}
-	view := make([]types.Message, 0, len(msgs))
-	for i := range msgs {
-		if Removed(&msgs[i]) {
+	view := slices.Clone(msgs)
+	for i := range view {
+		text, ok := folded(&view[i])
+		if !ok {
 			continue
 		}
-		msg := Whole(msgs[i])
-		if folded, ok := msgs[i].Meta[types.MetaCompacted].(string); ok {
-			applyFold(&msg, folded)
+		applyFold(&view[i], text)
+		view[i].Meta = maps.Clone(view[i].Meta)
+		delete(view[i].Meta, types.MetaCompacted)
+		if len(view[i].Meta) == 0 {
+			view[i].Meta = nil
 		}
-		view = append(view, msg)
 	}
 	return view
 }
 
-// Record returns msgs, whole, with what res did to ModelView(msgs) marked on them, so
-// that their ModelView is res.Messages. It reports false when marks cannot say what
-// res did: a strategy wrote messages of its own, or did not report which it removed.
-func Record(msgs []types.Message, res *CompactResult) ([]types.Message, bool) {
-	view := ModelView(msgs)
-	gone, ok := removedFrom(len(view), res)
-	if !ok {
-		return nil, false
+// Record returns msgs with what res did to ModelView(msgs): without the messages it
+// removed, and with the ones it folded whole and marked, so that the ModelView of what
+// it returns is res.Messages. It returns res.Messages themselves when marks cannot say
+// what res did, as when a strategy wrote messages of its own.
+func Record(msgs []types.Message, res *CompactResult) []types.Message {
+	kept := slices.Clone(msgs)
+	for i := len(kept) - 1; i >= 0; i-- {
+		if slices.Contains(res.RemovedIndices, i) {
+			kept = slices.Delete(kept, i, i+1)
+		}
 	}
-	out := slices.Clone(msgs)
-	mark := func(i int, value any) {
-		meta := maps.Clone(out[i].Meta)
-		if meta == nil {
-			meta = map[string]any{}
-		}
-		meta[types.MetaCompacted] = value
-		out[i].Meta = meta
+	if len(kept) != len(res.Messages) {
+		return res.Messages
 	}
-	inView, inResult := 0, 0
-	for i := range out {
-		if Removed(&out[i]) {
-			continue
-		}
-		was := view[inView]
-		inView++
-		if gone[inView-1] {
-			mark(i, true)
-			continue
-		}
-		is := res.Messages[inResult]
-		inResult++
+	view := ModelView(kept)
+	for i := range kept {
+		was, is := view[i], res.Messages[i]
 		if sameToModel(was, is) {
 			continue
 		}
-		folded := is.GetContent()
-		applyFold(&was, folded)
+		text := is.GetContent()
+		applyFold(&was, text)
 		if !sameToModel(was, is) {
-			return nil, false
+			return res.Messages
 		}
-		mark(i, folded)
+		meta := maps.Clone(kept[i].Meta)
+		if meta == nil {
+			meta = map[string]any{}
+		}
+		meta[types.MetaCompacted] = text
+		kept[i].Meta = meta
 	}
-	return out, true
+	return kept
 }
 
 // sameToModel reports whether the model is sent the same for both messages. It is sent
@@ -100,17 +79,4 @@ func sameToModel(a, b types.Message) bool {
 		a.Parts, b.Parts = nil, nil
 	}
 	return reflect.DeepEqual(a, b)
-}
-
-// removedFrom returns the positions res removed from the n messages it was given, and
-// false when they do not account for the messages it returned.
-func removedFrom(n int, res *CompactResult) (map[int]bool, bool) {
-	gone := make(map[int]bool, len(res.RemovedIndices))
-	for _, i := range res.RemovedIndices {
-		if i < 0 || i >= n {
-			return nil, false
-		}
-		gone[i] = true
-	}
-	return gone, len(gone) == len(res.RemovedIndices) && n-len(gone) == len(res.Messages)
 }

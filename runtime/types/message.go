@@ -190,9 +190,8 @@ const MetaMessageID = "_message_id"
 // model tends to guess the names of tools it has not looked up.
 const MetaToolSearch = "_tool_search"
 
-// MetaCompacted is the Message.Meta key on a message that context compaction folded or
-// removed: the text the model is sent in its place, or true when it is sent nothing.
-// The message itself is whole.
+// MetaCompacted is the Message.Meta key on a message that context compaction folded: the
+// text the model is sent in its place. The message itself is whole.
 const MetaCompacted = "_compacted"
 
 // MetaNestedToolCalls is the Message.Meta key, on a tool result, holding the calls

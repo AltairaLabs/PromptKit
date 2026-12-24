@@ -182,7 +182,7 @@ func WithoutMasked(msgs []types.Message, mask []bool) []types.Message {
 // message marked Meta[types.MetaExcludedFromModel]. A transcript keeps both; any path that builds model
 // context from one (a carry-forward summary, a host's own summarizer) passes
 // it through this first. A message that context compaction folded has the text
-// the model was sent (types.MetaCompacted), and one it removed is left out.
+// the model was sent (types.MetaCompacted).
 // msgs is returned as-is when it holds none of these.
 func ExcludeFromModelContext(msgs []types.Message) []types.Message {
 	return compaction.ModelView(WithoutMasked(msgs, ModelContextMask(msgs)))
@@ -191,8 +191,8 @@ func ExcludeFromModelContext(msgs []types.Message) []types.Message {
 // ModelContextMask reports, for each message of msgs, whether
 // ExcludeFromModelContext leaves it out: an interrupted reply (but not what a
 // caller heard of one, types.Message.IsHeardPrefix), a message of a
-// blocked input turn, one that context compaction removed, or one marked
-// Meta[types.MetaExcludedFromModel]. It returns nil when it leaves none out. A host that rebuilds a history from
+// blocked input turn, or one marked Meta[types.MetaExcludedFromModel]. It
+// returns nil when it leaves none out. A host that rebuilds a history from
 // another copy of it uses the mask to keep what the transcript holds out of
 // model context out of it still.
 func ModelContextMask(msgs []types.Message) []bool {
@@ -200,7 +200,7 @@ func ModelContextMask(msgs []types.Message) []bool {
 	for i := range msgs {
 		// What a caller heard of a spoken reply they cut off stays: it was
 		// said (types.Message.IsHeardPrefix).
-		if !msgs[i].LeavesModelContext() && !compaction.Removed(&msgs[i]) {
+		if !msgs[i].LeavesModelContext() {
 			continue
 		}
 		if mask == nil {

@@ -359,6 +359,7 @@ func (s *IncrementalSaveStage) indexNewMessages(
 	turnIndex := s.storedTurnIndices(ctx, convID, messages, storedFrom)
 
 	blocked := history.BlockedInputTurns(messages)
+	messages = compaction.ModelView(messages) // retrieval finds what it can send
 	for i := range messages {
 		// An interrupted reply is a fragment the model never finished (unless
 		// it is what a caller heard of a spoken reply, which model context

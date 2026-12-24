@@ -240,6 +240,7 @@ func loadTranscript(ctx context.Context, store statestore.Store, convID string) 
 // to index is logged and skipped; retrieval then cannot bring that one back.
 func (s *ContextAssemblyStage) indexStoredHistory(ctx context.Context, convID string, transcript []types.Message) {
 	blocked := history.BlockedInputTurns(transcript)
+	transcript = compaction.ModelView(transcript) // retrieval finds what it can send
 	for i := range transcript {
 		if transcript[i].LeavesModelContext() || (len(blocked) > i && blocked[i]) {
 			continue
@@ -369,9 +370,7 @@ func (s *ContextAssemblyStage) retrieveRelevant(
 
 	retrieved := make([]types.Message, 0, len(kept))
 	for i := range kept {
-		// The search matched the whole message, so the model is given that, also
-		// when compaction folded it since.
-		msg := compaction.Whole(kept[i].Message)
+		msg := kept[i].Message
 		msg.Source = "retrieved"
 		retrieved = append(retrieved, msg)
 	}

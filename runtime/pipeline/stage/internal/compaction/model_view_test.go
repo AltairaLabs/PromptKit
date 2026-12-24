@@ -2,6 +2,7 @@ package compaction
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -42,10 +43,10 @@ func foldAt(view []types.Message, fold map[int]string, remove ...int) *CompactRe
 	return res
 }
 
-// Whatever compactions did, one after another, the marked messages are whole and their
+// Whatever compactions did, one after another, the messages they left are whole and their
 // view is what the last one returned, also once they were saved as JSON.
 func TestRecord_ViewIsTheCompaction(t *testing.T) {
-	want := viewMessages()
+	whole := viewMessages()
 	msgs := viewMessages()
 	for _, step := range []struct {
 		fold   map[int]string
@@ -57,13 +58,17 @@ func TestRecord_ViewIsTheCompaction(t *testing.T) {
 		{fold: map[int]string{2: ""}, remove: []int{0}}, // the image, now that the call is gone
 		{fold: map[int]string{0: "[read again]"}},
 	} {
+		given := slices.Clone(msgs)
 		res := foldAt(ModelView(msgs), step.fold, step.remove...)
-		marked, ok := Record(msgs, res)
-		require.True(t, ok)
-		assert.Equal(t, withoutMark(res.Messages), withoutMark(ModelView(marked)))
-		assert.Equal(t, want, withoutMark(marked), "the messages are whole")
+		msgs = Record(msgs, res)
+		assert.Equal(t, res.Messages, ModelView(msgs))
+		for _, i := range step.remove {
+			whole = slices.Delete(whole, i, i+1)
+		}
+		assert.Equal(t, whole, withoutMark(msgs), "what is left is whole")
+		assert.Len(t, given, len(msgs)+len(step.remove))
 
-		saved, err := json.Marshal(marked)
+		saved, err := json.Marshal(msgs)
 		require.NoError(t, err)
 		var loaded []types.Message
 		require.NoError(t, json.Unmarshal(saved, &loaded))
@@ -74,23 +79,25 @@ func TestRecord_ViewIsTheCompaction(t *testing.T) {
 			return out
 		}
 		assert.Equal(t, texts(res.Messages), texts(ModelView(loaded)))
-		msgs = marked
 	}
 }
 
-// Marks cannot say what these did, so the caller is told to take their messages.
-func TestRecord_NotWhenMessagesWereRewritten(t *testing.T) {
-	msgs := viewMessages()
-	other := viewMessages()
-	other[4].Role = "system"
-	fewer := &CompactResult{Messages: viewMessages()[1:]} // does not report the removal
-	for name, res := range map[string]*CompactResult{"rewritten": {Messages: other}, "unreported": fewer, "added to": {Messages: append(viewMessages(), msgs[0])},
-		"wrong position": {Messages: viewMessages()[:4], RemovedIndices: []int{5}}, "negative position": {Messages: viewMessages()[:4], RemovedIndices: []int{-1}},
-		"repeated position": {Messages: viewMessages()[:3], RemovedIndices: []int{3, 3}}} {
-		_, ok := Record(msgs, res)
-		assert.False(t, ok, name)
+// Marks cannot say what these did, so the messages are the ones the strategy returned.
+func TestRecord_MessagesOfTheStrategysOwn(t *testing.T) {
+	rewritten := viewMessages()
+	rewritten[4].Role = "system"
+	for name, res := range map[string]*CompactResult{
+		"rewritten":         {Messages: rewritten},
+		"unreported":        {Messages: viewMessages()[1:]},
+		"added to":          {Messages: append(viewMessages(), viewMessages()[0])},
+		"wrong position":    {Messages: viewMessages()[:4], RemovedIndices: []int{5}},
+		"negative position": {Messages: viewMessages()[:4], RemovedIndices: []int{-1}},
+		"repeated position": {Messages: viewMessages()[:3], RemovedIndices: []int{3, 3}},
+	} {
+		msgs := viewMessages()
+		assert.Equal(t, res.Messages, Record(msgs, res), name)
+		assert.Equal(t, viewMessages(), msgs, "the messages given are left alone")
 	}
-	assert.Equal(t, viewMessages(), msgs, "the messages given are left alone")
 }
 
 // A strategy may replace only what the model reads of a tool result: its parts.
@@ -100,8 +107,7 @@ func TestRecord_FoldOfPartsOnly(t *testing.T) {
 	result := *res.Messages[2].ToolResult
 	result.Parts = []types.ContentPart{types.NewTextPart("[folded]")}
 	res.Messages[2].ToolResult = &result
-	marked, ok := Record(msgs, res)
-	require.True(t, ok)
+	marked := Record(msgs, res)
 	assert.Equal(t, "a long result", marked[2].GetContent())
 	assert.Equal(t, "[folded]", ModelView(marked)[2].GetContent())
 }
@@ -110,8 +116,7 @@ func TestRecord_FoldOfPartsOnly(t *testing.T) {
 // strategy wrote since.
 func TestModelView_HasNoMarks(t *testing.T) {
 	msgs := viewMessages()
-	marked, ok := Record(msgs, foldAt(msgs, map[int]string{0: "[go]", 2: "[read]"}))
-	require.True(t, ok)
+	marked := Record(msgs, foldAt(msgs, map[int]string{0: "[go]", 2: "[read]"}))
 	view := ModelView(marked)
 	assert.Equal(t, map[string]any{"mine": 1}, view[0].Meta)
 	assert.Nil(t, view[2].Meta)

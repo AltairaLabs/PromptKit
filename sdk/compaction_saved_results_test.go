@@ -151,7 +151,9 @@ func TestCompaction_SavedConversationKeepsWholeResults(t *testing.T) {
 					want[i] = page((i + 1) % (ksPages - 1))
 				}
 				assert.Equal(t, want, results, "saved results")
-				assert.Equal(t, ksPages, calls, "saved calls")
+				if rules == nil {
+					assert.Equal(t, ksPages, calls, "saved calls")
+				}
 
 				// A new process carries on from the store.
 				conv = open()

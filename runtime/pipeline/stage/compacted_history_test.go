@@ -13,15 +13,12 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
-// compactedHistory is a saved conversation in which one result was folded for the model
-// and one was removed.
+// compactedHistory is a saved conversation in which one result was folded for the model.
 func compactedHistory() []types.Message {
 	folded := types.NewToolResultMessage(types.NewTextToolResult("1", "read", strings.Repeat("whole result ", 200)))
 	folded.Meta = map[string]any{types.MetaCompacted: "[read]", types.MetaMessageID: "m2"}
-	gone := types.NewToolResultMessage(types.NewTextToolResult("2", "read", "superseded"))
-	gone.Meta = map[string]any{types.MetaCompacted: true, types.MetaMessageID: "m3"}
 	user := types.Message{Role: "user", Content: "go", Meta: map[string]any{types.MetaMessageID: "m1"}}
-	return []types.Message{user, folded, gone}
+	return []types.Message{user, folded}
 }
 
 func contentsOf(msgs []types.Message) (out []string) {
@@ -55,18 +52,38 @@ func TestLoadedHistory_IsAsTheModelWasSentIt(t *testing.T) {
 	assert.Equal(t, want, historyFrom(t, NewStateStoreLoadStage(cfg)))
 	assert.Equal(t, want, historyFrom(t, NewContextAssemblyStage(&ContextAssemblyConfig{StateStoreConfig: cfg, RecentMessages: 10})))
 	assert.Equal(t, want, contentsOf(ExcludeFromModelContext(compactedHistory())))
-	assert.Equal(t, []bool{false, false, true}, ModelContextMask(compactedHistory()))
+	// Folded is not left out, also next to a message that is.
+	excluded := append(compactedHistory(), types.Message{Role: "assistant", Meta: map[string]any{types.MetaExcludedFromModel: true}})
+	assert.Equal(t, []bool{false, false, true}, ModelContextMask(excluded))
 }
 
-// Retrieval looks for a message by its whole text, so the model is given that.
-func TestRetrievedHistory_IsWhole(t *testing.T) {
+// Retrieval gives the model a folded result as it was folded, and the index holds the
+// same text, so that what was found is what is sent.
+func TestRetrievedHistory_IsAsTheModelWasSentIt(t *testing.T) {
 	store := statestore.NewMemoryStore()
-	msgs := append(compactedHistory(), types.Message{Role: "user", Content: "next", Meta: map[string]any{types.MetaMessageID: "m4"}})
+	msgs := append(compactedHistory(), types.Message{Role: "user", Content: "next", Meta: map[string]any{types.MetaMessageID: "m3"}})
 	require.NoError(t, store.Save(t.Context(), &statestore.ConversationState{ID: "c", Messages: msgs}))
-	index := &mockMessageIndex{results: []statestore.IndexResult{{TurnIndex: 1, Message: msgs[1], Score: 1}}}
+	index := &recordingIndex{results: []statestore.IndexResult{{TurnIndex: 1, Message: msgs[1], Score: 1}}}
 	got := historyFrom(t, NewContextAssemblyStage(&ContextAssemblyConfig{
 		StateStoreConfig: &pipeline.StateStoreConfig{Store: store, ConversationID: "c"},
 		RecentMessages:   1, MessageIndex: index, RetrievalTopK: 1,
 	}))
-	assert.Equal(t, []string{strings.Repeat("whole result ", 200), "next"}, got)
+	assert.Equal(t, []string{"[read]", "next"}, got)
+	assert.Equal(t, []string{"go", "[read]", "next"}, contentsOf(index.indexed))
+}
+
+// recordingIndex answers every search with results and keeps what is indexed.
+type recordingIndex struct {
+	mockMessageIndex
+	results []statestore.IndexResult
+	indexed []types.Message
+}
+
+func (r *recordingIndex) Index(_ context.Context, _ string, _ int, msg types.Message) error {
+	r.indexed = append(r.indexed, msg)
+	return nil
+}
+
+func (r *recordingIndex) Search(context.Context, string, string, int) ([]statestore.IndexResult, error) {
+	return r.results, nil
 }

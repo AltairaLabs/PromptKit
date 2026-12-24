@@ -122,18 +122,17 @@ func TestMaybeSummarize_ShortTailWritesNoSummary(t *testing.T) {
 }
 
 // A summary is built from what the model was sent, which is what fits a model: folded
-// results as they were folded, and nothing that was removed.
+// results as they were folded.
 func TestMaybeSummarize_CompactedMessages(t *testing.T) {
 	store := newReaderWithSummaryStore()
 	msgs := numberedMessages(5)
 	msgs[1].Meta = map[string]any{types.MetaCompacted: "folded"}
-	msgs[2].Meta = map[string]any{types.MetaCompacted: true}
 	store.messages["conv-ms"] = msgs
 	summarizer := &recordingSummarizer{}
 
 	callMaybeSummarize(t, store, summarizer, 3, 5)
 
-	assert.Equal(t, []string{"msg 0", "folded", "msg 3", "msg 4"}, contents(summarizer.batch))
+	assert.Equal(t, []string{"msg 0", "folded", "msg 2", "msg 3", "msg 4"}, contents(summarizer.batch))
 	require.Len(t, store.summaries["conv-ms"], 1)
 	assert.Equal(t, 5, store.summaries["conv-ms"][0].EndTurn)
 }
