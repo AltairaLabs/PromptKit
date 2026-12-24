@@ -1688,6 +1688,7 @@ type toolLoop struct {
 	reserve          int  // tokens the system prompt and tools take (reservedTokens)
 	reserveValid     bool // reserve is current
 	warnedReserve    bool // one-time warning that the reserve fills the window
+	sent             sentRound
 	cumulativeInput  int  // accumulated input tokens across this loop's rounds
 	cumulativeCached int  // accumulated cache-read tokens across this loop's rounds
 	cachingSupported bool // provider advertises prompt caching (gates the stall warning)
@@ -1720,6 +1721,14 @@ type toolLoop struct {
 	// reportsRounds sends each tool round's messages on output as the round
 	// happens (ElementMetadata.RoundMessages).
 	reportsRounds bool
+}
+
+// sentRound is the last round's input: what was sent, and the tokens the provider
+// counted for it.
+type sentRound struct {
+	messages int // how many of the loop's messages
+	reserve  int // reservedTokens at the time
+	tokens   int // all input tokens, cached or not; 0 when not reported
 }
 
 // keepInterruptedReply appends and persists a streamed round's partial reply
@@ -1833,6 +1842,7 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 	if tl.stage.config == nil || tl.stage.config.Compactor == nil {
 		return
 	}
+	defer func() { tl.sent = sentRound{messages: len(tl.messages), reserve: tl.reservedTokens()} }()
 	if round == 1 && sameProvider(tl.stage.callProvider(), tl.stage.provider) {
 		return
 	}
@@ -1853,7 +1863,7 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 				"compacting the messages cannot make the request fit",
 				"reserved_tokens", reserved, "budget_tokens", budget)
 		}
-		input = tokenizer.CountMessageTokensDefault(tl.messages) + reserved
+		input = tl.inputTokens(reserved)
 	}
 	before := len(tl.messages)
 	cr := compactor.Compact(tl.messages, input)
@@ -1864,6 +1874,17 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 		tl.stage.emitter.ContextCompacted(round-1, cr.OriginalTokens, cr.CompactedTokens,
 			cr.MessagesFolded, compactor.TokenBudget())
 	}
+}
+
+// inputTokens is the size of the next round's input, of which reserved is not
+// messages: what the provider counted for the last round, and an estimate of only
+// what has changed since. All of it is an estimate when the provider reported none.
+func (tl *toolLoop) inputTokens(reserved int) int {
+	if tl.sent.tokens == 0 || tl.sent.messages > len(tl.messages) {
+		return tokenizer.CountMessageTokensDefault(tl.messages) + reserved
+	}
+	return tl.sent.tokens + reserved - tl.sent.reserve +
+		tokenizer.CountMessageTokensDefault(tl.messages[tl.sent.messages:])
 }
 
 // applyHandoffCall switches the next round to call's provider and parameters.
@@ -2362,13 +2383,14 @@ func isForcedChoice(choice string) bool {
 }
 
 // addRoundTokens accumulates a round's token usage for the caching-stall
-// warning. A nil cost adds nothing.
+// warning, and notes its input for the next compaction. A nil cost adds nothing.
 func (tl *toolLoop) addRoundTokens(cost *types.CostInfo) {
 	if cost == nil {
 		return
 	}
 	tl.cumulativeInput += cost.InputTokens
 	tl.cumulativeCached += cost.CachedTokens
+	tl.sent.tokens = cost.InputTokens + cost.CachedTokens + cost.CacheWriteTokens()
 }
 
 // rebuildToolsIfChanged rebuilds the tools array when this round changed what
