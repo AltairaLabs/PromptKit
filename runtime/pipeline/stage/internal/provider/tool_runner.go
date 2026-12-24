@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -106,11 +107,17 @@ type RoundDecision struct {
 	// entries holds, by name, the toolset entry each call runs on, when the
 	// runner has a toolset.
 	entries map[string]toolset.Entry
-	// excluded is the turn's exclusions the round was decided with, and takeCall
-	// counts a call toward the turn's cap, or reports that it is spent (nil: no
-	// cap). A call made by one of the round's calls is held to both.
+	// What the calls that one of the round's calls makes are held to: the turn's
+	// exclusions the round was decided with, takeCall, which counts a call toward
+	// the turn's cap or reports that it is spent (nil: no cap), the workflow's
+	// limits, and how many run at once.
 	excluded map[string]bool
 	takeCall func() bool
+	gate     *callGate
+	slots    chan struct{}
+	// made records the calls the call being run makes. Nil for a call that is
+	// made by one itself, which makes none.
+	made *nestedCalls
 }
 
 // refusal returns the refusal of a call to name, if the round refuses it.
@@ -205,6 +212,9 @@ type toolCallResult struct {
 	// stopped marks a call refused because the workflow's limits stopped the
 	// turn before it (ToolCallLimiter): it did not run, and is not counted.
 	stopped bool
+	// nestedRan is how many of the calls the call made to other tools ran, for the
+	// workflow's limits.
+	nestedRan int
 }
 
 // toolLabels returns the Labels from the ToolDescriptor for the given tool name,
@@ -330,6 +340,8 @@ func (r *ToolRunner) runToolCalls(
 	// past a limit does not run (RFC 0020 rule 3). A call the round refuses
 	// as unavailable is neither asked about nor counted.
 	gate := r.newCallGate(len(toolCalls))
+	refused.gate = gate
+	refused.slots = make(chan struct{}, r.getMaxParallelToolCalls())
 	for i, tc := range toolCalls {
 		idx := i
 		toolCall := tc
@@ -345,7 +357,10 @@ func (r *ToolRunner) runToolCalls(
 		}
 
 		g.Go(func() error {
-			result := r.executeSingleToolCall(gctx, toolCall, rr, refused)
+			decision := refused
+			decision.made = &nestedCalls{}
+			result := r.executeSingleToolCall(gctx, toolCall, rr, decision)
+			decision.made.endInto(&result)
 			// However it was answered (the blocklist, a hook or the refusal), a
 			// call the round refuses did not run, and no budget counts it.
 			_, result.unavailable = refused.refusal(toolCall.Name)
@@ -362,7 +377,7 @@ func (r *ToolRunner) runToolCalls(
 	}
 
 	r.countRound(resultSlots, gate)
-	return resultSlots, stop, nil
+	return resultSlots, cmp.Or(stop, gate.stopped()), nil
 }
 
 // countRound reports what actually ran for the workflow's tool-call limit:
@@ -378,6 +393,7 @@ func (r *ToolRunner) countRound(resultSlots []toolCallResult, gate *callGate) {
 		if counted {
 			ran++
 		}
+		ran += resultSlots[i].nestedRan
 		gate.settle(i, counted)
 	}
 	if !gate.reserving() {
@@ -390,6 +406,11 @@ func (r *ToolRunner) countRound(resultSlots []toolCallResult, gate *callGate) {
 // ToolCallLimiter.CheckToolCall with the round's calls already admitted. A
 // nil gate admits every call.
 type callGate struct {
+	// mu guards the gate while the round's calls make calls of their own.
+	mu sync.Mutex
+	// stop is what the workflow's limits first stopped a call with. They are not
+	// asked again: each time they stop a call they report it.
+	stop         error
 	limiter      ToolCallLimiter
 	reserver     ToolCallReserver
 	admitted     int
@@ -410,19 +431,61 @@ func (r *ToolRunner) newCallGate(n int) *callGate {
 
 // admit admits the call at position idx, or returns the error that stops it.
 func (g *callGate) admit(idx int) error {
+	res, err := g.take()
+	if err == nil && res != nil {
+		g.reservations[idx] = res
+	}
+	return err
+}
+
+// admitNested admits a call that one of the round's calls makes, or returns the
+// error that stops it. settle is called when it has run, or has not after all.
+func (g *callGate) admitNested() (settle func(ran bool), err error) {
+	if g == nil {
+		return func(bool) {}, nil
+	}
+	res, err := g.take()
+	if err != nil {
+		return nil, err
+	}
+	return func(ran bool) {
+		switch {
+		case res == nil: // countRound counts it
+		case ran:
+			res.Confirm()
+		default:
+			res.Release()
+		}
+	}, nil
+}
+
+// take admits a call: with its reservation, when the gate counts by reservation.
+func (g *callGate) take() (ToolCallReservation, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.stop != nil {
+		return nil, g.stop
+	}
 	if g.reserver == nil {
-		if err := g.limiter.CheckToolCall(g.admitted); err != nil {
-			return err
+		if g.stop = g.limiter.CheckToolCall(g.admitted); g.stop != nil {
+			return nil, g.stop
 		}
 		g.admitted++
+		return nil, nil
+	}
+	var res ToolCallReservation
+	res, g.stop = g.reserver.ReserveToolCall()
+	return res, g.stop
+}
+
+// stopped is the error the workflow's limits stopped one of the calls with, or nil.
+func (g *callGate) stopped() error {
+	if g == nil {
 		return nil
 	}
-	res, err := g.reserver.ReserveToolCall()
-	if err != nil {
-		return err
-	}
-	g.reservations[idx] = res
-	return nil
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.stop
 }
 
 // reserving reports whether the gate counts calls by reservation.
@@ -493,7 +556,7 @@ func (r *ToolRunner) preExecCheck(
 func (r *ToolRunner) holdForApproval(
 	ctx context.Context, toolCall types.MessageToolCall, rr RoundRef,
 ) (toolCallResult, bool) {
-	gate := r.approvalGate()
+	gate := r.approvalGate(rr.nested)
 	if gate == nil {
 		return toolCallResult{}, false
 	}
@@ -508,12 +571,12 @@ func (r *ToolRunner) holdForApproval(
 	if info == nil {
 		return toolCallResult{}, false
 	}
-	if info.ToolName == "" {
-		info.ToolName = toolCall.Name
-	}
-	if rr.ParentCallID != "" {
+	if rr.nested {
 		err := errOnlyModel(toolCall.Name, "it needs approval")
 		return r.refuseCall(ctx, toolCall, err.Error(), err, rr), true
+	}
+	if info.ToolName == "" {
+		info.ToolName = toolCall.Name
 	}
 	return r.buildPendingResult(ctx, toolCall, &tools.ToolExecutionResult{
 		Status:      tools.ToolStatusPending,
@@ -522,9 +585,10 @@ func (r *ToolRunner) holdForApproval(
 }
 
 // approvalGate is the configured approval gate: ApprovalGate when set, else
-// ApprovalChecker as a gate that never refuses, else nil.
-func (r *ToolRunner) approvalGate() tools.ApprovalGate {
-	if r.Config.ApprovalGate != nil {
+// ApprovalChecker as a gate that never refuses, else nil. For a nested call, which
+// cannot be held, it is ApprovalChecker when set: the gate may record the hold.
+func (r *ToolRunner) approvalGate(nested bool) tools.ApprovalGate {
+	if r.Config.ApprovalGate != nil && (!nested || r.Config.ApprovalChecker == nil) {
 		return r.Config.ApprovalGate
 	}
 	if checker := r.Config.ApprovalChecker; checker != nil {
@@ -630,7 +694,7 @@ func (r *ToolRunner) executeSingleToolCall(
 	// own checks pass, immediately before the executor runs it.
 	admission := r.callRateAdmission(toolCall)
 	call := r.registryCall(toolCall)
-	if rr.ParentCallID == "" {
+	if refused.made != nil {
 		call.CallTool = r.toolCaller(toolCall.ID, rr, refused)
 	}
 	asyncResult, err := r.execute(ctx, call, refused, admission.admit)
@@ -645,7 +709,7 @@ func (r *ToolRunner) executeSingleToolCall(
 
 	if asyncResult.Status == tools.ToolStatusPending {
 		admission.withdraw() // a deferred call is admitted when its result is used
-		if rr.ParentCallID != "" {
+		if rr.nested {
 			only := errOnlyModel(toolCall.Name, "its result comes later")
 			return r.toolCallFailed(ctx, toolCall, only, startTime, labels, rr)
 		}
@@ -753,6 +817,7 @@ func (r *ToolRunner) emitOutputsPresented(
 			Output:         out,
 			Round:          rr.Round,
 			ProviderCallID: rr.ProviderCallID,
+			ParentCallID:   rr.ParentCallID,
 		})
 	}
 }
@@ -1124,7 +1189,7 @@ func (r *ToolRunner) NewTurn(history []types.Message, maxRounds int) *ToolTurn {
 // turn's user message. A call
 // answered with a refusal (over the cap, or a tool the model may not call)
 // did not run and is not counted toward the cap, as planRound does not count
-// it.
+// it. The calls their tools made count as well.
 func (t *ToolTurn) countTurnCalls(history []types.Message) {
 	start := -1
 	for i := len(history) - 1; i >= 0; i-- {
@@ -1147,6 +1212,9 @@ func (t *ToolTurn) countTurnCalls(history []types.Message) {
 				t.toolCallsExecuted++
 			}
 		}
+	}
+	for i := range turn {
+		t.toolCallsExecuted += len(nestedCallsRun(&turn[i]))
 	}
 }
 
@@ -1289,7 +1357,11 @@ func (t *ToolTurn) runRound(
 	if limit := t.r.getMaxToolCallsPerTurn(); limit > 0 && t.toolCallsExecuted >= limit {
 		out.OfferExhausted = true
 	}
-	out.Stop, out.Err = t.roundStop(plan.rest(), held, refused, rr)
+	rest := plan.rest()
+	for i := range results {
+		rest = append(rest, nestedCallsRun(&results[i])...)
+	}
+	out.Stop, out.Err = t.roundStop(rest, held, refused, rr)
 	return out
 }
 

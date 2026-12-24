@@ -226,6 +226,10 @@ type Config struct {
 	// run. Optional; nil executes normally.
 	ApprovalGate tools.ApprovalGate
 
+	// ApprovalChecker says whether a call needs approval, without holding it: for
+	// a call a tool makes (stage.ProviderConfig.ApprovalGate).
+	ApprovalChecker tools.ApprovalChecker
+
 	// Caller is who the conversation acts for (sdk.WithCaller). The provider
 	// stages put it on every tool call, tool hook request, provider hook
 	// request and intercepted chunk (stage.ProviderConfig.Caller,
@@ -1036,6 +1040,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			Limits:            cfg.Limits,
 			CallRate:          cfg.CallRate,
 			ApprovalGate:      cfg.ApprovalGate,
+			ApprovalChecker:   cfg.ApprovalChecker,
 			Caller:            cfg.Caller,
 			CallOrigin:        callOrigin(cfg),
 			BlockedMessage:    cfg.BlockedMessage,
@@ -1086,13 +1091,14 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			logger.Warn("tool search has no effect on a realtime session; every tool definition is sent")
 		}
 		duplexStage.SetToolExecution(cfg.ToolRegistry, cfg.ToolPolicy, stage.DuplexToolConfig{
-			ApprovalGate: cfg.ApprovalGate,
-			CallRate:     cfg.CallRate,
-			Caller:       cfg.Caller,
-			CallOrigin:   callOrigin(cfg),
-			Toolset:      cfg.Toolset,
-			RefreshTools: cfg.RefreshTools,
-			UserTurn:     cfg.UserTurn,
+			ApprovalGate:    cfg.ApprovalGate,
+			ApprovalChecker: cfg.ApprovalChecker,
+			CallRate:        cfg.CallRate,
+			Caller:          cfg.Caller,
+			CallOrigin:      callOrigin(cfg),
+			Toolset:         cfg.Toolset,
+			RefreshTools:    cfg.RefreshTools,
+			UserTurn:        cfg.UserTurn,
 		}, cfg.WorkflowStateResolver)
 		return []stage.Stage{duplexStage}, nil
 	}
@@ -1127,6 +1133,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			Toolset:          cfg.Toolset,
 			RequestMessages:  cfg.RequestMessages,
 			ApprovalGate:     cfg.ApprovalGate,
+			ApprovalChecker:  cfg.ApprovalChecker,
 			CallRate:         cfg.CallRate,
 			ToolOfferHistory: cfg.ToolOfferHistory,
 			Caller:           cfg.Caller,

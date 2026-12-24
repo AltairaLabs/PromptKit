@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,6 +26,8 @@ type callingExecutor struct {
 	mu      sync.Mutex
 	ran     []string
 	nested  bool // a tool called by the program could call tools too
+	atOnce  int
+	most    int
 }
 
 func (e *callingExecutor) Name() string { return "calling" }
@@ -42,12 +45,27 @@ func (e *callingExecutor) ExecuteCallAsync(
 		return &tools.ToolExecutionResult{Status: tools.ToolStatusPending, PendingInfo: &tools.PendingToolInfo{}}, nil
 	case "broken":
 		return nil, errors.New("it broke")
+	case "slow":
+		e.count(1)
+		time.Sleep(5 * time.Millisecond)
+		e.count(-1)
+	case "chart":
+		e.ran = append(e.ran, call.ID)
+		return &tools.ToolExecutionResult{
+			Status: tools.ToolStatusComplete, Content: call.Args, Outputs: []types.PresentedOutput{{ID: "chart"}}}, nil
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.nested = e.nested || call.CallTool != nil
 	e.ran = append(e.ran, call.ID+" "+call.Name+string(call.Args))
 	return &tools.ToolExecutionResult{Status: tools.ToolStatusComplete, Content: call.Args}, nil
+}
+
+func (e *callingExecutor) count(n int) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.atOnce += n
+	e.most = max(e.most, e.atOnce)
 }
 
 type nestedHook struct{ hooks.ToolHook }
@@ -71,7 +89,7 @@ func callingTurn(
 	exec := &callingExecutor{program: program}
 	registry := tools.NewRegistry()
 	registry.RegisterExecutor(exec)
-	for _, name := range []string{"program", "lookup", "later", "broken", "denied", "approved", "hidden", "blocked"} {
+	for _, name := range []string{"program", "lookup", "later", "broken", "denied", "approved", "hidden", "blocked", "slow", "chart"} {
 		require.NoError(t, registry.Register(&tools.ToolDescriptor{
 			Name: name, Description: name, InputSchema: json.RawMessage(`{"type":"object"}`), Mode: "calling"}))
 	}
@@ -163,24 +181,157 @@ func TestCallTool_CountsTowardTheTurnsCap(t *testing.T) {
 	}, results)
 }
 
+// The workflow's limit covers the program and its calls, made at the same time or
+// not. It ends the turn, and is asked no more once it has stopped a call.
 func TestCallTool_CountsTowardTheWorkflowsLimit(t *testing.T) {
-	var got []string
+	var mu sync.Mutex
+	var refused []string
 	turn, exec := callingTurn(t, nil, func(ctx context.Context, call tools.ToolCall) {
-		for range 3 {
-			got = append(got, call.CallTool(ctx, "lookup", nil).Error)
+		var wg sync.WaitGroup
+		for i := range 10 {
+			wg.Go(func() {
+				if r := call.CallTool(ctx, "lookup", json.RawMessage(fmt.Sprintf(`{"n":%d}`, i))); r.Error != "" {
+					mu.Lock()
+					defer mu.Unlock()
+					refused = append(refused, r.Error)
+				}
+			})
 		}
+		wg.Wait()
 	})
 	limited, machine := limitedRunner(t, 3, ToolRunnerConfig{})
-	turn.r.StateResolver = limited.StateResolver
+	resolver := &askedResolver{machineResolver: limited.StateResolver.(*machineResolver)}
+	turn.r.StateResolver = resolver
+	out := turn.RunRound(t.Context(), []types.MessageToolCall{programCall("p")}, RoundRef{Round: 1})
+
+	assert.True(t, out.Stop)
+	assert.Equal(t, limitStopErr(3, 3), out.Err)
+	require.Len(t, out.Results, 1)
+	assert.Len(t, exec.ran, 2)
+	require.Len(t, refused, 8)
+	assert.Equal(t, limitRefusalText("lookup", limitStopErr(3, 3)), refused[0])
+	assert.Equal(t, 1, resolver.stops)
+	assert.Equal(t, limitStopErr(3, 3), machine.CheckToolCall(0), "three calls are recorded")
+}
+
+// askedResolver counts the calls the limit stopped.
+type askedResolver struct {
+	*machineResolver
+	stops int
+}
+
+func (r *askedResolver) CheckToolCall(admitted int) error {
+	err := r.machineResolver.CheckToolCall(admitted)
+	if err != nil {
+		r.stops++
+	}
+	return err
+}
+
+// Calls made with a reservation are confirmed when they run, and released when they
+// do not after all.
+func TestCallTool_Reserves(t *testing.T) {
+	turn, exec := callingTurn(t, nil, func(ctx context.Context, call tools.ToolCall) {
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+		for range 5 {
+			assert.Equal(t, context.Canceled.Error(), call.CallTool(canceled, "lookup", nil).Error)
+			assert.Equal(t, NotAvailableRefusal("hidden"), call.CallTool(ctx, "hidden", nil).Error)
+		}
+		call.CallTool(ctx, "lookup", nil)
+	})
+	_, resolver := reservingRunner(t, 3, ToolRunnerConfig{})
+	turn.r.StateResolver = resolver
 	out := turn.RunRound(t.Context(), []types.MessageToolCall{programCall("p")}, RoundRef{Round: 1})
 	require.NoError(t, out.Err)
-	assert.Len(t, exec.ran, 3)
-	assert.Equal(t, []string{"", "", ""}, got)
-	require.Error(t, machine.CheckToolCall(0), "the limit is spent")
+	assert.Len(t, exec.ran, 1)
+	assert.Equal(t, 2, resolver.machine.Context().TotalToolCalls, "the program and its lookup")
+}
 
-	got = nil
-	turn.RunRound(t.Context(), []types.MessageToolCall{programCall("q")}, RoundRef{Round: 2})
-	assert.Empty(t, got, "the program itself is over the limit")
+// No more calls run at once than the policy lets the model's.
+func TestCallTool_RunsAsManyAtOnceAsThePolicyAllows(t *testing.T) {
+	turn, exec := callingTurn(t, &pipeline.ToolPolicy{MaxParallelToolCalls: 2}, func(ctx context.Context, call tools.ToolCall) {
+		var wg sync.WaitGroup
+		for range 12 {
+			wg.Go(func() { call.CallTool(ctx, "slow", nil) })
+		}
+		wg.Wait()
+	})
+	turn.RunRound(t.Context(), []types.MessageToolCall{programCall("p")}, RoundRef{Round: 1})
+	assert.Equal(t, 2, exec.most)
+}
+
+// The calls are recorded on the program's result with the files they presented. That
+// is how a resumed turn counts them, and how evals see them.
+func TestCallTool_IsRecorded(t *testing.T) {
+	var late tools.ToolCaller
+	turn, exec := callingTurn(t, &pipeline.ToolPolicy{MaxToolCallsPerTurn: 4}, func(ctx context.Context, call tools.ToolCall) {
+		call.CallTool(ctx, "chart", json.RawMessage(`{"n":1}`))
+		call.CallTool(ctx, "denied", nil)
+		call.CallTool(ctx, "broken", nil)
+		late = call.CallTool
+	})
+	out := turn.RunRound(t.Context(), []types.MessageToolCall{programCall("p")}, RoundRef{Round: 1})
+	require.NoError(t, out.Err)
+	require.Len(t, out.Results, 1)
+
+	raw, err := json.Marshal(out.Results[0]) // as a store keeps it
+	require.NoError(t, err)
+	var stored types.Message
+	require.NoError(t, json.Unmarshal(raw, &stored))
+	assert.Equal(t, []types.NestedToolCall{
+		{ID: "p.1", Name: "chart", Args: json.RawMessage(`{"n":1}`)},
+		{ID: "p.2", Name: "denied", Args: json.RawMessage(`{}`), Error: "Tool denied blocked by hook: not today", ErrorType: types.ToolErrorApproval},
+		{ID: "p.3", Name: "broken", Args: json.RawMessage(`{}`), Error: "it broke", ErrorType: types.ToolErrorExecution},
+	}, stored.NestedToolCalls())
+	assert.Equal(t, []types.PresentedOutput{{ID: "chart"}}, stored.ToolResult.Outputs)
+
+	assert.Equal(t, errCallReturned.Error(), late(t.Context(), "lookup", nil).Error, "the program is over")
+	assert.Len(t, exec.ran, 1)
+
+	history := []types.Message{{Role: "user"}, {Role: "assistant", ToolCalls: []types.MessageToolCall{programCall("p")}}, stored}
+	assert.Equal(t, 3, turn.r.NewTurn(history, 10).toolCallsExecuted, "the program, chart and broken")
+}
+
+// termination.tool_called ends the turn when a program calls the tool, too.
+func TestCallTool_CallsTheTerminationTool(t *testing.T) {
+	for name, stops := range map[string]bool{"lookup": true, "denied": false} {
+		turn, _ := callingTurn(t, &pipeline.ToolPolicy{StopOnTool: name}, func(ctx context.Context, call tools.ToolCall) {
+			call.CallTool(ctx, name, nil)
+		})
+		out := turn.RunRound(t.Context(), []types.MessageToolCall{programCall("p")}, RoundRef{Round: 1})
+		require.NoError(t, out.Err)
+		assert.Equal(t, stops, out.Stop, name)
+	}
+}
+
+// Some servers send calls without an ID. What such a call makes is no less a nested
+// call.
+func TestCallTool_ParentWithoutAnID(t *testing.T) {
+	var got []string
+	turn, exec := callingTurn(t, nil, func(ctx context.Context, call tools.ToolCall) {
+		for _, name := range []string{"approved", "later", "lookup"} {
+			got = append(got, call.CallTool(ctx, name, nil).Error)
+		}
+	})
+	turn.RunRound(t.Context(), []types.MessageToolCall{programCall("")}, RoundRef{Round: 1})
+	assert.Equal(t, []string{errOnlyModel("approved", "it needs approval").Error(), errOnlyModel("later", "its result comes later").Error(), ""}, got)
+	assert.False(t, exec.nested)
+}
+
+// A gate records what it holds. A nested call cannot be held, so the checker, which
+// records nothing, is asked instead.
+func TestCallTool_AsksTheApprovalChecker(t *testing.T) {
+	var asked []string
+	turn, _ := callingTurn(t, nil, func(ctx context.Context, call tools.ToolCall) {
+		assert.Equal(t, errOnlyModel("approved", "it needs approval").Error(), call.CallTool(ctx, "approved", nil).Error)
+	})
+	turn.r.Config.ApprovalGate = func(_ context.Context, _, name string, _ map[string]any) (*tools.PendingToolInfo, error) {
+		asked = append(asked, name)
+		return nil, nil
+	}
+	turn.RunRound(t.Context(), []types.MessageToolCall{programCall("p")}, RoundRef{Round: 1})
+	assert.Equal(t, []string{"program"}, asked)
 }
 
 // Each call publishes its own events, which name the call that made it.
@@ -189,12 +340,15 @@ func TestCallTool_Events(t *testing.T) {
 	defer bus.Close()
 	var got []string
 	bus.SubscribeAll(func(e *events.Event) {
+		if d, ok := e.Data.(*events.ToolOutputPresentedData); ok {
+			got = append(got, fmt.Sprintf("%s %s parent=%q round=%d", e.Type, d.CallID, d.ParentCallID, d.Round))
+		}
 		if d, ok := e.Data.(*events.ToolCallEventData); ok {
 			got = append(got, fmt.Sprintf("%s %s parent=%q round=%d", e.Type, d.CallID, d.ParentCallID, d.Round))
 		}
 	})
 	turn, _ := callingTurn(t, nil, func(ctx context.Context, call tools.ToolCall) {
-		call.CallTool(ctx, "lookup", nil)
+		call.CallTool(ctx, "chart", nil)
 		call.CallTool(ctx, "later", nil)
 	})
 	turn.r.Emitter = events.NewEmitter(bus, "run", "session", "conv")
@@ -203,6 +357,7 @@ func TestCallTool_Events(t *testing.T) {
 	assert.ElementsMatch(t, []string{
 		`tool.call.started p parent="" round=2`,
 		`tool.call.started p.1 parent="p" round=2`, `tool.call.completed p.1 parent="p" round=2`,
+		`tool.output.presented p.1 parent="p" round=2`,
 		`tool.call.started p.2 parent="p" round=2`, `tool.call.failed p.2 parent="p" round=2`,
 		`tool.call.completed p parent="" round=2`,
 	}, got)

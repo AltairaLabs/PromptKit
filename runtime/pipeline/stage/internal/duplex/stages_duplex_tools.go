@@ -75,6 +75,9 @@ type DuplexToolConfig struct {
 	// ApprovalGate holds or refuses a call before it runs (see
 	// ProviderConfig.ApprovalGate).
 	ApprovalGate tools.ApprovalGate
+	// ApprovalChecker is asked instead of ApprovalGate about a call a tool makes,
+	// which cannot be held.
+	ApprovalChecker tools.ApprovalChecker
 	// CallRate is the window ToolPolicy.MaxCallsPerMinute counts calls in;
 	// nil gives the stage its own.
 	CallRate *provider.CallRateWindow
@@ -278,12 +281,13 @@ func (s *DuplexProviderStage) toolRunner() *provider.ToolRunner {
 		HookRegistry: s.hookRegistry,
 		TurnState:    s.turnState,
 		Config: provider.ToolRunnerConfig{
-			ApprovalGate: dt.cfg.ApprovalGate,
-			CallRate:     dt.cfg.CallRate,
-			Caller:       dt.cfg.Caller,
-			Origin:       dt.cfg.CallOrigin,
-			ToolGrants:   dt.cfg.ToolGrants,
-			DescribeTool: dt.cfg.DescribeTool,
+			ApprovalGate:    dt.cfg.ApprovalGate,
+			ApprovalChecker: dt.cfg.ApprovalChecker,
+			CallRate:        dt.cfg.CallRate,
+			Caller:          dt.cfg.Caller,
+			Origin:          dt.cfg.CallOrigin,
+			ToolGrants:      dt.cfg.ToolGrants,
+			DescribeTool:    dt.cfg.DescribeTool,
 		},
 		StateResolver: dt.resolver,
 		Toolset:       dt.cfg.Toolset,

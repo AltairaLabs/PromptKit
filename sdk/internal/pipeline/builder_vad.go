@@ -214,7 +214,8 @@ func vadProviderConfig(cfg *Config) *stage.ProviderConfig {
 		// the caller heard. The save stage after the TTS stage persists each
 		// turn as it completes (FlushEachTurn), as heard, as a realtime
 		// session's does (stateStoreSaveStage).
-		ApprovalGate: cfg.ApprovalGate,
+		ApprovalGate:    cfg.ApprovalGate,
+		ApprovalChecker: cfg.ApprovalChecker,
 		// The conversation's call-rate window, so voice counts calls for
 		// ToolPolicy.MaxCallsPerMinute where text does, and a held call
 		// ResolveTool approves is admitted in the same window.

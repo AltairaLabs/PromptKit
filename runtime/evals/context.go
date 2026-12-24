@@ -231,7 +231,8 @@ func toStringSlice(v any) []string {
 // ExtractToolCalls builds ToolCallRecords from a message history by matching
 // assistant tool calls with their corresponding tool-role result messages. Each
 // record's TurnIndex is the index of the assistant message in messages, and its
-// Outputs are the outputs the call's result presented.
+// Outputs are the outputs the call's result presented. A call is followed by those
+// its tool made to other tools (types.NestedToolCall), which have no Result.
 func ExtractToolCalls(messages []types.Message) []ToolCallRecord {
 	toolResults := buildToolResultMap(messages)
 
@@ -242,6 +243,7 @@ func ExtractToolCalls(messages []types.Message) []ToolCallRecord {
 		}
 		for _, tc := range messages[i].ToolCalls {
 			toolCalls = append(toolCalls, buildToolCallRecord(tc, i, toolResults))
+			toolCalls = append(toolCalls, nestedCallRecords(tc, i, toolResults)...)
 		}
 	}
 	return toolCalls
@@ -311,6 +313,21 @@ func buildToolCallRecord(
 		}
 	}
 	return record
+}
+
+// nestedCallRecords is the records of the calls tc's tool made to other tools.
+func nestedCallRecords(
+	tc types.MessageToolCall, turnIndex int, toolResults map[string]types.Message,
+) []ToolCallRecord {
+	result := toolResults[tc.ID]
+	var records []ToolCallRecord
+	for _, call := range result.NestedToolCalls() {
+		records = append(records, ToolCallRecord{
+			TurnIndex: turnIndex, ToolName: call.Name, Arguments: parseJSONArgs(call.Args),
+			Error: call.Error, ErrorType: call.ErrorType,
+		})
+	}
+	return records
 }
 
 // parseJSONArgs parses JSON bytes into a map, returning nil on failure.

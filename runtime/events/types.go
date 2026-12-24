@@ -503,6 +503,9 @@ type ToolOutputPresentedData struct {
 	// ProviderCallID ties the call to the provider call that requested it,
 	// as ToolCallEventData.ProviderCallID does.
 	ProviderCallID string
+	// ParentCallID is the CallID of the tool call that made the call, or "" when
+	// the model made it, as ToolCallEventData.ParentCallID is.
+	ParentCallID string
 }
 
 // Reasons a tool.offer.rebuilt event gives for a change to the tools array

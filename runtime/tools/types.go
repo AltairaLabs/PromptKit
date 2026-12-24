@@ -433,12 +433,14 @@ type ToolCall struct {
 // called (ToolCall.CallTool), and returns its result as the model would see it.
 //
 // The call is held to what the model's own calls are: which tools are available
-// this turn, the tool policy, hooks, approval, rate limits, and the turn's and
-// the workflow's call limits. It publishes the same events, with ParentCallID
-// set. A call that does not run or fails has Error set on its result; so has one
-// that needs approval or is answered later, which only the model can make.
+// this turn, the tool policy, hooks, rate limits, and the turn's and the workflow's
+// call limits. It publishes the same events, with ParentCallID set, and is recorded
+// on the result of the call it was made for (types.Message.NestedToolCalls), where
+// evals find it. A call that does not run or fails has Error set on its result; so
+// has one that needs approval or is answered later, which only the model can make.
 //
-// It is safe for concurrent use, until the call it belongs to returns.
+// It is safe for concurrent use: as many calls run at once as the tool policy lets
+// the model's. Once the call it belongs to has returned, it makes no more.
 type ToolCaller func(ctx context.Context, name string, args json.RawMessage) types.MessageToolResult
 
 // CallOrigin identifies the run, session and conversation a tool call is made
