@@ -149,8 +149,9 @@ func openLongConversation(
 
 During multi-round tool execution, the context compactor runs between rounds and folds stale tool results into summaries such as `[file_read: package main... — 12000 bytes compacted]`. It is on by default:
 
-- It triggers when the estimated context exceeds 70% of the provider's context window. The window comes from the provider when it implements `providers.ContextWindowProvider`, otherwise 128,000 tokens. The Claude, OpenAI and Gemini providers report a limit for each model in a built-in context window table, and `additional_config.context_window` overrides it. Ollama and vLLM report a limit only through that setting. A dated snapshot ID uses its alias's entry. A model the table does not list reports 0, so the compactor keeps the 128,000 default, and the runtime logs `no built-in context window for model` once for that model.
-- It folds the oldest tool results first and keeps the 4 most recent messages as written.
+- It triggers when the next call's input exceeds 70% of the provider's context window. The window comes from the provider when it implements `providers.ContextWindowProvider`, otherwise 128,000 tokens. The Claude, OpenAI and Gemini providers report a limit for each model in a built-in context window table, and `additional_config.context_window` overrides it. Ollama and vLLM report a limit only through that setting. A dated snapshot ID uses its alias's entry. A model the table does not list reports 0, so the compactor keeps the 128,000 default, and the runtime logs `no built-in context window for model` once for that model.
+- It measures that input from the token count the provider reported for the last call, plus an estimate of what was added since.
+- It folds the oldest tool results first, down to 50% of the window, and keeps the 4 most recent messages as written.
 - It leaves error results, system messages and non-tool messages unchanged.
 - It emits a `context.compacted` event with the token counts.
 
@@ -161,6 +162,23 @@ conv, err := sdk.Open("./app.pack.json", "chat",
     sdk.WithCompaction(false),
 )
 ```
+
+A folded text result keeps only its first 100 bytes, and one with images or other media only its size. The model cannot see the rest. Each compaction also changes the start of the conversation, and the provider reads all of it again without its prompt cache. To choose between the two, set how far a compaction folds:
+
+```go
+conv, err := sdk.Open("./app.pack.json", "chat",
+    sdk.WithProvider(provider),
+    sdk.WithCompactionStrategy(&stage.ContextCompactor{
+        BudgetTokens:       stage.BudgetTokensFor(provider),
+        BudgetFromProvider: true,
+        Target:             0.35, // of the context window
+    }),
+)
+```
+
+A lower `Target` folds more results away, less often, and costs less. A higher one keeps more results and costs more: at `Threshold` (0.7), nearly every call after the first compaction misses the cache.
+
+`stage` is `github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage`.
 
 ## Create an embedding provider
 

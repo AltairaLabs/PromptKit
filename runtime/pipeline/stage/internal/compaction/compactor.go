@@ -9,7 +9,9 @@ import (
 
 const (
 	defaultCompactThreshold = 0.70
-	defaultPinRecentCount   = 4
+	// defaultTargetShare is the default Target as a share of the threshold.
+	defaultTargetShare    = 0.5 / defaultCompactThreshold
+	defaultPinRecentCount = 4
 	// DefaultBudgetTokens is the default context window budget for compaction.
 	DefaultBudgetTokens = 128000 // sensible default for modern models
 	// CompactedMarker tags a folded message, so no rule folds it again.
@@ -63,7 +65,8 @@ type CompactionContext struct {
 var _ CompactionStrategy = (*ContextCompactor)(nil)
 
 // ContextCompactor is the default CompactionStrategy. It applies rules in
-// order to fold stale messages until context is under the token budget.
+// order to fold stale messages, once the context is over Threshold of the token
+// budget, until it is down to Target.
 // Deterministic, zero LLM calls.
 type ContextCompactor struct {
 	// BudgetTokens is the context window size. When 0, compaction is disabled.
@@ -72,6 +75,16 @@ type ContextCompactor struct {
 	// Threshold is the fraction of BudgetTokens above which compaction triggers.
 	// Default: 0.70 (compact when usage exceeds 70% of budget).
 	Threshold float64
+
+	// Target is the fraction of BudgetTokens a compaction folds down to, or somewhat
+	// more when the system prompt, the tools and the pinned messages, which it cannot
+	// fold, take much of the budget. Each one
+	// changes the start of the conversation, which the provider then has to read
+	// uncached, so folding well below Threshold makes them rare. A lower target
+	// costs less and folds more tool results away. A target of Threshold or more
+	// folds only down to Threshold, and so on nearly every round after that.
+	// Default: five sevenths of Threshold (0.50 when that is unset too).
+	Target float64
 
 	// PinRecentCount is the number of recent messages to preserve verbatim.
 	// Default: 4 (2 round-trips).
@@ -130,7 +143,8 @@ func (c *ContextCompactor) TokenBudget() int {
 	return c.BudgetTokens
 }
 
-// Compact applies rules to fold stale messages until under budget.
+// Compact applies rules to fold stale messages, once they are over the threshold,
+// until they are down to the target.
 // lastInputTokens is the round's whole input (messages, system prompt and
 // tool definitions) when known; 0 counts the messages alone.
 // Safe to call on a nil receiver (returns messages unchanged).
@@ -157,6 +171,14 @@ func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int
 		pinBoundary = 0
 	}
 
+	// What cannot be folded (the pinned messages, the system prompt and the tools)
+	// may be over the target by itself. The target is therefore taken of the rest:
+	// it is Target when all can be folded, and nearer the threshold the less can.
+	target := budget
+	if fixed := originalTokens - tokenizer.CountMessageTokensDefault(messages[:pinBoundary]); fixed < budget {
+		target = fixed + int(float64(budget-fixed)*c.effectiveTarget(threshold)/threshold)
+	}
+
 	compacted := make([]types.Message, len(messages))
 	copy(compacted, messages)
 
@@ -168,7 +190,7 @@ func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int
 	ctx := &CompactionContext{
 		Messages:    compacted,
 		PinBoundary: pinBoundary,
-		Budget:      budget,
+		Budget:      target,
 		Current:     originalTokens,
 	}
 
@@ -176,7 +198,7 @@ func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int
 	messagesFolded := 0
 	removed := map[int]bool{}
 
-	for i := 0; i < pinBoundary && totalTokens > budget; i++ {
+	for i := 0; i < pinBoundary && totalTokens > target; i++ {
 		if removed[i] {
 			continue
 		}
@@ -213,7 +235,8 @@ func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int
 			"original_tokens", originalTokens,
 			"compacted_tokens", totalTokens,
 			"messages_folded", messagesFolded,
-			"budget", budget)
+			"budget", budget,
+			"target", target)
 	}
 
 	return CompactResult{
@@ -237,6 +260,15 @@ func (c *ContextCompactor) effectiveThresholdAndPin() (threshold float64, pinCou
 		pinCount = defaultPinRecentCount
 	}
 	return threshold, pinCount
+}
+
+// effectiveTarget returns the configured target, or the default for the threshold
+// when unset (non-positive). It is never above the threshold.
+func (c *ContextCompactor) effectiveTarget(threshold float64) float64 {
+	if c.Target <= 0 {
+		return threshold * defaultTargetShare
+	}
+	return min(c.Target, threshold)
 }
 
 // firstFoldableRule returns the first rule that can fold msg, or nil.

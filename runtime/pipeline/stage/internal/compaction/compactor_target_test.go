@@ -1,0 +1,100 @@
+package compaction
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tokenizer"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+)
+
+// A fold changes the start of the conversation, so the provider's cache is lost each
+// time. Once over the threshold a compaction therefore folds well below it, and many
+// rounds pass before the next.
+func TestCompact_FoldsDownToTarget(t *testing.T) {
+	page := func() types.Message {
+		return types.NewToolResultMessage(types.NewTextToolResult("1", "read", strings.Repeat("some words to read ", 100)))
+	}
+	size := tokenizer.CountMessageTokensDefault([]types.Message{page()})
+	budget := 100 * size
+	run := func(c *ContextCompactor) (compactions int, largest, smallest float64) {
+		var messages []types.Message
+		smallest = 1
+		for range 300 {
+			messages = append(messages, page())
+			res := c.Compact(messages, 0)
+			messages = res.Messages
+			if res.MessagesFolded > 0 {
+				compactions++
+				largest = max(largest, float64(res.OriginalTokens)/float64(budget))
+				smallest = min(smallest, float64(res.CompactedTokens)/float64(budget))
+			}
+		}
+		return compactions, largest, smallest
+	}
+	for name, tt := range map[string]struct {
+		c                 ContextCompactor
+		starts, foldsTo   float64
+		atLeast, noMoreOf int
+	}{
+		"default":                       {ContextCompactor{}, .7, .5, 5, 20},
+		"own target":                    {ContextCompactor{Target: .3}, .7, .3, 3, 10},
+		"own threshold keeps the ratio": {ContextCompactor{Threshold: .42}, .42, .3, 10, 40},
+		"target at the threshold":       {ContextCompactor{Target: .7}, .7, .7, 200, 300},
+		"target above the threshold":    {ContextCompactor{Target: .9}, .7, .7, 200, 300},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tt.c.BudgetTokens = budget
+			compactions, largest, smallest := run(&tt.c)
+			assert.InDelta(t, tt.starts, largest, .02, "starts at")
+			assert.InDelta(t, tt.foldsTo, smallest, .04, "folds to")
+			assert.GreaterOrEqual(t, compactions, tt.atLeast)
+			assert.LessOrEqual(t, compactions, tt.noMoreOf)
+		})
+	}
+}
+
+// The system prompt, the tools and the pinned messages cannot be folded. When they take
+// more than the target, a compaction still leaves some of the old results whole.
+func TestCompact_TargetIsOfWhatCanBeFolded(t *testing.T) {
+	var messages []types.Message
+	for range 24 {
+		messages = append(messages, types.NewToolResultMessage(types.NewTextToolResult("1", "read", strings.Repeat("some words to read ", 100))))
+	}
+	size := tokenizer.CountMessageTokensDefault(messages[:1])
+	for name, tt := range map[string]struct{ fixed, folded int }{
+		"little that cannot": {0, 7},   // from 24 pages, 4 of them pinned, to about 18
+		"over the target":    {60, 7},  // 84 of 120 pages: it folds a share of the 20 it can
+		"over the threshold": {90, 20}, // nothing it folds is enough
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := (24 + tt.fixed) * size
+			c := &ContextCompactor{BudgetTokens: int(float64(in-size/2) / defaultCompactThreshold)}
+			if tt.fixed == 90 {
+				c.BudgetTokens = 100 * size
+			}
+			assert.Equal(t, tt.folded, c.Compact(messages, in).MessagesFolded)
+		})
+	}
+}
+
+// A rule is told the size the compaction is folding down to.
+func TestCompact_RuleSeesTarget(t *testing.T) {
+	rule := &budgetSpy{}
+	messages := make([]types.Message, 1000)
+	size := tokenizer.CountMessageTokensDefault(messages)
+	c := &ContextCompactor{BudgetTokens: size, Rules: []CompactionRule{rule}}
+	c.Compact(messages, 0)
+	assert.InDelta(t, size/2, rule.budget, float64(size)/100)
+}
+
+type budgetSpy struct{ budget int }
+
+func (*budgetSpy) Name() string { return "spy" }
+func (s *budgetSpy) CanFold(_ *types.Message, _ int, ctx *CompactionContext) bool {
+	s.budget = ctx.Budget
+	return false
+}
+func (*budgetSpy) Fold(*types.Message, int, *CompactionContext) (string, []int) { return "", nil }
