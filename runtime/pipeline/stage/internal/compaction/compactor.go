@@ -76,7 +76,9 @@ type ContextCompactor struct {
 	// Default: 0.70 (compact when usage exceeds 70% of budget).
 	Threshold float64
 
-	// Target is the fraction of BudgetTokens a compaction folds down to. Each one
+	// Target is the fraction of BudgetTokens a compaction folds down to, or somewhat
+	// more when the system prompt, the tools and the pinned messages, which it cannot
+	// fold, take much of the budget. Each one
 	// changes the start of the conversation, which the provider then has to read
 	// uncached, so folding well below Threshold makes them rare. A lower target
 	// costs less and folds more tool results away. A target of Threshold or more
@@ -163,11 +165,18 @@ func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int
 	if originalTokens <= budget {
 		return noOp
 	}
-	target := int(float64(c.BudgetTokens) * c.effectiveTarget(threshold))
 
 	pinBoundary := len(messages) - pinCount
 	if pinBoundary < 0 {
 		pinBoundary = 0
+	}
+
+	// What cannot be folded (the pinned messages, the system prompt and the tools)
+	// may be over the target by itself. The target is therefore taken of the rest:
+	// it is Target when all can be folded, and nearer the threshold the less can.
+	target := budget
+	if fixed := originalTokens - tokenizer.CountMessageTokensDefault(messages[:pinBoundary]); fixed < budget {
+		target = fixed + int(float64(budget-fixed)*c.effectiveTarget(threshold)/threshold)
 	}
 
 	compacted := make([]types.Message, len(messages))

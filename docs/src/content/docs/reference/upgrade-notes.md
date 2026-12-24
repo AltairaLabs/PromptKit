@@ -170,6 +170,7 @@ Once context compaction started, it folded old tool results only until the input
 | If you... | What happens | Do this |
 |---|---|---|
 | Use the default context compaction | each compaction folds more old tool results, so the model has fewer of them in full | to keep more, set a higher `Target` on a `stage.ContextCompactor`, or raise `context_window` if it is set below the model's |
+| Save conversations (`WithStateStore`) without a message log | folded results are saved folded, as before, and there are more of them | add `WithMessageLog` to save every result whole |
 | Set `Threshold` on a `ContextCompactor` | it folds down to five sevenths of it | set `Target` to the same value for the old behavior |
 | Have a `CompactionRule` that reads `CompactionContext.Budget` | it is the size being folded down to, as documented, which is now below the threshold | nothing |
 

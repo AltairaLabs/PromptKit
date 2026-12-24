@@ -763,7 +763,7 @@ var ErrVoicePrewarmedByAnotherService = errors.New("the voice is already pre-war
 ```
 
 <a name="BatchEmbeddingTexts"></a>
-## func [BatchEmbeddingTexts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/compaction_aliases.go#L93>)
+## func [BatchEmbeddingTexts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/compaction_aliases.go#L94>)
 
 ```go
 func BatchEmbeddingTexts(texts []string, batchSize int) [][]string
@@ -772,7 +772,7 @@ func BatchEmbeddingTexts(texts []string, batchSize int) [][]string
 BatchEmbeddingTexts splits texts into batches of the given size. Useful for respecting embedding provider batch limits.
 
 <a name="BudgetTokensFor"></a>
-## func [BudgetTokensFor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/compaction_aliases.go#L43>)
+## func [BudgetTokensFor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/compaction_aliases.go#L44>)
 
 ```go
 func BudgetTokensFor(p providers.Provider) int
@@ -790,7 +790,7 @@ func CompositionEngineLimits(deps CompositionExecutorDeps) limits.Limits
 CompositionEngineLimits returns the limits a composition engine runs deps' steps under: deps.Limits, with UsePackLimits also set by deps.ToolPolicy.UsePackLimits, as it is for the steps' tool loops. Both composition stage constructors use it; a host that builds the engine itself calls eng.SetLimits\(stage.CompositionEngineLimits\(deps\)\).
 
 <a name="CosineSimilarity"></a>
-## func [CosineSimilarity](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/compaction_aliases.go#L70>)
+## func [CosineSimilarity](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/compaction_aliases.go#L71>)
 
 ```go
 func CosineSimilarity(a, b []float32) float64
@@ -870,7 +870,7 @@ func NewFileSchemaResolver(configDir string) func(path string) (json.RawMessage,
 NewFileSchemaResolver returns a resolver that reads a schema file path relative to configDir \(absolute paths are used as\-is\). An empty path resolves to \(nil, nil\) \("no schema"\), matching CompositionExecutorDeps.SchemaResolver's contract.
 
 <a name="NormalizeEmbedding"></a>
-## func [NormalizeEmbedding](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/compaction_aliases.go#L87>)
+## func [NormalizeEmbedding](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/compaction_aliases.go#L88>)
 
 ```go
 func NormalizeEmbedding(embedding []float32) []float32
@@ -1587,7 +1587,7 @@ type CompactionRule interface {
 ```
 
 <a name="CollapsePairs"></a>
-### func [CollapsePairs](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/compaction_aliases.go#L56>)
+### func [CollapsePairs](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/compaction_aliases.go#L57>)
 
 ```go
 func CollapsePairs() CompactionRule
@@ -1596,7 +1596,7 @@ func CollapsePairs() CompactionRule
 CollapsePairs returns a compaction rule that collapses superseded assistant→tool message pairs. A pair is superseded when the same tool name and arguments appear in a later tool result.
 
 <a name="FoldToolResults"></a>
-### func [FoldToolResults](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/compaction_aliases.go#L49>)
+### func [FoldToolResults](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/compaction_aliases.go#L50>)
 
 ```go
 func FoldToolResults() CompactionRule
@@ -2233,7 +2233,7 @@ func (s *ContextBuilderStage) Process(ctx context.Context, input <-chan StreamEl
 Process enforces token budget and truncates messages if needed.
 
 <a name="ContextCompactor"></a>
-## type [ContextCompactor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L71-L100>)
+## type [ContextCompactor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L71-L102>)
 
 ContextCompactor is the default CompactionStrategy. It applies rules in order to fold stale messages, once the context is over Threshold of the token budget, until it is down to Target. Deterministic, zero LLM calls.
 
@@ -2246,7 +2246,9 @@ type ContextCompactor struct {
     // Default: 0.70 (compact when usage exceeds 70% of budget).
     Threshold float64
 
-    // Target is the fraction of BudgetTokens a compaction folds down to. Each one
+    // Target is the fraction of BudgetTokens a compaction folds down to, or somewhat
+    // more when the system prompt, the tools and the pinned messages, which it cannot
+    // fold, take much of the budget. Each one
     // changes the start of the conversation, which the provider then has to read
     // uncached, so folding well below Threshold makes them rare. A lower target
     // costs less and folds more tool results away. A target of Threshold or more
@@ -2271,7 +2273,7 @@ type ContextCompactor struct {
 ```
 
 <a name="ContextCompactor.Compact"></a>
-### func \(\*ContextCompactor\) [Compact](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L149>)
+### func \(\*ContextCompactor\) [Compact](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L151>)
 
 ```go
 func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int) CompactResult
@@ -2280,7 +2282,7 @@ func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int
 Compact applies rules to fold stale messages, once they are over the threshold, until they are down to the target. lastInputTokens is the round's whole input \(messages, system prompt and tool definitions\) when known; 0 counts the messages alone. Safe to call on a nil receiver \(returns messages unchanged\).
 
 <a name="ContextCompactor.ForProvider"></a>
-### func \(\*ContextCompactor\) [ForProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L122>)
+### func \(\*ContextCompactor\) [ForProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L124>)
 
 ```go
 func (c *ContextCompactor) ForProvider(p providers.Provider) CompactionStrategy
@@ -2289,7 +2291,7 @@ func (c *ContextCompactor) ForProvider(p providers.Provider) CompactionStrategy
 ForProvider implements ProviderBudgetedCompaction. With BudgetFromProvider it returns a copy budgeted for p's context window; otherwise c itself.
 
 <a name="ContextCompactor.TokenBudget"></a>
-### func \(\*ContextCompactor\) [TokenBudget](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L137>)
+### func \(\*ContextCompactor\) [TokenBudget](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L139>)
 
 ```go
 func (c *ContextCompactor) TokenBudget() int
@@ -4857,7 +4859,7 @@ func (s *PromptAssemblyStage) WithModel(model string) *PromptAssemblyStage
 WithModel sets the model of the provider that runs this prompt, so the prompt's model\_overrides entry for it applies. Returns the stage.
 
 <a name="ProviderBudgetedCompaction"></a>
-## type [ProviderBudgetedCompaction](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L104-L107>)
+## type [ProviderBudgetedCompaction](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L106-L109>)
 
 ProviderBudgetedCompaction is a CompactionStrategy whose budget follows the provider a round runs on. ForProvider returns the strategy for p.
 

@@ -49,9 +49,33 @@ func TestCompact_FoldsDownToTarget(t *testing.T) {
 			tt.c.BudgetTokens = budget
 			compactions, largest, smallest := run(&tt.c)
 			assert.InDelta(t, tt.starts, largest, .02, "starts at")
-			assert.InDelta(t, tt.foldsTo, smallest, .02, "folds to")
+			assert.InDelta(t, tt.foldsTo, smallest, .04, "folds to")
 			assert.GreaterOrEqual(t, compactions, tt.atLeast)
 			assert.LessOrEqual(t, compactions, tt.noMoreOf)
+		})
+	}
+}
+
+// The system prompt, the tools and the pinned messages cannot be folded. When they take
+// more than the target, a compaction still leaves some of the old results whole.
+func TestCompact_TargetIsOfWhatCanBeFolded(t *testing.T) {
+	var messages []types.Message
+	for range 24 {
+		messages = append(messages, types.NewToolResultMessage(types.NewTextToolResult("1", "read", strings.Repeat("some words to read ", 100))))
+	}
+	size := tokenizer.CountMessageTokensDefault(messages[:1])
+	for name, tt := range map[string]struct{ fixed, folded int }{
+		"little that cannot": {0, 7},   // from 24 pages, 4 of them pinned, to about 18
+		"over the target":    {60, 7},  // 84 of 120 pages: it folds a share of the 20 it can
+		"over the threshold": {90, 20}, // nothing it folds is enough
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := (24 + tt.fixed) * size
+			c := &ContextCompactor{BudgetTokens: int(float64(in-size/2) / defaultCompactThreshold)}
+			if tt.fixed == 90 {
+				c.BudgetTokens = 100 * size
+			}
+			assert.Equal(t, tt.folded, c.Compact(messages, in).MessagesFolded)
 		})
 	}
 }
@@ -59,9 +83,11 @@ func TestCompact_FoldsDownToTarget(t *testing.T) {
 // A rule is told the size the compaction is folding down to.
 func TestCompact_RuleSeesTarget(t *testing.T) {
 	rule := &budgetSpy{}
-	c := &ContextCompactor{BudgetTokens: 1000, Rules: []CompactionRule{rule}}
-	c.Compact(make([]types.Message, 10), 900)
-	assert.Equal(t, 500, rule.budget)
+	messages := make([]types.Message, 1000)
+	size := tokenizer.CountMessageTokensDefault(messages)
+	c := &ContextCompactor{BudgetTokens: size, Rules: []CompactionRule{rule}}
+	c.Compact(messages, 0)
+	assert.InDelta(t, size/2, rule.budget, float64(size)/100)
 }
 
 type budgetSpy struct{ budget int }

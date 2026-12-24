@@ -30,7 +30,8 @@ type CompactionRule = compaction.CompactionRule
 type CompactionContext = compaction.CompactionContext
 
 // ContextCompactor is the default CompactionStrategy. It applies rules in
-// order to fold stale messages until context is under the token budget.
+// order to fold stale messages, once the context is over Threshold of the token
+// budget, until it is down to Target.
 // Deterministic, zero LLM calls.
 type ContextCompactor = compaction.ContextCompactor
 
