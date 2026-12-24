@@ -163,6 +163,16 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Context: compaction folds to half the window, to keep the prompt cache
+
+Once context compaction started, it folded just enough old tool results to get back to 70% of the context window, so it ran again on nearly every call, and each time the provider lost its prompt cache. It now folds down to 50%, and runs again only when the input is back at 70%. In a task that reads 45 pages one at a time, that cost about 70% less on Claude Haiku 5.5 and GPT-6 Luna.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Use the default context compaction | each compaction folds more old tool results, so the model has fewer of them in full | to keep more, set a higher `Target` on a `stage.ContextCompactor`, or raise `context_window` if it is set below the model's |
+| Set `Threshold` on a `ContextCompactor` | it folds down to five sevenths of it | set `Target` to the same value for the old behavior |
+| Have a `CompactionRule` that reads `CompactionContext.Budget` | it is the size being folded down to, as documented, which is now below the threshold | nothing |
+
 ### Context: token estimates count text without spaces
 
 The token estimate went by the words between spaces, so it saw about 4% of a compact JSON result, 25% of a log and 40% of code. It now goes by characters too, and is between 55% and 155% of what Claude, OpenAI and Gemini count for the text it was measured on. Context compaction no longer estimates a whole conversation: it takes the input tokens the provider reported for the last call, and estimates only what was added since.
