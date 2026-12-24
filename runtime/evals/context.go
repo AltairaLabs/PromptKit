@@ -287,7 +287,7 @@ func pairToolResults(messages []types.Message) []*types.Message {
 	open := map[string][]int{} // by ID, the calls waiting for a result
 	for i := range messages {
 		m := &messages[i]
-		if m.Role == "assistant" {
+		if m.Role == roleAssistant {
 			for _, tc := range m.ToolCalls {
 				delete(open, tc.ID) // an earlier reply's
 			}

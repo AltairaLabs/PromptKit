@@ -134,16 +134,30 @@ func (n *nestedCalls) endInto(result *toolCallResult) {
 	result.message.ToolResult.Outputs = append(slices.Clone(result.message.ToolResult.Outputs), n.outputs...)
 }
 
-// nestedCallsRun is the calls to other tools that the tool m is the result of made
-// and that ran.
-func nestedCallsRun(m *types.Message) []types.MessageToolCall {
+// nestedCallsRun is the calls to other tools, that ran, made by the tools msgs has the
+// results of.
+func nestedCallsRun(msgs ...types.Message) []types.MessageToolCall {
 	var ran []types.MessageToolCall
-	for _, call := range m.NestedToolCalls() {
-		if call.Ran {
-			ran = append(ran, types.MessageToolCall{ID: call.ID, Name: call.Name, Args: call.Args})
+	for i := range msgs {
+		for _, call := range msgs[i].NestedToolCalls() {
+			if call.Ran {
+				ran = append(ran, types.MessageToolCall{ID: call.ID, Name: call.Name, Args: call.Args})
+			}
 		}
 	}
 	return ran
+}
+
+// cannotDefer is why the call to name may not have its result come later, or nil:
+// it is made by a tool, which cannot wait, or has made calls of its own.
+func cannotDefer(name string, rr RoundRef, made *nestedCalls) error {
+	switch {
+	case rr.nested:
+		return errOnlyModel(name, "its result comes later")
+	case made != nil && !made.none():
+		return errDeferredAfterCalls
+	}
+	return nil
 }
 
 // errDeferredAfterCalls is a tool that called others and then answered that its own

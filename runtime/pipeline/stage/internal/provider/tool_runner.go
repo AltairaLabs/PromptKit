@@ -713,14 +713,10 @@ func (r *ToolRunner) executeSingleToolCall(
 
 	if asyncResult.Status == tools.ToolStatusPending {
 		admission.withdraw() // a deferred call is admitted when its result is used
-		if rr.nested {
-			only := errOnlyModel(toolCall.Name, "its result comes later")
-			failed := r.toolCallFailed(ctx, toolCall, only, startTime, labels, rr)
-			failed.unavailable = true
+		if no := cannotDefer(toolCall.Name, rr, refused.made); no != nil {
+			failed := r.toolCallFailed(ctx, toolCall, no, startTime, labels, rr)
+			failed.unavailable = rr.nested // it did not run
 			return failed
-		}
-		if refused.made != nil && !refused.made.none() {
-			return r.toolCallFailed(ctx, toolCall, errDeferredAfterCalls, startTime, labels, rr)
 		}
 		return r.buildPendingResult(ctx, toolCall, asyncResult)
 	}
@@ -1222,9 +1218,7 @@ func (t *ToolTurn) countTurnCalls(history []types.Message) {
 			}
 		}
 	}
-	for i := range turn {
-		t.toolCallsExecuted += len(nestedCallsRun(&turn[i]))
-	}
+	t.toolCallsExecuted += len(nestedCallsRun(turn...))
 }
 
 // refusedCalls is the IDs of the calls in msgs answered with a refusal.
@@ -1366,11 +1360,7 @@ func (t *ToolTurn) runRound(
 	if limit := t.r.getMaxToolCallsPerTurn(); limit > 0 && t.toolCallsExecuted >= limit {
 		out.OfferExhausted = true
 	}
-	rest := plan.rest()
-	for i := range results {
-		rest = append(rest, nestedCallsRun(&results[i])...)
-	}
-	out.Stop, out.Err = t.roundStop(rest, held, refused, rr)
+	out.Stop, out.Err = t.roundStop(append(plan.rest(), nestedCallsRun(results...)...), held, refused, rr)
 	return out
 }
 
