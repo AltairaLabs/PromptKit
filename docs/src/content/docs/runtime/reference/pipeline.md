@@ -3370,7 +3370,7 @@ func NewImagePreprocessStage(config ImagePreprocessConfig) *ImagePreprocessStage
 NewImagePreprocessStage creates a new image preprocessing stage.
 
 <a name="ImagePreprocessStage.GetConfig"></a>
-### func \(\*ImagePreprocessStage\) [GetConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/media/stages_image_preprocess.go#L216>)
+### func \(\*ImagePreprocessStage\) [GetConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/media/stages_image_preprocess.go#L217>)
 
 ```go
 func (s *ImagePreprocessStage) GetConfig() ImagePreprocessConfig

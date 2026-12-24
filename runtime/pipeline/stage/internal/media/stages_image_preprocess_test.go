@@ -425,3 +425,21 @@ func TestImagePreprocessStage_NoImageData(t *testing.T) {
 		t.Errorf("Unexpected error: %v", result.Error)
 	}
 }
+
+// An image that was scaled down has the size it was scaled to, not the one it came with.
+func TestImagePreprocessStage_ResizedImageHasItsNewSize(t *testing.T) {
+	t.Parallel()
+	data, side := base64.StdEncoding.EncodeToString(createTestImageData(1024, 1024)), 1024
+	part := types.ContentPart{Type: types.ContentTypeImage,
+		Media: &types.MediaContent{MIMEType: "image/jpeg", Data: &data, Width: &side, Height: &side}}
+	input, output := make(chan core.StreamElement, 1), make(chan core.StreamElement, 1)
+	input <- core.StreamElement{Message: &types.Message{Role: "user", Parts: []types.ContentPart{part}}}
+	close(input)
+	if err := NewImagePreprocessStage(testPreprocessConfig(512)).Process(context.Background(), input, output); err != nil {
+		t.Fatal(err)
+	}
+	media := (<-output).Message.Parts[0].Media
+	if *media.Width != 512 || *media.Height != 512 {
+		t.Errorf("size = %dx%d, want 512x512", *media.Width, *media.Height)
+	}
+}

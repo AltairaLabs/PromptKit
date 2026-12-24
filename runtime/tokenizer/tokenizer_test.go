@@ -1,6 +1,11 @@
 package tokenizer
 
 import (
+	"bytes"
+	"encoding/base64"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"sync"
 	"testing"
 
@@ -453,7 +458,7 @@ func TestCountMessageTokens_ImageHighDetail(t *testing.T) {
 		},
 	}
 	tokens := counter.CountMessageTokens(messages)
-	assert.Equal(t, perMessageOverhead+imageTokensHighDetail, tokens)
+	assert.Equal(t, perMessageOverhead+imageTokensUnknownSize, tokens)
 }
 
 func TestCountMessageTokens_ImageAutoDetail(t *testing.T) {
@@ -467,7 +472,7 @@ func TestCountMessageTokens_ImageAutoDetail(t *testing.T) {
 		},
 	}
 	tokens := counter.CountMessageTokens(messages)
-	assert.Equal(t, perMessageOverhead+imageTokensAutoDetail, tokens)
+	assert.Equal(t, perMessageOverhead+imageTokensUnknownSize, tokens)
 }
 
 func TestCountMessageTokens_ImageNilMedia(t *testing.T) {
@@ -479,7 +484,7 @@ func TestCountMessageTokens_ImageNilMedia(t *testing.T) {
 		},
 	}
 	tokens := counter.CountMessageTokens(messages)
-	assert.Equal(t, perMessageOverhead+imageTokensAutoDetail, tokens)
+	assert.Equal(t, perMessageOverhead+imageTokensUnknownSize, tokens)
 }
 
 func TestCountMessageTokens_AudioWithCaption(t *testing.T) {
@@ -612,26 +617,82 @@ func TestIsCodeChar(t *testing.T) {
 	assert.False(t, isCodeChar('.'))
 }
 
+// The counts are what Claude Haiku 5.5 and GPT-6 Luna reported for a PNG of each size.
+func TestEstimateImageTokens_NearProviderCounts(t *testing.T) {
+	for _, tt := range []struct{ width, height, claude, openai int }{
+		{256, 256, 110, 84},
+		{512, 512, 371, 315},
+		{1024, 768, 1046, 929},
+		{1568, 1176, 2362, 2183},
+		{1920, 1080, 2701, 2456},
+	} {
+		for _, detail := range []*string{nil, strPtr("auto"), strPtr("high")} {
+			got := DefaultTokenCounter.imageTokens(&types.MediaContent{Width: &tt.width, Height: &tt.height, Detail: detail})
+			assert.InEpsilon(t, tt.claude, got, 0.25, "%dx%d", tt.width, tt.height)
+			assert.InEpsilon(t, tt.openai, got, 0.25, "%dx%d", tt.width, tt.height)
+		}
+	}
+}
+
 func TestEstimateImageTokens(t *testing.T) {
+	side, none := 10_000, 0
 	tests := []struct {
 		name     string
 		media    *types.MediaContent
 		expected int
 	}{
-		{"nil media", nil, imageTokensAutoDetail},
-		{"no detail", &types.MediaContent{MIMEType: "image/jpeg"}, imageTokensAutoDetail},
-		{"low detail", &types.MediaContent{Detail: strPtr("low")}, imageTokensLowDetail},
-		{"high detail", &types.MediaContent{Detail: strPtr("high")}, imageTokensHighDetail},
-		{"auto detail", &types.MediaContent{Detail: strPtr("auto")}, imageTokensAutoDetail},
-		{"unknown detail", &types.MediaContent{Detail: strPtr("medium")}, imageTokensAutoDetail},
+		{"nil media", nil, 1500},
+		{"size not known", &types.MediaContent{MIMEType: "image/jpeg"}, 1500},
+		{"high detail", &types.MediaContent{Detail: strPtr("high")}, 1500},
+		{"only one side known", &types.MediaContent{Width: &side}, 1500},
+		{"no size", &types.MediaContent{Width: &none, Height: &side}, 1500},
+		{"low detail", &types.MediaContent{Detail: strPtr("low")}, 240},
+		{"low detail of a large image", &types.MediaContent{Detail: strPtr("low"), Width: &side, Height: &side}, 240},
+		{"scaled down by the provider", &types.MediaContent{Width: &side, Height: &side}, 4500},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := estimateImageTokens(tt.media)
-			assert.Equal(t, tt.expected, got)
+			assert.Equal(t, tt.expected, DefaultTokenCounter.imageTokens(tt.media))
 		})
 	}
+}
+
+// encodedImage returns a blank image of the size, as base64.
+func encodedImage(t *testing.T, format string, width, height int) *string {
+	t.Helper()
+	var buf bytes.Buffer
+	img := image.NewGray(image.Rect(0, 0, width, height))
+	if format == "png" {
+		require.NoError(t, png.Encode(&buf, img))
+	} else {
+		require.NoError(t, jpeg.Encode(&buf, img, nil))
+	}
+	return strPtr(base64.StdEncoding.EncodeToString(buf.Bytes()))
+}
+
+// The size is read from the image when its data is there. A size given with it may be
+// that of the image before it was scaled down.
+func TestImageTokens_SizeFromData(t *testing.T) {
+	side := 3000
+	for _, format := range []string{"png", "jpeg"} {
+		media := &types.MediaContent{Data: encodedImage(t, format, 1500, 750)}
+		assert.Equal(t, 1500, DefaultTokenCounter.imageTokens(media), format)
+		media = &types.MediaContent{Data: encodedImage(t, format, 750, 500), Width: &side, Height: &side}
+		assert.Equal(t, 500, DefaultTokenCounter.imageTokens(media), format)
+	}
+	assert.Equal(t, 1500, DefaultTokenCounter.imageTokens(&types.MediaContent{Data: strPtr("not an image")}))
+}
+
+// Gemini counts about the same for any image, whatever the detail.
+func TestImageTokens_Gemini(t *testing.T) {
+	side := 3000
+	gemini := NewHeuristicTokenCounter(ModelFamilyGemini)
+	for _, media := range []*types.MediaContent{nil, {Width: &side, Height: &side}, {Detail: strPtr("low")}} {
+		assert.Equal(t, 1100, gemini.imageTokens(media))
+	}
+	assert.Equal(t, 1100+perMessageOverhead, gemini.CountMessageTokens([]types.Message{
+		{Role: "user", Parts: []types.ContentPart{{Type: types.ContentTypeImage, Media: &types.MediaContent{Width: &side, Height: &side}}}}}))
 }
 
 func strPtr(s string) *string {

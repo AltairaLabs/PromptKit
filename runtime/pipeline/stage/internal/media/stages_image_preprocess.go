@@ -187,6 +187,7 @@ func (s *ImagePreprocessStage) applyResizeResult(media *types.MediaContent, resu
 		media.Data = &encoded
 		media.MIMEType = result.MIMEType
 		media.FilePath = nil
+		media.Width, media.Height = &result.Width, &result.Height
 	}
 }
 
