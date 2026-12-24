@@ -283,7 +283,7 @@ is sent, except a `top_p` of `0` on an API that rejects it (OpenAI, vLLM). A `ma
 | `temperature` | float | Sampling temperature (e.g., `0.7`). |
 | `top_p` | float | Top-p (nucleus) sampling parameter. |
 | `max_tokens` | int | Maximum number of output tokens. `0` or `-1` sends no limit, so the model's own maximum applies. Claude requires a limit: `0` sends 4096 and `-1` is rejected. |
-| `prompt_caching` | bool | Anthropic prompt caching on Claude providers. Default: `true`; `false` disables it. |
+| `prompt_caching` | bool | Anthropic prompt caching on Claude providers. Default: `true`; `false` disables it. To make the cache last longer, see [Keep the prompt cache longer](/runtime/how-to/providers/setup-providers/#keep-the-prompt-cache-longer). |
 
 #### pricing
 

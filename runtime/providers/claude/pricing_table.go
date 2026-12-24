@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"maps"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
@@ -27,11 +28,18 @@ var claudePricingCorrectAt = time.Date(
 // perMillionScale converts a published per-1M-token USD rate into a per-unit rate.
 const perMillionScale = 1_000_000.0
 
-// A cache WRITE (creating a 5-minute ephemeral entry) costs 1.25x the input
-// rate on every model. Cache READS do not share one multiplier: 0.1x on most
+// A cache WRITE costs 1.25x the input rate on every model for an entry that lasts
+// five minutes, and 2x for one that lasts an hour. Cache READS do not share one multiplier: 0.1x on most
 // models, 0.05x on Opus 5.5 / Sonnet 5.5 and 0.025x on Fable 5.1, so each
 // model's read rate is listed explicitly below rather than derived.
-const cacheWritePremium = 1.25
+const (
+	cacheWritePremium     = 1.25
+	cacheWriteHourPremium = 2.0
+)
+
+// cacheTTLDimension marks a request that caches for longer than five minutes, so
+// that its cache writes match the item with the higher rate.
+const cacheTTLDimension = "cache_ttl"
 
 // perM builds a per-model pricing descriptor from published per-1M-token USD
 // input, output and cache-read rates.
@@ -44,11 +52,14 @@ func perM(input, output, cacheRead float64) *base.PricingDescriptor {
 }
 
 func priceItems(input, output, cacheRead float64, dims map[string]string) []base.PriceItem {
+	hour := map[string]string{cacheTTLDimension: cacheTTLHour}
+	maps.Copy(hour, dims)
 	return []base.PriceItem{
 		{Unit: base.UnitInputToken, Rate: input / perMillionScale, Dimensions: dims},
 		{Unit: base.UnitOutputToken, Rate: output / perMillionScale, Dimensions: dims},
 		{Unit: base.UnitCacheReadToken, Rate: cacheRead / perMillionScale, Dimensions: dims},
 		{Unit: base.UnitCacheWriteToken, Rate: input * cacheWritePremium / perMillionScale, Dimensions: dims},
+		{Unit: base.UnitCacheWriteToken, Rate: input * cacheWriteHourPremium / perMillionScale, Dimensions: hour},
 	}
 }
 

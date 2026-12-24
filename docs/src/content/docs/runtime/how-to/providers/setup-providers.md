@@ -149,6 +149,27 @@ additional_config:
 
 With extended thinking on, the provider does not send `temperature`, `top_p` or `top_k`, because the API rejects them alongside thinking. Without thinking, Claude 4 and later models reject `temperature` and `top_p` together, so when both are set the provider sends `temperature` and logs a warning that `top_p` is not sent.
 
+## Keep the prompt cache longer
+
+Providers cache the start of a prompt, such as the system prompt, the tools and the conversation so far, and charge less to read it again. PromptKit turns this on for Claude, and OpenAI does it by itself. The cache expires when it has not been used for a while, and the next request pays to write it again.
+
+Choose the longer lifetime when users or jobs often pause for longer than the short one. Keep the default when requests follow each other closely: every use renews the cache at no charge, and a longer lifetime costs more to write.
+
+| Provider | Default | Longer | Setting in `additional_config` |
+|---|---|---|---|
+| Claude | 5 minutes, 1.25 times the input price to write | 1 hour, 2 times | `prompt_cache_ttl: 1h` |
+| OpenAI GPT-5.6 and later, on the Responses API | 30 minutes, 1.25 times | 12 hours, 2.5 times | `extra_body: {prompt_cache_options: {ttl: 12h}}` |
+
+```yaml
+id: assistant
+type: claude
+model: claude-sonnet-5-5
+additional_config:
+  prompt_cache_ttl: 1h
+```
+
+`prompt_cache_ttl` takes `5m` or `1h`. Any other value fails provider construction. The cost PromptKit reports uses the price of the lifetime you chose. To turn Claude's caching off, set `prompt_caching: false` under `defaults`.
+
 ## Fall back across providers
 
 Try each provider in order and return the first success:
