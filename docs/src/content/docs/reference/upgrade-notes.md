@@ -168,7 +168,7 @@ A tool result that is a JSON object or list was laid out over indented lines for
 
 | If you | Then |
 |---|---|
-| Match a tool result's text in an eval, such as `tool_result_includes` with `"status": "open"` | nothing to do: these evals match a JSON result in either layout |
+| Match a tool result's text in an eval, such as `tool_result_includes` with `"status": "open"` | nothing to do: these evals match a JSON result in either layout. The exception is a result that is no longer valid JSON, because it was cut at the size limit or a hook put text around it: match it without the space |
 | Match it in an eval of your own | match both, or parse the JSON |
 | Rewrite results in a hook, or read them from events or an AG-UI client, as text laid out over lines | parse the JSON, or keep the old layout |
 | Need the old layout | pass `sdk.WithToolRegistry(tools.NewRegistry(tools.WithIndentedResults()))` |
