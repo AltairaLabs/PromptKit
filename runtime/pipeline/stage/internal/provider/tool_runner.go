@@ -1184,13 +1184,21 @@ func (t *ToolTurn) RunRoundPastPending(
 	return t.runRound(ctx, calls, rr, true)
 }
 
-// withArguments is calls with {} for the arguments of a call that has none, which
+// WithArguments is calls with {} for the arguments of a call that has none, which
 // a provider may send as empty text. No tool can read that.
-func withArguments(calls []types.MessageToolCall) []types.MessageToolCall {
+//
+// When the reply ended on its token limit (cutOff), its last call may have been
+// cut before its arguments came. Without any, it is given none, which every tool
+// refuses, rather than run as if the model had meant that.
+func WithArguments(calls []types.MessageToolCall, cutOff bool) []types.MessageToolCall {
 	calls = slices.Clone(calls)
 	for i := range calls {
-		if len(calls[i].Args) == 0 {
-			calls[i].Args = json.RawMessage("{}")
+		if args := string(calls[i].Args); args != "" && args != "{}" {
+			continue
+		}
+		calls[i].Args = json.RawMessage("{}")
+		if cutOff && i == len(calls)-1 {
+			calls[i].Args = nil
 		}
 	}
 	return calls
@@ -1200,7 +1208,6 @@ func withArguments(calls []types.MessageToolCall) []types.MessageToolCall {
 func (t *ToolTurn) runRound(
 	ctx context.Context, calls []types.MessageToolCall, rr RoundRef, pastPending bool,
 ) RoundOutcome {
-	calls = withArguments(calls)
 	// What the model may call is decided once, before any call runs.
 	refused := t.r.ClassifyRound(calls, t.Excluded)
 	plan := t.planRound(calls, refused)
