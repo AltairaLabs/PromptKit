@@ -276,7 +276,7 @@ func TestContinue_ResolutionBranches(t *testing.T) {
 				_, err := conv.ResolveTool(context.Background(), id)
 				return err
 			},
-			wantContent: "{\n  \"city\": \"Rome\"\n}",
+			wantContent: `{"city":"Rome"}`,
 		},
 		{
 			name: "rejection carries the reviewer's reason",
@@ -436,7 +436,7 @@ func TestContinueDuplex(t *testing.T) {
 		{
 			name: "resultJSON",
 			res:  &sdktools.ToolResolution{ID: "r3", Result: "ignored", ResultJSON: []byte(`{"status":"ok"}`)},
-			want: providers.ToolResponse{ToolCallID: "r3", Result: "{\n  \"status\": \"ok\"\n}"},
+			want: providers.ToolResponse{ToolCallID: "r3", Result: `{"status":"ok"}`},
 		},
 		{
 			// An approved result reads as a directly run one does: a JSON

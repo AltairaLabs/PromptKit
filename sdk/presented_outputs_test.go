@@ -191,7 +191,7 @@ func TestResolveTool_ApprovedCallPresentsOutputs(t *testing.T) {
 
 	assert.Equal(t, []types.PresentedOutput{chartOutput}, inTurn.Outputs)
 	assert.Equal(t, inTurn.Outputs, approved.Outputs)
-	assert.Equal(t, "{\n  \"sent\": 1\n}", approved.GetTextContent())
+	assert.Equal(t, `{"sent":1}`, approved.GetTextContent())
 	assert.Equal(t, inTurn.GetTextContent(), approved.GetTextContent())
 	assert.Equal(t, []types.PresentedOutput{chartOutput}, resolution.Outputs)
 	assert.Equal(t, map[string]any{"sent": 1}, resolution.Result, "the result is the handler's value")

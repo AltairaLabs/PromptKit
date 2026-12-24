@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
@@ -13,12 +14,15 @@ import (
 )
 
 // FormatResultText is a JSON tool result as the model is given it: a string
-// unquoted, an object or array indented, any other value as written (numbers
+// unquoted, an object or array compact with its keys sorted, as each space costs
+// tokens on every later call, and any other value as written (numbers
 // keep their exact digits, null reads null). The empty string reads "" (two
 // quote characters), as does no result at all: an empty text block is
 // rejected by some providers. Text
 // that is not JSON is returned as it is.
-func FormatResultText(raw json.RawMessage) string {
+func FormatResultText(raw json.RawMessage) string { return formatResultText(raw, false) }
+
+func formatResultText(raw json.RawMessage, indent bool) string {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return `""` // no result: an empty text block is rejected by some providers
 	}
@@ -40,8 +44,14 @@ func FormatResultText(raw json.RawMessage) string {
 		}
 		return v
 	case map[string]any, []any:
-		if indented, err := json.MarshalIndent(v, "", "  "); err == nil {
-			return string(indented)
+		var text bytes.Buffer
+		enc := json.NewEncoder(&text)
+		enc.SetEscapeHTML(false) // <, > and & as they are, not as \u003c
+		if indent {
+			enc.SetIndent("", "  ")
+		}
+		if enc.Encode(v) == nil {
+			return strings.TrimSuffix(text.String(), "\n")
 		}
 	}
 	return fmt.Sprint(value)
@@ -86,6 +96,9 @@ type ModelResultOptions struct {
 	// Unformatted takes a text result's raw content as its text, as it is,
 	// instead of formatting it (FormatResultText).
 	Unformatted bool
+	// Indent lays an object or array out over indented lines instead of writing it
+	// compact (the registry's IndentsResults).
+	Indent bool
 }
 
 // ModelResult is a completed tool result as the model is given it.
@@ -107,7 +120,7 @@ func BuildModelResult(
 ) (ModelResult, error) {
 	prepare := opts.prepareText
 	if len(parts) == 0 {
-		text, err := prepare(resultText(raw, opts.Unformatted))
+		text, err := prepare(opts.resultText(raw))
 		if err != nil {
 			return ModelResult{}, err
 		}
@@ -147,9 +160,9 @@ func (opts ModelResultOptions) prepareText(text string) (string, error) {
 
 // resultText is a text result's raw content as text: formatted
 // (FormatResultText), or as it is when unformatted.
-func resultText(raw json.RawMessage, unformatted bool) string {
-	if unformatted {
+func (opts ModelResultOptions) resultText(raw json.RawMessage) string {
+	if opts.Unformatted {
 		return string(raw)
 	}
-	return FormatResultText(raw)
+	return formatResultText(raw, opts.Indent)
 }

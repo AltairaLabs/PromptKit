@@ -64,6 +64,14 @@ func WithMaxToolResultSize(bytes int) RegistryOption {
 	}
 }
 
+// WithIndentedResults has the JSON of tool results laid out over indented lines for
+// the model, instead of compact. The compact form has the same values and takes about
+// a third fewer tokens, so this is for something that reads the text and expects the
+// lines.
+func WithIndentedResults() RegistryOption {
+	return func(r *Registry) { r.indentResults = true }
+}
+
 // WithRateLimit sets a per-tool rate limit (maximum calls per minute).
 // Pass 0 to disable rate limiting (the default).
 func WithRateLimit(maxCallsPerMinute int) RegistryOption {
@@ -86,6 +94,7 @@ type Registry struct {
 	executors         map[string]Executor        // Registered tool executors
 	defaultTimeoutMs  int                        // Default timeout for tools without explicit TimeoutMs
 	maxToolResultSize int                        // Max result size in bytes (0 = unlimited)
+	indentResults     bool                       // WithIndentedResults
 	rateLimiter       *rateLimiter               // Per-tool rate limiter (nil = unlimited)
 	// parent, when set, is the registry this one was derived from with
 	// [Registry.Child]. Descriptor and executor lookups fall through to it for
@@ -167,6 +176,7 @@ func (r *Registry) Fork() *Registry {
 		executors:         maps.Clone(r.executors),
 		defaultTimeoutMs:  r.defaultTimeoutMs,
 		maxToolResultSize: r.maxToolResultSize,
+		indentResults:     r.indentResults,
 		rateLimiter:       r.rateLimiter,
 		local:             maps.Clone(r.local),
 		base:              maps.Clone(r.base),
@@ -441,6 +451,14 @@ func (r *Registry) RegisterExecutor(executor Executor) {
 			"hint", "two owners sharing one registry? give each its own via Registry.Child(); "+
 				"if this replacement is intended, nothing needs to change")
 	}
+}
+
+// IndentsResults reports whether the registry was made with WithIndentedResults, or
+// for one that was.
+func (r *Registry) IndentsResults() bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.indentResults
 }
 
 // MaxToolResultSize returns the configured maximum tool result size in bytes.

@@ -200,7 +200,7 @@ func TestDuplexLateTranscript_ToolResultFollowsItsCall(t *testing.T) {
 	assert.Equal(t, []savedEntry{
 		{Role: "user", Content: "Where is order 7?"},
 		{Role: "assistant", Content: "Let me check.", ToolCallID: "call_1"},
-		{Role: "tool", Content: "{\n  \"status\": \"shipped\"\n}", ToolCallID: "call_1"},
+		{Role: "tool", Content: `{"status":"shipped"}`, ToolCallID: "call_1"},
 		{Role: "assistant", Content: "It has shipped."},
 	}, c.saved(4))
 }

@@ -76,7 +76,7 @@ func TestContinue_RewritesAClientToolResult(t *testing.T) {
 	got := heldCallContinued(t, "unused", func(ctx context.Context, conv *Conversation, id string) error {
 		return conv.SendToolResult(ctx, id, map[string]any{"ok": true})
 	}, WithToolHook(rw))
-	assert.Equal(t, "<redacted:{\n  \"ok\": true\n}>", got.GetTextContent())
+	assert.Equal(t, `<redacted:{"ok":true}>`, got.GetTextContent())
 }
 
 // failedEvents records the tool.call.failed events published on bus.

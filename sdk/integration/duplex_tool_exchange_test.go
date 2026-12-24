@@ -173,7 +173,7 @@ func TestDuplexToolExchange_TurnDuringRoundIsStoredAfterTheResult(t *testing.T) 
 	require.NoError(t, c.conv.Close())
 
 	assert.Equal(t, []string{
-		"user:where is order 7?", "assistant:calls call_1", "tool:result call_1 {\n  \"status\": \"shipped\"\n}",
+		"user:where is order 7?", "assistant:calls call_1", `tool:result call_1 {"status":"shipped"}`,
 		"user:and order 8?", "assistant:Both have shipped.", "user:thanks",
 	}, c.resumeRequest())
 }

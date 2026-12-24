@@ -157,6 +157,7 @@ Tools load from YAML or JSON files with Registry.LoadToolFromBytes, or are regis
   - [func \(r \*Registry\) GetTool\(name string\) \(\*ToolDescriptor, error\)](<#Registry.GetTool>)
   - [func \(r \*Registry\) GetTools\(\) map\[string\]\*ToolDescriptor](<#Registry.GetTools>)
   - [func \(r \*Registry\) GetToolsByNames\(names \[\]string\) \(\[\]\*ToolDescriptor, error\)](<#Registry.GetToolsByNames>)
+  - [func \(r \*Registry\) IndentsResults\(\) bool](<#Registry.IndentsResults>)
   - [func \(r \*Registry\) IterateTools\(fn func\(name string, tool \*ToolDescriptor\)\)](<#Registry.IterateTools>)
   - [func \(r \*Registry\) List\(\) \[\]string](<#Registry.List>)
   - [func \(r \*Registry\) LoadToolFromBytes\(filename string, data \[\]byte\) error](<#Registry.LoadToolFromBytes>)
@@ -169,6 +170,7 @@ Tools load from YAML or JSON files with Registry.LoadToolFromBytes, or are regis
   - [func \(r \*Registry\) UnregisterLocal\(name string\) bool](<#Registry.UnregisterLocal>)
 - [type RegistryOption](<#RegistryOption>)
   - [func WithDefaultTimeout\(ms int\) RegistryOption](<#WithDefaultTimeout>)
+  - [func WithIndentedResults\(\) RegistryOption](<#WithIndentedResults>)
   - [func WithMaxToolResultSize\(bytes int\) RegistryOption](<#WithMaxToolResultSize>)
   - [func WithRateLimit\(maxCallsPerMinute int\) RegistryOption](<#WithRateLimit>)
 - [type RepositoryToolExecutor](<#RepositoryToolExecutor>)
@@ -403,7 +405,7 @@ func ErrorResult(id, name string, err error) types.MessageToolResult
 ErrorResult is the tool result the model is given for call id of tool name that failed with err: "Error: \<err\>" as its text, err as its error, and err's class \(ClassifyError\). The provider stage answers a failed call with it, and the SDK answers a result a host settled outside the turn with it when the result cannot be prepared.
 
 <a name="ExecutorNameFor"></a>
-## func [ExecutorNameFor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L909>)
+## func [ExecutorNameFor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L927>)
 
 ```go
 func ExecutorNameFor(tool *ToolDescriptor, has func(name string) bool) string
@@ -412,13 +414,13 @@ func ExecutorNameFor(tool *ToolDescriptor, has func(name string) bool) string
 ExecutorNameFor returns the name of the executor that runs tool: the one its Mode routes to. "live" routes to "http", an empty Mode or "mock" to a mock executor, and any other Mode to the executor of that name. has reports whether an executor is available under a name. It decides only "client" mode, which routes to a "client" executor when has reports one and to a mock executor otherwise.
 
 <a name="FormatResultText"></a>
-## func [FormatResultText](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L21>)
+## func [FormatResultText](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L23>)
 
 ```go
 func FormatResultText(raw json.RawMessage) string
 ```
 
-FormatResultText is a JSON tool result as the model is given it: a string unquoted, an object or array indented, any other value as written \(numbers keep their exact digits, null reads null\). The empty string reads "" \(two quote characters\), as does no result at all: an empty text block is rejected by some providers. Text that is not JSON is returned as it is.
+FormatResultText is a JSON tool result as the model is given it: a string unquoted, an object or array compact with its keys sorted, as each space costs tokens on every later call, and any other value as written \(numbers keep their exact digits, null reads null\). The empty string reads "" \(two quote characters\), as does no result at all: an empty text block is rejected by some providers. Text that is not JSON is returned as it is.
 
 <a name="IsBinaryContentType"></a>
 ## func [IsBinaryContentType](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/http_multimodal.go#L32>)
@@ -513,7 +515,7 @@ func ResolveMockParts(parts []types.ContentPart) ([]types.ContentPart, error)
 ResolveMockParts processes a slice of ContentPart, resolving any file\_path references in MediaContent to base64\-encoded data. URL references and already\-encoded data are passed through unchanged.
 
 <a name="TruncateResultText"></a>
-## func [TruncateResultText](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L53>)
+## func [TruncateResultText](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L63>)
 
 ```go
 func TruncateResultText(toolName, content string, maxSize int) string
@@ -823,7 +825,7 @@ func (m *DefaultResponseMapper) MapResponse(response json.RawMessage, jmespathEx
 MapResponse applies a JMESPath expression to extract or reshape a JSON response.
 
 <a name="DeferringExecutor"></a>
-## type [DeferringExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L847-L849>)
+## type [DeferringExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L865-L867>)
 
 DeferringExecutor is implemented by an executor that can defer a call without running it, for the host to settle later, as a client tool with no handler does. ExecuteCallAsyncAdmitted and ExecuteAsyncAdmitted ask Defer first: when it returns true, its result \(status ToolStatusPending\) is returned as the call's, the executor does not run, and neither the admit gate nor the registry's rate limit counts the call; both count it when the host settles it \(AdmitSettled\). The deferred calls of one round therefore never take each other's room. Defer is given the call with its coerced, validated arguments, and must decide and build the pending result from one look at its own state, so a call it does not defer is run \(and counted\) normally.
 
@@ -1410,7 +1412,7 @@ type MockToolResponseConfig struct {
 ```
 
 <a name="ModelResult"></a>
-## type [ModelResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L92-L98>)
+## type [ModelResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L105-L111>)
 
 ModelResult is a completed tool result as the model is given it.
 
@@ -1425,7 +1427,7 @@ type ModelResult struct {
 ```
 
 <a name="BuildModelResult"></a>
-### func [BuildModelResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L105-L107>)
+### func [BuildModelResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L118-L120>)
 
 ```go
 func BuildModelResult(raw json.RawMessage, parts []types.ContentPart, opts ModelResultOptions) (ModelResult, error)
@@ -1434,7 +1436,7 @@ func BuildModelResult(raw json.RawMessage, parts []types.ContentPart, opts Model
 BuildModelResult prepares a completed tool result for the model: the one place a result's formatting, rewriting and size limit are applied, for a call the pipeline ran and for one a caller resolved. A result with parts is its parts, each text part rewritten and capped and media parts kept in place; otherwise it is raw formatted as text. The error is Rewrite's.
 
 <a name="ModelResultOptions"></a>
-## type [ModelResultOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L78-L89>)
+## type [ModelResultOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/result_text.go#L88-L102>)
 
 ModelResultOptions says how a completed tool result is prepared for the model.
 
@@ -1450,6 +1452,9 @@ type ModelResultOptions struct {
     // Unformatted takes a text result's raw content as its text, as it is,
     // instead of formatting it (FormatResultText).
     Unformatted bool
+    // Indent lays an object or array out over indented lines instead of writing it
+    // compact (the registry's IndentsResults).
+    Indent bool
 }
 ```
 
@@ -1539,7 +1544,7 @@ func (p PendingToolInfo) MarshalJSON() ([]byte, error)
 MarshalJSON normalizes the pending tool call's args \(empty \-\> \{\}\).
 
 <a name="Registry"></a>
-## type [Registry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L82-L103>)
+## type [Registry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L90-L112>)
 
 Registry manages tool descriptors and provides access to executors. All map access is protected by mu \(RWMutex\) for safe concurrent use.
 
@@ -1595,7 +1600,7 @@ func main() {
 </details>
 
 <a name="NewRegistry"></a>
-### func [NewRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L106>)
+### func [NewRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L115>)
 
 ```go
 func NewRegistry(opts ...RegistryOption) *Registry
@@ -1604,7 +1609,7 @@ func NewRegistry(opts ...RegistryOption) *Registry
 NewRegistry creates an empty tool registry.
 
 <a name="NewRegistryWithRepository"></a>
-### func [NewRegistryWithRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L112>)
+### func [NewRegistryWithRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L121>)
 
 ```go
 func NewRegistryWithRepository(repo ToolRepository, opts ...RegistryOption) *Registry
@@ -1613,7 +1618,7 @@ func NewRegistryWithRepository(repo ToolRepository, opts ...RegistryOption) *Reg
 NewRegistryWithRepository creates a tool registry preloaded with every descriptor the repository lists. The repository is not retained.
 
 <a name="Registry.AdmitSettled"></a>
-### func \(\*Registry\) [AdmitSettled](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L819>)
+### func \(\*Registry\) [AdmitSettled](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L837>)
 
 ```go
 func (r *Registry) AdmitSettled(toolName string, admit func() error) error
@@ -1622,7 +1627,7 @@ func (r *Registry) AdmitSettled(toolName string, admit func() error) error
 AdmitSettled admits a deferred call to toolName \(one its executor returned ToolStatusPending for\) when the host settles it: it counts the call under the registry's rate limit \(WithRateLimit\) and, when admit is not nil, calls admit under the limit's lock, as ExecuteAsyncAdmitted does for a call it runs. Over the registry's limit it returns an error wrapping ErrRateLimitExceeded; if admit refuses, its error, and the registry does not count the call. A deferred call is counted by the registry's limit only here, never when it is dispatched.
 
 <a name="Registry.AdmitSettledRelease"></a>
-### func \(\*Registry\) [AdmitSettledRelease](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L828>)
+### func \(\*Registry\) [AdmitSettledRelease](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L846>)
 
 ```go
 func (r *Registry) AdmitSettledRelease(toolName string, admit func() error) (release func(), err error)
@@ -1631,7 +1636,7 @@ func (r *Registry) AdmitSettledRelease(toolName string, admit func() error) (rel
 AdmitSettledRelease is AdmitSettled, also returning release, which takes the registry's count of the call back: for a settled call whose result is then never used \(its turn was abandoned\). release is nil when the call is refused. It does not take back what admit counted.
 
 <a name="Registry.AdoptExecutors"></a>
-### func \(\*Registry\) [AdoptExecutors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L255>)
+### func \(\*Registry\) [AdoptExecutors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L257>)
 
 ```go
 func (r *Registry) AdoptExecutors(from *Registry)
@@ -1642,7 +1647,7 @@ AdoptExecutors registers on r every executor visible from from \(its own and its
 It is for a registry that stands in for another, such as a fork's: the executors the host registered carry over, and the ones the new owner registered itself, which may hold per\-owner state, keep their place. The executors are shared, not copied, so they must be safe for both owners.
 
 <a name="Registry.CheckResult"></a>
-### func \(\*Registry\) [CheckResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L1008-L1010>)
+### func \(\*Registry\) [CheckResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L1026-L1028>)
 
 ```go
 func (r *Registry) CheckResult(toolName string, content json.RawMessage, parts []types.ContentPart) (*ToolExecutionResult, error)
@@ -1653,7 +1658,7 @@ CheckResult holds content \(and parts\), a result produced for a call to toolNam
 It is for a host that runs a call itself, such as a held call it approved, so its result is held to the same contract as one the registry ran.
 
 <a name="Registry.CheckResultWith"></a>
-### func \(\*Registry\) [CheckResultWith](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L1022-L1024>)
+### func \(\*Registry\) [CheckResultWith](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L1040-L1042>)
 
 ```go
 func (r *Registry) CheckResultWith(tool *ToolDescriptor, content json.RawMessage, parts []types.ContentPart) (*ToolExecutionResult, error)
@@ -1677,7 +1682,7 @@ Executor lookup falls through to the parent only for names the child never regis
 Child is nil\-receiver safe: a nil parent yields a standalone registry, so a caller can write reg = hostRegistry.Child\(\) without checking whether the host supplied one. The child takes the parent's default timeout, result size limit and rate limiter, and options passed to Child override them. Its own mock executors are the ones the parent resolves \(see [Registry.RegisterExecutor](<#Registry.RegisterExecutor>)\), so a parent with runtime/tools/mockmedia's Install stores its children's mock output files too; one installed on the child stays the child's.
 
 <a name="Registry.ChildWithRepository"></a>
-### func \(\*Registry\) [ChildWithRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L300>)
+### func \(\*Registry\) [ChildWithRepository](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L302>)
 
 ```go
 func (r *Registry) ChildWithRepository(repo ToolRepository, opts ...RegistryOption) *Registry
@@ -1690,7 +1695,7 @@ The repository's descriptors are read once, here, and belong to the child alone:
 A nil receiver yields a standalone registry holding the repository's descriptors, as [NewRegistryWithRepository](<#NewRegistryWithRepository>) does.
 
 <a name="Registry.Detached"></a>
-### func \(\*Registry\) [Detached](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L216>)
+### func \(\*Registry\) [Detached](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L217>)
 
 ```go
 func (r *Registry) Detached() *Registry
@@ -1710,7 +1715,7 @@ DetachedCopy returns [Registry.Detached](<#Registry.Detached>) holding a deep co
 It differs from [Registry.Fork](<#Registry.Fork>), which copies only r's own maps \(no parent chain\), shares the descriptors themselves, and takes r's executors with them.
 
 <a name="Registry.Execute"></a>
-### func \(\*Registry\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L507-L509>)
+### func \(\*Registry\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L525-L527>)
 
 ```go
 func (r *Registry) Execute(ctx context.Context, toolName string, args json.RawMessage) (*ToolResult, error)
@@ -1719,7 +1724,7 @@ func (r *Registry) Execute(ctx context.Context, toolName string, args json.RawMe
 Execute runs a tool with the given arguments. It is ExecuteCall for a call with no ID and no caller.
 
 <a name="Registry.ExecuteAsync"></a>
-### func \(\*Registry\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L656-L658>)
+### func \(\*Registry\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L674-L676>)
 
 ```go
 func (r *Registry) ExecuteAsync(ctx context.Context, toolName string, args json.RawMessage) (*ToolExecutionResult, error)
@@ -1728,7 +1733,7 @@ func (r *Registry) ExecuteAsync(ctx context.Context, toolName string, args json.
 ExecuteAsync is Execute for executors that may suspend a call. If the tool's executor implements AsyncToolExecutor, the result can have status ToolStatusPending; otherwise the call runs synchronously. Failures are reported as status ToolStatusFailed with a nil error, as for Execute, except that a call whose context ends for a reason other than the tool's own timeout returns the context's cause as the error.
 
 <a name="Registry.ExecuteAsyncAdmitted"></a>
-### func \(\*Registry\) [ExecuteAsyncAdmitted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L673-L675>)
+### func \(\*Registry\) [ExecuteAsyncAdmitted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L691-L693>)
 
 ```go
 func (r *Registry) ExecuteAsyncAdmitted(ctx context.Context, toolName string, args json.RawMessage, admit func() error) (*ToolExecutionResult, error)
@@ -1737,7 +1742,7 @@ func (r *Registry) ExecuteAsyncAdmitted(ctx context.Context, toolName string, ar
 ExecuteAsyncAdmitted is ExecuteAsync with an admission gate. admit, when not nil, is called once the call has passed every check of its own \(the tool exists, its arguments are valid, it has an executor, and the registry's rate limit allows it\), immediately before the executor runs. If admit returns an error, the executor does not run, the registry's rate limit does not count the call, and that error is returned unchanged. A call that fails one of the registry's checks never reaches admit, and neither does one its executor defers \(DeferringExecutor\): that call is admitted, and counted by the registry's rate limit, when the host settles it \(AdmitSettled\). A call an executor defers only once it runs has its count under the registry's rate limit taken back then.
 
 <a name="Registry.ExecuteCall"></a>
-### func \(\*Registry\) [ExecuteCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L525>)
+### func \(\*Registry\) [ExecuteCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L543>)
 
 ```go
 func (r *Registry) ExecuteCall(ctx context.Context, call ToolCall) (*ToolResult, error)
@@ -1746,7 +1751,7 @@ func (r *Registry) ExecuteCall(ctx context.Context, call ToolCall) (*ToolResult,
 ExecuteCall runs a tool call. It coerces the call's arguments toward the input schema, validates them, applies the rate limit, and runs the executor the tool's mode selects, under the tool's TimeoutMs. An executor that implements CallExecutor is given the call with the coerced arguments, so it sees the call ID and the caller. An unknown tool, invalid arguments, or a missing executor return an error. An executor failure, a timeout, a rate\-limit refusal, or a result that fails the output schema is reported in ToolResult.Error with a nil error, except that a call whose context ends for a reason other than the tool's own timeout returns the context's cause as the error \(errors.Is matches a turn's ExecutionTimeout or context.Canceled\). Results of tools in mcp mode are not validated against the output schema. The result's ID is the call's ID.
 
 <a name="Registry.ExecuteCallAsyncAdmitted"></a>
-### func \(\*Registry\) [ExecuteCallAsyncAdmitted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L686-L688>)
+### func \(\*Registry\) [ExecuteCallAsyncAdmitted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L704-L706>)
 
 ```go
 func (r *Registry) ExecuteCallAsyncAdmitted(ctx context.Context, call ToolCall, admit func() error) (*ToolExecutionResult, error)
@@ -1755,7 +1760,7 @@ func (r *Registry) ExecuteCallAsyncAdmitted(ctx context.Context, call ToolCall, 
 ExecuteCallAsyncAdmitted is ExecuteAsyncAdmitted for a whole call, so the executor can see its ID and caller. The executor is given the call with its coerced, validated arguments through the first entry point it implements: AsyncCallExecutor's ExecuteCallAsync, AsyncToolExecutor's ExecuteAsync \(which can suspend the call but does not see the call or its caller\), then the synchronous entry points in the order ExecuteCall uses \(CallExecutor, MultimodalExecutor, Executor\).
 
 <a name="Registry.ExecuteCallWith"></a>
-### func \(\*Registry\) [ExecuteCallWith](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L716-L718>)
+### func \(\*Registry\) [ExecuteCallWith](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L734-L736>)
 
 ```go
 func (r *Registry) ExecuteCallWith(ctx context.Context, tool *ToolDescriptor, executor Executor, call ToolCall, admit func() error) (*ToolExecutionResult, error)
@@ -1766,7 +1771,7 @@ ExecuteCallWith is ExecuteCallAsyncAdmitted for a tool the caller resolved itsel
 It is for a session that holds its own definition of a tool, such as one a workflow state narrowed \(runtime/toolset\), and its own executor for it.
 
 <a name="Registry.Executors"></a>
-### func \(\*Registry\) [Executors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L152>)
+### func \(\*Registry\) [Executors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L153>)
 
 ```go
 func (r *Registry) Executors() []Executor
@@ -1775,7 +1780,7 @@ func (r *Registry) Executors() []Executor
 Executors returns every executor visible from this registry, sorted by name: its own and, for a registry made with Child, its parent chain's, the nearest registration of a name winning, as lookups resolve it.
 
 <a name="Registry.Fork"></a>
-### func \(\*Registry\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L161>)
+### func \(\*Registry\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L170>)
 
 ```go
 func (r *Registry) Fork() *Registry
@@ -1788,7 +1793,7 @@ Use this to give each concurrent run its own per\-run dispatch state: a per\-run
 Memory cost is two shallow map copies; descriptor and executor values are pointer\-typed so the underlying objects are shared.
 
 <a name="Registry.Get"></a>
-### func \(\*Registry\) [Get](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L241>)
+### func \(\*Registry\) [Get](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L251>)
 
 ```go
 func (r *Registry) Get(name string) *ToolDescriptor
@@ -1797,7 +1802,7 @@ func (r *Registry) Get(name string) *ToolDescriptor
 Get retrieves a tool descriptor by name, or nil when none is registered.
 
 <a name="Registry.GetByNamespace"></a>
-### func \(\*Registry\) [GetByNamespace](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L400>)
+### func \(\*Registry\) [GetByNamespace](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L410>)
 
 ```go
 func (r *Registry) GetByNamespace(ns string) []*ToolDescriptor
@@ -1806,7 +1811,7 @@ func (r *Registry) GetByNamespace(ns string) []*ToolDescriptor
 GetByNamespace returns all tool descriptors in the given namespace.
 
 <a name="Registry.GetTool"></a>
-### func \(\*Registry\) [GetTool](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L358>)
+### func \(\*Registry\) [GetTool](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L368>)
 
 ```go
 func (r *Registry) GetTool(name string) (*ToolDescriptor, error)
@@ -1815,7 +1820,7 @@ func (r *Registry) GetTool(name string) (*ToolDescriptor, error)
 GetTool retrieves a tool descriptor by name.
 
 <a name="Registry.GetTools"></a>
-### func \(\*Registry\) [GetTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L369>)
+### func \(\*Registry\) [GetTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L379>)
 
 ```go
 func (r *Registry) GetTools() map[string]*ToolDescriptor
@@ -1824,7 +1829,7 @@ func (r *Registry) GetTools() map[string]*ToolDescriptor
 GetTools returns all loaded tool descriptors. The returned map is a shallow copy \(safe to iterate/delete keys\), but the \*ToolDescriptor pointers are shared with the registry. Callers must not mutate the returned descriptors.
 
 <a name="Registry.GetToolsByNames"></a>
-### func \(\*Registry\) [GetToolsByNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L387>)
+### func \(\*Registry\) [GetToolsByNames](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L397>)
 
 ```go
 func (r *Registry) GetToolsByNames(names []string) ([]*ToolDescriptor, error)
@@ -1832,8 +1837,17 @@ func (r *Registry) GetToolsByNames(names []string) ([]*ToolDescriptor, error)
 
 GetToolsByNames returns tool descriptors for the specified names
 
+<a name="Registry.IndentsResults"></a>
+### func \(\*Registry\) [IndentsResults](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L458>)
+
+```go
+func (r *Registry) IndentsResults() bool
+```
+
+IndentsResults reports whether the registry was made with WithIndentedResults, or for one that was.
+
 <a name="Registry.IterateTools"></a>
-### func \(\*Registry\) [IterateTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L380>)
+### func \(\*Registry\) [IterateTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L390>)
 
 ```go
 func (r *Registry) IterateTools(fn func(name string, tool *ToolDescriptor))
@@ -1842,7 +1856,7 @@ func (r *Registry) IterateTools(fn func(name string, tool *ToolDescriptor))
 IterateTools calls fn for each loaded tool descriptor while holding the read lock. This avoids the map copy that GetTools performs, which matters when the registry is large and the caller only needs to inspect each tool once \(e.g. building a provider tool list\). The callback must not call back into the Registry.
 
 <a name="Registry.List"></a>
-### func \(\*Registry\) [List](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L247>)
+### func \(\*Registry\) [List](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L257>)
 
 ```go
 func (r *Registry) List() []string
@@ -1851,7 +1865,7 @@ func (r *Registry) List() []string
 List returns the names of every registered tool, sorted.
 
 <a name="Registry.LoadToolFromBytes"></a>
-### func \(\*Registry\) [LoadToolFromBytes](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L266>)
+### func \(\*Registry\) [LoadToolFromBytes](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L276>)
 
 ```go
 func (r *Registry) LoadToolFromBytes(filename string, data []byte) error
@@ -1860,7 +1874,7 @@ func (r *Registry) LoadToolFromBytes(filename string, data []byte) error
 LoadToolFromBytes loads a tool descriptor from raw bytes data. A filename ending in .yaml or .yml selects the YAML parser, which requires the Kubernetes manifest form \(apiVersion, kind: Tool, metadata, spec\); any other filename selects JSON. The descriptor must have a name, description, input schema, output schema and a valid mode, and every mock output it declares exactly one of an ID and a File \(ErrMockOutputSource\), or an error is returned. A TimeoutMs of 0 is replaced with the registry default. The filename is used for the parser choice and in error messages.
 
 <a name="Registry.LookupExecutor"></a>
-### func \(\*Registry\) [LookupExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L145>)
+### func \(\*Registry\) [LookupExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L146>)
 
 ```go
 func (r *Registry) LookupExecutor(name string) (Executor, bool)
@@ -1869,7 +1883,7 @@ func (r *Registry) LookupExecutor(name string) (Executor, bool)
 LookupExecutor returns the executor registered under name, on this registry or, for a registry made with Child, its parent chain.
 
 <a name="Registry.MaxToolResultSize"></a>
-### func \(\*Registry\) [MaxToolResultSize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L447>)
+### func \(\*Registry\) [MaxToolResultSize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L465>)
 
 ```go
 func (r *Registry) MaxToolResultSize() int
@@ -1878,7 +1892,7 @@ func (r *Registry) MaxToolResultSize() int
 MaxToolResultSize returns the configured maximum tool result size in bytes.
 
 <a name="Registry.Register"></a>
-### func \(\*Registry\) [Register](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L182>)
+### func \(\*Registry\) [Register](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L192>)
 
 ```go
 func (r *Registry) Register(descriptor *ToolDescriptor) error
@@ -1887,7 +1901,7 @@ func (r *Registry) Register(descriptor *ToolDescriptor) error
 Register adds a tool descriptor to the registry, replacing any descriptor of the same name, and sets its Namespace from its name. Unlike LoadToolFromBytes, it does not check the descriptor's required fields; it does refuse a mock output that sets neither or both of ID and File \(ErrMockOutputSource\). On a registry made with Child, the descriptor is registered on the parent.
 
 <a name="Registry.RegisterExecutor"></a>
-### func \(\*Registry\) [RegisterExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L425>)
+### func \(\*Registry\) [RegisterExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L435>)
 
 ```go
 func (r *Registry) RegisterExecutor(executor Executor)
@@ -1900,7 +1914,7 @@ A registry holds exactly one executor per name, so registering a second one unde
 RegisterExecutor logs the replacement at Warn. Give each conversation its own executors with [Registry.Child](<#Registry.Child>). The mock executors every registry starts with \([MockStaticExecutor](<#MockStaticExecutor>) and [MockScriptedExecutor](<#MockScriptedExecutor>), named mock\-static and mock\-scripted\) are the exception: replacing them is how a host installs ones that store mock output files \(runtime/tools/mockmedia's Install\), and is not logged. A nil executor is ignored.
 
 <a name="Registry.RegisterLocal"></a>
-### func \(\*Registry\) [RegisterLocal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L90>)
+### func \(\*Registry\) [RegisterLocal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L91>)
 
 ```go
 func (r *Registry) RegisterLocal(descriptor *ToolDescriptor) error
@@ -1913,7 +1927,7 @@ It is for a descriptor that belongs to one conversation's run, such as a tool an
 Deprecated: a tool one session offers belongs in that session's toolset: pass it as runtime/toolset Inputs.ClientTools, never on a registry.
 
 <a name="Registry.Unregister"></a>
-### func \(\*Registry\) [Unregister](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L223>)
+### func \(\*Registry\) [Unregister](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L233>)
 
 ```go
 func (r *Registry) Unregister(name string) bool
@@ -1926,7 +1940,7 @@ The workflow runtime uses it when a state machine transitions into a terminal st
 Removal is final for every read path: Get, GetTool and List all read the same store. There is no repository fallback that restores the descriptor. On a registry made with Child, the descriptor is removed from the parent.
 
 <a name="Registry.UnregisterLocal"></a>
-### func \(\*Registry\) [UnregisterLocal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L113>)
+### func \(\*Registry\) [UnregisterLocal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/child_registry.go#L114>)
 
 ```go
 func (r *Registry) UnregisterLocal(name string) bool
@@ -1954,6 +1968,15 @@ func WithDefaultTimeout(ms int) RegistryOption
 
 WithDefaultTimeout sets the default timeout \(in milliseconds\) applied to tools that don't declare their own TimeoutMs. Pass 0 to disable timeouts by default.
 
+<a name="WithIndentedResults"></a>
+### func [WithIndentedResults](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L71>)
+
+```go
+func WithIndentedResults() RegistryOption
+```
+
+WithIndentedResults has the JSON of tool results laid out over indented lines for the model, instead of compact. The compact form has the same values and takes about a third fewer tokens, so this is for something that reads the text and expects the lines.
+
 <a name="WithMaxToolResultSize"></a>
 ### func [WithMaxToolResultSize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L61>)
 
@@ -1964,7 +1987,7 @@ func WithMaxToolResultSize(bytes int) RegistryOption
 WithMaxToolResultSize sets the maximum allowed size \(in bytes\) of a tool result's text, which the provider stage enforces by truncating. Pass 0 to disable size checking.
 
 <a name="WithRateLimit"></a>
-### func [WithRateLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L69>)
+### func [WithRateLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/registry.go#L77>)
 
 ```go
 func WithRateLimit(maxCallsPerMinute int) RegistryOption

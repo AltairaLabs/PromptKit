@@ -129,7 +129,7 @@ func (denyImports) AfterExecution(context.Context, hooks.ToolRequest, hooks.Tool
 // A tool hook sees the code before it runs, and can deny it.
 func TestPrograms_HookDeniesAProgram(t *testing.T) {
 	for code, want := range map[string]string{
-		"import os": "Tool program__run blocked by hook: no imports", "print(1)": "{\n  \"output\": \"1\\n\"\n}",
+		"import os": "Tool program__run blocked by hook: no imports", "print(1)": `{"output":"1\n"}`,
 	} {
 		w := newConvWire(t, convWireReply{ToolName: programs.ToolName, ToolArgs: `{"code":"` + code + `"}`}, convWireReply{Text: "Done."})
 		conv := openConvPack(t, w, programsPack, WithPrograms(programBox{direct.New("")}, ProgramTools("get_spend")), WithToolHook(denyImports{}))
