@@ -1918,13 +1918,19 @@ func (tl *toolLoop) fitFirstRound(compactor compaction.CompactionStrategy) {
 	view := compaction.ModelView(history)
 	size := tokenizer.CountMessageTokensDefault(view)
 	input := size + tl.reservedTokens()
-	if input <= tl.firstRoundRoom(budget) {
+	reply := tl.replyTokens(budget)
+	if input <= min(int(firstRoundLimit*float64(budget)), budget-reply) {
 		return
 	}
-	cr := compactor.Compact(compaction.Copy(view), input)
+	// The reply takes room in the window that folding cannot free.
+	cr := compactor.Compact(compaction.Copy(view), input+reply)
 	folded, count := compaction.RecordFolds(history, &cr, lastReply(history))
 	if count == 0 {
 		return
+	}
+	if tl.stage.hookRegistry.HasProviderHooks() {
+		// A hook that redacts sees only the folded text, so the whole is not kept.
+		folded = compaction.ModelView(folded)
 	}
 	tl.messages = slices.Clone(tl.messages)
 	for i := range folded {
@@ -1936,14 +1942,18 @@ func (tl *toolLoop) fitFirstRound(compactor compaction.CompactionStrategy) {
 	}
 }
 
-// firstRoundRoom is how many tokens of a window of budget a turn's first request may
-// take, with the reply it asks for left room.
-func (tl *toolLoop) firstRoundRoom(budget int) int {
-	room := int(firstRoundLimit * float64(budget))
-	if reply := tl.stage.activeCallOrDefault().params.MaxTokens; reply < budget {
-		room = min(room, budget-reply)
+// replyTokens is how much of a window of budget the reply may take: the call's output
+// limit. It is 0 when that is not known, or is as large as the window.
+func (tl *toolLoop) replyTokens(budget int) int {
+	call := tl.stage.activeCallOrDefault()
+	limit := call.params.MaxTokens
+	if p, ok := call.provider.(providers.OutputLimitProvider); ok {
+		limit = p.MaxOutputTokens(limit)
 	}
-	return room
+	if limit >= budget {
+		return 0
+	}
+	return limit
 }
 
 // lastReply is the index of the last assistant message, or 0 when there is none.

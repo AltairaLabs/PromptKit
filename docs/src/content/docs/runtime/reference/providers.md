@@ -259,6 +259,7 @@ The package provides:
 - [type OutOfBandSpeech](<#OutOfBandSpeech>)
 - [type OutputAudio](<#OutputAudio>)
 - [type OutputAudioReporter](<#OutputAudioReporter>)
+- [type OutputLimitProvider](<#OutputLimitProvider>)
 - [type PlatformConfig](<#PlatformConfig>)
 - [type PlatformEmbeddingSpec](<#PlatformEmbeddingSpec>)
 - [type PlayoutHolder](<#PlayoutHolder>)
@@ -2965,7 +2966,7 @@ type MediaStorageConfigurable interface {
 ```
 
 <a name="MessageMetadataTemplater"></a>
-## type [MessageMetadataTemplater](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L325-L327>)
+## type [MessageMetadataTemplater](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L334-L336>)
 
 MessageMetadataTemplater is implemented by a provider that renders a message's application metadata \(types.Message.Metadata\) for the model. The provider stage fills the template's \{\{key\}\} placeholders from each message's metadata and appends the result to that message's text in the request only. An empty template means the model does not see the metadata. ProviderSpec.MessageMetadataTemplate sets it.
 
@@ -3207,6 +3208,17 @@ OutputAudioReporter is an optional StreamInputSession interface reporting the se
 ```go
 type OutputAudioReporter interface {
     OutputAudio() (audio OutputAudio, ok bool)
+}
+```
+
+<a name="OutputLimitProvider"></a>
+## type [OutputLimitProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L324-L326>)
+
+OutputLimitProvider is an optional interface for providers that can report the output\-token limit they send for a request that asks for requested, which is 0 when it asks for none: their configured default, for one. It returns 0 when they send no limit. The first request of a turn is kept small enough to leave that much of the context window free. The openai, claude, gemini, ollama and vllm providers implement it.
+
+```go
+type OutputLimitProvider interface {
+    MaxOutputTokens(requested int) int
 }
 ```
 
@@ -3735,7 +3747,7 @@ func (s *ProviderSpec) HasCredential() bool
 HasCredential returns true if the spec has a credential whose type is not "none". Factory functions use it to choose between credential\-based and environment\-variable\-based constructors.
 
 <a name="ProviderTools"></a>
-## type [ProviderTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L361>)
+## type [ProviderTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L370>)
 
 ProviderTools represents provider\-specific tool configuration. Each provider returns its own native format, an unexported type that callers treat as opaque. A provider may return nil when given no descriptors.
 
@@ -5583,7 +5595,7 @@ type StreamingToolDefinition struct {
 ```
 
 <a name="ToolDescriptor"></a>
-## type [ToolDescriptor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L330-L341>)
+## type [ToolDescriptor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L339-L350>)
 
 ToolDescriptor represents a tool that can be used by providers
 
@@ -5661,7 +5673,7 @@ type ToolResponseSupport interface {
 ```
 
 <a name="ToolResult"></a>
-## type [ToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L353>)
+## type [ToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L362>)
 
 ToolResult represents the result of a tool execution This is an alias to types.MessageToolResult for provider\-specific context
 
@@ -5670,7 +5682,7 @@ type ToolResult = types.MessageToolResult
 ```
 
 <a name="ToolSearcher"></a>
-## type [ToolSearcher](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L346-L349>)
+## type [ToolSearcher](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L355-L358>)
 
 ToolSearcher is implemented by a ToolSupport provider whose API has a tool search: BuildTooling then takes descriptors marked Deferred, and adds the search to the tools the model is sent.
 
@@ -5682,7 +5694,7 @@ type ToolSearcher interface {
 ```
 
 <a name="ToolSupport"></a>
-## type [ToolSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L364-L388>)
+## type [ToolSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L373-L397>)
 
 ToolSupport interface for providers that support tool/function calling
 

@@ -165,12 +165,13 @@ Unreleased holds changes that are on `main` and in no release.
 
 ### Context: a turn's first request is made to fit
 
-Context compaction ran between the requests of a turn, not before its first. A conversation that fitted because its last turn was compacted could overflow the context window on the next message, above all with a message log, which has every result whole. When a turn's first request would take over 90% of the window, or leave no room for `max_tokens`, the older tool results in it are now folded first. One that fits is sent as before, so its prompt cache is kept.
+Context compaction ran between the requests of a turn, not before its first. A conversation that fitted because its last turn was compacted could overflow the context window on the next message, above all with a message log, which has every result whole. When a turn's first request would take over 90% of the window, or leave no room for the reply (`max_tokens`, set on the call or the provider), the older tool results in it are now folded first. One that fits is sent as before, so its prompt cache is kept.
 
 | If you... | What happens | Do this |
 |---|---|---|
 | Use the default context compaction | a request that would have been too long is folded. While the conversation stays that long, the start of each turn can lose the prompt cache | to avoid it, limit the history, for one with `WithTokenBudget` |
 | Supply your own `CompactionStrategy` or rules | `Compact` is also called before such a first request. Only what it folds is used: if it removes or rewrites a message, the request is sent as it was | nothing |
+| Supply your own provider | the room left for the reply is the `max_tokens` of the call only | implement `providers.OutputLimitProvider` if yours has a default |
 | Listen for `context.compacted` | an event with `Round` 0 is from before the first request | nothing |
 
 ### Context: compaction no longer changes the saved conversation

@@ -1,6 +1,9 @@
 package openai
 
-import "github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
+import (
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
+)
 
 // Token limits as the per-model pages publish them. contextWindowNN is a total
 // window, used where the page states no separate input limit; maxInput272K is
@@ -89,4 +92,9 @@ var openaiContextWindows = map[string]int{
 func (p *Provider) MaxContextTokens() int {
 	return base.ResolveContextWindow(p.ID(), p.model,
 		base.ContextWindowFromConfig(p.additionalConfig), openaiContextWindows)
+}
+
+// MaxOutputTokens implements providers.OutputLimitProvider.
+func (p *Provider) MaxOutputTokens(requested int) int {
+	return providers.ResolveMaxTokens(requested, p.defaults)
 }

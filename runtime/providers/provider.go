@@ -316,6 +316,15 @@ type ContextWindowProvider interface {
 	MaxContextTokens() int
 }
 
+// OutputLimitProvider is an optional interface for providers that can report the
+// output-token limit they send for a request that asks for requested, which is 0 when it
+// asks for none: their configured default, for one. It returns 0 when they send no limit.
+// The first request of a turn is kept small enough to leave that much of the context
+// window free. The openai, claude, gemini, ollama and vllm providers implement it.
+type OutputLimitProvider interface {
+	MaxOutputTokens(requested int) int
+}
+
 // MessageMetadataTemplater is implemented by a provider that renders a
 // message's application metadata (types.Message.Metadata) for the model. The
 // provider stage fills the template's {{key}} placeholders from each message's

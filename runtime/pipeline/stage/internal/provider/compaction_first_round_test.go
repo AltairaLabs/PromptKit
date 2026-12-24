@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -49,13 +50,13 @@ func TestFirstRound_FoldedOnlyWhenItDoesNotFit(t *testing.T) {
 		"fits, though over the threshold":      {window: size * 100 / 85},
 		"does not fit":                         {window: size * 100 / 95, folds: true},
 		"leaves no room for the reply":         {window: size * 100 / 85, reply: size / 2, folds: true},
+		"leaves no room, under the threshold":  {window: size * 100 / 60, reply: size, folds: true},
 		"asks for a reply larger than it all":  {window: size * 100 / 85, reply: size * 2},
 		"with a message the model is not sent": {window: size * 2, before: []types.Message{document, refusal}},
 		"ends in a canned reply":               {window: size * 100 / 95, after: []types.Message{refusal}, folds: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			stage := newCallHandoffStage(t, newCallRecordingProvider("p", false), nil)
-			stage.hookRegistry = hooks.NewRegistry(hooks.WithProviderHook(&secretHook{}))
 			stage.config.Compactor = &compaction.ContextCompactor{BudgetTokens: tt.window}
 			stage.config.MaxTokens = tt.reply
 			history := slices.Concat(tt.before, msgs, tt.after)
@@ -66,7 +67,6 @@ func TestFirstRound_FoldedOnlyWhenItDoesNotFit(t *testing.T) {
 			sent := loop.modelMessages()
 			assert.Equal(t, tt.folds, transcriptCompacted(sent))
 			assert.False(t, transcriptCompacted(sent[len(tt.before)+11:]), "what the model has not had yet is whole")
-			assert.False(t, transcriptCompacted(loop.messages), "the turn's messages are whole")
 			assert.Len(t, sent, len(history))
 		})
 	}
@@ -124,6 +124,48 @@ func TestFirstRound_Event(t *testing.T) {
 		assert.Equal(t, want, data)
 	case <-time.After(5 * time.Second):
 		t.Fatal("no event")
+	}
+}
+
+// The turn keeps every message whole, but for one that a provider hook would have redacted
+// and has only seen folded.
+func TestFirstRound_KeepsTheWhole(t *testing.T) {
+	for _, hooked := range []bool{false, true} {
+		history := firstRoundHistory(10, 0)
+		stage := newCallHandoffStage(t, newCallRecordingProvider("p", false), nil)
+		stage.config.Compactor = &compaction.ContextCompactor{BudgetTokens: tokenizer.CountMessageTokensDefault(history)}
+		if hooked {
+			stage.hookRegistry = hooks.NewRegistry(hooks.WithProviderHook(&secretHook{}))
+		}
+		loop := &toolLoop{stage: stage, messages: history}
+		loop.compactBeforeRound(1)
+		assert.True(t, transcriptCompacted(loop.modelMessages()))
+		assert.Equal(t, hooked, transcriptCompacted(loop.messages))
+		assert.Equal(t, firstRoundHistory(10, 0), history, "what the stage was given is left alone")
+	}
+}
+
+// limitedProvider is a provider with an output limit of its own.
+type limitedProvider struct {
+	*callRecordingProvider
+	limit int
+}
+
+func (p *limitedProvider) MaxOutputTokens(requested int) int { return cmp.Or(requested, p.limit) }
+
+func TestFirstRound_RoomForTheProvidersOwnLimit(t *testing.T) {
+	history := firstRoundHistory(10, 0)
+	size := tokenizer.CountMessageTokensDefault(history)
+	for _, tt := range []struct {
+		requested, limit int
+		folds            bool
+	}{{0, size, true}, {0, 10, false}, {10, size, false}, {size, 10, true}} {
+		stage := newCallHandoffStage(t, &limitedProvider{newCallRecordingProvider("p", false), tt.limit}, nil)
+		stage.config.Compactor = &compaction.ContextCompactor{BudgetTokens: size * 100 / 60}
+		stage.config.MaxTokens = tt.requested
+		loop := &toolLoop{stage: stage, messages: history}
+		loop.compactBeforeRound(1)
+		assert.Equal(t, tt.folds, transcriptCompacted(loop.modelMessages()), "%+v", tt)
 	}
 }
 

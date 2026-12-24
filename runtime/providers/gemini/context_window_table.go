@@ -70,3 +70,8 @@ func applyContextWindowConfig(p *Provider, spec providers.ProviderSpec) {
 func (p *Provider) MaxContextTokens() int {
 	return base.ResolveContextWindow(p.ID(), p.model, p.contextWindow, geminiContextWindows)
 }
+
+// MaxOutputTokens implements providers.OutputLimitProvider.
+func (p *Provider) MaxOutputTokens(requested int) int {
+	return providers.ResolveMaxTokens(requested, p.defaults)
+}

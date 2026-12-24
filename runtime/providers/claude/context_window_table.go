@@ -1,6 +1,8 @@
 package claude
 
 import (
+	"cmp"
+
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 )
@@ -64,4 +66,9 @@ func applyContextWindowConfig(p *Provider, spec providers.ProviderSpec) {
 // (unknown), which makes the compactor use its default budget.
 func (p *Provider) MaxContextTokens() int {
 	return base.ResolveContextWindow(p.ID(), p.model, p.contextWindow, claudeContextWindows)
+}
+
+// MaxOutputTokens implements providers.OutputLimitProvider.
+func (p *Provider) MaxOutputTokens(requested int) int {
+	return cmp.Or(providers.ResolveMaxTokens(requested, p.defaults), defaultMaxTokens)
 }

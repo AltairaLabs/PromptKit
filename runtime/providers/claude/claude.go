@@ -764,11 +764,7 @@ const defaultMaxTokens = 4096
 // against the provider defaults; thinking reports that the request runs with
 // extended thinking.
 func (p *Provider) applyDefaults(req *providers.PredictionRequest, thinking bool) (providers.Sampling, int) {
-	maxTokens := providers.ResolveMaxTokens(req.MaxTokens, p.defaults)
-	if maxTokens == 0 {
-		maxTokens = defaultMaxTokens
-	}
-	return p.sampling(req, thinking), maxTokens
+	return p.sampling(req, thinking), p.MaxOutputTokens(req.MaxTokens)
 }
 
 // sampling resolves the temperature and top_p req sends (see
