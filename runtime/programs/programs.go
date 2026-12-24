@@ -125,8 +125,9 @@ func descriptor(cfg Config) *tools.ToolDescriptor {
 		Description: "Run a Python program that can call other tools as functions, with keyword arguments: " +
 			"tool_name(argument=\"value\"). It can call: " + strings.Join(cfg.Tools, ", ") + ". " +
 			"For a name Python does not allow, use call_tool(\"tool-name\", argument=\"value\"). " +
-			"A call returns the tool's result, a value as Python has it and text as a string (use json.loads if it holds " +
-			"JSON), and raises ToolError if it fails. " +
+			"A call returns what the tool returns, already parsed: an object is a dict, a list is a list, " +
+			"and text is a string. It raises ToolError if it fails. " +
+			"Go by what a tool's description says it returns: do not write a program just to look at a result. " +
 			"You get back only what the program prints. Use a program to make many calls, or to filter, count or " +
 			"combine large results, and print just what you need. For one small lookup, call the tool itself. " +
 			"The standard library is available, calls can be made from threads, and nothing is kept between programs.",

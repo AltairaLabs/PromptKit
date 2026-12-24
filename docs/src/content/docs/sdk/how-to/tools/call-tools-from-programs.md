@@ -20,17 +20,17 @@ Normally every tool result goes into the conversation, and the model reads all o
 
 ## Decide whether to use it
 
-Programs help when a task needs many calls, or reads large results to find something small in them. We tested tasks with known answers, each run three to five times:
+Programs help when a task needs many calls, or reads large results to find something small in them. We tested tasks with known answers, each run ten times (four on Gemini) with nothing in the provider's cache:
 
 | Task | Claude Haiku 5.5 | GPT-6 Luna | Gemini 3.8 Flash |
 |---|---|---|---|
-| Compare 20 customers' spending with their limits | 91% cheaper | 82% to 92% cheaper | 92% cheaper |
-| Search 30 source files | About 75% cheaper | About 75% cheaper | 47% cheaper |
-| One small lookup | 13% dearer | 33% dearer | 21% dearer |
+| Compare 20 customers' spending with their limits | 88% cheaper | 86% cheaper | 92% cheaper |
+| Search 30 source files | 75% cheaper | 81% cheaper | 48% cheaper |
+| One small lookup | 16% dearer | About 50% dearer | 31% dearer |
 
 The tasks were small and made up, so expect less on real work, and measure your own. For lookups and for steps where the model has to think about each result, programs do not help.
 
-The answers were as good as without programs, with one exception: GPT-6 Luna got the file search wrong in one run of five, because its program also matched a comment. A program is as careful as the model that writes it, and nobody reads the results it skips.
+The answers were as good as without programs, with one exception: GPT-6 Luna got the file search wrong in one run of ten, because its program also matched a comment. A program is as careful as the model that writes it, and nobody reads the results it skips.
 
 ## Prerequisites
 
@@ -95,7 +95,7 @@ A tool that returns a value, such as an object, a list or `false`, gives the pro
 
 When the program itself fails, the model is given the error with what the program had printed, and can correct it. That includes a program that ran out of time, so a program that changes something should print its progress: otherwise the model cannot tell what was done.
 
-Describe what your tools return in their descriptions. The model writes the program before it has seen a result.
+Describe what your tools return in their descriptions. The model writes the program before it has seen a result, and when it is unsure of the shape it spends another program on finding out.
 
 ## Choose the tools
 
