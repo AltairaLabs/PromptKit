@@ -163,7 +163,7 @@ conv, err := sdk.Open("./app.pack.json", "chat",
 )
 ```
 
-A folded result keeps only its first 80 bytes, so the model can no longer use the rest. Each compaction also changes the start of the conversation, and the provider reads all of it again without its prompt cache. To choose between the two, set how far a compaction folds:
+A folded result keeps only its first 100 bytes, and the model cannot see the rest. Each compaction also changes the start of the conversation, and the provider reads all of it again without its prompt cache. To choose between the two, set how far a compaction folds:
 
 ```go
 conv, err := sdk.Open("./app.pack.json", "chat",

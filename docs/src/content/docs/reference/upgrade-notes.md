@@ -165,7 +165,7 @@ Unreleased holds changes that are on `main` and in no release.
 
 ### Context: compaction folds to half the window, to keep the prompt cache
 
-Once context compaction started, it folded just enough old tool results to get back to 70% of the context window, so it ran again on nearly every call, and each time the provider lost its prompt cache. It now folds down to 50%, and runs again only when the input is back at 70%. In a task that reads 45 pages one at a time, that cost about 70% less on Claude Haiku 5.5 and GPT-6 Luna.
+Once context compaction started, it folded old tool results only until the input was back at 70% of the context window, so it ran again on nearly every call, and each time the provider lost its prompt cache. It now folds down to 50%, and runs again only when the input is back at 70%. In a task that reads 45 pages one at a time, that cost about 70% less on Claude Haiku 5.5 and GPT-6 Luna.
 
 | If you... | What happens | Do this |
 |---|---|---|
