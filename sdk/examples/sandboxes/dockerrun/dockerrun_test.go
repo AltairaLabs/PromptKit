@@ -3,11 +3,13 @@ package dockerrun
 import (
 	"reflect"
 	"testing"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks/sandbox"
 )
 
 func TestBuildArgs_MinimalConfig(t *testing.T) {
 	sb := New(Config{Image: "python:3.12-slim"})
-	got := sb.buildArgs("/hooks/pii.py", []string{"--strict"})
+	got := sb.buildArgs(sandbox.Request{Command: "/hooks/pii.py", Args: []string{"--strict"}})
 	want := []string{
 		"run", "--rm", "-i",
 		"python:3.12-slim",
@@ -24,7 +26,7 @@ func TestBuildArgs_WithNetworkAndMounts(t *testing.T) {
 		Network: "none",
 		Mounts:  []string{"./hooks:/hooks:ro", "./scratch:/scratch"},
 	})
-	got := sb.buildArgs("python", []string{"-m", "pii"})
+	got := sb.buildArgs(sandbox.Request{Command: "python", Args: []string{"-m", "pii"}})
 	want := []string{
 		"run", "--rm", "-i",
 		"--network=none",
@@ -43,7 +45,7 @@ func TestBuildArgs_WithExtraArgs(t *testing.T) {
 		Image:     "python:3.12-slim",
 		ExtraArgs: []string{"--memory=256m", "--cpus=0.5"},
 	})
-	got := sb.buildArgs("cmd", nil)
+	got := sb.buildArgs(sandbox.Request{Command: "cmd", Args: nil})
 	want := []string{
 		"run", "--rm", "-i",
 		"--memory=256m", "--cpus=0.5",
@@ -79,7 +81,7 @@ func TestFactory_ParsesConfig(t *testing.T) {
 	if sb.Name() != "my_docker" {
 		t.Errorf("Name = %q, want %q", sb.Name(), "my_docker")
 	}
-	got := sb.(*Sandbox).buildArgs("cmd", nil)
+	got := sb.(*Sandbox).buildArgs(sandbox.Request{Command: "cmd"})
 	want := []string{
 		"run", "--rm", "-i",
 		"--network=none",

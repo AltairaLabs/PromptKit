@@ -25,6 +25,8 @@ const ModeName = "direct"
 // Sandbox runs exec-hook commands as local subprocesses.
 type Sandbox struct {
 	name string
+	// exitGrace is how long a command has to exit once Run closes its stdin.
+	exitGrace time.Duration
 }
 
 // New returns a direct-mode sandbox with the given display name. An
@@ -33,7 +35,7 @@ func New(name string) *Sandbox {
 	if name == "" {
 		name = ModeName
 	}
-	return &Sandbox{name: name}
+	return &Sandbox{name: name, exitGrace: defaultExitGrace}
 }
 
 // Factory is a sandbox.Factory that ignores the config block (direct
