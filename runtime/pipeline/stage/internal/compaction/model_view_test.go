@@ -155,7 +155,9 @@ func TestKeepEdits(t *testing.T) {
 	sent := ModelView(msgs)
 	sent[0].Content = "go ****"
 	applyFold(&sent[2], "[read ****]")
+	sent[3].Meta = map[string]any{"checked": true}
 	got := KeepEdits(msgs, sent)
+	assert.Equal(t, map[string]any{"checked": true, types.MetaCompacted: "[shot]"}, got[3].Meta)
 	texts := func(m []types.Message) (out []string) {
 		for i := range m {
 			out = append(out, m[i].GetContent())

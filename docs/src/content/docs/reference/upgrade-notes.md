@@ -175,7 +175,7 @@ When context compaction folded a tool result, the folded text replaced it in the
 | Use a provider hook | a result folded before it was first sent, as when many arrive at once, is saved folded, as before: no hook has seen the whole of it | nothing |
 | Look for `compacted` in the text of saved messages | it is no longer there | check `Meta[types.MetaCompacted]` |
 | Use `CollapsePairs`, or a strategy that removes messages | removed messages are still removed from the saved conversation, unless it has a message log | nothing |
-| Supply a strategy that adds messages, or changes more of one than its text | the saved conversation has what it returned, as before | nothing |
+| Supply a strategy that adds messages, changes more of one than its text, or removes some without setting `CompactResult.RemovedIndices` | the saved conversation has what it returned, as before | nothing |
 
 ### Context: compaction folds to half the window, to keep the prompt cache
 

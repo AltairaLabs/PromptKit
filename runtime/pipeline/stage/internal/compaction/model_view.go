@@ -124,9 +124,14 @@ func KeepEdits(msgs, sent []types.Message) []types.Message {
 	}
 	was := ModelView(msgs)
 	for i := range msgs {
-		if _, ok := folded(&msgs[i]); !ok || !reflect.DeepEqual(was[i], sent[i]) {
-			msgs[i] = sent[i]
+		text, ok := folded(&msgs[i])
+		is := sent[i]
+		is.Meta = was[i].Meta
+		if ok && sameToModel(was[i], is) {
+			msgs[i].Meta = withFold(sent[i].Meta, text)
+			continue
 		}
+		msgs[i] = sent[i]
 	}
 	return msgs
 }
