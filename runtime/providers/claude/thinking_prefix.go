@@ -1,7 +1,6 @@
 package claude
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -13,7 +12,8 @@ import (
 
 // cacheMarker is a cache breakpoint as it is marshaled into a block. Quotes in
 // a message's own text are escaped, so its text never matches.
-var cacheMarker = []byte(`,"cache_control":{"type":"` + cacheTypeEphemeral + `"}`)
+var cacheMarker = regexp.MustCompile(
+	`,"cache_control":\{"type":"` + cacheTypeEphemeral + `"(,"ttl":"` + cacheTTLHour + `")?\}`)
 
 // urlQuery is the query of a media URL as it is marshaled into a block's source.
 // Claude compares the file, and a stored file is signed again for every request.
@@ -38,7 +38,7 @@ func thinkingPrefix(request *claudeRequest, messages []claudeToolMessage) string
 	if err != nil {
 		return "" // the request itself cannot be marshaled either
 	}
-	raw = urlQuery.ReplaceAll(bytes.ReplaceAll(raw, cacheMarker, nil), []byte("$1"))
+	raw = urlQuery.ReplaceAll(cacheMarker.ReplaceAll(raw, nil), []byte("$1"))
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }

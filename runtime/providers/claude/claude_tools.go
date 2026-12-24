@@ -586,14 +586,14 @@ func answeredCalls(msgs []types.Message, i int) map[string]bool {
 // it is a user message ending in text. cache_control must go on a CONTENT
 // BLOCK (the last one) — the Anthropic API rejects cache_control on a message
 // object ("messages.N.cache_control: Extra inputs are not permitted").
-func markFirstUserTextCacheable(messages []claudeToolMessage) {
+func markFirstUserTextCacheable(messages []claudeToolMessage, bp *claudeCacheControl) {
 	if len(messages) == 0 || messages[0].Role != roleUser {
 		return
 	}
 	first := &messages[0]
 	last := len(first.Content) - 1
 	if tc, ok := first.Content[last].(claudeTextContent); ok {
-		tc.CacheControl = &claudeCacheControl{Type: cacheTypeEphemeral}
+		tc.CacheControl = bp
 		first.Content[last] = tc
 	}
 }
@@ -605,12 +605,11 @@ func markFirstUserTextCacheable(messages []claudeToolMessage) {
 // tool_result block. A text block shorter than minTextChars is left unmarked,
 // for a path that caches only a long final message; tool blocks are always
 // marked. Both request paths place their rolling breakpoint with it.
-func markLastBlockCacheable(messages []claudeToolMessage, minTextChars int) {
+func markLastBlockCacheable(messages []claudeToolMessage, minTextChars int, bp *claudeCacheControl) {
 	if len(messages) == 0 {
 		return
 	}
 	last := &messages[len(messages)-1]
-	bp := &claudeCacheControl{Type: cacheTypeEphemeral}
 	for i := len(last.Content) - 1; i >= 0; i-- {
 		switch b := last.Content[i].(type) {
 		case claudeTextContent:
@@ -647,8 +646,8 @@ func (p *ToolProvider) buildToolRequest(
 	// (A static first-message breakpoint alone only cached the base, leaving
 	// the growing tool-result history re-billed at full price every round.)
 	if p.supportsCaching() && tools != nil {
-		markFirstUserTextCacheable(messages)
-		markLastBlockCacheable(messages, 0)
+		markFirstUserTextCacheable(messages, p.cacheBreakpoint())
+		markLastBlockCacheable(messages, 0, p.cacheBreakpoint())
 	}
 
 	// Common fields (model, max_tokens, gated temperature, cache-aware system)
@@ -1184,6 +1183,27 @@ func applyStrictToolsConfig(tp *ToolProvider, spec providers.ProviderSpec) {
 	tp.strictTools = &v
 }
 
+// cacheTTLDefault is the API's own cache lifetime.
+const cacheTTLDefault = "5m"
+
+// applyCacheTTLConfig reads additional_config.prompt_cache_ttl, how long the
+// prompt cache lasts after its last use: "5m", as without it, or "1h".
+func applyCacheTTLConfig(p *Provider, spec providers.ProviderSpec) error {
+	v, ok := spec.AdditionalConfig["prompt_cache_ttl"]
+	if !ok {
+		return nil
+	}
+	switch v {
+	case cacheTTLDefault:
+	case cacheTTLHour:
+		p.cacheTTL = cacheTTLHour
+	default:
+		return fmt.Errorf("claude: additional_config.prompt_cache_ttl must be %q or %q, got %q",
+			cacheTTLDefault, cacheTTLHour, fmt.Sprint(v))
+	}
+	return nil
+}
+
 // applySpecConfig applies the provider spec's settings to a newly built tp.
 func applySpecConfig(tp *ToolProvider, spec providers.ProviderSpec) (providers.Provider, error) {
 	tp.SetUnsupportedParams(spec.UnsupportedParams)
@@ -1192,6 +1212,9 @@ func applySpecConfig(tp *ToolProvider, spec providers.ProviderSpec) (providers.P
 		return nil, err
 	}
 	if err := applyThinkingConfig(tp.Provider, spec); err != nil {
+		return nil, err
+	}
+	if err := applyCacheTTLConfig(tp.Provider, spec); err != nil {
 		return nil, err
 	}
 	applyStrictToolsConfig(tp, spec)

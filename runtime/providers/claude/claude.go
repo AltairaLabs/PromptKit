@@ -135,6 +135,9 @@ type Provider struct {
 	// contextWindow, when positive, overrides the built-in context-window table.
 	// Set from additional_config.context_window.
 	contextWindow int
+	// cacheTTL is the lifetime of the prompt cache: cacheTTLHour, or "" for five
+	// minutes. Set from additional_config.prompt_cache_ttl.
+	cacheTTL string
 }
 
 // setCapabilities records the declared capability set on the provider.
@@ -629,10 +632,21 @@ type claudeContentBlock struct {
 
 type claudeCacheControl struct {
 	Type string `json:"type"` // "ephemeral"
+	// TTL is cacheTTLHour, or "" for the API's five minutes.
+	TTL string `json:"ttl,omitempty"`
 }
 
 // cacheTypeEphemeral is the only cache_control type the Anthropic API supports.
 const cacheTypeEphemeral = "ephemeral"
+
+// cacheTTLHour keeps a cache entry for an hour after its last use, instead of
+// five minutes.
+const cacheTTLHour = "1h"
+
+// cacheBreakpoint has Claude cache the prompt up to the block it is put on.
+func (p *Provider) cacheBreakpoint() *claudeCacheControl {
+	return &claudeCacheControl{Type: cacheTypeEphemeral, TTL: p.cacheTTL}
+}
 
 type claudeResponse struct {
 	ID           string          `json:"id"`
@@ -664,6 +678,12 @@ type claudeUsage struct {
 	OutputTokens             int `json:"output_tokens"`
 	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
 	CacheReadInputTokens     int `json:"cache_read_input_tokens,omitempty"`
+	// CacheCreation splits CacheCreationInputTokens by how long they are kept.
+	CacheCreation *claudeCacheCreation `json:"cache_creation,omitempty"`
+}
+
+type claudeCacheCreation struct {
+	Hour int `json:"ephemeral_1h_input_tokens"`
 }
 
 type claudeError struct {
@@ -709,7 +729,7 @@ func (p *Provider) convertPlainMessages(
 	}
 	placeSearches(messages, nil) // no tools, so no tool search
 	if p.supportsCaching() {
-		markLastBlockCacheable(messages, messageCacheMinTokens*charsPerToken) // ~8192 characters of text
+		markLastBlockCacheable(messages, messageCacheMinTokens*charsPerToken, p.cacheBreakpoint()) // ~8192 characters of text
 	}
 	return messages, nil
 }
@@ -728,7 +748,7 @@ func (p *Provider) createSystemBlocks(systemPrompt string) []claudeContentBlock 
 	// Enable cache control for system prompt only if model supports it and prompt is long enough
 	minCharsForCaching := systemCacheMinTokens * charsPerToken // ~4096 characters for system prompt
 	if p.supportsCaching() && len(systemPrompt) >= minCharsForCaching {
-		systemBlock.CacheControl = &claudeCacheControl{Type: cacheTypeEphemeral}
+		systemBlock.CacheControl = p.cacheBreakpoint()
 	}
 
 	return []claudeContentBlock{systemBlock}
@@ -1059,17 +1079,41 @@ func (p *Provider) costFromUsage(u claudeUsage) types.CostInfo {
 		p.Pricing(),
 		base.FlatPricing{Input: p.defaults.Pricing.InputCostPer1K, Output: p.defaults.Pricing.OutputCostPer1K},
 		claudePricingTable, p.model)
-	return base.PriceUsage(desc, p.ID(), base.ProviderTypeInference, claudeUsageToTokens(u), promptSizeDims(u), 0)
+	dims := promptSizeDims(u)
+	hour := p.hourWrites(u)
+	u.CacheCreationInputTokens -= hour
+	cost := base.PriceUsage(desc, p.ID(), base.ProviderTypeInference, claudeUsageToTokens(u), dims, 0)
+	if hour == 0 {
+		return cost
+	}
+	dims[cacheTTLDimension] = cacheTTLHour
+	hourCost := base.PriceUsage(desc, p.ID(), base.ProviderTypeInference, base.TokenUsage{CacheWrite: hour}, dims, 0)
+	return base.AggregateCost(&cost, &hourCost)
 }
 
 // promptSizeDims marks a request whose prompt (all input, cached or not) is
 // over longPromptThreshold tokens, so a model priced by prompt length
-// (Haiku 5.5) matches its higher rates. nil otherwise.
+// (Haiku 5.5) matches its higher rates.
 func promptSizeDims(u claudeUsage) map[string]string {
-	if u.InputTokens+u.CacheReadInputTokens+u.CacheCreationInputTokens <= longPromptThreshold {
-		return nil
+	dims := map[string]string{}
+	if u.InputTokens+u.CacheReadInputTokens+u.CacheCreationInputTokens > longPromptThreshold {
+		dims[promptSizeDimension] = promptSizeOver100K
 	}
-	return map[string]string{promptSizeDimension: promptSizeOver100K}
+	return dims
+}
+
+// hourWrites is how many of the tokens written to the cache are kept for an hour.
+// Claude keeps what it caches by itself, the result of a server tool, for five
+// minutes whatever the request asks for. Without a report of its own, they are
+// all taken to have the lifetime asked for.
+func (p *Provider) hourWrites(u claudeUsage) int {
+	switch {
+	case u.CacheCreation != nil:
+		return u.CacheCreation.Hour
+	case p.cacheTTL == cacheTTLHour:
+		return u.CacheCreationInputTokens
+	}
+	return 0
 }
 
 // CalculateCost calculates detailed cost breakdown including optional cached

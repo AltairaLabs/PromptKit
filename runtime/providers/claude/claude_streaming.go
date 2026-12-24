@@ -2,6 +2,7 @@ package claude
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -332,6 +333,7 @@ func (p *Provider) streamBoundResponse(
 
 	// Track usage from message_start and message_delta events
 	var inputTokens, outputTokens, cachedTokens, cacheWriteTokens int
+	var cacheCreation *claudeCacheCreation
 	var stopReason string
 
 	// Track tool calls from content_block_start and content_block_delta events
@@ -378,6 +380,7 @@ func (p *Provider) streamBoundResponse(
 					inputTokens = startEvent.Message.Usage.InputTokens
 					cachedTokens = startEvent.Message.Usage.CacheReadInputTokens
 					cacheWriteTokens = startEvent.Message.Usage.CacheCreationInputTokens
+					cacheCreation = startEvent.Message.Usage.CacheCreation
 				}
 			}
 
@@ -485,6 +488,7 @@ func (p *Provider) streamBoundResponse(
 					inputTokens = max(inputTokens, messageDeltaEvent.Usage.InputTokens)
 					cachedTokens = max(cachedTokens, messageDeltaEvent.Usage.CacheReadInputTokens)
 					cacheWriteTokens = max(cacheWriteTokens, messageDeltaEvent.Usage.CacheCreationInputTokens)
+					cacheCreation = cmp.Or(messageDeltaEvent.Usage.CacheCreation, cacheCreation)
 				}
 			}
 
@@ -512,7 +516,7 @@ func (p *Provider) streamBoundResponse(
 			if inputTokens > 0 || outputTokens > 0 {
 				costBreakdown := p.costFromUsage(claudeUsage{
 					InputTokens: inputTokens, OutputTokens: outputTokens,
-					CacheReadInputTokens: cachedTokens, CacheCreationInputTokens: cacheWriteTokens,
+					CacheReadInputTokens: cachedTokens, CacheCreationInputTokens: cacheWriteTokens, CacheCreation: cacheCreation,
 				})
 				finalChunk.CostInfo = &costBreakdown
 			}
