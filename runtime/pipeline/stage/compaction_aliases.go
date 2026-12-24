@@ -16,7 +16,7 @@ const (
 type CompactResult = compaction.CompactResult
 
 // CompactionStrategy is the top-level interface for context compaction.
-// Called by ProviderStage between tool loop rounds. Implementations must
+// Called by ProviderStage before each tool loop round. Implementations must
 // be safe for concurrent use if the provider stage is used concurrently
 // across conversations (each conversation has its own message slice).
 type CompactionStrategy = compaction.CompactionStrategy

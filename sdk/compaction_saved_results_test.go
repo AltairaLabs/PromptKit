@@ -16,6 +16,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tokenizer"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -163,5 +164,53 @@ func TestCompaction_SavedConversationKeepsWholeResults(t *testing.T) {
 				assert.Equal(t, append(append([]string{}, final...), "assistant: answer 13", "user: And then?"), next)
 			})
 		}
+	}
+}
+
+// The next turn's first request is held to the limit like every other. A message log has
+// each result whole, and so has a store that was filled some other way.
+func TestCompaction_FirstRequestOfATurn(t *testing.T) {
+	path := ksPack(t)
+	for _, streamed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("streamed %v", streamed), func(t *testing.T) {
+			store := statestore.NewMemoryStore()
+			p := &ksProvider{ToolProvider: mock.NewToolProviderWithRepository("m", "m", false, &ksReader{})}
+			conv, err := Open(path, "a", WithProvider(p), WithSkipSchemaValidation(), WithStateStore(store), WithMessageLog(store),
+				WithConversationID("c"), WithCompactionStrategy(&stage.ContextCompactor{BudgetTokens: 5000}))
+			require.NoError(t, err)
+			defer conv.Close()
+			page := strings.Repeat("some words to read ", 100)
+			conv.OnTool("read", func(map[string]any) (any, error) { return page, nil })
+			for _, text := range []string{"Read it all.", "And then?", "And now?"} {
+				if !streamed {
+					_, err = conv.Send(t.Context(), text)
+					require.NoError(t, err)
+					continue
+				}
+				for chunk := range conv.Stream(t.Context(), text) {
+					require.NoError(t, chunk.Error)
+				}
+			}
+			require.Len(t, p.requests, ksPages+3)
+			for i, request := range p.requests {
+				size := 0
+				for _, text := range request {
+					size += tokenizer.CountTokens(text)
+				}
+				assert.LessOrEqual(t, size, 5000, "request %d is over the window", i+1)
+				if i >= ksPages {
+					assert.Positive(t, ksCount(request, "tool: ", page), "request %d still has recent results whole", i+1)
+				}
+			}
+			state, err := store.Load(t.Context(), "c")
+			require.NoError(t, err)
+			whole := 0
+			for i := range state.Messages {
+				if state.Messages[i].GetContent() == page {
+					whole++
+				}
+			}
+			assert.Equal(t, ksPages, whole, "the log keeps every result whole")
+		})
 	}
 }

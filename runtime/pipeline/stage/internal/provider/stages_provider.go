@@ -265,7 +265,7 @@ type ProviderConfig struct {
 	// they heard of it in the history the next turn sends the model. Optional.
 	HeardReplies *heard.HeardReplies
 
-	// Compactor folds stale tool results between rounds when token usage
+	// Compactor folds stale tool results before a round when token usage
 	// exceeds the configured threshold. Nil = disabled.
 	Compactor compaction.CompactionStrategy
 
@@ -1838,9 +1838,9 @@ func (tl *toolLoop) movePersistedBoundary(before int, cr *compaction.CompactResu
 // compactBeforeRound folds stale tool results to the budget of the provider
 // round runs on, once, just before it: after the previous round's results
 // were appended and after any workflow handoff switched the provider, which
-// may have a smaller context window. The first round of an execution is
-// compacted only when a handoff already moved it off the stage's own
-// provider (a resumed turn); otherwise compaction stays between rounds.
+// may have a smaller context window. A turn's first round is compacted too: its
+// history can be whole where the last turn's requests had it folded, as from a
+// message log.
 func (tl *toolLoop) compactBeforeRound(round int) {
 	if tl.stage.config == nil || tl.stage.config.Compactor == nil {
 		return
@@ -1848,9 +1848,6 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 	defer func() {
 		tl.sent = sentRound{provider: tl.stage.callProvider(), messages: len(tl.messages), reserve: tl.reservedTokens()}
 	}()
-	if round == 1 && sameProvider(tl.stage.callProvider(), tl.stage.provider) {
-		return
-	}
 	compactor := tl.stage.config.Compactor
 	if pb, ok := compactor.(compaction.ProviderBudgetedCompaction); ok {
 		compactor = pb.ForProvider(tl.stage.callProvider())

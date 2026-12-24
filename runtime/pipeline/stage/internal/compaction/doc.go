@@ -1,5 +1,5 @@
 // Package compaction holds stage's context compaction and relevance helpers:
-// the CompactionStrategy the provider stage calls between tool-loop rounds,
+// the CompactionStrategy the provider stage calls before each tool-loop round,
 // the default ContextCompactor and its rules, the cosine-similarity scoring
 // relevance truncation uses, and the embedding cache that keeps one call's
 // vectors for the next.

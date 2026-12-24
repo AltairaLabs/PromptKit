@@ -1652,7 +1652,7 @@ func WithLimits(l Limits) Option {
 }
 
 // WithCompaction controls context compaction in tool loops.
-// When enabled (default), stale tool results are folded between rounds to
+// When enabled (default), stale tool results are folded before each request to
 // prevent context overflow: from 70% of the budget down to 50%. The budget is
 // auto-detected from the provider's context window or defaults to 128K tokens.
 // Pass false to disable, or use WithCompactionStrategy to change the amounts.

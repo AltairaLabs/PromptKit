@@ -163,6 +163,16 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Context: a turn's first request is compacted too
+
+Context compaction ran between the requests of a turn, not before its first. A conversation that fitted because its last turn was compacted could overflow the context window on the next message, above all with a message log, which has every result whole.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Use the default context compaction | a long conversation is folded before the first request of a turn, when it is over 70% of the window. The provider can then lose its prompt cache for that request | nothing |
+| Supply your own `CompactionStrategy` | `Compact` is called once more in each turn, before the first request | nothing, unless it counts its calls |
+| Listen for `context.compacted` | an event with `Round` 0 is from before the first request | nothing |
+
 ### Context: compaction no longer changes the saved conversation
 
 When context compaction folded a tool result, the folded text replaced it in the conversation too, unless the conversation had a message log. The store, the response's messages, exports and evals now have the whole result, and only the model is sent the folded text. So are judges, summaries and retrieval. A message that was folded has the text the model is sent in `Meta[types.MetaCompacted]`.

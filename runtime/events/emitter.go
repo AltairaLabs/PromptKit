@@ -765,7 +765,7 @@ func (e *Emitter) WorkflowBudgetExhausted(data *WorkflowBudgetExhaustedData) {
 }
 
 // ContextCompacted emits the context.compacted event when the compactor
-// folds stale tool results between tool-loop rounds.
+// folds stale tool results before a tool-loop round.
 func (e *Emitter) ContextCompacted(round, originalTokens, compactedTokens, messagesFolded, budgetTokens int) {
 	e.emit(EventContextCompacted, &ContextCompactionData{
 		Round:           round,
