@@ -7,8 +7,10 @@ import (
 	"encoding/binary"
 	"hash/maphash"
 	"io"
+	"math"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -31,11 +33,21 @@ const (
 	// and 1 Mbit/s.
 	audioBytesPerSecond = 16_000
 	videoBytesPerSecond = 125_000
+	// Raw 16-bit audio has a rate in its type, or is taken for 24 kHz.
+	bytesPerSample  = 2
+	defaultPCMRate  = 24_000
+	bytesPerKilobit = 125
 
-	// maxMediaFile is the largest file read to be counted.
+	// bytesPerPage is for a document whose pages cannot be read, such as an Office file
+	// or an encrypted PDF.
+	bytesPerPage = 50_000
+
+	// maxMediaFile is the largest file read to be counted; a larger one goes by its size.
 	maxMediaFile = 64 << 20
-	// maxObjectStream is the most that is unpacked of one object stream of a PDF.
-	maxObjectStream = 16 << 20
+	// maxUnpacked is the most that is unpacked of a PDF's object streams together.
+	maxUnpacked = 32 << 20
+	// maxMediaSeconds is the longest a header is believed on: a day.
+	maxMediaSeconds = 24 * 60 * 60
 )
 
 // pageTokens is the tokens of a document's page for the model families measured.
@@ -60,22 +72,59 @@ func (h *HeuristicTokenCounter) mediaTokens(kind string, media *types.MediaConte
 		if isText(media.MIMEType) {
 			return tokens + h.CountTokens(string(contents(media)))
 		}
-		return tokens + max(inspect(media).pages, 1)*h.perPage
+		facts := inspect(media)
+		if facts.pages == 0 {
+			facts.pages = facts.bytes/bytesPerPage + 1
+		}
+		return tokens + facts.pages*h.perPage
 	case types.ContentTypeAudio:
-		return tokens + int(mediaSeconds(media, audioBytesPerSecond)*tokensPerAudioSecond)
+		return tokens + int(mediaSeconds(media, audioRate(media.MIMEType))*tokensPerAudioSecond)
 	case types.ContentTypeVideo:
 		return tokens + int(mediaSeconds(media, videoBytesPerSecond)*tokensPerVideoSecond)
 	}
 	return tokens
 }
 
+// CountMedia estimates the tokens of the parts that are not text: images, documents,
+// audio and video.
+func (h *HeuristicTokenCounter) CountMedia(parts []types.ContentPart) int {
+	tokens := 0
+	for i := range parts {
+		if parts[i].Type != types.ContentTypeText {
+			tokens += h.countContentPart(&parts[i])
+		}
+	}
+	return tokens
+}
+
 // isText reports whether a document of the type is sent as its text.
 func isText(mimeType string) bool {
-	return strings.HasPrefix(mimeType, "text/") || strings.HasPrefix(mimeType, "application/json")
+	mimeType, _, _ = strings.Cut(strings.ToLower(mimeType), ";")
+	switch mimeType {
+	case "application/json", "application/xml", "application/yaml", "application/rtf", "application/javascript":
+		return true
+	}
+	return strings.HasPrefix(mimeType, "text/") ||
+		strings.HasSuffix(mimeType, "+json") || strings.HasSuffix(mimeType, "+xml")
+}
+
+// audioRate is the bytes a second of audio takes, for audio of the type that does not say.
+func audioRate(mimeType string) float64 {
+	base, params, _ := strings.Cut(strings.ToLower(mimeType), ";")
+	if base != "audio/pcm" && base != "audio/l16" {
+		return audioBytesPerSecond
+	}
+	if _, value, ok := strings.Cut(params, "rate="); ok {
+		value, _, _ = strings.Cut(value, ";")
+		if rate, err := strconv.Atoi(strings.TrimSpace(value)); err == nil && rate > 0 {
+			return float64(rate * bytesPerSample)
+		}
+	}
+	return defaultPCMRate * bytesPerSample
 }
 
 // mediaSeconds returns how long audio or video is: what media says, or else its header,
-// or else its size at bytesPerSecond.
+// or else its size at its bit rate, or at bytesPerSecond when that is not given.
 func mediaSeconds(media *types.MediaContent, bytesPerSecond float64) float64 {
 	if media.Duration != nil && *media.Duration > 0 {
 		return float64(*media.Duration)
@@ -83,6 +132,9 @@ func mediaSeconds(media *types.MediaContent, bytesPerSecond float64) float64 {
 	facts := inspect(media)
 	if facts.seconds > 0 {
 		return facts.seconds
+	}
+	if media.BitRate != nil && *media.BitRate > 0 {
+		bytesPerSecond = float64(*media.BitRate * bytesPerKilobit)
 	}
 	return float64(facts.bytes) / bytesPerSecond
 }
@@ -109,11 +161,16 @@ var (
 	mediaCache   = lru.New[mediaKey, mediaFacts](256, nil) //nolint:mnd // files, each a few words
 )
 
-// inspect returns the facts of media's data or file, none when it has neither.
+// inspect returns the facts of media's data or file. Of media that is kept elsewhere, or is
+// too large to read, it knows the size at most.
 func inspect(media *types.MediaContent) mediaFacts {
 	key, ok := keyOf(media)
-	if !ok {
-		return mediaFacts{}
+	if !ok || key.size > maxMediaFile {
+		size := key.size
+		if !ok && media.SizeKB != nil {
+			size = *media.SizeKB << 10 //nolint:mnd // KB
+		}
+		return mediaFacts{bytes: int(size)}
 	}
 	mediaCacheMu.Lock()
 	facts, ok := mediaCache.Get(key)
@@ -129,28 +186,36 @@ func inspect(media *types.MediaContent) mediaFacts {
 	return facts
 }
 
+func hasData(media *types.MediaContent) bool { return media.Data != nil && *media.Data != "" }
+
+// keyOf returns the key of media's data or file, and false when it has neither.
 func keyOf(media *types.MediaContent) (key mediaKey, ok bool) {
-	if media.Data != nil {
-		return mediaKey{hash: maphash.String(mediaSeed, *media.Data), size: int64(len(*media.Data))}, true
+	if hasData(media) {
+		size := base64.StdEncoding.DecodedLen(len(*media.Data))
+		if size > maxMediaFile {
+			return mediaKey{size: int64(size)}, true
+		}
+		return mediaKey{hash: maphash.String(mediaSeed, *media.Data), size: int64(size)}, true
 	}
 	if media.FilePath == nil {
 		return mediaKey{}, false
 	}
 	info, err := os.Stat(*media.FilePath)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxMediaFile {
+	if err != nil || !info.Mode().IsRegular() {
 		return mediaKey{}, false
 	}
 	return mediaKey{maphash.String(mediaSeed, *media.FilePath), info.Size(), info.ModTime().UnixNano()}, true
 }
 
-// contents returns the bytes of media's data or file, or nil.
+// contents returns the bytes of media's data or file, or nil when it has none or they are
+// too many.
 func contents(media *types.MediaContent) []byte {
-	if media.Data != nil {
+	if key, ok := keyOf(media); !ok || key.size > maxMediaFile {
+		return nil
+	}
+	if hasData(media) {
 		data, _ := base64.StdEncoding.DecodeString(*media.Data)
 		return data
-	}
-	if _, ok := keyOf(media); !ok {
-		return nil
 	}
 	data, _ := os.ReadFile(*media.FilePath)
 	return data
@@ -158,33 +223,54 @@ func contents(media *types.MediaContent) []byte {
 
 var (
 	pdfPage         = regexp.MustCompile(`/Type\s*/Page\b`)
+	pdfCount        = regexp.MustCompile(`/Count\s+(\d+)`)
 	pdfObjectStream = regexp.MustCompile(`/Type\s*/ObjStm[^\0]*?stream\r?\n`)
 )
 
-// pdfPages returns the number of page objects in a PDF: those in plain sight and those in
-// its compressed object streams. It is 0 for data that is no PDF or is encrypted.
+// pdfHeaderWithin is how far into a file readers look for a PDF's header.
+const pdfHeaderWithin = 1024
+
+// pdfPages returns the number of pages of a PDF: its page objects, in plain sight and in
+// its compressed object streams, but no more than the page tree says there are, as a
+// file that was edited can hold a page more than once. It is 0 when they cannot be read.
 func pdfPages(data []byte) int {
-	if !bytes.HasPrefix(data, []byte("%PDF-")) {
+	if !bytes.Contains(data[:min(len(data), pdfHeaderWithin)], []byte("%PDF-")) {
 		return 0
 	}
-	pages := len(pdfPage.FindAllIndex(data, -1))
+	pages, count := pdfPagesIn(data)
+	left := int64(maxUnpacked)
 	for _, at := range pdfObjectStream.FindAllIndex(data, -1) {
 		packed, err := zlib.NewReader(bytes.NewReader(data[at[1]:]))
 		if err != nil {
 			continue
 		}
-		objects, _ := io.ReadAll(io.LimitReader(packed, maxObjectStream)) // what there is of a cut one
-		pages += len(pdfPage.FindAllIndex(objects, -1))
+		objects, _ := io.ReadAll(io.LimitReader(packed, left)) // what there is of a cut one
+		p, c := pdfPagesIn(objects)
+		pages, count = pages+p, max(count, c)
+		if left -= int64(len(objects)); left <= 0 {
+			break
+		}
+	}
+	if count > 0 {
+		pages = min(pages, count)
 	}
 	return pages
 }
 
-// Where a WAV file says how many bytes a second takes, and how the header box of an MP4
-// file is laid out after its name: a version, two dates, and then the time scale and the
-// length in it.
+// pdfPagesIn returns the page objects in data, and the largest count of any tree in it:
+// that of the pages, if not that of a longer table of contents.
+func pdfPagesIn(data []byte) (pages, count int) {
+	for _, m := range pdfCount.FindAllSubmatch(data, -1) {
+		if n, err := strconv.Atoi(string(m[1])); err == nil {
+			count = max(count, n)
+		}
+	}
+	return len(pdfPage.FindAllIndex(data, -1)), count
+}
+
+// The header box of an MP4 file after its name: a version, two dates, and then the time
+// scale and the length in it.
 const (
-	wavRateAt     = 28
-	wavHeader     = 32
 	mp4ScaleAt    = 12
 	mp4LengthAt   = 16
 	mp4End        = 20
@@ -193,23 +279,54 @@ const (
 	mp4EndV1      = 32
 )
 
-// headerSeconds returns the length a WAV or MP4 header gives, or 0.
+// headerSeconds returns the length a WAV or MP4 header gives, or 0 when it gives none or
+// one that cannot be.
 func headerSeconds(data []byte) float64 {
-	if len(data) >= wavHeader && bytes.HasPrefix(data, []byte("RIFF")) {
-		if rate := binary.LittleEndian.Uint32(data[wavRateAt:]); rate > 0 {
-			return float64(len(data)-wavHeader) / float64(rate)
-		}
+	seconds := wavSeconds(data)
+	if seconds == 0 {
+		seconds = mp4Seconds(data)
+	}
+	if seconds > maxMediaSeconds {
 		return 0
 	}
+	return seconds
+}
+
+// Where a WAV file has its form, and how far after its name the format chunk has the
+// bytes a second takes.
+const (
+	wavFormAt = 8
+	wavRateAt = 16
+	wavRateTo = 20
+)
+
+func wavSeconds(data []byte) float64 {
+	if !bytes.HasPrefix(data, []byte("RIFF")) || !bytes.HasPrefix(data[min(len(data), wavFormAt):], []byte("WAVE")) {
+		return 0
+	}
+	at := bytes.Index(data, []byte("fmt "))
+	if at < 0 || len(data) < at+wavRateTo {
+		return 0
+	}
+	rate := binary.LittleEndian.Uint32(data[at+wavRateAt:])
+	if rate == 0 {
+		return 0
+	}
+	return float64(len(data)-at-wavRateTo) / float64(rate)
+}
+
+func mp4Seconds(data []byte) float64 {
 	_, box, ok := bytes.Cut(data, []byte("mvhd"))
 	if !ok || len(box) < mp4EndV1 && (len(box) < mp4End || box[0] == 1) {
 		return 0
 	}
 	scale, length := binary.BigEndian.Uint32(box[mp4ScaleAt:]), uint64(binary.BigEndian.Uint32(box[mp4LengthAt:]))
+	unknown := uint64(math.MaxUint32)
 	if box[0] == 1 {
 		scale, length = binary.BigEndian.Uint32(box[mp4ScaleAtV1:]), binary.BigEndian.Uint64(box[mp4LengthAtV1:])
+		unknown = math.MaxUint64
 	}
-	if scale == 0 {
+	if scale == 0 || length == unknown {
 		return 0
 	}
 	return float64(length) / float64(scale)

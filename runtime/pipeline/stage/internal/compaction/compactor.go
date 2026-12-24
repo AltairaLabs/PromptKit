@@ -171,14 +171,6 @@ func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int
 		pinBoundary = 0
 	}
 
-	// What cannot be folded (the pinned messages, the system prompt and the tools)
-	// may be over the target by itself. The target is therefore taken of the rest:
-	// it is Target when all can be folded, and nearer the threshold the less can.
-	target := budget
-	if fixed := originalTokens - tokenizer.CountMessageTokensDefault(messages[:pinBoundary]); fixed < budget {
-		target = fixed + int(float64(budget-fixed)*c.effectiveTarget(threshold)/threshold)
-	}
-
 	compacted := make([]types.Message, len(messages))
 	copy(compacted, messages)
 
@@ -190,9 +182,19 @@ func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int
 	ctx := &CompactionContext{
 		Messages:    compacted,
 		PinBoundary: pinBoundary,
-		Budget:      target,
+		Budget:      budget,
 		Current:     originalTokens,
 	}
+
+	// What cannot be folded (the system prompt, the tools, the pinned messages, and
+	// others no rule folds, such as one with a document) may be over the target by
+	// itself. The target is therefore taken of the rest: it is Target when all can be
+	// folded, and nearer the threshold the less can.
+	target := budget
+	if fixed := originalTokens - foldableTokens(rules, compacted[:pinBoundary], ctx); fixed < budget {
+		target = fixed + int(float64(budget-fixed)*c.effectiveTarget(threshold)/threshold)
+	}
+	ctx.Budget = target
 
 	totalTokens := originalTokens
 	messagesFolded := 0
@@ -269,6 +271,17 @@ func (c *ContextCompactor) effectiveTarget(threshold float64) float64 {
 		return threshold * defaultTargetShare
 	}
 	return min(c.Target, threshold)
+}
+
+// foldableTokens returns the tokens of the messages a rule can fold.
+func foldableTokens(rules []CompactionRule, messages []types.Message, ctx *CompactionContext) int {
+	tokens := 0
+	for i := range messages {
+		if firstFoldableRule(rules, &messages[i], i, ctx) != nil {
+			tokens += tokenizer.CountMessageTokensDefault(messages[i : i+1])
+		}
+	}
+	return tokens
 }
 
 // firstFoldableRule returns the first rule that can fold msg, or nil.

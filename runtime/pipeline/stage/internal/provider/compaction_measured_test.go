@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -212,4 +213,23 @@ func TestCompactBeforeRound_StrategyFoldsInPlace(t *testing.T) {
 	loop.compactBeforeRound(2)
 	assert.Equal(t, "a whole page", loop.messages[0].GetContent())
 	assert.Equal(t, "[folded]", loop.modelMessages()[0].GetContent())
+}
+
+// geminiProvider is a provider of a Gemini model.
+type geminiProvider struct{ *callRecordingProvider }
+
+func (geminiProvider) Model() string { return "gemini-3-flash" }
+
+// A document takes far less on Gemini than elsewhere, so its count of one is believed.
+func TestCompactBeforeRound_CountsForTheModel(t *testing.T) {
+	document := base64.StdEncoding.EncodeToString([]byte("%PDF-1.4 " + strings.Repeat("/Type /Page ", 500)))
+	spy := &inputSpy{}
+	stage := newCallHandoffStage(t, geminiProvider{newCallRecordingProvider("p", false)}, nil)
+	stage.config.Compactor = spy
+	loop := &toolLoop{stage: stage, messages: []types.Message{{Role: "user", Parts: []types.ContentPart{
+		types.NewDocumentPartFromData(document, "application/pdf")}}}}
+	loop.addRoundTokens(&types.Message{CostInfo: reported(280_000, 0, 0)})
+	loop.sent.messages, loop.sent.provider = 1, stage.provider
+	loop.compactBeforeRound(2)
+	assert.Equal(t, []int{280_000}, spy.seen)
 }

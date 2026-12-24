@@ -21,7 +21,7 @@ import (
 // as PDF 1.5 writers put them.
 func pdfFile(t *testing.T, pages int, compressed bool) []byte {
 	t.Helper()
-	objects := "<</Type/Pages/Count 3>>" + strings.Repeat("<< /Type /Page /Parent 2 0 R >>\n", pages)
+	objects := fmt.Sprintf("<</Type/Pages/Count %d>>", pages) + strings.Repeat("<< /Type /Page /Parent 2 0 R >>\n", pages)
 	if !compressed {
 		return []byte("%PDF-1.4\n" + objects + "%%EOF")
 	}
@@ -53,6 +53,15 @@ func mp4File(version byte, seconds int) []byte {
 	return binary.BigEndian.AppendUint32(b, uint32(seconds*600))
 }
 
+// mp4Unknown is a movie header that says the length is not known.
+func mp4Unknown(version byte) []byte {
+	b := mp4File(version, 1)
+	for i := len(b) - 4*(1+int(version)); i < len(b); i++ {
+		b[i] = 0xff
+	}
+	return b
+}
+
 func mediaPart(kind, mimeType string, data []byte) types.ContentPart {
 	encoded := base64.StdEncoding.EncodeToString(data)
 	return types.ContentPart{Type: kind, Media: &types.MediaContent{MIMEType: mimeType, Data: &encoded}}
@@ -77,7 +86,7 @@ func TestMediaTokens_PDF(t *testing.T) {
 }
 
 func TestMediaTokens_AudioAndVideo(t *testing.T) {
-	seconds := 40
+	seconds, bitRate, stored := 40, 64, int64(160)
 	for name, tt := range map[string]struct {
 		part types.ContentPart
 		want int
@@ -92,6 +101,19 @@ func TestMediaTokens_AudioAndVideo(t *testing.T) {
 			Media: &types.MediaContent{MIMEType: "video/mp4", URL: strPtr("https://example.com/v.mp4"), Duration: &seconds}}, 40 * 100},
 		"nothing known": {types.ContentPart{Type: types.ContentTypeVideo,
 			Media: &types.MediaContent{MIMEType: "video/mp4", URL: strPtr("https://example.com/v.mp4")}}, 0},
+		"AVI, from its size": {mediaPart(types.ContentTypeVideo, "video/x-msvideo",
+			append([]byte("RIFF\x00\x00\x00\x00AVI LIST\x00\x00\x00\x00hdrlavih\x38\x00\x00\x00"), make([]byte, 1_250_000)...)), 10 * 100},
+		"WAV with another chunk first": {mediaPart(types.ContentTypeAudio, "audio/wav",
+			append([]byte("RIFF\x00\x00\x00\x00WAVEbext\x04\x00\x00\x00    "), wavFile(60)[12:]...)), 60 * 32},
+		"MP4 of unknown length":            {mediaPart(types.ContentTypeVideo, "video/mp4", mp4Unknown(0)), 0},
+		"MP4 of unknown length, version 1": {mediaPart(types.ContentTypeVideo, "video/mp4", mp4Unknown(1)), 0},
+		"MP4 that says two days":           {mediaPart(types.ContentTypeVideo, "video/mp4", mp4File(0, 172_800)), 0},
+		"raw audio":                        {mediaPart(types.ContentTypeAudio, "audio/pcm", make([]byte, 480_000)), 10 * 32},
+		"raw audio with its rate":          {mediaPart(types.ContentTypeAudio, "audio/L16; rate=16000; channels=1", make([]byte, 320_000)), 10 * 32},
+		"kept in storage": {types.ContentPart{Type: types.ContentTypeAudio,
+			Media: &types.MediaContent{MIMEType: "audio/mpeg", StorageReference: strPtr("ref"), SizeKB: &stored}}, 160 * 1024 / 500},
+		"its bit rate given": {types.ContentPart{Type: types.ContentTypeAudio,
+			Media: &types.MediaContent{MIMEType: "audio/mpeg", StorageReference: strPtr("ref"), SizeKB: &stored, BitRate: &bitRate}}, 160 * 1024 / 250},
 		"no media":        {types.ContentPart{Type: types.ContentTypeAudio}, 0},
 		"a broken header": {mediaPart(types.ContentTypeAudio, "audio/wav", []byte("RIFF")), 0},
 		"a cut header":    {mediaPart(types.ContentTypeVideo, "video/mp4", []byte("mvhd\x00")), 0},
@@ -102,7 +124,7 @@ func TestMediaTokens_AudioAndVideo(t *testing.T) {
 
 func TestMediaTokens_TextDocument(t *testing.T) {
 	text := strings.Repeat("some words to read, ", 300)
-	for _, mimeType := range []string{"text/plain", "text/csv; charset=utf-8", "application/json"} {
+	for _, mimeType := range []string{"text/plain", "text/csv; charset=utf-8", "application/json", "application/xml", "application/geo+json", "application/rtf"} {
 		assert.Equal(t, CountTokens(text), partTokens(DefaultTokenCounter, mediaPart(types.ContentTypeDocument, mimeType, []byte(text))), mimeType)
 	}
 }
@@ -117,6 +139,59 @@ func TestMediaTokens_File(t *testing.T) {
 		assert.Equal(t, pages*1500, partTokens(DefaultTokenCounter, part))
 		assert.Equal(t, pages*1500, partTokens(DefaultTokenCounter, part))
 	}
+}
+
+// A document whose pages cannot be read goes by its size.
+func TestMediaTokens_DocumentBySize(t *testing.T) {
+	stored := int64(490)
+	big := make([]byte, 480_000)
+	for name, part := range map[string]types.ContentPart{
+		"Office file":   mediaPart(types.ContentTypeDocument, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", big),
+		"encrypted PDF": mediaPart(types.ContentTypeDocument, "application/pdf", append([]byte("%PDF-1.7"), big...)),
+		"in storage": {Type: types.ContentTypeDocument, Media: &types.MediaContent{MIMEType: "application/pdf",
+			StorageReference: strPtr("ref"), SizeKB: &stored}},
+	} {
+		want := 10 * 1500
+		if name == "in storage" {
+			want = 11 * 1500
+		}
+		assert.Equal(t, want, partTokens(DefaultTokenCounter, part), name)
+	}
+}
+
+// Pages are not counted twice in a file that was edited, and a header need not come first.
+func TestMediaTokens_EditedPDF(t *testing.T) {
+	file := pdfFile(t, 5, false)
+	edited := append(append([]byte("\xef\xbb\xbf\n"), file...), file...)
+	assert.Equal(t, 5*1500, partTokens(DefaultTokenCounter, mediaPart(types.ContentTypeDocument, "application/pdf", edited)))
+}
+
+// Streams that unpack to far more than they are do not take a count long, nor all memory.
+func TestPDFPages_UnpacksOnlySoMuch(t *testing.T) {
+	var packed bytes.Buffer
+	w := zlib.NewWriter(&packed)
+	_, err := w.Write(append(bytes.Repeat([]byte(" "), maxUnpacked), "/Type /Page "...))
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	bomb := "<</Type /ObjStm>>stream\n" + packed.String() + "\nendstream\n"
+	page := string(pdfFile(t, 40, true))
+	assert.Equal(t, 40, pdfPages([]byte(page+strings.Repeat(bomb, 50))))
+	assert.Equal(t, 0, pdfPages([]byte("%PDF-1.5\n"+strings.Repeat(bomb, 50)+page)), "the first used it all up")
+}
+
+// Empty data is no data: the file is read.
+func TestMediaTokens_EmptyDataWithFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.pdf")
+	require.NoError(t, os.WriteFile(path, pdfFile(t, 4, false), 0o600))
+	part := types.ContentPart{Type: types.ContentTypeDocument,
+		Media: &types.MediaContent{MIMEType: "application/pdf", Data: strPtr(""), FilePath: &path}}
+	assert.Equal(t, 4*1500, partTokens(DefaultTokenCounter, part))
+}
+
+func TestCountMedia(t *testing.T) {
+	parts := []types.ContentPart{types.NewTextPart("not counted"), {Type: types.ContentTypeImage},
+		mediaPart(types.ContentTypeAudio, "audio/wav", wavFile(10))}
+	assert.Equal(t, 1500+320, DefaultTokenCounter.CountMedia(parts))
 }
 
 func TestMediaTokens_Caption(t *testing.T) {

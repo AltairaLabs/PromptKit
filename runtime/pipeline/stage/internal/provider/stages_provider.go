@@ -1916,7 +1916,7 @@ func (tl *toolLoop) fitFirstRound(compactor compaction.CompactionStrategy) {
 		}
 	}
 	view := compaction.ModelView(history)
-	size := tokenizer.CountMessageTokensDefault(view)
+	size := tl.countTokens(view)
 	input := size + tl.reservedTokens()
 	if input <= int(firstRoundLimit*float64(budget)) {
 		return
@@ -1935,7 +1935,7 @@ func (tl *toolLoop) fitFirstRound(compactor compaction.CompactionStrategy) {
 		tl.messages[at[i]] = folded[i]
 	}
 	if tl.stage.emitter != nil {
-		saved := size - tokenizer.CountMessageTokensDefault(compaction.ModelView(folded))
+		saved := size - tl.countTokens(compaction.ModelView(folded))
 		tl.stage.emitter.ContextCompacted(0, input, input-saved, count, budget)
 	}
 }
@@ -1954,19 +1954,25 @@ func lastReply(msgs []types.Message) int {
 // compaction folded.
 func (tl *toolLoop) modelMessages() []types.Message { return compaction.ModelView(tl.messages) }
 
+// countTokens estimates the tokens of messages for the model the next round runs on: what a
+// document takes, above all, is not the same for each.
+func (tl *toolLoop) countTokens(messages []types.Message) int {
+	family := tokenizer.GetModelFamily(tl.stage.callProvider().Model())
+	return tokenizer.NewHeuristicTokenCounter(family).CountMessageTokens(messages)
+}
+
 // inputTokens is the size of the next round's input, of which reserved is not
 // messages: what the provider counted for the last round, and an estimate of only
 // what has changed since. All of it is an estimate when there is no count to go by:
 // none was reported, the round goes to another provider, which counts differently, or
 // the count is under half the estimate, so it leaves out part of the input.
 func (tl *toolLoop) inputTokens(reserved int) int {
-	estimate := tokenizer.CountMessageTokensDefault(tl.modelMessages()) + reserved
+	estimate := tl.countTokens(tl.modelMessages()) + reserved
 	if tl.sent.tokens == 0 || tl.sent.messages > len(tl.messages) ||
 		!sameProvider(tl.sent.provider, tl.stage.callProvider()) {
 		return estimate
 	}
-	counted := tl.sent.tokens + reserved - tl.sent.reserve +
-		tokenizer.CountMessageTokensDefault(tl.messages[tl.sent.messages:])
+	counted := tl.sent.tokens + reserved - tl.sent.reserve + tl.countTokens(tl.messages[tl.sent.messages:])
 	if counted < estimate/2 {
 		return estimate
 	}

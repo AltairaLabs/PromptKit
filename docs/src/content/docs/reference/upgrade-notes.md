@@ -209,8 +209,9 @@ The token estimate went by the words between spaces, so it saw about 4% of a com
 | Supply your own `CompactionStrategy` | `lastInputTokens` is the provider's count plus an estimate of what is new, not an estimate of it all | nothing |
 | Send images with detail `high` | one is counted from its size, about 2,700 tokens for full HD, or as 1,500 when its size is not known. It was 170,000, which took most conversations over their limit | nothing |
 | Send other images | one is counted from its size too, or as 1,500; it was 1,024. A counter for a Gemini model counts every image as 1,100. Detail `low` is 240; it was 85 | nothing |
-| Send documents | a PDF counts as 1,500 tokens a page (2,600, 715 or 560 with a counter for a Claude, GPT or Gemini model), and a text or JSON document as its text. Each was 0 | raise a token budget that is too small for them |
+| Send documents | a PDF counts as 1,500 tokens a page (2,600, 715 or 560 for a Claude, GPT or Gemini model), a text, JSON or XML document as its text, and any other by its size. Each was 0 | raise a token budget that is too small for them |
 | Send audio or video | it counts as 32 or 100 tokens a second, from the length given, its header or its size. It was 0, and still is when none of these is known, as for a URL | set `Duration` on the media |
+| Set a token budget with your own `TokenCounter` | images, documents, audio and video count only if it has a `CountMedia` method, as `tokenizer.HeuristicTokenCounter` does | add one |
 | Call `tokenizer.CountTokens`, or a counter for a model | higher counts for JSON, code, logs and languages without spaces | check any limit you compare them with |
 | Use `NewHeuristicTokenCounterWithRatio` or `SetRatio` | nothing changes: your ratio is applied to the words | nothing |
 

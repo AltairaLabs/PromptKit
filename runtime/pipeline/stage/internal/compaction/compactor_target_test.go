@@ -93,8 +93,26 @@ func TestCompact_RuleSeesTarget(t *testing.T) {
 type budgetSpy struct{ budget int }
 
 func (*budgetSpy) Name() string { return "spy" }
-func (s *budgetSpy) CanFold(_ *types.Message, _ int, ctx *CompactionContext) bool {
+func (*budgetSpy) CanFold(*types.Message, int, *CompactionContext) bool { return true }
+func (s *budgetSpy) Fold(_ *types.Message, _ int, ctx *CompactionContext) (string, []int) {
 	s.budget = ctx.Budget
-	return false
+	return "", nil
 }
-func (*budgetSpy) Fold(*types.Message, int, *CompactionContext) (string, []int) { return "", nil }
+
+// A message that no rule folds, such as one with a document, is not counted on to free any
+// room: as many results are folded as when its tokens are part of the system prompt.
+func TestCompact_TargetLeavesOutWhatNoRuleFolds(t *testing.T) {
+	var pages []types.Message
+	for range 24 {
+		pages = append(pages, types.NewToolResultMessage(types.NewTextToolResult("1", "read", strings.Repeat("some words to read ", 100))))
+	}
+	seconds := 1000
+	recording := types.Message{Role: "user", Parts: []types.ContentPart{{Type: types.ContentTypeAudio,
+		Media: &types.MediaContent{MIMEType: "audio/mpeg", Duration: &seconds}}}}
+	with := append([]types.Message{recording}, pages...)
+	size := tokenizer.CountMessageTokensDefault(with)
+	c := &ContextCompactor{BudgetTokens: int(float64(size-100) / defaultCompactThreshold)}
+	want := c.Compact(pages, size).MessagesFolded
+	assert.Positive(t, want)
+	assert.Equal(t, want, c.Compact(with, size).MessagesFolded)
+}
