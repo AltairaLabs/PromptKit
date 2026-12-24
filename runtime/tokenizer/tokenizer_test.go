@@ -453,7 +453,7 @@ func TestCountMessageTokens_ImageHighDetail(t *testing.T) {
 		},
 	}
 	tokens := counter.CountMessageTokens(messages)
-	assert.Equal(t, perMessageOverhead+imageTokensHighDetail, tokens)
+	assert.Equal(t, perMessageOverhead+imageTokensUnknownSize, tokens)
 }
 
 func TestCountMessageTokens_ImageAutoDetail(t *testing.T) {
@@ -467,7 +467,7 @@ func TestCountMessageTokens_ImageAutoDetail(t *testing.T) {
 		},
 	}
 	tokens := counter.CountMessageTokens(messages)
-	assert.Equal(t, perMessageOverhead+imageTokensAutoDetail, tokens)
+	assert.Equal(t, perMessageOverhead+imageTokensUnknownSize, tokens)
 }
 
 func TestCountMessageTokens_ImageNilMedia(t *testing.T) {
@@ -479,7 +479,7 @@ func TestCountMessageTokens_ImageNilMedia(t *testing.T) {
 		},
 	}
 	tokens := counter.CountMessageTokens(messages)
-	assert.Equal(t, perMessageOverhead+imageTokensAutoDetail, tokens)
+	assert.Equal(t, perMessageOverhead+imageTokensUnknownSize, tokens)
 }
 
 func TestCountMessageTokens_AudioWithCaption(t *testing.T) {
@@ -612,24 +612,43 @@ func TestIsCodeChar(t *testing.T) {
 	assert.False(t, isCodeChar('.'))
 }
 
+// The counts are what Claude Haiku 5.5 and GPT-6 Luna reported for a PNG of each size.
+func TestEstimateImageTokens_NearProviderCounts(t *testing.T) {
+	for _, tt := range []struct{ width, height, claude, openai int }{
+		{256, 256, 110, 84},
+		{512, 512, 371, 315},
+		{1024, 768, 1046, 929},
+		{1568, 1176, 2362, 2183},
+		{1920, 1080, 2701, 2456},
+	} {
+		for _, detail := range []*string{nil, strPtr("auto"), strPtr("high")} {
+			got := estimateImageTokens(&types.MediaContent{Width: &tt.width, Height: &tt.height, Detail: detail})
+			assert.InEpsilon(t, tt.claude, got, 0.25, "%dx%d", tt.width, tt.height)
+			assert.InEpsilon(t, tt.openai, got, 0.25, "%dx%d", tt.width, tt.height)
+		}
+	}
+}
+
 func TestEstimateImageTokens(t *testing.T) {
+	side, none := 10_000, 0
 	tests := []struct {
 		name     string
 		media    *types.MediaContent
 		expected int
 	}{
-		{"nil media", nil, imageTokensAutoDetail},
-		{"no detail", &types.MediaContent{MIMEType: "image/jpeg"}, imageTokensAutoDetail},
-		{"low detail", &types.MediaContent{Detail: strPtr("low")}, imageTokensLowDetail},
-		{"high detail", &types.MediaContent{Detail: strPtr("high")}, imageTokensHighDetail},
-		{"auto detail", &types.MediaContent{Detail: strPtr("auto")}, imageTokensAutoDetail},
-		{"unknown detail", &types.MediaContent{Detail: strPtr("medium")}, imageTokensAutoDetail},
+		{"nil media", nil, 1500},
+		{"size not known", &types.MediaContent{MIMEType: "image/jpeg"}, 1500},
+		{"high detail", &types.MediaContent{Detail: strPtr("high")}, 1500},
+		{"only one side known", &types.MediaContent{Width: &side}, 1500},
+		{"no size", &types.MediaContent{Width: &none, Height: &side}, 1500},
+		{"low detail", &types.MediaContent{Detail: strPtr("low")}, 240},
+		{"low detail of a large image", &types.MediaContent{Detail: strPtr("low"), Width: &side, Height: &side}, 240},
+		{"scaled down by the provider", &types.MediaContent{Width: &side, Height: &side}, 4500},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := estimateImageTokens(tt.media)
-			assert.Equal(t, tt.expected, got)
+			assert.Equal(t, tt.expected, estimateImageTokens(tt.media))
 		})
 	}
 }

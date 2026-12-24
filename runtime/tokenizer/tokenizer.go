@@ -243,17 +243,17 @@ const (
 	// apply the code adjustment.
 	codeCharThreshold = 0.15
 
-	// imageTokensLowDetail is the estimated token count for a low-detail image.
-	// Based on provider documentation: ~85 tokens for thumbnail/low-res.
-	imageTokensLowDetail = 85
-
-	// imageTokensHighDetail is the estimated token count for a high-detail image.
-	// Based on provider documentation: ~170K tokens for full-resolution.
-	imageTokensHighDetail = 170000
-
-	// imageTokensAutoDetail is the estimated token count for auto-detail images.
-	// Uses a middle-ground estimate since actual detail is chosen by the provider.
-	imageTokensAutoDetail = 1024
+	// Image tokens, from the counts of Claude, OpenAI and Gemini. Claude and OpenAI's
+	// current models count about one for every 750 pixels, up to a size they scale
+	// larger images down to, and Gemini about 1,100 for any image.
+	pixelsPerImageToken = 750
+	maxImageTokens      = 4500
+	// imageTokensUnknownSize is for an image whose size is not known: between a
+	// 1024x768 one and a full-HD one.
+	imageTokensUnknownSize = 1500
+	// imageTokensLowDetail is for detail "low", which OpenAI scales down. The others
+	// have no such setting.
+	imageTokensLowDetail = 240
 
 	// perMessageOverhead accounts for per-message formatting tokens added by
 	// providers (role markers, separators, etc.).
@@ -391,25 +391,18 @@ func (h *HeuristicTokenCounter) countContentPart(part *types.ContentPart) int {
 	}
 }
 
-// estimateImageTokens returns an estimated token count for an image based
-// on its detail level, following provider documentation guidelines.
+// estimateImageTokens returns an estimated token count for an image from its size,
+// when that is known. Detail "high" and "auto" count the same: they are the default.
 func estimateImageTokens(media *types.MediaContent) int {
-	if media == nil {
-		return imageTokensAutoDetail
-	}
-
-	detail := "auto"
-	if media.Detail != nil {
-		detail = *media.Detail
-	}
-
-	switch detail {
-	case "low":
+	switch {
+	case media == nil:
+		return imageTokensUnknownSize
+	case media.Detail != nil && *media.Detail == "low":
 		return imageTokensLowDetail
-	case "high":
-		return imageTokensHighDetail
+	case media.Width == nil || media.Height == nil || *media.Width <= 0 || *media.Height <= 0:
+		return imageTokensUnknownSize
 	default:
-		return imageTokensAutoDetail
+		return min(*media.Width**media.Height/pixelsPerImageToken, maxImageTokens)
 	}
 }
 
