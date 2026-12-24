@@ -441,7 +441,15 @@ type ToolCall struct {
 //
 // It is safe for concurrent use: as many calls run at once as the tool policy lets
 // the model's. Once the call it belongs to has returned, it makes no more.
-type ToolCaller func(ctx context.Context, name string, args json.RawMessage) types.MessageToolResult
+type ToolCaller func(ctx context.Context, name string, args json.RawMessage) CalledToolResult
+
+// CalledToolResult is the result of a call made with a ToolCaller.
+type CalledToolResult struct {
+	types.MessageToolResult
+	// JSON reports that the tool returned a JSON value other than a string, which
+	// the result's text is. Otherwise its text is text, whatever it looks like.
+	JSON bool
+}
 
 // CallOrigin identifies the run, session and conversation a tool call is made
 // in. Each field is empty when unknown.

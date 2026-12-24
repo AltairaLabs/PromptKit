@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -20,18 +21,18 @@ import (
 func (r *ToolRunner) toolCaller(parentID string, rr RoundRef, round RoundDecision) tools.ToolCaller {
 	rr.nested, rr.ParentCallID = true, parentID
 	var made atomic.Int64
-	return func(ctx context.Context, name string, args json.RawMessage) types.MessageToolResult {
+	return func(ctx context.Context, name string, args json.RawMessage) tools.CalledToolResult {
 		call := WithArguments([]types.MessageToolCall{{
 			ID: fmt.Sprintf("%s.%d", parentID, made.Add(1)), Name: name, Args: args,
 		}}, false)[0]
 		if !round.made.start() {
-			return tools.ErrorResult(call.ID, name, errCallReturned)
+			return tools.CalledToolResult{MessageToolResult: tools.ErrorResult(call.ID, name, errCallReturned)}
 		}
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		defer context.AfterFunc(round.made.returned, cancel)()
 		result, counts := r.callForTool(ctx, call, rr, round)
-		round.made.end(call, &result, counts, r.maxResultSize(false))
+		round.made.end(call, &result.MessageToolResult, counts, r.maxResultSize(false))
 		return result
 	}
 }
@@ -40,17 +41,17 @@ func (r *ToolRunner) toolCaller(parentID string, rr RoundRef, round RoundDecisio
 // workflow's limits, as countRound decides for the model's calls.
 func (r *ToolRunner) callForTool(
 	ctx context.Context, call types.MessageToolCall, rr RoundRef, round RoundDecision,
-) (result types.MessageToolResult, counts bool) {
+) (result tools.CalledToolResult, counts bool) {
 	decision := r.ClassifyRound([]types.MessageToolCall{call}, round.excluded)
 	if _, unavailable := decision.refusal(call.Name); unavailable {
-		return *r.executeSingleToolCall(ctx, call, rr, decision).message.ToolResult, false
+		return called(r.executeSingleToolCall(ctx, call, rr, decision)), false
 	}
 	if round.takeCall != nil && !round.takeCall() {
-		return *overBudgetResults([]types.MessageToolCall{call})[0].ToolResult, false
+		return called(toolCallResult{message: overBudgetResults([]types.MessageToolCall{call})[0]}), false
 	}
 	settle, stop := round.gate.admitNested()
 	if stop != nil {
-		return *r.limitRefusal(ctx, call, stop, rr).message.ToolResult, false
+		return called(r.limitRefusal(ctx, call, stop, rr)), false
 	}
 	defer func() { settle(counts) }()
 	select {
@@ -60,10 +61,21 @@ func (r *ToolRunner) callForTool(
 	}
 	// The tool may have returned a moment before ctx ends for it.
 	if err := cmp.Or(ctx.Err(), round.made.returned.Err()); err != nil {
-		return tools.ErrorResult(call.ID, call.Name, err), false
+		return tools.CalledToolResult{MessageToolResult: tools.ErrorResult(call.ID, call.Name, err)}, false
 	}
 	res := r.executeSingleToolCall(ctx, call, rr, decision)
-	return *res.message.ToolResult, !res.unavailable
+	return called(res), !res.unavailable
+}
+
+// called is what the tool that made a call is given of its outcome.
+func called(res toolCallResult) tools.CalledToolResult {
+	return tools.CalledToolResult{MessageToolResult: *res.message.ToolResult, JSON: res.json}
+}
+
+// isJSONValue reports whether a tool returned a JSON value other than a string.
+func isJSONValue(res *tools.ToolExecutionResult) bool {
+	return res.Status == tools.ToolStatusComplete && len(res.Parts) == 0 &&
+		!bytes.HasPrefix(bytes.TrimSpace(res.Content), []byte(`"`)) && json.Valid(res.Content)
 }
 
 // nestedCalls records the calls a tool makes to other tools.

@@ -215,6 +215,8 @@ type toolCallResult struct {
 	// nestedCounted is how many of the calls the call made to other tools count
 	// toward the workflow's limits.
 	nestedCounted int
+	// json is tools.CalledToolResult.JSON.
+	json bool
 }
 
 // toolLabels returns the Labels from the ToolDescriptor for the given tool name,
@@ -746,7 +748,7 @@ func (r *ToolRunner) executeSingleToolCall(
 
 	r.runAfterToolHooks(ctx, toolReq, result, startTime)
 
-	return toolCallResult{message: resultMsg}
+	return toolCallResult{message: resultMsg, json: isJSONValue(asyncResult)}
 }
 
 // execute runs call, admitted by admit: on its toolset entry's executor

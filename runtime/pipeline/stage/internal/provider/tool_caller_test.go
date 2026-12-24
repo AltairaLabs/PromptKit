@@ -59,6 +59,10 @@ func (e *callingExecutor) ExecuteCallAsync(
 		e.count(1)
 		time.Sleep(5 * time.Millisecond)
 		e.count(-1)
+	case "raw":
+		var args struct{ Raw string }
+		_ = json.Unmarshal(call.Args, &args)
+		return &tools.ToolExecutionResult{Status: tools.ToolStatusComplete, Content: json.RawMessage(args.Raw)}, nil
 	case "chart":
 		e.ran = append(e.ran, call.ID)
 		return &tools.ToolExecutionResult{
@@ -99,7 +103,7 @@ func callingTurn(
 	exec := &callingExecutor{program: program}
 	registry := tools.NewRegistry()
 	registry.RegisterExecutor(exec)
-	for _, name := range []string{"program", "lookup", "later", "broken", "denied", "approved", "hidden", "blocked", "slow", "chart", "wait"} {
+	for _, name := range []string{"program", "lookup", "later", "broken", "denied", "approved", "hidden", "blocked", "slow", "chart", "wait", "raw"} {
 		require.NoError(t, registry.Register(&tools.ToolDescriptor{
 			Name: name, Description: name, InputSchema: json.RawMessage(`{"type":"object"}`), Mode: "calling"}))
 	}
@@ -408,6 +412,24 @@ func TestCallTool_ThenDefers(t *testing.T) {
 			assert.Len(t, out.Results[0].NestedToolCalls(), 1)
 		}
 	}
+}
+
+// Text is told from a JSON value by what the tool returned: "90210" as a string is
+// text, and so is a JSON file's content.
+func TestCallTool_TextOrValue(t *testing.T) {
+	got := map[string]bool{}
+	turn, _ := callingTurn(t, nil, func(ctx context.Context, call tools.ToolCall) {
+		for _, raw := range []string{`"90210"`, `"{}"`, `{"a":1}`, `[1]`, `false`, `null`, `7`, ``, `not JSON`} {
+			got[raw] = call.CallTool(ctx, "raw", json.RawMessage(fmt.Sprintf(`{"raw":%q}`, raw))).JSON
+		}
+		got["error"] = call.CallTool(ctx, "broken", nil).JSON
+		got["refused"] = call.CallTool(ctx, "hidden", nil).JSON
+	})
+	turn.RunRound(t.Context(), []types.MessageToolCall{programCall("p")}, RoundRef{Round: 1})
+	assert.Equal(t, map[string]bool{
+		`"90210"`: false, `"{}"`: false, `{"a":1}`: true, `[1]`: true, `false`: true, `null`: true, `7`: true,
+		``: false, `not JSON`: false, "error": false, "refused": false,
+	}, got)
 }
 
 // The size limit is for what goes into the conversation. The tool is given the whole
