@@ -315,6 +315,7 @@ func (c *Conversation) modelResult(
 	opts := tools.ModelResultOptions{ToolName: call.Name, Rewrite: rewrite}
 	if c.toolRegistry != nil {
 		opts.MaxSize = c.toolRegistry.MaxToolResultSize()
+		opts.Indent = c.toolRegistry.IndentsResults()
 	}
 	return tools.BuildModelResult(raw, res.Parts, opts)
 }

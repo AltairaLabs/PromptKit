@@ -118,6 +118,7 @@ verified:
     - runtime/tools/http_executor.go
     - runtime/tools/http_mapping.go
     - runtime/tools/registry.go
+    - runtime/tools/result_text.go
     - runtime/tools/types.go
     - runtime/toolset/catalog.go
     - runtime/toolset/compute.go
@@ -160,6 +161,17 @@ are grouped by the release that first contained the change, newest first.
 Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
+
+### Tools: JSON results are sent to the model without extra spaces
+
+A tool result that is a JSON object or list was laid out over indented lines for the model. It is now compact, with the same values and the same order of keys: `{"id":7,"status":"open"}`. In our tests that took 28% to 54% fewer tokens, depending on the data and the provider. `<`, `>` and `&` in it are now written as they are, and not as `\u003c`. Results that are text are unchanged, and so are results already in a stored conversation.
+
+| If you | Then |
+|---|---|
+| Match a tool result's text in an eval, such as `tool_result_includes` with `"status": "open"` | nothing to do: these evals match a JSON result in either layout. The exception is a result that is no longer valid JSON, because it was cut at the size limit or a hook put text around it: match it without the space |
+| Match it in an eval of your own | match both, or parse the JSON |
+| Rewrite results in a hook, or read them from events or an AG-UI client, as text laid out over lines | parse the JSON, or keep the old layout |
+| Need the old layout | pass `sdk.WithToolRegistry(tools.NewRegistry(tools.WithIndentedResults()))` |
 
 ### SDK: a response's cost is that of its turn
 

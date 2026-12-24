@@ -151,7 +151,7 @@ func TestCallTool_IsHeldToTheModelsRules(t *testing.T) {
 	require.Len(t, out.Results, 1, "the model is given the program's result alone")
 	assert.Empty(t, out.Pending)
 	assert.Equal(t, map[string]string{
-		"p.1 lookup":   "ok {\n  \"n\": 1\n}",
+		"p.1 lookup":   `ok {"n":1}`,
 		"p.2 missing":  "tool not found: missing",
 		"p.3 hidden":   NotAvailableRefusal("hidden"),
 		"p.4 lookup":   "ok {}",
@@ -294,7 +294,7 @@ func TestCallTool_IsRecorded(t *testing.T) {
 	var stored types.Message
 	require.NoError(t, json.Unmarshal(raw, &stored))
 	assert.Equal(t, []types.NestedToolCall{
-		{ID: "p.1", Name: "chart", Args: json.RawMessage(`{"n":1}`), Ran: true, Result: "{\n  \"n\": 1\n}"},
+		{ID: "p.1", Name: "chart", Args: json.RawMessage(`{"n":1}`), Ran: true, Result: `{"n":1}`},
 		{ID: "p.2", Name: "denied", Args: json.RawMessage(`{}`), Result: "Tool denied blocked by hook: not today", Error: "Tool denied blocked by hook: not today", ErrorType: types.ToolErrorApproval},
 		{ID: "p.3", Name: "broken", Args: json.RawMessage(`{}`), Ran: true, Result: "Tool execution failed: it broke", Error: "it broke", ErrorType: types.ToolErrorExecution},
 	}, stored.NestedToolCalls())

@@ -274,7 +274,7 @@ func TestDuplexToolParity_CallExecutorReceivesTheConversationsCaller(t *testing.
 	got := firstToolResponses(t, conv, provider, "refund it")
 
 	require.Len(t, got, 1)
-	assert.Equal(t, providers.ToolResponse{ToolCallID: "call_1", Result: "{\n  \"ok\": true\n}"}, got[0])
+	assert.Equal(t, providers.ToolResponse{ToolCallID: "call_1", Result: `{"ok":true}`}, got[0])
 	calls := exec.recorded()
 	require.Len(t, calls, 1)
 	assert.Equal(t, "call_1", calls[0].ID)
@@ -334,7 +334,7 @@ func TestDuplexToolParity_OnToolAsyncCallAfterOpenRunsWithCallerAndCallID(t *tes
 	got := firstToolResponses(t, conv, provider, "refund it")
 
 	require.Len(t, got, 1)
-	assert.Equal(t, providers.ToolResponse{ToolCallID: "call_9", Result: "{\n  \"status\": \"refunded\"\n}"}, got[0])
+	assert.Equal(t, providers.ToolResponse{ToolCallID: "call_9", Result: `{"status":"refunded"}`}, got[0])
 	mu.Lock()
 	defer mu.Unlock()
 	require.Len(t, checked, 1)
@@ -382,7 +382,7 @@ func TestDuplexToolParity_HostDeclaredAsyncToolAfterOpenRuns(t *testing.T) {
 
 	require.Len(t, got, 1)
 	assert.Equal(t, providers.ToolResponse{
-		ToolCallID: "call_1", Result: "{\n  \"order\": \"ORD-5\",\n  \"state\": \"shipped\"\n}",
+		ToolCallID: "call_1", Result: `{"order":"ORD-5","state":"shipped"}`,
 	}, got[0])
 }
 

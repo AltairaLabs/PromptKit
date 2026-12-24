@@ -126,8 +126,8 @@ func openDeactivateConv(
 var (
 	baseSkillTools   = []string{"lookup_order", "skill__activate", "skill__deactivate", "skill__read_resource"}
 	grantedTools     = append(append([]string(nil), baseSkillTools...), "refund")
-	activationResult = "{\n  \"added_tools\": [\n    \"refund\"\n  ],\n  \"instructions\": \"Follow the refund policy.\"\n}"
-	revokedResult    = "{\n  \"removed_tools\": [\n    \"refund\"\n  ]\n}"
+	activationResult = `{"added_tools":["refund"],"instructions":"Follow the refund policy."}`
+	revokedResult    = `{"removed_tools":["refund"]}`
 )
 
 func TestSkillsDeactivate_ModesThroughAConversation(t *testing.T) {
@@ -149,7 +149,7 @@ func TestSkillsDeactivate_ModesThroughAConversation(t *testing.T) {
 		},
 		{
 			mode: skills.DeactivateNoop, activeAfter: nil,
-			deactivated: "{\n  \"removed_tools\": []\n}", refundResult: "refunded", lastActivated: activationResult,
+			deactivated: `{"removed_tools":[]}`, refundResult: "refunded", lastActivated: activationResult,
 			active: []string{"refund-processing"}, revoked: []string{},
 		},
 		{

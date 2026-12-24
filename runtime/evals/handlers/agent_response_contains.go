@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 )
@@ -40,7 +39,7 @@ func (h *AgentResponseContainsHandler) Eval(
 			continue
 		}
 		resultStr := asString(tc.Result)
-		if strings.Contains(resultStr, contains) {
+		if resultContains(resultStr, contains) {
 			return &evals.EvalResult{
 				Type:        h.Type(),
 				Score:       boolScore(true),
@@ -54,7 +53,7 @@ func (h *AgentResponseContainsHandler) Eval(
 	for i := range evalCtx.Messages {
 		msg := &evalCtx.Messages[i]
 		if msg.Role == roleTool && msg.ToolResult != nil && msg.ToolResult.Name == agent {
-			if strings.Contains(msg.ToolResult.GetTextContent(), contains) {
+			if resultContains(msg.ToolResult.GetTextContent(), contains) {
 				return &evals.EvalResult{
 					Type:        h.Type(),
 					Score:       boolScore(true),

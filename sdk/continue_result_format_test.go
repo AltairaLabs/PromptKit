@@ -79,13 +79,13 @@ func approve(ctx context.Context, conv *Conversation, id string) error {
 // it ran itself: indented, with a large integer exact.
 func TestContinue_FormatsApprovedResultAsATextTurnDoes(t *testing.T) {
 	got := heldCallContinued(t, bigID, approve)
-	assert.Equal(t, "{\n  \"id\": 9007199254740993\n}", got.GetTextContent())
+	assert.Equal(t, `{"id":9007199254740993}`, got.GetTextContent())
 }
 
 // A result over the registry's size limit is cut as the stage cuts one.
 func TestContinue_TruncatesAnApprovedResultOverTheSizeLimit(t *testing.T) {
 	got := heldCallContinued(t, bigID, approve, limitedTools(t, 10, "send_message"))
-	assert.Equal(t, "{\n  \"id\": \n... [truncated, 28 bytes exceeded limit of 10 bytes]", got.GetTextContent())
+	assert.Equal(t, "{\"id\":9007\n... [truncated, 23 bytes exceeded limit of 10 bytes]", got.GetTextContent())
 }
 
 // A multimodal resolution reaches the model as its parts, never as "<nil>".
@@ -116,10 +116,10 @@ func TestContinue_ResultWithoutJSONIsFormattedAsJSON(t *testing.T) {
 	call := types.MessageToolCall{ID: "c1", Name: "t"}
 	got, err := conv.modelResult(call, &sdktools.ToolResolution{Result: map[string]any{"a": "b"}}, nil)
 	require.NoError(t, err)
-	assert.Equal(t, "{\n  \"a\": \"b\"\n}", got.Text)
+	assert.Equal(t, `{"a":"b"}`, got.Text)
 	got, err = conv.modelResult(call, &sdktools.ToolResolution{Result: map[string]any{"a": "bbbbbbbbbb"}}, nil)
 	require.NoError(t, err)
-	assert.Equal(t, "{\n  \"a\": \"bbbb\n... [truncated, 23 bytes exceeded limit of 14 bytes]", got.Text)
+	assert.Equal(t, "{\"a\":\"bbbbbbbb\n... [truncated, 18 bytes exceeded limit of 14 bytes]", got.Text)
 }
 
 // The same oversized result reaches the model identically whether the pipeline

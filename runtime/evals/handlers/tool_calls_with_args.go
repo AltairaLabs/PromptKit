@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"regexp"
-	"strings"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 )
@@ -136,9 +135,8 @@ func validateResultConstraints(
 	}
 
 	if len(resultIncludes) > 0 {
-		resultLower := strings.ToLower(tc.Result)
 		for _, pattern := range resultIncludes {
-			if !strings.Contains(resultLower, strings.ToLower(pattern)) {
+			if !resultContainsFold(tc.Result, pattern) {
 				violations = append(violations, map[string]any{
 					keyType: "result_missing_pattern", valueKeyTool: tc.Name, keyPattern: pattern,
 				})
@@ -153,7 +151,7 @@ func validateResultConstraints(
 				keyType: "invalid_result_pattern", valueKeyTool: tc.Name,
 				keyPattern: resultMatches, valueKeyError: err.Error(),
 			})
-		} else if !re.MatchString(tc.Result) {
+		} else if !resultMatchesRegexp(tc.Result, re) {
 			violations = append(violations, map[string]any{
 				keyType: "result_pattern_mismatch", valueKeyTool: tc.Name, keyPattern: resultMatches,
 			})

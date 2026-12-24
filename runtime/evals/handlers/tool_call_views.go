@@ -116,11 +116,10 @@ func coreToolResultIncludes(
 			continue
 		}
 
-		resultLower := strings.ToLower(tc.Result)
 		allFound := true
 		var missing []string
 		for _, p := range patterns {
-			if !strings.Contains(resultLower, strings.ToLower(p)) {
+			if !resultContainsFold(tc.Result, p) {
 				allFound = false
 				missing = append(missing, p)
 			}
@@ -153,7 +152,7 @@ func coreToolResultMatches(
 		if tool != "" && tc.Name != tool {
 			continue
 		}
-		if re.MatchString(tc.Result) {
+		if resultMatchesRegexp(tc.Result, re) {
 			matchCount++
 		}
 	}
@@ -250,9 +249,8 @@ func checkChainResultIncludesView(tc *toolCallView, step chainStep, stepIndex in
 	if len(step.resultIncludes) == 0 {
 		return nil
 	}
-	resultLower := strings.ToLower(tc.Result)
 	for _, pattern := range step.resultIncludes {
-		if !strings.Contains(resultLower, strings.ToLower(pattern)) {
+		if !resultContainsFold(tc.Result, pattern) {
 			return chainStepFailure(stepIndex, step.tool,
 				fmt.Sprintf("result missing pattern %q", pattern),
 				map[string]any{"missing_pattern": pattern})
@@ -271,7 +269,7 @@ func checkChainResultMatchesView(tc *toolCallView, step chainStep, stepIndex int
 			fmt.Sprintf("invalid regex %q", step.resultMatches),
 			map[string]any{valueKeyError: err.Error()})
 	}
-	if !re.MatchString(tc.Result) {
+	if !resultMatchesRegexp(tc.Result, re) {
 		return chainStepFailure(stepIndex, step.tool,
 			"result does not match pattern",
 			map[string]any{keyPattern: step.resultMatches})

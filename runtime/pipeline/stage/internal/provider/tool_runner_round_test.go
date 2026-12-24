@@ -113,7 +113,7 @@ func TestToolTurn_RunRound_RunnerWithoutEligibilityIsNotGated(t *testing.T) {
 	out := turn.RunRound(context.Background(), []types.MessageToolCall{dangerCall("c1")}, RoundRef{Round: 1})
 
 	assert.Equal(t, []types.Message{
-		types.NewToolResultMessage(types.NewTextToolResult("c1", "danger", "{\n  \"result\": \"mock response\"\n}")),
+		types.NewToolResultMessage(types.NewTextToolResult("c1", "danger", `{"result":"mock response"}`)),
 	}, out.Results, "the mock tool ran and returned its output")
 }
 

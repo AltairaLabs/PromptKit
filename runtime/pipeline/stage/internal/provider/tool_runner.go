@@ -999,6 +999,7 @@ func (r *ToolRunner) buildToolResult(
 		result, err := tools.BuildModelResult(asyncResult.Content, asyncResult.Parts, tools.ModelResultOptions{
 			ToolName: call.Name,
 			MaxSize:  maxSize,
+			Indent:   r.Registry != nil && r.Registry.IndentsResults(),
 			Rewrite:  rewrite,
 		})
 		if err != nil {

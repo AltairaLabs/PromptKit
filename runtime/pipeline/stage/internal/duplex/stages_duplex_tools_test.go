@@ -697,7 +697,7 @@ func streamErrors(elems []core.StreamElement) []error {
 	return out
 }
 
-const weatherResult = "{\n  \"temp\": 21\n}"
+const weatherResult = `{"temp":21}`
 
 func TestDuplexTools_ExecutesCallAndSendsRegistryResult(t *testing.T) {
 	bus := events.NewEventBus()

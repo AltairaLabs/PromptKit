@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -18,19 +19,20 @@ func TestFormatResultText(t *testing.T) {
 		want string
 	}{
 		{"string is unquoted", `"shipped"`, "shipped"},
-		{"object is indented, keys sorted", `{"b":1,"a":"x"}`, "{\n  \"a\": \"x\",\n  \"b\": 1\n}"},
-		{"array is indented", `["a","b"]`, "[\n  \"a\",\n  \"b\"\n]"},
+		{"object is compact, keys sorted", `{ "b": 1, "a": "x" }`, `{"a":"x","b":1}`},
+		{"array is compact", "[\n  \"a\",\n  \"b\"\n]", `["a","b"]`},
+		{"markup is written as it is", `{"a":"\u003cb\u003e \u0026 \\u003c"}`, `{"a":"<b> & \\u003c"}`},
 		{"small integer", `42`, "42"},
 		{"round integer keeps its digits", `10000000`, "10000000"},
 		{"integer beyond float precision stays exact", `9007199254740993`, "9007199254740993"},
 		{"large integer inside an object stays exact",
-			`{"id":9007199254740993}`, "{\n  \"id\": 9007199254740993\n}"},
+			`{"id":9007199254740993}`, `{"id":9007199254740993}`},
 		{"fraction", `1.5`, "1.5"},
 		{"boolean", `true`, "true"},
 		{"empty string renders as two quotes", `""`, `""`},
 		{"empty raw JSON renders as two quotes", ``, `""`},
 		{"null renders as null", `null`, "null"},
-		{"null inside an object", `{"a":null}`, "{\n  \"a\": null\n}"},
+		{"null inside an object", `{"a":null}`, `{"a":null}`},
 		{"text that is not JSON passes through", `plain text`, "plain text"},
 		{"JSON followed by text passes through", `{"a":1} trailing`, `{"a":1} trailing`},
 	}
@@ -54,6 +56,29 @@ func TestTruncateResultText(t *testing.T) {
 	// Bytes that are not UTF-8 keep their prefix: only a character's width is backed over.
 	junk := "ab\x80\x80\x80\x80\x80\x80"
 	assert.Equal(t, "ab\x80\x80\x80\n... [truncated, 8 bytes exceeded limit of 5 bytes]", TruncateResultText("t", junk, 5))
+}
+
+// ModelResultOptions.Indent lays JSON out over lines, and changes nothing else.
+func TestBuildModelResult_Indent(t *testing.T) {
+	for raw, want := range map[string]string{
+		`{"b":[1],"a":"<b>"}`: "{\n  \"a\": \"<b>\",\n  \"b\": [\n    1\n  ]\n}",
+		`"text"`:              "text",
+		`null`:                "null",
+	} {
+		got, err := BuildModelResult(json.RawMessage(raw), nil, ModelResultOptions{Indent: true})
+		require.NoError(t, err)
+		assert.Equal(t, want, got.Text)
+	}
+}
+
+// The registry's setting is its children's too, as its size limit is.
+func TestWithIndentedResults(t *testing.T) {
+	assert.False(t, NewRegistry().IndentsResults())
+	r := NewRegistry(WithIndentedResults())
+	assert.True(t, r.IndentsResults())
+	assert.True(t, r.Child().IndentsResults())
+	assert.True(t, r.Fork().IndentsResults())
+	assert.True(t, r.Detached().IndentsResults())
 }
 
 func TestBuildModelResult(t *testing.T) {

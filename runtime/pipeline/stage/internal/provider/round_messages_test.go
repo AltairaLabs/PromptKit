@@ -87,7 +87,7 @@ func TestStreamingToolLoop_ReportsEachRoundAsItHappens(t *testing.T) {
 	elems, err := runProviderStage(t, stg, "where is 42?")
 	require.NoError(t, err)
 
-	const result = "{\n  \"result\": \"mock response\"\n}"
+	const result = `{"result":"mock response"}`
 	assert.Equal(t, []string{
 		"text Let me ",
 		"text look.",

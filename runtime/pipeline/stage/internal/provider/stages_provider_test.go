@@ -3167,7 +3167,7 @@ func TestProviderStage_HandleToolResult_ValuesStayExact(t *testing.T) {
 		`9007199254740993`:        "9007199254740993",
 		`10000000`:                "10000000",
 		`null`:                    "null",
-		`{"id":9007199254740993}`: "{\n  \"id\": 9007199254740993\n}",
+		`{"id":9007199254740993}`: `{"id":9007199254740993}`,
 	} {
 		result := stage.handleToolResult(call, &tools.ToolExecutionResult{
 			Status: tools.ToolStatusComplete, Content: []byte(content),

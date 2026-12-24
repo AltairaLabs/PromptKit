@@ -117,7 +117,7 @@ func TestResolveTool_ValidResultIsCoercedAsInTurn(t *testing.T) {
 	inTurn, _ := sendMessageResult(t, valid, false)
 	approved, resolution := sendMessageResult(t, valid, true)
 
-	assert.Equal(t, "{\n  \"sent\": 9007199254740992\n}", inTurn.GetTextContent())
+	assert.Equal(t, `{"sent":9007199254740992}`, inTurn.GetTextContent())
 	assert.Equal(t, inTurn.GetTextContent(), approved.GetTextContent())
 	assert.Empty(t, approved.Error)
 	assert.NoError(t, resolution.Error)
@@ -131,7 +131,7 @@ func TestResolveTool_ValidResultIsCoercedAsInTurn(t *testing.T) {
 func TestResolveTool_RewriterSeesTheValidatedResult(t *testing.T) {
 	rw := &wrappingRewriter{}
 	approved, _ := sendMessageResult(t, json.RawMessage(`{"sent":9007199254740993}`), true, WithToolHook(rw))
-	assert.Equal(t, "<redacted:{\n  \"sent\": 9007199254740992\n}>", approved.GetTextContent())
+	assert.Equal(t, `<redacted:{"sent":9007199254740992}>`, approved.GetTextContent())
 	require.Len(t, rw.requests(), 1)
 
 	rw = &wrappingRewriter{}
@@ -303,7 +303,7 @@ func TestResolveTool_ContinueAndResumeGiveTheSameApprovedResult(t *testing.T) {
 		return ""
 	}
 	continued := given(false)
-	assert.Equal(t, "{\n  \"sent\": \"yes\"\n}", continued)
+	assert.Equal(t, `{"sent":"yes"}`, continued)
 	assert.Equal(t, continued, given(true))
 }
 

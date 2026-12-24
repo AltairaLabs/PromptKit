@@ -69,7 +69,7 @@ func TestSend_MockToolPresentsItsMockOutputs(t *testing.T) {
 	results := toolResultsOf(resp.TurnMessages())
 	require.Len(t, results, 1)
 	assert.Equal(t, []types.PresentedOutput{chartOutput, reportOutput}, results[0].Outputs)
-	assert.Equal(t, "{\n  \"status\": \"shipped\"\n}", results[0].GetTextContent())
+	assert.Equal(t, `{"status":"shipped"}`, results[0].GetTextContent())
 }
 
 // tool_result_has_media counts a mock tool's presented outputs: the turn has

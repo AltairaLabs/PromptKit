@@ -37,6 +37,7 @@ func (r *Registry) Child(opts ...RegistryOption) *Registry {
 	r.mu.RLock()
 	child.defaultTimeoutMs = r.defaultTimeoutMs
 	child.maxToolResultSize = r.maxToolResultSize
+	child.indentResults = r.indentResults
 	child.rateLimiter = r.rateLimiter
 	r.mu.RUnlock()
 
@@ -221,6 +222,7 @@ func (r *Registry) Detached() *Registry {
 	r.mu.RLock()
 	d.defaultTimeoutMs = r.defaultTimeoutMs
 	d.maxToolResultSize = r.maxToolResultSize
+	d.indentResults = r.indentResults
 	d.rateLimiter = r.rateLimiter
 	r.mu.RUnlock()
 	d.takeMockExecutors(r)
