@@ -1184,10 +1184,23 @@ func (t *ToolTurn) RunRoundPastPending(
 	return t.runRound(ctx, calls, rr, true)
 }
 
+// withArguments is calls with {} for the arguments of a call that has none, which
+// a provider may send as empty text. No tool can read that.
+func withArguments(calls []types.MessageToolCall) []types.MessageToolCall {
+	calls = slices.Clone(calls)
+	for i := range calls {
+		if len(calls[i].Args) == 0 {
+			calls[i].Args = json.RawMessage("{}")
+		}
+	}
+	return calls
+}
+
 // runRound is RunRound, going on past held calls when pastPending is set.
 func (t *ToolTurn) runRound(
 	ctx context.Context, calls []types.MessageToolCall, rr RoundRef, pastPending bool,
 ) RoundOutcome {
+	calls = withArguments(calls)
 	// What the model may call is decided once, before any call runs.
 	refused := t.r.ClassifyRound(calls, t.Excluded)
 	plan := t.planRound(calls, refused)

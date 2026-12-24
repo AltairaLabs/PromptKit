@@ -447,8 +447,12 @@ func (p *Provider) streamBoundResponse(
 						// Handle tool call input JSON delta
 						if currentToolCallIndex >= 0 && currentToolCallIndex < len(accumulatedToolCalls) {
 							currentToolCallJSON.WriteString(deltaEvent.Delta.PartialJSON)
-							// Update the tool call args with accumulated JSON
-							accumulatedToolCalls[currentToolCallIndex].Args = json.RawMessage(currentToolCallJSON.String())
+							// Update the tool call args with accumulated JSON. A call
+							// without arguments has only an empty delta, and keeps
+							// its {}.
+							if currentToolCallJSON.Len() > 0 {
+								accumulatedToolCalls[currentToolCallIndex].Args = json.RawMessage(currentToolCallJSON.String())
+							}
 							// Emit chunk with updated tool calls
 							outChan <- providers.StreamChunk{
 								Content:    sb.String(),
