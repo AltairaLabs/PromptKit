@@ -71,12 +71,34 @@ func Record(msgs []types.Message, res *CompactResult) []types.Message {
 	return kept
 }
 
-// sameToModel reports whether the model is sent the same for both messages. It is sent
-// the tool result of one that has it, whatever the message's own text.
-func sameToModel(a, b types.Message) bool {
-	if a.ToolResult != nil && b.ToolResult != nil {
-		a.Content, b.Content = "", ""
-		a.Parts, b.Parts = nil, nil
+// sameToModel reports whether the model is sent the same for both messages.
+func sameToModel(a, b types.Message) bool { return reflect.DeepEqual(asSent(a), asSent(b)) }
+
+// asSent returns msg with its text in one place. The model is sent the tool result of a
+// message that has one, whatever the message's own text, and text is the same to it in
+// Content as in Parts.
+func asSent(msg types.Message) types.Message {
+	switch isMedia := func(p types.ContentPart) bool { return p.Type != types.ContentTypeText }; {
+	case msg.ToolResult != nil:
+		msg.Content, msg.Parts = "", nil
+	case !slices.ContainsFunc(msg.Parts, isMedia):
+		msg.Content, msg.Parts = msg.GetContent(), nil
 	}
-	return reflect.DeepEqual(a, b)
+	return msg
+}
+
+// KeepEdits returns msgs with the changes made to sent, their ModelView, since: a hook
+// may rewrite a request's messages, to redact them for one. A folded message that was
+// changed is left folded, as the change cannot be made to the whole one.
+func KeepEdits(msgs, sent []types.Message) []types.Message {
+	if len(msgs) != len(sent) {
+		return msgs
+	}
+	was := ModelView(msgs)
+	for i := range msgs {
+		if _, ok := folded(&msgs[i]); !ok || !reflect.DeepEqual(was[i], sent[i]) {
+			msgs[i] = sent[i]
+		}
+	}
+	return msgs
 }

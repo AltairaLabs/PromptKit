@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -87,7 +86,7 @@ func formatToolCallViews(calls []toolCallView) string {
 			fmt.Fprintf(&b, "  Arguments: %s\n", string(argsJSON))
 		}
 
-		if result := cmp.Or(tc.Compacted, tc.Result); result != "" {
+		if result := tc.sentResult(); result != "" {
 			fmt.Fprintf(&b, "  Result: %s\n", result)
 		} else {
 			b.WriteString("  Result: (none)\n")

@@ -543,6 +543,15 @@ func (m *Message) GetContent() string {
 	return m.Content
 }
 
+// ModelContent returns the content of the message as the model is sent it: what context
+// compaction folded it to (MetaCompacted), or GetContent when it was not folded.
+func (m *Message) ModelContent() string {
+	if folded, ok := m.Meta[MetaCompacted].(string); ok {
+		return folded
+	}
+	return m.GetContent()
+}
+
 // StripReasoning returns copies of msgs with Reasoning cleared, for persistence
 // or export paths that must not retain model reasoning (the default behavior;
 // see Message.Reasoning). The input slice and its messages are not mutated.

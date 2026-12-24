@@ -1525,8 +1525,10 @@ func (s *ProviderStage) executeMultiRound(
 		}
 		loop.compactBeforeRound(round)
 		rr := RoundRef{Round: round, ProviderCallID: NewProviderCallID()}
+		sent := loop.modelMessages()
 		response, hasToolCalls, err := s.executeRound(
-			ctx, loop.modelMessages(), acc.systemPrompt, loop.providerTools, loop.toolChoice, rr, acc.metadata)
+			ctx, sent, acc.systemPrompt, loop.providerTools, loop.toolChoice, rr, acc.metadata)
+		loop.messages = compaction.KeepEdits(loop.messages, sent)
 		if err != nil {
 			return loop.messages, err
 		}
@@ -2132,6 +2134,7 @@ func (s *ProviderStage) executeStreamingMultiRound(
 			reportsEnd:     loop.reportsRounds,
 		}
 		response, hasToolCalls, err := s.executeStreamingRound(ctx, params, output)
+		loop.messages = compaction.KeepEdits(loop.messages, params.messages)
 		if err != nil {
 			return loop.keepInterruptedReply(ctx, &response, round), err
 		}

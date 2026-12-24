@@ -112,6 +112,20 @@ func TestRecord_FoldOfPartsOnly(t *testing.T) {
 	assert.Equal(t, "[folded]", ModelView(marked)[2].GetContent())
 }
 
+// A user message sent with Send has its text in a part, and may be shortened there.
+func TestRecord_FoldOfUserText(t *testing.T) {
+	msgs := viewMessages()
+	msgs[0] = types.Message{Role: "user", Parts: []types.ContentPart{types.NewTextPart("a long question")}}
+	res := foldAt(msgs, map[int]string{2: "[read]"})
+	res.Messages[0].Parts = []types.ContentPart{types.NewTextPart("a question")}
+	marked := Record(msgs, res)
+	view := ModelView(marked)
+	assert.Equal(t, "a long question", marked[0].GetContent())
+	assert.Equal(t, "a long result", marked[2].GetContent())
+	assert.Equal(t, "a question", view[0].GetContent())
+	assert.Equal(t, "[read]", view[2].GetContent())
+}
+
 // What the model is sent has no mark, so nothing applies it a second time over what a
 // strategy wrote since.
 func TestModelView_HasNoMarks(t *testing.T) {

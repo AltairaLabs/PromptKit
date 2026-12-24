@@ -52,7 +52,7 @@ func renderSessionTranscript(evalCtx *evals.EvalContext) string {
 		if role == "system" || role == roleTool {
 			continue
 		}
-		content := strings.TrimSpace(msg.GetContent())
+		content := strings.TrimSpace(msg.ModelContent())
 		if content == "" {
 			continue
 		}
@@ -92,7 +92,7 @@ func collectAssistantContent(
 	for i := range evalCtx.Messages {
 		msg := &evalCtx.Messages[i]
 		if strings.EqualFold(msg.Role, roleAssistant) {
-			parts = append(parts, msg.GetContent())
+			parts = append(parts, msg.ModelContent())
 		}
 	}
 	return strings.Join(parts, "\n")

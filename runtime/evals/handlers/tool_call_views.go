@@ -47,8 +47,16 @@ type toolCallView struct {
 	Result string
 	Error  string
 	Index  int
-	// Compacted is what the model was sent in place of Result, if anything.
-	Compacted string
+
+	compacted *string // what the model was sent in place of Result, if folded
+}
+
+// sentResult is the result as the model was sent it.
+func (v *toolCallView) sentResult() string {
+	if v.compacted != nil {
+		return *v.compacted
+	}
+	return v.Result
 }
 
 // viewsFromRecords converts ToolCallRecords to normalized views.
@@ -60,9 +68,8 @@ func viewsFromRecords(records []evals.ToolCallRecord) []toolCallView {
 			Args:  r.Arguments,
 			Error: r.Error,
 			Index: r.TurnIndex,
-		}
-		if r.Compacted != nil {
-			views[i].Compacted = *r.Compacted
+
+			compacted: r.Compacted,
 		}
 		if r.Result != nil {
 			views[i].Result = stringifyResult(r.Result)

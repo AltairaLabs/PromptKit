@@ -81,31 +81,26 @@ func buildExternalRequest(
 	return req
 }
 
-// buildMessageViews converts eval context messages to simplified message views.
+// buildMessageViews converts eval context messages to simplified message views, with
+// the content the model was sent: a whole conversation may not fit a judge.
 func buildMessageViews(evalCtx *evals.EvalContext) []messageView {
 	views := make([]messageView, 0, len(evalCtx.Messages))
 	for i := range evalCtx.Messages {
 		msg := &evalCtx.Messages[i]
 		views = append(views, messageView{
 			Role:    msg.Role,
-			Content: msg.GetContent(),
+			Content: msg.ModelContent(),
 		})
 	}
 	return views
 }
 
-// buildToolCallViews converts eval context tool calls to simplified views.
+// buildToolCallViews converts eval context tool calls to simplified views, with the
+// results the model was sent.
 func buildToolCallViews(evalCtx *evals.EvalContext) []toolCallView {
-	views := make([]toolCallView, 0, len(evalCtx.ToolCalls))
-	for i := range evalCtx.ToolCalls {
-		tc := &evalCtx.ToolCalls[i]
-		views = append(views, toolCallView{
-			Index:  tc.TurnIndex,
-			Name:   tc.ToolName,
-			Args:   tc.Arguments,
-			Result: fmt.Sprintf("%v", tc.Result),
-			Error:  tc.Error,
-		})
+	views := viewsFromRecords(evalCtx.ToolCalls)
+	for i := range views {
+		views[i].Result = views[i].sentResult()
 	}
 	return views
 }
