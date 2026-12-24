@@ -14,10 +14,17 @@
 package tokenizer
 
 import (
+	"encoding/base64"
+	"image"
+	_ "image/gif"  // image sizes
+	_ "image/jpeg" // image sizes
+	_ "image/png"  // image sizes
 	"strings"
 	"sync"
 	"unicode"
 	"unicode/utf8"
+
+	_ "golang.org/x/image/webp" // image sizes
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -81,6 +88,8 @@ type HeuristicTokenCounter struct {
 	ratio     float64
 	wordsOnly bool // the ratio is the caller's own
 	mu        sync.RWMutex
+
+	flatImages bool // the model counts every image the same
 }
 
 // NewHeuristicTokenCounter creates a token counter for the specified model family.
@@ -89,7 +98,7 @@ func NewHeuristicTokenCounter(family ModelFamily) *HeuristicTokenCounter {
 	if !ok {
 		ratio = tokenRatios[ModelFamilyDefault]
 	}
-	return &HeuristicTokenCounter{ratio: ratio}
+	return &HeuristicTokenCounter{ratio: ratio, flatImages: family == ModelFamilyGemini}
 }
 
 // NewHeuristicTokenCounterWithRatio creates a token counter with a custom ratio.
@@ -245,9 +254,11 @@ const (
 
 	// Image tokens, from the counts of Claude, OpenAI and Gemini. Claude and OpenAI's
 	// current models count about one for every 750 pixels, up to a size they scale
-	// larger images down to, and Gemini about 1,100 for any image.
+	// larger images down to.
 	pixelsPerImageToken = 750
 	maxImageTokens      = 4500
+	// imageTokensGemini is for any image on Gemini.
+	imageTokensGemini = 1100
 	// imageTokensUnknownSize is for an image whose size is not known: between a
 	// 1024x768 one and a full-HD one.
 	imageTokensUnknownSize = 1500
@@ -379,7 +390,7 @@ func (h *HeuristicTokenCounter) countContentPart(part *types.ContentPart) int {
 		return 0
 
 	case types.ContentTypeImage:
-		return estimateImageTokens(part.Media)
+		return h.imageTokens(part.Media)
 
 	default:
 		// Audio, video, document — use a conservative estimate
@@ -391,19 +402,38 @@ func (h *HeuristicTokenCounter) countContentPart(part *types.ContentPart) int {
 	}
 }
 
-// estimateImageTokens returns an estimated token count for an image from its size,
-// when that is known. Detail "high" and "auto" count the same: they are the default.
-func estimateImageTokens(media *types.MediaContent) int {
-	switch {
-	case media == nil:
-		return imageTokensUnknownSize
-	case media.Detail != nil && *media.Detail == "low":
-		return imageTokensLowDetail
-	case media.Width == nil || media.Height == nil || *media.Width <= 0 || *media.Height <= 0:
-		return imageTokensUnknownSize
-	default:
-		return min(*media.Width**media.Height/pixelsPerImageToken, maxImageTokens)
+// imageTokens returns an estimated token count for an image from its size, when that
+// is known. Detail "high" and "auto" count the same: they are the default.
+func (h *HeuristicTokenCounter) imageTokens(media *types.MediaContent) int {
+	if h.flatImages {
+		return imageTokensGemini
 	}
+	if media == nil {
+		return imageTokensUnknownSize
+	}
+	if media.Detail != nil && *media.Detail == "low" {
+		return imageTokensLowDetail
+	}
+	if width, height, ok := imageSize(media); ok {
+		return min(width*height/pixelsPerImageToken, maxImageTokens)
+	}
+	return imageTokensUnknownSize
+}
+
+// imageSize returns the size of an image in pixels: what its data says, which is what is
+// sent, or else what media says.
+func imageSize(media *types.MediaContent) (width, height int, ok bool) {
+	if media.Data != nil {
+		// Reads the header only.
+		data := base64.NewDecoder(base64.StdEncoding, strings.NewReader(*media.Data))
+		if config, _, err := image.DecodeConfig(data); err == nil {
+			return config.Width, config.Height, true
+		}
+	}
+	if media.Width == nil || media.Height == nil || *media.Width <= 0 || *media.Height <= 0 {
+		return 0, 0, false
+	}
+	return *media.Width, *media.Height, true
 }
 
 // CountMessageTokensDefault is a convenience function that counts message
