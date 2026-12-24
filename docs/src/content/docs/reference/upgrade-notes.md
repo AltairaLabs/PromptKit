@@ -171,6 +171,7 @@ When context compaction folded a tool result, the folded text replaced it in the
 |---|---|---|
 | Use `rest_eval`, `a2a_eval` or an exec eval with tool calls | each `Result` is the result's text; it was a memory address for a result with content parts | nothing |
 | Save conversations with `WithStateStore` | a compacted conversation takes more space, as its results are saved whole. Results already saved folded stay so | nothing |
+| Use a provider hook | a result folded before it was first sent, as when many arrive at once, is saved folded, as before: no hook has seen the whole of it | nothing |
 | Look for `compacted` in the text of saved messages | it is no longer there | check `Meta[types.MetaCompacted]` |
 | Use `CollapsePairs`, or a strategy that removes messages | removed messages are still removed from the saved conversation, unless it has a message log | nothing |
 | Supply a strategy that adds messages, or changes more of one than its text | the saved conversation has what it returned, as before | nothing |

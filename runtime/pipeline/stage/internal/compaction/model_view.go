@@ -36,15 +36,33 @@ func ModelView(msgs []types.Message) []types.Message {
 	return view
 }
 
+// Copy returns msgs for a strategy to compact, which may write to what it is given.
+func Copy(msgs []types.Message) []types.Message {
+	out := slices.Clone(msgs)
+	for i := range out {
+		if out[i].ToolResult != nil {
+			result := *out[i].ToolResult
+			result.Parts = slices.Clone(result.Parts)
+			out[i].ToolResult = &result
+		}
+		out[i].Parts = slices.Clone(out[i].Parts)
+	}
+	return out
+}
+
 // Record returns msgs with what res did to ModelView(msgs): without the messages it
 // removed, and with the ones it folded whole and marked, so that the ModelView of what
-// it returns is res.Messages. It returns res.Messages themselves when marks cannot say
+// it returns is res.Messages. Of msgs from keep on, a folded one is just the folded one.
+// It returns res.Messages themselves when marks cannot say
 // what res did, as when a strategy wrote messages of its own.
-func Record(msgs []types.Message, res *CompactResult) []types.Message {
+func Record(msgs []types.Message, res *CompactResult, keep int) []types.Message {
 	kept := slices.Clone(msgs)
 	for i := len(kept) - 1; i >= 0; i-- {
 		if slices.Contains(res.RemovedIndices, i) {
 			kept = slices.Delete(kept, i, i+1)
+			if i < keep {
+				keep--
+			}
 		}
 	}
 	if len(kept) != len(res.Messages) {
@@ -61,14 +79,24 @@ func Record(msgs []types.Message, res *CompactResult) []types.Message {
 		if !sameToModel(was, is) {
 			return res.Messages
 		}
-		meta := maps.Clone(kept[i].Meta)
-		if meta == nil {
-			meta = map[string]any{}
+		if i >= keep {
+			kept[i] = is
+			continue
 		}
-		meta[types.MetaCompacted] = text
-		kept[i].Meta = meta
+		kept[i].Meta = withFold(kept[i].Meta, text)
 	}
 	return kept
+}
+
+// withFold returns a copy of meta marked with the text the model is sent.
+func withFold(meta map[string]any, text string) map[string]any {
+	marked := map[string]any{types.MetaCompacted: text}
+	for k, v := range meta {
+		if k != types.MetaCompacted {
+			marked[k] = v
+		}
+	}
+	return marked
 }
 
 // sameToModel reports whether the model is sent the same for both messages.

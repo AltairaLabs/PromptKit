@@ -1871,10 +1871,15 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 		input = tl.inputTokens(reserved)
 	}
 	before := len(tl.messages)
-	cr := compactor.Compact(tl.modelMessages(), input)
+	cr := compactor.Compact(compaction.Copy(tl.modelMessages()), input)
 	// The turn keeps what was folded whole, for the store and whoever reads the
-	// response. Only the model is sent the folded text.
-	tl.messages = compaction.Record(tl.messages, &cr)
+	// response. Only the model is sent the folded text. A provider hook may redact
+	// a message when it is first sent, so one that no hook has seen is not kept.
+	keep := len(tl.messages)
+	if tl.stage.hookRegistry.HasProviderHooks() {
+		keep = tl.sent.messages
+	}
+	tl.messages = compaction.Record(tl.messages, &cr, keep)
 	tl.movePersistedBoundary(before, &cr)
 	if cr.MessagesFolded > 0 && tl.stage.emitter != nil {
 		// Reported against the round whose results were compacted.

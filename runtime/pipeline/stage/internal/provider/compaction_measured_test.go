@@ -193,3 +193,23 @@ func TestCompactBeforeRound_StrategyWritesItsOwnMessages(t *testing.T) {
 	}
 	assert.Equal(t, []string{"a", "b", "c", "d", "e", "f"}, logged)
 }
+
+// foldInPlace folds the first message by writing to the messages it was given.
+type foldInPlace struct{}
+
+func (foldInPlace) TokenBudget() int { return 0 }
+func (foldInPlace) Compact(m []types.Message, _ int) compaction.CompactResult {
+	m[0].Content = "[folded]"
+	m[0].ToolResult.Parts = []types.ContentPart{types.NewTextPart("[folded]")}
+	return compaction.CompactResult{Messages: m, MessagesFolded: 1}
+}
+
+// The turn keeps a result whole also when the strategy writes to what it is given.
+func TestCompactBeforeRound_StrategyFoldsInPlace(t *testing.T) {
+	stage := newCallHandoffStage(t, newCallRecordingProvider("p", false), nil)
+	stage.config.Compactor = foldInPlace{}
+	loop := &toolLoop{stage: stage, messages: []types.Message{types.NewToolResultMessage(types.NewTextToolResult("1", "read", "a whole page"))}}
+	loop.compactBeforeRound(2)
+	assert.Equal(t, "a whole page", loop.messages[0].GetContent())
+	assert.Equal(t, "[folded]", loop.modelMessages()[0].GetContent())
+}

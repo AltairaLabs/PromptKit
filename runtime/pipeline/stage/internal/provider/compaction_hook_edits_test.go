@@ -112,3 +112,34 @@ func TestCompaction_HookEditsStay(t *testing.T) {
 		assert.Equal(t, editRounds, redacted, "every result is whole but for the secret")
 	}
 }
+
+// A hook that would take a secret out of a result does not see the whole of one that is
+// folded before its first request, so the turn does not keep the whole of that.
+func TestCompaction_ResultNoHookSaw(t *testing.T) {
+	result := func(id string) types.Message {
+		return types.NewToolResultMessage(types.NewTextToolResult(id, "read", strings.Repeat("some words to read ", 100)+"hunter2"))
+	}
+	for name, tt := range map[string]struct {
+		registry *hooks.Registry
+		whole    []bool
+	}{
+		"provider hook": {hooks.NewRegistry(hooks.WithProviderHook(&secretHook{})), []bool{true, false}},
+		"other hooks":   {hooks.NewRegistry(), []bool{true, true}},
+		"no hooks":      {nil, []bool{true, true}},
+	} {
+		stage := newCallHandoffStage(t, newCallRecordingProvider("p", false), nil)
+		stage.hookRegistry = tt.registry
+		stage.config.Compactor = &compaction.ContextCompactor{BudgetTokens: 2500}
+		loop := &toolLoop{stage: stage, messages: []types.Message{result("1")}}
+		loop.compactBeforeRound(1) // and result 1 is sent
+		loop.messages = append(loop.messages, result("2"), result("3"), result("4"), result("5"), result("6"))
+		loop.compactBeforeRound(2)
+
+		var whole []bool
+		for i := range 2 {
+			assert.Contains(t, loop.modelMessages()[i].GetContent(), "compacted]", name)
+			whole = append(whole, strings.Contains(loop.messages[i].GetContent(), "hunter2"))
+		}
+		assert.Equal(t, tt.whole, whole, name)
+	}
+}
