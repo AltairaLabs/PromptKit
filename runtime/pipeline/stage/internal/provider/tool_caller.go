@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,7 +31,7 @@ func (r *ToolRunner) toolCaller(parentID string, rr RoundRef, round RoundDecisio
 		defer cancel()
 		defer context.AfterFunc(round.made.returned, cancel)()
 		result, counts := r.callForTool(ctx, call, rr, round)
-		round.made.end(call, &result, counts)
+		round.made.end(call, &result, counts, r.maxResultSize(false))
 		return result
 	}
 }
@@ -57,8 +58,9 @@ func (r *ToolRunner) callForTool(
 		defer func() { <-round.slots }()
 	case <-ctx.Done():
 	}
-	if ctx.Err() != nil {
-		return tools.ErrorResult(call.ID, call.Name, ctx.Err()), false
+	// The tool may have returned a moment before ctx ends for it.
+	if err := cmp.Or(ctx.Err(), round.made.returned.Err()); err != nil {
+		return tools.ErrorResult(call.ID, call.Name, err), false
 	}
 	res := r.executeSingleToolCall(ctx, call, rr, decision)
 	return *res.message.ToolResult, !res.unavailable
@@ -95,15 +97,19 @@ func (n *nestedCalls) start() bool {
 	return true
 }
 
-// end records a started call and its result.
-func (n *nestedCalls) end(call types.MessageToolCall, result *types.MessageToolResult, counts bool) {
+// end records a started call and its result, whose text is cut to maxSize as the
+// model's are.
+func (n *nestedCalls) end(
+	call types.MessageToolCall, result *types.MessageToolResult, counts bool, maxSize int,
+) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	defer n.running.Done()
 	n.calls = append(n.calls, types.NestedToolCall{
 		ID: call.ID, Name: call.Name, Args: call.Args,
 		Ran:    counts && result.ErrorType != types.ToolErrorApproval,
-		Result: result.GetTextContent(), Error: result.Error, ErrorType: result.ErrorType,
+		Result: tools.TruncateResultText(call.Name, result.GetTextContent(), maxSize),
+		Error:  result.Error, ErrorType: result.ErrorType,
 	})
 	n.outputs = append(n.outputs, result.Outputs...)
 	if counts {

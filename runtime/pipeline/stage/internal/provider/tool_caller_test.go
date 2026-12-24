@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -407,6 +408,28 @@ func TestCallTool_ThenDefers(t *testing.T) {
 			assert.Len(t, out.Results[0].NestedToolCalls(), 1)
 		}
 	}
+}
+
+// The size limit is for what goes into the conversation. The tool is given the whole
+// result, and the record is cut.
+func TestCallTool_LargeResult(t *testing.T) {
+	var got string
+	turn, exec := callingTurn(t, nil, func(ctx context.Context, call tools.ToolCall) {
+		result := call.CallTool(ctx, "lookup", json.RawMessage(`{"text":"`+strings.Repeat("x", 500)+`"}`))
+		got = result.GetTextContent()
+	})
+	limited := tools.NewRegistry(tools.WithMaxToolResultSize(100))
+	for _, name := range turn.r.Registry.List() {
+		require.NoError(t, limited.Register(turn.r.Registry.Get(name)))
+	}
+	limited.RegisterExecutor(exec)
+	turn.r.Registry = limited
+	out := turn.RunRound(t.Context(), []types.MessageToolCall{programCall("p")}, RoundRef{Round: 1})
+	require.Len(t, out.Results, 1)
+	assert.Contains(t, got, strings.Repeat("x", 500))
+	recorded := out.Results[0].NestedToolCalls()[0].Result
+	assert.Contains(t, recorded, "[truncated,")
+	assert.Less(t, len(recorded), 200)
 }
 
 // Each call publishes its own events, which name the call that made it.

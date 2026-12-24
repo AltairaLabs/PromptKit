@@ -721,7 +721,7 @@ func (r *ToolRunner) executeSingleToolCall(
 		return r.buildPendingResult(ctx, toolCall, asyncResult)
 	}
 
-	result, err := r.buildToolResult(toolCall, asyncResult, r.resultRewriter(ctx, toolReq))
+	result, err := r.buildToolResult(toolCall, asyncResult, r.resultRewriter(ctx, toolReq), r.maxResultSize(rr.nested))
 	if err != nil {
 		return r.toolCallFailed(ctx, toolCall, err, startTime, labels, rr)
 	}
@@ -954,7 +954,7 @@ func (r *ToolRunner) handleToolResult(
 	call types.MessageToolCall,
 	asyncResult *tools.ToolExecutionResult,
 ) types.MessageToolResult {
-	result, _ := r.buildToolResult(call, asyncResult, nil)
+	result, _ := r.buildToolResult(call, asyncResult, nil, r.maxResultSize(false))
 	return result
 }
 
@@ -966,6 +966,7 @@ func (r *ToolRunner) buildToolResult(
 	call types.MessageToolCall,
 	asyncResult *tools.ToolExecutionResult,
 	rewrite func(string) (string, error),
+	maxSize int,
 ) (types.MessageToolResult, error) {
 	switch asyncResult.Status {
 	case tools.ToolStatusPending:
@@ -995,7 +996,7 @@ func (r *ToolRunner) buildToolResult(
 		// presented stay on the message as metadata, never in its text.
 		result, err := tools.BuildModelResult(asyncResult.Content, asyncResult.Parts, tools.ModelResultOptions{
 			ToolName: call.Name,
-			MaxSize:  r.maxResultSize(),
+			MaxSize:  maxSize,
 			Rewrite:  rewrite,
 		})
 		if err != nil {
@@ -1020,9 +1021,9 @@ func (r *ToolRunner) buildToolResult(
 }
 
 // maxResultSize is the registry's tool result size limit in bytes, zero for
-// none.
-func (r *ToolRunner) maxResultSize() int {
-	if r.Registry == nil {
+// none. A nested call's result has none: it goes to a tool, not to the model.
+func (r *ToolRunner) maxResultSize(nested bool) int {
+	if r.Registry == nil || nested {
 		return 0
 	}
 	return r.Registry.MaxToolResultSize()

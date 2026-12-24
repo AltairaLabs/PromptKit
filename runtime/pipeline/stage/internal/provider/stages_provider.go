@@ -758,7 +758,7 @@ func (s *ProviderStage) handleToolResult(
 //
 //nolint:unused // tests call it on the stage
 func (s *ProviderStage) enforceResultSizeLimit(toolName, content string) string {
-	return tools.TruncateResultText(toolName, content, s.runner().maxResultSize())
+	return tools.TruncateResultText(toolName, content, s.runner().maxResultSize(false))
 }
 
 // activeCall is the provider and parameters the next round runs with.
