@@ -83,24 +83,35 @@ func (secretReader) Execute(context.Context, *tools.ToolDescriptor, json.RawMess
 // What a hook changed in a request stays changed, for the requests after it and for the
 // turn's messages, also once the turn was compacted.
 func TestCompaction_HookEditsStay(t *testing.T) {
-	for _, streams := range []bool{false, true} {
+	for _, tt := range []struct{ streams, interrupted, compacts bool }{
+		{compacts: true}, {streams: true, compacts: true},
+		{interrupted: true, compacts: true}, {streams: true, interrupted: true, compacts: true},
+		{interrupted: true}, {streams: true, interrupted: true},
+	} {
 		registry := tools.NewRegistry()
 		registry.RegisterExecutor(secretReader{})
 		require.NoError(t, registry.Register(&tools.ToolDescriptor{Name: "read", Description: "Read.", Mode: "secret",
 			InputSchema: json.RawMessage(`{"type":"object"}`)}))
-		p := &editProvider{callRecordingProvider: newCallRecordingProvider("p", true), streams: streams}
-		stage := NewProviderStageWithHooks(p, registry, nil, &ProviderConfig{
-			MaxTokens: 100, Compactor: &compaction.ContextCompactor{BudgetTokens: 5000},
-		}, nil, hooks.NewRegistry(hooks.WithProviderHook(&secretHook{})))
+		p := &editProvider{callRecordingProvider: newCallRecordingProvider("p", true), streams: tt.streams}
+		config := &ProviderConfig{MaxTokens: 100}
+		if tt.compacts {
+			config.Compactor = &compaction.ContextCompactor{BudgetTokens: 5000}
+		}
+		stage := NewProviderStageWithHooks(p, registry, nil, config, nil, hooks.NewRegistry(hooks.WithProviderHook(&secretHook{})))
 		stage.turnState = &core.TurnState{AllowedTools: []string{"read"}}
-		input := make(chan core.StreamElement, 1)
+		input := make(chan core.StreamElement, 3)
+		if tt.interrupted { // which the hook is not given, nor the model
+			input <- core.NewMessageElement(&types.Message{Role: "user", Content: "hello"})
+			input <- core.NewMessageElement(&types.Message{Role: "assistant", Content: "Hi, I", FinishReason: types.FinishReasonInterrupted})
+		}
 		input <- core.NewMessageElement(&types.Message{Role: "user", Content: "go"})
 		close(input)
 		output := make(chan core.StreamElement, 200)
 		require.NoError(t, stage.Process(t.Context(), input, output))
 
 		require.Len(t, p.requests, editRounds+1)
-		assert.Contains(t, p.requests[editRounds], "compacted]")
+		assert.Equal(t, tt.compacts, strings.Contains(p.requests[editRounds], "compacted]"))
+		assert.NotContains(t, p.requests[editRounds], "Hi, I")
 		assert.NotContains(t, strings.Join(p.requests, ""), "hunter2")
 		redacted := 0
 		for e := range output {
