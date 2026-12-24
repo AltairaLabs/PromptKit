@@ -153,6 +153,7 @@ During multi-round tool execution, the context compactor runs between rounds and
 - It measures that input from the token count the provider reported for the last call, plus an estimate of what was added since.
 - It folds the oldest tool results first, down to 50% of the window, and keeps the 4 most recent messages as written.
 - It leaves error results, system messages and non-tool messages unchanged.
+- It changes only what the model is sent. The saved conversation and the response keep every result whole.
 - It emits a `context.compacted` event with the token counts.
 
 To turn it off:

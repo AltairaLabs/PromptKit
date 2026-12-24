@@ -143,5 +143,6 @@ func TestCompactBeforeRound_FoldsCompactJSON(t *testing.T) {
 	loop := &toolLoop{stage: stage, messages: append([]types.Message{types.NewToolResultMessage(types.NewTextToolResult("1", "list", string(raw)))}, textMsgs("a", "b", "c", "d")...)}
 	loop.persistMessages(context.Background(), 1)
 	loop.compactBeforeRound(2)
-	assert.True(t, transcriptCompacted(loop.messages))
+	assert.True(t, transcriptCompacted(loop.modelMessages()))
+	assert.False(t, transcriptCompacted(loop.messages), "the turn keeps the result whole")
 }

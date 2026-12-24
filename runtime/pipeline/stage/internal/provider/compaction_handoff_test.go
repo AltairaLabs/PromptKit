@@ -180,8 +180,9 @@ func TestCompactBeforeRound_ReservesTheSystemPromptAndTools(t *testing.T) {
 			providerTools: tools}
 		loop.compactBeforeRound(2)
 		n := 0
-		for i := range loop.messages {
-			if strings.Contains(loop.messages[i].GetContent(), compaction.CompactedMarker) {
+		sent := loop.modelMessages()
+		for i := range sent {
+			if strings.Contains(sent[i].GetContent(), compaction.CompactedMarker) {
 				n++
 			}
 		}

@@ -163,6 +163,17 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Context: compaction no longer changes the saved conversation
+
+When context compaction folded a tool result, the folded text replaced it in the conversation too, unless the conversation had a message log. The store, the response's messages, exports and evals now have the whole result, and only the model is sent the folded text. A message that was folded or removed for the model is marked with `types.MetaCompacted` in its `Meta`, which holds what the model is sent instead.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Save conversations with `WithStateStore` | a compacted conversation takes more space, as its results are saved whole. Results already saved folded stay so | nothing |
+| Look for `compacted` in the text of saved messages | it is no longer there | check `Meta[types.MetaCompacted]` |
+| Supply your own `CompactionStrategy` that removes messages | the saved conversation keeps them if you report their positions in `CompactResult.RemovedIndices`; otherwise it has what your strategy returned, as before | set `RemovedIndices` |
+| Supply a strategy that adds or rewrites messages other than by replacing their text | the saved conversation has what it returned, as before | nothing |
+
 ### Context: compaction folds to half the window, to keep the prompt cache
 
 Once context compaction started, it folded old tool results only until the input was back at 70% of the context window, so it ran again on nearly every call, and each time the provider lost its prompt cache. It now folds down to 50%, and runs again only when the input is back at 70%. In a task that reads 45 pages one at a time, that cost about 70% less on Claude Haiku 5.5 and GPT-6 Luna.
@@ -170,7 +181,6 @@ Once context compaction started, it folded old tool results only until the input
 | If you... | What happens | Do this |
 |---|---|---|
 | Use the default context compaction | each compaction folds more old tool results, so the model has fewer of them in full | to keep more, set a higher `Target` on a `stage.ContextCompactor`, or raise `context_window` if it is set below the model's |
-| Save conversations (`WithStateStore`) without a message log | folded results are saved folded, as before, and there are more of them | add `WithMessageLog` to save every result whole |
 | Set `Threshold` on a `ContextCompactor` | it folds down to five sevenths of it | set `Target` to the same value for the old behavior |
 | Have a `CompactionRule` that reads `CompactionContext.Budget` | it is the size being folded down to, as documented, which is now below the threshold | nothing |
 

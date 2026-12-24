@@ -1526,7 +1526,7 @@ func (s *ProviderStage) executeMultiRound(
 		loop.compactBeforeRound(round)
 		rr := RoundRef{Round: round, ProviderCallID: NewProviderCallID()}
 		response, hasToolCalls, err := s.executeRound(
-			ctx, loop.messages, acc.systemPrompt, loop.providerTools, loop.toolChoice, rr, acc.metadata)
+			ctx, loop.modelMessages(), acc.systemPrompt, loop.providerTools, loop.toolChoice, rr, acc.metadata)
 		if err != nil {
 			return loop.messages, err
 		}
@@ -1868,15 +1868,30 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 		}
 		input = tl.inputTokens(reserved)
 	}
-	before := len(tl.messages)
-	cr := compactor.Compact(tl.messages, input)
-	tl.messages = cr.Messages
-	tl.movePersistedBoundary(before, &cr)
+	view := tl.modelMessages()
+	cr := compactor.Compact(view, input)
+	if marked, ok := compaction.Record(tl.messages, &cr); ok {
+		// The turn keeps the messages whole, for the store and whoever reads the
+		// response, and only the model is sent what they were compacted to.
+		tl.messages = marked
+	} else {
+		tl.messages = cr.Messages
+		tl.movePersistedBoundary(len(view), &cr)
+	}
 	if cr.MessagesFolded > 0 && tl.stage.emitter != nil {
 		// Reported against the round whose results were compacted.
 		tl.stage.emitter.ContextCompacted(round-1, cr.OriginalTokens, cr.CompactedTokens,
 			cr.MessagesFolded, compactor.TokenBudget())
 	}
+}
+
+// modelMessages is the loop's messages as the model is sent them: with what
+// compaction folded or removed, in this turn or one the history was loaded from.
+func (tl *toolLoop) modelMessages() []types.Message {
+	if tl.stage.config == nil || tl.stage.config.Compactor == nil {
+		return tl.messages
+	}
+	return compaction.ModelView(tl.messages)
 }
 
 // inputTokens is the size of the next round's input, of which reserved is not
@@ -1885,7 +1900,7 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 // none was reported, the round goes to another provider, which counts differently, or
 // the count is under half the estimate, so it leaves out part of the input.
 func (tl *toolLoop) inputTokens(reserved int) int {
-	estimate := tokenizer.CountMessageTokensDefault(tl.messages) + reserved
+	estimate := tokenizer.CountMessageTokensDefault(tl.modelMessages()) + reserved
 	if tl.sent.tokens == 0 || tl.sent.messages > len(tl.messages) ||
 		!sameProvider(tl.sent.provider, tl.stage.callProvider()) {
 		return estimate
@@ -2116,7 +2131,7 @@ func (s *ProviderStage) executeStreamingMultiRound(
 		loop.compactBeforeRound(round)
 		rr := RoundRef{Round: round, ProviderCallID: NewProviderCallID()}
 		params := &streamingRoundParams{
-			messages:       loop.messages,
+			messages:       loop.modelMessages(),
 			systemPrompt:   acc.systemPrompt,
 			providerTools:  loop.providerTools,
 			toolChoice:     loop.toolChoice,

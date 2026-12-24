@@ -218,7 +218,8 @@ func (tl *toolLoop) reaskUnderSchema(ctx context.Context, rr RoundRef) {
 		return
 	}
 	last := len(tl.messages) - 1
-	prior := history.ExcludeFromModelContext(tl.messages[:last])
+	sent := tl.modelMessages()
+	prior := history.ExcludeFromModelContext(sent[:len(sent)-1])
 
 	// The re-ask is sent no tools: a change of tools array like any other. The
 	// system prompt follows it (roundSystemPrompt).
