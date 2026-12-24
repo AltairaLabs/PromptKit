@@ -1101,15 +1101,8 @@ func (conv *Conversation) declareStreamingTools(cfg *providers.StreamingInputCon
 // hold the store cannot record refuses the call, so it never runs unapproved.
 func (conv *Conversation) newApprovalGate() tools.ApprovalGate {
 	return func(ctx context.Context, callID, name string, args map[string]any) (*tools.PendingToolInfo, error) {
-		conv.asyncHandlersMu.RLock()
-		checkFunc, isAsync := conv.asyncHandlers[name]
-		conv.asyncHandlersMu.RUnlock()
-		if !isAsync {
-			return nil, nil // not an async tool — execute normally
-		}
-
-		result := checkFunc(ctx, callID, args)
-		if !result.IsPending() {
+		info := conv.needsApproval(ctx, callID, name, args)
+		if info == nil {
 			return nil, nil // approval not required — execute normally
 		}
 
@@ -1121,19 +1114,33 @@ func (conv *Conversation) newApprovalGate() tools.ApprovalGate {
 			ConversationID: conv.ID(),
 			Name:           name,
 			Arguments:      args,
-			Reason:         result.Reason,
-			Message:        result.Message,
+			Reason:         info.Reason,
+			Message:        info.Message,
 		}
 		if err := conv.pendingStore.Add(ctx, pending); err != nil {
 			return nil, holdNotRecorded(err)
 		}
 
-		return &tools.PendingToolInfo{
-			Reason:   result.Reason,
-			Message:  result.Message,
-			ToolName: name,
-		}, nil
+		return info, nil
 	}
+}
+
+// needsApproval is a tools.ApprovalChecker: what the tool's OnToolAsync check holds
+// a call for, or nil. It records nothing.
+func (conv *Conversation) needsApproval(
+	ctx context.Context, callID, name string, args map[string]any,
+) *tools.PendingToolInfo {
+	conv.asyncHandlersMu.RLock()
+	checkFunc, isAsync := conv.asyncHandlers[name]
+	conv.asyncHandlersMu.RUnlock()
+	if !isAsync {
+		return nil
+	}
+	result := checkFunc(ctx, callID, args)
+	if !result.IsPending() {
+		return nil
+	}
+	return &tools.PendingToolInfo{Reason: result.Reason, Message: result.Message, ToolName: name}
 }
 
 // holdNotRecorded is the error a call fails with when it needs approval and

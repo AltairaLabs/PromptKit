@@ -231,9 +231,11 @@ func toStringSlice(v any) []string {
 // ExtractToolCalls builds ToolCallRecords from a message history by matching
 // assistant tool calls with their corresponding tool-role result messages. Each
 // record's TurnIndex is the index of the assistant message in messages, and its
-// Outputs are the outputs the call's result presented.
+// Outputs are the outputs the call's result presented. A call is followed by those
+// its tool made to other tools (types.NestedToolCall).
 func ExtractToolCalls(messages []types.Message) []ToolCallRecord {
-	toolResults := buildToolResultMap(messages)
+	results := pairToolResults(messages)
+	call := 0
 
 	var toolCalls []ToolCallRecord
 	for i := range messages {
@@ -241,7 +243,9 @@ func ExtractToolCalls(messages []types.Message) []ToolCallRecord {
 			continue
 		}
 		for _, tc := range messages[i].ToolCalls {
-			toolCalls = append(toolCalls, buildToolCallRecord(tc, i, toolResults))
+			toolCalls = append(toolCalls, buildToolCallRecord(tc, i, results[call]))
+			toolCalls = append(toolCalls, nestedCallRecords(i, results[call])...)
+			call++
 		}
 	}
 	return toolCalls
@@ -274,21 +278,38 @@ func ExtractWorkflowExtras(messages []types.Message) map[string]any {
 	return extras
 }
 
-// buildToolResultMap creates a map of tool call ID → result message.
-func buildToolResultMap(messages []types.Message) map[string]types.Message {
-	toolResults := make(map[string]types.Message)
+// pairToolResults returns the result of each tool call in messages, in the order of
+// the calls, and nil for a call without one. An ID is unique only within a reply, as
+// some providers number a reply's calls and some servers send no ID at all, so a
+// result answers the earliest of the latest calls with its ID that has none yet.
+func pairToolResults(messages []types.Message) []*types.Message {
+	var results []*types.Message
+	open := map[string][]int{} // by ID, the calls waiting for a result
 	for i := range messages {
-		if messages[i].Role == "tool" && messages[i].ToolResult != nil {
-			toolResults[messages[i].ToolResult.ID] = messages[i]
+		m := &messages[i]
+		if m.Role == roleAssistant {
+			for _, tc := range m.ToolCalls {
+				delete(open, tc.ID) // an earlier reply's
+			}
+			for _, tc := range m.ToolCalls {
+				open[tc.ID] = append(open[tc.ID], len(results))
+				results = append(results, nil)
+			}
+		}
+		if m.Role != "tool" || m.ToolResult == nil {
+			continue
+		}
+		if waiting := open[m.ToolResult.ID]; len(waiting) > 0 {
+			results[waiting[0]] = m
+			open[m.ToolResult.ID] = waiting[1:]
 		}
 	}
-	return toolResults
+	return results
 }
 
 // buildToolCallRecord creates a ToolCallRecord from a tool call and its result.
-func buildToolCallRecord(
-	tc types.MessageToolCall, turnIndex int, toolResults map[string]types.Message,
-) ToolCallRecord {
+// resultMsg is nil for a call without one.
+func buildToolCallRecord(tc types.MessageToolCall, turnIndex int, resultMsg *types.Message) ToolCallRecord {
 	record := ToolCallRecord{
 		TurnIndex: turnIndex,
 		ToolName:  tc.Name,
@@ -296,7 +317,7 @@ func buildToolCallRecord(
 	if len(tc.Args) > 0 {
 		record.Arguments = parseJSONArgs(tc.Args)
 	}
-	if resultMsg, ok := toolResults[tc.ID]; ok {
+	if resultMsg != nil {
 		if resultMsg.ToolResult != nil && len(resultMsg.ToolResult.Parts) > 0 {
 			record.Result = resultMsg.ToolResult.Parts
 		} else {
@@ -311,6 +332,22 @@ func buildToolCallRecord(
 		}
 	}
 	return record
+}
+
+// nestedCallRecords is the records of the calls to other tools made by the tool
+// resultMsg is the result of.
+func nestedCallRecords(turnIndex int, resultMsg *types.Message) []ToolCallRecord {
+	if resultMsg == nil {
+		return nil
+	}
+	var records []ToolCallRecord
+	for _, call := range resultMsg.NestedToolCalls() {
+		records = append(records, ToolCallRecord{
+			TurnIndex: turnIndex, ToolName: call.Name, Arguments: parseJSONArgs(call.Args),
+			Result: call.Result, Error: call.Error, ErrorType: call.ErrorType,
+		})
+	}
+	return records
 }
 
 // parseJSONArgs parses JSON bytes into a map, returning nil on failure.

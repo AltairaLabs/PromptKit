@@ -331,6 +331,10 @@ type ProviderConfig struct {
 	// it: a call it returns an error for does not execute, the model is given
 	// the error as the call's result (ErrorType ToolErrorApproval), and a
 	// tool.call.failed event is emitted.
+	//
+	// A call a tool makes (tools.ToolCall.CallTool) cannot be held, so it fails
+	// when it needs approval. ApprovalChecker, when it is set as well, is asked
+	// about such a call instead of the gate, so that no hold is recorded for it.
 	ApprovalGate tools.ApprovalGate
 
 	// CallRate, when set, is the window ToolPolicy.MaxCallsPerMinute counts
@@ -517,6 +521,10 @@ type streamingRoundParams struct {
 type RoundRef struct {
 	Round          int
 	ProviderCallID string
+	// nested marks calls a tool makes (ToolRunner.toolCaller), and ParentCallID is
+	// the ID of the call they are made for.
+	nested       bool
+	ParentCallID string
 	// messageID is the stable id of the round's reply (types.MetaMessageID),
 	// set before it streams: its text elements carry it, and the reply is
 	// stored under it.
@@ -750,7 +758,7 @@ func (s *ProviderStage) handleToolResult(
 //
 //nolint:unused // tests call it on the stage
 func (s *ProviderStage) enforceResultSizeLimit(toolName, content string) string {
-	return tools.TruncateResultText(toolName, content, s.runner().maxResultSize())
+	return tools.TruncateResultText(toolName, content, s.runner().maxResultSize(false))
 }
 
 // activeCall is the provider and parameters the next round runs with.

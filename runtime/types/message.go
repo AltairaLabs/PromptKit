@@ -3,6 +3,7 @@ package types
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -188,6 +189,51 @@ const MetaMessageID = "_message_id"
 // it sends it back with the reply for the rest of the conversation; without it a
 // model tends to guess the names of tools it has not looked up.
 const MetaToolSearch = "_tool_search"
+
+// MetaNestedToolCalls is the Message.Meta key, on a tool result, holding the calls
+// that tool made to other tools (JSON text): see Message.NestedToolCalls.
+const MetaNestedToolCalls = "_nested_tool_calls"
+
+// NestedToolCall is a call a tool made to another tool while it ran, such as one a
+// program the model wrote makes. The model did not make it, and was not given its
+// result.
+type NestedToolCall struct {
+	ID   string          `json:"id"`
+	Name string          `json:"name"`
+	Args json.RawMessage `json:"args"`
+	// Ran reports whether the tool ran, whatever came of it: a call that was
+	// refused, deferred or canceled before it started did not.
+	Ran bool `json:"ran"`
+	// Result is the text of its result.
+	Result string `json:"result,omitempty"`
+	// Error and ErrorType are its result's, empty when it succeeded.
+	Error     string        `json:"error,omitempty"`
+	ErrorType ToolErrorType `json:"error_type,omitempty"`
+}
+
+// NestedToolCalls returns the calls the tool this message is the result of made to
+// other tools, in the order they ended.
+func (m *Message) NestedToolCalls() []NestedToolCall {
+	text, _ := m.Meta[MetaNestedToolCalls].(string)
+	var calls []NestedToolCall
+	if text == "" || json.Unmarshal([]byte(text), &calls) != nil {
+		return nil
+	}
+	return calls
+}
+
+// SetNestedToolCalls records the calls NestedToolCalls returns.
+func (m *Message) SetNestedToolCalls(calls []NestedToolCall) {
+	for i := range calls {
+		calls[i].Args = NormalizeRawMessage(calls[i].Args)
+	}
+	raw, _ := json.Marshal(calls) // strings and valid JSON always marshal
+	m.Meta = maps.Clone(m.Meta)
+	if m.Meta == nil {
+		m.Meta = map[string]any{}
+	}
+	m.Meta[MetaNestedToolCalls] = string(raw)
+}
 
 // MetaReservedPrefix starts the Message.Meta keys the runtime reserves for
 // itself, those that change what it does with a message

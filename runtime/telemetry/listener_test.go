@@ -327,6 +327,37 @@ func TestOTelEventListener_ToolSpan(t *testing.T) {
 	}
 }
 
+// The span of a call a tool made names the call it was made for; one the model made
+// has no such attribute.
+func TestOTelEventListener_NestedToolSpan(t *testing.T) {
+	listener, exp, tp := newTestListener(t)
+	listener.StartSession(context.Background(), "sess-1")
+	for id, parent := range map[string]string{"p": "", "p.1": "p"} {
+		listener.OnEvent(&events.Event{
+			Type: events.EventToolCallStarted, Timestamp: time.Now(), SessionID: "sess-1", ExecutionID: "run-1",
+			Data: &events.ToolCallStartedData{ToolName: "t", CallID: id, ParentCallID: parent},
+		})
+		listener.OnEvent(&events.Event{
+			Type: events.EventToolCallCompleted, Timestamp: time.Now(), SessionID: "sess-1", ExecutionID: "run-1",
+			Data: &events.ToolCallCompletedData{ToolName: "t", CallID: id, ParentCallID: parent},
+		})
+	}
+	listener.EndSession("sess-1")
+	got := map[string]string{}
+	for _, span := range flushAndGetSpans(t, tp, exp) {
+		attrs := map[string]string{}
+		for _, a := range span.Attributes {
+			attrs[string(a.Key)] = a.Value.AsString()
+		}
+		if parent, ok := attrs["promptkit.tool.parent_call_id"]; ok {
+			got[attrs["gen_ai.tool.call.id"]] = parent
+		}
+	}
+	if len(got) != 1 || got["p.1"] != "p" {
+		t.Errorf("parents = %v, want p.1's to be p and no other", got)
+	}
+}
+
 func TestOTelEventListener_ToolFailed(t *testing.T) {
 	listener, exp, tp := newTestListener(t)
 	now := time.Now()

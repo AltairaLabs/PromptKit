@@ -994,6 +994,7 @@ func (c *Conversation) buildPipelineConfig(
 		SystemPromptSuffix:    c.preloadedSkillInstructions,
 		RequestMessages:       c.requestMessages(),
 		ApprovalGate:          c.newApprovalGate(),
+		ApprovalChecker:       c.needsApproval,
 		Caller:                c.config.caller,
 		BlockedMessage:        c.blockedMessageFunc(),
 		CallRate:              c.callRateWindow(),
