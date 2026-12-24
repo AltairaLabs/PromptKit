@@ -698,3 +698,14 @@ func TestImageTokens_Gemini(t *testing.T) {
 func strPtr(s string) *string {
 	return &s
 }
+
+// A platform puts its own prefixes on a model's name.
+func TestGetModelFamily_PlatformNames(t *testing.T) {
+	for name, want := range map[string]ModelFamily{
+		"us.anthropic.claude-haiku-5-5-v1:0": ModelFamilyClaude, "anthropic.claude-sonnet-4-5": ModelFamilyClaude,
+		"o3": ModelFamilyGPT, "o4-mini": ModelFamilyGPT, "publishers/google/models/gemini-3-flash": ModelFamilyGemini,
+		"us.meta.llama3-3-70b-instruct-v1:0": ModelFamilyLlama, "olmo-2": ModelFamilyDefault, "mock": ModelFamilyDefault,
+	} {
+		assert.Equal(t, want, GetModelFamily(name), name)
+	}
+}

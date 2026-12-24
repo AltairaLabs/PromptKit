@@ -19,6 +19,7 @@ import (
 	_ "image/gif"  // image sizes
 	_ "image/jpeg" // image sizes
 	_ "image/png"  // image sizes
+	"regexp"
 	"strings"
 	"sync"
 	"unicode"
@@ -89,7 +90,7 @@ type HeuristicTokenCounter struct {
 	wordsOnly bool // the ratio is the caller's own
 	mu        sync.RWMutex
 
-	flatImages bool // the model counts every image the same
+	family ModelFamily // what images and other media take depends on it
 }
 
 // NewHeuristicTokenCounter creates a token counter for the specified model family.
@@ -98,7 +99,7 @@ func NewHeuristicTokenCounter(family ModelFamily) *HeuristicTokenCounter {
 	if !ok {
 		ratio = tokenRatios[ModelFamilyDefault]
 	}
-	return &HeuristicTokenCounter{ratio: ratio, flatImages: family == ModelFamilyGemini}
+	return &HeuristicTokenCounter{ratio: ratio, family: family}
 }
 
 // NewHeuristicTokenCounterWithRatio creates a token counter with a custom ratio.
@@ -107,7 +108,7 @@ func NewHeuristicTokenCounterWithRatio(ratio float64) *HeuristicTokenCounter {
 	if ratio <= 0 {
 		return NewHeuristicTokenCounter(ModelFamilyDefault)
 	}
-	return &HeuristicTokenCounter{ratio: ratio, wordsOnly: true}
+	return &HeuristicTokenCounter{ratio: ratio, wordsOnly: true, family: ModelFamilyDefault}
 }
 
 // CountTokens estimates token count for the given text.
@@ -199,32 +200,27 @@ func CountTokens(text string) int {
 	return DefaultTokenCounter.CountTokens(text)
 }
 
-// GetModelFamily returns the appropriate ModelFamily for a model name.
-// This performs prefix matching to categorize models.
+// GetModelFamily returns the ModelFamily for a model name, wherever in it a platform
+// put the model's own: Bedrock has us.anthropic.claude-haiku-5-5.
 func GetModelFamily(modelName string) ModelFamily {
-	modelLower := strings.ToLower(modelName)
-
+	name := strings.ToLower(modelName)
 	switch {
-	case strings.HasPrefix(modelLower, "gpt-") ||
-		strings.HasPrefix(modelLower, "text-davinci") ||
-		strings.HasPrefix(modelLower, "text-embedding"):
-		return ModelFamilyGPT
-
-	case strings.HasPrefix(modelLower, "claude"):
+	case strings.Contains(name, "claude"):
 		return ModelFamilyClaude
-
-	case strings.HasPrefix(modelLower, "gemini") ||
-		strings.HasPrefix(modelLower, "models/gemini"):
+	case strings.Contains(name, "gemini"):
 		return ModelFamilyGemini
-
-	case strings.HasPrefix(modelLower, "llama") ||
-		strings.HasPrefix(modelLower, "meta-llama"):
+	case strings.Contains(name, "llama"):
 		return ModelFamilyLlama
-
+	case strings.Contains(name, "gpt-"), strings.HasPrefix(name, "text-davinci"),
+		strings.HasPrefix(name, "text-embedding"), openAIReasoningModel.MatchString(name):
+		return ModelFamilyGPT
 	default:
 		return ModelFamilyDefault
 	}
 }
+
+// openAIReasoningModel matches o1, o3-mini and the like.
+var openAIReasoningModel = regexp.MustCompile(`^o\d`)
 
 // NewTokenCounterForModel creates a token counter appropriate for the given model.
 func NewTokenCounterForModel(modelName string) TokenCounter {
@@ -358,8 +354,11 @@ func (h *HeuristicTokenCounter) countSingleMessage(msg *types.Message) int {
 	// Handle multimodal parts
 	if len(msg.Parts) > 0 {
 		for i := range msg.Parts {
-			tokens += h.countContentPart(&msg.Parts[i])
+			if msg.Parts[i].Type == types.ContentTypeText {
+				tokens += h.countContentPart(&msg.Parts[i])
+			}
 		}
+		tokens += h.CountMedia(msg)
 		return tokens
 	}
 
@@ -393,19 +392,14 @@ func (h *HeuristicTokenCounter) countContentPart(part *types.ContentPart) int {
 		return h.imageTokens(part.Media)
 
 	default:
-		// Audio, video, document — use a conservative estimate
-		// based on any caption text present.
-		if part.Media != nil && part.Media.Caption != nil {
-			return h.CountTokensContentAware(*part.Media.Caption)
-		}
-		return 0
+		return h.mediaTokens(part.Type, part.Media)
 	}
 }
 
 // imageTokens returns an estimated token count for an image from its size, when that
 // is known. Detail "high" and "auto" count the same: they are the default.
 func (h *HeuristicTokenCounter) imageTokens(media *types.MediaContent) int {
-	if h.flatImages {
+	if h.family == ModelFamilyGemini {
 		return imageTokensGemini
 	}
 	if media == nil {

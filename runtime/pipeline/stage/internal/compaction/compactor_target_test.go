@@ -1,11 +1,14 @@
 package compaction
 
 import (
+	"cmp"
+	"encoding/base64"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tokenizer"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -88,13 +91,78 @@ func TestCompact_RuleSeesTarget(t *testing.T) {
 	c := &ContextCompactor{BudgetTokens: size, Rules: []CompactionRule{rule}}
 	c.Compact(messages, 0)
 	assert.InDelta(t, size/2, rule.budget, float64(size)/100)
+	assert.Equal(t, size/2, rule.first, "from the first time it is asked")
 }
 
-type budgetSpy struct{ budget int }
+type budgetSpy struct{ budget, first int }
 
 func (*budgetSpy) Name() string { return "spy" }
 func (s *budgetSpy) CanFold(_ *types.Message, _ int, ctx *CompactionContext) bool {
-	s.budget = ctx.Budget
-	return false
+	s.first = cmp.Or(s.first, ctx.Budget)
+	return true
 }
-func (*budgetSpy) Fold(*types.Message, int, *CompactionContext) (string, []int) { return "", nil }
+func (s *budgetSpy) Fold(_ *types.Message, _ int, ctx *CompactionContext) (string, []int) {
+	s.budget = ctx.Budget
+	return "", nil
+}
+
+// A message that no rule folds, such as one with a document, is not counted on to free any
+// room: as many results are folded as when its tokens are part of the system prompt.
+func TestCompact_TargetLeavesOutWhatNoRuleFolds(t *testing.T) {
+	var pages []types.Message
+	for range 24 {
+		pages = append(pages, types.NewToolResultMessage(types.NewTextToolResult("1", "read", strings.Repeat("some words to read ", 100))))
+	}
+	seconds := 1000
+	recording := types.Message{Role: "user", Parts: []types.ContentPart{{Type: types.ContentTypeAudio,
+		Media: &types.MediaContent{MIMEType: "audio/mpeg", Duration: &seconds}}}}
+	with := append([]types.Message{recording}, pages...)
+	size := tokenizer.CountMessageTokensDefault(with)
+	c := &ContextCompactor{BudgetTokens: int(float64(size-100) / defaultCompactThreshold)}
+	want := c.Compact(pages, size).MessagesFolded
+	assert.Positive(t, want)
+	assert.Equal(t, want, c.Compact(with, size).MessagesFolded)
+}
+
+// Collapsing a pair frees its call too, which can be most of it.
+func TestCompact_TargetCountsTheCallsOfPairs(t *testing.T) {
+	var messages []types.Message
+	for i := range 30 {
+		id := string(rune('a' + i))
+		messages = append(messages, types.Message{Role: "assistant", ToolCalls: []types.MessageToolCall{{ID: id, Name: "save",
+			Args: []byte(`{"text":"` + strings.Repeat("some words to save ", 100) + `"}`)}}},
+			types.NewToolResultMessage(types.NewTextToolResult(id, "save", strings.Repeat("saved ", 12))))
+	}
+	size := tokenizer.CountMessageTokensDefault(messages)
+	c := &ContextCompactor{BudgetTokens: int(float64(size-10) / defaultCompactThreshold), Rules: []CompactionRule{CollapsePairs(), FoldToolResults()}}
+	res := c.Compact(messages, 0)
+	assert.InDelta(t, 0.5, float64(res.CompactedTokens)/float64(c.BudgetTokens), 0.05)
+}
+
+// What a fold frees is counted as the input was, for the provider's model.
+func TestCompact_CountsForTheProvider(t *testing.T) {
+	document := types.NewDocumentPartFromData(base64.StdEncoding.EncodeToString([]byte("%PDF-1.4 "+strings.Repeat("/Type /Page ", 100))), "application/pdf")
+	messages := make([]types.Message, 10)
+	for i := range messages {
+		messages[i] = types.Message{Role: "user", Parts: []types.ContentPart{document}}
+	}
+	gemini := tokenizer.NewHeuristicTokenCounter(tokenizer.ModelFamilyGemini)
+	size := gemini.CountMessageTokens(messages)
+	for _, c := range []*ContextCompactor{{BudgetTokens: 1, BudgetFromProvider: true}, {BudgetTokens: size}} {
+		c.Rules = []CompactionRule{&budgetSpy{}}
+		strategy := c.ForProvider(geminiModel{window: size})
+		assert.Equal(t, size, strategy.TokenBudget())
+		res := strategy.Compact(messages, size)
+		assert.Equal(t, gemini.CountMessageTokens(res.Messages), res.CompactedTokens)
+		assert.Equal(t, 4, res.MessagesFolded) // of 10, 4 of them pinned, to under 0.4 + 0.3*5/7 of the window
+	}
+}
+
+// geminiModel is a provider of a Gemini model, as far as the compactor asks.
+type geminiModel struct {
+	providers.Provider
+	window int
+}
+
+func (geminiModel) Model() string           { return "gemini-3-flash" }
+func (g geminiModel) MaxContextTokens() int { return g.window }
