@@ -195,12 +195,17 @@ const MetaToolSearch = "_tool_search"
 const MetaNestedToolCalls = "_nested_tool_calls"
 
 // NestedToolCall is a call a tool made to another tool while it ran, such as one a
-// program the model wrote makes. The model did not make it and was not given its
-// result, which is not kept.
+// program the model wrote makes. The model did not make it, and was not given its
+// result.
 type NestedToolCall struct {
 	ID   string          `json:"id"`
 	Name string          `json:"name"`
 	Args json.RawMessage `json:"args"`
+	// Ran reports whether the tool ran, whatever came of it: a call that was
+	// refused, deferred or canceled before it started did not.
+	Ran bool `json:"ran"`
+	// Result is the text of its result.
+	Result string `json:"result,omitempty"`
 	// Error and ErrorType are its result's, empty when it succeeded.
 	Error     string        `json:"error,omitempty"`
 	ErrorType ToolErrorType `json:"error_type,omitempty"`

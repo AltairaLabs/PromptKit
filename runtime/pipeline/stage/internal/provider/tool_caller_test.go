@@ -26,6 +26,8 @@ type callingExecutor struct {
 	mu      sync.Mutex
 	ran     []string
 	nested  bool // a tool called by the program could call tools too
+	defers  bool // the program's own result comes later
+	started chan struct{}
 	atOnce  int
 	most    int
 }
@@ -40,11 +42,18 @@ func (e *callingExecutor) ExecuteCallAsync(
 	switch call.Name {
 	case "program":
 		e.program(ctx, call)
+		if e.defers {
+			return &tools.ToolExecutionResult{Status: tools.ToolStatusPending, PendingInfo: &tools.PendingToolInfo{}}, nil
+		}
 		return &tools.ToolExecutionResult{Status: tools.ToolStatusComplete, Content: json.RawMessage(`"done"`)}, nil
 	case "later":
 		return &tools.ToolExecutionResult{Status: tools.ToolStatusPending, PendingInfo: &tools.PendingToolInfo{}}, nil
 	case "broken":
 		return nil, errors.New("it broke")
+	case "wait":
+		close(e.started)
+		<-ctx.Done()
+		return nil, ctx.Err()
 	case "slow":
 		e.count(1)
 		time.Sleep(5 * time.Millisecond)
@@ -89,7 +98,7 @@ func callingTurn(
 	exec := &callingExecutor{program: program}
 	registry := tools.NewRegistry()
 	registry.RegisterExecutor(exec)
-	for _, name := range []string{"program", "lookup", "later", "broken", "denied", "approved", "hidden", "blocked", "slow", "chart"} {
+	for _, name := range []string{"program", "lookup", "later", "broken", "denied", "approved", "hidden", "blocked", "slow", "chart", "wait"} {
 		require.NoError(t, registry.Register(&tools.ToolDescriptor{
 			Name: name, Description: name, InputSchema: json.RawMessage(`{"type":"object"}`), Mode: "calling"}))
 	}
@@ -280,9 +289,9 @@ func TestCallTool_IsRecorded(t *testing.T) {
 	var stored types.Message
 	require.NoError(t, json.Unmarshal(raw, &stored))
 	assert.Equal(t, []types.NestedToolCall{
-		{ID: "p.1", Name: "chart", Args: json.RawMessage(`{"n":1}`)},
-		{ID: "p.2", Name: "denied", Args: json.RawMessage(`{}`), Error: "Tool denied blocked by hook: not today", ErrorType: types.ToolErrorApproval},
-		{ID: "p.3", Name: "broken", Args: json.RawMessage(`{}`), Error: "it broke", ErrorType: types.ToolErrorExecution},
+		{ID: "p.1", Name: "chart", Args: json.RawMessage(`{"n":1}`), Ran: true, Result: "{\n  \"n\": 1\n}"},
+		{ID: "p.2", Name: "denied", Args: json.RawMessage(`{}`), Result: "Tool denied blocked by hook: not today", Error: "Tool denied blocked by hook: not today", ErrorType: types.ToolErrorApproval},
+		{ID: "p.3", Name: "broken", Args: json.RawMessage(`{}`), Ran: true, Result: "Tool execution failed: it broke", Error: "it broke", ErrorType: types.ToolErrorExecution},
 	}, stored.NestedToolCalls())
 	assert.Equal(t, []types.PresentedOutput{{ID: "chart"}}, stored.ToolResult.Outputs)
 
@@ -295,7 +304,7 @@ func TestCallTool_IsRecorded(t *testing.T) {
 
 // termination.tool_called ends the turn when a program calls the tool, too.
 func TestCallTool_CallsTheTerminationTool(t *testing.T) {
-	for name, stops := range map[string]bool{"lookup": true, "denied": false} {
+	for name, stops := range map[string]bool{"lookup": true, "broken": true, "denied": false, "later": false} {
 		turn, _ := callingTurn(t, &pipeline.ToolPolicy{StopOnTool: name}, func(ctx context.Context, call tools.ToolCall) {
 			call.CallTool(ctx, name, nil)
 		})
@@ -332,6 +341,72 @@ func TestCallTool_AsksTheApprovalChecker(t *testing.T) {
 	}
 	turn.RunRound(t.Context(), []types.MessageToolCall{programCall("p")}, RoundRef{Round: 1})
 	assert.Equal(t, []string{"program"}, asked)
+}
+
+// A program does not end before the calls it started. They are told to stop, those
+// waiting for their turn do not run, and what ran is recorded and counted.
+func TestCallTool_ProgramReturnsBeforeItsCalls(t *testing.T) {
+	started := make(chan struct{})
+	turn, exec := callingTurn(t, &pipeline.ToolPolicy{MaxParallelToolCalls: 1}, func(ctx context.Context, call tools.ToolCall) {
+		go call.CallTool(context.Background(), "wait", nil)
+		<-started
+		for range 3 {
+			go call.CallTool(context.Background(), "lookup", nil)
+		}
+		time.Sleep(5 * time.Millisecond)
+	})
+	exec.started = started
+	limited, machine := limitedRunner(t, 3, ToolRunnerConfig{})
+	turn.r.StateResolver = limited.StateResolver
+	out := turn.RunRound(t.Context(), []types.MessageToolCall{programCall("p")}, RoundRef{Round: 1})
+	require.Len(t, out.Results, 1)
+
+	var ran []string
+	for _, call := range out.Results[0].NestedToolCalls() {
+		if call.Ran {
+			ran = append(ran, call.Name)
+		}
+	}
+	assert.Equal(t, []string{"wait"}, ran)
+	assert.Empty(t, exec.ran)
+	assert.Equal(t, 2, machine.Context().TotalToolCalls)
+}
+
+// A call that was canceled before it ran gives its place under the limit back.
+func TestCallTool_CanceledCallIsNotCounted(t *testing.T) {
+	turn, exec := callingTurn(t, nil, func(ctx context.Context, call tools.ToolCall) {
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+		for range 5 {
+			call.CallTool(canceled, "lookup", nil)
+		}
+		call.CallTool(ctx, "lookup", nil)
+	})
+	limited, _ := limitedRunner(t, 3, ToolRunnerConfig{})
+	turn.r.StateResolver = limited.StateResolver
+	out := turn.RunRound(t.Context(), []types.MessageToolCall{programCall("p")}, RoundRef{Round: 1})
+	require.NoError(t, out.Err)
+	assert.Len(t, exec.ran, 1)
+}
+
+// A tool that has called others cannot leave its own result for later: nothing would
+// hold the record of those calls.
+func TestCallTool_ThenDefers(t *testing.T) {
+	for calls, held := range map[int]int{0: 1, 1: 0} {
+		turn, exec := callingTurn(t, nil, func(ctx context.Context, call tools.ToolCall) {
+			for range calls {
+				call.CallTool(ctx, "lookup", nil)
+			}
+		})
+		exec.defers = true
+		out := turn.RunRound(t.Context(), []types.MessageToolCall{programCall("p")}, RoundRef{Round: 1})
+		require.NoError(t, out.Err)
+		assert.Len(t, out.Pending, held)
+		if held == 0 {
+			assert.Equal(t, errDeferredAfterCalls.Error(), out.Results[0].ToolResult.Error)
+			assert.Len(t, out.Results[0].NestedToolCalls(), 1)
+		}
+	}
 }
 
 // Each call publishes its own events, which name the call that made it.

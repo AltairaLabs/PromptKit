@@ -467,7 +467,7 @@ Precedence:
 An expression that does not resolve, or resolves to something non\-numeric, yields no sample.
 
 <a name="ExtractWorkflowExtras"></a>
-## func [ExtractWorkflowExtras](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L254>)
+## func [ExtractWorkflowExtras](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L256>)
 
 ```go
 func ExtractWorkflowExtras(messages []types.Message) map[string]any
@@ -2032,7 +2032,7 @@ CurrentTurnToolCalls returns the calls in evalCtx.ToolCalls made in the current 
 func ExtractToolCalls(messages []types.Message) []ToolCallRecord
 ```
 
-ExtractToolCalls builds ToolCallRecords from a message history by matching assistant tool calls with their corresponding tool\-role result messages. Each record's TurnIndex is the index of the assistant message in messages, and its Outputs are the outputs the call's result presented. A call is followed by those its tool made to other tools \(types.NestedToolCall\), which have no Result.
+ExtractToolCalls builds ToolCallRecords from a message history by matching assistant tool calls with their corresponding tool\-role result messages. Each record's TurnIndex is the index of the assistant message in messages, and its Outputs are the outputs the call's result presented. A call is followed by those its tool made to other tools \(types.NestedToolCall\).
 
 <a name="TriggerContext"></a>
 ## type [TriggerContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/trigger.go#L9-L18>)

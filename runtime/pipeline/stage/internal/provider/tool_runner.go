@@ -212,9 +212,9 @@ type toolCallResult struct {
 	// stopped marks a call refused because the workflow's limits stopped the
 	// turn before it (ToolCallLimiter): it did not run, and is not counted.
 	stopped bool
-	// nestedRan is how many of the calls the call made to other tools ran, for the
-	// workflow's limits.
-	nestedRan int
+	// nestedCounted is how many of the calls the call made to other tools count
+	// toward the workflow's limits.
+	nestedCounted int
 }
 
 // toolLabels returns the Labels from the ToolDescriptor for the given tool name,
@@ -358,7 +358,7 @@ func (r *ToolRunner) runToolCalls(
 
 		g.Go(func() error {
 			decision := refused
-			decision.made = &nestedCalls{}
+			decision.made = newNestedCalls()
 			result := r.executeSingleToolCall(gctx, toolCall, rr, decision)
 			decision.made.endInto(&result)
 			// However it was answered (the blocklist, a hook or the refusal), a
@@ -393,7 +393,7 @@ func (r *ToolRunner) countRound(resultSlots []toolCallResult, gate *callGate) {
 		if counted {
 			ran++
 		}
-		ran += resultSlots[i].nestedRan
+		ran += resultSlots[i].nestedCounted
 		gate.settle(i, counted)
 	}
 	if !gate.reserving() {
@@ -450,6 +450,10 @@ func (g *callGate) admitNested() (settle func(ran bool), err error) {
 	}
 	return func(ran bool) {
 		switch {
+		case res == nil && !ran:
+			g.mu.Lock()
+			defer g.mu.Unlock()
+			g.admitted--
 		case res == nil: // countRound counts it
 		case ran:
 			res.Confirm()
@@ -711,7 +715,12 @@ func (r *ToolRunner) executeSingleToolCall(
 		admission.withdraw() // a deferred call is admitted when its result is used
 		if rr.nested {
 			only := errOnlyModel(toolCall.Name, "its result comes later")
-			return r.toolCallFailed(ctx, toolCall, only, startTime, labels, rr)
+			failed := r.toolCallFailed(ctx, toolCall, only, startTime, labels, rr)
+			failed.unavailable = true
+			return failed
+		}
+		if refused.made != nil && !refused.made.none() {
+			return r.toolCallFailed(ctx, toolCall, errDeferredAfterCalls, startTime, labels, rr)
 		}
 		return r.buildPendingResult(ctx, toolCall, asyncResult)
 	}

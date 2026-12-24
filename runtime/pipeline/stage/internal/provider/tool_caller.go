@@ -26,16 +26,20 @@ func (r *ToolRunner) toolCaller(parentID string, rr RoundRef, round RoundDecisio
 		if !round.made.start() {
 			return tools.ErrorResult(call.ID, name, errCallReturned)
 		}
-		result, ran := r.callForTool(ctx, call, rr, round)
-		round.made.end(call, &result, ran)
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		defer context.AfterFunc(round.made.returned, cancel)()
+		result, counts := r.callForTool(ctx, call, rr, round)
+		round.made.end(call, &result, counts)
 		return result
 	}
 }
 
-// callForTool runs call for a tool, and reports whether it counts as run.
+// callForTool runs call for a tool, and reports whether it counts toward the
+// workflow's limits, as countRound decides for the model's calls.
 func (r *ToolRunner) callForTool(
 	ctx context.Context, call types.MessageToolCall, rr RoundRef, round RoundDecision,
-) (result types.MessageToolResult, ran bool) {
+) (result types.MessageToolResult, counts bool) {
 	decision := r.ClassifyRound([]types.MessageToolCall{call}, round.excluded)
 	if _, unavailable := decision.refusal(call.Name); unavailable {
 		return *r.executeSingleToolCall(ctx, call, rr, decision).message.ToolResult, false
@@ -47,58 +51,82 @@ func (r *ToolRunner) callForTool(
 	if stop != nil {
 		return *r.limitRefusal(ctx, call, stop, rr).message.ToolResult, false
 	}
-	defer func() { settle(ran) }()
-	if ctx.Err() != nil {
-		return tools.ErrorResult(call.ID, call.Name, ctx.Err()), false
-	}
+	defer func() { settle(counts) }()
 	select {
 	case round.slots <- struct{}{}:
 		defer func() { <-round.slots }()
 	case <-ctx.Done():
+	}
+	if ctx.Err() != nil {
 		return tools.ErrorResult(call.ID, call.Name, ctx.Err()), false
 	}
-	return *r.executeSingleToolCall(ctx, call, rr, decision).message.ToolResult, true
+	res := r.executeSingleToolCall(ctx, call, rr, decision)
+	return *res.message.ToolResult, !res.unavailable
 }
 
 // nestedCalls records the calls a tool makes to other tools.
 type nestedCalls struct {
-	mu       sync.Mutex
-	returned bool // the tool has: it makes no more
-	calls    []types.NestedToolCall
-	outputs  []types.PresentedOutput
-	ran      int
+	// returned ends when the tool has: it makes no more calls, and those still
+	// running are canceled.
+	returned context.Context
+	endCalls context.CancelFunc
+
+	mu      sync.Mutex
+	running sync.WaitGroup
+	calls   []types.NestedToolCall
+	outputs []types.PresentedOutput
+	counted int
 }
 
-// start reports whether the tool may still make a call.
+func newNestedCalls() *nestedCalls {
+	n := &nestedCalls{}
+	n.returned, n.endCalls = context.WithCancel(context.Background())
+	return n
+}
+
+// start starts a call, or reports that the tool has returned.
 func (n *nestedCalls) start() bool {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return !n.returned
+	if n.returned.Err() != nil {
+		return false
+	}
+	n.running.Add(1)
+	return true
 }
 
-// end records call and its result, unless the tool has returned meanwhile.
-func (n *nestedCalls) end(call types.MessageToolCall, result *types.MessageToolResult, ran bool) {
+// end records a started call and its result.
+func (n *nestedCalls) end(call types.MessageToolCall, result *types.MessageToolResult, counts bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if n.returned {
-		return
-	}
+	defer n.running.Done()
 	n.calls = append(n.calls, types.NestedToolCall{
-		ID: call.ID, Name: call.Name, Args: call.Args, Error: result.Error, ErrorType: result.ErrorType,
+		ID: call.ID, Name: call.Name, Args: call.Args,
+		Ran:    counts && result.ErrorType != types.ToolErrorApproval,
+		Result: result.GetTextContent(), Error: result.Error, ErrorType: result.ErrorType,
 	})
 	n.outputs = append(n.outputs, result.Outputs...)
-	if ran {
-		n.ran++
+	if counts {
+		n.counted++
 	}
 }
 
-// endInto closes the record, and puts it on the tool's own result with the files the
-// calls presented, which no other message has.
-func (n *nestedCalls) endInto(result *toolCallResult) {
+// none reports whether the tool has made no call.
+func (n *nestedCalls) none() bool {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	n.returned = true
-	result.nestedRan = n.ran
+	return len(n.calls) == 0
+}
+
+// endInto ends the record once the calls still running have ended, and puts it on
+// the tool's own result with the files the calls presented, which no other message
+// has.
+func (n *nestedCalls) endInto(result *toolCallResult) {
+	n.mu.Lock()
+	n.endCalls()
+	n.mu.Unlock()
+	n.running.Wait()
+	result.nestedCounted = n.counted
 	if len(n.calls) == 0 || result.message.ToolResult == nil {
 		return
 	}
@@ -106,17 +134,21 @@ func (n *nestedCalls) endInto(result *toolCallResult) {
 	result.message.ToolResult.Outputs = append(slices.Clone(result.message.ToolResult.Outputs), n.outputs...)
 }
 
-// nestedCallsRun is the calls to other tools that the tool m is the result of made,
-// less those refused.
+// nestedCallsRun is the calls to other tools that the tool m is the result of made
+// and that ran.
 func nestedCallsRun(m *types.Message) []types.MessageToolCall {
 	var ran []types.MessageToolCall
 	for _, call := range m.NestedToolCalls() {
-		if call.ErrorType != types.ToolErrorApproval {
+		if call.Ran {
 			ran = append(ran, types.MessageToolCall{ID: call.ID, Name: call.Name, Args: call.Args})
 		}
 	}
 	return ran
 }
+
+// errDeferredAfterCalls is a tool that called others and then answered that its own
+// result comes later, which would lose the record of those calls.
+var errDeferredAfterCalls = errors.New("a tool that has called other tools cannot give its result later")
 
 // errCallReturned is a call made with a CallTool whose own call has returned.
 var errCallReturned = errors.New("the tool call this is made for has returned")
