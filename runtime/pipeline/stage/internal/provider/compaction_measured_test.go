@@ -146,3 +146,50 @@ func TestCompactBeforeRound_FoldsCompactJSON(t *testing.T) {
 	assert.True(t, transcriptCompacted(loop.modelMessages()))
 	assert.False(t, transcriptCompacted(loop.messages), "the turn keeps the result whole")
 }
+
+// rewriteOnSecond folds and removes on its first run, and on its second writes a message
+// of its own over what it is given.
+type rewriteOnSecond struct{ runs int }
+
+func (*rewriteOnSecond) TokenBudget() int { return 0 }
+func (s *rewriteOnSecond) Compact(m []types.Message, _ int) compaction.CompactResult {
+	s.runs++
+	switch out := append([]types.Message(nil), m...); s.runs {
+	case 1:
+		out[2].Content = "folded once"
+		return compaction.CompactResult{Messages: out[2:], RemovedIndices: []int{0, 1}, MessagesFolded: 3}
+	case 2:
+		out[0].Content, out[0].Role = "a summary", "system"
+		return compaction.CompactResult{Messages: out, MessagesFolded: 1}
+	default:
+		return compaction.CompactResult{Messages: m}
+	}
+}
+
+// A strategy that writes messages of its own replaces the turn's. The log still gets every
+// message that comes after, and the model is sent what the strategy wrote.
+func TestCompactBeforeRound_StrategyWritesItsOwnMessages(t *testing.T) {
+	stage := newCallHandoffStage(t, newCallRecordingProvider("p", false), nil)
+	log := &spyMessageLog{messages: textMsgs("a", "b", "c", "d")}
+	stage.config.MessageLog, stage.config.MessageLogConvID = log, "conv"
+	stage.config.Compactor = &rewriteOnSecond{}
+	loop := &toolLoop{stage: stage, messages: textMsgs("a", "b", "c", "d"), lastPersistedSeq: 4, persistedIdx: 4}
+	sent := func() (texts []string) {
+		for _, m := range loop.modelMessages() {
+			texts = append(texts, m.GetContent())
+		}
+		return texts
+	}
+	loop.compactBeforeRound(2)
+	assert.Equal(t, []string{"folded once", "d"}, sent())
+	loop.compactBeforeRound(3)
+	assert.Equal(t, []string{"a summary", "d"}, sent())
+	loop.messages = append(loop.messages, textMsgs("e", "f")...)
+	loop.persistMessages(context.Background(), 3)
+	assert.Equal(t, []string{"a summary", "d", "e", "f"}, sent())
+	var logged []string
+	for i := range log.messages {
+		logged = append(logged, log.messages[i].GetContent())
+	}
+	assert.Equal(t, []string{"a", "b", "c", "d", "e", "f"}, logged)
+}

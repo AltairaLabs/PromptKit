@@ -172,6 +172,7 @@ When context compaction folded a tool result, the folded text replaced it in the
 | Save conversations with `WithStateStore` | a compacted conversation takes more space, as its results are saved whole. Results already saved folded stay so | nothing |
 | Look for `compacted` in the text of saved messages | it is no longer there | check `Meta[types.MetaCompacted]` |
 | Supply your own `CompactionStrategy` that removes messages | the saved conversation keeps them if you report their positions in `CompactResult.RemovedIndices`; otherwise it has what your strategy returned, as before | set `RemovedIndices` |
+| Use retrieval (`WithContextRetrieval`) | an old result that was folded is found by its whole text, and the model is given it whole | nothing |
 | Supply a strategy that adds or rewrites messages other than by replacing their text | the saved conversation has what it returned, as before | nothing |
 
 ### Context: compaction folds to half the window, to keep the prompt cache

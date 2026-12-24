@@ -84,11 +84,37 @@ func TestRecord_NotWhenMessagesWereRewritten(t *testing.T) {
 	other := viewMessages()
 	other[4].Role = "system"
 	fewer := &CompactResult{Messages: viewMessages()[1:]} // does not report the removal
-	for name, res := range map[string]*CompactResult{"rewritten": {Messages: other}, "unreported": fewer, "added to": {Messages: append(viewMessages(), msgs[0])}} {
+	for name, res := range map[string]*CompactResult{"rewritten": {Messages: other}, "unreported": fewer, "added to": {Messages: append(viewMessages(), msgs[0])},
+		"wrong position": {Messages: viewMessages()[:4], RemovedIndices: []int{5}}, "negative position": {Messages: viewMessages()[:4], RemovedIndices: []int{-1}},
+		"repeated position": {Messages: viewMessages()[:3], RemovedIndices: []int{3, 3}}} {
 		_, ok := Record(msgs, res)
 		assert.False(t, ok, name)
 	}
 	assert.Equal(t, viewMessages(), msgs, "the messages given are left alone")
+}
+
+// A strategy may replace only what the model reads of a tool result: its parts.
+func TestRecord_FoldOfPartsOnly(t *testing.T) {
+	msgs := viewMessages()
+	res := &CompactResult{Messages: viewMessages()}
+	result := *res.Messages[2].ToolResult
+	result.Parts = []types.ContentPart{types.NewTextPart("[folded]")}
+	res.Messages[2].ToolResult = &result
+	marked, ok := Record(msgs, res)
+	require.True(t, ok)
+	assert.Equal(t, "a long result", marked[2].GetContent())
+	assert.Equal(t, "[folded]", ModelView(marked)[2].GetContent())
+}
+
+// What the model is sent has no mark, so nothing applies it a second time over what a
+// strategy wrote since.
+func TestModelView_HasNoMarks(t *testing.T) {
+	msgs := viewMessages()
+	marked, ok := Record(msgs, foldAt(msgs, map[int]string{0: "[go]", 2: "[read]"}))
+	require.True(t, ok)
+	view := ModelView(marked)
+	assert.Equal(t, map[string]any{"mine": 1}, view[0].Meta)
+	assert.Nil(t, view[2].Meta)
 }
 
 func withoutMark(msgs []types.Message) []types.Message {

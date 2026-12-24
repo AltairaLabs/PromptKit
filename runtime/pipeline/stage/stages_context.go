@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/compaction"
+
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	rtpipeline "github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
@@ -367,7 +369,9 @@ func (s *ContextAssemblyStage) retrieveRelevant(
 
 	retrieved := make([]types.Message, 0, len(kept))
 	for i := range kept {
-		msg := kept[i].Message
+		// The search matched the whole message, so the model is given that, also
+		// when compaction folded it since.
+		msg := compaction.Whole(kept[i].Message)
 		msg.Source = "retrieved"
 		retrieved = append(retrieved, msg)
 	}
@@ -418,12 +422,14 @@ func (s *ContextAssemblyStage) loadFullHistory(
 	return state.Messages, nil
 }
 
-// emitHistory sends history messages to the output channel.
+// emitHistory sends history messages to the output channel, as the model was sent
+// them (compaction.ModelView); the store has them whole.
 func (s *ContextAssemblyStage) emitHistory(
 	ctx context.Context,
 	messages []types.Message,
 	output chan<- StreamElement,
 ) error {
+	messages = compaction.ModelView(messages)
 	for i := range messages {
 		messages[i].Source = core.SourceStateStore
 		elem := NewMessageElement(&messages[i])
