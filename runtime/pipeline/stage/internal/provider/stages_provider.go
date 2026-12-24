@@ -1918,12 +1918,10 @@ func (tl *toolLoop) fitFirstRound(compactor compaction.CompactionStrategy) {
 	view := compaction.ModelView(history)
 	size := tokenizer.CountMessageTokensDefault(view)
 	input := size + tl.reservedTokens()
-	reply := tl.replyTokens(budget)
-	if input <= min(int(firstRoundLimit*float64(budget)), budget-reply) {
+	if input <= int(firstRoundLimit*float64(budget)) {
 		return
 	}
-	// The reply takes room in the window that folding cannot free.
-	cr := compactor.Compact(compaction.Copy(view), input+reply)
+	cr := compactor.Compact(compaction.Copy(view), input)
 	folded, count := compaction.RecordFolds(history, &cr, lastReply(history))
 	if count == 0 {
 		return
@@ -1940,20 +1938,6 @@ func (tl *toolLoop) fitFirstRound(compactor compaction.CompactionStrategy) {
 		saved := size - tokenizer.CountMessageTokensDefault(compaction.ModelView(folded))
 		tl.stage.emitter.ContextCompacted(0, input, input-saved, count, budget)
 	}
-}
-
-// replyTokens is how much of a window of budget the reply may take: the call's output
-// limit. It is 0 when that is not known, or is as large as the window.
-func (tl *toolLoop) replyTokens(budget int) int {
-	call := tl.stage.activeCallOrDefault()
-	limit := call.params.MaxTokens
-	if p, ok := call.provider.(providers.OutputLimitProvider); ok {
-		limit = p.MaxOutputTokens(limit)
-	}
-	if limit >= budget {
-		return 0
-	}
-	return limit
 }
 
 // lastReply is the index of the last assistant message, or 0 when there is none.
