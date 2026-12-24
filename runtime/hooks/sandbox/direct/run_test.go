@@ -1,3 +1,5 @@
+//go:build !windows
+
 package direct
 
 import (
@@ -24,10 +26,15 @@ func shell(script string, timeout time.Duration) sandbox.Request {
 	return sandbox.Request{Command: "sh", Args: []string{"-c", script}, Timeout: timeout}
 }
 
+func readAll(_ context.Context, _ io.Writer, stdout io.Reader) error {
+	_, err := io.ReadAll(stdout)
+	return err
+}
+
 func TestRun_Exchange(t *testing.T) {
 	var got []string
 	resp, err := New("").Run(t.Context(),
-		shell(`echo ready; while read line; do echo "got $line"; done; echo warned >&2; exit 3`, 10*time.Second),
+		shell(`echo ready; while read line; do echo "got $line"; done; echo warned >&2`, 10*time.Second),
 		func(_ context.Context, stdin io.Writer, stdout io.Reader) error {
 			lines := bufio.NewScanner(stdout)
 			for _, say := range []string{"a", "b"} {
@@ -40,7 +47,7 @@ func TestRun_Exchange(t *testing.T) {
 			return nil
 		})
 	require.NoError(t, err)
-	require.NoError(t, resp.Err, "how the command exits once talk is done does not matter")
+	require.NoError(t, resp.Err)
 	assert.Equal(t, []string{"ready", "got a", "got b"}, got)
 	assert.Equal(t, "warned\n", string(resp.Stderr))
 }
@@ -48,10 +55,6 @@ func TestRun_Exchange(t *testing.T) {
 // Whatever ends a run, its command does not outlive it, and talk is not left
 // waiting.
 func TestRun_LeavesNothingRunning(t *testing.T) {
-	readAll := func(_ context.Context, _ io.Writer, stdout io.Reader) error {
-		_, err := io.ReadAll(stdout)
-		return err
-	}
 	canceled, cancel := context.WithCancel(t.Context())
 	broken := errors.New("broken")
 	for name, tc := range map[string]struct {
@@ -87,17 +90,56 @@ func TestRun_LeavesNothingRunning(t *testing.T) {
 	}
 }
 
-// A child that keeps the command's stdout open does not hold the run up.
-func TestRun_ChildHoldsStdout(t *testing.T) {
-	start := time.Now()
-	resp, err := New("").Run(t.Context(), shell(`sleep 30 & echo started; wait`, 200*time.Millisecond),
+// What a command started ends with the run too: a child that holds its pipes and
+// neither reads nor writes, and one left behind by a command that finished.
+func TestRun_ChildrenEndWithTheRun(t *testing.T) {
+	for name, tc := range map[string]struct {
+		script string
+		talk   sandbox.Talk
+		want   error
+	}{
+		"holds stdout": {`sleep 30 & echo $!; wait`, readAll, context.DeadlineExceeded},
+		"holds stdin": {`exec 3<&0; sleep 30 <&3 2>/dev/null & echo $!; wait`, func(_ context.Context, stdin io.Writer, _ io.Reader) error {
+			_, err := stdin.Write(make([]byte, 1<<20))
+			return err
+		}, context.DeadlineExceeded},
+		"left behind": {`sleep 30 >/dev/null 2>&1 & echo $!`, readAll, nil},
+	} {
+		start, pid := time.Now(), ""
+		resp, err := New("").Run(t.Context(), shell(tc.script, 300*time.Millisecond), func(ctx context.Context, stdin io.Writer, stdout io.Reader) error {
+			lines := bufio.NewReader(stdout)
+			pid, _ = lines.ReadString('\n')
+			return tc.talk(ctx, stdin, lines)
+		})
+		require.NoError(t, err, name)
+		require.ErrorIs(t, resp.Err, tc.want, name)
+		assert.Less(t, time.Since(start), 10*time.Second, name)
+		id, err := strconv.Atoi(strings.TrimSpace(pid))
+		require.NoError(t, err, name)
+		assert.Eventually(t, func() bool { return syscall.Kill(id, 0) == syscall.ESRCH }, 5*time.Second, time.Millisecond, "%s: the child is gone", name)
+	}
+}
+
+// An exchange that was over in time is not a timeout because the command took
+// longer to exit.
+func TestRun_TimeoutWhileExiting(t *testing.T) {
+	resp, err := New("").Run(t.Context(), shell(`echo done; read x; sleep 0.4`, 200*time.Millisecond),
 		func(_ context.Context, _ io.Writer, stdout io.Reader) error {
-			_, err := io.ReadAll(stdout)
+			_, err := bufio.NewReader(stdout).ReadString('\n')
 			return err
 		})
 	require.NoError(t, err)
-	require.ErrorIs(t, resp.Err, context.DeadlineExceeded)
-	assert.Less(t, time.Since(start), 10*time.Second)
+	assert.Equal(t, sandbox.Response{}, resp, "no error")
+}
+
+// A command that fails is reported even when talk saw nothing wrong.
+func TestRun_FailureTalkDidNotSee(t *testing.T) {
+	resp, err := New("").Run(t.Context(), shell(`echo no such image >&2; exit 125`, time.Minute), readAll)
+	require.NoError(t, err)
+	var exit *exec.ExitError
+	require.ErrorAs(t, resp.Err, &exit)
+	assert.Equal(t, 125, exit.ExitCode())
+	assert.Equal(t, "no such image\n", string(resp.Stderr))
 }
 
 // When the command dies in the middle, its exit status is part of the error, and

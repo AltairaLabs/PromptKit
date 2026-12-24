@@ -109,9 +109,10 @@ type Interactive interface {
 	// writes fail.
 	//
 	// Response.Stdout is empty, as talk read it. Response.Err is the timeout or
-	// ctx's error, else talk's, with the command's exit status when that is why
-	// talk failed. How a command exits after talk is done with it does not
-	// matter. The error is for a command that could not be started.
+	// ctx's error when either ended the exchange, else talk's error and the
+	// command's own failure. A command that exits non-zero is a failure even
+	// after a talk that succeeded, as it is for Spawn; one Run had to stop once
+	// talk was done is not. The error is for a command that could not be started.
 	Run(ctx context.Context, req Request, talk Talk) (Response, error)
 }
 
