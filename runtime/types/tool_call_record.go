@@ -34,4 +34,7 @@ type ToolCallRecord struct {
 	// Outputs are the files the call presented to the person
 	// (MessageToolResult.Outputs), in order.
 	Outputs []PresentedOutput `json:"outputs,omitempty"`
+	// Compacted is the text the model was later sent in place of Result, when
+	// context compaction folded it (MetaCompacted); nil otherwise.
+	Compacted *string `json:"compacted,omitempty"`
 }

@@ -68,6 +68,8 @@ func filterToolCallViews(records []evals.ToolCallRecord, toolNames []string) []t
 }
 
 // formatToolCallViews formats tool call views as structured text for the judge prompt.
+// A result that was folded for the model is folded for the judge, which it may not fit
+// either.
 func formatToolCallViews(calls []toolCallView) string {
 	var b strings.Builder
 	for i, tc := range calls {
@@ -84,8 +86,8 @@ func formatToolCallViews(calls []toolCallView) string {
 			fmt.Fprintf(&b, "  Arguments: %s\n", string(argsJSON))
 		}
 
-		if tc.Result != "" {
-			fmt.Fprintf(&b, "  Result: %s\n", tc.Result)
+		if result := tc.sentResult(); result != "" {
+			fmt.Fprintf(&b, "  Result: %s\n", result)
 		} else {
 			b.WriteString("  Result: (none)\n")
 		}

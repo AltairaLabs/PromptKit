@@ -1525,8 +1525,10 @@ func (s *ProviderStage) executeMultiRound(
 		}
 		loop.compactBeforeRound(round)
 		rr := RoundRef{Round: round, ProviderCallID: NewProviderCallID()}
+		sent := loop.modelMessages()
 		response, hasToolCalls, err := s.executeRound(
-			ctx, loop.messages, acc.systemPrompt, loop.providerTools, loop.toolChoice, rr, acc.metadata)
+			ctx, sent, acc.systemPrompt, loop.providerTools, loop.toolChoice, rr, acc.metadata)
+		loop.messages = compaction.KeepEdits(loop.messages, sent)
 		if err != nil {
 			return loop.messages, err
 		}
@@ -1869,8 +1871,15 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 		input = tl.inputTokens(reserved)
 	}
 	before := len(tl.messages)
-	cr := compactor.Compact(tl.messages, input)
-	tl.messages = cr.Messages
+	cr := compactor.Compact(compaction.Copy(tl.modelMessages()), input)
+	// The turn keeps what was folded whole, for the store and whoever reads the
+	// response. Only the model is sent the folded text. A provider hook may redact
+	// a message when it is first sent, so one that no hook has seen is not kept.
+	keep := len(tl.messages)
+	if tl.stage.hookRegistry.HasProviderHooks() {
+		keep = tl.sent.messages
+	}
+	tl.messages = compaction.Record(tl.messages, &cr, keep)
 	tl.movePersistedBoundary(before, &cr)
 	if cr.MessagesFolded > 0 && tl.stage.emitter != nil {
 		// Reported against the round whose results were compacted.
@@ -1879,13 +1888,17 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 	}
 }
 
+// modelMessages is the loop's messages as the model is sent them: with what
+// compaction folded.
+func (tl *toolLoop) modelMessages() []types.Message { return compaction.ModelView(tl.messages) }
+
 // inputTokens is the size of the next round's input, of which reserved is not
 // messages: what the provider counted for the last round, and an estimate of only
 // what has changed since. All of it is an estimate when there is no count to go by:
 // none was reported, the round goes to another provider, which counts differently, or
 // the count is under half the estimate, so it leaves out part of the input.
 func (tl *toolLoop) inputTokens(reserved int) int {
-	estimate := tokenizer.CountMessageTokensDefault(tl.messages) + reserved
+	estimate := tokenizer.CountMessageTokensDefault(tl.modelMessages()) + reserved
 	if tl.sent.tokens == 0 || tl.sent.messages > len(tl.messages) ||
 		!sameProvider(tl.sent.provider, tl.stage.callProvider()) {
 		return estimate
@@ -2115,8 +2128,9 @@ func (s *ProviderStage) executeStreamingMultiRound(
 		}
 		loop.compactBeforeRound(round)
 		rr := RoundRef{Round: round, ProviderCallID: NewProviderCallID()}
+		sent := loop.modelMessages()
 		params := &streamingRoundParams{
-			messages:       loop.messages,
+			messages:       sent,
 			systemPrompt:   acc.systemPrompt,
 			providerTools:  loop.providerTools,
 			toolChoice:     loop.toolChoice,
@@ -2126,6 +2140,7 @@ func (s *ProviderStage) executeStreamingMultiRound(
 			reportsEnd:     loop.reportsRounds,
 		}
 		response, hasToolCalls, err := s.executeStreamingRound(ctx, params, output)
+		loop.messages = compaction.KeepEdits(loop.messages, sent)
 		if err != nil {
 			return loop.keepInterruptedReply(ctx, &response, round), err
 		}
@@ -2646,12 +2661,13 @@ func (s *ProviderStage) executeRound(
 	// Interrupted replies stay in the transcript but never go back to the
 	// model, its guardrails, or the tool-path decision. Blocked input turns
 	// are found first, on the history as given (see hist.WithoutInterrupted).
-	messages, blockedTurns := hist.WithoutInterrupted(messages)
+	given := messages
+	messages, blockedTurns := hist.WithoutInterrupted(given)
 
-	if blocked, handled, err := s.runBeforeCallHooks(
-		ctx, messages, systemPrompt, round, metadata,
-	); handled {
-		return blocked, false, err
+	blocked, handled, hookErr := s.runBeforeCallHooks(ctx, messages, systemPrompt, round, metadata)
+	keepHookEdits(given, messages)
+	if handled {
+		return blocked, false, hookErr
 	}
 
 	// Build provider request. A turn an input guardrail blocked reaches the
@@ -2779,17 +2795,19 @@ func (s *ProviderStage) executeStreamingRound(
 	// model, its guardrails, or the tool-path decision. Blocked input turns
 	// are found first, on the history as given (see hist.WithoutInterrupted).
 	var blockedTurns []bool
-	params.messages, blockedTurns = hist.WithoutInterrupted(params.messages)
+	given := params.messages
+	params.messages, blockedTurns = hist.WithoutInterrupted(given)
 
-	if blocked, handled, err := s.runBeforeCallHooks(
-		ctx, params.messages, params.systemPrompt, params.round, params.metadata,
-	); handled {
-		if err == nil {
+	blocked, handled, hookErr := s.runBeforeCallHooks(
+		ctx, params.messages, params.systemPrompt, params.round, params.metadata)
+	keepHookEdits(given, params.messages)
+	if handled {
+		if hookErr == nil {
 			if emitErr := s.emitBlockedTurnText(ctx, &blocked, output); emitErr != nil {
 				return blocked, false, emitErr
 			}
 		}
-		return blocked, false, err
+		return blocked, false, hookErr
 	}
 
 	// Build provider request. A turn an input guardrail blocked reaches the
@@ -3812,6 +3830,21 @@ func (s *ProviderStage) providerHookRequest(
 		TurnIndex:    s.turnIndex(),
 		Prompt:       s.promptDeclaration(),
 		Caller:       s.config.Caller,
+	}
+}
+
+// keepHookEdits puts the messages the hooks were given, which they may have rewritten,
+// back in the history those came from: given, without its interrupted replies.
+func keepHookEdits(given, hooked []types.Message) {
+	if len(given) == len(hooked) {
+		return // the same messages
+	}
+	next := 0
+	for i := range given {
+		if !given[i].LeavesModelContext() {
+			given[i] = hooked[next]
+			next++
+		}
 	}
 }
 

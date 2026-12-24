@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/compaction"
+
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
@@ -239,7 +241,8 @@ func (s *StateStoreLoadStage) Process(
 	// transcript knows both, which is also what the number has to line up with.
 	s.publishTurnIndex(core.CountUserTurns(historyMessages))
 
-	if err := s.emitHistoryMessages(ctx, historyMessages, output); err != nil {
+	// The turn starts from what the model was sent; the store has it whole.
+	if err := s.emitHistoryMessages(ctx, compaction.ModelView(historyMessages), output); err != nil {
 		return err
 	}
 

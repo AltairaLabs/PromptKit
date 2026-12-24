@@ -7,6 +7,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/compaction"
+
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	rtpipeline "github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
@@ -357,6 +359,7 @@ func (s *IncrementalSaveStage) indexNewMessages(
 	turnIndex := s.storedTurnIndices(ctx, convID, messages, storedFrom)
 
 	blocked := history.BlockedInputTurns(messages)
+	messages = compaction.ModelView(messages) // retrieval finds what it can send
 	for i := range messages {
 		// An interrupted reply is a fragment the model never finished (unless
 		// it is what a caller heard of a spoken reply, which model context
@@ -496,7 +499,8 @@ func tailAtCount(
 }
 
 // summaryBatch returns the first n messages of tail as a summary may see them:
-// without interrupted replies or blocked input turns. Blocked turns are found
+// as the model was sent them (compaction.ModelView), and without interrupted
+// replies or blocked input turns. Blocked turns are found
 // on the whole tail before interrupted replies are taken out (see
 // history.WithoutInterrupted), so a batch ending between a blocked request and the
 // reply that marks it still leaves the request out.
@@ -505,7 +509,7 @@ func summaryBatch(tail []types.Message, n int) []types.Message {
 	if mask := history.BlockedInputTurns(tail); mask != nil {
 		blocked = mask[:n]
 	}
-	return types.ExcludeInterrupted(history.WithoutMasked(tail[:n], blocked))
+	return compaction.ModelView(types.ExcludeInterrupted(history.WithoutMasked(tail[:n], blocked)))
 }
 
 // maybeSummarize checks if summarization is needed and triggers it.

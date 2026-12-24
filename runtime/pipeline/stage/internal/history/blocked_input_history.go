@@ -2,6 +2,7 @@ package history
 
 import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/compaction"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -180,9 +181,11 @@ func WithoutMasked(msgs []types.Message, mask []bool) []types.Message {
 // Meta[types.MetaBlockedInput] and the user message it answered), and each
 // message marked Meta[types.MetaExcludedFromModel]. A transcript keeps both; any path that builds model
 // context from one (a carry-forward summary, a host's own summarizer) passes
-// it through this first. msgs is returned as-is when it holds neither.
+// it through this first. A message that context compaction folded has the text
+// the model was sent (types.MetaCompacted).
+// msgs is returned as-is when it holds none of these.
 func ExcludeFromModelContext(msgs []types.Message) []types.Message {
-	return WithoutMasked(msgs, ModelContextMask(msgs))
+	return compaction.ModelView(WithoutMasked(msgs, ModelContextMask(msgs)))
 }
 
 // ModelContextMask reports, for each message of msgs, whether

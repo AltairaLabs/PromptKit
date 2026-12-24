@@ -318,6 +318,9 @@ func buildToolCallRecord(tc types.MessageToolCall, turnIndex int, resultMsg *typ
 		record.Arguments = parseJSONArgs(tc.Args)
 	}
 	if resultMsg != nil {
+		if text, ok := resultMsg.Meta[types.MetaCompacted].(string); ok {
+			record.Compacted = &text
+		}
 		if resultMsg.ToolResult != nil && len(resultMsg.ToolResult.Parts) > 0 {
 			record.Result = resultMsg.ToolResult.Parts
 		} else {

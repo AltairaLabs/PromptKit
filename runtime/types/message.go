@@ -190,6 +190,10 @@ const MetaMessageID = "_message_id"
 // model tends to guess the names of tools it has not looked up.
 const MetaToolSearch = "_tool_search"
 
+// MetaCompacted is the Message.Meta key on a message that context compaction folded: the
+// text the model is sent in its place. The message itself is whole.
+const MetaCompacted = "_compacted"
+
 // MetaNestedToolCalls is the Message.Meta key, on a tool result, holding the calls
 // that tool made to other tools (JSON text): see Message.NestedToolCalls.
 const MetaNestedToolCalls = "_nested_tool_calls"
@@ -537,6 +541,15 @@ func (m *Message) GetContent() string {
 	}
 
 	return m.Content
+}
+
+// ModelContent returns the content of the message as the model is sent it: what context
+// compaction folded it to (MetaCompacted), or GetContent when it was not folded.
+func (m *Message) ModelContent() string {
+	if folded, ok := m.Meta[MetaCompacted].(string); ok {
+		return folded
+	}
+	return m.GetContent()
 }
 
 // StripReasoning returns copies of msgs with Reasoning cleared, for persistence
