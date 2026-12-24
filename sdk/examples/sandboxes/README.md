@@ -12,6 +12,10 @@ Reference implementations of [`sandbox.Sandbox`](../../../runtime/hooks/sandbox/
 
 All three backends preserve the existing exec-hook wire protocol: PromptKit writes a JSON request to the subprocess's stdin, the subprocess writes a JSON response to stdout. The backends just change *how* bytes get to that subprocess — `docker run` spawns a fresh container and pipes through it, `docker exec` pipes into an existing container, `kubectl exec` does the same across the k8s API. Your hook scripts don't know or care which backend is active.
 
+## Talking to a command while it runs
+
+A sandbox that can also exchange data with its command while it runs implements [`sandbox.Interactive`](../../../runtime/hooks/sandbox/sandbox.go). `dockerrun` does: `Run` starts a fresh container, and removes it when the exchange is over, times out or is canceled.
+
 ## Two ways to wire one in
 
 ### 1. Programmatic — construct directly, no registry

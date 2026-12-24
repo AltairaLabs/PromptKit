@@ -23,10 +23,13 @@
 // The Sandbox interface is intentionally narrow: request/response only,
 // stdin/stdout bytes only, no streaming. That matches the existing
 // exec-hook protocol exactly and keeps backend implementations small.
+// A sandbox that can also hold a conversation with the command while it
+// runs implements Interactive.
 package sandbox
 
 import (
 	"context"
+	"io"
 	"time"
 )
 
@@ -90,6 +93,31 @@ type Response struct {
 	// exec.ExitError) where applicable.
 	Err error
 }
+
+// Interactive is implemented by a sandbox that can exchange data with the
+// command while it runs, rather than only before and after.
+type Interactive interface {
+	Sandbox
+
+	// Run starts req's command and calls talk with its stdin and stdout.
+	// req.Stdin is not used. Once talk returns, Run closes stdin, gives the
+	// command a moment to exit, and stops it if it has not. Whatever happens,
+	// nothing the command started may still be running when Run returns.
+	//
+	// req.Timeout bounds the whole exchange. When it passes, or ctx ends, the
+	// command is stopped, the context talk was given ends, and its reads and
+	// writes fail.
+	//
+	// Response.Stdout is empty, as talk read it. Response.Err is the timeout or
+	// ctx's error, else talk's, with the command's exit status when that is why
+	// talk failed. How a command exits after talk is done with it does not
+	// matter. The error is for a command that could not be started.
+	Run(ctx context.Context, req Request, talk Talk) (Response, error)
+}
+
+// Talk is one side of the exchange Interactive.Run holds with a command. It
+// must return when ctx ends.
+type Talk func(ctx context.Context, stdin io.Writer, stdout io.Reader) error
 
 // Closer is an optional interface implemented by sandboxes that hold
 // long-lived resources such as an HTTP client, a gRPC connection, or a

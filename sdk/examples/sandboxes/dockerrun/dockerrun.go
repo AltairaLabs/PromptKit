@@ -38,8 +38,12 @@
 package dockerrun
 
 import (
+	"cmp"
 	"context"
+	"crypto/rand"
 	"fmt"
+	"slices"
+	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks/sandbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks/sandbox/direct"
@@ -132,6 +136,32 @@ func (s *Sandbox) Spawn(ctx context.Context, req sandbox.Request) (sandbox.Respo
 		Timeout: req.Timeout,
 	})
 }
+
+// removeTimeout bounds removing a container after its run.
+const removeTimeout = 15 * time.Second
+
+// Run implements sandbox.Interactive: like Spawn, with a fresh container that
+// talk exchanges data with while it runs. The container is removed when Run
+// returns, whatever its command is doing. Stopping the docker command alone
+// would leave it running.
+func (s *Sandbox) Run(ctx context.Context, req sandbox.Request, talk sandbox.Talk) (sandbox.Response, error) {
+	docker := cmp.Or(s.cfg.DockerPath, "docker")
+	container := "promptkit-" + rand.Text()
+	defer func() {
+		// ctx may be what ended the run. A container that exited is gone
+		// already (--rm), and this fails, which is fine.
+		rmCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), removeTimeout)
+		defer cancel()
+		_, _ = s.inner.Spawn(rmCtx, sandbox.Request{
+			Command: docker, Args: []string{"rm", "--force", container}, Timeout: removeTimeout,
+		})
+	}()
+	args := s.buildArgs(req.Command, req.Args)
+	req.Command, req.Args = docker, slices.Insert(args, 1, "--name", container)
+	return s.inner.Run(ctx, req, talk)
+}
+
+var _ sandbox.Interactive = (*Sandbox)(nil)
 
 // buildArgs assembles the argv passed to `docker`. Exposed in-package
 // for unit tests.
