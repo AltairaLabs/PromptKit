@@ -99,6 +99,18 @@ type ContextCompactor struct {
 	// re-budgets for whichever provider a round runs on after a workflow
 	// handoff switches it.
 	BudgetFromProvider bool
+
+	// counter estimates for the provider of the round (ForProvider), as the input
+	// Compact is given does. nil is the default estimate.
+	counter *tokenizer.HeuristicTokenCounter
+}
+
+// count estimates the tokens of messages.
+func (c *ContextCompactor) count(messages []types.Message) int {
+	if c.counter == nil {
+		return tokenizer.CountMessageTokensDefault(messages)
+	}
+	return c.counter.CountMessageTokens(messages)
 }
 
 // ProviderBudgetedCompaction is a CompactionStrategy whose budget follows the
@@ -126,12 +138,15 @@ func (c *ContextCompactor) ForProvider(p providers.Provider) CompactionStrategy 
 	if c == nil || !c.BudgetFromProvider || p == nil || c.BudgetTokens <= 0 {
 		return c
 	}
-	budget := BudgetTokensFor(p)
-	if budget == c.BudgetTokens {
+	budget, family := BudgetTokensFor(p), tokenizer.GetModelFamily(p.Model())
+	if budget == c.BudgetTokens && family == tokenizer.ModelFamilyDefault {
 		return c
 	}
 	cp := *c
 	cp.BudgetTokens = budget
+	if family != tokenizer.ModelFamilyDefault {
+		cp.counter = tokenizer.NewHeuristicTokenCounter(family)
+	}
 	return &cp
 }
 
@@ -160,7 +175,7 @@ func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int
 
 	originalTokens := lastInputTokens
 	if originalTokens <= 0 {
-		originalTokens = tokenizer.CountMessageTokensDefault(messages)
+		originalTokens = c.count(messages)
 	}
 	if originalTokens <= budget {
 		return noOp
@@ -182,7 +197,7 @@ func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int
 	ctx := &CompactionContext{
 		Messages:    compacted,
 		PinBoundary: pinBoundary,
-		Budget:      budget,
+		Budget:      int(float64(c.BudgetTokens) * c.effectiveTarget(threshold)),
 		Current:     originalTokens,
 	}
 
@@ -191,7 +206,7 @@ func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int
 	// itself. The target is therefore taken of the rest: it is Target when all can be
 	// folded, and nearer the threshold the less can.
 	target := budget
-	if fixed := originalTokens - foldableTokens(rules, compacted[:pinBoundary], ctx); fixed < budget {
+	if fixed := originalTokens - c.foldableTokens(rules, compacted[:pinBoundary], ctx); fixed < budget {
 		target = fixed + int(float64(budget-fixed)*c.effectiveTarget(threshold)/threshold)
 	}
 	ctx.Budget = target
@@ -213,15 +228,15 @@ func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int
 			continue
 		}
 
-		beforeTokens := tokenizer.CountMessageTokensDefault([]types.Message{*msg})
+		beforeTokens := c.count([]types.Message{*msg})
 		folded, extraRemovals := matchedRule.Fold(msg, i, ctx)
 		applyFold(msg, folded)
-		afterTokens := tokenizer.CountMessageTokensDefault([]types.Message{*msg})
+		afterTokens := c.count([]types.Message{*msg})
 		totalTokens -= beforeTokens - afterTokens
 		messagesFolded++
 
 		// Handle additional removals (e.g., pair collapse removes the assistant msg)
-		removedTokens, removedCount := markExtraRemovals(extraRemovals, pinBoundary, removed, compacted)
+		removedTokens, removedCount := c.markExtraRemovals(extraRemovals, pinBoundary, removed, compacted)
 		totalTokens -= removedTokens
 		messagesFolded += removedCount
 	}
@@ -275,11 +290,13 @@ func (c *ContextCompactor) effectiveTarget(threshold float64) float64 {
 
 // foldableTokens returns the tokens of the messages a rule can fold, and of the calls to
 // tools, which a rule may remove with the result it folds (CollapsePairs).
-func foldableTokens(rules []CompactionRule, messages []types.Message, ctx *CompactionContext) int {
+func (c *ContextCompactor) foldableTokens(
+	rules []CompactionRule, messages []types.Message, ctx *CompactionContext,
+) int {
 	tokens := 0
 	for i := range messages {
 		if len(messages[i].ToolCalls) > 0 || firstFoldableRule(rules, &messages[i], i, ctx) != nil {
-			tokens += tokenizer.CountMessageTokensDefault(messages[i : i+1])
+			tokens += c.count(messages[i : i+1])
 		}
 	}
 	return tokens
@@ -300,13 +317,13 @@ func firstFoldableRule(
 // markExtraRemovals records a fold's additional removals (in range of the
 // unpinned prefix and not already removed) in removed, returning the tokens
 // they freed and how many were newly removed.
-func markExtraRemovals(
+func (c *ContextCompactor) markExtraRemovals(
 	extraRemovals []int, pinBoundary int, removed map[int]bool, compacted []types.Message,
 ) (freedTokens, count int) {
 	for _, ri := range extraRemovals {
 		if ri >= 0 && ri < pinBoundary && !removed[ri] {
 			removed[ri] = true
-			freedTokens += tokenizer.CountMessageTokensDefault(
+			freedTokens += c.count(
 				[]types.Message{compacted[ri]})
 			count++
 		}

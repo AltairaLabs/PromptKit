@@ -2233,7 +2233,7 @@ func (s *ContextBuilderStage) Process(ctx context.Context, input <-chan StreamEl
 Process enforces token budget and truncates messages if needed.
 
 <a name="ContextCompactor"></a>
-## type [ContextCompactor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L71-L102>)
+## type [ContextCompactor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L71-L106>)
 
 ContextCompactor is the default CompactionStrategy. It applies rules in order to fold stale messages, once the context is over Threshold of the token budget, until it is down to Target. Deterministic, zero LLM calls.
 
@@ -2269,11 +2269,12 @@ type ContextCompactor struct {
     // re-budgets for whichever provider a round runs on after a workflow
     // handoff switches it.
     BudgetFromProvider bool
+    // contains filtered or unexported fields
 }
 ```
 
 <a name="ContextCompactor.Compact"></a>
-### func \(\*ContextCompactor\) [Compact](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L151>)
+### func \(\*ContextCompactor\) [Compact](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L166>)
 
 ```go
 func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int) CompactResult
@@ -2282,7 +2283,7 @@ func (c *ContextCompactor) Compact(messages []types.Message, lastInputTokens int
 Compact applies rules to fold stale messages, once they are over the threshold, until they are down to the target. lastInputTokens is the round's whole input \(messages, system prompt and tool definitions\) when known; 0 counts the messages alone. Safe to call on a nil receiver \(returns messages unchanged\).
 
 <a name="ContextCompactor.ForProvider"></a>
-### func \(\*ContextCompactor\) [ForProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L124>)
+### func \(\*ContextCompactor\) [ForProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L136>)
 
 ```go
 func (c *ContextCompactor) ForProvider(p providers.Provider) CompactionStrategy
@@ -2291,7 +2292,7 @@ func (c *ContextCompactor) ForProvider(p providers.Provider) CompactionStrategy
 ForProvider implements ProviderBudgetedCompaction. With BudgetFromProvider it returns a copy budgeted for p's context window; otherwise c itself.
 
 <a name="ContextCompactor.TokenBudget"></a>
-### func \(\*ContextCompactor\) [TokenBudget](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L139>)
+### func \(\*ContextCompactor\) [TokenBudget](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L154>)
 
 ```go
 func (c *ContextCompactor) TokenBudget() int
@@ -4859,7 +4860,7 @@ func (s *PromptAssemblyStage) WithModel(model string) *PromptAssemblyStage
 WithModel sets the model of the provider that runs this prompt, so the prompt's model\_overrides entry for it applies. Returns the stage.
 
 <a name="ProviderBudgetedCompaction"></a>
-## type [ProviderBudgetedCompaction](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L106-L109>)
+## type [ProviderBudgetedCompaction](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/compaction/compactor.go#L118-L121>)
 
 ProviderBudgetedCompaction is a CompactionStrategy whose budget follows the provider a round runs on. ForProvider returns the strategy for p.
 

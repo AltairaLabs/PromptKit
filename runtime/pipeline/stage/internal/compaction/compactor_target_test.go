@@ -1,11 +1,14 @@
 package compaction
 
 import (
+	"cmp"
+	"encoding/base64"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tokenizer"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -88,12 +91,16 @@ func TestCompact_RuleSeesTarget(t *testing.T) {
 	c := &ContextCompactor{BudgetTokens: size, Rules: []CompactionRule{rule}}
 	c.Compact(messages, 0)
 	assert.InDelta(t, size/2, rule.budget, float64(size)/100)
+	assert.Equal(t, size/2, rule.first, "from the first time it is asked")
 }
 
-type budgetSpy struct{ budget int }
+type budgetSpy struct{ budget, first int }
 
-func (*budgetSpy) Name() string                                         { return "spy" }
-func (*budgetSpy) CanFold(*types.Message, int, *CompactionContext) bool { return true }
+func (*budgetSpy) Name() string { return "spy" }
+func (s *budgetSpy) CanFold(_ *types.Message, _ int, ctx *CompactionContext) bool {
+	s.first = cmp.Or(s.first, ctx.Budget)
+	return true
+}
 func (s *budgetSpy) Fold(_ *types.Message, _ int, ctx *CompactionContext) (string, []int) {
 	s.budget = ctx.Budget
 	return "", nil
@@ -131,3 +138,27 @@ func TestCompact_TargetCountsTheCallsOfPairs(t *testing.T) {
 	res := c.Compact(messages, 0)
 	assert.InDelta(t, 0.5, float64(res.CompactedTokens)/float64(c.BudgetTokens), 0.05)
 }
+
+// What a fold frees is counted as the input was, for the provider's model.
+func TestCompact_CountsForTheProvider(t *testing.T) {
+	document := types.NewDocumentPartFromData(base64.StdEncoding.EncodeToString([]byte("%PDF-1.4 "+strings.Repeat("/Type /Page ", 100))), "application/pdf")
+	messages := make([]types.Message, 10)
+	for i := range messages {
+		messages[i] = types.Message{Role: "user", Parts: []types.ContentPart{document}}
+	}
+	gemini := tokenizer.NewHeuristicTokenCounter(tokenizer.ModelFamilyGemini)
+	size := gemini.CountMessageTokens(messages)
+	c := &ContextCompactor{BudgetTokens: 1, BudgetFromProvider: true, Rules: []CompactionRule{&budgetSpy{}}}
+	res := c.ForProvider(geminiModel{window: size}).Compact(messages, size)
+	assert.Equal(t, gemini.CountMessageTokens(res.Messages), res.CompactedTokens)
+	assert.Equal(t, 4, res.MessagesFolded) // of 10, 4 of them pinned, to under 0.4 + 0.3*5/7 of the window
+}
+
+// geminiModel is a provider of a Gemini model, as far as the compactor asks.
+type geminiModel struct {
+	providers.Provider
+	window int
+}
+
+func (geminiModel) Model() string           { return "gemini-3-flash" }
+func (g geminiModel) MaxContextTokens() int { return g.window }

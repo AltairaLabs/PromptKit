@@ -86,7 +86,7 @@ func TestMediaTokens_PDF(t *testing.T) {
 }
 
 func TestMediaTokens_AudioAndVideo(t *testing.T) {
-	seconds, bitRate, stored := 40, 64, int64(160)
+	seconds, bitRate, stored, large := 40, 64, int64(160), int64(50_000)
 	for name, tt := range map[string]struct {
 		part types.ContentPart
 		want int
@@ -115,6 +115,9 @@ func TestMediaTokens_AudioAndVideo(t *testing.T) {
 			Media: &types.MediaContent{MIMEType: "audio/mpeg", StorageReference: strPtr("ref"), SizeKB: &stored}}, 160 * 1024 / 500},
 		"its bit rate given": {types.ContentPart{Type: types.ContentTypeAudio,
 			Media: &types.MediaContent{MIMEType: "audio/mpeg", StorageReference: strPtr("ref"), SizeKB: &stored, BitRate: &bitRate}}, 160 * 1024 / 250},
+		"a long video by its size": {mediaPart(types.ContentTypeVideo, "video/webm", make([]byte, 20_000_000)), 60 * 100},
+		"a long recording by its size": {types.ContentPart{Type: types.ContentTypeAudio,
+			Media: &types.MediaContent{MIMEType: "audio/mpeg", StorageReference: strPtr("ref"), SizeKB: &large}}, 600 * 32},
 		"no media":        {types.ContentPart{Type: types.ContentTypeAudio}, 0},
 		"a broken header": {mediaPart(types.ContentTypeAudio, "audio/wav", []byte("RIFF")), 0},
 		"a cut header":    {mediaPart(types.ContentTypeVideo, "video/mp4", []byte("mvhd\x00")), 0},
@@ -144,7 +147,7 @@ func TestMediaTokens_File(t *testing.T) {
 
 // A document whose pages cannot be read goes by its size.
 func TestMediaTokens_DocumentBySize(t *testing.T) {
-	stored := int64(490)
+	stored := int64(5000)
 	big := make([]byte, 480_000)
 	for name, part := range map[string]types.ContentPart{
 		"Office file":   mediaPart(types.ContentTypeDocument, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", big),
@@ -154,7 +157,7 @@ func TestMediaTokens_DocumentBySize(t *testing.T) {
 	} {
 		want := 10 * 1500
 		if name == "in storage" {
-			want = 11 * 1500
+			want = 10 * 1500 // as many as are guessed
 		}
 		assert.Equal(t, want, partTokens(DefaultTokenCounter, part), name)
 	}
@@ -205,7 +208,10 @@ func TestMediaTokens_EmptyDataWithFile(t *testing.T) {
 func TestCountMedia(t *testing.T) {
 	parts := []types.ContentPart{types.NewTextPart("not counted"), {Type: types.ContentTypeImage},
 		mediaPart(types.ContentTypeAudio, "audio/wav", wavFile(10))}
-	assert.Equal(t, 1500+320, DefaultTokenCounter.CountMedia(parts))
+	assert.Equal(t, 1500+320, DefaultTokenCounter.CountMedia(&types.Message{Role: "user", Parts: parts}))
+	spoken := types.Message{Role: "assistant", Parts: parts}
+	assert.Equal(t, 1500, DefaultTokenCounter.CountMedia(&spoken), "a spoken reply is sent back as its text")
+	assert.Equal(t, 1500+perMessageOverhead+CountTokens("not counted"), CountMessageTokensDefault([]types.Message{spoken}))
 }
 
 func TestMediaTokens_Caption(t *testing.T) {

@@ -42,6 +42,13 @@ const (
 	// or an encrypted PDF.
 	bytesPerPage = 50_000
 
+	// The most that is guessed from a size. The same size can be a few scanned pages or a
+	// long report, and a guess that is far too high takes a conversation that fits for one
+	// that does not.
+	maxGuessedPages        = 10
+	maxGuessedAudioSeconds = 600
+	maxGuessedVideoSeconds = 60
+
 	// tokensPerByte is for a text document that is not at hand.
 	tokensPerByte = 0.3
 
@@ -80,25 +87,28 @@ func (h *HeuristicTokenCounter) mediaTokens(kind string, media *types.MediaConte
 		}
 		facts := inspect(media)
 		if facts.pages == 0 {
-			facts.pages = facts.bytes/bytesPerPage + 1
+			facts.pages = min(facts.bytes/bytesPerPage+1, maxGuessedPages)
 		}
 		return tokens + facts.pages*h.perPage
 	case types.ContentTypeAudio:
-		return tokens + int(mediaSeconds(media, audioRate(media.MIMEType))*tokensPerAudioSecond)
+		return tokens + int(mediaSeconds(media, maxGuessedAudioSeconds)*tokensPerAudioSecond)
 	case types.ContentTypeVideo:
-		return tokens + int(mediaSeconds(media, videoBytesPerSecond)*tokensPerVideoSecond)
+		return tokens + int(mediaSeconds(media, maxGuessedVideoSeconds)*tokensPerVideoSecond)
 	}
 	return tokens
 }
 
-// CountMedia estimates the tokens of the parts that are not text: images, documents,
-// audio and video.
-func (h *HeuristicTokenCounter) CountMedia(parts []types.ContentPart) int {
+// CountMedia estimates the tokens of a message's parts that are not text: images,
+// documents, audio and video. It leaves out the audio of a spoken reply, as the model is
+// sent back only its text.
+func (h *HeuristicTokenCounter) CountMedia(msg *types.Message) int {
 	tokens := 0
-	for i := range parts {
-		if parts[i].Type != types.ContentTypeText {
-			tokens += h.countContentPart(&parts[i])
+	for i := range msg.Parts {
+		kind := msg.Parts[i].Type
+		if kind == types.ContentTypeText || kind == types.ContentTypeAudio && msg.Role == "assistant" {
+			continue
 		}
+		tokens += h.countContentPart(&msg.Parts[i])
 	}
 	return tokens
 }
@@ -114,11 +124,11 @@ func isText(mimeType string) bool {
 		strings.HasSuffix(mimeType, "+json") || strings.HasSuffix(mimeType, "+xml")
 }
 
-// audioRate is the bytes a second of audio takes, for audio of the type that does not say.
-func audioRate(mimeType string) float64 {
+// pcmRate is the bytes a second of raw audio takes, or 0 for a type that is not raw.
+func pcmRate(mimeType string) float64 {
 	base, params, _ := strings.Cut(strings.ToLower(mimeType), ";")
 	if base != "audio/pcm" && base != "audio/l16" {
-		return audioBytesPerSecond
+		return 0
 	}
 	for _, param := range strings.Split(params, ";") {
 		name, value, _ := strings.Cut(strings.TrimSpace(param), "=")
@@ -130,8 +140,9 @@ func audioRate(mimeType string) float64 {
 }
 
 // mediaSeconds returns how long audio or video is: what media says, or else its header,
-// or else its size at its bit rate, or at bytesPerSecond when that is not given.
-func mediaSeconds(media *types.MediaContent, bytesPerSecond float64) float64 {
+// or else its size at its bit rate. When that is not known it is a guess, of at most
+// maxGuess.
+func mediaSeconds(media *types.MediaContent, maxGuess float64) float64 {
 	if media.Duration != nil && *media.Duration > 0 {
 		return float64(*media.Duration)
 	}
@@ -139,10 +150,17 @@ func mediaSeconds(media *types.MediaContent, bytesPerSecond float64) float64 {
 	if facts.seconds > 0 {
 		return facts.seconds
 	}
-	if media.BitRate != nil && *media.BitRate > 0 {
-		bytesPerSecond = float64(*media.BitRate * bytesPerKilobit)
+	size := float64(facts.bytes)
+	if rate := pcmRate(media.MIMEType); rate > 0 {
+		return size / rate
 	}
-	return float64(facts.bytes) / bytesPerSecond
+	if media.BitRate != nil && *media.BitRate > 0 {
+		return size / float64(*media.BitRate*bytesPerKilobit)
+	}
+	if strings.HasPrefix(media.MIMEType, "video/") {
+		return min(size/videoBytesPerSecond, maxGuess)
+	}
+	return min(size/audioBytesPerSecond, maxGuess)
 }
 
 // mediaFacts is what the data of a file says of it.

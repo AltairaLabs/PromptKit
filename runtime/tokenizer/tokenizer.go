@@ -360,8 +360,11 @@ func (h *HeuristicTokenCounter) countSingleMessage(msg *types.Message) int {
 	// Handle multimodal parts
 	if len(msg.Parts) > 0 {
 		for i := range msg.Parts {
-			tokens += h.countContentPart(&msg.Parts[i])
+			if msg.Parts[i].Type == types.ContentTypeText {
+				tokens += h.countContentPart(&msg.Parts[i])
+			}
 		}
+		tokens += h.CountMedia(msg)
 		return tokens
 	}
 

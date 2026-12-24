@@ -16,6 +16,8 @@ type windowProvider struct {
 	tokens int
 }
 
+func (windowProvider) Model() string { return "m" }
+
 func (p windowProvider) MaxContextTokens() int { return p.tokens }
 
 // plainProvider reports no context window.

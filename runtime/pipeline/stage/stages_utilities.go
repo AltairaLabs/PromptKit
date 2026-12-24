@@ -1421,14 +1421,14 @@ func (s *ContextBuilderStage) buildScoredMessages(
 // mediaCounter is a TokenCounter that counts images, documents, audio and video too, as
 // tokenizer.HeuristicTokenCounter does.
 type mediaCounter interface {
-	CountMedia(parts []types.ContentPart) int
+	CountMedia(msg *types.Message) int
 }
 
 // countMessageTokens counts tokens for a single message.
 func (s *ContextBuilderStage) countMessageTokens(msg *types.Message) int {
 	tokens := s.countTokens(msg.GetContent())
 	if counter, ok := s.tokenCounter.(mediaCounter); ok {
-		tokens += counter.CountMedia(msg.Parts)
+		tokens += counter.CountMedia(msg)
 	}
 	for _, tc := range msg.ToolCalls {
 		tokens += s.countTokens(string(tc.Args))
