@@ -162,6 +162,16 @@ changes that need you to do something, with what to change and why. Sections
 are grouped by the release that first contained the change, newest first.
 Unreleased holds changes that are on `main` and in no release.
 
+## Unreleased
+
+### OpenAI: Responses API calls are no longer stored
+
+OpenAI and Azure keep each Responses API call and its answer for 30 days unless the request says `store: false`. The `openai` provider now sends that. PromptKit never reads stored calls, so answers and prompt caching stay the same.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Look at PromptKit's calls in OpenAI's dashboard, or fetch them by id | they are no longer there | set `store: true` under `additional_config.extra_body`, as in [Choose whether OpenAI stores calls](/runtime/how-to/providers/setup-providers/#choose-whether-openai-stores-calls) |
+
 ## v2.29.0
 
 ### SDK: the model can search tool results that compaction shortened

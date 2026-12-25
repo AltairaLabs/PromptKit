@@ -419,6 +419,21 @@ additional_config:
 
 A field the provider sets itself, such as `model`, `messages`, `tools` or `stream`, always wins. The provider drops the colliding `extra_body` field and logs a warning naming it. An `extra_body` that is not a map is ignored with a warning.
 
+## Choose whether OpenAI stores calls
+
+OpenAI and Azure keep each Responses API call and its answer for 30 days unless the request says otherwise. The `openai` provider sends `store: false`, so they do not. To look at the calls in OpenAI's dashboard, or to fetch them by id, turn storing on:
+
+```yaml
+id: assistant
+type: openai
+model: gpt-6-luna
+additional_config:
+  extra_body:
+    store: true
+```
+
+On Chat Completions the provider sends nothing, and the logging setting of your OpenAI project decides. Neither changes the logs OpenAI keeps for up to 30 days to detect abuse: those depend on your organization's data controls.
+
 ## Test with the mock provider
 
 Back the mock provider with an in-memory repository, and set the response per scenario and turn:

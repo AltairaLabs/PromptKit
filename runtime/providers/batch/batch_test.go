@@ -440,12 +440,6 @@ func TestPredict_UploadFails(t *testing.T) {
 	assert.Len(t, s.uploads, 1)
 }
 
-func TestUnstored(t *testing.T) {
-	assert.JSONEq(t, `{"model":"m","store":false}`, string(unstored([]byte(`{"model":"m"}`))))
-	assert.Equal(t, `{"store":true}`, string(unstored([]byte(`{"store":true}`))), "the call says otherwise")
-	assert.Equal(t, `no JSON`, string(unstored([]byte(`no JSON`))))
-}
-
 // A poll that fails is made again, unless the provider refused it.
 func TestPredict_PollFails(t *testing.T) {
 	forEachAPI(t, func(t *testing.T, typ string) {

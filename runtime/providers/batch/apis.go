@@ -186,9 +186,6 @@ func openAIForm(path string, lines []line) (form []byte, contentType string, err
 	}
 	enc := json.NewEncoder(file)
 	for _, l := range lines {
-		if path == openAIResponses {
-			l.body = unstored(l.body)
-		}
 		entry := map[string]any{"custom_id": l.id, "method": http.MethodPost, "url": path, "body": l.body}
 		if encErr := enc.Encode(entry); encErr != nil {
 			return nil, "", encErr
@@ -196,21 +193,6 @@ func openAIForm(path string, lines []line) (form []byte, contentType string, err
 	}
 	err = w.Close()
 	return buf.Bytes(), w.FormDataContentType(), err
-}
-
-// unstored tells the Responses API not to keep the call and its answer, which it otherwise
-// does by itself for 30 days, unless the call says what it wants.
-func unstored(body json.RawMessage) json.RawMessage {
-	var call map[string]json.RawMessage
-	if json.Unmarshal(body, &call) != nil || call["store"] != nil {
-		return body
-	}
-	call["store"] = json.RawMessage("false")
-	out, err := json.Marshal(call)
-	if err != nil {
-		return body
-	}
-	return out
 }
 
 // openAIBatch is a batch as OpenAI reports it.
