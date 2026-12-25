@@ -45,6 +45,7 @@ type server struct {
 	polls   []int             // statuses to answer the first polls with, instead
 	sends   []int             // statuses to answer the first requests that send a batch with
 	room    int               // OpenAI: how many batches run at once; 0 is any number, -1 none
+	others  int               // OpenAI: how many batches are refused, at first, as others fill the queue
 	started int               // OpenAI: how many batches were
 	stall   chan struct{}     // when set, sending a batch waits for it
 }
@@ -248,7 +249,7 @@ func newServer(t *testing.T) *server {
 			}
 		}
 		s.started++
-		*s.jobs[id] = job{lines: s.jobs[id].lines, started: true, refused: s.room < 0 || s.room > 0 && running >= s.room}
+		*s.jobs[id] = job{lines: s.jobs[id].lines, started: true, refused: s.started <= s.others || s.room < 0 || s.room > 0 && running >= s.room}
 		_, _ = fmt.Fprintf(w, `{"id":%q}`, id)
 	})
 	mux.HandleFunc("GET /v1/batches/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -529,15 +530,10 @@ func TestPredict_QueueFull(t *testing.T) {
 
 	// The queue is shared with others, who make room too.
 	s = newServer(t)
-	s.room = -1
-	time.AfterFunc(40*time.Millisecond, func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.room = 0
-	})
+	s.others = 3
 	_, err := s.batched(t, "openai", Options{}).Predict(t.Context(), ask("one"))
 	require.NoError(t, err)
-	assert.Greater(t, s.started, 1)
+	assert.Equal(t, 4, s.started)
 }
 
 // The answers do not wait for the provider to delete them; Close does.

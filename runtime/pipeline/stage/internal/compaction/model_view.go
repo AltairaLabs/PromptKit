@@ -150,12 +150,14 @@ func asSent(msg types.Message) types.Message {
 
 // KeepEdits returns msgs with the changes made to sent, their ModelView, since: a hook
 // may rewrite a request's messages, to redact them for one. A folded message that was
-// changed is left folded, as the change cannot be made to the whole one.
+// changed is left folded, as the change cannot be made to the whole one. msgs is not written
+// to: when nothing is folded it is what was sent, which a provider or a hook may still read.
 func KeepEdits(msgs, sent []types.Message) []types.Message {
 	if len(msgs) != len(sent) {
 		return msgs
 	}
 	was := ModelView(msgs)
+	msgs = slices.Clone(msgs)
 	for i := range msgs {
 		text, ok := folded(&msgs[i])
 		is := sent[i]
