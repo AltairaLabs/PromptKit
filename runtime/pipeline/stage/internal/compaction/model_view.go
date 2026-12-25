@@ -5,6 +5,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/skills"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
@@ -170,7 +171,8 @@ func KeepEdits(msgs, sent []types.Message) []types.Message {
 
 // Shortened returns the tool results of msgs that Record marked, whole, each with the call
 // it answers. It leaves out those of tools.ResultSearchToolName, which repeat others, a
-// skill's instructions, which may have been revoked, and what is kept from the model
+// skill's instructions, which may have been revoked, one that a later call repeats
+// (CollapsePairs), as it is out of date, and what is kept from the model
 // (types.MetaExcludedFromModel).
 func Shortened(msgs []types.Message) []tools.ShortenedResult {
 	var out []tools.ShortenedResult
@@ -181,7 +183,7 @@ func Shortened(msgs []types.Message) []tools.ShortenedResult {
 		}
 		result := msgs[i].ToolResult
 		excluded, _ := msgs[i].Meta[types.MetaExcludedFromModel].(bool)
-		if _, ok := folded(&msgs[i]); ok && !excluded && result != nil &&
+		if text, ok := folded(&msgs[i]); ok && !excluded && result != nil && !strings.Contains(text, supersededMark) &&
 			result.Name != tools.ResultSearchToolName && result.Name != skills.SkillActivateTool {
 			out = append(out, tools.ShortenedResult{Tool: result.Name, Args: args[result.ID], Text: msgs[i].GetContent()})
 		}

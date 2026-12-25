@@ -1896,7 +1896,7 @@ func (r *ToolRunner) OfferedAmong(allowed []string, called []*tools.ToolDescript
 	grants := r.grantedTools()
 	view := r.viewState().lastView()
 	for _, tool := range called {
-		if !offerSelects(allowed, tool.Name) && !slices.Contains(grants, tool.Name) {
+		if !offerSelects(allowed, tool.Name) && !tools.IsResultSearch(tool) && !slices.Contains(grants, tool.Name) {
 			continue
 		}
 		kept, described := view[tool.Name]
@@ -2016,7 +2016,7 @@ func (r *ToolRunner) collectOffer(
 	//    stable. MCP tools are NOT implicit: they surface only via an explicit
 	//    allowed_tools entry in loop 1 above.
 	r.Registry.IterateTools(func(name string, tool *tools.ToolDescriptor) {
-		if c.skip(name) || !tools.IsImplicitTool(name) {
+		if c.skip(name) || !tools.IsImplicitTool(name) && !tools.IsResultSearch(tool) {
 			return
 		}
 		c.add(tool)
@@ -2028,7 +2028,7 @@ func (r *ToolRunner) collectOffer(
 	if c.view != nil {
 		r.viewState().setView(c.view)
 	}
-	if len(excluded) > 0 {
+	if c.excludedAny {
 		return c.descriptors // the search may be all that is left of the offer
 	}
 	return r.offers.searchable(c.descriptors)
@@ -2046,6 +2046,8 @@ type descriptorCollector struct {
 	// name, false withheld or renamed (offeredAsItself).
 	view   map[string]bool
 	offers *ToolOffer
+	// excludedAny reports that a tool of the offer was excluded.
+	excludedAny bool
 }
 
 // skip reports whether name is excluded, withheld or already collected.
@@ -2066,6 +2068,7 @@ func (c *descriptorCollector) addAllowedEntry(entry string) {
 		return
 	}
 	if c.excluded[entry] || c.offers.withholds(entry) {
+		c.excludedAny = c.excludedAny || c.excluded[entry]
 		return
 	}
 	tool, err := c.registry.GetTool(entry)

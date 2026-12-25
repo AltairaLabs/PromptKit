@@ -121,7 +121,8 @@ func (c *Conversation) checkClientTool(d *tools.ToolDescriptor, offered map[stri
 	if size := len(d.Description) + len(d.InputSchema); size > maxClientToolBytes {
 		return fmt.Errorf("client tools: tool %q is %d bytes, at most %d", d.Name, size, maxClientToolBytes)
 	}
-	if tools.IsSystemTool(d.Name) {
+	ownSearch := d.Name == tools.ResultSearchToolName && !c.config.searchesResults()
+	if tools.IsSystemTool(d.Name) && !ownSearch {
 		return fmt.Errorf("client tools: %q is in a system namespace: %w", d.Name, ErrToolNameConflict)
 	}
 	if existing := c.toolRegistry.Get(d.Name); existing != nil {

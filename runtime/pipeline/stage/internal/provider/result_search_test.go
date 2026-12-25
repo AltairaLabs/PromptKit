@@ -165,6 +165,11 @@ func TestResultSearch_ApplicationsOwn(t *testing.T) {
 	runStage(t, stage, types.Message{Role: "user", Content: "go"})
 	assert.Equal(t, []string{tools.ResultSearchToolName}, p.offered[0])
 	assert.Empty(t, p.systems[0])
+
+	// And it is offered to the prompts that allow it alone.
+	assert.Empty(t, stage.runner().Offer([]string{"read"}, nil))
+	own := registry.Get(tools.ResultSearchToolName)
+	assert.Empty(t, stage.runner().OfferedAmong([]string{"read"}, []*tools.ToolDescriptor{own}))
 }
 
 // A turn without tools stays one: it is not given the search alone.
@@ -176,6 +181,11 @@ func TestResultSearch_NotTheOnlyTool(t *testing.T) {
 		require.NoError(t, err)
 		assert.Nil(t, tl.providerTools, mode)
 		assert.Empty(t, stage.roundSystemPrompt(""), mode)
+
+		// Nor is a workflow state without tools, after another state's was excluded.
+		stage.offerState().withholdSearch(false)
+		assert.Empty(t, stage.runner().Offer(nil, map[string]bool{"read": true}), mode)
+		assert.Len(t, stage.runner().Offer([]string{"read"}, map[string]bool{"read": true}), 1, mode)
 
 		tl, err = stage.newToolLoop(&providerInput{messages: textMsgs("go"), allowedTools: []string{"read"}})
 		require.NoError(t, err)

@@ -40,6 +40,9 @@ func (r *collapsePairsRule) CanFold(msg *types.Message, idx int, ctx *Compaction
 // fallbackToolName labels a collapsed tool result whose tool name is empty.
 const fallbackToolName = "tool"
 
+// supersededMark follows the tool's name in the summary of a pair a later call repeats.
+const supersededMark = ": superseded — "
+
 // Fold implements CompactionRule.
 func (r *collapsePairsRule) Fold(
 	msg *types.Message, idx int, ctx *CompactionContext,
@@ -48,8 +51,8 @@ func (r *collapsePairsRule) Fold(
 	if name == "" {
 		name = fallbackToolName
 	}
-	summary := fmt.Sprintf("[%s: superseded — %d bytes %s]",
-		name, len(msg.GetContent()), CompactedMarker)
+	summary := fmt.Sprintf("[%s%s%d bytes %s]",
+		name, supersededMark, len(msg.GetContent()), CompactedMarker)
 
 	// Also collapse the preceding assistant message if it only contains
 	// the tool call that produced this result.

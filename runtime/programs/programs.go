@@ -170,7 +170,7 @@ func (c *Capability) Bind(capability.SessionView) ([]tools.Executor, error) {
 
 // mayCall reports whether a program may call the tool called name.
 func (c *Capability) mayCall(name string) bool {
-	return !tools.IsImplicitTool(name) &&
+	return !tools.IsImplicitTool(name) && name != tools.ResultSearchToolName &&
 		slices.ContainsFunc(c.cfg.Tools, func(p string) bool { return tools.MatchToolPattern(p, name) })
 }
 

@@ -109,8 +109,10 @@ func MatchToolPattern(pattern, name string) bool {
 // system-namespaced but must be listed explicitly in allowed_tools (or matched
 // by an mcp__<server>__* wildcard), so they are excluded here.
 func IsImplicitTool(name string) bool {
+	// Not ResultSearchToolName: whether that is the system's depends on its descriptor
+	// (IsResultSearch).
 	ns, _ := ParseToolName(name)
-	return knownNamespaces[ns] && ns != modeMCP || systemTools[name]
+	return knownNamespaces[ns] && ns != modeMCP || name == ProgramToolName
 }
 
 // ToolConfig represents a K8s-style tool configuration manifest

@@ -239,6 +239,10 @@ func TestShortened(t *testing.T) {
 		kept.Meta = map[string]any{types.MetaCompacted: "[folded]", types.MetaExcludedFromModel: kept.ToolResult.ID == "3"}
 		msgs = append(msgs, kept)
 	}
+	stale := types.NewToolResultMessage(types.NewTextToolResult("4", "read", "balance: 100"))
+	folded, _ := CollapsePairs().Fold(&stale, 0, &CompactionContext{Messages: []types.Message{stale}})
+	stale.Meta = map[string]any{types.MetaCompacted: folded}
+	msgs = append(msgs, stale)
 	assert.Equal(t, []tools.ShortenedResult{
 		{Tool: "read", Args: json.RawMessage(`{"n":0}`), Text: "page 0"},
 		{Tool: "read", Args: json.RawMessage(`{"n":3}`), Text: "page 3"},

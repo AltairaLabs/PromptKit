@@ -15,6 +15,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -170,5 +171,23 @@ func TestResultSearch_Off(t *testing.T) {
 				assert.Equal(t, []string{"read"}, names, "request %d", i+1)
 			}
 		})
+	}
+}
+
+// Without the system's search the name is free for a frontend's tool.
+func TestResultSearch_ClientToolOfTheName(t *testing.T) {
+	mine := &tools.ToolDescriptor{Name: "result__search", Description: "Mine.", InputSchema: json.RawMessage(`{"type":"object"}`)}
+	for _, off := range []bool{false, true} {
+		p := &rsProvider{ksProvider: ksProvider{ToolProvider: mock.NewToolProviderWithRepository("m", "m", false, &ksReader{n: ksPages})}}
+		conv, err := Open(ksPack(t), "a", WithProvider(p), WithSkipSchemaValidation(), WithResultSearch(!off))
+		require.NoError(t, err)
+		_, err = conv.Send(t.Context(), "hi", WithClientTools(mine))
+		if off {
+			require.NoError(t, err)
+			assert.Contains(t, p.offered[0], "result__search")
+		} else {
+			require.ErrorIs(t, err, ErrToolNameConflict)
+		}
+		require.NoError(t, conv.Close())
 	}
 }
