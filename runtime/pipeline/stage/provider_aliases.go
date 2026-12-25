@@ -13,6 +13,11 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 )
 
+// DefaultResultSearchLine is the line that ends the system prompt once the model is
+// offered tools.ResultSearchToolName. Without it some models answer from the shortened
+// results and never search.
+const DefaultResultSearchLine = provider.DefaultResultSearchLine
+
 // NewFileSchemaResolver returns a resolver that reads a schema file path relative to
 // configDir (absolute paths are used as-is). An empty path resolves to (nil, nil)
 // ("no schema"), matching CompositionExecutorDeps.SchemaResolver's contract.
@@ -401,5 +406,3 @@ type ToolGroup = provider.ToolGroup
 func DefaultToolSearchLine(groups []ToolGroup) string {
 	return provider.DefaultToolSearchLine(groups)
 }
-
-const DefaultResultSearchLine = provider.DefaultResultSearchLine
