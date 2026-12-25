@@ -276,7 +276,7 @@ for i, found := range sdk.EvaluateAll(ctx, conversations) {
 - Only checks whose judge is batched go into the batch. All others, such as a pattern, an exec eval or a judge that is not wrapped, run as they always do, 16 at a time: `sdk.EvaluateAtOnce(n)` changes that.
 - Checks of a turn, a session, a conversation or a workflow step can all be batched. `Trigger` picks one of these for each entry, so list a conversation once for each you want: they go into the same batch.
 - A live conversation cannot use a batched provider: `Open` refuses it.
-- The provider stores the conversations it judges. PromptKit deletes them there once it has read the answers. If your process stops before that, OpenAI deletes them after a week and Claude after 29 days.
+- The provider stores the conversations it judges. PromptKit deletes them there once it has read the answers. If the batch is canceled or your process stops before that, OpenAI deletes them after a week and Claude after 29 days.
 - An eval handler of your own that asks the judge must implement `handlers.JudgeRequiring`. Otherwise it counts as one of the other checks, and only a few of its calls share a batch.
 - To judge overnight and run the rest elsewhere, give the judged checks a group in the pack and name it in `EvaluateOpts.EvalGroups`.
 - A check that got no answer has `Error` set, with a score of 0. Look at `Error` before you count the score.
