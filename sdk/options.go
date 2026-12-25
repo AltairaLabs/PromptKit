@@ -623,6 +623,9 @@ func WithProvider(p providers.Provider) Option {
 			// auto-detect or call WithProvider again.
 			return nil
 		}
+		if _, batched := p.(providers.Batched); batched {
+			return errBatched
+		}
 		registerAgentProvider(c, p)
 		return nil
 	}
@@ -4393,6 +4396,10 @@ func WithEvalsDisabled() Option {
 	}
 }
 
+// errBatched refuses a provider that sends its calls in batches (providers.Batched).
+var errBatched = errors.New("the provider sends its calls in batches, which a conversation cannot wait for: " +
+	"use it as a judge with EvaluateAll")
+
 // WithJudgeProvider configures the LLM judge that judge-backed checks (bias,
 // toxicity, pii_leakage, role_violation, llm_judge and the RAG primitives)
 // evaluate through, as evals and as pack `validators:` guardrails alike.
@@ -4409,8 +4416,7 @@ func WithEvalsDisabled() Option {
 func WithJudgeProvider(jp handlers.JudgeProvider) Option {
 	return func(c *config) error {
 		if b, ok := jp.(interface{ Batched() bool }); ok && b.Batched() {
-			return errors.New("the judge sends its calls in batches, which a conversation cannot wait for: " +
-				"use it with EvaluateAll")
+			return errBatched
 		}
 		c.judgeProvider = jp
 		return nil

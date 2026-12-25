@@ -1126,3 +1126,22 @@ func TestWithConcurrentEvals_Start(t *testing.T) {
 	}
 	assert.Equal(t, int32(6), ended.Load())
 }
+
+// Evals that did not start when the context ended do not run any more.
+func TestWithConcurrentEvals_Canceled(t *testing.T) {
+	h := concurrentEval{running: &sync.WaitGroup{}, seen: make(chan int, 5)}
+	registry := NewEmptyEvalTypeRegistry()
+	registry.Register(h)
+	defs := make([]EvalDef, 5)
+	for i := range defs {
+		defs[i] = EvalDef{ID: fmt.Sprint(i), Type: "at_once", Trigger: TriggerEveryTurn, Params: map[string]any{"score": 1.0}}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	runner := NewEvalRunner(registry, WithConcurrentEvals(func(ctx context.Context, _ *EvalDef) func() {
+		<-ctx.Done()
+		return func() {}
+	}))
+	time.AfterFunc(20*time.Millisecond, cancel)
+	assert.Empty(t, runner.RunTurnEvals(ctx, defs, &EvalContext{}))
+	assert.Empty(t, h.seen)
+}

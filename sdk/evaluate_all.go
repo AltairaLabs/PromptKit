@@ -60,7 +60,9 @@ type Evaluated struct {
 //
 // Checks whose judge sends its calls in batches all start at once. Of all others,
 // [EvaluateAtOnce] run at a time. To run only some checks, a batch of the judged ones for
-// one, give them a group in the pack and name it in EvaluateOpts.EvalGroups.
+// one, give them a group in the pack and name it in EvaluateOpts.EvalGroups. A check of
+// your own that asks the judge must say so (handlers.JudgeRequiring), or it is one of the
+// others, and few of them share a batch.
 //
 // A check that got no answer has Error set, and a score of 0 with it.
 //

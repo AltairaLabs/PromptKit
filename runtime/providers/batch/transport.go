@@ -345,6 +345,8 @@ func (b *batch) once(ctx context.Context, accepted func()) (answers map[string]a
 	b.tell(Submitted{ID: id, Requests: b.calls})
 	answers, err = b.await(ctx, b.caller, id, accepted)
 	if err == nil {
+		// The answers are here, so the provider need not keep the conversations.
+		b.discard(context.WithoutCancel(ctx), id)
 		return answers, nil
 	}
 	var refused *failedBatch
@@ -439,11 +441,13 @@ type failedBatch struct{ reason string }
 
 func (e *failedBatch) Error() string { return "the provider refused it: " + e.reason }
 
-// worthRetrying reports whether a request may work later: not when the provider refused, or
-// gave the batch up.
+// worthRetrying reports whether a request may work later: not when the provider refused or
+// gave the batch up, nor when what it answered cannot be read.
 func worthRetrying(err error) bool {
 	var gone *failedBatch
-	if errors.As(err, &gone) || errors.Is(err, errQueueFull) {
+	var syntax *json.SyntaxError
+	var kind *json.UnmarshalTypeError
+	if errors.As(err, &gone) || errors.Is(err, errQueueFull) || errors.As(err, &syntax) || errors.As(err, &kind) {
 		return false
 	}
 	var status *statusError
@@ -558,5 +562,12 @@ func (c *caller) eachLine(ctx context.Context, path string, fn func(dec *json.De
 		} else if err != nil {
 			return err
 		}
+	}
+}
+
+// discard deletes a batch at the provider. The answers are good without that.
+func (b *batch) discard(ctx context.Context, id string) {
+	if err := b.caller.api.discard(ctx, b.caller, id, b.ready); err != nil {
+		logger.Warn("batch could not be deleted at the provider, which does so later", "id", id, "error", err)
 	}
 }

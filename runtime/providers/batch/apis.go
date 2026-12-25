@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -108,6 +109,11 @@ func (claude) cancel(ctx context.Context, c *caller, id string) error {
 	return c.sendJSON(ctx, claudeBatches+"/"+id+"/cancel", requestTimeout, struct{}{}, &out)
 }
 
+func (claude) discard(ctx context.Context, c *caller, id string, _ prepared) error {
+	_, err := c.do(ctx, &request{method: http.MethodDelete, path: claudeBatches + "/" + id, timeout: requestTimeout})
+	return err
+}
+
 // notRun answers a call that the batch ended without running. It is no error that a retry
 // would help with: that would wait for another batch.
 func notRun(why string) answer {
@@ -122,6 +128,10 @@ type openAI struct{}
 const (
 	openAIFiles   = "/v1/files"
 	openAIBatches = "/v1/batches"
+
+	// keepSeconds is how long OpenAI keeps the files of a batch that were not deleted.
+	keepSeconds = 7 * 24 * 60 * 60
+	keepFrom    = "created_at"
 )
 
 func (openAI) takes(path string) bool {
@@ -147,8 +157,9 @@ func (openAI) submit(ctx context.Context, c *caller, ready prepared) (string, er
 	var batch struct {
 		ID string `json:"id"`
 	}
-	err := c.sendJSON(ctx, openAIBatches, requestTimeout, map[string]string{
+	err := c.sendJSON(ctx, openAIBatches, requestTimeout, map[string]any{
 		"input_file_id": string(ready), "endpoint": c.path, "completion_window": "24h",
+		"output_expires_after": map[string]any{"anchor": keepFrom, "seconds": keepSeconds},
 	}, &batch)
 	return batch.ID, err
 }
@@ -157,8 +168,12 @@ func (openAI) submit(ctx context.Context, c *caller, ready prepared) (string, er
 func openAIForm(path string, lines []line) (form []byte, contentType string, err error) {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
-	if fieldErr := w.WriteField("purpose", "batch"); fieldErr != nil {
-		return nil, "", fieldErr
+	for _, field := range [][2]string{
+		{"purpose", "batch"}, {"expires_after[anchor]", keepFrom}, {"expires_after[seconds]", strconv.Itoa(keepSeconds)},
+	} {
+		if fieldErr := w.WriteField(field[0], field[1]); fieldErr != nil {
+			return nil, "", fieldErr
+		}
 	}
 	file, err := w.CreateFormFile("file", "batch.jsonl")
 	if err != nil {
@@ -175,18 +190,21 @@ func openAIForm(path string, lines []line) (form []byte, contentType string, err
 	return buf.Bytes(), w.FormDataContentType(), err
 }
 
+// openAIBatch is a batch as OpenAI reports it.
+type openAIBatch struct {
+	Status     string `json:"status"`
+	OutputFile string `json:"output_file_id"`
+	ErrorFile  string `json:"error_file_id"`
+	Errors     struct {
+		Data []struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"data"`
+	} `json:"errors"`
+}
+
 func (openAI) results(ctx context.Context, c *caller, id string) (map[string]answer, state, error) {
-	var batch struct {
-		Status     string `json:"status"`
-		OutputFile string `json:"output_file_id"`
-		ErrorFile  string `json:"error_file_id"`
-		Errors     struct {
-			Data []struct {
-				Code    string `json:"code"`
-				Message string `json:"message"`
-			} `json:"data"`
-		} `json:"errors"`
-	}
+	var batch openAIBatch
 	if err := c.get(ctx, openAIBatches+"/"+id, &batch); err != nil {
 		return nil, processing, err
 	}
@@ -218,6 +236,18 @@ func (openAI) results(ctx context.Context, c *caller, id string) (map[string]ans
 		}
 	}
 	return answers, done, nil
+}
+
+func (openAI) discard(ctx context.Context, c *caller, id string, ready prepared) error {
+	var batch openAIBatch
+	errs := []error{c.get(ctx, openAIBatches+"/"+id, &batch)}
+	for _, file := range []string{string(ready), batch.OutputFile, batch.ErrorFile} {
+		if file != "" {
+			_, err := c.do(ctx, &request{method: http.MethodDelete, path: openAIFiles + "/" + file, timeout: requestTimeout})
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func openAILine(dec *json.Decoder, answers map[string]answer) error {

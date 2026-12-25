@@ -263,9 +263,13 @@ func TestEvaluateAll_SharedDefinitionsWithMetrics(t *testing.T) {
 }
 
 // A live conversation cannot wait for a batch, so it is told at once.
-func TestWithJudgeProvider_RefusesABatchedJudge(t *testing.T) {
-	_, err := Open(ksPack(t), "a", WithProvider(mock.NewProvider("m", "m", false)), WithSkipSchemaValidation(),
-		WithJudgeProvider(handlers.NewProviderJudge(eaBatched{mock.NewProvider("b", "m", false)})))
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "EvaluateAll")
+func TestOpen_RefusesABatchedProvider(t *testing.T) {
+	batched := eaBatched{mock.NewProvider("b", "m", false)}
+	for name, opts := range map[string][]Option{
+		"judge": {WithProvider(mock.NewProvider("m", "m", false)), WithJudgeProvider(handlers.NewProviderJudge(batched))},
+		"agent": {WithProvider(batched)},
+	} {
+		_, err := Open(ksPack(t), "a", append(opts, WithSkipSchemaValidation())...)
+		require.ErrorIs(t, err, errBatched, name)
+	}
 }

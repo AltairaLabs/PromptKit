@@ -323,6 +323,9 @@ func (r *EvalRunner) runEvalsAtOnce(
 		go func() {
 			defer all.Done()
 			defer r.start(ctx, &defs[i])()
+			if ctx.Err() != nil {
+				return // as the evals after it when they run in order
+			}
 			own := *evalCtx
 			own.PriorResults = slices.Clone(evalCtx.PriorResults)
 			slots[i] = r.runOne(ctx, &defs[i], &own, trigCtx, scope)

@@ -33,6 +33,8 @@ type server struct {
 	batches  [][]string      // the texts asked for, by batch
 	jobs     map[string]*job // by batch id
 	canceled bool
+	deleted  []string
+	garbage  bool // the answers are no JSON
 
 	never   bool              // no batch ends
 	status  string            // OpenAI: how a batch ends, when not completed
@@ -64,6 +66,9 @@ type job struct {
 func (s *server) answers(id string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.garbage {
+		return "<html>"
+	}
 	return strings.Join(s.jobs[id].lines, "\n")
 }
 
@@ -166,7 +171,7 @@ func newServer(t *testing.T) *server {
 	// OpenAI
 	mux.HandleFunc("POST /v1/files", func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "Bearer k", r.Header.Get("Authorization"))
-		assert.Equal(t, "batch", r.FormValue("purpose"))
+		assert.Equal(t, "batch created_at 604800", r.FormValue("purpose")+" "+r.FormValue("expires_after[anchor]")+" "+r.FormValue("expires_after[seconds]"))
 		file, _, err := r.FormFile("file")
 		require.NoError(t, err)
 		s.mu.Lock()
@@ -207,12 +212,16 @@ func newServer(t *testing.T) *server {
 		if refuses(w) {
 			return
 		}
-		var in map[string]string
+		var in struct {
+			File     string                `json:"input_file_id"`
+			Endpoint string                `json:"endpoint"`
+			Window   string                `json:"completion_window"`
+			Expires  struct{ Seconds int } `json:"output_expires_after"`
+		}
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&in))
-		id, ok := strings.CutPrefix(in["input_file_id"], "in-")
+		id, ok := strings.CutPrefix(in.File, "in-")
 		assert.True(t, ok)
-		delete(in, "input_file_id")
-		assert.Equal(t, map[string]string{"endpoint": "/v1/responses", "completion_window": "24h"}, in)
+		assert.Equal(t, "/v1/responses 24h 604800", fmt.Sprint(in.Endpoint, " ", in.Window, " ", in.Expires.Seconds))
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		running := 0
@@ -236,6 +245,14 @@ func newServer(t *testing.T) *server {
 		_, _ = io.WriteString(w, s.answers(strings.TrimPrefix(r.PathValue("file"), "out-")))
 	})
 	mux.HandleFunc("POST /v1/batches/{id}/cancel", cancel)
+	discard := func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.deleted = append(s.deleted, r.PathValue("id"))
+		_, _ = io.WriteString(w, "{}")
+	}
+	mux.HandleFunc("DELETE /v1/messages/batches/{id}", discard)
+	mux.HandleFunc("DELETE /v1/files/{id}", discard)
 	s.Server = httptest.NewServer(mux)
 	t.Cleanup(s.Close)
 	return s
@@ -326,6 +343,22 @@ func TestPredict(t *testing.T) {
 		require.Len(t, s.texts(), 1)
 		assert.ElementsMatch(t, []string{"one", "two", "three"}, s.texts()[0])
 		assert.Equal(t, []Submitted{{ID: "b1", Requests: 3}}, sent)
+		assert.Equal(t, map[string][]string{"claude": {"b1"}, "openai": {"in-b1", "out-b1"}}[typ], s.deleted, "the provider keeps nothing")
+	})
+}
+
+// Answers that cannot be read are an error, not read again and again.
+func TestPredict_UnreadableAnswers(t *testing.T) {
+	forEachAPI(t, func(t *testing.T, typ string) {
+		s := newServer(t)
+		s.garbage = true
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		_, err := s.batched(t, typ, Options{}).Predict(ctx, ask("one"))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "batch b1")
+		assert.NotErrorIs(t, err, context.DeadlineExceeded)
+		assert.Empty(t, s.deleted, "they can still be looked at")
 	})
 }
 
