@@ -2,12 +2,14 @@ package compaction
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -217,4 +219,21 @@ func withoutMark(msgs []types.Message) []types.Message {
 		}
 	}
 	return out
+}
+
+// Each shortened result comes with the call it answers, also when a call id is used again.
+func TestShortened(t *testing.T) {
+	msgs := []types.Message{}
+	for i, tool := range []string{"read", "read", tools.ResultSearchToolName, "read"} {
+		result := types.NewToolResultMessage(types.NewTextToolResult("1", tool, fmt.Sprintf("page %d", i)))
+		if i != 1 {
+			result.Meta = map[string]any{types.MetaCompacted: "[folded]"}
+		}
+		msgs = append(msgs, types.Message{Role: "assistant", ToolCalls: []types.MessageToolCall{
+			{ID: "1", Name: tool, Args: json.RawMessage(fmt.Sprintf(`{"n":%d}`, i))}}}, result)
+	}
+	assert.Equal(t, []tools.ShortenedResult{
+		{Tool: "read", Args: json.RawMessage(`{"n":0}`), Text: "page 0"},
+		{Tool: "read", Args: json.RawMessage(`{"n":3}`), Text: "page 3"},
+	}, Shortened(msgs))
 }

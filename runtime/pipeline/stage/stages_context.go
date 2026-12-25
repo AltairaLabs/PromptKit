@@ -428,6 +428,9 @@ func (s *ContextAssemblyStage) emitHistory(
 	messages []types.Message,
 	output chan<- StreamElement,
 ) error {
+	if s.turnState != nil {
+		s.turnState.Shortened = compaction.Shortened(messages)
+	}
 	messages = compaction.ModelView(messages)
 	for i := range messages {
 		messages[i].Source = core.SourceStateStore

@@ -242,6 +242,9 @@ func (s *StateStoreLoadStage) Process(
 	s.publishTurnIndex(core.CountUserTurns(historyMessages))
 
 	// The turn starts from what the model was sent; the store has it whole.
+	if s.turnState != nil {
+		s.turnState.Shortened = compaction.Shortened(historyMessages)
+	}
 	if err := s.emitHistoryMessages(ctx, compaction.ModelView(historyMessages), output); err != nil {
 		return err
 	}

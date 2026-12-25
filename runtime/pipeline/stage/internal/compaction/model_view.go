@@ -1,10 +1,12 @@
 package compaction
 
 import (
+	"encoding/json"
 	"maps"
 	"reflect"
 	"slices"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -163,4 +165,21 @@ func KeepEdits(msgs, sent []types.Message) []types.Message {
 		msgs[i] = sent[i]
 	}
 	return msgs
+}
+
+// Shortened returns the tool results of msgs that Record marked, whole, each with the call
+// it answers. Those of tools.ResultSearchToolName are left out: they repeat others.
+func Shortened(msgs []types.Message) []tools.ShortenedResult {
+	var out []tools.ShortenedResult
+	args := map[string]json.RawMessage{} // by call id, of the latest call that has it
+	for i := range msgs {
+		for _, call := range msgs[i].ToolCalls {
+			args[call.ID] = call.Args
+		}
+		result := msgs[i].ToolResult
+		if _, ok := folded(&msgs[i]); ok && result != nil && result.Name != tools.ResultSearchToolName {
+			out = append(out, tools.ShortenedResult{Tool: result.Name, Args: args[result.ID], Text: msgs[i].GetContent()})
+		}
+	}
+	return out
 }

@@ -165,7 +165,22 @@ conv, err := sdk.Open("./app.pack.json", "chat",
 )
 ```
 
-A folded text result keeps only its first 100 bytes, and one with images or other media only its size. The model cannot see the rest. Each compaction also changes the start of the conversation, and the provider reads all of it again without its prompt cache. To choose between the two, set how far a compaction folds:
+### Search shortened results
+
+Once compaction has shortened a result, the model is offered a tool, `result__search`, that searches the whole of every shortened result at once. It takes the text to find, and returns up to 20 places that contain it, each with the tool and arguments the result came from.
+
+In a test that read 45 pages one at a time, then asked for five codes on them that compaction had cut off:
+
+| | Codes found of 25, without the search | With it | Cost per run, without | With |
+|---|---|---|---|---|
+| Claude Haiku 5.5 | 15 | 25 | $0.0323 | $0.0325 |
+| GPT-6 Luna | 10 | 25 | $0.0205 | $0.0213 |
+
+While the tool is offered, a line at the end of the system prompt tells the model to search before it answers from shortened results. Without the line GPT-6 Luna hardly searched. Replace it with `sdk.WithResultSearch(true, sdk.ResultSearchLine("..."))`.
+
+The model has to know what text to look for, so expect less when it has only a rough idea. Turn the tool off with `sdk.WithResultSearch(false)`. A composition step is offered it only when its `tools` list names it.
+
+A folded text result keeps only its first 100 bytes, and one with images or other media only its size. The model sees the rest only by searching for it. Each compaction also changes the start of the conversation, and the provider reads all of it again without its prompt cache. To choose between the two, set how far a compaction folds:
 
 ```go
 conv, err := sdk.Open("./app.pack.json", "chat",

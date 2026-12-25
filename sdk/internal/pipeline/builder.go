@@ -168,6 +168,9 @@ type Config struct {
 	// ToolSearch has the model search for tools (stage.ProviderConfig.ToolSearch).
 	ToolSearch *stage.ToolSearch
 
+	// ResultSearchLine is stage.ProviderConfig.ResultSearchLine.
+	ResultSearchLine *string
+
 	// Toolset is the conversation's session toolset: the text, VAD and
 	// realtime provider stages offer and run tools from it
 	// (stage.ProviderConfig.Toolset, stage.DuplexToolConfig.Toolset). The conversation recomputes it when a
@@ -1130,6 +1133,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			MessageLogConvID: cfg.ConversationID,
 			ToolSelector:     cfg.ToolSelector,
 			ToolSearch:       cfg.ToolSearch,
+			ResultSearchLine: cfg.ResultSearchLine,
 			Toolset:          cfg.Toolset,
 			RequestMessages:  cfg.RequestMessages,
 			ApprovalGate:     cfg.ApprovalGate,

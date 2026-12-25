@@ -47,6 +47,14 @@ var knownNamespaces = map[string]bool{
 // the only system tool in its namespace: applications may have others of their own.
 const ProgramToolName = "program__run"
 
+// ResultSearchToolName is the tool the model searches shortened tool results with
+// (runtime/resultsearch). Like ProgramToolName it is the only system tool in its
+// namespace. A tool loop offers it only while there is something to search.
+const ResultSearchToolName = "result__search"
+
+// systemTools are the system tools whose namespace is not a system one.
+var systemTools = map[string]bool{ProgramToolName: true, ResultSearchToolName: true}
+
 // ParseToolName splits a qualified tool name on the first NamespaceSep.
 // "a2a__weather__forecast" → ("a2a", "weather__forecast")
 // "get_weather"            → ("", "get_weather")
@@ -72,7 +80,7 @@ func QualifyToolName(namespace, localName string) string {
 // IsSystemTool returns true if name belongs to a known system namespace.
 func IsSystemTool(name string) bool {
 	ns, _ := ParseToolName(name)
-	return knownNamespaces[ns] || name == ProgramToolName
+	return knownNamespaces[ns] || systemTools[name]
 }
 
 // MatchToolPattern reports whether a tool name matches an allowed_tools entry.
@@ -93,7 +101,7 @@ func MatchToolPattern(pattern, name string) bool {
 // by an mcp__<server>__* wildcard), so they are excluded here.
 func IsImplicitTool(name string) bool {
 	ns, _ := ParseToolName(name)
-	return knownNamespaces[ns] && ns != modeMCP || name == ProgramToolName
+	return knownNamespaces[ns] && ns != modeMCP || systemTools[name]
 }
 
 // ToolConfig represents a K8s-style tool configuration manifest
@@ -431,6 +439,19 @@ type ToolCall struct {
 	// otherwise, on a call made with CallTool itself included. It is not
 	// serialized.
 	CallTool ToolCaller `json:"-"`
+
+	// Shortened returns the conversation's tool results that context compaction
+	// shortened for the model, whole, in order. It is set and nil as CallTool is,
+	// and not serialized.
+	Shortened func() []ShortenedResult `json:"-"`
+}
+
+// ShortenedResult is a tool result the model is sent only the start of
+// (types.MetaCompacted).
+type ShortenedResult struct {
+	Tool string
+	Args json.RawMessage // of the call it answers; nil when that is no longer at hand
+	Text string          // the whole of it
 }
 
 // ToolCaller runs the tool called name with args for a tool that is itself being

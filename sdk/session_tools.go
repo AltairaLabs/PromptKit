@@ -10,6 +10,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/mediagen"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/resultsearch"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/skills"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/toolset"
@@ -162,7 +163,17 @@ func (c *Conversation) runtimeCapabilities() []capability.Capability {
 	if c.config.programs != nil {
 		out = append(out, c.config.programs)
 	}
+	if c.config.searchesResults() {
+		out = append(out, resultsearch.Capability{})
+	}
 	return out
+}
+
+// searchesResults reports whether the model is offered the search of the tool results
+// that context compaction shortened.
+func (c *config) searchesResults() bool {
+	compacts := c.compactionEnabled == nil || *c.compactionEnabled
+	return compacts && !c.noResultSearch && c.streamingConfig == nil
 }
 
 // runtimeCapability returns the a2a runtime capability for the agent members
@@ -507,6 +518,9 @@ type OfferedTools struct {
 // or client tools, and its descriptors carry no descriptor override or exec
 // binding.
 //
+// It leaves out result__search ([WithResultSearch]), which the model is offered only
+// once context compaction has shortened a tool result.
+//
 // Array and Active come from one computation. A conversation that never
 // built a pipeline returns the zero value.
 func (c *Conversation) Tools() OfferedTools {
@@ -515,10 +529,13 @@ func (c *Conversation) Tools() OfferedTools {
 		return OfferedTools{}
 	}
 	entries, active := ts.Snapshot()
-	out := OfferedTools{Array: make([]*tools.ToolDescriptor, len(entries)), Active: active}
-	for i, e := range entries {
-		out.Array[i] = e.Descriptor.Clone()
+	out := OfferedTools{Array: make([]*tools.ToolDescriptor, 0, len(entries))}
+	for _, e := range entries {
+		if e.Descriptor.Name != tools.ResultSearchToolName {
+			out.Array = append(out.Array, e.Descriptor.Clone())
+		}
 	}
+	out.Active = slices.DeleteFunc(active, func(name string) bool { return name == tools.ResultSearchToolName })
 	return out
 }
 

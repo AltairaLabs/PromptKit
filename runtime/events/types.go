@@ -528,6 +528,9 @@ const (
 	// ToolOfferReasonExcluded: the tool loop dropped a tool whose calls kept
 	// failing (tool.excluded).
 	ToolOfferReasonExcluded = "excluded"
+	// ToolOfferReasonCompaction: context compaction shortened a tool result, so the
+	// model is offered the search of them.
+	ToolOfferReasonCompaction = "compaction"
 	// ToolOfferReasonExhausted: max_tool_calls_per_turn is spent, so the
 	// rest of the turn is sent no tools.
 	ToolOfferReasonExhausted = "exhausted"

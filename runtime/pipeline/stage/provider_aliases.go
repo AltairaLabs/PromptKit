@@ -401,3 +401,5 @@ type ToolGroup = provider.ToolGroup
 func DefaultToolSearchLine(groups []ToolGroup) string {
 	return provider.DefaultToolSearchLine(groups)
 }
+
+const DefaultResultSearchLine = provider.DefaultResultSearchLine

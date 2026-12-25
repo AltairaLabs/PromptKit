@@ -83,6 +83,11 @@ type TurnState struct {
 	// not mutate it.
 	ProviderRequestMetadata map[string]interface{}
 
+	// Shortened is the tool results of the history the turn was loaded with that
+	// context compaction folded, whole (types.MetaCompacted): the turn itself starts
+	// from the folded ones. The load stages set it.
+	Shortened []tools.ShortenedResult
+
 	// turnIndex is the 1-based number of the turn being executed, derived from
 	// the persisted transcript by whichever load stage opens the turn
 	// (StateStoreLoadStage, or ContextAssemblyStage under a context window).

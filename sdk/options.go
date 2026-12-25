@@ -465,6 +465,8 @@ type config struct {
 
 	// Compaction control (nil = default enabled, false = disabled)
 	compactionEnabled *bool
+	noResultSearch    bool // WithResultSearch(false)
+	resultSearchLine  *string
 
 	// skipContentValidation turns off the provider stage's media-part check.
 	skipContentValidation bool
@@ -1661,6 +1663,33 @@ func WithCompaction(enabled bool) Option {
 		c.compactionEnabled = &enabled
 		return nil
 	}
+}
+
+// WithResultSearch controls the tool the model searches shortened tool results with,
+// result__search. When enabled (default), the model is offered it once context
+// compaction has shortened a result of the conversation, which keeps it whole: the
+// model is sent only the start, and can search the rest. It is not offered without
+// compaction, nor in a realtime session ([WithStreamingConfig]), which has none.
+//
+// While it is offered, a line at the end of the system prompt tells the model to search
+// before it answers from shortened results; [ResultSearchLine] replaces it.
+func WithResultSearch(enabled bool, opts ...ResultSearchOption) Option {
+	return func(c *config) error {
+		c.noResultSearch = !enabled
+		for _, opt := range opts {
+			opt(c)
+		}
+		return nil
+	}
+}
+
+// ResultSearchOption configures [WithResultSearch].
+type ResultSearchOption func(*config)
+
+// ResultSearchLine replaces the line [WithResultSearch] adds to the system prompt,
+// [stage.DefaultResultSearchLine]. "" adds none: some models then hardly search.
+func ResultSearchLine(line string) ResultSearchOption {
+	return func(c *config) { c.resultSearchLine = &line }
 }
 
 // WithCompactionStrategy replaces the default context compactor with a

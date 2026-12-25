@@ -74,6 +74,9 @@ type ToolRunner struct {
 	// limits, when Registry is nil, is the registry whose limits a toolset
 	// call runs under (execRegistry).
 	limits *tools.Registry
+
+	// shortened is tools.ToolCall.Shortened of the calls it runs.
+	shortened func() []tools.ShortenedResult
 }
 
 // NotAvailableRefusal is the refusal of a call to a registered tool the
@@ -702,6 +705,7 @@ func (r *ToolRunner) executeSingleToolCall(
 	call := r.registryCall(toolCall)
 	if refused.made != nil {
 		call.CallTool = r.toolCaller(toolCall.ID, rr, refused)
+		call.Shortened = r.shortened
 	}
 	asyncResult, err := r.execute(ctx, call, refused, admission.admit)
 	core.ResetIdleFromContext(ctx)
@@ -1754,6 +1758,11 @@ type ToolOffer struct {
 	searchLine string
 	// deferredTokens is the size of those tools' definitions.
 	deferredTokens int
+	// searchWithheld keeps the search of shortened results out of the array
+	// (withholdSearch).
+	searchWithheld bool
+	// resultLine ends the system prompt while it is in the array.
+	resultLine string
 }
 
 // stableOffer is a stable-mode round's offer: the tools the model may call
@@ -1983,6 +1992,7 @@ func (r *ToolRunner) collectOffer(
 ) []*tools.ToolDescriptor {
 	c := &descriptorCollector{
 		registry: r.Registry, describe: r.Config.DescribeTool, excluded: excluded, seen: make(map[string]bool),
+		offers: r.offers,
 	}
 	if c.describe != nil {
 		c.view = make(map[string]bool)
@@ -2029,12 +2039,13 @@ type descriptorCollector struct {
 	descriptors []*tools.ToolDescriptor
 	// view records describe's outcome per tool: true offered under its own
 	// name, false withheld or renamed (offeredAsItself).
-	view map[string]bool
+	view   map[string]bool
+	offers *ToolOffer
 }
 
-// skip reports whether name is excluded or already collected.
+// skip reports whether name is excluded, withheld or already collected.
 func (c *descriptorCollector) skip(name string) bool {
-	return c.seen[name] || c.excluded[name]
+	return c.seen[name] || c.excluded[name] || c.offers.withholds(name)
 }
 
 // addAllowedEntry adds the tool an allowed_tools entry names, expanding a

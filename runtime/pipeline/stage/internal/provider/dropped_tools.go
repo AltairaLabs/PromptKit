@@ -1,6 +1,8 @@
 package provider
 
 import (
+	"slices"
+
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 )
@@ -44,7 +46,9 @@ func (s *ProviderStage) droppedToolsReason(allowed []string) string {
 // offers for allowed.
 func (s *ProviderStage) mayOfferTools(allowed []string) bool {
 	if s.toolsetMode() {
-		return len(s.config.Toolset.Active()) > 0
+		return slices.ContainsFunc(s.config.Toolset.Active(), func(name string) bool {
+			return !s.offerState().withholds(name)
+		})
 	}
 	return len(s.runner().Offer(allowed, nil)) > 0
 }

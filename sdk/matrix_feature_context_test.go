@@ -25,6 +25,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/skills"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -122,6 +123,45 @@ var _ = mxRegister(&mxFeature{
 		assert.Equal(t, fmt.Sprintf("[report: %s... — %d bytes compacted]", mxCtxReport[:100], len(mxCtxReport)),
 			obs.results["mx-ctx-r1"], "the oldest answer is folded")
 		mxCtxPinned(t, obs)
+	},
+	notApplicable: mxCtxNoMessages,
+})
+
+// mxOffersSearch reports whether the round after the one under test offers the search of
+// shortened results.
+func mxOffersSearch(t *testing.T, obs *mxObs) bool {
+	t.Helper()
+	require.Greater(t, len(obs.rounds), obs.target+1)
+	return slices.Contains(obs.rounds[obs.target+1].tools, tools.ResultSearchToolName)
+}
+
+// The model is offered the search of shortened results in the request that first has one.
+var _ = mxRegister(&mxFeature{
+	name:  "a shortened tool result can be searched",
+	pack:  mxCtxReportPack,
+	opts:  func(*testing.T, *mxEnv) []Option { return []Option{mxCtxSmallWindow()} },
+	late:  mxCtxReportHandler,
+	calls: mxCtxReportCalls,
+	check: func(t *testing.T, obs *mxObs) {
+		assert.False(t, slices.Contains(obs.round(t).tools, tools.ResultSearchToolName), "not before one was shortened")
+		assert.True(t, mxOffersSearch(t, obs))
+	},
+	notApplicable: map[string]string{
+		"kind:realtime":    mxReqNoMessages,
+		"kind:composition": "a step is offered the tools its tools list names, and this one does not name result__search",
+	},
+})
+
+// WithResultSearch(false) does not offer it.
+var _ = mxRegister(&mxFeature{
+	name:  "WithResultSearch(false) offers no search",
+	pack:  mxCtxReportPack,
+	opts:  func(*testing.T, *mxEnv) []Option { return []Option{mxCtxSmallWindow(), WithResultSearch(false)} },
+	late:  mxCtxReportHandler,
+	calls: mxCtxReportCalls,
+	check: func(t *testing.T, obs *mxObs) {
+		assert.Contains(t, obs.results["mx-ctx-r1"], "compacted]")
+		assert.False(t, mxOffersSearch(t, obs))
 	},
 	notApplicable: mxCtxNoMessages,
 })
