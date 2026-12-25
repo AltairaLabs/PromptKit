@@ -156,6 +156,8 @@ type EvaluateOpts struct {
 	// nil and JudgeTargets is set, the targets are used as a binding, since
 	// they are already keyed by name.
 	ProviderBinding evals.ProviderBinding
+
+	concurrent bool // the evals run at the same time (EvaluateAll)
 }
 
 // Evaluate runs evals from a PromptPack against a conversation snapshot.
@@ -213,6 +215,9 @@ func Evaluate(ctx context.Context, opts EvaluateOpts) ([]evals.EvalResult, error
 	var runnerOpts []evals.RunnerOption
 	if opts.Timeout > 0 {
 		runnerOpts = append(runnerOpts, evals.WithTimeout(opts.Timeout))
+	}
+	if opts.concurrent {
+		runnerOpts = append(runnerOpts, evals.WithConcurrentEvals())
 	}
 	// Wire emitter into the runner so eval events are emitted as each eval completes.
 	if opts.EventBus != nil {

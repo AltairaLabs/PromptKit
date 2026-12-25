@@ -1,0 +1,138 @@
+// Package batch sends a provider's calls through its batch API, which costs half as much
+// and answers within 24 hours, mostly much sooner. It is for work nobody waits for, such
+// as judging recorded conversations.
+//
+// It works under the provider: calls that are made at about the same time are gathered
+// and sent as one batch, and each returns when its answer is in. Everything else about a
+// call is as without it.
+package batch
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+)
+
+const (
+	defaultGather       = 5 * time.Second
+	defaultPollInterval = 30 * time.Second
+	defaultMaxRequests  = 10_000
+
+	// discount is what a batch costs of the price of the same calls made alone.
+	discount = 0.5
+)
+
+// Options configures New.
+type Options struct {
+	// Gather is how long to wait for more calls after the last one before the batch is
+	// sent. Zero is 5 seconds.
+	Gather time.Duration
+	// MaxRequests is the most calls in one batch, which is sent when it has them. Zero
+	// is 10,000. A batch is also sent at 100 MB.
+	MaxRequests int
+	// PollInterval is how often to ask whether a batch is done. Zero is 30 seconds.
+	PollInterval time.Duration
+	// OnSubmit, when set, is told of each batch that was sent. The provider keeps the
+	// answers for some time, so its id is what to find them by if the process stops.
+	OnSubmit func(Submitted)
+}
+
+// Submitted is a batch that was sent.
+type Submitted struct {
+	ID       string // the provider's
+	Requests int
+}
+
+// api is a provider's batch API, as it is used from the requests the provider makes.
+type api interface {
+	// takes reports whether a request to path can be part of a batch.
+	takes(path string) bool
+	// submit sends lines, all made like like, and returns the batch's id.
+	submit(ctx context.Context, c *caller, lines []line) (id string, err error)
+	// results returns the answers by line id once the batch has ended, and false until
+	// then.
+	results(ctx context.Context, c *caller, id string) (answers map[string]answer, done bool, err error)
+	// cancel stops the batch.
+	cancel(ctx context.Context, c *caller, id string) error
+}
+
+// transportSetter is what every provider built on providers.BaseProvider has.
+type transportSetter interface {
+	SetHTTPTransport(http.RoundTripper)
+	GetHTTPClient() *http.Client
+	SetHTTPTimeout(time.Duration)
+}
+
+// Provider is a provider whose Predict calls are sent in batches.
+type Provider struct {
+	providers.Provider
+	transport *transport
+}
+
+// New returns p with its calls sent in batches. p must use the API of Claude or OpenAI
+// itself: a call to any other address, a cloud platform's for one, fails.
+//
+// p is changed: use it only through what New returns, which closes it. The context of a
+// call must allow for the time a batch can take. A provider that finds out from a refusal
+// that its model does not take a parameter, such as temperature, does so from a whole batch
+// here, and sends it again: name such parameters in ProviderSpec.UnsupportedParams.
+//
+// A streamed call is not batched, and is
+// charged in full.
+func New(p providers.Provider, opts Options) (*Provider, error) {
+	if p == nil {
+		return nil, errors.New("batch: a provider is required")
+	}
+	settable, ok := p.(transportSetter)
+	if !ok {
+		return nil, fmt.Errorf("batch: provider %q (%T) has no HTTP transport to batch", p.ID(), p)
+	}
+	if opts.Gather <= 0 {
+		opts.Gather = defaultGather
+	}
+	if opts.PollInterval <= 0 {
+		opts.PollInterval = defaultPollInterval
+	}
+	if opts.MaxRequests <= 0 {
+		opts.MaxRequests = defaultMaxRequests
+	}
+	t := &transport{next: base.ClientTransport(settable.GetHTTPClient()), opts: opts, apis: map[string]api{
+		"api.anthropic.com": claude{}, "api.openai.com": openAI{},
+	}, open: map[string]*group{}}
+	settable.SetHTTPTimeout(0) // a call takes as long as its batch
+	settable.SetHTTPTransport(t)
+	return &Provider{Provider: p, transport: t}, nil
+}
+
+// Predict implements providers.Provider. It returns when the batch the call is part of is
+// done, with the cost at the batch price.
+func (p *Provider) Predict(
+	ctx context.Context, req providers.PredictionRequest,
+) (providers.PredictionResponse, error) {
+	resp, err := p.Provider.Predict(ctx, req)
+	resp.CostInfo = atBatchPrice(resp.CostInfo)
+	return resp, err
+}
+
+func atBatchPrice(c *types.CostInfo) *types.CostInfo {
+	if c == nil {
+		return nil
+	}
+	out := *c
+	out.InputCostUSD *= discount
+	out.OutputCostUSD *= discount
+	out.CachedCostUSD *= discount
+	out.TotalCost *= discount
+	out.Breakdown = make([]types.CostLineItem, len(c.Breakdown))
+	for i, item := range c.Breakdown {
+		item.USD *= discount
+		out.Breakdown[i] = item
+	}
+	return &out
+}

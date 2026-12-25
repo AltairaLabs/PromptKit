@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // panicHandler panics when Eval is called.
@@ -1054,5 +1058,45 @@ func TestEvalRunner_EmitResult_CarriesMetrics(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for EvalCompleted event")
+	}
+}
+
+// concurrentEval waits until all of a call's evals run, and reports what it saw before.
+type concurrentEval struct {
+	running *sync.WaitGroup
+	seen    chan int
+}
+
+func (concurrentEval) Type() string { return "at_once" }
+func (h concurrentEval) Eval(_ context.Context, evalCtx *EvalContext, params map[string]any) (*EvalResult, error) {
+	h.seen <- len(evalCtx.PriorResults)
+	h.running.Done()
+	h.running.Wait()
+	score := params["score"].(float64)
+	return &EvalResult{Type: "at_once", Score: &score}, nil
+}
+
+// All evals run at once, each with only what there was before the call, and the results
+// keep the order of the definitions.
+func TestWithConcurrentEvals(t *testing.T) {
+	const n = 20
+	h := concurrentEval{running: &sync.WaitGroup{}, seen: make(chan int, n)}
+	h.running.Add(n)
+	registry := NewEmptyEvalTypeRegistry()
+	registry.Register(h)
+	var defs []EvalDef
+	for i := range n {
+		defs = append(defs, EvalDef{ID: fmt.Sprintf("e%d", i), Type: "at_once", Trigger: TriggerEveryTurn, Params: map[string]any{"score": float64(i)}})
+	}
+	evalCtx := &EvalContext{SessionID: "s", TurnIndex: 3, PriorResults: []EvalResult{{EvalID: "guardrail"}}}
+	runner := NewEvalRunner(registry, WithConcurrentEvals()).Clone()
+	results := runner.RunTurnEvals(context.Background(), defs, evalCtx)
+	require.Len(t, results, n)
+	for i, r := range results {
+		assert.Equal(t, fmt.Sprintf("e%d", i), r.EvalID)
+		assert.Equal(t, float64(i), *r.Score)
+		assert.Equal(t, "s", r.SessionID)
+		assert.Equal(t, 3, r.TurnIndex)
+		assert.Equal(t, 1, <-h.seen)
 	}
 }

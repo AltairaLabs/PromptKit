@@ -1,0 +1,220 @@
+package batch
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"mime/multipart"
+	"net/http"
+	"strings"
+)
+
+// claude is Claude's Message Batches API.
+type claude struct{}
+
+const (
+	claudeMessages = "/v1/messages"
+	claudeBatches  = "/v1/messages/batches"
+)
+
+func (claude) takes(path string) bool { return path == claudeMessages }
+
+func (claude) submit(ctx context.Context, c *caller, lines []line) (string, error) {
+	type request struct {
+		CustomID string          `json:"custom_id"`
+		Params   json.RawMessage `json:"params"`
+	}
+	in := struct {
+		Requests []request `json:"requests"`
+	}{Requests: make([]request, len(lines))}
+	for i, l := range lines {
+		in.Requests[i] = request{CustomID: l.id, Params: l.body}
+	}
+	var out struct {
+		ID string `json:"id"`
+	}
+	err := c.doJSON(ctx, http.MethodPost, claudeBatches, in, &out)
+	return out.ID, err
+}
+
+// claudeErrors is the status the Messages API gives each type of error.
+var claudeErrors = map[string]int{
+	"invalid_request_error": http.StatusBadRequest,
+	"authentication_error":  http.StatusUnauthorized,
+	"permission_error":      http.StatusForbidden,
+	"not_found_error":       http.StatusNotFound,
+	"request_too_large":     http.StatusRequestEntityTooLarge,
+	"rate_limit_error":      http.StatusTooManyRequests,
+	"overloaded_error":      529, //nolint:mnd // Claude's own
+}
+
+func (claude) results(ctx context.Context, c *caller, id string) (map[string]answer, bool, error) {
+	var batch struct {
+		Status string `json:"processing_status"`
+	}
+	if err := c.doJSON(ctx, http.MethodGet, claudeBatches+"/"+id, nil, &batch); err != nil || batch.Status != "ended" {
+		return nil, false, err
+	}
+	answers := map[string]answer{}
+	err := c.eachLine(ctx, claudeBatches+"/"+id+"/results", func(dec *json.Decoder) error {
+		var l struct {
+			CustomID string `json:"custom_id"`
+			Result   struct {
+				Type    string          `json:"type"`
+				Message json.RawMessage `json:"message"`
+				Error   json.RawMessage `json:"error"`
+			} `json:"result"`
+		}
+		if err := dec.Decode(&l); err != nil {
+			return err
+		}
+		switch l.Result.Type {
+		case "succeeded":
+			answers[l.CustomID] = answer{status: http.StatusOK, body: l.Result.Message}
+		case "errored":
+			var e struct {
+				Error struct {
+					Type string `json:"type"`
+				} `json:"error"`
+			}
+			_ = json.Unmarshal(l.Result.Error, &e)
+			status, ok := claudeErrors[e.Error.Type]
+			if !ok {
+				status = http.StatusInternalServerError
+			}
+			answers[l.CustomID] = answer{status: status, body: l.Result.Error}
+		default: // expired or canceled
+			answers[l.CustomID] = notRun(l.Result.Type)
+		}
+		return nil
+	})
+	return answers, err == nil, err
+}
+
+func (claude) cancel(ctx context.Context, c *caller, id string) error {
+	var out struct{}
+	return c.doJSON(ctx, http.MethodPost, claudeBatches+"/"+id+"/cancel", struct{}{}, &out)
+}
+
+// notRun answers a call that the batch ended without running. It is no error that a retry
+// would help with: that would wait for another batch.
+func notRun(why string) answer {
+	body, _ := json.Marshal(map[string]any{"error": map[string]string{
+		"type": "batch_" + why, "message": "the batch ended before this call was run: " + why}})
+	return answer{status: http.StatusConflict, body: body}
+}
+
+// openAI is OpenAI's Batch API.
+type openAI struct{}
+
+const (
+	openAIFiles   = "/v1/files"
+	openAIBatches = "/v1/batches"
+)
+
+func (openAI) takes(path string) bool {
+	return path == "/v1/responses" || path == "/v1/chat/completions"
+}
+
+func (openAI) submit(ctx context.Context, c *caller, lines []line) (string, error) {
+	form, contentType, err := openAIForm(c.path, lines)
+	if err != nil {
+		return "", err
+	}
+	body, err := c.do(ctx, http.MethodPost, openAIFiles, contentType, form)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = body.Close() }()
+	var uploaded, batch struct {
+		ID string `json:"id"`
+	}
+	if decErr := json.NewDecoder(body).Decode(&uploaded); decErr != nil {
+		return "", decErr
+	}
+	err = c.doJSON(ctx, http.MethodPost, openAIBatches, map[string]string{
+		"input_file_id": uploaded.ID, "endpoint": c.path, "completion_window": "24h",
+	}, &batch)
+	return batch.ID, err
+}
+
+// openAIForm is the form that uploads lines, calls to path, as a batch's file.
+func openAIForm(path string, lines []line) (form *bytes.Buffer, contentType string, err error) {
+	form = &bytes.Buffer{}
+	w := multipart.NewWriter(form)
+	if fieldErr := w.WriteField("purpose", "batch"); fieldErr != nil {
+		return nil, "", fieldErr
+	}
+	file, err := w.CreateFormFile("file", "batch.jsonl")
+	if err != nil {
+		return nil, "", err
+	}
+	enc := json.NewEncoder(file)
+	for _, l := range lines {
+		entry := map[string]any{"custom_id": l.id, "method": http.MethodPost, "url": path, "body": l.body}
+		if encErr := enc.Encode(entry); encErr != nil {
+			return nil, "", encErr
+		}
+	}
+	return form, w.FormDataContentType(), w.Close()
+}
+
+func (openAI) results(ctx context.Context, c *caller, id string) (map[string]answer, bool, error) {
+	var batch struct {
+		Status     string          `json:"status"`
+		OutputFile string          `json:"output_file_id"`
+		ErrorFile  string          `json:"error_file_id"`
+		Errors     json.RawMessage `json:"errors"`
+	}
+	if err := c.doJSON(ctx, http.MethodGet, openAIBatches+"/"+id, nil, &batch); err != nil {
+		return nil, false, err
+	}
+	switch batch.Status {
+	case "completed", "expired", "cancelled": //nolint:misspell // the API's
+	case "failed":
+		return nil, false, &failedBatch{reason: fmt.Sprintf("the provider refused it: %s", batch.Errors)}
+	default:
+		return nil, false, nil
+	}
+	answers := map[string]answer{}
+	for _, file := range []string{batch.OutputFile, batch.ErrorFile} {
+		if file == "" {
+			continue
+		}
+		if err := c.eachLine(ctx, openAIFiles+"/"+file+"/content", func(dec *json.Decoder) error {
+			return openAILine(dec, answers)
+		}); err != nil {
+			return nil, false, err
+		}
+	}
+	return answers, true, nil
+}
+
+func openAILine(dec *json.Decoder, answers map[string]answer) error {
+	var l struct {
+		CustomID string `json:"custom_id"`
+		Response *struct {
+			Status int             `json:"status_code"`
+			Body   json.RawMessage `json:"body"`
+		} `json:"response"`
+		Error *struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := dec.Decode(&l); err != nil {
+		return err
+	}
+	switch {
+	case l.Response != nil:
+		answers[l.CustomID] = answer{status: l.Response.Status, body: l.Response.Body}
+	case l.Error != nil:
+		answers[l.CustomID] = notRun(strings.TrimPrefix(l.Error.Code, "batch_"))
+	}
+	return nil
+}
+
+func (openAI) cancel(ctx context.Context, c *caller, id string) error {
+	var out struct{}
+	return c.doJSON(ctx, http.MethodPost, openAIBatches+"/"+id+"/cancel", struct{}{}, &out)
+}

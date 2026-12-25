@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/inference"
@@ -27,10 +29,19 @@ type EvalRunner struct {
 	// defaultSample is the sample rate for a sampled eval with no
 	// sample_percentage of its own; nil means DefaultSamplePercentage.
 	defaultSample *float64
+	concurrent    bool // WithConcurrentEvals
 }
 
 // RunnerOption configures an EvalRunner.
 type RunnerOption func(*EvalRunner)
+
+// WithConcurrentEvals runs all evals of a call at the same time instead of one after
+// another, for evals that wait long, such as judges whose calls go out in batches. An eval
+// then does not see the results of the ones before it in EvalContext.PriorResults, only
+// what was there already, so a guardrail_triggered check does not find another eval.
+func WithConcurrentEvals() RunnerOption {
+	return func(r *EvalRunner) { r.concurrent = true }
+}
 
 // WithTimeout sets the per-eval execution timeout.
 func WithTimeout(d time.Duration) RunnerOption {
@@ -79,6 +90,7 @@ func (r *EvalRunner) Clone() *EvalRunner {
 	clone := &EvalRunner{
 		registry:      r.registry,
 		timeout:       r.timeout,
+		concurrent:    r.concurrent,
 		rejected:      r.rejected,
 		defaultSample: r.defaultSample,
 	}
@@ -267,6 +279,9 @@ func (r *EvalRunner) runEvals(
 	logger.Debug("evals: running evals", "count", len(defs), "session_id", evalCtx.SessionID)
 	// Preserve any PriorResults seeded by BuildEvalContext (e.g., from
 	// message.Validations) so they're visible to evals in this batch.
+	if r.concurrent {
+		return r.runEvalsAtOnce(ctx, defs, evalCtx, trigCtx, scope)
+	}
 	seeded := evalCtx.PriorResults
 	var results []EvalResult
 	for i := range defs {
@@ -285,6 +300,36 @@ func (r *EvalRunner) runEvals(
 			r.emitResult(&defs[i], result)
 			results = append(results, *result)
 		}
+	}
+	return results
+}
+
+// runEvalsAtOnce is runEvals with every eval running at the same time (WithConcurrentEvals).
+// The results are in the order of defs.
+func (r *EvalRunner) runEvalsAtOnce(
+	ctx context.Context, defs []EvalDef, evalCtx *EvalContext, trigCtx *TriggerContext, scope runScope,
+) []EvalResult {
+	slots := make([]*EvalResult, len(defs))
+	var all sync.WaitGroup
+	for i := range defs {
+		all.Add(1)
+		go func() {
+			defer all.Done()
+			own := *evalCtx
+			own.PriorResults = slices.Clone(evalCtx.PriorResults)
+			slots[i] = r.runOne(ctx, &defs[i], &own, trigCtx, scope)
+		}()
+	}
+	all.Wait()
+	var results []EvalResult
+	for i, result := range slots {
+		if result == nil {
+			continue
+		}
+		result.SessionID, result.TurnIndex = evalCtx.SessionID, evalCtx.TurnIndex
+		r.runHooks(ctx, &defs[i], evalCtx, result)
+		r.emitResult(&defs[i], result)
+		results = append(results, *result)
 	}
 	return results
 }

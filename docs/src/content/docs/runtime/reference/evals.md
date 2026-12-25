@@ -135,6 +135,7 @@ EvalRunner executes EvalDef values against an EvalContext, and EvalTypeRegistry 
 - [type Range](<#Range>)
 - [type ResultWriter](<#ResultWriter>)
 - [type RunnerOption](<#RunnerOption>)
+  - [func WithConcurrentEvals\(\) RunnerOption](<#WithConcurrentEvals>)
   - [func WithDefaultSamplePercentage\(pct float64\) RunnerOption](<#WithDefaultSamplePercentage>)
   - [func WithEmitter\(e \*events.Emitter\) RunnerOption](<#WithEmitter>)
   - [func WithEvalHook\(h EvalHook\) RunnerOption](<#WithEvalHook>)
@@ -1147,7 +1148,7 @@ type EvalResult struct {
 ```
 
 <a name="EvalRunner"></a>
-## type [EvalRunner](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L21-L30>)
+## type [EvalRunner](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L23-L33>)
 
 EvalRunner executes evals in\-process. It is the leaf execution unit used by all dispatch modes \(in\-proc, event\-driven, worker\).
 
@@ -1158,7 +1159,7 @@ type EvalRunner struct {
 ```
 
 <a name="NewEvalRunner"></a>
-### func [NewEvalRunner](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L128-L130>)
+### func [NewEvalRunner](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L140-L142>)
 
 ```go
 func NewEvalRunner(registry *EvalTypeRegistry, opts ...RunnerOption) *EvalRunner
@@ -1167,7 +1168,7 @@ func NewEvalRunner(registry *EvalTypeRegistry, opts ...RunnerOption) *EvalRunner
 NewEvalRunner creates an EvalRunner with the given registry and options.
 
 <a name="EvalRunner.AddHook"></a>
-### func \(\*EvalRunner\) [AddHook](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L120>)
+### func \(\*EvalRunner\) [AddHook](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L132>)
 
 ```go
 func (r *EvalRunner) AddHook(h EvalHook)
@@ -1176,7 +1177,7 @@ func (r *EvalRunner) AddHook(h EvalHook)
 AddHook appends an EvalHook to the runner. Call it during setup, before evals start running; there is no locking. Nil hooks are ignored.
 
 <a name="EvalRunner.Clone"></a>
-### func \(\*EvalRunner\) [Clone](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L78>)
+### func \(\*EvalRunner\) [Clone](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L89>)
 
 ```go
 func (r *EvalRunner) Clone() *EvalRunner
@@ -1187,7 +1188,7 @@ Clone creates a copy of the runner with the same registry, timeout, and hooks bu
 Hooks are copied into a new slice so appending to the clone does not mutate the source. The emitter is dropped; wire a fresh one with SetEmitter.
 
 <a name="EvalRunner.Registry"></a>
-### func \(\*EvalRunner\) [Registry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L95>)
+### func \(\*EvalRunner\) [Registry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L107>)
 
 ```go
 func (r *EvalRunner) Registry() *EvalTypeRegistry
@@ -1196,7 +1197,7 @@ func (r *EvalRunner) Registry() *EvalTypeRegistry
 Registry returns the eval type registry the runner resolves handlers from, so a caller holding only the runner can check defs against the handlers that will run them \(ValidateEvalTypes\).
 
 <a name="EvalRunner.RunConversationEvals"></a>
-### func \(\*EvalRunner\) [RunConversationEvals](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L197-L201>)
+### func \(\*EvalRunner\) [RunConversationEvals](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L209-L213>)
 
 ```go
 func (r *EvalRunner) RunConversationEvals(ctx context.Context, defs []EvalDef, evalCtx *EvalContext) []EvalResult
@@ -1205,7 +1206,7 @@ func (r *EvalRunner) RunConversationEvals(ctx context.Context, defs []EvalDef, e
 RunConversationEvals runs conversation\-level evals \(on\_conversation\_complete trigger\). Call this once, when the conversation is finished \(the end of an Arena self\-play run, or a host's last session of a conversation\), and not when it is suspended to be resumed, such as while a held tool call waits for a human's approval. Call RunSessionEvals for the final session as well.
 
 <a name="EvalRunner.RunSessionEvals"></a>
-### func \(\*EvalRunner\) [RunSessionEvals](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L179-L183>)
+### func \(\*EvalRunner\) [RunSessionEvals](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L191-L195>)
 
 ```go
 func (r *EvalRunner) RunSessionEvals(ctx context.Context, defs []EvalDef, evalCtx *EvalContext) []EvalResult
@@ -1214,7 +1215,7 @@ func (r *EvalRunner) RunSessionEvals(ctx context.Context, defs []EvalDef, evalCt
 RunSessionEvals runs session\-level evals \(on\_session\_complete and sample\_sessions triggers\). Call this when a session ends: each time the conversation is closed, whether it is finished or suspended to be resumed.
 
 <a name="EvalRunner.RunTurnEvals"></a>
-### func \(\*EvalRunner\) [RunTurnEvals](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L163-L167>)
+### func \(\*EvalRunner\) [RunTurnEvals](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L175-L179>)
 
 ```go
 func (r *EvalRunner) RunTurnEvals(ctx context.Context, defs []EvalDef, evalCtx *EvalContext) []EvalResult
@@ -1225,7 +1226,7 @@ RunTurnEvals runs turn\-level evals \(every\_turn and sample\_turns triggers\). 
 evalCtx holds the history up to the turn being judged, but a turn eval asks about that turn: its when\-conditions are checked against the current turn's tool calls, and a handler that is TurnScoped, such as tools\_called, is given only those calls. Other handlers see every call in evalCtx.ToolCalls. The current turn begins at the last user message, unless user messages follow the last assistant message: those are the turn's transcript, stored after its reply because the provider delivered it late, and the turn begins after the previous turn's reply.
 
 <a name="EvalRunner.RunWorkflowStepEvals"></a>
-### func \(\*EvalRunner\) [RunWorkflowStepEvals](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L213-L217>)
+### func \(\*EvalRunner\) [RunWorkflowStepEvals](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L225-L229>)
 
 ```go
 func (r *EvalRunner) RunWorkflowStepEvals(ctx context.Context, defs []EvalDef, evalCtx *EvalContext) []EvalResult
@@ -1234,7 +1235,7 @@ func (r *EvalRunner) RunWorkflowStepEvals(ctx context.Context, defs []EvalDef, e
 RunWorkflowStepEvals runs workflow\-step evals \(on\_workflow\_step trigger\). Call this once for each committed workflow state transition, with an EvalContext built from the turn that produced the transition.
 
 <a name="EvalRunner.SetDefaultSamplePercentage"></a>
-### func \(\*EvalRunner\) [SetDefaultSamplePercentage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L110>)
+### func \(\*EvalRunner\) [SetDefaultSamplePercentage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L122>)
 
 ```go
 func (r *EvalRunner) SetDefaultSamplePercentage(pct float64)
@@ -1243,7 +1244,7 @@ func (r *EvalRunner) SetDefaultSamplePercentage(pct float64)
 SetDefaultSamplePercentage sets the runner's default sample rate, as WithDefaultSamplePercentage does. Call it during setup, before evals start running; there is no locking.
 
 <a name="EvalRunner.SetEmitter"></a>
-### func \(\*EvalRunner\) [SetEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L103>)
+### func \(\*EvalRunner\) [SetEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L115>)
 
 ```go
 func (r *EvalRunner) SetEmitter(e *events.Emitter)
@@ -1623,7 +1624,7 @@ func (h *GuardrailEvalHandler) ValidateParams(params map[string]any) error
 ValidateParams mirrors AssertionEvalHandler.ValidateParams.
 
 <a name="HandlerTimeout"></a>
-## type [HandlerTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L376-L380>)
+## type [HandlerTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L421-L425>)
 
 HandlerTimeout is implemented by handlers that bound their own work \(a subprocess, a tool call\) and can legitimately need longer than the runner's per\-eval timeout. Without it the runner's timeout \(30s by default\) silently caps a configured \`timeout\_ms: 300000\` at 30 seconds.
 
@@ -1853,7 +1854,7 @@ type ResultWriter interface {
 ```
 
 <a name="RunnerOption"></a>
-## type [RunnerOption](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L33>)
+## type [RunnerOption](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L36>)
 
 RunnerOption configures an EvalRunner.
 
@@ -1861,8 +1862,17 @@ RunnerOption configures an EvalRunner.
 type RunnerOption func(*EvalRunner)
 ```
 
+<a name="WithConcurrentEvals"></a>
+### func [WithConcurrentEvals](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L42>)
+
+```go
+func WithConcurrentEvals() RunnerOption
+```
+
+WithConcurrentEvals runs all evals of a call at the same time instead of one after another, for evals that wait long, such as judges whose calls go out in batches. An eval then does not see the results of the ones before it in EvalContext.PriorResults, only what was there already, so a guardrail\_triggered check does not find another eval.
+
 <a name="WithDefaultSamplePercentage"></a>
-### func [WithDefaultSamplePercentage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L46>)
+### func [WithDefaultSamplePercentage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L57>)
 
 ```go
 func WithDefaultSamplePercentage(pct float64) RunnerOption
@@ -1871,7 +1881,7 @@ func WithDefaultSamplePercentage(pct float64) RunnerOption
 WithDefaultSamplePercentage sets the sample rate \(0–100\) the runner uses for a sampled eval \(sample\_turns, sample\_sessions\) that sets no sample\_percentage of its own, in place of DefaultSamplePercentage. An eval's own sample\_percentage still wins. It lets a host decide how often a pack's evals run without rewriting the pack. A rate outside 0–100, or NaN, is ignored with a warning, and the runner keeps its default.
 
 <a name="WithEmitter"></a>
-### func [WithEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L51>)
+### func [WithEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L62>)
 
 ```go
 func WithEmitter(e *events.Emitter) RunnerOption
@@ -1880,7 +1890,7 @@ func WithEmitter(e *events.Emitter) RunnerOption
 WithEmitter configures the runner to emit eval.completed/eval.failed events.
 
 <a name="WithEvalHook"></a>
-### func [WithEvalHook](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L68>)
+### func [WithEvalHook](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L79>)
 
 ```go
 func WithEvalHook(h EvalHook) RunnerOption
@@ -1889,7 +1899,7 @@ func WithEvalHook(h EvalHook) RunnerOption
 WithEvalHook registers an EvalHook that observes every eval result the runner produces. Multiple hooks may be registered; they are invoked in registration order, before the result is emitted on the event bus.
 
 <a name="WithRejectedDefs"></a>
-### func [WithRejectedDefs](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L61>)
+### func [WithRejectedDefs](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L72>)
 
 ```go
 func WithRejectedDefs(reasons map[string]string) RunnerOption
@@ -1898,7 +1908,7 @@ func WithRejectedDefs(reasons map[string]string) RunnerOption
 WithRejectedDefs names defs, by id, that the runner must not run, each with the reason \(for example a ValidateEvalTypes finding\). Such a def still goes through the runner's trigger, sampling and when filtering, hooks and event emission, but its result is an error carrying the reason and its handler is never called. A caller that checked defs at load and cannot drop them uses it to report them where results are read.
 
 <a name="WithTimeout"></a>
-### func [WithTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L36>)
+### func [WithTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/runner.go#L47>)
 
 ```go
 func WithTimeout(d time.Duration) RunnerOption
