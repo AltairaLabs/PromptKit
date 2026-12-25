@@ -164,6 +164,15 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Checks: `rest_eval` and `a2a_eval` report a failed service as an error
+
+When the service cannot be reached, answers with an error status or gives no verdict, the result of `rest_eval`, `a2a_eval` and their session forms now has `Error` set. Before, it had only a score of 0, with the failure as its explanation. The same goes for a `json_path` expression and a `tool_result_matches` pattern that cannot be run. An event redactor (`WithEventRedactor`) now sees an eval's `Error` too, as the field `eval.explanation`.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Count these results or their events | a failed service is `eval.failed`, no longer `eval.completed` with a score of 0 | look at `Error` before the score |
+| Assert a `max_score` only on these checks | the assertion fails when the service is down, where a score of 0 passed | nothing |
+
 ### OpenAI: Responses API calls are no longer stored
 
 OpenAI and Azure keep each Responses API call and its answer for 30 days unless the request says `store: false`. The `openai` provider now sends that. PromptKit never reads stored calls, so answers and prompt caching stay the same.

@@ -35,11 +35,7 @@ func (h *ToolResultMatchesHandler) Eval(
 
 	matchCount, err := coreToolResultMatches(views, tool, pattern)
 	if err != nil {
-		return &evals.EvalResult{
-			Type:        h.Type(),
-			Score:       boolScore(false),
-			Explanation: fmt.Sprintf("invalid regex: %v", err),
-		}, nil
+		return errorResult(h.Type(), fmt.Sprintf("invalid regex: %v", err)), nil
 	}
 
 	passed := matchCount >= occurrence

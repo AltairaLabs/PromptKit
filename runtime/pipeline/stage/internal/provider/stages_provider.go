@@ -189,6 +189,7 @@ func (s *ProviderStage) beginStreamTurn(history, pending []types.Message) int {
 func (s *ProviderStage) chooseBlocked(ctx context.Context, d *hooks.Decision, direction, text string) string {
 	return ChooseBlockedText(ctx, s.config.BlockedMessage, 0, BlockedFiring{
 		Decision: d, Direction: direction, Text: text, Turn: s.turnIndex(), Caller: s.config.Caller,
+		Variables: core.PromptVariables(s.turnState),
 	})
 }
 

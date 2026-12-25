@@ -205,6 +205,9 @@ func redactEval(d *EvalEventData, r Redactor) *EvalEventData {
 	if d.Explanation != "" {
 		cp.Explanation = r(FieldEvalExplanation, d.Explanation)
 	}
+	if d.Error != "" { // a failed check's explanation, which can quote what it was sent
+		cp.Error = r(FieldEvalExplanation, d.Error)
+	}
 	if d.Value != nil {
 		cp.Value = redactAny(FieldEvalValue, d.Value, r)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -91,6 +92,10 @@ type GuardrailHookAdapter struct {
 	params    map[string]any
 	direction string // "input" | "output" | "both"
 	message   string // User-facing message when content is blocked
+
+	// messageTemplate is the message_template param: a message that the pipeline fills in
+	// when the guardrail fires (hooks.Decision.MessageTemplate).
+	messageTemplate string
 
 	// emitter reports the validation lifecycle. Optional: a guardrail built
 	// without one behaves exactly as before, silently. Atomic because the
@@ -323,7 +328,8 @@ func (a *GuardrailHookAdapter) evalParams() (map[string]any, evals.ScoreThreshol
 	params = evals.NormalizeParams(a.evalType, params)
 	thresholds := evals.ExtractScoreThresholds(params).OrDefaultMin(a.defaultMin)
 	return stripParams(evals.StripScoreThresholds(params),
-		guardrailParamDirection, guardrailParamStreamHold, guardrailParamStreamHoldTimeout), thresholds
+		guardrailParamDirection, guardrailParamStreamHold, guardrailParamStreamHoldTimeout,
+		guardrailParamMessageTemplate), thresholds
 }
 
 // stripParams returns params without the guardrail's own keys: "direction",
@@ -703,7 +709,21 @@ func (a *GuardrailHookAdapter) enforced(result *evals.EvalResult) hooks.Decision
 	if r := evals.ResultReplacement(result); r != "" {
 		metadata[evals.ResultDetailReplacement] = r
 	}
-	return a.withDeclaration(hooks.Enforced(result.Explanation, metadata))
+	d := a.withDeclaration(hooks.Enforced(result.Explanation, metadata))
+	d.MessageTemplate = a.templateFor(result.Error != "")
+	return d
+}
+
+// reasonPlaceholder is where a message_template shows the check's reason.
+const reasonPlaceholder = "{{reason}}"
+
+// templateFor is the guardrail's message_template, or none when the check failed and it
+// shows the reason: that is then an error, which is not for the caller to read.
+func (a *GuardrailHookAdapter) templateFor(failed bool) string {
+	if failed && strings.Contains(a.messageTemplate, reasonPlaceholder) {
+		return ""
+	}
+	return a.messageTemplate
 }
 
 // withDeclaration adds the validator's pack declaration to a firing's
@@ -722,7 +742,9 @@ func (a *GuardrailHookAdapter) withDeclaration(d hooks.Decision) hooks.Decision 
 // from an ordinary classifier fault — see the timeout wrapped around
 // a.handler.Eval above.
 func (a *GuardrailHookAdapter) enforcedFailure(err error) hooks.Decision {
-	return a.withDeclaration(failureDecision(a.evalType, err))
+	d := a.withDeclaration(failureDecision(a.evalType, err))
+	d.MessageTemplate = a.templateFor(true)
+	return d
 }
 
 // failureDecision is the fail-closed decision for a check that produced no

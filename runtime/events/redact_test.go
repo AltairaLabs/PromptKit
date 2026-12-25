@@ -158,3 +158,18 @@ func TestRedacting_LeavesNonContentEventsUncopied(t *testing.T) {
 	Redacting(func(e *Event) { got = e }, scrub)(evt)
 	assert.Same(t, evt, got, "an event with no content should pass through without a copy")
 }
+
+// A failed eval's error can quote what the check was sent, on both events.
+func TestRedacting_EvalError(t *testing.T) {
+	for _, typ := range []EventType{EventEvalFailed, EventEvalCompleted} {
+		evt := &Event{Type: typ, Data: &EvalEventData{EvalID: "e", Error: "status 422: " + redactSecret}}
+		var redacted *Event
+		Redacting(func(e *Event) { redacted = e }, scrub)(evt)
+		d, ok := redacted.Data.(*EvalEventData)
+		require.True(t, ok)
+		assert.Equal(t, "status 422: [REDACTED]", d.Error)
+		orig, ok := evt.Data.(*EvalEventData)
+		require.True(t, ok)
+		assert.Contains(t, orig.Error, redactSecret)
+	}
+}

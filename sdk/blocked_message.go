@@ -22,8 +22,9 @@ type BlockedMessage struct {
 	// reasoning. It can describe the policy, so the caller never sees it unless
 	// the callback puts it in its text.
 	Reason string
-	// Text is the message the guardrail chose: the validator's message, else
-	// the check's own replacement, else the default blocked message.
+	// Text is the message the guardrail chose: the validator's message_template
+	// filled in, else its message, else the check's own replacement, else the
+	// default blocked message.
 	Text string
 	// TurnIndex is the 0-based index of the turn the firing belongs to: 0 for
 	// the conversation's first turn, on the text, VAD and realtime paths alike.

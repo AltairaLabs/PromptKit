@@ -95,7 +95,7 @@ conv, err := sdk.OpenDuplex("./assistant.pack.json", "chat",
 	sdk.WithProvider(realtime), sdk.WithCueVoice(nil, sdk.CueClipCache(cues)))
 ```
 
-A message the directory does not hold plays the earcon, a short tone.
+A message the directory does not hold plays the earcon, a short tone. That is always so for a [`message_template`](/reference/checks/#blocked-message), whose text is known only when the guardrail fires: give such a guardrail a speech service.
 
 ## Verify
 

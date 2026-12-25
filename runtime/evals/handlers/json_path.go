@@ -65,12 +65,9 @@ func (h *JSONPathHandler) Eval(
 
 	result, err := jmespath.Search(expression, data)
 	if err != nil {
-		return &evals.EvalResult{
-			Type:        h.Type(),
-			Score:       boolScore(false),
-			Explanation: fmt.Sprintf("JMESPath error: %v", err),
-			Details:     map[string]any{pnExpression: expression},
-		}, nil
+		failed := errorResult(h.Type(), fmt.Sprintf("JMESPath error: %v", err))
+		failed.Details = map[string]any{pnExpression: expression}
+		return failed, nil
 	}
 
 	return h.validateResult(result, params)

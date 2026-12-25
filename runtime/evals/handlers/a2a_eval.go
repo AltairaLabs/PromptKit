@@ -75,11 +75,7 @@ func executeA2AEval(
 	}
 	agentURL, ok := params["agent_url"].(string)
 	if !ok || agentURL == "" {
-		return &evals.EvalResult{
-			Type:        evalType,
-			Score:       boolScore(false),
-			Explanation: "a2a_eval requires an 'agent_url' param",
-		}, nil
+		return errorResult(evalType, "a2a_eval requires an 'agent_url' param"), nil
 	}
 
 	timeout := parseDuration(params, "timeout", defaultA2AEvalTimeout)
@@ -98,11 +94,7 @@ func executeA2AEval(
 	reqBody := buildExternalRequest(evalCtx, params, content)
 	reqJSON, err := json.Marshal(reqBody)
 	if err != nil {
-		return &evals.EvalResult{
-			Type:        evalType,
-			Score:       boolScore(false),
-			Explanation: fmt.Sprintf("failed to marshal request: %v", err),
-		}, nil
+		return errorResult(evalType, fmt.Sprintf("failed to marshal request: %v", err)), nil
 	}
 
 	messageText := buildA2AMessageText(reqBody.Criteria, string(reqJSON))
@@ -128,21 +120,13 @@ func executeA2AEval(
 		task, err = client.WaitForTask(ctx, task)
 	}
 	if err != nil {
-		return &evals.EvalResult{
-			Type:        evalType,
-			Score:       boolScore(false),
-			Explanation: fmt.Sprintf("a2a agent error: %v", err),
-		}, nil
+		return errorResult(evalType, fmt.Sprintf("a2a agent error: %v", err)), nil
 	}
 
 	// Extract text response from the task.
 	responseText := extractA2AResponseText(task)
 	if responseText == "" {
-		return &evals.EvalResult{
-			Type:        evalType,
-			Score:       boolScore(false),
-			Explanation: "a2a agent returned no text response",
-		}, nil
+		return errorResult(evalType, "a2a agent returned no text response"), nil
 	}
 
 	result := parseExternalResponse([]byte(responseText))

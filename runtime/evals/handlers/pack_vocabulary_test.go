@@ -47,6 +47,8 @@ var packFacingParams = map[string]string{
 	// wrapper rather than by a handler.
 	"direction": "which side of the provider call a guardrail gates",
 	"message":   "user-facing text when a guardrail blocks",
+	"message_template": "user-facing text a guardrail fills in with variables and the firing's data when " +
+		"it blocks; `message` keeps its meaning, in which a placeholder is only text",
 	"min_score": "assertion threshold; handlers reject it",
 	"max_score": "assertion threshold; handlers reject it",
 

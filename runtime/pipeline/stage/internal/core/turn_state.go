@@ -1,6 +1,7 @@
 package core
 
 import (
+	"maps"
 	"strings"
 	"sync/atomic"
 
@@ -236,6 +237,21 @@ func SetCallerTurn(t *TurnState, index int) {
 	if t != nil {
 		t.callerTurn.Store(int64(index) + 1)
 	}
+}
+
+// PromptVariables is the variables the turn's prompt is rendered with: its template's
+// defaults, then those of its fragments, then the turn's own.
+func PromptVariables(t *TurnState) map[string]string {
+	merged := map[string]string{}
+	if t == nil {
+		return merged
+	}
+	if t.Template != nil {
+		maps.Copy(merged, t.Template.DefaultVars)
+		maps.Copy(merged, t.Template.FragmentVars)
+	}
+	maps.Copy(merged, t.Variables)
+	return merged
 }
 
 // NewTurnState constructs a fresh, empty TurnState.
