@@ -126,7 +126,7 @@ func New(p providers.Provider, opts Options) (*Provider, error) {
 	// A rate limit is for requests: a call here makes none, and a batch few.
 	settable.SetRateLimit(0, 0)
 	t := &transport{
-		next: base.ClientTransport(settable.GetHTTPClient()), opts: opts, retryAfter: time.Second,
+		next: base.ClientTransport(settable.GetHTTPClient()), opts: opts, retryAfter: time.Second, queueWait: time.Minute,
 		apis: map[string]api{"api.anthropic.com": claude{}, "api.openai.com": openAI{}},
 		open: map[string]*group{}, turn: make(chan struct{}, 1),
 	}

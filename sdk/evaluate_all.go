@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"time"
@@ -64,7 +65,8 @@ type Evaluated struct {
 // your own that asks the judge must say so (handlers.JudgeRequiring), or it is one of the
 // others, and few of them share a batch.
 //
-// A check that got no answer has Error set, and a score of 0 with it.
+// A check that got no answer has Error set, and a score of 0 with it. When ctx ends, checks
+// that did not start have no result, and Err is set for the conversations not done by then.
 //
 // An EvaluateOpts.EventBus gets the results of a batch all together, and drops what its
 // buffers do not hold; what is returned is complete.
@@ -85,27 +87,37 @@ func EvaluateAll(ctx context.Context, conversations []EvaluateOpts, opts ...Eval
 		all.Add(1)
 		go func() {
 			defer all.Done()
-			one := conversations[i]
-			one.EvalDefs = slices.Clone(one.EvalDefs) // recording metrics fills in defaults
-			one.start = func(ctx context.Context, registry *evals.EvalTypeRegistry, def *evals.EvalDef) func() {
-				if waitsForBatch(&conversations[i], registry, def) {
-					return func() {}
-				}
-				select {
-				case room <- struct{}{}:
-					return func() { <-room }
-				case <-ctx.Done():
-					return func() {}
-				}
-			}
-			if one.Timeout == 0 {
-				one.Timeout = evaluateAllTimeout
-			}
-			out[i].Results, out[i].Err = Evaluate(ctx, one)
+			out[i] = evaluateOne(ctx, conversations[i], room)
 		}()
 	}
 	all.Wait()
 	return out
+}
+
+// evaluateOne is Evaluate for one conversation of many. Its checks that do not wait for a
+// batch each take a place in room.
+func evaluateOne(ctx context.Context, one EvaluateOpts, room chan struct{}) Evaluated {
+	given := one
+	one.EvalDefs = slices.Clone(one.EvalDefs) // recording metrics fills in defaults
+	one.start = func(ctx context.Context, registry *evals.EvalTypeRegistry, def *evals.EvalDef) func() {
+		if waitsForBatch(&given, registry, def) {
+			return func() {}
+		}
+		select {
+		case room <- struct{}{}:
+			return func() { <-room }
+		case <-ctx.Done():
+			return func() {}
+		}
+	}
+	if one.Timeout == 0 {
+		one.Timeout = evaluateAllTimeout
+	}
+	results, err := Evaluate(ctx, one)
+	if err == nil && ctx.Err() != nil {
+		err = fmt.Errorf("checks may be missing: %w", ctx.Err())
+	}
+	return Evaluated{Results: results, Err: err}
 }
 
 // waitsForBatch reports whether def asks a judge that sends its calls in batches: the

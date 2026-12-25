@@ -34,7 +34,8 @@ type server struct {
 	jobs     map[string]*job // by batch id
 	canceled bool
 	deleted  []string
-	garbage  bool // the answers are no JSON
+	keep     chan struct{} // when set, deleting waits for it
+	garbage  bool          // the answers are no JSON
 
 	never   bool              // no batch ends
 	status  string            // OpenAI: how a batch ends, when not completed
@@ -246,6 +247,9 @@ func newServer(t *testing.T) *server {
 	})
 	mux.HandleFunc("POST /v1/batches/{id}/cancel", cancel)
 	discard := func(w http.ResponseWriter, r *http.Request) {
+		if s.keep != nil {
+			<-s.keep
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.deleted = append(s.deleted, r.PathValue("id"))
@@ -278,7 +282,7 @@ func (s *server) batched(t *testing.T, typ string, opts Options) *Provider {
 	host, err := url.Parse(s.URL)
 	require.NoError(t, err)
 	b.transport.apis[host.Host] = map[string]api{"claude": claude{}, "openai": openAI{}}[typ]
-	b.transport.retryAfter = time.Millisecond
+	b.transport.retryAfter, b.transport.queueWait = time.Millisecond, time.Millisecond
 	t.Cleanup(func() { _ = b.Close() })
 	return b
 }
@@ -340,6 +344,7 @@ func TestPredict(t *testing.T) {
 			assert.InDelta(t, full[typ]/2, items, 1e-9)
 			assert.Equal(t, 1_000_000, got.resp.CostInfo.InputTokens)
 		}
+		require.NoError(t, p.Close())
 		require.Len(t, s.texts(), 1)
 		assert.ElementsMatch(t, []string{"one", "two", "three"}, s.texts()[0])
 		assert.Equal(t, []Submitted{{ID: "b1", Requests: 3}}, sent)
@@ -426,7 +431,7 @@ func TestPredict_SendFails(t *testing.T) {
 		}
 		assert.Len(t, s.texts(), 1, "the file is sent once")
 
-		for _, tt := range []struct{ status, times, left int }{{400, 2, 1}, {500, 2, 1}, {504, 2, 1}, {503, 7, 1}, {429, 7, 1}} {
+		for _, tt := range []struct{ status, times, left int }{{400, 2, 1}, {500, 2, 1}, {504, 2, 1}, {503, 7, 1}} {
 			s = newServer(t)
 			s.sends = slices.Repeat([]int{tt.status}, tt.times)
 			_, err := s.batched(t, typ, Options{}).Predict(t.Context(), ask("one"))
@@ -435,6 +440,26 @@ func TestPredict_SendFails(t *testing.T) {
 			assert.Len(t, s.sends, tt.left)
 		}
 	})
+
+	// Claude says with a 429 that its queue is full, which can take longer to pass.
+	s := newServer(t)
+	s.sends = slices.Repeat([]int{429}, 7)
+	_, err := s.batched(t, "claude", Options{}).Predict(t.Context(), ask("one"))
+	require.NoError(t, err)
+	s = newServer(t)
+	s.sends = slices.Repeat([]int{429}, 100)
+	_, err = s.batched(t, "claude", Options{}).Predict(t.Context(), ask("one"))
+	require.ErrorIs(t, err, errQueueFull)
+	assert.Contains(t, err.Error(), "429")
+	assert.Len(t, s.sends, 100-6*(maxQueueWaits+1))
+
+	// At OpenAI it is only the rate of requests.
+	s = newServer(t)
+	s.sends = slices.Repeat([]int{429}, 7)
+	_, err = s.batched(t, "openai", Options{}).Predict(t.Context(), ask("one"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "429")
+	assert.Len(t, s.sends, 1)
 }
 
 // A batch the provider has no room for is sent again when another is done.
@@ -457,7 +482,35 @@ func TestPredict_QueueFull(t *testing.T) {
 		require.ErrorIs(t, got.err, errQueueFull)
 		assert.Contains(t, got.err.Error(), "too much queued")
 	}
-	assert.LessOrEqual(t, s.started, 3+3)
+	assert.LessOrEqual(t, s.started, 3*(maxQueueWaits+3))
+
+	// The queue is shared with others, who make room too.
+	s = newServer(t)
+	s.room = -1
+	time.AfterFunc(40*time.Millisecond, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.room = 0
+	})
+	_, err := s.batched(t, "openai", Options{}).Predict(t.Context(), ask("one"))
+	require.NoError(t, err)
+	assert.Greater(t, s.started, 1)
+}
+
+// The answers do not wait for the provider to delete them; Close does.
+func TestPredict_DeletesAfterAnswering(t *testing.T) {
+	forEachAPI(t, func(t *testing.T, typ string) {
+		s := newServer(t)
+		s.keep = make(chan struct{})
+		p := s.batched(t, typ, Options{})
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		_, err := p.Predict(ctx, ask("one"))
+		close(s.keep)
+		require.NoError(t, err)
+		require.NoError(t, p.Close())
+		assert.NotEmpty(t, s.deleted)
+	})
 }
 
 // When the context ends while a batch is sent, the batch is canceled all the same, before

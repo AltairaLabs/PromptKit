@@ -2259,6 +2259,9 @@ func WithAutoSummarize(provider providers.Provider, threshold, batchSize int) Op
 		if provider == nil {
 			return fmt.Errorf("WithAutoSummarize: provider must not be nil")
 		}
+		if _, batched := provider.(providers.Batched); batched {
+			return errBatched
+		}
 		if threshold <= 0 {
 			return fmt.Errorf("WithAutoSummarize: threshold must be positive, got %d", threshold)
 		}

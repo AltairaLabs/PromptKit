@@ -266,10 +266,21 @@ func TestEvaluateAll_SharedDefinitionsWithMetrics(t *testing.T) {
 func TestOpen_RefusesABatchedProvider(t *testing.T) {
 	batched := eaBatched{mock.NewProvider("b", "m", false)}
 	for name, opts := range map[string][]Option{
-		"judge": {WithProvider(mock.NewProvider("m", "m", false)), WithJudgeProvider(handlers.NewProviderJudge(batched))},
-		"agent": {WithProvider(batched)},
+		"judge":     {WithProvider(mock.NewProvider("m", "m", false)), WithJudgeProvider(handlers.NewProviderJudge(batched))},
+		"agent":     {WithProvider(batched)},
+		"summaries": {WithProvider(mock.NewProvider("m", "m", false)), WithAutoSummarize(batched, 20, 10)},
 	} {
 		_, err := Open(ksPack(t), "a", append(opts, WithSkipSchemaValidation())...)
 		require.ErrorIs(t, err, errBatched, name)
+	}
+}
+
+// A run that was stopped does not look like one with nothing to report.
+func TestEvaluateAll_Canceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, f := range EvaluateAll(ctx, eaConversations(&eaJudge{}, 3)) {
+		assert.Empty(t, f.Results)
+		require.ErrorIs(t, f.Err, context.Canceled)
 	}
 }

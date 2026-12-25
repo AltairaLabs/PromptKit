@@ -272,14 +272,14 @@ for i, found := range sdk.EvaluateAll(ctx, conversations) {
 
 - Keep the process running until it returns. If it stops, the batch goes on and is paid for: find its answers at the provider by the id `OnSubmit` gave.
 - If `ctx` ends first, the batch is canceled. `judge.Close()` waits until it is.
-- A provider that cannot be reached is asked again until `ctx` ends. A batch it has no room for is sent again when another is done.
+- A provider that cannot be reached is asked again until `ctx` ends. A batch it has no room for is sent again when another is done. When none of yours is running, it is tried again for about four hours, as others in your organization may use the same queue.
 - Only checks whose judge is batched go into the batch. All others, such as a pattern, an exec eval or a judge that is not wrapped, run as they always do, 16 at a time: `sdk.EvaluateAtOnce(n)` changes that.
 - Checks of a turn, a session, a conversation or a workflow step can all be batched. `Trigger` picks one of these for each entry, so list a conversation once for each you want: they go into the same batch.
 - A live conversation cannot use a batched provider: `Open` refuses it.
 - The provider stores the conversations it judges. PromptKit deletes them there once it has read the answers. If the batch is canceled or your process stops before that, OpenAI deletes them after a week and Claude after 29 days.
 - An eval handler of your own that asks the judge must implement `handlers.JudgeRequiring`. Otherwise it counts as one of the other checks, and only a few of its calls share a batch.
 - To judge overnight and run the rest elsewhere, give the judged checks a group in the pack and name it in `EvaluateOpts.EvalGroups`.
-- A check that got no answer has `Error` set, with a score of 0. Look at `Error` before you count the score.
+- A check that got no answer has `Error` set, with a score of 0. Look at `Error` before you count the score. If you end `ctx` early, checks that had not started are missing, and `Err` is set for their conversation.
 - Some models refuse a parameter the judge sends, such as `temperature` on Claude Haiku 5.5. PromptKit then sends the calls again without it, but learns of the refusal only when the first batch is done. Name it to avoid that: `UnsupportedParams: []string{"temperature"}` on the spec.
 - The checks of a conversation do not see each other's results, so `guardrail_triggered` finds only guardrails, not other checks.
 - It works with the APIs of Claude and OpenAI themselves. A judge on Gemini or a cloud platform cannot be wrapped: its calls fail.

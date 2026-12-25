@@ -83,6 +83,7 @@ type transport struct {
 	apis map[string]api // by host
 
 	retryAfter time.Duration
+	queueWait  time.Duration // before a batch is sent again to a queue others have filled, at first
 
 	mu   sync.Mutex
 	open map[string]*group // being gathered, by what their calls have in common
@@ -223,7 +224,8 @@ func (t *transport) run(g *group) {
 	}
 	ctx, stop := untilAllGone(calls)
 	defer stop()
-	answers, err := t.process(ctx, g.caller, calls)
+	answers, read, err := t.process(ctx, g.caller, calls)
+	wanted := ctx.Err() == nil
 	for _, w := range calls {
 		a, ok := answers[w.id]
 		switch {
@@ -234,6 +236,10 @@ func (t *transport) run(g *group) {
 		default:
 			w.answer <- result{answer: a}
 		}
+	}
+	if err == nil && wanted {
+		// The answers are given, so the provider need not keep the conversations.
+		read.discard(context.WithoutCancel(ctx))
 	}
 }
 
@@ -253,34 +259,35 @@ func untilAllGone(calls []*waiting) (context.Context, context.CancelFunc) {
 	return ctx, cancel
 }
 
-// process sends calls as a batch. One the provider has no room for is sent again each time
-// another has ended, until there is none left to make room.
-func (t *transport) process(ctx context.Context, c *caller, calls []*waiting) (map[string]answer, error) {
+// process sends calls as a batch, and returns the answers and the batch they are from. One
+// the provider has no room for is sent again each time another has ended, and a few times
+// more when there is none left: others may use the same queue.
+func (t *transport) process(ctx context.Context, c *caller, calls []*waiting) (map[string]answer, *batch, error) {
 	lines := make([]line, len(calls))
 	for i, w := range calls {
 		lines[i] = w.line
 	}
 	ready, err := c.api.prepare(ctx, c, lines)
 	if err != nil {
-		return nil, fmt.Errorf("batch: preparing %d calls: %w", len(calls), err)
+		return nil, nil, fmt.Errorf("batch: preparing %d calls: %w", len(calls), err)
 	}
 	b := &batch{transport: t, caller: c, ready: ready, calls: len(calls)}
 	answers, err := b.once(ctx, func() {})
 	for errors.Is(err, errQueueFull) {
 		if noRoom := b.awaitRoom(ctx, err); noRoom != nil {
-			return nil, noRoom
+			return nil, nil, noRoom
 		}
 		select {
 		case t.turn <- struct{}{}:
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return nil, nil, ctx.Err()
 		}
 		logger.Info("batch is sent again: the provider had too many calls queued", "calls", len(calls))
 		release := sync.OnceFunc(func() { <-t.turn })
 		answers, err = b.once(ctx, release)
 		release()
 	}
-	return answers, err
+	return answers, b, err
 }
 
 // batch is the calls of a group, ready to be sent.
@@ -289,16 +296,23 @@ type batch struct {
 	caller *caller
 	ready  prepared
 	calls  int
+	id     string // the provider's, as it was last sent
 
 	changed chan struct{} // the transport's, as the batch was last sent
-	alone   bool          // it was refused with no other batch at the provider
+	alone   bool          // it was refused with no other batch of ours at the provider
+	waits   int           // how often it waited for the batches of others
 }
 
-// awaitRoom waits until another batch has ended since b was refused, or returns refused when
-// there was none that can.
+// awaitRoom waits until another batch has ended since b was refused. When there was none of
+// ours, the queue is full of others' or b is too large for it, which looks the same: it waits
+// a while, longer each time, and returns refused in the end.
 func (b *batch) awaitRoom(ctx context.Context, refused error) error {
 	if b.alone {
-		return refused
+		if b.waits == maxQueueWaits {
+			return refused
+		}
+		b.waits++
+		return wait(ctx, b.queueWait<<(b.waits-1))
 	}
 	select {
 	case <-b.changed:
@@ -345,8 +359,7 @@ func (b *batch) once(ctx context.Context, accepted func()) (answers map[string]a
 	b.tell(Submitted{ID: id, Requests: b.calls})
 	answers, err = b.await(ctx, b.caller, id, accepted)
 	if err == nil {
-		// The answers are here, so the provider need not keep the conversations.
-		b.discard(context.WithoutCancel(ctx), id)
+		b.id = id
 		return answers, nil
 	}
 	var refused *failedBatch
@@ -454,6 +467,9 @@ func worthRetrying(err error) bool {
 	return !errors.As(err, &status) || status.status == http.StatusTooManyRequests ||
 		status.status == http.StatusRequestTimeout || status.status >= http.StatusInternalServerError
 }
+
+// maxQueueWaits is how often a batch waits for others to leave the queue: for four hours in all.
+const maxQueueWaits = 8
 
 // statusOverloaded is Claude's status for having no capacity.
 const statusOverloaded = 529
@@ -566,8 +582,8 @@ func (c *caller) eachLine(ctx context.Context, path string, fn func(dec *json.De
 }
 
 // discard deletes a batch at the provider. The answers are good without that.
-func (b *batch) discard(ctx context.Context, id string) {
-	if err := b.caller.api.discard(ctx, b.caller, id, b.ready); err != nil {
-		logger.Warn("batch could not be deleted at the provider, which does so later", "id", id, "error", err)
+func (b *batch) discard(ctx context.Context) {
+	if err := b.caller.api.discard(ctx, b.caller, b.id, b.ready); err != nil {
+		logger.Warn("batch could not be deleted at the provider, which does so later", "id", b.id, "error", err)
 	}
 }
