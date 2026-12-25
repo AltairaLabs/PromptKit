@@ -125,6 +125,10 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if provider == nil || req.Method != http.MethodPost || !provider.takes(req.URL.Path) {
 		return nil, fmt.Errorf("batch: a request to %s%s cannot be sent in a batch", req.URL.Host, req.URL.Path)
 	}
+	if end, ok := req.Context().Deadline(); ok && time.Until(end) < t.opts.Gather+t.opts.PollInterval {
+		return nil, fmt.Errorf("%w: it has %s. A provider that wraps this one must have its Batched method",
+			errTooShort, time.Until(end).Round(time.Millisecond))
+	}
 	w := &waiting{line: line{body: body}, ctx: req.Context(), answer: make(chan result, 1)}
 	t.add(w, call.Model, &caller{
 		api: provider, next: next, header: req.Header.Clone(),
@@ -448,6 +452,9 @@ func (e *statusError) Error() string { return fmt.Sprintf("status %d: %s", e.sta
 
 // errQueueFull is a batch the provider refused as it has too many calls queued already.
 var errQueueFull = errors.New("the provider has too many calls queued for the model")
+
+// errTooShort is a call that would end before the first look at its batch.
+var errTooShort = errors.New("batch: the time limit of the call is too short for a batch")
 
 // failedBatch is a batch the provider did not process at all.
 type failedBatch struct{ reason string }

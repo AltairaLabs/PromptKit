@@ -318,7 +318,8 @@ type ContextWindowProvider interface {
 
 // Batched marks a provider whose calls wait to be sent together, as providers/batch's do. A
 // caller that limits how many calls it makes at once must not count these: they are
-// answered only when the others were made too.
+// answered only when the others were made too. A provider that wraps one must have the method
+// as well.
 type Batched interface {
 	Batched()
 }

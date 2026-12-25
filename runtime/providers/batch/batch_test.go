@@ -562,6 +562,21 @@ func TestPredict_CanceledBeforeSendingAgain(t *testing.T) {
 	})
 }
 
+// A call that would end before its batch can is refused, and nothing is sent or paid for.
+func TestPredict_TimeTooShort(t *testing.T) {
+	forEachAPI(t, func(t *testing.T, typ string) {
+		s := newServer(t)
+		p := s.batched(t, typ, Options{Gather: time.Minute})
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+		_, err := p.Predict(ctx, ask("one"))
+		require.ErrorIs(t, err, errTooShort)
+		assert.Contains(t, err.Error(), "Batched")
+		require.NoError(t, p.Close())
+		assert.Empty(t, s.texts())
+	})
+}
+
 // A rate limit holds no call back from its batch.
 func TestNew_DropsTheRateLimit(t *testing.T) {
 	s := newServer(t)
