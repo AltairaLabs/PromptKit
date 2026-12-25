@@ -1763,6 +1763,8 @@ type ToolOffer struct {
 	searchWithheld bool
 	// resultLine ends the system prompt while the model may call it (withSearchLine).
 	resultLine string
+	// systemSearch marks a conversation that holds the system's search.
+	systemSearch bool
 }
 
 // stableOffer is a stable-mode round's offer: the tools the model may call
@@ -2026,7 +2028,10 @@ func (r *ToolRunner) collectOffer(
 	if c.view != nil {
 		r.viewState().setView(c.view)
 	}
-	return c.descriptors
+	if len(excluded) > 0 {
+		return c.descriptors // the search may be all that is left of the offer
+	}
+	return r.offers.searchable(c.descriptors)
 }
 
 // descriptorCollector accumulates one offer's tool descriptors, skipping

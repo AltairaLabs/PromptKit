@@ -46,11 +46,11 @@ func (s *ProviderStage) toolsetOffer() []*tools.ToolDescriptor {
 	o := s.offerState()
 	key := descriptorsKey(raw) + "\x00" + s.workflowStateKey()
 	if described, ok := o.describedFor(key); ok {
-		return o.withoutWithheld(described)
+		return o.searchable(described)
 	}
 	described, callable := describeArray(raw, s.config.DescribeTool)
 	o.setDescribed(key, described, callable)
-	return o.withoutWithheld(described)
+	return o.searchable(described)
 }
 
 // workflowStateKey fingerprints the workflow state the resolver reports

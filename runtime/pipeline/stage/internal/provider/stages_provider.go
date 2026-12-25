@@ -2281,6 +2281,7 @@ func (s *ProviderStage) newToolLoop(acc *providerInput) (*toolLoop, error) {
 	s.offerState().setAllowed(acc.promptTools())
 	s.offerState().setResultLine("")
 	s.offerState().withholdSearch(false)
+	s.offerState().setSystemSearch(s.holdsSearch())
 	if s.holdsSearch() {
 		s.offerState().setResultLine(s.resultSearchLine())
 		s.offerState().withholdSearch(len(s.shortenedResults(acc.messages)) == 0)
@@ -2431,7 +2432,6 @@ func (tl *toolLoop) applyRound(
 	// stable mode the array stays, under tool choice none (stableChoiceNone).
 	if out.OfferExhausted && tl.stage.stableTools() {
 		tl.exhausted = true
-		tl.stage.offerState().setResultLine("") // it may no longer search
 		if tl.stage.toolsetMode() {
 			tl.prepareToolsetActive() // the model may call nothing more
 		}

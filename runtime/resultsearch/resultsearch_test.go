@@ -3,6 +3,7 @@ package resultsearch
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -36,12 +37,29 @@ func TestSearch_LongArguments(t *testing.T) {
 	assert.Equal(t, []Match{{Tool: "write", Text: "an error"}}, found.Matches)
 }
 
-// It says how many places there are, and returns the first of them.
+// It says how many places there are, and returns the latest of them, in order.
 func TestSearch_Many(t *testing.T) {
-	text := strings.Repeat("here"+strings.Repeat(".", 300), 50)
-	found := Search([]tools.ShortenedResult{{Text: text}}, "here")
+	var results []tools.ShortenedResult
+	for i := range 25 {
+		results = append(results, tools.ShortenedResult{Text: fmt.Sprintf("balance: %d", i)})
+	}
+	found := Search(results, "balance")
+	assert.Equal(t, 25, found.Total)
+	require.Len(t, found.Matches, 20)
+	assert.Equal(t, "balance: 5", found.Matches[0].Text)
+	assert.Equal(t, "balance: 24", found.Matches[19].Text)
+
+	found = Search([]tools.ShortenedResult{{Text: strings.Repeat("here"+strings.Repeat(".", 300), 50)}}, "here")
 	assert.Equal(t, 50, found.Total)
 	assert.Len(t, found.Matches, 20)
+}
+
+// A call whose arguments were no JSON does not spoil the search.
+func TestSearch_BrokenArguments(t *testing.T) {
+	found := Search([]tools.ShortenedResult{{Tool: "read", Args: json.RawMessage(`{"page":`), Text: "a zebra"}}, "zebra")
+	_, err := json.Marshal(found)
+	require.NoError(t, err)
+	assert.Equal(t, []Match{{Tool: "read", Text: "a zebra"}}, found.Matches)
 }
 
 // What is around a match is never cut inside a character.

@@ -23,7 +23,8 @@ func (o *ToolOffer) withholdSearch(withheld bool) {
 // offered tools.ResultSearchToolName. Without it some models answer from the shortened
 // results and never search.
 const DefaultResultSearchLine = "Some earlier tool results of this conversation were shortened. " +
-	"Before you answer from them, search the whole of them with " + tools.ResultSearchToolName + "."
+	"When your answer needs something from the part of them that is no longer shown, look it up once with " +
+	tools.ResultSearchToolName + ", then answer."
 
 // resultSearchLine is the line for a conversation that holds the tool.
 func (s *ProviderStage) resultSearchLine() string {
@@ -50,11 +51,19 @@ func (o *ToolOffer) setResultLine(line string) {
 	o.resultLine = line
 }
 
-// maySearchLocked reports whether the model may call the search in the round being
-// prepared.
+// setSystemSearch records whether the conversation holds the system's search.
+func (o *ToolOffer) setSystemSearch(held bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.systemSearch = held
+}
+
+// maySearchLocked reports whether the tools array holds the search. In stable mode that is
+// so in a round that may call nothing, too: the system prompt then stays as it was, with
+// the provider's prompt cache.
 func (o *ToolOffer) maySearchLocked() bool {
 	if o.stable != nil {
-		return slices.Contains(o.stable.active, tools.ResultSearchToolName)
+		return slices.Contains(o.stable.catalog, tools.ResultSearchToolName)
 	}
 	return o.built[tools.ResultSearchToolName]
 }
@@ -69,14 +78,25 @@ func (o *ToolOffer) withholds(name string) bool {
 	return o.searchWithheld
 }
 
-// withoutWithheld returns offer without the tool that is kept out, if any.
-func (o *ToolOffer) withoutWithheld(offer []*tools.ToolDescriptor) []*tools.ToolDescriptor {
-	for i, d := range offer {
-		if o.withholds(d.Name) {
-			return append(offer[:i:i], offer[i+1:]...)
-		}
+// searchable returns offer, a tools array, without the system's search when it is kept out,
+// or would be the only tool: a turn that has none stays one without tools.
+func (o *ToolOffer) searchable(offer []*tools.ToolDescriptor) []*tools.ToolDescriptor {
+	if o == nil {
+		return offer
 	}
-	return offer
+	i := slices.IndexFunc(offer, func(d *tools.ToolDescriptor) bool { return d.Name == tools.ResultSearchToolName })
+	if i < 0 || !o.withholds(tools.ResultSearchToolName) && (len(offer) > 1 || !o.holdsSystemSearch()) {
+		return offer
+	}
+	return slices.Concat(offer[:i], offer[i+1:])
+}
+
+// holdsSystemSearch reports whether the conversation holds the system's search
+// (setSystemSearch).
+func (o *ToolOffer) holdsSystemSearch() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.systemSearch
 }
 
 // shortenedResults returns the tool results the model is sent only the start of, whole:

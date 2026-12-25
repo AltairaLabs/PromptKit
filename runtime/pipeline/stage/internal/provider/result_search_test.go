@@ -128,7 +128,11 @@ func TestResultSearch_CallsSpent(t *testing.T) {
 			require.Equal(t, calls+1, last, mode)
 			mayCall := len(p.offered[last]) > 0 && p.choices[last] != ToolChoiceNone
 			assert.False(t, mayCall, "%s, after %d calls: %v", mode, calls+1, p.offered[last])
-			assert.Empty(t, p.systems[last], "%s, after %d calls", mode, calls+1)
+			want := ""
+			if mode == ToolLoadingStable {
+				want = p.systems[last-1] // it stays as the array does, for the cache
+			}
+			assert.Equal(t, want, p.systems[last], "%s, after %d calls", mode, calls+1)
 		}
 	}
 }
@@ -161,4 +165,20 @@ func TestResultSearch_ApplicationsOwn(t *testing.T) {
 	runStage(t, stage, types.Message{Role: "user", Content: "go"})
 	assert.Equal(t, []string{tools.ResultSearchToolName}, p.offered[0])
 	assert.Empty(t, p.systems[0])
+}
+
+// A turn without tools stays one: it is not given the search alone.
+func TestResultSearch_NotTheOnlyTool(t *testing.T) {
+	for _, mode := range []ToolLoadingMode{ToolLoadingRebuild, ToolLoadingStable} {
+		stage, _ := searchStage(t, &ProviderConfig{ToolLoading: ToolLoading{Mode: mode}})
+		stage.turnState.Shortened = []tools.ShortenedResult{{Tool: "read", Text: "a page"}}
+		tl, err := stage.newToolLoop(&providerInput{messages: textMsgs("go")})
+		require.NoError(t, err)
+		assert.Nil(t, tl.providerTools, mode)
+		assert.Empty(t, stage.roundSystemPrompt(""), mode)
+
+		tl, err = stage.newToolLoop(&providerInput{messages: textMsgs("go"), allowedTools: []string{"read"}})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"read", tools.ResultSearchToolName}, tl.providerTools, mode)
+	}
 }

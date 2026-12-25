@@ -52,30 +52,41 @@ type Found struct {
 	Total int `json:"total"`
 }
 
-// Search returns the places in results that have text, in any case, in the order of the
-// conversation.
+// Search returns the places in results that have text, in any case: the latest of them, in
+// the order of the conversation.
 func Search(results []tools.ShortenedResult, text string) Found {
 	find := regexp.MustCompile("(?i)" + regexp.QuoteMeta(text))
 	found := Found{Matches: []Match{}}
-	for _, r := range results {
-		if len(r.Args) > maxArgs {
-			r.Args = nil
-		}
-		shown := 0 // up to where the last match returned what is around it
-		for _, at := range find.FindAllStringIndex(r.Text, -1) {
-			found.Total++
-			if len(found.Matches) == maxMatches {
-				continue
-			}
-			if at[1] <= shown {
-				continue // it was returned with the last
-			}
-			text, to := excerpt(r.Text, at[0]-around, at[1]+around)
-			shown = to
-			found.Matches = append(found.Matches, Match{Tool: r.Tool, Args: r.Args, Text: text})
-		}
+	for i := len(results) - 1; i >= 0; i-- {
+		matches, total := searchOne(&results[i], find)
+		found.Total += total
+		room := maxMatches - len(found.Matches)
+		found.Matches = slices.Concat(matches[max(len(matches)-room, 0):], found.Matches)
+	}
+	if found.Matches == nil {
+		found.Matches = []Match{} // a list in JSON too
 	}
 	return found
+}
+
+// searchOne returns the places in r that find matches, those near each other as one, and
+// how many matches there are.
+func searchOne(r *tools.ShortenedResult, find *regexp.Regexp) (matches []Match, total int) {
+	args := r.Args
+	if len(args) > maxArgs || !json.Valid(args) {
+		args = nil
+	}
+	shown := 0 // up to where the last match returned what is around it
+	at := find.FindAllStringIndex(r.Text, -1)
+	for _, m := range at {
+		if m[1] <= shown {
+			continue
+		}
+		text, to := excerpt(r.Text, m[0]-around, m[1]+around)
+		shown = to
+		matches = append(matches, Match{Tool: r.Tool, Args: args, Text: text})
+	}
+	return matches, len(at)
 }
 
 // excerpt returns text from from to to, or as near as there is and no character is cut, and
@@ -112,7 +123,8 @@ func own() []*tools.ToolDescriptor {
 		Description: "Search the earlier tool results of this conversation that were shortened to save space. " +
 			"A shortened result ends in \"compacted]\", and the part no longer shown may hold what you need: " +
 			"search before you answer from memory. One search covers all of them, so do not search them one by one, " +
-			"and do not call the original tool again for what it has already returned.",
+			"and do not repeat a search. It returns the latest 20 places. If it finds nothing, the text may be in a " +
+			"result that was not kept: call the original tool again if you need it.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"find":{"type":"string","minLength":1,"description":"Text to look for, in any case. ` +
 			`Returns the places that contain it, with the text around them."}},"required":["find"]}`),

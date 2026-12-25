@@ -167,16 +167,17 @@ conv, err := sdk.Open("./app.pack.json", "chat",
 
 ### Search shortened results
 
-Once compaction has shortened a result, the model is offered a tool, `result__search`, that searches the whole of every shortened result at once. It takes the text to find, and returns up to 20 places that contain it, each with the tool and arguments the result came from.
+Once compaction has shortened a result, the model is offered a tool, `result__search`, that searches the whole of every shortened result at once. It takes the text to find, and returns the latest 20 places that contain it, each with the tool and arguments the result came from.
 
 In a test that read 45 pages one at a time, then asked for five codes on them that compaction had cut off:
 
 | | Codes found of 25, without the search | With it | Cost per run, without | With |
 |---|---|---|---|---|
-| Claude Haiku 5.5 | 15 | 25 | $0.0323 | $0.0325 |
-| GPT-6 Luna | 10 | 25 | $0.0205 | $0.0213 |
+| Claude Haiku 5.5 | 15 | 25 | $0.0323 | $0.0324 |
+| GPT-6 Luna | 10 | 21 to 22 | $0.0205 | $0.0209 |
+| Gemini 3.1 Flash-Lite | 10 | 16 to 19 | | |
 
-While the tool is offered, a line at the end of the system prompt tells the model to search before it answers from shortened results. Without the line GPT-6 Luna hardly searched. Replace it with `sdk.WithResultSearch(true, sdk.ResultSearchLine("..."))`.
+While the tool is offered, a line at the end of the system prompt tells the model to look up what it needs from shortened results. Without the line GPT-6 Luna hardly searched. A stronger one made it search more, but had Gemini 3.1 Flash-Lite repeat a search until the turn failed. Replace it with `sdk.WithResultSearch(true, sdk.ResultSearchLine("..."))`.
 
 The model has to know what text to look for, so expect less when it has only a rough idea. Turn the tool off with `sdk.WithResultSearch(false)`. A composition step is offered it only when its `tools` list names it.
 

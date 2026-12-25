@@ -1671,8 +1671,9 @@ func WithCompaction(enabled bool) Option {
 // model is sent only the start, and can search the rest. It is not offered without
 // compaction, nor in a realtime session ([WithStreamingConfig]), which has none.
 //
-// While it is offered, a line at the end of the system prompt tells the model to search
-// before it answers from shortened results; [ResultSearchLine] replaces it.
+// While it is offered, a line at the end of the system prompt tells the model to look up
+// what it needs from shortened results; [ResultSearchLine] replaces it. It is not offered
+// to a prompt or workflow state that has no other tool.
 func WithResultSearch(enabled bool, opts ...ResultSearchOption) Option {
 	return func(c *config) error {
 		c.noResultSearch = !enabled
