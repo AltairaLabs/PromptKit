@@ -238,6 +238,14 @@ func SetCallerTurn(t *TurnState, index int) {
 	}
 }
 
+// VariablesOf is t's variables, nil for a nil t.
+func VariablesOf(t *TurnState) map[string]string {
+	if t == nil {
+		return nil
+	}
+	return t.Variables
+}
+
 // NewTurnState constructs a fresh, empty TurnState.
 func NewTurnState() *TurnState {
 	return &TurnState{}

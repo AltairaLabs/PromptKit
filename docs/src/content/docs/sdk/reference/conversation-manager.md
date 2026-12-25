@@ -1431,7 +1431,7 @@ type AudioMonitorOptions struct {
 ```
 
 <a name="BlockedMessage"></a>
-## type [BlockedMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/blocked_message.go#L12-L35>)
+## type [BlockedMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/blocked_message.go#L12-L36>)
 
 BlockedMessage is a guardrail firing whose message is about to replace a turn, as a WithBlockedMessage callback is given it.
 
@@ -1449,8 +1449,9 @@ type BlockedMessage struct {
     // reasoning. It can describe the policy, so the caller never sees it unless
     // the callback puts it in its text.
     Reason string
-    // Text is the message the guardrail chose: the validator's message, else
-    // the check's own replacement, else the default blocked message.
+    // Text is the message the guardrail chose: the validator's message_template
+    // filled in, else its message, else the check's own replacement, else the
+    // default blocked message.
     Text string
     // TurnIndex is the 0-based index of the turn the firing belongs to: 0 for
     // the conversation's first turn, on the text, VAD and realtime paths alike.
@@ -4595,7 +4596,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithBlockedMessage"></a>
-### func [WithBlockedMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/blocked_message.go#L57>)
+### func [WithBlockedMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/blocked_message.go#L58>)
 
 ```go
 func WithBlockedMessage(fn func(ctx context.Context, b BlockedMessage) string) Option

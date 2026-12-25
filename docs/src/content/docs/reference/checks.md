@@ -100,13 +100,34 @@ Every built-in check type lists the params it reads, and a param it does not rea
 eval "tone": unknown param "critera" for llm_judge; valid params: criteria, extra, provider, rubric, system_prompt
 ```
 
-The check is made after param defaults and aliases apply, so a legacy name such as `words` or `max_sentences` is accepted. `min_score` and `max_score` are never reported as unknown; the handlers that reject them do so with their own message. A guardrail also accepts `direction`, `message`, `stream_hold` and `stream_hold_timeout`. A custom handler is checked only when it implements `ParamNamer` (see [Extending the check system](#extending-the-check-system)), and an exec eval handler is never checked.
+The check is made after param defaults and aliases apply, so a legacy name such as `words` or `max_sentences` is accepted. `min_score` and `max_score` are never reported as unknown; the handlers that reject them do so with their own message. A guardrail also accepts `direction`, `message`, [`message_template`](#blocked-message), `stream_hold` and `stream_hold_timeout`. A custom handler is checked only when it implements `ParamNamer` (see [Extending the check system](#extending-the-check-system)), and an exec eval handler is never checked.
 
 `EvalTypeRegistry.ParamNames(type)` returns the params a registered type reads, sorted.
 
 ### Guardrail scope
 
 Any registered type, alias or custom handler works as a guardrail. A guardrail evaluates one message: `CurrentOutput` is the user's message (`direction: input`) or the assistant response (`direction: output`). `contains_any` and `content_excludes` scan only that message in a guardrail, and the whole assistant transcript when used as an eval or assertion. Handlers that read `ToolCalls`, `Extras`, `Metadata` or `PriorResults` receive them derived from the message history; `SessionID`, `PromptID` and `Variables` are not set. A turn-level tool check (see [Tool checks](#tool-checks-turn-level)) sees only the tool calls of the turn in progress, so a call an earlier turn made does not fire it.
+
+### Blocked message
+
+A guardrail that blocks a turn replaces it with its `message`. A `message_template` param has the message filled in each time it fires:
+
+```yaml
+validators:
+  - type: topic_policy
+    id: no-legal-advice
+    message: "Sorry, I can't discuss that."
+    params:
+      message_template: "Sorry {{customer_name}}, I can't discuss that."
+```
+
+| Placeholder | Value |
+|---|---|
+| `{{name}}` | The conversation's variable of that name |
+| `{{reason}}` | The check's explanation, such as an LLM judge's reasoning. It can describe your policy, so the caller sees it only if you put it here |
+| `{{validator_id}}` | The validator's `id` |
+
+`message` is used instead, and a warning logged once, when a placeholder has no value. It is also used when the check itself fails and the template has `{{reason}}`, which would then be an error text. Values are filled in once: `{{...}}` inside a value is only text, as it is in `message`. In a realtime session the variables are those the session started with, and the message is spoken when a [cue voice](/sdk/how-to/voice/prewarm-guardrail-cues/) is set. `sdk.WithBlockedMessage` receives the filled-in text and can still replace it.
 
 ### Triggers
 

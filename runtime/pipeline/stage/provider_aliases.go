@@ -38,7 +38,7 @@ type BlockedMessage = provider.BlockedMessage
 type BlockedMessageFunc = provider.BlockedMessageFunc
 
 // BlockedMessageDetail is the ValidationResult.Details key that records the
-// text a BlockedMessageFunc chose for a firing, when it chose one. The
+// text a BlockedMessageFunc, or else a message template, gave a firing. The
 // guardrail's own replacement, if any, stays under its own key.
 const BlockedMessageDetail = provider.BlockedMessageDetail
 

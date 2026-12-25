@@ -28,6 +28,7 @@ var ErrUnknownGuardrailType = errors.New("unknown guardrail type")
 const (
 	guardrailParamDirection         = "direction"
 	guardrailParamMessage           = "message"
+	guardrailParamMessageTemplate   = "message_template"
 	guardrailParamStreamHold        = "stream_hold"
 	guardrailParamStreamHoldTimeout = "stream_hold_timeout"
 )
@@ -141,10 +142,15 @@ func NewGuardrailHookFromRegistry(
 	normalized = evals.NormalizeParams(typeName, normalized)
 	normalized = evals.StripScoreThresholds(normalized)
 
-	// stream_hold and stream_hold_timeout belong to the guardrail: the
-	// handler never sees them.
+	// These belong to the guardrail: the handler never sees them.
 	holdParams := normalized
-	normalized = stripParams(normalized, guardrailParamStreamHold, guardrailParamStreamHoldTimeout)
+	normalized = stripParams(normalized,
+		guardrailParamStreamHold, guardrailParamStreamHoldTimeout, guardrailParamMessageTemplate)
+	template, isText := params[guardrailParamMessageTemplate].(string)
+	if params[guardrailParamMessageTemplate] != nil && !isText {
+		return nil, fmt.Errorf("guardrail %q: %w", typeName,
+			&invalidParams{fmt.Errorf("%s must be text", guardrailParamMessageTemplate)})
+	}
 
 	// direction and message belong to the guardrail, not the handler: the
 	// adapter consumes direction, and a validator's blocked text may sit in
@@ -167,6 +173,7 @@ func NewGuardrailHookFromRegistry(
 		evalType:          typeName,
 		params:            params,
 		direction:         direction,
+		messageTemplate:   template,
 		streamHold:        hold,
 		streamHoldTimeout: holdTimeout,
 		defaultMin:        evals.GuardrailDefaultMin(registry, typeName, normalized),

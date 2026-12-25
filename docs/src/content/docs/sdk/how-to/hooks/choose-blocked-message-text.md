@@ -22,6 +22,8 @@ verified:
 ---
 Choose the text a caller sees and hears when a guardrail blocks a turn, for example to localize it or to include the check's reason.
 
+To put a variable or the reason in the message, a `message_template` in the pack is enough: see [Blocked message](/reference/checks/#blocked-message). Use the callback below for anything more.
+
 ## Prerequisites
 
 - A conversation with guardrails: pack `validators`, `sdk.WithGuardrail`, or your own provider hooks.
@@ -61,7 +63,7 @@ The text you return replaces the blocked turn. The caller receives it as the res
 | `ValidatorID` | The pack validator's `id`, when it declares one. |
 | `Direction` | `input` when the caller's turn was blocked, `output` when the reply was. |
 | `Reason` | The check's explanation, such as an LLM judge's reasoning. |
-| `Text` | The text the guardrail chose: the validator's `message`, else the check's own replacement, else the default blocked message. |
+| `Text` | The text the guardrail chose: the validator's filled-in `message_template`, else its `message`, else the check's own replacement, else the default blocked message. |
 | `TurnIndex` | The 0-based index of the turn the firing belongs to: 0 for the conversation's first turn, on every path. |
 | `Caller` | Who the conversation acts for (`sdk.WithCaller`). |
 | `ConversationID` | The conversation's ID. |

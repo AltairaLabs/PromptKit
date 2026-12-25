@@ -34,6 +34,13 @@ type Decision struct {
 	// the Registry reads what the hook rewrote in place instead, so a hook
 	// written either way works.
 	Content *string
+
+	// MessageTemplate is the text to block the turn with in place of the hook's message,
+	// with {{name}} for a variable of the conversation, {{reason}} for Reason and
+	// {{validator_id}} for the pack validator's id. The pipeline fills it in once: a value
+	// that looks like a placeholder is only text. When a value is missing, the hook's
+	// message is used unchanged. Empty is no template.
+	MessageTemplate string
 }
 
 // Allow is the zero-cost approval decision.
