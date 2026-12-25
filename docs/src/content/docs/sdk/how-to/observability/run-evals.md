@@ -273,7 +273,7 @@ for i, found := range sdk.EvaluateAll(ctx, conversations) {
 - Keep the process running until it returns. If it stops, the batch goes on and is paid for: find its answers at the provider by the id `OnSubmit` gave.
 - If `ctx` ends first, the batch is canceled. `judge.Close()` waits until it is.
 - A provider that cannot be reached is asked again until `ctx` ends. A batch it has no room for is sent again when another is done. When none of yours is running, it is tried again for about four hours, as others in your organization may use the same queue.
-- Only checks whose judge is batched go into the batch. All others, such as a pattern, an exec eval or a judge that is not wrapped, run as they always do, 16 at a time: `sdk.EvaluateAtOnce(n)` changes that.
+- Only checks whose judge is batched go into the batch. All others, such as a pattern, an exec eval or a judge that is not wrapped, run as they always do, 16 at a time, with the usual 30 seconds for each: `sdk.EvaluateAtOnce(n)` changes that.
 - Checks of a turn, a session, a conversation or a workflow step can all be batched. `Trigger` picks one of these for each entry, so list a conversation once for each you want: they go into the same batch.
 - A live conversation cannot use a batched provider: `Open` refuses it.
 - The provider stores the conversations it judges. PromptKit deletes them there once it has read the answers. If the batch is canceled or your process stops before that, OpenAI deletes them after a week and Claude after 29 days.

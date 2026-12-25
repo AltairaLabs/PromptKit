@@ -237,8 +237,9 @@ func (t *transport) run(g *group) {
 			w.answer <- result{answer: a}
 		}
 	}
-	if err == nil && wanted {
-		// The answers are given, so the provider need not keep the conversations.
+	if read != nil && (err == nil && wanted || read.unused) {
+		// The answers are given, or there will be none: the provider need not keep the
+		// conversations.
 		read.discard(context.WithoutCancel(ctx))
 	}
 }
@@ -271,16 +272,16 @@ func (t *transport) process(ctx context.Context, c *caller, calls []*waiting) (m
 	if err != nil {
 		return nil, nil, fmt.Errorf("batch: preparing %d calls: %w", len(calls), err)
 	}
-	b := &batch{transport: t, caller: c, ready: ready, calls: len(calls)}
+	b := &batch{transport: t, caller: c, ready: ready, calls: len(calls), unused: true}
 	answers, err := b.once(ctx, func() {})
 	for errors.Is(err, errQueueFull) {
 		if noRoom := b.awaitRoom(ctx, err); noRoom != nil {
-			return nil, nil, noRoom
+			return nil, b, noRoom
 		}
 		select {
 		case t.turn <- struct{}{}:
 		case <-ctx.Done():
-			return nil, nil, ctx.Err()
+			return nil, b, ctx.Err()
 		}
 		logger.Info("batch is sent again: the provider had too many calls queued", "calls", len(calls))
 		release := sync.OnceFunc(func() { <-t.turn })
@@ -296,7 +297,8 @@ type batch struct {
 	caller *caller
 	ready  prepared
 	calls  int
-	id     string // the provider's, as it was last sent
+	id     string // the provider's, when its answers were read
+	unused bool   // the provider has made no batch of it, or refused that
 
 	changed chan struct{} // the transport's, as the batch was last sent
 	alone   bool          // it was refused with no other batch of ours at the provider
@@ -349,10 +351,8 @@ func (b *batch) once(ctx context.Context, accepted func()) (answers map[string]a
 			b.transport.changed = nil
 		}
 	}()
-	// The callers may go while it is sent. The provider may have it by then, so it is sent
-	// to the end, to know its id.
-	id, err := b.caller.api.submit(context.WithoutCancel(ctx), b.caller, b.ready)
-	if err != nil {
+	id, err := b.caller.api.submit(ctx, b.caller, b.ready)
+	if b.unused = err != nil && refusedToMake(err); err != nil {
 		return nil, fmt.Errorf("batch: sending %d calls: %w", b.calls, err)
 	}
 	logger.Info("batch sent", "id", id, "calls", b.calls)
@@ -363,7 +363,7 @@ func (b *batch) once(ctx context.Context, accepted func()) (answers map[string]a
 		return answers, nil
 	}
 	var refused *failedBatch
-	if !errors.Is(err, errQueueFull) && !errors.As(err, &refused) {
+	if b.unused = errors.Is(err, errQueueFull) || errors.As(err, &refused); !b.unused {
 		// Nobody waits for it any more, or it cannot be read: do not pay for the rest.
 		if cancelErr := b.caller.api.cancel(context.WithoutCancel(ctx), b.caller, id); cancelErr != nil {
 			logger.Warn("batch could not be canceled, and may go on", "id", id, "error", cancelErr)
@@ -492,6 +492,12 @@ func notTaken(err error) bool {
 	return false
 }
 
+// refusedToMake reports whether a request that failed with err surely made nothing.
+func refusedToMake(err error) bool {
+	var status *statusError
+	return notTaken(err) || errors.As(err, &status) && status.status < http.StatusInternalServerError
+}
+
 // maxErrorBody is how much of an error's body is reported.
 const maxErrorBody = 1000
 
@@ -500,10 +506,16 @@ type request struct {
 	method, path, contentType string
 	body                      []byte
 	timeout                   time.Duration
+	// finish makes the request to its end when nobody waits any more. The provider may have
+	// acted on it by then, and its answer says on what.
+	finish bool
 }
 
 // do makes req with the headers of the calls, and returns the body of its answer.
 func (c *caller) do(ctx context.Context, req *request) ([]byte, error) {
+	if req.finish {
+		ctx = context.WithoutCancel(ctx)
+	}
 	ctx, cancel := context.WithTimeout(ctx, req.timeout)
 	defer cancel()
 	r, err := http.NewRequestWithContext(ctx, req.method, c.origin+req.path, bytes.NewReader(req.body))
@@ -541,19 +553,19 @@ func (c *caller) send(ctx context.Context, req *request, out any) error {
 		}
 		logger.Warn("batch could not be sent; trying again", "error", err)
 		if waitErr := wait(ctx, c.retryAfter<<attempt); waitErr != nil {
-			return waitErr
+			return fmt.Errorf("%w: %w", waitErr, err)
 		}
 	}
 }
 
-// sendJSON is send with a JSON body.
+// sendJSON is send with a JSON body, to the end.
 func (c *caller) sendJSON(ctx context.Context, path string, timeout time.Duration, in, out any) error {
 	raw, err := json.Marshal(in)
 	if err != nil {
 		return err
 	}
 	return c.send(ctx, &request{
-		method: http.MethodPost, path: path, contentType: contentJSON, body: raw, timeout: timeout,
+		method: http.MethodPost, path: path, contentType: contentJSON, body: raw, timeout: timeout, finish: true,
 	}, out)
 }
 

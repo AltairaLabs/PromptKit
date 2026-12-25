@@ -15,10 +15,10 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 )
 
-// evaluateAllTimeout is how long an eval of [EvaluateAll] may take when its
-// EvaluateOpts.Timeout does not say: as long as two batches may, as a judge can need a
+// batchedEvalTimeout is how long an eval of [EvaluateAll] that waits for a batch may take
+// when its EvaluateOpts.Timeout does not say: as long as two batches may, as a judge can need a
 // second one (batch.New), and the time around them.
-const evaluateAllTimeout = 50 * time.Hour
+const batchedEvalTimeout = 50 * time.Hour
 
 // EvaluateAllOption configures [EvaluateAll].
 type EvaluateAllOption func(*evaluateAllConfig)
@@ -99,19 +99,21 @@ func EvaluateAll(ctx context.Context, conversations []EvaluateOpts, opts ...Eval
 func evaluateOne(ctx context.Context, one EvaluateOpts, room chan struct{}) Evaluated {
 	given := one
 	one.EvalDefs = slices.Clone(one.EvalDefs) // recording metrics fills in defaults
-	one.start = func(ctx context.Context, registry *evals.EvalTypeRegistry, def *evals.EvalDef) func() {
+	one.start = func(
+		ctx context.Context, registry *evals.EvalTypeRegistry, def *evals.EvalDef,
+	) (timeout time.Duration, end func()) {
 		if waitsForBatch(&given, registry, def) {
-			return func() {}
+			if given.Timeout == 0 {
+				timeout = batchedEvalTimeout
+			}
+			return timeout, nil
 		}
 		select {
 		case room <- struct{}{}:
-			return func() { <-room }
+			return 0, func() { <-room }
 		case <-ctx.Done():
-			return func() {}
+			return 0, nil
 		}
-	}
-	if one.Timeout == 0 {
-		one.Timeout = evaluateAllTimeout
 	}
 	results, err := Evaluate(ctx, one)
 	if err == nil && ctx.Err() != nil {

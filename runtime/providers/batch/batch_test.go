@@ -188,6 +188,7 @@ func newServer(t *testing.T) *server {
 			}
 			require.NoError(t, json.Unmarshal(scan.Bytes(), &l))
 			assert.Equal(t, "POST /v1/responses", l.Method+" "+l.URL)
+			assert.Contains(t, string(l.Body), `"store":false`, "OpenAI keeps no copy of the call")
 			text := "?"
 			for _, known := range []string{"one", "two", "three", "four", "five"} {
 				if strings.Contains(string(l.Body), `"`+known+`"`) {
@@ -402,6 +403,14 @@ func TestPredict_BatchFails(t *testing.T) {
 		require.Error(t, got.err)
 		assert.Contains(t, got.err.Error(), "bad file")
 	}
+	require.NoError(t, p.Close())
+	assert.Equal(t, []string{"in-b1"}, s.deleted, "nothing will use the file")
+}
+
+func TestUnstored(t *testing.T) {
+	assert.JSONEq(t, `{"model":"m","store":false}`, string(unstored([]byte(`{"model":"m"}`))))
+	assert.Equal(t, `{"store":true}`, string(unstored([]byte(`{"store":true}`))), "the call says otherwise")
+	assert.Equal(t, `no JSON`, string(unstored([]byte(`no JSON`))))
 }
 
 // A poll that fails is made again, unless the provider refused it.
@@ -531,6 +540,25 @@ func TestPredict_CanceledWhileSending(t *testing.T) {
 		defer s.mu.Unlock()
 		assert.True(t, s.canceled)
 		assert.Equal(t, []Submitted{{ID: "b1", Requests: 1}}, sent)
+	})
+}
+
+// A batch the provider could not take yet is not sent any more when the context has ended.
+func TestPredict_CanceledBeforeSendingAgain(t *testing.T) {
+	forEachAPI(t, func(t *testing.T, typ string) {
+		s := newServer(t)
+		s.sends = []int{529}
+		var sent []Submitted
+		p := s.batched(t, typ, Options{OnSubmit: func(b Submitted) { sent = append(sent, b) }})
+		p.transport.retryAfter = 200 * time.Millisecond
+		ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
+		defer cancel()
+		_, err := p.Predict(ctx, ask("one"))
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.NoError(t, p.Close())
+		assert.Empty(t, s.sends, "it was sent once")
+		assert.Empty(t, sent)
+		assert.Equal(t, map[string][]string{"openai": {"in-b1"}}[typ], s.deleted)
 	})
 }
 

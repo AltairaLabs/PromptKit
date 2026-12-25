@@ -284,3 +284,34 @@ func TestEvaluateAll_Canceled(t *testing.T) {
 		require.ErrorIs(t, f.Err, context.Canceled)
 	}
 }
+
+// eaDeadline reports how long it may take, in hours, as its score.
+type eaDeadline struct{ judged bool }
+
+func (d eaDeadline) Type() string        { return fmt.Sprintf("deadline_%t", d.judged) }
+func (d eaDeadline) RequiresJudge() bool { return d.judged }
+func (d eaDeadline) Eval(ctx context.Context, _ *evals.EvalContext, _ map[string]any) (*evals.EvalResult, error) {
+	end, _ := ctx.Deadline()
+	hours := time.Until(end).Round(time.Second).Hours()
+	return &evals.EvalResult{Score: &hours}, nil
+}
+
+// Only a check that waits for a batch has days to do so, when no timeout is given.
+func TestEvaluateAll_Timeout(t *testing.T) {
+	registry := evals.NewEvalTypeRegistry()
+	registry.Register(eaDeadline{true})
+	registry.Register(eaDeadline{false})
+	for timeout, want := range map[time.Duration][2]float64{0: {50, 30.0 / 3600}, 2 * time.Hour: {2, 2}} {
+		one := eaConversations(&eaJudge{want: 1}, 1)[0]
+		one.Registry, one.Timeout = registry, timeout
+		one.EvalDefs = []evals.EvalDef{
+			{ID: "judged", Type: "deadline_true", Trigger: evals.TriggerEveryTurn},
+			{ID: "other", Type: "deadline_false", Trigger: evals.TriggerEveryTurn},
+		}
+		got := EvaluateAll(t.Context(), []EvaluateOpts{one})[0]
+		require.NoError(t, got.Err)
+		require.Len(t, got.Results, 2)
+		assert.InDelta(t, want[0], *got.Results[0].Score, 1e-6)
+		assert.InDelta(t, want[1], *got.Results[1].Score, 1e-6)
+	}
+}

@@ -29,7 +29,7 @@ type EvalRunner struct {
 	// defaultSample is the sample rate for a sampled eval with no
 	// sample_percentage of its own; nil means DefaultSamplePercentage.
 	defaultSample *float64
-	start         func(context.Context, *EvalDef) (end func()) // WithConcurrentEvals; nil runs them in order
+	start         EvalStart // WithConcurrentEvals; nil runs them in order
 }
 
 // RunnerOption configures an EvalRunner.
@@ -41,14 +41,18 @@ type RunnerOption func(*EvalRunner)
 // what was there already, so a guardrail_triggered check does not find another eval.
 //
 // start, when not nil, is called before each eval, and may wait until there is room for it.
-// The eval's timeout begins when it returns. What it returns is called when the eval ends.
-func WithConcurrentEvals(start func(ctx context.Context, def *EvalDef) (end func())) RunnerOption {
+// It returns the eval's timeout, which begins then, or zero for the runner's, and what to
+// call when the eval ends, if anything.
+func WithConcurrentEvals(start EvalStart) RunnerOption {
 	return func(r *EvalRunner) {
 		if r.start = start; start == nil {
-			r.start = func(context.Context, *EvalDef) func() { return func() {} }
+			r.start = func(context.Context, *EvalDef) (time.Duration, func()) { return 0, nil }
 		}
 	}
 }
+
+// EvalStart is what WithConcurrentEvals calls before an eval.
+type EvalStart func(ctx context.Context, def *EvalDef) (timeout time.Duration, end func())
 
 // WithTimeout sets the per-eval execution timeout.
 func WithTimeout(d time.Duration) RunnerOption {
@@ -322,13 +326,9 @@ func (r *EvalRunner) runEvalsAtOnce(
 		all.Add(1)
 		go func() {
 			defer all.Done()
-			defer r.start(ctx, &defs[i])()
-			if ctx.Err() != nil {
-				return // as the evals after it when they run in order
-			}
 			own := *evalCtx
 			own.PriorResults = slices.Clone(evalCtx.PriorResults)
-			slots[i] = r.runOne(ctx, &defs[i], &own, trigCtx, scope)
+			slots[i] = r.startOne(ctx, &defs[i], &own, trigCtx, scope)
 		}()
 	}
 	all.Wait()
@@ -343,6 +343,31 @@ func (r *EvalRunner) runEvalsAtOnce(
 		results = append(results, *result)
 	}
 	return results
+}
+
+// startOne is runOne when WithConcurrentEvals' start lets the eval begin.
+func (r *EvalRunner) startOne(
+	ctx context.Context, def *EvalDef, evalCtx *EvalContext, trigCtx *TriggerContext, scope runScope,
+) (result *EvalResult) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			logger.Warn("evals: panic recovered", "eval_id", def.ID, "panic", rec)
+			result = &EvalResult{EvalID: def.ID, Type: def.Type, Kind: events.EvalKindEval,
+				Error: fmt.Sprintf("panic in eval %q: %v", def.ID, rec)}
+		}
+	}()
+	timeout, end := r.start(ctx, def)
+	if end != nil {
+		defer end()
+	}
+	if ctx.Err() != nil {
+		return nil // as the evals after it when they run in order
+	}
+	one := *r
+	if timeout > 0 {
+		one.timeout = timeout
+	}
+	return one.runOne(ctx, def, evalCtx, trigCtx, scope)
 }
 
 // runOne executes a single eval with filtering, timeout, and panic recovery.

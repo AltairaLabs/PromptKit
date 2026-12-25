@@ -42,6 +42,7 @@ func (claude) submit(ctx context.Context, c *caller, ready prepared) (string, er
 	}
 	err := c.send(ctx, &request{
 		method: http.MethodPost, path: claudeBatches, contentType: contentJSON, body: ready, timeout: transferTimeout,
+		finish: true,
 	}, &out)
 	var status *statusError
 	if errors.As(err, &status) && status.status == http.StatusTooManyRequests { // and it lasts
@@ -110,6 +111,9 @@ func (claude) cancel(ctx context.Context, c *caller, id string) error {
 }
 
 func (claude) discard(ctx context.Context, c *caller, id string, _ prepared) error {
+	if id == "" {
+		return nil
+	}
 	_, err := c.do(ctx, &request{method: http.MethodDelete, path: claudeBatches + "/" + id, timeout: requestTimeout})
 	return err
 }
@@ -126,8 +130,9 @@ func notRun(why string) answer {
 type openAI struct{}
 
 const (
-	openAIFiles   = "/v1/files"
-	openAIBatches = "/v1/batches"
+	openAIFiles     = "/v1/files"
+	openAIBatches   = "/v1/batches"
+	openAIResponses = "/v1/responses"
 
 	// keepSeconds is how long OpenAI keeps the files of a batch that were not deleted.
 	keepSeconds = 7 * 24 * 60 * 60
@@ -135,7 +140,7 @@ const (
 )
 
 func (openAI) takes(path string) bool {
-	return path == "/v1/responses" || path == "/v1/chat/completions"
+	return path == openAIResponses || path == "/v1/chat/completions"
 }
 
 // prepare uploads the calls: what is ready is the id of the file.
@@ -181,6 +186,9 @@ func openAIForm(path string, lines []line) (form []byte, contentType string, err
 	}
 	enc := json.NewEncoder(file)
 	for _, l := range lines {
+		if path == openAIResponses {
+			l.body = unstored(l.body)
+		}
 		entry := map[string]any{"custom_id": l.id, "method": http.MethodPost, "url": path, "body": l.body}
 		if encErr := enc.Encode(entry); encErr != nil {
 			return nil, "", encErr
@@ -188,6 +196,21 @@ func openAIForm(path string, lines []line) (form []byte, contentType string, err
 	}
 	err = w.Close()
 	return buf.Bytes(), w.FormDataContentType(), err
+}
+
+// unstored tells the Responses API not to keep the call and its answer, which it otherwise
+// does by itself for 30 days, unless the call says what it wants.
+func unstored(body json.RawMessage) json.RawMessage {
+	var call map[string]json.RawMessage
+	if json.Unmarshal(body, &call) != nil || call["store"] != nil {
+		return body
+	}
+	call["store"] = json.RawMessage("false")
+	out, err := json.Marshal(call)
+	if err != nil {
+		return body
+	}
+	return out
 }
 
 // openAIBatch is a batch as OpenAI reports it.
@@ -240,7 +263,10 @@ func (openAI) results(ctx context.Context, c *caller, id string) (map[string]ans
 
 func (openAI) discard(ctx context.Context, c *caller, id string, ready prepared) error {
 	var batch openAIBatch
-	errs := []error{c.get(ctx, openAIBatches+"/"+id, &batch)}
+	var errs []error
+	if id != "" {
+		errs = append(errs, c.get(ctx, openAIBatches+"/"+id, &batch))
+	}
 	for _, file := range []string{string(ready), batch.OutputFile, batch.ErrorFile} {
 		if file != "" {
 			_, err := c.do(ctx, &request{method: http.MethodDelete, path: openAIFiles + "/" + file, timeout: requestTimeout})

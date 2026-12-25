@@ -64,6 +64,7 @@ type api interface {
 	// cancel stops the batch.
 	cancel(ctx context.Context, c *caller, id string) error
 	// discard deletes what the provider keeps of a batch whose answers were read.
+	// id is empty when there is no batch, only what was prepared.
 	discard(ctx context.Context, c *caller, id string, ready prepared) error
 }
 
@@ -103,7 +104,8 @@ type Provider struct {
 //
 // The provider keeps the calls and answers of a batch. They are deleted there once the
 // answers were read. When that does not happen, OpenAI deletes them after a week, and
-// Claude after 29 days.
+// Claude after 29 days. The Responses API is told not to store the calls either (store),
+// unless a call says otherwise.
 //
 // A streamed call is not batched, and is charged in full. A rate limit of p is dropped.
 func New(p providers.Provider, opts Options) (*Provider, error) {

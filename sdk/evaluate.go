@@ -158,7 +158,7 @@ type EvaluateOpts struct {
 	ProviderBinding evals.ProviderBinding
 
 	// start is evals.WithConcurrentEvals's: set by EvaluateAll, given the registry.
-	start func(ctx context.Context, registry *evals.EvalTypeRegistry, def *evals.EvalDef) (end func())
+	start func(ctx context.Context, registry *evals.EvalTypeRegistry, def *evals.EvalDef) (time.Duration, func())
 }
 
 // Evaluate runs evals from a PromptPack against a conversation snapshot.
@@ -218,9 +218,10 @@ func Evaluate(ctx context.Context, opts EvaluateOpts) ([]evals.EvalResult, error
 		runnerOpts = append(runnerOpts, evals.WithTimeout(opts.Timeout))
 	}
 	if opts.start != nil {
-		runnerOpts = append(runnerOpts, evals.WithConcurrentEvals(func(ctx context.Context, def *evals.EvalDef) func() {
-			return opts.start(ctx, registry, def)
-		}))
+		runnerOpts = append(runnerOpts, evals.WithConcurrentEvals(
+			func(ctx context.Context, def *evals.EvalDef) (time.Duration, func()) {
+				return opts.start(ctx, registry, def)
+			}))
 	}
 	// Wire emitter into the runner so eval events are emitted as each eval completes.
 	if opts.EventBus != nil {
