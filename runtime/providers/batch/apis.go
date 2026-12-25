@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mime/multipart"
 	"net/http"
@@ -20,7 +21,7 @@ const (
 
 func (claude) takes(path string) bool { return path == claudeMessages }
 
-func (claude) submit(ctx context.Context, c *caller, lines []line) (string, error) {
+func (claude) prepare(_ context.Context, _ *caller, lines []line) (prepared, error) {
 	type request struct {
 		CustomID string          `json:"custom_id"`
 		Params   json.RawMessage `json:"params"`
@@ -31,10 +32,20 @@ func (claude) submit(ctx context.Context, c *caller, lines []line) (string, erro
 	for i, l := range lines {
 		in.Requests[i] = request{CustomID: l.id, Params: l.body}
 	}
+	return json.Marshal(in)
+}
+
+func (claude) submit(ctx context.Context, c *caller, ready prepared) (string, error) {
 	var out struct {
 		ID string `json:"id"`
 	}
-	err := c.sendJSON(ctx, claudeBatches, transferTimeout, in, &out)
+	err := c.send(ctx, &request{
+		method: http.MethodPost, path: claudeBatches, contentType: contentJSON, body: ready, timeout: transferTimeout,
+	}, &out)
+	var status *statusError
+	if errors.As(err, &status) && status.status == http.StatusTooManyRequests { // and it lasts
+		err = fmt.Errorf("%w: %w", errQueueFull, err)
+	}
 	return out.ID, err
 }
 
@@ -46,15 +57,15 @@ var claudeErrors = map[string]int{
 	"not_found_error":       http.StatusNotFound,
 	"request_too_large":     http.StatusRequestEntityTooLarge,
 	"rate_limit_error":      http.StatusTooManyRequests,
-	"overloaded_error":      529, //nolint:mnd // Claude's own
+	"overloaded_error":      statusOverloaded,
 }
 
-func (claude) results(ctx context.Context, c *caller, id string) (map[string]answer, bool, error) {
+func (claude) results(ctx context.Context, c *caller, id string) (map[string]answer, state, error) {
 	var batch struct {
 		Status string `json:"processing_status"`
 	}
 	if err := c.get(ctx, claudeBatches+"/"+id, &batch); err != nil || batch.Status != "ended" {
-		return nil, false, err
+		return nil, processing, err
 	}
 	answers := map[string]answer{}
 	err := c.eachLine(ctx, claudeBatches+"/"+id+"/results", func(dec *json.Decoder) error {
@@ -89,7 +100,7 @@ func (claude) results(ctx context.Context, c *caller, id string) (map[string]ans
 		}
 		return nil
 	})
-	return answers, err == nil, err
+	return answers, done, err
 }
 
 func (claude) cancel(ctx context.Context, c *caller, id string) error {
@@ -117,21 +128,27 @@ func (openAI) takes(path string) bool {
 	return path == "/v1/responses" || path == "/v1/chat/completions"
 }
 
-func (openAI) submit(ctx context.Context, c *caller, lines []line) (string, error) {
+// prepare uploads the calls: what is ready is the id of the file.
+func (openAI) prepare(ctx context.Context, c *caller, lines []line) (prepared, error) {
 	form, contentType, err := openAIForm(c.path, lines)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var uploaded, batch struct {
+	var uploaded struct {
 		ID string `json:"id"`
 	}
-	err = c.send(ctx, &request{method: http.MethodPost, path: openAIFiles, contentType: contentType, body: form,
-		timeout: transferTimeout}, &uploaded)
-	if err != nil {
-		return "", err
+	err = c.send(ctx, &request{
+		method: http.MethodPost, path: openAIFiles, contentType: contentType, body: form, timeout: transferTimeout,
+	}, &uploaded)
+	return prepared(uploaded.ID), err
+}
+
+func (openAI) submit(ctx context.Context, c *caller, ready prepared) (string, error) {
+	var batch struct {
+		ID string `json:"id"`
 	}
-	err = c.sendJSON(ctx, openAIBatches, requestTimeout, map[string]string{
-		"input_file_id": uploaded.ID, "endpoint": c.path, "completion_window": "24h",
+	err := c.sendJSON(ctx, openAIBatches, requestTimeout, map[string]string{
+		"input_file_id": string(ready), "endpoint": c.path, "completion_window": "24h",
 	}, &batch)
 	return batch.ID, err
 }
@@ -158,7 +175,7 @@ func openAIForm(path string, lines []line) (form []byte, contentType string, err
 	return buf.Bytes(), w.FormDataContentType(), err
 }
 
-func (openAI) results(ctx context.Context, c *caller, id string) (map[string]answer, bool, error) {
+func (openAI) results(ctx context.Context, c *caller, id string) (map[string]answer, state, error) {
 	var batch struct {
 		Status     string `json:"status"`
 		OutputFile string `json:"output_file_id"`
@@ -171,7 +188,7 @@ func (openAI) results(ctx context.Context, c *caller, id string) (map[string]ans
 		} `json:"errors"`
 	}
 	if err := c.get(ctx, openAIBatches+"/"+id, &batch); err != nil {
-		return nil, false, err
+		return nil, processing, err
 	}
 	switch batch.Status {
 	case "completed", "expired", "cancelled": //nolint:misspell // the API's
@@ -179,13 +196,15 @@ func (openAI) results(ctx context.Context, c *caller, id string) (map[string]ans
 		reasons := make([]string, len(batch.Errors.Data))
 		for i, e := range batch.Errors.Data {
 			if e.Code == "token_limit_exceeded" {
-				return nil, false, fmt.Errorf("%w: %s", errQueueFull, e.Message)
+				return nil, processing, fmt.Errorf("%w: %s", errQueueFull, e.Message)
 			}
 			reasons[i] = e.Message
 		}
-		return nil, false, &failedBatch{reason: strings.Join(reasons, "; ")}
+		return nil, processing, &failedBatch{reason: strings.Join(reasons, "; ")}
+	case "validating":
+		return nil, checking, nil
 	default:
-		return nil, false, nil
+		return nil, processing, nil
 	}
 	answers := map[string]answer{}
 	for _, file := range []string{batch.OutputFile, batch.ErrorFile} {
@@ -195,10 +214,10 @@ func (openAI) results(ctx context.Context, c *caller, id string) (map[string]ans
 		if err := c.eachLine(ctx, openAIFiles+"/"+file+"/content", func(dec *json.Decoder) error {
 			return openAILine(dec, answers)
 		}); err != nil {
-			return nil, false, err
+			return nil, processing, err
 		}
 	}
-	return answers, true, nil
+	return answers, done, nil
 }
 
 func openAILine(dec *json.Decoder, answers map[string]answer) error {

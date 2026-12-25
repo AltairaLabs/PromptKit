@@ -127,3 +127,25 @@ func TestEvaluateAll_TracesEachEvalOnce(t *testing.T) {
 		assert.Equal(t, tp, conversations[0].TracerProvider, "what the caller passed is left alone")
 	}
 }
+
+// metricCount counts what is recorded.
+type metricCount struct{ n atomic.Int32 }
+
+func (m *metricCount) Record(evals.EvalResult, *evals.MetricDef) error {
+	m.n.Add(1)
+	return nil
+}
+
+// Conversations may share their eval definitions, which recording metrics fills in.
+func TestEvaluateAll_SharedDefinitionsWithMetrics(t *testing.T) {
+	recorder := &metricCount{}
+	conversations := eaConversations(&eaJudge{}, 20)
+	for i := range conversations {
+		conversations[i].MetricRecorder = recorder
+	}
+	for _, f := range EvaluateAll(t.Context(), conversations) {
+		require.NoError(t, f.Err)
+	}
+	assert.Equal(t, int32(40), recorder.n.Load())
+	assert.Nil(t, conversations[0].EvalDefs[0].Metric, "the caller's are left alone")
+}

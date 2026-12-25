@@ -53,14 +53,29 @@ type Submitted struct {
 type api interface {
 	// takes reports whether a request to path can be part of a batch.
 	takes(path string) bool
-	// submit sends lines, all made like like, and returns the batch's id.
-	submit(ctx context.Context, c *caller, lines []line) (id string, err error)
-	// results returns the answers by line id once the batch has ended, and false until
-	// then.
-	results(ctx context.Context, c *caller, id string) (answers map[string]answer, done bool, err error)
+	// prepare gets lines ready to be sent, more than once if need be. It starts nothing
+	// that is paid for.
+	prepare(ctx context.Context, c *caller, lines []line) (prepared, error)
+	// submit starts a batch of what was prepared and returns its id. The error is
+	// errQueueFull when the provider has no room for it.
+	submit(ctx context.Context, c *caller, ready prepared) (id string, err error)
+	// results returns how far the batch is, with the answers by line id when it is done.
+	results(ctx context.Context, c *caller, id string) (answers map[string]answer, at state, err error)
 	// cancel stops the batch.
 	cancel(ctx context.Context, c *caller, id string) error
 }
+
+// prepared is calls that are ready to be sent, as the API needs them.
+type prepared []byte
+
+// state is how far a batch is.
+type state int
+
+const (
+	checking   state = iota // the provider may still refuse it
+	processing              // it is running, or waits to
+	done                    // its answers can be read
+)
 
 // transportSetter is what every provider built on providers.BaseProvider has.
 type transportSetter interface {
@@ -107,7 +122,7 @@ func New(p providers.Provider, opts Options) (*Provider, error) {
 	t := &transport{
 		next: base.ClientTransport(settable.GetHTTPClient()), opts: opts, retryAfter: time.Second,
 		apis: map[string]api{"api.anthropic.com": claude{}, "api.openai.com": openAI{}},
-		open: map[string]*group{},
+		open: map[string]*group{}, turn: make(chan struct{}, 1),
 	}
 	settable.SetHTTPTimeout(0) // a call takes as long as its batch
 	settable.SetHTTPTransport(t)

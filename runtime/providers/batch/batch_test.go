@@ -34,13 +34,14 @@ type server struct {
 	jobs     map[string]*job // by batch id
 	canceled bool
 
-	never  bool              // no batch ends
-	status string            // OpenAI: how a batch ends, when not completed
-	fail   map[string]string // the result type of the call with a text
-	polls  []int             // statuses to answer the first polls with, instead
-	sends  []int             // statuses to answer the first requests that send a batch with
-	full   int               // OpenAI: how many batches are refused for too many calls
-	stall  chan struct{}     // when set, sending a batch waits for it
+	never   bool              // no batch ends
+	status  string            // OpenAI: how a batch ends, when not completed
+	fail    map[string]string // the result type of the call with a text
+	polls   []int             // statuses to answer the first polls with, instead
+	sends   []int             // statuses to answer the first requests that send a batch with
+	room    int               // OpenAI: how many batches run at once; 0 is any number, -1 none
+	started int               // OpenAI: how many batches were
+	stall   chan struct{}     // when set, sending a batch waits for it
 }
 
 func (s *server) texts() [][]string {
@@ -53,8 +54,11 @@ type anyMap = map[string]any
 
 // job is a batch the server has.
 type job struct {
-	lines []string
-	asked int
+	lines   []string
+	asked   int
+	started bool
+	refused bool
+	ended   bool
 }
 
 func (s *server) answers(id string) string {
@@ -89,9 +93,10 @@ func newServer(t *testing.T) *server {
 			state = done
 		}
 		problem := anyMap{"code": "invalid", "message": "bad file"}
-		if s.full > 0 && state == done {
-			s.full--
+		if s.jobs[id].refused {
 			state, problem = "failed", anyMap{"code": "token_limit_exceeded", "message": "too much queued"}
+		} else if state == done {
+			s.jobs[id].ended = true
 		}
 		_ = json.NewEncoder(w).Encode(anyMap{field: state, "output_file_id": "out-" + id, "errors": anyMap{"data": []anyMap{problem}}})
 	}
@@ -178,7 +183,7 @@ func newServer(t *testing.T) *server {
 			require.NoError(t, json.Unmarshal(scan.Bytes(), &l))
 			assert.Equal(t, "POST /v1/responses", l.Method+" "+l.URL)
 			text := "?"
-			for _, known := range []string{"one", "two", "three"} {
+			for _, known := range []string{"one", "two", "three", "four", "five"} {
 				if strings.Contains(string(l.Body), `"`+known+`"`) {
 					text = known
 				}
@@ -208,6 +213,16 @@ func newServer(t *testing.T) *server {
 		assert.True(t, ok)
 		delete(in, "input_file_id")
 		assert.Equal(t, map[string]string{"endpoint": "/v1/responses", "completion_window": "24h"}, in)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		running := 0
+		for _, j := range s.jobs {
+			if j.started && !j.refused && !j.ended {
+				running++
+			}
+		}
+		s.started++
+		*s.jobs[id] = job{lines: s.jobs[id].lines, started: true, refused: s.room < 0 || s.room > 0 && running >= s.room}
 		_, _ = fmt.Fprintf(w, `{"id":%q}`, id)
 	})
 	mux.HandleFunc("GET /v1/batches/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -355,7 +370,7 @@ func TestPredict_BatchFails(t *testing.T) {
 func TestPredict_PollFails(t *testing.T) {
 	forEachAPI(t, func(t *testing.T, typ string) {
 		s := newServer(t)
-		s.polls = []int{503, 429, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500}
+		s.polls = []int{503, 429, 408, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500}
 		_, err := s.batched(t, typ, Options{}).Predict(t.Context(), ask("one"))
 		require.NoError(t, err)
 
@@ -364,6 +379,7 @@ func TestPredict_PollFails(t *testing.T) {
 		_, err = s.batched(t, typ, Options{}).Predict(t.Context(), ask("one"))
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "403")
+		assert.True(t, s.canceled, "it cannot be read, so it is not paid for")
 	})
 }
 
@@ -377,7 +393,7 @@ func TestPredict_SendFails(t *testing.T) {
 		}
 		assert.Len(t, s.texts(), 1, "the file is sent once")
 
-		for _, tt := range []struct{ status, times, left int }{{400, 2, 1}, {503, 7, 1}} {
+		for _, tt := range []struct{ status, times, left int }{{400, 2, 1}, {500, 2, 1}, {504, 2, 1}, {503, 7, 1}, {429, 7, 1}} {
 			s = newServer(t)
 			s.sends = slices.Repeat([]int{tt.status}, tt.times)
 			_, err := s.batched(t, typ, Options{}).Predict(t.Context(), ask("one"))
@@ -390,17 +406,25 @@ func TestPredict_SendFails(t *testing.T) {
 
 // A batch the provider has no room for is sent again when another is done.
 func TestPredict_QueueFull(t *testing.T) {
-	s := newServer(t)
-	s.full = 2
-	for _, got := range askAll(s.batched(t, "openai", Options{MaxRequests: 1}), "one", "two", "three") {
-		require.NoError(t, got.err)
+	for _, room := range []int{1, 2} {
+		s := newServer(t)
+		s.room = room
+		texts := []string{"one", "two", "three", "four", "five"}
+		for _, got := range askAll(s.batched(t, "openai", Options{MaxRequests: 1}), texts...) {
+			require.NoError(t, got.err)
+		}
+		assert.Len(t, s.texts(), 5, "each file is uploaded once")
+		assert.LessOrEqual(t, s.started, 5+4+3+2+1, "and sent again only when another batch has ended")
 	}
 
-	s = newServer(t)
-	s.full = 100
-	_, err := s.batched(t, "openai", Options{}).Predict(t.Context(), ask("one"))
-	require.ErrorIs(t, err, errQueueFull)
-	assert.Contains(t, err.Error(), "too much queued")
+	// One that is too large by itself fails, whatever came with it.
+	s := newServer(t)
+	s.room = -1
+	for _, got := range askAll(s.batched(t, "openai", Options{MaxRequests: 1}), "one", "two", "three") {
+		require.ErrorIs(t, got.err, errQueueFull)
+		assert.Contains(t, got.err.Error(), "too much queued")
+	}
+	assert.LessOrEqual(t, s.started, 3+3)
 }
 
 // When the context ends while a batch is sent, the batch is canceled all the same, before

@@ -77,6 +77,7 @@ func EvaluateAll(ctx context.Context, conversations []EvaluateOpts, opts ...Eval
 			defer func() { <-slots }()
 			one := conversations[i]
 			one.concurrent = true
+			one.EvalDefs = slices.Clone(one.EvalDefs) // recording metrics fills in defaults
 			if one.Timeout == 0 {
 				one.Timeout = evaluateAllTimeout
 			}
@@ -89,25 +90,24 @@ func EvaluateAll(ctx context.Context, conversations []EvaluateOpts, opts ...Eval
 
 // traceTogether wires tracing once for all the conversations that share an event bus and a
 // tracer provider: a listener for each would trace every conversation's evals. It returns
-// what releases it.
+// what releases it. A conversation without a bus gets one of its own from Evaluate.
 func traceTogether(conversations []EvaluateOpts) (release func()) {
 	type tracing struct {
 		bus    events.Bus
 		tracer trace.TracerProvider
 	}
-	wired := map[tracing]events.Bus{}
+	wired := map[tracing]bool{}
 	var releases []func()
 	for i := range conversations {
 		one := &conversations[i]
-		if one.TracerProvider == nil {
+		if one.TracerProvider == nil || one.EventBus == nil {
 			continue
 		}
-		key := tracing{one.EventBus, one.TracerProvider}
-		if _, ok := wired[key]; !ok {
-			releases = append(releases, initEvalTracing(one)) // sets a bus when there is none
-			wired[key] = one.EventBus
+		if key := (tracing{one.EventBus, one.TracerProvider}); !wired[key] {
+			releases = append(releases, initEvalTracing(one))
+			wired[key] = true
 		}
-		one.EventBus, one.TracerProvider = wired[key], nil
+		one.TracerProvider = nil
 	}
 	return func() {
 		for _, fn := range releases {

@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
@@ -88,10 +87,17 @@ type transport struct {
 	mu   sync.Mutex
 	open map[string]*group // being gathered, by what their calls have in common
 
-	running  sync.WaitGroup // the groups being sent or awaited
-	telling  sync.Mutex     // held for OnSubmit
-	inFlight atomic.Int32   // the batches the provider has
-	queue    sync.Mutex     // held by the group that is sent again, when it had too many
+	running sync.WaitGroup // the groups being sent or awaited
+	telling sync.Mutex     // held for OnSubmit
+
+	// turn is held, by an item in it, by the one group that sends its batch again, until
+	// the provider took or refused it.
+	turn chan struct{}
+	// inFlight counts the batches the provider has, sent all that were ever sent, and
+	// changed is closed when there is room again. They are guarded by mu.
+	inFlight int
+	sent     int
+	changed  chan struct{}
 }
 
 // RoundTrip implements http.RoundTripper. It returns when the batch the request is part of
@@ -247,56 +253,111 @@ func untilAllGone(calls []*waiting) (context.Context, context.CancelFunc) {
 	return ctx, cancel
 }
 
-// process sends calls as a batch, and again when the provider had too many calls queued.
+// process sends calls as a batch. One the provider has no room for is sent again each time
+// another has ended, until there is none left to make room.
 func (t *transport) process(ctx context.Context, c *caller, calls []*waiting) (map[string]answer, error) {
 	lines := make([]line, len(calls))
 	for i, w := range calls {
 		lines[i] = w.line
 	}
-	answers, err := t.once(ctx, c, lines)
-	if !errors.Is(err, errQueueFull) {
-		return answers, err
+	ready, err := c.api.prepare(ctx, c, lines)
+	if err != nil {
+		return nil, fmt.Errorf("batch: preparing %d calls: %w", len(calls), err)
 	}
-	// One group at a time is sent again, once another batch may have made room.
-	t.queue.Lock()
-	defer t.queue.Unlock()
-	for errors.Is(err, errQueueFull) && t.inFlight.Load() > 0 {
-		if waitErr := wait(ctx, t.opts.PollInterval); waitErr != nil {
-			return nil, waitErr
+	b := &batch{transport: t, caller: c, ready: ready, calls: len(calls)}
+	answers, err := b.once(ctx, func() {})
+	for errors.Is(err, errQueueFull) {
+		if noRoom := b.awaitRoom(ctx, err); noRoom != nil {
+			return nil, noRoom
+		}
+		select {
+		case t.turn <- struct{}{}:
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
 		logger.Info("batch is sent again: the provider had too many calls queued", "calls", len(calls))
-		answers, err = t.once(ctx, c, lines)
-	}
-	if errors.Is(err, errQueueFull) { // the last ones to wait for are done
-		answers, err = t.once(ctx, c, lines)
+		release := sync.OnceFunc(func() { <-t.turn })
+		answers, err = b.once(ctx, release)
+		release()
 	}
 	return answers, err
 }
 
-// once sends lines as a batch and awaits it.
-func (t *transport) once(ctx context.Context, c *caller, lines []line) (map[string]answer, error) {
-	// The callers may go while it is sent. The provider may have it by then, so it is sent
-	// to the end, to know its id.
-	id, err := c.api.submit(context.WithoutCancel(ctx), c, lines)
-	if err != nil {
-		return nil, fmt.Errorf("batch: sending %d calls: %w", len(lines), err)
+// batch is the calls of a group, ready to be sent.
+type batch struct {
+	*transport
+	caller *caller
+	ready  prepared
+	calls  int
+
+	changed chan struct{} // the transport's, as the batch was last sent
+	alone   bool          // it was refused with no other batch at the provider
+}
+
+// awaitRoom waits until another batch has ended since b was refused, or returns refused when
+// there was none that can.
+func (b *batch) awaitRoom(ctx context.Context, refused error) error {
+	if b.alone {
+		return refused
 	}
-	t.inFlight.Add(1)
-	defer t.inFlight.Add(-1)
-	logger.Info("batch sent", "id", id, "calls", len(lines))
-	t.tell(Submitted{ID: id, Requests: len(lines)})
-	answers, err := t.await(ctx, c, id)
+	select {
+	case <-b.changed:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// once sends the batch and awaits it. accepted is called when the provider has taken it.
+func (b *batch) once(ctx context.Context, accepted func()) (answers map[string]answer, err error) {
 	if ctx.Err() != nil {
-		// Nobody waits for it any more: do not pay for the rest of it.
-		if cancelErr := c.api.cancel(context.WithoutCancel(ctx), c, id); cancelErr != nil {
-			logger.Warn("batch could not be canceled", "id", id, "error", cancelErr)
-		}
 		return nil, ctx.Err()
 	}
-	if err != nil {
-		return nil, fmt.Errorf("batch %s: %w", id, err)
+	b.mu.Lock()
+	first := b.inFlight == 0
+	b.inFlight++
+	b.sent++
+	sent := b.sent
+	if b.transport.changed == nil {
+		b.transport.changed = make(chan struct{})
 	}
-	return answers, nil
+	b.changed = b.transport.changed
+	b.mu.Unlock()
+	defer func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.inFlight--
+		b.alone = first && b.sent == sent
+		// One that was refused makes no room, but when it was the last, those that
+		// were refused with it can try by themselves.
+		if b.transport.changed != nil && (b.inFlight == 0 || !errors.Is(err, errQueueFull)) {
+			close(b.transport.changed)
+			b.transport.changed = nil
+		}
+	}()
+	// The callers may go while it is sent. The provider may have it by then, so it is sent
+	// to the end, to know its id.
+	id, err := b.caller.api.submit(context.WithoutCancel(ctx), b.caller, b.ready)
+	if err != nil {
+		return nil, fmt.Errorf("batch: sending %d calls: %w", b.calls, err)
+	}
+	logger.Info("batch sent", "id", id, "calls", b.calls)
+	b.tell(Submitted{ID: id, Requests: b.calls})
+	answers, err = b.await(ctx, b.caller, id, accepted)
+	if err == nil {
+		return answers, nil
+	}
+	var refused *failedBatch
+	if !errors.Is(err, errQueueFull) && !errors.As(err, &refused) {
+		// Nobody waits for it any more, or it cannot be read: do not pay for the rest.
+		if cancelErr := b.caller.api.cancel(context.WithoutCancel(ctx), b.caller, id); cancelErr != nil {
+			logger.Warn("batch could not be canceled, and may go on", "id", id, "error", cancelErr)
+		}
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return nil, fmt.Errorf("batch %s: %w", id, err)
 }
 
 func (t *transport) tell(b Submitted) {
@@ -310,14 +371,19 @@ func (t *transport) tell(b Submitted) {
 
 // await asks for the batch until it is done. A provider that cannot be reached is asked
 // again for as long as somebody waits: the batch goes on, and is paid for.
-func (t *transport) await(ctx context.Context, c *caller, id string) (map[string]answer, error) {
+func (t *transport) await(
+	ctx context.Context, c *caller, id string, accepted func(),
+) (map[string]answer, error) {
 	for {
 		if err := wait(ctx, t.opts.PollInterval); err != nil {
 			return nil, err
 		}
-		answers, done, err := c.api.results(ctx, c, id)
+		answers, state, err := c.api.results(ctx, c, id)
+		if err == nil && state != checking {
+			accepted()
+		}
 		switch {
-		case err == nil && done:
+		case err == nil && state == done:
 			return answers, nil
 		case err != nil && !worthRetrying(err):
 			return nil, err
@@ -382,7 +448,28 @@ func worthRetrying(err error) bool {
 	}
 	var status *statusError
 	return !errors.As(err, &status) || status.status == http.StatusTooManyRequests ||
-		status.status >= http.StatusInternalServerError
+		status.status == http.StatusRequestTimeout || status.status >= http.StatusInternalServerError
+}
+
+// statusOverloaded is Claude's status for having no capacity.
+const statusOverloaded = 529
+
+// notTaken reports whether a request that failed with err was surely not acted on, so that
+// making it again cannot start, and pay for, a batch twice.
+func notTaken(err error) bool {
+	var dial *net.OpError
+	if errors.As(err, &dial) && dial.Op == "dial" {
+		return true
+	}
+	var status *statusError
+	if !errors.As(err, &status) {
+		return false
+	}
+	switch status.status {
+	case http.StatusTooManyRequests, http.StatusServiceUnavailable, statusOverloaded:
+		return true
+	}
+	return false
 }
 
 // maxErrorBody is how much of an error's body is reported.
@@ -429,10 +516,7 @@ func (c *caller) send(ctx context.Context, req *request, out any) error {
 		if err == nil {
 			return json.Unmarshal(body, out)
 		}
-		var status *statusError
-		var dial *net.OpError
-		notTaken := errors.As(err, &status) && worthRetrying(err) || errors.As(err, &dial) && dial.Op == "dial"
-		if !notTaken || attempt == sendAttempts {
+		if !notTaken(err) || attempt == sendAttempts {
 			return err
 		}
 		logger.Warn("batch could not be sent; trying again", "error", err)
