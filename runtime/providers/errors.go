@@ -86,6 +86,10 @@ func NewTransportError(ctx context.Context, cause error, provider string) *Provi
 	return &ProviderTransportError{Cause: ContextStopError(ctx, cause), Provider: provider}
 }
 
+// ErrBatch matches the failure of a call that was to be sent in a batch (providers/batch).
+// What may pass was tried again already, and calling again is a new batch, paid for anew.
+var ErrBatch = errors.New("batch failed")
+
 // IsTransient returns true if err represents a transient provider failure
 // (retryable HTTP status or connection-level error). Uses errors.As to
 // traverse wrapped error chains. Context cancellation and deadline errors
@@ -93,7 +97,7 @@ func NewTransportError(ctx context.Context, cause error, provider string) *Provi
 // runtime limit (an error matching limits.ErrBudgetExhausted, such as a turn's
 // ExecutionTimeout or a cost budget). A transport error built with
 // NewTransportError while its request's context had ended names that stop, so
-// it is not transient either.
+// it is not transient either. Nor is ErrBatch.
 func IsTransient(err error) bool {
 	if err == nil {
 		return false
@@ -111,6 +115,9 @@ func IsTransient(err error) bool {
 	// it as transient causes Arena to skip the aborted turn and report a false
 	// green, so it must never be classified as transient.
 	if IsStreamIdleTimeout(err) {
+		return false
+	}
+	if errors.Is(err, ErrBatch) {
 		return false
 	}
 	// A credential that could not be applied is a configuration or identity

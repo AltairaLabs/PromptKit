@@ -30,12 +30,12 @@ func TestRegisteredEmbeddingProviderTypes(t *testing.T) {
 		t.Errorf("RegisteredEmbeddingProviderTypes() = %v, not sorted", got)
 	}
 
-	providers.RegisterEmbeddingProviderFactory("fakelisted",
+	providers.RegisterEmbeddingProviderFactory("stub-listed",
 		func(_ providers.EmbeddingProviderSpec) (providers.EmbeddingProvider, error) {
 			return nil, nil
 		})
-	if got := providers.RegisteredEmbeddingProviderTypes(); !slices.Contains(got, "fakelisted") {
-		t.Errorf("after registration, RegisteredEmbeddingProviderTypes() = %v, missing %q", got, "fakelisted")
+	if got := providers.RegisteredEmbeddingProviderTypes(); !slices.Contains(got, "stub-listed") {
+		t.Errorf("after registration, RegisteredEmbeddingProviderTypes() = %v, missing %q", got, "stub-listed")
 	}
 }
 
@@ -177,13 +177,13 @@ func TestCreateEmbeddingProviderFromSpec_OpenAIWithAPIKey(t *testing.T) {
 
 func TestRegisterEmbeddingProviderFactory_OverwritesSilently(t *testing.T) {
 	called := false
-	providers.RegisterEmbeddingProviderFactory("test-overwrite",
+	providers.RegisterEmbeddingProviderFactory("stub-overwrite",
 		func(_ providers.EmbeddingProviderSpec) (providers.EmbeddingProvider, error) {
 			called = true
 			return nil, nil
 		},
 	)
-	_, _ = providers.CreateEmbeddingProviderFromSpec(providers.EmbeddingProviderSpec{Type: "test-overwrite"})
+	_, _ = providers.CreateEmbeddingProviderFromSpec(providers.EmbeddingProviderSpec{Type: "stub-overwrite"})
 	if !called {
 		t.Fatal("registered factory was not called")
 	}

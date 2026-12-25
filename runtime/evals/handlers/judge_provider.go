@@ -237,6 +237,15 @@ func (pj *ProviderJudge) Model() string {
 	return pj.provider.Model()
 }
 
+// Batched reports whether the judge's calls are sent in batches (providers.Batched).
+func (pj *ProviderJudge) Batched() bool {
+	if pj == nil {
+		return false
+	}
+	_, batched := pj.provider.(providers.Batched)
+	return batched
+}
+
 // Ensure ProviderJudge implements JudgeProvider.
 var _ JudgeProvider = (*ProviderJudge)(nil)
 

@@ -24,10 +24,12 @@ verified:
     - runtime/metrics/collector.go
     - runtime/metrics/eval_dimensions.go
     - runtime/prompt/schema/promptpack.schema.json
+    - runtime/providers/batch/batch.go
     - runtime/telemetry/listener.go
     - sdk/binding.go
     - sdk/eval_middleware.go
     - sdk/evaluate.go
+    - sdk/evaluate_all.go
     - sdk/evaluate_binding.go
     - sdk/options.go
     - sdk/provider_keys.go
@@ -229,6 +231,61 @@ Nothing falls back to the conversation's own provider. A host that drives packs 
 For checks in a prompt's `evals` or `validators`, and in the pack-level `evals` that run on its turns, `Open()` fails before the first turn when the name is undeclared in `requires`, declared but unbound, or bound to an inference provider. A judge-backed guardrail that names no provider, with no default judge, also fails `Open()` and the error says to add `params.provider`.
 
 When a judge-backed check still cannot run on a turn (no judge reached it, the judge call failed, or a RAG check had no retrieved context to grade), its result carries `Error` and is emitted as `eval.failed`, not `eval.completed`. Its score stays 0, so thresholds keep failing closed, but it does not read as a measured zero.
+
+## Judge many conversations at half the price
+
+Claude and OpenAI charge half for calls sent as a batch, which they answer within 24 hours, mostly much sooner. To judge recorded conversations that way, wrap the judge's provider with `batch.New` and evaluate all of them in one call:
+
+```go
+import (
+    "log"
+
+    "github.com/AltairaLabs/PromptKit/runtime/v2/evals/handlers"
+    "github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+    "github.com/AltairaLabs/PromptKit/runtime/v2/providers/batch"
+    "github.com/AltairaLabs/PromptKit/sdk/v2"
+)
+
+provider, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
+    ID: "judge", Type: "openai", Model: "gpt-6-luna",
+})
+if err != nil {
+    return err
+}
+judge, err := batch.New(provider, batch.Options{
+    OnSubmit: func(b batch.Submitted) { log.Println("sent", b.ID, b.Requests) },
+})
+if err != nil {
+    return err
+}
+defer judge.Close()
+
+for i := range conversations { // []sdk.EvaluateOpts
+    conversations[i].JudgeProvider = handlers.NewProviderJudge(judge)
+}
+for i, found := range sdk.EvaluateAll(ctx, conversations) {
+    log.Println(i, found.Results, found.Err)
+}
+```
+
+`EvaluateAll` runs every check of every conversation at the same time, so that their judge calls go out together, and returns when all are done. The costs PromptKit reports are at the batch price. How long that takes varies a lot: the same 12 checks took one minute once, and were not done after 50 minutes another time.
+
+- Keep the process running until it returns. If it stops, the batch goes on and is paid for: find its answers at the provider by the id `OnSubmit` gave.
+- If the connection breaks while a batch is being sent, PromptKit cannot tell whether the provider has it. The error says so: look at the provider before you run it again.
+- A check waits up to a week for its batch, as a large run is sent in several batches that can queue behind each other. Set `EvaluateOpts.Timeout`, or a deadline on `ctx`, to stop sooner.
+- If `ctx` ends first, the batch is canceled. `judge.Close()` waits until it is.
+- A provider that cannot be reached is asked again until `ctx` ends. A batch it has no room for is sent again when another is done. When none of yours is running, it is tried again for about four hours, as others in your organization may use the same queue.
+- Only checks whose judge is batched go into the batch. All others, such as a pattern, an exec eval or a judge that is not wrapped, run as they always do, 16 at a time, with the usual 30 seconds for each: `sdk.EvaluateAtOnce(n)` changes that.
+- Checks of a turn, a session, a conversation or a workflow step can all be batched. `Trigger` picks one of these for each entry, so list a conversation once for each you want: they go into the same batch.
+- A live conversation cannot use a batched provider: `Open` refuses it.
+- The provider stores the conversations it judges. PromptKit deletes them there once it has read the answers. If the batch is canceled or your process stops before that, OpenAI deletes them after a week and Claude after 29 days.
+- A provider of your own around the batched one, to count its calls for example, must have a `Batched()` method too. Without it the checks get 30 seconds, and fail before anything is sent.
+- An eval handler of your own that asks the judge must implement `handlers.JudgeRequiring`. Otherwise it counts as one of the other checks, and only a few of its calls share a batch.
+- To judge overnight and run the rest elsewhere, give the judged checks a group in the pack and name it in `EvaluateOpts.EvalGroups`.
+- A check that got no answer has `Error` set, with a score of 0. Look at `Error` before you count the score. If you end `ctx` early, checks that had not started are missing, and `Err` is set for their conversation.
+- Some models refuse a parameter the judge sends, such as `temperature` on Claude Haiku 5.5. PromptKit then sends the calls again without it, but learns of the refusal only when the first batch is done. Name it to avoid that: `UnsupportedParams: []string{"temperature"}` on the spec.
+- The checks of a conversation do not see each other's results, so `guardrail_triggered` finds only guardrails, not other checks.
+- It works with the APIs of Claude and OpenAI themselves. A judge on Gemini or a cloud platform cannot be wrapped: its calls fail.
 
 ## Record metrics
 

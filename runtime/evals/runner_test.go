@@ -4,12 +4,17 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // panicHandler panics when Eval is called.
@@ -1055,4 +1060,127 @@ func TestEvalRunner_EmitResult_CarriesMetrics(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for EvalCompleted event")
 	}
+}
+
+// concurrentEval waits until all of a call's evals run, and reports what it saw before.
+type concurrentEval struct {
+	running *sync.WaitGroup
+	seen    chan int
+}
+
+func (concurrentEval) Type() string { return "at_once" }
+func (h concurrentEval) Eval(_ context.Context, evalCtx *EvalContext, params map[string]any) (*EvalResult, error) {
+	h.seen <- len(evalCtx.PriorResults)
+	h.running.Done()
+	h.running.Wait()
+	score := params["score"].(float64)
+	return &EvalResult{Type: "at_once", Score: &score}, nil
+}
+
+// All evals run at once, each with only what there was before the call, and the results
+// keep the order of the definitions.
+func TestWithConcurrentEvals(t *testing.T) {
+	const n = 20
+	h := concurrentEval{running: &sync.WaitGroup{}, seen: make(chan int, n)}
+	h.running.Add(n)
+	registry := NewEmptyEvalTypeRegistry()
+	registry.Register(h)
+	var defs []EvalDef
+	for i := range n {
+		defs = append(defs, EvalDef{ID: fmt.Sprintf("e%d", i), Type: "at_once", Trigger: TriggerEveryTurn, Params: map[string]any{"score": float64(i)}})
+	}
+	evalCtx := &EvalContext{SessionID: "s", TurnIndex: 3, PriorResults: []EvalResult{{EvalID: "guardrail"}}}
+	runner := NewEvalRunner(registry, WithConcurrentEvals(nil)).Clone()
+	results := runner.RunTurnEvals(context.Background(), defs, evalCtx)
+	require.Len(t, results, n)
+	for i, r := range results {
+		assert.Equal(t, fmt.Sprintf("e%d", i), r.EvalID)
+		assert.Equal(t, float64(i), *r.Score)
+		assert.Equal(t, "s", r.SessionID)
+		assert.Equal(t, 3, r.TurnIndex)
+		assert.Equal(t, 1, <-h.seen)
+	}
+}
+
+// The start of an eval can be held back, and is told when it ends.
+func TestWithConcurrentEvals_Start(t *testing.T) {
+	h := concurrentEval{running: &sync.WaitGroup{}, seen: make(chan int, 6)}
+	h.running.Add(6)
+	registry := NewEmptyEvalTypeRegistry()
+	registry.Register(h)
+	var defs []EvalDef
+	for i := range 6 {
+		defs = append(defs, EvalDef{ID: fmt.Sprint(i), Type: "at_once", Trigger: TriggerEveryTurn, Params: map[string]any{"score": 1.0}})
+	}
+	var started sync.Map
+	var ended atomic.Int32
+	runner := NewEvalRunner(registry, WithTimeout(200*time.Millisecond), WithConcurrentEvals(func(_ context.Context, def *EvalDef) (time.Duration, func()) {
+		started.Store(def.ID, true)
+		time.Sleep(300 * time.Millisecond) // longer than an eval may take
+		return 0, func() { ended.Add(1) }
+	}))
+	for _, r := range runner.RunTurnEvals(context.Background(), defs, &EvalContext{}) {
+		assert.Empty(t, r.Error)
+		_, ok := started.Load(r.EvalID)
+		assert.True(t, ok)
+	}
+	assert.Equal(t, int32(6), ended.Load())
+}
+
+// Evals that did not start when the context ended do not run any more.
+func TestWithConcurrentEvals_Canceled(t *testing.T) {
+	h := concurrentEval{running: &sync.WaitGroup{}, seen: make(chan int, 5)}
+	registry := NewEmptyEvalTypeRegistry()
+	registry.Register(h)
+	defs := make([]EvalDef, 5)
+	for i := range defs {
+		defs[i] = EvalDef{ID: fmt.Sprint(i), Type: "at_once", Trigger: TriggerEveryTurn, Params: map[string]any{"score": 1.0}}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	runner := NewEvalRunner(registry, WithConcurrentEvals(func(ctx context.Context, _ *EvalDef) (time.Duration, func()) {
+		<-ctx.Done()
+		return 0, nil
+	}))
+	time.AfterFunc(20*time.Millisecond, cancel)
+	assert.Empty(t, runner.RunTurnEvals(ctx, defs, &EvalContext{}))
+	assert.Empty(t, h.seen)
+}
+
+// untilDone is an eval that ends when its time does.
+type untilDone struct{}
+
+func (untilDone) Type() string { return "until_done" }
+func (untilDone) Eval(ctx context.Context, _ *EvalContext, _ map[string]any) (*EvalResult, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(100 * time.Millisecond):
+		return &EvalResult{Type: "until_done"}, nil
+	}
+}
+
+// Each eval has the time its start gives it, and one whose start panics fails alone.
+func TestWithConcurrentEvals_TimeoutAndPanic(t *testing.T) {
+	registry := NewEmptyEvalTypeRegistry()
+	registry.Register(untilDone{})
+	var defs []EvalDef
+	for _, id := range []string{"long", "usual", "panics"} {
+		defs = append(defs, EvalDef{ID: id, Type: "until_done", Trigger: TriggerEveryTurn})
+	}
+	runner := NewEvalRunner(registry, WithTimeout(10*time.Millisecond), WithConcurrentEvals(
+		func(_ context.Context, def *EvalDef) (time.Duration, func()) {
+			switch def.ID {
+			case "long":
+				return 5 * time.Second, nil
+			case "panics":
+				panic("no such key")
+			}
+			return 0, nil
+		}))
+	results := runner.RunTurnEvals(context.Background(), defs, &EvalContext{})
+	require.Len(t, results, 3)
+	assert.Empty(t, results[0].Error)
+	assert.Contains(t, results[1].Error, "deadline exceeded")
+	assert.Equal(t, `panic in eval "panics": no such key`, results[2].Error)
+	assert.Equal(t, "panics", results[2].EvalID)
 }

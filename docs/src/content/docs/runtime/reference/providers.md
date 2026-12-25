@@ -184,6 +184,7 @@ The package provides:
   - [func \(b \*BaseRerankProvider\) Model\(\) string](<#BaseRerankProvider.Model>)
   - [func \(b \*BaseRerankProvider\) RerankWithEmptyCheck\(ctx context.Context, req RerankRequest, rerank func\(ctx context.Context, req RerankRequest, model string\) \(RerankResponse, error\)\) \(RerankResponse, error\)](<#BaseRerankProvider.RerankWithEmptyCheck>)
   - [func \(b \*BaseRerankProvider\) ResolveModel\(reqModel string\) string](<#BaseRerankProvider.ResolveModel>)
+- [type Batched](<#Batched>)
 - [type BedrockEventScanner](<#BedrockEventScanner>)
   - [func NewBedrockEventScanner\(r io.Reader\) \*BedrockEventScanner](<#NewBedrockEventScanner>)
   - [func \(s \*BedrockEventScanner\) Data\(\) string](<#BedrockEventScanner.Data>)
@@ -656,6 +657,12 @@ var (
 )
 ```
 
+<a name="ErrBatch"></a>ErrBatch matches the failure of a call that was to be sent in a batch \(providers/batch\). What may pass was tried again already, and calling again is a new batch, paid for anew.
+
+```go
+var ErrBatch = errors.New("batch failed")
+```
+
 <a name="ErrOutOfBandSessionClosed"></a>ErrOutOfBandSessionClosed is the error \(errors.Is\) of a render that failed because its session closed: the text is not at fault, and another session may render it.
 
 ```go
@@ -924,13 +931,13 @@ func IsStreamIdleTimeout(err error) bool
 IsStreamIdleTimeout checks if an error is \(or wraps\) a stream idle timeout.
 
 <a name="IsTransient"></a>
-## func [IsTransient](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L97>)
+## func [IsTransient](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L101>)
 
 ```go
 func IsTransient(err error) bool
 ```
 
-IsTransient returns true if err represents a transient provider failure \(retryable HTTP status or connection\-level error\). Uses errors.As to traverse wrapped error chains. Context cancellation and deadline errors are never transient, and neither is a stream idle timeout or a stop at a runtime limit \(an error matching limits.ErrBudgetExhausted, such as a turn's ExecutionTimeout or a cost budget\). A transport error built with NewTransportError while its request's context had ended names that stop, so it is not transient either.
+IsTransient returns true if err represents a transient provider failure \(retryable HTTP status or connection\-level error\). Uses errors.As to traverse wrapped error chains. Context cancellation and deadline errors are never transient, and neither is a stream idle timeout or a stop at a runtime limit \(an error matching limits.ErrBudgetExhausted, such as a turn's ExecutionTimeout or a cost budget\). A transport error built with NewTransportError while its request's context had ended names that stop, so it is not transient either. Nor is ErrBatch.
 
 <a name="IsValidationAbort"></a>
 ## func [IsValidationAbort](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L281>)
@@ -1065,7 +1072,7 @@ func NormalizeOpenAIFinishReason(raw string) string
 NormalizeOpenAIFinishReason maps an OpenAI\-wire finish\_reason onto the canonical vocabulary in runtime/types. Unknown \(and empty\) values pass through verbatim so a new provider reason is never silently swallowed. Shared by the OpenAI, vLLM, and Ollama providers, which speak this vocabulary.
 
 <a name="ParsePlatformHTTPError"></a>
-## func [ParsePlatformHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L133>)
+## func [ParsePlatformHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L140>)
 
 ```go
 func ParsePlatformHTTPError(platform string, statusCode int, body []byte) error
@@ -2194,6 +2201,17 @@ func (b *BaseRerankProvider) ResolveModel(reqModel string) string
 
 ResolveModel returns the per\-request model override, or the provider default.
 
+<a name="Batched"></a>
+## type [Batched](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L323-L325>)
+
+Batched marks a provider whose calls wait to be sent together, as providers/batch's do. A caller that limits how many calls it makes at once must not count these: they are answered only when the others were made too. A provider that wraps one must have the method as well.
+
+```go
+type Batched interface {
+    Batched()
+}
+```
+
 <a name="BedrockEventScanner"></a>
 ## type [BedrockEventScanner](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/bedrock_eventstream.go#L18-L24>)
 
@@ -2965,7 +2983,7 @@ type MediaStorageConfigurable interface {
 ```
 
 <a name="MessageMetadataTemplater"></a>
-## type [MessageMetadataTemplater](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L325-L327>)
+## type [MessageMetadataTemplater](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L333-L335>)
 
 MessageMetadataTemplater is implemented by a provider that renders a message's application metadata \(types.Message.Metadata\) for the model. The provider stage fills the template's \{\{key\}\} placeholders from each message's metadata and appends the result to that message's text in the request only. An empty template means the model does not see the metadata. ProviderSpec.MessageMetadataTemplate sets it.
 
@@ -3735,7 +3753,7 @@ func (s *ProviderSpec) HasCredential() bool
 HasCredential returns true if the spec has a credential whose type is not "none". Factory functions use it to choose between credential\-based and environment\-variable\-based constructors.
 
 <a name="ProviderTools"></a>
-## type [ProviderTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L361>)
+## type [ProviderTools](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L369>)
 
 ProviderTools represents provider\-specific tool configuration. Each provider returns its own native format, an unexported type that callers treat as opaque. A provider may return nil when given no descriptors.
 
@@ -5583,7 +5601,7 @@ type StreamingToolDefinition struct {
 ```
 
 <a name="ToolDescriptor"></a>
-## type [ToolDescriptor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L330-L341>)
+## type [ToolDescriptor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L338-L349>)
 
 ToolDescriptor represents a tool that can be used by providers
 
@@ -5661,7 +5679,7 @@ type ToolResponseSupport interface {
 ```
 
 <a name="ToolResult"></a>
-## type [ToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L353>)
+## type [ToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L361>)
 
 ToolResult represents the result of a tool execution This is an alias to types.MessageToolResult for provider\-specific context
 
@@ -5670,7 +5688,7 @@ type ToolResult = types.MessageToolResult
 ```
 
 <a name="ToolSearcher"></a>
-## type [ToolSearcher](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L346-L349>)
+## type [ToolSearcher](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L354-L357>)
 
 ToolSearcher is implemented by a ToolSupport provider whose API has a tool search: BuildTooling then takes descriptors marked Deferred, and adds the search to the tools the model is sent.
 
@@ -5682,7 +5700,7 @@ type ToolSearcher interface {
 ```
 
 <a name="ToolSupport"></a>
-## type [ToolSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L364-L388>)
+## type [ToolSupport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/provider.go#L372-L396>)
 
 ToolSupport interface for providers that support tool/function calling
 
