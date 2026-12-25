@@ -274,6 +274,8 @@ for i, found := range sdk.EvaluateAll(ctx, conversations) {
 - If `ctx` ends first, the batch is canceled. `judge.Close()` waits until it is.
 - A provider that cannot be reached is asked again until `ctx` ends. A batch it has no room for is sent again when another is done.
 - Only checks whose judge is batched go into the batch. All others, such as a pattern, an exec eval or a judge that is not wrapped, run as they always do, 16 at a time: `sdk.EvaluateAtOnce(n)` changes that.
+- Checks of a turn, a session, a conversation or a workflow step can all be batched. `Trigger` picks one of these for each entry, so list a conversation once for each you want: they go into the same batch.
+- A live conversation cannot use a batched judge: `Open` refuses it.
 - To judge overnight and run the rest elsewhere, give the judged checks a group in the pack and name it in `EvaluateOpts.EvalGroups`.
 - A check that got no answer has `Error` set, with a score of 0. Look at `Error` before you count the score.
 - Some models refuse a parameter the judge sends, such as `temperature` on Claude Haiku 5.5. PromptKit then sends the calls again without it, but learns of the refusal only when the first batch is done. Name it to avoid that: `UnsupportedParams: []string{"temperature"}` on the spec.

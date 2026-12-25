@@ -97,6 +97,29 @@ func TestEvaluateAll(t *testing.T) {
 	assert.Greater(t, judge.left, 24*time.Hour)
 }
 
+// Checks of a whole session or conversation go out together too.
+func TestEvaluateAll_SessionEvals(t *testing.T) {
+	for _, trigger := range []evals.EvalTrigger{evals.TriggerOnSessionComplete, evals.TriggerOnConversationComplete} {
+		judge := &eaJudge{want: 5 * 2, full: make(chan struct{})}
+		conversations := eaConversations(judge, 5)
+		for i := range conversations {
+			conversations[i].Trigger = trigger
+			for k := range conversations[i].EvalDefs {
+				conversations[i].EvalDefs[k].Trigger = string(trigger)
+				conversations[i].EvalDefs[k].Type = "llm_judge_session"
+			}
+		}
+		for i, f := range EvaluateAll(t.Context(), conversations) {
+			require.NoError(t, f.Err)
+			require.Len(t, f.Results, 2, trigger)
+			for _, r := range f.Results {
+				assert.Empty(t, r.Error)
+				assert.InDelta(t, float64(i)/10, *r.Score, 1e-9)
+			}
+		}
+	}
+}
+
 // eaBusy is a check that uses the machine, and keeps count of how many run at once.
 type eaBusy struct{ now, most atomic.Int32 }
 
@@ -237,4 +260,12 @@ func TestEvaluateAll_SharedDefinitionsWithMetrics(t *testing.T) {
 	}
 	assert.Equal(t, int32(40), recorder.n.Load())
 	assert.Nil(t, conversations[0].EvalDefs[0].Metric, "the caller's are left alone")
+}
+
+// A live conversation cannot wait for a batch, so it is told at once.
+func TestWithJudgeProvider_RefusesABatchedJudge(t *testing.T) {
+	_, err := Open(ksPack(t), "a", WithProvider(mock.NewProvider("m", "m", false)), WithSkipSchemaValidation(),
+		WithJudgeProvider(handlers.NewProviderJudge(eaBatched{mock.NewProvider("b", "m", false)})))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "EvaluateAll")
 }

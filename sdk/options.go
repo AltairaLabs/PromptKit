@@ -4408,6 +4408,10 @@ func WithEvalsDisabled() Option {
 // than failing per turn.
 func WithJudgeProvider(jp handlers.JudgeProvider) Option {
 	return func(c *config) error {
+		if b, ok := jp.(interface{ Batched() bool }); ok && b.Batched() {
+			return errors.New("the judge sends its calls in batches, which a conversation cannot wait for: " +
+				"use it with EvaluateAll")
+		}
 		c.judgeProvider = jp
 		return nil
 	}
