@@ -19,6 +19,7 @@ func TestChooseBlockedText_MessageTemplate(t *testing.T) {
 		"{{reason}}":                "said {{name}}",
 		"{{nested}}":                "{{name}}",
 		"[{{empty}}]":               "[]",
+		" {{empty}}":                "message",
 		"{{name}} and {{nobody}}":   "message",
 		"no placeholder { {name} }": "no placeholder { {name} }",
 	} {

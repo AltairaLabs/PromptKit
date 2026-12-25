@@ -768,7 +768,7 @@ func (s *DuplexProviderStage) chooseBlocked(
 ) string {
 	return provider.ChooseBlockedText(ctx, s.blockedMessage, cue.HoldBudget(s.cues), provider.BlockedFiring{
 		Decision: d, Direction: direction, Text: text, Turn: turn, Caller: s.caller,
-		Variables: core.VariablesOf(s.turnState),
+		Variables: core.PromptVariables(s.turnState),
 	})
 }
 

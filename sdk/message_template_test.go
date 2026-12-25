@@ -3,6 +3,8 @@ package sdk
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -177,8 +179,9 @@ func TestMessageTemplate_CompositionStep(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "flow.pack.json")
 	require.NoError(t, os.WriteFile(path, []byte(`{
 		"name": "flow", "version": "v1",
-		"prompts": {"main": {"system_template": "You are a helpful assistant.", "validators": [`+
-		templated("output", "Sorry {{customer_name}}, I can't discuss that.")+`]}},
+		"prompts": {"main": {"system_template": "You work for {{brand}}.",
+			"variables": [{"name": "brand", "type": "string", "required": false, "default": "Acme"}], "validators": [`+
+		templated("output", "Sorry {{customer_name}}, I can't discuss that with {{brand}}.")+`]}},
 		"compositions": {"flow": {"version": 1, "output": "s",
 			"steps": [{"id": "s", "kind": "prompt", "prompt_task": "main", "input": "${input}"}]}}
 	}`), 0o600))
@@ -188,5 +191,29 @@ func TestMessageTemplate_CompositionStep(t *testing.T) {
 	t.Cleanup(func() { _ = conv.Close() })
 	resp, err := conv.Send(context.Background(), "who is in the family?")
 	require.NoError(t, err)
-	assert.Equal(t, `"`+sorryAna+`"`, resp.Text())
+	assert.Equal(t, `"Sorry Ana, I can't discuss that with Acme."`, resp.Text())
+}
+
+// A check that asks a service says so when it could not, so its error is not shown either.
+func TestMessageTemplate_ServiceDown(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "stack trace", http.StatusInternalServerError)
+	}))
+	broken := srv.URL
+	down := httptest.NewServer(nil)
+	down.Close()
+	t.Cleanup(srv.Close)
+	for _, check := range []string{
+		`"rest_eval", "params": {"url": "` + down.URL + `"`, `"rest_eval", "params": {"url": "` + broken + `"`,
+		`"a2a_eval", "params": {"agent_url": "` + down.URL + `"`,
+	} {
+		conv, err := Open(writeValidatorPack(t, `{"enabled": true, "message": "`+brunoMessage+`", "type": `+check+
+			`, "direction": "input", "message_template": "No: {{reason}}"}}`), "main",
+			WithProvider(brunoReplyProvider()), WithSkipSchemaValidation())
+		require.NoError(t, err)
+		resp, err := conv.Send(context.Background(), "hello")
+		require.NoError(t, err)
+		assert.Equal(t, brunoMessage, resp.Text(), check)
+		require.NoError(t, conv.Close())
+	}
 }

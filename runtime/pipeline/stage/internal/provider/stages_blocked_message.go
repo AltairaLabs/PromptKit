@@ -60,7 +60,7 @@ type BlockedFiring struct {
 	Decision  *hooks.Decision
 	Direction string
 	Text      string
-	Variables map[string]string // the turn's, for the decision's MessageTemplate
+	Variables map[string]string // the prompt's, for the decision's MessageTemplate
 	Turn      int
 	Caller    types.Caller
 }
@@ -112,7 +112,7 @@ var placeholder = regexp.MustCompile(`\{\{([^{}]+)\}\}`)
 var templatesLogged sync.Map
 
 // fillTemplate fills in the decision's MessageTemplate. It reports false when there is none,
-// or it takes a value there is none for. Each placeholder is filled in once, unlike in a
+// it takes a value there is none for, or nothing but space comes of it. Each placeholder is filled in once, unlike in a
 // prompt: a reason or a variable may hold what a caller or a model wrote, and must not
 // bring in another variable.
 func fillTemplate(f *BlockedFiring, validatorID string) (string, bool) {
@@ -135,11 +135,11 @@ func fillTemplate(f *BlockedFiring, validatorID string) (string, bool) {
 		}
 		return value
 	})
-	if len(missing) == 0 {
+	if len(missing) == 0 && strings.TrimSpace(text) != "" {
 		return text, true
 	}
 	if _, logged := templatesLogged.LoadOrStore(template, true); !logged {
-		logger.Warn("guardrail message_template: no value for a placeholder; the guardrail's message is used",
+		logger.Warn("guardrail message_template: a value is missing, or all are empty; the guardrail's message is used",
 			"validator_id", validatorID, "missing", missing)
 	}
 	return "", false

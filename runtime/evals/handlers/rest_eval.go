@@ -89,11 +89,7 @@ func executeRestEval(
 	}
 	url, ok := params["url"].(string)
 	if !ok || url == "" {
-		return &evals.EvalResult{
-			Type:        evalType,
-			Score:       boolScore(false),
-			Explanation: "rest_eval requires a 'url' param",
-		}, nil
+		return errorResult(evalType, "rest_eval requires a 'url' param"), nil
 	}
 
 	method := "POST"
@@ -106,20 +102,12 @@ func executeRestEval(
 	reqBody := buildExternalRequest(evalCtx, params, content)
 	bodyBytes, err := json.Marshal(reqBody)
 	if err != nil {
-		return &evals.EvalResult{
-			Type:        evalType,
-			Score:       boolScore(false),
-			Explanation: fmt.Sprintf("failed to marshal request: %v", err),
-		}, nil
+		return errorResult(evalType, fmt.Sprintf("failed to marshal request: %v", err)), nil
 	}
 
 	httpReq, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(bodyBytes))
 	if err != nil {
-		return &evals.EvalResult{
-			Type:        evalType,
-			Score:       boolScore(false),
-			Explanation: fmt.Sprintf("failed to create request: %v", err),
-		}, nil
+		return errorResult(evalType, fmt.Sprintf("failed to create request: %v", err)), nil
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 
@@ -136,30 +124,18 @@ func executeRestEval(
 
 	resp, err := sharedHTTPClient.Do(httpReq)
 	if err != nil {
-		return &evals.EvalResult{
-			Type:        evalType,
-			Score:       boolScore(false),
-			Explanation: fmt.Sprintf("request failed: %v", err),
-		}, nil
+		return errorResult(evalType, fmt.Sprintf("request failed: %v", err)), nil
 	}
 	defer resp.Body.Close()
 
 	// Limit response body size to prevent unbounded memory allocation
 	respBody, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBodySize))
 	if err != nil {
-		return &evals.EvalResult{
-			Type:        evalType,
-			Score:       boolScore(false),
-			Explanation: fmt.Sprintf("failed to read response: %v", err),
-		}, nil
+		return errorResult(evalType, fmt.Sprintf("failed to read response: %v", err)), nil
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return &evals.EvalResult{
-			Type:        evalType,
-			Score:       boolScore(false),
-			Explanation: fmt.Sprintf("endpoint returned status %d: %s", resp.StatusCode, string(respBody)),
-		}, nil
+		return errorResult(evalType, fmt.Sprintf("endpoint returned status %d: %s", resp.StatusCode, string(respBody))), nil
 	}
 
 	result := parseExternalResponse(respBody)

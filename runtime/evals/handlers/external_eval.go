@@ -120,10 +120,7 @@ func parseExternalResponse(body []byte) *evals.EvalResult {
 	}
 
 	if err := json.Unmarshal([]byte(jsonStr), &resp); err != nil {
-		return &evals.EvalResult{
-			Score:       boolScore(false),
-			Explanation: fmt.Sprintf("failed to parse response: %v", err),
-		}
+		return errorResult("", fmt.Sprintf("failed to parse response: %v", err))
 	}
 
 	score := resp.Score

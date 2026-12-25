@@ -251,16 +251,7 @@ func (s *TemplateStage) renderTurnPrompt() error {
 	}
 	tmpl := s.turnState.Template
 
-	mergedVars := make(map[string]string)
-	for k, v := range tmpl.DefaultVars {
-		mergedVars[k] = v
-	}
-	for k, v := range tmpl.FragmentVars {
-		mergedVars[k] = v
-	}
-	for k, v := range s.turnState.Variables {
-		mergedVars[k] = v
-	}
+	mergedVars := core.PromptVariables(s.turnState)
 
 	// Required variables are checked here, where every source has been merged:
 	// static variables, SetVar and VariableProvider values, per-request input.
