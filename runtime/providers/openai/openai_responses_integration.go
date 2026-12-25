@@ -366,6 +366,16 @@ func (p *Provider) buildResponsesRequest(req providers.PredictionRequest, tools 
 	return responsesReq
 }
 
+// finishResponsesRequest adds extra_body, and "store": false unless that has it. OpenAI and
+// Azure otherwise keep the call and its answer for 30 days, and nothing here reads them
+// again: each request has the whole conversation.
+func (p *Provider) finishResponsesRequest(responsesReq map[string]any) {
+	providers.ApplyExtraBody(p.ID(), responsesReq, p.extraBody)
+	if _, set := responsesReq["store"]; !set {
+		responsesReq["store"] = false
+	}
+}
+
 // addResponsesTools adds the tools, a non-auto tool_choice (or one restricted
 // to active, PredictionRequest.ActiveTools: restrictedToolChoice) and
 // parallel_tool_calls to a Responses API request that declares tools.
@@ -436,7 +446,7 @@ func (p *Provider) predictWithResponses(
 
 	// Build request
 	responsesReq := p.buildResponsesRequest(req, tools, toolChoice)
-	providers.ApplyExtraBody(p.ID(), responsesReq, p.extraBody)
+	p.finishResponsesRequest(responsesReq)
 
 	// Prepare response with raw request if configured
 	predictResp := providers.PredictionResponse{}
@@ -603,7 +613,7 @@ func (p *Provider) predictStreamWithResponses(
 	// Build request with streaming enabled
 	responsesReq := p.buildResponsesRequest(req, tools, toolChoice)
 	responsesReq["stream"] = true
-	providers.ApplyExtraBody(p.ID(), responsesReq, p.extraBody)
+	p.finishResponsesRequest(responsesReq)
 
 	reqBody, err := json.Marshal(responsesReq)
 	if err != nil {
