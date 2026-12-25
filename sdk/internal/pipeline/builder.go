@@ -1051,8 +1051,9 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			ToolCatalogSource: cfg.ToolCatalogSource,
 			ToolScope:         cfg.ToolScope,
 			// A step's tools are narrowed as a turn's are.
-			ToolSelector: cfg.ToolSelector,
-			ToolSearch:   cfg.ToolSearch,
+			ToolSelector:     cfg.ToolSelector,
+			ToolSearch:       cfg.ToolSearch,
+			ResultSearchLine: cfg.ResultSearchLine,
 			// The conversation's own MCP tools, which no registry holds.
 			SessionMCPToolsSource: cfg.SessionMCPToolsSource,
 			// Agent steps fold stale tool results between rounds, as the

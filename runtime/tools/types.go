@@ -52,6 +52,15 @@ const ProgramToolName = "program__run"
 // namespace. A tool loop offers it only while there is something to search.
 const ResultSearchToolName = "result__search"
 
+// ResultSearchMode is the Mode of ResultSearchToolName. An application's own tool of that
+// name has another.
+const ResultSearchMode = "result"
+
+// IsResultSearch reports whether d is the system's ResultSearchToolName.
+func IsResultSearch(d *ToolDescriptor) bool {
+	return d != nil && d.Name == ResultSearchToolName && d.Mode == ResultSearchMode
+}
+
 // systemTools are the system tools whose namespace is not a system one.
 var systemTools = map[string]bool{ProgramToolName: true, ResultSearchToolName: true}
 

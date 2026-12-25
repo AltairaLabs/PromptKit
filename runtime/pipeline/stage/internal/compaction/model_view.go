@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/skills"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -168,7 +169,9 @@ func KeepEdits(msgs, sent []types.Message) []types.Message {
 }
 
 // Shortened returns the tool results of msgs that Record marked, whole, each with the call
-// it answers. Those of tools.ResultSearchToolName are left out: they repeat others.
+// it answers. It leaves out those of tools.ResultSearchToolName, which repeat others, a
+// skill's instructions, which may have been revoked, and what is kept from the model
+// (types.MetaExcludedFromModel).
 func Shortened(msgs []types.Message) []tools.ShortenedResult {
 	var out []tools.ShortenedResult
 	args := map[string]json.RawMessage{} // by call id, of the latest call that has it
@@ -177,7 +180,9 @@ func Shortened(msgs []types.Message) []tools.ShortenedResult {
 			args[call.ID] = call.Args
 		}
 		result := msgs[i].ToolResult
-		if _, ok := folded(&msgs[i]); ok && result != nil && result.Name != tools.ResultSearchToolName {
+		excluded, _ := msgs[i].Meta[types.MetaExcludedFromModel].(bool)
+		if _, ok := folded(&msgs[i]); ok && !excluded && result != nil &&
+			result.Name != tools.ResultSearchToolName && result.Name != skills.SkillActivateTool {
 			out = append(out, tools.ShortenedResult{Tool: result.Name, Args: args[result.ID], Text: msgs[i].GetContent()})
 		}
 	}

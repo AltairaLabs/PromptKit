@@ -25,17 +25,20 @@ const (
 	// ToolName is the tool the model searches with.
 	ToolName = tools.ResultSearchToolName
 	// ExecutorMode is the Mode of ToolName, and its executor's name.
-	ExecutorMode = "result"
+	ExecutorMode = tools.ResultSearchMode
 
 	// maxMatches is how many places a search returns: it says how many there are.
 	maxMatches = 20
+	// maxArgs is the most bytes of a call's arguments returned with a match: they are
+	// there to tell the calls apart, not to be read again.
+	maxArgs = 500
 	// around is how many bytes before and after a match are returned with it.
 	around = 100
 )
 
 // Match is a place in a tool result that has the text searched for.
 type Match struct {
-	// Tool and Args are the call the result answered.
+	// Tool and Args are the call the result answered. Args is left out when it is long.
 	Tool string          `json:"tool"`
 	Args json.RawMessage `json:"args,omitempty"`
 	// Text is the match with what is around it.
@@ -55,6 +58,9 @@ func Search(results []tools.ShortenedResult, text string) Found {
 	find := regexp.MustCompile("(?i)" + regexp.QuoteMeta(text))
 	found := Found{Matches: []Match{}}
 	for _, r := range results {
+		if len(r.Args) > maxArgs {
+			r.Args = nil
+		}
 		shown := 0 // up to where the last match returned what is around it
 		for _, at := range find.FindAllStringIndex(r.Text, -1) {
 			found.Total++

@@ -197,7 +197,7 @@ func (s *ContextAssemblyStage) loadHistory(
 		if err != nil {
 			return nil, err
 		}
-		s.turnState.SetTurnIndex(core.CountUserTurns(msgs))
+		s.noteTranscript(msgs)
 		return msgs, nil
 	}
 	// The hot window is a subset, so the turn cannot be counted from it.
@@ -216,8 +216,18 @@ func (s *ContextAssemblyStage) loadHistory(
 	if err != nil {
 		return nil, err
 	}
-	s.turnState.SetTurnIndex(core.CountUserTurns(transcript))
+	s.noteTranscript(transcript)
 	return msgs, nil
+}
+
+// noteTranscript places the turn against the whole transcript, and has the model search all
+// the shortened results in it: also those outside the hot window, which retrieval can
+// bring back shortened.
+func (s *ContextAssemblyStage) noteTranscript(transcript []types.Message) {
+	s.turnState.SetTurnIndex(core.CountUserTurns(transcript))
+	if s.turnState != nil {
+		s.turnState.Shortened = compaction.Shortened(transcript)
+	}
 }
 
 // loadTranscript returns the conversation's stored messages, or nil when it
@@ -428,9 +438,6 @@ func (s *ContextAssemblyStage) emitHistory(
 	messages []types.Message,
 	output chan<- StreamElement,
 ) error {
-	if s.turnState != nil {
-		s.turnState.Shortened = compaction.Shortened(messages)
-	}
 	messages = compaction.ModelView(messages)
 	for i := range messages {
 		messages[i].Source = core.SourceStateStore

@@ -529,13 +529,14 @@ func (c *Conversation) Tools() OfferedTools {
 		return OfferedTools{}
 	}
 	entries, active := ts.Snapshot()
-	out := OfferedTools{Array: make([]*tools.ToolDescriptor, 0, len(entries))}
+	out := OfferedTools{Array: make([]*tools.ToolDescriptor, 0, len(entries)), Active: active}
 	for _, e := range entries {
-		if e.Descriptor.Name != tools.ResultSearchToolName {
-			out.Array = append(out.Array, e.Descriptor.Clone())
+		if tools.IsResultSearch(e.Descriptor) {
+			out.Active = slices.DeleteFunc(active, func(name string) bool { return name == e.Descriptor.Name })
+			continue
 		}
+		out.Array = append(out.Array, e.Descriptor.Clone())
 	}
-	out.Active = slices.DeleteFunc(active, func(name string) bool { return name == tools.ResultSearchToolName })
 	return out
 }
 

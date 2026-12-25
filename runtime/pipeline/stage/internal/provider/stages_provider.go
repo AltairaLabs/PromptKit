@@ -2279,7 +2279,12 @@ func (s *ProviderStage) newToolLoop(acc *providerInput) (*toolLoop, error) {
 	// and therefore where the turn's offered set begins.
 	s.resetOffered()
 	s.offerState().setAllowed(acc.promptTools())
-	s.offerState().withholdSearch(len(s.shortenedResults(acc.messages)) == 0)
+	s.offerState().setResultLine("")
+	s.offerState().withholdSearch(false)
+	if s.holdsSearch() {
+		s.offerState().setResultLine(s.resultSearchLine())
+		s.offerState().withholdSearch(len(s.shortenedResults(acc.messages)) == 0)
+	}
 	// Seeded with the cost already incurred in this conversation (prior
 	// turns), so MaxCostUSD bounds the whole RUN, not just this turn's loop.
 	// Arena builds a fresh pipeline (and toolLoop) per turn, so without this
@@ -2426,6 +2431,7 @@ func (tl *toolLoop) applyRound(
 	// stable mode the array stays, under tool choice none (stableChoiceNone).
 	if out.OfferExhausted && tl.stage.stableTools() {
 		tl.exhausted = true
+		tl.stage.offerState().setResultLine("") // it may no longer search
 		if tl.stage.toolsetMode() {
 			tl.prepareToolsetActive() // the model may call nothing more
 		}
@@ -4386,7 +4392,6 @@ func (s *ProviderStage) buildProviderToolsFrom(
 	r.MarkBuilt(offer)
 	r.markSent(nil) // until a tools array is built for the provider
 	s.offerState().setSearch("", 0)
-	s.noteSearchOffered(nil)
 	s.offerLog().setCurrent(s.snapshotOf(nil))
 	if toolProvider == nil {
 		return nil, "", nil
@@ -4409,7 +4414,6 @@ func (s *ProviderStage) buildProviderToolsFrom(
 		return nil, "", fmt.Errorf("failed to build tools: %w", err)
 	}
 	r.markSent(offer)
-	s.noteSearchOffered(offer)
 	s.offerLog().setCurrent(s.snapshotOf(offer))
 
 	// Determine tool choice from policy

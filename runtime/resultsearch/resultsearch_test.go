@@ -29,6 +29,13 @@ func TestSearch(t *testing.T) {
 	assert.Equal(t, Found{Matches: []Match{}}, Search(results, "lion"))
 }
 
+// Arguments that are long are left out: they would come with each match.
+func TestSearch_LongArguments(t *testing.T) {
+	long := json.RawMessage(`"` + strings.Repeat("x", 500) + `"`)
+	found := Search([]tools.ShortenedResult{{Tool: "write", Args: long, Text: "an error"}}, "error")
+	assert.Equal(t, []Match{{Tool: "write", Text: "an error"}}, found.Matches)
+}
+
 // It says how many places there are, and returns the first of them.
 func TestSearch_Many(t *testing.T) {
 	text := strings.Repeat("here"+strings.Repeat(".", 300), 50)

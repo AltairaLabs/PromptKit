@@ -232,6 +232,13 @@ func TestShortened(t *testing.T) {
 		msgs = append(msgs, types.Message{Role: "assistant", ToolCalls: []types.MessageToolCall{
 			{ID: "1", Name: tool, Args: json.RawMessage(fmt.Sprintf(`{"n":%d}`, i))}}}, result)
 	}
+	for _, kept := range []types.Message{
+		types.NewToolResultMessage(types.NewTextToolResult("2", "skill__activate", "instructions")),
+		types.NewToolResultMessage(types.NewTextToolResult("3", "read", "kept from the model")),
+	} {
+		kept.Meta = map[string]any{types.MetaCompacted: "[folded]", types.MetaExcludedFromModel: kept.ToolResult.ID == "3"}
+		msgs = append(msgs, kept)
+	}
 	assert.Equal(t, []tools.ShortenedResult{
 		{Tool: "read", Args: json.RawMessage(`{"n":0}`), Text: "page 0"},
 		{Tool: "read", Args: json.RawMessage(`{"n":3}`), Text: "page 3"},

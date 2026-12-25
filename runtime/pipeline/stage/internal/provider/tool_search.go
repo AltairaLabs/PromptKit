@@ -148,7 +148,7 @@ func (o *ToolOffer) inContext(tokens int) int {
 func (o *ToolOffer) withSearchLine(sys string) string {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.resultLine != "" {
+	if o.resultLine != "" && o.maySearchLocked() {
 		sys = strings.TrimPrefix(sys+"\n\n"+o.resultLine, "\n\n")
 	}
 	if o.searchLine == "" {

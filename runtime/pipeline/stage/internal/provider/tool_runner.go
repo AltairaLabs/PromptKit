@@ -1761,7 +1761,7 @@ type ToolOffer struct {
 	// searchWithheld keeps the search of shortened results out of the array
 	// (withholdSearch).
 	searchWithheld bool
-	// resultLine ends the system prompt while it is in the array.
+	// resultLine ends the system prompt while the model may call it (withSearchLine).
 	resultLine string
 }
 
@@ -2060,7 +2060,7 @@ func (c *descriptorCollector) addAllowedEntry(entry string) {
 		})
 		return
 	}
-	if c.excluded[entry] {
+	if c.excluded[entry] || c.offers.withholds(entry) {
 		return
 	}
 	tool, err := c.registry.GetTool(entry)

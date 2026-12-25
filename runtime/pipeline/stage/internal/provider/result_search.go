@@ -25,20 +25,38 @@ func (o *ToolOffer) withholdSearch(withheld bool) {
 const DefaultResultSearchLine = "Some earlier tool results of this conversation were shortened. " +
 	"Before you answer from them, search the whole of them with " + tools.ResultSearchToolName + "."
 
-// noteSearchOffered has the system prompt end with the line for tools.ResultSearchToolName
-// while offer, the tools array, holds it.
-func (s *ProviderStage) noteSearchOffered(offer []*tools.ToolDescriptor) {
-	line := ""
-	if slices.ContainsFunc(offer, func(d *tools.ToolDescriptor) bool { return d.Name == tools.ResultSearchToolName }) {
-		line = DefaultResultSearchLine
-		if s.config != nil && s.config.ResultSearchLine != nil {
-			line = *s.config.ResultSearchLine
-		}
+// resultSearchLine is the line for a conversation that holds the tool.
+func (s *ProviderStage) resultSearchLine() string {
+	if s.config != nil && s.config.ResultSearchLine != nil {
+		return *s.config.ResultSearchLine
 	}
-	o := s.offerState()
+	return DefaultResultSearchLine
+}
+
+// holdsSearch reports whether the conversation has the system's result search.
+func (s *ProviderStage) holdsSearch() bool {
+	if s.toolsetMode() {
+		e, ok := s.config.Toolset.Lookup(tools.ResultSearchToolName)
+		return ok && tools.IsResultSearch(e.Descriptor)
+	}
+	return s.toolRegistry != nil && tools.IsResultSearch(s.toolRegistry.Get(tools.ResultSearchToolName))
+}
+
+// setResultLine sets the line that ends the system prompt of the rounds in which the model
+// may search ("" for none).
+func (o *ToolOffer) setResultLine(line string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.resultLine = line
+}
+
+// maySearchLocked reports whether the model may call the search in the round being
+// prepared.
+func (o *ToolOffer) maySearchLocked() bool {
+	if o.stable != nil {
+		return slices.Contains(o.stable.active, tools.ResultSearchToolName)
+	}
+	return o.built[tools.ResultSearchToolName]
 }
 
 // withholds reports whether the tool called name is kept out of the array.
@@ -81,7 +99,9 @@ func (tl *toolLoop) shortened() []tools.ShortenedResult {
 // tools array costs little more.
 func (tl *toolLoop) offerSearch() {
 	o := tl.stage.offerState()
-	if !o.withholds(tools.ResultSearchToolName) || len(tl.shortened()) == 0 {
+	// Without a tools array the rest of the turn is sent no tools: its calls are spent,
+	// for one.
+	if !o.withholds(tools.ResultSearchToolName) || tl.providerTools == nil || tl.exhausted || len(tl.shortened()) == 0 {
 		return
 	}
 	o.withholdSearch(false)
@@ -93,9 +113,13 @@ func (tl *toolLoop) offerSearch() {
 
 func (tl *toolLoop) rebuildForSearch() error {
 	if tl.stage.stableTools() {
+		none := tl.stableChoiceNone()
 		rebuilt, err := tl.syncStable()
 		if rebuilt {
 			tl.stage.offerLog().noteCause(events.ToolOfferReasonCompaction)
+		}
+		if none && !tl.stableChoiceNone() {
+			tl.toolChoice = toolChoiceAuto // the model could call nothing, and now can
 		}
 		return err
 	}
