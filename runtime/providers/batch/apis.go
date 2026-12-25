@@ -34,7 +34,7 @@ func (claude) submit(ctx context.Context, c *caller, lines []line) (string, erro
 	var out struct {
 		ID string `json:"id"`
 	}
-	err := c.doJSON(ctx, http.MethodPost, claudeBatches, in, &out)
+	err := c.sendJSON(ctx, claudeBatches, transferTimeout, in, &out)
 	return out.ID, err
 }
 
@@ -53,7 +53,7 @@ func (claude) results(ctx context.Context, c *caller, id string) (map[string]ans
 	var batch struct {
 		Status string `json:"processing_status"`
 	}
-	if err := c.doJSON(ctx, http.MethodGet, claudeBatches+"/"+id, nil, &batch); err != nil || batch.Status != "ended" {
+	if err := c.get(ctx, claudeBatches+"/"+id, &batch); err != nil || batch.Status != "ended" {
 		return nil, false, err
 	}
 	answers := map[string]answer{}
@@ -94,7 +94,7 @@ func (claude) results(ctx context.Context, c *caller, id string) (map[string]ans
 
 func (claude) cancel(ctx context.Context, c *caller, id string) error {
 	var out struct{}
-	return c.doJSON(ctx, http.MethodPost, claudeBatches+"/"+id+"/cancel", struct{}{}, &out)
+	return c.sendJSON(ctx, claudeBatches+"/"+id+"/cancel", requestTimeout, struct{}{}, &out)
 }
 
 // notRun answers a call that the batch ended without running. It is no error that a retry
@@ -122,27 +122,24 @@ func (openAI) submit(ctx context.Context, c *caller, lines []line) (string, erro
 	if err != nil {
 		return "", err
 	}
-	body, err := c.do(ctx, http.MethodPost, openAIFiles, contentType, form)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = body.Close() }()
 	var uploaded, batch struct {
 		ID string `json:"id"`
 	}
-	if decErr := json.NewDecoder(body).Decode(&uploaded); decErr != nil {
-		return "", decErr
+	err = c.send(ctx, &request{method: http.MethodPost, path: openAIFiles, contentType: contentType, body: form,
+		timeout: transferTimeout}, &uploaded)
+	if err != nil {
+		return "", err
 	}
-	err = c.doJSON(ctx, http.MethodPost, openAIBatches, map[string]string{
+	err = c.sendJSON(ctx, openAIBatches, requestTimeout, map[string]string{
 		"input_file_id": uploaded.ID, "endpoint": c.path, "completion_window": "24h",
 	}, &batch)
 	return batch.ID, err
 }
 
 // openAIForm is the form that uploads lines, calls to path, as a batch's file.
-func openAIForm(path string, lines []line) (form *bytes.Buffer, contentType string, err error) {
-	form = &bytes.Buffer{}
-	w := multipart.NewWriter(form)
+func openAIForm(path string, lines []line) (form []byte, contentType string, err error) {
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
 	if fieldErr := w.WriteField("purpose", "batch"); fieldErr != nil {
 		return nil, "", fieldErr
 	}
@@ -157,23 +154,36 @@ func openAIForm(path string, lines []line) (form *bytes.Buffer, contentType stri
 			return nil, "", encErr
 		}
 	}
-	return form, w.FormDataContentType(), w.Close()
+	err = w.Close()
+	return buf.Bytes(), w.FormDataContentType(), err
 }
 
 func (openAI) results(ctx context.Context, c *caller, id string) (map[string]answer, bool, error) {
 	var batch struct {
-		Status     string          `json:"status"`
-		OutputFile string          `json:"output_file_id"`
-		ErrorFile  string          `json:"error_file_id"`
-		Errors     json.RawMessage `json:"errors"`
+		Status     string `json:"status"`
+		OutputFile string `json:"output_file_id"`
+		ErrorFile  string `json:"error_file_id"`
+		Errors     struct {
+			Data []struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"data"`
+		} `json:"errors"`
 	}
-	if err := c.doJSON(ctx, http.MethodGet, openAIBatches+"/"+id, nil, &batch); err != nil {
+	if err := c.get(ctx, openAIBatches+"/"+id, &batch); err != nil {
 		return nil, false, err
 	}
 	switch batch.Status {
 	case "completed", "expired", "cancelled": //nolint:misspell // the API's
 	case "failed":
-		return nil, false, &failedBatch{reason: fmt.Sprintf("the provider refused it: %s", batch.Errors)}
+		reasons := make([]string, len(batch.Errors.Data))
+		for i, e := range batch.Errors.Data {
+			if e.Code == "token_limit_exceeded" {
+				return nil, false, fmt.Errorf("%w: %s", errQueueFull, e.Message)
+			}
+			reasons[i] = e.Message
+		}
+		return nil, false, &failedBatch{reason: strings.Join(reasons, "; ")}
 	default:
 		return nil, false, nil
 	}
@@ -216,5 +226,5 @@ func openAILine(dec *json.Decoder, answers map[string]answer) error {
 
 func (openAI) cancel(ctx context.Context, c *caller, id string) error {
 	var out struct{}
-	return c.doJSON(ctx, http.MethodPost, openAIBatches+"/"+id+"/cancel", struct{}{}, &out)
+	return c.sendJSON(ctx, openAIBatches+"/"+id+"/cancel", requestTimeout, struct{}{}, &out)
 }

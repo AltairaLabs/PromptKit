@@ -10,9 +10,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals/handlers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -95,4 +98,32 @@ func TestEvaluateAll_AtOnce(t *testing.T) {
 	require.Len(t, found, 8)
 	assert.LessOrEqual(t, judge.most.Load(), int32(4), "two conversations of two checks")
 	assert.Empty(t, EvaluateAll(t.Context(), nil))
+}
+
+// Conversations that share a bus and a tracer are traced once each.
+func TestEvaluateAll_TracesEachEvalOnce(t *testing.T) {
+	for _, shared := range []bool{true, false} {
+		exporter := tracetest.NewInMemoryExporter()
+		tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+		bus := events.NewEventBus()
+		conversations := eaConversations(&eaJudge{}, 5)
+		for i := range conversations {
+			conversations[i].TracerProvider = tp
+			if shared {
+				conversations[i].EventBus = bus
+			}
+		}
+		for _, f := range EvaluateAll(t.Context(), conversations) {
+			require.NoError(t, f.Err)
+		}
+		bus.Close()
+		n := 0
+		for _, span := range exporter.GetSpans() {
+			if strings.HasPrefix(span.Name, "promptkit.eval.") {
+				n++
+			}
+		}
+		assert.Equal(t, 10, n, "shared %v", shared)
+		assert.Equal(t, tp, conversations[0].TracerProvider, "what the caller passed is left alone")
+	}
 }

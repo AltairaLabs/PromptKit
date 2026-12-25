@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -29,15 +30,17 @@ import (
 type server struct {
 	*httptest.Server
 	mu       sync.Mutex
-	batches  [][]string // the texts asked for, by batch
-	lines    []string   // of the batch being done
-	asked    int
+	batches  [][]string      // the texts asked for, by batch
+	jobs     map[string]*job // by batch id
 	canceled bool
 
 	never  bool              // no batch ends
 	status string            // OpenAI: how a batch ends, when not completed
 	fail   map[string]string // the result type of the call with a text
 	polls  []int             // statuses to answer the first polls with, instead
+	sends  []int             // statuses to answer the first requests that send a batch with
+	full   int               // OpenAI: how many batches are refused for too many calls
+	stall  chan struct{}     // when set, sending a batch waits for it
 }
 
 func (s *server) texts() [][]string {
@@ -48,11 +51,31 @@ func (s *server) texts() [][]string {
 
 type anyMap = map[string]any
 
+// job is a batch the server has.
+type job struct {
+	lines []string
+	asked int
+}
+
+func (s *server) answers(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return strings.Join(s.jobs[id].lines, "\n")
+}
+
+// add keeps a batch and returns its number.
+func (s *server) add(texts, lines []string) int {
+	s.batches = append(s.batches, texts)
+	n := len(s.batches)
+	s.jobs[fmt.Sprintf("b%d", n)] = &job{lines: lines}
+	return n
+}
+
 func newServer(t *testing.T) *server {
 	t.Helper()
-	s := &server{fail: map[string]string{}}
+	s := &server{fail: map[string]string{}, jobs: map[string]*job{}}
 	mux := http.NewServeMux()
-	poll := func(w http.ResponseWriter, done string, open string, field string) {
+	poll := func(w http.ResponseWriter, id, done, open, field string) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if len(s.polls) > 0 {
@@ -60,15 +83,39 @@ func newServer(t *testing.T) *server {
 			s.polls = s.polls[1:]
 			return
 		}
-		s.asked++
+		s.jobs[id].asked++
 		state := open
-		if s.asked >= 2 && !s.never {
+		if s.jobs[id].asked >= 2 && !s.never {
 			state = done
 		}
-		_ = json.NewEncoder(w).Encode(anyMap{field: state, "output_file_id": "out", "errors": anyMap{"data": "bad file"}})
+		problem := anyMap{"code": "invalid", "message": "bad file"}
+		if s.full > 0 && state == done {
+			s.full--
+			state, problem = "failed", anyMap{"code": "token_limit_exceeded", "message": "too much queued"}
+		}
+		_ = json.NewEncoder(w).Encode(anyMap{field: state, "output_file_id": "out-" + id, "errors": anyMap{"data": []anyMap{problem}}})
+	}
+	refuses := func(w http.ResponseWriter) bool {
+		s.mu.Lock()
+		stall := s.stall
+		s.mu.Unlock()
+		if stall != nil {
+			<-stall
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if len(s.sends) == 0 {
+			return false
+		}
+		w.WriteHeader(s.sends[0])
+		s.sends = s.sends[1:]
+		return true
 	}
 	// Claude
 	mux.HandleFunc("POST /v1/messages/batches", func(w http.ResponseWriter, r *http.Request) {
+		if refuses(w) {
+			return
+		}
 		assert.Equal(t, "Bearer k", r.Header.Get("Authorization"))
 		var in struct {
 			Requests []struct {
@@ -84,7 +131,7 @@ func newServer(t *testing.T) *server {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		var texts []string
-		s.lines, s.asked = nil, 0
+		var lines []string
 		for i := len(in.Requests) - 1; i >= 0; i-- { // in another order
 			text := in.Requests[i].Params.Messages[0].Content[0].Text
 			texts = append([]string{text}, texts...)
@@ -94,16 +141,15 @@ func newServer(t *testing.T) *server {
 				result = anyMap{"type": kind, "error": anyMap{"type": "error", "error": anyMap{"type": "invalid_request_error", "message": "too long"}}}
 			}
 			raw, _ := json.Marshal(anyMap{"custom_id": in.Requests[i].CustomID, "result": result})
-			s.lines = append(s.lines, string(raw))
+			lines = append(lines, string(raw))
 		}
-		s.batches = append(s.batches, texts)
-		_ = json.NewEncoder(w).Encode(anyMap{"id": fmt.Sprintf("b%d", len(s.batches))})
+		_ = json.NewEncoder(w).Encode(anyMap{"id": fmt.Sprintf("b%d", s.add(texts, lines))})
 	})
-	mux.HandleFunc("GET /v1/messages/batches/{id}", func(w http.ResponseWriter, _ *http.Request) {
-		poll(w, "ended", "in_progress", "processing_status")
+	mux.HandleFunc("GET /v1/messages/batches/{id}", func(w http.ResponseWriter, r *http.Request) {
+		poll(w, r.PathValue("id"), "ended", "in_progress", "processing_status")
 	})
-	mux.HandleFunc("GET /v1/messages/batches/{id}/results", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, strings.Join(s.lines, "\n"))
+	mux.HandleFunc("GET /v1/messages/batches/{id}/results", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, s.answers(r.PathValue("id")))
 	})
 	cancel := func(w http.ResponseWriter, _ *http.Request) {
 		s.mu.Lock()
@@ -121,15 +167,15 @@ func newServer(t *testing.T) *server {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		var texts []string
-		s.lines, s.asked = nil, 0
-		for lines := bufio.NewScanner(file); lines.Scan(); {
+		var lines []string
+		for scan := bufio.NewScanner(file); scan.Scan(); {
 			var l struct {
 				CustomID string `json:"custom_id"`
 				Method   string
 				URL      string
 				Body     json.RawMessage
 			}
-			require.NoError(t, json.Unmarshal(lines.Bytes(), &l))
+			require.NoError(t, json.Unmarshal(scan.Bytes(), &l))
 			assert.Equal(t, "POST /v1/responses", l.Method+" "+l.URL)
 			text := "?"
 			for _, known := range []string{"one", "two", "three"} {
@@ -148,26 +194,31 @@ func newServer(t *testing.T) *server {
 				line = anyMap{"custom_id": l.CustomID, "error": anyMap{"code": "batch_expired"}}
 			}
 			raw, _ := json.Marshal(line)
-			s.lines = append(s.lines, string(raw))
+			lines = append(lines, string(raw))
 		}
-		s.batches = append(s.batches, texts)
-		_, _ = io.WriteString(w, `{"id":"in"}`)
+		_, _ = fmt.Fprintf(w, `{"id":"in-b%d"}`, s.add(texts, lines))
 	})
 	mux.HandleFunc("POST /v1/batches", func(w http.ResponseWriter, r *http.Request) {
+		if refuses(w) {
+			return
+		}
 		var in map[string]string
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&in))
-		assert.Equal(t, map[string]string{"input_file_id": "in", "endpoint": "/v1/responses", "completion_window": "24h"}, in)
-		_, _ = io.WriteString(w, `{"id":"b1"}`)
+		id, ok := strings.CutPrefix(in["input_file_id"], "in-")
+		assert.True(t, ok)
+		delete(in, "input_file_id")
+		assert.Equal(t, map[string]string{"endpoint": "/v1/responses", "completion_window": "24h"}, in)
+		_, _ = fmt.Fprintf(w, `{"id":%q}`, id)
 	})
-	mux.HandleFunc("GET /v1/batches/{id}", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /v1/batches/{id}", func(w http.ResponseWriter, r *http.Request) {
 		done := "completed"
 		if s.status != "" {
 			done = s.status
 		}
-		poll(w, done, "in_progress", "status")
+		poll(w, r.PathValue("id"), done, "in_progress", "status")
 	})
-	mux.HandleFunc("GET /v1/files/out/content", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, strings.Join(s.lines, "\n"))
+	mux.HandleFunc("GET /v1/files/{file}/content", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, s.answers(strings.TrimPrefix(r.PathValue("file"), "out-")))
 	})
 	mux.HandleFunc("POST /v1/batches/{id}/cancel", cancel)
 	s.Server = httptest.NewServer(mux)
@@ -195,6 +246,7 @@ func (s *server) batched(t *testing.T, typ string, opts Options) *Provider {
 	host, err := url.Parse(s.URL)
 	require.NoError(t, err)
 	b.transport.apis[host.Host] = map[string]api{"claude": claude{}, "openai": openAI{}}[typ]
+	b.transport.retryAfter = time.Millisecond
 	t.Cleanup(func() { _ = b.Close() })
 	return b
 }
@@ -303,7 +355,7 @@ func TestPredict_BatchFails(t *testing.T) {
 func TestPredict_PollFails(t *testing.T) {
 	forEachAPI(t, func(t *testing.T, typ string) {
 		s := newServer(t)
-		s.polls = []int{503, 429, 500}
+		s.polls = []int{503, 429, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500}
 		_, err := s.batched(t, typ, Options{}).Predict(t.Context(), ask("one"))
 		require.NoError(t, err)
 
@@ -313,6 +365,81 @@ func TestPredict_PollFails(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "403")
 	})
+}
+
+// Sending a batch is tried again when the provider could not take it, for a while.
+func TestPredict_SendFails(t *testing.T) {
+	forEachAPI(t, func(t *testing.T, typ string) {
+		s := newServer(t)
+		s.sends = []int{529, 429, 503}
+		for _, got := range askAll(s.batched(t, typ, Options{}), "one", "two") {
+			require.NoError(t, got.err)
+		}
+		assert.Len(t, s.texts(), 1, "the file is sent once")
+
+		for _, tt := range []struct{ status, times, left int }{{400, 2, 1}, {503, 7, 1}} {
+			s = newServer(t)
+			s.sends = slices.Repeat([]int{tt.status}, tt.times)
+			_, err := s.batched(t, typ, Options{}).Predict(t.Context(), ask("one"))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), fmt.Sprint(tt.status))
+			assert.Len(t, s.sends, tt.left)
+		}
+	})
+}
+
+// A batch the provider has no room for is sent again when another is done.
+func TestPredict_QueueFull(t *testing.T) {
+	s := newServer(t)
+	s.full = 2
+	for _, got := range askAll(s.batched(t, "openai", Options{MaxRequests: 1}), "one", "two", "three") {
+		require.NoError(t, got.err)
+	}
+
+	s = newServer(t)
+	s.full = 100
+	_, err := s.batched(t, "openai", Options{}).Predict(t.Context(), ask("one"))
+	require.ErrorIs(t, err, errQueueFull)
+	assert.Contains(t, err.Error(), "too much queued")
+}
+
+// When the context ends while a batch is sent, the batch is canceled all the same, before
+// Close returns.
+func TestPredict_CanceledWhileSending(t *testing.T) {
+	forEachAPI(t, func(t *testing.T, typ string) {
+		s := newServer(t)
+		s.never, s.stall = true, make(chan struct{})
+		var sent []Submitted
+		p := s.batched(t, typ, Options{OnSubmit: func(b Submitted) { sent = append(sent, b) }})
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		defer cancel()
+		_, err := p.Predict(ctx, ask("one"))
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		close(s.stall)
+		require.NoError(t, p.Close())
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		assert.True(t, s.canceled)
+		assert.Equal(t, []Submitted{{ID: "b1", Requests: 1}}, sent)
+	})
+}
+
+// A rate limit holds no call back from its batch.
+func TestNew_DropsTheRateLimit(t *testing.T) {
+	s := newServer(t)
+	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{ID: "p", Type: "claude", Model: "claude-haiku-4-5",
+		BaseURL: s.URL + "/v1", Credential: credentials.NewAPIKeyCredential("k"),
+		RateLimit: providers.RateLimitOptions{RequestsPerSecond: 0.001, Burst: 1}})
+	require.NoError(t, err)
+	b, err := New(p, Options{Gather: 30 * time.Millisecond, PollInterval: 10 * time.Millisecond})
+	require.NoError(t, err)
+	host, err := url.Parse(s.URL)
+	require.NoError(t, err)
+	b.transport.apis[host.Host] = claude{}
+	for _, got := range askAll(b, "one", "two", "three") {
+		require.NoError(t, got.err)
+	}
+	assert.Len(t, s.texts(), 1)
 }
 
 // A call whose context ends returns. The batch is canceled once nobody waits for it.

@@ -3574,7 +3574,7 @@ type EndpointResolver interface {
 ```
 
 <a name="EvaluateAllOption"></a>
-## type [EvaluateAllOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L16>)
+## type [EvaluateAllOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L21>)
 
 EvaluateAllOption configures [EvaluateAll](<#EvaluateAll>).
 
@@ -3583,7 +3583,7 @@ type EvaluateAllOption func(*evaluateAllConfig)
 ```
 
 <a name="EvaluateAtOnce"></a>
-### func [EvaluateAtOnce](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L23>)
+### func [EvaluateAtOnce](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L28>)
 
 ```go
 func EvaluateAtOnce(n int) EvaluateAllOption
@@ -3716,7 +3716,7 @@ type EvaluateOpts struct {
 ```
 
 <a name="Evaluated"></a>
-## type [Evaluated](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L28-L31>)
+## type [Evaluated](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L33-L36>)
 
 Evaluated is what [EvaluateAll](<#EvaluateAll>) found of one conversation: what [Evaluate](<#Evaluate>) returns.
 
@@ -3728,7 +3728,7 @@ type Evaluated struct {
 ```
 
 <a name="EvaluateAll"></a>
-### func [EvaluateAll](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L49>)
+### func [EvaluateAll](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L59>)
 
 ```go
 func EvaluateAll(ctx context.Context, conversations []EvaluateOpts, opts ...EvaluateAllOption) []Evaluated
@@ -3747,7 +3747,9 @@ for i := range conversations {
 found := sdk.EvaluateAll(ctx, conversations)
 ```
 
-The checks of a conversation run at the same time too, so one cannot read the result of another \(evals.WithConcurrentEvals\). A check may take 25 hours unless EvaluateOpts.Timeout says otherwise.
+The checks of a conversation run at the same time too, so one cannot read the result of another \(evals.WithConcurrentEvals\). A check may take 50 hours unless EvaluateOpts.Timeout says otherwise.
+
+All of them start at once, whatever they are: with many conversations, evaluate checks that start a process or call a service apart from the judged ones, a few conversations at a time \([EvaluateAtOnce](<#EvaluateAtOnce>)\). An EvaluateOpts.EventBus gets the results of a batch all together too, and drops what its buffers do not hold; what is returned is complete.
 
 <a name="Governance"></a>
 ## type [Governance](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/governance.go#L13>)

@@ -38,7 +38,7 @@ type Options struct {
 	MaxRequests int
 	// PollInterval is how often to ask whether a batch is done. Zero is 30 seconds.
 	PollInterval time.Duration
-	// OnSubmit, when set, is told of each batch that was sent. The provider keeps the
+	// OnSubmit, when set, is told of each batch that was sent, one at a time. The provider keeps the
 	// answers for some time, so its id is what to find them by if the process stops.
 	OnSubmit func(Submitted)
 }
@@ -67,6 +67,7 @@ type transportSetter interface {
 	SetHTTPTransport(http.RoundTripper)
 	GetHTTPClient() *http.Client
 	SetHTTPTimeout(time.Duration)
+	SetRateLimit(rps float64, burst int)
 }
 
 // Provider is a provider whose Predict calls are sent in batches.
@@ -83,8 +84,7 @@ type Provider struct {
 // that its model does not take a parameter, such as temperature, does so from a whole batch
 // here, and sends it again: name such parameters in ProviderSpec.UnsupportedParams.
 //
-// A streamed call is not batched, and is
-// charged in full.
+// A streamed call is not batched, and is charged in full. A rate limit of p is dropped.
 func New(p providers.Provider, opts Options) (*Provider, error) {
 	if p == nil {
 		return nil, errors.New("batch: a provider is required")
@@ -102,9 +102,13 @@ func New(p providers.Provider, opts Options) (*Provider, error) {
 	if opts.MaxRequests <= 0 {
 		opts.MaxRequests = defaultMaxRequests
 	}
-	t := &transport{next: base.ClientTransport(settable.GetHTTPClient()), opts: opts, apis: map[string]api{
-		"api.anthropic.com": claude{}, "api.openai.com": openAI{},
-	}, open: map[string]*group{}}
+	// A rate limit is for requests: a call here makes none, and a batch few.
+	settable.SetRateLimit(0, 0)
+	t := &transport{
+		next: base.ClientTransport(settable.GetHTTPClient()), opts: opts, retryAfter: time.Second,
+		apis: map[string]api{"api.anthropic.com": claude{}, "api.openai.com": openAI{}},
+		open: map[string]*group{},
+	}
 	settable.SetHTTPTimeout(0) // a call takes as long as its batch
 	settable.SetHTTPTransport(t)
 	return &Provider{Provider: p, transport: t}, nil
@@ -118,6 +122,17 @@ func (p *Provider) Predict(
 	resp, err := p.Provider.Predict(ctx, req)
 	resp.CostInfo = atBatchPrice(resp.CostInfo)
 	return resp, err
+}
+
+// closeTimeout is how long Close waits for the batches nobody waits for to be canceled.
+const closeTimeout = time.Minute
+
+// Close implements providers.Provider. When the context of the calls ended, it waits until
+// their batches are canceled, for a minute at most: without that, a program that ends right
+// away leaves them running, and paid for.
+func (p *Provider) Close() error {
+	p.transport.finish(closeTimeout)
+	return p.Provider.Close()
 }
 
 func atBatchPrice(c *types.CostInfo) *types.CostInfo {

@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
@@ -19,8 +21,15 @@ import (
 
 const (
 	maxBatchBytes = 100 << 20 // under both providers' limits
-	maxPollErrors = 10        // in a row, before a batch is given up
-	cancelTimeout = 30 * time.Second
+
+	// requestTimeout bounds a request to the batch API, and transferTimeout one that sends
+	// or reads a whole batch.
+	requestTimeout  = 2 * time.Minute
+	transferTimeout = 30 * time.Minute
+
+	// sendAttempts is how often a request that sends a batch is made before it fails, each
+	// a longer time after the last.
+	sendAttempts = 6
 
 	contentJSON = "application/json"
 )
@@ -64,6 +73,8 @@ type caller struct {
 	path   string // of the calls, such as /v1/messages
 	origin string
 	header http.Header
+
+	retryAfter time.Duration // before the second attempt to send, half of it
 }
 
 // transport gathers the requests it is given and sends them in batches.
@@ -72,8 +83,15 @@ type transport struct {
 	opts Options
 	apis map[string]api // by host
 
+	retryAfter time.Duration
+
 	mu   sync.Mutex
 	open map[string]*group // being gathered, by what their calls have in common
+
+	running  sync.WaitGroup // the groups being sent or awaited
+	telling  sync.Mutex     // held for OnSubmit
+	inFlight atomic.Int32   // the batches the provider has
+	queue    sync.Mutex     // held by the group that is sent again, when it had too many
 }
 
 // RoundTrip implements http.RoundTripper. It returns when the batch the request is part of
@@ -103,7 +121,7 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	w := &waiting{line: line{body: body}, ctx: req.Context(), answer: make(chan result, 1)}
 	t.add(w, call.Model, &caller{
 		api: provider, next: next, header: req.Header.Clone(),
-		origin: req.URL.Scheme + "://" + req.URL.Host, path: req.URL.Path,
+		origin: req.URL.Scheme + "://" + req.URL.Host, path: req.URL.Path, retryAfter: t.retryAfter,
 	})
 	select {
 	case <-req.Context().Done():
@@ -163,7 +181,11 @@ func (t *transport) add(w *waiting, model string, c *caller) {
 func (t *transport) sendLocked(key string, g *group) {
 	g.timer.Stop()
 	delete(t.open, key)
-	go t.run(g)
+	t.running.Add(1)
+	go func() {
+		defer t.running.Done()
+		t.run(g)
+	}()
 }
 
 // key is what calls must have in common to be in one batch: where they go, for which
@@ -225,22 +247,50 @@ func untilAllGone(calls []*waiting) (context.Context, context.CancelFunc) {
 	return ctx, cancel
 }
 
+// process sends calls as a batch, and again when the provider had too many calls queued.
 func (t *transport) process(ctx context.Context, c *caller, calls []*waiting) (map[string]answer, error) {
 	lines := make([]line, len(calls))
 	for i, w := range calls {
 		lines[i] = w.line
 	}
-	id, err := c.api.submit(ctx, c, lines)
+	answers, err := t.once(ctx, c, lines)
+	if !errors.Is(err, errQueueFull) {
+		return answers, err
+	}
+	// One group at a time is sent again, once another batch may have made room.
+	t.queue.Lock()
+	defer t.queue.Unlock()
+	for errors.Is(err, errQueueFull) && t.inFlight.Load() > 0 {
+		if waitErr := wait(ctx, t.opts.PollInterval); waitErr != nil {
+			return nil, waitErr
+		}
+		logger.Info("batch is sent again: the provider had too many calls queued", "calls", len(calls))
+		answers, err = t.once(ctx, c, lines)
+	}
+	if errors.Is(err, errQueueFull) { // the last ones to wait for are done
+		answers, err = t.once(ctx, c, lines)
+	}
+	return answers, err
+}
+
+// once sends lines as a batch and awaits it.
+func (t *transport) once(ctx context.Context, c *caller, lines []line) (map[string]answer, error) {
+	// The callers may go while it is sent. The provider may have it by then, so it is sent
+	// to the end, to know its id.
+	id, err := c.api.submit(context.WithoutCancel(ctx), c, lines)
 	if err != nil {
-		return nil, fmt.Errorf("batch: sending %d calls: %w", len(calls), err)
+		return nil, fmt.Errorf("batch: sending %d calls: %w", len(lines), err)
 	}
-	logger.Info("batch sent", "id", id, "calls", len(calls))
-	if t.opts.OnSubmit != nil {
-		t.opts.OnSubmit(Submitted{ID: id, Requests: len(calls)})
-	}
+	t.inFlight.Add(1)
+	defer t.inFlight.Add(-1)
+	logger.Info("batch sent", "id", id, "calls", len(lines))
+	t.tell(Submitted{ID: id, Requests: len(lines)})
 	answers, err := t.await(ctx, c, id)
 	if ctx.Err() != nil {
-		cancelBatch(ctx, c, id)
+		// Nobody waits for it any more: do not pay for the rest of it.
+		if cancelErr := c.api.cancel(context.WithoutCancel(ctx), c, id); cancelErr != nil {
+			logger.Warn("batch could not be canceled", "id", id, "error", cancelErr)
+		}
 		return nil, ctx.Err()
 	}
 	if err != nil {
@@ -249,37 +299,61 @@ func (t *transport) process(ctx context.Context, c *caller, calls []*waiting) (m
 	return answers, nil
 }
 
-// await asks for the batch until it is done.
+func (t *transport) tell(b Submitted) {
+	if t.opts.OnSubmit == nil {
+		return
+	}
+	t.telling.Lock()
+	defer t.telling.Unlock()
+	t.opts.OnSubmit(b)
+}
+
+// await asks for the batch until it is done. A provider that cannot be reached is asked
+// again for as long as somebody waits: the batch goes on, and is paid for.
 func (t *transport) await(ctx context.Context, c *caller, id string) (map[string]answer, error) {
-	failed := 0
 	for {
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(t.opts.PollInterval):
-		}
-		answers, done, err := c.api.results(ctx, c, id)
-		if err == nil {
-			if done {
-				return answers, nil
-			}
-			failed = 0
-			continue
-		}
-		failed++
-		if failed >= maxPollErrors || !worthRetrying(err) {
+		if err := wait(ctx, t.opts.PollInterval); err != nil {
 			return nil, err
 		}
-		logger.Warn("batch could not be read; trying again", "id", id, "error", err)
+		answers, done, err := c.api.results(ctx, c, id)
+		switch {
+		case err == nil && done:
+			return answers, nil
+		case err != nil && !worthRetrying(err):
+			return nil, err
+		case err != nil:
+			logger.Warn("batch could not be read; trying again", "id", id, "error", err)
+		}
 	}
 }
 
-// cancelBatch stops a batch that nobody waits for any more, to not pay for the rest of it.
-func cancelBatch(ctx context.Context, c *caller, id string) {
-	stop, done := context.WithTimeout(context.WithoutCancel(ctx), cancelTimeout)
-	defer done()
-	if err := c.api.cancel(stop, c, id); err != nil {
-		logger.Warn("batch could not be canceled", "id", id, "error", err)
+func wait(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+// finish sends what is being gathered and waits for all groups to end, for at most d. Those
+// nobody waits for are not sent, or canceled.
+func (t *transport) finish(d time.Duration) {
+	t.mu.Lock()
+	for key, g := range t.open {
+		t.sendLocked(key, g)
+	}
+	t.mu.Unlock()
+	ended := make(chan struct{})
+	go func() {
+		t.running.Wait()
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(d):
 	}
 }
 
@@ -291,16 +365,19 @@ type statusError struct {
 
 func (e *statusError) Error() string { return fmt.Sprintf("status %d: %s", e.status, e.body) }
 
+// errQueueFull is a batch the provider refused as it has too many calls queued already.
+var errQueueFull = errors.New("the provider has too many calls queued for the model")
+
 // failedBatch is a batch the provider did not process at all.
 type failedBatch struct{ reason string }
 
-func (e *failedBatch) Error() string { return e.reason }
+func (e *failedBatch) Error() string { return "the provider refused it: " + e.reason }
 
-// worthRetrying reports whether reading a batch may work later: not when the provider
-// refused, or gave the batch up.
+// worthRetrying reports whether a request may work later: not when the provider refused, or
+// gave the batch up.
 func worthRetrying(err error) bool {
 	var gone *failedBatch
-	if errors.As(err, &gone) {
+	if errors.As(err, &gone) || errors.Is(err, errQueueFull) {
 		return false
 	}
 	var status *statusError
@@ -311,58 +388,87 @@ func worthRetrying(err error) bool {
 // maxErrorBody is how much of an error's body is reported.
 const maxErrorBody = 1000
 
-// do makes a request to the API with the headers of the calls, and returns the body of its
-// answer, for the caller to close.
-func (c *caller) do(ctx context.Context, method, path, contentType string, body io.Reader) (io.ReadCloser, error) {
-	req, err := http.NewRequestWithContext(ctx, method, c.origin+path, body)
+// request is one to the batch API.
+type request struct {
+	method, path, contentType string
+	body                      []byte
+	timeout                   time.Duration
+}
+
+// do makes req with the headers of the calls, and returns the body of its answer.
+func (c *caller) do(ctx context.Context, req *request) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, req.timeout)
+	defer cancel()
+	r, err := http.NewRequestWithContext(ctx, req.method, c.origin+req.path, bytes.NewReader(req.body))
 	if err != nil {
 		return nil, err
 	}
-	req.Header = c.header.Clone()
-	req.Header.Del("Content-Length")
-	req.Header.Del("Content-Type")
-	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
+	r.Header = c.header.Clone()
+	r.Header.Del("Content-Length")
+	r.Header.Del("Content-Type")
+	if req.contentType != "" {
+		r.Header.Set("Content-Type", req.contentType)
 	}
-	resp, err := c.next.RoundTrip(req)
+	resp, err := c.next.RoundTrip(r)
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 { //nolint:mnd // 2xx
-		defer func() { _ = resp.Body.Close() }()
 		text, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 		return nil, &statusError{status: resp.StatusCode, body: string(text)}
 	}
-	return resp.Body, nil
+	return io.ReadAll(resp.Body)
 }
 
-// doJSON is do for an answer that is JSON.
-func (c *caller) doJSON(ctx context.Context, method, path string, in, out any) error {
-	var body io.Reader
-	contentType := ""
-	if in != nil {
-		raw, err := json.Marshal(in)
-		if err != nil {
+// send is do for a request that makes something, which is tried again when the provider was
+// not reached or answered that it could not take it. After any other failure it may have.
+func (c *caller) send(ctx context.Context, req *request, out any) error {
+	for attempt := 1; ; attempt++ {
+		body, err := c.do(ctx, req)
+		if err == nil {
+			return json.Unmarshal(body, out)
+		}
+		var status *statusError
+		var dial *net.OpError
+		notTaken := errors.As(err, &status) && worthRetrying(err) || errors.As(err, &dial) && dial.Op == "dial"
+		if !notTaken || attempt == sendAttempts {
 			return err
 		}
-		body, contentType = bytes.NewReader(raw), contentJSON
+		logger.Warn("batch could not be sent; trying again", "error", err)
+		if waitErr := wait(ctx, c.retryAfter<<attempt); waitErr != nil {
+			return waitErr
+		}
 	}
-	resp, err := c.do(ctx, method, path, contentType, body)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = resp.Close() }()
-	return json.NewDecoder(resp).Decode(out)
 }
 
-// eachLine calls fn with each line of a JSON-lines file at path.
-func (c *caller) eachLine(ctx context.Context, path string, fn func(dec *json.Decoder) error) error {
-	body, err := c.do(ctx, http.MethodGet, path, "", http.NoBody)
+// sendJSON is send with a JSON body.
+func (c *caller) sendJSON(ctx context.Context, path string, timeout time.Duration, in, out any) error {
+	raw, err := json.Marshal(in)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = body.Close() }()
-	for dec := json.NewDecoder(body); ; {
+	return c.send(ctx, &request{
+		method: http.MethodPost, path: path, contentType: contentJSON, body: raw, timeout: timeout,
+	}, out)
+}
+
+// get reads the JSON at path.
+func (c *caller) get(ctx context.Context, path string, out any) error {
+	body, err := c.do(ctx, &request{method: http.MethodGet, path: path, timeout: requestTimeout})
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(body, out)
+}
+
+// eachLine calls fn for each line of the JSON-lines file at path.
+func (c *caller) eachLine(ctx context.Context, path string, fn func(dec *json.Decoder) error) error {
+	body, err := c.do(ctx, &request{method: http.MethodGet, path: path, timeout: transferTimeout})
+	if err != nil {
+		return err
+	}
+	for dec := json.NewDecoder(bytes.NewReader(body)); ; {
 		if err := fn(dec); errors.Is(err, io.EOF) {
 			return nil
 		} else if err != nil {

@@ -2,15 +2,20 @@ package sdk
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 )
 
 // evaluateAllTimeout is how long an eval of [EvaluateAll] may take when its
-// EvaluateOpts.Timeout does not say: as long as a batch may, and the time around it.
-const evaluateAllTimeout = 25 * time.Hour
+// EvaluateOpts.Timeout does not say: as long as two batches may, as a judge can need a
+// second one (batch.New), and the time around them.
+const evaluateAllTimeout = 50 * time.Hour
 
 // EvaluateAllOption configures [EvaluateAll].
 type EvaluateAllOption func(*evaluateAllConfig)
@@ -44,8 +49,13 @@ type Evaluated struct {
 //	found := sdk.EvaluateAll(ctx, conversations)
 //
 // The checks of a conversation run at the same time too, so one cannot read the result of
-// another (evals.WithConcurrentEvals). A check may take 25 hours unless
+// another (evals.WithConcurrentEvals). A check may take 50 hours unless
 // EvaluateOpts.Timeout says otherwise.
+//
+// All of them start at once, whatever they are: with many conversations, evaluate checks
+// that start a process or call a service apart from the judged ones, a few conversations
+// at a time ([EvaluateAtOnce]). An EvaluateOpts.EventBus gets the results of a batch all
+// together too, and drops what its buffers do not hold; what is returned is complete.
 func EvaluateAll(ctx context.Context, conversations []EvaluateOpts, opts ...EvaluateAllOption) []Evaluated {
 	cfg := evaluateAllConfig{}
 	for _, opt := range opts {
@@ -54,6 +64,8 @@ func EvaluateAll(ctx context.Context, conversations []EvaluateOpts, opts ...Eval
 	if cfg.atOnce <= 0 {
 		cfg.atOnce = len(conversations)
 	}
+	conversations = slices.Clone(conversations)
+	defer traceTogether(conversations)()
 	out := make([]Evaluated, len(conversations))
 	slots := make(chan struct{}, max(cfg.atOnce, 1))
 	var all sync.WaitGroup
@@ -73,4 +85,33 @@ func EvaluateAll(ctx context.Context, conversations []EvaluateOpts, opts ...Eval
 	}
 	all.Wait()
 	return out
+}
+
+// traceTogether wires tracing once for all the conversations that share an event bus and a
+// tracer provider: a listener for each would trace every conversation's evals. It returns
+// what releases it.
+func traceTogether(conversations []EvaluateOpts) (release func()) {
+	type tracing struct {
+		bus    events.Bus
+		tracer trace.TracerProvider
+	}
+	wired := map[tracing]events.Bus{}
+	var releases []func()
+	for i := range conversations {
+		one := &conversations[i]
+		if one.TracerProvider == nil {
+			continue
+		}
+		key := tracing{one.EventBus, one.TracerProvider}
+		if _, ok := wired[key]; !ok {
+			releases = append(releases, initEvalTracing(one)) // sets a bus when there is none
+			wired[key] = one.EventBus
+		}
+		one.EventBus, one.TracerProvider = wired[key], nil
+	}
+	return func() {
+		for _, fn := range releases {
+			fn()
+		}
+	}
 }
