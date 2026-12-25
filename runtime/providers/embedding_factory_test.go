@@ -177,13 +177,13 @@ func TestCreateEmbeddingProviderFromSpec_OpenAIWithAPIKey(t *testing.T) {
 
 func TestRegisterEmbeddingProviderFactory_OverwritesSilently(t *testing.T) {
 	called := false
-	providers.RegisterEmbeddingProviderFactory("test-overwrite",
+	providers.RegisterEmbeddingProviderFactory("stub-overwrite",
 		func(_ providers.EmbeddingProviderSpec) (providers.EmbeddingProvider, error) {
 			called = true
 			return nil, nil
 		},
 	)
-	_, _ = providers.CreateEmbeddingProviderFromSpec(providers.EmbeddingProviderSpec{Type: "test-overwrite"})
+	_, _ = providers.CreateEmbeddingProviderFromSpec(providers.EmbeddingProviderSpec{Type: "stub-overwrite"})
 	if !called {
 		t.Fatal("registered factory was not called")
 	}
