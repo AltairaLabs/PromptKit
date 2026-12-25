@@ -248,3 +248,18 @@ func TestShortened(t *testing.T) {
 		{Tool: "read", Args: json.RawMessage(`{"n":3}`), Text: "page 3"},
 	}, Shortened(msgs))
 }
+
+// The provider, or a hook, may still hold what it was sent, so that is not written to: when
+// nothing is folded, it is the conversation itself.
+func TestKeepEdits_LeavesWhatWasSent(t *testing.T) {
+	msgs := []types.Message{{Role: "user", Content: "one"}, {Role: "user", Content: "two"}}
+	sent := ModelView(msgs)
+	held := &sent[0]
+	require.Same(t, &msgs[0], held)
+
+	edited := slices.Clone(sent)
+	edited[0].Content = "redacted"
+	got := KeepEdits(msgs, edited)
+	assert.Equal(t, []string{"redacted", "two"}, []string{got[0].Content, got[1].Content})
+	assert.Equal(t, "one", held.Content)
+}
