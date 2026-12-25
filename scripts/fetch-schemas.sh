@@ -33,6 +33,6 @@ FILES=(
 mkdir -p "$DEST/common"
 echo "Fetching schemas from AltairaLabs/promptarena@${REF} -> ${DEST}"
 for f in "${FILES[@]}"; do
-  curl -fsSL "$BASE/$f" -o "$DEST/$f"
+  curl -fsSL --retry 5 "$BASE/$f" -o "$DEST/$f" # a 503 must not fail a docs deployment
 done
 echo "✓ Fetched ${#FILES[@]} schema files"
