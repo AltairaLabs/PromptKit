@@ -830,7 +830,7 @@ func DescribeGovernance(g *Governance) string
 DescribeGovernance renders a declaration as a short human\-readable summary, listing only the fields the pack actually declares.
 
 <a name="Evaluate"></a>
-## func [Evaluate](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate.go#L174>)
+## func [Evaluate](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate.go#L175>)
 
 ```go
 func Evaluate(ctx context.Context, opts EvaluateOpts) ([]evals.EvalResult, error)
@@ -892,7 +892,7 @@ The registries are populated by package init\(\), which means the answer depends
 Intended for deploy\-time and boot\-time validation — a caller can check a configured type without constructing a provider and string\-matching the error. See ValidateOptions to check a whole option set.
 
 <a name="ValidateEvalTypes"></a>
-## func [ValidateEvalTypes](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate.go#L459>)
+## func [ValidateEvalTypes](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate.go#L462>)
 
 ```go
 func ValidateEvalTypes(opts ValidateEvalTypesOpts) ([]evals.EvalDef, error)
@@ -3574,7 +3574,7 @@ type EndpointResolver interface {
 ```
 
 <a name="EvaluateAllOption"></a>
-## type [EvaluateAllOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L21>)
+## type [EvaluateAllOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L23>)
 
 EvaluateAllOption configures [EvaluateAll](<#EvaluateAll>).
 
@@ -3583,16 +3583,16 @@ type EvaluateAllOption func(*evaluateAllConfig)
 ```
 
 <a name="EvaluateAtOnce"></a>
-### func [EvaluateAtOnce](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L28>)
+### func [EvaluateAtOnce](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L34>)
 
 ```go
 func EvaluateAtOnce(n int) EvaluateAllOption
 ```
 
-EvaluateAtOnce sets how many conversations are evaluated at the same time. The default is all of them, which is what a judge that sends its calls in batches wants. Set it for a judge that answers each call by itself, to stay within its rate limit.
+EvaluateAtOnce sets how many checks of all conversations together run at the same time, without those whose judge sends its calls in batches: they all wait together. It keeps checks that start a process or call a service, and a judge that answers each call by itself, within what the machine and the service take. The default is 16.
 
 <a name="EvaluateOpts"></a>
-## type [EvaluateOpts](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate.go#L24-L161>)
+## type [EvaluateOpts](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate.go#L24-L162>)
 
 EvaluateOpts configures standalone eval execution.
 
@@ -3716,7 +3716,7 @@ type EvaluateOpts struct {
 ```
 
 <a name="Evaluated"></a>
-## type [Evaluated](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L33-L36>)
+## type [Evaluated](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L39-L42>)
 
 Evaluated is what [EvaluateAll](<#EvaluateAll>) found of one conversation: what [Evaluate](<#Evaluate>) returns.
 
@@ -3728,13 +3728,13 @@ type Evaluated struct {
 ```
 
 <a name="EvaluateAll"></a>
-### func [EvaluateAll](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L59>)
+### func [EvaluateAll](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L69>)
 
 ```go
 func EvaluateAll(ctx context.Context, conversations []EvaluateOpts, opts ...EvaluateAllOption) []Evaluated
 ```
 
-EvaluateAll evaluates many recorded conversations, all at the same time, and returns what was found of each, in order. Use it with a judge that sends its calls in batches, which costs half as much and can take hours:
+EvaluateAll evaluates many recorded conversations at the same time, and returns what was found of each, in order. Use it with a judge that sends its calls in batches, which costs half as much and can take hours:
 
 ```
 judge, err := batch.New(provider, batch.Options{})
@@ -3749,7 +3749,11 @@ found := sdk.EvaluateAll(ctx, conversations)
 
 The checks of a conversation run at the same time too, so one cannot read the result of another \(evals.WithConcurrentEvals\). A check may take 50 hours unless EvaluateOpts.Timeout says otherwise.
 
-All of them start at once, whatever they are: with many conversations, evaluate checks that start a process or call a service apart from the judged ones, a few conversations at a time \([EvaluateAtOnce](<#EvaluateAtOnce>)\). An EvaluateOpts.EventBus gets the results of a batch all together too, and drops what its buffers do not hold; what is returned is complete.
+Checks whose judge sends its calls in batches all start at once. Of all others, [EvaluateAtOnce](<#EvaluateAtOnce>) run at a time. To run only some checks, a batch of the judged ones for one, give them a group in the pack and name it in EvaluateOpts.EvalGroups.
+
+A check that got no answer has Error set, and a score of 0 with it.
+
+An EvaluateOpts.EventBus gets the results of a batch all together, and drops what its buffers do not hold; what is returned is complete.
 
 <a name="Governance"></a>
 ## type [Governance](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/governance.go#L13>)
@@ -8607,7 +8611,7 @@ func DefaultVADModeConfig() *VADModeConfig
 DefaultVADModeConfig returns sensible defaults for VAD mode.
 
 <a name="ValidateEvalTypesOpts"></a>
-## type [ValidateEvalTypesOpts](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate.go#L419-L447>)
+## type [ValidateEvalTypesOpts](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate.go#L422-L450>)
 
 ValidateEvalTypesOpts configures eval type validation.
 

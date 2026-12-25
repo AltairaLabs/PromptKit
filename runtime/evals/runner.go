@@ -29,7 +29,7 @@ type EvalRunner struct {
 	// defaultSample is the sample rate for a sampled eval with no
 	// sample_percentage of its own; nil means DefaultSamplePercentage.
 	defaultSample *float64
-	concurrent    bool // WithConcurrentEvals
+	start         func(context.Context, *EvalDef) (end func()) // WithConcurrentEvals; nil runs them in order
 }
 
 // RunnerOption configures an EvalRunner.
@@ -39,8 +39,15 @@ type RunnerOption func(*EvalRunner)
 // another, for evals that wait long, such as judges whose calls go out in batches. An eval
 // then does not see the results of the ones before it in EvalContext.PriorResults, only
 // what was there already, so a guardrail_triggered check does not find another eval.
-func WithConcurrentEvals() RunnerOption {
-	return func(r *EvalRunner) { r.concurrent = true }
+//
+// start, when not nil, is called before each eval, and may wait until there is room for it.
+// The eval's timeout begins when it returns. What it returns is called when the eval ends.
+func WithConcurrentEvals(start func(ctx context.Context, def *EvalDef) (end func())) RunnerOption {
+	return func(r *EvalRunner) {
+		if r.start = start; start == nil {
+			r.start = func(context.Context, *EvalDef) func() { return func() {} }
+		}
+	}
 }
 
 // WithTimeout sets the per-eval execution timeout.
@@ -90,7 +97,7 @@ func (r *EvalRunner) Clone() *EvalRunner {
 	clone := &EvalRunner{
 		registry:      r.registry,
 		timeout:       r.timeout,
-		concurrent:    r.concurrent,
+		start:         r.start,
 		rejected:      r.rejected,
 		defaultSample: r.defaultSample,
 	}
@@ -279,7 +286,7 @@ func (r *EvalRunner) runEvals(
 	logger.Debug("evals: running evals", "count", len(defs), "session_id", evalCtx.SessionID)
 	// Preserve any PriorResults seeded by BuildEvalContext (e.g., from
 	// message.Validations) so they're visible to evals in this batch.
-	if r.concurrent {
+	if r.start != nil {
 		return r.runEvalsAtOnce(ctx, defs, evalCtx, trigCtx, scope)
 	}
 	seeded := evalCtx.PriorResults
@@ -315,6 +322,7 @@ func (r *EvalRunner) runEvalsAtOnce(
 		all.Add(1)
 		go func() {
 			defer all.Done()
+			defer r.start(ctx, &defs[i])()
 			own := *evalCtx
 			own.PriorResults = slices.Clone(evalCtx.PriorResults)
 			slots[i] = r.runOne(ctx, &defs[i], &own, trigCtx, scope)

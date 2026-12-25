@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1089,7 +1090,7 @@ func TestWithConcurrentEvals(t *testing.T) {
 		defs = append(defs, EvalDef{ID: fmt.Sprintf("e%d", i), Type: "at_once", Trigger: TriggerEveryTurn, Params: map[string]any{"score": float64(i)}})
 	}
 	evalCtx := &EvalContext{SessionID: "s", TurnIndex: 3, PriorResults: []EvalResult{{EvalID: "guardrail"}}}
-	runner := NewEvalRunner(registry, WithConcurrentEvals()).Clone()
+	runner := NewEvalRunner(registry, WithConcurrentEvals(nil)).Clone()
 	results := runner.RunTurnEvals(context.Background(), defs, evalCtx)
 	require.Len(t, results, n)
 	for i, r := range results {
@@ -1099,4 +1100,29 @@ func TestWithConcurrentEvals(t *testing.T) {
 		assert.Equal(t, 3, r.TurnIndex)
 		assert.Equal(t, 1, <-h.seen)
 	}
+}
+
+// The start of an eval can be held back, and is told when it ends.
+func TestWithConcurrentEvals_Start(t *testing.T) {
+	h := concurrentEval{running: &sync.WaitGroup{}, seen: make(chan int, 6)}
+	h.running.Add(6)
+	registry := NewEmptyEvalTypeRegistry()
+	registry.Register(h)
+	var defs []EvalDef
+	for i := range 6 {
+		defs = append(defs, EvalDef{ID: fmt.Sprint(i), Type: "at_once", Trigger: TriggerEveryTurn, Params: map[string]any{"score": 1.0}})
+	}
+	var started sync.Map
+	var ended atomic.Int32
+	runner := NewEvalRunner(registry, WithTimeout(200*time.Millisecond), WithConcurrentEvals(func(_ context.Context, def *EvalDef) func() {
+		started.Store(def.ID, true)
+		time.Sleep(300 * time.Millisecond) // longer than an eval may take
+		return func() { ended.Add(1) }
+	}))
+	for _, r := range runner.RunTurnEvals(context.Background(), defs, &EvalContext{}) {
+		assert.Empty(t, r.Error)
+		_, ok := started.Load(r.EvalID)
+		assert.True(t, ok)
+	}
+	assert.Equal(t, int32(6), ended.Load())
 }

@@ -519,3 +519,5 @@ func TestNew_Refuses(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `provider "mine"`)
 }
+
+var _ providers.Batched = (*Provider)(nil)

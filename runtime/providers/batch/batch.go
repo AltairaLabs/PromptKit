@@ -129,6 +129,9 @@ func New(p providers.Provider, opts Options) (*Provider, error) {
 	return &Provider{Provider: p, transport: t}, nil
 }
 
+// Batched implements providers.Batched.
+func (*Provider) Batched() {}
+
 // Predict implements providers.Provider. It returns when the batch the call is part of is
 // done, with the cost at the batch price.
 func (p *Provider) Predict(

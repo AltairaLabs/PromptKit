@@ -9,7 +9,9 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/evals/handlers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 )
 
 // evaluateAllTimeout is how long an eval of [EvaluateAll] may take when its
@@ -22,9 +24,13 @@ type EvaluateAllOption func(*evaluateAllConfig)
 
 type evaluateAllConfig struct{ atOnce int }
 
-// EvaluateAtOnce sets how many conversations are evaluated at the same time. The default is
-// all of them, which is what a judge that sends its calls in batches wants. Set it for a
-// judge that answers each call by itself, to stay within its rate limit.
+// defaultAtOnce is how many checks run at the same time that do not wait for a batch.
+const defaultAtOnce = 16
+
+// EvaluateAtOnce sets how many checks of all conversations together run at the same time,
+// without those whose judge sends its calls in batches: they all wait together. It keeps
+// checks that start a process or call a service, and a judge that answers each call by
+// itself, within what the machine and the service take. The default is 16.
 func EvaluateAtOnce(n int) EvaluateAllOption {
 	return func(c *evaluateAllConfig) { c.atOnce = n }
 }
@@ -35,8 +41,8 @@ type Evaluated struct {
 	Err     error
 }
 
-// EvaluateAll evaluates many recorded conversations, all at the same time, and returns what
-// was found of each, in order. Use it with a judge that sends its calls in batches, which
+// EvaluateAll evaluates many recorded conversations at the same time, and returns what was
+// found of each, in order. Use it with a judge that sends its calls in batches, which
 // costs half as much and can take hours:
 //
 //	judge, err := batch.New(provider, batch.Options{})
@@ -52,32 +58,44 @@ type Evaluated struct {
 // another (evals.WithConcurrentEvals). A check may take 50 hours unless
 // EvaluateOpts.Timeout says otherwise.
 //
-// All of them start at once, whatever they are: with many conversations, evaluate checks
-// that start a process or call a service apart from the judged ones, a few conversations
-// at a time ([EvaluateAtOnce]). An EvaluateOpts.EventBus gets the results of a batch all
-// together too, and drops what its buffers do not hold; what is returned is complete.
+// Checks whose judge sends its calls in batches all start at once. Of all others,
+// [EvaluateAtOnce] run at a time. To run only some checks, a batch of the judged ones for
+// one, give them a group in the pack and name it in EvaluateOpts.EvalGroups.
+//
+// A check that got no answer has Error set, and a score of 0 with it.
+//
+// An EvaluateOpts.EventBus gets the results of a batch all together, and drops what its
+// buffers do not hold; what is returned is complete.
 func EvaluateAll(ctx context.Context, conversations []EvaluateOpts, opts ...EvaluateAllOption) []Evaluated {
 	cfg := evaluateAllConfig{}
 	for _, opt := range opts {
 		opt(&cfg)
 	}
 	if cfg.atOnce <= 0 {
-		cfg.atOnce = len(conversations)
+		cfg.atOnce = defaultAtOnce
 	}
 	conversations = slices.Clone(conversations)
 	defer traceTogether(conversations)()
 	out := make([]Evaluated, len(conversations))
-	slots := make(chan struct{}, max(cfg.atOnce, 1))
+	room := make(chan struct{}, cfg.atOnce)
 	var all sync.WaitGroup
 	for i := range conversations {
-		slots <- struct{}{}
 		all.Add(1)
 		go func() {
 			defer all.Done()
-			defer func() { <-slots }()
 			one := conversations[i]
-			one.concurrent = true
 			one.EvalDefs = slices.Clone(one.EvalDefs) // recording metrics fills in defaults
+			one.start = func(ctx context.Context, registry *evals.EvalTypeRegistry, def *evals.EvalDef) func() {
+				if waitsForBatch(&conversations[i], registry, def) {
+					return func() {}
+				}
+				select {
+				case room <- struct{}{}:
+					return func() { <-room }
+				case <-ctx.Done():
+					return func() {}
+				}
+			}
 			if one.Timeout == 0 {
 				one.Timeout = evaluateAllTimeout
 			}
@@ -86,6 +104,29 @@ func EvaluateAll(ctx context.Context, conversations []EvaluateOpts, opts ...Eval
 	}
 	all.Wait()
 	return out
+}
+
+// waitsForBatch reports whether def asks a judge that sends its calls in batches: the
+// provider it names, or else the default judge.
+func waitsForBatch(opts *EvaluateOpts, registry *evals.EvalTypeRegistry, def *evals.EvalDef) bool {
+	checkType, params := evals.UnwrapCheck(def.Type, def.Params)
+	handler, err := registry.Get(checkType)
+	if err != nil || !handlers.RequiresJudge(handler) {
+		return false
+	}
+	if key, _ := params[handlers.ProviderParam].(string); key != "" {
+		if opts.ProviderBinding == nil {
+			return false // JudgeTargets makes a provider for each call
+		}
+		p, err := opts.ProviderBinding.LLM(key)
+		if err != nil {
+			return false
+		}
+		_, batched := p.(providers.Batched)
+		return batched
+	}
+	judge, ok := opts.JudgeProvider.(interface{ Batched() bool })
+	return ok && judge.Batched()
 }
 
 // traceTogether wires tracing once for all the conversations that share an event bus and a

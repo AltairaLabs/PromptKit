@@ -16,6 +16,8 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals/handlers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -28,6 +30,9 @@ type eaJudge struct {
 	full    chan struct{}
 	left    time.Duration
 }
+
+// Batched reports whether it answers only when all calls were made.
+func (j *eaJudge) Batched() bool { return j.want > 0 }
 
 func (j *eaJudge) Judge(ctx context.Context, opts handlers.JudgeOpts) (*handlers.JudgeResult, error) {
 	deadline, _ := ctx.Deadline()
@@ -92,12 +97,96 @@ func TestEvaluateAll(t *testing.T) {
 	assert.Greater(t, judge.left, 24*time.Hour)
 }
 
+// eaBusy is a check that uses the machine, and keeps count of how many run at once.
+type eaBusy struct{ now, most atomic.Int32 }
+
+func (*eaBusy) Type() string { return "busy" }
+func (b *eaBusy) Eval(context.Context, *evals.EvalContext, map[string]any) (*evals.EvalResult, error) {
+	now := b.now.Add(1)
+	defer b.now.Add(-1)
+	for most := b.most.Load(); now > most && !b.most.CompareAndSwap(most, now); most = b.most.Load() {
+	}
+	time.Sleep(2 * time.Millisecond)
+	return &evals.EvalResult{Type: "busy"}, nil
+}
+
+// Only the checks that wait for a batch all start at once. The others run a few at a time
+// next to them, whatever groups the pack gives them.
 func TestEvaluateAll_AtOnce(t *testing.T) {
-	judge := &eaJudge{}
-	found := EvaluateAll(t.Context(), eaConversations(judge, 8), EvaluateAtOnce(2))
-	require.Len(t, found, 8)
-	assert.LessOrEqual(t, judge.most.Load(), int32(4), "two conversations of two checks")
+	const n = 40
+	for _, tt := range []struct {
+		opts []EvaluateAllOption
+		most int32
+	}{{nil, 16}, {[]EvaluateAllOption{EvaluateAtOnce(3)}, 3}} {
+		busy := &eaBusy{}
+		registry := evals.NewEvalTypeRegistry()
+		registry.Register(busy)
+		judge := &eaJudge{want: n * 2, full: make(chan struct{})}
+		conversations := eaConversations(judge, n)
+		for i := range conversations {
+			conversations[i].Registry = registry
+			conversations[i].EvalDefs = append(conversations[i].EvalDefs[:2:2], evals.EvalDef{ID: "busy", Type: "busy",
+				Trigger: evals.TriggerEveryTurn, Groups: []string{"nightly"}})
+		}
+		for _, f := range EvaluateAll(t.Context(), conversations, tt.opts...) {
+			require.NoError(t, f.Err)
+			require.Len(t, f.Results, 3)
+			for _, r := range f.Results {
+				assert.Empty(t, r.Error)
+			}
+		}
+		assert.Equal(t, tt.most, busy.most.Load())
+	}
 	assert.Empty(t, EvaluateAll(t.Context(), nil))
+}
+
+// A judge that answers each call by itself is not asked everything at once.
+func TestEvaluateAll_AtOnceLimitsAJudgeWithoutBatches(t *testing.T) {
+	judge := &eaJudge{}
+	require.Len(t, EvaluateAll(t.Context(), eaConversations(judge, 20), EvaluateAtOnce(2)), 20)
+	assert.LessOrEqual(t, judge.most.Load(), int32(2))
+}
+
+type eaBatched struct{ providers.Provider }
+
+func (eaBatched) Batched() {}
+
+type eaBinding map[string]providers.Provider
+
+func (b eaBinding) LLM(key string) (providers.Provider, error) {
+	if p, ok := b[key]; ok {
+		return p, nil
+	}
+	return nil, evals.ErrUnboundKey
+}
+func (eaBinding) Classifier(string) (any, error) { return nil, evals.ErrUnboundKey }
+
+// Which checks wait for a batch goes by the judge a check asks: the one it names, through
+// an assertion too, or the default one.
+func TestWaitsForBatch(t *testing.T) {
+	batched, plain := eaBatched{mock.NewProvider("b", "m", false)}, mock.NewProvider("p", "m", false)
+	binding := eaBinding{"overnight": batched, "now": plain}
+	registry := evals.NewEvalTypeRegistry()
+	named := func(key string) map[string]any { return map[string]any{"criteria": "x", "provider": key} }
+	for name, tt := range map[string]struct {
+		opts EvaluateOpts
+		def  evals.EvalDef
+		want bool
+	}{
+		"default judge, batched":     {EvaluateOpts{JudgeProvider: handlers.NewProviderJudge(batched)}, evals.EvalDef{Type: "llm_judge"}, true},
+		"default judge, not batched": {EvaluateOpts{JudgeProvider: handlers.NewProviderJudge(plain)}, evals.EvalDef{Type: "llm_judge"}, false},
+		"no judge":                   {EvaluateOpts{}, evals.EvalDef{Type: "llm_judge"}, false},
+		"not a judge's":              {EvaluateOpts{JudgeProvider: handlers.NewProviderJudge(batched)}, evals.EvalDef{Type: "contains"}, false},
+		"unknown":                    {EvaluateOpts{JudgeProvider: handlers.NewProviderJudge(batched)}, evals.EvalDef{Type: "nope"}, false},
+		"named, batched":             {EvaluateOpts{ProviderBinding: binding}, evals.EvalDef{Type: "faithfulness", Params: named("overnight")}, true},
+		"named, not batched": {EvaluateOpts{ProviderBinding: binding, JudgeProvider: handlers.NewProviderJudge(batched)},
+			evals.EvalDef{Type: "faithfulness", Params: named("now")}, false},
+		"named, not bound": {EvaluateOpts{ProviderBinding: binding}, evals.EvalDef{Type: "llm_judge", Params: named("else")}, false},
+		"in an assertion": {EvaluateOpts{JudgeProvider: handlers.NewProviderJudge(batched)}, evals.EvalDef{Type: "assertion",
+			Params: map[string]any{"eval_type": "llm_judge", "eval_params": map[string]any{"criteria": "x"}, "min_score": 0.5}}, true},
+	} {
+		assert.Equal(t, tt.want, waitsForBatch(&tt.opts, registry, &tt.def), name)
+	}
 }
 
 // Conversations that share a bus and a tracer are traced once each.

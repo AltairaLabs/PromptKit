@@ -268,15 +268,17 @@ for i, found := range sdk.EvaluateAll(ctx, conversations) {
 }
 ```
 
-`EvaluateAll` runs every check of every conversation at the same time, so that their judge calls go out together, and returns when all are done. The costs PromptKit reports are at the batch price. In a test of 12 checks, the batch took one minute with `gpt-6-luna` and two with `claude-haiku-5-5`; a large one can take hours.
+`EvaluateAll` runs every check of every conversation at the same time, so that their judge calls go out together, and returns when all are done. The costs PromptKit reports are at the batch price. How long that takes varies a lot: the same 12 checks took one minute once, and were not done after 50 minutes another time.
 
 - Keep the process running until it returns. If it stops, the batch goes on and is paid for: find its answers at the provider by the id `OnSubmit` gave.
 - If `ctx` ends first, the batch is canceled. `judge.Close()` waits until it is.
 - A provider that cannot be reached is asked again until `ctx` ends. A batch it has no room for is sent again when another is done.
-- All checks start at once, whatever they are. Evaluate checks that start a process or call a service apart from the judged ones, a few conversations at a time: `sdk.EvaluateAll(ctx, conversations, sdk.EvaluateAtOnce(20))`.
+- Only checks whose judge is batched go into the batch. All others, such as a pattern, an exec eval or a judge that is not wrapped, run as they always do, 16 at a time: `sdk.EvaluateAtOnce(n)` changes that.
+- To judge overnight and run the rest elsewhere, give the judged checks a group in the pack and name it in `EvaluateOpts.EvalGroups`.
+- A check that got no answer has `Error` set, with a score of 0. Look at `Error` before you count the score.
 - Some models refuse a parameter the judge sends, such as `temperature` on Claude Haiku 5.5. PromptKit then sends the calls again without it, but learns of the refusal only when the first batch is done. Name it to avoid that: `UnsupportedParams: []string{"temperature"}` on the spec.
 - The checks of a conversation do not see each other's results, so `guardrail_triggered` finds only guardrails, not other checks.
-- It works with the APIs of Claude and OpenAI themselves, not through a cloud platform.
+- It works with the APIs of Claude and OpenAI themselves. A judge on Gemini or a cloud platform cannot be wrapped: its calls fail.
 
 ## Record metrics
 

@@ -316,6 +316,13 @@ type ContextWindowProvider interface {
 	MaxContextTokens() int
 }
 
+// Batched marks a provider whose calls wait to be sent together, as providers/batch's do. A
+// caller that limits how many calls it makes at once must not count these: they are
+// answered only when the others were made too.
+type Batched interface {
+	Batched()
+}
+
 // MessageMetadataTemplater is implemented by a provider that renders a
 // message's application metadata (types.Message.Metadata) for the model. The
 // provider stage fills the template's {{key}} placeholders from each message's
