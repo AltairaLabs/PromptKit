@@ -445,6 +445,11 @@ type ProviderConfig struct {
 	// of being sent every definition. See ToolSearch.
 	ToolSearch *ToolSearch
 
+	// ResultSearchLine replaces DefaultResultSearchLine, the line that ends the
+	// system prompt once the model is offered the search of the tool results that
+	// Compactor shortened. "" adds none.
+	ResultSearchLine *string
+
 	// RequestMessages, when set, rewrites the messages each round sends the
 	// model, after interrupted replies and blocked turns are left out and
 	// before the request is built. It is given a slice it may not modify, and
@@ -1847,6 +1852,7 @@ func (tl *toolLoop) compactBeforeRound(round int) {
 		return
 	}
 	defer func() {
+		tl.offerSearch()
 		tl.sent = sentRound{provider: tl.stage.callProvider(), messages: len(tl.messages), reserve: tl.reservedTokens()}
 	}()
 	compactor := tl.stage.config.Compactor
@@ -2273,6 +2279,13 @@ func (s *ProviderStage) newToolLoop(acc *providerInput) (*toolLoop, error) {
 	// and therefore where the turn's offered set begins.
 	s.resetOffered()
 	s.offerState().setAllowed(acc.promptTools())
+	s.offerState().setResultLine("")
+	s.offerState().withholdSearch(false)
+	s.offerState().setSystemSearch(s.holdsSearch())
+	if s.holdsSearch() {
+		s.offerState().setResultLine(s.resultSearchLine())
+		s.offerState().withholdSearch(len(s.shortenedResults(acc.messages)) == 0)
+	}
 	// Seeded with the cost already incurred in this conversation (prior
 	// turns), so MaxCostUSD bounds the whole RUN, not just this turn's loop.
 	// Arena builds a fresh pipeline (and toolLoop) per turn, so without this
@@ -2349,6 +2362,7 @@ func (tl *toolLoop) afterRound(
 	// as every other use of it is (runner).
 	if tl.ToolTurn != nil {
 		tl.r = tl.stage.runner()
+		tl.r.shortened = tl.shortened
 	}
 
 	// Track cumulative cost for budget enforcement

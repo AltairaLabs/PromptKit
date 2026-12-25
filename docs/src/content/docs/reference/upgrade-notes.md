@@ -164,6 +164,17 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### SDK: the model can search tool results that compaction shortened
+
+The model is now offered a tool, `result__search`, once context compaction has shortened a result of the conversation, and a line at the end of the system prompt says so. Until then nothing changes.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Use the SDK's default context compaction | long conversations gain a tool, and its calls count toward the tool policy's limits like any other | `sdk.WithResultSearch(false)` to leave it out |
+| Have a tool hook or approval check that refuses tools it does not know | it is asked about `result__search` too | allow it, or leave the tool out |
+| Have a tool of your own called `result__search` | its name is now the system's | rename it, or leave the system's out |
+| Use the runtime's pipeline without the SDK | nothing changes | register `resultsearch.Capability`'s tool and executor to offer it |
+
 ### Context: a turn's first request is made to fit
 
 Context compaction ran between the requests of a turn, not before its first. A conversation that fitted because its last turn was compacted could overflow the context window on the next message, above all with a message log, which has every result whole. When a turn's first request would take over 90% of the window, the older tool results in it are now folded first. One that fits is sent as before, so its prompt cache is kept.

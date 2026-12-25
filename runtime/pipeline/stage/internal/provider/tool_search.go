@@ -57,7 +57,7 @@ func DefaultToolSearchLine(groups []ToolGroup) string {
 
 // defersTool reports whether the model has to search for the tool called name.
 func (t *ToolSearch) defersTool(name string) bool {
-	return !tools.IsImplicitTool(name) &&
+	return !tools.IsImplicitTool(name) && name != tools.ResultSearchToolName &&
 		!slices.ContainsFunc(t.AlwaysLoad, func(entry string) bool { return tools.MatchToolPattern(entry, name) })
 }
 
@@ -148,6 +148,9 @@ func (o *ToolOffer) inContext(tokens int) int {
 func (o *ToolOffer) withSearchLine(sys string) string {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if o.resultLine != "" && o.maySearchLocked() {
+		sys = strings.TrimPrefix(sys+"\n\n"+o.resultLine, "\n\n")
+	}
 	if o.searchLine == "" {
 		return sys
 	}

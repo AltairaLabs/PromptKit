@@ -301,6 +301,7 @@ func (tl *toolLoop) noteRoundOffer(offerChanged bool) {
 // reason withdrew them.
 func (s *ProviderStage) withdrawOffer(reason string) {
 	s.offerState().setSearch("", 0)
+	s.offerState().setResultLine("")
 	o := s.offerLog()
 	o.setCurrent(offerSnapshot{provider: s.callProvider()})
 	o.noteCause(reason)

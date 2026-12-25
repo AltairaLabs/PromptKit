@@ -73,7 +73,7 @@ func TestExecBinding_UnmatchedKeyWarns(t *testing.T) {
 
 	out := logs.String()
 	assert.Contains(t, out, `level=WARN msg="toolset: exec binding skipped: no tool of that name" name=fetch_invoice`)
-	assert.Contains(t, out, "tools=\"[fetch_invoices slow_tool]\"", "the warning lists the tools there are")
+	assert.Contains(t, out, "tools=\"[fetch_invoices result__search slow_tool]\"", "the warning lists the tools there are")
 	d := offeredTool(conv, "fetch_invoices")
 	require.NotNil(t, d)
 	assert.Equal(t, "local", d.Mode, "a near-miss key must not rebind a different tool")

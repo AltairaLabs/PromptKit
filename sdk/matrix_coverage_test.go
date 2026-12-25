@@ -107,6 +107,7 @@ var mxCoverage = map[string]string{
 	"WithClassifier":                          "feature: WithClassifier backs a topic guardrail that blocks the input",
 	"WithClientTools":                         "feature: WithClientTools offers the client's tools",
 	"WithCompaction":                          "feature: WithCompaction(false) keeps every tool result",
+	"WithResultSearch":                        "feature: WithResultSearch(false) offers no search",
 	"WithCompactionRules":                     "feature: WithCompactionRules folds with the host's rule",
 	"WithCompactionStrategy":                  "feature: WithCompactionStrategy between rounds",
 	"WithContextCarryForward":                 "feature: WithContextCarryForward summarizes the previous state",

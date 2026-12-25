@@ -64,10 +64,13 @@ func TestRetrievedHistory_IsAsTheModelWasSentIt(t *testing.T) {
 	msgs := append(compactedHistory(), types.Message{Role: "user", Content: "next", Meta: map[string]any{types.MetaMessageID: "m3"}})
 	require.NoError(t, store.Save(t.Context(), &statestore.ConversationState{ID: "c", Messages: msgs}))
 	index := &recordingIndex{results: []statestore.IndexResult{{TurnIndex: 1, Message: msgs[1], Score: 1}}}
-	got := historyFrom(t, NewContextAssemblyStage(&ContextAssemblyConfig{
+	turn := &TurnState{}
+	got := historyFrom(t, NewContextAssemblyStageWithTurnState(&ContextAssemblyConfig{
 		StateStoreConfig: &pipeline.StateStoreConfig{Store: store, ConversationID: "c"},
 		RecentMessages:   1, MessageIndex: index, RetrievalTopK: 1,
-	}))
+	}, turn))
+	require.Len(t, turn.Shortened, 1, "it can be searched, though it is outside the window")
+	assert.Equal(t, strings.Repeat("whole result ", 200), turn.Shortened[0].Text)
 	assert.Equal(t, []string{"[read]", "next"}, got)
 	assert.Equal(t, []string{"go", "[read]", "next"}, contentsOf(index.indexed))
 }
