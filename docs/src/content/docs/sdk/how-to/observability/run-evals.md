@@ -272,6 +272,7 @@ for i, found := range sdk.EvaluateAll(ctx, conversations) {
 
 - Keep the process running until it returns. If it stops, the batch goes on and is paid for: find its answers at the provider by the id `OnSubmit` gave.
 - If the connection breaks while a batch is being sent, PromptKit cannot tell whether the provider has it. The error says so: look at the provider before you run it again.
+- A check waits up to a week for its batch, as a large run is sent in several batches that can queue behind each other. Set `EvaluateOpts.Timeout`, or a deadline on `ctx`, to stop sooner.
 - If `ctx` ends first, the batch is canceled. `judge.Close()` waits until it is.
 - A provider that cannot be reached is asked again until `ctx` ends. A batch it has no room for is sent again when another is done. When none of yours is running, it is tried again for about four hours, as others in your organization may use the same queue.
 - Only checks whose judge is batched go into the batch. All others, such as a pattern, an exec eval or a judge that is not wrapped, run as they always do, 16 at a time, with the usual 30 seconds for each: `sdk.EvaluateAtOnce(n)` changes that.

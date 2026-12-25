@@ -153,6 +153,7 @@ func (openAI) prepare(ctx context.Context, c *caller, lines []line) (prepared, e
 	}
 	err = c.send(ctx, &request{
 		method: http.MethodPost, path: openAIFiles, contentType: contentType, body: form, timeout: transferTimeout,
+		repeatable: true,
 	}, &uploaded)
 	return prepared(uploaded.ID), err
 }

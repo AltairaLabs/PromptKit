@@ -301,7 +301,7 @@ func TestEvaluateAll_Timeout(t *testing.T) {
 	registry := evals.NewEvalTypeRegistry()
 	registry.Register(eaDeadline{true})
 	registry.Register(eaDeadline{false})
-	for timeout, want := range map[time.Duration][2]float64{0: {50, 30.0 / 3600}, 2 * time.Hour: {2, 2}} {
+	for timeout, want := range map[time.Duration][2]float64{0: {7 * 24, 30.0 / 3600}, 2 * time.Hour: {2, 2}} {
 		one := eaConversations(&eaJudge{want: 1}, 1)[0]
 		one.Registry, one.Timeout = registry, timeout
 		one.EvalDefs = []evals.EvalDef{

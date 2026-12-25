@@ -33,6 +33,7 @@ type server struct {
 	batches  [][]string      // the texts asked for, by batch
 	jobs     map[string]*job // by batch id
 	canceled bool
+	uploads  []int // OpenAI: statuses to answer the first uploads with
 	cancels  []int // statuses to answer the first requests to cancel with
 	deleted  []string
 	keep     chan struct{} // when set, deleting waits for it
@@ -177,6 +178,14 @@ func newServer(t *testing.T) *server {
 	mux.HandleFunc("POST /v1/messages/batches/{id}/cancel", cancel)
 	// OpenAI
 	mux.HandleFunc("POST /v1/files", func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		if len(s.uploads) > 0 {
+			defer s.mu.Unlock()
+			w.WriteHeader(s.uploads[0])
+			s.uploads = s.uploads[1:]
+			return
+		}
+		s.mu.Unlock()
 		assert.Equal(t, "Bearer k", r.Header.Get("Authorization"))
 		assert.Equal(t, "batch created_at 604800", r.FormValue("purpose")+" "+r.FormValue("expires_after[anchor]")+" "+r.FormValue("expires_after[seconds]"))
 		file, _, err := r.FormFile("file")
@@ -412,6 +421,22 @@ func TestPredict_BatchFails(t *testing.T) {
 	}
 	require.NoError(t, p.Close())
 	assert.Equal(t, []string{"in-b1"}, s.deleted, "nothing will use the file")
+}
+
+// An upload starts nothing, so it is made again after any failure that may pass.
+func TestPredict_UploadFails(t *testing.T) {
+	s := newServer(t)
+	s.uploads = []int{502, 500, 504}
+	_, err := s.batched(t, "openai", Options{}).Predict(t.Context(), ask("one"))
+	require.NoError(t, err)
+	assert.Len(t, s.texts(), 1)
+
+	s = newServer(t)
+	s.uploads = []int{400, 400}
+	_, err = s.batched(t, "openai", Options{}).Predict(t.Context(), ask("one"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "400")
+	assert.Len(t, s.uploads, 1)
 }
 
 func TestUnstored(t *testing.T) {

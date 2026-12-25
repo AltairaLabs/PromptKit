@@ -3728,7 +3728,7 @@ type Evaluated struct {
 ```
 
 <a name="EvaluateAll"></a>
-### func [EvaluateAll](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L73>)
+### func [EvaluateAll](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/evaluate_all.go#L74>)
 
 ```go
 func EvaluateAll(ctx context.Context, conversations []EvaluateOpts, opts ...EvaluateAllOption) []Evaluated
@@ -3747,7 +3747,7 @@ for i := range conversations {
 found := sdk.EvaluateAll(ctx, conversations)
 ```
 
-The checks of a conversation run at the same time too, so one cannot read the result of another \(evals.WithConcurrentEvals\). A check may take 50 hours unless EvaluateOpts.Timeout says otherwise.
+The checks of a conversation run at the same time too, so one cannot read the result of another \(evals.WithConcurrentEvals\). A check that waits for a batch may take a week, and any other 30 seconds, unless EvaluateOpts.Timeout says otherwise. End ctx to stop sooner.
 
 Checks whose judge sends its calls in batches all start at once. Of all others, [EvaluateAtOnce](<#EvaluateAtOnce>) run at a time. To run only some checks, a batch of the judged ones for one, give them a group in the pack and name it in EvaluateOpts.EvalGroups. A check of your own that asks the judge must say so \(handlers.JudgeRequiring\), or it is one of the others, and few of them share a batch.
 

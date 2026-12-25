@@ -16,9 +16,9 @@ import (
 )
 
 // batchedEvalTimeout is how long an eval of [EvaluateAll] that waits for a batch may take
-// when its EvaluateOpts.Timeout does not say: as long as two batches may, as a judge can need a
-// second one (batch.New), and the time around them.
-const batchedEvalTimeout = 50 * time.Hour
+// when its EvaluateOpts.Timeout does not say. A batch may take a day, and wait for those
+// before it when the provider's queue is full. OpenAI keeps its calls for a week.
+const batchedEvalTimeout = 7 * 24 * time.Hour
 
 // EvaluateAllOption configures [EvaluateAll].
 type EvaluateAllOption func(*evaluateAllConfig)
@@ -56,8 +56,9 @@ type Evaluated struct {
 //	found := sdk.EvaluateAll(ctx, conversations)
 //
 // The checks of a conversation run at the same time too, so one cannot read the result of
-// another (evals.WithConcurrentEvals). A check may take 50 hours unless
-// EvaluateOpts.Timeout says otherwise.
+// another (evals.WithConcurrentEvals). A check that waits for a batch may
+// take a week, and any other 30 seconds, unless EvaluateOpts.Timeout says otherwise. End ctx
+// to stop sooner.
 //
 // Checks whose judge sends its calls in batches all start at once. Of all others,
 // [EvaluateAtOnce] run at a time. To run only some checks, a batch of the judged ones for
