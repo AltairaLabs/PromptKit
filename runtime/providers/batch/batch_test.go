@@ -33,6 +33,7 @@ type server struct {
 	batches  [][]string      // the texts asked for, by batch
 	jobs     map[string]*job // by batch id
 	canceled bool
+	cancels  []int // statuses to answer the first requests to cancel with
 	deleted  []string
 	keep     chan struct{} // when set, deleting waits for it
 	garbage  bool          // the answers are no JSON
@@ -165,6 +166,11 @@ func newServer(t *testing.T) *server {
 	cancel := func(w http.ResponseWriter, _ *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if len(s.cancels) > 0 {
+			w.WriteHeader(s.cancels[0])
+			s.cancels = s.cancels[1:]
+			return
+		}
 		s.canceled = true
 		_, _ = io.WriteString(w, "{}")
 	}
@@ -284,6 +290,7 @@ func (s *server) batched(t *testing.T, typ string, opts Options) *Provider {
 	require.NoError(t, err)
 	b.transport.apis[host.Host] = map[string]api{"claude": claude{}, "openai": openAI{}}[typ]
 	b.transport.retryAfter, b.transport.queueWait = time.Millisecond, time.Millisecond
+	b.transport.shortest = 0
 	t.Cleanup(func() { _ = b.Close() })
 	return b
 }
@@ -446,6 +453,8 @@ func TestPredict_SendFails(t *testing.T) {
 			_, err := s.batched(t, typ, Options{}).Predict(t.Context(), ask("one"))
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), fmt.Sprint(tt.status))
+			assert.False(t, providers.IsTransient(err), "another call would be another batch")
+			assert.Equal(t, tt.status == 500 || tt.status == 504, strings.Contains(err.Error(), "may have made the batch"))
 			assert.Len(t, s.sends, tt.left)
 		}
 	})
@@ -566,14 +575,44 @@ func TestPredict_CanceledBeforeSendingAgain(t *testing.T) {
 func TestPredict_TimeTooShort(t *testing.T) {
 	forEachAPI(t, func(t *testing.T, typ string) {
 		s := newServer(t)
-		p := s.batched(t, typ, Options{Gather: time.Minute})
+		p := s.batched(t, typ, Options{})
+		p.transport.shortest = minBatchTime
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		defer cancel()
 		_, err := p.Predict(ctx, ask("one"))
 		require.ErrorIs(t, err, errTooShort)
 		assert.Contains(t, err.Error(), "Batched")
+		assert.False(t, providers.IsTransient(err))
 		require.NoError(t, p.Close())
 		assert.Empty(t, s.texts())
+	})
+}
+
+func TestNew_ShortestTime(t *testing.T) {
+	for poll, want := range map[time.Duration]time.Duration{0: 2 * time.Minute, time.Second: 2 * time.Minute, time.Hour: time.Hour + 5*time.Second} {
+		p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{ID: "p", Type: "claude", Model: "m",
+			Credential: credentials.NewAPIKeyCredential("k")})
+		require.NoError(t, err)
+		b, err := New(p, Options{PollInterval: poll})
+		require.NoError(t, err)
+		assert.Equal(t, want, b.transport.shortest)
+		require.NoError(t, b.Close())
+	}
+}
+
+// Canceling is tried again after any failure that may pass: a batch that goes on is paid for.
+func TestPredict_CancelFails(t *testing.T) {
+	forEachAPI(t, func(t *testing.T, typ string) {
+		s := newServer(t)
+		s.never, s.cancels = true, []int{502, 500, 408}
+		p := s.batched(t, typ, Options{})
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		defer cancel()
+		_, err := p.Predict(ctx, ask("one"))
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.NoError(t, p.Close())
+		assert.Empty(t, s.cancels)
+		assert.True(t, s.canceled)
 	})
 }
 

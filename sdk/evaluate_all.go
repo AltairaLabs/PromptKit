@@ -82,6 +82,12 @@ func EvaluateAll(ctx context.Context, conversations []EvaluateOpts, opts ...Eval
 	defer traceTogether(conversations)()
 	out := make([]Evaluated, len(conversations))
 	room := make(chan struct{}, cfg.atOnce)
+	var recording sync.Mutex
+	for i := range conversations {
+		if r := conversations[i].MetricRecorder; r != nil {
+			conversations[i].MetricRecorder = &oneAtATime{MetricRecorder: r, mu: &recording}
+		}
+	}
 	var all sync.WaitGroup
 	for i := range conversations {
 		all.Add(1)
@@ -92,6 +98,19 @@ func EvaluateAll(ctx context.Context, conversations []EvaluateOpts, opts ...Eval
 	}
 	all.Wait()
 	return out
+}
+
+// oneAtATime keeps the conversations from using a recorder they share at the same time.
+type oneAtATime struct {
+	evals.MetricRecorder
+	mu *sync.Mutex
+}
+
+// Record implements evals.MetricRecorder.
+func (o *oneAtATime) Record(result evals.EvalResult, metric *evals.MetricDef) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.MetricRecorder.Record(result, metric)
 }
 
 // evaluateOne is Evaluate for one conversation of many. Its checks that do not wait for a

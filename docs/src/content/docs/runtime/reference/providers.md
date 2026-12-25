@@ -657,6 +657,12 @@ var (
 )
 ```
 
+<a name="ErrBatch"></a>ErrBatch matches the failure of a call that was to be sent in a batch \(providers/batch\). What may pass was tried again already, and calling again is a new batch, paid for anew.
+
+```go
+var ErrBatch = errors.New("batch failed")
+```
+
 <a name="ErrOutOfBandSessionClosed"></a>ErrOutOfBandSessionClosed is the error \(errors.Is\) of a render that failed because its session closed: the text is not at fault, and another session may render it.
 
 ```go
@@ -925,13 +931,13 @@ func IsStreamIdleTimeout(err error) bool
 IsStreamIdleTimeout checks if an error is \(or wraps\) a stream idle timeout.
 
 <a name="IsTransient"></a>
-## func [IsTransient](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L97>)
+## func [IsTransient](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L101>)
 
 ```go
 func IsTransient(err error) bool
 ```
 
-IsTransient returns true if err represents a transient provider failure \(retryable HTTP status or connection\-level error\). Uses errors.As to traverse wrapped error chains. Context cancellation and deadline errors are never transient, and neither is a stream idle timeout or a stop at a runtime limit \(an error matching limits.ErrBudgetExhausted, such as a turn's ExecutionTimeout or a cost budget\). A transport error built with NewTransportError while its request's context had ended names that stop, so it is not transient either.
+IsTransient returns true if err represents a transient provider failure \(retryable HTTP status or connection\-level error\). Uses errors.As to traverse wrapped error chains. Context cancellation and deadline errors are never transient, and neither is a stream idle timeout or a stop at a runtime limit \(an error matching limits.ErrBudgetExhausted, such as a turn's ExecutionTimeout or a cost budget\). A transport error built with NewTransportError while its request's context had ended names that stop, so it is not transient either. Nor is ErrBatch.
 
 <a name="IsValidationAbort"></a>
 ## func [IsValidationAbort](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/streaming.go#L281>)
@@ -1066,7 +1072,7 @@ func NormalizeOpenAIFinishReason(raw string) string
 NormalizeOpenAIFinishReason maps an OpenAI\-wire finish\_reason onto the canonical vocabulary in runtime/types. Unknown \(and empty\) values pass through verbatim so a new provider reason is never silently swallowed. Shared by the OpenAI, vLLM, and Ollama providers, which speak this vocabulary.
 
 <a name="ParsePlatformHTTPError"></a>
-## func [ParsePlatformHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L133>)
+## func [ParsePlatformHTTPError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/providers/errors.go#L140>)
 
 ```go
 func ParsePlatformHTTPError(platform string, statusCode int, body []byte) error

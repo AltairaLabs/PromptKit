@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 )
 
 const (
@@ -83,6 +84,7 @@ type transport struct {
 	apis map[string]api // by host
 
 	retryAfter time.Duration
+	shortest   time.Duration // that a call may have
 	queueWait  time.Duration // before a batch is sent again to a queue others have filled, at first
 
 	mu   sync.Mutex
@@ -123,11 +125,11 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	provider := t.apis[req.URL.Host]
 	if provider == nil || req.Method != http.MethodPost || !provider.takes(req.URL.Path) {
-		return nil, fmt.Errorf("batch: a request to %s%s cannot be sent in a batch", req.URL.Host, req.URL.Path)
+		return nil, failure{fmt.Errorf("batch: a request to %s%s cannot be sent in a batch", req.URL.Host, req.URL.Path)}
 	}
-	if end, ok := req.Context().Deadline(); ok && time.Until(end) < t.opts.Gather+t.opts.PollInterval {
-		return nil, fmt.Errorf("%w: it has %s. A provider that wraps this one must have its Batched method",
-			errTooShort, time.Until(end).Round(time.Millisecond))
+	if end, ok := req.Context().Deadline(); ok && time.Until(end) < t.shortest {
+		return nil, failure{fmt.Errorf("%w: it has %s. A provider that wraps this one must have its Batched method",
+			errTooShort, time.Until(end).Round(time.Millisecond))}
 	}
 	w := &waiting{line: line{body: body}, ctx: req.Context(), answer: make(chan result, 1)}
 	t.add(w, call.Model, &caller{
@@ -139,7 +141,7 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, req.Context().Err()
 	case got := <-w.answer:
 		if got.err != nil {
-			return nil, got.err
+			return nil, failure{got.err}
 		}
 		return &http.Response{
 			Status: http.StatusText(got.status), StatusCode: got.status, Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
@@ -357,7 +359,7 @@ func (b *batch) once(ctx context.Context, accepted func()) (answers map[string]a
 	}()
 	id, err := b.caller.api.submit(ctx, b.caller, b.ready)
 	if b.unused = err != nil && refusedToMake(err); err != nil {
-		return nil, fmt.Errorf("batch: sending %d calls: %w", b.calls, err)
+		return nil, b.unsent(err)
 	}
 	logger.Info("batch sent", "id", id, "calls", b.calls)
 	b.tell(Submitted{ID: id, Requests: b.calls})
@@ -377,6 +379,15 @@ func (b *batch) once(ctx context.Context, accepted func()) (answers map[string]a
 		return nil, ctx.Err()
 	}
 	return nil, fmt.Errorf("batch %s: %w", id, err)
+}
+
+// unsent says why b was not sent, as far as is known.
+func (b *batch) unsent(err error) error {
+	err = fmt.Errorf("batch: sending %d calls: %w", b.calls, err)
+	if b.unused {
+		return err
+	}
+	return fmt.Errorf("%w. The provider may have made the batch all the same: look for it there", err)
 }
 
 func (t *transport) tell(b Submitted) {
@@ -453,7 +464,15 @@ func (e *statusError) Error() string { return fmt.Sprintf("status %d: %s", e.sta
 // errQueueFull is a batch the provider refused as it has too many calls queued already.
 var errQueueFull = errors.New("the provider has too many calls queued for the model")
 
-// errTooShort is a call that would end before the first look at its batch.
+// failure is why a call got no answer. It matches providers.ErrBatch.
+type failure struct{ error }
+
+func (f failure) Unwrap() error { return f.error }
+
+// Is implements the interface of errors.Is.
+func (failure) Is(target error) bool { return target == providers.ErrBatch }
+
+// errTooShort is a call that would end before its batch can.
 var errTooShort = errors.New("batch: the time limit of the call is too short for a batch")
 
 // failedBatch is a batch the provider did not process at all.
@@ -516,6 +535,8 @@ type request struct {
 	// finish makes the request to its end when nobody waits any more. The provider may have
 	// acted on it by then, and its answer says on what.
 	finish bool
+	// repeatable is for a request that does no harm when made twice.
+	repeatable bool
 }
 
 // do makes req with the headers of the calls, and returns the body of its answer.
@@ -548,14 +569,16 @@ func (c *caller) do(ctx context.Context, req *request) ([]byte, error) {
 }
 
 // send is do for a request that makes something, which is tried again when the provider was
-// not reached or answered that it could not take it. After any other failure it may have.
+// not reached or answered that it could not take it. After any other failure it may have, so
+// only what is repeatable is then tried again.
 func (c *caller) send(ctx context.Context, req *request, out any) error {
 	for attempt := 1; ; attempt++ {
 		body, err := c.do(ctx, req)
 		if err == nil {
 			return json.Unmarshal(body, out)
 		}
-		if !notTaken(err) || attempt == sendAttempts {
+		again := notTaken(err) || req.repeatable && worthRetrying(err)
+		if !again || attempt == sendAttempts {
 			return err
 		}
 		logger.Warn("batch could not be sent; trying again", "error", err)
@@ -574,6 +597,15 @@ func (c *caller) sendJSON(ctx context.Context, path string, timeout time.Duratio
 	return c.send(ctx, &request{
 		method: http.MethodPost, path: path, contentType: contentJSON, body: raw, timeout: timeout, finish: true,
 	}, out)
+}
+
+// cancel makes the request at path that cancels a batch.
+func (c *caller) cancel(ctx context.Context, path string) error {
+	var out struct{}
+	return c.send(ctx, &request{
+		method: http.MethodPost, path: path, contentType: contentJSON, body: []byte("{}"), timeout: requestTimeout,
+		repeatable: true,
+	}, &out)
 }
 
 // get reads the JSON at path.

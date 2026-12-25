@@ -22,7 +22,10 @@ import (
 const (
 	defaultGather       = 5 * time.Second
 	defaultPollInterval = 30 * time.Second
-	defaultMaxRequests  = 10_000
+
+	// minBatchTime is less than any batch takes that is worth waiting for.
+	minBatchTime       = 2 * time.Minute
+	defaultMaxRequests = 10_000
 
 	// discount is what a batch costs of the price of the same calls made alone.
 	discount = 0.5
@@ -129,8 +132,9 @@ func New(p providers.Provider, opts Options) (*Provider, error) {
 	settable.SetRateLimit(0, 0)
 	t := &transport{
 		next: base.ClientTransport(settable.GetHTTPClient()), opts: opts, retryAfter: time.Second, queueWait: time.Minute,
-		apis: map[string]api{"api.anthropic.com": claude{}, "api.openai.com": openAI{}},
-		open: map[string]*group{}, turn: make(chan struct{}, 1),
+		shortest: max(minBatchTime, opts.Gather+opts.PollInterval),
+		apis:     map[string]api{"api.anthropic.com": claude{}, "api.openai.com": openAI{}},
+		open:     map[string]*group{}, turn: make(chan struct{}, 1),
 	}
 	settable.SetHTTPTimeout(0) // a call takes as long as its batch
 	settable.SetHTTPTransport(t)

@@ -315,3 +315,23 @@ func TestEvaluateAll_Timeout(t *testing.T) {
 		assert.InDelta(t, want[1], *got.Results[1].Score, 1e-6)
 	}
 }
+
+// eaRecorder is a recorder that is not made for use at the same time.
+type eaRecorder struct{ names []string }
+
+func (r *eaRecorder) Record(result evals.EvalResult, _ *evals.MetricDef) error {
+	r.names = append(r.names, result.EvalID)
+	return nil
+}
+
+func TestEvaluateAll_SharedRecorder(t *testing.T) {
+	const n = 50
+	judge := &eaJudge{want: n * 2, full: make(chan struct{})}
+	conversations, recorder := eaConversations(judge, n), &eaRecorder{}
+	for i := range conversations {
+		conversations[i].MetricRecorder = recorder
+	}
+	EvaluateAll(t.Context(), conversations)
+	assert.Len(t, recorder.names, n*2)
+	assert.Same(t, recorder, conversations[0].MetricRecorder, "what was given is not changed")
+}

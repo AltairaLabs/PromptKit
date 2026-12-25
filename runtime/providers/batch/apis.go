@@ -106,8 +106,7 @@ func (claude) results(ctx context.Context, c *caller, id string) (map[string]ans
 }
 
 func (claude) cancel(ctx context.Context, c *caller, id string) error {
-	var out struct{}
-	return c.sendJSON(ctx, claudeBatches+"/"+id+"/cancel", requestTimeout, struct{}{}, &out)
+	return c.cancel(ctx, claudeBatches+"/"+id+"/cancel")
 }
 
 func (claude) discard(ctx context.Context, c *caller, id string, _ prepared) error {
@@ -300,6 +299,5 @@ func openAILine(dec *json.Decoder, answers map[string]answer) error {
 }
 
 func (openAI) cancel(ctx context.Context, c *caller, id string) error {
-	var out struct{}
-	return c.sendJSON(ctx, openAIBatches+"/"+id+"/cancel", requestTimeout, struct{}{}, &out)
+	return c.cancel(ctx, openAIBatches+"/"+id+"/cancel")
 }

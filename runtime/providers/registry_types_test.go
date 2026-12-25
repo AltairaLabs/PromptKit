@@ -11,7 +11,7 @@ import (
 // it is what a caller must consult to know whether those options will
 // construct.
 func TestRegisteredProviderTypes(t *testing.T) {
-	const fake = "fakelisted"
+	const fake = "stub-listed"
 	original, had := providerFactories[fake]
 	t.Cleanup(func() {
 		if had {
