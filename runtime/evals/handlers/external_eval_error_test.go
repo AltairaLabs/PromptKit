@@ -51,3 +51,14 @@ func TestExternalEvals_FailureIsAnError(t *testing.T) {
 	assert.Empty(t, got.Error, "a verdict of 0 is none")
 	assert.Equal(t, "rude", got.Explanation)
 }
+
+// So is an expression that cannot be run.
+func TestChecks_BadExpressionIsAnError(t *testing.T) {
+	got, err := (&JSONPathHandler{}).Eval(context.Background(), &evals.EvalContext{CurrentOutput: "{}"},
+		map[string]any{"jmespath_expression": "a["})
+	require.NoError(t, err)
+	assert.Contains(t, got.Error, "JMESPath error: ")
+	got, err = (&ToolResultMatchesHandler{}).Eval(context.Background(), &evals.EvalContext{}, map[string]any{"pattern": "("})
+	require.NoError(t, err)
+	assert.Contains(t, got.Error, "invalid regex: ")
+}

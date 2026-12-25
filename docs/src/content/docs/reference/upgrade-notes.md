@@ -166,7 +166,7 @@ Unreleased holds changes that are on `main` and in no release.
 
 ### Checks: `rest_eval` and `a2a_eval` report a failed service as an error
 
-When the service cannot be reached, answers with an error status or gives no verdict, the result of `rest_eval`, `a2a_eval` and their session forms now has `Error` set. Before, it had only a score of 0, with the failure as its explanation.
+When the service cannot be reached, answers with an error status or gives no verdict, the result of `rest_eval`, `a2a_eval` and their session forms now has `Error` set. Before, it had only a score of 0, with the failure as its explanation. The same goes for a `json_path` expression and a `tool_result_matches` pattern that cannot be run. An event redactor (`WithEventRedactor`) now sees an eval's `Error` too, as the field `eval.explanation`.
 
 | If you... | What happens | Do this |
 |---|---|---|

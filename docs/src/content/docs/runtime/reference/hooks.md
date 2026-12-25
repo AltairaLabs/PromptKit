@@ -213,7 +213,7 @@ func (j ChunkJudgment) MaxHold() int
 MaxHold is the most any interceptor holds back \(Holds\).
 
 <a name="ChunkRequest"></a>
-## type [ChunkRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L118-L133>)
+## type [ChunkRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L120-L135>)
 
 ChunkRequest is a streamed response chunk handed to a ChunkRequestInterceptor, with who the call acts for.
 
@@ -248,7 +248,7 @@ type ChunkRequestInterceptor interface {
 ```
 
 <a name="Decision"></a>
-## type [Decision](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L12-L44>)
+## type [Decision](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L12-L46>)
 
 Decision is the result of a hook evaluation.
 
@@ -283,13 +283,15 @@ type Decision struct {
     // with {{name}} for a variable of the conversation, {{reason}} for Reason and
     // {{validator_id}} for the pack validator's id. The pipeline fills it in once: a value
     // that looks like a placeholder is only text. When a value is missing, the hook's
-    // message is used unchanged. Empty is no template.
+    // message is used unchanged. Like that message, it is for a hook that replaces the text
+    // it judged (Content, or in place): one that leaves the text, or cuts it short, blocks
+    // with no message, and a template is not used. Empty is no template.
     MessageTemplate string
 }
 ```
 
 <a name="Deny"></a>
-### func [Deny](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L50>)
+### func [Deny](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L52>)
 
 ```go
 func Deny(reason string) Decision
@@ -298,7 +300,7 @@ func Deny(reason string) Decision
 Deny creates a denial decision with a reason.
 
 <a name="DenyWithMetadata"></a>
-### func [DenyWithMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L55>)
+### func [DenyWithMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L57>)
 
 ```go
 func DenyWithMetadata(reason string, metadata map[string]any) Decision
@@ -307,7 +309,7 @@ func DenyWithMetadata(reason string, metadata map[string]any) Decision
 DenyWithMetadata creates a denial decision with a reason and metadata.
 
 <a name="Enforced"></a>
-### func [Enforced](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L61>)
+### func [Enforced](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L63>)
 
 ```go
 func Enforced(reason string, metadata map[string]any) Decision
@@ -526,7 +528,7 @@ func (e *HookDeniedError) Error() string
 
 
 <a name="InputRequest"></a>
-## type [InputRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L146-L159>)
+## type [InputRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L148-L161>)
 
 InputRequest is the narrow view of an about\-to\-be\-sent call handed to a func\-based input guardrail. Use guardrails.InputFunc to build one.
 
@@ -584,7 +586,7 @@ func WithToolHook(h ToolHook) Option
 WithToolHook registers a tool hook.
 
 <a name="OutputRequest"></a>
-## type [OutputRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L163-L173>)
+## type [OutputRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L165-L175>)
 
 OutputRequest is the narrow view of a completed call handed to a func\-based output guardrail. Use guardrails.OutputFunc to build one.
 
@@ -632,7 +634,7 @@ type ProviderHook interface {
 ```
 
 <a name="ProviderRequest"></a>
-## type [ProviderRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L80-L114>)
+## type [ProviderRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L82-L116>)
 
 ProviderRequest describes an LLM call about to be made.
 
@@ -675,7 +677,7 @@ type ProviderRequest struct {
 ```
 
 <a name="ProviderResponse"></a>
-## type [ProviderResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L136-L142>)
+## type [ProviderResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L138-L144>)
 
 ProviderResponse describes a completed LLM call.
 
@@ -932,7 +934,7 @@ func (r *Registry) StreamHolders() []StreamHolder
 StreamHolders returns the provider hooks that hold a streamed reply past the tail their chunk check holds \(StreamHoldSegment, StreamHoldTurn\), in registration order.
 
 <a name="SessionEvent"></a>
-## type [SessionEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L210-L234>)
+## type [SessionEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L212-L236>)
 
 SessionEvent carries context for session lifecycle hooks.
 
@@ -1043,7 +1045,7 @@ type ToolHook interface {
 ```
 
 <a name="ToolRequest"></a>
-## type [ToolRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L182-L198>)
+## type [ToolRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L184-L200>)
 
 ToolRequest describes a tool call about to be executed.
 
@@ -1068,7 +1070,7 @@ type ToolRequest struct {
 ```
 
 <a name="ToolResponse"></a>
-## type [ToolResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L201-L207>)
+## type [ToolResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L203-L209>)
 
 ToolResponse describes a completed tool execution.
 

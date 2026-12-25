@@ -127,7 +127,7 @@ validators:
 | `{{reason}}` | The check's explanation, such as an LLM judge's reasoning. It can describe your policy, so the caller sees it only if you put it here |
 | `{{validator_id}}` | The validator's `id` |
 
-`message` is used instead, and a warning logged once, when a placeholder has no value or the filled-in text is empty. It is also used when the check itself fails and the template has `{{reason}}`, which would then be an error text. Values are filled in once: `{{...}}` inside a value is only text, as it is in `message`. In a realtime session the variables are those the session started with, and the message is spoken when a [cue voice](/sdk/how-to/voice/prewarm-guardrail-cues/) is set. `sdk.WithBlockedMessage` receives the filled-in text and can still replace it.
+`message` is used instead, and a warning logged once, when a placeholder has no value or the filled-in text is empty. It is also used when the check itself fails and the template has `{{reason}}`, which would then be an error text. Values are filled in once: `{{...}}` inside a value is only text, as it is in `message`. In a realtime session the variables are those the session started with, and the message is synthesized when the guardrail fires, not beforehand: with [pre-warmed clips](/sdk/how-to/voice/prewarm-guardrail-cues/) alone and no speech service, the caller hears the earcon. A length check that cuts a reply short has no message, so its template is not used. `sdk.WithBlockedMessage` receives the filled-in text and can still replace it.
 
 ### Triggers
 

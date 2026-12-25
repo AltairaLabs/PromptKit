@@ -39,7 +39,9 @@ type Decision struct {
 	// with {{name}} for a variable of the conversation, {{reason}} for Reason and
 	// {{validator_id}} for the pack validator's id. The pipeline fills it in once: a value
 	// that looks like a placeholder is only text. When a value is missing, the hook's
-	// message is used unchanged. Empty is no template.
+	// message is used unchanged. Like that message, it is for a hook that replaces the text
+	// it judged (Content, or in place): one that leaves the text, or cuts it short, blocks
+	// with no message, and a template is not used. Empty is no template.
 	MessageTemplate string
 }
 
