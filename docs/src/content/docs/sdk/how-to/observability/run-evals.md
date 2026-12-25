@@ -268,7 +268,7 @@ for i, found := range sdk.EvaluateAll(ctx, conversations) {
 }
 ```
 
-`EvaluateAll` runs every check of every conversation at the same time, so that their judge calls go out together, and returns when all are done. The costs PromptKit reports are at the batch price. How long that takes varies a lot: the same 12 checks took one minute once, and were not done after 50 minutes another time.
+`EvaluateAll` runs every check of every conversation at the same time, so that their judge calls go out together, and returns when all are done. The costs PromptKit reports are at the batch price. How long that takes varies a lot: the same 12 checks took one minute once, and over two hours another time.
 
 - Keep the process running until it returns. If it stops, the batch goes on and is paid for: find its answers at the provider by the id `OnSubmit` gave.
 - If the connection breaks while a batch is being sent, PromptKit cannot tell whether the provider has it. The error says so: look at the provider before you run it again.
