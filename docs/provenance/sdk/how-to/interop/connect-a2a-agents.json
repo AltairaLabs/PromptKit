@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/interop/connect-a2a-agents.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "sdk.NewA2AAgent(url).WithAuth(scheme, token) and sdk.WithA2AAgent(agent) option on sdk.Open",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2737",
-    "sdk/options.go:2836"
+    "sdk/options.go:2907",
+    "sdk/options.go:3006"
    ]
   },
   {
@@ -16,7 +16,7 @@
    "claim": "The SDK calls /.well-known/agent-card.json to discover skills and registers each skill as a tool; done at Open (startup)",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:348",
+    "runtime/a2a/client.go:349",
     "sdk/capability_a2a.go:167-253",
     "sdk/capability_a2a.go:83"
    ]
@@ -26,7 +26,7 @@
    "claim": "Builder methods WithAuth, WithAuthFromEnv, WithHeader, WithHeaderFromEnv, WithTimeout(ms), WithRetryPolicy(max, initialMs, maxMs), WithSkillFilter",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2745-2794"
+    "sdk/options.go:2915-2964"
    ]
   },
   {
@@ -34,7 +34,7 @@
    "claim": "WithHeaderFromEnv uses \"Header-Name=ENV_VAR_NAME\"; unset env var skips the header",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:1568-1585"
+    "sdk/sdk.go:1678-1695"
    ]
   },
   {
@@ -43,7 +43,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/capability_a2a.go:83",
-    "sdk/sdk.go:1501"
+    "sdk/sdk.go:1611"
    ]
   },
   {
@@ -51,7 +51,7 @@
    "claim": "tools.A2ASkillFilter{Allowlist, Blocklist}; allowlist takes precedence when both set",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:268-292"
+    "runtime/tools/types.go:331-355"
    ]
   },
   {
@@ -60,8 +60,8 @@
    "verdict": "true",
    "evidence": [
     "sdk/capability_a2a.go:134",
-    "sdk/options.go:2836",
-    "sdk/sdk.go:1501"
+    "sdk/options.go:3006",
+    "sdk/sdk.go:1611"
    ]
   },
   {
@@ -80,9 +80,9 @@
    "evidence": [
     "runtime/a2a/agenttools/capability.go:117",
     "runtime/a2a/agenttools/capability.go:36",
-    "runtime/tools/types.go:90",
+    "runtime/tools/types.go:111",
     "sdk/capability_a2a.go:248",
-    "sdk/session_tools.go:168"
+    "sdk/session_tools.go:182"
    ]
   },
   {
@@ -92,8 +92,8 @@
    "evidence": [
     "runtime/a2a/bridge.go:24",
     "runtime/a2a/bridge.go:50",
-    "runtime/a2a/client.go:261",
-    "sdk/options.go:2669"
+    "runtime/a2a/client.go:262",
+    "sdk/options.go:2839"
    ]
   },
   {
@@ -102,7 +102,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/a2a/bridge.go:28-37",
-    "sdk/sdk.go:1529-1542"
+    "sdk/sdk.go:1639-1652"
    ]
   },
   {
@@ -110,7 +110,7 @@
    "claim": "Complete example compiles and uses WithTimeout(5000), WithRetryPolicy(3,100,2000)",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2774-2787"
+    "sdk/options.go:2944-2957"
    ]
   },
   {

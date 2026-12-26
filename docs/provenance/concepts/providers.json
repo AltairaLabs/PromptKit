@@ -1,15 +1,15 @@
 {
  "page": "docs/src/content/docs/concepts/providers.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "A provider is an LLM service; the page names OpenAI, Anthropic and Google as examples",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude_tools.go:1144",
-    "runtime/providers/gemini/gemini_tools.go:1103",
-    "runtime/providers/openai/openai_tools.go:866"
+    "runtime/providers/claude/claude_tools.go:1243",
+    "runtime/providers/gemini/gemini_tools.go:1104",
+    "runtime/providers/openai/openai_tools.go:897"
    ]
   },
   {
@@ -17,7 +17,7 @@
    "claim": "PromptKit abstracts providers behind a common interface",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:264"
+    "runtime/providers/provider.go:274"
    ]
   },
   {
@@ -35,7 +35,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/role.go:56-62",
-    "sdk/provider_file.go:48"
+    "sdk/provider_file.go:51"
    ]
   },
   {
@@ -43,7 +43,7 @@
    "claim": "The llm role is chat completion via Predict()",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:273"
+    "runtime/providers/provider.go:283"
    ]
   },
   {
@@ -58,7 +58,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/base/types.go:108",
-    "runtime/tts/service.go:57"
+    "runtime/tts/service.go:58"
    ]
   },
   {
@@ -67,7 +67,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/base/types.go:116",
-    "runtime/stt/openai.go:97"
+    "runtime/stt/openai.go:156"
    ]
   },
   {
@@ -76,7 +76,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/embedding.go:50",
-    "sdk/provider_file.go:68"
+    "sdk/provider_file.go:72"
    ]
   },
   {
@@ -85,7 +85,7 @@
    "verdict": "unverified",
    "evidence": [
     "runtime/providers/imagen/factory.go:15-16",
-    "sdk/provider_file.go:50"
+    "sdk/provider_file.go:53"
    ]
   },
   {
@@ -94,7 +94,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/inference/provider.go:74",
-    "sdk/provider_file.go:70"
+    "sdk/provider_file.go:74"
    ]
   },
   {
@@ -111,7 +111,7 @@
    "claim": "Checks audio_emotion, text_toxicity and topic_policy are powered by inference providers",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/audio_emotion.go:53",
+    "runtime/evals/handlers/audio_emotion.go:54",
     "runtime/evals/handlers/classify_handler_base.go:8",
     "runtime/evals/handlers/text_toxicity.go:51",
     "runtime/evals/handlers/topic_policy.go:86"
@@ -123,10 +123,11 @@
    "verdict": "true",
    "evidence": [
     "runtime/inference/huggingface/register.go:15",
-    "runtime/inference/openai/provider.go:1",
-    "runtime/inference/openai/register.go:33",
-    "runtime/inference/openai/register.go:48",
-    "runtime/inference/systemone/register.go:18"
+    "runtime/inference/openai/decisions.go:47",
+    "runtime/inference/openai/provider.go:182",
+    "runtime/inference/openai/register.go:26",
+    "runtime/inference/openai/register.go:27",
+    "runtime/inference/systemone/register.go:23"
    ]
   },
   {
@@ -140,7 +141,7 @@
    "claim": "Providers route into role-specific registries at load time",
    "verdict": "true",
    "evidence": [
-    "sdk/provider_file.go:36-79",
+    "sdk/provider_file.go:36-83",
     "sdk/provider_introspection.go:32-43"
    ]
   },
@@ -159,7 +160,7 @@
    "claim": "The HuggingFace inference backend registers as audio, text, image and embedder simultaneously",
    "verdict": "false",
    "evidence": [
-    "runtime/classify/backends/hf/register.go:15",
+    "runtime/classify/backends/hf/register.go:19",
     "runtime/classify/types.go:27-29",
     "runtime/inference/huggingface/provider.go:1-12"
    ]
@@ -179,7 +180,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/credentials/resolver_platform.go:13",
-    "runtime/providers/claude/claude.go:182"
+    "runtime/providers/claude/claude.go:193"
    ]
   },
   {
@@ -196,8 +197,10 @@
    "claim": "Vertex AI supports Claude and Gemini models",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:177",
-    "runtime/providers/gemini/gemini.go:141"
+    "runtime/providers/claude/claude.go:180",
+    "runtime/providers/claude/claude.go:187",
+    "runtime/providers/gemini/gemini.go:152",
+    "runtime/providers/gemini/gemini.go:158"
    ]
   },
   {
@@ -215,7 +218,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/credentials/azure.go:94",
-    "runtime/providers/openai/openai.go:301"
+    "runtime/providers/openai/openai.go:327"
    ]
   },
   {
@@ -257,8 +260,8 @@
    "claim": "Default env vars OPENAI_API_KEY and ANTHROPIC_API_KEY are fallbacks",
    "verdict": "true",
    "evidence": [
-    "runtime/credentials/resolver.go:182-193",
-    "runtime/credentials/resolver.go:44-46"
+    "runtime/credentials/resolver.go:192-203",
+    "runtime/credentials/resolver.go:45-47"
    ]
   },
   {
@@ -266,9 +269,9 @@
    "claim": "Credential resolution order is api_key, then credential_file, then credential_env, then default env vars",
    "verdict": "true",
    "evidence": [
-    "runtime/credentials/resolver.go:118-159",
-    "runtime/credentials/resolver.go:86-102",
-    "runtime/providers/base/factory.go:161"
+    "runtime/credentials/resolver.go:123",
+    "runtime/credentials/resolver.go:89",
+    "runtime/providers/base/factory.go:167"
    ]
   },
   {
@@ -276,7 +279,7 @@
    "claim": "type value claude is a valid provider type",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude_tools.go:1144"
+    "runtime/providers/claude/claude_tools.go:1243"
    ]
   },
   {
@@ -286,7 +289,7 @@
    "evidence": [
     "pkg/config/types.go:191",
     "runtime/credentials/types.go:18-22",
-    "sdk/runtime_config.go:625-640"
+    "sdk/runtime_config.go:694-709"
    ]
   },
   {
@@ -296,7 +299,7 @@
    "evidence": [
     "runtime/credentials/resolver_platform.go:15",
     "runtime/credentials/types.go:24",
-    "runtime/providers/claude/claude.go:177-179"
+    "runtime/providers/claude/claude.go:188"
    ]
   },
   {
@@ -306,7 +309,7 @@
    "evidence": [
     "runtime/credentials/resolver_platform.go:17",
     "runtime/credentials/types.go:26",
-    "runtime/providers/openai/openai.go:301"
+    "runtime/providers/openai/openai.go:327"
    ]
   },
   {
@@ -332,7 +335,7 @@
    "claim": "providers.Provider is the common interface type",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:264"
+    "runtime/providers/provider.go:274"
    ]
   },
   {
@@ -340,30 +343,27 @@
    "claim": "provider.Predict(ctx, req) returns the response (method exists)",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:273"
+    "runtime/providers/provider.go:283"
    ]
   },
   {
    "id": 100,
    "claim": "Temperature default is 1.0",
-   "verdict": "false",
+   "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:575",
-    "runtime/providers/claude/claude.go:739-741",
-    "runtime/providers/vllm/vllm.go:370-377",
-    "runtime/providers/provider.go:99-107",
-    "sdk/conversation.go:38-41",
-    "sdk/sdk.go:685"
+    "runtime/providers/provider.go:102",
+    "runtime/providers/sampling.go:62",
+    "sdk/conversation.go",
+    "sdk/sdk.go"
    ]
   },
   {
    "id": 101,
    "claim": "Temperature 0.0 gives deterministic output",
-   "verdict": "false",
+   "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:575",
-    "runtime/providers/provider.go:69-72",
-    "runtime/providers/provider.go:99-107"
+    "runtime/providers/provider.go:68",
+    "runtime/providers/sampling.go:62"
    ]
   },
   {
@@ -371,9 +371,9 @@
    "claim": "A request with MaxTokens of zero uses the provider's Defaults.MaxTokens",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:747",
-    "runtime/providers/openai/openai.go:715",
-    "runtime/providers/provider.go:246-256"
+    "runtime/providers/claude/claude.go:767",
+    "runtime/providers/openai/openai.go:762",
+    "runtime/providers/provider.go:256-266"
    ]
   },
   {
@@ -381,8 +381,8 @@
    "claim": "MaxTokens zero or providers.MaxTokensUnlimited means the provider sends no limit",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/openai.go:715",
-    "runtime/providers/provider.go:226-256"
+    "runtime/providers/openai/openai.go:762",
+    "runtime/providers/provider.go:228-266"
    ]
   },
   {
@@ -390,7 +390,7 @@
    "claim": "providers.MaxTokensUnlimited is an exported identifier",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:229"
+    "runtime/providers/provider.go:231"
    ]
   },
   {
@@ -398,8 +398,8 @@
    "claim": "Claude sends 4096 as max tokens when no limit is set",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:736",
-    "runtime/providers/claude/claude.go:747-750"
+    "runtime/providers/claude/claude.go:761",
+    "runtime/providers/claude/claude.go:767-770"
    ]
   },
   {
@@ -407,8 +407,8 @@
    "claim": "Claude provider creation rejects MaxTokensUnlimited",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:751-760",
-    "runtime/providers/claude/claude_tools.go:1144-1149"
+    "runtime/providers/claude/claude.go:800",
+    "runtime/providers/claude/claude_tools.go:1243-1248"
    ]
   },
   {
@@ -417,7 +417,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/base/units.go:8",
-    "runtime/types/message.go:353"
+    "runtime/types/message.go:442"
    ]
   },
   {
@@ -428,11 +428,11 @@
     "runtime/providers/base/llmpricing.go:34",
     "runtime/providers/base/llmpricing.go:38",
     "runtime/providers/base/llmpricing.go:41",
-    "runtime/providers/base/llmpricing.go:63",
-    "runtime/providers/claude/claude.go:1029",
-    "runtime/providers/gemini/gemini.go:376",
-    "runtime/providers/openai/openai.go:847",
-    "runtime/providers/vllm/vllm.go:439"
+    "runtime/providers/base/llmpricing.go:64",
+    "runtime/providers/claude/claude.go:1078",
+    "runtime/providers/gemini/gemini.go:388",
+    "runtime/providers/openai/openai.go:892",
+    "runtime/providers/vllm/vllm.go:431"
    ]
   },
   {
@@ -440,9 +440,9 @@
    "claim": "pricing config field input_cost_per_1k exists",
    "verdict": "true",
    "evidence": [
-    "pkg/config/types.go:365",
-    "runtime/providers/claude/claude.go:1028",
-    "sdk/runtime_config.go:665-668"
+    "pkg/config/types.go:371",
+    "runtime/providers/claude/claude.go:1077",
+    "sdk/runtime_config.go:736-739"
    ]
   },
   {
@@ -450,9 +450,9 @@
    "claim": "pricing config field output_cost_per_1k exists",
    "verdict": "true",
    "evidence": [
-    "pkg/config/types.go:366",
-    "runtime/providers/claude/claude.go:1028",
-    "sdk/runtime_config.go:665-668"
+    "pkg/config/types.go:372",
+    "runtime/providers/claude/claude.go:1077",
+    "sdk/runtime_config.go:736-739"
    ]
   },
   {
@@ -470,7 +470,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/base/pricing.go:25",
-    "runtime/providers/claude/pricing_table.go:18-27",
+    "runtime/providers/claude/pricing_table.go:19-28",
     "runtime/providers/gemini/pricing_table.go:18-30",
     "runtime/providers/openai/pricing_table.go:25-32"
    ]
@@ -480,7 +480,7 @@
    "claim": "An unpriced call is recorded at $0 with a warning naming the unpriced unit, once per unit, and a model missing from a built-in table is logged once per model",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/base/llmpricing.go:66",
+    "runtime/providers/base/llmpricing.go:67",
     "runtime/providers/base/priceusage.go:39",
     "runtime/providers/base/priceusage.go:84"
    ]
@@ -496,7 +496,7 @@
    "claim": "Anthropic pricing link https://platform.claude.com/docs/en/about-claude/pricing",
    "verdict": "unverified",
    "evidence": [
-    "runtime/providers/claude/pricing_table.go:19"
+    "runtime/providers/claude/pricing_table.go:20"
    ]
   },
   {
@@ -510,12 +510,12 @@
    "claim": "",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/base/factory.go:170-173",
+    "runtime/providers/base/factory.go:176-179",
     "runtime/providers/imagen/factory.go:15-16",
-    "runtime/providers/ollama/ollama_tools.go:421",
-    "runtime/providers/registry.go:635-648",
+    "runtime/providers/ollama/ollama_tools.go:420",
+    "runtime/providers/registry.go:661-674",
     "runtime/providers/vllm/factory.go:12",
-    "sdk/runtime_config.go:636-639"
+    "sdk/runtime_config.go:705-708"
    ]
   }
  ]

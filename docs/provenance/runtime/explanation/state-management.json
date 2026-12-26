@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/state-management.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "StateStoreConfig{Store, ConversationID, UserID} selects the conversation",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/types.go:198"
+    "runtime/pipeline/types.go:230"
    ]
   },
   {
@@ -15,8 +15,8 @@
    "claim": "StateStoreLoadStage loads history, emits before input; ErrNotFound is empty history; other errors fail",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_core.go:217",
-    "runtime/pipeline/stage/stages_core.go:279"
+    "runtime/pipeline/stage/stages_core.go:219",
+    "runtime/pipeline/stage/stages_core.go:268"
    ]
   },
   {
@@ -24,7 +24,7 @@
    "claim": "IncrementalSaveStage persists only new messages",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_save.go:208"
+    "runtime/pipeline/stage/internal/persist/stages_save.go:210"
    ]
   },
   {
@@ -32,8 +32,8 @@
    "claim": "Without a state store each Open creates private memory store",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1084",
-    "sdk/sdk.go:889"
+    "sdk/options.go:1105",
+    "sdk/sdk.go:930"
    ]
   },
   {
@@ -41,8 +41,8 @@
    "claim": "WithStateStore, WithConversationID options",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1044",
-    "sdk/options.go:1093"
+    "sdk/options.go:1064",
+    "sdk/options.go:1114"
    ]
   },
   {
@@ -150,8 +150,8 @@
    "claim": "WithContextWindow(n) uses ContextAssemblyStage with MessageReader, falls back to full load",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_context.go:66",
-    "sdk/options.go:2040"
+    "runtime/pipeline/stage/stages_context.go:74",
+    "sdk/options.go:2175"
    ]
   },
   {
@@ -159,18 +159,18 @@
    "claim": "ContextAssemblyStage keeps at most 200 messages by default, preserving leading system messages",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_context.go:21",
-    "runtime/pipeline/stage/stages_context.go:47"
+    "runtime/pipeline/stage/stages_context.go:25",
+    "runtime/pipeline/stage/stages_context.go:55"
    ]
   },
   {
    "id": 19,
-   "claim": "WithTokenBudget/WithTruncation truncate or summarize",
+   "claim": "Truncation or summarizing happens for unary conversations; a duplex session ignores the budget with a warning",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:675",
-    "sdk/options.go:1918",
-    "sdk/options.go:1945"
+    "runtime/pipeline/stage/stages_utilities.go:677",
+    "sdk/internal/pipeline/builder.go:909-912",
+    "sdk/options.go:2048"
    ]
   },
   {

@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/voice/ingest-multiple-tracks.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -26,7 +26,7 @@
    "evidence": [
     "sdk/ingestion_multitrack.go:46",
     "sdk/ingestion_multitrack.go:77",
-    "sdk/options.go:3542"
+    "sdk/options.go:3755"
    ]
   },
   {
@@ -34,7 +34,7 @@
    "claim": "WithIngestion and WithVADMode are mutually exclusive",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1079"
+    "sdk/conversation.go:1273"
    ]
   },
   {

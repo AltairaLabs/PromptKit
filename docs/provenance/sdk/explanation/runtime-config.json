@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/explanation/runtime-config.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -17,7 +17,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/runtime_config.go:76",
-    "pkg/config/types.go:389"
+    "pkg/config/types.go:403"
    ]
   },
   {
@@ -53,7 +53,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/runtime_config.go:18",
-    "sdk/runtime_config.go:100"
+    "sdk/runtime_config.go:104"
    ]
   },
   {
@@ -61,12 +61,12 @@
    "claim": "Options applied after WithRuntimeConfig() take precedence over YAML-declared settings",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1055",
-    "sdk/options.go:582",
-    "sdk/runtime_config.go:147",
-    "sdk/runtime_config.go:156",
-    "sdk/runtime_config.go:85",
-    "sdk/sdk.go:609"
+    "sdk/options.go:1064",
+    "sdk/options.go:1466",
+    "sdk/options.go:617",
+    "sdk/runtime_config.go:240",
+    "sdk/runtime_config.go:89",
+    "sdk/sdk.go:640"
    ]
   },
   {
@@ -75,13 +75,13 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/registry.go:191",
-    "sdk/options.go:1433",
-    "sdk/provider_file.go:58",
-    "sdk/runtime_config.go:147",
-    "sdk/runtime_config.go:156",
-    "sdk/runtime_config.go:164",
-    "sdk/runtime_config.go:558",
-    "sdk/sdk.go:609"
+    "sdk/options.go:4333",
+    "sdk/provider_file.go:62",
+    "sdk/runtime_config.go:240",
+    "sdk/runtime_config.go:250",
+    "sdk/runtime_config.go:595",
+    "sdk/runtime_config.go:627",
+    "sdk/sdk.go:640"
    ]
   },
   {
@@ -90,11 +90,9 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/runtime_config.go:76",
-    "pkg/config/runtime_config.go:93",
-    "pkg/config/runtime_config.go:97",
     "runtime/tools/exec_executor.go:62",
-    "sdk/runtime_config.go:161",
-    "sdk/runtime_config.go:525"
+    "sdk/runtime_config.go:203",
+    "sdk/runtime_config.go:594"
    ]
   },
   {
@@ -144,7 +142,7 @@
     "runtime/hooks/execconfig/execconfig.go:41",
     "runtime/tools/exec_executor.go:152",
     "runtime/tools/server_executor.go:167",
-    "sdk/runtime_config.go:534"
+    "sdk/runtime_config.go:603"
    ]
   },
   {
@@ -172,11 +170,11 @@
    "claim": "An exec tool binding's timeout_ms, when set, overrides the tool descriptor's timeout, which the registry defaults to 30 seconds",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:1105",
+    "runtime/tools/registry.go:1128",
     "runtime/tools/registry.go:29",
-    "runtime/tools/registry.go:717",
+    "runtime/tools/registry.go:740",
     "runtime/toolset/catalog.go:239",
-    "sdk/runtime_config.go:538"
+    "sdk/runtime_config.go:607"
    ]
   },
   {
@@ -185,8 +183,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/tools/errors.go:39",
-    "runtime/tools/registry.go:453-470",
-    "runtime/tools/registry.go:580-591"
+    "runtime/tools/registry.go:476-493",
+    "runtime/tools/registry.go:603-614"
    ]
   },
   {

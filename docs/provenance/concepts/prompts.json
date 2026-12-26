@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/concepts/prompts.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "types.Message has Role and Content; roles system/user/assistant/tool",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:14"
+    "runtime/types/message.go:15"
    ]
   },
   {
@@ -33,10 +33,10 @@
    "claim": "sdk.Open(packPath, promptName, opts...), WithModel, Conversation.Send, Response.Text, Close",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:362",
-    "sdk/options.go:548",
-    "sdk/response.go:99",
-    "sdk/sdk.go:92"
+    "sdk/conversation.go:399",
+    "sdk/options.go:587",
+    "sdk/response.go:114",
+    "sdk/sdk.go:93"
    ]
   },
   {
@@ -44,7 +44,7 @@
    "claim": "prompt.LoadPack(path) returns (*Pack, error)",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:950"
+    "runtime/prompt/pack.go:951"
    ]
   },
   {
@@ -52,11 +52,11 @@
    "claim": "The pipeline runs prompt assembly, then the template stage, then the provider stage.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_core.go:20",
+    "runtime/pipeline/stage/stages_core.go:22",
     "runtime/pipeline/stage/stages_utilities.go:135",
-    "sdk/internal/pipeline/builder.go:607",
-    "sdk/internal/pipeline/builder.go:843",
-    "sdk/internal/pipeline/builder.go:855"
+    "sdk/internal/pipeline/builder.go:720",
+    "sdk/internal/pipeline/builder.go:976",
+    "sdk/internal/pipeline/builder.go:988"
    ]
   },
   {

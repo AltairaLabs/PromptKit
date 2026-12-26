@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/provider-system.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/base/types.go:60",
-    "runtime/providers/provider.go:261-284"
+    "runtime/providers/provider.go:271-294"
    ]
   },
   {
@@ -16,7 +16,7 @@
    "claim": "ProviderConfig struct with MaxTokens, Temperature, TopP, Seed, StopSequences exists",
    "verdict": "dead",
    "evidence": [
-    "runtime/providers/provider.go:65"
+    "runtime/providers/provider.go:64"
    ]
   },
   {
@@ -24,13 +24,13 @@
    "claim": "Registered chat types are claude, openai, gemini, ollama, vllm, mock, replay; imagen registers an image provider",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude_tools.go:1149",
-    "runtime/providers/gemini/gemini_tools.go:1104",
+    "runtime/providers/claude/claude_tools.go:1248",
+    "runtime/providers/gemini/gemini_tools.go:1105",
     "runtime/providers/imagen/factory.go:15",
     "runtime/providers/mock/mock.go:66",
-    "runtime/providers/ollama/ollama_tools.go:421",
-    "runtime/providers/openai/openai_tools.go:889",
-    "runtime/providers/registry.go:49",
+    "runtime/providers/ollama/ollama_tools.go:420",
+    "runtime/providers/openai/openai_tools.go:920",
+    "runtime/providers/registry.go:50",
     "runtime/providers/replay/factory.go:12",
     "runtime/providers/vllm/factory.go:12"
    ]
@@ -40,8 +40,10 @@
    "claim": "Unknown type fails with UnsupportedProviderError; platforms (bedrock/vertex/azure) are not types; bad pairs fail with UnsupportedProviderPlatformError",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/registry.go:403-426",
-    "runtime/providers/registry.go:563-606"
+    "runtime/providers/registry.go:589",
+    "runtime/providers/registry.go:611",
+    "runtime/providers/registry.go:621",
+    "runtime/providers/registry.go:638"
    ]
   },
   {
@@ -49,7 +51,7 @@
    "claim": "NormalizeMessages folds system-role messages into System",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:165"
+    "runtime/providers/provider.go:163"
    ]
   },
   {
@@ -57,7 +59,7 @@
    "claim": "A provider that cannot send top_k/penalties drops them and logs one warning per provider and param",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:120"
+    "runtime/providers/provider.go:123"
    ]
   },
   {
@@ -65,8 +67,8 @@
    "claim": "OpenAI Responses API drops seed with a warning; Chat Completions sends it",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/openai.go:551",
-    "runtime/providers/openai/openai_responses_integration.go:324"
+    "runtime/providers/openai/openai.go:604",
+    "runtime/providers/openai/openai_responses_integration.go:327"
    ]
   },
   {
@@ -74,10 +76,10 @@
    "claim": "Defaults resolve request, then ProviderDefaults, then no limit; Claude sends 4096 and rejects MaxTokensUnlimited at construction",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:736",
-    "runtime/providers/claude/claude.go:755",
-    "runtime/providers/provider.go:226",
-    "runtime/providers/provider.go:251"
+    "runtime/providers/claude/claude.go:761",
+    "runtime/providers/claude/claude.go:801",
+    "runtime/providers/provider.go:228",
+    "runtime/providers/provider.go:261"
    ]
   },
   {
@@ -85,12 +87,12 @@
    "claim": "Translation table: assistant->model for Gemini with parts; Claude content blocks; Claude top-level system; Gemini systemInstruction; OpenAI system message",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:361",
-    "runtime/providers/claude/claude.go:560",
-    "runtime/providers/claude/claude_tools.go:120",
-    "runtime/providers/gemini/gemini.go:218",
-    "runtime/providers/gemini/gemini_tools.go:692",
-    "runtime/providers/openai/openai_tools.go:469"
+    "runtime/providers/claude/claude.go:372",
+    "runtime/providers/claude/claude.go:572",
+    "runtime/providers/claude/claude_tools.go:132",
+    "runtime/providers/gemini/gemini.go:230",
+    "runtime/providers/gemini/gemini_tools.go:689",
+    "runtime/providers/openai/openai_tools.go:500"
    ]
   },
   {
@@ -98,9 +100,9 @@
    "claim": "Tool wire shapes: OpenAI type/function/parameters; Claude input_schema; Gemini function_declarations",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude_tools.go:88",
+    "runtime/providers/claude/claude_tools.go:97",
     "runtime/providers/gemini/gemini_tools.go:88",
-    "runtime/providers/openai/openai_tools.go:57"
+    "runtime/providers/openai/openai_tools.go:58"
    ]
   },
   {
@@ -108,8 +110,8 @@
    "claim": "providers.Registry stores instances by ID and does not choose between them",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/registry.go:28",
-    "runtime/providers/registry.go:93-125"
+    "runtime/providers/registry.go:29",
+    "runtime/providers/registry.go:94-126"
    ]
   },
   {
@@ -117,7 +119,7 @@
    "claim": "Providers retry transient HTTP failures",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/retry.go:117"
+    "runtime/providers/retry.go:121"
    ]
   },
   {
@@ -133,7 +135,7 @@
    "claim": "Close closes the HTTP client's idle connections",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/base_provider.go:307"
+    "runtime/providers/base_provider.go:309"
    ]
   },
   {
@@ -141,8 +143,8 @@
    "claim": "providers.Registry stores instances by ID and does not choose between them; no multi-provider routing is built in",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/registry.go:28",
-    "runtime/providers/registry.go:93"
+    "runtime/providers/registry.go:29",
+    "runtime/providers/registry.go:94"
    ]
   },
   {
@@ -150,8 +152,8 @@
    "claim": "ProviderSpec.RateLimit is a token bucket per provider instance; every HTTP request including retries takes a token",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/base_provider.go:966-981",
-    "runtime/providers/registry.go:532-541"
+    "runtime/providers/base_provider.go:970-985",
+    "runtime/providers/registry.go:558-567"
    ]
   },
   {
@@ -159,10 +161,10 @@
    "claim": "",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/base/factory.go:170-173",
+    "runtime/providers/base/factory.go:176-179",
     "runtime/providers/imagen/factory.go:15-16",
-    "runtime/providers/ollama/ollama_tools.go:421",
-    "runtime/providers/registry.go:612-648",
+    "runtime/providers/ollama/ollama_tools.go:420",
+    "runtime/providers/registry.go:638-674",
     "runtime/providers/vllm/factory.go:12"
    ]
   }

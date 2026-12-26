@@ -1,17 +1,17 @@
 {
  "page": "docs/src/content/docs/runtime/reference/index.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "Provider integration covers OpenAI, Anthropic, Google Gemini",
    "verdict": "false",
    "evidence": [
-    "runtime/providers/claude/claude.go:145",
-    "runtime/providers/gemini/gemini.go:112",
-    "runtime/providers/ollama/ollama.go:61",
-    "runtime/providers/openai/openai.go:206",
-    "runtime/providers/vllm/vllm.go:49"
+    "runtime/providers/claude/claude.go:150",
+    "runtime/providers/gemini/gemini.go:115",
+    "runtime/providers/ollama/ollama.go:65",
+    "runtime/providers/openai/openai.go:239",
+    "runtime/providers/vllm/vllm.go:51"
    ]
   },
   {
@@ -27,9 +27,9 @@
    "claim": "openai.NewProvider(id, model, baseURL, ProviderDefaults, includeRawOutput); provider.Close(); provider.Predict(ctx, PredictionRequest{Messages, Temperature, MaxTokens}); resp.Content",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/openai.go:206",
-    "runtime/providers/provider.go:201",
-    "runtime/providers/provider.go:273"
+    "runtime/providers/openai/openai.go:239",
+    "runtime/providers/provider.go:199",
+    "runtime/providers/provider.go:283"
    ]
   },
   {
@@ -49,9 +49,9 @@
    "claim": "PredictStream returns channel of chunks with Error, Delta, FinishReason *string",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:276",
-    "runtime/providers/streaming.go:54",
-    "runtime/providers/streaming.go:90"
+    "runtime/providers/provider.go:286",
+    "runtime/providers/streaming.go:104",
+    "runtime/providers/streaming.go:65"
    ]
   },
   {
@@ -59,8 +59,8 @@
    "claim": "ProviderDefaults fields Temperature, TopP, MaxTokens, Pricing{InputCostPer1K, OutputCostPer1K}",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:221",
-    "runtime/providers/provider.go:236"
+    "runtime/providers/provider.go:223",
+    "runtime/providers/provider.go:242"
    ]
   },
   {
@@ -76,8 +76,8 @@
    "claim": "MaxRounds default 50",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1870",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:36"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2141",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:37"
    ]
   },
   {
@@ -85,8 +85,8 @@
    "claim": "MaxToolCallsPerTurn caps tool calls across all rounds of a turn; 0 is no cap",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1004",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1180",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1114",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1368",
     "runtime/pipeline/types.go:20"
    ]
   },
@@ -95,8 +95,8 @@
    "claim": "MaxParallelToolCalls default 10",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:37",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:262"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:38",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:283"
    ]
   },
   {
@@ -104,7 +104,7 @@
    "claim": "MaxCostUSD: the turn fails once cumulative cost exceeds it; 0 is unlimited",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1099",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1265",
     "runtime/pipeline/types.go:39"
    ]
   },
@@ -135,7 +135,7 @@
    "claim": "Pipeline creates a fresh ExecutionContext per call",
    "verdict": "false",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:125"
+    "runtime/pipeline/stage/pipeline.go:131"
    ]
   },
   {
@@ -167,19 +167,18 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/core/stage.go:48",
-    "runtime/pipeline/stage/pipeline.go:125"
+    "runtime/pipeline/stage/pipeline.go:131"
    ]
   },
   {
    "id": 20,
-   "claim": "ToolPolicy MaxIdenticalToolCalls default 3 (a second identical-call loop after the self-correction nudge fails the turn), StopOnTool, and prompt tool_policy merge rules",
+   "claim": "MaxIdenticalToolCalls default 3: the call that repeats the same tool and arguments this many times, while each earlier one got the same result, is skipped; a second loop after the nudge fails the turn; a new result, for that call or any other, starts the count again",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:38",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1013",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1379",
-    "runtime/pipeline/types.go:102",
-    "runtime/pipeline/types.go:41"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1123-1128",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1555-1574",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1600-1632",
+    "runtime/pipeline/types.go:41-50"
    ]
   },
   {
@@ -187,9 +186,9 @@
    "claim": "MaxTokens zero or MaxTokensUnlimited sends no limit, except Claude where zero falls back to 4096",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:736",
-    "runtime/providers/provider.go:226",
-    "runtime/providers/provider.go:235"
+    "runtime/providers/claude/claude.go:761",
+    "runtime/providers/provider.go:228",
+    "runtime/providers/provider.go:237"
    ]
   },
   {
@@ -199,7 +198,7 @@
    "evidence": [
     "runtime/pipeline/stage/internal/provider/tool_call_rate.go:14",
     "runtime/pipeline/stage/internal/provider/tool_call_rate.go:41",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:988",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1098",
     "runtime/pipeline/types.go:23"
    ]
   }

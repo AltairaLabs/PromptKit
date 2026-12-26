@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/pipeline-architecture.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -32,7 +32,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/persist/stages_message_broadcast.go",
-    "runtime/pipeline/stage/stages_utilities.go:167"
+    "runtime/pipeline/stage/stages_utilities.go:174"
    ]
   },
   {
@@ -40,17 +40,16 @@
    "claim": "Text-mode order includes recording_input after template and recording_output after provider",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:593-718"
+    "sdk/internal/pipeline/builder.go:681-808"
    ]
   },
   {
    "id": 6,
-   "claim": "VAD stage order audio_turn, stt, tool_refresh, provider, tts_interruptible",
-   "verdict": "false",
+   "claim": "VAD stage order audio_turn, stt, turn_input, provider, tts_interruptible",
+   "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:170-175",
-    "sdk/internal/pipeline/builder_vad.go:141-151",
-    "sdk/internal/pipeline/builder_vad.go:94-139"
+    "sdk/internal/pipeline/builder_vad.go:143-150",
+    "sdk/internal/pipeline/builder_vad.go:96-141"
    ]
   },
   {
@@ -59,7 +58,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/config.go:17",
-    "runtime/pipeline/stage/pipeline.go:1084"
+    "runtime/pipeline/stage/pipeline.go:1236-1257"
    ]
   },
   {
@@ -68,7 +67,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/config.go:78-80",
-    "runtime/pipeline/stage/pipeline.go:1578-1642"
+    "runtime/pipeline/stage/pipeline.go:1793-1857"
    ]
   },
   {
@@ -76,7 +75,7 @@
    "claim": "Execute returns ErrPipelineShuttingDown after shutdown",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1651-1662"
+    "runtime/pipeline/stage/pipeline.go:1866-1877"
    ]
   },
   {
@@ -84,7 +83,7 @@
    "claim": "Branch downstream stages share and compete for the upstream output channel; RouterStage sends to chosen outputs",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/builder.go:96-116"
+    "runtime/pipeline/stage/builder.go:96-135"
    ]
   },
   {
@@ -92,8 +91,8 @@
    "claim": "Build rejects no stages, invalid config, duplicate names, unknown edge targets, cycles, fan-in into a non-MultiInputStage, duplicate edges, and TemplateStage/PromptAssemblyStage without TurnState",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/builder.go:135-137",
-    "runtime/pipeline/stage/builder.go:197-302"
+    "runtime/pipeline/stage/builder.go:154-156",
+    "runtime/pipeline/stage/builder.go:216-321"
    ]
   },
   {
@@ -102,9 +101,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/core/errors.go:106-118",
-    "runtime/pipeline/stage/internal/core/stage.go:60-64",
-    "runtime/pipeline/stage/pipeline.go:682-691",
-    "runtime/pipeline/stage/pipeline.go:99-126"
+    "runtime/pipeline/stage/pipeline.go:282-334",
+    "runtime/pipeline/stage/pipeline.go:778-821",
+    "runtime/pipeline/stage/pipeline.go:844-857"
    ]
   },
   {
@@ -113,7 +112,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/types.go:18-64",
-    "runtime/pipeline/stage/pipeline.go:1058-1085"
+    "runtime/pipeline/stage/pipeline.go:1211-1242"
    ]
   },
   {
@@ -143,7 +142,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/message_created_data.go:30-39",
-    "sdk/internal/pipeline/builder.go:658"
+    "sdk/internal/pipeline/builder.go:748"
    ]
   },
   {
@@ -151,8 +150,8 @@
    "claim": "ProviderStage copies TurnState.ProviderRequestMetadata into the request metadata each call",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:907-909",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:935-939"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:970-972",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:998-1002"
    ]
   },
   {
@@ -160,8 +159,8 @@
    "claim": "IncrementalSaveStage merges ProviderRequestMetadata into saved state metadata only on the full-save fallback",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_save.go:176-190",
-    "runtime/pipeline/stage/internal/persist/stages_save.go:310-314"
+    "runtime/pipeline/stage/internal/persist/stages_save.go:178-192",
+    "runtime/pipeline/stage/internal/persist/stages_save.go:312-316"
    ]
   },
   {
@@ -169,16 +168,14 @@
    "claim": "Load stages copy ConversationID/UserID to TurnState",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_core.go:226-227"
+    "runtime/pipeline/stage/stages_core.go:228-229"
    ]
   },
   {
    "id": 20,
    "claim": "Latency targets table is not on the page",
-   "verdict": "dead",
-   "evidence": [
-    "runtime/pipeline/stage/pipeline.go"
-   ]
+   "verdict": "true",
+   "evidence": []
   },
   {
    "id": 21,
@@ -186,7 +183,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/config.go:42-62",
-    "runtime/pipeline/stage/pipeline.go:1275-1281"
+    "runtime/pipeline/stage/pipeline.go:1462-1468"
    ]
   },
   {
@@ -202,7 +199,7 @@
    "claim": "Voice chain snippet constructors and signatures",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:496",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:553",
     "runtime/pipeline/stage/internal/voice/stages_speech.go:1053",
     "runtime/pipeline/stage/internal/voice/stages_speech.go:117",
     "runtime/pipeline/stage/internal/voice/stages_speech.go:790"
@@ -213,7 +210,11 @@
    "claim": "Builder methods Chain/Connect/Branch/Merge/AddStage",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/builder.go:54-125"
+    "runtime/pipeline/stage/builder.go:130",
+    "runtime/pipeline/stage/builder.go:139",
+    "runtime/pipeline/stage/builder.go:54",
+    "runtime/pipeline/stage/builder.go:72",
+    "runtime/pipeline/stage/builder.go:90"
    ]
   },
   {
@@ -230,7 +231,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/config.go:36-80",
-    "runtime/pipeline/stage/pipeline.go:186-206"
+    "runtime/pipeline/stage/pipeline.go:192-212"
    ]
   },
   {
@@ -238,7 +239,7 @@
    "claim": "BroadcastRouter copies every element to every downstream stage; Content/RoundRobin/Weighted/Hash/Random pick one destination by name and drop elements bound for unregistered names; the pipeline registers a per-edge channel per downstream stage and every router closes all of them when Process returns",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1111-1124",
+    "runtime/pipeline/stage/pipeline.go:1278-1292",
     "runtime/pipeline/stage/router_strategies.go:103-142",
     "runtime/pipeline/stage/router_strategies.go:180-204",
     "runtime/pipeline/stage/router_strategies.go:455-480",
@@ -259,8 +260,8 @@
    "claim": "The SDK sets ProviderConfig.Toolset to the conversation's SessionToolset on the text provider stage",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:845",
-    "sdk/internal/pipeline/builder.go:998"
+    "sdk/conversation.go:989",
+    "sdk/internal/pipeline/builder.go:1138"
    ]
   },
   {
@@ -268,9 +269,10 @@
    "claim": "The toolset's array is the tools sent each call, its active set is what the model may call in a round; the stage refuses other calls without running and runs permitted calls through ExecuteCallWith",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:376-410",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:651-658",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:670-677",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:409-443",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:708-715",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go",
+    "runtime/pipeline/stage/internal/provider/tool_search.go:15-20",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:156-174"
    ]
   },
@@ -279,20 +281,20 @@
    "claim": "ProviderConfig.ToolGrants and ToolLoading are deprecated and ignored when Toolset is set",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:281-283",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:372-374",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:594-596"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:308-310",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:405-407",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:651-653"
    ]
   },
   {
    "id": "n4",
-   "claim": "The SDK adds a tool_refresh stage before provider in VAD mode that refreshes the toolset as each turn's message arrives, so the turn offers host tools and executors registered since the previous turn",
+   "claim": "The SDK adds a turn_input stage before provider in VAD mode; it refreshes the toolset as each turn's message arrives and runs the skills selector on a user message",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:845",
-    "sdk/internal/pipeline/builder_vad.go:113-118",
-    "sdk/internal/pipeline/builder_vad.go:141-151",
-    "sdk/session_tools.go:320-337"
+    "sdk/conversation.go:632",
+    "sdk/conversation.go:989-990",
+    "sdk/internal/pipeline/builder_vad.go:115-150",
+    "sdk/session_tools.go:344-361"
    ]
   },
   {

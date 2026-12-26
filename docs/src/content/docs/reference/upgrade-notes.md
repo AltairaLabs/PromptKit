@@ -2,7 +2,7 @@
 title: Upgrade Notes
 description: Changes that need action when moving between PromptKit versions.
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - pkg/config/runtime_config.go
     - runtime/a2a/agenttools/capability.go
@@ -47,6 +47,7 @@ verified:
     - runtime/memory/capability.go
     - runtime/metrics/collector.go
     - runtime/persistence/common/repository.go
+    - runtime/pipeline/stage/builder.go
     - runtime/pipeline/stage/compaction_aliases.go
     - runtime/pipeline/stage/composition_executor.go
     - runtime/pipeline/stage/config.go
@@ -80,6 +81,7 @@ verified:
     - runtime/providers/claude/schema.go
     - runtime/providers/errors.go
     - runtime/providers/gemini/context_window_table.go
+    - runtime/providers/gemini/gemini.go
     - runtime/providers/gemini/gemini_tools.go
     - runtime/providers/gemini/setup.go
     - runtime/providers/gemini/streaming_support.go
@@ -95,6 +97,7 @@ verified:
     - runtime/providers/openai/realtime_config.go
     - runtime/providers/openai/realtime_platform.go
     - runtime/providers/openai/realtime_tools_integration.go
+    - runtime/providers/openai/responses_convert.go
     - runtime/providers/openai/streaming_support.go
     - runtime/providers/openai/streaming_support_integration.go
     - runtime/providers/provider.go

@@ -4,7 +4,7 @@ description: Read, aggregate, cap and export the token usage and cost of LLM cal
 sidebar:
   order: 7
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/metrics/collector.go
     - runtime/pipeline/stage/core_aliases.go
@@ -41,7 +41,7 @@ log.Printf("tokens: %d in, %d out, %d total", resp.InputTokens(), resp.OutputTok
 log.Printf("cost: $%.6f", resp.Cost())
 ```
 
-A pipeline run returns a `types.CostInfo` on the `ExecutionResult`:
+A pipeline run returns a `types.CostInfo` on the `ExecutionResult`. It sums the cost of every assistant message in `Messages`, so replies loaded from conversation history count along with this run's:
 
 ```go
 msg := types.Message{Role: "user"}
@@ -58,7 +58,7 @@ log.Printf("cached: %d tokens, $%.6f", ci.CachedTokens, ci.CachedCostUSD)
 log.Printf("total:  $%.6f", ci.TotalCost)
 ```
 
-`TotalCost` equals `InputCostUSD + OutputCostUSD + CachedCostUSD`. `InputTokens` and `OutputTokens` add up every modality (text, audio, image, video on input; text, audio, image on output). `CachedTokens` counts cache reads. Cache-write and reasoning token counts appear only in `Quantities`; their cost is included in `InputCostUSD` and `OutputCostUSD`. `ci.CacheWriteTokens()` reads the cache writes from `Quantities`, and `provider.call.completed` and `provider.call.usage` carry them as `CacheWriteTokens`.
+`TotalCost` equals `InputCostUSD + OutputCostUSD + CachedCostUSD`. `InputTokens` and `OutputTokens` add up every modality (text, audio, image, video on input; text, audio, image on output). `CachedTokens` counts cache reads, audio cache reads included. Cache-write and reasoning token counts appear only in `Quantities`; their cost is included in `InputCostUSD` and `OutputCostUSD`. `ci.CacheWriteTokens()` reads the cache writes from `Quantities`, and `provider.call.completed` and `provider.call.usage` carry them as `CacheWriteTokens`.
 
 ## 2. Break the cost down by unit
 

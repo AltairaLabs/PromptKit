@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/tutorials/05-production-deployment.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -13,7 +13,7 @@
    "claim": "OPENAI_API_KEY is read from the environment by openai.NewProvider with empty key args",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/openai.go:329"
+    "runtime/providers/openai/openai.go:363"
    ]
   },
   {
@@ -21,7 +21,7 @@
    "claim": "ANTHROPIC_API_KEY is read from the environment by claude.NewProvider",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:145"
+    "runtime/providers/claude/claude.go:150"
    ]
   },
   {
@@ -30,8 +30,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/builder.go:20",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:501",
-    "runtime/pipeline/stage/stages_core.go:203"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:565",
+    "runtime/pipeline/stage/stages_core.go:205"
    ]
   },
   {
@@ -40,8 +40,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/register.go:145",
-    "runtime/hooks/guardrails/adapter.go:603",
-    "runtime/hooks/guardrails/factory.go:185"
+    "runtime/hooks/guardrails/adapter.go:635",
+    "runtime/hooks/guardrails/factory.go:202"
    ]
   },
   {
@@ -50,8 +50,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/register.go:146",
-    "runtime/hooks/guardrails/adapter.go:608",
-    "runtime/hooks/guardrails/adapter.go:637"
+    "runtime/hooks/guardrails/adapter.go:640",
+    "runtime/hooks/guardrails/adapter.go:669"
    ]
   },
   {
@@ -59,8 +59,8 @@
    "claim": "An empty base URL selects the provider's default endpoint",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:145",
-    "runtime/providers/openai/openai.go:206"
+    "runtime/providers/claude/claude.go:150",
+    "runtime/providers/openai/openai.go:239"
    ]
   },
   {
@@ -69,8 +69,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/persist/stages_save.go",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:495",
-    "runtime/pipeline/stage/stages_core.go:279"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:559",
+    "runtime/pipeline/stage/stages_core.go:268"
    ]
   },
   {
@@ -79,7 +79,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/persist/stages_save.go",
-    "runtime/pipeline/types.go:198"
+    "runtime/pipeline/types.go:230"
    ]
   },
   {
@@ -87,8 +87,8 @@
    "claim": "Providers retry transient failures such as 429 and 503 themselves",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/base_provider.go:1245",
-    "runtime/providers/retry.go:33"
+    "runtime/providers/base_provider.go:1249",
+    "runtime/providers/retry.go:34"
    ]
   },
   {
@@ -96,8 +96,8 @@
    "claim": "Execute moves to the next provider only when a provider returns an error",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:495",
-    "runtime/providers/retry.go:117"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:559",
+    "runtime/providers/retry.go:121"
    ]
   },
   {
@@ -105,7 +105,7 @@
    "claim": "Graceful shutdown: http.Server.Shutdown with 30s context on SIGINT/SIGTERM",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1570"
+    "runtime/pipeline/stage/pipeline.go:1801"
    ]
   },
   {
@@ -113,7 +113,7 @@
    "claim": "/metrics returns {errors, provider_usage, requests, total_cost_usd}",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:353"
+    "runtime/types/message.go:442"
    ]
   },
   {
@@ -121,7 +121,7 @@
    "claim": "A second message with the same session_id sees the first exchange via the state store",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_core.go:279",
+    "runtime/pipeline/stage/stages_core.go:268",
     "runtime/statestore/memory.go:170"
    ]
   },
@@ -138,7 +138,7 @@
    "claim": "claude-haiku-4-5 and gpt-4o-mini are valid model IDs",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/pricing_table.go:141",
+    "runtime/providers/claude/pricing_table.go:152",
     "runtime/providers/openai/pricing_table.go:229"
    ]
   },
@@ -147,8 +147,8 @@
    "claim": "Pipeline output carries the assistant message with CostInfo; elem.Meta.FromHistory marks replayed history",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_context.go:385",
-    "runtime/types/message.go:353"
+    "runtime/pipeline/stage/stages_context.go:445",
+    "runtime/types/message.go:442"
    ]
   }
  ]

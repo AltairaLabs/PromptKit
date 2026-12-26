@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/initialize.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -15,8 +15,8 @@
    "claim": "first argument is a relative or absolute pack path",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:1672",
-    "sdk/sdk.go:1688"
+    "sdk/sdk.go:1776",
+    "sdk/sdk.go:1792"
    ]
   },
   {
@@ -24,7 +24,7 @@
    "claim": "second argument is a prompt name under prompts in the pack",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:532"
+    "sdk/sdk.go:563"
    ]
   },
   {
@@ -32,7 +32,7 @@
    "claim": "sdk.WithModel overrides the pack's model",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:552"
+    "sdk/options.go:587"
    ]
   },
   {
@@ -42,7 +42,7 @@
    "evidence": [
     "runtime/hooks/guardrails/spec.go:57",
     "runtime/hooks/guardrails/spec.go:62",
-    "sdk/options.go:2227"
+    "sdk/options.go:2320"
    ]
   },
   {
@@ -67,8 +67,8 @@
    "claim": "sdk.WithToolHook and sdk.WithSessionHook register hooks",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2380",
-    "sdk/options.go:2451"
+    "sdk/options.go:2485",
+    "sdk/options.go:2556"
    ]
   },
   {
@@ -82,8 +82,8 @@
    "claim": "one of OPENAI_API_KEY, ANTHROPIC_API_KEY, GOOGLE_API_KEY is required for auto-detection",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/provider/detect.go:60",
-    "sdk/internal/provider/detect.go:87"
+    "sdk/internal/provider/detect.go:54",
+    "sdk/internal/provider/detect.go:81"
    ]
   },
   {
@@ -92,8 +92,8 @@
    "verdict": "true",
    "evidence": [
     "sdk/errors.go:38",
-    "sdk/sdk.go:1676",
-    "sdk/sdk.go:1688"
+    "sdk/sdk.go:1780",
+    "sdk/sdk.go:1792"
    ]
   },
   {
@@ -102,7 +102,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/errors.go:35",
-    "sdk/sdk.go:532"
+    "sdk/sdk.go:563"
    ]
   },
   {
@@ -111,7 +111,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/errors.go:41",
-    "sdk/sdk.go:570"
+    "sdk/sdk.go:601"
    ]
   },
   {
@@ -119,7 +119,7 @@
    "claim": "Always close; conv.Close() releases the conversation",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1955"
+    "sdk/conversation.go:2165"
    ]
   },
   {
@@ -127,7 +127,7 @@
    "claim": "conv.SetVar(name, value string)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1612"
+    "sdk/conversation.go:1759"
    ]
   },
   {
@@ -135,8 +135,8 @@
    "claim": "conv.Send(ctx, string) returns (*Response, error); resp.Text()",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:371",
-    "sdk/response.go:99"
+    "sdk/conversation.go:399",
+    "sdk/response.go:114"
    ]
   },
   {
@@ -145,8 +145,8 @@
    "verdict": "true",
    "evidence": [
     "sdk/errors.go:156",
-    "sdk/sdk.go:1676",
-    "sdk/sdk.go:495"
+    "sdk/sdk.go:1780",
+    "sdk/sdk.go:526"
    ]
   },
   {
@@ -154,8 +154,8 @@
    "claim": "Open error for no provider: 'failed to detect provider: no provider detected: set OPENAI_API_KEY, ANTHROPIC_API_KEY, or GOOGLE_API_KEY'",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/provider/detect.go:60",
-    "sdk/sdk.go:572"
+    "sdk/internal/provider/detect.go:54",
+    "sdk/sdk.go:603"
    ]
   },
   {
@@ -163,7 +163,7 @@
    "claim": "Open error for bad prompt: 'prompt \"x\" not found in pack (available: [...])'",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:532"
+    "sdk/sdk.go:563"
    ]
   },
   {
@@ -171,7 +171,7 @@
    "claim": "An input guardrail that matches blocks the LLM call and returns a canned assistant reply",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2204"
+    "sdk/options.go:2297"
    ]
   },
   {
@@ -179,7 +179,7 @@
    "claim": "Open caches each loaded pack by absolute path for the life of the process",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:499",
+    "sdk/sdk.go:530",
     "sdk/sdk.go:88"
    ]
   }

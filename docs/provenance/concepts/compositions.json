@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/concepts/compositions.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -16,8 +16,8 @@
    "claim": "CompositionStage replaces ProviderStage; reads the turn's user message as input, walks the DAG, emits output as the turn response",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_composition.go:98",
-    "sdk/workflow.go:251"
+    "runtime/pipeline/stage/stages_composition.go:97-135",
+    "sdk/workflow.go:262"
    ]
   },
   {
@@ -32,7 +32,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/composition/validate.go:283",
-    "runtime/pipeline/stage/composition_executor.go:658"
+    "runtime/pipeline/stage/composition_executor.go:723"
    ]
   },
   {
@@ -40,7 +40,7 @@
    "claim": "agent step: tool loop terminates at max_steps or when tool_called fires",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:334-353"
+    "runtime/pipeline/stage/composition_executor.go:370-389"
    ]
   },
   {
@@ -48,7 +48,7 @@
    "claim": "agent tool access is the intersection of the prompt's allowed tools and the step's tools list",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:35"
+    "runtime/pipeline/stage/composition_executor.go:38"
    ]
   },
   {
@@ -56,7 +56,7 @@
    "claim": "prompt step runs prompt assembly + one LLM call, no tool loop",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:335-338"
+    "runtime/pipeline/stage/composition_executor.go:371-374"
    ]
   },
   {
@@ -64,7 +64,7 @@
    "claim": "tool step invokes a registry tool directly with args",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:274"
+    "runtime/pipeline/stage/composition_executor.go:310"
    ]
   },
   {
@@ -155,9 +155,9 @@
    "claim": "compositions: top-level under spec, sibling of workflow; state fields orchestration: composition and composition: <name>; prompt_task omitted",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:1114",
+    "runtime/prompt/pack.go:1115",
     "runtime/workflow/types.go:255",
-    "sdk/workflow.go:251"
+    "sdk/workflow.go:262"
    ]
   },
   {
@@ -181,7 +181,7 @@
    "claim": "unresolved composition reference is a hard error",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:1125"
+    "runtime/prompt/pack.go:1126"
    ]
   },
   {
@@ -189,7 +189,7 @@
    "claim": "composition no state references produces a warning",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:1135"
+    "runtime/prompt/pack.go:1136"
    ]
   },
   {
@@ -205,8 +205,8 @@
    "claim": "Send on a composition state runs CompositionStage; resp.CompositionOutput() returns the output",
    "verdict": "true",
    "evidence": [
-    "sdk/response.go:87",
-    "sdk/workflow.go:389"
+    "sdk/response.go:102",
+    "sdk/workflow.go:404"
    ]
   },
   {
@@ -214,9 +214,9 @@
    "claim": "sdk.OpenWorkflow(path, sdk.WithProvider(p)) returns a conversation with Send(ctx, msg)",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:582",
-    "sdk/workflow.go:104",
-    "sdk/workflow.go:400"
+    "sdk/options.go:617",
+    "sdk/workflow.go:109",
+    "sdk/workflow.go:415"
    ]
   },
   {
@@ -224,7 +224,7 @@
    "claim": "OpenComposition(packPath, name, opts...) runs a named composition directly",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:1407"
+    "sdk/sdk.go:1459"
    ]
   },
   {
@@ -232,7 +232,7 @@
    "claim": "conv.OnTool(name, func(args map[string]any)(any,error))",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:331",
+    "sdk/conversation.go:359",
     "sdk/conversation_tools.go:42"
    ]
   },
@@ -241,7 +241,7 @@
    "claim": "Send input: JSON object text is the composition input",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_composition.go:186"
+    "runtime/pipeline/stage/stages_composition.go:198"
    ]
   },
   {
@@ -308,7 +308,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/packspec/types.go:2114",
-    "sdk/options.go:3218",
+    "sdk/options.go:3326",
     "sdk/provider_refs.go:48"
    ]
   },

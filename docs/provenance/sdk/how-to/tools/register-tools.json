@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/tools/register-tools.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": "c1",
    "claim": "OnTool handler signature is func(args map[string]any) (any, error)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:331",
+    "sdk/conversation.go:359",
     "sdk/conversation_tools.go:42"
    ]
   },
@@ -43,7 +43,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/conversation_tools.go:495-503",
-    "sdk/options.go:1078"
+    "sdk/options.go:1088"
    ]
   },
   {
@@ -69,7 +69,7 @@
    "claim": "conv.PendingTools(ctx) lists held calls from the store, surviving restarts",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:911-916"
+    "sdk/conversation_tools.go:921-926"
    ]
   },
   {
@@ -108,7 +108,7 @@
    "claim": "OnToolCtx passes a context.Context",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:339",
+    "sdk/conversation.go:367",
     "sdk/conversation_tools.go:56"
    ]
   },
@@ -159,7 +159,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/a2a.go:18",
-    "sdk/options.go:1184"
+    "sdk/options.go:1199"
    ]
   },
   {
@@ -179,7 +179,7 @@
    "evidence": [
     "sdk/conversation_tools.go:331",
     "sdk/errors.go:55",
-    "sdk/session_tools.go:429"
+    "sdk/session_tools.go:453"
    ]
   },
   {
@@ -187,9 +187,9 @@
    "claim": "Tools registered on conv.ToolRegistry() after Open are offered from the next turn; conv.Tools() returns OfferedTools{Array, Active} with copied descriptors",
    "verdict": "true",
    "evidence": [
-    "sdk/session_tools.go:318",
-    "sdk/session_tools.go:327",
-    "sdk/session_tools.go:497"
+    "sdk/session_tools.go:344",
+    "sdk/session_tools.go:351",
+    "sdk/session_tools.go:526"
    ]
   },
   {
@@ -197,7 +197,7 @@
    "claim": "An approved handler's result is checked against the output_schema of the definition the conversation offers, overrides included, capability tools too",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:1017",
+    "runtime/tools/registry.go:1040",
     "sdk/conversation_tools.go:722",
     "sdk/conversation_tools.go:728"
    ]

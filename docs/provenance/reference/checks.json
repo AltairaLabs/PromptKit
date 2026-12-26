@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/reference/checks.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": "c1",
@@ -18,7 +18,7 @@
    "evidence": [
     "runtime/evals/handlers/param_names.go:434",
     "runtime/evals/handlers/sentence_count.go:14-61",
-    "runtime/hooks/guardrails/adapter.go:633-660"
+    "runtime/hooks/guardrails/adapter.go:644-671"
    ]
   },
   {
@@ -45,7 +45,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/json_path.go:35-37",
-    "runtime/evals/handlers/json_path.go:80-83",
+    "runtime/evals/handlers/json_path.go:77-80",
     "runtime/evals/handlers/param_names.go:134-138"
    ]
   },
@@ -72,7 +72,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/evals/handlers/tool_call_chain.go:10-23",
-    "runtime/evals/handlers/tool_call_views.go:188-205"
+    "runtime/evals/handlers/tool_call_views.go:199-216"
    ]
   },
   {
@@ -89,7 +89,7 @@
    "claim": "tool_calls_with_args params: tool_name, expected_args, args_match, result_includes, result_matches, no_error",
    "verdict": "false",
    "evidence": [
-    "runtime/evals/handlers/tool_calls_with_args.go:27-32"
+    "runtime/evals/handlers/tool_calls_with_args.go:26-31"
    ]
   },
   {
@@ -116,7 +116,7 @@
    "evidence": [
     "runtime/evals/handlers/agent_invoked.go:24",
     "runtime/evals/handlers/agent_not_invoked.go:24",
-    "runtime/evals/handlers/agent_response_contains.go:26-27"
+    "runtime/evals/handlers/agent_response_contains.go:25-26"
    ]
   },
   {
@@ -188,8 +188,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/topic_policy.go:273-292",
-    "runtime/evals/wrappers.go:216-230",
-    "runtime/hooks/guardrails/adapter.go:665-676"
+    "runtime/evals/wrappers.go:270-284",
+    "runtime/hooks/guardrails/adapter.go:676-687"
    ]
   },
   {
@@ -199,7 +199,7 @@
    "evidence": [
     "runtime/evals/handlers/topic_policy.go:111-121",
     "runtime/evals/handlers/topic_policy.go:382-385",
-    "runtime/types/message.go:537-539"
+    "runtime/types/message.go:617-619"
    ]
   },
   {
@@ -207,8 +207,8 @@
    "claim": "an eval never states pass/fail; only assertion and guardrail wrappers set Passed",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/types.go:364",
-    "runtime/evals/wrappers.go:328-331"
+    "runtime/evals/types.go:360",
+    "runtime/evals/wrappers.go:382-385"
    ]
   },
   {
@@ -216,8 +216,11 @@
    "claim": "topic_policy backends: nvidia-topic-control requires base_url, default timeout 20s, model default; timeout_seconds conflicts with request_timeout; systemone needs credential unless loopback",
    "verdict": "true",
    "evidence": [
-    "runtime/inference/openai/register.go:17-82",
-    "runtime/inference/systemone/register.go:22"
+    "runtime/inference/openai/register.go:114",
+    "runtime/inference/openai/register.go:28",
+    "runtime/inference/openai/register.go:66",
+    "runtime/inference/systemone/register.go",
+    "runtime/providers/base/vendor_host.go:13"
    ]
   },
   {
@@ -225,15 +228,17 @@
    "claim": "topic_policy is English-only / MVP direction input only; deferred direction both",
    "verdict": "unverified",
    "evidence": [
-    "runtime/evals/handlers/topic_prompt.go:51"
+    "runtime/evals/handlers/topic_prompt.go:62"
    ]
   },
   {
    "id": "c32",
    "claim": "topic_policy: OPENAI_API_KEY used only for OpenAI's endpoint",
-   "verdict": "unverified",
+   "verdict": "true",
    "evidence": [
-    "runtime/inference/openai/register.go:40"
+    "runtime/credentials/base_url.go:37",
+    "runtime/inference/openai/register.go:44",
+    "runtime/providers/base/factory.go:147"
    ]
   },
   {
@@ -250,8 +255,8 @@
    "claim": "judge-backed guardrail with no provider param and no default judge fails Open()",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:184-189",
-    "sdk/sdk.go:1668"
+    "runtime/hooks/guardrails/factory.go:192-197",
+    "sdk/sdk.go:1772"
    ]
   },
   {
@@ -284,8 +289,8 @@
    "claim": "params failing validation are a warning and skip; unknown type fatal",
    "verdict": "false",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:311-339",
-    "sdk/sdk.go:1668"
+    "runtime/hooks/guardrails/factory.go:319-347",
+    "sdk/sdk.go:1772"
    ]
   },
   {
@@ -293,7 +298,7 @@
    "claim": "unrecognized direction falls back to output with a warning",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:402-423"
+    "runtime/hooks/guardrails/factory.go:405-426"
    ]
   },
   {
@@ -301,7 +306,7 @@
    "claim": "assertion wrapper: default min_score 1.0, error fails, nil score passes",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/wrappers.go:336-351"
+    "runtime/evals/wrappers.go:390-405"
    ]
   },
   {
@@ -310,7 +315,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/evals/handlers/external_eval.go:63-81",
-    "runtime/evals/handlers/rest_eval.go:99-104"
+    "runtime/evals/handlers/rest_eval.go:95-100"
    ]
   },
   {
@@ -319,7 +324,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/a2a_eval.go:14-26",
-    "runtime/evals/handlers/a2a_eval.go:73-88"
+    "runtime/evals/handlers/a2a_eval.go:73-84"
    ]
   },
   {
@@ -336,7 +341,7 @@
    "claim": "guardrail_triggered param is validator_type (alias validator); should_trigger default true; triggered = score < 1.0; direction filter",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/guardrail_triggered.go:184-190",
+    "runtime/evals/handlers/guardrail_triggered.go:195-201",
     "runtime/evals/handlers/param_names.go:241-243"
    ]
   },
@@ -399,7 +404,7 @@
    "claim": "guardrail triggers when score < min_score (default 1.0) or > max_score; nil result or score triggers",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/wrappers.go:191-203"
+    "runtime/evals/wrappers.go:245-257"
    ]
   },
   {
@@ -418,7 +423,7 @@
     "runtime/evals/handlers/param_names.go:92",
     "runtime/evals/params.go:21-68",
     "runtime/evals/registry.go:89-103",
-    "runtime/evals/wrappers.go:516-537"
+    "runtime/evals/wrappers.go:605-626"
    ]
   },
   {
@@ -435,10 +440,10 @@
    "claim": "A pack eval of type assertion or guardrail can declare threshold {operator, value} (gte, gt, lte, lt, eq; gt and lt strict); declaring it with min_score or max_score is an error; ValidateEvalTypes reports an unusable threshold; on other evals it is carried, not applied",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/types.go:342",
+    "runtime/evals/types.go:338",
     "runtime/evals/validate.go:216-218",
-    "runtime/evals/wrappers.go:135-147",
-    "runtime/evals/wrappers.go:71-114"
+    "runtime/evals/wrappers.go:137-149",
+    "runtime/evals/wrappers.go:73-116"
    ]
   },
   {
@@ -455,7 +460,7 @@
    "claim": "any registered handler incl. aliases can serve as a guardrail",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:117-118"
+    "runtime/hooks/guardrails/factory.go:118-119"
    ]
   },
   {
@@ -489,9 +494,9 @@
    "claim": "param aliases and defaults are keyed by the declared check name; guardrail factory and eval validation apply ApplyDefaults, NormalizeParams and the unknown-param check on the declared type name",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/normalize.go:19-56",
-    "runtime/evals/validate.go:219-221",
-    "runtime/hooks/guardrails/factory.go:140-156"
+    "runtime/evals/params.go:21",
+    "runtime/hooks/guardrails/factory.go:141",
+    "runtime/hooks/guardrails/factory.go:147"
    ]
   }
  ]

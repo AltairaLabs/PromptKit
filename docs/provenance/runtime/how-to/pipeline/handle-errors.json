@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/pipeline/handle-errors.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "A stage that returns an error ends the turn; ExecuteSync returns it with a result holding what was emitted before the failure, and a nil result only when the pipeline could not start",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1452-1476",
-    "runtime/pipeline/stage/pipeline.go:96-124"
+    "runtime/pipeline/stage/pipeline.go:1662-1686",
+    "runtime/pipeline/stage/pipeline.go:96-130"
    ]
   },
   {
@@ -17,7 +17,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/core/errors.go",
-    "runtime/pipeline/stage/pipeline.go:103-107"
+    "runtime/pipeline/stage/pipeline.go:110-112"
    ]
   },
   {
@@ -25,9 +25,9 @@
    "claim": "The provider stage emits its own error, so provider failures reach ExecuteSync callers as the provider error, not a *StageError",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1326",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:69",
-    "runtime/pipeline/stage/pipeline.go:103"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1451",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:71",
+    "runtime/pipeline/stage/pipeline.go:110-111"
    ]
   },
   {
@@ -56,11 +56,11 @@
   },
   {
    "id": 7,
-   "claim": "providers.IsTransient is true for 429/502/503/504 and connection failures, false for context errors and stream idle timeouts",
-   "verdict": "false",
+   "claim": "providers.IsTransient is also false for an error matching providers.ErrBatch, even one wrapping a 429 or 503",
+   "verdict": "true",
    "evidence": [
-    "runtime/providers/errors.go:62-87",
-    "runtime/providers/errors.go:97-127"
+    "runtime/providers/errors.go:101-134",
+    "runtime/providers/errors.go:97-99"
    ]
   },
   {
@@ -68,8 +68,8 @@
    "claim": "Execute returns an error only when it cannot start (ErrPipelineShuttingDown); failures arrive as the last output element",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:180",
     "runtime/pipeline/stage/pipeline.go:186",
+    "runtime/pipeline/stage/pipeline.go:192",
     "runtime/pipeline/stage/pipeline.go:96"
    ]
   },
@@ -88,7 +88,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/core/errors.go:24-30",
-    "runtime/pipeline/stage/pipeline.go:481-507"
+    "runtime/pipeline/stage/pipeline.go:564-590"
    ]
   },
   {
@@ -113,7 +113,7 @@
    "claim": "StreamPipeline.Shutdown(ctx) releases in-flight executions",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1586"
+    "runtime/pipeline/stage/pipeline.go:1801"
    ]
   },
   {
@@ -121,7 +121,7 @@
    "claim": "Page snippets (send, classify, sendWithRetry, sendWithFallback, stream) compile and behave as described against mock provider",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1459-1476"
+    "runtime/pipeline/stage/pipeline.go:1669-1686"
    ]
   }
  ]

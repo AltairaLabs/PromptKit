@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/tutorials/06-advanced-patterns.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -13,10 +13,10 @@
    "claim": "The tutorial's ask/runPipeline build a one-stage pipeline with NewProviderStage(p, nil, nil, &ProviderConfig{MaxTokens: 500}); the stage emits the assistant reply as a Message element (Role assistant, Meta.FromHistory false).",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1356",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:203",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:489",
-    "runtime/pipeline/stage/provider_aliases.go:60"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1489",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:226",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:553",
+    "runtime/pipeline/stage/provider_aliases.go:69"
    ]
   },
   {
@@ -24,7 +24,7 @@
    "claim": "ResponseCache over *types.Message compiles and works",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:436"
+    "runtime/types/message.go:525"
    ]
   },
   {
@@ -32,7 +32,7 @@
    "claim": "NewMapStage wraps a function transforming one element at a time.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/core_aliases.go:481",
+    "runtime/pipeline/stage/core_aliases.go:486",
     "runtime/pipeline/stage/internal/core/stage.go:259",
     "runtime/pipeline/stage/internal/core/stage.go:267"
    ]
@@ -42,7 +42,7 @@
    "claim": "The assistant message carries CostInfo after the provider stage",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:353"
+    "runtime/types/message.go:442"
    ]
   },
   {
@@ -50,7 +50,7 @@
    "claim": "elem.Meta.FromHistory is true for messages replayed from a state store",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_core.go:312"
+    "runtime/pipeline/stage/stages_core.go:301"
    ]
   },
   {
@@ -58,9 +58,9 @@
    "claim": "Provider.PredictStream returns chan StreamChunk with Delta and Error",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:276",
-    "runtime/providers/streaming.go:138",
-    "runtime/providers/streaming.go:59"
+    "runtime/providers/provider.go:286",
+    "runtime/providers/streaming.go:152",
+    "runtime/providers/streaming.go:70"
    ]
   },
   {
@@ -76,8 +76,8 @@
    "claim": "provider.Close() releases a provider (deferred in main).",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/base_provider.go:307",
-    "runtime/providers/openai/openai.go:206"
+    "runtime/providers/base_provider.go:309",
+    "runtime/providers/openai/openai.go:239"
    ]
   },
   {
@@ -85,8 +85,8 @@
    "claim": "A repeated prompt is answered from the cache; the log shows one reply cost line per request that reached the provider.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1356",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:2537"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1489",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2837"
    ]
   },
   {

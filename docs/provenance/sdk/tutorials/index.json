@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/index.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "Tutorial 4 covers SetVar()/GetVar()",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1557",
-    "sdk/conversation.go:1624"
+    "sdk/conversation.go:1759",
+    "sdk/conversation.go:1826"
    ]
   },
   {
@@ -16,7 +16,7 @@
    "claim": "Tutorial 5 implements approvals with OnToolAsync()",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:370"
+    "sdk/conversation_tools.go:383"
    ]
   },
   {
@@ -30,7 +30,7 @@
    "claim": "API keys for OpenAI, Anthropic or Google",
    "verdict": "true",
    "evidence": [
-    "runtime/credentials/resolver.go:32-50"
+    "runtime/credentials/resolver.go:32-51"
    ]
   },
   {

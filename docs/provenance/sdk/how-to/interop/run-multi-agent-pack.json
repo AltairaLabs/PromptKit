@@ -1,15 +1,15 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/interop/run-multi-agent-pack.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "OpenMultiAgent requires an agents section with members and an entry, applies options to every agent, opens members first then the entry, and closes opened members if a later open fails",
    "verdict": "true",
    "evidence": [
-    "sdk/multi_agent_open.go:16",
-    "sdk/multi_agent_open.go:64",
-    "sdk/multi_agent_open.go:75"
+    "sdk/multi_agent_open.go:18",
+    "sdk/multi_agent_open.go:67",
+    "sdk/multi_agent_open.go:78"
    ]
   },
   {
@@ -18,7 +18,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/packspec/types.go:60",
-    "sdk/multi_agent_open.go:113"
+    "sdk/multi_agent_open.go:116"
    ]
   },
   {
@@ -39,7 +39,7 @@
     "sdk/multi_agent.go:25",
     "sdk/multi_agent.go:30",
     "sdk/multi_agent.go:40",
-    "sdk/multi_agent_open.go:37"
+    "sdk/multi_agent_open.go:39"
    ]
   },
   {
@@ -58,9 +58,9 @@
    "claim": "Only the entry agent receives the local executor; members open with plain options; WithA2AToolExecutor attaches a custom executor registered as a2a",
    "verdict": "true",
    "evidence": [
-    "sdk/multi_agent_open.go:106",
-    "sdk/multi_agent_open.go:85",
-    "sdk/options.go:2763"
+    "sdk/multi_agent_open.go:109",
+    "sdk/multi_agent_open.go:88",
+    "sdk/options.go:2868"
    ]
   },
   {
@@ -69,7 +69,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/local_agent_executor.go:12",
-    "sdk/multi_agent_open.go:103"
+    "sdk/multi_agent_open.go:106"
    ]
   },
   {

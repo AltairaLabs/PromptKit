@@ -4,7 +4,7 @@ description: Add response caching, a custom pipeline stage with a spend budget, 
 sidebar:
   order: 6
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/pipeline/stage/core_aliases.go
     - runtime/pipeline/stage/internal/core/stage.go

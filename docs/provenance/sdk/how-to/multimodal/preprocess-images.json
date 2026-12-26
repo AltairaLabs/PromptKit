@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/multimodal/preprocess-images.md",
- "commit": "956bd4a211f40367ac162754370cb41c84f8fc3f",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/media/image.go:74-84",
-    "sdk/options.go:3586-3595"
+    "sdk/options.go:3832-3841"
    ]
   },
   {
@@ -16,7 +16,7 @@
    "claim": "WithAutoResize(w,h) sets max dimensions",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3605-3613"
+    "sdk/options.go:3851-3859"
    ]
   },
   {
@@ -51,7 +51,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/media/image.go:100-180",
-    "runtime/pipeline/stage/internal/media/stages_image_preprocess.go:185-192"
+    "runtime/pipeline/stage/internal/media/stages_image_preprocess.go:185-193"
    ]
   },
   {
@@ -78,8 +78,8 @@
    "claim": "Preprocessing runs as a pipeline stage StateStoreLoad -> PromptAssembly -> Template -> ContextBuilder -> ImagePreprocess -> Provider -> StateStoreSave",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:577",
-    "sdk/internal/pipeline/builder.go:742-767"
+    "sdk/internal/pipeline/builder.go:717",
+    "sdk/internal/pipeline/builder.go:890-923"
    ]
   },
   {
@@ -87,7 +87,7 @@
    "claim": "sdk.WithImageFile(path) sends an image that is auto resized; example compiles",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:762-764"
+    "sdk/internal/pipeline/builder.go:918-920"
    ]
   },
   {

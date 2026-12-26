@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/hooks/sandbox-hooks.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": "c1",
@@ -16,7 +16,7 @@
    "claim": "Sandbox implementations must enforce Request.Timeout; Err reports non-zero exit/timeout/transport",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/sandbox/sandbox.go:33-50"
+    "runtime/hooks/sandbox/sandbox.go:36-53"
    ]
   },
   {
@@ -32,7 +32,7 @@
    "claim": "Old page: anything that works under direct works under every backend",
    "verdict": "false",
    "evidence": [
-    "runtime/hooks/sandbox/sandbox.go:33-50"
+    "runtime/hooks/sandbox/sandbox.go:36-53"
    ]
   },
   {
@@ -55,7 +55,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/exec_hooks.go:82-85",
-    "runtime/hooks/sandbox/direct/direct.go:41-54"
+    "runtime/hooks/sandbox/direct/direct.go:43-56"
    ]
   },
   {
@@ -63,7 +63,7 @@
    "claim": "docker_run keys image, network, mounts, extra_args",
    "verdict": "true",
    "evidence": [
-    "sdk/examples/sandboxes/dockerrun/dockerrun.go:99-107"
+    "sdk/examples/sandboxes/dockerrun/dockerrun.go:104-112"
    ]
   },
   {
@@ -79,9 +79,8 @@
    "claim": "RuntimeConfig does not expand environment variables, so a sandbox's pod is a literal name.",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:360",
-    "pkg/config/runtime_config.go:366",
-    "sdk/runtime_config.go:166"
+    "pkg/config/runtime_config.go:400",
+    "sdk/runtime_config.go:131"
    ]
   },
   {
@@ -89,8 +88,8 @@
    "claim": "WithSandboxFactory registers process-wide; duplicate registration errors",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/sandbox/registry.go:29-43",
-    "sdk/options.go:2272-2276"
+    "runtime/hooks/sandbox/registry.go:39",
+    "sdk/options.go:2437"
    ]
   },
   {
@@ -98,9 +97,9 @@
    "claim": "Factory must be registered before WithRuntimeConfig; missing factory error text",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/exec_build.go:31-34",
     "runtime/hooks/sandbox/registry.go:68",
-    "sdk/runtime_config.go:166-171"
+    "sdk/runtime_config.go:131",
+    "sdk/runtime_config.go:134"
    ]
   },
   {
@@ -108,7 +107,7 @@
    "claim": "Hook naming an undeclared sandbox fails config validation",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:958-963"
+    "pkg/config/runtime_config.go:1033-1038"
    ]
   },
   {
@@ -116,7 +115,7 @@
    "claim": "Sandbox interface: Name, Spawn(ctx, Request) (Response, error); Factory(name, cfg)",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/sandbox/sandbox.go:37-104"
+    "runtime/hooks/sandbox/sandbox.go:40-133"
    ]
   }
  ]

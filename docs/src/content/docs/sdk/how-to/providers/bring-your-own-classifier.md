@@ -4,7 +4,7 @@ description: Plug a custom classifier (ONNX, a model server, a cloud API) into t
 sidebar:
   order: 21
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/evals/handlers/audio_emotion.go
     - runtime/evals/handlers/judge_required.go

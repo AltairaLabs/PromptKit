@@ -4,7 +4,7 @@ description: Build a stage pipeline that sends a prompt to OpenAI and prints the
 sidebar:
   order: 1
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/pipeline/stage/builder.go
     - runtime/pipeline/stage/internal/core/element.go
@@ -12,6 +12,7 @@ verified:
     - runtime/pipeline/stage/pipeline.go
     - runtime/providers/openai/openai.go
     - runtime/providers/provider.go
+    - runtime/providers/registry.go
     - runtime/types/message.go
 ---
 ## What we will build

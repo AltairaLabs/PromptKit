@@ -4,15 +4,17 @@ description: Pick a TTS service (OpenAI, ElevenLabs, Cartesia or Gemini), set th
 sidebar:
   order: 3
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/audio/chunk.go
     - runtime/tts/cartesia.go
     - runtime/tts/cartesia_interactive.go
     - runtime/tts/elevenlabs.go
     - runtime/tts/errors.go
+    - runtime/tts/gemini.go
     - runtime/tts/http_helpers.go
     - runtime/tts/openai.go
+    - runtime/tts/openai_realtime.go
     - runtime/tts/service.go
 ---
 Set up a text-to-speech service for a voice session or for your own synthesis calls.

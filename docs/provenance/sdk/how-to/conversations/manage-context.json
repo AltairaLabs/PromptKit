@@ -1,22 +1,22 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/manage-context.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "sdk.WithTokenBudget(n) sets the max tokens for context",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1963"
+    "sdk/options.go:2048"
    ]
   },
   {
    "id": 2,
-   "claim": "older messages are truncated when history exceeds the budget",
+   "claim": "A duplex session (realtime, VAD, WithIngestion) ignores the token budget and logs a warning; OpenDuplex does not return an error",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:1074",
-    "sdk/internal/pipeline/builder.go:806"
+    "sdk/internal/pipeline/builder.go:876",
+    "sdk/internal/pipeline/builder.go:903-912"
    ]
   },
   {
@@ -24,8 +24,8 @@
    "claim": "sliding window removes oldest first and is the default strategy",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:1096",
-    "sdk/options.go:1975"
+    "sdk/internal/pipeline/builder.go:1243",
+    "sdk/options.go:2060"
    ]
   },
   {
@@ -33,7 +33,7 @@
    "claim": "sdk.WithTruncation(\"sliding\")",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1990"
+    "sdk/options.go:2080"
    ]
   },
   {
@@ -41,7 +41,7 @@
    "claim": "sdk.WithRelevanceTruncation(&sdk.RelevanceConfig{...}) sets strategy to relevance",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2062"
+    "sdk/options.go:2152"
    ]
   },
   {
@@ -49,7 +49,7 @@
    "claim": "openai.NewEmbeddingProvider() returns (provider, error)",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/embedding.go:122"
+    "runtime/providers/openai/embedding.go:125"
    ]
   },
   {
@@ -57,8 +57,8 @@
    "claim": "MinRecentMessages default 3",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1296",
-    "sdk/conversation.go:2430"
+    "runtime/pipeline/stage/stages_utilities.go:1289",
+    "sdk/conversation.go:2663"
    ]
   },
   {
@@ -66,7 +66,7 @@
    "claim": "SimilarityThreshold default 0.0",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1522"
+    "runtime/pipeline/stage/stages_utilities.go:1524"
    ]
   },
   {
@@ -74,8 +74,8 @@
    "claim": "AlwaysKeepSystemRole default false",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1406",
-    "sdk/conversation.go:2401"
+    "runtime/pipeline/stage/stages_utilities.go:1399",
+    "sdk/conversation.go:2634"
    ]
   },
   {
@@ -83,8 +83,8 @@
    "claim": "QuerySource values last_user (default), last_n, custom",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1356",
-    "sdk/conversation.go:2422"
+    "runtime/pipeline/stage/stages_utilities.go:1349",
+    "sdk/conversation.go:2655"
    ]
   },
   {
@@ -92,7 +92,7 @@
    "claim": "LastNCount default 3 (for last_n)",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1361"
+    "runtime/pipeline/stage/stages_utilities.go:1354"
    ]
   },
   {
@@ -100,7 +100,7 @@
    "claim": "CustomQuery is the text compared for custom",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1357"
+    "runtime/pipeline/stage/stages_utilities.go:1350"
    ]
   },
   {
@@ -109,8 +109,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/stages_utilities.go",
-    "runtime/pipeline/stage/stages_utilities.go:723",
-    "sdk/conversation.go:2414"
+    "runtime/pipeline/stage/stages_utilities.go:725",
+    "sdk/conversation.go:2647"
    ]
   },
   {
@@ -124,7 +124,7 @@
    "claim": "The SDK batches embedding requests automatically",
    "verdict": "unverified",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1318"
+    "runtime/pipeline/stage/stages_utilities.go:1311"
    ]
   },
   {
@@ -132,7 +132,7 @@
    "claim": "When the embedding call fails relevance truncation falls back to oldest",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1319"
+    "runtime/pipeline/stage/stages_utilities.go:1312"
    ]
   },
   {
@@ -140,8 +140,8 @@
    "claim": "sdk.WithContextWindow(n) requires WithStateStore",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2085",
-    "sdk/sdk.go:452"
+    "sdk/options.go:2175",
+    "sdk/sdk.go:483"
    ]
   },
   {
@@ -149,7 +149,7 @@
    "claim": "Requires WithConversationID",
    "verdict": "false",
    "evidence": [
-    "sdk/sdk.go:451"
+    "sdk/sdk.go:483"
    ]
   },
   {
@@ -160,8 +160,8 @@
     "runtime/statestore/interface.go:66",
     "runtime/statestore/interface.go:79",
     "runtime/statestore/memory.go:408",
-    "runtime/statestore/redis.go:972",
-    "sdk/internal/pipeline/builder.go:988"
+    "runtime/statestore/redis.go:970",
+    "sdk/internal/pipeline/builder.go:1125"
    ]
   },
   {
@@ -169,9 +169,9 @@
    "claim": "sdk.WithContextRetrieval(embProvider, topK) requires WithContextWindow and WithStateStore; a declared embedding provider enables retrieval with top-k 3",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2112",
-    "sdk/options.go:2140",
-    "sdk/sdk.go:455"
+    "sdk/options.go:2202",
+    "sdk/options.go:2230",
+    "sdk/sdk.go:486"
    ]
   },
   {
@@ -179,7 +179,7 @@
    "claim": "retrieved messages inserted chronologically between summaries and the hot window",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2126"
+    "sdk/options.go:2216"
    ]
   },
   {
@@ -187,8 +187,8 @@
    "claim": "sdk.WithAutoSummarize(provider, threshold, batchSize) requires WithContextWindow",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2167",
-    "sdk/sdk.go:460"
+    "sdk/options.go:2257",
+    "sdk/sdk.go:491"
    ]
   },
   {
@@ -196,7 +196,7 @@
    "claim": "summaries are prepended to context as system messages",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2158"
+    "sdk/options.go:2248"
    ]
   },
   {
@@ -213,8 +213,8 @@
    "claim": "compaction is on by default",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:1014",
-    "sdk/options.go:1637"
+    "sdk/internal/pipeline/builder.go:1013-1018",
+    "sdk/options.go:1664"
    ]
   },
   {
@@ -223,7 +223,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/compaction/compactor.go:11",
-    "runtime/pipeline/stage/internal/compaction/compactor.go:145-153"
+    "runtime/pipeline/stage/internal/compaction/compactor.go:178-186"
    ]
   },
   {
@@ -231,9 +231,9 @@
    "claim": "It folds the oldest tool results first and keeps the 4 most recent messages as written",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/compaction/compactor.go:12",
-    "runtime/pipeline/stage/internal/compaction/compactor.go:155-157",
-    "runtime/pipeline/stage/internal/compaction/compactor.go:179-203"
+    "runtime/pipeline/stage/internal/compaction/compactor.go:14",
+    "runtime/pipeline/stage/internal/compaction/compactor.go:188-190",
+    "runtime/pipeline/stage/internal/compaction/compactor.go:222"
    ]
   },
   {
@@ -251,15 +251,16 @@
    "evidence": [
     "runtime/events/emitter.go:769-778",
     "runtime/events/types.go:193",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1717"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1895"
    ]
   },
   {
    "id": 30,
    "claim": "The window comes from providers.ContextWindowProvider, else 128,000; Claude, OpenAI and Gemini report a limit for each model in a built-in context window table; additional_config.context_window overrides; Ollama and vLLM report a limit only through that setting; dated snapshot uses its alias; an unlisted model reports 0 and logs once",
-   "verdict": "false",
+   "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/compaction/compactor.go:98-107",
+    "runtime/pipeline/stage/internal/compaction/compactor.go:117-132",
+    "runtime/pipeline/stage/internal/compaction/compactor.go:123-132",
     "runtime/providers/base/contextwindow.go:36-55",
     "runtime/providers/claude/context_window_table.go:30",
     "runtime/providers/gemini/context_window_table.go:27",
@@ -273,8 +274,8 @@
    "claim": "sdk.WithCompaction(false) disables compaction",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:1014",
-    "sdk/options.go:1637"
+    "sdk/internal/pipeline/builder.go:1013-1016",
+    "sdk/options.go:1664"
    ]
   },
   {
@@ -282,8 +283,8 @@
    "claim": "OpenAI default embedding model text-embedding-3-small; WithEmbeddingModel option",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/embedding.go:18",
-    "runtime/providers/openai/embedding.go:64"
+    "runtime/providers/openai/embedding.go:21",
+    "runtime/providers/openai/embedding.go:67"
    ]
   },
   {
@@ -291,8 +292,8 @@
    "claim": "Gemini default embedding model text-embedding-004",
    "verdict": "false",
    "evidence": [
-    "runtime/providers/gemini/embedding.go:21",
-    "runtime/providers/gemini/embedding.go:26"
+    "runtime/providers/gemini/embedding.go:22",
+    "runtime/providers/gemini/embedding.go:27"
    ]
   },
   {
@@ -300,8 +301,8 @@
    "claim": "gemini.WithGeminiEmbeddingModel(\"embedding-001\")",
    "verdict": "false",
    "evidence": [
-    "runtime/providers/gemini/embedding.go:37",
-    "runtime/providers/gemini/embedding.go:43"
+    "runtime/providers/gemini/embedding.go:38",
+    "runtime/providers/gemini/embedding.go:44"
    ]
   },
   {
@@ -315,19 +316,21 @@
    "claim": "voyageai default model voyage-3.5; WithModel; voyage-code-3; WithInputType(InputTypeQuery)",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/voyageai/embedding.go:124",
+    "runtime/providers/voyageai/embedding.go:125",
     "runtime/providers/voyageai/embedding.go:20",
     "runtime/providers/voyageai/embedding.go:32",
     "runtime/providers/voyageai/embedding.go:52",
-    "runtime/providers/voyageai/embedding.go:79"
+    "runtime/providers/voyageai/embedding.go:80"
    ]
   },
   {
    "id": 37,
-   "claim": "OPENAI_API_KEY for OpenAI embeddings",
+   "claim": "OpenAI embeddings read OPENAI_API_KEY or OPENAI_TOKEN from the environment, only when no base URL is passed",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/embedding.go:146"
+    "runtime/credentials/base_url.go:57-65",
+    "runtime/credentials/resolver.go:47",
+    "runtime/providers/openai/embedding.go:147-156"
    ]
   },
   {
@@ -335,7 +338,9 @@
    "claim": "GEMINI_API_KEY for Gemini embeddings",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/gemini/embedding.go:166"
+    "runtime/credentials/base_url.go:57-65",
+    "runtime/credentials/resolver.go:49",
+    "runtime/providers/gemini/embedding.go:166-171"
    ]
   },
   {
@@ -343,7 +348,9 @@
    "claim": "VOYAGE_API_KEY for Voyage embeddings",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/voyageai/embedding.go:155"
+    "runtime/credentials/base_url.go:57-65",
+    "runtime/credentials/resolver.go:55",
+    "runtime/providers/voyageai/embedding.go:154-159"
    ]
   },
   {
@@ -363,10 +370,10 @@
    "claim": "WithTruncation strategies: sliding (default), oldest, summarize (falls back to oldest without WithAutoSummarize), relevance, fail; unrecognized behaves as sliding",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1012",
-    "runtime/pipeline/stage/stages_utilities.go:1213",
-    "sdk/internal/pipeline/builder.go:1096",
-    "sdk/options.go:1990"
+    "runtime/pipeline/stage/stages_utilities.go:1011",
+    "runtime/pipeline/stage/stages_utilities.go:1206",
+    "sdk/internal/pipeline/builder.go:1243",
+    "sdk/options.go:2080"
    ]
   },
   {
@@ -374,8 +381,16 @@
    "claim": "SimilarityThreshold default 0 disables it; unprotected messages scoring below it are dropped",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1333",
-    "sdk/options.go:2011"
+    "runtime/pipeline/stage/stages_utilities.go:1326",
+    "sdk/options.go:2101"
+   ]
+  },
+  {
+   "id": "f1",
+   "claim": "Embedding constructors read the key from the environment only when no base URL is passed; with one they use only a passed key",
+   "verdict": "true",
+   "evidence": [
+    "runtime/credentials/base_url.go:57-65"
    ]
   }
  ]

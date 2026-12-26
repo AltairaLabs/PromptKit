@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/observability/export-traces-otlp.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "WithTracerProvider wires an OTelEventListener into the conversation's event bus; without it no spans are created",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1391-1396",
-    "sdk/sdk.go:810-815"
+    "sdk/options.go:1412-1417",
+    "sdk/sdk.go:845-850"
    ]
   },
   {
@@ -41,7 +41,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/telemetry/listener.go:177-204",
-    "sdk/conversation.go:1914-1923"
+    "sdk/conversation.go:2115-2124"
    ]
   },
   {
@@ -58,7 +58,7 @@
    "verdict": "true",
    "evidence": [
     "server/a2a/handler_send.go:39",
-    "server/a2a/server.go:1125",
+    "server/a2a/server.go:1170",
     "server/a2a/server.go:488"
    ]
   },
@@ -86,7 +86,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/telemetry/content_capture.go:42-47",
-    "sdk/options.go:4507-4512"
+    "sdk/options.go:4700-4705"
    ]
   },
   {
@@ -95,7 +95,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/redact.go:53-68",
-    "sdk/sdk.go:786-821"
+    "sdk/sdk.go:821-856"
    ]
   },
   {
@@ -112,7 +112,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/telemetry/content_capture.go:28-29",
-    "sdk/sdk.go:792-808"
+    "sdk/sdk.go:827-843"
    ]
   },
   {
@@ -120,7 +120,7 @@
    "claim": "Original page: 'The capture gate ... an EventStore you wire still receives raw events. Use WithEventRedactor for those' (implies redactor is the only remedy and gate alone leaves store raw)",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:807"
+    "sdk/sdk.go:842"
    ]
   },
   {
@@ -128,8 +128,8 @@
    "claim": "WithRecording is unaffected by gate and redactor: RecordingStage writes to its store without a bus hop",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:4524-4527",
-    "sdk/sdk.go:794-806"
+    "sdk/options.go:4717-4720",
+    "sdk/sdk.go:829-841"
    ]
   },
   {
@@ -196,7 +196,7 @@
    "claim": "tool.call.* -> span execute_tool with gen_ai.tool.name, gen_ai.tool.call.id, gen_ai.tool.type; arguments only with capture on",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:514-544"
+    "runtime/telemetry/listener.go:514-547"
    ]
   },
   {
@@ -204,7 +204,7 @@
    "claim": "message.created -> span event gen_ai.<role>.message on the provider span (session root if none)",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:604-642"
+    "runtime/telemetry/listener.go:607-645"
    ]
   },
   {
@@ -212,7 +212,7 @@
    "claim": "middleware.* -> promptkit.middleware.{name} with name and index attributes",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:573-592"
+    "runtime/telemetry/listener.go:576-595"
    ]
   },
   {
@@ -220,7 +220,7 @@
    "claim": "validation.* -> promptkit.eval.{name} with gen_ai.evaluation.name/score and promptkit.guardrail",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:683-723"
+    "runtime/telemetry/listener.go:686-726"
    ]
   },
   {
@@ -228,7 +228,7 @@
    "claim": "eval.* -> instant span promptkit.eval.{evalID} with gen_ai.evaluation.name/score/explanation",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:743-785"
+    "runtime/telemetry/listener.go:746-788"
    ]
   },
   {
@@ -236,7 +236,7 @@
    "claim": "workflow.transitioned / workflow.completed -> instant spans with from_state/to_state and final_state/transition_count",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:646-679"
+    "runtime/telemetry/listener.go:649-682"
    ]
   },
   {
@@ -244,7 +244,7 @@
    "claim": "composition.* -> promptkit.composition and promptkit.composition.step spans with name and step_id attributes (omitted from the original page)",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:858-910"
+    "runtime/telemetry/listener.go:861-913"
    ]
   },
   {

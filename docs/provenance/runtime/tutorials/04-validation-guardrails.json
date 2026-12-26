@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/runtime/tutorials/04-validation-guardrails.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "guardrails.NewGuardrailHook(type, params, opts...) builds a ProviderHook; WithMessage sets the blocked message",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:185",
-    "runtime/hooks/guardrails/factory.go:68"
+    "runtime/hooks/guardrails/factory.go:202",
+    "runtime/hooks/guardrails/factory.go:70"
    ]
   },
   {
@@ -16,9 +16,9 @@
    "claim": "direction param 'input' gates the user message before the model call; default direction is output",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:368",
-    "runtime/hooks/guardrails/factory.go:406",
-    "runtime/hooks/types.go:65"
+    "runtime/hooks/guardrails/factory.go:388",
+    "runtime/hooks/guardrails/factory.go:418",
+    "runtime/hooks/types.go:74"
    ]
   },
   {
@@ -28,8 +28,8 @@
    "evidence": [
     "runtime/hooks/registry.go:52",
     "runtime/hooks/registry.go:79",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:514",
-    "runtime/pipeline/stage/provider_aliases.go:74"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:578",
+    "runtime/pipeline/stage/provider_aliases.go:83"
    ]
   },
   {
@@ -37,11 +37,11 @@
    "claim": "Guardrail enforcement does not return an error; the reply message's Validations records the firing.",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/types.go:54",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3557",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3575",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3659",
-    "runtime/types/message.go:49"
+    "runtime/hooks/types.go:63",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3869",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3887",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3986",
+    "runtime/types/message.go:50"
    ]
   },
   {
@@ -50,7 +50,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/normalize.go:68",
-    "runtime/hooks/guardrails/factory.go:131"
+    "runtime/hooks/guardrails/factory.go:141"
    ]
   },
   {
@@ -59,7 +59,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/length.go:73",
-    "runtime/hooks/guardrails/adapter.go:242"
+    "runtime/hooks/guardrails/adapter.go:279"
    ]
   },
   {
@@ -67,9 +67,9 @@
    "claim": "guardrails.InputFunc(name, fn).Hook(); in.Replacement chooses the text; validator_type metadata makes the firing appear in Validations",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/spec.go:32",
-    "runtime/hooks/guardrails/spec.go:91",
-    "runtime/hooks/types.go:54"
+    "runtime/hooks/guardrails/spec.go:33",
+    "runtime/hooks/guardrails/spec.go:92",
+    "runtime/hooks/types.go:63"
    ]
   },
   {
@@ -78,10 +78,10 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/errors.go:11",
-    "runtime/hooks/types.go:43",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1318",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3577",
-    "runtime/pipeline/stage/pipeline.go:1558"
+    "runtime/hooks/types.go:52",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1451",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3889",
+    "runtime/pipeline/stage/pipeline.go:1789"
    ]
   },
   {
@@ -89,9 +89,9 @@
    "claim": "guardrails.CompileValidators([]prompt.ValidatorConfig) returns hooks; Message sets the blocked text",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:236",
-    "runtime/hooks/guardrails/factory.go:314",
-    "runtime/prompt/registry.go:196"
+    "runtime/hooks/guardrails/factory.go:253",
+    "runtime/hooks/guardrails/factory.go:331",
+    "runtime/prompt/registry.go:203"
    ]
   },
   {
@@ -99,7 +99,7 @@
    "claim": "A validator checks the response unless its direction param is input",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:368"
+    "runtime/hooks/guardrails/factory.go:388"
    ]
   },
   {

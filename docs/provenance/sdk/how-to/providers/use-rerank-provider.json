@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/providers/use-rerank-provider.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -8,8 +8,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/rerank_factory.go:81",
-    "sdk/options.go:3093",
-    "sdk/provider_file.go:73"
+    "sdk/options.go:3548",
+    "sdk/provider_file.go:77"
    ]
   },
   {
@@ -17,11 +17,14 @@
    "claim": "Supported types voyageai and cohere, with API keys from VOYAGE_API_KEY and COHERE_API_KEY",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/cohere/rerank.go:95",
+    "runtime/credentials/base_url.go:57",
+    "runtime/credentials/resolver.go:56",
+    "runtime/credentials/resolver.go:57",
+    "runtime/providers/cohere/rerank.go:98",
     "runtime/providers/cohere/rerank_register.go:7",
     "runtime/providers/voyageai/rerank.go:86",
     "runtime/providers/voyageai/rerank_register.go:7",
-    "sdk/runtime_config.go:28"
+    "sdk/runtime_config.go:33"
    ]
   },
   {
@@ -55,7 +58,7 @@
    "claim": "RerankProvider returns the first declared, RerankProviderByID returns by ID or errors listing IDs, RerankProviderIDs in declaration order",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3119",
+    "sdk/options.go:3578",
     "sdk/rerank.go:20",
     "sdk/rerank.go:30",
     "sdk/rerank.go:44"

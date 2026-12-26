@@ -4,16 +4,25 @@ description: Let the model write a program that calls your tools and runs in you
 sidebar:
   order: 19
 verified:
-  commit: 66ede654e
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - pkg/config/runtime_config.go
+    - runtime/capability/narrow.go
+    - runtime/evals/context.go
+    - runtime/events/types.go
     - runtime/hooks/sandbox/sandbox.go
     - runtime/pipeline/stage/internal/provider/tool_caller.go
+    - runtime/pipeline/stage/internal/provider/tool_runner.go
     - runtime/programs/programs.go
     - runtime/programs/run.go
     - runtime/programs/runner.py
+    - runtime/telemetry/listener.go
+    - runtime/tools/types.go
+    - runtime/types/message.go
     - sdk/examples/sandboxes/dockerrun/dockerrun.go
     - sdk/programs.go
+    - sdk/response.go
+    - sdk/runtime_config.go
 ---
 
 Normally every tool result goes into the conversation, and the model reads all of it again on each later call. With programs, the model can write a short Python program that calls your tools and prints only what it needs. The program runs in a sandbox you supply, and only what it prints goes back to the model.

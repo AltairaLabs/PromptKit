@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/hooks/choose-blocked-message-text.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "sdk.WithBlockedMessage(func(ctx, sdk.BlockedMessage) string)",
    "verdict": "true",
    "evidence": [
-    "sdk/blocked_message.go:49"
+    "sdk/blocked_message.go:50"
    ]
   },
   {
@@ -15,7 +15,7 @@
    "claim": "BlockedMessage fields ValidatorType, ValidatorID, Direction, Reason, Text, TurnIndex, Caller, ConversationID with stated semantics",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:16",
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:17",
     "sdk/blocked_message.go:12"
    ]
   },
@@ -24,8 +24,9 @@
    "claim": "returned text replaces turn; empty or panic keeps b.Text",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:125",
-    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:76"
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:180",
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:74",
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:88"
    ]
   },
   {
@@ -33,7 +34,7 @@
    "claim": "Details key blocked_message",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:51"
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:53"
    ]
   },
   {
@@ -41,7 +42,7 @@
    "claim": "called once per firing; realtime one message per turn, first text stands",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:681",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:710",
     "runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go:97"
    ]
   },
@@ -50,11 +51,11 @@
    "claim": "call sites: input block, streaming cut, completed reply; Send, Stream, composition steps, VAD, realtime; truncation not called",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:369",
-    "sdk/conversation.go:853",
-    "sdk/internal/pipeline/builder.go:929",
-    "sdk/internal/pipeline/builder.go:956",
-    "sdk/internal/pipeline/builder_vad.go:201"
+    "runtime/pipeline/stage/composition_executor.go:405",
+    "sdk/conversation.go:1000",
+    "sdk/internal/pipeline/builder.go:1049",
+    "sdk/internal/pipeline/builder.go:1088",
+    "sdk/internal/pipeline/builder_vad.go:236"
    ]
   },
   {
@@ -63,8 +64,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/cue/stages_cue.go:55",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:740",
-    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:98"
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:769",
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:153"
    ]
   },
   {
@@ -81,7 +82,7 @@
    "claim": "example snippet: sdk.Open(pack,'chat',WithBlockedMessage); import sdk/v2",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2437"
+    "sdk/options.go:2542"
    ]
   },
   {
@@ -90,8 +91,17 @@
    "verdict": "unverified",
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go:112",
-    "sdk/conversation.go:1692",
-    "sdk/response.go:99"
+    "sdk/conversation.go:1839",
+    "sdk/response.go:114"
+   ]
+  },
+  {
+   "id": "doc0",
+   "claim": "BlockedMessage.Text is the validator's filled-in message_template, else its message, else the check's replacement, else the default message (already on the page, Text row, and intro links to reference/checks#blocked-message)",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:118",
+    "sdk/blocked_message.go:25"
    ]
   }
  ]

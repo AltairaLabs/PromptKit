@@ -4,7 +4,7 @@ description: Track every open conversation with a ShutdownManager and close them
 sidebar:
   order: 7
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - sdk/conversation.go
     - sdk/options.go

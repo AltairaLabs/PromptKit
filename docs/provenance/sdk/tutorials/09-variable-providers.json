@@ -1,15 +1,15 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/09-variable-providers.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "WithVariableProvider registers a variables.Provider; pipeline calls every provider on each Send before rendering",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:416",
+    "runtime/pipeline/stage/stages_utilities.go:447",
     "runtime/variables/provider.go:16",
-    "sdk/options.go:2660"
+    "sdk/options.go:3069"
    ]
   },
   {
@@ -52,8 +52,8 @@
    "claim": "WithStateStore and WithConversationID options",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1022",
-    "sdk/options.go:973"
+    "sdk/options.go:1065",
+    "sdk/options.go:1115"
    ]
   },
   {
@@ -78,8 +78,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/variables/request.go:26",
-    "sdk/json_input.go:79",
-    "sdk/json_input.go:94"
+    "sdk/conversation.go:557",
+    "sdk/json_input.go:116-121"
    ]
   },
   {
@@ -87,8 +87,8 @@
    "claim": "WithJSONInput binds top-level fields as per-send variables",
    "verdict": "true",
    "evidence": [
-    "sdk/json_input.go:32",
-    "sdk/json_input.go:46"
+    "sdk/json_input.go:42",
+    "sdk/json_input.go:56"
    ]
   },
   {

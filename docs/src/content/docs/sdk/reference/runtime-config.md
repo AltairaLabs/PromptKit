@@ -4,7 +4,7 @@ description: YAML schema reference for declarative SDK configuration
 sidebar:
   order: 8
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - pkg/config/logging.go
     - pkg/config/provider_tuning.go
@@ -25,8 +25,10 @@ verified:
     - runtime/inference/systemone/register.go
     - runtime/logger/config.go
     - runtime/mcp/types.go
+    - runtime/pipeline/stage/internal/duplex/stages_duplex_provider_session.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go
+    - runtime/programs/programs.go
     - runtime/providers/all/all.go
     - runtime/providers/base/factory.go
     - runtime/providers/base/http_tuning.go
@@ -58,6 +60,7 @@ verified:
     - runtime/providers/replay/factory.go
     - runtime/providers/rerank_factory.go
     - runtime/providers/rerank_mock.go
+    - runtime/providers/sampling.go
     - runtime/providers/stream_retry.go
     - runtime/providers/stream_retry_driver.go
     - runtime/providers/streaming.go
@@ -224,7 +227,7 @@ Which tuning fields take effect depends on the role:
 
 The same rules apply whether the provider is declared under `spec.providers` or in its own provider file. A capability provider that sets a rejected field fails to load, with an error naming the field and the role. On a capability role, `http_transport` replaces the provider's transport with a pooled, instrumented one; without it, the provider keeps its own. A provider type that cannot take `headers`, `request_timeout`, `http_transport` or `rate_limit` for its role, such as the `mock` reranker, fails to load when any of them is set. The `openai` and `nvidia-topic-control` inference types also reject `request_timeout` alongside `additional_config.timeout_seconds`.
 
-A duration string that does not parse, or is not positive, is logged and ignored, and the provider uses the default for that field.
+A duration string that does not parse, or is negative, is logged and ignored, and the provider uses the default for that field. `"0s"` is not ignored: it turns `request_timeout`, `stream_idle_timeout` and the `stream_retry` delays off. `http_transport.idle_conn_timeout` has no off value, so its zero is ignored.
 
 #### provider types
 
@@ -515,7 +518,7 @@ A text or VAD conversation sends the provider its session toolset. The tools arr
 | A skill is activated | Its tools are appended to the array and may be called from the next round. |
 | A workflow state change | The array is the new state's: `workflow__transition` narrowed to the state's events, `workflow__set_artifact` to the state's own artifacts, neither at an externally orchestrated, terminal or composition state. |
 
-A call to a tool the model may not call gets the tool result `Tool <name> was not run: it is not available this turn`, and the tool does not run. A realtime session (`OpenDuplex` with a streaming provider) takes its tools from the session toolset: the tools the model may call, in array order, so a skill's tools come last. When the workflow state changes, an OpenAI or Azure realtime session receives one `session.update` with the new tools and the new state's instructions, before the round's tool responses. A skill activation sends an update that appends the skill's tools. The toolset refreshes as each tool turn begins (`DuplexToolConfig.RefreshTools`), so a tool registered on the conversation mid-session reaches the session, and an unchanged refresh sends no update. A Gemini or Vertex Live session keeps the tools it was created with, and a call to a tool the toolset has withdrawn since is refused.
+A call to a tool the model may not call gets the tool result `Tool <name> was not run: it is not available this turn`, and the tool does not run. A realtime session (`OpenDuplex` with a streaming provider) takes its tools from the session toolset: the tools the model may call, in array order, so a skill's tools come last. When the workflow state changes, an OpenAI or Azure realtime session receives one `session.update` with the new tools and the new state's instructions, before the round's tool responses. A skill activation sends an update that appends the skill's tools. The toolset refreshes as each tool turn begins and before the answers the host submits to calls a round held (`DuplexToolConfig.RefreshTools`), so a tool registered on the conversation mid-session reaches the session, and an unchanged refresh sends no update. A Gemini or Vertex Live session keeps the tools it was created with, and a call to a tool the toolset has withdrawn since is refused.
 
 OpenAI's own API (`api.openai.com`, Chat Completions and Responses) is also sent what the model may call as `tool_choice` `allowed_tools`, so the model does not try the other tools. Azure, Bedrock, Vertex and an `openai` provider whose `base_url` names another host (vLLM, OpenRouter, LiteLLM and other OpenAI-compatible servers) are not sent it. They, and every other provider, see every tool in the array and rely on the refusal.
 

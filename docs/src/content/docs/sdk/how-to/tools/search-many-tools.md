@@ -4,11 +4,16 @@ description: Have the model look up the tools it needs with WithToolSearch inste
 sidebar:
   order: 18
 verified:
-  commit: 6c684139c31f1b35cdeee358d2fc458a8919dffc
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
+    - pkg/config/runtime_config.go
+    - runtime/pipeline/stage/internal/provider/tool_runner.go
     - runtime/pipeline/stage/internal/provider/tool_search.go
     - runtime/providers/claude/tool_search.go
     - runtime/providers/openai/tool_search.go
+    - runtime/tools/types.go
+    - sdk/internal/pipeline/builder.go
+    - sdk/runtime_config.go
     - sdk/tool_search.go
 ---
 

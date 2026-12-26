@@ -4,8 +4,10 @@ description: Configure a rerank provider with WithRerankProvider and call it fro
 sidebar:
   order: 30
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
+    - runtime/credentials/base_url.go
+    - runtime/credentials/resolver.go
     - runtime/providers/cohere/rerank.go
     - runtime/providers/cohere/rerank_register.go
     - runtime/providers/rerank.go

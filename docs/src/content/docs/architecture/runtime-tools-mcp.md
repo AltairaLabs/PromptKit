@@ -4,7 +4,7 @@ description: How a model's tool call becomes a result, how MCP servers plug into
 sidebar:
   order: 7
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/capability/capability.go
     - runtime/capability/narrow.go
@@ -15,6 +15,7 @@ verified:
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
+    - runtime/pipeline/stage/internal/provider/tool_caller.go
     - runtime/pipeline/stage/internal/provider/tool_loading.go
     - runtime/pipeline/stage/internal/provider/tool_runner.go
     - runtime/pipeline/stage/internal/provider/toolset_offer.go
@@ -82,7 +83,7 @@ graph TB
     MCPX --> Srv
 ```
 
-The registry is the single store of the descriptors a host registers. `NewRegistryWithRepository` reads a `ToolRepository` once, at construction, and copies every descriptor into the registry, and `Unregister` removes a descriptor from every read path. The registry does not decide what the model is offered: the SDK offers tools from each conversation's session toolset, and the registry is one source of the conversation's catalog. A registry holds one executor per name, and registering a second executor under a name evicts the first. Each conversation therefore derives its own registry with `Child()`, and a fork copies it with `DetachedCopy()`.
+The registry is the single store of the descriptors a host registers. `NewRegistryWithRepository` reads a `ToolRepository` once, at construction, and copies every descriptor into the registry, and `Unregister` removes a descriptor from every read path. The registry does not decide what the model is offered: the SDK offers tools from each conversation's session toolset, and the registry is one source of the conversation's catalog. A registry holds one executor per name, and registering a second executor under a name evicts the first. Each conversation therefore derives its own registry with `Child()`, and a fork copies it with `DetachedCopy()`. When the host passed a registry with `WithToolRegistry`, the fork takes a new child of the host's registry instead.
 
 A `ToolDescriptor` carries the tool's name, description, JSON Schema for input and output, a `Mode`, a timeout and the mode-specific configuration. The namespace comes from the name: `mcp__fs__read` has namespace `mcp`. The namespaces `a2a`, `mcp`, `workflow`, `memory`, `skill`, `image` and `video` mark system tools.
 
@@ -156,7 +157,7 @@ A capability (workflow, skills, memory, a2a, media) decides its own offer. `Offe
 
 `toolset.Compute` turns the catalog and the session's `toolset.Inputs` into the session's tools. The array is the state's base tools sorted by name (the tools the prompt selects, each capability's offer and the turn's client tools), then each activated skill's granted tools in activation order. A skill grants only exact names of pack and MCP tools. The active set is every tool in the array except one held only by a deactivated skill. Within a state an activation only appends to the array. A tool with no executor is left out with a warning. A `SessionToolset` holds the result for one session, and its owner calls `Recompute` when an input changes: a workflow state commit, a skill activation or deactivation, or the turn's client tools.
 
-The SDK builds one catalog and one `SessionToolset` per conversation and writes to no registry. It recomputes the toolset at the start of each turn and of each round `Resume`, `ResumeStream` or `Continue` carries on, so a tool you register on `ToolRegistry()` after `Open` is offered from the next turn or resumed round, in text and in voice. `Conversation.Tools()` returns an `OfferedTools` snapshot: copies of the array's descriptors and the active names. `Fork` copies the registry's descriptors with `DetachedCopy`, adopts the parent's executors with `AdoptExecutors` after it builds its own, keeps the parent's MCP tools for any server it cannot list itself, and runs its own copy of a workflow state's state machine, so a transition the fork makes does not move the parent.
+The SDK builds one catalog and one `SessionToolset` per conversation and writes to no registry. It recomputes the toolset at the start of each turn and of each round `Resume`, `ResumeStream` or `Continue` carries on, so a tool you register on `ToolRegistry()` after `Open` is offered from the next turn or resumed round, in text and in voice. `Conversation.Tools()` returns an `OfferedTools` snapshot: copies of the array's descriptors and the active names. `Fork` copies the registry's descriptors with `DetachedCopy` (over a host registry from `WithToolRegistry` it takes a new child of that registry, so a tool the host registers later reaches the fork too), adopts the parent's executors with `AdoptExecutors` after it builds its own, keeps the parent's MCP tools for any server it cannot list itself, and runs its own copy of a workflow state's state machine, so a transition the fork makes does not move the parent.
 
 The provider stage sends the toolset's array, as `DescribeTool` describes it, and sends the active set beside it. `DescribeTool` runs again only when the array or the workflow state changes. The turn narrows the active set and leaves the array alone: the `ToolSelector`'s choice among the prompt's tools, tools excluded after repeated rejection, nothing under `tool_choice: none`, and nothing once `MaxToolCallsPerTurn` is spent. The array, and the provider's cached prefix, stays the same until a skill activates or the state changes.
 
@@ -195,9 +196,9 @@ sequenceDiagram
 
 A blocklisted tool, a hook denial, a call outside the active set, an invalid argument set, an executor error or a timeout each produce an error result for that call, not an aborted turn. The model reads the error and can correct itself. The registry coerces string-encoded numbers and booleans to the types the input schema declares before it validates, because models often send `"5"` for an integer.
 
-A pending result (approval required, client tool without a handler) holds that call out of the round. The other calls finish, and the loop returns `ErrToolsPending` so the caller can resolve the held calls and resume.
+A pending result (approval required, client tool without a handler) holds that call out of the round. The other calls finish, and the loop returns `ErrToolsPending` so the caller can resolve the held calls and resume. This holds for the model's calls. A call a tool makes cannot be held: a result that would come later fails the call, as does one from a tool that has already made calls of its own.
 
-Calls in one model response run concurrently, up to `MaxParallelToolCalls` (default 10). Results return in the order the model issued the calls, and one failure does not cancel the others. The provider stage truncates a result larger than the registry's `MaxToolResultSize` (1 MB by default) and appends a truncation notice.
+Calls in one model response run concurrently, up to `MaxParallelToolCalls` (default 10). Results return in the order the model issued the calls, and one failure does not cancel the others. The provider stage truncates a result larger than the registry's `MaxToolResultSize` (1 MB by default) and appends a truncation notice. A result returned to a tool that made the call is not truncated: it goes to that tool, not to the model.
 
 ### Presented outputs
 
@@ -372,7 +373,7 @@ graph TD
     Block -->|no| Run
 ```
 
-`ToolChoice` is passed to the provider. Under `none` the model may call no tool: a stage without a session toolset omits tool declarations entirely, and a stage with one keeps the array and sends tool choice `none`. `MaxRounds` (default 50) bounds the model-tool cycles in a turn, and exceeding it returns a `MaxRoundsError`. `MaxToolCallsPerTurn` counts calls across all rounds. Once spent, the model may call no more tools, so the next round is the model's answer. `MaxCostUSD` bounds the whole run, because the loop seeds its total with the cost already in the conversation history. The loop checks it after each provider round, so a round that crosses the budget has already been paid for.
+`ToolChoice` is passed to the provider. Under `none` the model may call no tool: a stage without a session toolset omits tool declarations entirely, and a stage with one keeps the array and sends tool choice `none`. `MaxRounds` (default 50) bounds the model-tool cycles in a turn, and exceeding it returns a `MaxRoundsError`. `MaxToolCallsPerTurn` counts calls across all rounds, including calls that tools make. Once spent, the model may call no more tools, so the next round is the model's answer. `MaxCostUSD` bounds the whole run, because the loop seeds its total with the cost already in the conversation history. The loop checks it after each provider round, so a round that crosses the budget has already been paid for.
 
 A model that makes the same call with identical arguments a third time (`MaxIdenticalToolCalls`), after the first two got the same result, gets one synthetic result telling it to change course, and the turn aborts if it repeats again. A call whose result changed starts the count again, and so does any other call that ran and got a result it had not had before: a call that reads state another call changed (write a file, then check it) runs again to see the change, so it is not a loop. Calls in one round run together, so a new result in a round restarts the count of the round's other calls too. A call that did not run (refused, rejected for its arguments, or held pending) changes nothing and restarts no other call's count. A turn whose calls keep getting the results they got before is stuck, so a round repeated verbatim is still caught. Identical calls in one round have no results yet, so each counts toward the threshold. A call held pending counts as the same result each time. Results compare by content and error message, not latency. The other calls in that round run as in any round: they count toward `MaxToolCallsPerTurn`, toward excluding a tool after repeated rejections, and toward `MaxRounds`, and a skill they activate is offered from the next round. The round's results keep the order the model made the calls in. A forced `tool_choice` (`required`, `any`, or a tool's name) is kept for the retry while the tools last sent to the provider still allow it, and falls back to `auto` when they do not; the same check applies whenever the tools array is rebuilt, a workflow handoff included. A call refused as over `MaxToolCallsPerTurn` did not run, so it does not count toward the repeated-call threshold. `StopOnTool` ends the loop after the round that called the named tool. The blocklist matches exact tool names.
 
@@ -426,7 +427,7 @@ An executor that implements `tools.DeferringExecutor` can defer a call without r
 
 The trade-off of counting at admission: a held call is checked when it is approved, not when the model makes it. A human may approve a call that then hits the limit, and a client may run a call whose result is then refused.
 
-The loop also excludes a tool from later rounds after its second error result in a turn. This prevents a model from calling a failing or rejected tool until the round limit.
+The loop also excludes a tool from later rounds after its second rejection in a turn: a call a policy, hook, gate or budget refused, or one with invalid arguments or an unknown tool name. A call that ran and returned an error does not count. This prevents a model from calling a rejected tool until the round limit.
 
 ## Trade-offs
 

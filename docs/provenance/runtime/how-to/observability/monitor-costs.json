@@ -1,14 +1,15 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/observability/monitor-costs.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
-   "claim": "stage.StreamPipeline.ExecuteSync(ctx, elems...) returns *ExecutionResult with CostInfo types.CostInfo",
+   "claim": "ExecuteSync returns *ExecutionResult whose CostInfo sums every assistant message in Messages, history included",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1443-1460",
-    "runtime/pipeline/stage/pipeline.go:1475-1482"
+    "runtime/pipeline/stage/pipeline.go:1669",
+    "runtime/pipeline/stage/pipeline.go:1710",
+    "runtime/pipeline/stage/pipeline.go:1747"
    ]
   },
   {
@@ -16,7 +17,7 @@
    "claim": "CostInfo has InputTokens, OutputTokens, CachedTokens, InputCostUSD, OutputCostUSD, CachedCostUSD, TotalCost, Quantities, Breakdown",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:353-375"
+    "runtime/types/message.go:442-464"
    ]
   },
   {
@@ -29,12 +30,13 @@
   },
   {
    "id": 4,
-   "claim": "InputTokens and OutputTokens add up every modality (input: text, audio, image, video; output: text, audio, image); CachedTokens counts cache reads; cache-write and reasoning token counts appear only in Quantities, and their cost is included in InputCostUSD and OutputCostUSD",
+   "claim": "CachedTokens counts cache reads, audio cache reads included",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/base/priceusage.go:57-60",
-    "runtime/providers/base/priceusage.go:61-75",
-    "runtime/providers/base/priceusage.go:76-79"
+    "runtime/providers/base/priceusage.go:61",
+    "runtime/providers/base/priceusage.go:77",
+    "runtime/providers/base/priceusage.go:78",
+    "runtime/providers/base/priceusage.go:79"
    ]
   },
   {
@@ -43,7 +45,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/base/aggregate.go:92",
-    "runtime/types/message.go:395-402"
+    "runtime/types/message.go:484-491"
    ]
   },
   {
@@ -51,7 +53,10 @@
    "claim": "sdk Response exposes InputTokens(), OutputTokens(), TokensUsed(), Cost()",
    "verdict": "true",
    "evidence": [
-    "sdk/response.go:155-185"
+    "sdk/response.go:192",
+    "sdk/response.go:201",
+    "sdk/response.go:210",
+    "sdk/response.go:221"
    ]
   },
   {
@@ -67,7 +72,7 @@
    "claim": "Pipeline result aggregates assistant-message cost with AggregateCost",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1514-1518"
+    "runtime/pipeline/stage/pipeline.go:1745-1749"
    ]
   },
   {
@@ -78,7 +83,7 @@
     "runtime/metrics/collector.go:354",
     "runtime/metrics/collector.go:684",
     "runtime/metrics/collector.go:692",
-    "sdk/options.go:1407"
+    "sdk/options.go:1444"
    ]
   },
   {
@@ -113,7 +118,7 @@
    "claim": "providers.ProviderDefaults has a MaxTokens field",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:236"
+    "runtime/providers/provider.go:242"
    ]
   },
   {
@@ -130,11 +135,11 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/core_aliases.go:148",
-    "runtime/pipeline/stage/pipeline.go:1443",
+    "runtime/pipeline/stage/pipeline.go:1669",
     "runtime/providers/base/aggregate.go:53",
-    "runtime/types/message.go:353",
-    "sdk/response.go:164",
-    "sdk/response.go:180"
+    "runtime/types/message.go:442",
+    "sdk/response.go:201",
+    "sdk/response.go:221"
    ]
   },
   {
@@ -142,7 +147,7 @@
    "claim": "Original: result.CostInfo has InputTokens/OutputTokens ('token counts and costs are on CostInfo')",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:353-360"
+    "runtime/types/message.go:442-449"
    ]
   },
   {
@@ -150,8 +155,8 @@
    "claim": "openai.NewProvider takes (id, model, baseURL, defaults, includeRawOutput) and stage.NewProviderStage takes (provider, toolRegistry, toolPolicy, config).",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/provider_aliases.go:60",
-    "runtime/providers/openai/openai.go:206"
+    "runtime/pipeline/stage/provider_aliases.go:69",
+    "runtime/providers/openai/openai.go:239"
    ]
   },
   {

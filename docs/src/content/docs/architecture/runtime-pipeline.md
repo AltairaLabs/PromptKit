@@ -3,7 +3,7 @@ title: Runtime Pipeline
 sidebar:
   order: 2
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/events/types.go
     - runtime/hooks/hooks.go
@@ -19,6 +19,7 @@ verified:
     - runtime/pipeline/stage/pipeline.go
     - runtime/pipeline/stage/stages_utilities.go
     - runtime/pipeline/types.go
+    - runtime/types/tool_call_record.go
     - sdk/internal/pipeline/builder.go
     - sdk/internal/pipeline/builder_vad.go
 ---
@@ -152,7 +153,7 @@ sequenceDiagram
 - Tool calls within a round run in parallel, up to 10 at a time by default.
 - A turn runs at most 50 rounds by default. `ToolPolicy.MaxRounds` lowers it, and `pipeline.ApplyLimits` caps it at the host's `limits.Limits.MaxRounds`. The prompt's `tool_policy.max_rounds` lowers it only when the policy sets `UsePackLimits`. Reaching the limit returns a `MaxRoundsError` that matches `ErrMaxRoundsExceeded` and `limits.ErrBudgetExhausted`.
 - `ToolPolicy` also carries a blocklist, a `ToolChoice`, `MaxCallsPerMinute`, which caps each tool's calls in any one-minute window of a conversation, and `MaxCostUSD`, which bounds the whole run rather than one turn.
-- A tool whose result carries an error twice is left out of the tool list for the remaining rounds.
+- A tool whose call is rejected twice in one turn is left out of the tool list for the remaining rounds. A rejection is a policy, hook, gate or budget refusal, or an invalid call (arguments that fail the schema, or a name no tool has). A tool that ran and returned an error does not count.
 - A compactor folds stale tool results between rounds so the context does not overflow.
 - Before each model call, the stage checks that every image, audio, video and document part of the request's input (non-assistant) messages is a modality and MIME type the provider declares it supports. An unsupported part fails the round with a `*providers.UnsupportedContentError` before any request is sent. `ProviderConfig.SkipContentValidation` turns the check off, and providers that declare no multimodal capabilities are never checked.
 

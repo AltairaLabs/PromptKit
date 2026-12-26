@@ -3,7 +3,7 @@ title: Runtime Event System
 sidebar:
   order: 3
 verified:
-  commit: 5831cdda86020026114f98e68b7a221ef385512b
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/events/bus.go
     - runtime/events/emitter.go
@@ -15,7 +15,10 @@ verified:
     - runtime/pipeline/stage/internal/voice/audio_offbus_regression_test.go
     - runtime/pipeline/stage/pipeline.go
     - runtime/pipeline/stage/provider_aliases.go
+    - runtime/storage/instrumented.go
     - sdk/agui/adapter.go
+    - sdk/bus_scope.go
+    - sdk/conversation.go
     - sdk/hooks/events.go
     - sdk/options.go
     - sdk/sdk.go
@@ -250,7 +253,7 @@ A pipeline without an emitter emits nothing. A stage that needs its own events t
 
 ### SDK
 
-`sdk.WithEventBus` supplies a shared bus; the conversation creates one otherwise. The `hooks` package subscribes to a conversation's bus:
+`sdk.WithEventBus` supplies a shared bus; the conversation creates one otherwise. The `hooks` package subscribes to a conversation's bus. On a bus shared by several conversations, a handler receives its own conversation's events, its forks', and any event that names no conversation (such as `media.retrieved`):
 
 ```go
 conv, _ := sdk.Open("./assistant.pack.json", "chat", sdk.WithModel("gpt-6-luna"))

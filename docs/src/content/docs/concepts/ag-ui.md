@@ -4,8 +4,9 @@ description: How the AG-UI protocol connects agents to frontend applications in 
 sidebar:
   order: 8
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
+    - runtime/storage/instrumented.go
     - sdk/agui/adapter.go
     - sdk/agui/adapter_input.go
     - sdk/agui/adapter_reasoning.go
@@ -13,6 +14,8 @@ verified:
     - sdk/agui/adapter_stream.go
     - sdk/agui/adapter_usage.go
     - sdk/agui/convert.go
+    - sdk/bus_scope.go
+    - sdk/conversation.go
     - sdk/conversation_tools.go
     - sdk/frontend_tools.go
     - sdk/history.go
@@ -254,13 +257,13 @@ A `StateProvider` sends the state at the start of each run as `STATE_SNAPSHOT`. 
 
 `WithMessagesSnapshot(true)` ends each run with a `MESSAGES_SNAPSHOT` restating the conversation's history as the agent holds it, for a client that reconnects, or one whose copy of the history drifted from the agent's (a guardrail that replaced a streamed reply, say). AG-UI reconciles a snapshot by message id and drops the client's messages that it does not name. Each message is keyed by its stable id: the conversation gives every message it stores one (`types.MetaMessageID`), and a message that came from the client keeps the id the client gave it. A later run's snapshot gives each message the same id, so it replaces the earlier one's messages in place. A message stored before ids were assigned has none, and is keyed by the thread id and its position in the history (`thread-1-0`, `thread-1-1`, ...), stable only while the thread id is: set it with `WithThreadID` from the input's `threadId`. The messages streamed during the run had ids of their own, and the snapshot replaces them too. The history keeps no reasoning, so with `WithReasoning(true)` the snapshot restates the reasoning of the run's own turns, each as a reasoning message before the assistant message it led to, matched by its text and tool calls rather than its position, so a store that trims or summarizes the history does not move it. AG-UI reads that as the complete set of reasoning messages, so the client drops the reasoning of earlier runs. A history that reads back empty, or shorter than the run's own turn, as when the store fails, sends no snapshot rather than one that would clear the client. The snapshot is available for an `*sdk.Conversation`, which exposes its history.
 
-`WithRuntimeEvents` forwards the conversation's [runtime events](/architecture/runtime-events/) as `RAW` events, with the `events.Event` as the payload. Name event types to forward only those, such as `events.EventToolCallStarted`; with none, every event is forwarded. By default none are. The bus delivers asynchronously, so a `RAW` event is not ordered against the run's other events, and an event the bus delivers after `RUN_FINISHED` or `RUN_ERROR` is not sent. A bus shared by several conversations carries all of their events; filter on the payload's `SessionID` or `ConversationID`.
+`WithRuntimeEvents` forwards the conversation's [runtime events](/architecture/runtime-events/) as `RAW` events, with the `events.Event` as the payload. Name event types to forward only those, such as `events.EventToolCallStarted`; with none, every event is forwarded. By default none are. The bus delivers asynchronously, so a `RAW` event is not ordered against the run's other events, and an event the bus delivers after `RUN_FINISHED` or `RUN_ERROR` is not sent. On a bus shared by several conversations (`sdk.WithEventBus`), a run forwards only its own conversation's events and its forks'; for a workflow, those of the conversation active when the run starts. An event that names no conversation, such as `media.retrieved` from a media store, goes to every open run on the bus, so name the event types to forward when conversations share one.
 
 ### Frontend Tools
 
 The tools in `RunAgentInput.tools` belong to the application: the agent proposes a call, the application executes it. `WithFrontendTools(input.Tools)` makes `RunSend` offer them to the model for the turn it starts, beside the pack prompt's tools, with each tool's name, description and parameters as the client sent them, and a call's arguments checked against the client's schema. Underneath, `RunSend` passes `sdk.WithClientTools` to the turn. The tools are the turn's own: a `RunResume` or `RunContinue` of the turn offers them still, the next `RunSend` offers its own input's tools, and two runs on one conversation never offer each other's. Pass the option on every `RunSend` of the thread. Each tool is an input of the conversation's own toolset and is never registered on a tool registry, so conversations sharing a host registry through `WithToolRegistry` and offering the same name with different schemas do not meet.
 
-A frontend tool's name must be 1 to 64 of `A-Z`, `a-z`, `0-9`, `_` and `-`, so it can never read as a pattern such as `*`, and may not take a name the conversation already has (a tool the pack declares, a host or MCP tool, or a capability tool such as `skill__activate` or `workflow__transition`): the run fails with `RUN_ERROR` before the model is called (`sdk.ErrToolNameConflict`), so a client cannot shadow a server tool. A tool a host registers under an offered name later wins: the model is not offered the client's tool from then on. A turn offers at most 128 frontend tools, each with a description and schema of at most 64 KiB together. A `ToolResultProvider` is never asked to answer a frontend tool call: the run ends with it pending. The model sees a frontend tool's description, which the client wrote, so offer only the tools the application executes.
+A frontend tool's name must be 1 to 64 of `A-Z`, `a-z`, `0-9`, `_` and `-`, so it can never read as a pattern such as `*`, and may not take a name the conversation already has (a tool the pack declares, a host or MCP tool, or a capability tool such as `skill__activate` or `workflow__transition`, or `result__search` while the conversation searches shortened results): the run fails with `RUN_ERROR` before the model is called (`sdk.ErrToolNameConflict`), so a client cannot shadow a server tool. A tool a host registers under an offered name later wins: the model is not offered the client's tool from then on. A turn offers at most 128 frontend tools, each with a description and schema of at most 64 KiB together. A `ToolResultProvider` is never asked to answer a frontend tool call: the run ends with it pending. The model sees a frontend tool's description, which the client wrote, so offer only the tools the application executes.
 
 Without the option the model is offered only the tools the pack's prompt declares, and an application binds a declared tool as its own with `Conversation.DeferClientTool`.
 

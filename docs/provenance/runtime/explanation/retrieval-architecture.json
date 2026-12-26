@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/retrieval-architecture.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/persist/stages_memory.go:127",
-    "sdk/options.go:1642"
+    "sdk/options.go:1743"
    ]
   },
   {
@@ -26,15 +26,16 @@
    "claim": "Stage runs between prompt assembly and template stage; retriever sees messages before substitution",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:579-604"
+    "sdk/internal/pipeline/builder.go:690-717"
    ]
   },
   {
    "id": 4,
-   "claim": "Duplex sessions with a retriever are refused",
+   "claim": "Ambient retrieval is refused in duplex sessions: realtime provider, VAD mode or custom ingestion graph",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:593-595"
+    "sdk/internal/pipeline/builder.go:706-707",
+    "sdk/internal/pipeline/builder.go:876-878"
    ]
   },
   {
@@ -70,7 +71,7 @@
     "runtime/memory/retriever.go:21",
     "runtime/memory/retriever.go:30",
     "runtime/pipeline/stage/internal/persist/stages_memory.go:91",
-    "sdk/internal/pipeline/builder.go:871"
+    "sdk/internal/pipeline/builder.go:1004"
    ]
   }
  ]

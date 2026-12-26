@@ -4,7 +4,7 @@ description: How the runtime's stage-based streaming pipeline executes LLM reque
 sidebar:
   order: 1
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/events/message_created_data.go
     - runtime/events/types.go
@@ -19,6 +19,7 @@ verified:
     - runtime/pipeline/stage/internal/persist/stages_save.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/pipeline/stage/internal/provider/tool_runner.go
+    - runtime/pipeline/stage/internal/provider/tool_search.go
     - runtime/pipeline/stage/internal/provider/toolset_offer.go
     - runtime/pipeline/stage/internal/voice/stages_speech.go
     - runtime/pipeline/stage/pipeline.go
@@ -246,10 +247,10 @@ For voice applications that use a text LLM:
 
 ```mermaid
 flowchart LR
-    Audio --> statestore_load --> variable_provider --> prompt_assembly --> template --> audio_turn --> stt --> tool_refresh --> provider --> tts_interruptible --> incremental_save --> Out[Audio]
+    Audio --> statestore_load --> variable_provider --> prompt_assembly --> template --> audio_turn --> stt --> turn_input --> provider --> tts_interruptible --> incremental_save --> Out[Audio]
 ```
 
-A voice turn starts without a `Send`, so the SDK adds a `tool_refresh` stage before `provider`. It refreshes the toolset as each turn's message arrives, so the turn offers host tools and executors registered since the previous turn.
+A voice turn starts without a `Send`, so the SDK adds a `turn_input` stage before `provider`. As each turn's message arrives it refreshes the toolset, so the turn offers host tools and executors registered since the previous turn, and for a user message it runs the skills selector on the message's text.
 
 Use it for voice assistants and telephony integrations.
 

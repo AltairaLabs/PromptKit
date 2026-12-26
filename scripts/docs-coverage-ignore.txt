@@ -36,3 +36,13 @@ sdk/conversation_executors.go
 sdk/mcp_routing_executor.go
 # sdk: unexported check of approved and settled tool results against the offered definition; ResolveTool documents the behavior.
 sdk/settled_tool_results.go
+# pkg/config: decode and encode methods that tell an explicit zero from an absent key; the runtime-config reference documents the keys.
+pkg/config/provider_defaults.go
+# pkg/config: decode methods for the stream_retry block; the runtime-config reference documents its keys.
+pkg/config/stream_retry_decode.go
+# sdk: unexported executor that routes A2A tools by name.
+sdk/a2a_routing_executor.go
+# sdk: unexported scoping of a shared event bus to one conversation; OwnsEvent and the runtime events page document the behavior.
+sdk/bus_scope.go
+# sdk: unexported tracking of the resources a conversation closes.
+sdk/owned_resources.go

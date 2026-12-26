@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/concepts/a2a.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -74,7 +74,7 @@
    "claim": "sdk.WithUnsafePrivateNetworkMedia() turns the check off",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:613-627"
+    "sdk/options.go:651-665"
    ]
   },
   {
@@ -82,7 +82,7 @@
    "claim": "Blocking SendMessage holds until turn ends; caller disconnect stops waiting, turn runs on; WithMaxBlockingWait caps wait and returns working task",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1312-1345",
+    "server/a2a/server.go:1363-1396",
     "server/a2a/server.go:187-208"
    ]
   },
@@ -145,8 +145,8 @@
    "claim": "Card completion: JSON-RPC interface for both versions; default interface from Host header; X-Forwarded-* ignored",
    "verdict": "true",
    "evidence": [
-    "server/a2a/protocol.go:193-235",
-    "server/a2a/protocol.go:273-284"
+    "server/a2a/protocol.go:214-256",
+    "server/a2a/protocol.go:294-305"
    ]
   },
   {
@@ -154,7 +154,7 @@
    "claim": "streaming always declared; non-streaming conversation streamed from Send result; pushNotifications never declared; push methods fail -32003",
    "verdict": "true",
    "evidence": [
-    "server/a2a/protocol.go:228",
+    "server/a2a/protocol.go:249",
     "server/a2a/server.go:707",
     "server/a2a/server.go:808"
    ]
@@ -208,8 +208,8 @@
    "claim": "Streaming caller disconnect closes only its stream; task runs on; subscribers keep receiving; CancelTask stops it",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1452-1494",
-    "server/a2a/server_stream.go:411-433"
+    "server/a2a/server.go:1555-1597",
+    "server/a2a/server_stream.go:419-441"
    ]
   },
   {
@@ -226,8 +226,8 @@
    "claim": "CancelTask on finished task -32002; SubscribeToTask on finished task -32004",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1462-1466",
-    "server/a2a/server_stream.go:451-455"
+    "server/a2a/server.go:1565-1569",
+    "server/a2a/server_stream.go:459-463"
    ]
   },
   {
@@ -268,7 +268,7 @@
    "verdict": "true",
    "evidence": [
     "server/a2a/server_stream.go:160",
-    "server/a2a/server_stream.go:313"
+    "server/a2a/server_stream.go:317"
    ]
   },
   {
@@ -287,8 +287,8 @@
    "claim": "SubscribeToTask streams updates for a running task incl. non-streaming SendMessage; opens with the task as it stands",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1377-1381",
-    "server/a2a/server_stream.go:436-483"
+    "server/a2a/server.go:1433-1437",
+    "server/a2a/server_stream.go:444-491"
    ]
   },
   {
@@ -412,7 +412,7 @@
    "evidence": [
     "server/a2a/outputs.go:15",
     "server/a2a/outputs.go:30-32",
-    "server/a2a/server.go:1362-1366",
+    "server/a2a/server.go:1445-1447",
     "server/a2a/server_stream.go:205-208"
    ]
   },
@@ -440,7 +440,7 @@
    "evidence": [
     "server/a2a/conversation.go:49-58",
     "server/a2a/outputs.go:36-41",
-    "server/a2a/server_stream.go:331-334"
+    "server/a2a/server_stream.go:335-338"
    ]
   },
   {
@@ -459,8 +459,8 @@
    "claim": "An output guardrail's replacement text restarts the streamed text artifact without append; the task keeps only the replacement; a blocking SendMessage drops the cut text",
    "verdict": "true",
    "evidence": [
-    "server/a2a/conversation.go:106",
-    "server/a2a/handler.go:163",
+    "server/a2a/conversation.go:129",
+    "server/a2a/handler.go:167",
     "server/a2a/server_stream.go:160"
    ]
   }

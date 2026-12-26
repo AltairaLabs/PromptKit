@@ -4,7 +4,7 @@ description: Build a stage-based runtime pipeline, tune its timeouts and buffers
 sidebar:
   order: 1
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/audio/interruption.go
     - runtime/hooks/guardrails/factory.go

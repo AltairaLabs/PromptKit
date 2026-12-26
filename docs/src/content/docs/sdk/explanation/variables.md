@@ -4,7 +4,7 @@ description: Where variables apply, when they are read, and which source wins.
 sidebar:
   order: 4
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/events/bus.go
     - runtime/events/types.go

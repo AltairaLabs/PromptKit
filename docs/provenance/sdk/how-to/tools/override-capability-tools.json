@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/tools/override-capability-tools.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": "c1",
@@ -9,8 +9,8 @@
    "evidence": [
     "runtime/toolset/catalog.go:190",
     "runtime/toolset/catalog.go:191",
-    "sdk/session_tools.go:246",
-    "sdk/session_tools.go:99"
+    "sdk/session_tools.go:100",
+    "sdk/session_tools.go:268"
    ]
   },
   {
@@ -26,7 +26,7 @@
    "claim": "Overrides change the descriptor only; the executor stays the one the capability binds",
    "verdict": "true",
    "evidence": [
-    "runtime/toolset/builder.go:253",
+    "runtime/toolset/builder.go:295",
     "runtime/toolset/catalog.go:248"
    ]
   },
@@ -35,8 +35,8 @@
    "claim": "conv.Tools() offers the patched descriptor; conv.ToolRegistry() does not hold capability tools",
    "verdict": "true",
    "evidence": [
-    "sdk/session_tools.go:429",
-    "sdk/session_tools.go:497"
+    "sdk/session_tools.go:453",
+    "sdk/session_tools.go:526"
    ]
   },
   {
@@ -54,7 +54,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/toolset/catalog.go:248",
-    "sdk/session_tools.go:246"
+    "sdk/session_tools.go:268"
    ]
   },
   {
@@ -71,7 +71,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/capability_memory.go:95",
-    "sdk/session_tools.go:151"
+    "sdk/session_tools.go:152"
    ]
   },
   {
@@ -80,7 +80,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/capability_memory.go:91",
-    "sdk/options.go:1784"
+    "sdk/options.go:1850"
    ]
   },
   {
@@ -88,7 +88,7 @@
    "claim": "WithMemorySubjectKey declares a different subject key",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1805"
+    "sdk/options.go:1871"
    ]
   },
   {
@@ -107,13 +107,23 @@
    ]
   },
   {
+   "id": "f1",
+   "claim": "conv.Tools() leaves out result__search, the tool the model is offered once compaction has shortened a tool result",
+   "verdict": "true",
+   "evidence": [
+    "sdk/session_tools.go:166",
+    "sdk/session_tools.go:174",
+    "sdk/session_tools.go:526"
+   ]
+  },
+  {
    "id": "n1",
    "claim": "A custom sdk.Capability's RegisterTools runs once against a scratch registry and its tools join the catalog as host tools, so overrides reach them; a StatefulCapability's RefreshTools runs at each workflow state, its tools are that capability's offer and no override reaches them",
    "verdict": "true",
    "evidence": [
     "sdk/capability_adapter.go:162",
     "sdk/capability_adapter.go:59",
-    "sdk/session_tools.go:97"
+    "sdk/session_tools.go:98"
    ]
   },
   {
@@ -121,8 +131,8 @@
    "claim": "An executor a capability registers under local, client or mcp does not replace the conversation's own executor of that name",
    "verdict": "true",
    "evidence": [
-    "runtime/toolset/builder.go:253",
-    "sdk/session_tools.go:272"
+    "runtime/toolset/builder.go:295",
+    "sdk/session_tools.go:294"
    ]
   }
  ]

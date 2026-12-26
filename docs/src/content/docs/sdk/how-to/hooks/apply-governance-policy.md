@@ -4,7 +4,7 @@ description: Enforce your own policy over a pack's governance declarations at ad
 sidebar:
   order: 9
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/evals/hooks.go
     - runtime/evals/runner.go
@@ -20,7 +20,9 @@ verified:
     - runtime/workflow/transition_executor.go
     - sdk/agent_resolver.go
     - sdk/conversation.go
+    - sdk/conversation_executors.go
     - sdk/conversation_tools.go
+    - sdk/declarations_rfc0016_test.go
     - sdk/governance.go
     - sdk/internal/pack/validate.go
     - sdk/options.go

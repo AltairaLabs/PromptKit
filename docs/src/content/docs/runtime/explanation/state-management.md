@@ -4,7 +4,7 @@ description: How the runtime keeps conversation history across turns, how the me
 sidebar:
   order: 4
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/pipeline/stage/internal/persist/stages_save.go
     - runtime/pipeline/stage/stages_context.go
@@ -16,6 +16,7 @@ verified:
     - runtime/statestore/memory.go
     - runtime/statestore/redis.go
     - runtime/statestore/types.go
+    - sdk/internal/pipeline/builder.go
     - sdk/options.go
     - sdk/sdk.go
 ---
@@ -145,7 +146,7 @@ All three stores can expire conversations. Memory and Redis treat the TTL as a s
 
 Sending the full history every turn costs tokens and I/O, so the SDK bounds it in three ways.
 
-With `sdk.WithContextWindow(n)`, `ContextAssemblyStage` loads only the last `n` messages through `MessageReader`, and falls back to a full load when the store does not implement it. With `sdk.WithTokenBudget(tokens)` and `sdk.WithTruncation(strategy)`, history that exceeds the budget is truncated or summarized. Without a context window, `ContextAssemblyStage` keeps at most 200 messages and preserves the leading system messages. The [conversation manager reference](/sdk/reference/conversation-manager/) lists the options.
+With `sdk.WithContextWindow(n)`, `ContextAssemblyStage` loads only the last `n` messages through `MessageReader`, and falls back to a full load when the store does not implement it. With `sdk.WithTokenBudget(tokens)` and `sdk.WithTruncation(strategy)`, history that exceeds the budget is truncated or summarized. A duplex session ignores the budget, with a warning. Without a context window, `ContextAssemblyStage` keeps at most 200 messages and preserves the leading system messages. The [conversation manager reference](/sdk/reference/conversation-manager/) lists the options.
 
 A smaller window loads less and costs fewer tokens but forgets older context. Summaries and semantic retrieval (`WithContextRetrieval`) recover some of it. Retrieval searches a message index: the save stage indexes each turn's new messages, and `ContextAssemblyStage` indexes the history already stored when it first runs, once, so a pipeline built over an existing conversation can retrieve it too.
 
