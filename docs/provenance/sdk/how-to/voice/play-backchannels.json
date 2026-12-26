@@ -1,0 +1,67 @@
+{
+ "page": "docs/src/content/docs/sdk/how-to/voice/play-backchannels.md",
+ "commit": "3f1db869bf51457ae5a8436505f4367522ec0c6e",
+ "claims": [
+  {
+   "id": 1,
+   "claim": "WithBackchannel applies only to a realtime voice session run by Conversation.Start",
+   "verdict": "true",
+   "evidence": [
+    "sdk/backchannel.go",
+    "sdk/cue_voice.go"
+   ]
+  },
+  {
+   "id": 2,
+   "claim": "The sound never reaches the model and is in no message",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/stages_cue.go",
+    "runtime/pipeline/stage/internal/duplex/cue_duplex.go"
+   ]
+  },
+  {
+   "id": 3,
+   "claim": "Phrases render at session start: the session out of band (asked again on silence), then the cue voice; one with only a tone is not played",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/backchannel.go",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go",
+    "runtime/pipeline/stage/internal/cue/cue_sources.go"
+   ]
+  },
+  {
+   "id": 4,
+   "claim": "Defaults 700ms, 250ms, 2.5s, 0.8, no limit, 0.6; one sound a pause, never the same twice in a row, none while the assistant speaks",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/backchannel.go"
+   ]
+  },
+  {
+   "id": 5,
+   "claim": "A reply takes a playing sound's place",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/voice/stages_pacing_flush.go"
+   ]
+  },
+  {
+   "id": 6,
+   "claim": "Observer chunks carry Metadata cue=backchannel",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/core/cue.go",
+    "sdk/session/duplex_session.go"
+   ]
+  },
+  {
+   "id": 7,
+   "claim": "realtime-showcase has -backchannel",
+   "verdict": "true",
+   "evidence": [
+    "sdk/examples/realtime-showcase/showcase.go"
+   ]
+  }
+ ]
+}

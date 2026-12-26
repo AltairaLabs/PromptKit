@@ -65,3 +65,14 @@ func EarconPCM(rate int) []byte {
 func CacheOf(s *CueStage) cueclip.Cache {
 	return s.cfg.Cache
 }
+
+// WithBackchannel is cfg for a cue stage that plays b: it renders b's phrases
+// when the session starts and holds its clips. A nil b changes nothing.
+// stage's provider stage uses it; stage does not re-export it.
+func WithBackchannel(cfg Config, b *Backchannel) Config {
+	if b != nil {
+		cfg.Backchannel = b
+		cfg.Texts = append(cfg.Texts, b.cfg.Phrases...)
+	}
+	return cfg
+}

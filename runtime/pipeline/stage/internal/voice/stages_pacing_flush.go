@@ -21,8 +21,7 @@ type pacedElem struct {
 
 // preemptible reports whether item is audio of a preemptible cue.
 func (item pacedElem) preemptible() bool {
-	c := item.elem.Meta.CueAudio
-	return c != nil && c.Preemptible
+	return isPreemptible(item.elem.Meta.CueAudio)
 }
 
 // pacerQueue is the read-ahead queue between a flush-on-cut pacer's reader

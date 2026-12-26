@@ -68,6 +68,7 @@ func runVoice(setup *providerSetup) error {
 	)
 	modeOpts, _ := setup.sessionOptions()
 	opts = append(opts, modeOpts...)
+	opts = append(opts, setup.backchannelOptions()...)
 	conv, err := sdk.OpenVoice(packPath, promptName, opts...)
 	if err != nil {
 		return fmt.Errorf("open the voice session: %w", err)

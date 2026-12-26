@@ -107,6 +107,9 @@ type AudioPacingStage struct {
 	// non-audio elements that clear s.last.
 	chunksThisSequence int
 
+	// cue is the cue the last audio chunk was played for, nil for a reply's.
+	cue *core.Cue
+
 	// prerollChunks is how many chunks at the start of a sequence
 	// forward without pacing. Default defaultPrerollChunks; tests may
 	// override.
@@ -151,6 +154,20 @@ func (s *AudioPacingStage) resetSequence() {
 	s.last = time.Time{}
 	s.chunksThisSequence = 0
 }
+
+// startSequenceAtSound starts a new sequence where a preemptible cue's audio
+// begins and where it ends. Such a sound plays by itself in a silence, so
+// without this the reply after it would find the preroll used up, and play
+// with nothing ahead of it at the speaker. cue is the cue the next chunk is
+// played for, the same pointer for all of one playback.
+func (s *AudioPacingStage) startSequenceAtSound(cue *core.Cue) {
+	if cue != s.cue && (isPreemptible(cue) || isPreemptible(s.cue)) {
+		s.resetSequence()
+	}
+	s.cue = cue
+}
+
+func isPreemptible(cue *core.Cue) bool { return cue != nil && cue.Preemptible }
 
 // pacingClock abstracts time access so tests can simulate the wall
 // clock advancing during sleep — needed to exercise the
@@ -252,6 +269,7 @@ func (s *AudioPacingStage) Process(
 // Chunks in formats with no fixed bytes-per-sample forward immediately
 // (chunkDurationFor returns 0).
 func (s *AudioPacingStage) paceFor(ctx context.Context, elem *core.StreamElement) error {
+	s.startSequenceAtSound(elem.Meta.CueAudio)
 	dur := chunkDurationFor(elem.Audio)
 	now := s.clock.now()
 	s.chunksThisSequence++

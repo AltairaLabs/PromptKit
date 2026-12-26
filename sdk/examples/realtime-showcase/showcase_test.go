@@ -490,6 +490,7 @@ func TestResolve_Modes(t *testing.T) {
 		{flags{provider: "openai", mode: modeASM, hold: "sentence"},
 			`unknown -stream-hold "sentence" (want off, turn or segment)`},
 		{flags{provider: "openai", mode: modeVAD, hold: "turn"}, "-stream-hold applies to -mode asm"},
+		{flags{provider: "openai", mode: modeVAD, backchannel: true}, "-backchannel applies to -mode asm"},
 	} {
 		_, err := resolve(tc.f)
 		assert.EqualError(t, err, tc.want, "%+v", tc.f)
@@ -503,6 +504,10 @@ func TestResolve_Modes(t *testing.T) {
 	off, err := resolve(flags{provider: "gemini", mode: modeASM, hold: "off"})
 	require.NoError(t, err)
 	assert.Empty(t, off.holdOptions(), "off holds nothing and adds no judge")
+	assert.Empty(t, off.backchannelOptions(), "off unless asked for")
+	mmhm, err := resolve(flags{provider: "gemini", mode: modeASM, backchannel: true})
+	require.NoError(t, err)
+	assert.Len(t, mmhm.backchannelOptions(), 1)
 
 	t.Setenv("OPENAI_API_KEY", "")
 	_, err = resolve(flagsFor("gemini", modeVAD))
@@ -686,6 +691,19 @@ func TestEventLog_ReportsWhoRenderedTheCue(t *testing.T) {
 	} {
 		elog.onEvent(&events.Event{Type: events.EventTTSCallCompleted, Data: d})
 	}
-	assert.Equal(t, []string{"09:30:00.000  cue       the guardrail's message was rendered by openai (1.8 s of audio)"},
+	assert.Equal(t, []string{"09:30:00.000  cue       a cue was rendered by openai (1.8 s of audio)"},
 		out.lines())
+}
+
+// The mm-hm at a caller's pause is logged once, and not as a guardrail's
+// message.
+func TestShowcaseEventLog_PrintsTheBackchannel(t *testing.T) {
+	out := &syncBuffer{}
+	elog := newEventLog(out, statestore.NewMemoryStore(), conversationID)
+	elog.now = func() time.Time { return time.Date(2026, 11, 17, 9, 30, 0, 0, time.UTC) }
+	for range 2 {
+		elog.observe(providers.StreamChunk{MediaData: &providers.StreamMediaData{Data: []byte{1, 0}},
+			Metadata: map[string]any{"cue": "backchannel"}})
+	}
+	assert.Equal(t, []string{"09:30:00.000  cue       an mm-hm plays: you paused in the middle of a turn"}, out.lines())
 }

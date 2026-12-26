@@ -82,6 +82,10 @@ type CueKind = core.CueKind
 // or blocks typed input.
 const CueGuardrailMessage CueKind = core.CueGuardrailMessage
 
+// CueBackchannel is a short sound of listening ("mm-hm") played at a pause while
+// the caller has the turn (Backchannel).
+const CueBackchannel CueKind = core.CueBackchannel
+
 // Cue asks the cue stage (NewDuplexCueStage) to play the clip for Text.
 type Cue = core.Cue
 

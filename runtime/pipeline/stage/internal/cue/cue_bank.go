@@ -124,6 +124,11 @@ func newCueBank(cfg *Config) *Bank {
 	for text, clip := range cfg.Clips {
 		b.clips[text] = clip
 	}
+	if cfg.Backchannel != nil {
+		for text, clip := range cfg.Backchannel.clips() {
+			b.clips[text] = clip
+		}
+	}
 	return b
 }
 

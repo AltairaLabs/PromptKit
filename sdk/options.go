@@ -284,6 +284,9 @@ type config struct {
 	// rendered clips; nil is the process-wide default (WithCueVoice).
 	cueVoice tts.Service
 	cueCache cueclip.Cache
+	// backchannel is the sound of listening a voice session plays at the
+	// caller's pauses; nil for none (WithBackchannel).
+	backchannel *BackchannelConfig
 	// blockedMessage chooses a blocked message's text (WithBlockedMessage).
 	blockedMessage func(ctx context.Context, b BlockedMessage) string
 
