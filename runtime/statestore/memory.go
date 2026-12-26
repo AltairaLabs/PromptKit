@@ -1146,12 +1146,9 @@ func cloneToolCall(tc *types.MessageToolCall) types.MessageToolCall {
 
 // cloneValidationResult returns a deep copy of a types.ValidationResult.
 func cloneValidationResult(vr *types.ValidationResult) types.ValidationResult {
-	return types.ValidationResult{
-		ValidatorType: vr.ValidatorType,
-		Passed:        vr.Passed,
-		Details:       cloneMapStringInterface(vr.Details),
-		Timestamp:     vr.Timestamp,
-	}
+	cp := *vr
+	cp.Details = cloneMapStringInterface(vr.Details)
+	return cp
 }
 
 // cloneMessage returns a deep copy of a types.Message.

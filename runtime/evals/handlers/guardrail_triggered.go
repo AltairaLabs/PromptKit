@@ -13,7 +13,8 @@ import (
 // triggered (or didn't trigger) as expected.
 //
 // It searches EvalContext.PriorResults for an eval whose Type or
-// EvalID matches the validator_type parameter. Pipeline-level guardrail
+// EvalID matches the validator_type parameter. A guardrail's EvalID is the id
+// its pack gave the validator, if any. Pipeline-level guardrail
 // results from message.Validations are automatically seeded into
 // PriorResults by BuildEvalContext, so all guardrail outcomes are
 // available through a single lookup path.

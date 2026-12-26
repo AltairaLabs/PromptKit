@@ -180,6 +180,34 @@ func TestValidatorDeclarationReachesTheEventButNotTheMessage(t *testing.T) {
 	require.Equal(t, "banned_words", v.Details["validator_type"])
 }
 
+// TestValidatorIDIsRecordedOnTheMessage — the id is what tells two validators
+// of one type apart, so it is recorded although the declaration is not. A
+// firing with no declaration, or one that has no id, records none.
+func TestValidatorIDIsRecordedOnTheMessage(t *testing.T) {
+	for name, tc := range map[string]struct {
+		decl any
+		want string
+	}{
+		"declared with an id":    {&packspec.Validator{ID: "no-cards", Type: "banned_words"}, "no-cards"},
+		"declared without an id": {&packspec.Validator{Type: "banned_words"}, ""},
+		"nil declaration":        {(*packspec.Validator)(nil), ""},
+		"not declared":           {nil, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			meta := map[string]any{"validator_type": "banned_words"}
+			if tc.decl != nil {
+				meta[hooks.MetadataKeyValidatorDeclaration] = tc.decl
+			}
+
+			v, ok := guardrailValidation(hooks.Enforced("blocked", meta), hooks.DirectionOutput)
+
+			require.True(t, ok)
+			require.Equal(t, tc.want, v.ValidatorID)
+			require.Equal(t, "banned_words", v.ValidatorType)
+		})
+	}
+}
+
 // TestValidatorDeclarationStaysOutOfMessageMeta — a blocked or rewritten
 // message copies the firing's metadata into Meta, which is public and
 // persisted; the declaration must not travel with it.

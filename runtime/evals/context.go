@@ -374,6 +374,9 @@ func parseJSONArgs(data []byte) map[string]any {
 // which is the distinction PRE_LLM_GUARDRAILS_DESIGN §4.5 exists to serve
 // (#1718). Everything else a guardrail put in its decision metadata rides along
 // for the same reason: PriorResults is the only channel between the two.
+//
+// A validator's id becomes the result's EvalID, so an assertion can name one of
+// two validators of the same type.
 func validationsToPriorResults(messages []types.Message) []EvalResult {
 	for i := len(messages) - 1; i >= 0; i-- {
 		if messages[i].Role != roleAssistant {
@@ -390,6 +393,7 @@ func validationsToPriorResults(messages []types.Message) []EvalResult {
 			}
 			results[j] = EvalResult{
 				Type:    v.ValidatorType,
+				EvalID:  v.ValidatorID,
 				Score:   &score,
 				Details: copyDetails(v.Details),
 			}

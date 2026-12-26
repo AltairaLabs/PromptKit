@@ -508,10 +508,13 @@ type ValidationError struct {
 // ValidationResult represents the outcome of a validator check on a message.
 // These are attached to assistant messages to show which validations passed or failed.
 type ValidationResult struct {
-	ValidatorType string                 `json:"validator_type"`      // Type of validator
-	Passed        bool                   `json:"passed"`              // Whether the validation passed
-	Details       map[string]interface{} `json:"details,omitempty"`   // Validator-specific details
-	Timestamp     time.Time              `json:"timestamp,omitempty"` // When validation was performed
+	ValidatorType string `json:"validator_type"` // Type of validator
+	// ValidatorID is the id the pack gave the validator, empty when it gave
+	// none. It tells two validators of one type apart.
+	ValidatorID string                 `json:"validator_id,omitempty"`
+	Passed      bool                   `json:"passed"`              // Whether the validation passed
+	Details     map[string]interface{} `json:"details,omitempty"`   // Validator-specific details
+	Timestamp   time.Time              `json:"timestamp,omitempty"` // When validation was performed
 }
 
 // roleTool is the Role of a message carrying a tool result.

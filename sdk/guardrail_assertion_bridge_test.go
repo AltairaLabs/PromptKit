@@ -3,6 +3,7 @@ package sdk
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -137,4 +138,80 @@ func TestGuardrail_UnqualifiedAssertionStillSeesTheFiring(t *testing.T) {
 	require.NotNil(t, results[0].Score)
 	assert.Equal(t, 1.0, *results[0].Score,
 		"an assertion without direction must behave as it always did: %s", results[0].Explanation)
+}
+
+// twoOfOneTypePack declares two validators of one type, told apart by id only.
+const twoOfOneTypePack = `{
+	"id": "two-of-one-type", "name": "t", "version": "1.0.0",
+	"template_engine": {"version": "v1", "syntax": "{{variable}}"},
+	"prompts": {"main": {
+		"id": "main", "name": "Main", "version": "1.0.0",
+		"system_template": "You are a helpful assistant.",
+		"validators": [
+			{"id": "no-refunds", "type": "banned_words", "params": {"words": ["refund"]}},
+			{"id": "no-legal-advice", "type": "banned_words", "params": {"words": ["lawsuit"]}}
+		]
+	}}
+}`
+
+// TestGuardrail_AssertionNamesTheValidatorByID: with two validators of one
+// type, only the id says which of them replaced the reply (#3212). The
+// transcript comes from the conversation's store, so the id has to survive
+// being saved and loaded as well as recorded.
+func TestGuardrail_AssertionNamesTheValidatorByID(t *testing.T) {
+	const reply = "Sure, here is your refund."
+	open := func(t *testing.T) *Conversation {
+		conv, err := Open(createTestPackFile(t, twoOfOneTypePack), "main",
+			WithProvider(mock.NewProviderWithRepository("mock", "mock-model", false,
+				mock.NewInMemoryMockRepository(reply))),
+			WithSkipSchemaValidation(),
+		)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = conv.Close() })
+		return conv
+	}
+	for name, turn := range map[string]func(*testing.T) *Conversation{
+		"send": func(t *testing.T) *Conversation {
+			conv := open(t)
+			_, err := conv.Send(context.Background(), "hello")
+			require.NoError(t, err)
+			return conv
+		},
+		"stream": func(t *testing.T) *Conversation {
+			conv := open(t)
+			collectStreamDone(t, conv.Stream(context.Background(), "hello"))
+			return conv
+		},
+		"duplex": func(t *testing.T) *Conversation {
+			conv := openGuardedDuplex(t, createTestPackFile(t, twoOfOneTypePack), reply)
+			sendDuplexTurn(t, conv, "hello")
+			require.Eventually(t, func() bool {
+				msgs := conv.Messages(context.Background())
+				return len(msgs) > 0 && msgs[len(msgs)-1].Role == "assistant"
+			}, 2*time.Second, 5*time.Millisecond, "the reply must be stored")
+			return conv
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			messages := turn(t).Messages(context.Background())
+
+			scores := map[string]float64{}
+			for _, validator := range []string{"no-refunds", "no-legal-advice", "banned_words"} {
+				results, err := Evaluate(context.Background(), EvaluateOpts{
+					EvalDefs: guardrailTriggeredDefs(map[string]any{"validator": validator}),
+					Messages: messages,
+				})
+				require.NoError(t, err)
+				require.Len(t, results, 1)
+				require.NotNil(t, results[0].Score)
+				scores[validator] = *results[0].Score
+			}
+
+			assert.Equal(t, map[string]float64{
+				"no-refunds":      1, // it fired
+				"no-legal-advice": 0, // of the same type, but it did not
+				"banned_words":    1, // naming the type matches as before
+			}, scores)
+		})
+	}
 }
