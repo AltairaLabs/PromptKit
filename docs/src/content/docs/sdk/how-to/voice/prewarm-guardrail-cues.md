@@ -4,7 +4,7 @@ description: Render a pack's guardrail messages into the cue clip cache at start
 sidebar:
   order: 6
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/audio/cueclip/dir.go
     - runtime/pipeline/stage/cue_aliases.go

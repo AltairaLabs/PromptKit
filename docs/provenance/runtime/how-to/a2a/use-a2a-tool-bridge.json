@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/a2a/use-a2a-tool-bridge.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": "c1",
@@ -44,8 +44,8 @@
    "evidence": [
     "runtime/a2a/agenttools/capability.go:117",
     "runtime/a2a/agenttools/capability.go:36",
-    "runtime/tools/types.go:90",
-    "sdk/session_tools.go:168"
+    "runtime/tools/types.go:111",
+    "sdk/session_tools.go:182"
    ]
   },
   {
@@ -55,7 +55,7 @@
    "evidence": [
     "sdk/capability_a2a.go:158-171",
     "sdk/capability_a2a.go:87-89",
-    "sdk/options.go:2669-2676"
+    "sdk/options.go:2839-2846"
    ]
   },
   {
@@ -65,7 +65,7 @@
    "evidence": [
     "sdk/capability_a2a.go:248-277",
     "sdk/capability_a2a.go:83-85",
-    "sdk/options.go:2800"
+    "sdk/options.go:2970"
    ]
   },
   {
@@ -81,7 +81,7 @@
    "claim": "Discover tries /.well-known/agent-card.json then legacy agent.json",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:329-332"
+    "runtime/a2a/client.go:330-333"
    ]
   }
  ]

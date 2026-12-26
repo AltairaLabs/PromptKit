@@ -4,7 +4,7 @@ description: Set who a conversation acts for with WithCaller and read it in tool
 sidebar:
   order: 17
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/evals/handlers/tool_exec.go
     - runtime/hooks/exec_hooks.go
@@ -28,10 +28,12 @@ verified:
     - sdk/conversation_tools.go
     - sdk/eval_middleware.go
     - sdk/evaluate.go
+    - sdk/history.go
     - sdk/options.go
     - sdk/sdk.go
     - sdk/workflow.go
     - sdk/workflow_transition.go
+    - server/a2a/ownership.go
     - server/a2a/server.go
 ---
 Tell a conversation who it acts for, so your tool code, hooks, retrieval, memory, evals and workflow policy can authorize on that identity.

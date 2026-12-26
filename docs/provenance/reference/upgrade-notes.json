@@ -1,15 +1,15 @@
 {
  "page": "docs/src/content/docs/reference/upgrade-notes.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": "c1",
    "claim": "providers.MediaScoped exists; WithMediaStorage and WithUnsafePrivateNetworkMedia are options",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/registry.go:93-99",
-    "sdk/options.go:606",
-    "sdk/options.go:623"
+    "runtime/providers/registry.go:94-100",
+    "sdk/options.go:644",
+    "sdk/options.go:661"
    ]
   },
   {
@@ -17,7 +17,7 @@
    "claim": "Claude omits top_k with extended thinking; honors unsupported_params",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:566-585"
+    "runtime/providers/claude/claude.go:586"
    ]
   },
   {
@@ -25,7 +25,7 @@
    "claim": "PredictionRequest.TopK, TemperatureSet, penalties; WarnUnsentParams; ResolveTemperature",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:65-153"
+    "runtime/providers/provider.go:64-151"
    ]
   },
   {
@@ -33,8 +33,9 @@
    "claim": "Compact receives the round's input tokens (messages, system prompt and tool definitions) as lastInputTokens.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/compaction/compactor.go:137",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1700-1712"
+    "runtime/pipeline/stage/internal/compaction/compactor.go:170",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1871-1883",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1976"
    ]
   },
   {
@@ -42,8 +43,8 @@
    "claim": "Handoff.Call, ProviderBudgetedCompaction.ForProvider and WorkflowStateResolver exist.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/compaction_aliases.go:37-39",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1693-1694",
+    "runtime/pipeline/stage/compaction_aliases.go:38-40",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1860-1861",
     "runtime/pipeline/stage/internal/provider/state_handoff.go:40-45",
     "runtime/pipeline/stage/internal/provider/state_handoff.go:64"
    ]
@@ -53,7 +54,7 @@
    "claim": "CompositionExecutorDeps.ResolveProvider is optional",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:69-85"
+    "runtime/pipeline/stage/composition_executor.go:72-88"
    ]
   },
   {
@@ -69,7 +70,7 @@
    "claim": "WithTransitionAuthorizer and the governance validation failed error exist",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2406"
+    "sdk/options.go:2511"
    ]
   },
   {
@@ -77,8 +78,8 @@
    "claim": "Default conversations send no max_tokens; Claude falls back to 4096; -1 rejected on Claude; MaxTokensUnlimited",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:734-765",
-    "sdk/sdk.go:688-694"
+    "runtime/providers/claude/claude.go:759-811",
+    "sdk/sdk.go:721"
    ]
   },
   {
@@ -89,7 +90,7 @@
     "runtime/a2a/server_request.go:84-100",
     "runtime/a2a/types.go:39-42",
     "runtime/a2a/types.go:74-91",
-    "server/a2a/server.go:1566-1577",
+    "server/a2a/server.go:1669-1680",
     "server/a2a/server.go:50-55"
    ]
   },
@@ -106,7 +107,8 @@
    "claim": "Gemini Live sends temperature, top_p, top_k, max_tokens; penalties not sent",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/gemini/setup.go:86-109"
+    "runtime/providers/gemini/setup.go:83-102",
+    "runtime/providers/gemini/streaming_support.go:192"
    ]
   },
   {
@@ -125,8 +127,8 @@
    "claim": "WithGuardrailTimeout and DefaultEvalTimeout (30s) exist",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:16",
-    "sdk/options.go:1884"
+    "runtime/evals/runner.go:19",
+    "sdk/options.go:1956"
    ]
   },
   {
@@ -142,7 +144,7 @@
    "claim": "provider_retries_total{provider,outcome} counts retry, success and exhausted; openai.Config.RetryPolicy configures the OpenAI inference provider's retries.",
    "verdict": "true",
    "evidence": [
-    "runtime/inference/openai/provider.go:71-73",
+    "runtime/inference/openai/provider.go:90-92",
     "runtime/internal/retry/retry.go:34-42",
     "runtime/providers/stream_metrics.go:148-155",
     "runtime/providers/stream_metrics.go:350-358"
@@ -161,7 +163,7 @@
    "claim": "Checks name their provider via requires; WithNamedProvider exists; EvaluateOpts carries ProviderBinding and JudgeTargets",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3218"
+    "sdk/options.go:3326"
    ]
   },
   {
@@ -169,7 +171,7 @@
    "claim": "sdk.JudgeProviderKey is gone",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3218"
+    "sdk/options.go:3326"
    ]
   },
   {
@@ -177,8 +179,8 @@
    "claim": "Claude strict tools default; additional_config.strict_tools: false",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude_tools.go:1102-1106",
-    "runtime/providers/claude/claude_tools.go:167-178"
+    "runtime/providers/claude/claude_tools.go:1175-1179",
+    "runtime/providers/claude/claude_tools.go:182-193"
    ]
   },
   {
@@ -186,8 +188,8 @@
    "claim": "Native duplex ran no hooks as of v2.6.0 while VAD passed a registry; the duplex stage takes the hook registry from v2.18.0",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:944-971",
-    "sdk/internal/pipeline/builder_vad.go:125"
+    "sdk/internal/pipeline/builder.go:1076-1108",
+    "sdk/internal/pipeline/builder_vad.go:127"
    ]
   },
   {
@@ -203,7 +205,7 @@
    "claim": "Gemini Live does not answer below temperature 0.5; not sent, with a warning",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/gemini/streaming_support.go:172-191"
+    "runtime/providers/gemini/streaming_support.go:189-208"
    ]
   },
   {
@@ -213,7 +215,7 @@
    "evidence": [
     "runtime/pipeline/stage/core_aliases.go:331",
     "runtime/pipeline/stage/internal/core/errors.go:135",
-    "runtime/pipeline/stage/pipeline.go:100-110"
+    "runtime/pipeline/stage/pipeline.go:100"
    ]
   },
   {
@@ -230,7 +232,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/hooks.go:56",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:285-293",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:312-320",
     "runtime/skills/executor.go:416",
     "runtime/skills/executor.go:445"
    ]
@@ -240,7 +242,7 @@
    "claim": "OpenAI Realtime sends max_tokens only; rest logged as not sent",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/streaming_support.go:116-128"
+    "runtime/providers/openai/streaming_support.go:129-141"
    ]
   },
   {
@@ -248,8 +250,8 @@
    "claim": "OpenAI realtime runs the configured model; Gemini Live default gemini-3.8-live",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/gemini/setup.go:75",
-    "runtime/providers/openai/streaming_support.go:41"
+    "runtime/providers/gemini/setup.go:76",
+    "runtime/providers/openai/streaming_support.go:46"
    ]
   },
   {
@@ -257,7 +259,8 @@
    "claim": "OpenAI defaults to the Responses API against api.openai.com or an empty base_url; Chat Completions otherwise and for Azure and Bedrock",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/openai.go:353-361"
+    "runtime/providers/openai/openai.go:390-398",
+    "runtime/providers/openai/responses_convert.go:109-149"
    ]
   },
   {
@@ -285,12 +288,55 @@
    ]
   },
   {
+   "id": "k1",
+   "claim": "A JSON tool result reaches the model compact, with its keys in order",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/result_text.go:25"
+   ]
+  },
+  {
+   "id": "k2",
+   "claim": "The token estimate counts characters as well as words, and GetModelFamily finds a model name anywhere in the text",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tokenizer/tokenizer.go:149",
+    "runtime/tokenizer/tokenizer.go:205"
+   ]
+  },
+  {
+   "id": "k3",
+   "claim": "Images, documents, audio and video are counted through a CountMedia method",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tokenizer/media.go:114"
+   ]
+  },
+  {
+   "id": "k4",
+   "claim": "Response.Cost, InputTokens, OutputTokens and TokensUsed cover only the calls made for that response",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:192",
+    "sdk/response.go:221"
+   ]
+  },
+  {
+   "id": "k5",
+   "claim": "When Claude refuses the compiled grammar as too large, the request is sent again without strict tools",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/claude/grammar_fallback.go:82"
+   ]
+  },
+  {
    "id": "n1",
    "claim": "A realtime duplex session runs its tool calls under the conversation's tool policy.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:252-259",
-    "sdk/internal/pipeline/builder.go"
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:265-272",
+    "sdk/conversation.go:1005",
+    "sdk/internal/pipeline/builder.go:1097"
    ]
   },
   {
@@ -298,10 +344,10 @@
    "claim": "WithToolLoading, spec.tool_loading and ProviderConfig.ToolLoading are ignored (WARN logged) and deprecated; ProviderConfig.ToolGrants and DuplexToolConfig.ToolGrants are ignored with a Toolset and deprecated.",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:134-142",
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:87-93",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:267-277",
-    "sdk/runtime_config.go:279-280",
+    "pkg/config/runtime_config.go:135-154",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:90-96",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:294-304",
+    "sdk/runtime_config.go:345-346",
     "sdk/tool_loading.go:47-62"
    ]
   },
@@ -311,8 +357,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/skills/active_set.go:308",
-    "runtime/tools/child_registry.go:110",
-    "runtime/tools/child_registry.go:87",
+    "runtime/tools/child_registry.go:114",
+    "runtime/tools/child_registry.go:91",
     "runtime/workflow/artifact_tool.go:67",
     "runtime/workflow/transition_executor.go:212",
     "runtime/workflow/transition_tool.go:67",
@@ -332,8 +378,9 @@
    "claim": "At a state that declares no artifacts a call to workflow__set_artifact is refused with: Tool workflow__set_artifact was not run: it is not available this turn.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:79-81",
-    "runtime/pipeline/stage/internal/provider/toolset_offer.go:234-258"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:84-86",
+    "runtime/pipeline/stage/internal/provider/toolset_offer.go:234-258",
+    "runtime/workflow/capability.go:27"
    ]
   },
   {
@@ -350,10 +397,10 @@
    "claim": "The provider stage sends the toolset array as tools and its active set as PredictionRequest.ActiveTools; within a state the array changes only on skill activation, and the selector, exclusion, max_tool_calls_per_turn, tool_choice none and a revoked skill narrow only the active set; a call outside the active set is refused and counted toward no budget.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:369-405",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:196-198",
-    "runtime/providers/provider.go:87-96",
-    "runtime/toolset/compute.go:145-173"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:402-438",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:212-214",
+    "runtime/providers/provider.go:90-99",
+    "runtime/toolset/compute.go:155-183"
    ]
   },
   {
@@ -370,13 +417,12 @@
    "claim": "A composition step is offered only its own tools list (none when empty); memory, A2A and media tools reach a step only when named on it, workflow and skill tools never; step calls feed the workflow's max_tool_calls.",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/agenttools/capability.go:124-132",
-    "runtime/mediagen/capability.go:74-83",
-    "runtime/memory/capability.go:120-132",
-    "runtime/pipeline/stage/composition_executor.go:164-171",
-    "runtime/pipeline/stage/composition_executor.go:185-255",
+    "runtime/a2a/agenttools/capability.go:124",
+    "runtime/mediagen/capability.go:74",
+    "runtime/memory/capability.go:120",
+    "runtime/pipeline/stage/composition_executor.go:167-175",
     "runtime/skills/capability.go:154",
-    "runtime/toolset/compute.go:145-173",
+    "runtime/toolset/compute.go:155-183",
     "runtime/workflow/capability.go:138"
    ]
   },
@@ -385,10 +431,9 @@
    "claim": "Host tools registered after Open are offered from the next turn; Fork runs its own workflow copy; exec bindings apply before overrides.",
    "verdict": "true",
    "evidence": [
-    "runtime/toolset/catalog.go:126-130",
-    "runtime/toolset/catalog.go:217-262",
-    "sdk/conversation.go:1747-1753",
-    "sdk/session_tools.go:320-337"
+    "runtime/toolset/catalog.go:215-262",
+    "sdk/conversation.go:1928-1939",
+    "sdk/session_tools.go:344-361"
    ]
   },
   {
@@ -414,9 +459,9 @@
    "claim": "A Gemini-style session without SilentToolResponder is closed past a limit with 'duplex provider stage: closing the session: the model called tools past its tool turn's limit, and refusing them would start another reply: <cause>'; SilentToolResponder sessions get SendToolResponsesWithoutReply; MockStreamSession implements it",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:1144-1170",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:1166-1192",
     "runtime/providers/mock/mock_streaming_tools.go:77-85",
-    "runtime/providers/streaming_input.go:559"
+    "runtime/providers/streaming_input.go:562"
    ]
   },
   {
@@ -446,8 +491,8 @@
     "runtime/evals/handlers/tool_exec.go:120-122",
     "runtime/providers/errors.go",
     "runtime/providers/retry.go:55-59",
-    "runtime/providers/stream_retry.go:155-168",
-    "runtime/tools/registry.go:651-711"
+    "runtime/providers/stream_retry.go:174-187",
+    "runtime/tools/registry.go:674-734"
    ]
   },
   {
@@ -455,7 +500,7 @@
    "claim": "A tool step held for approval fails with 'a tool step cannot wait for approval'",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:410"
+    "runtime/pipeline/stage/composition_executor.go:450"
    ]
   },
   {
@@ -463,9 +508,9 @@
    "claim": "sdk.WithLimits applies limits to every pipeline, OpenWorkflow, ResumeWorkflow and forks; WithToolPolicy UsePackLimits also sets it; sdk.Limits and sdk.ErrBudgetExhausted alias the limits package",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1005-1040",
+    "sdk/conversation.go:1152-1187",
     "sdk/limits.go:1-15",
-    "sdk/options.go:1604-1631"
+    "sdk/options.go:1630-1657"
    ]
   },
   {
@@ -473,7 +518,7 @@
    "claim": "pipeline.ApplyLimits copies a policy, MaxRounds the lower of its own and EffectiveMaxRounds, UsePackLimits ORed; MergeToolPolicy ignores prompt max_rounds and max_tool_calls_per_turn unless UsePackLimits, then smaller value, unset MaxRounds counts as 50",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/types.go:51-130"
+    "runtime/pipeline/types.go:55-134"
    ]
   },
   {
@@ -481,8 +526,8 @@
    "claim": "An agent step runs to the lower of AgentStepMaxRounds and ToolPolicy.MaxRounds; max_steps narrows only under UsePackLimits; tool_called replaces StopOnTool; prompt steps one round; CompositionExecutorDeps.ToolPolicy left without ApplyLimits",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:115-125",
-    "runtime/pipeline/stage/composition_executor.go:314-353"
+    "runtime/pipeline/stage/composition_executor.go:118-128",
+    "runtime/pipeline/stage/composition_executor.go:350-389"
    ]
   },
   {
@@ -537,7 +582,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:50-54",
-    "sdk/options.go:1547-1563"
+    "sdk/options.go:1573-1589"
    ]
   },
   {
@@ -546,9 +591,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/topic_policy.go:273-292",
-    "runtime/evals/types.go:48-58",
-    "runtime/evals/wrappers.go:216-228",
-    "runtime/hooks/guardrails/adapter.go:667-699"
+    "runtime/evals/wrappers.go:270-282",
+    "runtime/hooks/guardrails/adapter.go:678-710"
    ]
   },
   {
@@ -556,11 +600,11 @@
    "claim": "OnClientTool binds a pack tool as a client tool; DeferClientTool binds without a handler; RejectClientTool uses ConsentDeclinedMessage when a decline strategy is declared.",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:395-404",
-    "sdk/client_tools.go:123",
-    "sdk/client_tools.go:367",
-    "sdk/client_tools.go:579-606",
-    "sdk/client_tools.go:79"
+    "runtime/tools/types.go:418-427",
+    "sdk/client_tools.go:125",
+    "sdk/client_tools.go:374",
+    "sdk/client_tools.go:639-666",
+    "sdk/client_tools.go:81"
    ]
   },
   {
@@ -593,7 +637,7 @@
    "claim": "ValidatePackWithOptions applies Open's options; a configured retrieval provider defaults top-k to 3; A2A bridges accumulate and duplicate tool names fail Open",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2089-2117"
+    "sdk/options.go:2179-2207"
    ]
   },
   {
@@ -613,9 +657,9 @@
    "evidence": [
     "runtime/providers/claude/context_window_table.go:62-65",
     "runtime/providers/gemini/context_window_table.go:67-70",
-    "runtime/providers/gemini/gemini_tools.go:767",
+    "runtime/providers/gemini/gemini_tools.go:768",
     "runtime/providers/openai/context_window_table.go:86-89",
-    "runtime/providers/vllm/vllm_tools.go:364"
+    "runtime/providers/vllm/vllm_tools.go:357"
    ]
   },
   {
@@ -623,7 +667,7 @@
    "claim": "Provider registry Register replaces in both maps; ExtractOrderedEmbeddings errors on a wrong count; OpenAI reports canceled; StreamObserver receives chunks",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/registry.go:93-99"
+    "runtime/providers/registry.go:94-100"
    ]
   },
   {
@@ -642,10 +686,10 @@
    "claim": "MaxCallsPerMinute counts calls at admission in one window per conversation shared across workflow states; a refused call fails with CallRateLimitError; an approval over the limit wraps it.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:309-315",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:342-348",
     "runtime/pipeline/stage/internal/provider/tool_call_rate.go:32-42",
-    "runtime/tools/registry.go:659-668",
-    "sdk/workflow.go:201-208"
+    "runtime/tools/registry.go:682-691",
+    "sdk/workflow.go:212-219"
    ]
   },
   {
@@ -653,9 +697,9 @@
    "claim": "Session hooks all run and log failures; A2A SSE idle timeouts end the stream with ErrSSEIdleTimeout; WithWriteTimeout is applied; AG-UI WithRuntimeEvents forwards runtime events",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:98-183",
+    "runtime/a2a/client.go:181-184",
     "runtime/hooks/registry.go:415-429",
-    "sdk/agui/adapter.go:129-241",
+    "sdk/agui/adapter.go:129-242",
     "server/a2a/server.go:180-193"
    ]
   },
@@ -664,7 +708,7 @@
    "claim": "A provider's rate_limit is enforced by RateLimitTransport on every request; zero rps is unlimited; burst below 1 counts as 1; the wait is outside request_timeout",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/registry.go:228-231"
+    "runtime/providers/registry.go:234-237"
    ]
   },
   {
@@ -683,9 +727,11 @@
    "claim": "Pipeline timeouts fail the turn with ErrExecutionTimeout or ErrIdleTimeout; Shutdown ends a truncated stream with ErrOutputTruncated; MaxConcurrentPipelines makes Execute wait; stages built without a TurnState fail Build.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/errors.go",
+    "runtime/pipeline/stage/builder.go:150-153",
+    "runtime/pipeline/stage/core_aliases.go:255-348",
+    "runtime/pipeline/stage/internal/core/errors.go:99",
     "runtime/pipeline/stage/internal/core/idle_timeout.go:12",
-    "runtime/pipeline/stage/pipeline.go"
+    "runtime/pipeline/stage/pipeline.go:1832-1851"
    ]
   },
   {
@@ -693,7 +739,7 @@
    "claim": "The provider stage validates request media against the provider's sendable capabilities before each round and fails with UnsupportedContentError; WithoutContentValidation opts out",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1445-1458"
+    "sdk/options.go:1471-1484"
    ]
   },
   {
@@ -735,7 +781,7 @@
    "evidence": [
     "runtime/hooks/registry.go:128",
     "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:67-71",
-    "sdk/internal/pipeline/builder.go:944-971"
+    "sdk/internal/pipeline/builder.go:1076-1108"
    ]
   },
   {
@@ -751,8 +797,8 @@
    "claim": "Eval threshold {operator,value} sets the pass line for assertion and guardrail wrappers; gt and lt strict; unknown operator, missing value, or alongside min_score/max_score is an error",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/types.go:273-342",
-    "runtime/evals/wrappers.go:48-145"
+    "runtime/evals/types.go:273-338",
+    "runtime/evals/wrappers.go:112-147"
    ]
   },
   {
@@ -800,8 +846,8 @@
    "evidence": [
     "runtime/persistence/common/repository.go",
     "runtime/prompt/pack.go:280-604",
-    "runtime/prompt/pack.go:992",
-    "runtime/prompt/registry.go:574-629"
+    "runtime/prompt/pack.go:993",
+    "runtime/prompt/registry.go:581-636"
    ]
   },
   {
@@ -810,9 +856,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/internal/streaming/credential_headers.go:15",
-    "runtime/providers/openai/realtime_config.go:158",
-    "runtime/providers/openai/realtime_platform.go:15",
-    "runtime/providers/openai/realtime_platform.go:45-61"
+    "runtime/providers/openai/realtime_config.go:153",
+    "runtime/providers/openai/realtime_platform.go:17",
+    "runtime/providers/openai/realtime_platform.go:63-79"
    ]
   },
   {
@@ -838,9 +884,9 @@
    "evidence": [
     "runtime/credentials/azure.go:20",
     "runtime/providers/base/platform_transport.go:63-78",
-    "runtime/providers/openai/realtime_platform.go:15",
-    "runtime/stt/openai.go:25",
-    "runtime/tts/openai.go:26"
+    "runtime/providers/openai/realtime_platform.go:17",
+    "runtime/stt/openai.go:26",
+    "runtime/tts/openai.go:29"
    ]
   },
   {
@@ -849,15 +895,16 @@
    "verdict": "true",
    "evidence": [
     "runtime/credentials/gcp.go:98-100",
-    "runtime/providers/gemini/streaming_support.go:104-122"
+    "runtime/providers/gemini/streaming_support.go:110-128"
    ]
   },
   {
    "id": "w4",
-   "claim": "",
+   "claim": "Gemini Live and OpenAI Realtime apply a non-key credential to the handshake; a base_url that is not the vendor's fails opening the session",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/realtime_platform.go:28-39",
+    "runtime/providers/gemini/gemini.go:216",
+    "runtime/providers/openai/realtime_platform.go:30-50",
     "runtime/providers/openai/streaming_support_integration.go:57"
    ]
   },
@@ -866,8 +913,8 @@
    "claim": "A Gemini Live session on a platform other than vertex fails with an error naming the platform.",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/gemini/streaming_support.go:119-121",
-    "runtime/providers/gemini/streaming_support.go:73"
+    "runtime/providers/gemini/streaming_support.go:125-127",
+    "runtime/providers/gemini/streaming_support.go:74"
    ]
   },
   {
@@ -876,21 +923,20 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/imagen/factory.go:15",
-    "runtime/providers/registry.go:592-619"
+    "runtime/providers/registry.go:618-645"
    ]
   },
   {
    "id": "w7",
-   "claim": "",
+   "claim": "An imagen, ollama or vllm LLM runs on no platform and no longer sends the platform's credential to its default address; an ollama embedding provider sends the key its credential names",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/base/factory.go:136-142",
-    "runtime/providers/ollama/embedding_register.go:8",
-    "runtime/providers/ollama/ollama_tools.go:421",
-    "runtime/providers/registry.go:639-649",
-    "runtime/providers/registry.go:651-660",
-    "runtime/providers/vllm/factory.go:12",
-    "sdk/options.go:722-751"
+    "runtime/providers/base/factory.go:136-148",
+    "runtime/providers/ollama/embedding_register.go:12-22",
+    "runtime/providers/ollama/ollama_tools.go:420",
+    "runtime/providers/registry.go:396-400",
+    "runtime/providers/registry.go:665-688",
+    "runtime/providers/vllm/factory.go:12"
    ]
   },
   {
@@ -898,8 +944,8 @@
    "claim": "SupportsStreamInput returns an empty list on a provider whose sessions are refused.",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/gemini/streaming_support.go:335-339",
-    "runtime/providers/openai/streaming_support.go:145-148"
+    "runtime/providers/gemini/streaming_support.go:352-356",
+    "runtime/providers/openai/streaming_support.go:158-161"
    ]
   },
   {

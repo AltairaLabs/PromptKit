@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/interop/choose-a2a-server-mode.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -16,7 +16,7 @@
    "claim": "NewServer opens a conversation per contextID, caches it, reuses it, expires it on a TTL",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1597",
+    "server/a2a/server.go:1700",
     "server/a2a/server.go:240"
    ]
   },
@@ -52,8 +52,8 @@
    "claim": "Two callers presenting the same contextID share a conversation unless WithTaskOwner scopes tasks",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1671",
-    "server/a2a/server.go:1688"
+    "server/a2a/server.go:1774",
+    "server/a2a/server.go:1791"
    ]
   },
   {
@@ -88,7 +88,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/a2a/client.go:332",
-    "server/a2a/protocol.go:204"
+    "server/a2a/protocol.go:225"
    ]
   },
   {
@@ -104,9 +104,9 @@
    "claim": "Event kinds EventText, EventMedia, EventClientTool, EventPending, EventDone; Error set fails the turn; EventClientTool moves task to input_required",
    "verdict": "true",
    "evidence": [
-    "server/a2a/conversation.go:60-121",
-    "server/a2a/server.go:1352-1366",
-    "server/a2a/server_stream.go:331-334"
+    "server/a2a/conversation.go:60",
+    "server/a2a/handler.go:196",
+    "server/a2a/server_stream.go:343"
    ]
   },
   {
@@ -114,7 +114,7 @@
    "claim": "message/send: text is concatenation of text events; parts one per text run and one per media event",
    "verdict": "true",
    "evidence": [
-    "server/a2a/handler.go:209-230"
+    "server/a2a/handler.go:216-237"
    ]
   },
   {
@@ -132,7 +132,7 @@
    "verdict": "true",
    "evidence": [
     "server/a2a/ownership.go:65-74",
-    "server/a2a/server.go:1515",
+    "server/a2a/server.go:1618",
     "server/a2a/server.go:786-797"
    ]
   },
@@ -141,7 +141,7 @@
    "claim": "Without WithTaskOwner ListTasks requires a contextId",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1515-1519"
+    "server/a2a/server.go:1618-1622"
    ]
   },
   {
@@ -150,7 +150,7 @@
    "verdict": "true",
    "evidence": [
     "server/a2a/ownership.go:112",
-    "server/a2a/server.go:1671"
+    "server/a2a/server.go:1774"
    ]
   },
   {
@@ -177,7 +177,7 @@
    "verdict": "true",
    "evidence": [
     "server/a2a/ownership.go:188-212",
-    "server/a2a/server.go:1468-1485"
+    "server/a2a/server.go:1571-1588"
    ]
   },
   {
@@ -218,7 +218,7 @@
    "evidence": [
     "sdk/a2a_exports.go:110-116",
     "server/a2a/outputs.go:30-32",
-    "server/a2a/server.go:1362-1366"
+    "server/a2a/server.go:1422"
    ]
   },
   {
@@ -235,7 +235,7 @@
    "claim": "WithCompleteOnEviction ends an evicted CompletableConversation with Complete (runs on_conversation_complete evals), Close otherwise",
    "verdict": "true",
    "evidence": [
-    "server/a2a/conversation.go:133",
+    "server/a2a/conversation.go:159",
     "server/a2a/server.go:244"
    ]
   },
@@ -244,7 +244,7 @@
    "claim": "EventText with ReplacesText replaces all text sent before it",
    "verdict": "true",
    "evidence": [
-    "server/a2a/conversation.go:106"
+    "server/a2a/conversation.go:129"
    ]
   },
   {

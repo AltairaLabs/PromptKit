@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/index.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -27,7 +27,7 @@
     "sdk/conversation_tools.go:383",
     "sdk/conversation_tools.go:562",
     "sdk/conversation_tools.go:763",
-    "sdk/response.go:216",
+    "sdk/response.go:237",
     "sdk/tools/pending.go:52"
    ]
   },
@@ -37,8 +37,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/types.go:52",
-    "sdk/hooks/events.go:53",
-    "sdk/hooks/events.go:67"
+    "sdk/hooks/events.go:76",
+    "sdk/hooks/events.go:92"
    ]
   },
   {
@@ -63,12 +63,12 @@
    "claim": "workflow snippet: OpenWorkflow, Send, Transition, CurrentState, IsComplete, AvailableEvents",
    "verdict": "true",
    "evidence": [
-    "sdk/workflow.go:104",
-    "sdk/workflow.go:400",
-    "sdk/workflow.go:665",
-    "sdk/workflow.go:827",
-    "sdk/workflow.go:841",
-    "sdk/workflow.go:848"
+    "sdk/workflow.go:109",
+    "sdk/workflow.go:415",
+    "sdk/workflow.go:680",
+    "sdk/workflow.go:842",
+    "sdk/workflow.go:856",
+    "sdk/workflow.go:863"
    ]
   },
   {
@@ -77,7 +77,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/workflow/types.go:252",
-    "sdk/workflow.go:865"
+    "sdk/workflow.go:880"
    ]
   },
   {
@@ -85,7 +85,7 @@
    "claim": "WithContextCarryForward(true)",
    "verdict": "false",
    "evidence": [
-    "sdk/options.go:2489"
+    "sdk/options.go:2594"
    ]
   },
   {
@@ -107,8 +107,8 @@
     "runtime/evals/handlers/skill_activated.go:11",
     "runtime/prompt/schema/promptpack.schema.json:1745",
     "runtime/skills/types.go:9",
-    "sdk/options.go:4360",
-    "sdk/options.go:4424"
+    "sdk/options.go:4542",
+    "sdk/options.go:4614"
    ]
   },
   {
@@ -133,7 +133,7 @@
    "claim": "ResolveTool, ResolveToolWithArgs, RejectTool and SendToolResult return an error matching ErrToolCallNotAwaited for a call the conversation no longer waits on",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:925",
+    "sdk/client_tools.go:993",
     "sdk/conversation_tools.go:744",
     "sdk/errors.go:75"
    ]
@@ -153,7 +153,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/errors.go:28",
-    "sdk/sdk.go:1334"
+    "sdk/sdk.go:1386"
    ]
   },
   {
@@ -161,9 +161,9 @@
    "claim": "Close suspends the workflow (session evals only); Complete runs session and conversation evals then closes; Complete on a closed workflow returns ErrWorkflowClosed",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:2174",
-    "sdk/workflow.go:908",
-    "sdk/workflow.go:918"
+    "sdk/conversation.go:2385",
+    "sdk/workflow.go:923",
+    "sdk/workflow.go:933"
    ]
   }
  ]

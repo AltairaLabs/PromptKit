@@ -3,9 +3,10 @@ title: "Tutorial 8: TTS integration"
 sidebar:
   order: 8
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/tts/openai.go
+    - runtime/tts/openai_realtime.go
     - runtime/tts/service.go
     - sdk/conversation.go
     - sdk/options.go

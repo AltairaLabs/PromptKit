@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/index.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": "p1",
@@ -13,7 +13,7 @@
    "claim": "hooks.On(conv, events.EventProviderCallCompleted, handler) subscribes to events",
    "verdict": "true",
    "evidence": [
-    "sdk/hooks/events.go:53"
+    "sdk/hooks/events.go:76"
    ]
   },
   {
@@ -21,7 +21,7 @@
    "claim": "OnToolHTTP registers HTTP tools",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:94"
+    "sdk/conversation_tools.go:95"
    ]
   },
   {
@@ -29,7 +29,7 @@
    "claim": "Stream/Send/SetVar/GetVar exist on Conversation",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:362"
+    "sdk/conversation.go:399"
    ]
   }
  ]

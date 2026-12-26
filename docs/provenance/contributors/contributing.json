@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/contributors/contributing.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": "c1",
@@ -73,9 +73,9 @@
    "claim": "The SDK entry points are Open, OpenDuplex and OpenWorkflow",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:144",
-    "sdk/sdk.go:92",
-    "sdk/workflow.go:104"
+    "sdk/sdk.go:145",
+    "sdk/sdk.go:93",
+    "sdk/workflow.go:109"
    ]
   },
   {

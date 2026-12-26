@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/reference/skills.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": "n1",
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/skills/parser.go:163",
-    "sdk/sdk.go:313"
+    "sdk/sdk.go:338"
    ]
   },
   {
@@ -74,9 +74,9 @@
    "evidence": [
     "runtime/skills/capability.go:88",
     "runtime/skills/executor.go:457",
-    "sdk/conversation.go:530",
-    "sdk/workflow.go:704",
-    "sdk/workflow.go:749"
+    "sdk/conversation.go:583",
+    "sdk/workflow.go:721",
+    "sdk/workflow.go:768"
    ]
   },
   {
@@ -117,7 +117,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/capability_skills.go:76-107",
-    "sdk/sdk.go:1462-1487"
+    "sdk/sdk.go:1572-1597"
    ]
   },
   {
@@ -125,7 +125,11 @@
    "claim": "WithMaxActiveSkillsOption default is unlimited and n must be positive; WithSkillSelectorOption narrows the index once per turn",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:4348-4400"
+    "sdk/capability_skills.go:106",
+    "sdk/conversation.go:612",
+    "sdk/conversation.go:622",
+    "sdk/options.go:4586",
+    "sdk/options.go:4614"
    ]
   },
   {
@@ -142,9 +146,9 @@
    "claim": "spec.skills.selector must name a selector declared under spec.selectors; WithSelector overrides by name; a runtime-config selector takes precedence over WithSkillSelectorOption",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:917-932",
+    "pkg/config/runtime_config.go:992-1007",
     "sdk/capability_skills.go:118-168",
-    "sdk/runtime_config.go:305-333"
+    "sdk/runtime_config.go:371-399"
    ]
   },
   {
@@ -188,7 +192,7 @@
    "claim": "default max active skills is 5 (old page)",
    "verdict": "false",
    "evidence": [
-    "sdk/options.go:4355-4361"
+    "sdk/options.go:4608-4614"
    ]
   },
   {
@@ -215,7 +219,7 @@
    "evidence": [
     "runtime/skills/executor.go:227",
     "runtime/skills/executor.go:674",
-    "runtime/toolset/builder.go:225"
+    "runtime/toolset/builder.go:267"
    ]
   },
   {
@@ -232,7 +236,7 @@
    "claim": "relative skill paths resolve against the process working directory, not the pack file",
    "verdict": "true",
    "evidence": [
-    "runtime/skills/registry.go:116",
+    "runtime/skills/registry.go:122",
     "sdk/capability.go:110-116"
    ]
   },
@@ -244,7 +248,7 @@
     "runtime/skills/deactivate.go:103",
     "runtime/skills/deactivate.go:53",
     "sdk/capability_skills.go:198",
-    "sdk/conversation.go:578"
+    "sdk/conversation.go:676"
    ]
   },
   {
@@ -252,7 +256,7 @@
    "claim": "first source wins on name collision; preload is OR-merged; WARN logged",
    "verdict": "true",
    "evidence": [
-    "runtime/skills/registry.go:136-148"
+    "runtime/skills/registry.go:154"
    ]
   },
   {

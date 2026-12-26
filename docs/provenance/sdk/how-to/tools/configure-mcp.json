@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/tools/configure-mcp.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/mcp_session_tools.go:57",
-    "sdk/options.go:2481"
+    "sdk/options.go:2651"
    ]
   },
   {
@@ -19,9 +19,9 @@
     "runtime/mcp/client.go:333",
     "runtime/mcp/client.go:341",
     "runtime/mcp/registry.go:95",
-    "sdk/options.go:2505",
-    "sdk/options.go:2517",
-    "sdk/options.go:2542"
+    "sdk/options.go:2675",
+    "sdk/options.go:2687",
+    "sdk/options.go:2712"
    ]
   },
   {
@@ -29,7 +29,7 @@
    "claim": "WithMCPServer(server) adds a configured server",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2560"
+    "sdk/options.go:2730"
    ]
   },
   {
@@ -62,9 +62,9 @@
    "claim": "A tool the prompt does not list (tools array, allowed_tools, mcp__server__* and mcp__* wildcards) and no active skill grants cannot be called: the call is refused and the tool does not run",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:627",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:692",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:234",
-    "runtime/tools/types.go:78"
+    "runtime/tools/types.go:99"
    ]
   },
   {
@@ -72,7 +72,7 @@
    "claim": "Multiple servers register with one WithMCPServer option each",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2560"
+    "sdk/options.go:2730"
    ]
   },
   {
@@ -80,7 +80,7 @@
    "claim": "Third-party server tool names (search_repositories, get_file_contents, read_file, echo)",
    "verdict": "unverified",
    "evidence": [
-    "sdk/options.go:2481"
+    "sdk/options.go:2651"
    ]
   },
   {
@@ -88,7 +88,7 @@
    "claim": "WithMCP/builder commands run as an unsandboxed subprocess",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2475"
+    "sdk/options.go:2645"
    ]
   },
   {
@@ -96,8 +96,8 @@
    "claim": "A server whose tools cannot be listed is retried in the background and logs a warning",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:885",
-    "sdk/conversation_tools.go:888"
+    "sdk/conversation_tools.go:975",
+    "sdk/conversation_tools.go:978"
    ]
   },
   {
@@ -105,7 +105,7 @@
    "claim": "conv.MCPTools() lists the conversation's MCP tool names; conv.ToolRegistry() does not hold them",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:852",
+    "sdk/conversation_tools.go:942",
     "sdk/mcp_session_tools.go:31"
    ]
   },
@@ -114,7 +114,7 @@
    "claim": "When the host registry has an MCP executor, the conversation routes each call by the server name in the tool name: its own servers' tools to its executor, others to the host's",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:910",
+    "sdk/conversation_tools.go:1000",
     "sdk/mcp_routing_executor.go:14",
     "sdk/mcp_routing_executor.go:28",
     "sdk/mcp_routing_executor.go:53"

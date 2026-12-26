@@ -2,7 +2,7 @@
 title: CI/CD pipelines
 description: Every GitHub Actions workflow in the PromptKit repository, what triggers it and what it checks.
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - .github/workflows/ci.yml
     - .github/workflows/cla.yml

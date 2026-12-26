@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/voice/prewarm-guardrail-cues.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -8,8 +8,8 @@
    "verdict": "true",
    "evidence": [
     "sdk/cue_voice.go:65",
-    "sdk/sdk.go:144",
-    "sdk/voice.go:54"
+    "sdk/sdk.go:145",
+    "sdk/voice.go:56"
    ]
   },
   {
@@ -25,7 +25,7 @@
    "claim": "The cue TTS service must render PCM",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:106",
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:110",
     "sdk/cue_voice.go:44"
    ]
   },
@@ -42,7 +42,7 @@
    "claim": "Snippet: tts.NewOpenAI(apiKey) builds a service; sdk.PrewarmCueClips(ctx, path, \"alloy\", sdk.WithCueVoice(speech)) returns error; imports compile",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/openai.go:114",
+    "runtime/tts/openai.go:167",
     "sdk/cue_prewarm.go:47",
     "sdk/cue_voice.go:49"
    ]
@@ -52,8 +52,8 @@
    "claim": "It renders every prompt's validator messages",
    "verdict": "true",
    "evidence": [
-    "sdk/cue_prewarm.go:59",
-    "sdk/cue_prewarm.go:73"
+    "sdk/cue_prewarm.go:60",
+    "sdk/cue_prewarm.go:74"
    ]
   },
   {
@@ -61,8 +61,8 @@
    "claim": "It renders the messages of guardrails passed with sdk.WithGuardrail",
    "verdict": "true",
    "evidence": [
-    "sdk/cue_prewarm.go:69",
-    "sdk/options.go:2182"
+    "sdk/cue_prewarm.go:70",
+    "sdk/options.go:2320"
    ]
   },
   {
@@ -70,7 +70,7 @@
    "claim": "It renders the default blocked message",
    "verdict": "true",
    "evidence": [
-    "sdk/cue_prewarm.go:84"
+    "sdk/cue_prewarm.go:85"
    ]
   },
   {
@@ -88,7 +88,7 @@
    "evidence": [
     "runtime/pipeline/stage/internal/cue/cue_prewarm.go:89",
     "sdk/cue_prewarm.go:18",
-    "sdk/cue_prewarm.go:63"
+    "sdk/cue_prewarm.go:64"
    ]
   },
   {
@@ -96,7 +96,7 @@
    "claim": "The voice is matched to the service's voices by ID or name, ignoring case",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:106"
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:110"
    ]
   },
   {
@@ -148,7 +148,7 @@
    "claim": "It reads the TTS service and clip cache from sdk.WithCueVoice",
    "verdict": "true",
    "evidence": [
-    "sdk/cue_prewarm.go:64",
+    "sdk/cue_prewarm.go:65",
     "sdk/cue_voice.go:55",
     "sdk/cue_voice.go:56"
    ]
@@ -158,11 +158,11 @@
    "claim": "It applies sdk.WithEvalRegistry, WithGuardrail, WithJudgeProvider and WithSkipSchemaValidation as Open does",
    "verdict": "true",
    "evidence": [
-    "sdk/cue_prewarm.go:73",
-    "sdk/options.go:2182",
-    "sdk/options.go:2408",
-    "sdk/options.go:4120",
-    "sdk/options.go:4177"
+    "sdk/cue_prewarm.go:74",
+    "sdk/options.go:2320",
+    "sdk/options.go:2576",
+    "sdk/options.go:4333",
+    "sdk/options.go:4419"
    ]
   },
   {
@@ -171,7 +171,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/cue_prewarm.go:48",
-    "sdk/cue_prewarm.go:64"
+    "sdk/cue_prewarm.go:65"
    ]
   },
   {
@@ -189,8 +189,8 @@
    "verdict": "true",
    "evidence": [
     "sdk/cue_voice.go:49",
-    "sdk/options.go:578",
-    "sdk/sdk.go:144"
+    "sdk/options.go:617",
+    "sdk/sdk.go:145"
    ]
   },
   {
@@ -208,7 +208,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/cue/cue_prewarm.go:51",
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:143"
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:147"
    ]
   },
   {
@@ -217,7 +217,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/cue/cue_bank.go:246",
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:143"
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:147"
    ]
   },
   {
@@ -225,7 +225,7 @@
    "claim": "On OpenAI Realtime the session speaks guardrail messages itself, outside the conversation, in its exact voice",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:191",
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:242",
     "runtime/providers/openai/realtime_out_of_band.go:99"
    ]
   },
@@ -307,7 +307,7 @@
    "evidence": [
     "runtime/pipeline/stage/internal/cue/cue_prewarm.go:101",
     "runtime/pipeline/stage/internal/cue/cue_prewarm.go:99",
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:112"
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:116"
    ]
   },
   {
@@ -318,7 +318,7 @@
     "runtime/audio/cueclip/dir.go:27",
     "runtime/audio/cueclip/dir.go:49",
     "sdk/cue_voice.go:49",
-    "sdk/sdk.go:144"
+    "sdk/sdk.go:145"
    ]
   },
   {
@@ -353,7 +353,7 @@
    "claim": "Error `no TTS service; pass WithCueVoice` arises when the options have no WithCueVoice or give a nil service",
    "verdict": "true",
    "evidence": [
-    "sdk/cue_prewarm.go:53"
+    "sdk/cue_prewarm.go:54"
    ]
   },
   {
@@ -371,7 +371,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/cue/cue_prewarm.go:95",
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:99"
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:103"
    ]
   },
   {
@@ -380,7 +380,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/cue/cue_prewarm.go:51",
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:143"
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:147"
    ]
   }
  ]

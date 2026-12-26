@@ -4,11 +4,12 @@ description: Declare speech synthesis and transcription providers in RuntimeConf
 sidebar:
   order: 20
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - pkg/config/role.go
     - pkg/config/runtime_config.go
     - runtime/credentials/azure.go
+    - runtime/credentials/base_url.go
     - runtime/credentials/resolver.go
     - runtime/providers/base/factory.go
     - runtime/providers/base/platform_transport.go
@@ -93,9 +94,11 @@ An `elevenlabs` TTS entry sends markup tags as written to a model whose ID start
 
 An `openai` STT entry with no `model` uses `gpt-transcribe` on OpenAI's own API and `whisper-1` at another `base_url`. OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-transcribe-diarize` and `gpt-4o-mini-transcribe` on February 26, 2027, and naming one there logs a warning. The entry asks every model for the `json` response format. Its usage reports the billed seconds on `gpt-transcribe` and `whisper-1` and the billed tokens on the `gpt-4o-*-transcribe` models.
 
+An entry that sets `base_url` and names no `credential` sends no API key to that address, even when the provider's default environment variable is set: a server you name gets only the key you name for it. Add `credential: {credential_env: ...}` to send one.
+
 An `elevenlabs` or `cartesia` entry reads no default environment variable: name its key with `credential`. Without `model`, an `elevenlabs` STT entry uses `stt.ElevenLabsModelScribeV3` and a `cartesia` one `stt.CartesiaModelInkWhisper`. Both transcribe each finished turn with the vendor's batch endpoint.
 
-A `gemini` entry reads its key from `GEMINI_API_KEY` or `GOOGLE_API_KEY` when it has no `credential` block. Without `model` it uses `tts.GeminiModelFlashTTS`. It returns PCM and speaks Gemini Live's prebuilt voices:
+A `gemini` entry reads its key from `GEMINI_API_KEY` or `GOOGLE_API_KEY` when it has no `credential` block and no `base_url`. Without `model` it uses `tts.GeminiModelFlashTTS`. It returns PCM and speaks Gemini Live's prebuilt voices:
 
 ```yaml
     - id: cue-voice

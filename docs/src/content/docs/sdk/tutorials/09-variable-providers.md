@@ -3,7 +3,7 @@ title: 'Tutorial 9: Variable providers'
 sidebar:
   order: 9
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/pipeline/stage/stages_utilities.go
     - runtime/statestore/memory.go
@@ -13,6 +13,7 @@ verified:
     - runtime/variables/request.go
     - runtime/variables/state.go
     - runtime/variables/time.go
+    - sdk/conversation.go
     - sdk/json_input.go
     - sdk/options.go
 ---

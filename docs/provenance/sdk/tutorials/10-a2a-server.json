@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/10-a2a-server.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -13,8 +13,9 @@
    "claim": "OPENAI_API_KEY auto-detected by sdk.Open",
    "verdict": "true",
    "evidence": [
-    "runtime/credentials/resolver.go:46",
-    "sdk/sdk.go:60"
+    "runtime/credentials/base_url.go:37",
+    "runtime/credentials/resolver.go:47",
+    "sdk/sdk.go:61"
    ]
   },
   {
@@ -30,11 +31,11 @@
    "claim": "server main.go compiles: AgentCard fields, NewA2AServer, WithA2ACard, WithA2APort, ListenAndServe, Shutdown",
    "verdict": "true",
    "evidence": [
-    "sdk/a2a_exports.go:43",
-    "sdk/a2a_exports.go:62",
-    "sdk/a2a_exports.go:67",
-    "server/a2a/server.go:506",
-    "server/a2a/server.go:532"
+    "sdk/a2a_exports.go:47",
+    "sdk/a2a_exports.go:66",
+    "sdk/a2a_exports.go:71",
+    "server/a2a/server.go:509",
+    "server/a2a/server.go:535"
    ]
   },
   {
@@ -42,7 +43,7 @@
    "claim": "opener called first time a contextID is seen, conversation reused",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1580"
+    "server/a2a/server.go:1700"
    ]
   },
   {
@@ -50,8 +51,8 @@
    "claim": "agent card served at /.well-known/agent-card.json",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:331",
-    "server/a2a/server.go:478"
+    "runtime/a2a/client.go:332",
+    "server/a2a/server.go:481"
    ]
   },
   {
@@ -59,9 +60,9 @@
    "claim": "client main.go compiles: NewClient, Discover, SendMessage, Blocking, Part.Text",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:272",
-    "runtime/a2a/client.go:339",
-    "runtime/a2a/client.go:835"
+    "runtime/a2a/client.go:273",
+    "runtime/a2a/client.go:340",
+    "runtime/a2a/client.go:836"
    ]
   },
   {
@@ -69,7 +70,7 @@
    "claim": "Ctrl+C prints Shutting down and server exits",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:532"
+    "server/a2a/server.go:535"
    ]
   }
  ]

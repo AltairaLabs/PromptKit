@@ -4,7 +4,7 @@ description: How PromptKit models LLM providers, their roles, hosting platforms,
 sidebar:
   order: 3
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - pkg/config/role.go
     - pkg/config/types.go
@@ -24,6 +24,7 @@ verified:
     - runtime/evals/handlers/topic_policy.go
     - runtime/inference/huggingface/provider.go
     - runtime/inference/huggingface/register.go
+    - runtime/inference/openai/decisions.go
     - runtime/inference/openai/provider.go
     - runtime/inference/openai/register.go
     - runtime/inference/provider.go
@@ -48,6 +49,7 @@ verified:
     - runtime/providers/openai/pricing_table.go
     - runtime/providers/provider.go
     - runtime/providers/registry.go
+    - runtime/providers/sampling.go
     - runtime/providers/vllm/factory.go
     - runtime/providers/vllm/vllm.go
     - runtime/stt/openai.go

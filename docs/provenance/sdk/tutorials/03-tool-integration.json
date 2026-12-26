@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/03-tool-integration.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -16,7 +16,7 @@
    "claim": "`OnTool()` registers a handler by tool name",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:331",
+    "sdk/conversation.go:359",
     "sdk/conversation_tools.go:42"
    ]
   },
@@ -41,8 +41,10 @@
    "claim": "The model receives `Tool execution failed: no weather data for \"Atlantis\"` as the tool result",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:894-895",
-    "runtime/tools/registry.go:938-951",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:992",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:995",
+    "runtime/tools/registry.go:961",
+    "runtime/tools/registry.go:991",
     "sdk/integration/duplex_tool_parity_test.go:510"
    ]
   },

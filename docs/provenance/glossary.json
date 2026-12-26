@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/glossary.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": "g1",
@@ -47,7 +47,7 @@
    "claim": "ProviderStage, STTStage and TTSStage exist; LLMStage and VADStage do not",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/provider_aliases.go:54",
+    "runtime/pipeline/stage/provider_aliases.go:63",
     "runtime/pipeline/stage/voice_aliases.go:186",
     "runtime/pipeline/stage/voice_aliases.go:94"
    ]
@@ -102,10 +102,10 @@
    "claim": "HITL via OnToolAsync, PendingTools, ResolveTool, RejectTool",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:370",
-    "sdk/conversation_tools.go:549",
-    "sdk/conversation_tools.go:687",
-    "sdk/conversation_tools.go:831"
+    "sdk/conversation_tools.go:383",
+    "sdk/conversation_tools.go:562",
+    "sdk/conversation_tools.go:763",
+    "sdk/conversation_tools.go:921"
    ]
   },
   {
@@ -114,7 +114,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/voice_aliases.go:136",
-    "sdk/internal/pipeline/builder_vad.go:136"
+    "sdk/internal/pipeline/builder_vad.go:138"
    ]
   }
  ]

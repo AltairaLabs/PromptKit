@@ -4,7 +4,7 @@ description: Resize and compress images in the SDK before they reach the provide
 sidebar:
   order: 7
 verified:
-  commit: 956bd4a211f40367ac162754370cb41c84f8fc3f
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/media/image.go
     - runtime/pipeline/stage/internal/media/stages_image_preprocess.go

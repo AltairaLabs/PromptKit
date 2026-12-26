@@ -1,18 +1,18 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/index.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "Text-mode stage order statestore_load, variable_provider, prompt_assembly, template, provider, incremental_save",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_core.go:211",
-    "runtime/pipeline/stage/stages_core.go:42",
-    "runtime/pipeline/stage/stages_utilities.go:167",
-    "runtime/pipeline/stage/stages_utilities.go:419",
-    "sdk/internal/pipeline/builder.go:593",
-    "sdk/internal/pipeline/builder.go:644"
+    "runtime/pipeline/stage/stages_core.go:213",
+    "runtime/pipeline/stage/stages_core.go:44",
+    "runtime/pipeline/stage/stages_utilities.go:174",
+    "runtime/pipeline/stage/stages_utilities.go:421",
+    "sdk/internal/pipeline/builder.go:681",
+    "sdk/internal/pipeline/builder.go:734"
    ]
   },
   {
@@ -28,7 +28,7 @@
    "claim": "Three modes text, VAD, ASM",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:944-976"
+    "sdk/internal/pipeline/builder.go:1076-1113"
    ]
   },
   {
@@ -36,7 +36,7 @@
    "claim": "Each stage runs in its own goroutine joined by channels",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:587-627"
+    "runtime/pipeline/stage/pipeline.go:691-732"
    ]
   },
   {
@@ -44,8 +44,8 @@
    "claim": "Tools registry, executor, MCP integration",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:82",
-    "runtime/tools/types.go:528"
+    "runtime/tools/registry.go:90",
+    "runtime/tools/types.go:592"
    ]
   }
  ]

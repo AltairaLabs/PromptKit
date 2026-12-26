@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/hooks/apply-governance-policy.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "PackTemplate.Pack() returns the loaded pack itself",
    "verdict": "true",
    "evidence": [
-    "sdk/template.go:131"
+    "sdk/template.go:129"
    ]
   },
   {
@@ -15,7 +15,7 @@
    "claim": "An eval hook's def shares its extensions with the pack",
    "verdict": "unverified",
    "evidence": [
-    "runtime/evals/runner.go:249"
+    "runtime/evals/runner.go:310"
    ]
   },
   {
@@ -47,7 +47,7 @@
    "claim": "sdk.ValidatePack reports the same errors plus warnings for undeclared vocabulary prefixes",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:1035",
+    "runtime/prompt/pack.go:1036",
     "sdk/validate_pack.go:198-199"
    ]
   },
@@ -57,7 +57,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/packspec/types.go:2493",
-    "runtime/tools/types.go:189"
+    "runtime/tools/types.go:212"
    ]
   },
   {
@@ -74,7 +74,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/conversation_tools.go:129",
-    "sdk/options.go:1184"
+    "sdk/options.go:1199"
    ]
   },
   {
@@ -82,7 +82,7 @@
    "claim": "hooks.ToolRequest.Declaration carries the same value the executor receives",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/types.go:184"
+    "runtime/hooks/types.go:193"
    ]
   },
   {
@@ -90,7 +90,7 @@
    "claim": "sdk.WithToolHook registers a ToolHook",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2380"
+    "sdk/options.go:2485"
    ]
   },
   {
@@ -98,10 +98,10 @@
    "claim": "A2A executor via sdk.WithA2AToolExecutor receives callee definition on ToolDescriptor.Agent; remote-card tools carry no Agent",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:195",
+    "runtime/tools/types.go:218",
     "sdk/agent_resolver.go:177",
-    "sdk/options.go:2767",
-    "sdk/sdk.go:1527"
+    "sdk/options.go:2872",
+    "sdk/sdk.go:1631"
    ]
   },
   {
@@ -109,7 +109,7 @@
    "claim": "hooks.ProviderRequest.Prompt carries the prompt; after a workflow handoff it is the destination state's",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/types.go:93"
+    "runtime/hooks/types.go:102"
    ]
   },
   {
@@ -117,7 +117,7 @@
    "claim": "sdk.WithProviderHook",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2197"
+    "sdk/options.go:2290"
    ]
   },
   {
@@ -125,7 +125,7 @@
    "claim": "validation.started/passed/failed events carry ValidationEventData.Validator with id and extensions",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:656",
+    "runtime/events/types.go:667",
     "runtime/events/types.go:91"
    ]
   },
@@ -134,7 +134,7 @@
    "claim": "events.NewEventBus, Subscribe(events.EventValidationFailed, func(*events.Event)), sdk.WithEventBus",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1211"
+    "sdk/options.go:1232"
    ]
   },
   {
@@ -142,8 +142,8 @@
    "claim": "A validator's handler never receives its declaration",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/adapter.go:391",
-    "runtime/hooks/guardrails/adapter.go:706"
+    "runtime/hooks/guardrails/adapter.go:402",
+    "runtime/hooks/guardrails/adapter.go:731"
    ]
   },
   {
@@ -152,7 +152,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/hooks.go:27",
-    "sdk/options.go:4208"
+    "sdk/options.go:4383"
    ]
   },
   {
@@ -161,7 +161,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/workflow/authorizer.go:12",
-    "sdk/options.go:2406"
+    "sdk/options.go:2511"
    ]
   },
   {
@@ -185,7 +185,7 @@
    "claim": "Refused host-fired Transition returns the error",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2395"
+    "sdk/options.go:2500"
    ]
   },
   {
@@ -210,8 +210,8 @@
    "claim": "Seams pass nil for capability tools, MCP tools, handlers with no pack entry, guardrails from sdk.WithGuardrail",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:654",
-    "runtime/hooks/types.go:183"
+    "runtime/events/types.go:665",
+    "runtime/hooks/types.go:192"
    ]
   },
   {
@@ -219,10 +219,11 @@
    "claim": "A conversation from Conversation.Fork runs the same executor and receives the same declarations on its own copies of the descriptors",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/child_registry.go:242",
+    "runtime/tools/child_registry.go:257",
     "runtime/tools/registry_copy.go:17",
-    "sdk/conversation.go:1804",
-    "sdk/conversation.go:1867"
+    "sdk/conversation.go:2689",
+    "sdk/conversation_executors.go:33",
+    "sdk/declarations_rfc0016_test.go:260"
    ]
   }
  ]

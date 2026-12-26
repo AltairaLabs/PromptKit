@@ -4,7 +4,7 @@ description: Open a conversation from a pack with sdk.Open, set options, handle 
 sidebar:
   order: 1
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/evals/handlers/length.go
     - runtime/evals/normalize.go

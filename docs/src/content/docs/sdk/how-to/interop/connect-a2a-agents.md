@@ -4,7 +4,7 @@ description: Register remote A2A agents as tools, with authentication, headers, 
 sidebar:
   order: 7
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/a2a/agenttools/capability.go
     - runtime/a2a/bridge.go

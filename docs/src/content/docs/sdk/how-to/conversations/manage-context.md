@@ -4,8 +4,10 @@ description: Keep long conversations inside the model's context window with a to
 sidebar:
   order: 5
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
+    - runtime/credentials/base_url.go
+    - runtime/credentials/resolver.go
     - runtime/events/emitter.go
     - runtime/events/types.go
     - runtime/pipeline/stage/internal/compaction/compactor.go
@@ -58,7 +60,7 @@ Keep a long conversation inside the model's context window.
 
    An unrecognized value behaves as `"sliding"`.
 
-   A budget applies to conversations opened with `sdk.Open`. `OpenDuplex` returns an error when one is set, in a realtime, VAD or `WithIngestion` session: the budget is applied once a turn's input has closed, and a duplex session's input stays open. A realtime session holds its own context in any case, and is sent only the new input.
+   A budget applies to conversations opened with `sdk.Open`. A duplex session (realtime, VAD or `WithIngestion`) ignores it and logs a warning: the budget is applied once a turn's input has closed, and a duplex session's input stays open. A realtime session holds its own context in any case, and is sent only the new input.
 
    Every strategy that truncates drops whole turns. The kept messages start at a user message, and a tool call is kept only together with all of its results. A reply or tool exchange left at the cut is dropped as well, even if it would fit in the budget. `"summarize"` adds it to the summary. If the budget cannot fit any user message, the send fails with a `token budget exceeded` error instead of sending a request with no question in it.
 
@@ -200,11 +202,11 @@ A lower `Target` folds more results away, less often, and costs less. A higher o
 
 ## Create an embedding provider
 
-Each constructor reads its API key from the environment.
+Each constructor reads its API key from the environment, unless you pass a base URL. With a base URL it uses only a key you pass (for example `openai.WithEmbeddingAPIKey`), and a server other than the vendor's own may need none.
 
 | Package | Constructor | Default model | Key variable |
 |---|---|---|---|
-| `providers/openai` | `openai.NewEmbeddingProvider()` | `text-embedding-3-small` | `OPENAI_API_KEY` |
+| `providers/openai` | `openai.NewEmbeddingProvider()` | `text-embedding-3-small` | `OPENAI_API_KEY` or `OPENAI_TOKEN` |
 | `providers/gemini` | `gemini.NewEmbeddingProvider()` | `gemini-embedding-001` | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
 | `providers/voyageai` | `voyageai.NewEmbeddingProvider()` | `voyage-3.5` | `VOYAGE_API_KEY` |
 

@@ -4,7 +4,7 @@ description: Read a model reply as it is generated, from a stage pipeline or str
 sidebar:
   order: 6
 verified:
-  commit: 1bf5ce0d2ad96fc951d14202df00a379d5f52065
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/pipeline/stage/builder.go
     - runtime/pipeline/stage/config.go

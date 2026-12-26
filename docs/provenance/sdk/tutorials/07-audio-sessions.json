@@ -1,15 +1,15 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/07-audio-sessions.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "The VAD pipeline is AudioTurnStage -> STTStage -> ProviderStage -> TTSStageWithInterruption.",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder_vad.go:105",
-    "sdk/internal/pipeline/builder_vad.go:136",
-    "sdk/internal/pipeline/builder_vad.go:42"
+    "sdk/internal/pipeline/builder_vad.go:107",
+    "sdk/internal/pipeline/builder_vad.go:138",
+    "sdk/internal/pipeline/builder_vad.go:44"
    ]
   },
   {
@@ -17,8 +17,8 @@
    "claim": "OpenAI TTS FormatPCM16 returns raw 16-bit mono PCM at 24 kHz",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/openai.go:289",
-    "runtime/tts/openai.go:379"
+    "runtime/tts/openai.go:380",
+    "runtime/tts/openai.go:480"
    ]
   },
   {
@@ -26,8 +26,8 @@
    "claim": "tts.NewOpenAI(apiKey), Synthesize returns io.ReadCloser",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/openai.go:114",
-    "runtime/tts/service.go:56"
+    "runtime/tts/openai.go:167",
+    "runtime/tts/service.go:57"
    ]
   },
   {
@@ -35,8 +35,8 @@
    "claim": "VADModeConfig.SampleRate sets the input rate; VAD mode does not resample",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder_vad.go:90",
-    "sdk/options.go:3627"
+    "sdk/internal/pipeline/builder_vad.go:92",
+    "sdk/options.go:3777"
    ]
   },
   {
@@ -44,8 +44,8 @@
    "claim": "OpenDuplex with WithVADMode needs no streaming provider",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3578",
-    "sdk/sdk.go:366"
+    "sdk/options.go:3723",
+    "sdk/sdk.go:385"
    ]
   },
   {
@@ -61,7 +61,7 @@
    "claim": "SendChunk with MediaData sends audio; first chunk starts the pipeline",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1440",
+    "sdk/conversation.go:1587",
     "sdk/session/duplex_session.go:264"
    ]
   },
@@ -71,9 +71,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/voice/stages_speech.go:569",
-    "sdk/options.go:3540",
-    "sdk/options.go:3614",
-    "sdk/options.go:54"
+    "sdk/options.go:3685",
+    "sdk/options.go:3764",
+    "sdk/options.go:56"
    ]
   },
   {
@@ -98,10 +98,9 @@
    "claim": "The VAD reply voice defaults to the TTS service's own default (alloy for OpenAI); reply audio is at the service PCM rate, 24 kHz for OpenAI.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/voice/stages_speech.go:1406",
-    "runtime/tts/openai.go:164",
-    "runtime/tts/service.go:229",
-    "sdk/options.go:3647"
+    "runtime/tts/openai_realtime.go:249",
+    "runtime/tts/openai_realtime.go:255",
+    "sdk/options.go:3797"
    ]
   }
  ]

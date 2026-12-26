@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/handle-errors.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -35,9 +35,9 @@
    "claim": "Send, Stream, Resume and Continue apply the wrapping",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:421",
-    "sdk/conversation.go:1263",
-    "sdk/streaming.go:461"
+    "sdk/client_tools.go:494",
+    "sdk/conversation.go:1410",
+    "sdk/streaming.go:441"
    ]
   },
   {
@@ -47,8 +47,8 @@
    "evidence": [
     "sdk/errors.go:146",
     "sdk/errors_wrap.go:19",
-    "sdk/evaluate.go:312",
-    "sdk/multi_agent_open.go:49",
+    "sdk/evaluate.go:321",
+    "sdk/multi_agent_open.go:52",
     "sdk/validate_pack.go:162"
    ]
   },

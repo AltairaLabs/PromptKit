@@ -4,7 +4,7 @@ description: Run tools on the caller's device, answering a tool call with a hand
 sidebar:
   order: 5
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/a2a/types.go
     - runtime/tools/registry.go
@@ -64,7 +64,7 @@ conv, err := sdk.Open("./app.pack.json", "assistant",
 )
 ```
 
-`tools` is `github.com/AltairaLabs/PromptKit/runtime/v2/tools`. The consent message reaches your code as `ConsentMsg`, and `Categories` as `Categories`, on the request and on pending calls. Consent is the host's job: the SDK does not ask for it. When the user declines, return an error from the handler, or call `RejectClientTool` for a deferred call. Its reason is held to `WithMaxMessageSize` by its JSON encoding, as a result is; a longer reason is cut, at a character boundary, to fit. The AG-UI adapter fails the run with `ErrMessageTooLarge` instead.
+`tools` is `github.com/AltairaLabs/PromptKit/runtime/v2/tools`. The consent message reaches your code as `ConsentMsg`, and `Categories` as `Categories`, on the request and on pending calls. Consent is the host's job: the SDK does not ask for it. When the user declines, return an error from the handler, or call `RejectClientTool` for a deferred call. Its reason is held to `WithMaxMessageSize` by its JSON encoding, as a result is; a longer reason is cut, at a character boundary, to fit, and invalid UTF-8 in it is replaced with U+FFFD. The AG-UI adapter fails the run with `ErrMessageTooLarge` instead.
 
 The other two consent settings are declarations for the host. `Required` (`client.consent.required` in a tool file) says the tool needs permission. The SDK does not enforce it and passes it through on the descriptor (`req.Descriptor`). `DeclineStrategy` (`client.consent.decline_strategy`) tells the model how to carry on after a decline: `error`, `fallback` or `retry`. With a strategy set, `RejectClientTool` answers the call with the strategy's text, the same text PromptArena's consent simulation uses, followed by your reason:
 

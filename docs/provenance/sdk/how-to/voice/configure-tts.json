@@ -1,15 +1,15 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/voice/configure-tts.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "NewOpenAI, NewElevenLabs, NewCartesia take an API key",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/cartesia.go:124",
+    "runtime/tts/cartesia.go:127",
     "runtime/tts/elevenlabs.go:97",
-    "runtime/tts/openai.go:114"
+    "runtime/tts/openai.go:167"
    ]
   },
   {
@@ -17,7 +17,7 @@
    "claim": "tts.Service methods",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/service.go:49"
+    "runtime/tts/service.go:50"
    ]
   },
   {
@@ -25,9 +25,11 @@
    "claim": "empty Voice uses provider default",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/cartesia.go:203",
+    "runtime/tts/cartesia.go:205",
     "runtime/tts/elevenlabs.go:153",
-    "runtime/tts/openai.go:164"
+    "runtime/tts/openai.go:261",
+    "runtime/tts/openai_realtime.go:255",
+    "runtime/tts/openai_realtime.go:42"
    ]
   },
   {
@@ -35,9 +37,10 @@
    "claim": "per-service formats",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/cartesia.go:480",
-    "runtime/tts/elevenlabs.go:310",
-    "runtime/tts/openai.go:372"
+    "runtime/tts/cartesia.go:484",
+    "runtime/tts/elevenlabs.go:312",
+    "runtime/tts/gemini.go:380",
+    "runtime/tts/openai.go:469"
    ]
   },
   {
@@ -45,8 +48,9 @@
    "claim": "OpenAI model constants, tts-1 default",
    "verdict": "true",
    "evidence": [
-    "runtime/tts/openai.go:120",
-    "runtime/tts/openai.go:32"
+    "runtime/tts/openai.go:194",
+    "runtime/tts/openai.go:39",
+    "runtime/tts/openai_realtime.go:33"
    ]
   },
   {
@@ -55,8 +59,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/audio/chunk.go:6",
-    "runtime/tts/cartesia_interactive.go:32",
-    "runtime/tts/service.go:81"
+    "runtime/tts/cartesia_interactive.go:57",
+    "runtime/tts/service.go:91"
    ]
   },
   {
@@ -66,8 +70,8 @@
    "evidence": [
     "runtime/tts/errors.go:67",
     "runtime/tts/http_helpers.go:24",
-    "runtime/tts/openai.go:160",
-    "runtime/tts/openai.go:224"
+    "runtime/tts/openai.go:252",
+    "runtime/tts/openai.go:315"
    ]
   }
  ]

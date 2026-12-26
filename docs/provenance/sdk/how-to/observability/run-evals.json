@@ -1,15 +1,15 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/observability/run-evals.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "sdk.Evaluate takes EvalDefs, then PackData, then PackPath (in order), with PromptName merging prompt-level evals with pack-level",
    "verdict": "true",
    "evidence": [
-    "sdk/evaluate.go:294",
-    "sdk/evaluate.go:302",
-    "sdk/evaluate.go:326"
+    "sdk/evaluate.go:303",
+    "sdk/evaluate.go:311",
+    "sdk/evaluate.go:335"
    ]
   },
   {
@@ -17,8 +17,8 @@
    "claim": "Evaluate returns no results and no error when no definition survives the trigger and group filters",
    "verdict": "true",
    "evidence": [
-    "sdk/evaluate.go:182",
-    "sdk/evaluate.go:184"
+    "sdk/evaluate.go:185",
+    "sdk/evaluate.go:187"
    ]
   },
   {
@@ -26,8 +26,8 @@
    "claim": "Trigger default is every_turn; every_turn and sample_turns run under TriggerEveryTurn; on_session_complete and sample_sessions under TriggerOnSessionComplete; on_conversation_complete under TriggerOnConversationComplete",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:141-212",
-    "sdk/evaluate.go:355-364"
+    "runtime/evals/runner.go:199-270",
+    "sdk/evaluate.go:364-373"
    ]
   },
   {
@@ -35,9 +35,9 @@
    "claim": "on_workflow_step evals run through Evaluate when Trigger is TriggerOnWorkflowStep, after each workflow state transition",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:175-195",
+    "runtime/evals/runner.go:233-253",
     "runtime/evals/trigger.go:27",
-    "sdk/evaluate.go:360-361"
+    "sdk/evaluate.go:369-370"
    ]
   },
   {
@@ -45,8 +45,10 @@
    "claim": "Sampled triggers hash SessionID",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:278",
-    "sdk/evaluate.go:48"
+    "runtime/evals/runner.go:166",
+    "runtime/evals/trigger.go:32",
+    "runtime/evals/trigger.go:36",
+    "runtime/evals/trigger.go:52"
    ]
   },
   {
@@ -54,11 +56,12 @@
    "claim": "Default groups: default plus fast-running, long-running or external; handlers declare groups through GroupDeclarer; a wrapper takes the groups of the eval it wraps; an alias takes its target's groups",
    "verdict": "true",
    "evidence": [
+    "runtime/evals/declared_groups_test.go:56",
     "runtime/evals/handlers/exec_handler.go:53",
     "runtime/evals/handlers/groups.go:25-109",
-    "runtime/evals/types.go:122-137",
-    "runtime/evals/types.go:202-227",
-    "runtime/evals/types.go:302-318"
+    "runtime/evals/types.go:210",
+    "runtime/evals/types.go:305",
+    "runtime/evals/wrappers.go:514"
    ]
   },
   {
@@ -74,8 +77,8 @@
    "claim": "Judge-backed evals: llm_judge, llm_judge_session, bias, toxicity, pii_leakage, role_violation and RAG primitives need an LLM judge",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/judge_required.go:57",
-    "sdk/options.go:4227"
+    "runtime/evals/handlers/judge_required.go:59",
+    "sdk/options.go:4406"
    ]
   },
   {
@@ -84,7 +87,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/prompt/schema/promptpack.schema.json:254",
-    "sdk/provider_keys.go:137-140",
+    "sdk/provider_keys.go:146",
     "sdk/provider_keys.go:33-71"
    ]
   },
@@ -112,8 +115,8 @@
    "claim": "sdk.WithNamedProvider registers the grader without replacing the conversation's agent",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3218",
-    "sdk/options.go:3236"
+    "sdk/options.go:3326",
+    "sdk/options.go:3348"
    ]
   },
   {
@@ -122,9 +125,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/llm_judge.go:118",
-    "sdk/eval_middleware.go:697",
+    "sdk/eval_middleware.go:700",
     "sdk/evaluate.go:69",
-    "sdk/options.go:4227"
+    "sdk/options.go:4406"
    ]
   },
   {
@@ -132,7 +135,7 @@
    "claim": "Open() reports: check names a provider the pack does not declare (names check, name, declared names); declared but host bound nothing (names the key); bound an inference provider to a judge name (needs completions); judge-backed guardrail names nothing and no default judge (add params.provider)",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:186",
+    "runtime/hooks/guardrails/factory.go:194",
     "sdk/binding.go:43",
     "sdk/provider_keys.go:33-71",
     "sdk/provider_refs.go:131"
@@ -144,7 +147,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/metrics/collector.go:292",
-    "sdk/evaluate.go:273"
+    "sdk/evaluate.go:282"
    ]
   },
   {
@@ -199,10 +202,10 @@
    "claim": "TracerProvider emits span promptkit.eval.{evalID}; Metrics as promptkit.eval.metric.<name> attributes, at most 32 in name order, promptkit.eval.metrics_truncated when dropped",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:758",
-    "runtime/telemetry/listener.go:788",
-    "runtime/telemetry/listener.go:794",
-    "runtime/telemetry/listener.go:797"
+    "runtime/telemetry/listener.go:761",
+    "runtime/telemetry/listener.go:791",
+    "runtime/telemetry/listener.go:797",
+    "runtime/telemetry/listener.go:800"
    ]
   },
   {
@@ -210,9 +213,9 @@
    "claim": "EventBus receives eval.completed and eval.failed events with *events.EvalEventData",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:525",
-    "runtime/events/types.go:1156",
-    "runtime/events/types.go:1238"
+    "runtime/evals/runner.go:641",
+    "runtime/events/types.go:1167",
+    "runtime/events/types.go:1249"
    ]
   },
   {
@@ -221,8 +224,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/hooks.go:7",
-    "runtime/evals/runner.go:415",
-    "runtime/evals/runner.go:426"
+    "runtime/evals/runner.go:531",
+    "runtime/evals/runner.go:542"
    ]
   },
   {
@@ -230,8 +233,8 @@
    "claim": "Passed is nil for a plain eval and set only under type assertion or guardrail",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:523",
-    "runtime/evals/types.go:430-437"
+    "runtime/evals/runner.go:639",
+    "runtime/evals/types.go:426-433"
    ]
   },
   {
@@ -239,7 +242,7 @@
    "claim": "An assertion fails any result with Error set",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/wrappers.go:336-341"
+    "runtime/evals/wrappers.go:390-395"
    ]
   },
   {
@@ -247,8 +250,8 @@
    "claim": "Skipped and SkipReason explain an eval that did not run",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:302",
-    "runtime/evals/types.go:472"
+    "runtime/evals/runner.go:418",
+    "runtime/evals/types.go:468"
    ]
   },
   {
@@ -256,9 +259,9 @@
    "claim": "ValidateEvalTypes returns the eval defs whose type has no registered handler; RuntimeConfigPath registers exec handlers",
    "verdict": "true",
    "evidence": [
-    "sdk/evaluate.go:454",
-    "sdk/evaluate.go:472",
-    "sdk/evaluate.go:480"
+    "sdk/evaluate.go:463",
+    "sdk/evaluate.go:481",
+    "sdk/evaluate.go:489"
    ]
   },
   {
@@ -266,7 +269,7 @@
    "claim": "Timeout defaults to 30 seconds per eval",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/runner.go:16",
+    "runtime/evals/runner.go:19",
     "sdk/evaluate.go:144"
    ]
   },
@@ -286,7 +289,7 @@
    "claim": "All Go snippets compile; example printing results shows Score values",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/types.go:439"
+    "runtime/evals/types.go:435"
    ]
   },
   {
@@ -305,8 +308,28 @@
    "evidence": [
     "runtime/evals/handlers/audio_emotion.go:101",
     "runtime/evals/handlers/image_moderation.go:65",
-    "sdk/evaluate.go:199",
+    "sdk/evaluate.go:202",
     "sdk/evaluate.go:85-92"
+   ]
+  },
+  {
+   "id": "k1",
+   "claim": "batch.New wraps a provider so its calls are sent as a batch; OnSubmit reports each batch sent; Close waits for a canceled batch",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/batch/batch.go:114",
+    "runtime/providers/batch/batch.go:163",
+    "runtime/providers/batch/batch.go:46"
+   ]
+  },
+  {
+   "id": "k2",
+   "claim": "EvaluateAll evaluates all conversations; a batched check waits up to 7 days, others run EvaluateAtOnce(n) at a time",
+   "verdict": "true",
+   "evidence": [
+    "sdk/evaluate_all.go:21",
+    "sdk/evaluate_all.go:35",
+    "sdk/evaluate_all.go:74"
    ]
   },
   {
@@ -322,8 +345,8 @@
    "claim": "EvaluateOpts.Caller reaches eval handlers on evals.EvalContext.Caller and, through tool_exec, the host's tool executor; PromptKit never persists, logs or emits it.",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/types.go:531-537",
-    "sdk/evaluate.go:198",
+    "runtime/evals/types.go:527-533",
+    "sdk/evaluate.go:201",
     "sdk/evaluate.go:77-83"
    ]
   }

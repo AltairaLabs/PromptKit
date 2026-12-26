@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/providers/setup-providers.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "OpenAI reads OPENAI_API_KEY then OPENAI_TOKEN",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/openai/openai.go:329"
+    "runtime/providers/openai/openai.go:363"
    ]
   },
   {
@@ -15,7 +15,7 @@
    "claim": "Claude reads ANTHROPIC_API_KEY then CLAUDE_API_KEY",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:147"
+    "runtime/providers/claude/claude.go:153"
    ]
   },
   {
@@ -23,7 +23,7 @@
    "claim": "Gemini reads GEMINI_API_KEY then GOOGLE_API_KEY",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/gemini/gemini.go:113"
+    "runtime/providers/gemini/gemini.go:117"
    ]
   },
   {
@@ -31,9 +31,9 @@
    "claim": "constructor signatures openai/claude/gemini NewProvider(id, model, baseURL, defaults, includeRawOutput)",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:145",
-    "runtime/providers/gemini/gemini.go:112",
-    "runtime/providers/openai/openai.go:206"
+    "runtime/providers/claude/claude.go:150",
+    "runtime/providers/gemini/gemini.go:115",
+    "runtime/providers/openai/openai.go:239"
    ]
   },
   {
@@ -49,7 +49,7 @@
    "claim": "pricing tables recognize claude-haiku-5-5, sonnet-5-5, opus-5-5",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/pricing_table.go:157"
+    "runtime/providers/claude/pricing_table.go:168"
    ]
   },
   {
@@ -65,10 +65,10 @@
    "claim": "ProviderDefaults.Pricing{InputCostPer1K,OutputCostPer1K} per 1K tokens feeds cost",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/base/llmpricing.go:38-62",
-    "runtime/providers/claude/claude.go:1031",
-    "runtime/providers/openai/openai.go:849",
-    "runtime/providers/provider.go:218-224"
+    "runtime/providers/base/llmpricing.go:38-63",
+    "runtime/providers/claude/claude.go:1080",
+    "runtime/providers/openai/openai.go:894",
+    "runtime/providers/provider.go:220-226"
    ]
   },
   {
@@ -76,7 +76,7 @@
    "claim": "request MaxTokens overrides default; zero/MaxTokensUnlimited sends no limit; Claude sends 4096",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:226-259"
+    "runtime/providers/provider.go:228-269"
    ]
   },
   {
@@ -84,8 +84,8 @@
    "claim": "CreateProviderFromSpec rejects MaxTokensUnlimited for Claude",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/claude/claude.go:755",
-    "runtime/providers/claude/claude_tools.go:1145"
+    "runtime/providers/claude/claude.go:801",
+    "runtime/providers/claude/claude_tools.go:1244"
    ]
   },
   {
@@ -96,8 +96,8 @@
     "runtime/credentials/azure.go:68",
     "runtime/credentials/azure.go:94",
     "runtime/providers/base/platform_transport.go:67",
-    "runtime/providers/openai/openai.go:302",
-    "runtime/providers/openai/openai.go:603"
+    "runtime/providers/openai/openai.go:328",
+    "runtime/providers/openai/openai.go:656"
    ]
   },
   {
@@ -106,7 +106,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/credentials/azure_integration.go:22",
-    "runtime/credentials/credential.go:66"
+    "runtime/credentials/credential.go:75"
    ]
   },
   {
@@ -114,8 +114,8 @@
    "claim": "ollama.NewProvider signature with additionalConfig keep_alive",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/ollama/ollama.go:61",
-    "runtime/providers/ollama/ollama.go:77"
+    "runtime/providers/ollama/ollama.go:65",
+    "runtime/providers/ollama/ollama.go:96"
    ]
   },
   {
@@ -123,9 +123,11 @@
    "claim": "vLLM additional_config keys read: api_key,use_beam_search,best_of,ignore_eos,skip_special_tokens,structured_outputs,guided_json,guided_regex,guided_grammar,guided_choice; structured_outputs is sent as written with a constraint (options-only block not sent); each guided_* key is an alias for one member; extra_body.structured_outputs is sent untouched and suppresses the provider-built block",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/vllm/structured_outputs.go",
+    "runtime/providers/vllm/structured_outputs.go:85",
     "runtime/providers/vllm/structured_outputs_test.go",
-    "runtime/providers/vllm/vllm.go"
+    "runtime/providers/vllm/vllm.go:384",
+    "runtime/providers/vllm/vllm.go:397",
+    "runtime/providers/vllm/vllm.go:68"
    ]
   },
   {
@@ -134,8 +136,10 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/vllm/structured_outputs_test.go",
-    "runtime/providers/vllm/vllm.go",
-    "runtime/providers/vllm/vllm_tools.go"
+    "runtime/providers/vllm/vllm.go:397",
+    "runtime/providers/vllm/vllm.go:477",
+    "runtime/providers/vllm/vllm.go:585",
+    "runtime/providers/vllm/vllm_tools.go:358"
    ]
   },
   {
@@ -143,7 +147,8 @@
    "claim": "vLLM rejects two constraint kinds with a 400; the provider sends every constraint set; a structured_outputs member wins over its guided_* alias",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/vllm/structured_outputs.go",
+    "runtime/providers/vllm/structured_outputs.go:79",
+    "runtime/providers/vllm/structured_outputs.go:97",
     "runtime/providers/vllm/structured_outputs_test.go"
    ]
   },
@@ -153,9 +158,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/extra_body.go:23",
-    "runtime/providers/ollama/ollama_tools.go:353",
-    "runtime/providers/openai/openai_tools.go:388",
-    "runtime/providers/vllm/vllm_tools.go:114"
+    "runtime/providers/ollama/ollama_tools.go:352",
+    "runtime/providers/openai/openai_tools.go:419",
+    "runtime/providers/vllm/vllm_tools.go:112"
    ]
   },
   {
@@ -174,8 +179,8 @@
    "claim": "PredictionResponse.CostInfo.TotalCost",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:204",
-    "runtime/types/message.go:360"
+    "runtime/providers/provider.go:202",
+    "runtime/types/message.go:449"
    ]
   },
   {
@@ -183,7 +188,7 @@
    "claim": "Go snippets compile against current API",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/provider.go:251-259"
+    "runtime/providers/provider.go:261-269"
    ]
   },
   {
@@ -191,7 +196,8 @@
    "claim": "a request ResponseFormat maps to structured_outputs.json (schema) or json_object (no schema) only when config sets no constraint kind",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/vllm/structured_outputs.go",
+    "runtime/providers/vllm/structured_outputs.go:105",
+    "runtime/providers/vllm/structured_outputs.go:126",
     "sdk/options.go"
    ]
   },
@@ -201,7 +207,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/extra_body.go",
-    "runtime/providers/vllm/structured_outputs.go"
+    "runtime/providers/vllm/structured_outputs.go:7",
+    "runtime/providers/vllm/structured_outputs.go:86"
    ]
   }
  ]

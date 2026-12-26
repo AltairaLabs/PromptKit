@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/explanation/observability.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": "c1",
    "claim": "sdk.Open creates an EventBus when none supplied; closes with conversation",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:760-785"
+    "sdk/sdk.go:788-820"
    ]
   },
   {
@@ -15,8 +15,8 @@
    "claim": "MessageBroadcastStage added whenever a bus/emitter is configured",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:658",
-    "sdk/internal/pipeline/builder.go:763"
+    "sdk/internal/pipeline/builder.go:748",
+    "sdk/internal/pipeline/builder.go:853"
    ]
   },
   {
@@ -24,9 +24,9 @@
    "claim": "WithRecording adds input stage after template assembly and output stage before state save; needs EventStore",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:709-712",
-    "sdk/internal/pipeline/builder.go:794-798",
-    "sdk/options.go:1282-1283"
+    "sdk/internal/pipeline/builder.go:799-802",
+    "sdk/internal/pipeline/builder.go:892-896",
+    "sdk/options.go:1303-1304"
    ]
   },
   {
@@ -34,8 +34,8 @@
    "claim": "WithRecording(nil) alone enables recording (original snippet)",
    "verdict": "false",
    "evidence": [
-    "sdk/conversation.go:879",
-    "sdk/options.go:1282-1283"
+    "sdk/conversation.go:1026",
+    "sdk/options.go:1303-1304"
    ]
   },
   {
@@ -52,7 +52,7 @@
    "claim": "With store+recording, store skips bus message.created",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:792-807"
+    "sdk/sdk.go:827-842"
    ]
   },
   {
@@ -60,9 +60,9 @@
    "claim": "EventBusEvalListener subscribes message.created and triggers evals",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:2155",
-    "sdk/eval_middleware.go:515",
-    "sdk/eval_middleware.go:533"
+    "sdk/conversation.go:2366",
+    "sdk/eval_middleware.go:518",
+    "sdk/eval_middleware.go:536"
    ]
   },
   {
@@ -70,8 +70,8 @@
    "claim": "WithEventRedactor covers every bus subscriber",
    "verdict": "false",
    "evidence": [
-    "sdk/options.go:4514-4543",
-    "sdk/sdk.go:786-821"
+    "sdk/options.go:4707-4736",
+    "sdk/sdk.go:821-856"
    ]
   },
   {
@@ -79,7 +79,7 @@
    "claim": "WithTelemetryContentCapture OTel spans only, off by default",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:4507-4512"
+    "sdk/options.go:4700-4705"
    ]
   },
   {
@@ -112,7 +112,7 @@
    "claim": "hooks.On/OnEvent/OnToolCall/OnProviderCall signatures",
    "verdict": "true",
    "evidence": [
-    "sdk/hooks/events.go:41-113"
+    "sdk/hooks/events.go:64-138"
    ]
   },
   {
@@ -120,7 +120,7 @@
    "claim": "hooks handlers stop with conversation",
    "verdict": "true",
    "evidence": [
-    "sdk/hooks/events.go:13-32"
+    "sdk/hooks/events.go:13-54"
    ]
   },
   {
@@ -136,7 +136,7 @@
    "claim": "ProviderCallCompletedData has Duration, InputTokens, OutputTokens, Model",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:348-365"
+    "runtime/events/types.go:349-366"
    ]
   },
   {
@@ -153,7 +153,7 @@
    "claim": "EventStore persisted synchronously before listener dispatch",
    "verdict": "false",
    "evidence": [
-    "sdk/sdk.go:792-808"
+    "sdk/sdk.go:827-843"
    ]
   },
   {
@@ -179,7 +179,7 @@
    "evidence": [
     "runtime/events/composition_events.go:15",
     "runtime/events/types.go:112",
-    "runtime/events/types.go:1323",
+    "runtime/events/types.go:1334",
     "runtime/events/types.go:188",
     "runtime/events/types.go:19",
     "runtime/events/types.go:193"

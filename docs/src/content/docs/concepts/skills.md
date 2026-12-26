@@ -4,7 +4,7 @@ description: How skills load instructions and tools into a conversation on deman
 sidebar:
   order: 8
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - pkg/config/runtime_config.go
     - runtime/events/types.go
@@ -12,8 +12,10 @@ verified:
     - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/pipeline/stage/internal/provider/tool_loading.go
     - runtime/pipeline/stage/internal/provider/tool_runner.go
+    - runtime/pipeline/stage/internal/provider/tool_search.go
     - runtime/pipeline/stage/internal/provider/toolset_offer.go
     - runtime/prompt/schema/promptpack.schema.json
+    - runtime/providers/claude/claude_tools.go
     - runtime/skills/active_set.go
     - runtime/skills/capability.go
     - runtime/skills/deactivate.go
@@ -106,7 +108,7 @@ When a skill activates, its `allowed-tools` extend the prompt's tool set, capped
 
 An activation appends the tools it grants to the end of the tools array the next round sends the provider. The rest of the array is unchanged, so only the appended tools differ from the previous call. The conversation's event bus reports the change as `tool.offer.rebuilt` with the reason `skill_grant`. A deactivation leaves the array as it is until the workflow state changes. The skill's tools stay in it, and under `revoke` and `revoke_and_forget` the model may not call them.
 
-`sdk.WithToolLoading` and RuntimeConfig's `spec.tool_loading.mode` are deprecated and ignored. The tools array is always the conversation's toolset.
+`sdk.WithToolLoading` and RuntimeConfig's `spec.tool_loading.mode` are deprecated and ignored. The tools array is always the conversation's toolset. [Tool search](/sdk/how-to/tools/search-many-tools/) does not change it: the definitions it defers stay in the array, marked for the provider to search.
 
 Controlling which skills a conversation can activate therefore controls which extra tools the model can reach. A call to a skill's tool before the skill is active is refused, with the result `Tool <name> was not run: it is not available this turn`, and the tool does not run. A call to it after the skill is deactivated (`revoke` and `revoke_and_forget`) is refused with `Tool <name> was not run: skill <skill>, which granted it, is no longer active`. The check is made for every round, so a call in the round after `skill__activate` returns runs, and a call in the round after `skill__deactivate` returns is refused.
 

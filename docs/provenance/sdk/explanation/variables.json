@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/explanation/variables.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "Variables substitute only into system_template; messages untouched",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:208"
+    "runtime/pipeline/stage/stages_utilities.go:215"
    ]
   },
   {
@@ -15,7 +15,7 @@
    "claim": "Render once per turn",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:241"
+    "runtime/pipeline/stage/stages_utilities.go:248"
    ]
   },
   {
@@ -23,9 +23,9 @@
    "claim": "Precedence: pack defaults < WithVariables < variables.Provider < SetVar < WithJSONInput",
    "verdict": "false",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:239",
-    "sdk/conversation.go:807",
-    "sdk/sdk.go:899",
+    "runtime/pipeline/stage/stages_utilities.go:246",
+    "sdk/conversation.go:958",
+    "sdk/sdk.go:940",
     "sdk/session_vars.go:46"
    ]
   },
@@ -42,8 +42,8 @@
    "claim": "Duplex renders once; late SetVar stored, warned once",
    "verdict": "true",
    "evidence": [
-    "sdk/session/duplex_session.go:1033",
-    "sdk/session/duplex_session.go:1042"
+    "sdk/session/duplex_session.go:1052",
+    "sdk/session/duplex_session.go:1061"
    ]
   },
   {
@@ -57,10 +57,10 @@
    "claim": "An unresolved placeholder fails the send with the stage 'template' (transform) error text shown.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/errors.go:108",
-    "runtime/pipeline/stage/internal/core/errors.go:130",
-    "runtime/pipeline/stage/stages_utilities.go:167",
-    "runtime/pipeline/stage/stages_utilities.go:311",
+    "runtime/pipeline/stage/internal/core/errors.go:113",
+    "runtime/pipeline/stage/internal/core/errors.go:135",
+    "runtime/pipeline/stage/stages_utilities.go:174",
+    "runtime/pipeline/stage/stages_utilities.go:309",
     "runtime/template/renderer.go:129"
    ]
   },
@@ -69,9 +69,9 @@
    "claim": "The error lists variable names, not values; ErrTemplateUnresolved is exported from runtime/pipeline/stage.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/core_aliases.go:328",
-    "runtime/pipeline/stage/internal/core/errors.go:130",
-    "runtime/pipeline/stage/stages_utilities.go:312"
+    "runtime/pipeline/stage/core_aliases.go:331",
+    "runtime/pipeline/stage/internal/core/errors.go:135",
+    "runtime/pipeline/stage/stages_utilities.go:310"
    ]
   },
   {
@@ -80,9 +80,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/bus.go:562",
-    "runtime/events/types.go:1425",
-    "runtime/events/types.go:193",
-    "sdk/options.go:1200"
+    "runtime/events/types.go:1467",
+    "runtime/events/types.go:198",
+    "sdk/options.go:1232"
    ]
   },
   {
@@ -93,8 +93,8 @@
     "runtime/memory/formatter.go:19",
     "runtime/pipeline/stage/internal/persist/stages_memory.go:127",
     "runtime/pipeline/stage/internal/persist/stages_memory.go:90",
-    "sdk/internal/pipeline/builder.go:596",
-    "sdk/internal/pipeline/builder.go:600"
+    "sdk/internal/pipeline/builder.go:709",
+    "sdk/internal/pipeline/builder.go:713"
    ]
   }
  ]

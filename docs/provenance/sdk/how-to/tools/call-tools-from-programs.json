@@ -1,0 +1,204 @@
+{
+ "page": "docs/src/content/docs/sdk/how-to/tools/call-tools-from-programs.md",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "claims": [
+  {
+   "id": 1,
+   "claim": "Programs run in a sandbox; only what the program prints returns to the model",
+   "verdict": "true",
+   "evidence": [
+    "runtime/programs/programs.go:1",
+    "runtime/programs/run.go:88"
+   ]
+  },
+  {
+   "id": 2,
+   "claim": "Measured token/cost savings table and the GPT-6 Luna wrong answer in one of ten runs",
+   "verdict": "unverified",
+   "evidence": []
+  },
+  {
+   "id": 3,
+   "claim": "Sandbox must implement sandbox.Interactive, have python3 3.9+; direct sandbox is refused; PromptKit cannot check isolation",
+   "verdict": "true",
+   "evidence": [
+    "runtime/programs/programs.go:55",
+    "runtime/programs/programs.go:86",
+    "runtime/programs/programs.go:90",
+    "runtime/programs/runner.py:61"
+   ]
+  },
+  {
+   "id": 4,
+   "claim": "dockerrun example can exchange data (Interactive); dockerrun.Config has Image, Network, ExtraArgs; snippet with sdk.WithPrograms/ProgramTools compiles",
+   "verdict": "true",
+   "evidence": [
+    "sdk/examples/sandboxes/dockerrun/dockerrun.go:141",
+    "sdk/examples/sandboxes/dockerrun/dockerrun.go:58",
+    "sdk/programs.go:32",
+    "sdk/programs.go:47"
+   ]
+  },
+  {
+   "id": 5,
+   "claim": "No default for sandbox or tools; New fails without them",
+   "verdict": "true",
+   "evidence": [
+    "runtime/programs/programs.go:83",
+    "runtime/programs/programs.go:95"
+   ]
+  },
+  {
+   "id": 6,
+   "claim": "Runtime config: spec.sandboxes mode docker_run with image/network/extra_args; spec.programs sandbox, tools, timeout_ms, max_calls",
+   "verdict": "true",
+   "evidence": [
+    "pkg/config/runtime_config.go:169",
+    "sdk/examples/sandboxes/dockerrun/dockerrun.go:112",
+    "sdk/examples/sandboxes/dockerrun/dockerrun.go:55",
+    "sdk/runtime_config.go:149"
+   ]
+  },
+  {
+   "id": 7,
+   "claim": "The model is offered program__run whatever the prompt's tools list; a composition step only when its own list names it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/capability/narrow.go:30",
+    "runtime/programs/programs.go:153",
+    "runtime/programs/programs.go:159"
+   ]
+  },
+  {
+   "id": 8,
+   "claim": "A tool returning a non-string JSON value gives the program that value; text gives a string even if JSON; failure or media raises ToolError; call_tool(name, ...) for other names",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_caller.go:76",
+    "runtime/programs/run.go:186",
+    "runtime/programs/runner.py:61",
+    "runtime/programs/runner.py:71"
+   ]
+  },
+  {
+   "id": 9,
+   "claim": "A program failure (including timeout) is returned to the model with what was printed",
+   "verdict": "true",
+   "evidence": [
+    "runtime/programs/run.go:80",
+    "runtime/programs/run.go:84",
+    "runtime/programs/run.go:88"
+   ]
+  },
+  {
+   "id": 10,
+   "claim": "A program's calls need the prompt to offer the tool; hooks, blocklist, rate limit apply",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_caller.go:45",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:534",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:682",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:704"
+   ]
+  },
+  {
+   "id": 11,
+   "claim": "Each call counts toward max_tool_calls_per_turn and the workflow's limits",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_caller.go:188",
+    "runtime/pipeline/stage/internal/provider/tool_caller.go:49",
+    "runtime/pipeline/stage/internal/provider/tool_caller.go:52"
+   ]
+  },
+  {
+   "id": 12,
+   "claim": "A tool needing approval fails in a program",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:583"
+   ]
+  },
+  {
+   "id": 13,
+   "claim": "Workflow, memory, skill, agent and media tools cannot be called from a program",
+   "verdict": "true",
+   "evidence": [
+    "runtime/programs/programs.go:172",
+    "runtime/programs/programs.go:99",
+    "runtime/tools/types.go:111",
+    "runtime/tools/types.go:36"
+   ]
+  },
+  {
+   "id": 14,
+   "claim": "A tool hook gets the call to program__run with the code in its arguments and can deny it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:682",
+    "runtime/programs/programs.go:134"
+   ]
+  },
+  {
+   "id": 15,
+   "claim": "Defaults: timeout 1 minute (tools included), 100 calls; options ProgramTimeout/ProgramMaxCalls; keys timeout_ms/max_calls",
+   "verdict": "true",
+   "evidence": [
+    "pkg/config/runtime_config.go:177",
+    "runtime/programs/programs.go:38",
+    "runtime/programs/programs.go:40",
+    "sdk/programs.go:53",
+    "sdk/programs.go:59"
+   ]
+  },
+  {
+   "id": 16,
+   "claim": "Output cut after 50,000 characters and the model is told; stderr and child output are part of the output",
+   "verdict": "true",
+   "evidence": [
+    "runtime/programs/programs.go:44",
+    "runtime/programs/run.go:175",
+    "runtime/programs/run.go:31",
+    "runtime/programs/runner.py:27"
+   ]
+  },
+  {
+   "id": 17,
+   "claim": "Nested calls publish tool.call.* events with ParentCallID set to the program call's ID; span attribute promptkit.tool.parent_call_id",
+   "verdict": "true",
+   "evidence": [
+    "runtime/events/types.go:463",
+    "runtime/pipeline/stage/internal/provider/tool_caller.go:22",
+    "runtime/telemetry/listener.go:530"
+   ]
+  },
+  {
+   "id": 18,
+   "claim": "Calls are kept with the program__run result: Message.NestedToolCalls (Name, Args, Error); Response.TurnMessages; snippet compiles",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_caller.go:151",
+    "runtime/types/message.go:204",
+    "runtime/types/message.go:220",
+    "sdk/response.go:64"
+   ]
+  },
+  {
+   "id": 19,
+   "claim": "Evals such as tools_not_called see the nested calls",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/context.go:341",
+    "runtime/evals/context.go:347"
+   ]
+  },
+  {
+   "id": "k1",
+   "claim": "The sandbox type must implement sandbox.Interactive",
+   "verdict": "true",
+   "evidence": [
+    "runtime/hooks/sandbox/sandbox.go:99"
+   ]
+  }
+ ]
+}

@@ -4,7 +4,7 @@ description: How the runtime puts OpenAI, Claude, Gemini and other LLM APIs behi
 sidebar:
   order: 6
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/internal/retry/retry.go
     - runtime/pipeline/stage/internal/compaction/compactor.go
@@ -32,6 +32,7 @@ verified:
     - runtime/providers/registry.go
     - runtime/providers/rejected_params.go
     - runtime/providers/retry.go
+    - runtime/providers/sampling.go
     - runtime/providers/sse.go
     - runtime/providers/stream_retry.go
     - runtime/providers/streaming.go
@@ -158,7 +159,7 @@ sequenceDiagram
     participant Registry
 
     App->>Spec: ProviderSpec
-    Spec->>Spec: fill default base URL for the type
+    Spec->>Spec: fill default base URL for the type, none on a hosting platform
     Spec->>Factory: factory(spec)
     Factory-->>Spec: Provider
     Spec->>Provider: apply timeouts, stream retry, observer, transport, rate limit, headers, media store

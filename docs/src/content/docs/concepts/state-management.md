@@ -4,7 +4,7 @@ description: How PromptKit stores conversation history and workflow state, and h
 sidebar:
   order: 5
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/packspec/types.go
     - runtime/prompt/schema/promptpack.schema.json
@@ -14,6 +14,7 @@ verified:
     - runtime/statestore/types.go
     - runtime/workflow/types.go
     - runtime/workflow/validate.go
+    - sdk/internal/pipeline/builder.go
     - sdk/options.go
     - sdk/sdk.go
     - sdk/workflow.go
@@ -116,7 +117,7 @@ A long history costs tokens and latency. Three options bound what the model sees
 | Option | Effect |
 |--------|--------|
 | `sdk.WithContextWindow(n)` | Loads only the most recent `n` messages from the store each turn. Requires a state store. |
-| `sdk.WithTokenBudget(tokens)` | Truncates history when prompt plus history exceeds the budget. |
+| `sdk.WithTokenBudget(tokens)` | Truncates history when prompt plus history exceeds the budget. A duplex session ignores it, with a warning. |
 | `sdk.WithTruncation(strategy)` | Picks how truncation works when a token budget is set: `"sliding"` (default, alias `"oldest"`), `"summarize"`, `"relevance"`, or `"fail"`, which returns an error instead of truncating. |
 
 ```go

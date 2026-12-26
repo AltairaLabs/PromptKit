@@ -4,7 +4,7 @@ description: How the runtime lets a model call functions, how the Model Context 
 sidebar:
   order: 6
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/events/types.go
     - runtime/limits/limits.go
@@ -16,6 +16,7 @@ verified:
     - runtime/pipeline/stage/internal/core/errors.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/pipeline/stage/internal/provider/tool_call_rate.go
+    - runtime/pipeline/stage/internal/provider/tool_caller.go
     - runtime/pipeline/stage/internal/provider/tool_loading.go
     - runtime/pipeline/stage/internal/provider/tool_runner.go
     - runtime/pipeline/stage/internal/provider/toolset_offer.go
@@ -79,7 +80,7 @@ Each capability decides its own offer for the session. The workflow capability o
 
 A turn's filters narrow the active set and leave the array unchanged: a tool selector, a tool excluded after repeated rejection, `tool_choice: none` and an exhausted `max_tool_calls_per_turn`. The stage checks every call against the active set before it runs. A call to a tool outside it is refused, and a tool that only a deactivated skill granted is refused with a message naming the skill.
 
-A host tool registered on `conv.ToolRegistry()` after `Open` is offered from the next turn, or from the next round `Resume`, `ResumeStream` or `Continue` carries on. `conv.Tools()` returns an `sdk.OfferedTools` with the `Array` and `Active` lists as of the last computation, and `conv.MCPTools()` returns the names of the conversation's MCP tools.
+A host tool registered on `conv.ToolRegistry()` after `Open` is offered from the next turn, or from the next round `Resume`, `ResumeStream` or `Continue` carries on. `conv.Tools()` returns an `sdk.OfferedTools` with the `Array` and `Active` lists as of the last computation (they leave out `result__search`, which the model is offered only once [compaction](/sdk/how-to/conversations/manage-context/) has shortened a tool result), and `conv.MCPTools()` returns the names of the conversation's MCP tools.
 
 ## Tools in PromptKit
 

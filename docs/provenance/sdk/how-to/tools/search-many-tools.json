@@ -1,0 +1,133 @@
+{
+ "page": "docs/src/content/docs/sdk/how-to/tools/search-many-tools.md",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "claims": [
+  {
+   "id": 1,
+   "claim": "Consider tool search for about 30 or more tools",
+   "verdict": "true",
+   "evidence": [
+    "sdk/tool_search.go:14"
+   ]
+  },
+  {
+   "id": 2,
+   "claim": "Measured table (tokens, cost, time, right-tool counts) and the 39 of 42 against 32 of 42 result",
+   "verdict": "unverified",
+   "evidence": []
+  },
+  {
+   "id": 3,
+   "claim": "sdk.WithToolSearch() and spec.tool_search.always_load turn it on",
+   "verdict": "true",
+   "evidence": [
+    "pkg/config/runtime_config.go:140",
+    "pkg/config/runtime_config.go:165",
+    "sdk/runtime_config.go:341",
+    "sdk/tool_search.go:33"
+   ]
+  },
+  {
+   "id": 4,
+   "claim": "Claude 4.5 and later search; earlier models do not",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/claude/tool_search.go:42",
+    "runtime/providers/claude/tool_search.go:46"
+   ]
+  },
+  {
+   "id": 5,
+   "claim": "GPT-5.4 and later on OpenAI's own Responses API search; GPT-5.4 Nano cannot",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/openai/tool_search.go:29",
+    "runtime/providers/openai/tool_search.go:35"
+   ]
+  },
+  {
+   "id": 6,
+   "claim": "Any other provider or model is sent every definition and a warning is logged once",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_search.go:92",
+    "runtime/pipeline/stage/internal/provider/tool_search.go:93"
+   ]
+  },
+  {
+   "id": 7,
+   "claim": "Realtime sessions send every definition on every provider",
+   "verdict": "true",
+   "evidence": [
+    "sdk/internal/pipeline/builder.go:1095"
+   ]
+  },
+  {
+   "id": 8,
+   "claim": "What the model may call does not change; a tool the prompt does not allow stays refused",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:651",
+    "runtime/pipeline/stage/internal/provider/tool_search.go:15"
+   ]
+  },
+  {
+   "id": 9,
+   "claim": "On OpenAI an MCP server's tools are a group shown by server name and tool names; other tools are shown on their own with a description",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/openai/tool_search.go:105",
+    "runtime/providers/openai/tool_search.go:126",
+    "runtime/providers/openai/tool_search.go:82"
+   ]
+  },
+  {
+   "id": 10,
+   "claim": "ToolSearchAlwaysLoad takes a name or a prefix ending in *; snippet compiles",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_search.go:59",
+    "sdk/tool_search.go:45"
+   ]
+  },
+  {
+   "id": 11,
+   "claim": "Capability tools (workflow, skills, memory, agents, image and video) are always sent",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_search.go:60",
+    "runtime/tools/types.go:111",
+    "runtime/tools/types.go:36"
+   ]
+  },
+  {
+   "id": 12,
+   "claim": "WithToolSearch adds a line at the end of the system prompt naming the MCP servers; default text 'More tools can be found with tool search, from: a, b.'",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_search.go:148",
+    "runtime/pipeline/stage/internal/provider/tool_search.go:45"
+   ]
+  },
+  {
+   "id": 13,
+   "claim": "ToolSearchLine replaces the line; the function gets searchable tools grouped by MCP server; returning \"\" adds no line; snippet compiles",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_search.go:154",
+    "runtime/pipeline/stage/internal/provider/tool_search.go:65",
+    "sdk/tool_search.go:60"
+   ]
+  },
+  {
+   "id": 14,
+   "claim": "Searches are kept in the reply's message metadata and sent back with it; another provider ignores them",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_search.go:161",
+    "runtime/providers/claude/tool_search.go:98",
+    "runtime/providers/openai/tool_search.go:236"
+   ]
+  }
+ ]
+}

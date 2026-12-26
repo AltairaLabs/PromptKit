@@ -4,7 +4,7 @@ description: Build an HTTP chat server with provider fallback, guardrail hooks, 
 sidebar:
   order: 5
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/evals/handlers/register.go
     - runtime/hooks/guardrails/adapter.go

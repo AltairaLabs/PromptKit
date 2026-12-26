@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/tools/integrate-mcp.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -74,8 +74,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/tools/mcp_executor.go:42",
-    "runtime/tools/registry.go:177",
-    "runtime/tools/registry.go:420"
+    "runtime/tools/registry.go:192",
+    "runtime/tools/registry.go:435"
    ]
   },
   {
@@ -83,7 +83,7 @@
    "claim": "stage.NewProviderStage(provider, toolRegistry, &pipeline.ToolPolicy{ToolChoice,MaxRounds,MaxToolCallsPerTurn}, config)",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/provider_aliases.go:60",
+    "runtime/pipeline/stage/provider_aliases.go:69",
     "runtime/pipeline/types.go:18"
    ]
   },
@@ -104,7 +104,7 @@
    "claim": "toolRegistry.Execute(toolDescriptor, args) returns result",
    "verdict": "false",
    "evidence": [
-    "runtime/tools/registry.go:502"
+    "runtime/tools/registry.go:525"
    ]
   },
   {
@@ -181,8 +181,8 @@
    "claim": "sdk.WithMCPAuthorizer(func(server string) mcp.Authorizer) and sdk.WithMCPElicitation",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2697",
-    "sdk/options.go:2708"
+    "sdk/options.go:2802",
+    "sdk/options.go:2813"
    ]
   },
   {
@@ -208,10 +208,10 @@
    "claim": "The SDK sets OnToolsChanged; a running conversation keeps each server's first listing, publishes mcp.tools.changed; later conversations and forks get the new list; a removed tool stays offered and a call is refused without reaching the server",
    "verdict": "true",
    "evidence": [
-    "sdk/mcp_session_tools.go:245",
+    "sdk/mcp_session_tools.go:272",
     "sdk/mcp_session_tools.go:57",
     "sdk/mcp_tool_sync.go:136",
-    "sdk/sdk.go:1138"
+    "sdk/sdk.go:1180"
    ]
   },
   {
@@ -231,7 +231,7 @@
    "evidence": [
     "sdk/mcp_tool_sync.go:19",
     "sdk/mcp_tool_sync.go:79",
-    "sdk/sdk.go:1177"
+    "sdk/sdk.go:1219"
    ]
   },
   {

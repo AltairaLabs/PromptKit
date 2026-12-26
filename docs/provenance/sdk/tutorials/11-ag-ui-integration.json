@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/11-ag-ui-integration.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -21,9 +21,9 @@
    "claim": "Conversation.DeferClientTool binds a tool on one conversation as a client tool; a call to it suspends the turn until the application answers",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:121",
-    "sdk/client_tools.go:233",
-    "sdk/tool_executors.go:95"
+    "sdk/client_tools.go:125",
+    "sdk/client_tools.go:237",
+    "sdk/tool_executors.go:103"
    ]
   },
   {
@@ -31,7 +31,7 @@
    "claim": "model offered only tools the pack's prompt declares",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:53",
+    "runtime/pipeline/stage/composition_executor.go:56",
     "sdk/inference_integration_test.go:65"
    ]
   },
@@ -40,10 +40,10 @@
    "claim": "A resume entry selects RunContinue; trailing tool messages go through ToolResultsFromAGUI and RunResume; otherwise RunSend; repeated server tool results are ignored by the conversation",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:436-476",
-    "sdk/agui/adapter.go:490-498",
+    "sdk/agui/adapter.go:437-477",
+    "sdk/agui/adapter.go:491-499",
     "sdk/agui/convert.go:282-296",
-    "sdk/client_tools.go:835-846"
+    "sdk/client_tools.go:953-964"
    ]
   },
   {
@@ -51,10 +51,10 @@
    "claim": "step snippets and full server compile (NewEventAdapter, WithThreadID, WithRunID, Events, sse.NewSSEWriter, ResolveTool, RejectTool, DeferClientTool)",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:313",
-    "sdk/client_tools.go:121",
-    "sdk/conversation_tools.go:549",
-    "sdk/conversation_tools.go:687"
+    "sdk/agui/adapter.go:314",
+    "sdk/client_tools.go:125",
+    "sdk/conversation_tools.go:562",
+    "sdk/conversation_tools.go:763"
    ]
   },
   {
@@ -62,10 +62,10 @@
    "claim": "Events channel holds 64; run waits when full; channel closes when run ends",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:1192",
+    "sdk/agui/adapter.go:1221",
     "sdk/agui/adapter.go:22",
-    "sdk/agui/adapter.go:347",
-    "sdk/agui/adapter.go:533"
+    "sdk/agui/adapter.go:348",
+    "sdk/agui/adapter.go:534"
    ]
   },
   {
@@ -73,8 +73,8 @@
    "claim": "The curl run streams RUN_STARTED, TEXT_MESSAGE_START, a TEXT_MESSAGE_CONTENT per chunk, TEXT_MESSAGE_END, RUN_FINISHED",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:436-448",
-    "sdk/agui/adapter.go:537-541",
+    "sdk/agui/adapter.go:437-449",
+    "sdk/agui/adapter.go:538-542",
     "sdk/agui/adapter_state.go:32-59",
     "sdk/agui/adapter_stream.go:133-150"
    ]
@@ -86,7 +86,7 @@
    "evidence": [
     "sdk/agui/adapter.go:116",
     "sdk/agui/adapter.go:179",
-    "sdk/agui/adapter.go:540"
+    "sdk/agui/adapter.go:541"
    ]
   },
   {
@@ -118,8 +118,8 @@
    "claim": "A tool named like a pack-declared tool fails the run, so a client cannot replace a server tool",
    "verdict": "true",
    "evidence": [
-    "sdk/frontend_tools.go:127",
-    "sdk/frontend_tools.go:19"
+    "sdk/frontend_tools.go:124",
+    "sdk/frontend_tools.go:128"
    ]
   },
   {

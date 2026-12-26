@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/concepts/state-management.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
    "claim": "State management maintains conversation history across turns",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1055"
+    "sdk/options.go:1064"
    ]
   },
   {
@@ -21,7 +21,7 @@
    "claim": "Each conversation has a session ID (conversation ID)",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1104"
+    "sdk/options.go:1114"
    ]
   },
   {
@@ -29,7 +29,7 @@
    "claim": "sdk.Open with WithModel and conv.Send(ctx, text) example",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:1260"
+    "sdk/sdk.go:1302"
    ]
   },
   {
@@ -96,7 +96,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/statestore/interface.go:20",
-    "sdk/options.go:2085"
+    "sdk/options.go:2175"
    ]
   },
   {
@@ -104,7 +104,7 @@
    "claim": "sessionID patterns with fmt.Sprintf and uuid",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1104"
+    "sdk/options.go:1114"
    ]
   },
   {
@@ -114,7 +114,7 @@
    "evidence": [
     "runtime/workflow/types.go:274",
     "runtime/workflow/types.go:297",
-    "sdk/workflow.go:516"
+    "sdk/workflow.go:531"
    ]
   },
   {
@@ -131,7 +131,7 @@
    "claim": "transient: state is not persisted to the store; persistent: saved",
    "verdict": "true",
    "evidence": [
-    "sdk/workflow.go:971"
+    "sdk/workflow.go:997"
    ]
   },
   {
@@ -188,7 +188,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/workflow/types.go:275",
-    "sdk/workflow.go:856"
+    "sdk/workflow.go:871"
    ]
   },
   {
@@ -196,7 +196,7 @@
    "claim": "sdk.ResumeWorkflow(workflowID, packPath) without a state store",
    "verdict": "true",
    "evidence": [
-    "sdk/workflow.go:281"
+    "sdk/workflow.go:292"
    ]
   },
   {
@@ -204,8 +204,8 @@
    "claim": "Carry-forward injects summaries of previous states into the next state's conversation",
    "verdict": "true",
    "evidence": [
-    "sdk/workflow.go:34",
-    "sdk/workflow.go:679"
+    "sdk/workflow.go:35",
+    "sdk/workflow.go:694"
    ]
   },
   {
@@ -213,7 +213,7 @@
    "claim": "sdk.WithContextCarryForward() enables carry-forward",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2489"
+    "sdk/options.go:2594"
    ]
   },
   {
@@ -222,7 +222,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/statestore/redis.go:54",
-    "sdk/options.go:2085"
+    "sdk/options.go:2175"
    ]
   },
   {
@@ -304,18 +304,18 @@
    "claim": "Without a state store, Open uses a private in-memory store; Resume returns ErrNoStateStore",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:1291",
-    "sdk/sdk.go:895"
+    "sdk/sdk.go:1343",
+    "sdk/sdk.go:930"
    ]
   },
   {
    "id": 38,
-   "claim": "WithContextWindow(n) loads the most recent n messages; WithTokenBudget bounds history; WithTruncation takes sliding (alias oldest), summarize, relevance or fail, and only with a token budget",
+   "claim": "WithTokenBudget truncation applies to unary conversations; a duplex session ignores it with a warning",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1963",
-    "sdk/options.go:1990",
-    "sdk/options.go:2085"
+    "sdk/internal/pipeline/builder.go:909-912",
+    "sdk/options.go:2036-2048",
+    "sdk/options.go:2175"
    ]
   },
   {
@@ -324,7 +324,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/packspec/types.go:2803",
-    "sdk/workflow.go:795"
+    "sdk/workflow.go:810"
    ]
   }
  ]

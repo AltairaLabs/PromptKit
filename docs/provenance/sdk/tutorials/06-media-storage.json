@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/06-media-storage.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
  "claims": [
   {
    "id": 1,
@@ -13,7 +13,7 @@
    "claim": "hooks.On runs a handler for one event type",
    "verdict": "true",
    "evidence": [
-    "sdk/hooks/events.go:53"
+    "sdk/hooks/events.go:76"
    ]
   },
   {
@@ -23,7 +23,7 @@
    "evidence": [
     "runtime/events/types.go:50",
     "runtime/events/types.go:52",
-    "sdk/hooks/events.go:53"
+    "sdk/hooks/events.go:76"
    ]
   },
   {
@@ -49,7 +49,7 @@
    "claim": "hooks.OnToolCall passes tool name and arguments",
    "verdict": "true",
    "evidence": [
-    "sdk/hooks/events.go:67"
+    "sdk/hooks/events.go:92"
    ]
   },
   {
@@ -57,7 +57,7 @@
    "claim": "hooks.OnEvent runs one handler for every event type",
    "verdict": "true",
    "evidence": [
-    "sdk/hooks/events.go:41"
+    "sdk/hooks/events.go:64"
    ]
   },
   {
@@ -93,9 +93,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/bus.go:619",
-    "sdk/conversation.go:1900",
-    "sdk/conversation.go:1929",
-    "sdk/conversation.go:2051",
+    "sdk/conversation.go:2165",
+    "sdk/conversation.go:2194",
+    "sdk/conversation.go:2321",
     "sdk/event_bus_ref.go:68"
    ]
   },

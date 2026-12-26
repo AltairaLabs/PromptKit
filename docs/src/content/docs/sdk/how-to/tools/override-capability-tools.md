@@ -4,7 +4,7 @@ description: Patch the description and schemas of the tools a conversation offer
 sidebar:
   order: 4
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/memory/store.go
     - runtime/memory/tools.go
@@ -115,7 +115,7 @@ for _, d := range conv.Tools().Array {
 }
 ```
 
-The output is your patched description. `conv.ToolRegistry()` does not hold capability tools, so it is not where to look.
+The output is your patched description. `conv.ToolRegistry()` does not hold capability tools, so it is not where to look. `conv.Tools()` leaves out `result__search`, the tool the model is offered once compaction has shortened a tool result.
 
 ## Troubleshoot
 
