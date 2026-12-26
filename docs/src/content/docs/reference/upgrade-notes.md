@@ -181,7 +181,11 @@ OpenAI Realtime sometimes answers a very short text with silence. PromptKit kept
 
 ### Checks: `guardrail_triggered` matches a validator by its `id`
 
-A validator's `id` is now recorded when it fires, as `ValidatorID` on the message's `ValidationResult` (`validator_id` in JSON). A `guardrail_triggered` check can name that `id` where two validators have the same type. A check that names the type works as before.
+A validator's `id` is now recorded when it fires, as `ValidatorID` on the message's `ValidationResult` (`validator_id` in JSON). A `guardrail_triggered` check can name that `id` where two validators have the same type. A check that names the type works as before, with one exception:
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Gave a validator an `id` that is the type of another validator | a check that names the type also matches the validator with that `id` | rename the `id` |
 
 ### Checks: `rest_eval` and `a2a_eval` report a failed service as an error
 
