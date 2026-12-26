@@ -179,6 +179,14 @@ OpenAI Realtime sometimes answers a very short text with silence. PromptKit kept
 |---|---|---|
 | Keep rendered clips in a store of your own (`CueClipCache`) | a silent clip kept before the upgrade still plays | delete clips shorter than 0.1 seconds |
 
+### Checks: `guardrail_triggered` matches a validator by its `id`
+
+A validator's `id` is now recorded when it fires, as `ValidatorID` on the message's `ValidationResult` (`validator_id` in JSON). A `guardrail_triggered` check can name that `id` where two validators have the same type. A check that names the type works as before, with one exception:
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Gave a validator an `id` that is the type of another validator | a check that names the type also matches the validator with that `id` | rename the `id` |
+
 ### Checks: `rest_eval` and `a2a_eval` report a failed service as an error
 
 When the service cannot be reached, answers with an error status or gives no verdict, the result of `rest_eval`, `a2a_eval` and their session forms now has `Error` set. Before, it had only a score of 0, with the failure as its explanation. The same goes for a `json_path` expression and a `tool_result_matches` pattern that cannot be run. An event redactor (`WithEventRedactor`) now sees an eval's `Error` too, as the field `eval.explanation`.

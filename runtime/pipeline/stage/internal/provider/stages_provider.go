@@ -4144,15 +4144,26 @@ func guardrailValidation(d hooks.Decision, direction string) (types.ValidationRe
 	}
 	details["direction"] = direction
 	// The declaration rides on the decision only to reach the validation
-	// event. Details is public and persisted with the message, so it stays out.
+	// event. Details is public and persisted with the message, so it stays out;
+	// only the validator's id is recorded, to tell two of one type apart.
 	delete(details, hooks.MetadataKeyValidatorDeclaration)
 
 	return types.ValidationResult{
 		ValidatorType: vType,
+		ValidatorID:   validatorID(d.Metadata),
 		Passed:        false,
 		Details:       details,
 		Timestamp:     core.TimeNow(),
 	}, true
+}
+
+// validatorID is the id the pack gave the validator behind a decision, from
+// its metadata: empty when it gave none or no pack validator decided.
+func validatorID(metadata map[string]any) string {
+	if decl, ok := metadata[hooks.MetadataKeyValidatorDeclaration].(*packspec.Validator); ok && decl != nil {
+		return decl.ID
+	}
+	return ""
 }
 
 // metadataScore extracts a guardrail's eval score from decision metadata.

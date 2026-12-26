@@ -1367,7 +1367,7 @@ func (b *BaseStage) Type() StageType
 Type returns the stage type.
 
 <a name="BlockedMessage"></a>
-## type [BlockedMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_blocked_message.go#L20-L40>)
+## type [BlockedMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_blocked_message.go#L19-L39>)
 
 BlockedMessage is a guardrail firing whose message is about to replace a turn, as a BlockedMessageFunc is given it.
 
@@ -1396,7 +1396,7 @@ type BlockedMessage struct {
 ```
 
 <a name="BlockedMessageFunc"></a>
-## type [BlockedMessageFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_blocked_message.go#L48>)
+## type [BlockedMessageFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_blocked_message.go#L47>)
 
 BlockedMessageFunc chooses the text of a blocked message: what replaces the turn, is shown to the caller, stored, and spoken by a cue. An empty return keeps b.Text, as does a panic. On a realtime session \(DuplexProviderStage\) it is given at most the cue stage's OnDemandBudget \(1.5s by default; its ctx is canceled then\) before b.Text is used, so it cannot stall the session's output.
 

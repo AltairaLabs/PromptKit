@@ -11,7 +11,6 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -72,10 +71,7 @@ type BlockedFiring struct {
 // recorded in the decision's metadata under BlockedMessageDetail, so a
 // validation built from it afterwards carries it.
 func ChooseBlockedText(ctx context.Context, fn BlockedMessageFunc, timeout time.Duration, f BlockedFiring) string {
-	var id string
-	if decl, ok := f.Decision.Metadata[hooks.MetadataKeyValidatorDeclaration].(*packspec.Validator); ok && decl != nil {
-		id = decl.ID
-	}
+	id := validatorID(f.Decision.Metadata)
 	if text, ok := fillTemplate(&f, id); ok {
 		f.Text = text
 		recordBlockedText(f.Decision, text)

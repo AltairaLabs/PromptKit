@@ -293,6 +293,23 @@ func TestValidationsToPriorResults_SeedsFromLastAssistant(t *testing.T) {
 	assert.Equal(t, 1.0, *results[1].Score)
 }
 
+// TestValidationsToPriorResults_CarriesTheValidatorID: two validators of one
+// type are told apart by the id their pack gave them.
+func TestValidationsToPriorResults_CarriesTheValidatorID(t *testing.T) {
+	results := validationsToPriorResults([]types.Message{{
+		Role: "assistant",
+		Validations: []types.ValidationResult{
+			{ValidatorType: "llm_judge", ValidatorID: "no-refunds"},
+			{ValidatorType: "llm_judge"},
+		},
+	}})
+
+	require.Len(t, results, 2)
+	assert.Equal(t, "no-refunds", results[0].EvalID)
+	assert.Equal(t, "llm_judge", results[0].Type, "the type still matches too")
+	assert.Empty(t, results[1].EvalID)
+}
+
 // TestValidationsToPriorResults_CarriesDetails pins the half of the eval bridge
 // that was missing: the guardrail recorder stamps which side it judged into
 // ValidationResult.Details, and dropping the map made that unreadable to

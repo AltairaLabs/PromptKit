@@ -552,6 +552,7 @@ func TestMemoryStore_DeepCloneNestedStructures(t *testing.T) {
 				Validations: []types.ValidationResult{
 					{
 						ValidatorType: "banned_words",
+						ValidatorID:   "no-swearing",
 						Passed:        true,
 						Details: map[string]interface{}{
 							"checked_words": []string{"word1", "word2"},
@@ -594,6 +595,7 @@ func TestMemoryStore_DeepCloneNestedStructures(t *testing.T) {
 	// Verify Validations preserved
 	assert.True(t, msg.Validations[0].Passed)
 	assert.Equal(t, "banned_words", msg.Validations[0].ValidatorType)
+	assert.Equal(t, "no-swearing", msg.Validations[0].ValidatorID)
 
 	// Verify nested Meta preserved
 	nested := msg.Meta["nested"].(map[string]interface{})
