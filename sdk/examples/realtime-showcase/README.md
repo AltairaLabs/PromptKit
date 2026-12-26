@@ -96,6 +96,22 @@ renders each of the pack's guardrail messages when it starts; a block in the
 first second or so of the session, before the render is done, plays the tone
 instead. The log prints a `cue` line each time a message plays.
 
+### An "mm-hm" while you speak
+
+A realtime model is silent until your turn ends. With `-backchannel`, the
+voice mode says a short "mm-hm" when you pause in the middle of a turn. It is
+off by default:
+
+```bash
+go run -tags portaudio . -provider openai -backchannel
+go run -tags portaudio . -provider gemini -tts gemini -backchannel
+```
+
+Use headphones: your microphone would otherwise hear it. The model never hears
+it, and it is not in the transcript. Gemini Live needs `-tts` for it, as it has
+no way to say something outside the conversation. The scripted mode has no
+speaker, so the flag does nothing there.
+
 ### Holding a reply until it is judged
 
 A realtime reply plays as it arrives, so an output guardrail can cut it but

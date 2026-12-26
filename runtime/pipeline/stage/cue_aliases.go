@@ -9,6 +9,34 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tts"
 )
 
+// BackchannelConfig configures a backchannel: a short sound of listening, such
+// as "mm-hm", played when the caller pauses in the middle of a turn. A zero
+// field takes its default. Give at least one phrase or clip.
+type BackchannelConfig = cue.BackchannelConfig
+
+// BackchannelClip is a ready sound for a backchannel.
+type BackchannelClip = cue.BackchannelClip
+
+// Backchannel plays a short sound of listening when the caller of a realtime
+// session pauses in the middle of a turn. The model is not involved: it never
+// receives the sound, and the sound is in no message.
+//
+// It has two ends. MicStage goes directly before the provider stage: it
+// watches the microphone audio for a pause and asks for the sound with a
+// preemptible cue. The cue stage (CueOptions.Backchannel) plays it, and tells
+// the backchannel what the assistant says, so that no sound falls into a
+// reply. A reply that starts while the sound plays takes its place, in a
+// pipeline paced with a flush on cut.
+//
+// A Backchannel serves one session: make one for each pipeline.
+type Backchannel = cue.Backchannel
+
+// NewBackchannel creates a backchannel. It fails for a configuration with
+// nothing to play or a value out of range.
+func NewBackchannel(cfg BackchannelConfig) (*Backchannel, error) {
+	return cue.NewBackchannel(cfg)
+}
+
 // ErrSessionBoundSource is PrewarmClips' error for a clip source that needs a
 // live session: a provider's own out-of-band audio renders only inside a
 // session, so it cannot be pre-warmed.

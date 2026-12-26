@@ -71,7 +71,10 @@ func (r *clipRenderCost) billed() *clipRenderCost {
 // earconSource renders the earcon, the same for every text. It never fails.
 type earconSource struct{}
 
-func (earconSource) kind() string          { return "earcon" }
+// earconKind is the source of a clip that is only a tone.
+const earconKind = "earcon"
+
+func (earconSource) kind() string          { return earconKind }
 func (earconSource) voice() string         { return "" }
 func (earconSource) keyText(string) string { return "" }
 
@@ -189,7 +192,7 @@ func (s *ttsClipSource) render(ctx context.Context, text string, format cueclip.
 	}
 	ready := prepareCueAudio(&core.AudioData{Samples: pcm, SampleRate: s.request.SampleRate, Channels: 1,
 		Format: core.AudioFormatPCM16}, format.SampleRate)
-	if len(ready) == 0 {
+	if !audible(ready, format.SampleRate) {
 		return Clip{}, cost, errors.New("the TTS service returned no audible audio")
 	}
 	return readyClip(ready, format.SampleRate), cost, nil
@@ -218,6 +221,16 @@ func (s *ttsClipSource) speak(ctx context.Context, left int, text string, config
 		said = r.Transcript()
 	}
 	return pcm, said, nil
+}
+
+// cueMinAudible is the least audio that can be a text's: anything shorter is
+// a click in what was rendered as silence.
+const cueMinAudible = 80 * time.Millisecond
+
+// audible reports whether pcm, trimmed of silence, is long enough at rate to
+// be speech.
+func audible(pcm []byte, rate int) bool {
+	return audio.PCM16Duration(len(pcm), rate, 1) >= cueMinAudible
 }
 
 // readyClip is pcm, ready to play at rate, as a clip.
@@ -285,7 +298,8 @@ func (s *sessionClipSource) voice() string              { return s.voiceName }
 func (s *sessionClipSource) keyText(text string) string { return text }
 
 // render has the session say text and checks what it said: a transcript
-// other than the text is rendered once more, then fails the text. Every
+// other than the text, or no audible audio (the model does that with a very
+// short text), is rendered once more, then fails the text. Every
 // try's cost is reported.
 func (s *sessionClipSource) render(ctx context.Context, text string, format cueclip.Format) (
 	Clip, *clipRenderCost, error,
@@ -307,8 +321,10 @@ func (s *sessionClipSource) render(ctx context.Context, text string, format cuec
 		}
 		ready := prepareCueAudio(&core.AudioData{Samples: speech.Audio, SampleRate: speech.SampleRate, Channels: 1,
 			Format: core.AudioFormatPCM16}, format.SampleRate)
-		if len(ready) == 0 {
-			return Clip{}, cost.billed(), errors.New("the session returned no audible audio")
+		if !audible(ready, format.SampleRate) {
+			logger.Debug("CueStage: the session returned no audible audio", "text", text, "try", try+1)
+			lastErr = errors.New("the session returned no audible audio")
+			continue
 		}
 		return readyClip(ready, format.SampleRate), cost.billed(), nil
 	}

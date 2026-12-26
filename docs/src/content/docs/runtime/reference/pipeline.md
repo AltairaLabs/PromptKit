@@ -78,6 +78,11 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
 - [type AudioTurnStage](<#AudioTurnStage>)
   - [func NewAudioTurnStage\(config AudioTurnConfig\) \(\*AudioTurnStage, error\)](<#NewAudioTurnStage>)
   - [func \(s \*AudioTurnStage\) Process\(ctx context.Context, input \<\-chan StreamElement, output chan\<\- StreamElement\) error](<#AudioTurnStage.Process>)
+- [type Backchannel](<#Backchannel>)
+  - [func NewBackchannel\(cfg BackchannelConfig\) \(\*Backchannel, error\)](<#NewBackchannel>)
+  - [func \(b \*Backchannel\) MicStage\(\) Stage](<#Backchannel.MicStage>)
+- [type BackchannelClip](<#BackchannelClip>)
+- [type BackchannelConfig](<#BackchannelConfig>)
 - [type BaseStage](<#BaseStage>)
   - [func NewBaseStage\(name string, stageType StageType\) BaseStage](<#NewBaseStage>)
   - [func \(b \*BaseStage\) Name\(\) string](<#BaseStage.Name>)
@@ -885,7 +890,7 @@ func NormalizeEmbedding(embedding []float32) []float32
 NormalizeEmbedding normalizes an embedding vector to unit length. This can improve similarity comparisons by ensuring all vectors have the same magnitude.
 
 <a name="PrewarmClips"></a>
-## func [PrewarmClips](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/cue_aliases.go#L43>)
+## func [PrewarmClips](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/cue_aliases.go#L71>)
 
 ```go
 func PrewarmClips(ctx context.Context, cache cueclip.Cache, svc tts.Service, voice string, format cueclip.Format, texts []string) error
@@ -898,7 +903,7 @@ Each clip is also kept under the session voice alone, so a session with no TTS s
 Each text renders once, through the same trimming, fade, resampling and process\-wide single\-flight a session uses, a few at a time. A text the service fails is named in the returned error; the others are still cached. svc must render PCM; nil, or a live session's audio, is session\-bound and returns ErrSessionBoundSource.
 
 <a name="PutElement"></a>
-## func [PutElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L201>)
+## func [PutElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L205>)
 
 ```go
 func PutElement(elem *StreamElement)
@@ -907,7 +912,7 @@ func PutElement(elem *StreamElement)
 PutElement returns a StreamElement to the pool for reuse. The element is reset before being returned to the pool to prevent data leaks. After calling PutElement, the caller must not use the element again.
 
 <a name="ResetIdleFromContext"></a>
-## func [ResetIdleFromContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L352>)
+## func [ResetIdleFromContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L356>)
 
 ```go
 func ResetIdleFromContext(ctx context.Context)
@@ -1244,6 +1249,85 @@ func (s *AudioTurnStage) Process(ctx context.Context, input <-chan StreamElement
 
 Process implements the Stage interface. Accumulates audio chunks until turn complete, then emits audio utterance.
 
+<a name="Backchannel"></a>
+## type [Backchannel](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/cue/backchannel.go#L88-L113>)
+
+Backchannel plays a short sound of listening when the caller of a realtime session pauses in the middle of a turn. The model is not involved: it never receives the sound, and the sound is in no message.
+
+It has two ends. MicStage goes directly before the provider stage: it watches the microphone audio for a pause and asks for the sound with a preemptible cue. The cue stage \(CueOptions.Backchannel\) plays it, and tells the backchannel what the assistant says, so that no sound falls into a reply. A reply that starts while the sound plays takes its place, in a pipeline paced with a flush on cut.
+
+A Backchannel serves one session: make one for each pipeline.
+
+```go
+type Backchannel struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="NewBackchannel"></a>
+### func [NewBackchannel](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/cue_aliases.go#L36>)
+
+```go
+func NewBackchannel(cfg BackchannelConfig) (*Backchannel, error)
+```
+
+NewBackchannel creates a backchannel. It fails for a configuration with nothing to play or a value out of range.
+
+<a name="Backchannel.MicStage"></a>
+### func \(\*Backchannel\) [MicStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/cue/backchannel.go#L203>)
+
+```go
+func (b *Backchannel) MicStage() Stage
+```
+
+MicStage creates the stage that watches the microphone audio. It goes directly before the provider stage. Every element goes on unchanged; a cue follows the audio that ends a pause worth answering.
+
+<a name="BackchannelClip"></a>
+## type [BackchannelClip](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/cue/backchannel.go#L69-L74>)
+
+BackchannelClip is a ready sound for a backchannel.
+
+```go
+type BackchannelClip struct {
+    // PCM is 16-bit little-endian mono audio.
+    PCM []byte
+    // SampleRate is its rate in Hz.
+    SampleRate int
+}
+```
+
+<a name="BackchannelConfig"></a>
+## type [BackchannelConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/cue/backchannel.go#L43-L66>)
+
+BackchannelConfig configures a backchannel: a short sound of listening, such as "mm\-hm", played when the caller pauses in the middle of a turn. A zero field takes its default. Give at least one phrase or clip.
+
+```go
+type BackchannelConfig struct {
+    // Phrases are said in the session's voice. They are rendered when the
+    // session starts, from the sources that voice a guardrail's message: the
+    // session's own voice outside the conversation (OpenAI Realtime), else the
+    // cue stage's TTS service. A phrase neither can say is not played.
+    Phrases []string
+    // Clips are ready audio, played as it is.
+    Clips []BackchannelClip
+
+    // MinSpeech is how long the caller must have spoken in this turn; default
+    // 700ms.
+    MinSpeech time.Duration
+    // MinPause is how long a pause must last to be answered; default 250ms.
+    MinPause time.Duration
+    // Cooldown is the least time between two sounds; default 2.5s.
+    Cooldown time.Duration
+    // Probability is how likely a pause is to be answered, above 0 and at most
+    // 1; default 0.8.
+    Probability float64
+    // MaxPerTurn is the most sounds in one turn of the caller; 0 is no limit.
+    MaxPerTurn int
+    // Volume scales the sound, above 0 and at most 1; default 0.6.
+    Volume float64
+}
+```
+
 <a name="BaseStage"></a>
 ## type [BaseStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/stage.go#L146-L149>)
 
@@ -1256,7 +1340,7 @@ type BaseStage struct {
 ```
 
 <a name="NewBaseStage"></a>
-### func [NewBaseStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L450>)
+### func [NewBaseStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L454>)
 
 ```go
 func NewBaseStage(name string, stageType StageType) BaseStage
@@ -2311,7 +2395,7 @@ func (c *ContextCompactor) TokenBudget() int
 TokenBudget implements CompactionStrategy.
 
 <a name="Cue"></a>
-## type [Cue](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/cue.go#L11-L20>)
+## type [Cue](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/cue.go#L15-L24>)
 
 Cue asks the cue stage \(NewDuplexCueStage\) to play the clip for Text.
 
@@ -2337,6 +2421,12 @@ CueKind says what a cue is for.
 type CueKind string
 ```
 
+<a name="CueBackchannel"></a>CueBackchannel is a short sound of listening \("mm\-hm"\) played at a pause while the caller has the turn \(Backchannel\).
+
+```go
+const CueBackchannel CueKind = "backchannel"
+```
+
 <a name="CueGuardrailMessage"></a>CueGuardrailMessage is a guardrail's message, spoken when it cuts a reply or blocks typed input.
 
 ```go
@@ -2344,7 +2434,7 @@ const CueGuardrailMessage CueKind = "guardrail_message"
 ```
 
 <a name="CueOptions"></a>
-## type [CueOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/cue/stages_cue.go#L112-L121>)
+## type [CueOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/cue/stages_cue.go#L116-L128>)
 
 CueOptions configures the cue stage NewDuplexCueStage builds.
 
@@ -2358,6 +2448,9 @@ type CueOptions struct {
     // Cache holds rendered clips across sessions; nil is the process-wide
     // in-memory cache of cueclip.DefaultCacheBytes.
     Cache cueclip.Cache
+    // Backchannel, when set, is played by the stage. Its MicStage goes
+    // directly before the provider stage.
+    Backchannel *Backchannel
 }
 ```
 
@@ -2900,7 +2993,7 @@ type FilterStage struct {
 ```
 
 <a name="NewFilterStage"></a>
-### func [NewFilterStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L478>)
+### func [NewFilterStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L482>)
 
 ```go
 func NewFilterStage(name string, predicate func(StreamElement) bool) *FilterStage
@@ -3611,7 +3704,7 @@ TRANSFORMED: hello
 </details>
 
 <a name="NewMapStage"></a>
-### func [NewMapStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L486>)
+### func [NewMapStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L490>)
 
 ```go
 func NewMapStage(name string, mapFunc func(StreamElement) (StreamElement, error)) *MapStage
@@ -4288,7 +4381,7 @@ type PassthroughStage struct {
 ```
 
 <a name="NewPassthroughStage"></a>
-### func [NewPassthroughStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L470>)
+### func [NewPassthroughStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L474>)
 
 ```go
 func NewPassthroughStage(name string) *PassthroughStage
@@ -6123,7 +6216,7 @@ type StageError struct {
 ```
 
 <a name="NewStageError"></a>
-### func [NewStageError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L323>)
+### func [NewStageError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L327>)
 
 ```go
 func NewStageError(stageName string, stageType StageType, err error) *StageError
@@ -6162,7 +6255,7 @@ type StageFunc struct {
 ```
 
 <a name="NewStageFunc"></a>
-### func [NewStageFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L461>)
+### func [NewStageFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L465>)
 
 ```go
 func NewStageFunc(name string, stageType StageType, fn func(context.Context, <-chan StreamElement, chan<- StreamElement) error) *StageFunc
@@ -6418,7 +6511,7 @@ Error element: test error
 </details>
 
 <a name="GetAudioElement"></a>
-### func [GetAudioElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L219>)
+### func [GetAudioElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L223>)
 
 ```go
 func GetAudioElement(audio *AudioData) *StreamElement
@@ -6427,7 +6520,7 @@ func GetAudioElement(audio *AudioData) *StreamElement
 GetAudioElement retrieves a StreamElement from the pool and initializes it with audio data. This is a pooled alternative to NewAudioElement.
 
 <a name="GetElement"></a>
-### func [GetElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L194>)
+### func [GetElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L198>)
 
 ```go
 func GetElement() *StreamElement
@@ -6436,7 +6529,7 @@ func GetElement() *StreamElement
 GetElement retrieves a StreamElement from the pool or creates a new one. The returned element has been through Reset. Callers should call PutElement once they are done with the element.
 
 <a name="GetEndOfStreamElement"></a>
-### func [GetEndOfStreamElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L243>)
+### func [GetEndOfStreamElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L247>)
 
 ```go
 func GetEndOfStreamElement() *StreamElement
@@ -6445,7 +6538,7 @@ func GetEndOfStreamElement() *StreamElement
 GetEndOfStreamElement retrieves a StreamElement from the pool and marks it as end\-of\-stream. This is a pooled alternative to NewEndOfStreamElement.
 
 <a name="GetErrorElement"></a>
-### func [GetErrorElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L237>)
+### func [GetErrorElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L241>)
 
 ```go
 func GetErrorElement(err error) *StreamElement
@@ -6454,7 +6547,7 @@ func GetErrorElement(err error) *StreamElement
 GetErrorElement retrieves a StreamElement from the pool and initializes it with an error. This is a pooled alternative to NewErrorElement.
 
 <a name="GetImageElement"></a>
-### func [GetImageElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L231>)
+### func [GetImageElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L235>)
 
 ```go
 func GetImageElement(image *ImageData) *StreamElement
@@ -6463,7 +6556,7 @@ func GetImageElement(image *ImageData) *StreamElement
 GetImageElement retrieves a StreamElement from the pool and initializes it with image data. This is a pooled alternative to NewImageElement.
 
 <a name="GetMessageElement"></a>
-### func [GetMessageElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L213>)
+### func [GetMessageElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L217>)
 
 ```go
 func GetMessageElement(msg *types.Message) *StreamElement
@@ -6472,7 +6565,7 @@ func GetMessageElement(msg *types.Message) *StreamElement
 GetMessageElement retrieves a StreamElement from the pool and initializes it with a message. This is a pooled alternative to NewMessageElement.
 
 <a name="GetTextElement"></a>
-### func [GetTextElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L207>)
+### func [GetTextElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L211>)
 
 ```go
 func GetTextElement(text string) *StreamElement
@@ -6481,7 +6574,7 @@ func GetTextElement(text string) *StreamElement
 GetTextElement retrieves a StreamElement from the pool and initializes it with text content. This is a pooled alternative to NewTextElement.
 
 <a name="GetVideoElement"></a>
-### func [GetVideoElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L225>)
+### func [GetVideoElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L229>)
 
 ```go
 func GetVideoElement(video *VideoData) *StreamElement
@@ -6490,7 +6583,7 @@ func GetVideoElement(video *VideoData) *StreamElement
 GetVideoElement retrieves a StreamElement from the pool and initializes it with video data. This is a pooled alternative to NewVideoElement.
 
 <a name="NewAudioElement"></a>
-### func [NewAudioElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L153>)
+### func [NewAudioElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L157>)
 
 ```go
 func NewAudioElement(audio *AudioData) StreamElement
@@ -6499,7 +6592,7 @@ func NewAudioElement(audio *AudioData) StreamElement
 NewAudioElement creates a new StreamElement with audio data.
 
 <a name="NewEndOfStreamElement"></a>
-### func [NewEndOfStreamElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L173>)
+### func [NewEndOfStreamElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L177>)
 
 ```go
 func NewEndOfStreamElement() StreamElement
@@ -6508,7 +6601,7 @@ func NewEndOfStreamElement() StreamElement
 NewEndOfStreamElement creates a new StreamElement marking end of stream.
 
 <a name="NewEndOfTurnElement"></a>
-### func [NewEndOfTurnElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L181>)
+### func [NewEndOfTurnElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L185>)
 
 ```go
 func NewEndOfTurnElement() StreamElement
@@ -6517,7 +6610,7 @@ func NewEndOfTurnElement() StreamElement
 NewEndOfTurnElement marks the end of one conversational turn's input within a still\-open stream. Distinct from NewEndOfStreamElement \(session over\): the streaming provider stage fires its tool loop on EndOfTurn and stays open for the next turn.
 
 <a name="NewErrorElement"></a>
-### func [NewErrorElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L168>)
+### func [NewErrorElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L172>)
 
 ```go
 func NewErrorElement(err error) StreamElement
@@ -6526,7 +6619,7 @@ func NewErrorElement(err error) StreamElement
 NewErrorElement creates a new StreamElement with an error.
 
 <a name="NewImageElement"></a>
-### func [NewImageElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L163>)
+### func [NewImageElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L167>)
 
 ```go
 func NewImageElement(image *ImageData) StreamElement
@@ -6535,7 +6628,7 @@ func NewImageElement(image *ImageData) StreamElement
 NewImageElement creates a new StreamElement with image data.
 
 <a name="NewInterruptElement"></a>
-### func [NewInterruptElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L187>)
+### func [NewInterruptElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L191>)
 
 ```go
 func NewInterruptElement() StreamElement
@@ -6544,7 +6637,7 @@ func NewInterruptElement() StreamElement
 NewInterruptElement signals barge\-in: downstream stages cancel in\-flight generation/playback and drop queued audio. Travels at PriorityCritical.
 
 <a name="NewMessageElement"></a>
-### func [NewMessageElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L148>)
+### func [NewMessageElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L152>)
 
 ```go
 func NewMessageElement(msg *types.Message) StreamElement
@@ -6553,7 +6646,7 @@ func NewMessageElement(msg *types.Message) StreamElement
 NewMessageElement creates a new StreamElement with a message.
 
 <a name="NewTextElement"></a>
-### func [NewTextElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L143>)
+### func [NewTextElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L147>)
 
 ```go
 func NewTextElement(text string) StreamElement
@@ -6562,7 +6655,7 @@ func NewTextElement(text string) StreamElement
 NewTextElement creates a new StreamElement with text content.
 
 <a name="NewVideoElement"></a>
-### func [NewVideoElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L158>)
+### func [NewVideoElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L162>)
 
 ```go
 func NewVideoElement(video *VideoData) StreamElement
@@ -7488,7 +7581,7 @@ type TurnState struct {
 ```
 
 <a name="NewTurnState"></a>
-### func [NewTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L521>)
+### func [NewTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L525>)
 
 ```go
 func NewTurnState() *TurnState

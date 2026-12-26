@@ -78,6 +78,10 @@ func checkVoiceOptions(cfg *config, duplex bool) error {
 		return errors.New("WithPlayoutTracking applies only to a realtime (ASM) duplex session, " +
 			"where the model speaks; this session's replies are not tracked")
 	}
+	if cfg.backchannel != nil && (!realtime || cfg.audioSession == nil) {
+		return errors.New("WithBackchannel applies only to a realtime (ASM) voice session run by Conversation.Start " +
+			"(OpenVoice, or WithAudioSession)")
+	}
 	if realtime && cfg.ttsService != nil && ttsOnRealtimeWarned.CompareAndSwap(false, true) {
 		logger.Warn("the TTS service speaks VAD-mode replies and has no effect on a realtime session; "+
 			"use WithCueVoice to voice its guardrail messages",

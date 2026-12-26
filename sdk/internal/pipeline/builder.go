@@ -361,6 +361,10 @@ type Config struct {
 	// runtime's process-wide in-memory cache.
 	CueClipCache cueclip.Cache
 
+	// Backchannel plays a sound of listening at the caller's pauses in a
+	// realtime (ASM) pipeline; nil plays none.
+	Backchannel *stage.BackchannelConfig
+
 	// TTSConfig configures the TTSStageWithInterruption
 	TTSConfig *stage.TTSStageWithInterruptionConfig
 
@@ -725,7 +729,16 @@ func collectPipelineStages(
 	// A realtime (ASM) pipeline's chain from the provider stage on is the
 	// runtime's (stage.NewRealtimeChain), the one every host builds.
 	if duplex := duplexProviderStage(providerStages); duplex != nil {
-		chain, chainErr := newRealtimeChain(duplex, realtimeChainConfig(cfg, stateStoreConfig))
+		chainCfg := realtimeChainConfig(cfg, stateStoreConfig)
+		if cfg.Backchannel != nil {
+			backchannel, bcErr := stage.NewBackchannel(*cfg.Backchannel)
+			if bcErr != nil {
+				return nil, bcErr
+			}
+			stages = append(stages, backchannel.MicStage())
+			chainCfg.Cue.Backchannel = backchannel
+		}
+		chain, chainErr := newRealtimeChain(duplex, chainCfg)
 		if chainErr != nil {
 			return nil, chainErr
 		}

@@ -33,7 +33,9 @@ type oobSpeaker struct {
 	// gate, when set, holds each call until it is closed.
 	gate chan struct{}
 
-	mu    sync.Mutex
+	mu sync.Mutex
+	// first, when set, is the first call's audio.
+	first []byte
 	said  []string
 	texts []string
 }
@@ -70,7 +72,11 @@ func (s *oobSpeaker) SpeakOutOfBand(ctx context.Context, text string) (providers
 	if s.err != nil {
 		return providers.OutOfBandSpeech{Cost: s.cost}, s.err
 	}
-	return providers.OutOfBandSpeech{Audio: s.pcm, SampleRate: s.rate, Transcript: said, Cost: s.cost}, nil
+	pcm := s.pcm
+	if s.first != nil {
+		pcm, s.first = s.first, nil
+	}
+	return providers.OutOfBandSpeech{Audio: pcm, SampleRate: s.rate, Transcript: said, Cost: s.cost}, nil
 }
 
 func (s *oobSpeaker) calls(text string) int {
@@ -207,13 +213,14 @@ func TestCueOutOfBand_ErrorFallsThrough(t *testing.T) {
 	assert.Equal(t, 1, sess.calls(brunoText))
 }
 
-// A render with no audible audio falls to the next source.
+// A session that says a text with no audible audio twice leaves it to the next
+// source.
 func TestCueOutOfBand_SilentRenderFallsThrough(t *testing.T) {
 	sess := newOOBSpeaker("alloy", nil)
 	cue := cueStageForSession(t, Config{Cache: cueclip.NewMemoryCache(1 << 20)}, sess)
 
 	assert.Equal(t, earconPCM(24000), playedFor(t, cue, brunoText))
-	assert.Equal(t, 1, sess.calls(brunoText))
+	assert.Equal(t, 2, sess.calls(brunoText))
 }
 
 // Two sessions on one cache: the first renders and puts each text, the
@@ -387,4 +394,34 @@ func TestCueOutOfBand_ClosingLeaderIsNotAskedAgain(t *testing.T) {
 
 	assert.Equal(t, earconPCM(24000), playedFor(t, cue, text))
 	assert.Equal(t, 1, sess.calls(text))
+}
+
+// The model sometimes answers a very short text with silence, or a click, and
+// reports that it said it. That is asked for once more, and never kept.
+func TestCueOutOfBand_SilenceIsAskedForAgain(t *testing.T) {
+	const click = 24000 * 50 / 1000 // 50 ms
+	cases := map[string]struct {
+		first     []byte
+		then      []byte
+		wantCalls int
+		wantOOB   bool
+	}{
+		"silence, then speech": {make([]byte, 9600), cueRamp(4800), 2, true},
+		"a click, then speech": {cueRamp(click), cueRamp(4800), 2, true},
+		"a click twice":        {cueRamp(click), cueRamp(click), 2, false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			sess := newOOBSpeaker("alloy", tc.then)
+			sess.first = tc.first
+			svc := newFakeTTS(cueRamp(2400))
+			cue := cueStageForSession(t, Config{TTS: svc, Cache: cueclip.NewMemoryCache(1 << 20)}, sess)
+			want := cueRamp(2400)
+			if tc.wantOOB {
+				want = tc.then
+			}
+			assert.Equal(t, cueFaded(want, 24000), playedFor(t, cue, "mm-hm"))
+			assert.Equal(t, tc.wantCalls, sess.calls("mm-hm"))
+		})
+	}
 }

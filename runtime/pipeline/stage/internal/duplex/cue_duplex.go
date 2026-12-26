@@ -59,7 +59,7 @@ func newCueStageFor(duplex *DuplexProviderStage, cfg cue.Config) *cue.CueStage {
 // (providers.OutputAudioReporter) renders PCM16 at 24 kHz in the voice
 // service's default voice.
 func NewDuplexCueStage(duplex *DuplexProviderStage, opts cue.CueOptions) core.Stage {
-	return newCueStageFor(duplex, cue.Config{TTS: opts.Voice, Cache: opts.Cache})
+	return newCueStageFor(duplex, cue.WithBackchannel(cue.Config{TTS: opts.Voice, Cache: opts.Cache}, opts.Backchannel))
 }
 
 // DetachCues unwires s from the cue stage it plays its cues on, if any. The

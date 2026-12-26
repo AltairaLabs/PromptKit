@@ -7,6 +7,10 @@ type CueKind string
 // or blocks typed input.
 const CueGuardrailMessage CueKind = "guardrail_message"
 
+// CueBackchannel is a short sound of listening ("mm-hm") played at a pause while
+// the caller has the turn (Backchannel).
+const CueBackchannel CueKind = "backchannel"
+
 // Cue asks the cue stage (NewDuplexCueStage) to play the clip for Text.
 type Cue struct {
 	Kind CueKind

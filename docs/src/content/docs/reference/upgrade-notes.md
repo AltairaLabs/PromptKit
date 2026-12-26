@@ -167,6 +167,18 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Voice: a sound of listening while the caller speaks
+
+`sdk.WithBackchannel` plays a short "mm-hm" when the caller of a realtime voice session pauses in the middle of a turn. It is off by default. See [Say "mm-hm" while the caller speaks](/sdk/how-to/voice/play-backchannels/).
+
+### Voice: a guardrail's message is no longer kept when it has no sound
+
+OpenAI Realtime sometimes answers a very short text with silence. PromptKit kept that as the message's audio, so the message was silent for every later session too. It now asks once more, and otherwise goes on to the cue voice or the tone.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Keep rendered clips in a store of your own (`CueClipCache`) | a silent clip kept before the upgrade still plays | delete clips shorter than 0.1 seconds |
+
 ### Checks: `rest_eval` and `a2a_eval` report a failed service as an error
 
 When the service cannot be reached, answers with an error status or gives no verdict, the result of `rest_eval`, `a2a_eval` and their session forms now has `Error` set. Before, it had only a score of 0, with the failure as its explanation. The same goes for a `json_path` expression and a `tool_result_matches` pattern that cannot be run. An event redactor (`WithEventRedactor`) now sees an eval's `Error` too, as the field `eval.explanation`.

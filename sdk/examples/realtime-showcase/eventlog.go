@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -116,7 +117,7 @@ func (l *eventLog) onEvent(e *events.Event) {
 		// A guardrail message's clip was rendered (a cache hit renders
 		// nothing): by the session itself, out of band, or by the TTS service.
 		if d.Source == cueRenderSource {
-			l.logf("cue", "the guardrail's message was rendered by %s (%.1f s of audio)", d.Provider, d.AudioSeconds)
+			l.logf("cue", "a cue was rendered by %s (%.1f s of audio)", d.Provider, d.AudioSeconds)
 		}
 	case *events.ContextNoteData:
 		// The model is told a guardrail withheld its reply or the caller's
@@ -366,10 +367,14 @@ func (l *eventLog) observe(c providers.StreamChunk) {
 	if l.cut {
 		l.cutText.WriteString(c.Delta)
 	}
-	// Audio marked as a cue's is the guardrail's message, spoken by the
-	// pipeline (a TTS service, or a tone), not by the model.
+	// Audio marked as a cue's is a guardrail's message, or an mm-hm at the
+	// caller's pause, played by the pipeline, not spoken by the model.
 	kind, _ := c.Metadata["cue"].(string)
-	if kind != "" && !l.cuePlaying {
+	if kind == string(stage.CueBackchannel) {
+		if !l.cuePlaying {
+			l.logLockedf("cue", "an mm-hm plays: you paused in the middle of a turn")
+		}
+	} else if kind != "" && !l.cuePlaying {
 		l.logLockedf("cue", "the guardrail's message plays as audio (%s), not spoken by the model", kind)
 	}
 	l.cuePlaying = kind != ""

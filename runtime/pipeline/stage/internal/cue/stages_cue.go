@@ -48,6 +48,10 @@ type Config struct {
 	// Texts are rendered as soon as the session starts, with the messages of
 	// the provider stage's guardrails, so their cues play without waiting.
 	Texts []string
+	// Backchannel is the backchannel whose cues the stage plays, and which it
+	// tells what the assistant says; nil for none. Its cues stop here: they are
+	// not sent on.
+	Backchannel *Backchannel
 }
 
 const (
@@ -118,6 +122,9 @@ type CueOptions struct {
 	// Cache holds rendered clips across sessions; nil is the process-wide
 	// in-memory cache of cueclip.DefaultCacheBytes.
 	Cache cueclip.Cache
+	// Backchannel, when set, is played by the stage. Its MicStage goes
+	// directly before the provider stage.
+	Backchannel *Backchannel
 }
 
 // cueRender is the playback of a clip still rendering for cue.
@@ -219,6 +226,7 @@ func (r *cueRun) passThroughCanceled(ctx context.Context, input <-chan core.Stre
 // cancellation so that no clip plays after it.
 func (r *cueRun) send(ctx context.Context, elem core.StreamElement) error {
 	r.fwd.Forward(ctx, r.output, elem)
+	r.s.cfg.Backchannel.sent(&elem)
 	return ctx.Err()
 }
 
@@ -245,6 +253,9 @@ func (r *cueRun) finish(ctx context.Context, input <-chan core.StreamElement) er
 // handle forwards one input element and plays its cue's clip.
 func (r *cueRun) handle(ctx context.Context, elem core.StreamElement) error {
 	r.noteRate(&elem)
+	if r.s.cfg.Backchannel != nil && isBackchannel(&elem) {
+		return r.playBackchannel(ctx, *elem.Cue)
+	}
 	if r.pending == nil {
 		return r.forward(ctx, elem)
 	}
@@ -296,6 +307,11 @@ func (r *cueRun) cutPending(ctx context.Context, cut core.StreamElement) error {
 		}
 	}
 	return r.send(ctx, cut)
+}
+
+// isBackchannel reports whether elem is a backchannel's cue.
+func isBackchannel(elem *core.StreamElement) bool {
+	return elem.Cue != nil && elem.Cue.Kind == core.CueBackchannel
 }
 
 // hasAudio reports whether elem carries audio samples.
@@ -423,8 +439,14 @@ func (r *cueRun) replyAudioQueued() bool {
 // its place (the earcon after the text's source failed) is not kept for the
 // text, so the text's own clip plays once its source renders it.
 func (r *cueRun) emit(ctx context.Context, cue core.Cue, clip Clip, isReady, own bool) error {
+	return r.emitPCM(ctx, cue, r.preparedPCM(cue.Text, clip, isReady, own), r.outputRate())
+}
+
+// preparedPCM is clip's audio for text, ready to play at the output rate (see
+// emit).
+func (r *cueRun) preparedPCM(text string, clip Clip, isReady, own bool) []byte {
 	rate := r.outputRate()
-	key := cuePreparedKey{text: cue.Text, rate: rate}
+	key := cuePreparedKey{text: text, rate: rate}
 	pcm, ok := r.prepared[key]
 	if !ok {
 		if isReady && clip.Audio != nil && clip.Audio.SampleRate == rate {
@@ -437,7 +459,7 @@ func (r *cueRun) emit(ctx context.Context, cue core.Cue, clip Clip, isReady, own
 			r.prepared[key] = pcm
 		}
 	}
-	return r.emitPCM(ctx, cue, pcm, rate)
+	return pcm
 }
 
 // emitPCM plays pcm, ready to play at rate, for cue.
@@ -460,6 +482,9 @@ func (r *cueRun) emitPCM(ctx context.Context, cue core.Cue, pcm []byte, rate int
 		elem.Meta.CueAudio = &c
 		if err := core.SendStreamElement(ctx, elem, r.output); err != nil {
 			return err
+		}
+		if cue.Kind != core.CueBackchannel {
+			r.s.cfg.Backchannel.sent(&elem)
 		}
 	}
 	return nil

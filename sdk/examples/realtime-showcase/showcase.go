@@ -109,6 +109,9 @@ type providerSetup struct {
 	// streamHold is how ASM mode holds a reply for the output judge
 	// (-stream-hold): off, turn or segment.
 	streamHold sdk.RealtimeHold
+	// backchannel plays a short "mm-hm" at the caller's pauses in ASM voice
+	// mode (-backchannel).
+	backchannel bool
 }
 
 // setupFor returns the realtime provider named by the -provider flag. The
@@ -174,6 +177,8 @@ type flags struct {
 	tts      string
 	voice    string
 	hold     string
+
+	backchannel bool
 }
 
 // parseFlags reads the command line and resolves the provider and mode,
@@ -193,6 +198,8 @@ func parseFlags() (*providerSetup, error) {
 	flag.StringVar(&f.voice, "voice", "", "-mode vad: the TTS voice (default: the service's own)")
 	flag.StringVar(&f.hold, "stream-hold", "", "-mode asm: hold each reply's audio until an output judge "+
 		"passed it: off (default), turn (the whole reply) or segment (a sentence or a few at a time)")
+	flag.BoolVar(&f.backchannel, "backchannel", false, "-mode asm, with the microphone: say \"mm-hm\" when you pause "+
+		"in the middle of a turn (use headphones)")
 	flag.Parse()
 	return resolve(f)
 }
@@ -212,6 +219,7 @@ func resolve(f flags) (*providerSetup, error) {
 			return nil, errors.New("-stt and -voice apply to -mode vad")
 		}
 		setup.mode = modeASM
+		setup.backchannel = f.backchannel
 		setup.streamHold = sdk.RealtimeHold(f.hold)
 		if !setup.streamHold.Valid() {
 			return nil, fmt.Errorf("unknown -stream-hold %q (want off, turn or segment)", f.hold)
@@ -223,6 +231,9 @@ func resolve(f flags) (*providerSetup, error) {
 	case modeVAD:
 		if f.hold != "" {
 			return nil, errors.New("-stream-hold applies to -mode asm")
+		}
+		if f.backchannel {
+			return nil, errors.New("-backchannel applies to -mode asm")
 		}
 		if f.model != "" {
 			setup.textModel = f.model
@@ -418,6 +429,19 @@ func (p *providerSetup) cueOptions() (opts []sdk.Option, heard string) {
 	}
 	return []sdk.Option{sdk.WithCueVoice(p.tts)},
 		"the session's own voice when it can speak out of band, else " + p.tts.Name() + " TTS"
+}
+
+// backchannelOptions say a short "mm-hm" when the caller pauses in the middle
+// of a turn (-backchannel). The voice is a guardrail message's (cueOptions),
+// but with no voice to say it nothing plays. Off adds nothing. Only a session
+// that plays to a speaker takes them.
+func (p *providerSetup) backchannelOptions() []sdk.Option {
+	if !p.backchannel {
+		return nil
+	}
+	return []sdk.Option{sdk.WithBackchannel(sdk.BackchannelConfig{
+		Phrases: []string{"mm-hm", "uh-huh", "I see", "okay"},
+	})}
 }
 
 // pictureExecutor runs show_picture: it returns only a PNG, so the model has

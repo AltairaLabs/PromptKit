@@ -115,6 +115,7 @@ var mxCoverage = map[string]string{
 	"WithContextWindow":                       "feature: WithContextWindow",
 	"WithConversationID":                      "feature: state store holds the round",
 	"WithCredential":                          "none: chooses or authenticates a provider; the matrix's recording provider stands in for any provider",
+	"WithBackchannel":                         "none: plays a sound to the caller; the model's requests, results and transcript do not have it",
 	"WithCueVoice":                            "none: speaks cue clips; audio output is not part of a round's request, results or transcript",
 	"WithDocumentData":                        "feature: media send options reach the round",
 	"WithDocumentFile":                        "feature: media send options reach the round",

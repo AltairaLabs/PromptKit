@@ -1220,6 +1220,7 @@ func (c *Conversation) buildStreamPipelineWithParams(
 	// the cue voice, when one is set, and kept in the clip cache.
 	pipelineCfg.CueVoice = c.config.cueVoice
 	pipelineCfg.CueClipCache = c.config.cueCache
+	pipelineCfg.Backchannel = c.config.backchannel
 	// Each turn the transcript takes runs the per-turn work a text turn runs
 	// after Send: the session update hooks and the turn evals. The transcript
 	// the session opens on is what the store holds for it now, before its
