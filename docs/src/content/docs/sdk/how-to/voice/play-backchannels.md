@@ -74,7 +74,7 @@ A sound plays when the caller has spoken for `MinSpeech` in this turn and then p
 
 A field left at 0 takes its default. If the sounds come too often, raise `Cooldown` or lower `Probability`.
 
-Keep `MinPause` below the silence after which the provider ends the turn. The pause at the end of a turn gets a sound too, as nobody can tell it from one in the middle. A reply that starts meanwhile takes the sound's place at once.
+Keep `MinPause` below the silence after which the provider ends the turn. The pause at the end of a turn gets a sound too, as nobody can tell it from one in the middle. A reply that starts meanwhile takes the sound's place within about a tenth of a second.
 
 ## Verify
 

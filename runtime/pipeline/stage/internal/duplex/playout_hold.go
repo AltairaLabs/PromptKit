@@ -76,6 +76,8 @@ type playoutHold struct {
 	seq   int
 	audio map[int]time.Duration
 	held  []heldMessage
+	// sound is set while the audio last added is a preemptible cue's.
+	sound bool
 	fwd   core.CancelForwarder
 	// cut is the cut of the reply still arriving (an Interrupt before its
 	// Message): its Message, when it comes, records it and is not held.
@@ -135,10 +137,17 @@ func minTime(a, b time.Time) time.Time {
 func (h *playoutHold) handle(ctx context.Context, elem core.StreamElement, output chan<- core.StreamElement) {
 	if a := elem.Audio; a != nil && len(a.Samples) > 0 {
 		d := audio.PCM16Duration(len(a.Samples), a.SampleRate, a.Channels)
-		if elem.Meta.CueAudio != nil {
+		if c := elem.Meta.CueAudio; c != nil {
 			// A cue's audio plays out like a reply's, but it is no reply's.
 			h.playout.Add(playoutCueItem, 0, d)
+			h.sound = c.Preemptible
 		} else {
+			if h.sound {
+				// The reply takes the place of the sound (a preemptible cue):
+				// what was still to play of it is dropped.
+				h.playout.Stop()
+				h.sound = false
+			}
 			h.playout.Add(strconv.Itoa(h.seq), 0, d)
 			h.audio[h.seq] += d
 		}

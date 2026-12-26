@@ -33,6 +33,10 @@ const (
 	backchannelTail = 300 * time.Millisecond
 	// backchannelWindow is the length of audio the voice detection looks at.
 	backchannelWindow = 20 * time.Millisecond
+	// backchannelChunk is the length of the elements a sound is played as. An
+	// output pacer sends the first few of a sequence at once, and a reply cannot
+	// take the place of what was sent: they are short so that it is little.
+	backchannelChunk = 20 * time.Millisecond
 	// backchannelClipKey starts the cue text of a clip given as audio.
 	backchannelClipKey = "\x00backchannel-clip:"
 )
@@ -396,7 +400,7 @@ func (r *cueRun) playBackchannel(ctx context.Context, cue core.Cue) error {
 		return nil
 	}
 	logger.Debug("Backchannel: playing", "sound", cue.Text)
-	return r.emitPCM(ctx, cue, pcm, rate)
+	return r.emitPCM(ctx, cue, pcm, rate, backchannelChunk)
 }
 
 // readySounds are the cue texts of b's sounds that can play now. A phrase not

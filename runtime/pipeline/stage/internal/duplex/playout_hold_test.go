@@ -390,3 +390,22 @@ func TestPlayoutHold_TimeMovingWhileArmingTheWaitStillReleases(t *testing.T) {
 	close(r.in)
 	require.NoError(t, <-r.done)
 }
+
+// A reply takes the place of a sound still playing (a preemptible cue), so the
+// caller hears the reply from its first audio on: what they heard of it is
+// counted from there, not from the sound's end.
+func TestPlayoutHold_AReplyTakesAPreemptibleCuesPlace(t *testing.T) {
+	r := startHold(t)
+	sound := replyAudio(1500 * time.Millisecond)
+	sound.Meta.CueAudio = &core.Cue{Kind: core.CueBackchannel, Text: "mm-hm", Preemptible: true}
+	r.pass(t, sound)
+	r.clock.advance(200 * time.Millisecond)
+	r.pass(t, replyAudio(2*time.Second), replyEnd("Hello."))
+	r.clock.advance(time.Second)
+	r.in <- bargeInElem()
+
+	r.next(t) // the barge-in
+	msg := r.next(t).Message
+	require.NotNil(t, msg)
+	assert.EqualValues(t, 1000, msg.Meta[types.MetaHeardMs])
+}

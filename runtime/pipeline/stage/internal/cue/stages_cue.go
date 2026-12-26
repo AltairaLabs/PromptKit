@@ -385,7 +385,7 @@ func (r *cueRun) overBudget(ctx context.Context) error {
 	r.discard()
 	if !cue.Preemptible && r.s.bank.canRender() {
 		rate := r.outputRate()
-		if err := r.emitPCM(ctx, cue, earconPCM(rate), rate); err != nil {
+		if err := r.emitPCM(ctx, cue, earconPCM(rate), rate, r.s.cfg.ChunkDuration); err != nil {
 			return err
 		}
 	}
@@ -439,7 +439,7 @@ func (r *cueRun) replyAudioQueued() bool {
 // its place (the earcon after the text's source failed) is not kept for the
 // text, so the text's own clip plays once its source renders it.
 func (r *cueRun) emit(ctx context.Context, cue core.Cue, clip Clip, isReady, own bool) error {
-	return r.emitPCM(ctx, cue, r.preparedPCM(cue.Text, clip, isReady, own), r.outputRate())
+	return r.emitPCM(ctx, cue, r.preparedPCM(cue.Text, clip, isReady, own), r.outputRate(), r.s.cfg.ChunkDuration)
 }
 
 // preparedPCM is clip's audio for text, ready to play at the output rate (see
@@ -462,9 +462,10 @@ func (r *cueRun) preparedPCM(text string, clip Clip, isReady, own bool) []byte {
 	return pcm
 }
 
-// emitPCM plays pcm, ready to play at rate, for cue.
-func (r *cueRun) emitPCM(ctx context.Context, cue core.Cue, pcm []byte, rate int) error {
-	chunk := core.BytesPerSamplePCM16 * int(int64(rate)*int64(r.s.cfg.ChunkDuration)/int64(time.Second))
+// emitPCM plays pcm, ready to play at rate, for cue, in elements of length
+// each.
+func (r *cueRun) emitPCM(ctx context.Context, cue core.Cue, pcm []byte, rate int, length time.Duration) error {
+	chunk := core.BytesPerSamplePCM16 * int(int64(rate)*int64(length)/int64(time.Second))
 	if chunk < core.BytesPerSamplePCM16 {
 		chunk = core.BytesPerSamplePCM16
 	}
@@ -478,8 +479,7 @@ func (r *cueRun) emitPCM(ctx context.Context, cue core.Cue, pcm []byte, rate int
 			Format:     core.AudioFormatPCM16,
 			Duration:   audio.PCM16Duration(len(samples), rate, 1),
 		})
-		c := cue
-		elem.Meta.CueAudio = &c
+		elem.Meta.CueAudio = &cue // one pointer for the whole playback
 		if err := core.SendStreamElement(ctx, elem, r.output); err != nil {
 			return err
 		}

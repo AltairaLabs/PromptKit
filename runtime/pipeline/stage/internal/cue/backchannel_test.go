@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/audio/cueclip"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -35,6 +36,7 @@ type bcRig struct {
 	t     *testing.T
 	b     *Backchannel
 	clock *bcClock
+	bank  *Bank
 	mic   *stageChain
 	cue   *stageChain
 	// micOut is the audio that left the mic stage, heard what the cue stage
@@ -43,17 +45,23 @@ type bcRig struct {
 	heard  map[core.CueKind][]byte
 	// cues is how many elements with a cue left the cue stage.
 	cues int
+	// longest is the longest element of a sound, and sounds the cues the
+	// elements were marked with, one for each time a sound played.
+	longest time.Duration
+	sounds  map[*core.Cue]bool
 }
 
 func newBCRig(t *testing.T, cfg BackchannelConfig) *bcRig {
 	t.Helper()
 	b, err := NewBackchannel(cfg)
 	require.NoError(t, err)
-	r := &bcRig{t: t, b: b, clock: &bcClock{t: time.Unix(1000, 0)}, heard: map[core.CueKind][]byte{}}
+	r := &bcRig{t: t, b: b, clock: &bcClock{t: time.Unix(1000, 0)}, heard: map[core.CueKind][]byte{}, sounds: map[*core.Cue]bool{}}
 	b.now = r.clock.now
 	b.draw = func() float64 { return 0 }
 	r.mic = startChain(t, b.MicStage())
-	r.cue = startChain(t, NewStage(Config{Backchannel: b}))
+	st := NewStage(Config{Backchannel: b})
+	r.bank = st.bank
+	r.cue = startChain(t, st)
 	return r
 }
 
@@ -82,14 +90,7 @@ func (r *bcRig) frame(d time.Duration, level int16) {
 	r.t.Helper()
 	const step = 20 * time.Millisecond
 	for ; d > 0; d -= step {
-		pcm := make([]byte, 2*bcMicRate/50)
-		for i := 0; i < len(pcm)/2; i++ {
-			v := level
-			if i%16 >= 8 {
-				v = -level
-			}
-			binary.LittleEndian.PutUint16(pcm[2*i:], uint16(v)) //nolint:gosec // a sample's bits
-		}
+		pcm := bcTone(bcMicRate/50, level)
 		r.clock.add(step)
 		for _, e := range r.through(r.mic, core.NewAudioElement(&core.AudioData{
 			Samples: pcm, SampleRate: bcMicRate, Channels: 1, Format: core.AudioFormatPCM16})) {
@@ -100,6 +101,19 @@ func (r *bcRig) frame(d time.Duration, level int16) {
 			r.play(e)
 		}
 	}
+}
+
+// bcTone is n samples of a square wave at level.
+func bcTone(n int, level int16) []byte {
+	pcm := make([]byte, 2*n)
+	for i := range n {
+		v := level
+		if i%16 >= 8 {
+			v = -level
+		}
+		binary.LittleEndian.PutUint16(pcm[2*i:], uint16(v)) //nolint:gosec // a sample's bits
+	}
+	return pcm
 }
 
 func (r *bcRig) speak(d time.Duration) { r.t.Helper(); r.frame(d, 8000) }
@@ -120,6 +134,10 @@ func (r *bcRig) play(e core.StreamElement) {
 			kind = c.Kind
 		}
 		r.heard[kind] = append(r.heard[kind], got.Audio.Samples...)
+		if kind == core.CueBackchannel {
+			r.longest = max(r.longest, got.Audio.Duration)
+			r.sounds[got.Meta.CueAudio] = true
+		}
 	}
 }
 
@@ -165,6 +183,72 @@ func TestBackchannel_PlaysOnceAtAPause(t *testing.T) {
 	assert.Equal(t, bcPlayed(0.5), r.backchannel())
 	assert.Len(t, r.micOut, 2*bcMicRate*62/10, "every microphone frame went on")
 	assert.Zero(t, r.cues, "the cue is not shown to the stages after")
+	assert.Equal(t, 20*time.Millisecond, r.longest, "in short pieces, so that a reply can cut in")
+	assert.Len(t, r.sounds, 1, "every piece is of one cue")
+}
+
+// A phrase that is not ready is rendered for a later pause, and does not play
+// late.
+func TestBackchannel_RendersAPhraseForLater(t *testing.T) {
+	r := newBCRig(t, BackchannelConfig{Phrases: []string{"mm-hm"}, Volume: 1})
+	sess := newOOBSpeaker("alloy", bcClip)
+	bank := r.bank
+	bank.cache = cueclip.NewMemoryCache(1 << 20)
+	bank.SessionStarted(t.Context(), sess, nil, nil) // no text is known in advance
+	stored := make(chan struct{}, 1)
+	OnStored(bank, func(string, Clip) { stored <- struct{}{} })
+
+	r.speak(time.Second)
+	r.quiet(500 * time.Millisecond)
+	select {
+	case <-stored:
+	case <-time.After(5 * time.Second):
+		require.FailNow(t, "the phrase was not rendered")
+	}
+	require.Empty(t, r.backchannel(), "it is not played late")
+	r.speak(3 * time.Second)
+	r.quiet(500 * time.Millisecond)
+
+	assert.Equal(t, cueFaded(bcClip, cueTestRate), r.backchannel())
+	assert.Equal(t, 1, sess.calls("mm-hm"))
+}
+
+// The microphone's audio is understood at any rate and in pieces of any
+// length, and at 16 kHz when it does not say.
+func TestBackchannel_MicrophoneFormats(t *testing.T) {
+	for name, tt := range map[string]struct {
+		rate, says int
+		piece      time.Duration
+		channels   int
+		format     core.AudioFormat
+		want       int
+	}{
+		"8 kHz":               {8000, 8000, 20 * time.Millisecond, 1, core.AudioFormatPCM16, len(bcClip)},
+		"48 kHz":              {48000, 48000, 20 * time.Millisecond, 1, core.AudioFormatPCM16, len(bcClip)},
+		"no rate":             {16000, 0, 20 * time.Millisecond, 0, core.AudioFormatPCM16, len(bcClip)},
+		"one-second pieces":   {16000, 16000, time.Second, 1, core.AudioFormatPCM16, len(bcClip)},
+		"stereo is left out":  {16000, 16000, 20 * time.Millisecond, 2, core.AudioFormatPCM16, 0},
+		"float32 is left out": {16000, 16000, 20 * time.Millisecond, 1, core.AudioFormatFloat32, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newBCRig(t, bcConfig())
+			for i := range int(2 * time.Second / tt.piece) {
+				level := int16(8000)
+				if time.Duration(i)*tt.piece >= time.Second {
+					level = 0
+				}
+				r.clock.add(tt.piece)
+				for _, e := range r.through(r.mic, core.NewAudioElement(&core.AudioData{
+					Samples: bcTone(int(tt.piece.Seconds()*float64(tt.rate)), level), SampleRate: tt.says,
+					Channels: tt.channels, Format: tt.format})) {
+					if e.Audio == nil {
+						r.play(e)
+					}
+				}
+			}
+			assert.Len(t, r.backchannel(), tt.want)
+		})
+	}
 }
 
 // The default volume is 0.6.
@@ -341,7 +425,7 @@ func TestBackchannel_NoVoiceNoTone(t *testing.T) {
 	_, _, held := st.bank.get("mm-hm")
 	require.True(t, held, "the tone is what the bank has for it")
 	c := startChain(t, st)
-	r := &bcRig{t: t, heard: map[core.CueKind][]byte{}}
+	r := &bcRig{t: t, heard: map[core.CueKind][]byte{}, sounds: map[*core.Cue]bool{}}
 
 	r.cue = c
 	r.play(core.StreamElement{Cue: &core.Cue{Kind: core.CueBackchannel, Preemptible: true}})
@@ -357,7 +441,7 @@ func TestBackchannel_PlaysAPhraseThatIsReady(t *testing.T) {
 		require.NoError(t, err)
 		st := NewStage(WithBackchannel(Config{}, b))
 		st.bank.clips["okay"] = pcmClip(bcClip, cueTestRate)
-		r := &bcRig{t: t, b: b, heard: map[core.CueKind][]byte{}}
+		r := &bcRig{t: t, b: b, heard: map[core.CueKind][]byte{}, sounds: map[*core.Cue]bool{}}
 		r.cue = startChain(t, st)
 
 		r.play(core.StreamElement{Cue: &core.Cue{Kind: core.CueBackchannel, Preemptible: true}})

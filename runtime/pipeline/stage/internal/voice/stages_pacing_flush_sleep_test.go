@@ -196,3 +196,46 @@ func TestAudioPacingStage_ReplyAudioDoesNotCutShortTheReplyAheadOfIt(t *testing.
 	got := sendDuringSleep(t, seqAudio(1, nil), seqAudio(2, nil), seqAudio(3, nil))
 	assert.Equal(t, []int64{2, 3, 99}, seqs(got))
 }
+
+// prerollSent runs a pacer with a preroll of 2 whose clock stands still, and
+// returns which of the groups' 50 ms chunks go out without waiting.
+func prerollSent(t *testing.T, groups ...[]core.StreamElement) []int64 {
+	t.Helper()
+	clock := newFakeClock()
+	var waited []time.Duration
+	clock.onSleep = func(_ context.Context, d time.Duration) error {
+		waited = append(waited, d)
+		return nil
+	}
+	s := NewNamedAudioPacingStage("audio-pacing-output").WithFlushOnCut()
+	s.clock = clock
+	s.prerollChunks = 2
+	var atOnce []int64
+	for _, group := range groups {
+		for i := range group {
+			before := len(waited)
+			require.NoError(t, s.paceFor(context.Background(), &group[i]))
+			if len(waited) == before {
+				atOnce = append(atOnce, group[i].Sequence)
+			}
+		}
+	}
+	return atOnce
+}
+
+// Each of a sound played at a pause and the reply after it is a sequence of
+// its own: the reply's first chunks go out at once, to be ahead of the
+// speaker, however much of the sound was played before.
+func TestAudioPacingStage_AReplyAfterAPreemptibleCueHasItsOwnPreroll(t *testing.T) {
+	sound := &core.Cue{Kind: core.CueBackchannel, Text: "mm-hm", Preemptible: true}
+	again := &core.Cue{Kind: core.CueBackchannel, Text: "mm-hm", Preemptible: true}
+	message := &core.Cue{Kind: core.CueGuardrailMessage, Text: "no"}
+	three := func(from int64, c *core.Cue) []core.StreamElement {
+		return []core.StreamElement{seqAudio(from, c), seqAudio(from+1, c), seqAudio(from+2, c)}
+	}
+	assert.Equal(t, []int64{1, 2, 4, 5}, prerollSent(t, three(1, sound), three(4, nil)), "a reply after a sound")
+	assert.Equal(t, []int64{1, 2, 4, 5}, prerollSent(t, three(1, nil), three(4, sound)), "a sound after a reply")
+	assert.Equal(t, []int64{1, 2, 4, 5}, prerollSent(t, three(1, sound), three(4, again)), "a sound after a sound")
+	assert.Equal(t, []int64{1, 2}, prerollSent(t, three(1, message), three(4, nil)),
+		"a guardrail's message and the reply after it play on")
+}

@@ -1044,7 +1044,7 @@ func (af AudioFormat) String() string
 String returns the string representation of the audio format.
 
 <a name="AudioPacingStage"></a>
-## type [AudioPacingStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/voice/stages_pacing.go#L92-L123>)
+## type [AudioPacingStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/voice/stages_pacing.go#L92-L126>)
 
 AudioPacingStage paces audio chunks toward downstream stages so they are forwarded at roughly real\-time rate, smoothing bursty producers \(e.g. file readers\) into a steady stream that real\-provider VAD and local sinks can consume without buffer overrun or premature turn\-end.
 
@@ -1076,7 +1076,7 @@ func NewNamedAudioPacingStage(name string) *AudioPacingStage
 NewNamedAudioPacingStage is like NewAudioPacingStage but lets the caller pick the stage name. Necessary when two pacing stages coexist in the same pipeline \(e.g. one for the input audio path, one for the output\). The pipeline builder treats stage names as unique IDs and would reject a second "audio\-pacing".
 
 <a name="AudioPacingStage.Process"></a>
-### func \(\*AudioPacingStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/voice/stages_pacing.go#L208-L212>)
+### func \(\*AudioPacingStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/voice/stages_pacing.go#L225-L229>)
 
 ```go
 func (s *AudioPacingStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -1085,7 +1085,7 @@ func (s *AudioPacingStage) Process(ctx context.Context, input <-chan StreamEleme
 Process implements the Stage interface. For audio elements, blocks until the chunk's audio\-duration deadline is reached before forwarding. All other elements forward immediately and reset the pacing clock.
 
 <a name="AudioPacingStage.WithFlushOnCut"></a>
-### func \(\*AudioPacingStage\) [WithFlushOnCut](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/voice/stages_pacing.go#L138>)
+### func \(\*AudioPacingStage\) [WithFlushOnCut](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/voice/stages_pacing.go#L141>)
 
 ```go
 func (s *AudioPacingStage) WithFlushOnCut() *AudioPacingStage
@@ -1250,7 +1250,7 @@ func (s *AudioTurnStage) Process(ctx context.Context, input <-chan StreamElement
 Process implements the Stage interface. Accumulates audio chunks until turn complete, then emits audio utterance.
 
 <a name="Backchannel"></a>
-## type [Backchannel](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/cue/backchannel.go#L88-L113>)
+## type [Backchannel](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/cue/backchannel.go#L92-L117>)
 
 Backchannel plays a short sound of listening when the caller of a realtime session pauses in the middle of a turn. The model is not involved: it never receives the sound, and the sound is in no message.
 
@@ -1274,7 +1274,7 @@ func NewBackchannel(cfg BackchannelConfig) (*Backchannel, error)
 NewBackchannel creates a backchannel. It fails for a configuration with nothing to play or a value out of range.
 
 <a name="Backchannel.MicStage"></a>
-### func \(\*Backchannel\) [MicStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/cue/backchannel.go#L203>)
+### func \(\*Backchannel\) [MicStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/cue/backchannel.go#L207>)
 
 ```go
 func (b *Backchannel) MicStage() Stage
@@ -1283,7 +1283,7 @@ func (b *Backchannel) MicStage() Stage
 MicStage creates the stage that watches the microphone audio. It goes directly before the provider stage. Every element goes on unchanged; a cue follows the audio that ends a pause worth answering.
 
 <a name="BackchannelClip"></a>
-## type [BackchannelClip](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/cue/backchannel.go#L69-L74>)
+## type [BackchannelClip](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/cue/backchannel.go#L73-L78>)
 
 BackchannelClip is a ready sound for a backchannel.
 
@@ -1297,7 +1297,7 @@ type BackchannelClip struct {
 ```
 
 <a name="BackchannelConfig"></a>
-## type [BackchannelConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/cue/backchannel.go#L43-L66>)
+## type [BackchannelConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/cue/backchannel.go#L47-L70>)
 
 BackchannelConfig configures a backchannel: a short sound of listening, such as "mm\-hm", played when the caller pauses in the middle of a turn. A zero field takes its default. Give at least one phrase or clip.
 
@@ -4824,7 +4824,7 @@ func NewPlayoutHoldStage() *PlayoutHoldStage
 NewPlayoutHoldStage creates a playout hold stage.
 
 <a name="PlayoutHoldStage.Process"></a>
-### func \(\*PlayoutHoldStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/playout_hold.go#L96>)
+### func \(\*PlayoutHoldStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/duplex/playout_hold.go#L98>)
 
 ```go
 func (s *PlayoutHoldStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
