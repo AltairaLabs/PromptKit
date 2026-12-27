@@ -111,6 +111,31 @@ func TestValidationKeywordsAreNotErrors(t *testing.T) {
 	}
 }
 
+// A def may forbid a combination of its own fields with `not`. That rejects
+// documents; the fields the def declares are generated as they would be without it.
+func TestNotIsValidationOnly(t *testing.T) {
+	inner := map[string]any{
+		"type":       "object",
+		"required":   []any{"kind"},
+		"properties": map[string]any{"kind": map[string]any{"type": "string"}},
+	}
+	want, err := generate(t, minimalRoot(map[string]any{"Inner": inner}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner["not"] = map[string]any{"anyOf": []any{
+		map[string]any{"required": []any{"id"}},
+		map[string]any{"required": []any{"depends_on"}},
+	}}
+	got, err := generate(t, minimalRoot(map[string]any{"Inner": inner}))
+	if err != nil {
+		t.Fatalf("`not` constrains values, not shape: %v", err)
+	}
+	if got != want {
+		t.Errorf("`not` changed the generated type:\n got %s\nwant %s", got, want)
+	}
+}
+
 func TestUnhandledTypeIsAnError(t *testing.T) {
 	_, err := generate(t, minimalRoot(map[string]any{
 		"Thing": map[string]any{
