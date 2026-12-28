@@ -5139,7 +5139,7 @@ type ProviderConfig struct {
     ApprovalChecker tools.ApprovalChecker
 
     // HeldCallID, when set, gives the ID a call is answered by if it has to wait:
-    // its executor sees it (tools.ToolCall.ID), and its tool.client.request event
+    // its executor sees it (tools.ToolCall.AnswerID), and its tool.client.request event
     // carries it. A composition sets it for its steps, whose models may give two
     // calls the same ID. Nil: the call's own.
     HeldCallID func(providerID, tool string, args map[string]any) string

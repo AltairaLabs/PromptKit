@@ -433,7 +433,7 @@ The rules for an executor:
 
 - Return the same result every time for an attempt that has ended, and do not do its work again.
 - Return `steps.StatusInterrupted` for work that was cut off with no outcome. A step with `retry` gets another attempt, and any other step fails.
-- Return an error only when you cannot tell what became of an attempt. It ends this `Send` or `Resume`, and nothing is retried. The run is kept, as it is when the turn is cancelled or times out: call `Resume` to go on with it.
+- Return an error only when you cannot tell what became of an attempt. It ends this `Send` or `Resume`, and nothing is retried. Unless another step has failed for good, the run is kept, as it is when the turn is cancelled or times out: call `Resume` to go on with it.
 - A step run with `inProcess` can wait for a tool call's answer, and then its result is `steps.StatusPending`. That is no outcome, so do not record it as one. When you are asked again, `req.Continues` says that PromptKit still has what the step had done. Without it, `inProcess` would start the step over, so return `steps.StatusInterrupted` instead.
 - Expect calls from several steps at once, on every method.
 - Implement `steps.StartedReporter` as well, so a `foreach` that had failed starts no more items when its run is executed again after a crash.
@@ -444,7 +444,7 @@ A run's ID is first stored when the run pauses. To survive a crash before that, 
 
 A `tool` step that needs an approval is asked about before the executor is given it. If the approval holds it, the conversation runs the tool once approved, and `ExecuteStep` is not called for that step. A `tool` step counts toward the workflow's tool-call limit when the executor is given it, and the tool calls of other steps when their result lists them. Implement `steps.OutcomeRecorder` to have its outcome in your journal too.
 
-Over A2A, a task whose steps are unfinished is `input-required`, and a further message goes on with the run. Over AG-UI, the run ends with an interrupt for each unfinished step, with the reason `promptkit:composition_step`.
+Over A2A, a task whose steps are unfinished is `input-required`, and a further message to that task goes on with the run. A message without the task's ID starts a new one. Over AG-UI, the run ends with an interrupt for each unfinished step, with the reason `promptkit:composition_step`.
 
 If the pack's composition has changed since the run started, `Continue` and `Resume` fail with `sdk.ErrCompositionChanged`. Open the conversation with the version it started on.
 

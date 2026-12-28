@@ -191,6 +191,27 @@ type ResumableConversation interface {
 	ResumeStream(ctx context.Context) <-chan StreamEvent
 }
 
+// PausedConversation is a ResumableConversation whose turn can pause on something
+// no caller can supply, such as work its host has queued. When a message without
+// tool results continues the task that waits (it carries the task's ID), the server
+// asks whether to go on with the paused turn. A message that starts a new task
+// always starts a new turn.
+type PausedConversation interface {
+	ResumableConversation
+	// ResumesOnMessage reports whether such a message is to Resume the paused
+	// turn. The message's own content is then only kept in the task's history.
+	ResumesOnMessage(ctx context.Context) bool
+}
+
+// pausedTurn returns conv when a message for target is to go on with its paused
+// turn, and nil when it starts a turn.
+func pausedTurn(ctx context.Context, conv Conversation, target *turnTarget) ResumableConversation {
+	if paused, ok := conv.(PausedConversation); ok && target.existing && paused.ResumesOnMessage(ctx) {
+		return paused
+	}
+	return nil
+}
+
 // AdmittingConversation is a Conversation that can refuse a caller's message
 // or client tool result before a turn starts: one over its size limit, say
 // (the SDK's WithMaxMessageSize). The server asks it before the task records

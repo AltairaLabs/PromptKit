@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/a2a"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -581,6 +584,7 @@ func TestWithStepExecutor_OutcomeOfAnApprovedToolStep(t *testing.T) {
 type deferring struct {
 	mu   sync.Mutex
 	seen map[string]string
+	ids  []string // as its context has them
 }
 
 func (*deferring) Name() string { return "deferring" }
@@ -589,12 +593,13 @@ func (*deferring) Execute(context.Context, *tools.ToolDescriptor, json.RawMessag
 	return nil, errors.New("not called")
 }
 
-func (d *deferring) ExecuteAsync(
-	ctx context.Context, _ *tools.ToolDescriptor, args json.RawMessage,
+func (d *deferring) ExecuteCallAsync(
+	ctx context.Context, _ *tools.ToolDescriptor, call tools.ToolCall,
 ) (*tools.ToolExecutionResult, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.seen[tools.CallIDFromContext(ctx)] = string(args)
+	d.seen[call.AnswerID] = string(call.Args)
+	d.ids = append(d.ids, tools.CallIDFromContext(ctx))
 	return &tools.ToolExecutionResult{Status: tools.ToolStatusPending, PendingInfo: &tools.PendingToolInfo{Reason: "r"}}, nil
 }
 
@@ -622,6 +627,11 @@ func TestComposition_ExecutorSeesTheIDACallIsAnsweredBy(t *testing.T) {
 			}
 			require.Len(t, answeredBy, map[string]int{"tool": 1, "agents": 2}[name])
 			assert.Equal(t, answeredBy, host.seen)
+			if name == "agents" {
+				assert.Equal(t, []string{"c1", "c1"}, host.ids, "the provider's, as the events and hooks have it")
+			} else {
+				assert.Contains(t, answeredBy, host.ids[0])
+			}
 			for id := range answeredBy {
 				require.NoError(t, conv.SendToolResult(ctx, id, "ok"))
 			}
@@ -812,43 +822,65 @@ func (f stepFunc) ExecuteStep(
 }
 
 // An A2A client that asks after a task whose steps are unfinished does not start
-// the work over.
-func TestConvAdapter_AMessageGoesOnWithUnfinishedSteps(t *testing.T) {
+// the work over. A message that starts another task does start another run.
+func TestA2AServer_AMessageGoesOnWithUnfinishedSteps(t *testing.T) {
 	ctx := context.Background()
-	for _, streamed := range []bool{false, true} {
-		j := newJournal()
-		conv := queueConversation(t, j.executor(isTool))
-		adapter := &streamConvAdapter{convAdapter{c: conv}}
-		say := func(text string) string {
-			if !streamed {
-				resp, err := adapter.Send(ctx, text)
+	for name, streamed := range map[string]bool{"sent": false, "streamed": true} {
+		t.Run(name, func(t *testing.T) {
+			j := newJournal()
+			conv := queueConversation(t, j.executor(isTool))
+			ts := httptest.NewServer(NewA2AServer(func(string) (a2aserver.Conversation, error) {
+				return &streamConvAdapter{convAdapter{c: conv}}, nil
+			}).Handler())
+			t.Cleanup(ts.Close)
+			client := a2a.NewClient(ts.URL)
+			say := func(text, taskID string) *a2a.Task {
+				req := &a2a.SendMessageRequest{Message: a2a.Message{MessageID: text, ContextID: "c", TaskID: taskID,
+					Role: a2a.RoleUser, Parts: []a2a.Part{{Text: a2aTextPtr(text)}}}}
+				if !streamed {
+					task, err := client.SendMessage(ctx, req)
+					require.NoError(t, err)
+					return task
+				}
+				events, err := client.SendMessageStream(ctx, req)
 				require.NoError(t, err)
-				if resp.HasPendingTools() {
-					return "pending"
+				for ev := range events {
+					require.NoError(t, ev.Error)
+					if ev.StatusUpdate != nil {
+						taskID = ev.StatusUpdate.TaskID
+					}
 				}
-				return resp.Text()
+				task, err := client.GetTask(ctx, taskID)
+				require.NoError(t, err)
+				return task
 			}
-			said := ""
-			for e := range adapter.Stream(ctx, text) {
-				require.NoError(t, e.Error)
-				if e.Kind == a2aserver.EventPending {
-					said = "pending"
-				} else {
-					said += e.Text
+			first := say(`{"services": ["a"]}`, "")
+			assert.Equal(t, a2a.TaskStateInputRequired, first.Status.State)
+			again := say("any news?", first.ID)
+			assert.Equal(t, first.ID, again.ID)
+			assert.Equal(t, a2a.TaskStateInputRequired, again.Status.State)
+			require.Len(t, j.started, 2, "list, and one build")
+			for key := range j.started {
+				if strings.Contains(key, "builds") {
+					j.finish(t, key, &steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`"built"`)})
 				}
 			}
-			return said
-		}
-		assert.Equal(t, "pending", say(`{"services": ["a"]}`))
-		assert.Equal(t, "pending", say("any news?"))
-		require.Len(t, j.started, 2, "list, and one build")
-		for key := range j.started {
-			if strings.Contains(key, "builds") {
-				j.finish(t, key, &steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`"built"`)})
-			}
-		}
-		assert.JSONEq(t, `["built"]`, say("and now?"))
+			done := say("and now?", first.ID)
+			assert.Equal(t, a2a.TaskStateCompleted, done.Status.State)
+			assert.JSONEq(t, `["built"]`, orchArtifactText(done.Artifacts))
+
+			other := say(`{"services": ["b"]}`, "")
+			assert.Equal(t, a2a.TaskStateInputRequired, other.Status.State)
+			newer := say(`{"services": ["x", "y"]}`, "")
+			assert.NotEqual(t, other.ID, newer.ID)
+			assert.Len(t, conv.waiting(t), 2, "the new task's builds")
+		})
 	}
+}
+
+func (c *Conversation) waiting(t *testing.T) []types.WaitingStep {
+	t.Helper()
+	return waitingSteps(c.Messages(context.Background()))
 }
 
 // Cancelling a turn that runs a composition ends it with the cancellation, not as
@@ -860,14 +892,16 @@ func TestComposition_CancelledTurnReturnsTheError(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conv.Close() })
 	ctx, cancel := context.WithCancel(context.Background())
-	defer func() { cancel() }()
+	defer cancel()
 	conv.OnTool("list", func(map[string]any) (any, error) { cancel(); return "ok", nil })
 	_, err = conv.Send(ctx, `{"services": ["a"]}`)
 	require.ErrorIs(t, err, context.Canceled)
 
-	ctx, cancel = context.WithCancel(context.Background())
+	streamCtx, stop := context.WithCancel(context.Background())
+	defer stop()
+	conv.OnTool("list", func(map[string]any) (any, error) { stop(); return "ok", nil })
 	var last StreamChunk
-	for chunk := range conv.Stream(ctx, `{"services": ["a"]}`) {
+	for chunk := range conv.Stream(streamCtx, `{"services": ["a"]}`) {
 		last = chunk
 	}
 	require.ErrorIs(t, last.Error, context.Canceled)

@@ -421,3 +421,69 @@ func mustMarshal(t *testing.T, v any) json.RawMessage {
 	require.NoError(t, err)
 	return b
 }
+
+// pausedConv is a conversation whose turn waits on work of its host.
+type pausedConv struct {
+	*mockResumableStreamConv
+	paused bool
+}
+
+func (c *pausedConv) ResumesOnMessage(context.Context) bool { return c.paused }
+
+// A message to a task whose turn waits on its host goes on with that turn. One
+// that starts a task, or finds nothing paused, starts a turn.
+func TestContinuation_MessageResumesAPausedTurn(t *testing.T) {
+	turn := func(text string) []StreamEvent {
+		return []StreamEvent{{Kind: EventText, Text: text}, {Kind: EventPending}, {Kind: EventDone}}
+	}
+	replay := func(events []StreamEvent) <-chan StreamEvent {
+		ch := make(chan StreamEvent, len(events))
+		for _, e := range events {
+			ch <- e
+		}
+		close(ch)
+		return ch
+	}
+	for _, method := range []string{a2a.MethodV1SendMessage, a2a.MethodV1SendStreamingMessage} {
+		var turns []string
+		conv := &pausedConv{mockResumableStreamConv: &mockResumableStreamConv{}}
+		conv.sendFunc = func(context.Context, any) (SendResult, error) {
+			turns = append(turns, "new")
+			return &mockSendResult{hasPending: true}, nil
+		}
+		conv.streamFunc = func(context.Context, any) <-chan StreamEvent {
+			turns = append(turns, "new")
+			return replay(turn("started"))
+		}
+		conv.resumeStreamFn = func(context.Context) <-chan StreamEvent {
+			turns = append(turns, "resumed")
+			return replay(turn("going"))
+		}
+		_, ts := newTestServer(func(string) (Conversation, error) { return conv, nil })
+		say := func(taskID string) string {
+			msg := userMessage("ctx")
+			msg.TaskID = taskID
+			resp := rawRPC(t, ts, "1.0", method, a2a.SendMessageRequest{Message: msg})
+			if method == a2a.MethodV1SendMessage {
+				return decodeTaskResult(t, rawRPCResult(t, resp)).ID
+			}
+			_, events := rawStream(t, resp)
+			return events[0]["task"].(map[string]any)["id"].(string)
+		}
+		first := say("")
+		conv.paused = true
+		say("")
+		conv.paused = false
+		say(first)
+		conv.paused = true
+		if method == a2a.MethodV1SendMessage {
+			conv.mockResumableStreamConv.resumeStreamFn = nil
+			assert.Equal(t, first, say(first))
+			assert.Equal(t, []string{"new", "new", "new"}, turns, "Resume, not Send")
+		} else {
+			assert.Equal(t, first, say(first))
+			assert.Equal(t, []string{"new", "new", "new", "resumed"}, turns)
+		}
+		ts.Close()
+	}
+}

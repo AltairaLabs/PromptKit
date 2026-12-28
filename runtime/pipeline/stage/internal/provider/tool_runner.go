@@ -700,11 +700,11 @@ func (r *ToolRunner) executeSingleToolCall(
 	r.emitToolStarted(ctx, toolCall, labels, rr)
 
 	startTime := time.Now()
+	ctx = tools.WithCallID(ctx, toolCall.ID)
 	// The registry admits the call under ToolPolicy.MaxCallsPerMinute once its
 	// own checks pass, immediately before the executor runs it.
 	admission := r.callRateAdmission(toolCall)
 	call := r.registryCall(toolCall)
-	ctx = tools.WithCallID(ctx, call.ID)
 	if refused.made != nil {
 		call.CallTool = r.toolCaller(toolCall.ID, rr, refused)
 		call.Shortened = r.shortened
@@ -792,18 +792,16 @@ func (r *ToolRunner) toolRequest(toolCall types.MessageToolCall, tool *tools.Too
 
 // registryCall is the registry request for a tool call: the call with the
 // conversation's caller and the run, session and conversation it is made in.
-//
-// Its ID is the one it is answered by if its executor leaves it pending
-// (ProviderConfig.HeldCallID).
 func (r *ToolRunner) registryCall(toolCall types.MessageToolCall) tools.ToolCall {
-	id := toolCall.ID
+	answerID := toolCall.ID
 	if r.Config.HeldCallID != nil {
 		var args map[string]any
 		_ = json.Unmarshal(toolCall.Args, &args) // the registry reports arguments that are no object
-		id = r.Config.HeldCallID(toolCall.ID, toolCall.Name, args)
+		answerID = r.Config.HeldCallID(toolCall.ID, toolCall.Name, args)
 	}
 	return tools.ToolCall{
-		Name: toolCall.Name, Args: toolCall.Args, ID: id, Caller: r.caller(), Origin: r.Config.Origin,
+		Name: toolCall.Name, Args: toolCall.Args, ID: toolCall.ID, AnswerID: answerID,
+		Caller: r.caller(), Origin: r.Config.Origin,
 	}
 }
 

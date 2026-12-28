@@ -749,12 +749,15 @@ func (st *runState) runFinished(resp *sdk.Response) *aguievents.RunFinishedEvent
 		opts = append(opts, aguievents.WithUsage(usage))
 	}
 	held, unfinished := resp.PendingTools(), resp.PendingSteps()
+	if pending := st.unansweredCalls(resp); len(held) == 0 && len(pending) > 0 {
+		// Even with unfinished steps: only this outcome can name the calls, and
+		// they are what the client can act on.
+		opts = append(opts, aguievents.WithOutcome(aguievents.RunFinishedOutcome{
+			Type: aguievents.RunFinishedOutcomeTypeSuccess, PendingToolCallIDs: pending,
+		}))
+		return aguievents.NewRunFinishedEventWithOptions(threadID, runID, opts...)
+	}
 	if len(held)+len(unfinished) == 0 {
-		if pending := st.unansweredCalls(resp); len(pending) > 0 {
-			opts = append(opts, aguievents.WithOutcome(aguievents.RunFinishedOutcome{
-				Type: aguievents.RunFinishedOutcomeTypeSuccess, PendingToolCallIDs: pending,
-			}))
-		}
 		return aguievents.NewRunFinishedEventWithOptions(threadID, runID, opts...)
 	}
 	interrupts := make([]aguitypes.Interrupt, len(held), len(held)+len(unfinished))

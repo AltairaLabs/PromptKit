@@ -70,26 +70,24 @@ type conversationBackend interface {
 // and a2aserver.CompletableConversation so the server can end it.
 type convAdapter struct{ c conversationBackend }
 
-// stepWaiter is the part of *Conversation that tells a message for a new turn
-// from one that asks after a turn whose steps the host has not finished.
+// stepWaiter is the part of *Conversation that knows whether its turn waits on
+// steps alone.
 type stepWaiter interface {
 	waitsOnStepsOnly(ctx context.Context) bool
 }
 
-// goesOn reports whether a message is to go on with the paused composition rather
-// than abandon it: it waits on the host's steps alone, so there is nothing a client
-// could answer.
-func (a *convAdapter) goesOn(ctx context.Context) bool {
+// ResumesOnMessage implements a2aserver.PausedConversation. While a composition
+// waits on steps its host has not finished, there is nothing a client could
+// answer, so a message to its task goes on with it ([Conversation.Resume]).
+func (a *convAdapter) ResumesOnMessage(ctx context.Context) bool {
 	w, ok := a.c.(stepWaiter)
 	return ok && w.waitsOnStepsOnly(ctx)
 }
 
-// Send implements a2aserver.Conversation. While a composition waits on steps its
-// host has not finished, a message goes on with it ([Conversation.Resume]).
+var _ a2aserver.PausedConversation = (*convAdapter)(nil)
+
+// Send implements a2aserver.Conversation.
 func (a *convAdapter) Send(ctx context.Context, message any) (a2aserver.SendResult, error) {
-	if a.goesOn(ctx) {
-		return a.Resume(ctx)
-	}
 	resp, err := a.c.Send(ctx, message)
 	if err != nil {
 		return nil, err
@@ -166,12 +164,8 @@ func (a *convAdapter) ResumeStream(ctx context.Context) <-chan a2aserver.StreamE
 // streamConvAdapter extends convAdapter with streaming support.
 type streamConvAdapter struct{ convAdapter }
 
-// Stream implements a2aserver.StreamingConversation. Like Send, it goes on with a
-// composition that waits on its host's steps.
+// Stream implements a2aserver.StreamingConversation.
 func (a *streamConvAdapter) Stream(ctx context.Context, message any) <-chan a2aserver.StreamEvent {
-	if a.goesOn(ctx) {
-		return a.ResumeStream(ctx)
-	}
 	chunks := a.c.Stream(ctx, message)
 	out := make(chan a2aserver.StreamEvent, cap(chunks))
 	go func() {

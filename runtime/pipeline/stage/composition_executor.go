@@ -364,8 +364,9 @@ func (deps CompositionExecutorDeps) executeTool(
 	if err := deps.approveToolStep(ctx, step.Tool, input, holds); err != nil {
 		return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
 	}
+	id := holds.toolStepID(step.Tool, input)
 	call := tools.ToolCall{
-		Name: step.Tool, Args: input, ID: holds.toolStepID(step.Tool, input), Caller: deps.Caller, Origin: deps.CallOrigin,
+		Name: step.Tool, Args: input, ID: id, AnswerID: id, Caller: deps.Caller, Origin: deps.CallOrigin,
 	}
 	res, err := deps.runToolStep(ctx, call, holds)
 	if !errors.Is(err, engine.ErrStepPending) {

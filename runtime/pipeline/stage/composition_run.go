@@ -46,6 +46,7 @@ type compositionRun struct {
 	Counted map[string]bool `json:"counted,omitempty"`
 	// Cleared are the tool steps' attempts that need no approval, or not any more,
 	// for a run whose steps the host's executor runs: they are not checked again.
+	// One is true once its call counted toward the workflow's limit.
 	Cleared map[string]bool `json:"cleared,omitempty"`
 	// Names maps each held call (heldCall) to its name in the conversation.
 	Names map[string]string `json:"names,omitempty"`
@@ -321,7 +322,10 @@ func (r *compositionRun) askHost(
 		}
 	}
 	result, err := r.host.ExecuteStep(ctx, req, here.do)
-	here.settleSlot(true) // it ran elsewhere, or is queued to
+	if here.slot != nil {
+		here.settleSlot(true) // it ran elsewhere, or is queued to
+		r.clear(key, true)
+	}
 	switch {
 	case err != nil && errors.Is(err, engine.ErrStepPending):
 		result = &steps.Result{Status: steps.StatusPending}
@@ -413,16 +417,18 @@ func (r *compositionRun) admitForHost(
 		return out, true, err
 	}
 	r.mu.Lock()
-	cleared := r.Cleared[key]
+	counted, cleared := r.Cleared[key]
 	r.mu.Unlock()
-	if cleared || answered != nil {
-		own.ToolCallRecorder = nil // counted when it was cleared
+	if counted || answered != nil || (!cleared && r.started(key)) {
+		// Admitted before: by this run, or by an execution of it that was lost with
+		// its process, whose steps the host knows.
+		own.ToolCallRecorder = nil
 		return nil, false, nil
 	}
 	if deps.ToolCallRecorder != nil {
 		here.slot, err = ReserveToolCallOn(deps.ToolCallRecorder)
 	}
-	if err == nil {
+	if err == nil && !cleared {
 		check, holds := deps.forAttempt(r, a, nil)
 		err = check.approveToolStep(ctx, a.Step.Tool, a.Input, holds)
 	}
@@ -432,18 +438,26 @@ func (r *compositionRun) admitForHost(
 		var pending *callsPendingError
 		if errors.As(err, &pending) {
 			pending.calls[0].Approval = true
+		} else if ctx.Err() != nil {
+			return nil, true, errors.Join(err, ctx.Err()) // cut off: it was not answered
 		}
 		r.record(key, nil, nil, err)
 		r.hand(key, nil)
 		return nil, true, err
 	}
+	r.clear(key, false)
+	return nil, false, nil
+}
+
+// clear notes that a tool step's attempt was admitted, and whether its call
+// counted toward the workflow's limit.
+func (r *compositionRun) clear(key string, counted bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.Cleared == nil {
 		r.Cleared = map[string]bool{}
 	}
-	r.Cleared[key] = true
-	return nil, false, nil
+	r.Cleared[key] = counted
 }
 
 // hand notes an attempt the run came to, or, with nil, that it has ended or that
@@ -498,6 +512,9 @@ func (p *inProcessRun) do(ctx context.Context) (*steps.Result, error) {
 	}
 	if ctx.Err() != nil && err != nil {
 		return nil, err // cut off: no outcome
+	}
+	if p.attempt.Step.Kind == composition.KindTool {
+		p.run.clear(p.attempt.Key(), true)
 	}
 	result := resultOf(out, err)
 	result.Cost, result.ToolCalls, result.Outputs = did.cost, did.calls, did.outputs

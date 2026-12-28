@@ -247,25 +247,35 @@ func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamEleme
 		t.held = nil
 		return t.send(append(before, NewMessageElement(t.stage.resultMessage(result, &from)))...)
 	}
-	ended := t.ctx.Err()
-	if ended != nil {
-		turnCtx := t.ctx
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(turnCtx), core.CanceledForwardTimeout)
-		defer func() { cancel(); t.ctx = turnCtx }()
-		t.ctx = ctx
+	if err := t.keepRun(run, waits, &from, before); err != nil {
+		return errors.Join(cutShort, err, t.ctx.Err())
 	}
-	undo, err := recordHolds(t.ctx, t.stage.deps.HoldRecorder, waits.calls)
+	return cutShort
+}
+
+// keepRun records the approvals a paused run waits for, and sends the message that
+// holds it. The end of the turn stops neither at once: the run would be lost.
+func (t *compositionTurn) keepRun(
+	run *compositionRun, waits *runWaits, from *stepsRecord, before []StreamElement,
+) error {
+	turnCtx := t.ctx
+	ctx, cancel := context.WithCancel(context.WithoutCancel(turnCtx))
+	stop := context.AfterFunc(turnCtx, func() { time.AfterFunc(core.CanceledForwardTimeout, cancel) })
+	defer func() {
+		stop()
+		cancel()
+		t.ctx = turnCtx
+	}()
+	t.ctx = ctx
+	undo, err := recordHolds(ctx, t.stage.deps.HoldRecorder, waits.calls)
 	if err != nil {
 		return fmt.Errorf("composition %q: %w", t.stage.name, err)
 	}
-	delivered, err := t.pause(run, waits, &from, before)
+	delivered, err := t.pause(run, waits, from, before)
 	if !delivered {
 		undo()
 	}
-	if ended != nil {
-		return errors.Join(cutShort, ended)
-	}
-	return errors.Join(cutShort, err)
+	return err
 }
 
 // pause sends before and what ends a turn whose run waits. It reports whether
@@ -375,6 +385,9 @@ func (s *CompositionStage) execute(
 	}
 	if run.cutShort(execErr) && ctx.Err() != nil {
 		return nil, run.leftWaiting(), fmt.Errorf("composition %q: %w", s.name, execErr)
+	}
+	if execErr != nil && run.stopped != nil {
+		execErr = errors.Join(execErr, run.stopped) // another step failed for good
 	}
 	if s.emitter != nil {
 		s.emitter.CompositionCompleted(s.name, result, execErr, time.Since(start).Milliseconds())
