@@ -734,8 +734,15 @@ var _ = mxRegister(&mxFeature{
 	check: func(t *testing.T, obs *mxObs) {
 		e := mxObsvState(obs.env).origin
 		require.NotNil(t, e, "late ran")
+		calls := e.calls()
+		for i := range calls { // a composition's step also names its attempt, under a run's random ID
+			if obs.env.is("composition") {
+				assert.Regexp(t, `^[^/]+/[^/]+#1$`, calls[i].Origin.StepAttempt)
+				calls[i].Origin.StepAttempt = ""
+			}
+		}
 		assert.Equal(t, []mxObsvOrigin{{Caller: mxObsvCaller,
-			Origin: tools.CallOrigin{SessionID: obs.conv.ID(), ConversationID: obs.conv.ID()}}}, e.calls(),
+			Origin: tools.CallOrigin{SessionID: obs.conv.ID(), ConversationID: obs.conv.ID()}}}, calls,
 			"the executor ran the call once, for the caller, in the conversation")
 		assert.JSONEq(t, `{"ok":true}`, obs.results["mx-obsv-who"], "the model gets the executor's answer")
 	},

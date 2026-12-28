@@ -1106,22 +1106,48 @@ func (conv *Conversation) newApprovalGate() tools.ApprovalGate {
 			return nil, nil // approval not required — execute normally
 		}
 
-		if conv.pendingStore == nil {
-			return nil, holdNotRecorded(errors.New("no pending store"))
-		}
-		pending := &sdktools.PendingToolCall{
-			ID:             callID,
-			ConversationID: conv.ID(),
-			Name:           name,
-			Arguments:      args,
-			Reason:         info.Reason,
-			Message:        info.Message,
-		}
-		if err := conv.pendingStore.Add(ctx, pending); err != nil {
-			return nil, holdNotRecorded(err)
+		if err := conv.recordHold(ctx, callID, name, args, info); err != nil {
+			return nil, err
 		}
 
 		return info, nil
+	}
+}
+
+// recordHold puts a held call in the pending store.
+func (conv *Conversation) recordHold(
+	ctx context.Context, callID, name string, args map[string]any, info *tools.PendingToolInfo,
+) error {
+	if conv.pendingStore == nil {
+		return holdNotRecorded(errors.New("no pending store"))
+	}
+	pending := &sdktools.PendingToolCall{
+		ID:             callID,
+		ConversationID: conv.ID(),
+		Name:           name,
+		Arguments:      args,
+		Reason:         info.Reason,
+		Message:        info.Message,
+	}
+	if err := conv.pendingStore.Add(ctx, pending); err != nil {
+		return holdNotRecorded(err)
+	}
+	return nil
+}
+
+// stepHoldRecorder keeps the calls a composition's steps hold in the pending
+// store (stage.HoldRecorder).
+type stepHoldRecorder struct{ conv *Conversation }
+
+// RecordHold implements stage.HoldRecorder.
+func (r stepHoldRecorder) RecordHold(ctx context.Context, held *tools.PendingToolExecution) error {
+	return r.conv.recordHold(ctx, held.CallID, held.ToolName, held.Args, held.PendingInfo)
+}
+
+// WithdrawHold implements stage.HoldRecorder.
+func (r stepHoldRecorder) WithdrawHold(ctx context.Context, callID string) {
+	if _, _, err := r.conv.pendingStore.Claim(ctx, r.conv.ID(), callID); err != nil {
+		logger.Error("a failed composition's held call could not be withdrawn", "call_id", callID, "error", err)
 	}
 }
 

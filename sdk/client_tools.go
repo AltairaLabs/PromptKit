@@ -599,7 +599,7 @@ func (c *Conversation) buildToolResultMessagesFrom(
 
 	toolMsgs := make([]types.Message, 0, len(resolutions))
 	for _, res := range resolutions {
-		toolMsgs = append(toolMsgs, types.NewToolResultMessage(c.resumeResult(ctx, calls, res)))
+		toolMsgs = append(toolMsgs, answerMessage(history, res, c.resumeResult(ctx, calls, res)))
 	}
 	c.settled(resolutions)
 

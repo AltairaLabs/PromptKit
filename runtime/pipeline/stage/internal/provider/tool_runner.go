@@ -31,6 +31,8 @@ import (
 type ToolRunnerConfig struct {
 	ApprovalGate    tools.ApprovalGate
 	ApprovalChecker tools.ApprovalChecker
+	// HeldCallID is ProviderConfig.HeldCallID.
+	HeldCallID func(providerID, tool string, args map[string]any) string
 	// CallRate is the window ToolPolicy.MaxCallsPerMinute counts calls in:
 	// the stage's resolved window (ProviderConfig.CallRate, or its own).
 	CallRate *CallRateWindow
@@ -907,6 +909,9 @@ func (r *ToolRunner) buildPendingResult(
 			ToolName: toolCall.Name,
 			Args:     argsMap,
 		}
+		if r.Config.HeldCallID != nil {
+			reqData.CallID = r.Config.HeldCallID(toolCall.ID, toolCall.Name, argsMap)
+		}
 		if asyncResult.PendingInfo != nil {
 			reqData.ConsentMsg = asyncResult.PendingInfo.Message
 			if cats, ok := asyncResult.PendingInfo.Metadata["categories"].([]string); ok {
@@ -1690,7 +1695,9 @@ func (t *ToolTurn) loopNudges(looping []types.MessageToolCall) []types.Message {
 				"executed again — the result will not change. Stop repeating this exact call: change the "+
 				"arguments, use a different tool, or finish the task.",
 			tc.Name, threshold)
-		nudges = append(nudges, types.NewToolResultMessage(types.NewTextToolResult(tc.ID, tc.Name, msg)))
+		nudge := types.NewToolResultMessage(types.NewTextToolResult(tc.ID, tc.Name, msg))
+		nudge.Meta = map[string]any{types.MetaCallIgnored: true}
+		nudges = append(nudges, nudge)
 	}
 	return nudges
 }

@@ -496,6 +496,11 @@ type CallOrigin struct {
 	SessionID string
 	// ConversationID is the conversation the call is made in.
 	ConversationID string
+	// StepAttempt names the attempt at a composition's step that makes the call,
+	// within its run: "<run>/builds[api]#2" (the RFC 0019 dispatch key). Another
+	// attempt has another, so a tool that is given the same one twice, for the
+	// same call, can tell a repeat. Empty outside a composition.
+	StepAttempt string
 }
 
 // ToolResult represents the result of a tool execution

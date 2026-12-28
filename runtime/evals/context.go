@@ -244,9 +244,13 @@ func ExtractToolCalls(messages []types.Message) []ToolCallRecord {
 			continue
 		}
 		for _, tc := range messages[i].ToolCalls {
-			toolCalls = append(toolCalls, buildToolCallRecord(tc, i, results[call]))
-			toolCalls = append(toolCalls, nestedCallRecords(i, results[call])...)
+			result := results[call]
 			call++
+			if result != nil && result.Meta[types.MetaHeldAgain] != nil {
+				continue // the message that makes it again counts
+			}
+			toolCalls = append(toolCalls, buildToolCallRecord(tc, i, result))
+			toolCalls = append(toolCalls, nestedCallRecords(i, result)...)
 		}
 		toolCalls = append(toolCalls, nestedCallRecords(i, &messages[i])...)
 	}

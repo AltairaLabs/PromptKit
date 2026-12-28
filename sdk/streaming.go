@@ -705,9 +705,14 @@ func buildPendingClientToolFromExecution(pt *tools.PendingToolExecution) Pending
 	}
 	if pt.PendingInfo != nil {
 		pct.ConsentMsg = pt.PendingInfo.Message
-		if cats, ok := pt.PendingInfo.Metadata["categories"]; ok {
-			if catSlice, ok := cats.([]string); ok {
-				pct.Categories = catSlice
+		switch cats := pt.PendingInfo.Metadata["categories"].(type) {
+		case []string:
+			pct.Categories = cats
+		case []any: // a call a paused composition stored and lists again
+			for _, cat := range cats {
+				if name, ok := cat.(string); ok {
+					pct.Categories = append(pct.Categories, name)
+				}
 			}
 		}
 	}

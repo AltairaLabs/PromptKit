@@ -197,11 +197,6 @@ var _ = mxRegister(&mxFeature{
 		}
 	},
 	calls: []types.MessageToolCall{mxToolsCall("mxt-ref", "mxt_refund", 3)},
-	notApplicable: map[string]string{
-		"kind:composition": "a composition agent step cannot wait for an approval: the step fails with " +
-			"stage.ErrCompositionToolNeedsApproval (runtime/pipeline/stage/internal/core/errors.go:51; " +
-			"docs/src/content/docs/concepts/compositions.md, retry section)",
-	},
 	check: func(t *testing.T, obs *mxObs) {
 		rec := mxToolsRec(obs.env)
 		want := sdktools.PendingToolCall{ID: "mxt-ref", ConversationID: obs.conv.ID(), Name: "mxt_refund",

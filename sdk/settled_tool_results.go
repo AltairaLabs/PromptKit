@@ -8,6 +8,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
@@ -27,6 +28,34 @@ type toolResultMessageSubmitter interface {
 	SubmitToolResultMessages(
 		ctx context.Context, responses []providers.ToolResponse, results []types.MessageToolResult,
 	) error
+}
+
+// answerMessage is the message that gives result, what a model is told of res. For
+// a paused composition it carries res itself too: the call may be a tool step's,
+// whose output is the result as it is.
+func answerMessage(
+	history []types.Message, res *sdktools.ToolResolution, result types.MessageToolResult,
+) types.Message {
+	msg := types.NewToolResultMessage(result)
+	if !pausedOnComposition(history) {
+		return msg
+	}
+	msg.SetCallAnswer(&types.CallAnswer{
+		Result: res.ResultJSON, Rejected: res.Rejected,
+		Budget: errors.Is(res.Error, limits.ErrBudgetExhausted), Limit: limits.ExhaustedLimit(res.Error),
+	})
+	return msg
+}
+
+// pausedOnComposition reports whether the last assistant message in history, whose
+// calls are being answered, holds a paused composition.
+func pausedOnComposition(history []types.Message) bool {
+	for i := len(history) - 1; i >= 0; i-- {
+		if history[i].Role == roleAssistant {
+			return history[i].Meta[types.MetaCompositionRun] != nil
+		}
+	}
+	return false
 }
 
 // continuedResult is the tool result Continue and ContinueDuplex give the

@@ -846,8 +846,18 @@ func TestCompositionExecutor_ApprovalHeldToolFailsTheStep(t *testing.T) {
 	assert.Nil(t, out)
 }
 
-// A step held for approval is not retried, even with `retry: {}`: another
-// attempt repeats the step's rounds and meets the same hold.
+// executeStage runs cs's composition on input, and returns the calls it waits on.
+func executeStage(cs *CompositionStage, input json.RawMessage) ([]*waitingCall, error) {
+	run, err := newCompositionRun(cs.comp, input)
+	if err != nil {
+		return nil, err
+	}
+	_, open, err := cs.execute(context.Background(), run)
+	return open, err
+}
+
+// A step held for approval waits. It is not retried, even with `retry: {}`:
+// another attempt repeats the step's rounds and meets the same hold.
 func TestCompositionStage_ApprovalHeldStepIsNotRetried(t *testing.T) {
 	reg := prompt.NewRegistryWithRepository(newMockRepo())
 	require.NoError(t, reg.RegisterConfig("a", &prompt.Config{Spec: prompt.Spec{
@@ -868,14 +878,11 @@ func TestCompositionStage_ApprovalHeldStepIsNotRetried(t *testing.T) {
 	}}}
 	rec := NewCompositionRecorder()
 
-	_, err := NewCompositionStageWithRecorder("c", comp, deps, rec).eng.
-		Execute(context.Background(), comp, json.RawMessage(`"look it up"`))
+	open, err := executeStage(NewCompositionStageWithRecorder("c", comp, deps, rec), json.RawMessage(`"look it up"`))
 
-	require.ErrorIs(t, err, ErrCompositionToolNeedsApproval)
-	assert.Equal(t, `step "s": tool "search": `+ErrCompositionToolNeedsApproval.Error(), err.Error())
+	require.NoError(t, err)
+	require.Len(t, open, 1)
+	assert.Equal(t, "search", open[0].Pending.ToolName)
 	assert.Equal(t, 1, prov.callCount())
-	snap := rec.Snapshot()
-	require.NotNil(t, snap)
-	require.Len(t, snap.Steps, 1)
-	assert.Equal(t, 1, snap.Steps[0].Attempt)
+	assert.Nil(t, rec.Snapshot(), "a step that waits has not completed")
 }

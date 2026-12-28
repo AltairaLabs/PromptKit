@@ -49,6 +49,9 @@ type CompositionRecorder struct {
 	parallel    map[string]string
 	emitter     *events.Emitter
 	stepRecords []CompositionStepRecord
+	// run is the run being executed: events it has emitted before are not
+	// emitted again. Nil emits every event.
+	run *compositionRun
 }
 
 var _ engine.Recorder = (*CompositionRecorder)(nil)
@@ -74,6 +77,26 @@ func (r *CompositionRecorder) SetEmitter(em *events.Emitter) {
 	r.emitter = em
 }
 
+// newEvent returns the emitter to report an event of the step id with, or nil:
+// without one, and for an event the run emitted before it was paused. Call it
+// without holding r.mu.
+func (r *CompositionRecorder) newEvent(event, id string) *events.Emitter {
+	r.mu.Lock()
+	em, run := r.emitter, r.run
+	r.mu.Unlock()
+	if run != nil && !run.firstReport(event, id) {
+		return nil
+	}
+	return em
+}
+
+// setRun sets the run the next events belong to.
+func (r *CompositionRecorder) setRun(run *compositionRun) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.run = run
+}
+
 // Reset clears all recorded data (called per turn). Does NOT clear the emitter.
 func (r *CompositionRecorder) Reset() {
 	r.mu.Lock()
@@ -86,10 +109,7 @@ func (r *CompositionRecorder) Reset() {
 
 // RecordStepStarted implements engine.Recorder.
 func (r *CompositionRecorder) RecordStepStarted(id, kind string, input json.RawMessage) {
-	r.mu.Lock()
-	em := r.emitter
-	r.mu.Unlock()
-	if em != nil {
+	if em := r.newEvent("started", id); em != nil {
 		em.CompositionStepStarted(id, kind, input)
 	}
 }
@@ -102,9 +122,8 @@ func (r *CompositionRecorder) RecordStepCompleted(id, kind string, input, output
 		ID: id, Kind: kind, Attempt: attempt, Output: output,
 		ErrorKind: limits.ErrorKind(err), Limit: limits.ExhaustedLimit(err),
 	})
-	em := r.emitter
 	r.mu.Unlock()
-	if em != nil {
+	if em := r.newEvent("completed", id); em != nil {
 		em.CompositionStepCompleted(id, kind, input, output, attempt, err)
 	}
 }
@@ -142,9 +161,8 @@ func (r *CompositionRecorder) Snapshot() *CompositionSnapshot {
 func (r *CompositionRecorder) RecordBranch(id, taken string) {
 	r.mu.Lock()
 	r.branches[id] = taken
-	em := r.emitter
 	r.mu.Unlock()
-	if em != nil {
+	if em := r.newEvent("branch", id); em != nil {
 		em.CompositionBranchEvaluated(id, taken)
 	}
 }
@@ -153,9 +171,8 @@ func (r *CompositionRecorder) RecordBranch(id, taken string) {
 func (r *CompositionRecorder) RecordParallel(id string, branches []engine.NamedOutput) {
 	r.mu.Lock()
 	r.parallel[id] = parallelStatusComplete
-	em := r.emitter
 	r.mu.Unlock()
-	if em != nil {
+	if em := r.newEvent("parallel", id); em != nil {
 		evBranches := make([]events.CompositionParallelBranch, len(branches))
 		for i, o := range branches {
 			evBranches[i] = events.CompositionParallelBranch{ID: o.ID, Status: parallelStatusComplete}

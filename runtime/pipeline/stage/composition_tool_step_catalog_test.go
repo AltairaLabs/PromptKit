@@ -127,7 +127,7 @@ func (e *pendingStepExecutor) ExecuteAsync(
 	return &tools.ToolExecutionResult{Status: tools.ToolStatusPending}, nil
 }
 
-// A tool step whose tool is held for approval is not retried, even with
+// A tool step whose tool is held for approval waits. It is not retried, even with
 // `retry: {}`: another attempt meets the same hold.
 func TestCompositionStage_ApprovalHeldToolStepIsNotRetried(t *testing.T) {
 	reg := tools.NewRegistry()
@@ -143,15 +143,11 @@ func TestCompositionStage_ApprovalHeldToolStepIsNotRetried(t *testing.T) {
 	}}}
 	rec := NewCompositionRecorder()
 
-	_, err = NewCompositionStageWithRecorder("c", comp, deps, rec).eng.
-		Execute(context.Background(), comp, json.RawMessage(`{}`))
+	open, err := executeStage(NewCompositionStageWithRecorder("c", comp, deps, rec), json.RawMessage(`{}`))
 
-	require.ErrorIs(t, err, errToolFailed)
-	assert.Equal(t, `step "t": tool "approve_me": tool reported failure: a tool step cannot wait for approval`,
-		err.Error())
+	require.NoError(t, err)
+	require.Len(t, open, 1)
+	assert.Equal(t, "approve_me", open[0].Pending.ToolName)
 	assert.Equal(t, 1, pending.calls)
-	snap := rec.Snapshot()
-	require.NotNil(t, snap)
-	require.Len(t, snap.Steps, 1)
-	assert.Equal(t, 1, snap.Steps[0].Attempt)
+	assert.Nil(t, rec.Snapshot(), "a step that waits has not completed")
 }

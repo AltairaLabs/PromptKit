@@ -831,7 +831,7 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 	// Build tool result messages from resolutions
 	toolMsgs := make([]types.Message, 0, len(resolutions))
 	for _, res := range resolutions {
-		toolMsgs = append(toolMsgs, types.NewToolResultMessage(c.continuedResult(ctx, calls, res)))
+		toolMsgs = append(toolMsgs, answerMessage(history, res, c.continuedResult(ctx, calls, res)))
 	}
 	c.settled(resolutions)
 
