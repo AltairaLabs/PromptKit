@@ -1,0 +1,18 @@
+description: barrier maps each key to its output.
+pack: pack.yaml
+composition: barrier
+input:
+  services:
+    - { name: api, repo: r/api }
+    - { name: web, repo: r/web }
+    - { name: db, repo: r/db }
+outputs:
+  "builds[api]": { service: api }
+  "builds[web]": { service: web }
+  "builds[db]": { service: db }
+completion_order: ["builds[db]", "builds[web]", "builds[api]"]
+expect:
+  status: succeeded
+  started: ["builds[api]", "builds[web]", "builds[db]"]
+  step_output:
+    builds: { by_name: { api: { service: api }, web: { service: web }, db: { service: db } } }

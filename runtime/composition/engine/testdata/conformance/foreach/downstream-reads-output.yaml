@@ -1,0 +1,21 @@
+description: A later step reads the merged output.
+pack: pack.yaml
+composition: downstream
+input:
+  services:
+    - { name: api, repo: r/api }
+    - { name: web, repo: r/web }
+    - { name: db, repo: r/db }
+outputs:
+  "builds[api]": { service: api }
+  "builds[web]": { service: web }
+  "builds[db]": { service: db }
+  summary: done
+expect:
+  status: succeeded
+  started: ["builds[api]", "builds[web]", "builds[db]", summary]
+  step_output:
+    builds: { reports: [{ service: api }, { service: web }, { service: db }] }
+    summary: done
+  step_input:
+    summary: [{ service: api }, { service: web }, { service: db }]

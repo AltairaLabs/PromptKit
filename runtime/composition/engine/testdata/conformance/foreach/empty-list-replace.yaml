@@ -1,0 +1,9 @@
+description: An empty list is not an error. replace gives its empty value.
+pack: pack.yaml
+composition: replace
+input: { services: [] }
+expect:
+  status: succeeded
+  started: []
+  step_output:
+    builds: { last: null }

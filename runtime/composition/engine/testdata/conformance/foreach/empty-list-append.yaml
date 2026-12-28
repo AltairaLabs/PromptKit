@@ -1,0 +1,9 @@
+description: An empty list is not an error. append gives its empty value.
+pack: pack.yaml
+composition: append
+input: { services: [] }
+expect:
+  status: succeeded
+  started: []
+  step_output:
+    builds: { reports: [] }

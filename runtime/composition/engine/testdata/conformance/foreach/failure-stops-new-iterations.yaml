@@ -1,0 +1,16 @@
+description: After an iteration fails, no iteration that has not started may start.
+pack: pack.yaml
+composition: append
+input:
+  services:
+    - { name: api, repo: r/api }
+    - { name: web, repo: r/web }
+    - { name: db, repo: r/db }
+outputs:
+  "builds[api]": { service: api }
+failures: ["builds[web]"]
+start_order: ["builds[api]", "builds[web]", "builds[db]"]
+expect:
+  status: failed
+  failed_step: builds
+  started: ["builds[api]", "builds[web]"]

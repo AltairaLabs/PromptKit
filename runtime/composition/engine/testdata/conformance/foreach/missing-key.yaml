@@ -1,0 +1,12 @@
+description: An element whose key does not resolve fails the step before any iteration starts.
+pack: pack.yaml
+composition: append
+input:
+  services:
+    - { name: api, repo: r/api }
+    - { repo: r/web }
+    - { name: db, repo: r/db }
+expect:
+  status: failed
+  failed_step: builds
+  started: []
