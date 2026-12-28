@@ -209,7 +209,7 @@ Waits until an event from outside is delivered to the run, such as a person's ap
 - id: approval
   kind: await_event
   event: release_approved
-  payload_schema: schemas/approval.json   # a JSON Schema file, relative to the pack
+  payload_schema: schemas/approval.json   # relative to the pack; draft 2020-12 or draft-07
 - id: merge
   kind: tool
   tool: open_pr

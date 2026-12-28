@@ -121,18 +121,21 @@ type Turn struct {
 	waits []Wait
 }
 
-// Begin says that the turn executes run.
-func (t *Turn) Begin(run string) {
+// Begin says that the turn executes run. waits are the steps that waited when the run
+// paused, and still do: the turn may take a while to come to them again.
+func (t *Turn) Begin(run string, waits []Wait) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.open, t.run, t.waits = true, run, nil
+	t.open, t.run, t.waits = true, run, slices.Clone(waits)
 }
 
 // Waits adds a step that has come to wait.
 func (t *Turn) Waits(w Wait) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.waits = append(t.waits, w)
+	if !slices.ContainsFunc(t.waits, func(had Wait) bool { return had.Step == w.Step }) {
+		t.waits = append(t.waits, w)
+	}
 }
 
 // End says that the turn has executed its run.

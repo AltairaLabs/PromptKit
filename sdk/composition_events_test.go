@@ -135,9 +135,9 @@ func TestDeliverEvent_WaitsAndGoesOn(t *testing.T) {
 		"other name": {EventDelivery{ID: "d1", Event: "cancelled", Payload: 1}, `no step waits for "cancelled"`},
 		"other step": {approvedBy("d1", "ann", "merge"), `step "merge" does not wait for "approved"`},
 		"payload": {EventDelivery{ID: "d1", Event: "approved", Payload: map[string]any{"approver": 42}},
-			`the payload does not conform to the schema of step "approval": approver: Invalid type`},
+			`the payload does not conform to the schema of step "approval": validating root: validating /properties/approver: type: 42 has type "integer"`},
 		"no payload": {EventDelivery{ID: "d1", Event: "approved"},
-			`the payload does not conform to the schema of step "approval": (root): Invalid type`},
+			`the payload does not conform to the schema of step "approval": `},
 	} {
 		err := conv.DeliverEvent(ctx, tt.event)
 		require.ErrorIs(t, err, ErrEventRejected, name)
@@ -296,6 +296,7 @@ func TestDeliverEvent_SchemaMustResolve(t *testing.T) {
 		"not a schema": {`{"type": 7}`, `payload_schema "approval.json"`},
 		"external":     {`{"$ref": "https://example.com/x.json"}`, "references an external document"},
 		"empty":        {``, "the schema is empty"},
+		"other draft":  {`{"$schema": "http://json-schema.org/draft-04/schema#"}`, "supported versions: draft-07 and draft 2020-12"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := OpenComposition(writeEventsPack(t, tt.schema), "nested", WithProvider(newWorkingProvider()))
@@ -524,6 +525,21 @@ func TestDeliverEvent_StaysWithTheRun(t *testing.T) {
 			string(resp.CompositionOutput()))
 	}
 
+	// The next fork has the ID of the one before, and none of its events.
+	_, err = conv.Send(ctx, `{"services": ["c"]}`)
+	require.NoError(t, err)
+	first, err := conv.Fork()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = first.Close() })
+	require.NoError(t, first.DeliverEvent(ctx, approvedBy("d3", "eve", "")))
+	second, err := conv.Fork()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = second.Close() })
+	require.Equal(t, first.ID(), second.ID())
+	resp, err = second.Resume(ctx)
+	require.NoError(t, err)
+	assert.Len(t, resp.PendingSteps(), 1)
+
 	j := newJournal()
 	host := &failingAfter{j.executor(func(req *steps.Request) bool { return req.Step.Kind == "await_event" }), 2}
 	conv = open("nested", WithStepExecutor(host))
@@ -554,6 +570,7 @@ func TestDeliverEvent_TwoProcesses(t *testing.T) {
 	err = late.DeliverEvent(ctx, approvedBy("d2", "eve", ""))
 	require.ErrorIs(t, err, ErrEventRejected)
 	require.ErrorContains(t, err, `step "approval" has been given another`)
+	require.ErrorIs(t, late.DeliverEvent(ctx, approvedBy("d2", "eve", "")), ErrEventRejected, "the retry is no repeat")
 	resp, err := open(store).Resume(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, `"ANN"`, resp.Text())
@@ -587,4 +604,44 @@ func TestDeliverEvent_WhatItNeeds(t *testing.T) {
 	require.NoError(t, os.Remove(filepath.Join(filepath.Dir(path), "approval.json")))
 	_, err = Evaluate(context.Background(), EvaluateOpts{PackPath: path, SkipSchemaValidation: true})
 	require.NoError(t, err)
+}
+
+// A step that waited when the run paused still does while a Resume is busy with the
+// steps before it.
+func TestDeliverEvent_WhileResumeIsBusyElsewhere(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "approval.json"), []byte(approvalSchema), 0o600))
+	path := filepath.Join(dir, "two.pack.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{
+		"id": "two", "name": "two", "version": "v1.0.0",
+		"template_engine": {"version": "v1", "syntax": "{{variable}}"},
+		"prompts": {"worker": {"id": "worker", "name": "worker", "version": "v1.0.0", "system_template": "Do."}},
+		"compositions": {"flow": {"version": 1, "output": "b", "steps": [
+			{"id": "start", "kind": "prompt", "prompt_task": "worker", "input": "start"},
+			{"id": "a", "kind": "await_event", "event": "approved", "payload_schema": "approval.json", "depends_on": ["start"]},
+			{"id": "merge", "kind": "prompt", "prompt_task": "worker", "input": "merge", "depends_on": ["a"]},
+			{"id": "b", "kind": "await_event", "event": "approved", "payload_schema": "approval.json", "depends_on": ["start"]}
+		]}}}`), 0o600))
+	p := newWorkingProvider()
+	conv := openEvents(t, path, "flow", p)
+	resp, err := conv.Send(ctx, "go")
+	require.NoError(t, err)
+	require.Len(t, resp.PendingSteps(), 2)
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("1", "ann", "a")))
+	delivered := make(chan error, 1)
+	p.during = func(string) {
+		go func() { delivered <- conv.DeliverEvent(ctx, approvedBy("2", "bob", "")) }()
+		select {
+		case err := <-delivered:
+			t.Errorf("answered before the turn ended: %v", err)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	_, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	require.NoError(t, <-delivered)
+	resp, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"approver": "bob"}`, string(resp.CompositionOutput()))
 }

@@ -6,36 +6,44 @@ import (
 	"testing"
 )
 
-func TestJSONSchema(t *testing.T) {
+func TestCompileJSONSchema_Refuses(t *testing.T) {
 	for schema, want := range map[string]string{
 		``:                               "the schema is empty",
-		`{`:                              "unexpected EOF",
-		`{"type": 7}`:                    "type",
+		`{`:                              "reading the schema: ",
+		`{"type": 7}`:                    "reading the schema: ",
 		`{"$ref": "file:///etc/passwd"}`: "references an external document",
+		`{"$ref": "#/$defs/gone"}`:       "gone",
+		`{"$schema": "http://json-schema.org/draft-04/schema#"}`: "supported versions: draft-07 and draft 2020-12",
 	} {
 		if _, err := CompileJSONSchema(json.RawMessage(schema)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("CompileJSONSchema(%s) = %v, want %q", schema, err, want)
 		}
 	}
-	s, err := CompileJSONSchema(json.RawMessage(
-		`{"$defs": {"n": {"type": "string"}}, "type": "object", "required": ["a", "b"], "properties": {"a": {"$ref": "#/$defs/n"}}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for doc, want := range map[string][]string{
-		`{"a": "x", "b": 1}`:      nil,
-		`{"a": 1}`:                {"b is required", "a: Invalid type", "; "},
-		`null`:                    {"Invalid type"},
-		`{`:                       {"not valid JSON"},
-		`{"a": "x", "b": 1} more`: {"not valid JSON"},
+}
+
+func TestJSONSchema_Validate(t *testing.T) {
+	const body = `"$defs": {"n": {"type": "string"}}, "type": "object", "required": ["a"],
+		"properties": {"a": {"$ref": "#/$defs/n"}, "n": {"type": "integer"}}`
+	for schema, docs := range map[string]map[string]bool{
+		`{` + body + `}`: {
+			`{"a": "x", "n": 3}`: true, `{"n": 1}`: false, `{"a": 1}`: false, `{"a": "x", "n": 1.5}`: false,
+			`null`: false, `{`: false, `{"a": "x"} more`: false, ``: false,
+		},
+		`{"$schema": "http://json-schema.org/draft-07/schema#", ` + body + `}`: {`{"a": "x"}`: true, `{"a": 1}`: false},
+		// Keywords that came after draft-07.
+		`{"$schema": "https://json-schema.org/draft/2020-12/schema", "dependentRequired": {"override": ["reason"]}}`: {
+			`{"override": true, "reason": "r"}`: true, `{"override": true}`: false,
+		},
+		`{"prefixItems": [{"type": "string"}]}`: {`["a", 1]`: true, `[1]`: false},
 	} {
-		err := s.Validate(json.RawMessage(doc))
-		if (err == nil) != (want == nil) {
-			t.Errorf("Validate(%s) = %v", doc, err)
+		s, err := CompileJSONSchema(json.RawMessage(schema))
+		if err != nil {
+			t.Errorf("CompileJSONSchema(%s) = %v", schema, err)
+			continue
 		}
-		for _, part := range want {
-			if err != nil && !strings.Contains(err.Error(), part) {
-				t.Errorf("Validate(%s) = %v, want %q in it", doc, err, part)
+		for doc, conforms := range docs {
+			if err := s.Validate(json.RawMessage(doc)); (err == nil) != conforms {
+				t.Errorf("%s: Validate(%s) = %v, want it to conform: %v", schema, doc, err, conforms)
 			}
 		}
 	}

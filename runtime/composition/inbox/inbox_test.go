@@ -91,12 +91,17 @@ func TestTurn(t *testing.T) {
 		}
 	}
 	refuses(false)
-	turn.Begin("r")
+	turn.Begin("r", nil)
 	refuses(true)
 	turn.Waits(Wait{Step: "s", Event: "e", Schema: number(t)})
 	refuses(false)
-	turn.Begin("next")
+	turn.Begin("next", nil)
 	refuses(true)
+	paused := []Wait{{Step: "s", Event: "e", Schema: number(t)}}
+	turn.Begin("resumed", paused)
+	refuses(false)
+	turn.Waits(paused[0]) // the turn has come to it
+	refuses(false)
 	turn.End()
 	refuses(false)
 }

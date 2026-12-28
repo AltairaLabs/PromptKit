@@ -1,6 +1,8 @@
 package file
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -175,4 +177,21 @@ func TestConvLock_StableIdentity(t *testing.T) {
 	assert.Same(t, l1, l2, "convLock returns the same mutex for the same id")
 	l3 := s.convLock("conv-2")
 	assert.NotSame(t, l1, l3, "different ids get different mutexes")
+}
+
+// A record that could not be read back is refused, and the file stays readable.
+func TestAppendList_RefusesWhatItCannotRead(t *testing.T) {
+	ctx := context.Background()
+	store, err := NewStore(Options{Root: t.TempDir()})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	largest := bytes.Repeat([]byte("x"), scanLineMax-1)
+	require.NoError(t, store.AppendList(ctx, "c", "l", [][]byte{largest}))
+	require.ErrorContains(t, store.AppendList(ctx, "c", "l", [][]byte{append(largest, 'x')}), "is over the limit of 8388607")
+	require.NoError(t, store.AppendList(ctx, "c", "l", [][]byte{[]byte("after")}))
+	items, err := store.LoadList(ctx, "c", "l")
+	require.NoError(t, err)
+	require.Len(t, items, 2)
+	assert.Equal(t, largest, items[0])
+	assert.Equal(t, "after", string(items[1]))
 }

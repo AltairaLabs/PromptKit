@@ -109,16 +109,11 @@ func (c *Conversation) acceptEvent(ctx context.Context, d *inbox.Delivery) error
 	if err != nil {
 		return err
 	}
-	raw, err := json.Marshal(taken)
-	if err != nil {
-		return fmt.Errorf("event %q: %w", d.Event, err)
-	}
-	err = c.appendAcceptedEvents(ctx, c.ID(), [][]byte{raw})
+	err = c.appendEvents(ctx, c.ID(), storedEvent{Accepted: *taken})
 	if err != nil {
 		return err
 	}
-	// Another process may have accepted one for the step at the same moment. The
-	// first in the list counts.
+	// Another process may have accepted one for the step at the same moment.
 	accepted, err = c.acceptedEvents(ctx)
 	if err != nil {
 		return err
@@ -156,8 +151,17 @@ func (c *Conversation) eventWaits(
 }
 
 // acceptedEventsList is the state store's list of the events the conversation's
-// compositions have accepted, each an inbox.Accepted.
+// compositions have accepted, each a storedEvent.
 const acceptedEventsList = "composition.events"
+
+// storedEvent is an entry of acceptedEventsList.
+type storedEvent struct {
+	inbox.Accepted
+
+	// Reset, on an entry without an event, says that those before it are not the
+	// conversation's: they were a fork's that had its ID before.
+	Reset bool `json:"reset,omitempty"`
+}
 
 // firstEvent is the event accepted for a step of run, or nil.
 func firstEvent(accepted []inbox.Accepted, run, step string) *inbox.Accepted {
@@ -169,6 +173,8 @@ func firstEvent(accepted []inbox.Accepted, run, step string) *inbox.Accepted {
 	return nil
 }
 
+// acceptedEvents reads the accepted events, one for each step of a run. When two
+// processes stored one for a step at the same moment, the first was accepted.
 func (c *Conversation) acceptedEvents(ctx context.Context) ([]inbox.Accepted, error) {
 	lists, ok := c.historyStore().(statestore.ListAccessor)
 	if !ok {
@@ -178,16 +184,31 @@ func (c *Conversation) acceptedEvents(ctx context.Context) ([]inbox.Accepted, er
 	if err != nil && !errors.Is(err, statestore.ErrNotFound) {
 		return nil, fmt.Errorf("reading the accepted events: %w", err)
 	}
-	accepted := make([]inbox.Accepted, len(items))
+	var accepted []inbox.Accepted
 	for i := range items {
-		if err := json.Unmarshal(items[i], &accepted[i]); err != nil {
+		var stored storedEvent
+		if err := json.Unmarshal(items[i], &stored); err != nil {
 			return nil, fmt.Errorf("reading the accepted events: %w", err)
+		}
+		switch {
+		case stored.Reset:
+			accepted = nil
+		case firstEvent(accepted, stored.Run, stored.Step) == nil:
+			accepted = append(accepted, stored.Accepted)
 		}
 	}
 	return accepted, nil
 }
 
-func (c *Conversation) appendAcceptedEvents(ctx context.Context, id string, items [][]byte) error {
+func (c *Conversation) appendEvents(ctx context.Context, id string, stored ...storedEvent) error {
+	items := make([][]byte, len(stored))
+	for i := range stored {
+		raw, err := json.Marshal(&stored[i])
+		if err != nil {
+			return fmt.Errorf("storing the event: %w", err)
+		}
+		items[i] = raw
+	}
 	lists, ok := c.historyStore().(statestore.ListAccessor)
 	if !ok {
 		return errNoEventStore
@@ -228,16 +249,14 @@ func (c *Conversation) copyEventsTo(ctx context.Context, id string) error {
 		return nil
 	}
 	accepted, err := c.acceptedEvents(ctx)
-	if err != nil || len(accepted) == 0 {
+	if err != nil {
 		return err
 	}
-	items := make([][]byte, len(accepted))
+	stored := []storedEvent{{Reset: true}}
 	for i := range accepted {
-		if items[i], err = json.Marshal(accepted[i]); err != nil {
-			return fmt.Errorf("copying the accepted events: %w", err)
-		}
+		stored = append(stored, storedEvent{Accepted: accepted[i]})
 	}
-	return c.appendAcceptedEvents(ctx, id, items)
+	return c.appendEvents(ctx, id, stored...)
 }
 
 // awaitsEvents reports whether comp has an await_event step, nested ones included.
@@ -265,12 +284,19 @@ func (e conversationEvents) Begin(ctx context.Context, run string) (map[string]j
 	}
 	given := map[string]json.RawMessage{}
 	for i := range accepted {
-		a := &accepted[i]
-		if _, had := given[a.Step]; !had && a.Run == run {
-			given[a.Step] = a.Payload
+		if accepted[i].Run == run {
+			given[accepted[i].Step] = accepted[i].Payload
 		}
 	}
-	e.c.eventTurn.Begin(run)
+	history, err := e.c.settlementHistory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	paused, waits, err := e.c.eventWaits(history, accepted)
+	if err != nil || paused != run {
+		waits = nil // another run took over: only what the turn comes to waits
+	}
+	e.c.eventTurn.Begin(run, waits)
 	return given, nil
 }
 
