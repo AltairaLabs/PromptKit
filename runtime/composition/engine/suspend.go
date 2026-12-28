@@ -46,7 +46,14 @@ type Attempt struct {
 	// nothing. It returns an outcome that was recorded before the Deadline, and an error
 	// matching ErrStepPending otherwise.
 	Deadline time.Time
+
+	inTime bool
 }
+
+// EndedInTime says that the attempt has its outcome now, before the Deadline, although
+// the executor may return it after: an event that has come, say, which the host has yet
+// to record.
+func (a *Attempt) EndedInTime() { a.inTime = !a.TimeIsUp() }
 
 // TimeIsUp reports whether the attempt's Deadline has passed.
 func (a *Attempt) TimeIsUp() bool { return !a.Deadline.IsZero() && !time.Now().Before(a.Deadline) }

@@ -61,7 +61,11 @@ type StartedReporter interface {
 // ClockKeeper is implemented by an Executor whose journal is to hold when each step with
 // a timeout modifier started. Without it the conversation has that once the run has
 // paused, so a run sent again after a crash before then starts its clocks anew.
+//
+// It has to say which attempts were begun too: of a step whose time ran out before the
+// crash, only those can have ended in time.
 type ClockKeeper interface {
+	StartedReporter
 	// StepClock returns when the clock of a top-level step started: now, which it is to
 	// record, the first time it is asked, and what it recorded from then on.
 	StepClock(ctx context.Context, runID, stepID string, now time.Time) (time.Time, error)

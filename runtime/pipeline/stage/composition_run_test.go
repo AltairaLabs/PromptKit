@@ -1007,3 +1007,36 @@ func TestCompositionStage_TimeoutWhilePaused(t *testing.T) {
 	assert.Equal(t, "step timed out", result.ToolResult.Error)
 	assert.Equal(t, 1, recorder.withdrawn)
 }
+
+// A tool step that the host was never given is not given to it once its time is up: no
+// approval was asked for it. One it was given is asked about.
+func TestCompositionRun_LateToolStepIsNotHandedOver(t *testing.T) {
+	step := &composition.Step{ID: "pay", Kind: composition.KindTool, Tool: "pay"}
+	for name, given := range map[string]bool{"never given": false, "given": true} {
+		run, err := newCompositionRun(&composition.Composition{Version: 1, Steps: []*composition.Step{step}}, nil)
+		require.NoError(t, err)
+		asked := 0
+		run.host = hostFunc(func(*steps.Request) (*steps.Result, error) {
+			asked++
+			return &steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`1`)}, nil
+		})
+		deps := &CompositionExecutorDeps{collected: &turnCollector{},
+			ApprovalChecker: func(context.Context, string, string, map[string]any) *tools.PendingToolInfo {
+				t.Errorf("%s: an approval was asked for", name)
+				return nil
+			}}
+		if given {
+			run.clear("pay#1", true)
+		}
+		out, err := run.executor(deps)(context.Background(),
+			&engine.Attempt{Step: step, Number: 1, Deadline: time.Now().Add(-time.Second)})
+		if given {
+			require.NoError(t, err)
+			assert.JSONEq(t, `1`, string(out))
+			assert.Equal(t, 1, asked)
+			continue
+		}
+		require.ErrorIs(t, err, engine.ErrStepPending)
+		assert.Zero(t, asked)
+	}
+}

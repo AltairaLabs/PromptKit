@@ -315,6 +315,9 @@ func (r *compositionRun) executor(deps *CompositionExecutorDeps) engine.AttemptE
 		if waiting != nil && slices.ContainsFunc(waiting.Calls, func(c waitingCall) bool { return c.Answer == nil }) {
 			return nil, &callsPendingError{calls: waiting.Calls, pause: waiting.Pause}
 		}
+		if r.hasOutcome(a, waiting) {
+			a.EndedInTime()
+		}
 		if r.host != nil {
 			return r.askHost(ctx, deps, a, waiting)
 		}
@@ -394,8 +397,10 @@ func (r *compositionRun) askHost(
 	}
 	here := &inProcessRun{run: r, deps: deps, attempt: a, answered: answered}
 	switch late := a.TimeIsUp(); {
-	case late && !r.tooLate(a, answered):
+	case late && r.hasOutcome(a, answered):
 		return r.conversationOutcome(ctx, here) // its event or answer came in time
+	case late && a.Step.Kind == composition.KindTool && !r.admitted(key):
+		return nil, stepPendingError{} // the host never had it, and is not to have it now
 	case a.Step.Kind == composition.KindTool && !late:
 		out, settled, err := r.admitForHost(ctx, here)
 		if settled || err != nil {
@@ -410,6 +415,8 @@ func (r *compositionRun) askHost(
 	switch {
 	case err != nil && errors.Is(err, engine.ErrStepPending):
 		result = &steps.Result{Status: steps.StatusPending}
+	case timedOut(ctx, err) && r.hasOutcome(a, answered):
+		return r.conversationOutcome(context.WithoutCancel(ctx), here)
 	case timedOut(ctx, err):
 		return nil, err
 	case err != nil:
@@ -554,6 +561,14 @@ func (r *compositionRun) conversationOutcome(ctx context.Context, here *inProces
 	r.record(key, out, nil, err)
 	r.hand(key, nil)
 	return out, err
+}
+
+// admitted reports whether the host was given a tool step's attempt.
+func (r *compositionRun) admitted(key string) bool {
+	r.mu.Lock()
+	_, cleared := r.Cleared[key]
+	r.mu.Unlock()
+	return cleared || r.started(key)
 }
 
 // clear notes that a tool step's attempt was admitted, and whether its call

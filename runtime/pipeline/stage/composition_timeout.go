@@ -94,13 +94,8 @@ func (r *compositionRun) resumable(ctx context.Context, err error) bool {
 }
 
 // begun reports whether an earlier execution of the run came to the attempt, for the
-// engine. It says nothing of a tool step's approval, as started does. A host that cannot
-// say may have a result for any attempt, after a crash that lost the conversation's own
-// record: it is asked.
+// engine. It says nothing of a tool step's approval, as started does.
 func (r *compositionRun) begun(key string) bool {
-	if _, tells := r.host.(steps.StartedReporter); r.host != nil && !tells {
-		return true
-	}
 	return !r.before[key].IsZero() || r.started(key)
 }
 
@@ -117,20 +112,17 @@ func (r *compositionRun) setDeadline(key string, deadline time.Time) {
 	r.Deadlines[key] = deadline
 }
 
-// tooLate reports whether an attempt's time has run out with no outcome. An event or
-// an answer that has come is a step's outcome: neither is taken after the deadline.
+// hasOutcome reports whether the conversation has the outcome of an attempt that waited:
+// the event of an await_event step, or the answer to a tool step's call. Neither is
+// taken after the deadline.
+func (r *compositionRun) hasOutcome(a *engine.Attempt, answered *waitingCalls) bool {
+	return (a.Step.Kind == composition.KindAwaitEvent && r.events[a.Step.ID] != nil) ||
+		(a.Step.Kind == composition.KindTool && answered != nil)
+}
+
+// tooLate reports whether an attempt's time has run out with no outcome.
 func (r *compositionRun) tooLate(a *engine.Attempt, answered *waitingCalls) bool {
-	if !a.TimeIsUp() {
-		return false
-	}
-	switch a.Step.Kind {
-	case composition.KindAwaitEvent:
-		return r.events[a.Step.ID] == nil
-	case composition.KindTool:
-		return answered == nil
-	default:
-		return true
-	}
+	return a.TimeIsUp() && !r.hasOutcome(a, answered)
 }
 
 // timedOut reports whether err is the error of an attempt its step's timeout cut off.

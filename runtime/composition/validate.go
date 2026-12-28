@@ -604,7 +604,7 @@ func validateTimeouts(name string, c *Composition, r *ValidationResult) {
 }
 
 // maxTimeoutSeconds is 100 years. A time.Duration holds under 300.
-const maxTimeoutSeconds = 100 * 366 * 24 * 60 * 60
+const maxTimeoutSeconds int64 = 100 * 366 * 24 * 60 * 60
 
 func hasTimeout(s *Step) bool { return s.Modifiers != nil && s.Modifiers.Timeout != nil }
 
@@ -635,7 +635,7 @@ func validateTimeout(pfx string, step *Step, later []*Step, used map[string]stri
 	if timeout.Seconds < 1 {
 		fail(".seconds must be at least 1, got %d", timeout.Seconds)
 	}
-	if timeout.Seconds > maxTimeoutSeconds {
+	if int64(timeout.Seconds) > maxTimeoutSeconds {
 		fail(".seconds must be at most %d, got %d", maxTimeoutSeconds, timeout.Seconds)
 	}
 	at := slices.IndexFunc(later, func(s *Step) bool { return s.ID == timeout.OnTimeout })

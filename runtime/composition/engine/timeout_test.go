@@ -361,3 +361,26 @@ func TestTimeout_HandlerWithSkippedDependencies(t *testing.T) {
 		t.Errorf("ran %v, want %v", h.ran, want)
 	}
 }
+
+// What an attempt came to before the deadline counts, though its executor returned it
+// after.
+func TestTimeout_EndedInTime(t *testing.T) {
+	h, k := newTimedHost(func(ctx context.Context, a *Attempt) (json.RawMessage, error) {
+		if a.Step.ID == "fetch" {
+			a.EndedInTime()
+			_ = until(ctx)
+		}
+		return nil, nil
+	}), newClocks(short)
+	if out, err := h.run(t, timedComp(t, fetchTool), k); err != nil || out != `"join"` {
+		t.Fatalf("Execute = %s, %v", out, err)
+	}
+	if want := []string{"fetch#1", "audit#1", "join#1"}; !reflect.DeepEqual(h.ran, want) || k.states["fetch"] != TimeoutMet {
+		t.Errorf("ran %v, want %v; state %q", h.ran, want, k.states["fetch"])
+	}
+	late := &Attempt{Deadline: time.Now().Add(-time.Second)}
+	late.EndedInTime()
+	if late.inTime {
+		t.Error("an attempt cannot end in time after its deadline")
+	}
+}

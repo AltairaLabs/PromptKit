@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
@@ -44,6 +45,7 @@ type Engine struct {
 	started  func(key string) bool // SetStarted
 	timeouts Timeouts              // SetTimeouts
 	deadline time.Time             // of the step that runs, when it has a timeout
+	overran  *atomic.Bool          // set once an attempt at it ends after that
 	attempts *attemptCounter       // of one run: Execute sets this and sched on its own copy
 	sched    *schedule
 }
@@ -275,7 +277,11 @@ func (e *Engine) execWithRetry(
 		if e.started != nil && a.TimeIsUp() && !e.started(a.Key()) {
 			return nil, ErrStepPending // too late to begin it
 		}
-		return e.exec(ctx, a)
+		out, err := e.exec(ctx, a)
+		if e.overran != nil && a.TimeIsUp() && !a.inTime {
+			e.overran.Store(true)
+		}
+		return out, err
 	})
 	return out, number, err
 }

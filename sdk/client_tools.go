@@ -1179,7 +1179,9 @@ func (c *Conversation) addResolution(res *sdktools.ToolResolution) {
 		logger.Debug("dropping a second answer for a tool call being settled", "call_id", res.ID)
 		return
 	}
-	res.AnsweredAt = time.Now()
+	if res.AnsweredAt.IsZero() {
+		res.AnsweredAt = time.Now()
+	}
 	c.resolvedStore.Add(res)
 }
 

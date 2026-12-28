@@ -145,6 +145,7 @@ func (c *Conversation) settle(
 	if awaitErr := c.checkAwaitedIn(history, res.ID); awaitErr != nil {
 		return types.MessageToolResult{}, false, awaitErr
 	}
+	res.AnsweredAt = time.Now() // however long preparing it takes
 
 	// Claim the call under settleMu, then prepare its result without the
 	// lock: rewriter hooks may record other answers, which take it.
@@ -182,7 +183,6 @@ func (c *Conversation) settle(
 	}
 	c.prepared[res] = preparedAnswer{result: prepared, release: admission, confirm: confirm}
 	c.settledMu.Unlock()
-	res.AnsweredAt = time.Now()
 	c.resolvedStore.Add(res)
 	recorded = true
 	return prepared, true, nil

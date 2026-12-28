@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
@@ -291,9 +292,10 @@ func TestTimeout_ClockError(t *testing.T) {
 	assert.Equal(t, `"JOIN"`, resp.Text())
 }
 
-// strictClock starts nothing after a Deadline, as steps.Request asks, and does not say
-// what it was asked before.
+// strictClock starts nothing after a Deadline, as steps.Request asks.
 type strictClock struct{ inner *fastClock }
+
+func (c strictClock) StepStarted(key string) bool { return c.inner.StepStarted(key) }
 
 func (c strictClock) StepClock(ctx context.Context, run, step string, now time.Time) (time.Time, error) {
 	return c.inner.StepClock(ctx, run, step, now)
@@ -440,4 +442,64 @@ func TestTimeout_CostCounts(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, `"looked"`, resp.Text())
 	assert.InDelta(t, 1, resp.Cost(), 1e-9)
+}
+
+// An event that came in time counts even when the run is resumed just before the
+// deadline, and the host takes until after it to record the step.
+func TestTimeout_SlowToRecordAnEvent(t *testing.T) {
+	ctx := boundedContext(t)
+	p, clock := newWorkingProvider(), newFastClock(60*time.Millisecond)
+	var deadline time.Time
+	conv := openTimeouts(t, "escalation", p, WithStepExecutor(clockedFunc{clock,
+		func(ctx context.Context, req *steps.Request, in func(context.Context) (*steps.Result, error)) (*steps.Result, error) {
+			result, err := clock.ExecuteStep(ctx, req, in)
+			if req.StepID == "approval" && err == nil && result.Status == steps.StatusComplete {
+				waitUntil(deadline)
+			}
+			return result, err
+		}}))
+	resp, err := conv.Send(ctx, "go")
+	require.NoError(t, err)
+	deadline = resp.Deadline()
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d1", "sam", "")))
+	resp, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, `"MERGE"`, resp.Text())
+	assert.Equal(t, []string{"merge"}, p.inputs)
+}
+
+// A client's answer counts from when it is given, however long preparing it takes.
+func TestTimeout_SlowToPrepareAnAnswer(t *testing.T) {
+	ctx := boundedContext(t)
+	conv := openTimeouts(t, "tool", newWorkingProvider(), WithStepExecutor(newFastClock(80*time.Millisecond)),
+		WithToolHook(slowRewriter{}))
+	conv.OnToolAsync("pay", func(map[string]any) sdktools.PendingResult {
+		return sdktools.PendingResult{Reason: "money"}
+	}, func(map[string]any) (any, error) { return "paid", nil })
+	resp, err := conv.Send(ctx, "go")
+	require.NoError(t, err)
+	res := &sdktools.ToolResolution{ID: resp.PendingTools()[0].ID, ResultJSON: json.RawMessage(`"paid"`)}
+	_, taken, err := conv.settle(ctx, res)
+	require.NoError(t, err)
+	require.True(t, taken)
+	waitUntil(resp.Deadline())
+	assert.True(t, res.AnsweredAt.Before(resp.Deadline()))
+	resp, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, `"paid"`, resp.Text())
+}
+
+// slowRewriter takes until after the deadline to rewrite a result, as it is.
+type slowRewriter struct{}
+
+func (slowRewriter) Name() string { return "slow" }
+func (slowRewriter) BeforeExecution(context.Context, hooks.ToolRequest) hooks.Decision {
+	return hooks.Allow
+}
+func (slowRewriter) AfterExecution(context.Context, hooks.ToolRequest, hooks.ToolResponse) hooks.Decision {
+	return hooks.Allow
+}
+func (slowRewriter) RewriteResult(_ context.Context, _ hooks.ToolRequest, content string) (string, error) {
+	time.Sleep(100 * time.Millisecond)
+	return content, nil
 }

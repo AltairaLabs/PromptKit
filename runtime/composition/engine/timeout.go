@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
@@ -95,6 +96,7 @@ func (e *Engine) runTimed(
 		stepCtx, cancel = context.WithDeadlineCause(ctx, run.deadline, ErrStepTimedOut)
 		defer cancel()
 	}
+	run.overran = new(atomic.Bool)
 	last, err = run.runStep(stepCtx, step, scope, status)
 	suspended := suspension(err)
 	waits := suspended != nil
@@ -104,7 +106,7 @@ func (e *Engine) runTimed(
 		return last, err // the run was cut off: the clock runs on
 	case waits && (!over || suspended.unknown()):
 		return "", err
-	case waits || (over && !late):
+	case waits || (!late && (run.overran.Load() || errors.Is(err, context.DeadlineExceeded))):
 		// Late, what the step came to had been recorded in time.
 		clocks.End(step.ID, TimeoutExpired)
 		delete(scope, step.ID)
