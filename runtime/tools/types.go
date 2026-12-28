@@ -645,6 +645,10 @@ type AsyncCallExecutor interface {
 
 // AsyncToolExecutor is a tool that can return pending status instead of blocking.
 // Tools that require human approval or external async operations should implement this.
+//
+// It is not given the call. An executor that leaves calls pending inside a
+// composition's agent steps should implement AsyncCallExecutor instead: only
+// ToolCall.AnswerID tells it what such a call is answered by.
 type AsyncToolExecutor interface {
 	Executor // Still implements the basic Executor interface
 

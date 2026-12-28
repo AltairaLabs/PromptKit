@@ -667,9 +667,11 @@ type AsyncCallExecutor interface {
 ```
 
 <a name="AsyncToolExecutor"></a>
-## type [AsyncToolExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L648-L653>)
+## type [AsyncToolExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L652-L657>)
 
 AsyncToolExecutor is a tool that can return pending status instead of blocking. Tools that require human approval or external async operations should implement this.
+
+It is not given the call. An executor that leaves calls pending inside a composition's agent steps should implement AsyncCallExecutor instead: only ToolCall.AnswerID tells it what such a call is answered by.
 
 ```go
 type AsyncToolExecutor interface {
