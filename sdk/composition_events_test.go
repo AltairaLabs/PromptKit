@@ -96,6 +96,29 @@ func openEvents(t *testing.T, path, name string, p providers.Provider, opts ...O
 	return conv
 }
 
+// testLimit is far more than any of these tests takes. A break that makes one wait
+// forever fails it then, not when the whole package times out.
+const testLimit = 10 * time.Second
+
+func boundedContext(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), testLimit)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+func receive[T any](t *testing.T, ch <-chan T) T {
+	t.Helper()
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(testLimit):
+		t.Error("nothing came")
+		var none T
+		return none
+	}
+}
+
 func approvedBy(id, who, step string) EventDelivery {
 	return EventDelivery{ID: id, Event: "approved", Step: step, Payload: map[string]any{"approver": who}}
 }
@@ -104,7 +127,7 @@ func approvedBy(id, who, step string) EventDelivery {
 // rejected and change nothing, the first good one is the step's output, and
 // repeating it is safe for as long as the conversation ends in that run.
 func TestDeliverEvent_WaitsAndGoesOn(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	store := statestore.NewMemoryStore()
 	path := writeEventsPack(t, approvalSchema)
 	p := newWorkingProvider()
@@ -173,7 +196,7 @@ func TestDeliverEvent_WaitsAndGoesOn(t *testing.T) {
 // When several steps wait for one event, a delivery has to name the step. Each
 // reaches the one it names, in any order and across processes.
 func TestDeliverEvent_NamesTheStep(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	store := statestore.NewMemoryStore()
 	path := writeEventsPack(t, approvalSchema)
 	p := newWorkingProvider()
@@ -219,7 +242,7 @@ func TestDeliverEvent_NamesTheStep(t *testing.T) {
 // An event for a step that waits while others still work is accepted when the turn
 // ends, whichever process goes on. The sender can give up waiting for that.
 func TestDeliverEvent_WhileTheTurnRuns(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	store := statestore.NewMemoryStore()
 	path := writeEventsPack(t, approvalSchema)
 	p := newWorkingProvider()
@@ -228,14 +251,14 @@ func TestDeliverEvent_WhileTheTurnRuns(t *testing.T) {
 	}
 	conv := open()
 	working, goOn := make(chan struct{}), make(chan struct{})
-	p.during = func(string) { close(working); <-goOn }
+	p.during = func(string) { close(working); receive(t, goOn) }
 	sent := make(chan *Response, 1)
 	go func() {
 		resp, err := conv.Send(ctx, `{"services": ["a"]}`)
 		assert.NoError(t, err)
 		sent <- resp
 	}()
-	<-working
+	receive(t, working)
 	gaveUp, cancel := context.WithCancel(ctx)
 	assert.Eventually(t, func() bool { // until the event's branch has come to wait
 		done := make(chan error, 1)
@@ -246,7 +269,7 @@ func TestDeliverEvent_WhileTheTurnRuns(t *testing.T) {
 			return false
 		case <-time.After(20 * time.Millisecond):
 			cancel()
-			assert.ErrorIs(t, <-done, context.Canceled)
+			assert.ErrorIs(t, receive(t, done), context.Canceled)
 			return true
 		}
 	}, 5*time.Second, time.Millisecond)
@@ -259,9 +282,9 @@ func TestDeliverEvent_WhileTheTurnRuns(t *testing.T) {
 	case <-time.After(20 * time.Millisecond):
 	}
 	close(goOn)
-	resp := <-sent
+	resp := receive(t, sent)
 	require.NotNil(t, resp)
-	require.NoError(t, <-delivered)
+	require.NoError(t, receive(t, delivered))
 	assert.Len(t, resp.PendingSteps(), 1)
 
 	p.during = nil
@@ -275,7 +298,7 @@ func TestDeliverEvent_WhileTheTurnRuns(t *testing.T) {
 
 // A run that a new message abandons no longer waits.
 func TestDeliverEvent_AbandonedRun(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	conv := openEvents(t, writeEventsPack(t, approvalSchema), "approval", newWorkingProvider())
 	_, err := conv.Send(ctx, `{"change": "c1"}`)
 	require.NoError(t, err)
@@ -316,7 +339,7 @@ func TestDeliverEvent_SchemaMustResolve(t *testing.T) {
 }
 
 func TestDeliverEvent_Refusals(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	conv := openEvents(t, writeEventsPack(t, approvalSchema), "approval", newWorkingProvider(), WithMaxMessageSize(40))
 	_, err := conv.Send(ctx, `{"change": "c1"}`)
 	require.NoError(t, err)
@@ -330,7 +353,7 @@ func TestDeliverEvent_Refusals(t *testing.T) {
 // A step executor sees await_event steps too. It may wait for the event itself, or
 // run the step in process, which has the conversation wait for it.
 func TestDeliverEvent_WithAStepExecutor(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	for name, inProcess := range map[string]bool{"in process": true, "the host's own": false} {
 		t.Run(name, func(t *testing.T) {
 			j := newJournal()
@@ -367,7 +390,7 @@ func TestDeliverEvent_WithAStepExecutor(t *testing.T) {
 // A sender that retries an event a run has taken does not have it taken by the next
 // run, nor does one that names the run it is for.
 func TestDeliverEvent_RetryDoesNotReachTheNextRun(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	store := statestore.NewMemoryStore()
 	path := writeEventsPack(t, approvalSchema)
 	p := newWorkingProvider()
@@ -399,7 +422,7 @@ func TestDeliverEvent_RetryDoesNotReachTheNextRun(t *testing.T) {
 
 // Events that arrive together at a conversation just reopened each reach their step.
 func TestDeliverEvent_Concurrently(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	store := statestore.NewMemoryStore()
 	path := writeEventsPack(t, approvalSchema)
 	open := func() *Conversation {
@@ -427,7 +450,7 @@ func TestDeliverEvent_Concurrently(t *testing.T) {
 // What waits is what the stored conversation says: not a run that another process has
 // finished, or that is no longer in the history.
 func TestDeliverEvent_HistoryDecides(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	store := statestore.NewMemoryStore()
 	path := writeEventsPack(t, approvalSchema)
 	open := func() *Conversation {
@@ -455,7 +478,7 @@ func TestDeliverEvent_HistoryDecides(t *testing.T) {
 	go func() { delivered <- there.DeliverEvent(ctx, approvedBy("d4", "sam", "")) }()
 	require.NoError(t, here.DeliverEvent(ctx, approvedBy("d5", "ann", "")))
 	release()
-	require.ErrorIs(t, <-delivered, ErrEventRejected)
+	require.ErrorIs(t, receive(t, delivered), ErrEventRejected)
 	resp, err := here.Resume(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, `"ANN"`, resp.Text())
@@ -463,7 +486,7 @@ func TestDeliverEvent_HistoryDecides(t *testing.T) {
 
 // A new message that fails leaves the paused run, and the event it was given.
 func TestDeliverEvent_SurvivesAFailedSend(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	p := newWorkingProvider()
 	conv := openEvents(t, writeEventsPack(t, approvalSchema), "approval", p)
 	_, err := conv.Send(ctx, `{"change": "c1"}`)
@@ -480,7 +503,7 @@ func TestDeliverEvent_SurvivesAFailedSend(t *testing.T) {
 
 // An event is not taken for a run that the pack at hand cannot go on with.
 func TestDeliverEvent_ChangedComposition(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	store := statestore.NewMemoryStore()
 	path := writeEventsPack(t, approvalSchema)
 	open := func() *Conversation {
@@ -499,7 +522,7 @@ func TestDeliverEvent_ChangedComposition(t *testing.T) {
 // An event accepted for a run stays with it: when the run is sent again under its ID
 // after a crash, in a fork, and when a step executor fails on another step.
 func TestDeliverEvent_StaysWithTheRun(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	store := statestore.NewMemoryStore()
 	path := writeEventsPack(t, approvalSchema)
 	open := func(name string, opts ...Option) *Conversation {
@@ -553,7 +576,7 @@ func TestDeliverEvent_StaysWithTheRun(t *testing.T) {
 
 // Of two events that processes accept for a step at the same moment, one counts.
 func TestDeliverEvent_TwoProcesses(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	store := statestore.NewMemoryStore()
 	path := writeEventsPack(t, approvalSchema)
 	open := func(s statestore.Store) *Conversation {
@@ -609,7 +632,7 @@ func TestDeliverEvent_WhatItNeeds(t *testing.T) {
 // A step that waited when the run paused still does while a Resume is busy with the
 // steps before it.
 func TestDeliverEvent_WhileResumeIsBusyElsewhere(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "approval.json"), []byte(approvalSchema), 0o600))
 	path := filepath.Join(dir, "two.pack.json")
@@ -640,7 +663,7 @@ func TestDeliverEvent_WhileResumeIsBusyElsewhere(t *testing.T) {
 	}
 	_, err = conv.Resume(ctx)
 	require.NoError(t, err)
-	require.NoError(t, <-delivered)
+	require.NoError(t, receive(t, delivered))
 	resp, err = conv.Resume(ctx)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"approver": "bob"}`, string(resp.CompositionOutput()))
