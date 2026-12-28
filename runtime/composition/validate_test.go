@@ -1,9 +1,10 @@
 package composition
 
 import (
-	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"strings"
 	"testing"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 )
 
 // av builds an Available with the given prompt/tool/eval keys.

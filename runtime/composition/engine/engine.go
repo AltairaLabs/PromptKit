@@ -121,7 +121,15 @@ func (e *Engine) runStep(
 		}
 		return "", nil
 	case composition.KindParallel:
-		out, err := e.runParallel(ctx, step, scope)
+		out, err := e.runParallel(ctx, step, scope, "")
+		if err != nil {
+			return "", fmt.Errorf("step %q: %w", step.ID, err)
+		}
+		scope[step.ID] = map[string]any{scopeOutputKey: out}
+		status[step.ID] = statusCompleted
+		return step.ID, nil
+	case composition.KindForeach:
+		out, err := e.runForeach(ctx, step, scope)
 		if err != nil {
 			return "", fmt.Errorf("step %q: %w", step.ID, err)
 		}
@@ -334,14 +342,21 @@ func (e *Engine) runBranch(step *composition.Step, scope Scope, status map[strin
 }
 
 // runParallel runs each branch concurrently, collects outputs in branch order,
-// and reduces them. Branches must be leaf steps (prompt|agent|tool); nested
-// branch/parallel inside a parallel is out of scope for v1 and is rejected.
+// and reduces them. Branches must be leaf steps (prompt|agent|tool) or, outside
+// a foreach, a foreach; a nested branch/parallel is out of scope for v1 and is
+// rejected.
+//
+// identityPrefix goes ahead of each branch's id in the identity it runs and is
+// recorded under: "" for a step of the composition, "builds[api]." inside a
+// foreach (RFC 0018). The reducer names outputs by the branch id alone.
 //
 // Semantics: a branch error does NOT cancel its siblings — all branches run to
 // completion and every error is surfaced together via errors.Join. The goroutine
 // count equals the (author-bounded) branch count; cancellation responsiveness
 // depends on the injected executor honoring ctx (the engine does not poll it).
-func (e *Engine) runParallel(ctx context.Context, step *composition.Step, scope Scope) (any, error) {
+func (e *Engine) runParallel(
+	ctx context.Context, step *composition.Step, scope Scope, identityPrefix string,
+) (any, error) {
 	if step.Reduce == nil {
 		return nil, errors.New("missing reducer")
 	}
@@ -353,11 +368,7 @@ func (e *Engine) runParallel(ctx context.Context, step *composition.Step, scope 
 		wg.Add(1)
 		go func(i int, branch *composition.Step) {
 			defer wg.Done()
-			if branch.Kind == composition.KindBranch || branch.Kind == composition.KindParallel {
-				errs[i] = fmt.Errorf("branch %q: nested %s not supported in a parallel step", branch.ID, branch.Kind)
-				return
-			}
-			out, err := e.runLeaf(ctx, branch, scope)
+			out, err := e.runBranchStep(ctx, branch, scope, identityPrefix)
 			if err != nil {
 				errs[i] = fmt.Errorf("branch %q: %w", branch.ID, err)
 				return
@@ -375,4 +386,22 @@ func (e *Engine) runParallel(ctx context.Context, step *composition.Step, scope 
 	}
 	merged := reduce(step.Reduce, outs)
 	return map[string]any{step.Reduce.Into: merged}, nil
+}
+
+// runBranchStep runs one branch of a parallel step, under its id with
+// identityPrefix ahead of it. A foreach runs only where there is no prefix:
+// RFC 0018 does not allow one inside another.
+func (e *Engine) runBranchStep(
+	ctx context.Context, branch *composition.Step, scope Scope, identityPrefix string,
+) (any, error) {
+	switch {
+	case branch.Kind == composition.KindForeach && identityPrefix == "":
+		return e.runForeach(ctx, branch, scope)
+	case branch.Kind == composition.KindBranch, branch.Kind == composition.KindParallel,
+		branch.Kind == composition.KindForeach:
+		return nil, fmt.Errorf("nested %s not supported in a parallel step", branch.Kind)
+	}
+	named := *branch
+	named.ID = identityPrefix + branch.ID
+	return e.runLeaf(ctx, &named, scope)
 }

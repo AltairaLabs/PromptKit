@@ -84,3 +84,40 @@ func TestNeedsDefaultProvider(t *testing.T) {
 			{"id":"s","kind":"prompt","prompt_task":"gone"}]}]}}}`), unnamedStep))
 	assert.True(t, NeedsDefaultProvider(unnamedStep), "a nested step whose prompt is unknown runs on the default")
 }
+
+// foreachPack has one composition: a foreach whose inner step is an agent on
+// the prompt "p", which names no provider, with fields spliced in.
+func foreachPack(t *testing.T, innerFields string) *Pack {
+	t.Helper()
+	var p Pack
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"p","name":"p","version":"1","prompts":{
+		"named":{"id":"named","name":"n","version":"1","system_template":"n","provider":"k"}},
+		"compositions":{"c":{"version":1,"steps":[{"id":"each","kind":"foreach","items":"${input.l}","as":"x",
+			"step":{"kind":"agent",`+innerFields+`},
+			"reduce":{"strategy":"append","into":"o"}}]}}}`), &p))
+	return &p
+}
+
+// A foreach's inner step is a call site like any other step.
+func TestCallSites_ForeachInnerStep(t *testing.T) {
+	named := foreachPack(t, `"prompt_task":"named","provider":"judge"`)
+	assert.Equal(t, []CallSite{
+		{Site: `prompt "named"`, Key: "k"},
+		{Site: `composition "c" step "each.step"`, Key: "judge", NeedsTools: true},
+	}, CallSites(named))
+	assert.False(t, NeedsDefaultProvider(named))
+	assert.True(t, NeedsDefaultProvider(foreachPack(t, `"prompt_task":"gone"`)),
+		"an inner step whose prompt is unknown runs on the default")
+}
+
+func TestDeprecatedFields_ForeachInnerStep(t *testing.T) {
+	p := foreachPack(t, `"prompt_task":"named","termination":{"max_steps":3},"modifiers":{"retry":{"max_attempts":2}}`)
+	var paths []string
+	for _, f := range p.DeprecatedFields() {
+		paths = append(paths, f.Path)
+	}
+	assert.Equal(t, []string{
+		`compositions["c"].steps["each"].step.modifiers.retry.max_attempts`,
+		`compositions["c"].steps["each"].step.termination.max_steps`,
+	}, paths)
+}

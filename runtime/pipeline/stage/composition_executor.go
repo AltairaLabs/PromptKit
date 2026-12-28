@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strings"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
@@ -293,7 +294,7 @@ func (r stepCallRecorder) CheckToolCall(admitted int) error {
 // steps as sub-pipelines and tool steps via the registry.
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor {
 	return func(ctx context.Context, step *composition.Step, input json.RawMessage) (json.RawMessage, error) {
-		// KindBranch and KindParallel are handled by the engine; a leaf executor never receives them.
+		// KindBranch, KindParallel and KindForeach are handled by the engine; a leaf executor never receives them.
 		switch step.Kind {
 		case composition.KindTool:
 			return deps.executeTool(ctx, step, input)
@@ -720,10 +721,13 @@ func (deps CompositionExecutorDeps) responseFormat(step *composition.Step) (*pro
 	if len(raw) == 0 {
 		return nil, nil //nolint:nilnil // resolver declined; no response format
 	}
+	// A foreach iteration's ID, "builds[api]", is not a schema name a provider
+	// accepts, and its schema is every iteration's: name it after the foreach.
+	schemaName, _, _ := strings.Cut(step.ID, "[")
 	return &providers.ResponseFormat{
 		Type:       providers.ResponseFormatJSONSchema,
 		JSONSchema: raw,
-		SchemaName: step.ID,
+		SchemaName: schemaName,
 		Strict:     true,
 	}, nil
 }

@@ -6,6 +6,19 @@ import "regexp"
 // root token (the part before the first dot or the closing brace).
 var refRe = regexp.MustCompile(`\$\{\s*([a-zA-Z_][a-zA-Z0-9_]*)[^}]*\}`)
 
+// singleRefRe matches a string that is exactly one ${root.path...} reference.
+var singleRefRe = regexp.MustCompile(`^\$\{\s*([a-zA-Z_][a-zA-Z0-9_]*)(?:\.[a-zA-Z0-9_.]+)?\s*\}$`)
+
+// singleRefRoot returns the root of a string that is exactly one ${...}
+// reference, and whether it is one.
+func singleRefRoot(ref string) (string, bool) {
+	m := singleRefRe.FindStringSubmatch(ref)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
 // collectRefRoots walks an arbitrary JSON-ish value (string, map, slice) and
 // returns the deduplicated set of root tokens of every ${...} reference found.
 // Roots are "input" or a step id; resolution against those is done by Validate.

@@ -1644,6 +1644,8 @@ func WithToolPolicy(policy *rtpipeline.ToolPolicy) Option {
 //   - a composition step with a retry modifier is attempted
 //     l.EffectiveRetryAttempts() times, and an attempt that fails with an
 //     error that matches ErrBudgetExhausted is not retried;
+//   - a composition foreach step runs at most l.EffectiveForeachConcurrency()
+//     iterations at once;
 //   - l.UsePackLimits (or WithToolPolicy's UsePackLimits) honors the pack's
 //     deprecated caps (a prompt's tool_policy.max_rounds and
 //     max_tool_calls_per_turn, an agent step's termination.max_steps, a

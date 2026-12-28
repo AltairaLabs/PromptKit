@@ -388,6 +388,98 @@ type AudioConfig struct {
 	RequireMetadata *bool `json:"require_metadata,omitempty" yaml:"require_metadata,omitempty"`
 }
 
+// AwaitEventStep step kind 'await_event': waits until a named external event is delivered to the run, and
+// outputs its payload (RFC 0019).
+type AwaitEventStep struct {
+	// Event name of the event the step waits for.
+	Event string `json:"event" yaml:"event"`
+
+	Kind any `json:"kind" yaml:"kind"`
+
+	// PayloadSchema reference to a JSON Schema the event payload must conform to. A non-conforming delivery
+	// is rejected and the step keeps waiting.
+	PayloadSchema string `json:"payload_schema" yaml:"payload_schema"`
+
+	// Extra carries properties the schema allows but does not name.
+	// This def is additionalProperties:true — an envelope the spec expects
+	// runtimes to extend — so unknown keys are preserved here rather than
+	// dropped. Marshaled back as top-level properties, not nested.
+	Extra map[string]any `json:"-" yaml:"-"`
+}
+
+// AwaitEventStepKnownFields are the properties the schema names. Anything else in the
+// document belongs in Extra.
+var AwaitEventStepKnownFields = map[string]bool{
+	"event":          true,
+	"kind":           true,
+	"payload_schema": true,
+}
+
+// MarshalJSON writes the named properties plus everything in Extra, flattened
+// to top level. A key in Extra that collides with a named property is dropped:
+// the typed field is authoritative.
+func (v AwaitEventStep) MarshalJSON() ([]byte, error) {
+	type plain AwaitEventStep
+	data, err := json.Marshal(plain(v))
+	if err != nil {
+		return nil, err
+	}
+	if len(v.Extra) == 0 {
+		return data, nil
+	}
+	merged := map[string]any{}
+	if err := json.Unmarshal(data, &merged); err != nil {
+		return nil, err
+	}
+	for k, val := range v.Extra {
+		if !AwaitEventStepKnownFields[k] {
+			merged[k] = val
+		}
+	}
+	return json.Marshal(merged)
+}
+
+// UnmarshalJSON reads the named properties and captures every other key into
+// Extra, so a runtime extension survives a load/save round trip instead of
+// being silently discarded.
+func (v *AwaitEventStep) UnmarshalJSON(data []byte) error {
+	type plain AwaitEventStep
+	var named plain
+	if err := json.Unmarshal(data, &named); err != nil {
+		return err
+	}
+	*v = AwaitEventStep(named)
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	for k, rawVal := range raw {
+		if AwaitEventStepKnownFields[k] {
+			continue
+		}
+		var val any
+		if err := json.Unmarshal(rawVal, &val); err != nil {
+			return err
+		}
+		if v.Extra == nil {
+			v.Extra = map[string]any{}
+		}
+		v.Extra[k] = val
+	}
+	return nil
+}
+
+// UnmarshalYAML decodes YAML through the JSON codec above, so unions,
+// shorthands and extensions behave identically in both formats.
+func (v *AwaitEventStep) UnmarshalYAML(unmarshal func(any) error) error {
+	return DecodeYAMLViaJSON(unmarshal, v)
+}
+
+// MarshalYAML encodes through the JSON codec above, for the same reason.
+func (v AwaitEventStep) MarshalYAML() (any, error) {
+	return EncodeYAMLViaJSON(v)
+}
+
 // BranchStep step kind 'branch': a conditional that picks a successor step based on a constrained
 // predicate.
 type BranchStep struct {
@@ -577,6 +669,10 @@ func (v ComparePredicate) MarshalYAML() (any, error) {
 type Composition struct {
 	// Description human-readable description of what this composition does.
 	Description string `json:"description,omitempty" yaml:"description,omitempty"`
+
+	// Durable when true, the run must survive orchestrator restarts, and a runtime that cannot
+	// guarantee that rejects the composition (RFC 0019).
+	Durable *bool `json:"durable,omitempty" yaml:"durable,omitempty"`
 
 	// Engine runtime-specific configuration (e.g. budgets, telemetry, scheduling hints). Opaque escape
 	// hatch with no schema enforcement.
@@ -856,6 +952,263 @@ func (v *ExtensionStep) UnmarshalYAML(unmarshal func(any) error) error {
 
 // MarshalYAML encodes through the JSON codec above, for the same reason.
 func (v ExtensionStep) MarshalYAML() (any, error) {
+	return EncodeYAMLViaJSON(v)
+}
+
+// ForeachInnerStep the step a foreach runs once per element (RFC 0018). Same shape as a composition step,
+// without 'id' or 'depends_on': its identity is derived from the enclosing foreach and the
+// element. May not be a 'branch' or a 'foreach'.
+//
+// Flattened from a oneOf/anyOf union: every field any variant can present,
+// all optional. Which combination is legal for a given discriminator is a
+// validation concern the schema enforces, not a shape this type can express.
+type ForeachInnerStep struct {
+	// Args argument bindings. Variables resolved against the composition's input and prior steps'
+	// outputs.
+	Args map[string]any `json:"args,omitempty" yaml:"args,omitempty"`
+
+	Branches []*Step `json:"branches,omitempty" yaml:"branches,omitempty"`
+
+	Description string `json:"description,omitempty" yaml:"description,omitempty"`
+
+	// Event name of the event the step waits for.
+	Event string `json:"event,omitempty" yaml:"event,omitempty"`
+
+	// Input optional input binding. Variables resolved against the composition's input and prior
+	// steps' outputs.
+	Input *StepInput `json:"input,omitempty" yaml:"input,omitempty"`
+
+	Kind string `json:"kind,omitempty" yaml:"kind,omitempty"`
+
+	Modifiers *StepModifiers `json:"modifiers,omitempty" yaml:"modifiers,omitempty"`
+
+	// OutputSchema reference to a JSON Schema for the expected output shape. Runtimes parse the LLM response
+	// against this schema.
+	OutputSchema string `json:"output_schema,omitempty" yaml:"output_schema,omitempty"`
+
+	// PayloadSchema reference to a JSON Schema the event payload must conform to. A non-conforming delivery
+	// is rejected and the step keeps waiting.
+	PayloadSchema string `json:"payload_schema,omitempty" yaml:"payload_schema,omitempty"`
+
+	// PromptTask reference to a prompt key defined in the pack's prompts object.
+	PromptTask string `json:"prompt_task,omitempty" yaml:"prompt_task,omitempty"`
+
+	// Provider key of the provider requirement that runs this step, overriding the provider of the
+	// step's prompt_task. Absent means the prompt's provider (RFC 0017).
+	Provider string `json:"provider,omitempty" yaml:"provider,omitempty"`
+
+	Reduce *Reducer `json:"reduce,omitempty" yaml:"reduce,omitempty"`
+
+	// Termination optional condition under which the loop exits. Absent, or '{}', the step ends when the
+	// model returns a response with no tool calls. The runtime bounds the loop (RFC 0020).
+	Termination *TerminationPredicate `json:"termination,omitempty" yaml:"termination,omitempty"`
+
+	// Tool reference to a tool key defined in the pack's tools object.
+	Tool string `json:"tool,omitempty" yaml:"tool,omitempty"`
+
+	// Tools subset of the pack's tools available to this agent step. Acts as a per-step scoped tool
+	// registry.
+	Tools []string `json:"tools,omitempty" yaml:"tools,omitempty"`
+
+	// Extra carries properties the schema allows but does not name.
+	// This def is additionalProperties:true — an envelope the spec expects
+	// runtimes to extend — so unknown keys are preserved here rather than
+	// dropped. Marshaled back as top-level properties, not nested.
+	Extra map[string]any `json:"-" yaml:"-"`
+}
+
+// ForeachInnerStepKnownFields are the properties the schema names. Anything else in the
+// document belongs in Extra.
+var ForeachInnerStepKnownFields = map[string]bool{
+	"args":           true,
+	"branches":       true,
+	"description":    true,
+	"event":          true,
+	"input":          true,
+	"kind":           true,
+	"modifiers":      true,
+	"output_schema":  true,
+	"payload_schema": true,
+	"prompt_task":    true,
+	"provider":       true,
+	"reduce":         true,
+	"termination":    true,
+	"tool":           true,
+	"tools":          true,
+}
+
+// MarshalJSON writes the named properties plus everything in Extra, flattened
+// to top level. A key in Extra that collides with a named property is dropped:
+// the typed field is authoritative.
+func (v ForeachInnerStep) MarshalJSON() ([]byte, error) {
+	type plain ForeachInnerStep
+	data, err := json.Marshal(plain(v))
+	if err != nil {
+		return nil, err
+	}
+	if len(v.Extra) == 0 {
+		return data, nil
+	}
+	merged := map[string]any{}
+	if err := json.Unmarshal(data, &merged); err != nil {
+		return nil, err
+	}
+	for k, val := range v.Extra {
+		if !ForeachInnerStepKnownFields[k] {
+			merged[k] = val
+		}
+	}
+	return json.Marshal(merged)
+}
+
+// UnmarshalJSON reads the named properties and captures every other key into
+// Extra, so a runtime extension survives a load/save round trip instead of
+// being silently discarded.
+func (v *ForeachInnerStep) UnmarshalJSON(data []byte) error {
+	type plain ForeachInnerStep
+	var named plain
+	if err := json.Unmarshal(data, &named); err != nil {
+		return err
+	}
+	*v = ForeachInnerStep(named)
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	for k, rawVal := range raw {
+		if ForeachInnerStepKnownFields[k] {
+			continue
+		}
+		var val any
+		if err := json.Unmarshal(rawVal, &val); err != nil {
+			return err
+		}
+		if v.Extra == nil {
+			v.Extra = map[string]any{}
+		}
+		v.Extra[k] = val
+	}
+	return nil
+}
+
+// UnmarshalYAML decodes YAML through the JSON codec above, so unions,
+// shorthands and extensions behave identically in both formats.
+func (v *ForeachInnerStep) UnmarshalYAML(unmarshal func(any) error) error {
+	return DecodeYAMLViaJSON(unmarshal, v)
+}
+
+// MarshalYAML encodes through the JSON codec above, for the same reason.
+func (v ForeachInnerStep) MarshalYAML() (any, error) {
+	return EncodeYAMLViaJSON(v)
+}
+
+// ForeachStep step kind 'foreach': runs one inner step once per element of a list resolved at run time,
+// and merges the outputs in item order with a declared reducer (RFC 0018).
+type ForeachStep struct {
+	// As name the inner step uses to read the current element, as '${<as>}' or '${<as>.field}'.
+	// Scoped to the inner step and to 'key'.
+	As string `json:"as" yaml:"as"`
+
+	// Items reference to the list to iterate, e.g. '${input.services}'. Resolved once when the step
+	// starts; must resolve to an array.
+	Items string `json:"items" yaml:"items"`
+
+	// Key optional reference, evaluated per element, giving a stable identity, e.g.
+	// '${service.name}'. Must resolve to a non-empty string, unique within the list. The
+	// iteration's identity is '<id>[<key>]'; without a key it is '<id>[<index>]'.
+	Key string `json:"key,omitempty" yaml:"key,omitempty"`
+
+	Kind any `json:"kind" yaml:"kind"`
+
+	// MaxItems optional static upper bound on the list's length. A longer list fails the step before any
+	// iteration starts.
+	MaxItems *int `json:"max_items,omitempty" yaml:"max_items,omitempty"`
+
+	Reduce *Reducer `json:"reduce" yaml:"reduce"`
+
+	Step *ForeachInnerStep `json:"step" yaml:"step"`
+
+	// Extra carries properties the schema allows but does not name.
+	// This def is additionalProperties:true — an envelope the spec expects
+	// runtimes to extend — so unknown keys are preserved here rather than
+	// dropped. Marshaled back as top-level properties, not nested.
+	Extra map[string]any `json:"-" yaml:"-"`
+}
+
+// ForeachStepKnownFields are the properties the schema names. Anything else in the
+// document belongs in Extra.
+var ForeachStepKnownFields = map[string]bool{
+	"as":        true,
+	"items":     true,
+	"key":       true,
+	"kind":      true,
+	"max_items": true,
+	"reduce":    true,
+	"step":      true,
+}
+
+// MarshalJSON writes the named properties plus everything in Extra, flattened
+// to top level. A key in Extra that collides with a named property is dropped:
+// the typed field is authoritative.
+func (v ForeachStep) MarshalJSON() ([]byte, error) {
+	type plain ForeachStep
+	data, err := json.Marshal(plain(v))
+	if err != nil {
+		return nil, err
+	}
+	if len(v.Extra) == 0 {
+		return data, nil
+	}
+	merged := map[string]any{}
+	if err := json.Unmarshal(data, &merged); err != nil {
+		return nil, err
+	}
+	for k, val := range v.Extra {
+		if !ForeachStepKnownFields[k] {
+			merged[k] = val
+		}
+	}
+	return json.Marshal(merged)
+}
+
+// UnmarshalJSON reads the named properties and captures every other key into
+// Extra, so a runtime extension survives a load/save round trip instead of
+// being silently discarded.
+func (v *ForeachStep) UnmarshalJSON(data []byte) error {
+	type plain ForeachStep
+	var named plain
+	if err := json.Unmarshal(data, &named); err != nil {
+		return err
+	}
+	*v = ForeachStep(named)
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	for k, rawVal := range raw {
+		if ForeachStepKnownFields[k] {
+			continue
+		}
+		var val any
+		if err := json.Unmarshal(rawVal, &val); err != nil {
+			return err
+		}
+		if v.Extra == nil {
+			v.Extra = map[string]any{}
+		}
+		v.Extra[k] = val
+	}
+	return nil
+}
+
+// UnmarshalYAML decodes YAML through the JSON codec above, so unions,
+// shorthands and extensions behave identically in both formats.
+func (v *ForeachStep) UnmarshalYAML(unmarshal func(any) error) error {
+	return DecodeYAMLViaJSON(unmarshal, v)
+}
+
+// MarshalYAML encodes through the JSON codec above, for the same reason.
+func (v ForeachStep) MarshalYAML() (any, error) {
 	return EncodeYAMLViaJSON(v)
 }
 
@@ -1867,15 +2220,18 @@ func (v ProviderRequirement) MarshalYAML() (any, error) {
 	return EncodeYAMLViaJSON(v)
 }
 
-// Reducer names how a parallel block's branch outputs are merged into a single value (RFC 0010).
+// Reducer names how the outputs of a parallel's branches or a foreach's iterations are merged into
+// a single value (RFC 0010, RFC 0018).
 type Reducer struct {
-	// Into field name under which the merged result is placed on the parallel step's output.
-	// Subsequent steps reference it as ${<parallelStepId>.output.<into>}.
+	// Into field name under which the merged result is placed on the parallel or foreach step's
+	// output. Subsequent steps reference it as ${<stepId>.output.<into>}.
 	Into string `json:"into" yaml:"into"`
 
-	// Strategy v1 conventional values: 'append' (extend lists), 'replace' (last write wins), 'barrier'
-	// (collect all outputs into a named map). Free-form string; additional reducers reserved
-	// for future RFCs.
+	// Strategy v1 conventional values: 'append' (an array of the outputs, one element each), 'replace'
+	// (the output at the last position), 'barrier' (an object mapping branch id, or foreach
+	// key, to output). Outputs are merged in position order (branch order for parallel, item
+	// order for foreach), never completion order (RFC 0018). Free-form string; additional
+	// reducers reserved for future RFCs.
 	Strategy string `json:"strategy" yaml:"strategy"`
 
 	// Extra carries properties the schema allows but does not name.
@@ -2072,6 +2428,10 @@ type Step struct {
 	// outputs.
 	Args map[string]any `json:"args,omitempty" yaml:"args,omitempty"`
 
+	// As name the inner step uses to read the current element, as '${<as>}' or '${<as>.field}'.
+	// Scoped to the inner step and to 'key'.
+	As string `json:"as,omitempty" yaml:"as,omitempty"`
+
 	Branches []*Step `json:"branches,omitempty" yaml:"branches,omitempty"`
 
 	// DependsOn optional explicit predecessor step IDs. If omitted, the step sequentially follows the
@@ -2084,6 +2444,9 @@ type Step struct {
 	// Else step ID to execute when the predicate evaluates false.
 	Else string `json:"else,omitempty" yaml:"else,omitempty"`
 
+	// Event name of the event the step waits for.
+	Event string `json:"event,omitempty" yaml:"event,omitempty"`
+
 	// ID stable identifier for this step. Must be unique within the composition. Used for output
 	// references, eval attachment, and trace records.
 	ID string `json:"id,omitempty" yaml:"id,omitempty"`
@@ -2092,19 +2455,36 @@ type Step struct {
 	// steps' outputs.
 	Input *StepInput `json:"input,omitempty" yaml:"input,omitempty"`
 
-	// Kind step kind. v1 conventional values: 'prompt', 'agent', 'tool', 'branch', 'parallel'. Any
-	// other kind must be vendor-namespaced as 'vendor.kind' (e.g. 'omnia.judge'); an
-	// unnamespaced kind outside the v1 set is invalid, so future specification kinds cannot
-	// collide with vendor ones.
+	// Items reference to the list to iterate, e.g. '${input.services}'. Resolved once when the step
+	// starts; must resolve to an array.
+	Items string `json:"items,omitempty" yaml:"items,omitempty"`
+
+	// Key optional reference, evaluated per element, giving a stable identity, e.g.
+	// '${service.name}'. Must resolve to a non-empty string, unique within the list. The
+	// iteration's identity is '<id>[<key>]'; without a key it is '<id>[<index>]'.
+	Key string `json:"key,omitempty" yaml:"key,omitempty"`
+
+	// Kind step kind. Values defined by this specification: 'prompt', 'agent', 'tool', 'branch',
+	// 'parallel', 'foreach' (RFC 0018), 'await_event' (RFC 0019). Any other kind must be
+	// vendor-namespaced as 'vendor.kind' (e.g. 'omnia.judge'); an unnamespaced kind outside
+	// that set is invalid, so future specification kinds cannot collide with vendor ones.
 	Kind string `json:"kind,omitempty" yaml:"kind,omitempty"`
 
-	// Modifiers optional declarative modifiers (retry, eval attachment). Modifier semantics are
-	// runtime-defined.
+	// MaxItems optional static upper bound on the list's length. A longer list fails the step before any
+	// iteration starts.
+	MaxItems *int `json:"max_items,omitempty" yaml:"max_items,omitempty"`
+
+	// Modifiers optional declarative modifiers (retry, eval attachment, timeout). Semantics of 'retry'
+	// and 'eval' are runtime-defined; 'timeout' is defined by RFC 0019.
 	Modifiers *StepModifiers `json:"modifiers,omitempty" yaml:"modifiers,omitempty"`
 
 	// OutputSchema reference to a JSON Schema for the expected output shape. Runtimes parse the LLM response
 	// against this schema.
 	OutputSchema string `json:"output_schema,omitempty" yaml:"output_schema,omitempty"`
+
+	// PayloadSchema reference to a JSON Schema the event payload must conform to. A non-conforming delivery
+	// is rejected and the step keeps waiting.
+	PayloadSchema string `json:"payload_schema,omitempty" yaml:"payload_schema,omitempty"`
 
 	Predicate *Predicate `json:"predicate,omitempty" yaml:"predicate,omitempty"`
 
@@ -2116,6 +2496,8 @@ type Step struct {
 	Provider string `json:"provider,omitempty" yaml:"provider,omitempty"`
 
 	Reduce *Reducer `json:"reduce,omitempty" yaml:"reduce,omitempty"`
+
+	Step *ForeachInnerStep `json:"step,omitempty" yaml:"step,omitempty"`
 
 	// Termination optional condition under which the loop exits. Absent, or '{}', the step ends when the
 	// model returns a response with no tool calls. The runtime bounds the loop (RFC 0020).
@@ -2141,24 +2523,31 @@ type Step struct {
 // StepKnownFields are the properties the schema names. Anything else in the
 // document belongs in Extra.
 var StepKnownFields = map[string]bool{
-	"args":          true,
-	"branches":      true,
-	"depends_on":    true,
-	"description":   true,
-	"else":          true,
-	"id":            true,
-	"input":         true,
-	"kind":          true,
-	"modifiers":     true,
-	"output_schema": true,
-	"predicate":     true,
-	"prompt_task":   true,
-	"provider":      true,
-	"reduce":        true,
-	"termination":   true,
-	"then":          true,
-	"tool":          true,
-	"tools":         true,
+	"args":           true,
+	"as":             true,
+	"branches":       true,
+	"depends_on":     true,
+	"description":    true,
+	"else":           true,
+	"event":          true,
+	"id":             true,
+	"input":          true,
+	"items":          true,
+	"key":            true,
+	"kind":           true,
+	"max_items":      true,
+	"modifiers":      true,
+	"output_schema":  true,
+	"payload_schema": true,
+	"predicate":      true,
+	"prompt_task":    true,
+	"provider":       true,
+	"reduce":         true,
+	"step":           true,
+	"termination":    true,
+	"then":           true,
+	"tool":           true,
+	"tools":          true,
 }
 
 // MarshalJSON writes the named properties plus everything in Extra, flattened
@@ -2228,7 +2617,8 @@ func (v Step) MarshalYAML() (any, error) {
 
 // StepInput input binding for a step (RFC 0010). May be a reference of the form '${path.to.value}'
 // against the composition input ('${input.X}') or a prior step output
-// ('${stepId.output.X}'), or an object combining literals and references.
+// ('${stepId.output.X}'), or an object combining literals and references. Inside a foreach
+// inner step, references may also start with the 'as' binding (RFC 0018).
 //
 // A union of bare shapes, so there are no named fields to flatten. Exactly one
 // field below is populated; UnmarshalJSON decides which from the JSON shape.
@@ -2278,7 +2668,8 @@ func (v StepInput) MarshalYAML() (any, error) {
 	return EncodeYAMLViaJSON(v)
 }
 
-// StepModifiers declarative annotations on a step. Semantics are runtime-defined.
+// StepModifiers declarative annotations on a step. Semantics of 'retry' and 'eval' are runtime-defined;
+// 'timeout' is defined by RFC 0019.
 type StepModifiers struct {
 	// Eval references to eval keys defined in the pack's evals object (RFC 0006). Runtimes may
 	// execute these inline or post-Send.
@@ -2288,6 +2679,12 @@ type StepModifiers struct {
 	// {}' is valid. A runtime MUST NOT retry an attempt that failed as 'budget_exhausted' (RFC
 	// 0020).
 	Retry *StepModifiersRetry `json:"retry,omitempty" yaml:"retry,omitempty"`
+
+	// Timeout a deadline with a declared alternative: if the step has no outcome in time, waiting
+	// included, the 'on_timeout' step runs instead (RFC 0019). Top-level steps only. A plain
+	// time limit is runtime policy (RFC 0020). A runtime that does not implement it rejects the
+	// composition at load time.
+	Timeout *StepModifiersTimeout `json:"timeout,omitempty" yaml:"timeout,omitempty"`
 
 	// Extra carries properties the schema allows but does not name.
 	// This def is additionalProperties:true — an envelope the spec expects
@@ -2299,8 +2696,9 @@ type StepModifiers struct {
 // StepModifiersKnownFields are the properties the schema names. Anything else in the
 // document belongs in Extra.
 var StepModifiersKnownFields = map[string]bool{
-	"eval":  true,
-	"retry": true,
+	"eval":    true,
+	"retry":   true,
+	"timeout": true,
 }
 
 // MarshalJSON writes the named properties plus everything in Extra, flattened
@@ -2811,16 +3209,18 @@ type WorkflowState struct {
 // multimodal, workflow, agent, agent-loop, skills, and composition support. Agents may be
 // backed by a workflow state (AgentDef.state) to expose stateful, looping behavior.
 // Workflow states may use 'composition' orchestration to run a declarative step graph (RFC
-// 0010). A pack may declare the model providers it needs to run via the optional
-// 'requires.providers' block (RFC 0012). Packs may declare governance facts
-// (metadata.governance) and per-tool action scope (Tool.action_scope) so consequence is
-// recorded alongside capability. Workflow states may declare who holds the next turn via
-// 'control' (RFC 0014). Validator.fail_on_violation is deprecated — validators always
-// enforce (RFC 0015). Governance may record the obligations a declaration triggers and the
-// controls that discharge them, recurring reviews, and independence requirements; policy
-// decision points carry an opaque 'extensions' slot (RFC 0016). Prompts and composition
-// prompt/agent steps may name the provider requirement that runs them via 'provider' (RFC
-// 0017). Resource limits are runtime policy: WorkflowBudget, tool_policy.max_rounds,
+// 0010), which may fan out over a list with 'foreach' (RFC 0018), wait for external events,
+// limit step time and require runs to survive restarts (RFC 0019). A pack may declare the
+// model providers it needs to run via the optional 'requires.providers' block (RFC 0012).
+// Packs may declare governance facts (metadata.governance) and per-tool action scope
+// (Tool.action_scope) so consequence is recorded alongside capability. Workflow states may
+// declare who holds the next turn via 'control' (RFC 0014). Validator.fail_on_violation is
+// deprecated — validators always enforce (RFC 0015). Governance may record the
+// obligations a declaration triggers and the controls that discharge them, recurring
+// reviews, and independence requirements; policy decision points carry an opaque
+// 'extensions' slot (RFC 0016). Prompts and composition prompt/agent steps may name the
+// provider requirement that runs them via 'provider' (RFC 0017). Resource limits are
+// runtime policy: WorkflowBudget, tool_policy.max_rounds,
 // tool_policy.max_tool_calls_per_turn, TerminationPredicate.max_steps and
 // retry.max_attempts are deprecated, and agent-step 'termination' is optional (RFC 0020).
 type Pack struct {
@@ -3427,6 +3827,20 @@ func (v StepModifiersRetry) MarshalYAML() (any, error) {
 	return EncodeYAMLViaJSON(v)
 }
 
+// StepModifiersTimeout is an inline object hoisted from the spec so its fields stay named.
+// StepModifiersTimeout a deadline with a declared alternative: if the step has no outcome in time, waiting
+// included, the 'on_timeout' step runs instead (RFC 0019). Top-level steps only. A plain
+// time limit is runtime policy (RFC 0020). A runtime that does not implement it rejects the
+// composition at load time.
+type StepModifiersTimeout struct {
+	// OnTimeout ID of a step that runs only if the timeout expires (RFC 0019).
+	OnTimeout string `json:"on_timeout" yaml:"on_timeout"`
+
+	// Seconds time limit for the step, all retry attempts and any waiting included, measured from
+	// dispatch of the first attempt.
+	Seconds int `json:"seconds" yaml:"seconds"`
+}
+
 // ToolParameters is an inline object hoisted from the spec so its fields stay named.
 // ToolParameters JSON Schema defining the tool's parameters. Follows JSON Schema specification.
 type ToolParameters struct {
@@ -3658,10 +4072,13 @@ func OpenObjectPrototypes() map[string]any {
 		"AgentStep":                &AgentStep{},
 		"AllOfPredicate":           &AllOfPredicate{},
 		"AnyOfPredicate":           &AnyOfPredicate{},
+		"AwaitEventStep":           &AwaitEventStep{},
 		"BranchStep":               &BranchStep{},
 		"ComparePredicate":         &ComparePredicate{},
 		"ExistsPredicate":          &ExistsPredicate{},
 		"ExtensionStep":            &ExtensionStep{},
+		"ForeachInnerStep":         &ForeachInnerStep{},
+		"ForeachStep":              &ForeachStep{},
 		"GenericMediaTypeConfig":   &GenericMediaTypeConfig{},
 		"MetricDef":                &MetricDef{},
 		"MetricDefRange":           &MetricDefRange{},

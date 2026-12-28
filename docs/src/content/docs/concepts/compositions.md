@@ -7,12 +7,15 @@ verified:
   commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/composition/engine/engine.go
+    - runtime/composition/engine/foreach.go
     - runtime/composition/engine/predicate.go
     - runtime/composition/engine/reduce.go
     - runtime/composition/engine/scope.go
+    - runtime/composition/foreach.go
     - runtime/composition/types.go
     - runtime/composition/validate.go
     - runtime/evals/handlers/composition.go
+    - runtime/limits/limits.go
     - runtime/packspec/types.go
     - runtime/pipeline/stage/composition_executor.go
     - runtime/pipeline/stage/stages_composition.go
@@ -29,9 +32,9 @@ verified:
     - sdk/workflow.go
 ---
 
-A **composition** is a declarative step graph the runtime executes for a workflow state, instead of an LLM-driven turn. A normal workflow state calls a language model and waits for it to call the `workflow__transition` tool. A composition state runs a graph of `prompt`, `agent`, `tool`, `branch` and `parallel` steps and returns structured output, with no free-form conversation.
+A **composition** is a declarative step graph the runtime executes for a workflow state, instead of an LLM-driven turn. A normal workflow state calls a language model and waits for it to call the `workflow__transition` tool. A composition state runs a graph of `prompt`, `agent`, `tool`, `branch`, `parallel` and `foreach` steps and returns structured output, with no free-form conversation.
 
-Compositions implement [RFC 0010](https://promptpack.org/docs/rfcs/workflow-composition).
+Compositions implement [RFC 0010](https://promptpack.org/docs/rfcs/workflow-composition), and `foreach` implements [RFC 0018](https://promptpack.org/docs/rfcs/foreach).
 
 ---
 
@@ -138,7 +141,7 @@ An existence predicate takes a `path` and `exists: true` or `exists: false`. Com
 
 ### `parallel`
 
-Runs two or more leaf steps (`prompt`, `agent` or `tool`) concurrently and merges their outputs. Nesting a `branch` or `parallel` inside a `parallel` is an error. A failed branch does not cancel its siblings. The step fails with every branch error after all branches finish.
+Runs two or more steps (`prompt`, `agent`, `tool` or `foreach`) concurrently and merges their outputs. Nesting a `branch` or `parallel` inside a `parallel` is an error. A failed branch does not cancel its siblings. The step fails with every branch error after all branches finish.
 
 ```yaml
 - id: meta
@@ -156,8 +159,43 @@ Runs two or more leaf steps (`prompt`, `agent` or `tool`) concurrently and merge
 The strategies merge the branch outputs differently:
 
 - `barrier` produces a map of branch id to branch output.
-- `append` produces a list of branch outputs, in branch order.
-- `replace` produces the last branch's output.
+- `append` produces a list of branch outputs, in branch order. An output that is itself a list stays one element.
+- `replace` produces the last branch's output: the last one listed, whichever finished last.
+
+### `foreach`
+
+Runs one inner step once per element of a list, and merges the outputs. Use it when the input decides how many times a step runs. Use `parallel` when the pack does.
+
+```yaml
+- id: builds
+  kind: foreach
+  items: ${input.services}
+  as: service
+  key: ${service.name}
+  max_items: 32
+  step:
+    kind: agent
+    prompt_task: builder
+    input: ${service}
+    tools: [build_run, submit_build]
+    termination: { tool_called: submit_build }
+  reduce: { strategy: append, into: reports }
+```
+
+- `items` is a reference to a list: the composition's input, or the output of an earlier step. It is read once, when the step starts.
+- `as` names the current element. Only the inner step and `key` can read it, as `${service}` or `${service.name}`.
+- `key` is optional and gives each element a name, which must be a non-empty string that no other element has. The `barrier` strategy needs it.
+- `max_items` is optional. A longer list fails the step.
+- `step` is a `prompt`, `agent`, `tool` or `parallel` step, with no `id` or `depends_on`. Put `retry` here, not on the `foreach`.
+- `reduce` works as it does for `parallel`, in list order. `barrier` maps each `key` to its output.
+
+A later step reads `${builds.output.reports}`. The result does not depend on which element finishes first. An empty list runs nothing and gives `[]`, `null` or `{}` for `append`, `replace` and `barrier`.
+
+If `items` is not a list, is longer than `max_items`, or has a bad key, the step fails before it runs anything. When one element fails, after any retries, no further elements start. The ones already running finish, and the step fails with every error.
+
+The host decides how many elements run at once: `Limits.ForeachConcurrency` (`sdk.WithLimits`), 4 by default. An inner `parallel` runs all its branches together and counts once.
+
+Events, step records and errors name each run `builds[api]` with a `key`, or `builds[0]` without one. A branch of an inner `parallel` adds its id: `builds[api].test`. The `foreach` itself is reported as a step too, with the list as its input and the merged result as its output.
 
 ---
 
@@ -186,7 +224,7 @@ A step with `retry` gets the number of attempts the host's runtime sets: `Limits
 
 `retry.max_attempts` is a deprecated pack cap (RFC 0020) and limits nothing by default. When the host sets `UsePackLimits` (on `Limits` or on `ToolPolicy`), it can lower the runtime's count but never raise it.
 
-A step's error names the step once, as `step "<id>": <cause>`, and a parallel branch's as `step "<parallel id>": branch "<id>": <cause>`.
+A step's error names the step once, as `step "<id>": <cause>`, and a parallel branch's as `step "<parallel id>": branch "<id>": <cause>`. A `foreach` names the run that failed, as `step "builds": iteration "builds[api]": <cause>`.
 
 ---
 
@@ -271,6 +309,9 @@ Other errors:
 - A `${...}` reference starts with anything other than `input` or a step id.
 - A step carries a field its kind does not allow, a `parallel` step has fewer than two branches or no `reduce`, or a `branch` has no `then` or no valid predicate.
 - `then`, `else`, `depends_on` or `output` names a step that does not exist.
+- A `foreach` breaks one of the rules above, its `as` is `input` or a step id, or a `foreach` sits inside another.
+- A step outside a `foreach` reads its `as` name, or a branch inside it.
+- The composition sets `durable: true`, or a step is an `await_event` or has a `timeout` modifier (RFC 0019). This runtime does not implement them.
 - The graph, including `then`, `else` and `depends_on` edges, contains a cycle.
 
 A step that follows a `branch` or `parallel` without `depends_on` produces a warning that asks you to mark the join point.
@@ -352,7 +393,7 @@ scenarios:
               section: introduction
 ```
 
-A step id present in `steps:` takes priority over any `turns:` entry. With no matching step entry, the lookup falls back to the scenario default.
+An iteration of a `foreach` is looked up by its own name, such as `builds[api]`. A step id present in `steps:` takes priority over any `turns:` entry. With no matching step entry, the lookup falls back to the scenario default.
 
 ### Composition assertions
 
@@ -383,9 +424,10 @@ conversation_assertions:
 ## Limits
 
 - The step graph is acyclic, so there are no loops.
-- The step kinds are `prompt`, `agent`, `tool`, `branch` and `parallel`. Any other kind fails validation unless it is vendor-namespaced, such as `omnia.judge`.
+- The step kinds are `prompt`, `agent`, `tool`, `branch`, `parallel` and `foreach`. Any other kind fails validation unless it is vendor-namespaced, such as `omnia.judge`.
 - These checks run when the pack opens, and a composition that breaks one fails the open. A step tool the pack does not define, a vendor-namespaced step kind and a reduce strategy outside `append`, `replace` and `barrier` are warnings instead, because the host may supply them. A step that uses a kind or strategy this runtime does not implement fails when it runs.
-- A branch of a `parallel` step is a leaf step.
+- A branch of a `parallel` step is a `prompt`, `agent`, `tool` or `foreach` step.
+- The host cannot suspend a composition and resume it later.
 - `output_schema` constrains the provider's response format. The runtime does not validate step output against it.
 
 ---

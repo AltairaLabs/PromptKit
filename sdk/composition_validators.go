@@ -28,7 +28,7 @@ func compileStepValidators(p *pack.Pack, cfg *config) error {
 }
 
 // compileStepsValidators adds to compiled the validators of each prompt steps
-// (and their parallel branches) run that it does not hold yet.
+// (and the steps nested in them) run that it does not hold yet.
 func compileStepsValidators(
 	p *pack.Pack, cfg *config, steps []*composition.Step, compiled map[string][]hooks.ProviderHook,
 ) error {
@@ -36,7 +36,7 @@ func compileStepsValidators(
 		if step == nil {
 			continue
 		}
-		if err := compileStepsValidators(p, cfg, step.Branches, compiled); err != nil {
+		if err := compileStepsValidators(p, cfg, composition.NestedSteps(step), compiled); err != nil {
 			return err
 		}
 		if _, done := compiled[step.PromptTask]; done {

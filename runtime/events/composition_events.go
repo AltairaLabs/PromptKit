@@ -46,7 +46,7 @@ type CompositionStepStartedData struct {
 	baseEventData
 	// StepID is the identifier of the step within the composition.
 	StepID string `json:"step_id"`
-	// Kind is the step type (e.g. "prompt", "tool", "branch", "parallel").
+	// Kind is the step type (e.g. "prompt", "tool", "branch", "parallel", "foreach").
 	Kind string `json:"kind"`
 	// Input is the JSON-encoded input passed to this step.
 	Input json.RawMessage `json:"input,omitempty"`
@@ -57,7 +57,7 @@ type CompositionStepCompletedData struct {
 	baseEventData
 	// StepID is the identifier of the step within the composition.
 	StepID string `json:"step_id"`
-	// Kind is the step type (e.g. "prompt", "tool", "branch", "parallel").
+	// Kind is the step type (e.g. "prompt", "tool", "branch", "parallel", "foreach").
 	Kind string `json:"kind"`
 	// Input is the JSON-encoded input passed to this step.
 	Input json.RawMessage `json:"input,omitempty"`
