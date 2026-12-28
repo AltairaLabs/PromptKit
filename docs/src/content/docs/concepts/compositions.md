@@ -186,7 +186,7 @@ Runs one inner step once per element of a list, and merges the outputs. Use it w
 - `as` names the current element. Only the inner step and `key` can read it, as `${service}` or `${service.name}`.
 - `key` is optional and gives each element a name, which must be a non-empty string that no other element has. The `barrier` strategy needs it.
 - `max_items` is optional. A longer list fails the step.
-- `step` is a `prompt`, `agent`, `tool` or `parallel` step, with no `id` or `depends_on`. Put `retry` here, not on the `foreach`.
+- `step` is a `prompt`, `agent`, `tool` or `parallel` step, with no `id` or `depends_on`. Put `retry` here, not on the `foreach`: it runs only the element that failed again. On an inner `parallel` that means all its branches.
 - `reduce` works as it does for `parallel`, in list order. `barrier` maps each `key` to its output.
 
 A later step reads `${builds.output.reports}`. The result does not depend on which element finishes first. An empty list runs nothing and gives `[]`, `null` or `{}` for `append`, `replace` and `barrier`.
@@ -213,7 +213,7 @@ A reference to a step id that does not exist is a validation error.
 
 ## Step Modifiers
 
-Every step kind accepts a `modifiers` block with a `retry` setting.
+A `prompt`, `agent` or `tool` step accepts a `modifiers` block with a `retry` setting, wherever it sits. So does a `parallel` step inside a `foreach`. On any other `parallel` step it has no effect: put it on the branches.
 
 ```yaml
 modifiers:
@@ -310,7 +310,7 @@ Other errors:
 - A step carries a field its kind does not allow, a `parallel` step has fewer than two branches or no `reduce`, or a `branch` has no `then` or no valid predicate.
 - `then`, `else`, `depends_on` or `output` names a step that does not exist.
 - A `foreach` breaks one of the rules above, its `as` is `input` or a step id, or a `foreach` sits inside another.
-- A step outside a `foreach` reads its `as` name, or a branch inside it.
+- A step outside a `foreach` reads its `as` name, or any step reads a branch inside a `foreach`.
 - The composition sets `durable: true`, or a step is an `await_event` or has a `timeout` modifier (RFC 0019). This runtime does not implement them.
 - The graph, including `then`, `else` and `depends_on` edges, contains a cycle.
 

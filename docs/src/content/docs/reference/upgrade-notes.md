@@ -178,6 +178,7 @@ v1.11.0 also defines durable compositions (RFC 0019), which PromptKit does not r
 | If you... | What happens | Do this |
 |---|---|---|
 | Switch on `composition.StepKind` in your own code | a pack can now hold `KindForeach`, whose inner step is in `Step.Step` | handle the kind; `composition.NestedSteps` gives the steps inside a step |
+| Have a `parallel` step with a `reduce.strategy` other than `append`, `replace` or `barrier` | the step fails before its branches run; before, they ran and the merged output was `null` | use one of the three |
 
 ### Voice: a sound of listening while the caller speaks
 

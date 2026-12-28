@@ -122,7 +122,9 @@ func Validate(name string, c *Composition, avail Available) *ValidationResult {
 }
 
 // validateSteps checks each step on its own, the nested ones included.
-func validateSteps(name string, c *Composition, avail Available, stepIDs, hidden map[string]bool, r *ValidationResult) {
+func validateSteps(
+	name string, c *Composition, avail Available, stepIDs map[string]bool, hidden map[string]*Step, r *ValidationResult,
+) {
 	prompts, tools, evals := stringSet(avail.Prompts), stringSet(avail.Tools), stringSet(avail.Evals)
 	hostDefined := &r.Errors
 	if avail.HostDefined {
@@ -218,15 +220,15 @@ func validateStepIDs(name string, c *Composition, r *ValidationResult) map[strin
 	return ids
 }
 
-// foreachInnerIDs is the set of step ids declared inside a foreach's inner
-// step. They exist once per iteration, so nothing outside the foreach can
-// name them (RFC 0018 rule 9).
-func foreachInnerIDs(c *Composition) map[string]bool {
-	ids := map[string]bool{}
+// foreachInnerIDs maps each step id declared inside a foreach's inner step to
+// that foreach. Such a step runs once per iteration, so nothing outside the
+// foreach can name it (RFC 0018 rule 9), and its output is never in scope.
+func foreachInnerIDs(c *Composition) map[string]*Step {
+	ids := map[string]*Step{}
 	for _, top := range c.Steps {
 		walkStep(top, nil, func(s, in *Step) {
 			if in != nil && s.ID != in.ID+innerStepSuffix {
-				ids[s.ID] = true
+				ids[s.ID] = in
 			}
 		})
 	}
@@ -258,14 +260,16 @@ func forEachStep(steps []*Step, fn func(*Step)) {
 }
 
 // validateRefRoots checks rule 4: every ${...} root is "input" or a known step
-// id, or, inside the foreach in, its binding. A step id in hidden can only be
-// read inside its foreach.
-func validateRefRoots(name string, s, in *Step, stepIDs, hidden map[string]bool, r *ValidationResult) {
+// id, or, inside the foreach in, its binding. A step id in hidden cannot be
+// read anywhere: its siblings run alongside it, and nothing else can name it.
+func validateRefRoots(
+	name string, s, in *Step, stepIDs map[string]bool, hidden map[string]*Step, r *ValidationResult,
+) {
 	roots := collectRefRoots(StepInputValue(s))
 	roots = append(roots, collectRefRoots(s.Args)...)
 	roots = append(roots, collectRefRoots(predicatePaths(s.Predicate))...)
 	for _, root := range roots {
-		if in == nil && hidden[root] {
+		if hidden[root] != nil {
 			r.Errors = append(r.Errors, fmt.Sprintf(
 				"compositions[%q].steps[%q]: references %q, which is inside a foreach; read the foreach's output instead",
 				name, s.ID, root))
@@ -495,14 +499,16 @@ func countPredicateVariants(p *Predicate) (isCompare bool, variants int) {
 	return isCompare, variants
 }
 
-// validateGraphTargets checks rule 8's resolution half. Outside a foreach, a
-// step id in hidden is no target: it exists once per iteration.
-func validateGraphTargets(name string, c *Composition, stepIDs, hidden map[string]bool, r *ValidationResult) {
+// validateGraphTargets checks rule 8's resolution half. A step id in hidden is
+// a target only inside its own foreach: it exists once per iteration.
+func validateGraphTargets(
+	name string, c *Composition, stepIDs map[string]bool, hidden map[string]*Step, r *ValidationResult,
+) {
 	for _, top := range c.Steps {
 		walkStep(top, nil, func(s, in *Step) {
 			pfx := fmt.Sprintf("compositions[%q].steps[%q]", name, s.ID)
 			check := func(field, target string) {
-				if !stepIDs[target] || (in == nil && hidden[target]) {
+				if !stepIDs[target] || (hidden[target] != nil && hidden[target] != in) {
 					r.Errors = append(r.Errors, fmt.Sprintf("%s: %s %q does not reference a step", pfx, field, target))
 				}
 			}
@@ -525,8 +531,10 @@ func checkStepTargets(s *Step, check func(field, target string)) {
 }
 
 // validateOutput checks rule 10.
-func validateOutput(name string, c *Composition, stepIDs, hidden map[string]bool, r *ValidationResult) {
-	if c.Output != "" && (!stepIDs[c.Output] || hidden[c.Output]) {
+func validateOutput(
+	name string, c *Composition, stepIDs map[string]bool, hidden map[string]*Step, r *ValidationResult,
+) {
+	if c.Output != "" && (!stepIDs[c.Output] || hidden[c.Output] != nil) {
 		r.Errors = append(r.Errors, fmt.Sprintf("compositions[%q]: output %q does not reference a step", name, c.Output))
 	}
 }

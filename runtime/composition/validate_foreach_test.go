@@ -3,6 +3,7 @@ package composition
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -130,5 +131,41 @@ func TestValidate_ForeachScopeEndsAtTheStep(t *testing.T) {
 		if len(got) != 1 || got[0] != want {
 			t.Errorf("%s: errors = %q, want %q", ref, got, want)
 		}
+	}
+}
+
+// A branch of a foreach's inner parallel step exists once per iteration and
+// its output is never in scope, so a step inside a foreach cannot read one
+// either, whether the branch is its sibling or belongs to another foreach.
+func TestValidate_ForeachBranchesAreHiddenInsideAForeachToo(t *testing.T) {
+	const doc = `{"version":1,"steps":[
+		{"id":"first","kind":"foreach","items":"${input.list}","as":"item",
+		 "step":{"kind":"parallel","branches":[
+			{"id":"b1","kind":"tool","tool":"t"},{"id":"b2","kind":"tool","tool":"t"%s}],
+			"reduce":{"strategy":"append","into":"o"}},
+		 "reduce":{"strategy":"append","into":"out"}},
+		{"id":"second","kind":"foreach","items":"${input.list}","as":"item",
+		 "step":{"kind":"parallel","branches":[
+			{"id":"c1","kind":"tool","tool":"t"%s},{"id":"c2","kind":"tool","tool":"t"}],
+			"reduce":{"strategy":"append","into":"o"}},
+		 "reduce":{"strategy":"append","into":"out"}}]}`
+	const read, wait = `,"args":{"x":"${b1.output}"}`, `,"depends_on":["b1"]`
+	const hidden = `: references "b1", which is inside a foreach; read the foreach's output instead`
+	for name, tt := range map[string]struct{ inFirst, inSecond, want string }{
+		"sibling read":          {read, "", `compositions["comp"].steps["b2"]` + hidden},
+		"other foreach read":    {"", read, `compositions["comp"].steps["c1"]` + hidden},
+		"sibling depends_on":    {wait, "", ""},
+		"other foreach depends": {"", wait, `compositions["comp"].steps["c1"]: depends_on "b1" does not reference a step`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var c Composition
+			if err := json.Unmarshal([]byte(fmt.Sprintf(doc, tt.inFirst, tt.inSecond)), &c); err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(Validate("comp", &c, av(nil, []string{"t"}, nil)).Errors, "\n")
+			if got != tt.want {
+				t.Errorf("errors = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

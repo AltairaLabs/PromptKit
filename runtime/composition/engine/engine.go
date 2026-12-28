@@ -235,30 +235,38 @@ type NonRetryable interface {
 }
 
 // execWithRetry invokes the executor, retrying per the step's retry modifier
-// (see retryAttempts). An attempt that fails as budget_exhausted
-// (limits.ErrBudgetExhausted) is never retried: another attempt would spend
-// past the limit (RFC 0020). Nor is one whose error is NonRetryable. Returns the raw output, the number of attempts
-// actually made, and any error; the last error propagates. Used by runLeaf,
-// so parallel branches inherit retry too.
+// (see retryAttempts and withRetry). Used by runLeaf, so parallel branches
+// inherit retry too.
 func (e *Engine) execWithRetry(
 	ctx context.Context, step *composition.Step, input json.RawMessage,
 ) (json.RawMessage, int, error) {
-	attempts := e.retryAttempts(step)
+	return withRetry(ctx, e.retryAttempts(step), func() (json.RawMessage, error) {
+		return e.exec(ctx, step, input)
+	})
+}
+
+// withRetry calls fn until it succeeds, at most attempts times. An attempt that
+// fails as budget_exhausted (limits.ErrBudgetExhausted) is never retried:
+// another attempt would spend past the limit (RFC 0020). Nor is one whose error
+// is NonRetryable. Returns fn's output, the number of attempts actually made,
+// and any error; the last error propagates.
+func withRetry[T any](ctx context.Context, attempts int, fn func() (T, error)) (T, int, error) {
+	var none T
 	var lastErr error
 	for i := 0; i < attempts; i++ {
 		if err := ctx.Err(); err != nil {
-			return nil, i + 1, err
+			return none, i + 1, err
 		}
-		out, err := e.exec(ctx, step, input)
+		out, err := fn()
 		if err == nil {
 			return out, i + 1, nil
 		}
 		if !retryable(err) {
-			return nil, i + 1, err
+			return none, i + 1, err
 		}
 		lastErr = err
 	}
-	return nil, attempts, lastErr
+	return none, attempts, lastErr
 }
 
 // retryable reports whether another attempt may fix err: it matches neither
@@ -357,8 +365,8 @@ func (e *Engine) runBranch(step *composition.Step, scope Scope, status map[strin
 func (e *Engine) runParallel(
 	ctx context.Context, step *composition.Step, scope Scope, identityPrefix string,
 ) (any, error) {
-	if step.Reduce == nil {
-		return nil, errors.New("missing reducer")
+	if err := checkReducer(step.Reduce); err != nil {
+		return nil, err
 	}
 	outs := make([]NamedOutput, len(step.Branches))
 	errs := make([]error, len(step.Branches))

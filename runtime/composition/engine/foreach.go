@@ -26,8 +26,13 @@ func (e *Engine) runForeach(ctx context.Context, step *composition.Step, scope S
 	if step.Step == nil {
 		return nil, errors.New("missing inner step")
 	}
-	if step.Reduce == nil {
-		return nil, errors.New("missing reducer")
+	if err := checkReducer(step.Reduce); err != nil {
+		return nil, err
+	}
+	if inner := step.Step; inner.Kind == composition.KindParallel {
+		if err := checkReducer(inner.Reduce); err != nil {
+			return nil, fmt.Errorf("inner step: %w", err)
+		}
 	}
 	items, err := resolveInput(step.Items, scope)
 	if err != nil {
@@ -158,7 +163,8 @@ func (e *Engine) runIterations(
 	return outs, nil
 }
 
-// runIteration runs the inner step once, under its iteration's identity.
+// runIteration runs one iteration under its identity. The inner step's retry
+// modifier covers the iteration: a parallel runs all its branches again.
 func (e *Engine) runIteration(
 	ctx context.Context, step *composition.Step, scope Scope, identity string,
 ) (any, error) {
@@ -167,7 +173,10 @@ func (e *Engine) runIteration(
 	case composition.KindPrompt, composition.KindAgent, composition.KindTool:
 		return e.runLeaf(ctx, inner, scope)
 	case composition.KindParallel:
-		return e.runParallel(ctx, inner, scope, identity+".")
+		out, _, err := withRetry(ctx, e.retryAttempts(inner), func() (any, error) {
+			return e.runParallel(ctx, inner, scope, identity+".")
+		})
+		return out, err
 	default:
 		return nil, fmt.Errorf("kind %q is not supported as a foreach inner step", inner.Kind)
 	}

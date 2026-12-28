@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -255,5 +257,84 @@ func TestForeach_AsAParallelBranch(t *testing.T) {
 	}
 	if want := `{"r":{"each":{"o":[1,2]},"one":3}}`; string(out) != want {
 		t.Errorf("output = %s, want %s", out, want)
+	}
+}
+
+// retry on an inner parallel step reruns the iteration that failed, all its
+// branches included, and no other.
+func TestForeach_RetryOnAnInnerParallelRerunsThatIteration(t *testing.T) {
+	comp := decodeComp(t, `{"version":1,"steps":[{"id":"builds","kind":"foreach",
+		"items":"${input.services}","as":"service","key":"${service.name}",
+		"step":{"kind":"parallel","modifiers":{"retry":{}},"branches":[
+			{"id":"build","kind":"tool","tool":"t"},{"id":"test","kind":"tool","tool":"t"}],
+			"reduce":{"strategy":"append","into":"r"}},
+		"reduce":{"strategy":"append","into":"reports"}}]}`)
+	const input = `{"services":[{"name":"api"},{"name":"web"}]}`
+
+	for name, tt := range map[string]struct {
+		failures int // how often builds[api].test fails before it succeeds
+		err      error
+		wantOut  string
+		wantRuns map[string]int
+	}{
+		"recovers": {2, errors.New("flaky"), `{"reports":[{"r":[1,1]},{"r":[1,1]}]}`,
+			map[string]int{"builds[api].build": 3, "builds[api].test": 3, "builds[web].build": 1, "builds[web].test": 1}},
+		"runs out of attempts": {9, errors.New("down"), "",
+			map[string]int{"builds[api].build": 3, "builds[api].test": 3}},
+		"not past a limit": {1, limits.ErrBudgetExhausted, "",
+			map[string]int{"builds[api].build": 1, "builds[api].test": 1}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var mu sync.Mutex
+			runs := map[string]int{}
+			exec := func(_ context.Context, s *composition.Step, _ json.RawMessage) (json.RawMessage, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				runs[s.ID]++
+				if s.ID == "builds[api].test" && runs[s.ID] <= tt.failures {
+					return nil, tt.err
+				}
+				return json.RawMessage(`1`), nil
+			}
+			eng := New(exec)
+			eng.SetLimits(limits.Limits{ForeachConcurrency: 1})
+			out, err := eng.Execute(context.Background(), comp, json.RawMessage(input))
+			if string(out) != tt.wantOut {
+				t.Errorf("output = %s, want %s", out, tt.wantOut)
+			}
+			if tt.wantOut == "" && !errors.Is(err, tt.err) {
+				t.Errorf("error = %v, want %v", err, tt.err)
+			}
+			if !reflect.DeepEqual(runs, tt.wantRuns) {
+				t.Errorf("runs = %v, want %v", runs, tt.wantRuns)
+			}
+		})
+	}
+}
+
+// A pack may name a strategy only another runtime has: it opens with a warning,
+// and the step fails before anything runs rather than losing every output.
+func TestReduce_UnknownStrategyFailsBeforeAnythingRuns(t *testing.T) {
+	const reducer = `"reduce":{"strategy":"merge","into":"o"}`
+	const known = `"reduce":{"strategy":"append","into":"o"}`
+	const branches = `"kind":"parallel","branches":[
+		{"id":"b1","kind":"tool","tool":"t"},{"id":"b2","kind":"tool","tool":"t"}],`
+	const each = `"kind":"foreach","items":"${input.services}","as":"service",`
+	for name, step := range map[string]string{
+		"parallel":              `{"id":"s",` + branches + reducer + `}`,
+		"foreach":               `{"id":"s",` + each + `"step":{"kind":"tool","tool":"t"},` + reducer + `}`,
+		"parallel in a foreach": `{"id":"s",` + each + `"step":{` + branches + reducer + `},` + known + `}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			fe := newFakeExec(nil)
+			_, err := New(fe.exec).Execute(context.Background(),
+				decodeComp(t, `{"version":1,"steps":[`+step+`]}`), json.RawMessage(threeServices))
+			if err == nil || !strings.Contains(err.Error(), `reduce.strategy "merge" is not supported by this runtime`) {
+				t.Errorf("error = %v", err)
+			}
+			if len(fe.calls) != 0 {
+				t.Errorf("ran %v, want nothing", fe.calls)
+			}
+		})
 	}
 }
