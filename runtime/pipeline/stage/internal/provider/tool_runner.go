@@ -793,8 +793,15 @@ func (r *ToolRunner) toolRequest(toolCall types.MessageToolCall, tool *tools.Too
 // registryCall is the registry request for a tool call: the call with the
 // conversation's caller and the run, session and conversation it is made in.
 func (r *ToolRunner) registryCall(toolCall types.MessageToolCall) tools.ToolCall {
+	answerID := toolCall.ID
+	if r.Config.HeldCallID != nil {
+		var args map[string]any
+		_ = json.Unmarshal(toolCall.Args, &args) // the registry reports arguments that are no object
+		answerID = r.Config.HeldCallID(toolCall.ID, toolCall.Name, args)
+	}
 	return tools.ToolCall{
-		Name: toolCall.Name, Args: toolCall.Args, ID: toolCall.ID, Caller: r.caller(), Origin: r.Config.Origin,
+		Name: toolCall.Name, Args: toolCall.Args, ID: toolCall.ID, AnswerID: answerID,
+		Caller: r.caller(), Origin: r.Config.Origin,
 	}
 }
 

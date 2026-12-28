@@ -432,6 +432,12 @@ type ToolCall struct {
 	Args json.RawMessage `json:"args"`
 	ID   string          `json:"id"` // Provider-specific call ID
 
+	// AnswerID is the ID the call is answered by if its executor leaves it
+	// pending. It is ID, except inside a composition, where two steps' models may
+	// give calls the same ID and a tool step's call has none of a model's. A tool
+	// loop and a composition set it. It is not serialized.
+	AnswerID string `json:"-"`
+
 	// Caller is who the conversation acts for, as the host set it with
 	// sdk.WithCaller. The zero value means none was set. PromptKit hands it to
 	// the host's executor (CallExecutor) and otherwise never reads, persists,
@@ -639,6 +645,10 @@ type AsyncCallExecutor interface {
 
 // AsyncToolExecutor is a tool that can return pending status instead of blocking.
 // Tools that require human approval or external async operations should implement this.
+//
+// It is not given the call. An executor that leaves calls pending inside a
+// composition's agent steps should implement AsyncCallExecutor instead: only
+// ToolCall.AnswerID tells it what such a call is answered by.
 type AsyncToolExecutor interface {
 	Executor // Still implements the basic Executor interface
 

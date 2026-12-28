@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
@@ -324,8 +325,25 @@ func retryable(err error) bool {
 	if errors.Is(err, limits.ErrBudgetExhausted) || errors.Is(err, ErrStepPending) {
 		return false
 	}
-	var nr NonRetryable
-	return !errors.As(err, &nr) || !nr.NonRetryable()
+	return !refusesRetry(err)
+}
+
+// refusesRetry reports whether err is NonRetryable and says so. The outermost
+// error that implements it decides; of errors joined, as those of a parallel's
+// branches are, any one does.
+func refusesRetry(err error) bool {
+	switch e := err.(type) { //nolint:errorlint // it walks the tree itself
+	case nil:
+		return false
+	case NonRetryable:
+		return e.NonRetryable()
+	case interface{ Unwrap() error }:
+		return refusesRetry(e.Unwrap())
+	case interface{ Unwrap() []error }:
+		return slices.ContainsFunc(e.Unwrap(), refusesRetry)
+	default:
+		return false
+	}
 }
 
 // retryAttempts is the total attempts a step gets: 1 without a retry

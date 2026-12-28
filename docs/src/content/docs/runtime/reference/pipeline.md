@@ -744,6 +744,12 @@ var (
 )
 ```
 
+<a name="ErrCompositionChanged"></a>ErrCompositionChanged is returned when a paused run is resumed under a composition other than the one it started with \(RFC 0019 G4\).
+
+```go
+var ErrCompositionChanged = errors.New("the composition changed while its run was paused")
+```
+
 <a name="ErrIdleTimeout"></a>ErrIdleTimeout is returned \(via context.Cause\) when the pipeline idle timeout fires because no activity was detected within the configured duration.
 
 ```go
@@ -865,7 +871,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L314>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L320>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1711,7 +1717,7 @@ type CompactionStrategy interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L72-L245>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L73-L251>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -1796,6 +1802,11 @@ type CompositionExecutorDeps struct {
     // ApprovalChecker instead of ApprovalGate, and record what it holds only once
     // the composition has paused: a run that fails leaves no approval waiting.
     HoldRecorder HoldRecorder
+
+    // StepExecutor, when set, has a CompositionStage hand it every prompt, agent
+    // and tool step, and keep no step's outcome: the executor does. Nil runs the
+    // steps in process.
+    StepExecutor steps.Executor
 
     // CallRate is the enclosing conversation's call-rate window
     // (ProviderConfig.CallRate). Every step's provider stage counts in it, so
@@ -1908,7 +1919,7 @@ func NewCompositionRecorder() *CompositionRecorder
 NewCompositionRecorder returns an empty recorder.
 
 <a name="CompositionRecorder.CompositionMetadata"></a>
-### func \(\*CompositionRecorder\) [CompositionMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L186>)
+### func \(\*CompositionRecorder\) [CompositionMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L190>)
 
 ```go
 func (r *CompositionRecorder) CompositionMetadata() map[string]any
@@ -1917,7 +1928,7 @@ func (r *CompositionRecorder) CompositionMetadata() map[string]any
 CompositionMetadata returns a flat snapshot for the eval metadata bridge. The returned maps are copies safe to read after the next Reset\(\).
 
 <a name="CompositionRecorder.RecordBranch"></a>
-### func \(\*CompositionRecorder\) [RecordBranch](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L161>)
+### func \(\*CompositionRecorder\) [RecordBranch](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L165>)
 
 ```go
 func (r *CompositionRecorder) RecordBranch(id, taken string)
@@ -1926,7 +1937,7 @@ func (r *CompositionRecorder) RecordBranch(id, taken string)
 RecordBranch implements engine.Recorder.
 
 <a name="CompositionRecorder.RecordParallel"></a>
-### func \(\*CompositionRecorder\) [RecordParallel](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L171>)
+### func \(\*CompositionRecorder\) [RecordParallel](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L175>)
 
 ```go
 func (r *CompositionRecorder) RecordParallel(id string, branches []engine.NamedOutput)
@@ -1971,7 +1982,7 @@ func (r *CompositionRecorder) SetEmitter(em *events.Emitter)
 SetEmitter wires an Emitter so the recorder publishes composition.\* events. Safe to call concurrently; replaces any emitter already set.
 
 <a name="CompositionRecorder.Snapshot"></a>
-### func \(\*CompositionRecorder\) [Snapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L135>)
+### func \(\*CompositionRecorder\) [Snapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L139>)
 
 ```go
 func (r *CompositionRecorder) Snapshot() *CompositionSnapshot
@@ -2031,7 +2042,7 @@ func (s *CompositionStage) Name() string
 Name returns the stage name.
 
 <a name="CompositionStage.Process"></a>
-### func \(\*CompositionStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L104>)
+### func \(\*CompositionStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L105>)
 
 ```go
 func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement, out chan<- StreamElement) error
@@ -2039,7 +2050,7 @@ func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement,
 
 Process reads the first non\-history message element as the composition input \(its message Content bytes are the input JSON\), runs the composition, and forwards the input element followed by one assistant element whose Content is the composition's structured output. History elements \(elem.Meta.FromHistory == true\), non\-message/EndOfStream elements, and any elements after the first live message are forwarded unchanged.
 
-A run with calls that wait for an approval or a client ends the turn as a provider's held round does: with an assistant message that makes the calls, and them on a PendingTools element. Tool results that answer them, as live messages after that history or on an element's ToolResultMessages, go on with the run.
+A run with calls that wait for an approval or a client ends the turn as a provider's held round does: with an assistant message that makes the calls, and them on a PendingTools element. Tool results that answer them, as live messages after that history or on an element's ToolResultMessages, go on with the run. So does an element with ResumeComposition, for a run that waits on steps its host's executor had not finished \(types.Message.WaitingSteps\).
 
 <a name="CompositionStage.Type"></a>
 ### func \(\*CompositionStage\) [Type](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L90>)
@@ -2728,7 +2739,7 @@ type DuplexToolConfig struct {
 ```
 
 <a name="ElementMetadata"></a>
-## type [ElementMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L295-L508>)
+## type [ElementMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L295-L513>)
 
 ElementMetadata is the typed schema for per\-element coordination data. Unlike TurnState \(which is per\-Turn\-invariant\), fields here genuinely differ between elements within the same Turn.
 
@@ -2862,6 +2873,11 @@ type ElementMetadata struct {
     // by the streaming tool integration; the duplex provider stage
     // consumes them as the next-round input.
     ToolResultMessages []types.Message
+
+    // ResumeComposition, on an element with no Message, has a CompositionStage go
+    // on with the run the history ends in, when nothing answers it: its host's
+    // step executor may have finished what it waits for.
+    ResumeComposition bool
 
     // ToolResponses carries provider-bound tool call responses produced
     // by the streaming tool integration. The duplex provider stage
@@ -3378,7 +3394,7 @@ func NewHeardReplies() *HeardReplies
 NewHeardReplies returns an empty HeardReplies.
 
 <a name="HoldRecorder"></a>
-## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L249-L255>)
+## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L255-L261>)
 
 HoldRecorder keeps the calls a composition's steps hold for approval where an approver finds them, as ApprovalGate does those of a tool loop.
 
@@ -4069,7 +4085,7 @@ func DefaultMediaExtractConfig() MediaExtractConfig
 DefaultMediaExtractConfig returns sensible defaults for media extraction.
 
 <a name="MediaExtractInfo"></a>
-## type [MediaExtractInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L511-L522>)
+## type [MediaExtractInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L516-L527>)
 
 MediaExtractInfo is the typed payload for media\-extraction correlation.
 
@@ -5001,7 +5017,7 @@ type ProviderBudgetedCompaction interface {
 ```
 
 <a name="ProviderConfig"></a>
-## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L215-L467>)
+## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L215-L468>)
 
 ProviderConfig contains configuration for the provider stage.
 
@@ -5122,9 +5138,10 @@ type ProviderConfig struct {
     // tool normally.
     ApprovalChecker tools.ApprovalChecker
 
-    // HeldCallID, when set, gives the ID a call that waits for a client is
-    // answered by, for its tool.client.request event. A composition sets it for
-    // its steps, whose models may give two calls the same ID. Nil: the call's own.
+    // HeldCallID, when set, gives the ID a call is answered by if it has to wait:
+    // its executor sees it (tools.ToolCall.AnswerID), and its tool.client.request event
+    // carries it. A composition sets it for its steps, whose models may give two
+    // calls the same ID. Nil: the call's own.
     HeldCallID func(providerID, tool string, args map[string]any) string
 
     // ApprovalGate, when set, is the approval gate and ApprovalChecker is not
@@ -5262,7 +5279,7 @@ type ProviderConfig struct {
 ```
 
 <a name="ProviderConfig.ApplyCallParams"></a>
-### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L499>)
+### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L500>)
 
 ```go
 func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
@@ -5271,7 +5288,7 @@ func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
 ApplyCallParams sets c's sampling fields from a prompt's resolved parameters \(prompt.Registry.CallParameters\).
 
 <a name="ProviderConfig.CallParams"></a>
-### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L489>)
+### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L490>)
 
 ```go
 func (c *ProviderConfig) CallParams() prompt.CallParams
@@ -5332,7 +5349,7 @@ func NewProviderStageWithTurnState(provider providers.Provider, toolRegistry *to
 NewProviderStageWithTurnState creates a provider stage that sources system\_prompt, allowed\_tools, and provider\-bound metadata from the shared \*TurnState. Pass nil for ad\-hoc / test usage where TurnState is not wired.
 
 <a name="ProviderStage.Process"></a>
-### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L892-L896>)
+### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L893-L897>)
 
 ```go
 func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -5341,7 +5358,7 @@ func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement,
 Process executes the LLM provider call and handles tool execution.
 
 <a name="ProviderStage.RunsToolCalls"></a>
-### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L555>)
+### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L556>)
 
 ```go
 func (s *ProviderStage) RunsToolCalls() bool
@@ -7501,7 +7518,7 @@ func (s *TranscriptReorderStage) Process(ctx context.Context, input <-chan Strea
 Process implements the Stage interface.
 
 <a name="Transcription"></a>
-## type [Transcription](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L538-L541>)
+## type [Transcription](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L543-L546>)
 
 Transcription is the typed payload for duplex\-provider input transcription attached to an element via ElementMetadata.
 
@@ -7810,7 +7827,7 @@ func (d *VideoData) Load(ctx context.Context, store storage.MediaStorageService)
 Load retrieves externalized video data from storage.
 
 <a name="VideoFramesInfo"></a>
-## type [VideoFramesInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L525-L534>)
+## type [VideoFramesInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/turn_state.go#L530-L539>)
 
 VideoFramesInfo is the typed payload for video\-frame extraction correlation.
 

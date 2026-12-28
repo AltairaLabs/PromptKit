@@ -451,6 +451,9 @@ func validReason(reason string) string {
 // call the suspended turn did not make. Results stored for a suspended turn
 // are discarded when Send or Stream starts a new turn instead of resuming it.
 //
+// A composition paused on steps of its host's executor ([Response.PendingSteps])
+// is resumed without any results: the executor is asked what has become of them.
+//
 // A client's result reaches the model as the JSON the client sent, unformatted
 // and not truncated: the stored result is also what an AG-UI consumer is shown
 // as TOOL_CALL_RESULT when the history is replayed. It is passed through the
@@ -572,7 +575,7 @@ func (c *Conversation) ResumeStream(ctx context.Context) <-chan StreamChunk {
 
 		// Skip lifecycle hooks while the turn is held on a client tool or an
 		// approval: Resume or Continue runs them when it completes the turn.
-		if len(state.pendingTools) == 0 && len(state.heldTools) == 0 {
+		if !state.waits() {
 			c.endTurn(ctx)
 		}
 	}()
@@ -589,6 +592,9 @@ func (c *Conversation) buildToolResultMessagesFrom(
 ) ([]types.Message, error) {
 	resolutions := c.takeSettlement(history)
 	if len(resolutions) == 0 {
+		if len(waitingSteps(history)) > 0 || (pausedOnComposition(history) && !unansweredCalls(history)) {
+			return nil, nil // the step executor is asked again
+		}
 		return nil, fmt.Errorf("no resolved tool results to resume with")
 	}
 	defer c.releaseTaken(resolutions)

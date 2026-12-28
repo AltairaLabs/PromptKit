@@ -420,6 +420,11 @@ type ElementMetadata struct {
 	// consumes them as the next-round input.
 	ToolResultMessages []types.Message
 
+	// ResumeComposition, on an element with no Message, has a CompositionStage go
+	// on with the run the history ends in, when nothing answers it: its host's
+	// step executor may have finished what it waits for.
+	ResumeComposition bool
+
 	// ToolResponses carries provider-bound tool call responses produced
 	// by the streaming tool integration. The duplex provider stage
 	// forwards them to a session that implements ToolResponseSupport.

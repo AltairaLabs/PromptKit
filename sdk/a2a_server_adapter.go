@@ -14,7 +14,7 @@ type responseAdapter struct{ r *Response }
 // HasPendingTools implements a2aserver.SendResult.
 // Returns true when HITL tools or client-side tools are pending.
 func (a *responseAdapter) HasPendingTools() bool {
-	return len(a.r.PendingTools()) > 0 || a.r.HasPendingClientTools()
+	return len(a.r.PendingTools()) > 0 || a.r.HasPendingClientTools() || len(a.r.PendingSteps()) > 0
 }
 
 // HasPendingClientTools implements a2aserver.SendResult.
@@ -69,6 +69,22 @@ type conversationBackend interface {
 // It also implements a2aserver.ResumableConversation for client tool support,
 // and a2aserver.CompletableConversation so the server can end it.
 type convAdapter struct{ c conversationBackend }
+
+// stepWaiter is the part of *Conversation that knows whether its turn waits on
+// steps alone.
+type stepWaiter interface {
+	waitsOnStepsOnly(ctx context.Context) bool
+}
+
+// ResumesOnMessage implements a2aserver.PausedConversation. While a composition
+// waits on steps its host has not finished, there is nothing a client could
+// answer, so a message to its task goes on with it ([Conversation.Resume]).
+func (a *convAdapter) ResumesOnMessage(ctx context.Context) bool {
+	w, ok := a.c.(stepWaiter)
+	return ok && w.waitsOnStepsOnly(ctx)
+}
+
+var _ a2aserver.PausedConversation = (*convAdapter)(nil)
 
 // Send implements a2aserver.Conversation.
 func (a *convAdapter) Send(ctx context.Context, message any) (a2aserver.SendResult, error) {
@@ -167,8 +183,10 @@ func (a *streamConvAdapter) Stream(ctx context.Context, message any) <-chan a2as
 // A round that ended the turn sends no ChunkOutputPresented, so the outputs
 // the response lists past those already forwarded go out before the turn's
 // end: every output reaches the caller once, as on the SendMessage path.
+//
+// So does the text of a reply that was not streamed, as a composition's is not.
 func forwardChunks(chunks <-chan StreamChunk, out chan<- a2aserver.StreamEvent) {
-	sent := 0
+	sent, streamed := 0, false
 	for chunk := range chunks {
 		if (chunk.Type == ChunkReasoning || chunk.Type == ChunkProviderCallEnd) && chunk.Error == nil {
 			continue // reasoning and provider call ends are not part of an A2A agent's reply
@@ -176,14 +194,26 @@ func forwardChunks(chunks <-chan StreamChunk, out chan<- a2aserver.StreamEvent) 
 		if chunk.Type == ChunkOutputPresented && chunk.Output != nil {
 			sent++
 		}
+		streamed = streamed || chunk.Type == ChunkText
 		if chunk.Type == ChunkDone && chunk.Error == nil && chunk.Message != nil {
-			sent = forwardUnstreamedOutputs(chunk.Message, sent, out)
-			if len(chunk.Message.PendingTools()) > 0 {
-				out <- a2aserver.StreamEvent{Kind: a2aserver.EventPending}
-			}
+			sent = forwardUnstreamed(chunk.Message, sent, streamed, out)
 		}
 		out <- chunkToEvent(chunk)
 	}
+}
+
+// forwardUnstreamed sends what a turn that ended with resp has not streamed: its
+// text, unless some was, the outputs after the first sent, and that it is paused,
+// when it is. It returns how many outputs are sent in all.
+func forwardUnstreamed(resp *Response, sent int, streamed bool, out chan<- a2aserver.StreamEvent) int {
+	if text := resp.Text(); text != "" && !streamed {
+		out <- a2aserver.StreamEvent{Kind: a2aserver.EventText, Text: text}
+	}
+	sent = forwardUnstreamedOutputs(resp, sent, out)
+	if len(resp.PendingTools()) > 0 || len(resp.PendingSteps()) > 0 {
+		out <- a2aserver.StreamEvent{Kind: a2aserver.EventPending}
+	}
+	return sent
 }
 
 // forwardUnstreamedOutputs sends the outputs resp lists after the first sent,

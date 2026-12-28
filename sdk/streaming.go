@@ -343,6 +343,7 @@ func (c *Conversation) buildStreamMessage(message any, opts []SendOption) (*type
 	if err != nil {
 		return nil, nil, err
 	}
+	userMsg = withRunID(userMsg, sendCfg.compositionRunID)
 
 	// Add content parts to message
 	if partsErr := c.addContentParts(userMsg, sendCfg.parts); partsErr != nil {
@@ -449,7 +450,7 @@ func (c *Conversation) executeStreamingPipeline(
 
 	// Skip lifecycle hooks while the turn is held on a client tool or an
 	// approval: Resume or Continue runs them when it completes the turn.
-	if len(state.pendingTools) == 0 && len(state.heldTools) == 0 {
+	if !state.waits() {
 		c.endTurn(ctx)
 	}
 
@@ -651,6 +652,12 @@ func emitProviderCallEnd(
 	state.round++
 }
 
+// waits reports whether the streamed turn has not ended, as Response.waits does.
+func (s *streamState) waits() bool {
+	return len(s.pendingTools) > 0 || len(s.heldTools) > 0 ||
+		(s.finalResult != nil && len(waitingSteps(s.finalResult.Messages)) > 0)
+}
+
 // emitRoundMessages forwards a tool round the pipeline reported: a
 // ChunkToolCall for each call an assistant message made, and a
 // ChunkToolResult for each tool result, followed by a ChunkOutputPresented
@@ -775,6 +782,7 @@ func (c *Conversation) buildStreamingResponse(
 	if state.finalResult != nil {
 		resp.message.Reasoning = lastAssistantReasoning(state.finalResult.Messages)
 		resp.turnMessages = turnMessagesOf(state.finalResult.Messages)
+		resp.pendingSteps = waitingSteps(state.finalResult.Messages)
 	}
 
 	// Populate pending client tools from stream state

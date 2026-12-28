@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/sdk/v2/session"
 )
 
@@ -21,6 +22,16 @@ var (
 
 	// ErrConversationNotFound is returned by Resume when the conversation ID doesn't exist.
 	ErrConversationNotFound = errors.New("conversation not found")
+
+	// ErrWorkflowNotStarted is returned by ResumeWorkflow for a workflow that has
+	// neither made a transition nor paused a turn: nothing of it is saved to resume
+	// from. Open it with OpenWorkflow.
+	ErrWorkflowNotStarted = errors.New("no workflow context in metadata")
+
+	// ErrCompositionChanged is returned by Continue and Resume when the pack's
+	// composition is no longer the one the paused run started with. Open the
+	// conversation with the pack version it started on.
+	ErrCompositionChanged = stage.ErrCompositionChanged
 
 	// ErrResumeHistoryUnsupported is returned by ResumeDuplex for a realtime
 	// conversation whose provider cannot give a new session the persisted

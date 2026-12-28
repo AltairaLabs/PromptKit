@@ -122,7 +122,11 @@ func (r *CompositionRecorder) RecordStepCompleted(id, kind string, input, output
 		ID: id, Kind: kind, Attempt: attempt, Output: output,
 		ErrorKind: limits.ErrorKind(err), Limit: limits.ExhaustedLimit(err),
 	})
+	run := r.run
 	r.mu.Unlock()
+	if run.cutShort(err) {
+		return // it is still to come out, when the run is resumed
+	}
 	if em := r.newEvent("completed", id); em != nil {
 		em.CompositionStepCompleted(id, kind, input, output, attempt, err)
 	}

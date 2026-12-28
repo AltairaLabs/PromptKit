@@ -635,7 +635,7 @@ func (f *A2ASkillFilter) IncludesSkill(skillID string) bool
 IncludesSkill returns true if the given skill ID passes the filter.
 
 <a name="ApprovalChecker"></a>
-## type [ApprovalChecker](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L553>)
+## type [ApprovalChecker](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L559>)
 
 ApprovalChecker decides whether a tool call must be held for external approval \(human\-in\-the\-loop\) before execution. It returns a non\-nil PendingToolInfo to hold the call pending, or nil to let it execute normally. It is consulted per tool call before execution; a nil checker is a no\-op. The context is the tool\-execution context, so a checker that persists the held call \(e.g. to a durable store\) honors cancellation and deadlines.
 
@@ -644,7 +644,7 @@ type ApprovalChecker func(ctx context.Context, callID, name string, args map[str
 ```
 
 <a name="ApprovalGate"></a>
-## type [ApprovalGate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L561>)
+## type [ApprovalGate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L567>)
 
 ApprovalGate is an ApprovalChecker that can also refuse a call. It returns a non\-nil PendingToolInfo to hold the call pending, nil to let it execute, or an error to refuse it: a refused call does not execute, and the model is given the error as the call's result. A gate that cannot record a hold \(its store is unavailable, for example\) returns an error rather than nil, so the call fails closed instead of running unapproved.
 
@@ -653,7 +653,7 @@ type ApprovalGate func(ctx context.Context, callID, name string, args map[string
 ```
 
 <a name="AsyncCallExecutor"></a>
-## type [AsyncCallExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L633-L638>)
+## type [AsyncCallExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L639-L644>)
 
 AsyncCallExecutor is the call\-taking form of AsyncToolExecutor: it receives the whole call, caller included, and may return ToolStatusPending. On the registry's async paths it is preferred over AsyncToolExecutor. An executor that implements AsyncToolExecutor and CallExecutor but not this interface is given ExecuteAsync on the async paths \(so it can still suspend a call, but without the caller\) and ExecuteCall on the synchronous ones.
 
@@ -667,9 +667,11 @@ type AsyncCallExecutor interface {
 ```
 
 <a name="AsyncToolExecutor"></a>
-## type [AsyncToolExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L642-L647>)
+## type [AsyncToolExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L652-L657>)
 
 AsyncToolExecutor is a tool that can return pending status instead of blocking. Tools that require human approval or external async operations should implement this.
+
+It is not given the call. An executor that leaves calls pending inside a composition's agent steps should implement AsyncCallExecutor instead: only ToolCall.AnswerID tells it what such a call is answered by.
 
 ```go
 type AsyncToolExecutor interface {
@@ -681,7 +683,7 @@ type AsyncToolExecutor interface {
 ```
 
 <a name="CallExecutor"></a>
-## type [CallExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L618-L625>)
+## type [CallExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L624-L631>)
 
 CallExecutor extends Executor with an entry point that receives the whole call: its name, the provider's call ID, the arguments and the caller the conversation acts for. The registry prefers it over ExecuteMultimodal and Execute. call.Args are the arguments after the registry coerced them toward the input schema and validated them.
 
@@ -697,7 +699,7 @@ type CallExecutor interface {
 ```
 
 <a name="CallOrigin"></a>
-## type [CallOrigin](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L492-L504>)
+## type [CallOrigin](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L498-L510>)
 
 CallOrigin identifies the run, session and conversation a tool call is made in. Each field is empty when unknown.
 
@@ -718,7 +720,7 @@ type CallOrigin struct {
 ```
 
 <a name="CalledToolResult"></a>
-## type [CalledToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L483-L488>)
+## type [CalledToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L489-L494>)
 
 CalledToolResult is the result of a call made with a ToolCaller.
 
@@ -954,7 +956,7 @@ func (e *ExecExecutor) Name() string
 Name returns the executor name used for mode\-based routing.
 
 <a name="Executor"></a>
-## type [Executor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L597-L600>)
+## type [Executor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L603-L606>)
 
 Executor interface defines how tools are executed
 
@@ -1503,7 +1505,7 @@ type MultimodalConfig struct {
 ```
 
 <a name="MultimodalExecutor"></a>
-## type [MultimodalExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L604-L611>)
+## type [MultimodalExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L610-L617>)
 
 MultimodalExecutor extends Executor with support for returning multimodal content parts. Executors that can return images, audio, or other non\-text content should implement this.
 
@@ -1537,7 +1539,7 @@ type PendingToolExecution struct {
 ```
 
 <a name="PendingToolInfo"></a>
-## type [PendingToolInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L564-L581>)
+## type [PendingToolInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L570-L587>)
 
 PendingToolInfo describes a tool call awaiting external input or approval.
 
@@ -2298,7 +2300,7 @@ func (e *ServerExecutor) Name() string
 Name returns the executor name used for mode\-based routing.
 
 <a name="ShortenedResult"></a>
-## type [ShortenedResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L462-L466>)
+## type [ShortenedResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L468-L472>)
 
 ShortenedResult is a tool result the model is sent only the start of \(types.MetaCompacted\).
 
@@ -2311,7 +2313,7 @@ type ShortenedResult struct {
 ```
 
 <a name="ToolCall"></a>
-## type [ToolCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L430-L458>)
+## type [ToolCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L430-L464>)
 
 ToolCall represents a tool invocation request
 
@@ -2320,6 +2322,12 @@ type ToolCall struct {
     Name string          `json:"name"`
     Args json.RawMessage `json:"args"`
     ID   string          `json:"id"` // Provider-specific call ID
+
+    // AnswerID is the ID the call is answered by if its executor leaves it
+    // pending. It is ID, except inside a composition, where two steps' models may
+    // give calls the same ID and a tool step's call has none of a model's. A tool
+    // loop and a composition set it. It is not serialized.
+    AnswerID string `json:"-"`
 
     // Caller is who the conversation acts for, as the host set it with
     // sdk.WithCaller. The zero value means none was set. PromptKit hands it to
@@ -2357,7 +2365,7 @@ func (c ToolCall) MarshalJSON() ([]byte, error)
 MarshalJSON normalizes the tool call's args \(empty \-\> \{\}\).
 
 <a name="ToolCaller"></a>
-## type [ToolCaller](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L480>)
+## type [ToolCaller](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L486>)
 
 ToolCaller runs the tool called name with args for a tool that is itself being called \(ToolCall.CallTool\), and returns its result as the model would see it.
 
@@ -2483,7 +2491,7 @@ type ToolErrorData struct {
 ```
 
 <a name="ToolExecutionResult"></a>
-## type [ToolExecutionResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L529-L545>)
+## type [ToolExecutionResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L535-L551>)
 
 ToolExecutionResult includes status and optional pending information
 
@@ -2508,7 +2516,7 @@ type ToolExecutionResult struct {
 ```
 
 <a name="ToolExecutionStatus"></a>
-## type [ToolExecutionStatus](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L517>)
+## type [ToolExecutionStatus](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L523>)
 
 ToolExecutionStatus represents whether a tool completed or needs external input
 
@@ -2568,7 +2576,7 @@ type ToolResponseRepository interface {
 ```
 
 <a name="ToolResult"></a>
-## type [ToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L507-L514>)
+## type [ToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L513-L520>)
 
 ToolResult represents the result of a tool execution
 
@@ -2593,7 +2601,7 @@ func (r ToolResult) MarshalJSON() ([]byte, error)
 MarshalJSON normalizes the tool result payload \(empty \-\> \{\}\).
 
 <a name="ValidationError"></a>
-## type [ValidationError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L584-L589>)
+## type [ValidationError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L590-L595>)
 
 ValidationError represents a tool validation failure
 
@@ -2607,7 +2615,7 @@ type ValidationError struct {
 ```
 
 <a name="ValidationError.Error"></a>
-### func \(\*ValidationError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L592>)
+### func \(\*ValidationError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/types.go#L598>)
 
 ```go
 func (e *ValidationError) Error() string

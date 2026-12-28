@@ -993,7 +993,12 @@ func (s *Server) handleSendMessage(call *rpcCall) {
 	// context both ride along, so downstream spans still nest under the inbound
 	// trace and SendMessage behaves like SendStreamingMessage.
 	bgCtx := context.WithoutCancel(call.r.Context())
-	done := s.runConversation(bgCtx, target.taskID, target.contextID, conv, pkMsg)
+	var done <-chan struct{}
+	if paused := pausedTurn(bgCtx, conv, &target); paused != nil {
+		done = s.runTurn(bgCtx, target.taskID, target.contextID, paused.Resume)
+	} else {
+		done = s.runConversation(bgCtx, target.taskID, target.contextID, conv, pkMsg)
+	}
 	s.awaitTurn(call, target.taskID, done, params.Configuration)
 }
 

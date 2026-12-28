@@ -563,6 +563,12 @@ func (s *Server) resolveStreamTurn(
 		}, false, true
 	}
 
+	if paused := pausedTurn(call.r.Context(), conv, target); paused != nil {
+		return func(ctx context.Context, _ string) <-chan StreamEvent {
+			return paused.ResumeStream(ctx)
+		}, false, true
+	}
+
 	// A conversation that cannot stream is streamed from its Send result, so
 	// the streaming the card declares is never refused.
 	if streamConv, isStreaming := conv.(StreamingConversation); isStreaming {

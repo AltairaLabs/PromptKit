@@ -79,6 +79,7 @@ There are two ways to supply the agent. NewServer takes a ConversationOpener and
 - [type OutputsResult](<#OutputsResult>)
 - [type OwnedTaskStore](<#OwnedTaskStore>)
 - [type OwnerFunc](<#OwnerFunc>)
+- [type PausedConversation](<#PausedConversation>)
 - [type PendingClientToolInfo](<#PendingClientToolInfo>)
 - [type RequestConversationOpener](<#RequestConversationOpener>)
 - [type ResumableConversation](<#ResumableConversation>)
@@ -137,7 +138,7 @@ var ErrTooManySubscribers = errors.New("a2a: too many subscribers")
 ```
 
 <a name="AdmittingConversation"></a>
-## type [AdmittingConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L200-L210>)
+## type [AdmittingConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L221-L231>)
 
 AdmittingConversation is a Conversation that can refuse a caller's message or client tool result before a turn starts: one over its size limit, say \(the SDK's WithMaxMessageSize\). The server asks it before the task records the message, so a refused message is not stored in the task's history and none of its tool results is submitted; the task fails with the refusal's text, as it fails a turn that returns an error.
 
@@ -224,7 +225,7 @@ type Conversation interface {
 ```
 
 <a name="ConversationOpener"></a>
-## type [ConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L214>)
+## type [ConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L235>)
 
 ConversationOpener creates or retrieves a conversation for a given context ID. NewServer calls it once per context ID and caches the result.
 
@@ -846,6 +847,20 @@ OwnerFunc identifies the caller of a request, typically from what the host's aut
 type OwnerFunc func(r *http.Request) string
 ```
 
+<a name="PausedConversation"></a>
+## type [PausedConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L199-L204>)
+
+PausedConversation is a ResumableConversation whose turn can pause on something no caller can supply, such as work its host has queued. When a message without tool results continues the task that waits \(it carries the task's ID\), the server asks whether to go on with the paused turn. A message that starts a new task always starts a new turn.
+
+```go
+type PausedConversation interface {
+    ResumableConversation
+    // ResumesOnMessage reports whether such a message is to Resume the paused
+    // turn. The message's own content is then only kept in the task's history.
+    ResumesOnMessage(ctx context.Context) bool
+}
+```
+
 <a name="PendingClientToolInfo"></a>
 ## type [PendingClientToolInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L61-L66>)
 
@@ -861,7 +876,7 @@ type PendingClientToolInfo struct {
 ```
 
 <a name="RequestConversationOpener"></a>
-## type [RequestConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L222>)
+## type [RequestConversationOpener](<https://github.com/AltairaLabs/PromptKit/blob/main/server/a2a/conversation.go#L243>)
 
 RequestConversationOpener is ConversationOpener given the HTTP request that opens the context. The A2A protocol carries no caller identity of its own: the host's authentication puts it on the request \(its context or headers\), so this is where a host reads who the conversation acts for. NewServerFor calls it once per context ID, with the request whose message first names that context, and caches the result.
 

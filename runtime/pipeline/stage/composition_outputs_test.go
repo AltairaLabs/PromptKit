@@ -40,9 +40,9 @@ func (e *presentingStepExecutor) Execute(
 }
 
 func (e *presentingStepExecutor) ExecuteAsync(
-	_ context.Context, d *tools.ToolDescriptor, _ json.RawMessage,
+	ctx context.Context, d *tools.ToolDescriptor, _ json.RawMessage,
 ) (*tools.ToolExecutionResult, error) {
-	return e.results[d.Name], nil
+	return e.results[d.Name], ctx.Err()
 }
 
 // presentingStepRegistry registers each tool in results on a

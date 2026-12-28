@@ -400,19 +400,55 @@ A host that builds a step executor itself (`stage.NewCompositionStepExecutor`) h
 
 ---
 
-## Runs that wait
+## Running steps elsewhere
 
-A host that runs the engine itself (`runtime/composition/engine`) can let a step wait for something outside the run, such as an approval, and go on later, in another process if it likes. The host stores the run. The engine stores nothing.
+By default PromptKit runs a composition's steps in its own process. A host can run them itself, on workers of its own for example, with `sdk.WithStepExecutor`. It is the counterpart of a tool executor: an interface the host implements (`runtime/composition/steps`), called for every `prompt`, `agent` and `tool` step, each item of a `foreach` and each branch of a `parallel`.
 
-1. Build the engine with `engine.NewForAttempts`. Its executor gets an `*engine.Attempt` for each try at a step. `Attempt.Key()`, such as `builds[api]#2`, names that try within the run and does not change when the run is executed again.
-2. While a step waits, the executor returns an error that wraps `engine.ErrStepPending`. The engine runs every step that does not follow the waiting one, then `Execute` returns an `*engine.SuspendedError` that lists the waiting steps.
-3. To go on, call `Execute` again with the same composition and input. For each attempt that has ended, the executor returns the outcome the host recorded, so its work is not done again. Return a recorded failure so that it still matches `limits.ErrBudgetExhausted` or `engine.NonRetryable` if it did, or the step is tried again. Tell the engine which attempts have begun with `SetStarted`, so a `foreach` that had failed starts no more items.
+```go
+func (e *queueExecutor) ExecuteStep(
+    ctx context.Context, req *steps.Request, inProcess func(context.Context) (*steps.Result, error),
+) (*steps.Result, error) {
+    if result := e.journal.Result(req.Key); result != nil {
+        return result, nil // it has ended
+    }
+    if req.Step.Kind == composition.KindTool {
+        result, err := inProcess(ctx) // PromptKit runs it, here
+        if err == nil && result.Status != steps.StatusPending {
+            e.journal.Record(req.Key, result)
+        }
+        return result, err
+    }
+    e.queue.Add(req) // a no-op for a key it has
+    return &steps.Result{Status: steps.StatusPending}, nil
+}
+```
 
-A step that fails ends the run, even if another step is waiting.
+`req.Key`, such as `<run>/builds[api]#2`, names one attempt at one step for good. Use it to spot a repeat.
 
-If an attempt was cut off with no outcome, for example by a crash, return `engine.ErrInterrupted` for it and do not run it again: nobody knows which of its side effects happened. A step with `retry` then gets a new attempt, and any other step fails.
+1. `Send` hands over every step that is ready, then returns with the unfinished ones in `resp.PendingSteps()`. Steps handed over as pending do not count toward `Limits.ForeachConcurrency`, so the host's queue decides how many run at once.
+2. When some have ended, call `conv.Resume(ctx)`. The executor is asked again about every attempt, and answers from its journal. One `Resume` serves any number of finished steps, so batch them for a large `foreach`.
+3. With a state store, another process can reopen the conversation (`sdk.ResumeWorkflow`) and call `Resume` there.
 
-`enginetest.RunHostContract` (`runtime/composition/enginetest`) checks a host against these rules, crashes included.
+The rules for an executor:
+
+- Return the same result every time for an attempt that has ended, and do not do its work again.
+- Return `steps.StatusInterrupted` for work that was cut off with no outcome. A step with `retry` gets another attempt, and any other step fails.
+- Return an error only when you cannot tell what became of an attempt. It ends this `Send` or `Resume`, and nothing is retried. Unless another step has failed for good, the run is kept, as it is when the turn is cancelled or times out: call `Resume` to go on with it.
+- A step run with `inProcess` can wait for a tool call's answer, and then its result is `steps.StatusPending`. That is no outcome, so do not record it as one. When you are asked again, `req.Continues` says that PromptKit still has what the step had done. Without it, `inProcess` would start the step over, so return `steps.StatusInterrupted` instead.
+- Expect calls from several steps at once, on every method.
+- Implement `steps.StartedReporter` as well, so a `foreach` that had failed starts no more items when its run is executed again after a crash.
+
+The executor keeps the results. The conversation keeps the run's ID and input, and what a step that waits for a tool call's answer needs to go on. It is stored on an assistant message with no text (`Message.WaitingSteps()` lists what it waits for), which a host that shows the history should skip.
+
+A run's ID is first stored when the run pauses. To survive a crash before that, give the run an ID of your own: `conv.Send(ctx, input, sdk.WithCompositionRunID("order-7"))`. Sending the same input again under the same ID asks the executor for the same keys, so steps that had ended are not done again.
+
+A `tool` step that needs an approval is asked about before the executor is given it. If the approval holds it, the conversation runs the tool once approved, and `ExecuteStep` is not called for that step. A `tool` step counts toward the workflow's tool-call limit when the executor is given it, and the tool calls of other steps when their result lists them. Implement `steps.OutcomeRecorder` to have its outcome in your journal too.
+
+Over A2A, a task whose steps are unfinished is `input-required`, and a further message to that task goes on with the run. A message without the task's ID starts a new one. Over AG-UI, the run ends with an interrupt for each unfinished step, with the reason `promptkit:composition_step`.
+
+If the pack's composition has changed since the run started, `Continue` and `Resume` fail with `sdk.ErrCompositionChanged`. Open the conversation with the version it started on.
+
+A host that runs the engine without the SDK follows the same rules with `engine.NewForAttempts` (`runtime/composition/engine`). `enginetest.RunHostContract` checks such a host against them, crashes included.
 
 ---
 

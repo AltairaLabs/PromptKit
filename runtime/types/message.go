@@ -205,6 +205,36 @@ const MetaNestedToolCalls = "_nested_tool_calls"
 // text). The composition goes on from it when the calls have been answered.
 const MetaCompositionRun = "_composition_run"
 
+// MetaCompositionRunID is the Message.Meta key, on the user message a composition
+// runs on, of the ID its caller gives the run. Without it the run gets one of its
+// own.
+const MetaCompositionRunID = "_composition_run_id"
+
+// MetaWaitingSteps is the Message.Meta key, on the message that pauses a
+// composition, holding the steps its host's executor has not finished (JSON text):
+// see Message.WaitingSteps.
+const MetaWaitingSteps = "_waiting_steps"
+
+// WaitingStep is a step of a paused composition that its host's executor
+// (runtime/composition/steps) has not finished.
+type WaitingStep struct {
+	// Key names the attempt, as in "<run>/builds[api]#1", StepID the step's path
+	// and Attempt the number of the try.
+	Key     string `json:"key"`
+	StepID  string `json:"step_id"`
+	Attempt int    `json:"attempt"`
+}
+
+// WaitingSteps returns the steps the composition this message pauses waits for.
+func (m *Message) WaitingSteps() []WaitingStep {
+	text, _ := m.Meta[MetaWaitingSteps].(string)
+	var waiting []WaitingStep
+	if text == "" || json.Unmarshal([]byte(text), &waiting) != nil {
+		return nil
+	}
+	return waiting
+}
+
 // MetaHeldAgain is the Message.Meta key marking a tool result that stands in for
 // an answer: a paused composition went on without it, and makes the call again in
 // the message that follows. It is no result of the call.

@@ -15,6 +15,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
@@ -23,9 +24,9 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
-// errCompositionChanged fails a paused run whose composition is no longer the
-// one it started with (RFC 0019 G4).
-var errCompositionChanged = errors.New("the composition changed while its run was paused")
+// ErrCompositionChanged is returned when a paused run is resumed under a
+// composition other than the one it started with (RFC 0019 G4).
+var ErrCompositionChanged = errors.New("the composition changed while its run was paused")
 
 // compositionRun is what a composition's run has come to: the outcome of every
 // attempt that has ended, and what the waiting ones need to go on.
@@ -40,11 +41,24 @@ type compositionRun struct {
 	// Reported counts the step events each execution of the run has emitted, so
 	// that going on with it does not emit them again.
 	Reported map[string]int `json:"reported,omitempty"`
+	// Counted are the attempts whose cost and calls a message carries already, for
+	// a run whose outcomes the host's step executor keeps.
+	Counted map[string]bool `json:"counted,omitempty"`
+	// Cleared are the tool steps' attempts that need no approval, or not any more,
+	// for a run whose steps the host's executor runs: they are not checked again.
+	// One is true once its call counted toward the workflow's limit.
+	Cleared map[string]bool `json:"cleared,omitempty"`
 	// Names maps each held call (heldCall) to its name in the conversation.
 	Names map[string]string `json:"names,omitempty"`
 
 	mu   sync.Mutex
 	seen map[string]int // the events this execution has come to
+	host steps.Executor // keeps the outcomes of the run's steps, instead of Done
+	// handed are the attempts this execution came to that have not ended.
+	handed map[string]types.WaitingStep
+	// stopped is the first error of the host's executor in this execution. It ends
+	// the execution, not the run: no more steps are given to the host.
+	stopped error
 }
 
 // stepOutcome is how an attempt ended.
@@ -173,7 +187,7 @@ func pausedRun(
 		return nil, err
 	}
 	if definition != run.Definition {
-		return nil, errCompositionChanged
+		return nil, ErrCompositionChanged
 	}
 	for _, w := range run.Waiting {
 		for i := range w.Calls {
@@ -197,9 +211,19 @@ func pausedRun(
 // started reports whether an earlier execution of the run began the attempt.
 func (r *compositionRun) started(key string) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.Done[key] != nil || r.Waiting[key] != nil
+	known := r.Done[key] != nil || r.Waiting[key] != nil
+	r.mu.Unlock()
+	if known {
+		return true
+	}
+	// Not under the lock: the host may hold one of its own here that it also
+	// holds while it runs a step in process.
+	reporter, ok := r.host.(steps.StartedReporter)
+	return ok && reporter.StepStarted(r.dispatchKey(key))
 }
+
+// dispatchKey is an attempt's key outside the run.
+func (r *compositionRun) dispatchKey(key string) string { return r.ID + "/" + key }
 
 // heldCall tells one call of a run from another. A provider's ID is not enough:
 // some number the calls of each reply from zero, and some send none. An attempt
@@ -210,9 +234,16 @@ func heldCall(key string, pause int, providerID, name string, args map[string]an
 	return hex.EncodeToString(sum[:])
 }
 
-// nameCall names a held call in the conversation: the ID its model gave it,
-// unless another held call of the run has that one, or none was given. The
-// stand-in is made of characters every provider accepts. The same call always
+// standIn is the name of a call whose model gave it no ID of its own. It is made
+// of characters every provider accepts.
+func (r *compositionRun) standIn(call string) string {
+	const digits = 24
+	sum := sha256.Sum256([]byte(r.ID + "\x00" + call))
+	return "step_" + hex.EncodeToString(sum[:])[:digits]
+}
+
+// nameCall names a call in the conversation, by the ID its model gave it, unless
+// another call of the run has that one, or none was given. The same call always
 // gets the same name.
 func (r *compositionRun) nameCall(call, providerID string) string {
 	r.mu.Lock()
@@ -222,9 +253,7 @@ func (r *compositionRun) nameCall(call, providerID string) string {
 	}
 	name := providerID
 	if name == "" || slices.Contains(slices.Collect(maps.Values(r.Names)), name) {
-		const digits = 24
-		sum := sha256.Sum256([]byte(r.ID + "\x00" + call))
-		name = "step_" + hex.EncodeToString(sum[:])[:digits]
+		name = r.standIn(call)
 	}
 	if r.Names == nil {
 		r.Names = map[string]string{}
@@ -250,10 +279,305 @@ func (r *compositionRun) executor(deps *CompositionExecutorDeps) engine.AttemptE
 		if waiting != nil && slices.ContainsFunc(waiting.Calls, func(c waitingCall) bool { return c.Answer == nil }) {
 			return nil, &callsPendingError{calls: waiting.Calls, pause: waiting.Pause}
 		}
+		if r.host != nil {
+			return r.askHost(ctx, deps, a, waiting)
+		}
 		out, transcript, err := deps.runAttempt(ctx, r, a, waiting)
 		r.record(key, out, transcript, err)
 		return out, err
 	}
+}
+
+// stepPendingError is the error of an attempt the host's executor has not
+// finished.
+type stepPendingError struct{}
+
+func (stepPendingError) Error() string { return "the host's step executor has not finished it" }
+
+// Unwrap returns engine.ErrStepPending.
+func (stepPendingError) Unwrap() error { return engine.ErrStepPending }
+
+// interruptedError is the error of an attempt whose worker the host has lost.
+type interruptedError struct{}
+
+func (interruptedError) Error() string { return engine.ErrInterrupted.Error() }
+
+// Unwrap returns engine.ErrInterrupted.
+func (interruptedError) Unwrap() error { return engine.ErrInterrupted }
+
+// askHost has the host's executor run an attempt, or say what it came to.
+func (r *compositionRun) askHost(
+	ctx context.Context, deps *CompositionExecutorDeps, a *engine.Attempt, answered *waitingCalls,
+) (json.RawMessage, error) {
+	key := a.Key()
+	req := r.request(deps, a, answered != nil)
+	if !r.hand(key, &types.WaitingStep{Key: req.Key, StepID: req.StepID, Attempt: req.Attempt}) {
+		return nil, stepPendingError{}
+	}
+	here := &inProcessRun{run: r, deps: deps, attempt: a, answered: answered}
+	if a.Step.Kind == composition.KindTool {
+		out, settled, err := r.admitForHost(ctx, here)
+		if settled || err != nil {
+			return out, err
+		}
+	}
+	result, err := r.host.ExecuteStep(ctx, req, here.do)
+	if here.slot != nil {
+		here.settleSlot(true) // it ran elsewhere, or is queued to
+		r.clear(key, true)
+	}
+	switch {
+	case err != nil && errors.Is(err, engine.ErrStepPending):
+		result = &steps.Result{Status: steps.StatusPending}
+	case err != nil:
+		return nil, r.stop(a, err)
+	case result == nil:
+		return nil, r.stop(a, errors.New("no result"))
+	}
+	switch result.Status {
+	case steps.StatusPending:
+		if here.held != nil {
+			r.hand(key, nil) // the conversation has what it waits for
+			return nil, here.held
+		}
+		return nil, stepPendingError{}
+	case steps.StatusComplete:
+		r.settle(here, result)
+		return result.Output, nil
+	case steps.StatusFailed:
+		r.settle(here, result)
+		return nil, &recordedFailure{outcome: &stepOutcome{
+			Error: result.Error, Final: result.Final, Budget: result.Budget, Limit: result.Limit,
+		}}
+	case steps.StatusInterrupted:
+		r.settle(here, result)
+		return nil, interruptedError{}
+	default:
+		return nil, r.stop(a, fmt.Errorf("unknown status %q", result.Status))
+	}
+}
+
+// stop ends this execution of the run because the host's executor could not tell
+// what has become of a, or is to. The attempt is unfinished, so the run pauses
+// and can be resumed: nothing is retried, or reported to have failed.
+func (r *compositionRun) stop(a *engine.Attempt, err error) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.stopped == nil {
+		r.stopped = fmt.Errorf("step %q: step executor: %w", a.Step.ID, err)
+	}
+	return stepPendingError{}
+}
+
+// request is what the host is told of an attempt.
+func (r *compositionRun) request(deps *CompositionExecutorDeps, a *engine.Attempt, continues bool) *steps.Request {
+	origin := deps.CallOrigin
+	origin.StepAttempt = r.dispatchKey(a.Key())
+	return &steps.Request{
+		Key: origin.StepAttempt, RunID: r.ID, StepID: a.Step.ID, Attempt: a.Number,
+		Step: a.Step, Input: a.Input, Continues: continues, Caller: deps.Caller, Origin: origin,
+	}
+}
+
+// resultOf is an ended attempt's outcome as the host is given it.
+func resultOf(out json.RawMessage, err error) *steps.Result {
+	if err == nil {
+		return &steps.Result{Status: steps.StatusComplete, Output: out}
+	}
+	failed := outcomeOf(err)
+	return &steps.Result{
+		Status: steps.StatusFailed,
+		Error:  failed.Error, Final: failed.Final, Budget: failed.Budget, Limit: failed.Limit,
+	}
+}
+
+// admitForHost asks the conversation's approval check, and the workflow's limit on
+// tool calls, about a tool step before the host is given it, as they are asked
+// before a tool executor is. A call the check holds is answered in the
+// conversation, which runs it, so that attempt's outcome is kept with the run:
+// settled reports one.
+func (r *compositionRun) admitForHost(
+	ctx context.Context, here *inProcessRun,
+) (out json.RawMessage, settled bool, err error) {
+	deps, a, answered := here.deps, here.attempt, here.answered
+	key := a.Key()
+	// Asked and cleared: not again when it runs in process.
+	own := *deps
+	own.ApprovalGate, own.ApprovalChecker = nil, nil
+	here.deps = &own
+	if answered != nil && answered.Calls[0].Approval {
+		out, err = r.approvedForHost(ctx, here)
+		return out, true, err
+	}
+	r.mu.Lock()
+	counted, cleared := r.Cleared[key]
+	r.mu.Unlock()
+	if counted || answered != nil || (!cleared && r.started(key)) {
+		// Admitted before: by this run, or by an execution of it that was lost with
+		// its process, whose steps the host knows.
+		own.ToolCallRecorder = nil
+		return nil, false, nil
+	}
+	if deps.ToolCallRecorder != nil {
+		here.slot, err = ReserveToolCallOn(deps.ToolCallRecorder)
+	}
+	if err == nil && !cleared {
+		check, holds := deps.forAttempt(r, a, nil)
+		err = check.approveToolStep(ctx, a.Step.Tool, a.Input, holds)
+	}
+	if err != nil {
+		here.settleSlot(false)
+		err = fmt.Errorf("tool %q: %w", a.Step.Tool, err)
+		var pending *callsPendingError
+		if errors.As(err, &pending) {
+			pending.calls[0].Approval = true
+		} else if ctx.Err() != nil {
+			return nil, true, errors.Join(err, ctx.Err()) // cut off: it was not answered
+		}
+		r.record(key, nil, nil, err)
+		r.hand(key, nil)
+		return nil, true, err
+	}
+	r.clear(key, false)
+	return nil, false, nil
+}
+
+// approvedForHost is the outcome of a tool step whose approval was answered, which
+// the host's journal is told of first.
+func (r *compositionRun) approvedForHost(ctx context.Context, here *inProcessRun) (json.RawMessage, error) {
+	a, key := here.attempt, here.attempt.Key()
+	out, err := answeredToolStep(a.Step, here.answered.Calls[0].Answer)
+	if recorder, ok := r.host.(steps.OutcomeRecorder); ok {
+		if recErr := recorder.RecordOutcome(ctx, r.request(here.deps, a, true), resultOf(out, err)); recErr != nil {
+			return nil, r.stop(a, recErr)
+		}
+	}
+	r.record(key, out, nil, err)
+	r.hand(key, nil)
+	return out, err
+}
+
+// clear notes that a tool step's attempt was admitted, and whether its call
+// counted toward the workflow's limit.
+func (r *compositionRun) clear(key string, counted bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.Cleared == nil {
+		r.Cleared = map[string]bool{}
+	}
+	r.Cleared[key] = counted
+}
+
+// hand notes an attempt the run came to, or, with nil, that it has ended or that
+// the conversation has what it waits for. It reports whether the host may be given
+// more steps.
+func (r *compositionRun) hand(key string, step *types.WaitingStep) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if step == nil {
+		delete(r.handed, key)
+		return true
+	}
+	if r.handed == nil {
+		r.handed = map[string]types.WaitingStep{}
+	}
+	r.handed[key] = *step
+	return r.stopped == nil
+}
+
+// inProcessRun is the inProcess function of one ExecuteStep.
+type inProcessRun struct {
+	run      *compositionRun
+	deps     *CompositionExecutorDeps
+	attempt  *engine.Attempt
+	answered *waitingCalls
+
+	ran  bool                // it was called
+	held error               // what the step waits on, when it does
+	slot ToolCallReservation // a tool step's under the workflow's limits, until it is settled
+}
+
+// settleSlot settles the step's slot, once.
+func (p *inProcessRun) settleSlot(ran bool) {
+	if p.slot != nil {
+		settleSlot(p.slot, ran)
+		p.slot = nil
+	}
+}
+
+func (p *inProcessRun) do(ctx context.Context) (*steps.Result, error) {
+	p.ran = true
+	p.settleSlot(false) // the tool step takes its own
+	own := *p.deps
+	own.collected = &turnCollector{}
+	out, transcript, err := own.runAttempt(ctx, p.run, p.attempt, p.answered)
+	did := own.collected.take()
+	if errors.Is(err, engine.ErrStepPending) {
+		p.held = err
+		p.run.record(p.attempt.Key(), nil, transcript, err)
+		p.deps.collected.addRecord(&did)
+		return &steps.Result{Status: steps.StatusPending}, nil
+	}
+	if ctx.Err() != nil && err != nil {
+		return nil, err // cut off: no outcome
+	}
+	if p.attempt.Step.Kind == composition.KindTool {
+		p.run.clear(p.attempt.Key(), true)
+	}
+	result := resultOf(out, err)
+	result.Cost, result.ToolCalls, result.Outputs = did.cost, did.calls, did.outputs
+	return result, nil
+}
+
+// settle takes an attempt that has ended off the run, and collects what it did
+// the first time its result is seen. The tool calls of one that ran elsewhere
+// count toward the workflow's limit then too.
+func (r *compositionRun) settle(here *inProcessRun, result *steps.Result) {
+	key, deps := here.attempt.Key(), here.deps
+	r.mu.Lock()
+	delete(r.Waiting, key)
+	delete(r.handed, key)
+	seen := r.Counted[key]
+	if r.Counted == nil {
+		r.Counted = map[string]bool{}
+	}
+	r.Counted[key] = true
+	r.mu.Unlock()
+	if seen {
+		return
+	}
+	deps.collected.addRecord(&stepsRecord{outputs: result.Outputs, calls: result.ToolCalls, cost: result.Cost})
+	if deps.ToolCallRecorder == nil || here.ran || here.attempt.Step.Kind == composition.KindTool {
+		return // a tool step's one call was counted when the host was given it
+	}
+	ran := 0
+	for i := range result.ToolCalls {
+		if result.ToolCalls[i].Ran {
+			ran++
+		}
+	}
+	if ran > 0 {
+		deps.ToolCallRecorder.RecordToolCalls(ran)
+	}
+}
+
+// leftWaiting is what a run waits on that was cut short: what it had come to is
+// still good, and the host may have work of it queued.
+func (r *compositionRun) leftWaiting() *runWaits {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	waits := &runWaits{}
+	for _, key := range slices.Sorted(maps.Keys(r.Waiting)) {
+		for i := range r.Waiting[key].Calls {
+			if call := &r.Waiting[key].Calls[i]; call.Answer == nil {
+				waits.calls = append(waits.calls, call)
+			}
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(r.handed)) {
+		waits.steps = append(waits.steps, r.handed[key])
+	}
+	return waits
 }
 
 // record keeps how an attempt ended, or what it waits on.
@@ -268,14 +592,34 @@ func (r *compositionRun) record(key string, out json.RawMessage, transcript []ty
 			Calls: pending.calls, Transcript: types.StripReasoning(transcript), Pause: pending.pause,
 		}
 	case err != nil:
-		var nr engine.NonRetryable
-		r.Done[key] = &stepOutcome{
-			Error: err.Error(), Limit: limits.ExhaustedLimit(err),
-			Budget: errors.Is(err, limits.ErrBudgetExhausted), Final: errors.As(err, &nr) && nr.NonRetryable(),
-		}
+		r.Done[key] = outcomeOf(err)
 	default:
 		r.Done[key] = &stepOutcome{Output: out}
 	}
+}
+
+// outcomeOf is a failure as it is kept.
+func outcomeOf(err error) *stepOutcome {
+	var nr engine.NonRetryable
+	return &stepOutcome{
+		Error: err.Error(), Limit: limits.ExhaustedLimit(err),
+		Budget: errors.Is(err, limits.ErrBudgetExhausted), Final: errors.As(err, &nr) && nr.NonRetryable(),
+	}
+}
+
+// unfinishedSteps are the attempts suspended waits on that the host's executor
+// has not finished, in the composition's order.
+func (r *compositionRun) unfinishedSteps(suspended *engine.SuspendedError) []types.WaitingStep {
+	var unfinished []types.WaitingStep
+	for i := range suspended.Waiting {
+		w := &suspended.Waiting[i]
+		if errors.As(w.Err, new(stepPendingError)) {
+			unfinished = append(unfinished, types.WaitingStep{
+				Key: r.dispatchKey(w.Key()), StepID: w.StepID, Attempt: w.Attempt,
+			})
+		}
+	}
+	return unfinished
 }
 
 // openCalls are the calls suspended waits on, in the composition's order.
@@ -326,9 +670,7 @@ func recordHolds(ctx context.Context, recorder HoldRecorder, open []*waitingCall
 // such as a provider's or the caller's cancel, the run can be continued as it
 // was, so they stay.
 func (r *compositionRun) withdrawHolds(ctx context.Context, recorder HoldRecorder, err error) {
-	var refused *recordedFailure
-	var spent *spentAttemptError
-	if recorder == nil || (!errors.As(err, &refused) && !errors.As(err, &spent)) {
+	if recorder == nil || !endsRun(err) {
 		return
 	}
 	for _, w := range r.Waiting {
@@ -338,6 +680,20 @@ func (r *compositionRun) withdrawHolds(ctx context.Context, recorder HoldRecorde
 			}
 		}
 	}
+}
+
+// endsRun reports whether err is how a run came out, and would again, rather than
+// what cut this execution of it short.
+func endsRun(err error) bool {
+	return errors.As(err, new(*recordedFailure)) || errors.As(err, new(*spentAttemptError)) ||
+		errors.As(err, new(interruptedError))
+}
+
+// cutShort reports whether err ends an attempt of a run whose steps the host runs
+// without an outcome: the turn was cut off before it had one.
+func (r *compositionRun) cutShort(err error) bool {
+	return r != nil && r.host != nil && !endsRun(err) &&
+		(errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded))
 }
 
 // standIns are results for the calls of held that the run, paused again, still
@@ -361,12 +717,16 @@ func standIns(held *types.Message, open []*waitingCall) []StreamElement {
 
 // heldMessage is the assistant message that pauses the run: it makes the calls
 // the run waits on, and carries the run.
-func (r *compositionRun) heldMessage(open []*waitingCall) (*types.Message, error) {
+func (r *compositionRun) heldMessage(open []*waitingCall, unfinished []types.WaitingStep) (*types.Message, error) {
 	raw, err := json.Marshal(r)
 	if err != nil {
 		return nil, fmt.Errorf("storing the paused composition run: %w", err)
 	}
 	msg := &types.Message{Role: core.RoleAssistant, Meta: map[string]any{types.MetaCompositionRun: string(raw)}}
+	if len(unfinished) > 0 {
+		list, _ := json.Marshal(unfinished) // strings and numbers always marshal
+		msg.Meta[types.MetaWaitingSteps] = string(list)
+	}
 	for _, call := range open {
 		msg.ToolCalls = append(msg.ToolCalls, types.MessageToolCall{
 			ID: call.ID, Name: call.Pending.ToolName, Args: call.Pending.RawArgs,
@@ -377,16 +737,37 @@ func (r *compositionRun) heldMessage(open []*waitingCall) (*types.Message, error
 
 // runAttempt runs a leaf step, or goes on with one whose calls were answered.
 // It returns the transcript of an agent step that waits.
+func (deps *CompositionExecutorDeps) runAttempt(
+	ctx context.Context, run *compositionRun, a *engine.Attempt, answered *waitingCalls,
+) (json.RawMessage, []types.Message, error) {
+	own, holds := deps.forAttempt(run, a, answered)
+	switch a.Step.Kind {
+	case composition.KindTool:
+		if answered != nil {
+			out, err := answeredToolStep(a.Step, answered.Calls[0].Answer)
+			return out, nil, err
+		}
+		out, err := own.executeTool(ctx, a.Step, a.Input, holds)
+		return out, nil, err
+	case composition.KindPrompt, composition.KindAgent:
+		return own.execLLM(ctx, a.Step, a.Input, &llmAttempt{holds: holds, answered: answered})
+	default:
+		return nil, nil, fmt.Errorf("composition executor: unsupported step kind %q", a.Step.Kind)
+	}
+}
+
+// forAttempt returns deps for one attempt of a run, and what makes the calls it
+// holds part of the run.
 //
 // The conversation's approval check is asked with the ID the step's model gave
 // the call. What it holds is recorded when the run pauses (recordHolds). A host
 // that supplies only an ApprovalGate, which records as it checks, has it asked
 // with the call's name in the conversation.
-func (deps *CompositionExecutorDeps) runAttempt(
-	ctx context.Context, run *compositionRun, a *engine.Attempt, answered *waitingCalls,
-) (json.RawMessage, []types.Message, error) {
+func (deps *CompositionExecutorDeps) forAttempt(
+	run *compositionRun, a *engine.Attempt, answered *waitingCalls,
+) (CompositionExecutorDeps, *stepHolds) {
 	own := *deps
-	own.CallOrigin.StepAttempt = run.ID + "/" + a.Key()
+	own.CallOrigin.StepAttempt = run.dispatchKey(a.Key())
 	holds := &stepHolds{run: run, key: a.Key(), pause: 1, emitter: deps.Emitter}
 	if answered != nil {
 		holds.pause = answered.Pause + 1
@@ -405,19 +786,7 @@ func (deps *CompositionExecutorDeps) runAttempt(
 			return deps.ApprovalChecker(ctx, holds.name(id, name, args), name, args)
 		}
 	}
-	switch a.Step.Kind {
-	case composition.KindTool:
-		if answered != nil {
-			out, err := answeredToolStep(a.Step, answered.Calls[0].Answer)
-			return out, nil, err
-		}
-		out, err := own.executeTool(ctx, a.Step, a.Input, holds)
-		return out, nil, err
-	case composition.KindPrompt, composition.KindAgent:
-		return own.execLLM(ctx, a.Step, a.Input, &llmAttempt{holds: holds, answered: answered})
-	default:
-		return nil, nil, fmt.Errorf("composition executor: unsupported step kind %q", a.Step.Kind)
-	}
+	return own, holds
 }
 
 // stepHolds makes the calls an attempt holds part of a run. A nil one, in an
@@ -439,6 +808,17 @@ func (h *stepHolds) call(providerID, tool string, args map[string]any) string {
 // name is the ID a held call is answered by.
 func (h *stepHolds) name(providerID, tool string, args map[string]any) string {
 	return h.run.nameCall(h.call(providerID, tool, args), providerID)
+}
+
+// toolStepID is the ID a tool step's call is answered by if it has to wait. No
+// model made the call, so it has none of its own: empty without a run.
+func (h *stepHolds) toolStepID(tool string, input json.RawMessage) string {
+	if h == nil {
+		return ""
+	}
+	var args map[string]any
+	_ = json.Unmarshal(input, &args) // the registry reports arguments that are no object
+	return h.run.standIn(h.call("", tool, args))
 }
 
 // check is checker, remembering what it held.

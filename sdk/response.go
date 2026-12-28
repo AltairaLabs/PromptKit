@@ -1,6 +1,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 	"time"
 
@@ -44,6 +45,9 @@ type Response struct {
 
 	// HITL state - tools awaiting approval
 	pendingTools []PendingTool
+
+	// pendingSteps are the steps of a paused composition its host has not finished.
+	pendingSteps []types.WaitingStep
 
 	// Client tools awaiting caller fulfillment (deferred mode)
 	clientTools []PendingClientTool
@@ -270,6 +274,37 @@ func (r *Response) ClientTools() []PendingClientTool {
 // that the caller must fulfill before the conversation can continue.
 func (r *Response) HasPendingClientTools() bool {
 	return len(r.clientTools) > 0
+}
+
+// PendingSteps returns the steps of a paused composition that the conversation's
+// step executor ([WithStepExecutor]) has not finished. Once some have an outcome,
+// call [Conversation.Resume]: the executor is asked again. One Resume serves any
+// number of finished steps.
+func (r *Response) PendingSteps() []types.WaitingStep {
+	return r.pendingSteps
+}
+
+// waitingSteps are the steps the last assistant message in msgs waits on.
+func waitingSteps(msgs []types.Message) []types.WaitingStep {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role == roleAssistant {
+			return msgs[i].WaitingSteps()
+		}
+	}
+	return nil
+}
+
+// waitsOnStepsOnly reports whether the conversation's last turn is paused on steps
+// its host has not finished, and on no call a caller could answer.
+func (c *Conversation) waitsOnStepsOnly(ctx context.Context) bool {
+	history, err := c.settlementHistory(ctx)
+	return err == nil && len(waitingSteps(history)) > 0 && !unansweredCalls(history)
+}
+
+// waits reports whether the turn has not ended: it waits for a client tool, an
+// approval, or a step of a composition.
+func (r *Response) waits() bool {
+	return len(r.clientTools) > 0 || len(r.pendingTools) > 0 || len(r.pendingSteps) > 0
 }
 
 // PendingClientTool represents a client tool call that was deferred because

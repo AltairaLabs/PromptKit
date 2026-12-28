@@ -21,6 +21,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio/cueclip"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals/handlers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
@@ -147,6 +148,9 @@ type config struct {
 
 	// Executors registered by name via WithToolExecutor, applied at Open.
 	toolExecutors map[string]tools.Executor
+
+	// stepExecutor runs the steps of compositions (WithStepExecutor).
+	stepExecutor steps.Executor
 
 	// Event bus for observability
 	eventBus events.Bus
@@ -1177,6 +1181,26 @@ func WithSessionMetadata(metadata map[string]any) Option {
 func WithToolRegistry(registry *tools.Registry) Option {
 	return func(c *config) error {
 		c.toolRegistry = registry
+		return nil
+	}
+}
+
+// WithStepExecutor has executor run the steps of the conversation's compositions
+// (RFC 0010): every prompt, agent and tool step, each iteration of a foreach and
+// each branch of a parallel. It can hand them to workers, and it keeps every
+// step's outcome, so a run can outlast the process.
+//
+// While steps are unfinished, Send returns with them in [Response.PendingSteps].
+// Call [Conversation.Resume] once some have an outcome, in this process or, with a
+// state store, after reopening the conversation in another. The conversation
+// stores the run's ID and input, and what a step that waits for a tool call's
+// answer needs to go on.
+func WithStepExecutor(executor steps.Executor) Option {
+	return func(c *config) error {
+		if executor == nil {
+			return errors.New("WithStepExecutor: executor must not be nil")
+		}
+		c.stepExecutor = executor
 		return nil
 	}
 }
@@ -4031,6 +4055,9 @@ func WithStreamingVideo(cfg *VideoStreamConfig) Option {
 
 // sendConfig holds configuration for a single Send call.
 type sendConfig struct {
+	// compositionRunID is the ID from WithCompositionRunID.
+	compositionRunID string
+
 	parts []any // Additional content parts (images, audio, etc.)
 
 	// jsonInputVars holds template variables bound from WithJSONInput for this
@@ -4056,6 +4083,25 @@ type sendConfig struct {
 
 // SendOption configures a single Send call.
 type SendOption func(*sendConfig) error
+
+// WithCompositionRunID gives the composition this send runs its run ID, which every
+// step's key starts with (steps.Request.Key). Without it the run gets an ID of its
+// own, which is stored when the run first pauses: until then a crash loses it.
+//
+// A host with a step executor ([WithStepExecutor]) uses it to make starting a run
+// repeatable. When a process dies before Send returns, open the conversation again
+// and send the same input under the same ID: the executor is asked for the same
+// keys, and its journal answers for the steps that have ended. Use an ID once for
+// each input. It has no effect where no composition runs.
+func WithCompositionRunID(id string) SendOption {
+	return func(c *sendConfig) error {
+		if id == "" {
+			return errors.New("WithCompositionRunID: id must not be empty")
+		}
+		c.compositionRunID = id
+		return nil
+	}
+}
 
 // WithImageFile attaches an image from a file path.
 //

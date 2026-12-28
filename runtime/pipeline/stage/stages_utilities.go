@@ -842,6 +842,34 @@ func (s *ContextBuilderStage) Process(
 		return passThroughElements(ctx, input, output)
 	}
 
+	// What tells a composition to go on follows the history it goes on from.
+	var resume []StreamElement
+	messagesIn := make(chan StreamElement)
+	go func() {
+		defer close(messagesIn)
+		for elem := range input {
+			if elem.Meta.ResumeComposition {
+				resume = append(resume, elem)
+				continue
+			}
+			messagesIn <- elem
+		}
+	}()
+	if err := s.buildContext(ctx, messagesIn, output); err != nil {
+		return err
+	}
+	for i := range resume {
+		if err := core.SendStreamElement(ctx, resume[i], output); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// buildContext passes on the input's messages, truncated to the token budget.
+func (s *ContextBuilderStage) buildContext(
+	ctx context.Context, input <-chan StreamElement, output chan<- StreamElement,
+) error {
 	messages, fromHistory, firstElem, errorSignals := collectContextMessages(input)
 
 	// An upstream stage failed: pass the turn and its error on untouched, with

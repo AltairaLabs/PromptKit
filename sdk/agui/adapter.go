@@ -26,6 +26,11 @@ const eventChannelBufferSize = 64
 // documents for Interrupt.Reason.
 const interruptReasonToolCall = "tool_call"
 
+// interruptReasonStep is the interrupt reason for a step of a composition that
+// the host's step executor has not finished ([sdk.WithStepExecutor]). The
+// interrupt's ID is the step's key.
+const interruptReasonStep = "promptkit:composition_step"
+
 // ErrContinueUnsupported is returned by [EventAdapter.RunContinue] when the
 // conversation cannot continue after an approval hold.
 var ErrContinueUnsupported = errors.New("agui: conversation does not support Continue")
@@ -733,7 +738,8 @@ func (f *runtimeForwarder) stop() {
 // runFinished builds the RUN_FINISHED event, with the run's usage. A turn
 // held for approval ends with the interrupt outcome naming each held call:
 // AG-UI requires a run that stopped to ask for outside input to say so rather
-// than report success. A turn that left client tool calls unanswered ends
+// than report success. So does a turn whose composition waits on steps its host has
+// not finished, naming each step. A turn that left client tool calls unanswered ends
 // with the success outcome naming them (pendingToolCallIds), for the
 // application to answer in the next run.
 func (st *runState) runFinished(resp *sdk.Response) *aguievents.RunFinishedEvent {
@@ -742,16 +748,19 @@ func (st *runState) runFinished(resp *sdk.Response) *aguievents.RunFinishedEvent
 	if usage := st.usage.tokenUsage(); usage != nil {
 		opts = append(opts, aguievents.WithUsage(usage))
 	}
-	held := resp.PendingTools()
-	if len(held) == 0 {
-		if pending := st.unansweredCalls(resp); len(pending) > 0 {
-			opts = append(opts, aguievents.WithOutcome(aguievents.RunFinishedOutcome{
-				Type: aguievents.RunFinishedOutcomeTypeSuccess, PendingToolCallIDs: pending,
-			}))
-		}
+	held, unfinished := resp.PendingTools(), resp.PendingSteps()
+	if pending := st.unansweredCalls(resp); len(held) == 0 && len(pending) > 0 {
+		// Even with unfinished steps: only this outcome can name the calls, and
+		// they are what the client can act on.
+		opts = append(opts, aguievents.WithOutcome(aguievents.RunFinishedOutcome{
+			Type: aguievents.RunFinishedOutcomeTypeSuccess, PendingToolCallIDs: pending,
+		}))
 		return aguievents.NewRunFinishedEventWithOptions(threadID, runID, opts...)
 	}
-	interrupts := make([]aguitypes.Interrupt, len(held))
+	if len(held)+len(unfinished) == 0 {
+		return aguievents.NewRunFinishedEventWithOptions(threadID, runID, opts...)
+	}
+	interrupts := make([]aguitypes.Interrupt, len(held), len(held)+len(unfinished))
 	for i, pt := range held {
 		reason := pt.Reason
 		if reason == "" {
@@ -763,6 +772,9 @@ func (st *runState) runFinished(resp *sdk.Response) *aguievents.RunFinishedEvent
 			Message:    pt.Message,
 			ToolCallID: pt.ID,
 		}
+	}
+	for _, step := range unfinished {
+		interrupts = append(interrupts, aguitypes.Interrupt{ID: step.Key, Reason: interruptReasonStep})
 	}
 	opts = append(opts, aguievents.WithOutcome(
 		aguievents.RunFinishedOutcome{Type: aguievents.RunFinishedOutcomeTypeInterrupt, Interrupts: interrupts},
