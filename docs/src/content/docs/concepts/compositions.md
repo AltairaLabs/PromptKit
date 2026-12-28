@@ -201,6 +201,23 @@ Events, step records and errors name each run `builds[api]` with a `key`, or `bu
 
 ---
 
+### `await_event`
+
+Waits until an event from outside is delivered to the run, such as a person's approval. The event's payload is the step's output. It can also be the inner step of a `foreach` or a branch of a `parallel`.
+
+```yaml
+- id: approval
+  kind: await_event
+  event: release_approved
+  payload_schema: schemas/approval.json   # relative to the pack; draft 2020-12 or draft-07
+- id: merge
+  kind: tool
+  tool: open_pr
+  args: { approver: "${approval.output.approver}" }
+```
+
+See [Waiting for an event](#waiting-for-an-event) for how a host delivers one. A pack does not open when the `payload_schema` of any such step cannot be read or compiled.
+
 ## Inputs and References
 
 Steps receive data through the `input` field, which is a `${...}` reference, a string with embedded references, or a literal object mixing references and constants. A tool step takes `args` the same way. A reference that does not resolve fails the step.
@@ -313,7 +330,8 @@ Other errors:
 - `then`, `else`, `depends_on` or `output` names a step that does not exist.
 - A `foreach` breaks one of the rules above, its `as` is `input` or a step id, or a `foreach` sits inside another.
 - A step outside a `foreach` reads its `as` name, or any step reads a branch inside a `foreach`.
-- The composition sets `durable: true`, or a step is an `await_event` or has a `timeout` modifier (RFC 0019). This runtime does not implement them.
+- The composition sets `durable: true`, or a step has a `timeout` modifier (RFC 0019). This runtime implements neither.
+- An `await_event` step has no valid `event`, or no `payload_schema`.
 - The graph, including `then`, `else` and `depends_on` edges, contains a cycle.
 
 A step that follows a `branch` or `parallel` without `depends_on` produces a warning that asks you to mark the join point.
@@ -400,9 +418,38 @@ A host that builds a step executor itself (`stage.NewCompositionStepExecutor`) h
 
 ---
 
+## Waiting for an event
+
+When a run comes to an `await_event` step, `Send` runs every step that does not follow it, then returns with the step in `resp.PendingSteps()`. Its `Event` is the name of the event. Deliver the event, and go on:
+
+```go
+err := conv.DeliverEvent(ctx, sdk.EventDelivery{
+    ID:      "approval-7", // chosen by the sender
+    Event:   "release_approved",
+    Payload: map[string]any{"approver": "sam"},
+})
+if errors.Is(err, sdk.ErrEventRejected) {
+    return err // no step takes it: tell the sender why
+}
+resp, err := conv.Resume(ctx)
+```
+
+- An accepted event is stored with the conversation before `DeliverEvent` returns. With a state store, any process can deliver it, and any other can then call `Resume`.
+- A rejected event is not kept: the sender can send it again later.
+- You can deliver while a turn runs. An event that no step of the turn waits for is rejected at once. One that a step waits for, while other steps still work, is accepted when the turn ends, and `DeliverEvent` waits for that.
+- It is rejected when no step waits for it, whether it came too early or too late, and when its payload does not conform to `payload_schema`. The step keeps waiting. The `format` keyword of the schema is not checked: use `pattern`.
+- When several steps wait for one event, as the items of a `foreach` do, `Step` has to name one, such as `approvals[api]`. It is the pending step's `StepID`.
+- Sending an accepted event again with the same `ID` is accepted and does nothing, so a sender that lost the answer can retry. An `ID` is good for one event in the conversation.
+- Without `Run`, an event is for whichever run waits when it arrives. Give the sender the pending step's `Run` to send back, and an approval of one run cannot be taken for a later one.
+- The state store has to implement `statestore.ListAccessor`, as the built-in ones do. Otherwise a composition with an `await_event` step does not open.
+- A new `Send` abandons the run, and its events with it. Sending the same input under the same `WithCompositionRunID` goes on with them.
+- `DeliverEvent` fails with `sdk.ErrCompositionChanged` when the pack's composition is not the one the run started with. Nothing was delivered.
+
+---
+
 ## Running steps elsewhere
 
-By default PromptKit runs a composition's steps in its own process. A host can run them itself, on workers of its own for example, with `sdk.WithStepExecutor`. It is the counterpart of a tool executor: an interface the host implements (`runtime/composition/steps`), called for every `prompt`, `agent` and `tool` step, each item of a `foreach` and each branch of a `parallel`.
+By default PromptKit runs a composition's steps in its own process. A host can run them itself, on workers of its own for example, with `sdk.WithStepExecutor`. It is the counterpart of a tool executor: an interface the host implements (`runtime/composition/steps`), called for every `prompt`, `agent`, `tool` and `await_event` step, each item of a `foreach` and each branch of a `parallel`.
 
 ```go
 func (e *queueExecutor) ExecuteStep(
@@ -445,6 +492,8 @@ A run's ID is first stored when the run pauses. To survive a crash before that, 
 A `tool` step that needs an approval is asked about before the executor is given it. If the approval holds it, the conversation runs the tool once approved, and `ExecuteStep` is not called for that step. A `tool` step counts toward the workflow's tool-call limit when the executor is given it, and the tool calls of other steps when their result lists them. Implement `steps.OutcomeRecorder` to have its outcome in your journal too.
 
 Over A2A, a task whose steps are unfinished is `input-required`, and a further message to that task goes on with the run. A message without the task's ID starts a new one. Over AG-UI, the run ends with an interrupt for each unfinished step, with the reason `promptkit:composition_step`.
+
+The executor can wait for an `await_event` step's event itself: return `steps.StatusPending` until it comes, check the payload against `req.Step.PayloadSchema`, and return it as the output. `Conversation.DeliverEvent` then rejects that event. When the executor calls `inProcess` instead, the conversation waits for the event, and `DeliverEvent` takes it.
 
 If the pack's composition has changed since the run started, `Continue` and `Resume` fail with `sdk.ErrCompositionChanged`. Open the conversation with the version it started on.
 

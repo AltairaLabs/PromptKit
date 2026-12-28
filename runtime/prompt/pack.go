@@ -1037,7 +1037,7 @@ func (p *Pack) validateDetailed(detailed bool) *PackValidationResult {
 	r.Errors = append(r.Errors, gov.Errors...)
 	r.Warnings = append(r.Warnings, gov.Warnings...)
 	if len(p.Compositions) > 0 || p.Workflow != nil {
-		comp := p.validateCompositions(true)
+		comp := p.validateCompositions(true, composition.RuntimeSupport{})
 		r.Errors = append(r.Errors, comp.Errors...)
 		if detailed {
 			r.Warnings = append(r.Warnings, comp.Warnings...)
@@ -1087,7 +1087,7 @@ func (p *Pack) ValidateWorkflow() *workflow.ValidationResult {
 // composition's internal rules + reference resolution against the pack's
 // prompts/tools/evals, plus pack-level cross-checks against the workflow.
 func (p *Pack) ValidateCompositions() *composition.ValidationResult {
-	return p.validateCompositions(false)
+	return p.validateCompositions(false, composition.RuntimeSupport{})
 }
 
 // ValidateCompositionsForLoad is ValidateCompositions for a pack being opened:
@@ -1096,17 +1096,27 @@ func (p *Pack) ValidateCompositions() *composition.ValidationResult {
 // step kind and a reduce strategy outside the v1 set (see
 // composition.Available.HostDefined). Pack loaders use it.
 func (p *Pack) ValidateCompositionsForLoad() *composition.ValidationResult {
-	return p.validateCompositions(true)
+	return p.validateCompositions(true, composition.RuntimeSupport{})
+}
+
+// ValidateCompositionsForRuntime is ValidateCompositionsForLoad for a runtime that
+// can do what supports says. The other checks take it to support none of it, and
+// refuse a composition that needs it.
+func (p *Pack) ValidateCompositionsForRuntime(supports composition.RuntimeSupport) *composition.ValidationResult {
+	return p.validateCompositions(true, supports)
 }
 
 // validateCompositions is ValidateCompositions, with hostDefined reporting the
 // host-defined findings as warnings.
-func (p *Pack) validateCompositions(hostDefined bool) *composition.ValidationResult {
+func (p *Pack) validateCompositions(
+	hostDefined bool, supports composition.RuntimeSupport,
+) *composition.ValidationResult {
 	avail := composition.Available{
 		Prompts:     p.ListPrompts(),
 		Tools:       p.toolKeys(),
 		Evals:       p.evalKeys(),
 		HostDefined: hostDefined,
+		Supports:    supports,
 	}
 	res := composition.ValidateAll(p.Compositions, avail)
 

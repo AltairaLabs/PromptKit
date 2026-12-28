@@ -79,6 +79,7 @@ func LoadTemplate(packPath string, opts ...Option) (*PackTemplate, error) {
 
 	loadOpts := pack.LoadOptions{
 		SkipSchemaValidation: cfg.skipSchemaValidation,
+		NoCompositions:       true,
 	}
 
 	p, err := pack.Load(absPath, loadOpts)

@@ -3,11 +3,12 @@ package composition
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
-// This runtime does not implement RFC 0019, so a composition that uses any of
-// it is refused at load, wherever it appears. A host supplying its own tools
+// A composition that uses what its runtime does not support of RFC 0019 is refused
+// at load, wherever it appears. A host supplying its own tools
 // and kinds (HostDefined) does not change that.
 func TestValidate_RefusesWaitingAndDurableCompositions(t *testing.T) {
 	const tool = `{"id":"b","kind":"tool","tool":"t"}`
@@ -50,4 +51,75 @@ func TestValidate_RefusesWaitingAndDurableCompositions(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A runtime that delivers events runs await_event steps, wherever they are. A
+// restart can end their wait, which is a warning.
+func TestValidate_AwaitEvent(t *testing.T) {
+	for name, tt := range map[string]struct{ step, want string }{
+		"top level": {`{"id":"a","kind":"await_event","event":"release.approved-1","payload_schema":"s.json"}`, ""},
+		"foreach": {`{"id":"a","kind":"foreach","items":"${input.l}","as":"x","reduce":{"strategy":"append","into":"o"},
+			"step":{"kind":"await_event","event":"e","payload_schema":"s.json"}}`, ""},
+		"no event":  {`{"id":"a","kind":"await_event","payload_schema":"s.json"}`, `: event "" must match `},
+		"bad event": {`{"id":"a","kind":"await_event","event":"1 x","payload_schema":"s.json"}`, `: event "1 x" must match `},
+		"no schema": {`{"id":"a","kind":"await_event","event":"e"}`, ": await_event step must declare payload_schema"},
+		"field": {`{"id":"a","kind":"await_event","event":"e","payload_schema":"s.json","input":"x"}`,
+			`: field "input" not allowed for kind "await_event"`},
+		"on a tool step": {`{"id":"a","kind":"tool","tool":"t","event":"e","payload_schema":"s.json"}`,
+			`: field "event" not allowed for kind "tool"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var c Composition
+			if err := json.Unmarshal([]byte(`{"version":1,"steps":[`+tt.step+`]}`), &c); err != nil {
+				t.Fatal(err)
+			}
+			avail := av(nil, []string{"t"}, nil)
+			avail.Supports.Events = true
+			got := Validate("comp", &c, avail)
+			if tt.want == "" {
+				if got.HasErrors() || len(got.Warnings) != 1 || !strings.Contains(got.Warnings[0], "is not durable") {
+					t.Errorf("result = %+v, want the warning alone", got)
+				}
+				return
+			}
+			if len(got.Errors) == 0 || !strings.Contains(got.Errors[0], tt.want) {
+				t.Errorf("errors = %q, want %q", got.Errors, tt.want)
+			}
+		})
+	}
+}
+
+func TestStepAt(t *testing.T) {
+	var c Composition
+	if err := json.Unmarshal([]byte(`{"version":1,"steps":[
+		{"id":"a","kind":"tool","tool":"top"},
+		{"id":"p","kind":"parallel","branches":[{"id":"b","kind":"tool","tool":"branch"},
+			{"id":"in","kind":"foreach","step":{"kind":"tool","tool":"in"}}]},
+		{"id":"each","kind":"foreach","step":{"kind":"tool","tool":"inner"}},
+		{"id":"both","kind":"foreach","step":{"kind":"parallel","branches":[
+			{"id":"x","kind":"tool","tool":"one"},{"id":"y","kind":"tool","tool":"two"}]}}]}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	for path, tool := range map[string]string{
+		"a": "top", "b": "branch", "in[0]": "in", "each[k].v]": "inner", "both[k].x": "one", "both[k].y": "two",
+		"both[k].z": "", "each": "", "nope": "", "each[k": "", "a[0]": "",
+	} {
+		s := StepAt(&c, path)
+		if s != nil && s.ID != path {
+			t.Errorf("StepAt(%s).ID = %s", path, s.ID)
+		}
+		if got := toolOf(s); got != tool {
+			t.Errorf("StepAt(%s) has tool %q, want %q", path, got, tool)
+		}
+	}
+	if StepAt(nil, "a") != nil {
+		t.Error("a nil composition has a step")
+	}
+}
+
+func toolOf(s *Step) string {
+	if s == nil {
+		return ""
+	}
+	return s.Tool
 }

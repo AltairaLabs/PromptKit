@@ -211,18 +211,25 @@ const MetaCompositionRun = "_composition_run"
 const MetaCompositionRunID = "_composition_run_id"
 
 // MetaWaitingSteps is the Message.Meta key, on the message that pauses a
-// composition, holding the steps its host's executor has not finished (JSON text):
+// composition, holding the steps it waits for (JSON text):
 // see Message.WaitingSteps.
 const MetaWaitingSteps = "_waiting_steps"
 
-// WaitingStep is a step of a paused composition that its host's executor
-// (runtime/composition/steps) has not finished.
+// WaitingStep is a step of a paused composition that waits for an event, or that
+// its host's executor (runtime/composition/steps) has not finished.
 type WaitingStep struct {
+	// Run is the ID of the composition's run.
+	Run string `json:"run"`
 	// Key names the attempt, as in "<run>/builds[api]#1", StepID the step's path
 	// and Attempt the number of the try.
 	Key     string `json:"key"`
 	StepID  string `json:"step_id"`
 	Attempt int    `json:"attempt"`
+
+	// Event is set on an await_event step (RFC 0019) that waits in the
+	// conversation: the name of the event to deliver to it. A step whose event the
+	// host's executor waits for has none.
+	Event string `json:"event,omitempty"`
 }
 
 // WaitingSteps returns the steps the composition this message pauses waits for.

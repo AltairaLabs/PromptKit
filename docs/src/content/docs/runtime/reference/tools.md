@@ -100,6 +100,9 @@ Tools load from YAML or JSON files with Registry.LoadToolFromBytes, or are regis
   - [func NewInMemoryToolResponseRepository\(\) \*InMemoryToolResponseRepository](<#NewInMemoryToolResponseRepository>)
   - [func \(r \*InMemoryToolResponseRepository\) AddResponse\(contextKey, toolName string, response \*ToolResponseData\)](<#InMemoryToolResponseRepository.AddResponse>)
   - [func \(r \*InMemoryToolResponseRepository\) GetToolResponse\(toolName string, args map\[string\]any, contextKey string\) \(\*ToolResponseData, error\)](<#InMemoryToolResponseRepository.GetToolResponse>)
+- [type JSONSchema](<#JSONSchema>)
+  - [func CompileJSONSchema\(schema json.RawMessage\) \(\*JSONSchema, error\)](<#CompileJSONSchema>)
+  - [func \(s \*JSONSchema\) Validate\(doc json.RawMessage\) error](<#JSONSchema.Validate>)
 - [type MCPExecutor](<#MCPExecutor>)
   - [func NewMCPExecutor\(registry mcp.Registry\) \*MCPExecutor](<#NewMCPExecutor>)
   - [func \(e \*MCPExecutor\) Execute\(ctx context.Context, descriptor \*ToolDescriptor, args json.RawMessage\) \(json.RawMessage, error\)](<#MCPExecutor.Execute>)
@@ -1184,6 +1187,37 @@ func (r *InMemoryToolResponseRepository) GetToolResponse(toolName string, args m
 ```
 
 GetToolResponse implements ToolResponseRepository. For simplicity, this implementation only matches by tool name and context, not by arguments. For argument\-based matching, use FileToolResponseRepository or implement a custom repository.
+
+<a name="JSONSchema"></a>
+## type [JSONSchema](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/json_schema.go#L13>)
+
+JSONSchema is a compiled JSON Schema, of draft 2020\-12 or draft\-07.
+
+```go
+type JSONSchema struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="CompileJSONSchema"></a>
+### func [CompileJSONSchema](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/json_schema.go#L20>)
+
+```go
+func CompileJSONSchema(schema json.RawMessage) (*JSONSchema, error)
+```
+
+CompileJSONSchema compiles a schema. One without a $schema is taken to be of draft 2020\-12. A schema of another draft, or with a $ref to an external document, is refused: SchemaValidator, which checks tool calls, skips the latter instead.
+
+The format keyword is not checked, which is draft 2020\-12's default. Use pattern.
+
+<a name="JSONSchema.Validate"></a>
+### func \(\*JSONSchema\) [Validate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/json_schema.go#L72>)
+
+```go
+func (s *JSONSchema) Validate(doc json.RawMessage) error
+```
+
+Validate reports how doc does not conform to the schema.
 
 <a name="MCPExecutor"></a>
 ## type [MCPExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/mcp_executor.go#L36-L39>)

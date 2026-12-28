@@ -17,9 +17,6 @@ const (
 	fieldReduce       = "reduce"
 )
 
-// kindAwaitEvent is RFC 0019's waiting step, which this runtime does not run.
-const kindAwaitEvent StepKind = "await_event"
-
 // unsupportedRFC0019 ends the finding for each RFC 0019 feature. A runtime that
 // does not implement one must refuse the composition at load, whatever its
 // host sets, so these are always errors.
@@ -53,7 +50,21 @@ type Available struct {
 	// outside append, replace and barrier. The schema allows the last two;
 	// this runtime cannot run them, so a step that uses one fails when it runs.
 	HostDefined bool
+	// Supports is what the runtime that is to run the compositions can do. A
+	// composition that needs more is refused.
+	Supports RuntimeSupport
 }
+
+// RuntimeSupport is what a runtime can do beyond running steps. The spec has a
+// runtime refuse, when it loads them, compositions that use what it lacks.
+type RuntimeSupport struct {
+	// Events reports that the runtime delivers events to await_event steps
+	// (RFC 0019), as the SDK does with Conversation.DeliverEvent.
+	Events bool
+}
+
+// eventNameRe is the schema's pattern for an await_event step's event.
+var eventNameRe = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.-]*$`)
 
 // stringSet converts a slice of strings to a presence map.
 func stringSet(keys []string) map[string]bool {
@@ -143,7 +154,7 @@ func validateSteps(
 			}
 			validateReferences(name, s, prompts, tools, evals, hostDefined, r)
 			validateRefRoots(name, s, in, stepIDs, hidden, r)
-			validateKind(name, s, hostDefined, r)
+			validateKind(name, s, avail.Supports, hostDefined, r)
 			if s.Kind == KindForeach {
 				validateForeach(pfx, s, stepIDs, earlier, r)
 			}
@@ -305,7 +316,7 @@ func predicatePaths(p *Predicate) []any {
 
 // validateKind checks rules 5, 6, 7, 11 for a single step. A vendor-namespaced
 // kind and an unknown reduce strategy go to hostDefined.
-func validateKind(name string, s *Step, hostDefined *[]string, r *ValidationResult) {
+func validateKind(name string, s *Step, supports RuntimeSupport, hostDefined *[]string, r *ValidationResult) {
 	pfx := fmt.Sprintf("compositions[%q].steps[%q]", name, s.ID)
 	// depends_on and modifiers are cross-kind fields; intentionally absent so they
 	// are never flagged as "field not allowed".
@@ -318,11 +329,12 @@ func validateKind(name string, s *Step, hostDefined *[]string, r *ValidationResu
 		KindForeach: {
 			"items": true, "as": true, "key": true, "max_items": true, "step": true, fieldReduce: true,
 		},
+		KindAwaitEvent: {"event": true, "payload_schema": true},
 	}
 	if s.Modifiers != nil && s.Modifiers.Timeout != nil {
 		r.Errors = append(r.Errors, fmt.Sprintf("%s: modifiers.timeout %s", pfx, unsupportedRFC0019))
 	}
-	if s.Kind == kindAwaitEvent {
+	if s.Kind == KindAwaitEvent && !supports.Events {
 		r.Errors = append(r.Errors, fmt.Sprintf("%s: kind %q %s", pfx, s.Kind, unsupportedRFC0019))
 		return
 	}
@@ -337,6 +349,8 @@ func validateKind(name string, s *Step, hostDefined *[]string, r *ValidationResu
 		}
 	}
 	switch s.Kind {
+	case KindAwaitEvent:
+		validateAwaitEvent(pfx, s, r)
 	case KindPrompt, KindTool, KindAgent:
 		// no additional structural checks beyond the allowed-field set. An
 		// agent step's termination is optional (RFC 0020): without one, or
@@ -355,6 +369,19 @@ func validateKind(name string, s *Step, hostDefined *[]string, r *ValidationResu
 		}
 		validatePredicate(pfx, s.Predicate, r)
 	}
+}
+
+// validateAwaitEvent checks an await_event step's own fields.
+func validateAwaitEvent(pfx string, s *Step, r *ValidationResult) {
+	if !eventNameRe.MatchString(s.Event) {
+		r.Errors = append(r.Errors, fmt.Sprintf("%s: event %q must match %s", pfx, s.Event, eventNameRe))
+	}
+	if s.PayloadSchema == "" {
+		r.Errors = append(r.Errors, fmt.Sprintf("%s: await_event step must declare payload_schema", pfx))
+	}
+	// Every composition this runtime loads is without durable: true.
+	r.Warnings = append(r.Warnings, fmt.Sprintf(
+		"%s: the composition is not durable, so a restart of the runtime can end a wait", pfx))
 }
 
 // presentKindFields lists the kind-specific fields that are set on s.
@@ -395,6 +422,12 @@ func presentKindFields(s *Step) []string {
 	}
 	if s.Reduce != nil {
 		f = append(f, fieldReduce)
+	}
+	if s.Event != "" {
+		f = append(f, "event")
+	}
+	if s.PayloadSchema != "" {
+		f = append(f, "payload_schema")
 	}
 	return append(f, presentForeachFields(s)...)
 }

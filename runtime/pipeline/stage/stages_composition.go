@@ -234,6 +234,14 @@ func (t *compositionTurn) run(run *compositionRun, before ...StreamElement) erro
 
 func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamElement) error {
 	run.host = t.stage.deps.StepExecutor
+	if source := t.stage.deps.Events; source != nil {
+		given, err := source.Begin(t.ctx, run.ID)
+		if err != nil {
+			return fmt.Errorf("composition %q: %w", t.stage.name, err)
+		}
+		defer source.End()
+		run.events = given
+	}
 	result, waits, err := t.stage.execute(t.ctx, run)
 	from := t.stage.collected.take()
 	if err != nil && waits == nil {

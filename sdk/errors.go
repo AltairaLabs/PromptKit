@@ -28,7 +28,7 @@ var (
 	// from. Open it with OpenWorkflow.
 	ErrWorkflowNotStarted = errors.New("no workflow context in metadata")
 
-	// ErrCompositionChanged is returned by Continue and Resume when the pack's
+	// ErrCompositionChanged is returned by Continue, Resume and DeliverEvent when the pack's
 	// composition is no longer the one the paused run started with. Open the
 	// conversation with the pack version it started on.
 	ErrCompositionChanged = stage.ErrCompositionChanged

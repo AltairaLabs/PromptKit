@@ -60,7 +60,11 @@ func appendJSONLine(path string, v any, fsync FSyncPolicy) error {
 }
 
 // appendJSONBytes appends pre-marshaled JSON bytes plus a newline.
+// It refuses a line that reading the file back could not take.
 func appendJSONBytes(path string, data []byte, fsync FSyncPolicy) error {
+	if len(data) >= scanLineMax {
+		return fmt.Errorf("filestore: a record of %d bytes is over the limit of %d", len(data), scanLineMax-1)
+	}
 	if err := os.MkdirAll(filepath.Dir(path), dirMode); err != nil {
 		return fmt.Errorf("filestore: mkdir parent: %w", err)
 	}

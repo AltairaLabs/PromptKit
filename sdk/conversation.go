@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/inbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
@@ -106,6 +106,10 @@ type Conversation struct {
 
 	// Configuration from options (includes provider)
 	config *config
+
+	// eventTurn is what the composition that a turn is running waits for
+	// (DeliverEvent).
+	eventTurn inbox.Turn
 
 	// provider runs this conversation's prompt: the provider bound to the
 	// prompt's RFC 0017 `provider` key, or the agent provider. Resolved and
@@ -1131,11 +1135,10 @@ func (c *Conversation) wireMemoryConfig(pipelineCfg *intpipeline.Config) {
 func (c *Conversation) wireComposition(pipelineCfg *intpipeline.Config) {
 	pipelineCfg.ActiveComposition = c.config.activeComposition
 	pipelineCfg.CompositionName = c.config.compositionName
+	pipelineCfg.Events = conversationEvents{c}
 	pipelineCfg.StepProviderResolver = stepProviderResolver(c.pack, c.config)
 	pipelineCfg.StepHookRegistry = c.config.stepHookRegistries()
-	if c.pack != nil && c.pack.FilePath != "" {
-		pipelineCfg.SchemaResolver = stage.NewFileSchemaResolver(filepath.Dir(c.pack.FilePath))
-	}
+	pipelineCfg.SchemaResolver = pack.SchemaResolver(c.pack)
 }
 
 // buildPipelineWithParams builds a stage pipeline with explicit parameters.
@@ -2085,7 +2088,7 @@ func (c *Conversation) Fork() (*Conversation, error) {
 	// Fork the session based on current mode
 	switch c.mode {
 	case UnaryMode:
-		forkSession, err := c.unarySession.ForkSession(ctx, forkID, pipeline)
+		forkSession, err := c.forkUnary(ctx, forkID, pipeline)
 		if err != nil {
 			return nil, fmt.Errorf("fork: failed to fork unary session: %w", err)
 		}

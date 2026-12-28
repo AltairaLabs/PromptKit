@@ -23,6 +23,10 @@ type LoadOptions struct {
 	// SkipSchemaValidation disables JSON schema validation during load.
 	// Default is false (validation enabled).
 	SkipSchemaValidation bool
+
+	// NoCompositions loads a pack for a use that runs none of its compositions, so
+	// that the files they name beside the pack may be missing.
+	NoCompositions bool
 }
 
 // Load loads a pack from a JSON file.
@@ -62,6 +66,14 @@ func Load(path string, opts ...LoadOptions) (*Pack, error) {
 		return nil, err
 	}
 	pack.FilePath = absPath
+
+	// RFC 0019: the schemas of the events its compositions wait for, which are
+	// beside the pack.
+	if !options.NoCompositions {
+		if err := validateEventSchemas(pack); err != nil {
+			return nil, err
+		}
+	}
 
 	return pack, nil
 }

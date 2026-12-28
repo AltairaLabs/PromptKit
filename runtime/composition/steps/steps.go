@@ -12,7 +12,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
-// Executor runs every prompt, agent and tool step of a composition: each
+// Executor runs every prompt, agent, tool and await_event step of a composition: each
 // iteration of a foreach and each branch of a parallel is one. Steps that do not
 // follow each other are run at the same time.
 //
@@ -85,7 +85,7 @@ type Request struct {
 	// the beginning. For an attempt that has returned StatusPending from inProcess
 	// before, that means what it had done was lost with the process, before the
 	// conversation stored it: running it again could repeat tool calls it made, so
-	// return StatusInterrupted.
+	// return StatusInterrupted. An await_event step always continues: it only waits.
 	Continues bool `json:"continues,omitempty"`
 	// Caller is who the conversation acts for, and Origin the conversation the
 	// run belongs to.

@@ -173,7 +173,7 @@ The embedded schema is now PromptPack v1.11.0. A composition can run one step fo
 
 `Limits.ForeachConcurrency` sets how many items of one `foreach` run at once. It is 4 unless you set it.
 
-v1.11.0 also defines durable compositions (RFC 0019), which PromptKit does not run. A composition with `durable: true`, `modifiers.timeout` or an `await_event` step is refused when the pack loads.
+v1.11.0 also defines durable compositions (RFC 0019). PromptKit runs `await_event` steps. A composition with `durable: true` or `modifiers.timeout` is refused when the pack loads.
 
 | If you... | What happens | Do this |
 |---|---|---|
@@ -216,6 +216,14 @@ Cancelling a `Send` or `Stream` while a composition ran returned an empty reply 
 | If you... | What happens | Do this |
 |---|---|---|
 | Cancel the context of a turn that runs a composition | `Send` returns an error matching `context.Canceled` | handle it as for any other turn |
+
+### Compositions: a step can wait for an event
+
+An `await_event` step waits until the host delivers an event with `Conversation.DeliverEvent`. See [Waiting for an event](/concepts/compositions/#waiting-for-an-event).
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Load packs with `Pack.ValidateCompositions`, `ValidateCompositionsForLoad` or `ValidateDetailed` in a runtime of your own | a composition with `await_event` is refused | implement `stage.CompositionEvents`, set `stage.CompositionExecutorDeps.Events` to it, and use `ValidateCompositionsForRuntime` |
 
 ### Compositions: a host can run the steps itself
 

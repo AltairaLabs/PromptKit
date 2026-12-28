@@ -105,6 +105,7 @@ var mxCoverage = map[string]string{
 	"WithCaller":                              "feature: tool executor sees the caller and origin",
 	"WithCapability":                          "feature: WithCapability host capability's tool",
 	"WithClassifier":                          "feature: WithClassifier backs a topic guardrail that blocks the input",
+	"Conversation.DeliverEvent":               "none: delivers to a composition; see composition_events_test.go",
 	"WithClientTools":                         "feature: WithClientTools offers the client's tools",
 	"WithCompositionRunID":                    "none: names a composition's run; see composition_step_executor_test.go",
 	"WithCompaction":                          "feature: WithCompaction(false) keeps every tool result",
