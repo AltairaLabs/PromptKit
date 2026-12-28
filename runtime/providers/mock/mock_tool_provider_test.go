@@ -361,7 +361,7 @@ func TestToolProvider_GetScenarioID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := provider.getScenarioID(tt.request)
+			result := provider.buildResponseParams(tt.request).ScenarioID
 			assert.Equal(t, tt.expectedID, result, tt.description)
 		})
 	}

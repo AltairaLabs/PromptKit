@@ -161,14 +161,8 @@ func (m *ToolProvider) predictTurn(
 	turnNumber := m.detectTurnFromConversation(req)
 
 	// Get mock turn from repository
-	params := ResponseParams{
-		ScenarioID: m.getScenarioID(req),
-		TurnNumber: turnNumber,
-		ProviderID: m.id,
-		ModelName:  m.model,
-		PersonaID:  m.getPersonaID(req),
-		ArenaRole:  m.getArenaRole(req),
-	}
+	params := m.buildResponseParams(req)
+	params.TurnNumber = turnNumber
 
 	logger.Debug("ToolProvider PredictWithTools using turn",
 		"provider_id", m.id,
@@ -272,15 +266,7 @@ func (m *ToolProvider) detectTurnFromConversation(req providers.PredictionReques
 	}
 
 	// Also derive from assistant messages (each assistant reply advances a turn)
-	assistantMsgs := 0
-	for i := range req.Messages {
-		if req.Messages[i].Role == "assistant" {
-			assistantMsgs++
-		}
-	}
-	if assistantMsgs > baseTurnNumber {
-		baseTurnNumber = assistantMsgs
-	}
+	baseTurnNumber = max(baseTurnNumber, assistantMessages(req.Messages))
 	if baseTurnNumber < 1 {
 		baseTurnNumber = 1
 	}
@@ -305,36 +291,6 @@ func (m *ToolProvider) detectTurnFromConversation(req providers.PredictionReques
 		"adjusted_turn", adjustedTurnNumber)
 
 	return adjustedTurnNumber
-}
-
-// getScenarioID extracts the scenario ID from request metadata
-func (m *ToolProvider) getScenarioID(req providers.PredictionRequest) string {
-	if req.Metadata != nil {
-		if sid, ok := req.Metadata["mock_scenario_id"].(string); ok {
-			return sid
-		}
-	}
-	return ""
-}
-
-// getPersonaID extracts the persona ID from request metadata for selfplay user turns
-func (m *ToolProvider) getPersonaID(req providers.PredictionRequest) string {
-	if req.Metadata != nil {
-		if pid, ok := req.Metadata["mock_persona_id"].(string); ok {
-			return pid
-		}
-	}
-	return ""
-}
-
-// getArenaRole extracts the arena role from request metadata
-func (m *ToolProvider) getArenaRole(req providers.PredictionRequest) string {
-	if req.Metadata != nil {
-		if role, ok := req.Metadata["arena_role"].(string); ok {
-			return role
-		}
-	}
-	return ""
 }
 
 // PredictStreamWithTools performs a streaming predict request with tool support.

@@ -375,7 +375,7 @@ fmt.Println(string(resp.CompositionOutput()))
 
 ### Mock responses: per-step responses
 
-The mock provider looks up responses by composition step id. Add a `steps:` map alongside `turns:` in your scenario's entry in `mock-responses.yaml`, keyed by step `id`. An entry is a string or a structured turn with `content` and `tool_calls`; `tool_calls` simulates an `agent` step's tool loop.
+The mock provider looks up responses by composition step id. Add a `steps:` map alongside `turns:` in your scenario's entry in `mock-responses.yaml`, keyed by step `id`. An entry is a string or a structured turn with `content` and `tool_calls`; the step makes its `tool_calls` first, then answers with its `content`.
 
 ```yaml
 scenarios:
@@ -392,6 +392,17 @@ scenarios:
             arguments:
               section: introduction
 ```
+
+To script several rounds of an `agent` step's tool loop, make the entry a list with one item for each time the step calls the model:
+
+```yaml
+      synthesize:
+        - tool_calls: [{ name: doc.section_lookup, arguments: { section: introduction } }]
+        - tool_calls: [{ name: doc.section_lookup, arguments: { section: results } }]
+        - '{"summary": "...", "key_findings": [...]}'
+```
+
+If the step calls the model again after the last item, it gets that item once more without its `tool_calls`. An item with nothing but `tool_calls` leaves the reply to `turns:` or the default. Don't combine a list with a compactor that uses `CollapsePairs`: it drops earlier replies, which are what the mock counts rounds by.
 
 An iteration of a `foreach` is looked up by its own name, such as `builds[api]`. A step id present in `steps:` takes priority over any `turns:` entry. With no matching step entry, the lookup falls back to the scenario default.
 

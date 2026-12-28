@@ -22,6 +22,7 @@ import (
 const (
 	keyType            = "type"
 	keyInputTranscript = "input_transcript"
+	keySteps           = "steps"
 )
 
 var (
@@ -121,10 +122,15 @@ func checkResponses(doc *yaml.Node) []ConfigProblem {
 	var problems []ConfigProblem
 	for _, section := range []string{"scenarios", "selfplay"} {
 		forEachEntry(mappingValue(root, section), func(name string, scenario *yaml.Node) {
-			for _, kind := range []string{"turns", "steps"} {
+			for _, kind := range []string{"turns", keySteps} {
 				forEachEntry(mappingValue(scenario, kind), func(key string, response *yaml.Node) {
 					where := fmt.Sprintf("%s.%s.%s.%s", section, name, kind, key)
 					problems = append(problems, checkResponseKeys(where, response)...)
+					if kind == keySteps {
+						for i, round := range sequenceItems(response) {
+							problems = append(problems, checkResponseKeys(fmt.Sprintf("%s[%d]", where, i), round)...)
+						}
+					}
 				})
 			}
 		})
