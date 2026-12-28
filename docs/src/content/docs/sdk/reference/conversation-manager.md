@@ -2164,7 +2164,7 @@ conv.EventBus().Subscribe(events.EventToolCallStarted, func(e *events.Event) {
 For convenience methods, see the \[hooks\] package.
 
 <a name="Conversation.FailClientTool"></a>
-### func \(\*Conversation\) [FailClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L1139>)
+### func \(\*Conversation\) [FailClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/client_tools.go#L1150>)
 
 ```go
 func (c *Conversation) FailClientTool(ctx context.Context, callID string, partial any, err error) error
@@ -7089,7 +7089,7 @@ func (t *PackTemplate) Pack() *pack.Pack
 Pack returns the loaded pack for inspection. The returned pack must not be modified.
 
 <a name="PendingClientTool"></a>
-## type [PendingClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L340-L356>)
+## type [PendingClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L341-L357>)
 
 PendingClientTool represents a client tool call that was deferred because the tool has no handler \(see [Conversation.DeferClientTool](<#Conversation.DeferClientTool>)\). The caller must supply a result via [Conversation.SendToolResult](<#Conversation.SendToolResult>) or reject it via [Conversation.RejectClientTool](<#Conversation.RejectClientTool>) and then call [Conversation.Resume](<#Conversation.Resume>).
 

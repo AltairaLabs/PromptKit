@@ -270,9 +270,10 @@ A step's error names the step once, as `step "<id>": <cause>`, and a parallel br
 - Other steps that depend only on the timed-out step are skipped. A step that follows either path lists both in `depends_on`.
 - On a `foreach` or `parallel` it covers the whole step. An inner step or a branch cannot have one.
 - `on_timeout` has to name a later top-level step that is no `branch` target and no other step's `on_timeout`, and that does not read the output of the step that timed out.
+- A step that reads the output of a step with a timeout should depend on that step alone, so that it is skipped with it. Otherwise it fails when there is no output, and the pack gets a warning.
 - A step stopped by a resource limit before its time runs out fails, and `on_timeout` does not run.
 
-A paused run does not wake itself. `resp.Deadline()` is when the first timeout runs out among the steps it waits for: call `conv.Resume(ctx)` then, if nothing has come before. After a deadline, `DeliverEvent` rejects the event, and an answer to one of the step's tool calls fails with `sdk.ErrStepTimedOut` without running the tool.
+A paused run does not wake itself. `resp.Deadline()` is when the first timeout runs out among the steps it waits for: call `conv.Resume(ctx)` then, if nothing has come before. After a deadline, `DeliverEvent` rejects the event, and an answer to one of the step's tool calls fails with `sdk.ErrStepTimedOut` without running the tool. A tool approved in time that is still running at the deadline is not stopped, but its result is not used.
 
 ---
 
@@ -513,7 +514,7 @@ The rules for an executor:
 - Return an error only when you cannot tell what became of an attempt. It ends this `Send` or `Resume`, and nothing is retried. Unless another step has failed for good, the run is kept, as it is when the turn is cancelled or times out: call `Resume` to go on with it.
 - A step run with `inProcess` can wait for a tool call's answer, and then its result is `steps.StatusPending`. That is no outcome, so do not record it as one. When you are asked again, `req.Continues` says that PromptKit still has what the step had done. Without it, `inProcess` would start the step over, so return `steps.StatusInterrupted` instead.
 - Expect calls from several steps at once, on every method.
-- `req.Deadline` is when the step's [timeout](#timeouts) runs out. Stop the work then if you can. When you are asked again later, return the result only if it ended in time, or set its `EndedAt`, and otherwise `steps.StatusPending`. Implement `steps.ClockKeeper` to have a run that is sent again after a crash keep its clocks.
+- `req.Deadline` is when the step's [timeout](#timeouts) runs out. Stop the work then if you can. When you are asked again later, return the result only if it ended in time, or set its `EndedAt`, and otherwise `steps.StatusPending`. An event or an answer that the conversation took in time counts without asking you. Implement `steps.ClockKeeper` to have a run that is sent again after a crash keep its clocks.
 - Implement `steps.StartedReporter` as well, so a `foreach` that had failed starts no more items when its run is executed again after a crash.
 
 The executor keeps the results. The conversation keeps the run's ID and input, and what a step that waits for a tool call's answer needs to go on. It is stored on an assistant message with no text (`Message.WaitingSteps()` lists what it waits for), which a host that shows the history should skip.

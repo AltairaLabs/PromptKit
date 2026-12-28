@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
@@ -95,12 +96,13 @@ func (e *Engine) runTimed(
 		defer cancel()
 	}
 	last, err = run.runStep(stepCtx, step, scope, status)
-	waits := suspension(err) != nil
+	suspended := suspension(err)
+	waits := suspended != nil
 	over := !time.Now().Before(run.deadline)
 	switch {
 	case ctx.Err() != nil:
 		return last, err // the run was cut off: the clock runs on
-	case waits && !over:
+	case waits && (!over || suspended.unknown()):
 		return "", err
 	case waits || (over && !late):
 		// Late, what the step came to had been recorded in time.
@@ -116,6 +118,11 @@ func (e *Engine) runTimed(
 		clocks.End(step.ID, TimeoutMet)
 		return last, err
 	}
+}
+
+// unknown reports whether the host could not tell what has become of a waiting step.
+func (e *SuspendedError) unknown() bool {
+	return slices.ContainsFunc(e.Waiting, func(w WaitingStep) bool { return errors.Is(w.Err, ErrOutcomeUnknown) })
 }
 
 // withTimeoutCause adds ErrStepTimedOut to the error of an attempt that the step's

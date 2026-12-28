@@ -138,6 +138,9 @@ func TestValidate_Timeout(t *testing.T) {
 			"step":{`+plain+`},"modifiers":{"timeout":{"seconds":5,"on_timeout":"b"}}`), step("b", plain)}, ""},
 		"no seconds": {[]string{step("a", strings.Replace(timed, `:5`, `:0`, 1)), step("b", plain)},
 			`steps["a"]: modifiers.timeout.seconds must be at least 1, got 0`},
+		"longest": {[]string{step("a", strings.Replace(timed, `:5`, `:3162240000`, 1)), step("b", plain)}, ""},
+		"too long": {[]string{step("a", strings.Replace(timed, `:5`, `:3162240001`, 1)), step("b", plain)},
+			`modifiers.timeout.seconds must be at most 3162240000, got 3162240001`},
 		"unknown": {[]string{step("a", timed), step("c", plain)}, `steps["a"]: modifiers.timeout.on_timeout "b" must name a later top-level step`},
 		"earlier": {[]string{step("b", plain), step("a", timed)}, `on_timeout "b" must name a later top-level step`},
 		"itself":  {[]string{step("b", timed)}, `on_timeout "b" must name a later top-level step`},
@@ -169,5 +172,26 @@ func TestValidate_Timeout(t *testing.T) {
 				t.Errorf("errors = %q, want %q alone", got, tt.want)
 			}
 		})
+	}
+}
+
+// A step that reads what a timed step may not have is warned about, unless it is skipped
+// with it.
+func TestValidate_ReadsATimedStep(t *testing.T) {
+	for deps, warned := range map[string]bool{``: true, `"depends_on":["a","b"],`: true, `"depends_on":["a"],`: false} {
+		var c Composition
+		if err := json.Unmarshal([]byte(`{"version":1,"steps":[
+			{"id":"a","kind":"tool","tool":"t","modifiers":{"timeout":{"seconds":5,"on_timeout":"b"}}},
+			{"id":"b","kind":"tool","tool":"t"},
+			{"id":"c","kind":"tool","tool":"t",`+deps+`"args":{"x":"${a.output}"}}]}`), &c); err != nil {
+			t.Fatal(err)
+		}
+		avail := av(nil, []string{"t"}, nil)
+		avail.Supports.Timeouts = true
+		got := Validate("comp", &c, avail)
+		if found := len(got.Warnings) == 1 && strings.Contains(got.Warnings[0],
+			`steps["c"]: reads the output of "a", which has none when it times out`); found != warned || got.HasErrors() {
+			t.Errorf("%s: %+v, want a warning: %v", deps, got, warned)
+		}
 	}
 }

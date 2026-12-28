@@ -83,9 +83,24 @@ func (r *compositionRun) End(step string, state engine.TimeoutState) {
 	}
 }
 
+// resumable reports whether err ended an execution of a run whose steps the host runs,
+// and not the run: the turn was cut off, or the host could not tell when a clock started.
+func (r *compositionRun) resumable(ctx context.Context, err error) bool {
+	if err == nil || r.host == nil || endsRun(err) {
+		return false
+	}
+	return errors.As(err, new(*clockError)) ||
+		(ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)))
+}
+
 // begun reports whether an earlier execution of the run came to the attempt, for the
-// engine. It says nothing of a tool step's approval, as started does.
+// engine. It says nothing of a tool step's approval, as started does. A host that cannot
+// say may have a result for any attempt, after a crash that lost the conversation's own
+// record: it is asked.
 func (r *compositionRun) begun(key string) bool {
+	if _, tells := r.host.(steps.StartedReporter); r.host != nil && !tells {
+		return true
+	}
 	return !r.before[key].IsZero() || r.started(key)
 }
 

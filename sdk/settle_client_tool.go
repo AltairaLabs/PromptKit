@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/clienttool"
 
@@ -181,6 +182,7 @@ func (c *Conversation) settle(
 	}
 	c.prepared[res] = preparedAnswer{result: prepared, release: admission, confirm: confirm}
 	c.settledMu.Unlock()
+	res.AnsweredAt = time.Now()
 	c.resolvedStore.Add(res)
 	recorded = true
 	return prepared, true, nil

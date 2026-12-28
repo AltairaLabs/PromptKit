@@ -395,7 +395,7 @@ func (s *CompositionStage) execute(
 		}
 		return nil, &runWaits{calls: openCalls(suspended), steps: run.unfinishedSteps(suspended)}, err
 	}
-	if run.cutShort(execErr) && (ctx.Err() != nil || errors.As(execErr, new(*clockError))) {
+	if run.resumable(ctx, execErr) {
 		return nil, run.leftWaiting(), fmt.Errorf("composition %q: %w", s.name, execErr)
 	}
 	if execErr != nil && run.stopped != nil {

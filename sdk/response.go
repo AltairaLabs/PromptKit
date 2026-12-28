@@ -321,10 +321,11 @@ func waitingSteps(msgs []types.Message) []types.WaitingStep {
 }
 
 // waitsOnStepsOnly reports whether the conversation's last turn is paused on steps
-// its host has not finished, and on no call a caller could answer.
+// its host has not finished, and on no call a caller could answer, or on a step whose
+// time has run out.
 func (c *Conversation) waitsOnStepsOnly(ctx context.Context) bool {
 	history, err := c.settlementHistory(ctx)
-	return err == nil && len(waitingSteps(history)) > 0 && !unansweredCalls(history)
+	return err == nil && (stepTimedOut(history) || (len(waitingSteps(history)) > 0 && !unansweredCalls(history)))
 }
 
 // waits reports whether the turn has not ended: it waits for a client tool, an

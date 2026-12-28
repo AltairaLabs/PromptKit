@@ -618,12 +618,15 @@ func (c *Conversation) buildToolResultMessagesFrom(
 // without an answer to a call: it waits for steps, whose events or host are asked again,
 // it was cut short with every call answered, or a step of it has timed out.
 func canResumeAsIs(history []types.Message) bool {
-	if !pausedOnComposition(history) {
-		return false
-	}
+	return pausedOnComposition(history) &&
+		(len(waitingSteps(history)) > 0 || !unansweredCalls(history) || stepTimedOut(history))
+}
+
+// stepTimedOut reports whether the time of a step that the paused composition in
+// history waits for has run out, so that the run goes on whatever has been answered.
+func stepTimedOut(history []types.Message) bool {
 	deadline := firstDeadline(history)
-	return len(waitingSteps(history)) > 0 || !unansweredCalls(history) ||
-		(!deadline.IsZero() && !time.Now().Before(deadline))
+	return !deadline.IsZero() && !time.Now().Before(deadline)
 }
 
 // turnProviderCalls counts the provider calls the last turn in history has
@@ -966,6 +969,10 @@ func unansweredResolutions(
 		answered[id] = true
 	}
 	made := callsOfLastAssistant(history)
+	var deadlines map[string]time.Time
+	if last := lastReply(history); last != nil {
+		deadlines = last.CallDeadlines()
+	}
 	out := make([]*sdktools.ToolResolution, 0, len(resolutions))
 	for _, res := range resolutions {
 		if answered[res.ID] {
@@ -974,6 +981,10 @@ func unansweredResolutions(
 		}
 		if len(made) > 0 && !made[res.ID] {
 			logger.Warn("dropping an answer for a call the suspended turn did not make", "call_id", res.ID)
+			continue
+		}
+		if deadline := deadlines[res.ID]; !deadline.IsZero() && !res.AnsweredAt.Before(deadline) {
+			logger.Debug("dropping an answer that came after its step's timeout", "call_id", res.ID)
 			continue
 		}
 		answered[res.ID] = true
@@ -1168,6 +1179,7 @@ func (c *Conversation) addResolution(res *sdktools.ToolResolution) {
 		logger.Debug("dropping a second answer for a tool call being settled", "call_id", res.ID)
 		return
 	}
+	res.AnsweredAt = time.Now()
 	c.resolvedStore.Add(res)
 }
 

@@ -19,6 +19,11 @@ import (
 // that does not depend on it, then ends Execute with a *SuspendedError.
 var ErrStepPending = errors.New("step is waiting")
 
+// ErrOutcomeUnknown is matched, besides ErrStepPending, by the error of an attempt whose
+// outcome a host could not read, as when its journal is unreachable. A step with a
+// timeout does not time out on it: it may have ended in time.
+var ErrOutcomeUnknown = errors.New("the outcome of the step is not known")
+
 // ErrInterrupted is wrapped by an executor for an attempt whose work was cut
 // off with no outcome, such as one whose worker crashed. Nobody knows which of
 // its side effects happened, so that attempt must not run again (RFC 0019). It
@@ -227,21 +232,20 @@ func newSchedule(comp *composition.Composition) *schedule {
 }
 
 // passedOver reports whether a step is not to run: it is the on_timeout of a step whose
-// time has not run out, or has depends_on and every step it depends on was skipped. A
-// step that timed out counts as skipped, but not to its own on_timeout. A skipped
-// dependency otherwise counts as satisfied.
+// time has not run out, or it is no on_timeout, has depends_on, and every step it
+// depends on was skipped or timed out. Such a dependency otherwise counts as satisfied.
 //
 // This reads the status of steps as walk goes through them in array order, and takes one
 // with none to be neither skipped nor waiting. That is right because the validator
 // has every depends_on target, and the step of every on_timeout, precede the step.
 func (s *schedule) passedOver(step *composition.Step) bool {
 	guarded, handler := s.guards[step.ID]
-	if handler && s.status[guarded] != statusTimedOut {
-		return s.status[guarded] != statusWaiting // blocked, rather
+	if handler {
+		// The timeout makes it run, whatever else it depends on.
+		return s.status[guarded] != statusTimedOut && s.status[guarded] != statusWaiting
 	}
 	return len(step.DependsOn) > 0 && !slices.ContainsFunc(step.DependsOn, func(dep string) bool {
-		skipped := s.status[dep] == statusSkipped || (s.status[dep] == statusTimedOut && dep != guarded)
-		return !skipped
+		return s.status[dep] != statusSkipped && s.status[dep] != statusTimedOut
 	})
 }
 

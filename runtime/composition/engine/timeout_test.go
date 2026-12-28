@@ -308,3 +308,56 @@ func TestTimeout_Clocks(t *testing.T) {
 		t.Errorf("Execute = %s, %v", out, err)
 	}
 }
+
+// A step whose outcome the host cannot read when its time is up may have ended in time:
+// it has not timed out until the host can say.
+func TestTimeout_UnknownOutcome(t *testing.T) {
+	unknown := true
+	h, k := newTimedHost(nil), newClocks(-time.Second)
+	k.states["fetch"] = TimeoutRunning
+	e := NewForAttempts(func(ctx context.Context, a *Attempt) (json.RawMessage, error) {
+		if a.Step.ID == "fetch" && unknown {
+			return nil, errors.Join(ErrStepPending, ErrOutcomeUnknown)
+		}
+		return h.exec(ctx, a)
+	}, nil)
+	e.SetTimeouts(k)
+	var s *SuspendedError
+	if _, err := e.Execute(context.Background(), timedComp(t, fetchTool), json.RawMessage(`{}`)); !errors.As(err, &s) {
+		t.Fatalf("err = %v, want it to wait", err)
+	}
+	if k.states["fetch"] != TimeoutRunning {
+		t.Errorf("state = %q", k.states["fetch"])
+	}
+	unknown = false
+	h.done["fetch#1"] = json.RawMessage(`"in time"`)
+	if _, err := e.Execute(context.Background(), timedComp(t, fetchTool), json.RawMessage(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"audit#1", "join#1"}; !reflect.DeepEqual(h.ran, want) || k.states["fetch"] != TimeoutMet {
+		t.Errorf("ran %v, want %v; state %q", h.ran, want, k.states["fetch"])
+	}
+}
+
+// An on_timeout runs on a timeout even when all it depends on was skipped.
+func TestTimeout_HandlerWithSkippedDependencies(t *testing.T) {
+	c := timedComp(t, fetchTool)
+	c.Steps[1], c.Steps[2] = c.Steps[2], c.Steps[1] // audit, then cached
+	c.Steps[2].DependsOn = []string{"audit"}
+	h, k := newTimedHost(nil), newClocks(time.Minute)
+	k.states["fetch"] = TimeoutExpired
+	if out, err := h.run(t, c, k); err != nil || out != `"join"` {
+		t.Fatalf("Execute = %s, %v", out, err)
+	}
+	if want := []string{"cached#1", "join#1"}; !reflect.DeepEqual(h.ran, want) {
+		t.Errorf("ran %v, want %v", h.ran, want)
+	}
+	// Without one it is passed over, though what it depends on ran.
+	h = newTimedHost(nil)
+	if _, err := h.run(t, c, newClocks(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"fetch#1", "audit#1", "join#1"}; !reflect.DeepEqual(h.ran, want) {
+		t.Errorf("ran %v, want %v", h.ran, want)
+	}
+}

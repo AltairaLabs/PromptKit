@@ -359,9 +359,16 @@ func (deps *CompositionExecutorDeps) awaitEvent(run *compositionRun, a *engine.A
 
 // stepPendingError is the error of an attempt the host's executor has not
 // finished.
-type stepPendingError struct{}
+type stepPendingError struct {
+	unknown bool // the executor could not tell, or was not asked
+}
 
 func (stepPendingError) Error() string { return "the host's step executor has not finished it" }
+
+// Is matches engine.ErrOutcomeUnknown.
+func (e stepPendingError) Is(target error) bool {
+	return e.unknown && target == engine.ErrOutcomeUnknown
+}
 
 // Unwrap returns engine.ErrStepPending.
 func (stepPendingError) Unwrap() error { return engine.ErrStepPending }
@@ -383,10 +390,13 @@ func (r *compositionRun) askHost(
 	req := r.request(deps, a, answered != nil || a.Step.Kind == composition.KindAwaitEvent)
 	waiting := r.waitingStep(req.StepID, req.Attempt)
 	if !r.hand(key, &waiting) {
-		return nil, stepPendingError{}
+		return nil, stepPendingError{unknown: true}
 	}
 	here := &inProcessRun{run: r, deps: deps, attempt: a, answered: answered}
-	if a.Step.Kind == composition.KindTool {
+	switch late := a.TimeIsUp(); {
+	case late && !r.tooLate(a, answered):
+		return r.conversationOutcome(ctx, here) // its event or answer came in time
+	case a.Step.Kind == composition.KindTool && !late:
 		out, settled, err := r.admitForHost(ctx, here)
 		if settled || err != nil {
 			return out, err
@@ -415,6 +425,7 @@ func (r *compositionRun) hostOutcome(here *inProcessRun, result *steps.Result) (
 	a, key := here.attempt, here.attempt.Key()
 	if late := !a.Deadline.IsZero() && result.EndedAt.After(a.Deadline); late ||
 		(result.Status == steps.StatusInterrupted && a.TimeIsUp()) {
+		r.settle(here, result)         // what it spent counts
 		return nil, stepPendingError{} // the step had timed out
 	}
 	switch result.Status {
@@ -453,7 +464,7 @@ func (r *compositionRun) stop(a *engine.Attempt, err error) error {
 	if r.stopped == nil {
 		r.stopped = fmt.Errorf("step %q: step executor: %w", a.Step.ID, err)
 	}
-	return stepPendingError{}
+	return stepPendingError{unknown: true}
 }
 
 // request is what the host is told of an attempt.
@@ -493,7 +504,7 @@ func (r *compositionRun) admitForHost(
 	own.ApprovalGate, own.ApprovalChecker = nil, nil
 	here.deps = &own
 	if answered != nil && answered.Calls[0].Approval {
-		out, err = r.approvedForHost(ctx, here)
+		out, err = r.conversationOutcome(ctx, here)
 		return out, true, err
 	}
 	r.mu.Lock()
@@ -529,11 +540,12 @@ func (r *compositionRun) admitForHost(
 	return nil, false, nil
 }
 
-// approvedForHost is the outcome of a tool step whose approval was answered, which
-// the host's journal is told of first.
-func (r *compositionRun) approvedForHost(ctx context.Context, here *inProcessRun) (json.RawMessage, error) {
+// conversationOutcome is the outcome of a step that the conversation has: a tool step
+// whose call was answered, or an await_event step whose event came. The host's journal
+// is told of it first.
+func (r *compositionRun) conversationOutcome(ctx context.Context, here *inProcessRun) (json.RawMessage, error) {
 	a, key := here.attempt, here.attempt.Key()
-	out, err := answeredToolStep(a.Step, here.answered.Calls[0].Answer)
+	out, _, err := here.deps.runAttempt(ctx, r, a, here.answered)
 	if recorder, ok := r.host.(steps.OutcomeRecorder); ok {
 		if recErr := recorder.RecordOutcome(ctx, r.request(here.deps, a, true), resultOf(out, err)); recErr != nil {
 			return nil, r.stop(a, recErr)
@@ -609,6 +621,9 @@ func (p *inProcessRun) do(ctx context.Context) (*steps.Result, error) {
 		return &steps.Result{Status: steps.StatusPending}, nil
 	}
 	if ctx.Err() != nil && err != nil {
+		if timedOut(ctx, err) {
+			p.deps.collected.addRecord(&did) // the run goes on without it
+		}
 		return nil, err // cut off: no outcome
 	}
 	if p.attempt.Step.Kind == composition.KindTool {
@@ -800,13 +815,7 @@ func endsRun(err error) bool {
 // cutShort reports whether err ends an attempt of a run whose steps the host runs
 // without an outcome: the turn was cut off before it had one.
 func (r *compositionRun) cutShort(err error) bool {
-	if r == nil || errors.Is(err, engine.ErrStepTimedOut) {
-		return false
-	}
-	if errors.As(err, new(*clockError)) {
-		return true
-	}
-	return r.host != nil && !endsRun(err) &&
+	return r != nil && r.host != nil && !endsRun(err) && !errors.Is(err, engine.ErrStepTimedOut) &&
 		(errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded))
 }
 

@@ -598,11 +598,33 @@ func validateTimeouts(name string, c *Composition, r *ValidationResult) {
 		if hasTimeout(top) {
 			pfx := fmt.Sprintf("compositions[%q].steps[%q]: modifiers.timeout", name, top.ID)
 			validateTimeout(pfx, top, c.Steps[i+1:], used, r)
+			warnReadsTimedStep(name, top, c.Steps[i+1:], r)
 		}
 	}
 }
 
+// maxTimeoutSeconds is 100 years. A time.Duration holds under 300.
+const maxTimeoutSeconds = 100 * 366 * 24 * 60 * 60
+
 func hasTimeout(s *Step) bool { return s.Modifiers != nil && s.Modifiers.Timeout != nil }
+
+// warnReadsTimedStep warns about steps that would still run, and fail, when timed has
+// timed out: they read its output, but depend on more than it, or do not say that they
+// depend on it.
+func warnReadsTimedStep(name string, timed *Step, later []*Step, r *ValidationResult) {
+	for _, s := range later {
+		if s.ID == timed.Modifiers.Timeout.OnTimeout || slices.Equal(s.DependsOn, []string{timed.ID}) {
+			continue
+		}
+		forEachStep([]*Step{s}, func(in *Step) {
+			if slices.Contains(ReferencedSteps(in), timed.ID) {
+				r.Warnings = append(r.Warnings, fmt.Sprintf(
+					"compositions[%q].steps[%q]: reads the output of %q, which has none when it times out; "+
+						"with depends_on: [%s] alone the step is skipped then", name, in.ID, timed.ID, timed.ID))
+			}
+		})
+	}
+}
 
 // validateTimeout checks one timeout modifier. later are the steps after its step.
 func validateTimeout(pfx string, step *Step, later []*Step, used map[string]string, r *ValidationResult) {
@@ -612,6 +634,9 @@ func validateTimeout(pfx string, step *Step, later []*Step, used map[string]stri
 	timeout := step.Modifiers.Timeout
 	if timeout.Seconds < 1 {
 		fail(".seconds must be at least 1, got %d", timeout.Seconds)
+	}
+	if timeout.Seconds > maxTimeoutSeconds {
+		fail(".seconds must be at most %d, got %d", maxTimeoutSeconds, timeout.Seconds)
 	}
 	at := slices.IndexFunc(later, func(s *Step) bool { return s.ID == timeout.OnTimeout })
 	if at < 0 {

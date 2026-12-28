@@ -290,3 +290,154 @@ func TestTimeout_ClockError(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, `"JOIN"`, resp.Text())
 }
+
+// strictClock starts nothing after a Deadline, as steps.Request asks, and does not say
+// what it was asked before.
+type strictClock struct{ inner *fastClock }
+
+func (c strictClock) StepClock(ctx context.Context, run, step string, now time.Time) (time.Time, error) {
+	return c.inner.StepClock(ctx, run, step, now)
+}
+
+func (c strictClock) ExecuteStep(
+	ctx context.Context, req *steps.Request, inProcess func(context.Context) (*steps.Result, error),
+) (*steps.Result, error) {
+	c.inner.journalExecutor.mu.Lock()
+	ended := c.inner.results[req.Key] != nil
+	c.inner.journalExecutor.mu.Unlock()
+	if !ended && !req.Deadline.IsZero() && !time.Now().Before(req.Deadline) {
+		return &steps.Result{Status: steps.StatusPending}, nil
+	}
+	return c.inner.ExecuteStep(ctx, req, inProcess)
+}
+
+// An event that came in time counts with an executor that starts nothing late. So does
+// a result in its journal, when the run is sent again after a crash.
+func TestTimeout_ExecutorThatStartsNothingLate(t *testing.T) {
+	ctx := context.Background()
+	p, clock := newWorkingProvider(), newFastClock(60*time.Millisecond)
+	conv := openTimeouts(t, "escalation", p, WithStepExecutor(strictClock{clock}))
+	resp, err := conv.Send(ctx, "go")
+	require.NoError(t, err)
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d1", "sam", "")))
+	waitUntil(resp.Deadline())
+	resp, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, `"MERGE"`, resp.Text())
+	assert.Equal(t, []string{"merge"}, p.inputs)
+
+	p, clock = newWorkingProvider(), newFastClock(60*time.Millisecond)
+	for range 2 {
+		conv = openTimeouts(t, "fallback", p, WithStepExecutor(strictClock{clock}))
+		_, err = conv.Send(ctx, "go", WithCompositionRunID("r"))
+		require.NoError(t, err)
+		waitUntil(clock.clocks["r/fetch"].Add(time.Minute))
+	}
+	assert.Equal(t, []string{"fetch", "FETCH", "join"}, p.inputs, "the second run found it all in the journal")
+}
+
+// While the host's journal is down, a step whose time is up has not timed out: its
+// result may have come in time.
+func TestTimeout_JournalDown(t *testing.T) {
+	ctx := context.Background()
+	clock := newFastClock(50 * time.Millisecond)
+	clock.inProcess = func(req *steps.Request) bool { return req.StepID != "fetch" }
+	down := false
+	conv := openTimeouts(t, "fallback", newWorkingProvider(), WithStepExecutor(clockedFunc{clock,
+		func(ctx context.Context, req *steps.Request, in func(context.Context) (*steps.Result, error)) (*steps.Result, error) {
+			if down {
+				return nil, errJournalDown
+			}
+			return clock.ExecuteStep(ctx, req, in)
+		}}))
+	resp, err := conv.Send(ctx, "go")
+	require.NoError(t, err)
+	clock.finish(t, resp.PendingSteps()[0].Key, &steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`"x"`)})
+	waitUntil(resp.Deadline())
+	down = true
+	_, err = conv.Resume(ctx)
+	require.ErrorIs(t, err, errJournalDown)
+	down = false
+	_, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	for key := range clock.started {
+		assert.NotContains(t, key, "cached")
+	}
+}
+
+type clockedFunc struct {
+	*fastClock
+	do stepFunc
+}
+
+func (c clockedFunc) ExecuteStep(
+	ctx context.Context, req *steps.Request, inProcess func(context.Context) (*steps.Result, error),
+) (*steps.Result, error) {
+	return c.do(ctx, req, inProcess)
+}
+
+// A turn that is cancelled while a step that timed out winds down keeps its run.
+func TestTimeout_CancelledWhileWindingDown(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p := newWorkingProvider()
+	p.during = func(input string) {
+		if input == "fetch" {
+			time.Sleep(40 * time.Millisecond)
+			cancel()
+			p.fail = context.Canceled
+		}
+	}
+	conv := openTimeouts(t, "fallback", p, WithStepExecutor(newFastClock(20*time.Millisecond)))
+	_, err := conv.Send(ctx, "go")
+	require.ErrorIs(t, err, context.Canceled)
+	p.fail = nil
+	resp, err := conv.Resume(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, `"JOIN"`, resp.Text())
+	assert.Equal(t, []string{"fetch", "cached", "join"}, p.inputs)
+}
+
+// An answer given late is not used, whichever way it came: the tool ran past the
+// deadline, or the call was declined after it.
+func TestTimeout_LateAnswers(t *testing.T) {
+	ctx := context.Background()
+	for name, answer := range map[string]func(*Conversation, *Response) error{
+		"slow tool": func(c *Conversation, r *Response) error {
+			_, err := c.ResolveTool(ctx, r.PendingTools()[0].ID)
+			return err
+		},
+		"declined": func(c *Conversation, r *Response) error {
+			waitUntil(r.Deadline())
+			c.RejectClientTool(ctx, r.PendingTools()[0].ID, "no")
+			return nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			conv := openTimeouts(t, "tool", newWorkingProvider(), WithStepExecutor(newFastClock(60*time.Millisecond)))
+			conv.OnToolAsync("pay", func(map[string]any) sdktools.PendingResult {
+				return sdktools.PendingResult{Reason: "money"}
+			}, func(map[string]any) (any, error) { time.Sleep(80 * time.Millisecond); return "paid", nil })
+			resp, err := conv.Send(ctx, "go")
+			require.NoError(t, err)
+			require.NoError(t, answer(conv, resp))
+			assert.True(t, conv.waitsOnStepsOnly(ctx), "an A2A message goes on with the run")
+			resp, err = conv.Continue(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, `"NOTIFY"`, resp.Text())
+		})
+	}
+}
+
+// What a step spent before it timed out is on the reply.
+func TestTimeout_CostCounts(t *testing.T) {
+	ctx := context.Background()
+	conv := openTimeouts(t, "agent", &payingProvider{ToolProvider: mock.NewToolProvider("m", "m", false, nil)},
+		WithStepExecutor(newFastClock(60*time.Millisecond)))
+	conv.OnTool("pay", func(map[string]any) (any, error) { time.Sleep(80 * time.Millisecond); return "paid", nil })
+	conv.OnTool("look", func(map[string]any) (any, error) { return "looked", nil })
+	resp, err := conv.Send(ctx, "go")
+	require.NoError(t, err)
+	assert.Equal(t, `"looked"`, resp.Text())
+	assert.InDelta(t, 1, resp.Cost(), 1e-9)
+}
