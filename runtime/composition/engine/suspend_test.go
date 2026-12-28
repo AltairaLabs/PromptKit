@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
@@ -272,5 +274,89 @@ func TestSuspend_CancelIsNotAWait(t *testing.T) {
 		{"id":"x","kind":"tool","tool":"t"}],"reduce":{"strategy":"append","into":"o"}}`), nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("error = %v, want context.Canceled", err)
+	}
+}
+
+// A foreach's inner parallel that will be tried again waits for the branches
+// that wait, or are held back, before it is: none is asked for twice at once,
+// and none starts late in an attempt that is over. On its last attempt, or
+// after a failure that is not retried, it fails at once.
+func TestSuspend_RetryWaitsForTheWholeAttempt(t *testing.T) {
+	comp := steps(t, `{"id":"plan","kind":"tool","tool":"t"},{"id":"w","kind":"tool","tool":"t","depends_on":["plan"]},
+		{"id":"each","kind":"foreach","depends_on":["plan"],"items":"${input}","as":"i","step":{"kind":"parallel","modifiers":{"retry":{}},
+		"branches":[{"id":"x","kind":"tool","tool":"t"},{"id":"y","kind":"tool","tool":"t"},
+			{"id":"held","kind":"tool","tool":"t","args":{"v":"${w.output}"}}],
+		"reduce":{"strategy":"append","into":"r"}},"reduce":{"strategy":"append","into":"o"}}`)
+	flaky := errors.New("flaky")
+	w := &waiter{script: map[string]error{"w#1": ErrStepPending, "each[0].x#1": flaky, "each[0].y#1": ErrStepPending}}
+	asked, waiting, _, err := w.run(t, comp, `[1]`)
+	if err != nil || !reflect.DeepEqual(asked, []string{"each[0].x#1", "each[0].y#1", "plan#1", "w#1"}) ||
+		!reflect.DeepEqual(waiting, []string{"w#1", "each[0].y#1"}) {
+		t.Errorf("ran %v, waiting on %v, error %v; want one attempt at x and y", asked, waiting, err)
+	}
+
+	delete(w.script, "w#1")
+	delete(w.script, "each[0].y#1")
+	asked, _, _, err = w.run(t, comp, `[1]`)
+	want := []string{
+		"each[0].held#1", "each[0].held#2", "each[0].x#1", "each[0].x#2", "each[0].y#1", "each[0].y#2", "plan#1", "w#1",
+	}
+	if err != nil || !reflect.DeepEqual(asked, want) {
+		t.Errorf("ran %v, error %v; want %v", asked, err, want)
+	}
+
+	w.script = map[string]error{
+		"w#1": ErrStepPending, "each[0].x#1": flaky, "each[0].x#2": flaky, "each[0].x#3": flaky, "each[0].y#3": ErrStepPending,
+	}
+	comp.Steps[2].Step.Branches = comp.Steps[2].Step.Branches[:2]
+	if _, waiting, _, err = w.run(t, comp, `[1]`); !errors.Is(err, flaky) {
+		t.Errorf("last attempt: waiting on %v, error %v; want the failure", waiting, err)
+	}
+	w.script = map[string]error{"w#1": ErrStepPending, "each[0].x#1": limits.ErrBudgetExhausted, "each[0].y#1": ErrStepPending}
+	if _, waiting, _, err = w.run(t, comp, `[1]`); !errors.Is(err, limits.ErrBudgetExhausted) {
+		t.Errorf("not retryable: waiting on %v, error %v; want the failure", waiting, err)
+	}
+}
+
+// Told which attempts have begun, the engine starts no other iteration of a
+// foreach until it has gone through those: one of them may be the failure that
+// ended it.
+func TestStarted_NoNewIterationAfterARecordedFailure(t *testing.T) {
+	boom := errors.New("boom")
+	for name, inner := range map[string]string{
+		"step": `{"kind":"tool","tool":"t"}`,
+		"parallel": `{"kind":"parallel","branches":[{"id":"p","kind":"tool","tool":"t"},{"id":"q","kind":"tool","tool":"t"}],
+			"reduce":{"strategy":"append","into":"r"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			comp := steps(t, `{"id":"each","kind":"foreach","items":"${input}","as":"i","key":"${i}","step":`+inner+`,
+				"reduce":{"strategy":"append","into":"o"}}`)
+			begun := map[string]bool{"each[a]#1": true, "each[bad]#1": true, "each[a].p#1": true, "each[bad].q#1": true}
+			var mu sync.Mutex
+			var fresh []string
+			eng := NewForAttempts(func(_ context.Context, a *Attempt) (json.RawMessage, error) {
+				if strings.HasPrefix(a.Step.ID, "each[bad]") {
+					time.Sleep(5 * time.Millisecond) // a's worker is free long before this fails
+					return nil, boom
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				if strings.HasPrefix(a.Step.ID, "each[new") {
+					fresh = append(fresh, a.Key())
+				}
+				return json.RawMessage(`1`), nil
+			}, nil)
+			eng.SetStarted(func(key string) bool { return begun[key] })
+			input := json.RawMessage(`["new1","a","bad","new2"]`)
+			if _, err := eng.Execute(context.Background(), comp, input); !errors.Is(err, boom) || len(fresh) != 0 {
+				t.Errorf("error %v after starting %v; want boom and nothing new", err, fresh)
+			}
+
+			boom = nil // with no failure among them, the rest follow
+			if out, err := eng.Execute(context.Background(), comp, input); err != nil || len(fresh) == 0 {
+				t.Errorf("output %s, error %v, started %v; want the new iterations run", out, err, fresh)
+			}
+		})
+		boom = errors.New("boom")
 	}
 }

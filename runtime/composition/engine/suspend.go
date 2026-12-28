@@ -61,9 +61,41 @@ type AttemptExecutor func(ctx context.Context, a *Attempt) (json.RawMessage, err
 //
 // A recorded failure has to be returned as an error of the same standing: one
 // that matched limits.ErrBudgetExhausted or was NonRetryable still must, or the
-// step is tried again where it was not before.
+// step is tried again where it was not before. Call SetStarted too.
 func NewForAttempts(exec AttemptExecutor, rec Recorder) *Engine {
 	return &Engine{exec: exec, recorder: rec}
+}
+
+// SetStarted tells the engine which attempts a host has begun in earlier
+// executions of the run, by Attempt.Key, whatever has come of them. A foreach
+// goes through those iterations before it starts any other. Without it, a run
+// executed again after a foreach failed can start iterations the failure had
+// stopped, because recorded outcomes come back in no fixed order. Call it
+// before Execute. started may be called from several goroutines.
+func (e *Engine) SetStarted(started func(key string) bool) { e.started = started }
+
+// begunFirst splits a foreach's iterations into the ones begun in an earlier
+// execution of the run and the rest, each in item order.
+func (e *Engine) begunFirst(step *composition.Step, iterations []iteration) (begun, rest []int) {
+	for i := range iterations {
+		if e.started != nil && e.hasBegun(composition.InnerStep(step, iterations[i].identity)) {
+			begun = append(begun, i)
+		} else {
+			rest = append(rest, i)
+		}
+	}
+	return begun, rest
+}
+
+// hasBegun reports whether the first attempt at an iteration's step, or at one
+// of its branches, was begun.
+func (e *Engine) hasBegun(inner *composition.Step) bool {
+	if inner.Kind != composition.KindParallel {
+		return e.started(attemptKey(inner.ID, 1))
+	}
+	return slices.ContainsFunc(inner.Branches, func(b *composition.Step) bool {
+		return e.started(attemptKey(inner.ID+"."+b.ID, 1))
+	})
 }
 
 // WaitingStep is a step a suspended run waits on.
@@ -109,10 +141,11 @@ func suspension(err error) *SuspendedError {
 }
 
 // joinResults joins the errors of steps that ran side by side. The failures win,
-// joined, over the steps that wait, merged in order. Were the step to wait
-// despite a failure, a resumed run would replay the failure, and work could
-// start in a step that has already failed before the replay got to it.
-func joinResults(errs []error) error {
+// joined, over the steps that wait, merged in order: the step they ran in is
+// over, so there is nothing to wait for. When willRetry, that step has another
+// attempt left. If the failures leave room for it, it waits first, so that the
+// next attempt does not begin while a branch of this one is still open.
+func joinResults(errs []error, willRetry bool) error {
 	merged := &SuspendedError{}
 	var failures []error
 	suspended := false
@@ -124,10 +157,11 @@ func joinResults(errs []error) error {
 			failures = append(failures, err)
 		}
 	}
-	if err := errors.Join(failures...); err != nil || !suspended {
-		return err
+	err := errors.Join(failures...)
+	if suspended && (err == nil || (willRetry && retryable(err))) {
+		return merged
 	}
-	return merged
+	return err
 }
 
 // attemptCounter numbers the attempts at each step path in one run. Attempts at

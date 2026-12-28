@@ -39,7 +39,8 @@ type Engine struct {
 	exec     AttemptExecutor
 	recorder Recorder
 	limits   limits.Limits
-	attempts *attemptCounter // of one run: Execute sets this and sched on its own copy
+	started  func(key string) bool // SetStarted
+	attempts *attemptCounter       // of one run: Execute sets this and sched on its own copy
 	sched    *schedule
 }
 
@@ -152,7 +153,7 @@ func (e *Engine) runStep(
 		}
 		return "", nil
 	case composition.KindParallel:
-		out, err := e.runParallel(ctx, step, scope, "")
+		out, err := e.runParallel(ctx, step, scope, "", false)
 		if err != nil {
 			return "", fmt.Errorf("step %q: %w", step.ID, err)
 		}
@@ -284,26 +285,27 @@ func (e *Engine) execWithRetry(
 	ctx context.Context, step *composition.Step, input json.RawMessage,
 ) (json.RawMessage, int, error) {
 	number := 1
-	out, _, err := withRetry(ctx, e.retryAttempts(step), func() (json.RawMessage, error) {
+	out, _, err := withRetry(ctx, e.retryAttempts(step), func(bool) (json.RawMessage, error) {
 		number = e.attempts.next(step.ID)
 		return e.exec(ctx, &Attempt{Step: step, Input: input, Number: number})
 	})
 	return out, number, err
 }
 
-// withRetry calls fn until it succeeds, at most attempts times. An attempt that
+// withRetry calls fn until it succeeds, at most attempts times, telling it
+// whether another call may follow. An attempt that
 // fails as budget_exhausted (limits.ErrBudgetExhausted) is never retried:
 // another attempt would spend past the limit (RFC 0020). Nor is one whose error
 // is NonRetryable, or one that waits. Returns fn's output, the number of attempts actually made,
 // and any error; the last error propagates.
-func withRetry[T any](ctx context.Context, attempts int, fn func() (T, error)) (T, int, error) {
+func withRetry[T any](ctx context.Context, attempts int, fn func(more bool) (T, error)) (T, int, error) {
 	var none T
 	var lastErr error
 	for i := 0; i < attempts; i++ {
 		if err := ctx.Err(); err != nil {
 			return none, i + 1, err
 		}
-		out, err := fn()
+		out, err := fn(i+1 < attempts)
 		if err == nil {
 			return out, i + 1, nil
 		}
@@ -407,12 +409,13 @@ func (e *Engine) runBranch(step *composition.Step, scope Scope, status map[strin
 //
 // Semantics: a branch error does NOT cancel its siblings — all branches run to
 // completion and every error is surfaced together via errors.Join. A branch that
-// waits suspends the step, unless another failed, and so does one that needs a
+// waits suspends the step, unless another failed for good (joinResults;
+// willRetry says the step has another attempt), and so does one that needs a
 // waiting step, which does not start. The goroutine
 // count equals the (author-bounded) branch count; cancellation responsiveness
 // depends on the injected executor honoring ctx (the engine does not poll it).
 func (e *Engine) runParallel(
-	ctx context.Context, step *composition.Step, scope Scope, identityPrefix string,
+	ctx context.Context, step *composition.Step, scope Scope, identityPrefix string, willRetry bool,
 ) (any, error) {
 	if err := checkReducer(step.Reduce); err != nil {
 		return nil, err
@@ -439,7 +442,7 @@ func (e *Engine) runParallel(
 	}
 	wg.Wait()
 
-	if err := joinResults(errs); err != nil {
+	if err := joinResults(errs, willRetry); err != nil {
 		return nil, err
 	}
 	if e.recorder != nil {

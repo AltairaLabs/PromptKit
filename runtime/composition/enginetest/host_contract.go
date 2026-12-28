@@ -80,6 +80,7 @@ func HostChecks() []Check {
 		{"a crash as any attempt ends", func(open Open) error { return checkCrashes(open, true) }},
 		{"an interrupted step without retry fails", checkInterrupted},
 		{"a failure that must not be retried stays one", checkNotRetryable},
+		{"a failed foreach starts nothing more", checkFailedForeach},
 		{"runs do not share outcomes", checkSeparateRuns},
 	}
 }
@@ -121,6 +122,8 @@ type worker struct {
 	fails map[string]error // and those that fail
 	crash string           // the attempt to crash the host in, once
 	ends  bool             // crash as it ends, with its output, not during it
+	input string           // the run's input
+	begun int              // total, after the last run
 	kill  context.CancelFunc
 
 	mu   sync.Mutex
@@ -128,7 +131,7 @@ type worker struct {
 }
 
 func newWorker() *worker {
-	return &worker{waits: map[string]bool{}, fails: map[string]error{}, done: map[string]int{}}
+	return &worker{waits: map[string]bool{}, fails: map[string]error{}, done: map[string]int{}, input: pipelineInput}
 }
 
 func (w *worker) work(ctx context.Context, a *engine.Attempt) (json.RawMessage, error) {
@@ -158,6 +161,13 @@ func (w *worker) times(key string) int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.done[key]
+}
+
+// total is the number of attempts begun.
+func (w *worker) total() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.done)
 }
 
 // repeated describes the attempts whose work was done more than once.
@@ -192,7 +202,7 @@ func (w *worker) run(open Open, runID, doc string) (json.RawMessage, error) {
 	w.mu.Lock()
 	w.kill = cancel
 	w.mu.Unlock()
-	return h.Run(ctx, runID, comp, json.RawMessage(pipelineInput), w.work)
+	return h.Run(ctx, runID, comp, json.RawMessage(w.input), w.work)
 }
 
 // finish has a new Host go on with the pipeline, and checks that the run ends
@@ -332,6 +342,33 @@ func checkNotRetryable(open Open) error {
 		}
 		if err := w.repeated(); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// checkFailedForeach goes on with a run whose foreach failed, as a host does
+// that crashed before it stored the run's end. It repeats because which
+// iterations a careless host starts depends on timing.
+func checkFailedForeach(open Open) error {
+	const (
+		doc = `{"version":1,"steps":[{"id":"each","kind":"foreach","items":"${input.items}","as":"i","key":"${i}",
+			"step":{"kind":"tool","tool":"t"},"reduce":{"strategy":"append","into":"all"}}]}`
+		repeats = 300
+	)
+	for n := range repeats {
+		runID := fmt.Sprintf("foreach-%d", n)
+		w := newWorker()
+		w.fails = map[string]error{"each[b]#1": errors.New("scripted failure")}
+		w.input = `{"items":["a","c","d","b","e","f","g","h","i","j","k","l"]}`
+		for range 2 {
+			if out, err := w.run(open, runID, doc); err == nil {
+				return fmt.Errorf("the run returned %s, want the failure of each[b]", out)
+			}
+			if w.begun > 0 && w.total() > w.begun {
+				return errors.New("a resumed run started an iteration after the foreach had failed")
+			}
+			w.begun = w.total()
 		}
 	}
 	return nil

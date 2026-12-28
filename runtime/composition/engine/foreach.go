@@ -116,14 +116,42 @@ func itemScope(step *composition.Step, scope Scope, item any) Scope {
 }
 
 // runIterations runs the iterations and returns their outputs in item order.
-// Once one has failed no other starts; those already running finish, as a
-// parallel's branches do, and every error is returned together. An iteration
-// that waits makes room for the next.
+// Those begun in an earlier execution of the run go first (SetStarted): one of
+// them may have failed.
 func (e *Engine) runIterations(
 	ctx context.Context, step *composition.Step, scope Scope, iterations []iteration,
 ) ([]NamedOutput, error) {
 	outs := make([]NamedOutput, len(iterations))
 	errs := make([]error, len(iterations))
+	run := func(i int, fail func()) error {
+		it := iterations[i]
+		out, err := e.runIteration(ctx, step, itemScope(step, scope, it.item), it.identity, fail)
+		switch {
+		case err == nil:
+			outs[i] = NamedOutput{ID: it.name, Output: out}
+		case suspension(err) != nil:
+			errs[i] = err
+		default:
+			errs[i] = fmt.Errorf("iteration %q: %w", it.identity, err)
+			return err
+		}
+		return nil
+	}
+	begun, rest := e.begunFirst(step, iterations)
+	if e.runBatch(begun, run) {
+		e.runBatch(rest, run)
+	}
+	if err := joinResults(errs, false); err != nil {
+		return nil, err
+	}
+	return outs, nil
+}
+
+// runBatch calls run for each iteration index, at most ForeachConcurrency at a
+// time, and reports whether none failed. Once one has failed no other starts;
+// those already running finish, as a parallel's branches do. An iteration that
+// waits makes room for the next. run may call fail ahead of returning its error.
+func (e *Engine) runBatch(indexes []int, run func(i int, fail func()) error) bool {
 	var (
 		mu     sync.Mutex
 		next   int
@@ -141,38 +169,27 @@ func (e *Engine) runIterations(
 	claim := func() (int, bool) {
 		mu.Lock()
 		defer mu.Unlock()
-		if failed || next == len(iterations) {
+		if failed || next == len(indexes) {
 			return 0, false
 		}
 		next++
-		return next - 1, true
+		return indexes[next-1], true
 	}
 	worker := func() {
 		defer wg.Done()
 		for i, ok := claim(); ok; i, ok = claim() {
-			it := iterations[i]
-			out, err := e.runIteration(ctx, step, itemScope(step, scope, it.item), it.identity, fail)
-			if suspension(err) != nil {
-				errs[i] = err
-				continue
-			}
-			if err != nil {
-				errs[i] = fmt.Errorf("iteration %q: %w", it.identity, err)
+			if run(i, fail) != nil {
 				fail()
 				return
 			}
-			outs[i] = NamedOutput{ID: it.name, Output: out}
 		}
 	}
-	for range min(e.limits.EffectiveForeachConcurrency(), len(iterations)) {
+	for range min(e.limits.EffectiveForeachConcurrency(), len(indexes)) {
 		wg.Add(1)
 		go worker()
 	}
 	wg.Wait()
-	if err := joinResults(errs); err != nil {
-		return nil, err
-	}
-	return outs, nil
+	return !failed
 }
 
 // runIteration runs one iteration under its identity. The inner step's retry
@@ -186,8 +203,8 @@ func (e *Engine) runIteration(
 	case composition.KindPrompt, composition.KindAgent, composition.KindTool:
 		return e.runLeaf(ctx, inner, scope, onFailure)
 	case composition.KindParallel:
-		out, _, err := withRetry(ctx, e.retryAttempts(inner), func() (any, error) {
-			return e.runParallel(ctx, inner, scope, identity+".")
+		out, _, err := withRetry(ctx, e.retryAttempts(inner), func(more bool) (any, error) {
+			return e.runParallel(ctx, inner, scope, identity+".", more)
 		})
 		return out, err
 	default:

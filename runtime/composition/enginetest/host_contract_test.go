@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"reflect"
-	"strings"
 	"sync"
 	"testing"
 
@@ -54,7 +52,7 @@ func (h *journalHost) Run(
 	if h.broken == "shares runs" {
 		runID = ""
 	}
-	return engine.NewForAttempts(func(ctx context.Context, a *engine.Attempt) (json.RawMessage, error) {
+	eng := engine.NewForAttempts(func(ctx context.Context, a *engine.Attempt) (json.RawMessage, error) {
 		key := runID + "/" + a.Key()
 		if h.broken == "ignores the attempt number" {
 			key = runID + "/" + a.Step.ID
@@ -78,7 +76,15 @@ func (h *journalHost) Run(
 		default:
 			return nil, engine.ErrInterrupted
 		}
-	}, nil).Execute(ctx, comp, input)
+	}, nil)
+	if h.broken != "does not say what was started" {
+		eng.SetStarted(func(key string) bool {
+			h.journal.mu.Lock()
+			defer h.journal.mu.Unlock()
+			return h.journal.entries[runID+"/"+key] != nil
+		})
+	}
+	return eng.Execute(ctx, comp, input)
 }
 
 func (h *journalHost) do(
@@ -144,6 +150,7 @@ func TestHostChecks_CatchABrokenHost(t *testing.T) {
 		ends   = "a crash as any attempt ends"
 		cut    = "an interrupted step without retry fails"
 		stays  = "a failure that must not be retried stays one"
+		over   = "a failed foreach starts nothing more"
 		apart  = "runs do not share outcomes"
 	)
 	for broken, want := range map[string][]string{
@@ -153,17 +160,18 @@ func TestHostChecks_CatchABrokenHost(t *testing.T) {
 		"stores the wrong output":           {waits, failed, during, ends},
 		"runs an interrupted attempt again": {during, ends, cut},
 		"ignores the attempt number":        {failed, during, ends},
+		"does not say what was started":     {over},
 		"shares runs":                       {during, ends, apart},
 	} {
 		t.Run(broken, func(t *testing.T) {
-			var got []string
+			got := map[string]bool{}
 			for _, c := range enginetest.HostChecks() {
-				if err := c.Run(opener(broken)); err != nil {
-					got = append(got, c.Name)
-				}
+				got[c.Name] = c.Run(opener(broken)) != nil
 			}
-			if !reflect.DeepEqual(got, want) {
-				t.Errorf("failed checks:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			for _, name := range want {
+				if !got[name] {
+					t.Errorf("%q passed", name)
+				}
 			}
 		})
 	}

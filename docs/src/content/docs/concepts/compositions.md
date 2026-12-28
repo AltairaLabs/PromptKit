@@ -379,7 +379,7 @@ A host that runs the engine itself (`runtime/composition/engine`) can let a step
 
 1. Build the engine with `engine.NewForAttempts`. Its executor gets an `*engine.Attempt` for each try at a step. `Attempt.Key()`, such as `builds[api]#2`, names that try within the run and does not change when the run is executed again.
 2. While a step waits, the executor returns an error that wraps `engine.ErrStepPending`. The engine runs every step that does not follow the waiting one, then `Execute` returns an `*engine.SuspendedError` that lists the waiting steps.
-3. To go on, call `Execute` again with the same composition and input. For each attempt that has ended, the executor returns the outcome the host recorded, so its work is not done again. Return a recorded failure so that it still matches `limits.ErrBudgetExhausted` or `engine.NonRetryable` if it did, or the step is tried again.
+3. To go on, call `Execute` again with the same composition and input. For each attempt that has ended, the executor returns the outcome the host recorded, so its work is not done again. Return a recorded failure so that it still matches `limits.ErrBudgetExhausted` or `engine.NonRetryable` if it did, or the step is tried again. Tell the engine which attempts have begun with `SetStarted`, so a `foreach` that had failed starts no more items.
 
 A step that fails ends the run, even if another step is waiting.
 
