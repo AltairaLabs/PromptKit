@@ -15,6 +15,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/inbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
@@ -1051,5 +1052,64 @@ func TestCompositionRun_HostGivesUpAtTheDeadline(t *testing.T) {
 			&engine.Attempt{Step: step, Number: 1, Deadline: time.Now().Add(tt.left)})
 		assert.Equal(t, tt.stop, errors.Is(err, engine.ErrStepPending), name)
 		assert.Equal(t, tt.stop, run.stopped != nil, name)
+	}
+}
+
+// eventSource is a CompositionEvents that has the events it was given.
+type eventSource struct {
+	given  map[string]json.RawMessage
+	waited []inbox.Wait
+}
+
+func (s *eventSource) Begin(context.Context, string) (map[string]json.RawMessage, error) {
+	return s.given, nil
+}
+func (s *eventSource) Waits(w inbox.Wait) { s.waited = append(s.waited, w) }
+func (s *eventSource) End()               {}
+
+// A harness that moves its time past the deadline of a paused await_event step, and
+// resumes, sees the on_timeout run. An event taken before then counts.
+func TestCompositionStage_TimeMovedPastAnEventsDeadline(t *testing.T) {
+	for name, given := range map[string]map[string]json.RawMessage{
+		"no event": nil, "an event": {"approval": json.RawMessage(`{"by": "sam"}`)}} {
+		now := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+		source := &eventSource{}
+		cs := NewCompositionStage("comp", &composition.Composition{Version: 1, Output: "last", Steps: []*composition.Step{
+			{ID: "approval", Kind: composition.KindAwaitEvent, Event: "approved", PayloadSchema: "s.json",
+				Modifiers: &composition.StepModifiers{Timeout: &composition.TimeoutModifier{Seconds: 3 * 86400, OnTimeout: "note"}}},
+			{ID: "note", Kind: composition.KindTool, Tool: "note"},
+			{ID: "last", Kind: composition.KindTool, Tool: "last", DependsOn: []string{"approval", "note"}}}},
+			CompositionExecutorDeps{
+				ToolRegistry: presentingStepRegistry(t, map[string]*tools.ToolExecutionResult{
+					"note": {Status: tools.ToolStatusComplete, Content: json.RawMessage(`"noted"`),
+						Outputs: []types.PresentedOutput{compChart}},
+					"last": {Status: tools.ToolStatusComplete, Content: json.RawMessage(`"done"`)}}),
+				Events: source, Now: func() time.Time { return now },
+				SchemaResolver: func(string) (json.RawMessage, error) { return json.RawMessage(`{}`), nil }})
+		user := &types.Message{Role: core.RoleUser, Content: `{}`}
+		sent, err := process(t, cs, NewMessageElement(user))
+		require.NoError(t, err)
+		held := sent[len(sent)-1].Message
+		require.NotNil(t, held)
+		require.Len(t, held.WaitingSteps(), 1)
+		deadline := held.WaitingSteps()[0].Deadline
+		assert.True(t, deadline.Equal(now.Add(3*24*time.Hour)), "%v", deadline)
+		require.Len(t, source.waited, 1)
+		assert.True(t, source.waited[0].Deadline.Equal(deadline))
+
+		source.given, now = given, deadline
+		history := func(m *types.Message) StreamElement {
+			e := NewMessageElement(m)
+			e.Meta.FromHistory = true
+			return e
+		}
+		goOn := StreamElement{}
+		goOn.Meta.ResumeComposition = true
+		sent, err = process(t, cs, history(user), history(held), goOn)
+		require.NoError(t, err)
+		reply := sent[len(sent)-1].Message
+		require.NotNil(t, reply)
+		assert.Equal(t, `"done"`, reply.Content)
+		assert.Equal(t, given == nil, reply.Meta[types.MetaPresentedOutputs] != nil, "%s: note ran", name)
 	}
 }
