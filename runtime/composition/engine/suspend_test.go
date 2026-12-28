@@ -92,6 +92,24 @@ func TestSuspend_RunsEveryStepThatDoesNotFollowTheWaitingOne(t *testing.T) {
 		"a branch inside it depends on the waiting one": {
 			leaf("plan", "") + "," + leaf("w", after(`"plan"`)) + `,{"id":"both","kind":"parallel","depends_on":["plan"],"branches":[` +
 				leaf("deploy", after(`"w"`)) + "," + leaf("other", "") + `],"reduce":{"strategy":"append","into":"o"}}`,
+			[]string{"other#1", "plan#1", "w#1"},
+		},
+		"a branch of each iteration reads the waiting one": {
+			leaf("plan", "") + "," + leaf("w", after(`"plan"`)) + `,{"id":"each","kind":"foreach","depends_on":["plan"],
+				"items":"${input.list}","as":"i","step":{"kind":"parallel","branches":[` +
+				leaf("reads", `,"args":{"v":"${w.output}"}`) + "," + leaf("other", "") +
+				`],"reduce":{"strategy":"append","into":"o"}},"reduce":{"strategy":"append","into":"o"}}`,
+			[]string{"each[0].other#1", "each[1].other#1", "plan#1", "w#1"},
+		},
+		"each iteration reads the waiting one": {
+			leaf("plan", "") + "," + leaf("w", after(`"plan"`)) + `,{"id":"each","kind":"foreach","depends_on":["plan"],
+				"items":"${input.list}","as":"i","step":{"kind":"tool","tool":"t","args":{"v":"${w.output}"}},
+				"reduce":{"strategy":"append","into":"o"}}`,
+			[]string{"plan#1", "w#1"},
+		},
+		"a foreach over the waiting one": {
+			leaf("plan", "") + "," + leaf("w", after(`"plan"`)) + `,{"id":"each","kind":"foreach","depends_on":["plan"],
+				"items":"${w.output}","as":"i","step":{"kind":"tool","tool":"t"},"reduce":{"strategy":"append","into":"o"}}`,
 			[]string{"plan#1", "w#1"},
 		},
 		"depends on a branch inside the waiting parallel": {
@@ -102,7 +120,7 @@ func TestSuspend_RunsEveryStepThatDoesNotFollowTheWaitingOne(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := &waiter{script: map[string]error{"w#1": fmt.Errorf("asked for approval: %w", ErrStepPending)}}
-			asked, waiting, _, err := w.run(t, steps(t, tt.steps), `{"x":1}`)
+			asked, waiting, _, err := w.run(t, steps(t, tt.steps), `{"x":1,"list":[1,2]}`)
 			if err != nil {
 				t.Fatal(err)
 			}

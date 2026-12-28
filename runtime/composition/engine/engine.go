@@ -39,7 +39,8 @@ type Engine struct {
 	exec     AttemptExecutor
 	recorder Recorder
 	limits   limits.Limits
-	attempts *attemptCounter // of one run: Execute sets it on its own copy
+	attempts *attemptCounter // of one run: Execute sets this and sched on its own copy
+	sched    *schedule
 }
 
 // SetLimits sets the resource limits the engine runs steps under (RFC 0020).
@@ -96,14 +97,14 @@ func (e *Engine) Execute(
 	}
 	run := *e
 	run.attempts = &attemptCounter{last: map[string]int{}}
+	run.sched = newSchedule(comp)
 	return run.walk(ctx, comp, Scope{"input": decodedInput})
 }
 
 // walk runs the steps in array order. A step that follows a waiting one is
 // left for a later Execute.
 func (e *Engine) walk(ctx context.Context, comp *composition.Composition, scope Scope) (json.RawMessage, error) {
-	status := make(map[string]stepStatus, len(comp.Steps))
-	sched := newSchedule(comp)
+	status := e.sched.status
 	var lastOutputStep string
 	var suspended SuspendedError
 
@@ -115,7 +116,7 @@ func (e *Engine) walk(ctx context.Context, comp *composition.Composition, scope 
 			status[step.ID] = statusSkipped
 			continue
 		}
-		if sched.blocked(step, status) {
+		if e.sched.blocked(step) {
 			status[step.ID] = statusWaiting
 			continue
 		}
@@ -406,7 +407,8 @@ func (e *Engine) runBranch(step *composition.Step, scope Scope, status map[strin
 //
 // Semantics: a branch error does NOT cancel its siblings — all branches run to
 // completion and every error is surfaced together via errors.Join. A branch that
-// waits suspends the step, unless another failed. The goroutine
+// waits suspends the step, unless another failed, and so does one that needs a
+// waiting step, which does not start. The goroutine
 // count equals the (author-bounded) branch count; cancellation responsiveness
 // depends on the injected executor honoring ctx (the engine does not poll it).
 func (e *Engine) runParallel(
@@ -423,6 +425,10 @@ func (e *Engine) runParallel(
 		wg.Add(1)
 		go func(i int, branch *composition.Step) {
 			defer wg.Done()
+			if e.sched.needsWaiting(branch) {
+				errs[i] = &SuspendedError{} // the step it needs is listed as waiting
+				return
+			}
 			out, err := e.runBranchStep(ctx, branch, scope, identityPrefix)
 			if err != nil {
 				errs[i] = fmt.Errorf("branch %q: %w", branch.ID, err)

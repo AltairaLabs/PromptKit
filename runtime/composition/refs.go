@@ -55,23 +55,12 @@ func collectRefRoots(v any) []string {
 	return out
 }
 
-// ReferencedSteps returns the ids that the ${...} references of s, and of the
-// steps nested in it, start with: the steps whose output it reads. A foreach's
-// own binding is left out. They are sorted.
+// ReferencedSteps returns the ids that s's own ${...} references start with, in
+// order: the steps whose output it reads, and a foreach's binding where s runs
+// inside one. Steps nested in s have their own.
 func ReferencedSteps(s *Step) []string {
-	seen := map[string]bool{}
-	var out []string
-	walkStep(s, nil, func(s, in *Step) {
-		for _, root := range collectRefRoots([]any{
-			StepInputValue(s), s.Args, predicatePaths(s.Predicate), s.Items,
-		}) {
-			if root == inputRefRoot || seen[root] || (in != nil && root == in.As) {
-				continue
-			}
-			seen[root] = true
-			out = append(out, root)
-		}
-	})
-	slices.Sort(out)
-	return out
+	roots := collectRefRoots([]any{StepInputValue(s), s.Args, predicatePaths(s.Predicate), s.Items})
+	roots = slices.DeleteFunc(roots, func(root string) bool { return root == inputRefRoot })
+	slices.Sort(roots)
+	return roots
 }

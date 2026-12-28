@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -114,14 +115,16 @@ func suspension(err error) *SuspendedError {
 func joinResults(errs []error) error {
 	merged := &SuspendedError{}
 	var failures []error
+	suspended := false
 	for _, err := range errs {
 		if s := suspension(err); s != nil {
+			suspended = true
 			merged.Waiting = append(merged.Waiting, s.Waiting...)
 		} else {
 			failures = append(failures, err)
 		}
 	}
-	if err := errors.Join(failures...); err != nil || len(merged.Waiting) == 0 {
+	if err := errors.Join(failures...); err != nil || !suspended {
 		return err
 	}
 	return merged
@@ -141,61 +144,70 @@ func (c *attemptCounter) next(path string) int {
 	return c.last[path]
 }
 
-// schedule says which steps have to be done before each top-level step.
+// schedule says which steps have to wait for others, as walk goes through the
+// composition. walk changes status only between steps, never while one runs.
 type schedule struct {
-	index map[string]int // of each top-level step, and of the one holding each nested step
-	steps []*composition.Step
-	on    map[string][]string
+	steps  []*composition.Step
+	index  map[string]int      // of each top-level step, and of the one holding each nested step
+	picks  map[string][]string // the branch steps that may select each step
+	status map[string]stepStatus
 }
 
-// newSchedule reads the steps each step follows: its depends_on, a branch that
-// may select it, and every step it reads, the steps nested in it included. A step with no depends_on also
-// follows the one before it, which blocked looks up.
 func newSchedule(comp *composition.Composition) *schedule {
-	s := &schedule{index: map[string]int{}, steps: comp.Steps, on: map[string][]string{}}
-	for i, step := range comp.Steps {
+	s := &schedule{
+		steps: comp.Steps, index: map[string]int{}, picks: map[string][]string{},
+		status: make(map[string]stepStatus, len(comp.Steps)),
+	}
+	var add func(step *composition.Step, i int)
+	add = func(step *composition.Step, i int) {
 		s.index[step.ID] = i
-		for _, n := range nestedSteps(step) {
-			s.index[n.ID] = i
-			s.on[step.ID] = append(s.on[step.ID], n.DependsOn...)
+		for _, n := range composition.NestedSteps(step) {
+			add(n, i)
 		}
 	}
-	for _, step := range comp.Steps {
-		s.on[step.ID] = append(s.on[step.ID], step.DependsOn...)
-		s.on[step.ID] = append(s.on[step.ID], composition.ReferencedSteps(step)...)
+	for i, step := range comp.Steps {
+		add(step, i)
 		if step.Kind == composition.KindBranch {
-			s.on[step.Then] = append(s.on[step.Then], step.ID)
-			s.on[step.Else] = append(s.on[step.Else], step.ID)
+			s.picks[step.Then] = append(s.picks[step.Then], step.ID)
+			s.picks[step.Else] = append(s.picks[step.Else], step.ID)
 		}
 	}
 	return s
 }
 
-// nestedSteps returns the steps inside s, at any depth.
-func nestedSteps(s *composition.Step) []*composition.Step {
-	var all []*composition.Step
-	for _, n := range composition.NestedSteps(s) {
-		all = append(all, n)
-		all = append(all, nestedSteps(n)...)
-	}
-	return all
-}
-
-// blocked reports whether step follows one that is waiting, or is itself
-// blocked. The caller records either as statusWaiting.
-func (s *schedule) blocked(step *composition.Step, status map[string]stepStatus) bool {
-	for _, id := range s.on[step.ID] {
-		if i, ok := s.index[id]; ok && status[s.steps[i].ID] == statusWaiting {
-			return true
-		}
+// blocked reports whether a top-level step follows one that is waiting, or is
+// itself blocked. The caller records either as statusWaiting. A step follows
+// the ones needsWaiting reads and a branch that may select it. One with no
+// depends_on also follows the step before it.
+func (s *schedule) blocked(step *composition.Step) bool {
+	if s.needsWaiting(step) || slices.ContainsFunc(s.picks[step.ID], s.waiting) {
+		return true
 	}
 	if len(step.DependsOn) > 0 {
 		return false
 	}
 	// The step before it, or before the ones a branch passed over.
 	prev := s.index[step.ID] - 1
-	for prev >= 0 && status[s.steps[prev].ID] == statusSkipped {
+	for prev >= 0 && s.status[s.steps[prev].ID] == statusSkipped {
 		prev--
 	}
-	return prev >= 0 && status[s.steps[prev].ID] == statusWaiting
+	return prev >= 0 && s.status[s.steps[prev].ID] == statusWaiting
+}
+
+// needsWaiting reports whether a step, at any depth, depends on a waiting step
+// or reads one. What the steps nested in it need holds back only those:
+// runParallel asks for each of its branches.
+func (s *schedule) needsWaiting(step *composition.Step) bool {
+	if slices.ContainsFunc(step.DependsOn, s.waiting) ||
+		slices.ContainsFunc(composition.ReferencedSteps(step), s.waiting) {
+		return true
+	}
+	return step.Kind == composition.KindForeach && step.Step != nil &&
+		s.needsWaiting(composition.InnerStep(step, step.ID))
+}
+
+// waiting reports whether the top-level step that is or holds id waits.
+func (s *schedule) waiting(id string) bool {
+	i, ok := s.index[id]
+	return ok && s.status[s.steps[i].ID] == statusWaiting
 }
