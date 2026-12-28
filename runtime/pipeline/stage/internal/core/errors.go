@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
 // Common errors
@@ -183,3 +184,32 @@ func (*executionTimeoutError) Is(target error) bool { return target == limits.Er
 
 // ExhaustedLimit returns limits.LimitMaxExecutionTime.
 func (*executionTimeoutError) ExhaustedLimit() string { return limits.LimitMaxExecutionTime }
+
+// failedTurnError carries the messages of a turn that failed, which no element
+// does. It reads and matches as the error it wraps.
+type failedTurnError struct {
+	err      error
+	messages []types.Message
+}
+
+func (e *failedTurnError) Error() string { return e.err.Error() }
+func (e *failedTurnError) Unwrap() error { return e.err }
+
+// WithFailedTurn returns err carrying the messages the turn had produced, for
+// FailedTurnMessages. Without messages it is err itself.
+func WithFailedTurn(err error, messages []types.Message) error {
+	if len(messages) == 0 {
+		return err
+	}
+	return &failedTurnError{err: err, messages: messages}
+}
+
+// FailedTurnMessages returns the messages WithFailedTurn put on an error in
+// err's chain, or nil.
+func FailedTurnMessages(err error) []types.Message {
+	var failed *failedTurnError
+	if errors.As(err, &failed) {
+		return failed.messages
+	}
+	return nil
+}

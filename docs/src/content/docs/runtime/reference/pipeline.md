@@ -3722,7 +3722,7 @@ func (ms *MapStage) Process(ctx context.Context, input <-chan StreamElement, out
 Process transforms each element using the map function.
 
 <a name="MaxRoundsError"></a>
-## type [MaxRoundsError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L148-L151>)
+## type [MaxRoundsError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L149-L152>)
 
 MaxRoundsError is the error the provider stage returns when the tool loop reaches its round limit. It wraps ErrMaxRoundsExceeded and matches limits.ErrBudgetExhausted.
 
@@ -3734,7 +3734,7 @@ type MaxRoundsError struct {
 ```
 
 <a name="MaxRoundsError.Error"></a>
-### func \(\*MaxRoundsError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L154>)
+### func \(\*MaxRoundsError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L155>)
 
 ```go
 func (e *MaxRoundsError) Error() string
@@ -3743,7 +3743,7 @@ func (e *MaxRoundsError) Error() string
 Error returns the error message.
 
 <a name="MaxRoundsError.ExhaustedLimit"></a>
-### func \(\*MaxRoundsError\) [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L170>)
+### func \(\*MaxRoundsError\) [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L171>)
 
 ```go
 func (e *MaxRoundsError) ExhaustedLimit() string
@@ -3752,7 +3752,7 @@ func (e *MaxRoundsError) ExhaustedLimit() string
 ExhaustedLimit returns limits.LimitMaxRounds.
 
 <a name="MaxRoundsError.Is"></a>
-### func \(\*MaxRoundsError\) [Is](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L165>)
+### func \(\*MaxRoundsError\) [Is](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L166>)
 
 ```go
 func (e *MaxRoundsError) Is(target error) bool
@@ -3761,7 +3761,7 @@ func (e *MaxRoundsError) Is(target error) bool
 Is reports whether target is limits.ErrBudgetExhausted: a round limit is a stop at a resource limit \(RFC 0020\).
 
 <a name="MaxRoundsError.Unwrap"></a>
-### func \(\*MaxRoundsError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L159>)
+### func \(\*MaxRoundsError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L160>)
 
 ```go
 func (e *MaxRoundsError) Unwrap() error
@@ -6203,7 +6203,7 @@ An empty prefix returns s unchanged, which is the single\-branch case: the const
 The original stage is not mutated, so the same instance can be wrapped more than once. Wrapping shares the underlying stage, including any state it holds. Branches needing independent state must construct separate stages.
 
 <a name="StageError"></a>
-## type [StageError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L106-L110>)
+## type [StageError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L107-L111>)
 
 StageError wraps an error with stage information. The pipeline delivers a failed stage's error to the caller as a \*StageError, except for an error the stage already emitted as an error element before returning it, which the caller receives as emitted. errors.Is and errors.As see through it to the stage's error.
 
@@ -6225,7 +6225,7 @@ func NewStageError(stageName string, stageType StageType, err error) *StageError
 NewStageError creates a new StageError.
 
 <a name="StageError.Error"></a>
-### func \(\*StageError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L113>)
+### func \(\*StageError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L114>)
 
 ```go
 func (e *StageError) Error() string
@@ -6234,7 +6234,7 @@ func (e *StageError) Error() string
 Error returns the error message.
 
 <a name="StageError.Unwrap"></a>
-### func \(\*StageError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L118>)
+### func \(\*StageError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L119>)
 
 ```go
 func (e *StageError) Unwrap() error

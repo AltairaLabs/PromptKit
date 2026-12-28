@@ -153,10 +153,13 @@ func (n *nestedCalls) endInto(result *toolCallResult) {
 }
 
 // nestedCallsRun is the calls to other tools, that ran, made by the tools msgs has the
-// results of.
+// results of. The calls a composition's reply carries were counted in its steps.
 func nestedCallsRun(msgs ...types.Message) []types.MessageToolCall {
 	var ran []types.MessageToolCall
 	for i := range msgs {
+		if msgs[i].ToolResult == nil {
+			continue
+		}
 		for _, call := range msgs[i].NestedToolCalls() {
 			if call.Ran {
 				ran = append(ran, types.MessageToolCall{ID: call.ID, Name: call.Name, Args: call.Args})

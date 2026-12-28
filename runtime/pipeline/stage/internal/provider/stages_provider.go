@@ -1447,7 +1447,11 @@ func (s *ProviderStage) executeAndEmit(
 			}
 			return nil
 		}
-		s.emitInterruptedTranscript(ctx, responseMessages, output)
+		if endsInterrupted(responseMessages) {
+			s.emitInterruptedTranscript(ctx, responseMessages, output)
+		} else {
+			err = core.WithFailedTurn(err, responseMessages)
+		}
 		output <- core.NewErrorElement(err)
 		return err
 	}

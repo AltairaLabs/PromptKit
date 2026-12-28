@@ -194,13 +194,15 @@ const MetaToolSearch = "_tool_search"
 // text the model is sent in its place. The message itself is whole.
 const MetaCompacted = "_compacted"
 
-// MetaNestedToolCalls is the Message.Meta key, on a tool result, holding the calls
-// that tool made to other tools (JSON text): see Message.NestedToolCalls.
+// MetaNestedToolCalls is the Message.Meta key holding calls the model of the
+// conversation did not make itself (JSON text): on a tool result, those that tool
+// made to other tools, and on a composition's reply, those its steps made. See
+// Message.NestedToolCalls.
 const MetaNestedToolCalls = "_nested_tool_calls"
 
 // NestedToolCall is a call a tool made to another tool while it ran, such as one a
-// program the model wrote makes. The model did not make it, and was not given its
-// result.
+// program the model wrote makes, or a call a composition's step made. The model of
+// the conversation did not make it, and was not given its result.
 type NestedToolCall struct {
 	ID   string          `json:"id"`
 	Name string          `json:"name"`
@@ -216,7 +218,8 @@ type NestedToolCall struct {
 }
 
 // NestedToolCalls returns the calls the tool this message is the result of made to
-// other tools, in the order they ended.
+// other tools, in the order they ended, or, on a composition's reply, the calls its
+// steps made, each step's together.
 func (m *Message) NestedToolCalls() []NestedToolCall {
 	text, _ := m.Meta[MetaNestedToolCalls].(string)
 	var calls []NestedToolCall

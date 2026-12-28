@@ -1,22 +1,30 @@
 package stage
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"sync"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
 // turnCollector gathers, during one execution of a composition, what its reply
 // carries of its steps: the files they present, in the order their calls
 // presented them (a tool step's call, and each call of a prompt or agent step's
-// tool loop), and what their model calls cost. A failed attempt's messages do
-// not all reach it, so what one spent before a retry can be missing.
+// tool loop), those calls themselves, and what their model calls cost. Attempts that failed count
+// too: what they did still happened.
 // Steps of a parallel group add to it from their own goroutines.
 type turnCollector struct {
 	mu      sync.Mutex
 	outputs []types.PresentedOutput
 	costs   []*types.CostInfo
+	calls   []types.NestedToolCall
 }
 
 // add records outputs a step's call presented. A nil collector (an executor a
@@ -30,26 +38,35 @@ func (c *turnCollector) add(outputs []types.PresentedOutput) {
 	c.outputs = append(c.outputs, outputs...)
 }
 
-// take returns what was recorded and starts over, for the next execution. The
-// cost is nil when no step called a model, and names a provider and model only
-// when every call used the same.
-func (c *turnCollector) take() ([]types.PresentedOutput, *types.CostInfo) {
+// stepsRecord is what a turnCollector gathered in one execution.
+type stepsRecord struct {
+	outputs []types.PresentedOutput
+	calls   []types.NestedToolCall
+	// cost is nil when no step called a model. It names a provider and model
+	// only when every call used the same.
+	cost *types.CostInfo
+}
+
+// take returns what was recorded and starts over, for the next execution.
+func (c *turnCollector) take() stepsRecord {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	outputs, costs := c.outputs, c.costs
-	c.outputs, c.costs = nil, nil
+	record := stepsRecord{outputs: c.outputs, calls: c.calls}
+	costs := c.costs
+	c.outputs, c.calls, c.costs = nil, nil, nil
 	if len(costs) == 0 {
-		return outputs, nil
+		return record
 	}
 	total := base.AggregateCost(costs...)
-	for _, c := range costs {
-		if c.ProviderName != total.ProviderName || c.Model != total.Model {
+	for _, cost := range costs {
+		if cost.ProviderName != total.ProviderName || cost.Model != total.Model {
 			// AggregateCost names the first call's; this total is no one model's.
 			total.ProviderName, total.Model = "", ""
 			break
 		}
 	}
-	return outputs, &total
+	record.cost = &total
+	return record
 }
 
 // addCost records what one model call of a step cost.
@@ -62,10 +79,77 @@ func (c *turnCollector) addCost(cost *types.CostInfo) {
 	c.costs = append(c.costs, cost)
 }
 
-// addFromMessages records the cost of each message, and the outputs each tool
-// result presented, in order: the transcript of a prompt or agent step's tool
-// loop.
+// addCalls records the calls a step made to tools, in order.
+func (c *turnCollector) addCalls(calls ...types.NestedToolCall) {
+	if c == nil || len(calls) == 0 {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.calls = append(c.calls, calls...)
+}
+
+// toolStepCall is a tool step's call and what came of it. Its result reads as it
+// would in a tool loop: the host's result rewriters have been over it, and it is
+// cut to the registry's limit. A rewriter that fails leaves the result out.
+func (deps CompositionExecutorDeps) toolStepCall(
+	ctx context.Context, call *tools.ToolCall, res *tools.ToolExecutionResult, err error,
+) types.NestedToolCall {
+	made := types.NestedToolCall{Name: call.Name, Args: call.Args, Ran: err == nil}
+	var held *toolStepHeldError
+	switch {
+	case errors.As(err, &held):
+		made.Error, made.ErrorType = err.Error(), types.ToolErrorApproval
+	case err != nil:
+		made.Error, made.ErrorType = err.Error(), types.ToolErrorExecution
+	case res.Error != "":
+		made.Error, made.ErrorType = res.Error, types.ToolErrorExecution
+	default:
+		req := hooks.ToolRequest{Name: call.Name, Args: call.Args, Caller: call.Caller}
+		result, rewriteErr := tools.BuildModelResult(res.Content, res.Parts, tools.ModelResultOptions{
+			ToolName: call.Name,
+			MaxSize:  deps.ToolRegistry.MaxToolResultSize(),
+			Indent:   deps.ToolRegistry.IndentsResults(),
+			Rewrite: func(text string) (string, error) {
+				return deps.HookRegistry.RunToolResultRewriters(ctx, req, text)
+			},
+		})
+		if rewriteErr != nil {
+			logger.Warn("composition tool step: its result is left out of the turn's record",
+				"tool", call.Name, "error", rewriteErr)
+		}
+		made.Result = result.Text
+	}
+	return made
+}
+
+// madeCalls is the tool calls in the transcript of a prompt or agent step's tool
+// loop, those its tools made to other tools included.
+func madeCalls(msgs []types.Message) []types.NestedToolCall {
+	records := evals.ExtractToolCalls(msgs)
+	calls := make([]types.NestedToolCall, len(records))
+	for i := range records {
+		r := &records[i]
+		args, _ := json.Marshal(r.Arguments) // decoded JSON always marshals
+		calls[i] = types.NestedToolCall{
+			Name: r.ToolName, Args: args, Ran: r.ErrorType != types.ToolErrorApproval,
+			Error: r.Error, ErrorType: r.ErrorType,
+		}
+		switch result := r.Result.(type) {
+		case string:
+			calls[i].Result = result
+		case []types.ContentPart:
+			calls[i].Result = (&types.MessageToolResult{Parts: result}).GetTextContent()
+		}
+	}
+	return calls
+}
+
+// addFromMessages records the tool calls in msgs, the cost of each message, and
+// the outputs each tool result presented, in order: the transcript of a prompt or
+// agent step's tool loop.
 func (c *turnCollector) addFromMessages(msgs []types.Message) {
+	c.addCalls(madeCalls(msgs)...)
 	for i := range msgs {
 		c.addCost(msgs[i].CostInfo)
 		if tr := msgs[i].ToolResult; tr != nil {

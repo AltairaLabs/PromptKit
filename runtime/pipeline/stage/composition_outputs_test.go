@@ -3,12 +3,15 @@ package stage
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
@@ -278,4 +281,158 @@ func TestCompositionStage_ReplyCarriesTheStepsCost(t *testing.T) {
 	assert.InDelta(t, 2*one.TotalCost, mixed.TotalCost, 1e-12)
 	assert.Empty(t, mixed.Model)
 	assert.Empty(t, mixed.ProviderName)
+}
+
+// The reply carries every call its steps made, with what came of each: a call
+// that never ran, one that failed, and one whose result is cut to the
+// registry's limit. A composition that calls no tool adds nothing to its reply.
+func TestCompositionStage_ReplyCarriesTheStepsToolCalls(t *testing.T) {
+	reg := tools.NewRegistry(tools.WithMaxToolResultSize(10))
+	exec := &presentingStepExecutor{results: map[string]*tools.ToolExecutionResult{
+		"broken": {Status: tools.ToolStatusFailed, Error: "down"},
+		"long":   {Status: tools.ToolStatusComplete, Content: json.RawMessage(`"0123456789abcdef"`)},
+	}}
+	reg.RegisterExecutor(exec)
+	for _, name := range []string{"broken", "long"} {
+		require.NoError(t, reg.Register(&tools.ToolDescriptor{
+			Name: name, Description: name, Mode: exec.Name(), InputSchema: json.RawMessage(`{"type":"object"}`),
+		}))
+	}
+	call := func(tool string) *composition.Step {
+		return &composition.Step{ID: tool, Kind: composition.KindTool, Tool: tool, Args: map[string]any{"n": 1}}
+	}
+	prompts := prompt.NewRegistryWithRepository(newMockRepo())
+	registerSimplePrompt(t, prompts, "p")
+	cs := NewCompositionStage("comp", nil, CompositionExecutorDeps{
+		ToolRegistry: reg, PromptRegistry: prompts, Provider: mock.NewProvider("m", "m", false),
+	})
+	run := func(steps ...*composition.Step) ([]types.NestedToolCall, error) {
+		cs.comp = &composition.Composition{Version: 1, Steps: steps}
+		res, err := runComposition(cs)
+		if err != nil {
+			return nil, err
+		}
+		return res.Messages[len(res.Messages)-1].NestedToolCalls(), nil
+	}
+
+	// A failed execution's calls are not carried into the next one.
+	_, err := run(call("broken"))
+	require.ErrorContains(t, err, "down")
+	got, err := run(call("long"))
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "long", got[0].Name)
+	assert.JSONEq(t, `{"n":1}`, string(got[0].Args))
+	assert.True(t, got[0].Ran)
+	assert.Equal(t, tools.TruncateResultText("long", "0123456789abcdef", 10), got[0].Result)
+
+	got, err = run(&composition.Step{ID: "a", Kind: composition.KindPrompt, PromptTask: "p"})
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	tc := &tools.ToolCall{Name: "x", Args: json.RawMessage(`{}`)}
+	deps := CompositionExecutorDeps{ToolRegistry: reg}
+	made := func(res *tools.ToolExecutionResult, err error) types.NestedToolCall {
+		return deps.toolStepCall(context.Background(), tc, res, err)
+	}
+	assert.Equal(t, types.NestedToolCall{Name: "x", Args: tc.Args, Error: "gone", ErrorType: types.ToolErrorExecution},
+		made(nil, errors.New("gone")))
+	assert.Equal(t, types.NestedToolCall{Name: "x", Args: tc.Args, Error: "held", ErrorType: types.ToolErrorApproval},
+		made(nil, &toolStepHeldError{err: errors.New("held")}))
+	assert.Equal(t, types.NestedToolCall{Name: "x", Args: tc.Args, Ran: true, Error: "down", ErrorType: types.ToolErrorExecution},
+		made(&tools.ToolExecutionResult{Error: "down"}, nil))
+}
+
+// maskingHook is a host's tool hook that masks digits in results. It fails for
+// the tool named fails.
+type maskingHook struct{ fails string }
+
+func (maskingHook) Name() string { return "mask" }
+func (maskingHook) BeforeExecution(context.Context, hooks.ToolRequest) hooks.Decision {
+	return hooks.Allow
+}
+func (maskingHook) AfterExecution(context.Context, hooks.ToolRequest, hooks.ToolResponse) hooks.Decision {
+	return hooks.Allow
+}
+func (h maskingHook) RewriteResult(_ context.Context, req hooks.ToolRequest, content string) (string, error) {
+	if req.Name == h.fails {
+		return "", errors.New("masking is down")
+	}
+	return strings.ReplaceAll(content, "42", "**"), nil
+}
+
+// A tool step's recorded result reads as the same tool's does in a tool loop:
+// plain text for a string, the text of its parts, and what the host's result
+// rewriters make of it. When a rewriter fails the result is left out.
+func TestCompositionStage_RecordedResultReadsAsAToolLoops(t *testing.T) {
+	text := "invoice 42"
+	reg := presentingStepRegistry(t, map[string]*tools.ToolExecutionResult{
+		"plain": {Status: tools.ToolStatusComplete, Content: json.RawMessage(`"a \"42\"\nb"`)},
+		"parts": {Status: tools.ToolStatusComplete, Content: json.RawMessage(`"stand-in"`),
+			Parts: []types.ContentPart{{Type: types.ContentTypeText, Text: &text}}},
+		"secret": {Status: tools.ToolStatusComplete, Content: json.RawMessage(`"account 42"`)},
+	})
+	cs := NewCompositionStage("comp", nil, CompositionExecutorDeps{
+		ToolRegistry: reg, HookRegistry: hooks.NewRegistry(hooks.WithToolHook(maskingHook{fails: "secret"})),
+	})
+	for tool, want := range map[string]string{"plain": "a \"**\"\nb", "parts": "invoice **", "secret": ""} {
+		cs.comp = &composition.Composition{Version: 1,
+			Steps: []*composition.Step{{ID: "a", Kind: composition.KindTool, Tool: tool}}}
+		res, err := runComposition(cs)
+		require.NoError(t, err)
+		calls := res.Messages[len(res.Messages)-1].NestedToolCalls()
+		require.Len(t, calls, 1)
+		assert.Equal(t, want, calls[0].Result, tool)
+	}
+}
+
+// lateFailProvider calls search, then fails its next request. After that it
+// answers without a tool.
+type lateFailProvider struct {
+	*mock.ToolProvider
+	calls int
+}
+
+func (*lateFailProvider) SupportsStreaming() bool { return false }
+
+func (p *lateFailProvider) PredictWithTools(
+	context.Context, providers.PredictionRequest, providers.ProviderTools, string,
+) (providers.PredictionResponse, []types.MessageToolCall, error) {
+	p.calls++
+	cost := &types.CostInfo{OutputTokens: 1, OutputCostUSD: 0.5, TotalCost: 0.5}
+	switch p.calls {
+	case 1:
+		calls := []types.MessageToolCall{{ID: "c", Name: "quiet", Args: json.RawMessage(`{}`)}}
+		return providers.PredictionResponse{ToolCalls: calls, CostInfo: cost}, calls, nil
+	case 2:
+		return providers.PredictionResponse{}, nil, errors.New("provider down")
+	default:
+		return providers.PredictionResponse{Content: "done", CostInfo: cost}, nil, nil
+	}
+}
+
+// What a failed attempt did still happened: the calls it made and what it spent
+// are on the reply of the attempt that succeeded.
+func TestCompositionStage_ReplyCarriesAFailedAttemptsCallsAndCost(t *testing.T) {
+	reg := presentingStepRegistry(t, map[string]*tools.ToolExecutionResult{
+		"quiet": {Status: tools.ToolStatusComplete, Content: json.RawMessage(`{}`)},
+	})
+	prompts := prompt.NewRegistryWithRepository(newMockRepo())
+	require.NoError(t, prompts.RegisterConfig("p", &prompt.Config{Spec: prompt.Spec{
+		TaskType: "p", SystemTemplate: "x", AllowedTools: []string{"quiet"},
+	}}))
+	comp := &composition.Composition{Version: 1, Steps: []*composition.Step{{
+		ID: "a", Kind: composition.KindAgent, PromptTask: "p", Tools: []string{"quiet"},
+		Modifiers: &packspec.StepModifiers{Retry: &packspec.StepModifiersRetry{}},
+	}}}
+	res, err := runComposition(NewCompositionStage("comp", comp, CompositionExecutorDeps{
+		ToolRegistry: reg, PromptRegistry: prompts,
+		Provider: &lateFailProvider{ToolProvider: mock.NewToolProvider("m", "m", false, nil)},
+	}))
+	require.NoError(t, err)
+	reply := res.Messages[len(res.Messages)-1]
+	require.Len(t, reply.NestedToolCalls(), 1)
+	assert.Equal(t, "quiet", reply.NestedToolCalls()[0].Name)
+	require.NotNil(t, reply.CostInfo)
+	assert.InDelta(t, 1.0, reply.CostInfo.TotalCost, 1e-9)
 }
