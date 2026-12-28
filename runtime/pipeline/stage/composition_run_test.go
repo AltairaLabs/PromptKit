@@ -508,7 +508,9 @@ func TestCompositionRun_WithdrawsHoldsOfARunThatIsOver(t *testing.T) {
 		err  error
 		kept int
 	}{
-		"refused":   {fmt.Errorf("step: %w", &recordedFailure{outcome: &stepOutcome{Error: "no"}}), 0},
+		"refused": {fmt.Errorf("step: %w", &recordedFailure{outcome: &stepOutcome{Error: "no"}}), 0},
+		"no rounds left": {stepFailure(&composition.Step{Kind: composition.KindAgent},
+			&spentAttemptError{err: &core.MaxRoundsError{Rounds: 2}}), 0},
 		"cancelled": {context.Canceled, 1},
 		"provider":  {errors.New("503"), 1},
 	} {
@@ -537,6 +539,28 @@ func TestCompositionStage_UndeliveredPauseLeavesNoApproval(t *testing.T) {
 	err := cs.Process(ctx, in, make(chan StreamElement)) // nobody reads
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Empty(t, log.held)
+}
+
+// Once the message that holds the run is delivered, its approvals stay: the
+// transcript has it, although the turn ends before the rest is.
+func TestCompositionStage_DeliveredPauseKeepsItsApprovals(t *testing.T) {
+	cs, _ := heldTool(t)
+	log := &holdLog{room: 1}
+	cs.deps.ApprovalChecker = func(context.Context, string, string, map[string]any) *tools.PendingToolInfo {
+		return &tools.PendingToolInfo{Reason: "r"}
+	}
+	cs.deps.HoldRecorder = log
+	ctx, cancel := context.WithCancel(context.Background())
+	in, out := make(chan StreamElement, 1), make(chan StreamElement)
+	in <- NewMessageElement(&types.Message{Role: core.RoleUser, Content: `{}`})
+	close(in)
+	done := make(chan error, 1)
+	go func() { done <- cs.Process(ctx, in, out) }()
+	<-out // the user's message
+	held := <-out
+	cancel()
+	require.ErrorIs(t, <-done, context.Canceled)
+	assert.Equal(t, []string{held.Message.ToolCalls[0].ID}, log.held)
 }
 
 // An agent step that waits again stores what its model was told of an answer,

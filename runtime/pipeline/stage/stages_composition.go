@@ -222,20 +222,23 @@ func (t *compositionTurn) run(run *compositionRun, before ...StreamElement) erro
 	if err != nil {
 		return fmt.Errorf("composition %q: %w", t.stage.name, err)
 	}
-	if err = t.pause(run, open, &from, before); err != nil {
+	delivered, err := t.pause(run, open, &from, before)
+	if !delivered {
 		undo()
 	}
 	return err
 }
 
-// pause sends before and what ends a turn that waits on open.
+// pause sends before and what ends a turn that waits on open. It reports whether
+// the message that holds the run was delivered: the transcript has it then,
+// whatever becomes of the rest.
 func (t *compositionTurn) pause(
 	run *compositionRun, open []*waitingCall, from *stepsRecord, before []StreamElement,
-) error {
+) (delivered bool, err error) {
 	before = append(before, standIns(t.held, open)...)
 	held, err := run.heldMessage(open)
 	if err != nil {
-		return err
+		return false, err
 	}
 	from.stamp(held)
 	t.held = held
@@ -243,7 +246,10 @@ func (t *compositionTurn) pause(
 	for _, call := range open {
 		pending.Meta.PendingTools = append(pending.Meta.PendingTools, call.Pending)
 	}
-	return t.send(append(before, NewMessageElement(held), pending)...)
+	if err := t.send(append(before, NewMessageElement(held))...); err != nil {
+		return false, err
+	}
+	return true, t.send(pending)
 }
 
 func (t *compositionTurn) send(elems ...StreamElement) error {

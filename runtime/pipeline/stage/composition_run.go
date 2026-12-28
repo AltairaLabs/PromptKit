@@ -121,6 +121,16 @@ func (e *recordedFailure) Is(target error) bool {
 	return e.outcome.Budget && target == limits.ErrBudgetExhausted
 }
 
+// spentAttemptError is the error of an attempt whose stored transcript already
+// reaches its round limit: going on with it fails the same way every time. It
+// reads and matches as the error it wraps.
+type spentAttemptError struct{ err error }
+
+func (e *spentAttemptError) Error() string { return e.err.Error() }
+
+// Unwrap returns the round limit's error.
+func (e *spentAttemptError) Unwrap() error { return e.err }
+
 // definitionHash identifies a composition's definition.
 func definitionHash(comp *composition.Composition) (string, error) {
 	raw, err := json.Marshal(comp)
@@ -316,8 +326,9 @@ func recordHolds(ctx context.Context, recorder HoldRecorder, open []*waitingCall
 // such as a provider's or the caller's cancel, the run can be continued as it
 // was, so they stay.
 func (r *compositionRun) withdrawHolds(ctx context.Context, recorder HoldRecorder, err error) {
-	var final *recordedFailure
-	if recorder == nil || !errors.As(err, &final) {
+	var refused *recordedFailure
+	var spent *spentAttemptError
+	if recorder == nil || (!errors.As(err, &refused) && !errors.As(err, &spent)) {
 		return
 	}
 	for _, w := range r.Waiting {
@@ -569,7 +580,7 @@ func (l *llmAttempt) goOn(policy *pipeline.ToolPolicy) (*types.Message, error) {
 	}
 	if policy.MaxRounds > 0 {
 		if rounds >= policy.MaxRounds {
-			return nil, &core.MaxRoundsError{Rounds: policy.MaxRounds}
+			return nil, &spentAttemptError{err: &core.MaxRoundsError{Rounds: policy.MaxRounds}}
 		}
 		policy.MaxRounds -= rounds
 	}
