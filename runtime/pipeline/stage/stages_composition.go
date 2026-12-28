@@ -241,10 +241,8 @@ func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamEleme
 	run.inbox.Open(run.ID, run.Events)
 	result, waits, err := t.stage.execute(t.ctx, run)
 	from := t.stage.collected.take()
-	if waits == nil {
-		run.inbox.Close(run.ID)
-	}
 	if err != nil && waits == nil {
+		run.inbox.Discard(run.ID)
 		run.withdrawHolds(t.ctx, t.stage.deps.HoldRecorder, err)
 		return err
 	}
@@ -254,12 +252,15 @@ func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamEleme
 	if waits == nil {
 		t.held = nil
 		reply := t.stage.resultMessage(result, &from)
-		stampEvents(reply, run.inbox.Accepted(run.ID))
+		stampEvents(reply, run.ID, run.inbox.Accepted(run.ID))
+		run.inbox.Keep(run.ID, true)
 		return t.send(append(before, NewMessageElement(reply))...)
 	}
 	if err := t.keepRun(run, waits, &from, before); err != nil {
+		run.inbox.Discard(run.ID)
 		return errors.Join(cutShort, err, t.ctx.Err())
 	}
+	run.inbox.Keep(run.ID, false)
 	return cutShort
 }
 

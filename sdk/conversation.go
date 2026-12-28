@@ -109,7 +109,8 @@ type Conversation struct {
 
 	// events is where the events the conversation's composition waits for are
 	// delivered (DeliverEvent).
-	events inbox.Inbox
+	events   inbox.Inbox
+	eventsMu sync.Mutex // one delivery at a time
 
 	// provider runs this conversation's prompt: the provider bound to the
 	// prompt's RFC 0017 `provider` key, or the agent provider. Resolved and
@@ -1138,7 +1139,7 @@ func (c *Conversation) wireComposition(pipelineCfg *intpipeline.Config) {
 	pipelineCfg.Events = &c.events
 	pipelineCfg.StepProviderResolver = stepProviderResolver(c.pack, c.config)
 	pipelineCfg.StepHookRegistry = c.config.stepHookRegistries()
-	pipelineCfg.SchemaResolver = c.schemaResolver()
+	pipelineCfg.SchemaResolver = pack.SchemaResolver(c.pack)
 }
 
 // buildPipelineWithParams builds a stage pipeline with explicit parameters.

@@ -218,6 +218,8 @@ const MetaWaitingSteps = "_waiting_steps"
 // WaitingStep is a step of a paused composition that waits for an event, or that
 // its host's executor (runtime/composition/steps) has not finished.
 type WaitingStep struct {
+	// Run is the ID of the composition's run.
+	Run string `json:"run"`
 	// Key names the attempt, as in "<run>/builds[api]#1", StepID the step's path
 	// and Attempt the number of the try.
 	Key     string `json:"key"`
@@ -237,6 +239,8 @@ const MetaAcceptedEvents = "_accepted_events"
 
 // AcceptedEvent is an event a step of a composition has taken.
 type AcceptedEvent struct {
+	// Run is the ID of the composition's run.
+	Run string `json:"run"`
 	// Step is the step's path, Event the event's name and ID the delivery's.
 	Step  string `json:"step"`
 	Event string `json:"event"`

@@ -23,10 +23,11 @@ func TestJSONSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	for doc, want := range map[string][]string{
-		`{"a": "x", "b": 1}`: nil,
-		`{"a": 1}`:           {"b is required", "a: Invalid type", "; "},
-		`null`:               {"Invalid type"},
-		`{`:                  {"reading the document: "},
+		`{"a": "x", "b": 1}`:      nil,
+		`{"a": 1}`:                {"b is required", "a: Invalid type", "; "},
+		`null`:                    {"Invalid type"},
+		`{`:                       {"not valid JSON"},
+		`{"a": "x", "b": 1} more`: {"not valid JSON"},
 	} {
 		err := s.Validate(json.RawMessage(doc))
 		if (err == nil) != (want == nil) {

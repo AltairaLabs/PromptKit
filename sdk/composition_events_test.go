@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -51,6 +52,7 @@ const approvalSchema = `{"$schema": "https://json-schema.org/draft/2020-12/schem
 type workingProvider struct {
 	*mock.Provider
 	during func(input string)
+	fail   error
 	mu     sync.Mutex
 	inputs []string
 }
@@ -66,6 +68,9 @@ func (p *workingProvider) Predict(
 	p.mu.Unlock()
 	if p.during != nil {
 		p.during(input)
+	}
+	if p.fail != nil {
+		return providers.PredictionResponse{}, p.fail
 	}
 	return providers.PredictionResponse{Content: strings.ToUpper(input)}, nil
 }
@@ -249,6 +254,7 @@ func TestDeliverEvent_AbandonedRun(t *testing.T) {
 	resp, err := conv.Send(ctx, `{"change": "c2"}`)
 	require.NoError(t, err)
 	require.Len(t, resp.PendingSteps(), 1, "the event was for the other run")
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d1", "ann", "")), "a repeat")
 	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d2", "bob", "")))
 	resp, err = conv.Resume(ctx)
 	require.NoError(t, err)
@@ -265,12 +271,17 @@ func TestDeliverEvent_SchemaMustResolve(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, err := OpenComposition(writeEventsPack(t, tt.schema), "nested", WithProvider(newWorkingProvider()))
 			require.ErrorContains(t, err, tt.want)
-			require.ErrorContains(t, err, `composition "nested": step "legal"`)
+			require.ErrorContains(t, err, `composition "approval": step "approval"`, "every composition of the pack is checked")
 		})
 	}
 	path := writeEventsPack(t, approvalSchema)
+	issues, err := ValidatePack(path, false)
+	require.NoError(t, err)
+	assert.Contains(t, fmt.Sprint(issues), "is not durable")
 	require.NoError(t, os.Remove(filepath.Join(filepath.Dir(path), "approval.json")))
-	_, err := OpenComposition(path, "approval", WithProvider(newWorkingProvider()))
+	_, err = OpenComposition(path, "approval", WithProvider(newWorkingProvider()))
+	require.ErrorIs(t, err, os.ErrNotExist)
+	_, err = ValidatePack(path, false)
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
@@ -321,4 +332,134 @@ func TestDeliverEvent_WithAStepExecutor(t *testing.T) {
 			assert.Equal(t, []string{"approval#1", "merge#1", "review#1"}, keys)
 		})
 	}
+}
+
+// A sender that retries an event a run has taken does not have it taken by the next
+// run, nor does one that names the run it is for.
+func TestDeliverEvent_RetryDoesNotReachTheNextRun(t *testing.T) {
+	ctx := context.Background()
+	store := statestore.NewMemoryStore()
+	path := writeEventsPack(t, approvalSchema)
+	p := newWorkingProvider()
+	open := func() *Conversation {
+		return openEvents(t, path, "approval", p, WithStateStore(store), WithConversationID("c"))
+	}
+	conv := open()
+	first, err := conv.Send(ctx, `{"change": "c1"}`, WithCompositionRunID("team/order/1"))
+	require.NoError(t, err)
+	require.Equal(t, "team/order/1", first.PendingSteps()[0].Run)
+	conv = open()
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d1", "sam", "")))
+	resp, err := conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, `"SAM"`, resp.Text())
+
+	_, err = conv.Send(ctx, `{"change": "c2"}`)
+	require.NoError(t, err)
+	named := approvedBy("d2", "sam", "")
+	named.Run = "team/order/1"
+	for _, conv := range []*Conversation{conv, open()} {
+		require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d1", "sam", "")))
+		require.ErrorIs(t, conv.DeliverEvent(ctx, named), ErrEventRejected)
+		resp, err = conv.Resume(ctx)
+		require.NoError(t, err)
+		require.Len(t, resp.PendingSteps(), 1, "c2 is not approved")
+	}
+}
+
+// Events that arrive together at a conversation just reopened each reach their step.
+func TestDeliverEvent_Concurrently(t *testing.T) {
+	ctx := context.Background()
+	store := statestore.NewMemoryStore()
+	path := writeEventsPack(t, approvalSchema)
+	open := func() *Conversation {
+		return openEvents(t, path, "services", newWorkingProvider(), WithStateStore(store), WithConversationID("c"))
+	}
+	services := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
+	input, _ := json.Marshal(map[string]any{"services": services})
+	_, err := open().Send(ctx, string(input))
+	require.NoError(t, err)
+	conv := open()
+	var wg sync.WaitGroup
+	for _, s := range services {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			assert.NoError(t, conv.DeliverEvent(ctx, approvedBy(s, s, "approvals["+s+"]")))
+		}()
+	}
+	wg.Wait()
+	resp, err := conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, resp.PendingSteps())
+
+	// While another holds the turn of a conversation that has not come to its run.
+	_, err = conv.Send(ctx, `{"services": ["x"]}`)
+	require.NoError(t, err)
+	conv = open()
+	release, ok := conv.turn.tryAcquire()
+	require.True(t, ok)
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("x", "x", "")))
+	release()
+	resp, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"by_service": {"x": {"approver": "x"}}}`, string(resp.CompositionOutput()))
+}
+
+// What waits is what the stored conversation says: not a run that another process has
+// finished, or that is no longer in the history.
+func TestDeliverEvent_HistoryDecides(t *testing.T) {
+	ctx := context.Background()
+	store := statestore.NewMemoryStore()
+	path := writeEventsPack(t, approvalSchema)
+	open := func() *Conversation {
+		return openEvents(t, path, "approval", newWorkingProvider(), WithStateStore(store), WithConversationID("c"))
+	}
+	here, there := open(), open()
+	_, err := here.Send(ctx, `{"change": "c1"}`)
+	require.NoError(t, err)
+	require.NoError(t, there.DeliverEvent(ctx, approvedBy("d1", "sam", "")))
+	_, err = there.Resume(ctx)
+	require.NoError(t, err)
+	require.ErrorIs(t, here.DeliverEvent(ctx, approvedBy("d2", "sam", "")), ErrEventRejected)
+
+	_, err = here.Send(ctx, `{"change": "c2"}`)
+	require.NoError(t, err)
+	require.NoError(t, here.Clear())
+	require.ErrorIs(t, here.DeliverEvent(ctx, approvedBy("d3", "sam", "")), ErrEventRejected)
+}
+
+// A new message that fails leaves the paused run, and the event it was given.
+func TestDeliverEvent_SurvivesAFailedSend(t *testing.T) {
+	ctx := context.Background()
+	p := newWorkingProvider()
+	conv := openEvents(t, writeEventsPack(t, approvalSchema), "approval", p)
+	_, err := conv.Send(ctx, `{"change": "c1"}`)
+	require.NoError(t, err)
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d1", "sam", "")))
+	p.fail = errors.New("provider down")
+	_, err = conv.Send(ctx, `{"change": "c2"}`)
+	require.ErrorIs(t, err, p.fail)
+	p.fail = nil
+	resp, err := conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, `"SAM"`, resp.Text())
+}
+
+// An event is not taken for a run that the pack at hand cannot go on with.
+func TestDeliverEvent_ChangedComposition(t *testing.T) {
+	ctx := context.Background()
+	store := statestore.NewMemoryStore()
+	path := writeEventsPack(t, approvalSchema)
+	open := func() *Conversation {
+		return openEvents(t, path, "approval", newWorkingProvider(), WithStateStore(store), WithConversationID("c"))
+	}
+	_, err := open().Send(ctx, `{"change": "c1"}`)
+	require.NoError(t, err)
+	changed := strings.Replace(eventsPack, `"input": "${approval.output.approver}"`, `"input": "${input.change}"`, 1)
+	require.NotEqual(t, eventsPack, changed)
+	require.NoError(t, os.WriteFile(path, []byte(changed), 0o600))
+	require.ErrorIs(t, open().DeliverEvent(ctx, approvedBy("d1", "sam", "")), ErrCompositionChanged)
+	require.NoError(t, os.WriteFile(path, []byte(eventsPack), 0o600))
+	require.NoError(t, open().DeliverEvent(ctx, approvedBy("d1", "sam", "")))
 }

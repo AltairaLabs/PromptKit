@@ -160,6 +160,27 @@ func definitionHash(comp *composition.Composition) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
+// startedWith returns ErrCompositionChanged unless comp is the composition the run
+// started with.
+func (r *compositionRun) startedWith(comp *composition.Composition) error {
+	definition, err := definitionHash(comp)
+	if err == nil && definition != r.Definition {
+		err = ErrCompositionChanged
+	}
+	return err
+}
+
+// CheckPausedComposition reports whether the run that held pauses can go on with
+// comp: it returns ErrCompositionChanged when the run started with another
+// definition, and nil when held pauses no run.
+func CheckPausedComposition(comp *composition.Composition, held *types.Message) error {
+	if comp == nil {
+		return nil
+	}
+	_, err := pausedRun(comp, held, nil)
+	return err
+}
+
 func newCompositionRun(comp *composition.Composition, input json.RawMessage) (*compositionRun, error) {
 	definition, err := definitionHash(comp)
 	if err != nil {
@@ -187,12 +208,8 @@ func pausedRun(
 	if err := json.Unmarshal([]byte(text), run); err != nil {
 		return nil, fmt.Errorf("reading the paused composition run: %w", err)
 	}
-	definition, err := definitionHash(comp)
-	if err != nil {
+	if err := run.startedWith(comp); err != nil {
 		return nil, err
-	}
-	if definition != run.Definition {
-		return nil, ErrCompositionChanged
 	}
 	for _, w := range run.Waiting {
 		for i := range w.Calls {
@@ -308,33 +325,15 @@ func (deps *CompositionExecutorDeps) awaitEvent(run *compositionRun, step *compo
 	if deps.Events == nil {
 		return nil, errors.New("this host cannot deliver events (CompositionExecutorDeps.Events)")
 	}
-	schema, err := EventSchema(step, deps.SchemaResolver)
+	wait, err := inbox.StepWait(step, deps.SchemaResolver)
 	if err != nil {
 		return nil, err
 	}
-	payload, ok := deps.Events.Await(run.ID, inbox.Wait{Step: step.ID, Event: step.Event, Schema: schema})
+	payload, ok := deps.Events.Await(run.ID, wait)
 	if !ok {
 		return nil, &eventPendingError{event: step.Event}
 	}
 	return payload, nil
-}
-
-// EventSchema resolves and compiles an await_event step's payload_schema.
-func EventSchema(
-	step *composition.Step, resolve func(path string) (json.RawMessage, error),
-) (*tools.JSONSchema, error) {
-	if resolve == nil {
-		return nil, fmt.Errorf("payload_schema %q: there is nothing to resolve it with", step.PayloadSchema)
-	}
-	raw, err := resolve(step.PayloadSchema)
-	if err != nil {
-		return nil, fmt.Errorf("payload_schema %q: %w", step.PayloadSchema, err)
-	}
-	schema, err := tools.CompileJSONSchema(raw)
-	if err != nil {
-		return nil, fmt.Errorf("payload_schema %q: %w", step.PayloadSchema, err)
-	}
-	return schema, nil
 }
 
 // stepPendingError is the error of an attempt the host's executor has not
@@ -359,8 +358,9 @@ func (r *compositionRun) askHost(
 	ctx context.Context, deps *CompositionExecutorDeps, a *engine.Attempt, answered *waitingCalls,
 ) (json.RawMessage, error) {
 	key := a.Key()
-	req := r.request(deps, a, answered != nil)
-	if !r.hand(key, &types.WaitingStep{Key: req.Key, StepID: req.StepID, Attempt: req.Attempt}) {
+	// Waiting for an event leaves nothing to lose: it always goes on.
+	req := r.request(deps, a, answered != nil || a.Step.Kind == composition.KindAwaitEvent)
+	if !r.hand(key, &types.WaitingStep{Run: r.ID, Key: req.Key, StepID: req.StepID, Attempt: req.Attempt}) {
 		return nil, stepPendingError{}
 	}
 	here := &inProcessRun{run: r, deps: deps, attempt: a, answered: answered}
@@ -389,7 +389,7 @@ func (r *compositionRun) askHost(
 			var event *eventPendingError
 			if errors.As(here.held, &event) {
 				r.hand(key, &types.WaitingStep{
-					Key: req.Key, StepID: req.StepID, Attempt: req.Attempt, Event: event.event})
+					Run: r.ID, Key: req.Key, StepID: req.StepID, Attempt: req.Attempt, Event: event.event})
 				return nil, here.held
 			}
 			r.hand(key, nil) // the conversation has what it waits for
@@ -674,7 +674,7 @@ func (r *compositionRun) unfinishedSteps(suspended *engine.SuspendedError) []typ
 		if !errors.As(w.Err, &event) && !errors.As(w.Err, new(stepPendingError)) {
 			continue
 		}
-		step := types.WaitingStep{Key: r.dispatchKey(w.Key()), StepID: w.StepID, Attempt: w.Attempt}
+		step := types.WaitingStep{Run: r.ID, Key: r.dispatchKey(w.Key()), StepID: w.StepID, Attempt: w.Attempt}
 		if event != nil {
 			step.Event = event.event
 		}
@@ -791,7 +791,7 @@ func (r *compositionRun) heldMessage(open []*waitingCall, unfinished []types.Wai
 		list, _ := json.Marshal(unfinished) // strings and numbers always marshal
 		msg.Meta[types.MetaWaitingSteps] = string(list)
 	}
-	stampEvents(msg, r.Events)
+	stampEvents(msg, r.ID, r.Events)
 	for _, call := range open {
 		msg.ToolCalls = append(msg.ToolCalls, types.MessageToolCall{
 			ID: call.ID, Name: call.Pending.ToolName, Args: call.Pending.RawArgs,
@@ -802,13 +802,13 @@ func (r *compositionRun) heldMessage(open []*waitingCall, unfinished []types.Wai
 
 // stampEvents puts the events a run's steps have taken on the message that pauses
 // or ends it, so that a repeated delivery is recognized.
-func stampEvents(msg *types.Message, taken map[string]inbox.Accepted) {
+func stampEvents(msg *types.Message, run string, taken map[string]inbox.Accepted) {
 	if len(taken) == 0 {
 		return
 	}
 	list := make([]types.AcceptedEvent, 0, len(taken))
 	for _, step := range slices.Sorted(maps.Keys(taken)) {
-		list = append(list, types.AcceptedEvent{Step: step, Event: taken[step].Event, ID: taken[step].ID})
+		list = append(list, types.AcceptedEvent{Run: run, Step: step, Event: taken[step].Event, ID: taken[step].ID})
 	}
 	raw, _ := json.Marshal(list) // strings always marshal
 	if msg.Meta == nil {

@@ -27,6 +27,9 @@ func CompileJSONSchema(schema json.RawMessage) (*JSONSchema, error) {
 
 // Validate reports how doc does not conform to the schema.
 func (s *JSONSchema) Validate(doc json.RawMessage) error {
+	if !json.Valid(doc) { // the validator reads the first value and ignores the rest
+		return errors.New("the document is not valid JSON")
+	}
 	result, err := s.schema.Validate(gojsonschema.NewBytesLoader(doc))
 	if err != nil {
 		return fmt.Errorf("reading the document: %w", err)

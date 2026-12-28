@@ -2,9 +2,14 @@
 package pack
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/inbox"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 
@@ -318,6 +323,44 @@ func validateCompositionSection(p *Pack) error {
 	res := p.ValidateCompositionsForRuntime(Supports)
 	if res.HasErrors() {
 		return &CompositionValidationError{Errors: res.Errors, Warnings: res.Warnings}
+	}
+	return nil
+}
+
+// validateEventSchemas refuses a pack with an await_event step whose payload_schema
+// cannot be read or compiled, in any of its compositions.
+func validateEventSchemas(p *Pack) error {
+	resolve := SchemaResolver(p)
+	for _, name := range slices.Sorted(maps.Keys(p.Compositions)) {
+		if comp := p.Compositions[name]; comp != nil {
+			if err := checkEventSchemas(comp.Steps, resolve); err != nil {
+				return fmt.Errorf("composition %q: %w", name, err)
+			}
+		}
+	}
+	return nil
+}
+
+// SchemaResolver reads the schemas a pack's compositions name, beside the pack. It is
+// nil for a pack that was not read from a file.
+func SchemaResolver(p *Pack) func(path string) (json.RawMessage, error) {
+	if p == nil || p.FilePath == "" {
+		return nil
+	}
+	return stage.NewFileSchemaResolver(filepath.Dir(p.FilePath))
+}
+
+// checkEventSchemas checks the await_event steps of within, nested ones included.
+func checkEventSchemas(within []*composition.Step, resolve func(string) (json.RawMessage, error)) error {
+	for _, step := range within {
+		if step.Kind == composition.KindAwaitEvent {
+			if _, err := inbox.StepWait(step, resolve); err != nil {
+				return fmt.Errorf("step %q: %w", step.ID, err)
+			}
+		}
+		if err := checkEventSchemas(composition.NestedSteps(step), resolve); err != nil {
+			return err
+		}
 	}
 	return nil
 }

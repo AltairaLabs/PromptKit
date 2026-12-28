@@ -4,13 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
-	"strings"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/inbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/pack"
 )
 
 // ErrEventRejected is matched by [Conversation.DeliverEvent]'s error for an event
@@ -20,11 +19,16 @@ var ErrEventRejected = inbox.ErrRejected
 
 // EventDelivery is an event for a composition's await_event step.
 type EventDelivery struct {
-	// ID is chosen by the sender and names the delivery. Sending it again with the
-	// same ID is safe: once accepted, a repeat is accepted and does nothing.
+	// ID is chosen by the sender and names the delivery in the conversation. Sending
+	// it again with the same ID is safe: once accepted, a repeat is accepted and does
+	// nothing.
 	ID string
 	// Event is the event's name, as the step's event has it.
 	Event string
+	// Run is the ID of the composition's run the event is for ([types.WaitingStep]).
+	// Give it when the sender may be late: without it the event is for whichever run
+	// waits when it arrives.
+	Run string
 	// Step is the path of the step the event is for, such as "approvals[api]"
 	// ([types.WaitingStep].StepID). It may be left empty when only one step waits
 	// for the event.
@@ -42,7 +46,8 @@ type EventDelivery struct {
 // which goes on with the run. An error matching [ErrEventRejected] means that no
 // step takes it: it came too early or too late, several steps wait for the event
 // and it names none, or its payload does not conform to the schema. Events are not
-// kept for a step that is yet to wait.
+// kept for a step that is yet to wait. [ErrCompositionChanged] means that the pack's
+// composition is not the one the run started with: nothing was delivered.
 //
 // It can be called while a turn runs, and answers at once. An accepted event is
 // stored with the conversation when the turn that goes on with the run ends, as a
@@ -61,74 +66,79 @@ func (c *Conversation) DeliverEvent(ctx context.Context, event EventDelivery) er
 	if err := c.validateMessageSize(len(payload)); err != nil {
 		return err
 	}
-	if release, free := c.turn.tryAcquire(); free {
+	d := &inbox.Delivery{ID: event.ID, Event: event.Event, Run: event.Run, Step: event.Step, Payload: payload}
+
+	c.eventsMu.Lock()
+	defer c.eventsMu.Unlock()
+	release, free := c.turn.tryAcquire()
+	if free {
 		defer release()
-		// Between turns the conversation's history says what waits: another process
-		// may have run its last turn.
-		history, err := c.settlementHistory(ctx)
-		if err != nil {
-			return err
-		}
-		if repeatedEvent(history, &event) {
-			return nil
-		}
+	}
+	history, err := c.settlementHistory(ctx)
+	if err != nil {
+		return err
+	}
+	if repeatedEvent(history, d) {
+		return nil
+	}
+	// Between turns the history says what waits: another process may have run the
+	// last turn, or the history may have been cleared. So it does for a conversation
+	// just reopened, whose turn has not come to the composition. Otherwise the turn
+	// that runs knows better.
+	if free || c.events.Empty() {
 		if err := c.awaitStoredEvents(history); err != nil {
 			return err
 		}
 	}
-	return c.events.Deliver(&inbox.Delivery{ID: event.ID, Event: event.Event, Step: event.Step, Payload: payload})
+	return c.events.Deliver(d)
 }
 
-// repeatedEvent reports whether the last composition in history had taken event.
-func repeatedEvent(history []types.Message, event *EventDelivery) bool {
-	last := lastReply(history)
-	if last == nil {
-		return false
-	}
-	for _, a := range last.AcceptedEvents() {
-		if a.ID == event.ID && a.Event == event.Event && (event.Step == "" || event.Step == a.Step) {
-			return true
+// repeatedEvent reports whether a composition in history had taken d.
+func repeatedEvent(history []types.Message, d *inbox.Delivery) bool {
+	for i := range history {
+		for _, a := range history[i].AcceptedEvents() {
+			if d.Repeats(a.Run, a.Step, a.Event, a.ID) {
+				return true
+			}
 		}
 	}
 	return false
 }
 
-// awaitStoredEvents registers what the composition that history ends in waits for.
+// awaitStoredEvents has the inbox wait for what the composition that history ends in
+// waits for, or for nothing.
 func (c *Conversation) awaitStoredEvents(history []types.Message) error {
 	last := lastReply(history)
 	if last == nil {
+		c.events.Restore("", nil)
 		return nil
 	}
 	taken := map[string]bool{} // while the turn that stored the run still ran
 	for _, a := range last.AcceptedEvents() {
 		taken[a.Step] = true
 	}
+	run := ""
+	var waits []inbox.Wait
 	for _, waiting := range last.WaitingSteps() {
 		if waiting.Event == "" || taken[waiting.StepID] {
 			continue
+		}
+		// Resume would refuse the run too.
+		if err := stage.CheckPausedComposition(c.config.activeComposition, last); err != nil {
+			return err
 		}
 		step := composition.StepAt(c.config.activeComposition, waiting.StepID)
 		if step == nil {
 			return fmt.Errorf("step %q: %w", waiting.StepID, ErrCompositionChanged)
 		}
-		schema, err := stage.EventSchema(step, c.schemaResolver())
+		wait, err := inbox.StepWait(step, pack.SchemaResolver(c.pack))
 		if err != nil {
 			return fmt.Errorf("step %q: %w", waiting.StepID, err)
 		}
-		run, _, _ := strings.Cut(waiting.Key, "/")
-		c.events.Open(run, nil)
-		c.events.Await(run, inbox.Wait{Step: waiting.StepID, Event: waiting.Event, Schema: schema})
+		run, waits = waiting.Run, append(waits, wait)
 	}
+	c.events.Restore(run, waits)
 	return nil
-}
-
-// schemaResolver reads the schemas a composition's steps name, beside the pack. It
-// is nil for a pack that was not read from a file.
-func (c *Conversation) schemaResolver() func(path string) (json.RawMessage, error) {
-	if c.pack == nil || c.pack.FilePath == "" {
-		return nil
-	}
-	return stage.NewFileSchemaResolver(filepath.Dir(c.pack.FilePath))
 }
 
 // lastReply is the last assistant message in msgs, or nil.

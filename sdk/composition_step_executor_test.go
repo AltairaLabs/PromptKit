@@ -36,10 +36,12 @@ type journal struct {
 	started map[string]steps.Request
 	results map[string][]byte
 	worked  map[string]int
+	waited  map[string]bool // left pending by inProcess
 }
 
 func newJournal() *journal {
-	return &journal{started: map[string]steps.Request{}, results: map[string][]byte{}, worked: map[string]int{}}
+	return &journal{started: map[string]steps.Request{}, results: map[string][]byte{}, worked: map[string]int{},
+		waited: map[string]bool{}}
 }
 
 // finish records a result, as a worker reports it.
@@ -90,7 +92,7 @@ func (e *journalExecutor) ExecuteStep(
 	if !e.inProcess(req) {
 		return &steps.Result{Status: steps.StatusPending}, nil
 	}
-	if begun && !mine {
+	if (begun && !mine) || (e.waited[req.Key] && !req.Continues) {
 		result := &steps.Result{Status: steps.StatusInterrupted}
 		raw, err := json.Marshal(result)
 		e.mu.Lock()
@@ -109,6 +111,7 @@ func (e *journalExecutor) ExecuteStep(
 	defer e.mu.Unlock()
 	if result.Status == steps.StatusPending {
 		delete(e.started, req.Key)
+		e.waited[req.Key] = true
 		e.worked[req.Key]--
 		return result, nil
 	}

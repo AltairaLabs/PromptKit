@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 )
 
@@ -84,27 +85,109 @@ func TestInbox_Deliver(t *testing.T) {
 
 func TestInbox_Runs(t *testing.T) {
 	var b Inbox
+	if !b.Empty() {
+		t.Error("a new inbox is not empty")
+	}
 	w := Wait{Step: "s", Event: "e", Schema: number(t)}
 	other := Wait{Step: "o", Event: "o", Schema: number(t)}
-	b.Open("r", map[string]Accepted{"s": {ID: "1", Event: "e", Payload: json.RawMessage(`1`)}})
+	one := json.RawMessage(`1`)
+	b.Open("r", map[string]Accepted{"s": {ID: "1", Event: "e", Payload: one}})
+	if b.Empty() {
+		t.Error("an inbox with a run is empty")
+	}
 	waits(t, &b, "r", w, "1")
 	waits(t, &b, "r", other, "")
 	b.Open("r", map[string]Accepted{"s": {ID: "2", Event: "e", Payload: json.RawMessage(`2`)}})
 	waits(t, &b, "r", w, "1") // what was accepted stays
 
-	b.Close("older")
-	accepted(t, &b, Delivery{ID: "3", Event: "o", Payload: json.RawMessage(`3`)})
-	b.Close("r")
-	accepted(t, &b, Delivery{ID: "3", Event: "o"})
+	b.Keep("older", true)
+	b.Discard("older")
+	rejected(t, &b, Delivery{ID: "3", Event: "o", Run: "older", Payload: one}, `no step waits for "o"`)
+	accepted(t, &b, Delivery{ID: "3", Event: "o", Run: "r", Payload: one})
 	waits(t, &b, "r", Wait{Step: "late", Event: "l", Schema: number(t)}, "")
-	b.Close("r")
-	rejected(t, &b, Delivery{ID: "4", Event: "l", Payload: json.RawMessage(`4`)}, `no step waits for "l"`)
+	b.Keep("r", false)
+	b.Keep("r", true)
+	rejected(t, &b, Delivery{ID: "4", Event: "l", Payload: one}, `no step waits for "l"`)
 
+	// The next run has none of it, but a repeat is one still.
 	b.Open("next", nil)
-	rejected(t, &b, Delivery{ID: "3", Event: "o", Payload: json.RawMessage(`3`)}, `no step waits for "o"`)
-	waits(t, &b, "next", w, "")
-	if got := b.Accepted("next"); got != nil {
+	if got := b.Accepted("next"); len(got) != 0 {
 		t.Errorf("the next run has the events of the one before: %v", got)
+	}
+	waits(t, &b, "next", other, "")
+	accepted(t, &b, Delivery{ID: "3", Event: "o", Payload: one})
+	rejected(t, &b, Delivery{ID: "3", Event: "o", Run: "older", Payload: one}, `no step waits for "o"`)
+	waits(t, &b, "next", other, "")
+}
+
+// A run that fails before it is stored gives way to the one it took over from, with
+// what that one had been given. One that was stored does not.
+func TestInbox_DiscardedRun(t *testing.T) {
+	w := Wait{Step: "s", Event: "e", Schema: number(t)}
+	for name, stored := range map[string]bool{"failed": false, "stored": true} {
+		var b Inbox
+		b.Open("a", nil)
+		waits(t, &b, "a", w, "")
+		b.Keep("a", false)
+		accepted(t, &b, Delivery{ID: "1", Event: "e", Payload: json.RawMessage(`1`)})
+		b.Open("b", nil)
+		waits(t, &b, "b", w, "")
+		if stored {
+			b.Keep("b", false)
+		}
+		b.Discard("b")
+		rejected(t, &b, Delivery{ID: "2", Event: "e", Payload: json.RawMessage(`2`)}, `no step waits for "e"`)
+		if got := len(b.Accepted("a")); (got == 1) == stored {
+			t.Errorf("%s: run a has %d events", name, got)
+		}
+	}
+}
+
+// Restore replaces what waits by what the history says, without a step that has been
+// given its event since.
+func TestInbox_Restore(t *testing.T) {
+	var b Inbox
+	w, other := Wait{Step: "s", Event: "e", Schema: number(t)}, Wait{Step: "o", Event: "o", Schema: number(t)}
+	one := json.RawMessage(`1`)
+	b.Restore("r", []Wait{w, other})
+	accepted(t, &b, Delivery{ID: "1", Event: "e", Payload: one})
+	b.Restore("r", []Wait{w})
+	rejected(t, &b, Delivery{ID: "2", Event: "e", Payload: one}, `no step waits for "e"`)
+	rejected(t, &b, Delivery{ID: "2", Event: "o", Payload: one}, `no step waits for "o"`)
+	waits(t, &b, "r", w, "1")
+	b.Restore("r", []Wait{other})
+	b.Restore("", nil)
+	rejected(t, &b, Delivery{ID: "2", Event: "o", Payload: one}, `no step waits for "o"`)
+	if b.Accepted("r") != nil {
+		t.Error("the run is still there")
+	}
+}
+
+func TestStepWait(t *testing.T) {
+	step := &composition.Step{ID: "s", Event: "e", PayloadSchema: "p.json"}
+	resolve := func(raw string, err error) func(string) (json.RawMessage, error) {
+		return func(path string) (json.RawMessage, error) {
+			if path != "p.json" {
+				t.Errorf("resolved %q", path)
+			}
+			return json.RawMessage(raw), err
+		}
+	}
+	gone := errors.New("gone")
+	w, err := StepWait(step, resolve(`{"type": "number"}`, nil))
+	if err != nil || w.Step != "s" || w.Event != "e" || w.Schema.Validate(json.RawMessage(`"x"`)) == nil {
+		t.Errorf("StepWait = %+v, %v", w, err)
+	}
+	if _, err := StepWait(step, resolve("", gone)); !errors.Is(err, gone) {
+		t.Errorf("err = %v, want %v", err, gone)
+	}
+	for want, r := range map[string]func(string) (json.RawMessage, error){
+		`payload_schema "p.json": there is nothing to read it with`: nil,
+		`payload_schema "p.json": the schema is empty`:              resolve("", nil),
+	} {
+		if _, err := StepWait(step, r); err == nil || err.Error() != want {
+			t.Errorf("err = %v, want %q", err, want)
+		}
 	}
 }
 

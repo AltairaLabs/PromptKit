@@ -216,7 +216,7 @@ Waits until an event from outside is delivered to the run, such as a person's ap
   args: { approver: "${approval.output.approver}" }
 ```
 
-See [Waiting for an event](#waiting-for-an-event) for how a host delivers one. A composition whose `payload_schema` cannot be read or compiled does not open.
+See [Waiting for an event](#waiting-for-an-event) for how a host delivers one. A pack does not open when the `payload_schema` of any such step cannot be read or compiled.
 
 ## Inputs and References
 
@@ -437,9 +437,11 @@ resp, err := conv.Resume(ctx)
 - An event is accepted or rejected at once, while a turn runs too. A rejected one is not kept: the sender can send it again later.
 - It is rejected when no step waits for it, whether it came too early or too late, and when its payload does not conform to `payload_schema`. The step keeps waiting.
 - When several steps wait for one event, as the items of a `foreach` do, `Step` has to name one, such as `approvals[api]`. It is the pending step's `StepID`.
-- Sending an accepted event again with the same `ID` is accepted and does nothing, so a sender that lost the answer can retry.
+- Sending an accepted event again with the same `ID` is accepted and does nothing, so a sender that lost the answer can retry. An `ID` is good for one event in the conversation.
+- Without `Run`, an event is for whichever run waits when it arrives. Give the sender the pending step's `Run` to send back, and an approval of one run cannot be taken for a later one.
 - With a state store, another process can reopen the conversation, deliver the event and call `Resume`. An accepted event is stored when that `Resume` ends. A host that must not lose one keeps it in a journal of its own, with a step executor.
 - A new `Send` abandons the run, and its events with it.
+- `DeliverEvent` fails with `sdk.ErrCompositionChanged` when the pack's composition is not the one the run started with. Nothing was delivered.
 
 ---
 

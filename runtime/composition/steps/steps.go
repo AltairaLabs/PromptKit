@@ -85,7 +85,7 @@ type Request struct {
 	// the beginning. For an attempt that has returned StatusPending from inProcess
 	// before, that means what it had done was lost with the process, before the
 	// conversation stored it: running it again could repeat tool calls it made, so
-	// return StatusInterrupted.
+	// return StatusInterrupted. An await_event step always continues: it only waits.
 	Continues bool `json:"continues,omitempty"`
 	// Caller is who the conversation acts for, and Origin the conversation the
 	// run belongs to.

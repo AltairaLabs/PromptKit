@@ -1040,27 +1040,8 @@ func compactor(cfg *Config) stage.CompactionStrategy {
 	return buildCompactionStrategy(cfg)
 }
 
-// checkEventSchemas refuses a composition with an await_event step whose
-// payload_schema cannot be used: its events could not be checked.
-func checkEventSchemas(within []*composition.Step, resolve func(string) (json.RawMessage, error)) error {
-	for _, step := range within {
-		if step.Kind == composition.KindAwaitEvent {
-			if _, err := stage.EventSchema(step, resolve); err != nil {
-				return fmt.Errorf("step %q: %w", step.ID, err)
-			}
-		}
-		if err := checkEventSchemas(composition.NestedSteps(step), resolve); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // buildCompositionStages returns the stage that runs the active composition.
-func buildCompositionStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage, error) {
-	if err := checkEventSchemas(cfg.ActiveComposition.Steps, cfg.SchemaResolver); err != nil {
-		return nil, fmt.Errorf("composition %q: %w", cfg.CompositionName, err)
-	}
+func buildCompositionStages(cfg *Config, turnState *stage.TurnState) []stage.Stage {
 	// Composition mode (RFC 0010): replace the LLM ProviderStage with a
 	// CompositionStage that executes the composition graph.
 	deps := stage.CompositionExecutorDeps{
@@ -1115,13 +1096,13 @@ func buildCompositionStages(cfg *Config, turnState *stage.TurnState) ([]stage.St
 		name = "composition"
 	}
 	cs := stage.NewCompositionStageWithRecorder(name, cfg.ActiveComposition, deps, stage.NewCompositionRecorder())
-	return []stage.Stage{cs}, nil
+	return []stage.Stage{cs}
 }
 
 // buildProviderStages returns the appropriate provider stage(s) based on config.
 func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage, error) {
 	if cfg.ActiveComposition != nil {
-		return buildCompositionStages(cfg, turnState)
+		return buildCompositionStages(cfg, turnState), nil
 	}
 	if cfg.StreamInputProvider != nil {
 		// ASM mode: Direct audio streaming to LLM

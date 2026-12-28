@@ -63,6 +63,12 @@ func Load(path string, opts ...LoadOptions) (*Pack, error) {
 	}
 	pack.FilePath = absPath
 
+	// RFC 0019: the schemas of the events its compositions wait for, which are
+	// beside the pack.
+	if err := validateEventSchemas(pack); err != nil {
+		return nil, err
+	}
+
 	return pack, nil
 }
 

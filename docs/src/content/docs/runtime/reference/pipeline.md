@@ -39,11 +39,11 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
 - [Variables](<#variables>)
 - [func BatchEmbeddingTexts\(texts \[\]string, batchSize int\) \[\]\[\]string](<#BatchEmbeddingTexts>)
 - [func BudgetTokensFor\(p providers.Provider\) int](<#BudgetTokensFor>)
+- [func CheckPausedComposition\(comp \*composition.Composition, held \*types.Message\) error](<#CheckPausedComposition>)
 - [func CompositionEngineLimits\(deps CompositionExecutorDeps\) limits.Limits](<#CompositionEngineLimits>)
 - [func CosineSimilarity\(a, b \[\]float32\) float64](<#CosineSimilarity>)
 - [func DefaultToolSearchLine\(groups \[\]ToolGroup\) string](<#DefaultToolSearchLine>)
 - [func DescribeCapabilities\(stage Stage\) string](<#DescribeCapabilities>)
-- [func EventSchema\(step \*composition.Step, resolve func\(path string\) \(json.RawMessage, error\)\) \(\*tools.JSONSchema, error\)](<#EventSchema>)
 - [func ExcludeFromModelContext\(msgs \[\]types.Message\) \[\]types.Message](<#ExcludeFromModelContext>)
 - [func IsTranscriptMessage\(elem \*StreamElement\) bool](<#IsTranscriptMessage>)
 - [func ModelContextMask\(msgs \[\]types.Message\) \[\]bool](<#ModelContextMask>)
@@ -800,6 +800,15 @@ func BudgetTokensFor(p providers.Provider) int
 
 BudgetTokensFor returns p's context window, or DefaultBudgetTokens when it reports none.
 
+<a name="CheckPausedComposition"></a>
+## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L176>)
+
+```go
+func CheckPausedComposition(comp *composition.Composition, held *types.Message) error
+```
+
+CheckPausedComposition reports whether the run that held pauses can go on with comp: it returns ErrCompositionChanged when the run started with another definition, and nil when held pauses no run.
+
 <a name="CompositionEngineLimits"></a>
 ## func [CompositionEngineLimits](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L55>)
 
@@ -843,15 +852,6 @@ func DescribeCapabilities(stage Stage) string
 ```
 
 DescribeCapabilities returns a human\-readable description of a stage's capabilities. Useful for debugging and logging.
-
-<a name="EventSchema"></a>
-## func [EventSchema](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L323-L325>)
-
-```go
-func EventSchema(step *composition.Step, resolve func(path string) (json.RawMessage, error)) (*tools.JSONSchema, error)
-```
-
-EventSchema resolves and compiles an await\_event step's payload\_schema.
 
 <a name="ExcludeFromModelContext"></a>
 ## func [ExcludeFromModelContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/history_aliases.go#L19>)
