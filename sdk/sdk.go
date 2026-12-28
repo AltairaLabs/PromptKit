@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/eventlog"
+
 	"github.com/google/uuid"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/a2a"
@@ -942,8 +944,8 @@ func initInternalStateStore(conv *Conversation, cfg *config) error {
 		initialVars = make(map[string]string)
 	}
 
-	if _, lists := store.(statestore.ListAccessor); !lists && awaitsEvents(cfg.activeComposition) {
-		return fmt.Errorf("composition %q: %w", cfg.compositionName, errNoEventStore)
+	if err := (&eventlog.Log{Store: store, Composition: cfg.activeComposition}).Check(); err != nil {
+		return fmt.Errorf("composition %q: %w", cfg.compositionName, err)
 	}
 
 	// Build pipeline once during initialization (note: pipeline doesn't capture variables anymore)
