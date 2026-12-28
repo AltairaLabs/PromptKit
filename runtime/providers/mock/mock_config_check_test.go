@@ -48,6 +48,11 @@ func TestNewFileMockRepository_RejectsUnknownKeys(t *testing.T) {
 			body: "selfplay:\n  p1:\n    steps:\n      a:\n        parts:\n          - type: text\n            txt: hi\n",
 			want: []string{`selfplay.p1.steps.a.parts[0]: unknown key "txt"`, "valid: audio_url"},
 		},
+		{
+			name: "typo in one round of a step",
+			body: "scenarios:\n  s1:\n    steps:\n      a:\n        - hi\n        - contnet: hi\n",
+			want: []string{`scenarios.s1.steps.a[1]: unknown key "contnet"`, "valid: audio_file"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -180,6 +180,14 @@ v1.11.0 also defines durable compositions (RFC 0019), which PromptKit does not r
 | Switch on `composition.StepKind` in your own code | a pack can now hold `KindForeach`, whose inner step is in `Step.Step` | handle the kind; `composition.NestedSteps` gives the steps inside a step |
 | Have a `parallel` step with a `reduce.strategy` other than `append`, `replace` or `barrier` | the step fails before its branches run; before, they ran and the merged output was `null` | use one of the three |
 
+### Mock provider: an `agent` step with tools follows its `steps:` entry
+
+The mock provider ignored the `steps:` map for a composition step that was offered tools, and answered from `turns:`. It now follows the step's entry, which can also be a list with one item per round. See [per-step responses](/concepts/compositions/#mock-responses-per-step-responses).
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Have both a `steps:` entry and `turns:` for an `agent` step with tools | the step follows its `steps:` entry | delete the entry if you meant `turns:` |
+
 ### Voice: a sound of listening while the caller speaks
 
 `sdk.WithBackchannel` plays a short "mm-hm" when the caller of a realtime voice session pauses in the middle of a turn. It is off by default. See [Say "mm-hm" while the caller speaks](/sdk/how-to/voice/play-backchannels/).

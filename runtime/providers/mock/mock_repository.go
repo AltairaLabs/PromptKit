@@ -41,6 +41,7 @@ type ResponseParams struct {
 	PersonaID  string // Optional: ID of the persona for selfplay user responses
 	ArenaRole  string // Optional: Role in arena (e.g., "self_play_user")
 	StepID     string // Optional: Composition step ID for per-step mock responses
+	Round      int    // Optional: the step's 1-indexed model call, for a step whose entry scripts several
 }
 
 // Turn represents a structured mock response that may include tool calls and multimodal content.
@@ -169,7 +170,13 @@ type ScenarioConfig struct {
 	// Step-specific responses keyed by composition step ID.
 	// When ResponseParams.StepID is set and matches a key here, this entry is
 	// returned ahead of any turn-number lookup. Supports the same string or
-	// structured Turn formats as Turns entries.
+	// structured Turn formats as Turns entries, or a list of them, one for
+	// each time the step calls the model (ResponseParams.Round). A step that
+	// calls it again after its last entry gets that entry without its
+	// tool_calls, so a single entry makes its calls and then answers; when that
+	// leaves nothing to say, the lookup goes on to Turns and the defaults.
+	// Rounds are counted by the model's replies in the request, so compaction
+	// that drops replies (stage.CollapsePairs) repeats one.
 	Steps map[string]interface{} `yaml:"steps,omitempty"`
 }
 
@@ -342,7 +349,8 @@ func (r *FileMockRepository) getScenarioTurnResponse(params *ResponseParams, sce
 
 // getScenarioStepResponse attempts to get a step-specific response from a scenario.
 // It is called when params.StepID is non-empty and the resolved scenario has a
-// Steps map. Uses the same parseTurnResponse path as turn-number entries.
+// Steps map. Uses the same parseTurnResponse path as turn-number entries, on
+// the entry for the step's round (see ScenarioConfig.Steps).
 func (r *FileMockRepository) getScenarioStepResponse(params *ResponseParams, scenario *ScenarioConfig) *Turn {
 	if params.StepID == "" || len(scenario.Steps) == 0 {
 		return nil
@@ -353,6 +361,15 @@ func (r *FileMockRepository) getScenarioStepResponse(params *ResponseParams, sce
 		logger.Debug("No step-specific response found", "step_id", params.StepID)
 		return nil
 	}
+	rounds, scripted := stepResponse.([]interface{})
+	if !scripted {
+		rounds = []interface{}{stepResponse}
+	}
+	if len(rounds) == 0 {
+		return nil
+	}
+	round := max(params.Round, 1)
+	stepResponse = rounds[min(round, len(rounds))-1]
 
 	logger.Debug("Using scenario+step specific response",
 		"scenario_id", params.ScenarioID,
@@ -363,6 +380,12 @@ func (r *FileMockRepository) getScenarioStepResponse(params *ResponseParams, sce
 	if err != nil {
 		logger.Debug("Failed to parse step response", "error", err)
 		return nil
+	}
+	if round > len(rounds) && turn.Type == turnTypeToolCalls {
+		if turn.streamedText() == "" && len(turn.Parts) == 0 {
+			return nil
+		}
+		turn.Type, turn.ToolCalls = turnTypeText, nil
 	}
 	return turn
 }

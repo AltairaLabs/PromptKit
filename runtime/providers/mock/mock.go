@@ -299,10 +299,22 @@ func (m *Provider) buildResponseParams(req providers.PredictionRequest) Response
 		}
 		if stepID, ok := req.Metadata["composition_step_id"].(string); ok {
 			params.StepID = stepID
+			params.Round = 1 + assistantMessages(req.Messages)
 		}
 	}
 
 	return params
+}
+
+// assistantMessages counts the model's replies in a conversation.
+func assistantMessages(messages []types.Message) int {
+	n := 0
+	for i := range messages {
+		if messages[i].Role == "assistant" {
+			n++
+		}
+	}
+	return n
 }
 
 // logStreamRequest logs debug information for the stream request
