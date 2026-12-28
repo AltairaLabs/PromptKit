@@ -2,6 +2,7 @@ package evals
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -244,13 +245,30 @@ func ExtractToolCalls(messages []types.Message) []ToolCallRecord {
 			continue
 		}
 		for _, tc := range messages[i].ToolCalls {
-			toolCalls = append(toolCalls, buildToolCallRecord(tc, i, results[call]))
-			toolCalls = append(toolCalls, nestedCallRecords(i, results[call])...)
+			result := results[call]
 			call++
+			if result == nil && askedAgain(messages, i, tc.ID) {
+				continue
+			}
+			toolCalls = append(toolCalls, buildToolCallRecord(tc, i, result))
+			toolCalls = append(toolCalls, nestedCallRecords(i, result)...)
 		}
 		toolCalls = append(toolCalls, nestedCallRecords(i, &messages[i])...)
 	}
 	return toolCalls
+}
+
+// askedAgain reports whether a paused composition's message at index at makes the
+// call id, and a later pause of the run makes it again: each pause lists every call
+// the run still waits on (types.MetaCompositionRun).
+func askedAgain(messages []types.Message, at int, id string) bool {
+	if messages[at].Meta[types.MetaCompositionRun] == nil {
+		return false
+	}
+	return slices.ContainsFunc(messages[at+1:], func(m types.Message) bool {
+		return m.Meta[types.MetaCompositionRun] != nil &&
+			slices.ContainsFunc(m.ToolCalls, func(tc types.MessageToolCall) bool { return tc.ID == id })
+	})
 }
 
 // ExtractWorkflowExtras pulls workflow metadata from message Meta fields.

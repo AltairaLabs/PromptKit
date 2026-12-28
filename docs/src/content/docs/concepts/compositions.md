@@ -222,7 +222,7 @@ modifiers:
   retry: {}
 ```
 
-A step with `retry` gets the number of attempts the host's runtime sets: `Limits.RetryAttempts` (`sdk.WithLimits`, or `stage.CompositionExecutorDeps.Limits`), 3 by default. A step without it runs once. The step runs again after an error, and the last error is returned when the attempts run out. An attempt that failed at a resource limit, an error that matches `limits.ErrBudgetExhausted` such as an agent step that reached its round limit, is not retried: another attempt would spend past the limit. Nor is a step whose tool call is held for approval (an agent step's error matches `stage.ErrCompositionToolNeedsApproval`; a tool step's reads `a tool step cannot wait for approval`): another attempt meets the same hold. Parallel branches retry independently.
+A step with `retry` gets the number of attempts the host's runtime sets: `Limits.RetryAttempts` (`sdk.WithLimits`, or `stage.CompositionExecutorDeps.Limits`), 3 by default. A step without it runs once. The step runs again after an error, and the last error is returned when the attempts run out. An attempt that failed at a resource limit, an error that matches `limits.ErrBudgetExhausted` such as an agent step that reached its round limit, is not retried: another attempt would spend past the limit. A tool call held for approval does not fail the step, so it uses no attempt (see [Tool calls that wait](#tool-calls-that-wait)). Parallel branches retry independently.
 
 `retry.max_attempts` is a deprecated pack cap (RFC 0020) and limits nothing by default. When the host sets `UsePackLimits` (on `Limits` or on `ToolPolicy`), it can lower the runtime's count but never raise it.
 
@@ -373,6 +373,31 @@ fmt.Println(string(resp.CompositionOutput()))
 
 ---
 
+## Tool calls that wait
+
+A tool call in a step can need an approval (`OnToolAsync`) or a client's answer, as one in a normal turn can. This covers a `tool` step's call and the calls an `agent` step's model makes, for every item of a `foreach`.
+
+`Send` runs every step that does not follow the waiting one, then returns with the held calls in `PendingTools()` or `ClientTools()`. Answer them, and continue as after any held turn:
+
+```go
+resp, err := conv.Send(ctx, `{"payees": ["ann", "bob"]}`)
+for _, call := range resp.PendingTools() {
+    conv.ResolveTool(ctx, call.ID) // or RejectTool
+}
+resp, err = conv.Continue(ctx)
+```
+
+- Steps that finished do not run again, and a step that waited goes on from where it stopped.
+- You can answer some calls and continue. The others are returned again.
+- A rejected call is told to an `agent` step's model. It fails a `tool` step, whose call it was.
+- The paused run is stored with the conversation, results of its finished steps included, so a conversation resumed from its state store in another process can continue it.
+- If the composition's definition has changed since, `Continue` fails.
+- A new `Send` abandons the paused run.
+
+A host that builds a step executor itself (`stage.NewCompositionStepExecutor`) has no conversation to hold the call in, so there the step fails with `stage.ErrCompositionToolNeedsApproval`.
+
+---
+
 ## Runs that wait
 
 A host that runs the engine itself (`runtime/composition/engine`) can let a step wait for something outside the run, such as an approval, and go on later, in another process if it likes. The host stores the run. The engine stores nothing.
@@ -456,7 +481,6 @@ conversation_assertions:
 - The step kinds are `prompt`, `agent`, `tool`, `branch`, `parallel` and `foreach`. Any other kind fails validation unless it is vendor-namespaced, such as `omnia.judge`.
 - These checks run when the pack opens, and a composition that breaks one fails the open. A step tool the pack does not define, a vendor-namespaced step kind and a reduce strategy outside `append`, `replace` and `barrier` are warnings instead, because the host may supply them. A step that uses a kind or strategy this runtime does not implement fails when it runs.
 - A branch of a `parallel` step is a `prompt`, `agent`, `tool` or `foreach` step.
-- The SDK cannot suspend a composition: a tool call that needs approval inside a step fails the step. A host that runs the engine itself can (see [Runs that wait](#runs-that-wait)).
 - `output_schema` constrains the provider's response format. The runtime does not validate step output against it.
 
 ---

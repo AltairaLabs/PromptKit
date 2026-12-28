@@ -200,6 +200,11 @@ const MetaCompacted = "_compacted"
 // Message.NestedToolCalls.
 const MetaNestedToolCalls = "_nested_tool_calls"
 
+// MetaCompositionRun is the Message.Meta key, on the assistant message that makes
+// the calls a paused composition waits on, holding what its run has come to (JSON
+// text). The composition goes on from it when the calls have been answered.
+const MetaCompositionRun = "_composition_run"
+
 // NestedToolCall is a call a tool made to another tool while it ran, such as one a
 // program the model wrote makes, or a call a composition's step made. The model of
 // the conversation did not make it, and was not given its result.

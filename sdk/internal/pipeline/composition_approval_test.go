@@ -57,8 +57,8 @@ func (e *countingExecutor) Execute(
 
 // A tool the conversation's ApprovalChecker holds for human approval in a
 // normal turn must not run unapproved when an agent step of a composition
-// calls it (#2603). A composition step cannot suspend for approval, so the
-// step fails closed, naming the tool, and the tool never executes.
+// calls it (#2603). The step waits, the call is handed to the caller, and the
+// tool does not execute.
 func TestComposition_AgentStepHonorsTheApprovalChecker(t *testing.T) {
 	exec := &countingExecutor{}
 	reg := tools.NewRegistry()
@@ -93,19 +93,24 @@ func TestComposition_AgentStepHonorsTheApprovalChecker(t *testing.T) {
 	output := make(chan stage.StreamElement, 32)
 	procErr := stages[0].Process(context.Background(), input, output)
 
-	var errs []error
-	if procErr != nil {
-		errs = append(errs, procErr)
-	}
+	require.NoError(t, procErr)
+	var pending []tools.PendingToolExecution
+	var last *types.Message
 	for e := range output {
-		if e.Error != nil {
-			errs = append(errs, e.Error)
+		require.NoError(t, e.Error)
+		if e.Message != nil {
+			last = e.Message
 		}
+		pending = append(pending, e.Meta.PendingTools...)
 	}
 
 	assert.Zero(t, exec.runs.Load(), "a tool held for approval must not run inside a composition step")
 	assert.Equal(t, int32(1), held.Load(), "the conversation's ApprovalChecker must be asked")
-	require.NotEmpty(t, errs, "the step must fail, not answer without the tool")
-	assert.ErrorIs(t, errs[0], stage.ErrCompositionToolNeedsApproval)
-	assert.Contains(t, errs[0].Error(), "get_weather")
+	require.Len(t, pending, 1)
+	assert.Equal(t, "get_weather", pending[0].ToolName)
+	assert.Equal(t, map[string]any{"city": "Paris"}, pending[0].Args)
+	require.NotNil(t, last)
+	assert.Equal(t, []types.MessageToolCall{
+		{ID: pending[0].CallID, Name: "get_weather", Args: json.RawMessage(`{"city":"Paris"}`)},
+	}, last.ToolCalls, "the turn ends as a held round does")
 }

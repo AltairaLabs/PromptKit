@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -131,15 +132,17 @@ type CompositionExecutorDeps struct {
 	Limits limits.Limits
 
 	// ApprovalChecker is the conversation's human-in-the-loop approval gate
-	// (ProviderConfig.ApprovalChecker). A tool call it holds inside an agent
-	// step fails the step with ErrCompositionToolNeedsApproval, so the tool
-	// never runs unapproved. Nil: no tool needs approval.
+	// (ProviderConfig.ApprovalChecker). A tool call it holds, a tool step's or
+	// one an agent step's model makes, waits for its answer in a
+	// CompositionStage, and fails the step with ErrCompositionToolNeedsApproval
+	// in an executor from NewCompositionStepExecutor. Nil: no tool needs
+	// approval.
 	ApprovalChecker tools.ApprovalChecker
 
 	// ApprovalGate is the conversation's approval gate when it can refuse a
 	// call (ProviderConfig.ApprovalGate). It takes the place of
-	// ApprovalChecker: a call it holds fails the step as above, and a call it
-	// refuses does not run.
+	// ApprovalChecker: a call it holds waits or fails the step as above, and a
+	// call it refuses does not run.
 	ApprovalGate tools.ApprovalGate
 
 	// CallRate is the enclosing conversation's call-rate window
@@ -298,9 +301,10 @@ func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecuto
 		// KindBranch, KindParallel and KindForeach are handled by the engine; a leaf executor never receives them.
 		switch step.Kind {
 		case composition.KindTool:
-			return deps.executeTool(ctx, step, input)
+			return deps.executeTool(ctx, step, input, "")
 		case composition.KindPrompt, composition.KindAgent:
-			return deps.execLLM(ctx, step, input)
+			out, _, err := deps.execLLM(ctx, step, input, nil)
+			return out, err
 		default:
 			return nil, fmt.Errorf("composition executor: unsupported step kind %q", step.Kind)
 		}
@@ -308,12 +312,17 @@ func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecuto
 }
 
 // executeTool calls the tool registry with the engine-resolved args and surfaces
-// any tool-reported error as a Go error.
+// any tool-reported error as a Go error. A call that has to wait, for an approval
+// or for its executor, is held under heldID (*callsPendingError), or fails the
+// step without one.
 func (deps CompositionExecutorDeps) executeTool(
-	ctx context.Context, step *composition.Step, input json.RawMessage,
+	ctx context.Context, step *composition.Step, input json.RawMessage, heldID string,
 ) (json.RawMessage, error) {
 	if deps.ToolRegistry == nil {
 		return nil, fmt.Errorf("tool %q: tool registry not configured", step.Tool)
+	}
+	if err := deps.approveToolStep(ctx, step.Tool, input, heldID); err != nil {
+		return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
 	}
 	// The call holds a slot under the workflow's limits from before it runs
 	// until it is counted, so parallel tool steps cannot both take the last
@@ -335,8 +344,10 @@ func (deps CompositionExecutorDeps) executeTool(
 		}
 	}()
 	call := tools.ToolCall{Name: step.Tool, Args: input, Caller: deps.Caller, Origin: deps.CallOrigin}
-	res, err := deps.runToolStep(ctx, call)
-	deps.collected.addCalls(deps.toolStepCall(ctx, &call, res, err))
+	res, err := deps.runToolStep(ctx, call, heldID)
+	if !errors.Is(err, engine.ErrStepPending) {
+		deps.collected.addCalls(deps.toolStepCall(ctx, &call, res, err))
+	}
 	if err != nil {
 		return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
 	}
@@ -441,17 +452,58 @@ func (deps CompositionExecutorDeps) catalog() *toolset.Catalog {
 // the entry point the tool loop uses, so the result carries the outputs the
 // call presented.
 func (deps CompositionExecutorDeps) runToolStep(
-	ctx context.Context, call tools.ToolCall,
+	ctx context.Context, call tools.ToolCall, heldID string,
 ) (*tools.ToolExecutionResult, error) {
 	res, err := deps.executeToolStepCall(ctx, call)
 	if err != nil {
 		return nil, err
 	}
 	if res.Status == tools.ToolStatusPending {
+		if heldID != "" {
+			return nil, holdToolStep(call.Name, call.Args, heldID, res.PendingInfo)
+		}
 		// Another attempt meets the same hold: not retried.
 		return nil, &toolStepHeldError{err: fmt.Errorf("%w: a tool step cannot wait for approval", errToolFailed)}
 	}
 	return res, nil
+}
+
+// approveToolStep asks the conversation's approval gate about a tool step's call,
+// as a tool loop does before it runs one. It returns nil when the call may run.
+func (deps CompositionExecutorDeps) approveToolStep(
+	ctx context.Context, tool string, input json.RawMessage, heldID string,
+) error {
+	if deps.ApprovalGate == nil && deps.ApprovalChecker == nil {
+		return nil
+	}
+	var args map[string]any
+	_ = json.Unmarshal(input, &args) // the registry reports arguments that are no object
+	var info *tools.PendingToolInfo
+	if deps.ApprovalGate != nil {
+		var err error
+		if info, err = deps.ApprovalGate(ctx, heldID, tool, args); err != nil {
+			return &toolStepHeldError{err: err}
+		}
+	} else {
+		info = deps.ApprovalChecker(ctx, heldID, tool, args)
+	}
+	switch {
+	case info == nil:
+		return nil
+	case heldID == "":
+		return &toolStepHeldError{err: ErrCompositionToolNeedsApproval}
+	default:
+		return holdToolStep(tool, input, heldID, info)
+	}
+}
+
+// holdToolStep is the error of a tool step whose call waits under heldID.
+func holdToolStep(tool string, input json.RawMessage, heldID string, info *tools.PendingToolInfo) error {
+	pending := tools.PendingToolExecution{
+		CallID: heldID, ToolName: tool, RawArgs: input, PendingInfo: info,
+	}
+	_ = json.Unmarshal(input, &pending.Args)
+	return &callsPendingError{calls: []waitingCall{{ID: heldID, pending: pending}}}
 }
 
 // executeToolStepCall runs a tool step's call on the catalog's entry for its
@@ -544,12 +596,15 @@ func (deps CompositionExecutorDeps) stepTurnState(step *composition.Step) *TurnS
 // execLLM runs a prompt/agent step as a minimal PromptAssembly → Template →
 // Provider sub-pipeline. Agent steps pass their tools + termination bounds to the
 // tool loop; prompt steps run a single round with no tools.
+//
+// A tool loop that ends on calls waiting for an answer is paused, with its
+// transcript returned, when attempt is set, and fails the step without one.
 func (deps CompositionExecutorDeps) execLLM(
-	ctx context.Context, step *composition.Step, input json.RawMessage,
-) (json.RawMessage, error) {
+	ctx context.Context, step *composition.Step, input json.RawMessage, attempt *llmAttempt,
+) (json.RawMessage, []types.Message, error) {
 	provider, err := deps.stepProvider(step)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	turnState := deps.stepTurnState(step)
 	promptStage := NewPromptAssemblyStageWithTurnState(
@@ -559,7 +614,7 @@ func (deps CompositionExecutorDeps) execLLM(
 
 	cfg, err := deps.stepProviderConfig(step, provider)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	policy := stepToolPolicy(step, deps.ToolPolicy, deps.Limits)
@@ -573,40 +628,58 @@ func (deps CompositionExecutorDeps) execLLM(
 	pipe, err := NewPipelineBuilderWithConfig(deps.stepPipelineConfig()).
 		Chain(promptStage, templateStage, toolsOverride, provStage).Build()
 	if err != nil {
-		return nil, fmt.Errorf("building sub-pipeline: %w", err)
+		return nil, nil, fmt.Errorf("building sub-pipeline: %w", err)
 	}
 
 	userMsg := types.Message{Role: core.RoleUser, Content: stepInputToText(input)}
-	res, err := pipe.ExecuteSync(ctx, NewMessageElement(&userMsg))
+	res, err := pipe.ExecuteSync(ctx, attempt.input(&userMsg)...)
 	if res != nil {
 		// The step spent this and its calls presented these, whether or not
 		// the step then failed.
-		deps.collected.addFromMessages(res.Messages)
+		deps.collected.addFromMessages(newMessages(res.Messages, res.PendingTools))
 	}
 	// A turn that failed kept its messages to itself: its error has them.
-	deps.collected.addFromMessages(core.FailedTurnMessages(err))
+	deps.collected.addFromMessages(newMessages(core.FailedTurnMessages(err), nil))
 	// A caller cancel is silent in the sub-pipeline: it ends with whatever it
 	// produced, which may be nothing or a partial turn. Report the cancel
 	// itself, so the caller can tell it from a failed step.
 	// A real sub-pipeline error that arrives with the cancel is kept alongside
 	// it, and a round stop among them still names the agent step's limit.
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, stepFailure(step, errors.Join(ctxErr, err))
+		return nil, nil, stepFailure(step, errors.Join(ctxErr, err))
 	}
 	if err != nil {
-		return nil, stepFailure(step, err)
+		return nil, nil, stepFailure(step, err)
 	}
 	// Without an error ExecuteSync always returns a result.
 	if len(res.PendingTools) > 0 {
-		return nil, &approvalHeldError{tool: res.PendingTools[0].ToolName}
+		return nil, res.Messages, attempt.hold(res.PendingTools)
 	}
 	// Defensive: the provider stage emits an assistant reply whenever it ends
 	// without an error or a held tool call, so this is not reached through
 	// the stages execLLM builds.
 	if res.Response == nil {
-		return nil, errors.New("sub-pipeline produced no response")
+		return nil, nil, errors.New("sub-pipeline produced no response")
 	}
-	return responseToJSON(res.Response, step.OutputSchema != "", step.ID)
+	out, err := responseToJSON(res.Response, step.OutputSchema != "", step.ID)
+	return out, nil, err
+}
+
+// newMessages are the messages a step's sub-pipeline added, without the calls
+// still waiting for an answer: the conversation makes those itself.
+func newMessages(msgs []types.Message, pending []tools.PendingToolExecution) []types.Message {
+	var added []types.Message
+	for i := range msgs {
+		if !core.IsNewMessage(&msgs[i]) {
+			continue
+		}
+		msg := msgs[i]
+		msg.ToolCalls = slices.DeleteFunc(slices.Clone(msg.ToolCalls), func(tc types.MessageToolCall) bool {
+			return slices.ContainsFunc(pending, func(p tools.PendingToolExecution) bool { return p.CallID == tc.ID })
+		})
+		added = append(added, msg)
+	}
+	return added
 }
 
 // stepPipelineConfig is the config of a prompt or agent step's sub-pipeline:

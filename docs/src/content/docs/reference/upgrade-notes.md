@@ -198,6 +198,17 @@ A turn with tools and a response format can ask the model again for its answer i
 |---|---|---|
 | Set `ToolPolicy.MaxCostUSD` and run compositions | the spend of earlier composition turns counts toward it | raise the limit if it was set without them in mind |
 
+### Compositions: a tool call in a step waits for its approval
+
+A tool call that needs approval or a client's answer inside a composition now pauses the run, where an `agent` step failed with `stage.ErrCompositionToolNeedsApproval`. See [Tool calls that wait](/concepts/compositions/#tool-calls-that-wait).
+
+**A `tool` step now asks for approval.** Before, it ran a tool registered with `OnToolAsync` without calling its check.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Run a `tool` step on a tool registered with `OnToolAsync` | the check is called, and a call it holds is returned in `PendingTools()` instead of running | answer it and call `Continue` |
+| Match `stage.ErrCompositionToolNeedsApproval` from `Send` | `Send` succeeds, with the held call in `PendingTools()` | answer it and call `Continue` |
+
 ### Compositions: a host's run can wait and resume
 
 A host that runs the composition engine itself can now suspend a run while a step waits, and resume it later. See [Runs that wait](/concepts/compositions/#runs-that-wait). Nothing changes for compositions run through the SDK.

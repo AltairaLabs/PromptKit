@@ -45,10 +45,11 @@ var (
 	// ErrNoStages is returned when trying to build a pipeline with no stages.
 	ErrNoStages = errors.New("pipeline must have at least one stage")
 
-	// ErrCompositionToolNeedsApproval is returned when a tool an agent step of
-	// a composition called is held for approval (CompositionExecutorDeps.
-	// ApprovalChecker). A step cannot suspend for the approval, so it fails
-	// rather than run the tool unapproved.
+	// ErrCompositionToolNeedsApproval is returned by an executor from
+	// NewCompositionStepExecutor when a step's tool call is held for approval
+	// (CompositionExecutorDeps.ApprovalGate). It has no conversation to hold the
+	// call in, so the step fails rather than run the tool unapproved. A
+	// CompositionStage pauses the run instead.
 	ErrCompositionToolNeedsApproval = errors.New("tool call needs approval, which a composition step cannot wait for")
 
 	// ErrInvalidChannelBufferSize is returned for invalid buffer size.

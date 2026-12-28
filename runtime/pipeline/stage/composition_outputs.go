@@ -47,6 +47,20 @@ type stepsRecord struct {
 	cost *types.CostInfo
 }
 
+// stamp puts the record on the message that ends the turn.
+func (r *stepsRecord) stamp(msg *types.Message) {
+	msg.CostInfo = r.cost
+	if len(r.outputs) > 0 {
+		if msg.Meta == nil {
+			msg.Meta = map[string]any{}
+		}
+		msg.Meta[types.MetaPresentedOutputs] = r.outputs
+	}
+	if len(r.calls) > 0 {
+		msg.SetNestedToolCalls(r.calls)
+	}
+}
+
 // take returns what was recorded and starts over, for the next execution.
 func (c *turnCollector) take() stepsRecord {
 	c.mu.Lock()

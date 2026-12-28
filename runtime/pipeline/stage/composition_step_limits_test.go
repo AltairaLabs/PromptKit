@@ -83,10 +83,9 @@ func TestCompositionStage_AgentStepRoundLimitIsNotRetried(t *testing.T) {
 			Modifiers: &composition.StepModifiers{Retry: &composition.RetryModifier{}}},
 	}}
 
-	_, err := NewCompositionStageWithRecorder("c", comp, deps, rec).eng.
-		Execute(context.Background(), comp, json.RawMessage(`"go"`))
+	_, err := executeStage(NewCompositionStageWithRecorder("c", comp, deps, rec), json.RawMessage(`"go"`))
 	require.Error(t, err)
-	assert.Equal(t, `step "ag": provider stage: max rounds (2) exceeded`, err.Error())
+	assert.Equal(t, `composition "c": step "ag": provider stage: max rounds (2) exceeded`, err.Error())
 	assert.Equal(t, 2, prov.rounds)
 	snap := rec.Snapshot()
 	require.NotNil(t, snap)
@@ -106,10 +105,9 @@ func TestCompositionStage_StepRetriesUnderDepsLimits(t *testing.T) {
 			Modifiers: &composition.StepModifiers{Retry: &composition.RetryModifier{}}},
 	}}
 
-	_, err := NewCompositionStageWithRecorder("c", comp, deps, rec).eng.
-		Execute(context.Background(), comp, json.RawMessage(`"go"`))
+	_, err := executeStage(NewCompositionStageWithRecorder("c", comp, deps, rec), json.RawMessage(`"go"`))
 	require.Error(t, err)
-	assert.Equal(t, `step "s": provider call failed: provider down`, err.Error())
+	assert.Equal(t, `composition "c": step "s": provider call failed: provider down`, err.Error())
 	snap := rec.Snapshot()
 	require.NotNil(t, snap)
 	require.Len(t, snap.Steps, 1)
@@ -128,8 +126,7 @@ func TestCompositionStage_ToolPolicyUsePackLimitsNarrowsRetry(t *testing.T) {
 			Modifiers: &composition.StepModifiers{Retry: &composition.RetryModifier{MaxAttempts: packspec.Ptr(1)}}},
 	}}
 
-	_, err := NewCompositionStageWithRecorder("c", comp, deps, rec).eng.
-		Execute(context.Background(), comp, json.RawMessage(`"go"`))
+	_, err := executeStage(NewCompositionStageWithRecorder("c", comp, deps, rec), json.RawMessage(`"go"`))
 	require.Error(t, err)
 	snap := rec.Snapshot()
 	require.NotNil(t, snap)

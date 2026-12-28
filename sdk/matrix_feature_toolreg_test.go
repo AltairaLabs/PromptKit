@@ -597,11 +597,6 @@ var _ = mxRegister(&mxFeature{
 		}
 	},
 	calls: []types.MessageToolCall{mxRegCall("mxreg-gt", "mxreg_gate", 3)},
-	notApplicable: map[string]string{
-		"kind:composition": "a composition agent step cannot wait for an approval: the step fails with " +
-			"stage.ErrCompositionToolNeedsApproval (runtime/pipeline/stage/internal/core/errors.go:51; " +
-			"docs/src/content/docs/concepts/compositions.md, retry section)",
-	},
 	check: func(t *testing.T, obs *mxObs) {
 		want := sdktools.PendingToolCall{ID: "mxreg-gt", ConversationID: obs.conv.ID(), Name: "mxreg_gate",
 			Arguments: map[string]any{"n": float64(3)}, Reason: "mxreg_gate", Message: "needs a human"}
