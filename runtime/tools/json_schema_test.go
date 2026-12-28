@@ -34,6 +34,12 @@ func TestJSONSchema_Validate(t *testing.T) {
 		`{"$schema": "https://json-schema.org/draft/2020-12/schema", "dependentRequired": {"override": ["reason"]}}`: {
 			`{"override": true, "reason": "r"}`: true, `{"override": true}`: false,
 		},
+		`{"$schema": "https://json-schema.org/draft/2020-12/schema#", "$id": "approval.json", ` + body + `}`: {
+			`{"a": "x"}`: true, `{"a": 1}`: false,
+		},
+		`{"$schema": "http://json-schema.org/draft-07/schema", "$id": "/s/a.json", ` + body + `}`: {
+			`{"a": "x"}`: true, `{"a": 1}`: false,
+		},
 		`{"prefixItems": [{"type": "string"}]}`: {`["a", 1]`: true, `[1]`: false},
 	} {
 		s, err := CompileJSONSchema(json.RawMessage(schema))

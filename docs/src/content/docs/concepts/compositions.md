@@ -437,7 +437,7 @@ resp, err := conv.Resume(ctx)
 - An accepted event is stored with the conversation before `DeliverEvent` returns. With a state store, any process can deliver it, and any other can then call `Resume`.
 - A rejected event is not kept: the sender can send it again later.
 - You can deliver while a turn runs. An event that no step of the turn waits for is rejected at once. One that a step waits for, while other steps still work, is accepted when the turn ends, and `DeliverEvent` waits for that.
-- It is rejected when no step waits for it, whether it came too early or too late, and when its payload does not conform to `payload_schema`. The step keeps waiting.
+- It is rejected when no step waits for it, whether it came too early or too late, and when its payload does not conform to `payload_schema`. The step keeps waiting. The `format` keyword of the schema is not checked: use `pattern`.
 - When several steps wait for one event, as the items of a `foreach` do, `Step` has to name one, such as `approvals[api]`. It is the pending step's `StepID`.
 - Sending an accepted event again with the same `ID` is accepted and does nothing, so a sender that lost the answer can retry. An `ID` is good for one event in the conversation.
 - Without `Run`, an event is for whichever run waits when it arrives. Give the sender the pending step's `Run` to send back, and an approval of one run cannot be taken for a later one.

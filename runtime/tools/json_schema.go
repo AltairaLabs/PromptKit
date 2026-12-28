@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
 )
@@ -14,6 +15,8 @@ type JSONSchema struct{ schema *jsonschema.Resolved }
 // CompileJSONSchema compiles a schema. One without a $schema is taken to be of draft
 // 2020-12. A schema of another draft, or with a $ref to an external document, is
 // refused: SchemaValidator, which checks tool calls, skips the latter instead.
+//
+// The format keyword is not checked, which is draft 2020-12's default. Use pattern.
 func CompileJSONSchema(schema json.RawMessage) (*JSONSchema, error) {
 	if len(schema) == 0 {
 		return nil, errors.New("the schema is empty")
@@ -29,21 +32,34 @@ func CompileJSONSchema(schema json.RawMessage) (*JSONSchema, error) {
 	if err := json.Unmarshal(schema, &parsed); err != nil {
 		return nil, fmt.Errorf("reading the schema: %w", err)
 	}
-	resolved, err := parsed.Resolve(nil)
+	parsed.Schema = draftName(parsed.Schema)
+	if err := checkDraft(parsed.Schema); err != nil {
+		return nil, err
+	}
+	resolved, err := parsed.Resolve(&jsonschema.ResolveOptions{BaseURI: schemaBase})
 	if err != nil {
 		return nil, err
 	}
-	// The draft is checked only when something is validated.
-	compiled := &JSONSchema{schema: resolved}
-	if version := parsed.Schema; version != "" {
-		if err := checkDraft(version); err != nil {
-			return nil, err
-		}
-	}
-	return compiled, nil
+	return &JSONSchema{schema: resolved}, nil
 }
 
-// checkDraft refuses a $schema the library does not validate against.
+// schemaBase is what a schema's relative $id is taken to be relative to. Nothing is
+// read from there.
+const schemaBase = "promptpack://schema/"
+
+// draftName is a $schema as the library spells it: schemas are written with and
+// without the empty fragment.
+func draftName(version string) string {
+	switch bare := strings.TrimSuffix(version, "#"); bare {
+	case "http://json-schema.org/draft-07/schema", "https://json-schema.org/draft-07/schema":
+		return bare + "#"
+	default:
+		return bare
+	}
+}
+
+// checkDraft refuses a $schema the library does not validate against, which it would
+// otherwise do only when something is validated.
 func checkDraft(version string) error {
 	probe, err := (&jsonschema.Schema{Schema: version}).Resolve(nil)
 	if err != nil {

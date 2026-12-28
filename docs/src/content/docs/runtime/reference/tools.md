@@ -1189,7 +1189,7 @@ func (r *InMemoryToolResponseRepository) GetToolResponse(toolName string, args m
 GetToolResponse implements ToolResponseRepository. For simplicity, this implementation only matches by tool name and context, not by arguments. For argument\-based matching, use FileToolResponseRepository or implement a custom repository.
 
 <a name="JSONSchema"></a>
-## type [JSONSchema](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/json_schema.go#L12>)
+## type [JSONSchema](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/json_schema.go#L13>)
 
 JSONSchema is a compiled JSON Schema, of draft 2020\-12 or draft\-07.
 
@@ -1200,7 +1200,7 @@ type JSONSchema struct {
 ```
 
 <a name="CompileJSONSchema"></a>
-### func [CompileJSONSchema](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/json_schema.go#L17>)
+### func [CompileJSONSchema](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/json_schema.go#L20>)
 
 ```go
 func CompileJSONSchema(schema json.RawMessage) (*JSONSchema, error)
@@ -1208,8 +1208,10 @@ func CompileJSONSchema(schema json.RawMessage) (*JSONSchema, error)
 
 CompileJSONSchema compiles a schema. One without a $schema is taken to be of draft 2020\-12. A schema of another draft, or with a $ref to an external document, is refused: SchemaValidator, which checks tool calls, skips the latter instead.
 
+The format keyword is not checked, which is draft 2020\-12's default. Use pattern.
+
 <a name="JSONSchema.Validate"></a>
-### func \(\*JSONSchema\) [Validate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/json_schema.go#L56>)
+### func \(\*JSONSchema\) [Validate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/json_schema.go#L72>)
 
 ```go
 func (s *JSONSchema) Validate(doc json.RawMessage) error
