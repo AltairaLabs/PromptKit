@@ -188,6 +188,16 @@ The mock provider ignored the `steps:` map for a composition step that was offer
 |---|---|---|
 | Have both a `steps:` entry and `turns:` for an `agent` step with tools | the step follows its `steps:` entry | delete the entry if you meant `turns:` |
 
+### Compositions: a reply carries what its steps cost
+
+The reply of a composition had no `CostInfo`, so `Response.Cost()`, the token counts and the totals built on them were 0. It now has the sum of its steps' model calls. `CostInfo` names a provider and model only when every step used the same one. What a failed attempt spent before a retry can be missing; the `provider.call.completed` events report every call.
+
+A turn with tools and a response format can ask the model again for its answer in the schema. Its message now has the cost of both calls, where it had only the second's.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Set `ToolPolicy.MaxCostUSD` and run compositions | the spend of earlier composition turns counts toward it | raise the limit if it was set without them in mind |
+
 ### Voice: a sound of listening while the caller speaks
 
 `sdk.WithBackchannel` plays a short "mm-hm" when the caller of a realtime voice session pauses in the middle of a turn. It is off by default. See [Say "mm-hm" while the caller speaks](/sdk/how-to/voice/play-backchannels/).

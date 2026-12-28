@@ -31,6 +31,7 @@ type schemaSpyProvider struct {
 	toolRounds int
 	failReask  bool
 	reaskCost  float64
+	proseCost  float64 // of the answer the re-ask replaces
 
 	mu           sync.Mutex
 	calls        []spiedCall
@@ -134,7 +135,11 @@ func (p *schemaSpyProvider) PredictWithTools(
 	p.mu.Unlock()
 
 	if n > p.toolRounds {
-		return providers.PredictionResponse{Content: "unconstrained prose"}, nil, nil
+		resp := providers.PredictionResponse{Content: "unconstrained prose"}
+		if p.proseCost > 0 {
+			resp.CostInfo = &types.CostInfo{TotalCost: p.proseCost, OutputCostUSD: p.proseCost, OutputTokens: 7}
+		}
+		return resp, nil, nil
 	}
 	return providers.PredictionResponse{}, []types.MessageToolCall{{
 		ID:   "call_" + string(rune('A'+n-1)),
@@ -507,6 +512,22 @@ func TestFinalTurn_ReaskCostIsCounted(t *testing.T) {
 	assert.Equal(t, "spy", last.CostInfo.ProviderName,
 		"the re-ask must be stamped with provider identity like any other round")
 	assert.Equal(t, "spy-model", last.CostInfo.Model, "and with the model that served it")
+}
+
+// The answer the re-ask replaces was paid for too: the message left in its
+// place carries what both calls cost, under the model that gave the answer.
+func TestFinalTurn_ReaskKeepsTheReplacedAnswersCost(t *testing.T) {
+	p := &schemaSpyProvider{toolRounds: 1, reaskCost: 0.25, proseCost: 0.5}
+	msgs := runSchemaLoop(t, p, &ProviderConfig{
+		MaxTokens:      100,
+		ResponseFormat: jsonSchemaFormat(),
+	}, []string{"probe"})
+
+	last := msgs[len(msgs)-1]
+	assert.JSONEq(t, `{"answer":"constrained"}`, last.Content)
+	require.NotNil(t, last.CostInfo)
+	assert.InDelta(t, 0.75, last.CostInfo.TotalCost, 1e-9)
+	assert.Equal(t, "spy-model", last.CostInfo.Model)
 }
 
 // TestFinalTurn_ToolFreeTranscriptUsesPlainPredict covers the other half of the

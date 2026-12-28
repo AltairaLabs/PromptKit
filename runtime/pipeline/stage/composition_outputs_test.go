@@ -225,3 +225,57 @@ func TestCompositionStage_AgentStepOutputsOnTheReply(t *testing.T) {
 	assert.Equal(t, `"plotted"`, reply.Content)
 	assert.Equal(t, []types.PresentedOutput{compChart}, reply.Meta[types.MetaPresentedOutputs])
 }
+
+// The reply costs what the steps' model calls cost. A failed execution's cost
+// is not carried into the next one, and a composition that calls no model has
+// no cost.
+func TestCompositionStage_ReplyCarriesTheStepsCost(t *testing.T) {
+	prompts := prompt.NewRegistryWithRepository(newMockRepo())
+	registerSimplePrompt(t, prompts, "p")
+	reg := presentingStepRegistry(t, map[string]*tools.ToolExecutionResult{
+		"broken": {Status: tools.ToolStatusFailed, Error: "down"},
+		"quiet":  {Status: tools.ToolStatusComplete, Content: json.RawMessage(`{}`)},
+	})
+	ask := func(id string) *composition.Step {
+		return &composition.Step{ID: id, Kind: composition.KindPrompt, PromptTask: "p"}
+	}
+	call := func(id, tool string) *composition.Step {
+		return &composition.Step{ID: id, Kind: composition.KindTool, Tool: tool}
+	}
+	cs := NewCompositionStage("comp", nil, CompositionExecutorDeps{
+		PromptRegistry: prompts, ToolRegistry: reg,
+		ResolveProvider: func(step *composition.Step) (providers.Provider, error) {
+			if step.ID == "large" {
+				return mock.NewProvider("large", "m2", false), nil
+			}
+			return mock.NewProvider("small", "m1", false), nil
+		},
+	})
+	costOf := func(steps ...*composition.Step) *types.CostInfo {
+		t.Helper()
+		cs.comp = &composition.Composition{Version: 1, Steps: steps}
+		res, err := runComposition(cs)
+		require.NoError(t, err)
+		return res.Messages[len(res.Messages)-1].CostInfo
+	}
+
+	one := costOf(ask("a"))
+	require.NotNil(t, one)
+	require.Positive(t, one.TotalCost)
+
+	cs.comp = &composition.Composition{Version: 1, Steps: []*composition.Step{ask("a"), call("b", "broken")}}
+	_, err := runComposition(cs)
+	require.ErrorContains(t, err, "down")
+
+	two := costOf(ask("a"), ask("b"), call("c", "quiet"))
+	assert.InDelta(t, 2*one.TotalCost, two.TotalCost, 1e-12)
+	assert.Equal(t, 2*one.OutputTokens, two.OutputTokens)
+	assert.Equal(t, "m1", two.Model)
+	assert.Nil(t, costOf(call("a", "quiet")))
+
+	// Steps on different models: the total is no one model's.
+	mixed := costOf(ask("a"), ask("large"))
+	assert.InDelta(t, 2*one.TotalCost, mixed.TotalCost, 1e-12)
+	assert.Empty(t, mixed.Model)
+	assert.Empty(t, mixed.ProviderName)
+}
