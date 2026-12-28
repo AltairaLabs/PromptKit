@@ -137,7 +137,7 @@ func (e *Engine) runStep(
 		status[step.ID] = statusCompleted
 		return step.ID, nil
 	case composition.KindPrompt, composition.KindAgent, composition.KindTool:
-		out, err := e.runLeaf(ctx, step, scope)
+		out, err := e.runLeaf(ctx, step, scope, nil)
 		if err != nil {
 			return "", fmt.Errorf("step %q: %w", step.ID, err)
 		}
@@ -171,7 +171,11 @@ func shouldSkip(step *composition.Step, status map[string]stepStatus) bool {
 }
 
 // runLeaf resolves a leaf step's input/args, executes it, and decodes the output.
-func (e *Engine) runLeaf(ctx context.Context, step *composition.Step, scope Scope) (any, error) {
+// onFailure, when set, is called if the execution fails, before the recorder is
+// told: whatever it stops has stopped by the time the failure can be observed.
+func (e *Engine) runLeaf(
+	ctx context.Context, step *composition.Step, scope Scope, onFailure func(),
+) (any, error) {
 	var raw any
 	if step.Kind == composition.KindTool {
 		raw = step.Args
@@ -192,6 +196,9 @@ func (e *Engine) runLeaf(ctx context.Context, step *composition.Step, scope Scop
 	}
 	out, attempt, execErr := e.execWithRetry(ctx, step, resolvedJSON)
 	execErr = withLimitCause(ctx, execErr)
+	if execErr != nil && onFailure != nil {
+		onFailure()
+	}
 	if e.recorder != nil {
 		e.recorder.RecordStepCompleted(step.ID, kind, resolvedJSON, out, attempt, execErr)
 	}
@@ -411,5 +418,5 @@ func (e *Engine) runBranchStep(
 	}
 	named := *branch
 	named.ID = identityPrefix + branch.ID
-	return e.runLeaf(ctx, &named, scope)
+	return e.runLeaf(ctx, &named, scope, nil)
 }

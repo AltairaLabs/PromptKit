@@ -338,3 +338,51 @@ func TestReduce_UnknownStrategyFailsBeforeAnythingRuns(t *testing.T) {
 		})
 	}
 }
+
+// failureWatcher lets builds[api] finish from inside the report that builds[web]
+// failed, and holds that report open to see whether another iteration starts.
+type failureWatcher struct {
+	Recorder
+	release chan struct{}
+	started chan string
+	late    string
+}
+
+func (w *failureWatcher) RecordStepCompleted(id, _ string, _, _ json.RawMessage, _ int, err error) {
+	if id != "builds[web]" || err == nil {
+		return
+	}
+	close(w.release)
+	select {
+	case w.late = <-w.started:
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+func (w *failureWatcher) RecordStepStarted(string, string, json.RawMessage) {}
+
+// Once a failure is reported no other iteration starts, even one that a worker
+// freed at that very moment would have taken.
+func TestForeach_NothingStartsOnceAFailureIsReported(t *testing.T) {
+	w := &failureWatcher{release: make(chan struct{}), started: make(chan string, 1)}
+	exec := func(_ context.Context, s *composition.Step, _ json.RawMessage) (json.RawMessage, error) {
+		switch s.ID {
+		case "builds[api]":
+			<-w.release
+		case "builds[web]":
+			return nil, errors.New("boom")
+		default:
+			w.started <- s.ID
+		}
+		return json.RawMessage(`1`), nil
+	}
+	eng := NewWithRecorder(exec, w)
+	eng.SetLimits(limits.Limits{ForeachConcurrency: 2})
+	_, err := eng.Execute(context.Background(), builds(t, `"key":"${service.name}",`, "append"),
+		json.RawMessage(threeServices))
+	if err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Errorf("error = %v, want the failed iteration's", err)
+	}
+	if w.late != "" {
+		t.Errorf("%s started after builds[web] was reported failed", w.late)
+	}
+}

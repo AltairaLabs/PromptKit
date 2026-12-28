@@ -126,8 +126,14 @@ func (e *Engine) runIterations(
 		failed bool
 		wg     sync.WaitGroup
 	)
-	// claim hands out the next iteration to start. A failure is reported under
-	// the same lock, so none starts after one.
+	// fail stops claim handing out iterations; both take the lock, so none
+	// starts after a failure.
+	fail := func() {
+		mu.Lock()
+		defer mu.Unlock()
+		failed = true
+	}
+	// claim hands out the next iteration to start.
 	claim := func() (int, bool) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -141,12 +147,10 @@ func (e *Engine) runIterations(
 		defer wg.Done()
 		for i, ok := claim(); ok; i, ok = claim() {
 			it := iterations[i]
-			out, err := e.runIteration(ctx, step, itemScope(step, scope, it.item), it.identity)
+			out, err := e.runIteration(ctx, step, itemScope(step, scope, it.item), it.identity, fail)
 			if err != nil {
 				errs[i] = fmt.Errorf("iteration %q: %w", it.identity, err)
-				mu.Lock()
-				failed = true
-				mu.Unlock()
+				fail()
 				return
 			}
 			outs[i] = NamedOutput{ID: it.name, Output: out}
@@ -165,13 +169,14 @@ func (e *Engine) runIterations(
 
 // runIteration runs one iteration under its identity. The inner step's retry
 // modifier covers the iteration: a parallel runs all its branches again.
+// onFailure is runLeaf's; a parallel reports no failure of its own to precede.
 func (e *Engine) runIteration(
-	ctx context.Context, step *composition.Step, scope Scope, identity string,
+	ctx context.Context, step *composition.Step, scope Scope, identity string, onFailure func(),
 ) (any, error) {
 	inner := composition.InnerStep(step, identity)
 	switch inner.Kind {
 	case composition.KindPrompt, composition.KindAgent, composition.KindTool:
-		return e.runLeaf(ctx, inner, scope)
+		return e.runLeaf(ctx, inner, scope, onFailure)
 	case composition.KindParallel:
 		out, _, err := withRetry(ctx, e.retryAttempts(inner), func() (any, error) {
 			return e.runParallel(ctx, inner, scope, identity+".")
