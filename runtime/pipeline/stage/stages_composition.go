@@ -29,19 +29,19 @@ type CompositionStage struct {
 	eng       *engine.Engine
 	recorder  *CompositionRecorder
 	emitter   *events.Emitter
-	presented *presentedCollector
+	collected *turnCollector
 }
 
 // NewCompositionStage builds a CompositionStage from a composition spec and the
 // runtime collaborators its steps need.
 func NewCompositionStage(name string, comp *composition.Composition, deps CompositionExecutorDeps) *CompositionStage {
-	deps.presented = &presentedCollector{}
+	deps.collected = &turnCollector{}
 	return &CompositionStage{
 		name:      name,
 		comp:      comp,
 		eng:       compositionEngine(engine.New(NewCompositionStepExecutor(deps)), deps),
 		emitter:   deps.Emitter,
-		presented: deps.presented,
+		collected: deps.collected,
 	}
 }
 
@@ -77,14 +77,14 @@ func NewCompositionStageWithRecorder(
 		// a nil Recorder: the engine would call it.
 		return NewCompositionStage(name, comp, deps)
 	}
-	deps.presented = &presentedCollector{}
+	deps.collected = &turnCollector{}
 	return &CompositionStage{
 		name:      name,
 		comp:      comp,
 		eng:       compositionEngine(engine.NewWithRecorder(NewCompositionStepExecutor(deps), rec), deps),
 		recorder:  rec,
 		emitter:   deps.Emitter,
-		presented: deps.presented,
+		collected: deps.collected,
 	}
 }
 
@@ -113,7 +113,7 @@ func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement,
 			continue
 		}
 		result, err := s.execute(ctx, elem.Message)
-		presented := s.presented.take()
+		presented, cost := s.collected.take()
 		if err != nil {
 			return err
 		}
@@ -121,7 +121,7 @@ func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement,
 		// The input is the turn's user message: it is forwarded ahead of the
 		// output, so the turn's transcript (the state store, the response's
 		// turn messages) holds both, as a provider turn's does.
-		turn := []StreamElement{elem, NewMessageElement(s.resultMessage(result, presented))}
+		turn := []StreamElement{elem, NewMessageElement(s.resultMessage(result, presented, cost))}
 		for i := range turn {
 			select {
 			case out <- turn[i]:
@@ -135,9 +135,12 @@ func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement,
 
 // resultMessage builds the assistant message carrying the composition output,
 // with the recorder's snapshot (when any) under compositionSnapshotMetaKey and
-// the files the steps presented (when any) under types.MetaPresentedOutputs.
-func (s *CompositionStage) resultMessage(result json.RawMessage, presented []types.PresentedOutput) *types.Message {
-	assistant := &types.Message{Role: core.RoleAssistant, Content: string(result)}
+// the files the steps presented (when any) under types.MetaPresentedOutputs, and
+// what the steps' model calls cost (nil when there were none).
+func (s *CompositionStage) resultMessage(
+	result json.RawMessage, presented []types.PresentedOutput, cost *types.CostInfo,
+) *types.Message {
+	assistant := &types.Message{Role: core.RoleAssistant, Content: string(result), CostInfo: cost}
 	if s.recorder != nil {
 		if snap := s.recorder.Snapshot(); snap != nil {
 			assistant.Meta = map[string]interface{}{compositionSnapshotMetaKey: snap}

@@ -229,10 +229,11 @@ type CompositionExecutorDeps struct {
 	// window the host chose. 0 disables it. Nil: DefaultIdleTimeoutSeconds.
 	IdleTimeout *time.Duration
 
-	// presented, set by the composition stage, gathers the files the steps'
-	// calls present, for the turn's reply (types.MetaPresentedOutputs). Nil
-	// in an executor a host builds with NewCompositionStepExecutor.
-	presented *presentedCollector
+	// collected, set by the composition stage, gathers what the turn's reply
+	// carries of the steps: the files their calls present
+	// (types.MetaPresentedOutputs) and what their model calls cost. Nil in an
+	// executor a host builds with NewCompositionStepExecutor.
+	collected *turnCollector
 }
 
 // stepCallRecorder is the WorkflowStateResolver a step's provider stage runs
@@ -341,7 +342,7 @@ func (deps CompositionExecutorDeps) executeTool(
 	}
 	ran = true
 	// What the call presented stays presented, whether or not it failed.
-	deps.presented.add(res.Outputs)
+	deps.collected.add(res.Outputs)
 	if res.Error != "" {
 		return nil, fmt.Errorf("tool %q: %w: %s", step.Tool, errToolFailed, res.Error)
 	}
@@ -578,9 +579,9 @@ func (deps CompositionExecutorDeps) execLLM(
 	userMsg := types.Message{Role: core.RoleUser, Content: stepInputToText(input)}
 	res, err := pipe.ExecuteSync(ctx, NewMessageElement(&userMsg))
 	if res != nil {
-		// The calls of the step's tool loop presented these, whether or not
+		// The step spent this and its calls presented these, whether or not
 		// the step then failed.
-		deps.presented.addFromMessages(res.Messages)
+		deps.collected.addFromMessages(res.Messages)
 	}
 	// A caller cancel is silent in the sub-pipeline: it ends with whatever it
 	// produced, which may be nothing or a partial turn. Report the cancel

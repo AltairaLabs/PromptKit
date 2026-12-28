@@ -9,6 +9,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/history"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -362,6 +363,15 @@ func (tl *toolLoop) reaskUnderSchema(ctx context.Context, rr RoundRef) {
 	// overshoot is visible rather than hidden.
 	if constrained.CostInfo != nil {
 		tl.CumulativeCost += constrained.CostInfo.TotalCost
+	}
+	// The replaced answer was paid for too, and this message is the only one
+	// left to carry its cost. CumulativeCost already counts it.
+	if replaced := tl.messages[last].CostInfo; replaced != nil {
+		total := base.AggregateCost(constrained.CostInfo, replaced)
+		if constrained.CostInfo != nil {
+			total.Latency = constrained.CostInfo.Latency
+		}
+		constrained.CostInfo = &total
 	}
 	tl.messages[last] = constrained
 }

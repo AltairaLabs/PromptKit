@@ -92,3 +92,44 @@ func TestComposition_ForeachIterationsAreReported(t *testing.T) {
 	defer mu.Unlock()
 	assert.Equal(t, want, outputs)
 }
+
+// A composition turn costs what its steps' model calls cost, and that spend
+// counts toward the conversation's as any turn's does.
+func TestComposition_ResponseCarriesTheStepsCost(t *testing.T) {
+	bus := events.NewEventBus()
+	t.Cleanup(bus.Close)
+	var mu sync.Mutex
+	var calls, in, out int
+	var cost float64
+	bus.Subscribe(events.EventProviderCallCompleted, func(e *events.Event) {
+		data := e.Data.(*events.ProviderCallCompletedData)
+		mu.Lock()
+		defer mu.Unlock()
+		calls++
+		in += data.InputTokens
+		out += data.OutputTokens
+		cost += data.Cost
+	})
+	conv, err := OpenComposition(writeForeachPack(t, foreachPromptStep), "flow",
+		WithProvider(brunoReplyProvider()), WithEventBus(bus))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conv.Close() })
+	resp, err := conv.Send(context.Background(), `{"names": [{"name": "api"}, {"name": "web"}]}`)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return calls == 2
+	}, 2*time.Second, 5*time.Millisecond)
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Positive(t, cost)
+	assert.InDelta(t, cost, resp.Cost(), 1e-9)
+	assert.Equal(t, []int{in, out}, []int{resp.InputTokens(), resp.OutputTokens()})
+
+	// A composition that calls no model costs nothing, turn after turn.
+	resp, err = conv.Send(context.Background(), `{"names": []}`)
+	require.NoError(t, err)
+	assert.Zero(t, resp.Cost())
+}
