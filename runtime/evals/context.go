@@ -232,7 +232,8 @@ func toStringSlice(v any) []string {
 // assistant tool calls with their corresponding tool-role result messages. Each
 // record's TurnIndex is the index of the assistant message in messages, and its
 // Outputs are the outputs the call's result presented. A call is followed by those
-// its tool made to other tools (types.NestedToolCall).
+// its tool made to other tools (types.NestedToolCall). The calls a composition's
+// steps made count as its reply's.
 func ExtractToolCalls(messages []types.Message) []ToolCallRecord {
 	results := pairToolResults(messages)
 	call := 0
@@ -247,6 +248,7 @@ func ExtractToolCalls(messages []types.Message) []ToolCallRecord {
 			toolCalls = append(toolCalls, nestedCallRecords(i, results[call])...)
 			call++
 		}
+		toolCalls = append(toolCalls, nestedCallRecords(i, &messages[i])...)
 	}
 	return toolCalls
 }
@@ -337,14 +339,13 @@ func buildToolCallRecord(tc types.MessageToolCall, turnIndex int, resultMsg *typ
 	return record
 }
 
-// nestedCallRecords is the records of the calls to other tools made by the tool
-// resultMsg is the result of.
-func nestedCallRecords(turnIndex int, resultMsg *types.Message) []ToolCallRecord {
-	if resultMsg == nil {
+// nestedCallRecords is the records of the nested calls msg carries.
+func nestedCallRecords(turnIndex int, msg *types.Message) []ToolCallRecord {
+	if msg == nil {
 		return nil
 	}
 	var records []ToolCallRecord
-	for _, call := range resultMsg.NestedToolCalls() {
+	for _, call := range msg.NestedToolCalls() {
 		records = append(records, ToolCallRecord{
 			TurnIndex: turnIndex, ToolName: call.Name, Arguments: parseJSONArgs(call.Args),
 			Result: call.Result, Error: call.Error, ErrorType: call.ErrorType,

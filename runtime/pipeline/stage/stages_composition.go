@@ -113,7 +113,7 @@ func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement,
 			continue
 		}
 		result, err := s.execute(ctx, elem.Message)
-		presented, cost := s.collected.take()
+		from := s.collected.take()
 		if err != nil {
 			return err
 		}
@@ -121,7 +121,7 @@ func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement,
 		// The input is the turn's user message: it is forwarded ahead of the
 		// output, so the turn's transcript (the state store, the response's
 		// turn messages) holds both, as a provider turn's does.
-		turn := []StreamElement{elem, NewMessageElement(s.resultMessage(result, presented, cost))}
+		turn := []StreamElement{elem, NewMessageElement(s.resultMessage(result, &from))}
 		for i := range turn {
 			select {
 			case out <- turn[i]:
@@ -135,22 +135,24 @@ func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement,
 
 // resultMessage builds the assistant message carrying the composition output,
 // with the recorder's snapshot (when any) under compositionSnapshotMetaKey and
-// the files the steps presented (when any) under types.MetaPresentedOutputs, and
-// what the steps' model calls cost (nil when there were none).
-func (s *CompositionStage) resultMessage(
-	result json.RawMessage, presented []types.PresentedOutput, cost *types.CostInfo,
-) *types.Message {
-	assistant := &types.Message{Role: core.RoleAssistant, Content: string(result), CostInfo: cost}
+// the files the steps presented (when any) under types.MetaPresentedOutputs, the
+// tool calls they made (types.Message.NestedToolCalls), and what their model
+// calls cost (nil when there were none).
+func (s *CompositionStage) resultMessage(result json.RawMessage, from *stepsRecord) *types.Message {
+	assistant := &types.Message{Role: core.RoleAssistant, Content: string(result), CostInfo: from.cost}
 	if s.recorder != nil {
 		if snap := s.recorder.Snapshot(); snap != nil {
 			assistant.Meta = map[string]interface{}{compositionSnapshotMetaKey: snap}
 		}
 	}
-	if len(presented) > 0 {
+	if len(from.outputs) > 0 {
 		if assistant.Meta == nil {
 			assistant.Meta = map[string]interface{}{}
 		}
-		assistant.Meta[types.MetaPresentedOutputs] = presented
+		assistant.Meta[types.MetaPresentedOutputs] = from.outputs
+	}
+	if len(from.calls) > 0 {
+		assistant.SetNestedToolCalls(from.calls)
 	}
 	return assistant
 }

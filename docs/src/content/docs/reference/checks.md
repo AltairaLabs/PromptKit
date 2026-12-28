@@ -370,6 +370,8 @@ assertions:
 
 These checks read `EvalContext.ToolCalls`, the tool calls in the message history passed to the eval. `tools_called`, `tools_not_called`, `tool_args`, `tool_calls_with_args`, `tool_call_count`, `no_tool_errors` and the four `tool_result_*` checks judge one turn: run by an `every_turn` or `sample_turns` eval, or as a guardrail, they see only the calls made from the turn's last user message on, so `tools_not_called` on a turn that made no call passes even when an earlier turn called the tool. Wrapped in `assertion` or `guardrail`, they behave the same. Run by an eval with another trigger, they see every call in the history. `tool_call_sequence`, `tool_call_chain`, `tool_anti_pattern`, `tool_no_repeat` and `tool_efficiency` always see every call. `tools_offered` always reads the offered set of the history's last turn, whatever the trigger.
 
+In a [composition](/concepts/compositions/), the calls its steps make count too: a `tool` step's call, and each call an `agent` step's model makes, for every item of a `foreach` and for attempts that failed and were tried again. They belong to the turn the composition ran in. Steps that run side by side have no fixed order, so do not check the order of their calls. Their results are kept as text, so `tool_result_has_media` and `tool_result_media_type` find no media in them.
+
 | Type | Aliases | Params | Score |
 |------|---------|--------|-------|
 | `tools_called` | `tool_called` | `tool_names` (string[], required; alias param `tools`), `min_calls` (int, default `1`), `max_calls` (int, default unbounded), `ignore_validation` (bool), `require_args` (bool) | Fraction of tools within `min_calls`; 0 when any tool exceeds `max_calls` |

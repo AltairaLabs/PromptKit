@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
 func TestStageError_Error(t *testing.T) {
@@ -80,5 +82,25 @@ func TestErrExecutionTimeout_IsBudgetExhausted(t *testing.T) {
 	for _, other := range []error{ErrIdleTimeout, context.Canceled, context.DeadlineExceeded} {
 		assert.NotErrorIs(t, other, limits.ErrBudgetExhausted, "%v", other)
 		assert.Equal(t, "", limits.ExhaustedLimit(other), "%v", other)
+	}
+}
+
+// The error of a failed turn reads and matches as it did, and gives back the
+// messages the turn had produced, also once a stage has wrapped it.
+func TestWithFailedTurn(t *testing.T) {
+	cause := errors.New("provider down")
+	messages := []types.Message{{Role: RoleAssistant, Content: "partial"}}
+	err := fmt.Errorf("stage failed: %w", WithFailedTurn(cause, messages))
+	if err.Error() != "stage failed: provider down" || !errors.Is(err, cause) {
+		t.Errorf("error = %v, want it to read and match as its cause", err)
+	}
+	if got := FailedTurnMessages(err); len(got) != 1 || got[0].Content != "partial" {
+		t.Errorf("messages = %v, want the turn's", got)
+	}
+	if got := WithFailedTurn(cause, nil); got != cause {
+		t.Errorf("without messages the error is %v, want the cause itself", got)
+	}
+	if got := FailedTurnMessages(cause); got != nil {
+		t.Errorf("messages = %v, want none", got)
 	}
 }

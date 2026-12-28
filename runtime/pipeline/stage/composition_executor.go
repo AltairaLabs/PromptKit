@@ -334,9 +334,9 @@ func (deps CompositionExecutorDeps) executeTool(
 			settleSlot(slot, ran)
 		}
 	}()
-	res, err := deps.runToolStep(ctx, tools.ToolCall{
-		Name: step.Tool, Args: input, Caller: deps.Caller, Origin: deps.CallOrigin,
-	})
+	call := tools.ToolCall{Name: step.Tool, Args: input, Caller: deps.Caller, Origin: deps.CallOrigin}
+	res, err := deps.runToolStep(ctx, call)
+	deps.collected.addCalls(deps.toolStepCall(ctx, &call, res, err))
 	if err != nil {
 		return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
 	}
@@ -583,6 +583,8 @@ func (deps CompositionExecutorDeps) execLLM(
 		// the step then failed.
 		deps.collected.addFromMessages(res.Messages)
 	}
+	// A turn that failed kept its messages to itself: its error has them.
+	deps.collected.addFromMessages(core.FailedTurnMessages(err))
 	// A caller cancel is silent in the sub-pipeline: it ends with whatever it
 	// produced, which may be nothing or a partial turn. Report the cancel
 	// itself, so the caller can tell it from a failed step.

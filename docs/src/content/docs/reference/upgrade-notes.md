@@ -190,7 +190,7 @@ The mock provider ignored the `steps:` map for a composition step that was offer
 
 ### Compositions: a reply carries what its steps cost
 
-The reply of a composition had no `CostInfo`, so `Response.Cost()`, the token counts and the totals built on them were 0. It now has the sum of its steps' model calls. `CostInfo` names a provider and model only when every step used the same one. What a failed attempt spent before a retry can be missing; the `provider.call.completed` events report every call.
+The reply of a composition had no `CostInfo`, so `Response.Cost()`, the token counts and the totals built on them were 0. It now has the sum of its steps' model calls. `CostInfo` names a provider and model only when every step used the same one. What a failed attempt spent before a retry counts too.
 
 A turn with tools and a response format can ask the model again for its answer in the schema. Its message now has the cost of both calls, where it had only the second's.
 
@@ -201,6 +201,15 @@ A turn with tools and a response format can ask the model again for its answer i
 ### Compositions: a host's run can wait and resume
 
 A host that runs the composition engine itself can now suspend a run while a step waits, and resume it later. See [Runs that wait](/concepts/compositions/#runs-that-wait). Nothing changes for compositions run through the SDK.
+
+### Checks: tool checks see the calls a composition's steps make
+
+The tool checks and the `when` conditions on tool calls saw none of the calls made inside a composition's steps. They now count them, in the turn the composition ran in. See [Tool checks](/reference/checks/#tool-checks-turn-level).
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Run `tools_not_called`, `no_tool_errors`, `tool_call_count` or `max_calls` over a composition | a check that passed because it saw no calls can now fail | check that the limits allow for the steps' calls |
+| Gate an eval on `tool_called`, `any_tool_called` or `min_tool_calls` | it can now run on a composition's turn | none |
 
 ### Voice: a sound of listening while the caller speaks
 
