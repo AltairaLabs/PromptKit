@@ -7,23 +7,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
-
-// compositionRunMetaKey is the Message.Meta key holding a paused composition
-// run (JSON text), on the assistant message that makes the calls it waits on.
-// The conversation stores that message as it does any held round, so a run goes
-// on wherever the conversation can: the tool results that answer the calls
-// follow it in the history.
-const compositionRunMetaKey = types.MetaCompositionRun
 
 // errCompositionChanged fails a paused run whose composition is no longer the
 // one it started with (RFC 0019 G4).
@@ -42,9 +38,8 @@ type compositionRun struct {
 	// Reported counts the step events each execution of the run has emitted, so
 	// that going on with it does not emit them again.
 	Reported map[string]int `json:"reported,omitempty"`
-	// Claimed maps each provider's call ID in use for a held call to the attempt
-	// that made it.
-	Claimed map[string]string `json:"claimed,omitempty"`
+	// Names maps each held call (heldCall) to its name in the conversation.
+	Names map[string]string `json:"names,omitempty"`
 
 	mu   sync.Mutex
 	seen map[string]int // the events this execution has come to
@@ -78,9 +73,21 @@ type waitingCall struct {
 	// CallID is the ID the step's model gave it, empty in a tool step.
 	CallID string `json:"call_id,omitempty"`
 	// Answer is its result, once given.
-	Answer *types.MessageToolResult `json:"answer,omitempty"`
+	Answer *callAnswer `json:"answer,omitempty"`
+	// Pending is the call as the caller is shown it.
+	Pending tools.PendingToolExecution `json:"pending"`
 
-	pending tools.PendingToolExecution
+	// record puts the hold where an approver finds it (RecordHold), when the
+	// call waits for an approval that has not been recorded yet.
+	record func(context.Context) error
+}
+
+// callAnswer is the answer to a held call.
+type callAnswer struct {
+	// Result is what a model is told.
+	Result types.MessageToolResult `json:"result"`
+	// Given is the answer as it was given, nil when only Result is known.
+	Given *types.CallAnswer `json:"given,omitempty"`
 }
 
 // callsPendingError is the error of an attempt whose calls wait for answers.
@@ -130,12 +137,12 @@ func newCompositionRun(comp *composition.Composition, input json.RawMessage) (*c
 // pausedRun returns the run held pauses, with answers given to the calls it
 // waits on, or nil when held pauses none.
 func pausedRun(
-	comp *composition.Composition, held *types.Message, answers []types.Message,
+	comp *composition.Composition, held *types.Message, answers map[string]*callAnswer,
 ) (*compositionRun, error) {
 	if held == nil {
 		return nil, nil //nolint:nilnil // no paused run is a valid, expected result
 	}
-	text, _ := held.Meta[compositionRunMetaKey].(string)
+	text, _ := held.Meta[types.MetaCompositionRun].(string)
 	if text == "" {
 		return nil, nil //nolint:nilnil // as above
 	}
@@ -150,15 +157,9 @@ func pausedRun(
 	if definition != run.Definition {
 		return nil, errCompositionChanged
 	}
-	given := map[string]*types.MessageToolResult{}
-	for i := range answers {
-		if r := answers[i].ToolResult; r != nil {
-			given[r.ID] = r
-		}
-	}
 	for _, w := range run.Waiting {
 		for i := range w.Calls {
-			if answer := given[w.Calls[i].ID]; answer != nil {
+			if answer := answers[w.Calls[i].ID]; answer != nil {
 				w.Calls[i].Answer = answer
 			}
 		}
@@ -173,32 +174,35 @@ func (r *compositionRun) started(key string) bool {
 	return r.Done[key] != nil || r.Waiting[key] != nil
 }
 
-// claimCallID names a call of an attempt in the conversation: the ID its model
-// gave it, unless another step's call has that one (some providers number the
-// calls of each reply from zero), or none was given. The stand-in is made of
-// characters every provider accepts. The same call gets the same name again.
-func (r *compositionRun) claimCallID(key, providerID string) string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.Claimed == nil {
-		r.Claimed = map[string]string{}
-	}
-	if owner := r.Claimed[providerID]; providerID != "" && (owner == "" || owner == key) {
-		r.Claimed[providerID] = key
-		return providerID
-	}
-	sum := sha256.Sum256([]byte(r.ID + "\x00" + key + "\x00" + providerID))
-	const digits = 24
-	return "step_" + hex.EncodeToString(sum[:])[:digits]
+// heldCall tells one call of a run from another. A provider's ID is not enough:
+// some number the calls of each reply from zero, and some send none.
+func heldCall(key, providerID, name string, args map[string]any) string {
+	raw, _ := json.Marshal(args) // decoded JSON always marshals
+	sum := sha256.Sum256([]byte(strings.Join([]string{key, providerID, name, string(raw)}, "\x00")))
+	return hex.EncodeToString(sum[:])
 }
 
-// releaseCallID gives up a claim for a call that did not have to wait.
-func (r *compositionRun) releaseCallID(key, providerID string) {
+// nameCall names a held call in the conversation: the ID its model gave it,
+// unless another held call of the run has that one, or none was given. The
+// stand-in is made of characters every provider accepts. The same call always
+// gets the same name.
+func (r *compositionRun) nameCall(call, providerID string) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.Claimed[providerID] == key {
-		delete(r.Claimed, providerID)
+	if name := r.Names[call]; name != "" {
+		return name
 	}
+	name := providerID
+	if name == "" || slices.Contains(slices.Collect(maps.Values(r.Names)), name) {
+		const digits = 24
+		sum := sha256.Sum256([]byte(r.ID + "\x00" + call))
+		name = "step_" + hex.EncodeToString(sum[:])[:digits]
+	}
+	if r.Names == nil {
+		r.Names = map[string]string{}
+	}
+	r.Names[call] = name
+	return name
 }
 
 // executor runs each attempt once: one that has ended returns its outcome, and
@@ -232,7 +236,7 @@ func (r *compositionRun) record(key string, out json.RawMessage, transcript []ty
 	var pending *callsPendingError
 	switch {
 	case errors.As(err, &pending):
-		r.Waiting[key] = &waitingCalls{Calls: pending.calls, Transcript: transcript}
+		r.Waiting[key] = &waitingCalls{Calls: pending.calls, Transcript: types.StripReasoning(transcript)}
 	case err != nil:
 		var nr engine.NonRetryable
 		r.Done[key] = &stepOutcome{
@@ -245,8 +249,8 @@ func (r *compositionRun) record(key string, out json.RawMessage, transcript []ty
 }
 
 // openCalls are the calls suspended waits on, in the composition's order.
-func openCalls(suspended *engine.SuspendedError) []tools.PendingToolExecution {
-	var open []tools.PendingToolExecution
+func openCalls(suspended *engine.SuspendedError) []*waitingCall {
+	var open []*waitingCall
 	for i := range suspended.Waiting {
 		var pending *callsPendingError
 		if !errors.As(suspended.Waiting[i].Err, &pending) {
@@ -254,47 +258,58 @@ func openCalls(suspended *engine.SuspendedError) []tools.PendingToolExecution {
 		}
 		for j := range pending.calls {
 			if pending.calls[j].Answer == nil {
-				open = append(open, pending.calls[j].pending)
+				open = append(open, &pending.calls[j])
 			}
 		}
 	}
 	return open
 }
 
-// waitingCallJSON is a waitingCall as it is stored.
-type waitingCallJSON struct {
-	ID      string                      `json:"id"`
-	CallID  string                      `json:"call_id,omitempty"`
-	Answer  *types.MessageToolResult    `json:"answer,omitempty"`
-	Pending *tools.PendingToolExecution `json:"pending"`
-}
-
-// MarshalJSON stores the call with what the caller is shown of it.
-func (c waitingCall) MarshalJSON() ([]byte, error) {
-	return json.Marshal(waitingCallJSON{ID: c.ID, CallID: c.CallID, Answer: c.Answer, Pending: &c.pending})
-}
-
-// UnmarshalJSON reads what MarshalJSON stored.
-func (c *waitingCall) UnmarshalJSON(data []byte) error {
-	stored := waitingCallJSON{Pending: &c.pending}
-	if err := json.Unmarshal(data, &stored); err != nil {
-		return err
+// recordHolds puts the approvals the run now waits for where an approver finds
+// them. It is done once the run is paused, so that a run which fails instead
+// leaves none behind.
+func recordHolds(ctx context.Context, open []*waitingCall) error {
+	for _, call := range open {
+		if call.record == nil {
+			continue
+		}
+		if err := call.record(ctx); err != nil {
+			return fmt.Errorf("tool %q: %w", call.Pending.ToolName, err)
+		}
 	}
-	c.ID, c.CallID, c.Answer = stored.ID, stored.CallID, stored.Answer
 	return nil
+}
+
+// standIns are results for the calls of held that the run, paused again, still
+// waits on. The history needs one for every call a message makes, and the
+// message that pauses the run again makes these once more.
+func standIns(held *types.Message, open []*waitingCall) []StreamElement {
+	if held == nil {
+		return nil
+	}
+	var elems []StreamElement
+	for _, call := range open {
+		if !slices.ContainsFunc(held.ToolCalls, func(tc types.MessageToolCall) bool { return tc.ID == call.ID }) {
+			continue
+		}
+		msg := types.NewToolResultMessage(call.Pending.ToolResult)
+		msg.Meta = map[string]any{types.MetaHeldAgain: true}
+		elems = append(elems, NewMessageElement(&msg))
+	}
+	return elems
 }
 
 // heldMessage is the assistant message that pauses the run: it makes the calls
 // the run waits on, and carries the run.
-func (r *compositionRun) heldMessage(open []tools.PendingToolExecution) (*types.Message, error) {
+func (r *compositionRun) heldMessage(open []*waitingCall) (*types.Message, error) {
 	raw, err := json.Marshal(r)
 	if err != nil {
 		return nil, fmt.Errorf("storing the paused composition run: %w", err)
 	}
-	msg := &types.Message{Role: core.RoleAssistant, Meta: map[string]any{compositionRunMetaKey: string(raw)}}
-	for i := range open {
+	msg := &types.Message{Role: core.RoleAssistant, Meta: map[string]any{types.MetaCompositionRun: string(raw)}}
+	for _, call := range open {
 		msg.ToolCalls = append(msg.ToolCalls, types.MessageToolCall{
-			ID: open[i].CallID, Name: open[i].ToolName, Args: open[i].RawArgs,
+			ID: call.ID, Name: call.Pending.ToolName, Args: call.Pending.RawArgs,
 		})
 	}
 	return msg, nil
@@ -302,57 +317,131 @@ func (r *compositionRun) heldMessage(open []tools.PendingToolExecution) (*types.
 
 // runAttempt runs a leaf step, or goes on with one whose calls were answered.
 // It returns the transcript of an agent step that waits.
+//
+// The conversation's approval check is asked with the ID the step's model gave
+// the call. What it holds is recorded when the run pauses (recordHolds). A host
+// that supplies only an ApprovalGate, which records as it checks, has it asked
+// with the call's name in the conversation.
 func (deps *CompositionExecutorDeps) runAttempt(
 	ctx context.Context, run *compositionRun, a *engine.Attempt, answered *waitingCalls,
 ) (json.RawMessage, []types.Message, error) {
 	own := *deps
-	key := a.Key()
-	own.CallOrigin.StepAttempt = run.ID + "/" + key
+	own.CallOrigin.StepAttempt = run.ID + "/" + a.Key()
+	holds := &stepHolds{run: run, key: a.Key(), recordHold: deps.RecordHold}
+	switch {
+	case deps.RecordHold != nil && deps.ApprovalChecker != nil:
+		own.ApprovalGate, own.ApprovalChecker = nil, holds.check(deps.ApprovalChecker)
+	case deps.ApprovalGate != nil:
+		own.ApprovalGate = func(
+			ctx context.Context, id, name string, args map[string]any,
+		) (*tools.PendingToolInfo, error) {
+			return deps.ApprovalGate(ctx, holds.name(id, name, args), name, args)
+		}
+	case deps.ApprovalChecker != nil:
+		own.ApprovalChecker = func(ctx context.Context, id, name string, args map[string]any) *tools.PendingToolInfo {
+			return deps.ApprovalChecker(ctx, holds.name(id, name, args), name, args)
+		}
+	}
 	switch a.Step.Kind {
 	case composition.KindTool:
 		if answered != nil {
 			out, err := answeredToolStep(a.Step, answered.Calls[0].Answer)
 			return out, nil, err
 		}
-		out, err := own.executeTool(ctx, a.Step, a.Input, run.claimCallID(key, ""))
+		out, err := own.executeTool(ctx, a.Step, a.Input, holds)
 		return out, nil, err
 	case composition.KindPrompt, composition.KindAgent:
-		gate := own.ApprovalGate
-		if gate != nil {
-			own.ApprovalGate = func(
-				ctx context.Context, callID, name string, args map[string]any,
-			) (*tools.PendingToolInfo, error) {
-				info, err := gate(ctx, run.claimCallID(key, callID), name, args)
-				if info == nil {
-					run.releaseCallID(key, callID)
-				}
-				return info, err
-			}
-		}
-		return own.execLLM(ctx, a.Step, a.Input, &llmAttempt{
-			callID: func(providerID string) string { return run.claimCallID(key, providerID) }, answered: answered,
-		})
+		return own.execLLM(ctx, a.Step, a.Input, &llmAttempt{holds: holds, answered: answered})
 	default:
 		return nil, nil, fmt.Errorf("composition executor: unsupported step kind %q", a.Step.Kind)
 	}
 }
 
+// stepHolds makes the calls an attempt holds part of a run. A nil one, in an
+// executor without a run, holds none: the step fails.
+type stepHolds struct {
+	run        *compositionRun
+	key        string
+	recordHold RecordHoldFunc
+
+	mu       sync.Mutex
+	approval map[string]bool // the calls (heldCall) the approval check held
+}
+
+func (h *stepHolds) name(providerID, tool string, args map[string]any) string {
+	return h.run.nameCall(heldCall(h.key, providerID, tool, args), providerID)
+}
+
+// check is checker, remembering what it held.
+func (h *stepHolds) check(checker tools.ApprovalChecker) tools.ApprovalChecker {
+	return func(ctx context.Context, id, name string, args map[string]any) *tools.PendingToolInfo {
+		info := checker(ctx, id, name, args)
+		if info != nil {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if h.approval == nil {
+				h.approval = map[string]bool{}
+			}
+			h.approval[heldCall(h.key, id, name, args)] = true
+		}
+		return info
+	}
+}
+
+// hold is the error of an attempt that waits on pending calls.
+func (h *stepHolds) hold(pending []tools.PendingToolExecution) error {
+	if h == nil {
+		return &approvalHeldError{tool: pending[0].ToolName}
+	}
+	calls := make([]waitingCall, len(pending))
+	for i := range pending {
+		p := pending[i]
+		providerID, call := p.CallID, heldCall(h.key, p.CallID, p.ToolName, p.Args)
+		p.CallID = h.run.nameCall(call, providerID)
+		p.RawArgs = types.NormalizeRawMessage(p.RawArgs)
+		if p.ToolResult.Name == "" {
+			text := fmt.Sprintf("Tool %s is awaiting approval", p.ToolName)
+			if p.PendingInfo != nil && p.PendingInfo.Message != "" {
+				text = p.PendingInfo.Message
+			}
+			p.ToolResult = types.NewTextToolResult(p.CallID, p.ToolName, text)
+		}
+		p.ToolResult.ID = p.CallID
+		calls[i] = waitingCall{ID: p.CallID, CallID: providerID, Pending: p}
+		if h.recordHold != nil && h.approval[call] {
+			calls[i].record = func(ctx context.Context) error { return h.recordHold(ctx, &p) }
+		}
+	}
+	return &callsPendingError{calls: calls}
+}
+
 // answeredToolStep is the outcome of a tool step whose call was answered.
-func answeredToolStep(step *composition.Step, answer *types.MessageToolResult) (json.RawMessage, error) {
-	if answer.Error != "" {
-		return nil, fmt.Errorf("tool %q: %w: %s", step.Tool, errToolFailed, answer.Error)
+func answeredToolStep(step *composition.Step, answer *callAnswer) (json.RawMessage, error) {
+	given := answer.Given
+	if given == nil {
+		given = &types.CallAnswer{}
 	}
-	text := answer.GetTextContent()
-	if json.Valid([]byte(text)) {
-		return json.RawMessage(text), nil
+	if answer.Result.Error != "" || given.Rejected || given.Budget {
+		reason := answer.Result.Error
+		if reason == "" {
+			reason = answer.Result.GetTextContent()
+		}
+		// A refusal stands: another attempt would ask for the same approval.
+		return nil, &recordedFailure{outcome: &stepOutcome{
+			Error: fmt.Sprintf("tool %q: %v: %s", step.Tool, errToolFailed, reason),
+			Final: given.Rejected, Budget: given.Budget, Limit: given.Limit,
+		}}
 	}
-	return json.Marshal(text)
+	if len(given.Result) > 0 {
+		return given.Result, nil
+	}
+	return json.Marshal(answer.Result.GetTextContent())
 }
 
 // llmAttempt is what execLLM needs to pause a prompt or agent step's tool loop
 // on calls that wait for an answer, and to go on with it.
 type llmAttempt struct {
-	callID   func(providerID string) string
+	holds    *stepHolds
 	answered *waitingCalls // nil for an attempt that starts
 }
 
@@ -372,7 +461,7 @@ func (l *llmAttempt) input(user *types.Message) []StreamElement {
 	}
 	for i := range l.answered.Calls {
 		c := &l.answered.Calls[i]
-		answer := *c.Answer
+		answer := c.Answer.Result
 		answer.ID, answer.Outputs = c.CallID, nil // the conversation's own message presents them
 		msg := types.NewToolResultMessage(answer)
 		elems = append(elems, NewMessageElement(&msg))
@@ -380,17 +469,43 @@ func (l *llmAttempt) input(user *types.Message) []StreamElement {
 	return elems
 }
 
+// goOn prepares policy for a loop that goes on: the rounds before the pause
+// count toward its limit. It returns the reply that ends the step instead, when
+// one of the answered calls was to the tool that ends it.
+func (l *llmAttempt) goOn(policy *pipeline.ToolPolicy) (*types.Message, error) {
+	if l == nil || l.answered == nil {
+		return nil, nil //nolint:nilnil // no reply ends the step: it goes on
+	}
+	var last *types.Message
+	rounds := 0
+	for i := range l.answered.Transcript {
+		if msg := &l.answered.Transcript[i]; msg.Role == core.RoleAssistant {
+			last = msg
+			rounds++
+		}
+	}
+	for i := range l.answered.Calls {
+		c := &l.answered.Calls[i]
+		rejected := c.Answer.Given != nil && c.Answer.Given.Rejected
+		if policy.StopOnTool != "" && c.Pending.ToolName == policy.StopOnTool && !rejected {
+			return last, nil
+		}
+	}
+	if policy.MaxRounds > 0 {
+		if rounds >= policy.MaxRounds {
+			return nil, &core.MaxRoundsError{Rounds: policy.MaxRounds}
+		}
+		policy.MaxRounds -= rounds
+	}
+	return nil, nil //nolint:nilnil // as above
+}
+
 // hold is the error of an attempt whose loop ended on pending calls.
 func (l *llmAttempt) hold(pending []tools.PendingToolExecution) error {
 	if l == nil {
-		return &approvalHeldError{tool: pending[0].ToolName}
+		return (*stepHolds)(nil).hold(pending)
 	}
-	calls := make([]waitingCall, len(pending))
-	for i := range pending {
-		calls[i] = waitingCall{ID: l.callID(pending[i].CallID), CallID: pending[i].CallID, pending: pending[i]}
-		calls[i].pending.CallID, calls[i].pending.ToolResult.ID = calls[i].ID, calls[i].ID
-	}
-	return &callsPendingError{calls: calls}
+	return l.holds.hold(pending)
 }
 
 // firstReport reports whether a step event is new to the run, and counts it. An

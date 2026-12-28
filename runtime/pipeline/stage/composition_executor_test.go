@@ -847,7 +847,7 @@ func TestCompositionExecutor_ApprovalHeldToolFailsTheStep(t *testing.T) {
 }
 
 // executeStage runs cs's composition on input, and returns the calls it waits on.
-func executeStage(cs *CompositionStage, input json.RawMessage) ([]tools.PendingToolExecution, error) {
+func executeStage(cs *CompositionStage, input json.RawMessage) ([]*waitingCall, error) {
 	run, err := newCompositionRun(cs.comp, input)
 	if err != nil {
 		return nil, err
@@ -882,7 +882,7 @@ func TestCompositionStage_ApprovalHeldStepIsNotRetried(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, open, 1)
-	assert.Equal(t, "search", open[0].ToolName)
+	assert.Equal(t, "search", open[0].Pending.ToolName)
 	assert.Equal(t, 1, prov.callCount())
 	assert.Nil(t, rec.Snapshot(), "a step that waits has not completed")
 }

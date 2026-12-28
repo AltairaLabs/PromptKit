@@ -145,6 +145,12 @@ type CompositionExecutorDeps struct {
 	// call it refuses does not run.
 	ApprovalGate tools.ApprovalGate
 
+	// RecordHold, when set with ApprovalChecker, has a CompositionStage ask
+	// ApprovalChecker instead of ApprovalGate, and record what it holds only once
+	// the composition has paused: a run that fails instead leaves no approval
+	// waiting. An error from it fails the run.
+	RecordHold RecordHoldFunc
+
 	// CallRate is the enclosing conversation's call-rate window
 	// (ProviderConfig.CallRate). Every step's provider stage counts in it, so
 	// ToolPolicy.MaxCallsPerMinute spans the composition's steps and turns.
@@ -239,6 +245,10 @@ type CompositionExecutorDeps struct {
 	collected *turnCollector
 }
 
+// RecordHoldFunc records a call held for approval, under the ID it is answered by
+// (held.CallID), where ApprovalGate would have.
+type RecordHoldFunc func(ctx context.Context, held *tools.PendingToolExecution) error
+
 // stepCallRecorder is the WorkflowStateResolver a step's provider stage runs
 // with when the composition counts its calls: it reports no handoff and no
 // state, and hands each round's count to the recorder.
@@ -301,7 +311,7 @@ func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecuto
 		// KindBranch, KindParallel and KindForeach are handled by the engine; a leaf executor never receives them.
 		switch step.Kind {
 		case composition.KindTool:
-			return deps.executeTool(ctx, step, input, "")
+			return deps.executeTool(ctx, step, input, nil)
 		case composition.KindPrompt, composition.KindAgent:
 			out, _, err := deps.execLLM(ctx, step, input, nil)
 			return out, err
@@ -313,16 +323,13 @@ func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecuto
 
 // executeTool calls the tool registry with the engine-resolved args and surfaces
 // any tool-reported error as a Go error. A call that has to wait, for an approval
-// or for its executor, is held under heldID (*callsPendingError), or fails the
-// step without one.
+// or for its executor, is held by holds (*callsPendingError), or fails the step
+// without it.
 func (deps CompositionExecutorDeps) executeTool(
-	ctx context.Context, step *composition.Step, input json.RawMessage, heldID string,
+	ctx context.Context, step *composition.Step, input json.RawMessage, holds *stepHolds,
 ) (json.RawMessage, error) {
 	if deps.ToolRegistry == nil {
 		return nil, fmt.Errorf("tool %q: tool registry not configured", step.Tool)
-	}
-	if err := deps.approveToolStep(ctx, step.Tool, input, heldID); err != nil {
-		return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
 	}
 	// The call holds a slot under the workflow's limits from before it runs
 	// until it is counted, so parallel tool steps cannot both take the last
@@ -343,8 +350,11 @@ func (deps CompositionExecutorDeps) executeTool(
 			settleSlot(slot, ran)
 		}
 	}()
+	if err := deps.approveToolStep(ctx, step.Tool, input, holds); err != nil {
+		return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
+	}
 	call := tools.ToolCall{Name: step.Tool, Args: input, Caller: deps.Caller, Origin: deps.CallOrigin}
-	res, err := deps.runToolStep(ctx, call, heldID)
+	res, err := deps.runToolStep(ctx, call, holds)
 	if !errors.Is(err, engine.ErrStepPending) {
 		deps.collected.addCalls(deps.toolStepCall(ctx, &call, res, err))
 	}
@@ -452,15 +462,15 @@ func (deps CompositionExecutorDeps) catalog() *toolset.Catalog {
 // the entry point the tool loop uses, so the result carries the outputs the
 // call presented.
 func (deps CompositionExecutorDeps) runToolStep(
-	ctx context.Context, call tools.ToolCall, heldID string,
+	ctx context.Context, call tools.ToolCall, holds *stepHolds,
 ) (*tools.ToolExecutionResult, error) {
 	res, err := deps.executeToolStepCall(ctx, call)
 	if err != nil {
 		return nil, err
 	}
 	if res.Status == tools.ToolStatusPending {
-		if heldID != "" {
-			return nil, holdToolStep(call.Name, call.Args, heldID, res.PendingInfo)
+		if holds != nil {
+			return nil, holdToolStep(call.Name, call.Args, holds, res.PendingInfo)
 		}
 		// Another attempt meets the same hold: not retried.
 		return nil, &toolStepHeldError{err: fmt.Errorf("%w: a tool step cannot wait for approval", errToolFailed)}
@@ -471,39 +481,35 @@ func (deps CompositionExecutorDeps) runToolStep(
 // approveToolStep asks the conversation's approval gate about a tool step's call,
 // as a tool loop does before it runs one. It returns nil when the call may run.
 func (deps CompositionExecutorDeps) approveToolStep(
-	ctx context.Context, tool string, input json.RawMessage, heldID string,
+	ctx context.Context, tool string, input json.RawMessage, holds *stepHolds,
 ) error {
-	if deps.ApprovalGate == nil && deps.ApprovalChecker == nil {
-		return nil
-	}
 	var args map[string]any
 	_ = json.Unmarshal(input, &args) // the registry reports arguments that are no object
 	var info *tools.PendingToolInfo
-	if deps.ApprovalGate != nil {
+	switch {
+	case deps.ApprovalGate != nil:
 		var err error
-		if info, err = deps.ApprovalGate(ctx, heldID, tool, args); err != nil {
+		if info, err = deps.ApprovalGate(ctx, "", tool, args); err != nil {
 			return &toolStepHeldError{err: err}
 		}
-	} else {
-		info = deps.ApprovalChecker(ctx, heldID, tool, args)
+	case deps.ApprovalChecker != nil:
+		info = deps.ApprovalChecker(ctx, "", tool, args)
 	}
 	switch {
 	case info == nil:
 		return nil
-	case heldID == "":
+	case holds == nil:
 		return &toolStepHeldError{err: ErrCompositionToolNeedsApproval}
 	default:
-		return holdToolStep(tool, input, heldID, info)
+		return holdToolStep(tool, input, holds, info)
 	}
 }
 
-// holdToolStep is the error of a tool step whose call waits under heldID.
-func holdToolStep(tool string, input json.RawMessage, heldID string, info *tools.PendingToolInfo) error {
-	pending := tools.PendingToolExecution{
-		CallID: heldID, ToolName: tool, RawArgs: input, PendingInfo: info,
-	}
+// holdToolStep is the error of a tool step whose call waits.
+func holdToolStep(tool string, input json.RawMessage, holds *stepHolds, info *tools.PendingToolInfo) error {
+	pending := tools.PendingToolExecution{ToolName: tool, RawArgs: input, PendingInfo: info}
 	_ = json.Unmarshal(input, &pending.Args)
-	return &callsPendingError{calls: []waitingCall{{ID: heldID, pending: pending}}}
+	return holds.hold([]tools.PendingToolExecution{pending})
 }
 
 // executeToolStepCall runs a tool step's call on the catalog's entry for its
@@ -618,6 +624,14 @@ func (deps CompositionExecutorDeps) execLLM(
 	}
 
 	policy := stepToolPolicy(step, deps.ToolPolicy, deps.Limits)
+	reply, err := attempt.goOn(policy)
+	if err != nil {
+		return nil, nil, stepFailure(step, err)
+	}
+	if reply != nil {
+		out, replyErr := responseToJSON(&Response{Content: reply.GetContent()}, step.OutputSchema != "", step.ID)
+		return out, nil, replyErr
+	}
 
 	// toolScopeStage runs after PromptAssemblyStage and narrows AllowedTools to
 	// the intersection of the prompt template's tools and the step's tools.

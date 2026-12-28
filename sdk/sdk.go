@@ -1106,23 +1106,38 @@ func (conv *Conversation) newApprovalGate() tools.ApprovalGate {
 			return nil, nil // approval not required — execute normally
 		}
 
-		if conv.pendingStore == nil {
-			return nil, holdNotRecorded(errors.New("no pending store"))
-		}
-		pending := &sdktools.PendingToolCall{
-			ID:             callID,
-			ConversationID: conv.ID(),
-			Name:           name,
-			Arguments:      args,
-			Reason:         info.Reason,
-			Message:        info.Message,
-		}
-		if err := conv.pendingStore.Add(ctx, pending); err != nil {
-			return nil, holdNotRecorded(err)
+		if err := conv.recordHold(ctx, callID, name, args, info); err != nil {
+			return nil, err
 		}
 
 		return info, nil
 	}
+}
+
+// recordHold puts a held call in the pending store.
+func (conv *Conversation) recordHold(
+	ctx context.Context, callID, name string, args map[string]any, info *tools.PendingToolInfo,
+) error {
+	if conv.pendingStore == nil {
+		return holdNotRecorded(errors.New("no pending store"))
+	}
+	pending := &sdktools.PendingToolCall{
+		ID:             callID,
+		ConversationID: conv.ID(),
+		Name:           name,
+		Arguments:      args,
+		Reason:         info.Reason,
+		Message:        info.Message,
+	}
+	if err := conv.pendingStore.Add(ctx, pending); err != nil {
+		return holdNotRecorded(err)
+	}
+	return nil
+}
+
+// recordStepHold is recordHold for a call a composition's step holds.
+func (conv *Conversation) recordStepHold(ctx context.Context, held *tools.PendingToolExecution) error {
+	return conv.recordHold(ctx, held.CallID, held.ToolName, held.Args, held.PendingInfo)
 }
 
 // needsApproval is a tools.ApprovalChecker: what the tool's OnToolAsync check holds

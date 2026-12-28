@@ -389,8 +389,10 @@ resp, err = conv.Continue(ctx)
 
 - Steps that finished do not run again, and a step that waited goes on from where it stopped.
 - You can answer some calls and continue. The others are returned again.
-- A rejected call is told to an `agent` step's model. It fails a `tool` step, whose call it was.
+- An `agent` step's model is told about a rejected call and goes on. A `tool` step fails, and `retry` does not ask again.
+- Rounds an `agent` step ran before the pause count toward its round limit.
 - The paused run is stored with the conversation, results of its finished steps included, so a conversation resumed from its state store in another process can continue it.
+- That record stays in the conversation's history. It holds the finished steps' results as they are, before any tool result rewriter.
 - If the composition's definition has changed since, `Continue` fails.
 - A new `Send` abandons the paused run.
 

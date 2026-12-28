@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
@@ -27,6 +29,24 @@ type toolResultMessageSubmitter interface {
 	SubmitToolResultMessages(
 		ctx context.Context, responses []providers.ToolResponse, results []types.MessageToolResult,
 	) error
+}
+
+// answerMessage is the message that gives result, what a model is told of res. For
+// a paused composition it carries res itself too: the call may be a tool step's,
+// whose output is the result as it is.
+func answerMessage(
+	history []types.Message, res *sdktools.ToolResolution, result types.MessageToolResult,
+) types.Message {
+	msg := types.NewToolResultMessage(result)
+	last := slices.IndexFunc(history, func(m types.Message) bool { return m.Meta[types.MetaCompositionRun] != nil })
+	if last < 0 {
+		return msg
+	}
+	msg.SetCallAnswer(&types.CallAnswer{
+		Result: res.ResultJSON, Rejected: res.Rejected,
+		Budget: errors.Is(res.Error, limits.ErrBudgetExhausted), Limit: limits.ExhaustedLimit(res.Error),
+	})
+	return msg
 }
 
 // continuedResult is the tool result Continue and ContinueDuplex give the

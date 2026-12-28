@@ -1132,7 +1132,8 @@ func pairToolExchanges(messages []types.Message) []types.Message {
 
 // dropUnansweredCalls drops each assistant message with a tool call that has
 // no result among messages, and returns the rest with the IDs of the calls
-// they make.
+// they make. One that holds a paused composition is kept: its run goes on with
+// the answers there are.
 func dropUnansweredCalls(messages []types.Message) (kept []types.Message, callIDs map[string]bool) {
 	resultIDs := make(map[string]bool)
 	for i := range messages {
@@ -1143,7 +1144,7 @@ func dropUnansweredCalls(messages []types.Message) (kept []types.Message, callID
 	callIDs = make(map[string]bool)
 	kept = make([]types.Message, 0, len(messages))
 	for i := range messages {
-		if !allCallsAnswered(messages[i].ToolCalls, resultIDs) {
+		if messages[i].Meta[types.MetaCompositionRun] == nil && !allCallsAnswered(messages[i].ToolCalls, resultIDs) {
 			continue
 		}
 		for _, tc := range messages[i].ToolCalls {

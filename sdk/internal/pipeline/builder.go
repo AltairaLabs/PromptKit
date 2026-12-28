@@ -232,6 +232,9 @@ type Config struct {
 	// ApprovalChecker says whether a call needs approval, without holding it: for
 	// a call a tool makes (stage.ProviderConfig.ApprovalGate).
 	ApprovalChecker tools.ApprovalChecker
+	// RecordStepHold records a call a composition's step holds
+	// (stage.CompositionExecutorDeps.RecordHold).
+	RecordStepHold stage.RecordHoldFunc
 
 	// Caller is who the conversation acts for (sdk.WithCaller). The provider
 	// stages put it on every tool call, tool hook request, provider hook
@@ -1057,6 +1060,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			CallRate:          cfg.CallRate,
 			ApprovalGate:      cfg.ApprovalGate,
 			ApprovalChecker:   cfg.ApprovalChecker,
+			RecordHold:        cfg.RecordStepHold,
 			Caller:            cfg.Caller,
 			CallOrigin:        callOrigin(cfg),
 			BlockedMessage:    cfg.BlockedMessage,

@@ -205,6 +205,56 @@ const MetaNestedToolCalls = "_nested_tool_calls"
 // text). The composition goes on from it when the calls have been answered.
 const MetaCompositionRun = "_composition_run"
 
+// MetaHeldAgain is the Message.Meta key marking a tool result that stands in for
+// an answer: a paused composition went on without it, and makes the call again in
+// the message that follows. It is no result of the call.
+const MetaHeldAgain = "_held_again"
+
+// metaCallAnswer is the Message.Meta key of a CallAnswer (JSON text).
+const metaCallAnswer = "_call_answer"
+
+// CallAnswer is what was answered to a held tool call, as it was given: a tool
+// result message holds what a model is told of it. A paused composition reads it
+// for a call that is a tool step's. It is not stored with the conversation.
+type CallAnswer struct {
+	// Result is the call's JSON result, when it has one.
+	Result json.RawMessage `json:"result,omitempty"`
+	// Rejected reports that the call was refused, and did not run.
+	Rejected bool `json:"rejected,omitempty"`
+	// Budget reports that the call did not run because of a resource limit, and
+	// Limit names it (limits.ExhaustedLimit).
+	Budget bool   `json:"budget,omitempty"`
+	Limit  string `json:"limit,omitempty"`
+}
+
+// SetCallAnswer puts a on a tool result message, for CallAnswer.
+func (m *Message) SetCallAnswer(a *CallAnswer) {
+	stored := *a
+	stored.Result = NormalizeRawMessage(stored.Result)
+	raw, _ := json.Marshal(stored) // strings and valid JSON always marshal
+	m.Meta = maps.Clone(m.Meta)
+	if m.Meta == nil {
+		m.Meta = map[string]any{}
+	}
+	m.Meta[metaCallAnswer] = string(raw)
+}
+
+// TakeCallAnswer returns the CallAnswer of a tool result message and removes it,
+// or nil when it has none.
+func (m *Message) TakeCallAnswer() *CallAnswer {
+	text, _ := m.Meta[metaCallAnswer].(string)
+	if text == "" {
+		return nil
+	}
+	m.Meta = maps.Clone(m.Meta)
+	delete(m.Meta, metaCallAnswer)
+	var a CallAnswer
+	if json.Unmarshal([]byte(text), &a) != nil {
+		return nil
+	}
+	return &a
+}
+
 // NestedToolCall is a call a tool made to another tool while it ran, such as one a
 // program the model wrote makes, or a call a composition's step made. The model of
 // the conversation did not make it, and was not given its result.

@@ -13,7 +13,6 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -120,14 +119,19 @@ type compositionTurn struct {
 	out   chan<- StreamElement
 
 	executed bool
-	held     *types.Message  // the message that paused a run, when the history ends in one
-	answers  []types.Message // what answers its calls
+	held     *types.Message         // the message that paused a run, when the history ends in one
+	answers  map[string]*callAnswer // what answers its calls, by call ID
+	live     bool                   // an answer came with this turn
 }
 
 // take handles one input element.
 func (t *compositionTurn) take(elem StreamElement) error {
 	if answers := elem.Meta.ToolResultMessages; elem.Message == nil && len(answers) > 0 && t.held != nil {
-		t.answers = append(t.answers, answers...)
+		for i := range answers {
+			if err := t.answer(NewMessageElement(&answers[i])); err != nil {
+				return err
+			}
+		}
 		return t.resume()
 	}
 	msg := elem.Message
@@ -136,13 +140,16 @@ func (t *compositionTurn) take(elem StreamElement) error {
 	case elem.Meta.FromHistory:
 		switch msg.Role {
 		case core.RoleUser:
-			t.held = nil
+			t.held, t.answers = nil, nil
 		case core.RoleAssistant:
-			t.held = msg
+			t.held, t.answers = msg, nil
+		case core.RoleTool:
+			// The answer of a continuation that then failed: it still stands.
+			t.keep(msg)
 		}
 	case t.executed:
 	case msg.Role == core.RoleTool:
-		t.answers = append(t.answers, *msg)
+		return t.answer(elem)
 	default:
 		t.executed = true
 		run, err := newCompositionRun(t.stage.comp, compositionInput(msg))
@@ -160,9 +167,31 @@ func (t *compositionTurn) take(elem StreamElement) error {
 	return core.SendStreamElement(t.ctx, elem, t.out)
 }
 
-// resume goes on with the paused run the answers taken so far are for.
+// answer takes a tool result of this turn, and sends it on as the transcript
+// records it.
+func (t *compositionTurn) answer(elem StreamElement) error {
+	msg := *elem.Message
+	t.live = true
+	t.keep(&msg)
+	elem.Message = &msg
+	return t.send(elem)
+}
+
+// keep holds on to the answer msg is, and takes what is not stored off it.
+func (t *compositionTurn) keep(msg *types.Message) {
+	given := msg.TakeCallAnswer()
+	if msg.ToolResult == nil {
+		return
+	}
+	if t.answers == nil {
+		t.answers = map[string]*callAnswer{}
+	}
+	t.answers[msg.ToolResult.ID] = &callAnswer{Result: *msg.ToolResult, Given: given}
+}
+
+// resume goes on with the paused run the answers of this turn are for.
 func (t *compositionTurn) resume() error {
-	if len(t.answers) == 0 {
+	if !t.live {
 		return nil
 	}
 	run, err := pausedRun(t.stage.comp, t.held, t.answers)
@@ -172,7 +201,7 @@ func (t *compositionTurn) resume() error {
 	if run == nil {
 		return fmt.Errorf("composition %q: tool results were given, but no run waits for them", t.stage.name)
 	}
-	t.answers, t.executed = nil, true
+	t.answers, t.live, t.executed = nil, false, true
 	return t.run(run)
 }
 
@@ -187,12 +216,18 @@ func (t *compositionTurn) run(run *compositionRun, before ...StreamElement) erro
 		t.held = nil
 		return t.send(append(before, NewMessageElement(t.stage.resultMessage(result, &from)))...)
 	}
+	if err = recordHolds(t.ctx, open); err != nil {
+		return fmt.Errorf("composition %q: %w", t.stage.name, err)
+	}
+	before = append(before, standIns(t.held, open)...)
 	if t.held, err = run.heldMessage(open); err != nil {
 		return err
 	}
 	from.stamp(t.held)
 	pending := StreamElement{}
-	pending.Meta.PendingTools = open
+	for _, call := range open {
+		pending.Meta.PendingTools = append(pending.Meta.PendingTools, call.Pending)
+	}
 	return t.send(append(before, NewMessageElement(t.held), pending)...)
 }
 
@@ -226,7 +261,7 @@ func (s *CompositionStage) resultMessage(result json.RawMessage, from *stepsReco
 // events. It returns the engine's output, or the calls the run waits on.
 func (s *CompositionStage) execute(
 	ctx context.Context, run *compositionRun,
-) (json.RawMessage, []tools.PendingToolExecution, error) {
+) (json.RawMessage, []*waitingCall, error) {
 	var rec engine.Recorder // stays nil without a recorder: a nil *CompositionRecorder would be called
 	if s.recorder != nil {
 		if s.emitter != nil {

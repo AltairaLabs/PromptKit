@@ -147,7 +147,7 @@ func TestCompositionStage_ApprovalHeldToolStepIsNotRetried(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, open, 1)
-	assert.Equal(t, "approve_me", open[0].ToolName)
+	assert.Equal(t, "approve_me", open[0].Pending.ToolName)
 	assert.Equal(t, 1, pending.calls)
 	assert.Nil(t, rec.Snapshot(), "a step that waits has not completed")
 }

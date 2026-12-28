@@ -224,6 +224,42 @@ func TestComposition_HeldCallsAnsweredOneByOne(t *testing.T) {
 		calls[c.ToolName]++
 	}
 	assert.Equal(t, map[string]int{"pay": 2, "look": 3}, calls)
+
+	// Every call in the history has a result, so it can go to a model.
+	unanswered := map[string]int{}
+	for _, m := range conv.Messages(ctx) {
+		for _, tc := range m.ToolCalls {
+			unanswered[tc.ID]++
+		}
+		if m.ToolResult != nil {
+			unanswered[m.ToolResult.ID]--
+		}
+	}
+	for id, n := range unanswered {
+		assert.Zero(t, n, id)
+	}
+}
+
+// A client that declines a tool step's call fails the step: what follows it does
+// not run.
+func TestComposition_DeclinedClientToolStep(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "client.pack.json")
+	require.NoError(t, os.WriteFile(path, []byte(strings.Replace(approvalPack,
+		`"pay": {"name": "pay",`, `"pay": {"name": "pay", "mode": "client",`, 1)), 0o600))
+	conv, err := OpenComposition(path, "tool", WithSkipSchemaValidation(), WithProvider(mock.NewProvider("m", "m", false)))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conv.Close() })
+	looked := false
+	conv.DeferClientTool("pay")
+	conv.OnTool("look", func(map[string]any) (any, error) { looked = true; return nil, nil })
+	resp, err := conv.Send(ctx, `{"who": "ann"}`)
+	require.NoError(t, err)
+	require.Len(t, resp.ClientTools(), 1)
+	conv.RejectClientTool(ctx, resp.ClientTools()[0].CallID, "no thanks")
+	_, err = conv.Resume(ctx)
+	require.ErrorContains(t, err, `step "pay": tool "pay": tool reported failure: Tool rejected: no thanks`)
+	assert.False(t, looked)
 }
 
 // A tool step's call waits for its approval too, in another process if need be:
