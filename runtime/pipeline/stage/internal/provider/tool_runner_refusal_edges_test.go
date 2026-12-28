@@ -53,6 +53,13 @@ func TestToolLoop_RenamedToolsOriginalNameIsRefused(t *testing.T) {
 	assert.Equal(t, []string{"fine"}, exec.calls(), "the unadvertised name never runs")
 }
 
+// ignoredRepeat is the message that answers a repeated call the breaker did not run.
+func ignoredRepeat(result types.MessageToolResult) types.Message {
+	msg := types.NewToolResultMessage(result)
+	msg.Meta = map[string]any{types.MetaCallIgnored: true}
+	return msg
+}
+
 // A refused call repeated past the repeated-call threshold is answered with
 // its refusal every time: it never ran, so it neither gets the nudge nor uses
 // it up. A later genuine loop of a tool that runs still gets its one nudge.
@@ -71,7 +78,7 @@ func TestToolLoop_RepeatedRefusedCallLeavesTheNudge(t *testing.T) {
 
 	got := f.playRound(t, 7, call("f3", "fine"))
 
-	assert.Equal(t, []types.Message{types.NewToolResultMessage(types.NewTextToolResult("f3", "fine",
+	assert.Equal(t, []types.Message{ignoredRepeat(types.NewTextToolResult("f3", "fine",
 		`Repeated call ignored: "fine" has been called 3 times with identical arguments and was NOT executed `+
 			"again — the result will not change. Stop repeating this exact call: change the arguments, use a "+
 			"different tool, or finish the task."))}, got, "the genuine loop is nudged")

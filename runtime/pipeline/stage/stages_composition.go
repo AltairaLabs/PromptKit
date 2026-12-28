@@ -211,26 +211,39 @@ func (t *compositionTurn) run(run *compositionRun, before ...StreamElement) erro
 	result, open, err := t.stage.execute(t.ctx, run)
 	from := t.stage.collected.take()
 	if err != nil {
-		run.withdrawHolds(t.ctx, t.stage.deps.HoldRecorder)
+		run.withdrawHolds(t.ctx, t.stage.deps.HoldRecorder, err)
 		return err
 	}
 	if len(open) == 0 {
 		t.held = nil
 		return t.send(append(before, NewMessageElement(t.stage.resultMessage(result, &from)))...)
 	}
-	if err = run.recordHolds(t.ctx, t.stage.deps.HoldRecorder, open); err != nil {
+	undo, err := recordHolds(t.ctx, t.stage.deps.HoldRecorder, open)
+	if err != nil {
 		return fmt.Errorf("composition %q: %w", t.stage.name, err)
 	}
+	if err = t.pause(run, open, &from, before); err != nil {
+		undo()
+	}
+	return err
+}
+
+// pause sends before and what ends a turn that waits on open.
+func (t *compositionTurn) pause(
+	run *compositionRun, open []*waitingCall, from *stepsRecord, before []StreamElement,
+) error {
 	before = append(before, standIns(t.held, open)...)
-	if t.held, err = run.heldMessage(open); err != nil {
+	held, err := run.heldMessage(open)
+	if err != nil {
 		return err
 	}
-	from.stamp(t.held)
+	from.stamp(held)
+	t.held = held
 	pending := StreamElement{}
 	for _, call := range open {
 		pending.Meta.PendingTools = append(pending.Meta.PendingTools, call.Pending)
 	}
-	return t.send(append(before, NewMessageElement(t.held), pending)...)
+	return t.send(append(before, NewMessageElement(held), pending)...)
 }
 
 func (t *compositionTurn) send(elems ...StreamElement) error {

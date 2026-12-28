@@ -210,6 +210,10 @@ const MetaCompositionRun = "_composition_run"
 // the message that follows. It is no result of the call.
 const MetaHeldAgain = "_held_again"
 
+// MetaCallIgnored is the Message.Meta key marking the result of a call the tool loop
+// did not run because the model kept repeating it.
+const MetaCallIgnored = "_call_ignored"
+
 // metaCallAnswer is the Message.Meta key of a CallAnswer (JSON text).
 const metaCallAnswer = "_call_answer"
 

@@ -380,9 +380,11 @@ func TestLLMAttempt_GoOn(t *testing.T) {
 	transcript := []types.Message{
 		{Role: core.RoleUser}, {Role: core.RoleAssistant, Content: "one"}, {Role: core.RoleTool},
 		{Role: core.RoleAssistant, Content: "two", ToolCalls: []types.MessageToolCall{
-			{ID: "c1", Name: "submit"}, {ID: "c2", Name: "look"}, {ID: "c3", Name: "blocked"}}},
+			{ID: "c1", Name: "submit"}, {ID: "c2", Name: "look"}, {ID: "c3", Name: "blocked"}, {ID: "c4", Name: "again"}, {ID: "c1", Name: "same_id"}}},
 		types.NewToolResultMessage(types.NewTextToolResult("c2", "look", "seen")),
-		types.NewToolResultMessage(types.MessageToolResult{ID: "c3", ErrorType: types.ToolErrorApproval}),
+		types.NewToolResultMessage(types.MessageToolResult{ID: "c3", Name: "blocked", ErrorType: types.ToolErrorApproval}),
+		{Role: core.RoleTool, Meta: map[string]any{types.MetaCallIgnored: true},
+			ToolResult: &types.MessageToolResult{ID: "c4", Name: "again"}},
 	}
 	attempt := func(rejected bool) *llmAttempt {
 		return &llmAttempt{answered: &waitingCalls{Transcript: transcript, Calls: []waitingCall{{
@@ -411,8 +413,8 @@ func TestLLMAttempt_GoOn(t *testing.T) {
 	assert.Nil(t, reply, "a refused call did not run")
 
 	// The tool that ends the step may be one that ran beside the held call.
-	for tool, ends := range map[string]bool{"look": true, "blocked": false} {
-		reply, err = attempt(false).goOn(&pipeline.ToolPolicy{MaxRounds: 5, StopOnTool: tool})
+	for tool, ends := range map[string]bool{"look": true, "blocked": false, "again": false, "same_id": true} {
+		reply, err = attempt(true).goOn(&pipeline.ToolPolicy{MaxRounds: 5, StopOnTool: tool})
 		require.NoError(t, err)
 		assert.Equal(t, ends, reply != nil, tool)
 	}
@@ -464,4 +466,97 @@ func TestPairToolExchanges_KeepsAPausedComposition(t *testing.T) {
 	assert.Empty(t, pairToolExchanges([]types.Message{held, answer}))
 	held.Meta = map[string]any{types.MetaCompositionRun: "{}"}
 	assert.Len(t, pairToolExchanges([]types.Message{held, answer}), 2)
+}
+
+// A continuation that fails for a reason that may pass leaves the run as it was:
+// the approvals it still waits for can be given, and it goes on.
+func TestCompositionStage_FailedContinuationKeepsTheOtherApprovals(t *testing.T) {
+	user := &types.Message{Role: core.RoleUser, Content: `{}`}
+	cs, _ := heldTool(t)
+	log := &holdLog{room: 2}
+	cs.deps.ApprovalChecker = func(context.Context, string, string, map[string]any) *tools.PendingToolInfo {
+		return &tools.PendingToolInfo{Reason: "r"}
+	}
+	cs.deps.HoldRecorder = log
+	pay := func(id string) *composition.Step {
+		return &composition.Step{ID: id, Kind: composition.KindTool, Tool: "pay", Args: map[string]any{"n": id}}
+	}
+	after := pay("after")
+	cs.comp.Steps = []*composition.Step{{ID: "both", Kind: composition.KindParallel,
+		Branches: []*composition.Step{pay("a"), pay("b")}, Reduce: &composition.Reducer{Strategy: "append", Into: "o"}}, after}
+	after.DependsOn = []string{"both"}
+
+	sent, err := process(t, cs, NewMessageElement(user))
+	require.NoError(t, err)
+	held, pending := sent[1].Message, sent[2].Meta.PendingTools
+	a, b := answerTo(pending[0].CallID, "a paid"), answerTo(pending[1].CallID, "b paid")
+
+	log.held, log.room = log.held[1:], 1 // a is answered; the store then has no room for "after"
+	_, err = process(t, cs, fromHistory(user), fromHistory(held), NewMessageElement(&a), NewMessageElement(&b))
+	require.ErrorContains(t, err, "store full")
+	assert.Equal(t, []string{pending[1].CallID}, log.held, "only what this turn recorded is taken back")
+
+	log.room = 2
+	sent, err = process(t, cs, fromHistory(user), fromHistory(held), fromHistory(&a), NewMessageElement(&b))
+	require.NoError(t, err)
+	assert.Len(t, sent[len(sent)-1].Meta.PendingTools, 1)
+}
+
+// Only an error that would come again withdraws a run's approvals.
+func TestCompositionRun_WithdrawsHoldsOfARunThatIsOver(t *testing.T) {
+	for name, tt := range map[string]struct {
+		err  error
+		kept int
+	}{
+		"refused":   {fmt.Errorf("step: %w", &recordedFailure{outcome: &stepOutcome{Error: "no"}}), 0},
+		"cancelled": {context.Canceled, 1},
+		"provider":  {errors.New("503"), 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			run := &compositionRun{Waiting: map[string]*waitingCalls{"b#1": {Calls: []waitingCall{{ID: "b", Recorded: true}}}}}
+			log := &holdLog{held: []string{"b"}}
+			run.withdrawHolds(context.Background(), log, tt.err)
+			assert.Len(t, log.held, tt.kept)
+		})
+	}
+}
+
+// A turn that ends before its pause is delivered takes its approvals back.
+func TestCompositionStage_UndeliveredPauseLeavesNoApproval(t *testing.T) {
+	cs, _ := heldTool(t)
+	log := &holdLog{room: 1}
+	ctx, cancel := context.WithCancel(context.Background())
+	cs.deps.ApprovalChecker = func(context.Context, string, string, map[string]any) *tools.PendingToolInfo {
+		cancel()
+		return &tools.PendingToolInfo{Reason: "r"}
+	}
+	cs.deps.HoldRecorder = log
+	in := make(chan StreamElement, 1)
+	in <- NewMessageElement(&types.Message{Role: core.RoleUser, Content: `{}`})
+	close(in)
+	err := cs.Process(ctx, in, make(chan StreamElement)) // nobody reads
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Empty(t, log.held)
+}
+
+// An agent step that waits again stores what its model was told of an answer,
+// not the result as given.
+func TestPausedRun_AgentStepStoresNoRawAnswer(t *testing.T) {
+	comp := &composition.Composition{Version: 1}
+	run, err := newCompositionRun(comp, nil)
+	require.NoError(t, err)
+	run.Waiting["s#1"] = &waitingCalls{
+		Calls: []waitingCall{{ID: "a"}, {ID: "b"}}, Transcript: []types.Message{{Role: core.RoleAssistant}},
+	}
+	held, err := run.heldMessage(nil)
+	require.NoError(t, err)
+	run, err = pausedRun(comp, held, map[string]*callAnswer{"a": {
+		Result: types.NewTextToolResult("a", "pay", "redacted"),
+		Given:  &types.CallAnswer{Result: json.RawMessage(`"4111"`)},
+	}})
+	require.NoError(t, err)
+	held, err = run.heldMessage(nil)
+	require.NoError(t, err)
+	assert.NotContains(t, held.Meta[types.MetaCompositionRun], "4111")
+	assert.Contains(t, held.Meta[types.MetaCompositionRun], "redacted")
 }

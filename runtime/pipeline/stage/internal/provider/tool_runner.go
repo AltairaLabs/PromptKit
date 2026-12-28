@@ -1695,7 +1695,9 @@ func (t *ToolTurn) loopNudges(looping []types.MessageToolCall) []types.Message {
 				"executed again — the result will not change. Stop repeating this exact call: change the "+
 				"arguments, use a different tool, or finish the task.",
 			tc.Name, threshold)
-		nudges = append(nudges, types.NewToolResultMessage(types.NewTextToolResult(tc.ID, tc.Name, msg)))
+		nudge := types.NewToolResultMessage(types.NewTextToolResult(tc.ID, tc.Name, msg))
+		nudge.Meta = map[string]any{types.MetaCallIgnored: true}
+		nudges = append(nudges, nudge)
 	}
 	return nudges
 }

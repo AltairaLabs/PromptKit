@@ -167,9 +167,18 @@ func pausedRun(
 	}
 	for _, w := range run.Waiting {
 		for i := range w.Calls {
-			if answer := answers[w.Calls[i].ID]; answer != nil {
-				w.Calls[i].Answer = answer
+			answer := answers[w.Calls[i].ID]
+			if answer == nil {
+				continue
 			}
+			if len(w.Transcript) > 0 && answer.Given != nil {
+				// Only a tool step reads the result as given. An agent step may
+				// wait again, and the run is stored then.
+				told := *answer.Given
+				told.Result = nil
+				answer = &callAnswer{Result: answer.Result, Given: &told}
+			}
+			w.Calls[i].Answer = answer
 		}
 	}
 	return run, nil
@@ -278,35 +287,43 @@ func openCalls(suspended *engine.SuspendedError) []*waitingCall {
 
 // recordHolds puts the approvals the run now waits for where an approver finds
 // them. It is done once the run is paused, so that a run which fails instead
-// leaves none behind. When one cannot be recorded, none stays.
-func (r *compositionRun) recordHolds(ctx context.Context, recorder HoldRecorder, open []*waitingCall) error {
-	if recorder == nil {
-		return nil
+// leaves none behind. undo takes back what this call recorded; when one cannot be
+// recorded, that has been done.
+func recordHolds(ctx context.Context, recorder HoldRecorder, open []*waitingCall) (undo func(), err error) {
+	var added []*waitingCall
+	undo = func() {
+		for _, call := range added {
+			// ctx may be what ended the turn
+			recorder.WithdrawHold(context.WithoutCancel(ctx), call.ID)
+		}
 	}
 	for _, call := range open {
-		if !call.Approval || call.Recorded {
+		if recorder == nil || !call.Approval || call.Recorded {
 			continue
 		}
 		if err := recorder.RecordHold(ctx, &call.Pending); err != nil {
-			r.withdrawHolds(ctx, recorder)
-			return fmt.Errorf("tool %q: %w", call.Pending.ToolName, err)
+			undo()
+			return nil, fmt.Errorf("tool %q: %w", call.Pending.ToolName, err)
 		}
 		call.Recorded = true
+		added = append(added, call)
 	}
-	return nil
+	return undo, nil
 }
 
-// withdrawHolds takes back the approvals the run still waits for: it has failed,
-// and nothing would come of them.
-func (r *compositionRun) withdrawHolds(ctx context.Context, recorder HoldRecorder) {
-	if recorder == nil {
+// withdrawHolds takes back the approvals the run waits for once err ends it for
+// good: an answer it was given fails it, and would again. After any other error,
+// such as a provider's or the caller's cancel, the run can be continued as it
+// was, so they stay.
+func (r *compositionRun) withdrawHolds(ctx context.Context, recorder HoldRecorder, err error) {
+	var final *recordedFailure
+	if recorder == nil || !errors.As(err, &final) {
 		return
 	}
-	ctx = context.WithoutCancel(ctx) // the run may have failed because ctx ended
 	for _, w := range r.Waiting {
 		for i := range w.Calls {
 			if c := &w.Calls[i]; c.Recorded && c.Answer == nil {
-				recorder.WithdrawHold(ctx, c.ID)
+				recorder.WithdrawHold(context.WithoutCancel(ctx), c.ID)
 			}
 		}
 	}
@@ -546,7 +563,7 @@ func (l *llmAttempt) goOn(policy *pipeline.ToolPolicy) (*types.Message, error) {
 		}
 	}
 	if policy.StopOnTool != "" && last != nil && slices.ContainsFunc(last.ToolCalls, func(tc types.MessageToolCall) bool {
-		return tc.Name == policy.StopOnTool && !l.refused(tc.ID)
+		return tc.Name == policy.StopOnTool && !l.refused(&tc)
 	}) {
 		return last, nil
 	}
@@ -559,17 +576,19 @@ func (l *llmAttempt) goOn(policy *pipeline.ToolPolicy) (*types.Message, error) {
 	return nil, nil //nolint:nilnil // as above
 }
 
-// refused reports whether the call id of the round that waited did not run: its
-// approval was rejected, or the round refused it.
-func (l *llmAttempt) refused(id string) bool {
+// refused reports whether a call of the round that waited did not run: its
+// approval was rejected, or the round refused or ignored it.
+func (l *llmAttempt) refused(call *types.MessageToolCall) bool {
 	for i := range l.answered.Calls {
-		if c := &l.answered.Calls[i]; c.CallID == id {
+		c := &l.answered.Calls[i]
+		if c.CallID == call.ID && c.Pending.ToolName == call.Name {
 			return c.Answer.Given != nil && c.Answer.Given.Rejected
 		}
 	}
 	for i := len(l.answered.Transcript) - 1; i >= 0 && l.answered.Transcript[i].Role == core.RoleTool; i-- {
-		if r := l.answered.Transcript[i].ToolResult; r != nil && r.ID == id {
-			return r.ErrorType == types.ToolErrorApproval
+		msg := &l.answered.Transcript[i]
+		if r := msg.ToolResult; r != nil && r.ID == call.ID && r.Name == call.Name {
+			return r.ErrorType == types.ToolErrorApproval || msg.Meta[types.MetaCallIgnored] != nil
 		}
 	}
 	return false

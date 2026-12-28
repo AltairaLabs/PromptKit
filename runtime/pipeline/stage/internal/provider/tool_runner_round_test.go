@@ -131,7 +131,7 @@ func TestToolTurn_RunRound_IdenticalCallBreaker(t *testing.T) {
 
 	nudge := turn.RunRound(ctx, []types.MessageToolCall{dangerCall("c2")}, RoundRef{Round: 2})
 	assert.Equal(t, RoundOutcome{
-		Results: []types.Message{types.NewToolResultMessage(types.NewTextToolResult("c2", "danger",
+		Results: []types.Message{ignoredRepeat(types.NewTextToolResult("c2", "danger",
 			`Repeated call ignored: "danger" has been called 2 times with identical arguments and was NOT `+
 				"executed again — the result will not change. Stop repeating this exact call: change the "+
 				"arguments, use a different tool, or finish the task."))},
