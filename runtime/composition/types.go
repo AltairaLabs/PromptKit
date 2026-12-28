@@ -8,14 +8,15 @@ import "github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 // StepKind identifies a composition step's kind.
 type StepKind = string
 
-// Step kinds (RFC 0010 v1, and foreach from RFC 0018).
+// Step kinds (RFC 0010 v1, foreach from RFC 0018, and await_event from RFC 0019).
 const (
-	KindPrompt   StepKind = "prompt"
-	KindAgent    StepKind = "agent"
-	KindTool     StepKind = "tool"
-	KindBranch   StepKind = "branch"
-	KindParallel StepKind = "parallel"
-	KindForeach  StepKind = "foreach"
+	KindPrompt     StepKind = "prompt"
+	KindAgent      StepKind = "agent"
+	KindTool       StepKind = "tool"
+	KindBranch     StepKind = "branch"
+	KindParallel   StepKind = "parallel"
+	KindForeach    StepKind = "foreach"
+	KindAwaitEvent StepKind = "await_event"
 )
 
 // Reduce strategies (RFC 0010 v1).

@@ -201,7 +201,7 @@ func validatePack(
 
 	// Composition warnings (RFC 0010): what the host may supply, such as a tool
 	// the pack does not define. Composition errors fail the load above.
-	for _, w := range loaded.ValidateCompositionsForLoad().Warnings {
+	for _, w := range loaded.ValidateCompositionsForRuntime(pack.Supports).Warnings {
 		issues = append(issues, PackIssue{Severity: packIssueSeverityWarning, Kind: "composition", Reason: w})
 	}
 

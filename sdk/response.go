@@ -286,10 +286,8 @@ func (r *Response) PendingSteps() []types.WaitingStep {
 
 // waitingSteps are the steps the last assistant message in msgs waits on.
 func waitingSteps(msgs []types.Message) []types.WaitingStep {
-	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].Role == roleAssistant {
-			return msgs[i].WaitingSteps()
-		}
+	if last := lastReply(msgs); last != nil {
+		return last.WaitingSteps()
 	}
 	return nil
 }

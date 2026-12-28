@@ -3,6 +3,7 @@ package composition
 import (
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // innerStepSuffix follows a foreach's ID in the name its inner step is reported
@@ -24,6 +25,7 @@ func InnerStep(s *Step, id string) *Step {
 		Tools: in.Tools, Termination: in.Termination,
 		Tool: in.Tool, Args: in.Args,
 		Branches: in.Branches, Reduce: in.Reduce,
+		Event: in.Event, PayloadSchema: in.PayloadSchema,
 		Extra: in.Extra,
 	}
 }
@@ -98,4 +100,44 @@ func validateInnerStep(pfx string, inner *Step, r *ValidationResult) bool {
 		return false
 	}
 	return true
+}
+
+// StepAt returns the step that runs under path in c, such as "approvals[api]" or
+// "builds[api].test", with path as its ID, or nil when there is none. An iteration
+// is not checked against the foreach's list, which only a run has.
+func StepAt(c *Composition, path string) *Step {
+	if c == nil {
+		return nil
+	}
+	return stepAt(c.Steps, path)
+}
+
+func stepAt(steps []*Step, path string) *Step {
+	for _, s := range steps {
+		if s.ID == path {
+			return s
+		}
+		if found := stepAt(s.Branches, path); found != nil {
+			return found
+		}
+		if s.Step != nil && strings.HasPrefix(path, s.ID+"[") {
+			return iterationStep(s, path)
+		}
+	}
+	return nil
+}
+
+// iterationStep returns the step path names in an iteration of a foreach.
+func iterationStep(foreach *Step, path string) *Step {
+	if strings.HasSuffix(path, "]") {
+		return InnerStep(foreach, path)
+	}
+	for _, b := range foreach.Step.Branches {
+		if strings.HasSuffix(path, "]."+b.ID) {
+			named := *b
+			named.ID = path
+			return &named
+		}
+	}
+	return nil
 }

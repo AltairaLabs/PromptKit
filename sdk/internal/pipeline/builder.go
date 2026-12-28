@@ -11,6 +11,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio/cueclip"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/inbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
@@ -483,6 +484,8 @@ type Config struct {
 	// SchemaResolver resolves a step's output_schema path to JSON-schema bytes.
 	// nil means no structured output is used.
 	SchemaResolver func(path string) (json.RawMessage, error)
+	// Events is where a composition's await_event steps get their events.
+	Events *inbox.Inbox
 }
 
 // Build creates a stage-based streaming pipeline.
@@ -1037,63 +1040,88 @@ func compactor(cfg *Config) stage.CompactionStrategy {
 	return buildCompactionStrategy(cfg)
 }
 
+// checkEventSchemas refuses a composition with an await_event step whose
+// payload_schema cannot be used: its events could not be checked.
+func checkEventSchemas(within []*composition.Step, resolve func(string) (json.RawMessage, error)) error {
+	for _, step := range within {
+		if step.Kind == composition.KindAwaitEvent {
+			if _, err := stage.EventSchema(step, resolve); err != nil {
+				return fmt.Errorf("step %q: %w", step.ID, err)
+			}
+		}
+		if err := checkEventSchemas(composition.NestedSteps(step), resolve); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// buildCompositionStages returns the stage that runs the active composition.
+func buildCompositionStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage, error) {
+	if err := checkEventSchemas(cfg.ActiveComposition.Steps, cfg.SchemaResolver); err != nil {
+		return nil, fmt.Errorf("composition %q: %w", cfg.CompositionName, err)
+	}
+	// Composition mode (RFC 0010): replace the LLM ProviderStage with a
+	// CompositionStage that executes the composition graph.
+	deps := stage.CompositionExecutorDeps{
+		PromptRegistry:     cfg.PromptRegistry,
+		Provider:           cfg.Provider,
+		ResolveProvider:    cfg.StepProviderResolver,
+		ToolRegistry:       cfg.ToolRegistry,
+		Emitter:            cfg.EventEmitter,
+		HookRegistry:       cfg.HookRegistry,
+		StepHookRegistry:   cfg.StepHookRegistry,
+		BaseVariables:      cfg.Variables,
+		SchemaResolver:     cfg.SchemaResolver,
+		Events:             cfg.Events,
+		PromptDeclarations: cfg.PromptDeclarations,
+		// Steps build their own TurnState; this carries the turn number
+		// into them so guardrails inside a composition report the same
+		// turn as everything outside it.
+		ParentTurnState:       turnState,
+		SkipContentValidation: cfg.SkipContentValidation,
+		// The host's raw policy: the step applies Limits itself.
+		ToolPolicy:        cfg.CompositionToolPolicy,
+		Limits:            cfg.Limits,
+		CallRate:          cfg.CallRate,
+		ApprovalGate:      cfg.ApprovalGate,
+		ApprovalChecker:   cfg.ApprovalChecker,
+		HoldRecorder:      cfg.StepHoldRecorder,
+		StepExecutor:      cfg.StepExecutor,
+		Caller:            cfg.Caller,
+		CallOrigin:        callOrigin(cfg),
+		BlockedMessage:    cfg.BlockedMessage,
+		ToolCatalog:       cfg.ToolCatalog,
+		ToolCatalogSource: cfg.ToolCatalogSource,
+		ToolScope:         cfg.ToolScope,
+		// A step's tools are narrowed as a turn's are.
+		ToolSelector:     cfg.ToolSelector,
+		ToolSearch:       cfg.ToolSearch,
+		ResultSearchLine: cfg.ResultSearchLine,
+		// The conversation's own MCP tools, which no registry holds.
+		SessionMCPToolsSource: cfg.SessionMCPToolsSource,
+		// Agent steps fold stale tool results between rounds, as the
+		// conversation's own tool loop does.
+		Compactor: compactor(cfg),
+		// The steps' tool calls count toward the workflow's
+		// max_tool_calls, as its states' calls do (#1785).
+		ToolCallRecorder: toolCallRecorder(cfg.WorkflowStateResolver),
+		// A step's provider that goes silent is cut off after the
+		// conversation's idle timeout, as the turn's own would be (#3047).
+		IdleTimeout: cfg.IdleTimeout,
+	}
+	name := cfg.CompositionName
+	if name == "" {
+		name = "composition"
+	}
+	cs := stage.NewCompositionStageWithRecorder(name, cfg.ActiveComposition, deps, stage.NewCompositionRecorder())
+	return []stage.Stage{cs}, nil
+}
+
 // buildProviderStages returns the appropriate provider stage(s) based on config.
 func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage, error) {
 	if cfg.ActiveComposition != nil {
-		// Composition mode (RFC 0010): replace the LLM ProviderStage with a
-		// CompositionStage that executes the composition graph.
-		deps := stage.CompositionExecutorDeps{
-			PromptRegistry:     cfg.PromptRegistry,
-			Provider:           cfg.Provider,
-			ResolveProvider:    cfg.StepProviderResolver,
-			ToolRegistry:       cfg.ToolRegistry,
-			Emitter:            cfg.EventEmitter,
-			HookRegistry:       cfg.HookRegistry,
-			StepHookRegistry:   cfg.StepHookRegistry,
-			BaseVariables:      cfg.Variables,
-			SchemaResolver:     cfg.SchemaResolver,
-			PromptDeclarations: cfg.PromptDeclarations,
-			// Steps build their own TurnState; this carries the turn number
-			// into them so guardrails inside a composition report the same
-			// turn as everything outside it.
-			ParentTurnState:       turnState,
-			SkipContentValidation: cfg.SkipContentValidation,
-			// The host's raw policy: the step applies Limits itself.
-			ToolPolicy:        cfg.CompositionToolPolicy,
-			Limits:            cfg.Limits,
-			CallRate:          cfg.CallRate,
-			ApprovalGate:      cfg.ApprovalGate,
-			ApprovalChecker:   cfg.ApprovalChecker,
-			HoldRecorder:      cfg.StepHoldRecorder,
-			StepExecutor:      cfg.StepExecutor,
-			Caller:            cfg.Caller,
-			CallOrigin:        callOrigin(cfg),
-			BlockedMessage:    cfg.BlockedMessage,
-			ToolCatalog:       cfg.ToolCatalog,
-			ToolCatalogSource: cfg.ToolCatalogSource,
-			ToolScope:         cfg.ToolScope,
-			// A step's tools are narrowed as a turn's are.
-			ToolSelector:     cfg.ToolSelector,
-			ToolSearch:       cfg.ToolSearch,
-			ResultSearchLine: cfg.ResultSearchLine,
-			// The conversation's own MCP tools, which no registry holds.
-			SessionMCPToolsSource: cfg.SessionMCPToolsSource,
-			// Agent steps fold stale tool results between rounds, as the
-			// conversation's own tool loop does.
-			Compactor: compactor(cfg),
-			// The steps' tool calls count toward the workflow's
-			// max_tool_calls, as its states' calls do (#1785).
-			ToolCallRecorder: toolCallRecorder(cfg.WorkflowStateResolver),
-			// A step's provider that goes silent is cut off after the
-			// conversation's idle timeout, as the turn's own would be (#3047).
-			IdleTimeout: cfg.IdleTimeout,
-		}
-		name := cfg.CompositionName
-		if name == "" {
-			name = "composition"
-		}
-		cs := stage.NewCompositionStageWithRecorder(name, cfg.ActiveComposition, deps, stage.NewCompositionRecorder())
-		return []stage.Stage{cs}, nil
+		return buildCompositionStages(cfg, turnState)
 	}
 	if cfg.StreamInputProvider != nil {
 		// ASM mode: Direct audio streaming to LLM

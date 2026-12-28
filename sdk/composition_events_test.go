@@ -1,0 +1,324 @@
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
+)
+
+const eventsPack = `{
+	"id": "events", "name": "events", "version": "v1.0.0",
+	"template_engine": {"version": "v1", "syntax": "{{variable}}"},
+	"prompts": {"worker": {"id": "worker", "name": "worker", "version": "v1.0.0", "system_template": "Do."}},
+	"compositions": {
+		"approval": {"version": 1, "steps": [
+			{"id": "review", "kind": "prompt", "prompt_task": "worker", "input": "${input.change}"},
+			{"id": "approval", "kind": "await_event", "event": "approved", "payload_schema": "approval.json"},
+			{"id": "merge", "kind": "prompt", "prompt_task": "worker", "input": "${approval.output.approver}"}]},
+		"services": {"version": 1, "steps": [
+			{"id": "approvals", "kind": "foreach", "items": "${input.services}", "as": "s", "key": "${s}",
+			 "step": {"kind": "await_event", "event": "approved", "payload_schema": "approval.json"},
+			 "reduce": {"strategy": "barrier", "into": "by_service"}}]},
+		"nested": {"version": 1, "steps": [
+			{"id": "each", "kind": "foreach", "items": "${input.services}", "as": "s", "key": "${s}",
+			 "step": {"kind": "parallel", "branches": [
+				{"id": "legal", "kind": "await_event", "event": "approved", "payload_schema": "approval.json"},
+				{"id": "work", "kind": "prompt", "prompt_task": "worker", "input": "${s}"}],
+				"reduce": {"strategy": "barrier", "into": "o"}},
+			 "reduce": {"strategy": "barrier", "into": "by_service"}}]}}
+}`
+
+const approvalSchema = `{"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object",
+	"required": ["approver"], "properties": {"approver": {"type": "string"}}}`
+
+// workingProvider answers each prompt step with its input in upper case, after
+// calling during with it.
+type workingProvider struct {
+	*mock.Provider
+	during func(input string)
+	mu     sync.Mutex
+	inputs []string
+}
+
+func (*workingProvider) SupportsStreaming() bool { return false }
+
+func (p *workingProvider) Predict(
+	_ context.Context, req providers.PredictionRequest,
+) (providers.PredictionResponse, error) {
+	input := req.Messages[0].GetContent()
+	p.mu.Lock()
+	p.inputs = append(p.inputs, input)
+	p.mu.Unlock()
+	if p.during != nil {
+		p.during(input)
+	}
+	return providers.PredictionResponse{Content: strings.ToUpper(input)}, nil
+}
+
+func newWorkingProvider() *workingProvider {
+	return &workingProvider{Provider: mock.NewProvider("m", "m", false)}
+}
+
+func writeEventsPack(t *testing.T, schema string) string {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "approval.json"), []byte(schema), 0o600))
+	path := filepath.Join(dir, "events.pack.json")
+	require.NoError(t, os.WriteFile(path, []byte(eventsPack), 0o600))
+	return path
+}
+
+func openEvents(t *testing.T, path, name string, p providers.Provider, opts ...Option) *Conversation {
+	t.Helper()
+	conv, err := OpenComposition(path, name, append([]Option{WithProvider(p)}, opts...)...)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conv.Close() })
+	return conv
+}
+
+func approvedBy(id, who, step string) EventDelivery {
+	return EventDelivery{ID: id, Event: "approved", Step: step, Payload: map[string]any{"approver": who}}
+}
+
+// A composition waits for its event. Deliveries that no step can take are
+// rejected and change nothing, the first good one is the step's output, and
+// repeating it is safe for as long as the conversation ends in that run.
+func TestDeliverEvent_WaitsAndGoesOn(t *testing.T) {
+	ctx := context.Background()
+	store := statestore.NewMemoryStore()
+	path := writeEventsPack(t, approvalSchema)
+	p := newWorkingProvider()
+	open := func() *Conversation {
+		return openEvents(t, path, "approval", p, WithStateStore(store), WithConversationID("c"))
+	}
+	conv := open()
+	early := errors.New("not called")
+	during := func(input string) {
+		if input == "c1" {
+			early = conv.DeliverEvent(ctx, approvedBy("d0", "eve", ""))
+		}
+	}
+	p.during = during
+	require.ErrorIs(t, conv.DeliverEvent(ctx, approvedBy("d0", "eve", "")), ErrEventRejected, "nothing runs")
+	resp, err := conv.Send(ctx, `{"change": "c1"}`)
+	require.NoError(t, err)
+	require.ErrorIs(t, early, ErrEventRejected, "the step does not wait yet")
+	assert.Empty(t, resp.Text())
+	require.Len(t, resp.PendingSteps(), 1)
+	assert.Equal(t, "approval", resp.PendingSteps()[0].StepID)
+	assert.Equal(t, "approved", resp.PendingSteps()[0].Event)
+
+	for name, tt := range map[string]struct {
+		event EventDelivery
+		want  string
+	}{
+		"other name": {EventDelivery{ID: "d1", Event: "cancelled", Payload: 1}, `no step waits for "cancelled"`},
+		"other step": {approvedBy("d1", "ann", "merge"), `step "merge" does not wait for "approved"`},
+		"payload": {EventDelivery{ID: "d1", Event: "approved", Payload: map[string]any{"approver": 42}},
+			`the payload does not conform to the schema of step "approval": approver: Invalid type`},
+		"no payload": {EventDelivery{ID: "d1", Event: "approved"},
+			`the payload does not conform to the schema of step "approval": (root): Invalid type`},
+	} {
+		err := conv.DeliverEvent(ctx, tt.event)
+		require.ErrorIs(t, err, ErrEventRejected, name)
+		require.ErrorContains(t, err, tt.want, name)
+	}
+	err = conv.DeliverEvent(ctx, EventDelivery{Event: "approved"})
+	require.ErrorContains(t, err, "needs an ID and an event name")
+	assert.NotErrorIs(t, err, ErrEventRejected)
+
+	conv = open() // another process
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d2", "sam", "")))
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d2", "sam", "")))
+	require.ErrorIs(t, conv.DeliverEvent(ctx, approvedBy("d3", "ann", "")), ErrEventRejected)
+	var repeated, late error
+	p.during = func(string) {
+		repeated = conv.DeliverEvent(ctx, approvedBy("d2", "sam", ""))
+		late = conv.DeliverEvent(ctx, approvedBy("d4", "ann", ""))
+	}
+	resp, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, `"SAM"`, resp.Text())
+	require.NoError(t, repeated)
+	require.ErrorIs(t, late, ErrEventRejected)
+	assert.Equal(t, []string{"c1", "sam"}, p.inputs, "review ran once")
+
+	for _, conv := range []*Conversation{conv, open()} {
+		require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d2", "sam", "approval")))
+		require.ErrorIs(t, conv.DeliverEvent(ctx, approvedBy("d2", "sam", "merge")), ErrEventRejected)
+		require.ErrorIs(t, conv.DeliverEvent(ctx, approvedBy("d5", "sam", "")), ErrEventRejected)
+	}
+}
+
+// When several steps wait for one event, a delivery has to name the step. Each
+// reaches the one it names, in any order and across processes.
+func TestDeliverEvent_NamesTheStep(t *testing.T) {
+	ctx := context.Background()
+	store := statestore.NewMemoryStore()
+	path := writeEventsPack(t, approvalSchema)
+	p := newWorkingProvider()
+	open := func(name string) *Conversation {
+		return openEvents(t, path, name, p, WithStateStore(store), WithConversationID(name))
+	}
+	conv := open("services")
+	resp, err := conv.Send(ctx, `{"services": ["api", "web", "db", "ui", "cli"]}`)
+	require.NoError(t, err)
+	require.Len(t, resp.PendingSteps(), 5)
+	err = conv.DeliverEvent(ctx, approvedBy("d1", "cat", ""))
+	require.ErrorIs(t, err, ErrEventRejected)
+	require.ErrorContains(t, err, `5 steps wait for "approved", so the delivery must name one`)
+	for i, s := range []string{"web", "cli", "api"} {
+		require.NoError(t, conv.DeliverEvent(ctx, approvedBy("e", s+"-er", "approvals["+s+"]")), i)
+	}
+	resp, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	require.Len(t, resp.PendingSteps(), 2)
+	conv = open("services")
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("e", "late", "approvals[web]")), "a repeat")
+	require.ErrorIs(t, conv.DeliverEvent(ctx, approvedBy("f", "late", "approvals[web]")), ErrEventRejected)
+	for _, s := range []string{"ui", "db"} {
+		require.NoError(t, conv.DeliverEvent(ctx, approvedBy("g", s+"-er", "approvals["+s+"]")))
+	}
+	resp, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"by_service": {"api": {"approver": "api-er"}, "web": {"approver": "web-er"},
+		"db": {"approver": "db-er"}, "ui": {"approver": "ui-er"}, "cli": {"approver": "cli-er"}}}`,
+		string(resp.CompositionOutput()))
+
+	_, err = open("nested").Send(ctx, `{"services": ["a", "b"]}`)
+	require.NoError(t, err)
+	conv = open("nested")
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("1", "ann", "each[a].legal")))
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("1", "bob", "each[b].legal")))
+	resp, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"by_service": {"a": {"o": {"legal": {"approver": "ann"}, "work": "A"}},
+		"b": {"o": {"legal": {"approver": "bob"}, "work": "B"}}}}`, string(resp.CompositionOutput()))
+}
+
+// An event that arrives while the turn still runs is taken at once by a step that
+// already waits, and is not taken over by another in a later process.
+func TestDeliverEvent_WhileTheTurnRuns(t *testing.T) {
+	ctx := context.Background()
+	store := statestore.NewMemoryStore()
+	path := writeEventsPack(t, approvalSchema)
+	p := newWorkingProvider()
+	open := func() *Conversation {
+		return openEvents(t, path, "nested", p, WithStateStore(store), WithConversationID("c"))
+	}
+	conv := open()
+	p.during = func(string) {
+		assert.Eventually(t, func() bool {
+			return conv.DeliverEvent(ctx, approvedBy("d1", "ann", "")) == nil
+		}, 2*time.Second, time.Millisecond)
+	}
+	resp, err := conv.Send(ctx, `{"services": ["a"]}`)
+	require.NoError(t, err)
+	assert.Empty(t, resp.CompositionOutput(), "Resume goes on with it")
+
+	conv = open()
+	require.ErrorIs(t, conv.DeliverEvent(ctx, approvedBy("d2", "eve", "")), ErrEventRejected)
+	resp, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"by_service": {"a": {"o": {"legal": {"approver": "ann"}, "work": "A"}}}}`,
+		string(resp.CompositionOutput()))
+}
+
+// A run that a new message abandons no longer waits.
+func TestDeliverEvent_AbandonedRun(t *testing.T) {
+	ctx := context.Background()
+	conv := openEvents(t, writeEventsPack(t, approvalSchema), "approval", newWorkingProvider())
+	_, err := conv.Send(ctx, `{"change": "c1"}`)
+	require.NoError(t, err)
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d1", "ann", "")))
+	resp, err := conv.Send(ctx, `{"change": "c2"}`)
+	require.NoError(t, err)
+	require.Len(t, resp.PendingSteps(), 1, "the event was for the other run")
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d2", "bob", "")))
+	resp, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, `"BOB"`, resp.Text())
+}
+
+// A composition whose events could not be checked does not open.
+func TestDeliverEvent_SchemaMustResolve(t *testing.T) {
+	for name, tt := range map[string]struct{ schema, want string }{
+		"not a schema": {`{"type": 7}`, `payload_schema "approval.json"`},
+		"external":     {`{"$ref": "https://example.com/x.json"}`, "references an external document"},
+		"empty":        {``, "the schema is empty"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := OpenComposition(writeEventsPack(t, tt.schema), "nested", WithProvider(newWorkingProvider()))
+			require.ErrorContains(t, err, tt.want)
+			require.ErrorContains(t, err, `composition "nested": step "legal"`)
+		})
+	}
+	path := writeEventsPack(t, approvalSchema)
+	require.NoError(t, os.Remove(filepath.Join(filepath.Dir(path), "approval.json")))
+	_, err := OpenComposition(path, "approval", WithProvider(newWorkingProvider()))
+	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestDeliverEvent_Refusals(t *testing.T) {
+	ctx := context.Background()
+	conv := openEvents(t, writeEventsPack(t, approvalSchema), "approval", newWorkingProvider(), WithMaxMessageSize(40))
+	_, err := conv.Send(ctx, `{"change": "c1"}`)
+	require.NoError(t, err)
+	require.ErrorIs(t, conv.DeliverEvent(ctx, approvedBy("d1", strings.Repeat("x", 40), "")), ErrMessageTooLarge)
+	require.ErrorContains(t, conv.DeliverEvent(ctx, EventDelivery{ID: "d", Event: "approved", Payload: func() {}}),
+		`event "approved": encoding the payload`)
+	require.NoError(t, conv.Close())
+	require.ErrorIs(t, conv.DeliverEvent(ctx, approvedBy("d1", "a", "")), ErrConversationClosed)
+}
+
+// A step executor sees await_event steps too. It may wait for the event itself, or
+// run the step in process, which has the conversation wait for it.
+func TestDeliverEvent_WithAStepExecutor(t *testing.T) {
+	ctx := context.Background()
+	for name, inProcess := range map[string]bool{"in process": true, "the host's own": false} {
+		t.Run(name, func(t *testing.T) {
+			j := newJournal()
+			conv := openEvents(t, writeEventsPack(t, approvalSchema), "approval", newWorkingProvider(),
+				WithStepExecutor(j.executor(func(req *steps.Request) bool {
+					return inProcess || req.Step.Kind != "await_event"
+				})))
+			resp, err := conv.Send(ctx, `{"change": "c1"}`)
+			require.NoError(t, err)
+			require.Len(t, resp.PendingSteps(), 1)
+			err = conv.DeliverEvent(ctx, approvedBy("d1", "sam", ""))
+			if inProcess {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, ErrEventRejected)
+				assert.Empty(t, resp.PendingSteps()[0].Event)
+				req := j.started[resp.PendingSteps()[0].Key]
+				assert.Equal(t, []string{"approved", "approval.json"}, []string{req.Step.Event, req.Step.PayloadSchema})
+				j.finish(t, req.Key, &steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`{"approver": "sam"}`)})
+			}
+			resp, err = conv.Resume(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, `"SAM"`, resp.Text())
+			keys := []string{}
+			for key := range j.results {
+				keys = append(keys, key[strings.Index(key, "/")+1:])
+			}
+			slices.Sort(keys)
+			assert.Equal(t, []string{"approval#1", "merge#1", "review#1"}, keys)
+		})
+	}
+}

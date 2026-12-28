@@ -16,6 +16,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/inbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
@@ -95,6 +96,10 @@ type CompositionExecutorDeps struct {
 	// structured output. nil (or a nil return) means no ResponseFormat is set.
 	// Plan 3 supplies the real resolver from the pack/config dir.
 	SchemaResolver func(path string) (json.RawMessage, error)
+	// Events is where the events a run's await_event steps wait for are delivered
+	// (RFC 0019). Without it such a step fails: a host that cannot deliver events
+	// refuses the composition when it loads the pack (composition.RuntimeSupport).
+	Events *inbox.Inbox
 	// BaseMetadata is merged into each sub-pipeline's ProviderRequestMetadata
 	// alongside composition_step_id. Arena uses this to propagate mock_scenario_id
 	// so per-step mock responses are keyed against the right scenario.

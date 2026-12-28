@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt/schema"
@@ -301,6 +303,9 @@ func (e *CompositionValidationError) Error() string {
 	return fmt.Sprintf("composition validation failed with %d errors: %s", len(e.Errors), e.Errors[0])
 }
 
+// Supports is what the SDK can do for a composition beyond running its steps.
+var Supports = composition.RuntimeSupport{Events: true}
+
 // validateCompositionSection runs the RFC 0010 composition checks: each
 // composition's rules and references, and each workflow state's composition
 // reference. An error refuses the pack. Warnings, such as a tool the host may
@@ -310,7 +315,7 @@ func validateCompositionSection(p *Pack) error {
 	if len(p.Compositions) == 0 && p.Workflow == nil {
 		return nil
 	}
-	res := p.ValidateCompositionsForLoad()
+	res := p.ValidateCompositionsForRuntime(Supports)
 	if res.HasErrors() {
 		return &CompositionValidationError{Errors: res.Errors, Warnings: res.Warnings}
 	}

@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/inbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
@@ -106,6 +106,10 @@ type Conversation struct {
 
 	// Configuration from options (includes provider)
 	config *config
+
+	// events is where the events the conversation's composition waits for are
+	// delivered (DeliverEvent).
+	events inbox.Inbox
 
 	// provider runs this conversation's prompt: the provider bound to the
 	// prompt's RFC 0017 `provider` key, or the agent provider. Resolved and
@@ -1131,11 +1135,10 @@ func (c *Conversation) wireMemoryConfig(pipelineCfg *intpipeline.Config) {
 func (c *Conversation) wireComposition(pipelineCfg *intpipeline.Config) {
 	pipelineCfg.ActiveComposition = c.config.activeComposition
 	pipelineCfg.CompositionName = c.config.compositionName
+	pipelineCfg.Events = &c.events
 	pipelineCfg.StepProviderResolver = stepProviderResolver(c.pack, c.config)
 	pipelineCfg.StepHookRegistry = c.config.stepHookRegistries()
-	if c.pack != nil && c.pack.FilePath != "" {
-		pipelineCfg.SchemaResolver = stage.NewFileSchemaResolver(filepath.Dir(c.pack.FilePath))
-	}
+	pipelineCfg.SchemaResolver = c.schemaResolver()
 }
 
 // buildPipelineWithParams builds a stage pipeline with explicit parameters.

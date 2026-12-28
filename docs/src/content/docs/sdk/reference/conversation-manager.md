@@ -275,6 +275,7 @@ Mock response from mock model mock-model
   - [func \(c \*Conversation\) Continue\(ctx context.Context\) \(\*Response, error\)](<#Conversation.Continue>)
   - [func \(c \*Conversation\) ContinueDuplex\(ctx context.Context\) error](<#Conversation.ContinueDuplex>)
   - [func \(c \*Conversation\) DeferClientTool\(name string\)](<#Conversation.DeferClientTool>)
+  - [func \(c \*Conversation\) DeliverEvent\(ctx context.Context, event EventDelivery\) error](<#Conversation.DeliverEvent>)
   - [func \(c \*Conversation\) Done\(\) \(\<\-chan struct\{\}, error\)](<#Conversation.Done>)
   - [func \(c \*Conversation\) EventBus\(\) events.Bus](<#Conversation.EventBus>)
   - [func \(c \*Conversation\) FailClientTool\(ctx context.Context, callID string, partial any, err error\) error](<#Conversation.FailClientTool>)
@@ -341,6 +342,7 @@ Mock response from mock model mock-model
 - [type EvaluateOpts](<#EvaluateOpts>)
 - [type Evaluated](<#Evaluated>)
   - [func EvaluateAll\(ctx context.Context, conversations \[\]EvaluateOpts, opts ...EvaluateAllOption\) \[\]Evaluated](<#EvaluateAll>)
+- [type EventDelivery](<#EventDelivery>)
 - [type Governance](<#Governance>)
 - [type InMemoryA2ATaskStore](<#InMemoryA2ATaskStore>)
 - [type IngestionFunc](<#IngestionFunc>)
@@ -796,6 +798,12 @@ var (
 
 ```go
 var ErrBudgetExhausted = limits.ErrBudgetExhausted
+```
+
+<a name="ErrEventRejected"></a>ErrEventRejected is matched by [Conversation.DeliverEvent](<#Conversation.DeliverEvent>)'s error for an event that no step of the conversation's composition takes. Nothing of it is kept, so the sender may try again.
+
+```go
+var ErrEventRejected = inbox.ErrRejected
 ```
 
 <a name="ErrInvalidHistory"></a>ErrInvalidHistory is returned by [Conversation.ReplaceHistory](<#Conversation.ReplaceHistory>) and by Send or Stream with [WithHistory](<#WithHistory>) for a history they refuse. The error text says which message is wrong and why.
@@ -1691,7 +1699,7 @@ type ClientToolRequestEvent struct {
 ```
 
 <a name="Conversation"></a>
-## type [Conversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L87-L324>)
+## type [Conversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L87-L328>)
 
 Conversation represents an active LLM conversation.
 
@@ -1998,7 +2006,7 @@ AudioMonitor returns the channel that carries the conversation's monitored audio
 Delivery never slows the conversation: the channel is buffered, and a frame that finds it full is dropped. Close closes the channel.
 
 <a name="Conversation.Clear"></a>
-### func \(\*Conversation\) [Clear](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1886>)
+### func \(\*Conversation\) [Clear](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1889>)
 
 ```go
 func (c *Conversation) Clear() error
@@ -2013,7 +2021,7 @@ Clearing a turn held on a client tool or an approval clears the held calls with 
 It waits for a running turn to end, so it must not be called from inside one of the conversation's own turns \(a tool handler of the conversation\).
 
 <a name="Conversation.Close"></a>
-### func \(\*Conversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2186>)
+### func \(\*Conversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2189>)
 
 ```go
 func (c *Conversation) Close() error
@@ -2030,7 +2038,7 @@ Close closes the providers in the conversation's pool \(WithProvider's included\
 An event bus the SDK created is closed last, once this conversation and any forks of it are all closed. Before closing it, Close waits up to one second for pipeline executions still in flight, so the events a turn publishes after it returns \(pipeline.completed among them\) reach the bus's subscribers. A bus supplied via [WithEventBus](<#WithEventBus>) is left open for the caller to close.
 
 <a name="Conversation.Complete"></a>
-### func \(\*Conversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2205>)
+### func \(\*Conversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2208>)
 
 ```go
 func (c *Conversation) Complete() error
@@ -2108,8 +2116,21 @@ resp, _ = conv.Resume(ctx)
 
 It is the same binding as OnClientTool\(name, nil\).
 
+<a name="Conversation.DeliverEvent"></a>
+### func \(\*Conversation\) [DeliverEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/event_delivery.go#L50>)
+
+```go
+func (c *Conversation) DeliverEvent(ctx context.Context, event EventDelivery) error
+```
+
+DeliverEvent delivers an external event, such as a person's approval, to the step of the conversation's composition that waits for it \(RFC 0019\). The steps that wait, and for what, are in [Response.PendingSteps](<#Response.PendingSteps>).
+
+A nil error means that the event was accepted. Then call [Conversation.Resume](<#Conversation.Resume>), which goes on with the run. An error matching [ErrEventRejected](<#ErrEventRejected>) means that no step takes it: it came too early or too late, several steps wait for the event and it names none, or its payload does not conform to the schema. Events are not kept for a step that is yet to wait.
+
+It can be called while a turn runs, and answers at once. An accepted event is stored with the conversation when the turn that goes on with the run ends, as a result given to [Conversation.SendToolResult](<#Conversation.SendToolResult>) is.
+
 <a name="Conversation.Done"></a>
-### func \(\*Conversation\) [Done](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1738>)
+### func \(\*Conversation\) [Done](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1741>)
 
 ```go
 func (c *Conversation) Done() (<-chan struct{}, error)
@@ -2118,7 +2139,7 @@ func (c *Conversation) Done() (<-chan struct{}, error)
 Done returns a channel that's closed when the duplex session ends. Only available when the conversation was opened with OpenDuplex\(\).
 
 <a name="Conversation.EventBus"></a>
-### func \(\*Conversation\) [EventBus](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2574>)
+### func \(\*Conversation\) [EventBus](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2577>)
 
 ```go
 func (c *Conversation) EventBus() events.Bus
@@ -2148,7 +2169,7 @@ FailClientTool reports that a deferred client tool failed.
 callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). partial, when not nil, is the output the tool produced before failing and must be JSON\-serializable; a [PresentedResult](<#PresentedResult>) also keeps the files the tool presented before it failed. The model is told about the failure, the stored tool result carries err as its Error, and the tool.client.resolved event reports the call as an error. Call [Conversation.Resume](<#Conversation.Resume>) once every pending tool is resolved.
 
 <a name="Conversation.Fork"></a>
-### func \(\*Conversation\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1961>)
+### func \(\*Conversation\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1964>)
 
 ```go
 func (c *Conversation) Fork() (*Conversation, error)
@@ -2265,7 +2286,7 @@ Alice true
 </details>
 
 <a name="Conversation.GetVar"></a>
-### func \(\*Conversation\) [GetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1847>)
+### func \(\*Conversation\) [GetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1850>)
 
 ```go
 func (c *Conversation) GetVar(name string) (string, bool)
@@ -2289,7 +2310,7 @@ Nothing in PromptKit acts on the result. A governance block describes and does n
 The result is a copy; adjusting it does not change the loaded pack.
 
 <a name="Conversation.ID"></a>
-### func \(\*Conversation\) [ID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2560>)
+### func \(\*Conversation\) [ID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2563>)
 
 ```go
 func (c *Conversation) ID() string
@@ -2307,7 +2328,7 @@ func (c *Conversation) MCPTools() []string
 MCPTools returns the names of the tools the conversation's own MCP servers gave it, sorted: for each server, its tools as its first successful listing had them, after the server's ToolFilter. The model is offered those the prompt's tools list selects or an active skill grants. A list a server reports later reaches conversations that open afterwards, not this one.
 
 <a name="Conversation.Messages"></a>
-### func \(\*Conversation\) [Messages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1860>)
+### func \(\*Conversation\) [Messages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1863>)
 
 ```go
 func (c *Conversation) Messages(ctx context.Context) []types.Message
@@ -2742,7 +2763,7 @@ conv.OnTools(map[string]sdk.ToolHandler{
 ```
 
 <a name="Conversation.OwnSubscription"></a>
-### func \(\*Conversation\) [OwnSubscription](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2596>)
+### func \(\*Conversation\) [OwnSubscription](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2599>)
 
 ```go
 func (c *Conversation) OwnSubscription(unsubscribe func())
@@ -2753,7 +2774,7 @@ OwnSubscription ties a subscription on [Conversation.EventBus](<#Conversation.Ev
 The \[hooks\] helpers call it, so their handlers stop with the conversation even on a bus supplied with [WithEventBus](<#WithEventBus>), which outlives it.
 
 <a name="Conversation.OwnsEvent"></a>
-### func \(\*Conversation\) [OwnsEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2586>)
+### func \(\*Conversation\) [OwnsEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2589>)
 
 ```go
 func (c *Conversation) OwnsEvent(e *events.Event) bool
@@ -3003,7 +3024,7 @@ resp, _ = conv.Continue(ctx)
 ```
 
 <a name="Conversation.Response"></a>
-### func \(\*Conversation\) [Response](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1725>)
+### func \(\*Conversation\) [Response](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1728>)
 
 ```go
 func (c *Conversation) Response() (<-chan providers.StreamChunk, error)
@@ -3056,7 +3077,7 @@ for chunk := range conv.ResumeStream(ctx) {
 As with [Conversation.Stream](<#Conversation.Stream>), drain the channel or cancel ctx: the stream holds the conversation's turn until it ends.
 
 <a name="Conversation.Send"></a>
-### func \(\*Conversation\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L400>)
+### func \(\*Conversation\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L404>)
 
 ```go
 func (c *Conversation) Send(ctx context.Context, message any, opts ...SendOption) (*Response, error)
@@ -3183,7 +3204,7 @@ Mock response from mock model mock-model
 </details>
 
 <a name="Conversation.SendChunk"></a>
-### func \(\*Conversation\) [SendChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1608>)
+### func \(\*Conversation\) [SendChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1611>)
 
 ```go
 func (c *Conversation) SendChunk(ctx context.Context, chunk *providers.StreamChunk) error
@@ -3194,7 +3215,7 @@ SendChunk sends a streaming chunk in duplex mode. Only available when the conver
 Once the session has ended \(Close, the idle timeout, a provider error, the provider closing the session\) it returns at once: with the error that ended the session, as SessionError reports it, else with [ErrSessionClosed](<#ErrSessionClosed>). SendText, SendFrame, SendVideoChunk and TriggerStart do the same.
 
 <a name="Conversation.SendFrame"></a>
-### func \(\*Conversation\) [SendFrame](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1649>)
+### func \(\*Conversation\) [SendFrame](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1652>)
 
 ```go
 func (c *Conversation) SendFrame(ctx context.Context, frame *session.ImageFrame) error
@@ -3214,7 +3235,7 @@ conv.SendFrame(ctx, frame)
 ```
 
 <a name="Conversation.SendText"></a>
-### func \(\*Conversation\) [SendText](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1626>)
+### func \(\*Conversation\) [SendText](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1629>)
 
 ```go
 func (c *Conversation) SendText(ctx context.Context, text string) error
@@ -3251,7 +3272,7 @@ callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) va
 After all pending tools have been resolved \(via SendToolResult, SendToolResultMultimodal, or RejectClientTool\), call [Conversation.Resume](<#Conversation.Resume>) to continue the pipeline.
 
 <a name="Conversation.SendVideoChunk"></a>
-### func \(\*Conversation\) [SendVideoChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1673>)
+### func \(\*Conversation\) [SendVideoChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1676>)
 
 ```go
 func (c *Conversation) SendVideoChunk(ctx context.Context, chunk *session.VideoChunk) error
@@ -3272,7 +3293,7 @@ conv.SendVideoChunk(ctx, chunk)
 ```
 
 <a name="Conversation.SessionError"></a>
-### func \(\*Conversation\) [SessionError](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1755>)
+### func \(\*Conversation\) [SessionError](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1758>)
 
 ```go
 func (c *Conversation) SessionError() error
@@ -3281,7 +3302,7 @@ func (c *Conversation) SessionError() error
 SessionError returns the error that ended the duplex session \(the idle timeout, a provider error\): nil while the session runs, and nil when it ended without one \(Close, or the provider closing the session\). The error is also delivered on Response\(\) before it closes. Only available when the conversation was opened with OpenDuplex\(\). Note: This is named SessionError to avoid conflict with the Error interface method.
 
 <a name="Conversation.SetVar"></a>
-### func \(\*Conversation\) [SetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1780>)
+### func \(\*Conversation\) [SetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1783>)
 
 ```go
 func (c *Conversation) SetVar(name, value string)
@@ -3300,7 +3321,7 @@ conv.SetVar("customer_name", "Alice")
 A unary conversation renders the system prompt on every Send, so a value changed between sends changes the next prompt. A duplex conversation \(OpenDuplex\) renders it once, when the first input starts the session, and the provider session is created with that render as its system instruction. Set duplex variables before the first SendChunk/SendText; a later SetVar is stored but never reaches the provider, and the first one is logged at Warn.
 
 <a name="Conversation.SetVars"></a>
-### func \(\*Conversation\) [SetVars](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1798>)
+### func \(\*Conversation\) [SetVars](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1801>)
 
 ```go
 func (c *Conversation) SetVars(vars map[string]any)
@@ -3317,7 +3338,7 @@ conv.SetVars(map[string]any{
 ```
 
 <a name="Conversation.SetVarsFromEnv"></a>
-### func \(\*Conversation\) [SetVarsFromEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1820>)
+### func \(\*Conversation\) [SetVarsFromEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1823>)
 
 ```go
 func (c *Conversation) SetVarsFromEnv(prefix string)
@@ -3520,7 +3541,7 @@ It leaves out result\_\_search \([WithResultSearch](<#WithResultSearch>)\), whic
 Array and Active come from one computation. A conversation that never built a pipeline returns the zero value.
 
 <a name="Conversation.TriggerStart"></a>
-### func \(\*Conversation\) [TriggerStart](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1696>)
+### func \(\*Conversation\) [TriggerStart](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1699>)
 
 ```go
 func (c *Conversation) TriggerStart(ctx context.Context, message string) error
@@ -3791,6 +3812,28 @@ Checks whose judge sends its calls in batches all start at once. Of all others, 
 A check that got no answer has Error set, and a score of 0 with it. When ctx ends, checks that did not start have no result, and Err is set for the conversations not done by then.
 
 An EvaluateOpts.EventBus gets the results of a batch all together, and drops what its buffers do not hold; what is returned is complete.
+
+<a name="EventDelivery"></a>
+## type [EventDelivery](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/event_delivery.go#L22-L35>)
+
+EventDelivery is an event for a composition's await\_event step.
+
+```go
+type EventDelivery struct {
+    // ID is chosen by the sender and names the delivery. Sending it again with the
+    // same ID is safe: once accepted, a repeat is accepted and does nothing.
+    ID  string
+    // Event is the event's name, as the step's event has it.
+    Event string
+    // Step is the path of the step the event is for, such as "approvals[api]"
+    // ([types.WaitingStep].StepID). It may be left empty when only one step waits
+    // for the event.
+    Step string
+    // Payload becomes the step's output. It must be JSON-serializable, or JSON as a
+    // json.RawMessage, and conform to the step's payload_schema.
+    Payload any
+}
+```
 
 <a name="Governance"></a>
 ## type [Governance](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/governance.go#L13>)
@@ -7035,7 +7078,7 @@ func (t *PackTemplate) Pack() *pack.Pack
 Pack returns the loaded pack for inspection. The returned pack must not be modified.
 
 <a name="PendingClientTool"></a>
-## type [PendingClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L314-L330>)
+## type [PendingClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L312-L328>)
 
 PendingClientTool represents a client tool call that was deferred because the tool has no handler \(see [Conversation.DeferClientTool](<#Conversation.DeferClientTool>)\). The caller must supply a result via [Conversation.SendToolResult](<#Conversation.SendToolResult>) or reject it via [Conversation.RejectClientTool](<#Conversation.RejectClientTool>) and then call [Conversation.Resume](<#Conversation.Resume>).
 
@@ -8510,7 +8553,7 @@ type ToolGroup = stage.ToolGroup
 ```
 
 <a name="ToolHandler"></a>
-## type [ToolHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L360>)
+## type [ToolHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L364>)
 
 ToolHandler is a function that executes a tool call. It receives the parsed arguments from the LLM and returns a result.
 
@@ -8528,7 +8571,7 @@ type ToolHandler func(args map[string]any) (any, error)
 ```
 
 <a name="ToolHandlerCtx"></a>
-## type [ToolHandlerCtx](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L368>)
+## type [ToolHandlerCtx](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L372>)
 
 ToolHandlerCtx is like [ToolHandler](<#ToolHandler>) but receives a context. Use this when your tool implementation needs context for cancellation or deadlines.
 

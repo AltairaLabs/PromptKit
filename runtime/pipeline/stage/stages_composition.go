@@ -10,6 +10,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/inbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
@@ -233,9 +234,16 @@ func (t *compositionTurn) run(run *compositionRun, before ...StreamElement) erro
 }
 
 func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamElement) error {
-	run.host = t.stage.deps.StepExecutor
+	run.host, run.inbox = t.stage.deps.StepExecutor, t.stage.deps.Events
+	if run.inbox == nil {
+		run.inbox = new(inbox.Inbox) // no delivery reaches it
+	}
+	run.inbox.Open(run.ID, run.Events)
 	result, waits, err := t.stage.execute(t.ctx, run)
 	from := t.stage.collected.take()
+	if waits == nil {
+		run.inbox.Close(run.ID)
+	}
 	if err != nil && waits == nil {
 		run.withdrawHolds(t.ctx, t.stage.deps.HoldRecorder, err)
 		return err
@@ -245,7 +253,9 @@ func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamEleme
 	cutShort := err
 	if waits == nil {
 		t.held = nil
-		return t.send(append(before, NewMessageElement(t.stage.resultMessage(result, &from)))...)
+		reply := t.stage.resultMessage(result, &from)
+		stampEvents(reply, run.inbox.Accepted(run.ID))
+		return t.send(append(before, NewMessageElement(reply))...)
 	}
 	if err := t.keepRun(run, waits, &from, before); err != nil {
 		return errors.Join(cutShort, err, t.ctx.Err())

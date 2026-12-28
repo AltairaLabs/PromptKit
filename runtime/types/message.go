@@ -211,18 +211,47 @@ const MetaCompositionRun = "_composition_run"
 const MetaCompositionRunID = "_composition_run_id"
 
 // MetaWaitingSteps is the Message.Meta key, on the message that pauses a
-// composition, holding the steps its host's executor has not finished (JSON text):
+// composition, holding the steps it waits for (JSON text):
 // see Message.WaitingSteps.
 const MetaWaitingSteps = "_waiting_steps"
 
-// WaitingStep is a step of a paused composition that its host's executor
-// (runtime/composition/steps) has not finished.
+// WaitingStep is a step of a paused composition that waits for an event, or that
+// its host's executor (runtime/composition/steps) has not finished.
 type WaitingStep struct {
 	// Key names the attempt, as in "<run>/builds[api]#1", StepID the step's path
 	// and Attempt the number of the try.
 	Key     string `json:"key"`
 	StepID  string `json:"step_id"`
 	Attempt int    `json:"attempt"`
+
+	// Event is set on an await_event step (RFC 0019) that waits in the
+	// conversation: the name of the event to deliver to it. A step whose event the
+	// host's executor waits for has none.
+	Event string `json:"event,omitempty"`
+}
+
+// MetaAcceptedEvents is the Message.Meta key, on the message that pauses or ends a
+// composition, of the events its steps have taken (JSON text): see
+// Message.AcceptedEvents.
+const MetaAcceptedEvents = "_accepted_events"
+
+// AcceptedEvent is an event a step of a composition has taken.
+type AcceptedEvent struct {
+	// Step is the step's path, Event the event's name and ID the delivery's.
+	Step  string `json:"step"`
+	Event string `json:"event"`
+	ID    string `json:"id"`
+}
+
+// AcceptedEvents returns the events the steps of the composition this message
+// pauses or ends have taken.
+func (m *Message) AcceptedEvents() []AcceptedEvent {
+	text, _ := m.Meta[MetaAcceptedEvents].(string)
+	var accepted []AcceptedEvent
+	if text == "" || json.Unmarshal([]byte(text), &accepted) != nil {
+		return nil
+	}
+	return accepted
 }
 
 // WaitingSteps returns the steps the composition this message pauses waits for.

@@ -12,7 +12,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
-// Executor runs every prompt, agent and tool step of a composition: each
+// Executor runs every prompt, agent, tool and await_event step of a composition: each
 // iteration of a foreach and each branch of a parallel is one. Steps that do not
 // follow each other are run at the same time.
 //
