@@ -19,6 +19,8 @@ import (
 // pipeline; Plan 2b supplies the production implementation.
 // For an arg-less tool (nil Args) or nil Input, input is the JSON literal `null`;
 // production executors must treat `null` as "no input/args".
+// An error that matches ErrStepPending suspends the run. A host that resumes
+// runs uses an AttemptExecutor, which is told which attempt it runs.
 type StepExecutor func(ctx context.Context, step *composition.Step, input json.RawMessage) (json.RawMessage, error)
 
 // Recorder observes step execution for observability (Arena testability). Methods
@@ -34,9 +36,12 @@ type Recorder interface {
 
 // Engine is the deterministic composition scheduler.
 type Engine struct {
-	exec     StepExecutor
+	exec     AttemptExecutor
 	recorder Recorder
 	limits   limits.Limits
+	started  func(key string) bool // SetStarted
+	attempts *attemptCounter       // of one run: Execute sets this and sched on its own copy
+	sched    *schedule
 }
 
 // SetLimits sets the resource limits the engine runs steps under (RFC 0020).
@@ -48,12 +53,14 @@ type Engine struct {
 func (e *Engine) SetLimits(l limits.Limits) { e.limits = l }
 
 // New builds an Engine around a StepExecutor.
-func New(exec StepExecutor) *Engine { return &Engine{exec: exec} }
+func New(exec StepExecutor) *Engine { return NewWithRecorder(exec, nil) }
 
 // NewWithRecorder builds an Engine that records step observations via rec.
 // A nil rec is equivalent to calling New(exec).
 func NewWithRecorder(exec StepExecutor, rec Recorder) *Engine {
-	return &Engine{exec: exec, recorder: rec}
+	return NewForAttempts(func(ctx context.Context, a *Attempt) (json.RawMessage, error) {
+		return exec(ctx, a.Step, a.Input)
+	}, rec)
 }
 
 // stepStatus tracks scheduling state across the array walk.
@@ -63,6 +70,7 @@ const (
 	statusPending   stepStatus = iota // zero value; set on map miss
 	statusCompleted stepStatus = iota
 	statusSkipped   stepStatus = iota
+	statusWaiting   stepStatus = iota // it waits, or follows a step that does
 )
 
 // scopeOutputKey is the map key used to store a step's decoded output in scope.
@@ -72,6 +80,9 @@ const scopeOutputKey = "output"
 // output (comp.Output, or the last output-producing step).
 // The scope map is not safe for concurrent mutation; parallel branches (Task 7)
 // read it during fan-out and their merged result is written back only at the join.
+//
+// When a step waits (ErrStepPending), Execute runs every other step that does
+// not depend on it, then returns a *SuspendedError.
 func (e *Engine) Execute(
 	ctx context.Context, comp *composition.Composition, input json.RawMessage,
 ) (json.RawMessage, error) {
@@ -85,9 +96,18 @@ func (e *Engine) Execute(
 			return nil, fmt.Errorf("decoding composition input: %w", err)
 		}
 	}
-	scope := Scope{"input": decodedInput}
-	status := make(map[string]stepStatus, len(comp.Steps))
+	run := *e
+	run.attempts = &attemptCounter{last: map[string]int{}}
+	run.sched = newSchedule(comp)
+	return run.walk(ctx, comp, Scope{"input": decodedInput})
+}
+
+// walk runs the steps in array order. A step that follows a waiting one is
+// left for a later Execute.
+func (e *Engine) walk(ctx context.Context, comp *composition.Composition, scope Scope) (json.RawMessage, error) {
+	status := e.sched.status
 	var lastOutputStep string
+	var suspended SuspendedError
 
 	for _, step := range comp.Steps {
 		if status[step.ID] == statusSkipped {
@@ -97,7 +117,16 @@ func (e *Engine) Execute(
 			status[step.ID] = statusSkipped
 			continue
 		}
+		if e.sched.blocked(step) {
+			status[step.ID] = statusWaiting
+			continue
+		}
 		last, err := e.runStep(ctx, step, scope, status)
+		if s := suspension(err); s != nil {
+			suspended.Waiting = append(suspended.Waiting, s.Waiting...)
+			status[step.ID] = statusWaiting
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -106,6 +135,9 @@ func (e *Engine) Execute(
 		}
 	}
 
+	if len(suspended.Waiting) > 0 {
+		return nil, &suspended
+	}
 	return bindOutput(comp, scope, lastOutputStep)
 }
 
@@ -121,7 +153,7 @@ func (e *Engine) runStep(
 		}
 		return "", nil
 	case composition.KindParallel:
-		out, err := e.runParallel(ctx, step, scope, "")
+		out, err := e.runParallel(ctx, step, scope, "", false)
 		if err != nil {
 			return "", fmt.Errorf("step %q: %w", step.ID, err)
 		}
@@ -173,6 +205,7 @@ func shouldSkip(step *composition.Step, status map[string]stepStatus) bool {
 // runLeaf resolves a leaf step's input/args, executes it, and decodes the output.
 // onFailure, when set, is called if the execution fails, before the recorder is
 // told: whatever it stops has stopped by the time the failure can be observed.
+// A step that waits returns a *SuspendedError, and is not recorded as completed.
 func (e *Engine) runLeaf(
 	ctx context.Context, step *composition.Step, scope Scope, onFailure func(),
 ) (any, error) {
@@ -195,6 +228,9 @@ func (e *Engine) runLeaf(
 		e.recorder.RecordStepStarted(step.ID, kind, resolvedJSON)
 	}
 	out, attempt, execErr := e.execWithRetry(ctx, step, resolvedJSON)
+	if errors.Is(execErr, ErrStepPending) {
+		return nil, &SuspendedError{Waiting: []WaitingStep{{StepID: step.ID, Attempt: attempt, Err: execErr}}}
+	}
 	execErr = withLimitCause(ctx, execErr)
 	if execErr != nil && onFailure != nil {
 		onFailure()
@@ -243,28 +279,33 @@ type NonRetryable interface {
 
 // execWithRetry invokes the executor, retrying per the step's retry modifier
 // (see retryAttempts and withRetry). Used by runLeaf, so parallel branches
-// inherit retry too.
+// inherit retry too. Returns the number of the last attempt made: it counts
+// those of earlier attempts at an enclosing parallel.
 func (e *Engine) execWithRetry(
 	ctx context.Context, step *composition.Step, input json.RawMessage,
 ) (json.RawMessage, int, error) {
-	return withRetry(ctx, e.retryAttempts(step), func() (json.RawMessage, error) {
-		return e.exec(ctx, step, input)
+	number := 1
+	out, _, err := withRetry(ctx, e.retryAttempts(step), func(bool) (json.RawMessage, error) {
+		number = e.attempts.next(step.ID)
+		return e.exec(ctx, &Attempt{Step: step, Input: input, Number: number})
 	})
+	return out, number, err
 }
 
-// withRetry calls fn until it succeeds, at most attempts times. An attempt that
+// withRetry calls fn until it succeeds, at most attempts times, telling it
+// whether another call may follow. An attempt that
 // fails as budget_exhausted (limits.ErrBudgetExhausted) is never retried:
 // another attempt would spend past the limit (RFC 0020). Nor is one whose error
-// is NonRetryable. Returns fn's output, the number of attempts actually made,
+// is NonRetryable, or one that waits. Returns fn's output, the number of attempts actually made,
 // and any error; the last error propagates.
-func withRetry[T any](ctx context.Context, attempts int, fn func() (T, error)) (T, int, error) {
+func withRetry[T any](ctx context.Context, attempts int, fn func(more bool) (T, error)) (T, int, error) {
 	var none T
 	var lastErr error
 	for i := 0; i < attempts; i++ {
 		if err := ctx.Err(); err != nil {
 			return none, i + 1, err
 		}
-		out, err := fn()
+		out, err := fn(i+1 < attempts)
 		if err == nil {
 			return out, i + 1, nil
 		}
@@ -277,9 +318,10 @@ func withRetry[T any](ctx context.Context, attempts int, fn func() (T, error)) (
 }
 
 // retryable reports whether another attempt may fix err: it matches neither
-// limits.ErrBudgetExhausted nor a NonRetryable that reports true.
+// limits.ErrBudgetExhausted nor a NonRetryable that reports true, and is not a
+// step that waits.
 func retryable(err error) bool {
-	if errors.Is(err, limits.ErrBudgetExhausted) {
+	if errors.Is(err, limits.ErrBudgetExhausted) || errors.Is(err, ErrStepPending) {
 		return false
 	}
 	var nr NonRetryable
@@ -366,11 +408,14 @@ func (e *Engine) runBranch(step *composition.Step, scope Scope, status map[strin
 // foreach (RFC 0018). The reducer names outputs by the branch id alone.
 //
 // Semantics: a branch error does NOT cancel its siblings — all branches run to
-// completion and every error is surfaced together via errors.Join. The goroutine
+// completion and every error is surfaced together via errors.Join. A branch that
+// waits suspends the step, unless another failed for good (joinResults;
+// willRetry says the step has another attempt), and so does one that needs a
+// waiting step, which does not start. The goroutine
 // count equals the (author-bounded) branch count; cancellation responsiveness
 // depends on the injected executor honoring ctx (the engine does not poll it).
 func (e *Engine) runParallel(
-	ctx context.Context, step *composition.Step, scope Scope, identityPrefix string,
+	ctx context.Context, step *composition.Step, scope Scope, identityPrefix string, willRetry bool,
 ) (any, error) {
 	if err := checkReducer(step.Reduce); err != nil {
 		return nil, err
@@ -383,6 +428,10 @@ func (e *Engine) runParallel(
 		wg.Add(1)
 		go func(i int, branch *composition.Step) {
 			defer wg.Done()
+			if e.sched.needsWaiting(branch) {
+				errs[i] = &SuspendedError{} // the step it needs is listed as waiting
+				return
+			}
 			out, err := e.runBranchStep(ctx, branch, scope, identityPrefix)
 			if err != nil {
 				errs[i] = fmt.Errorf("branch %q: %w", branch.ID, err)
@@ -393,7 +442,7 @@ func (e *Engine) runParallel(
 	}
 	wg.Wait()
 
-	if err := errors.Join(errs...); err != nil {
+	if err := joinResults(errs, willRetry); err != nil {
 		return nil, err
 	}
 	if e.recorder != nil {

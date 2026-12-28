@@ -198,6 +198,10 @@ A turn with tools and a response format can ask the model again for its answer i
 |---|---|---|
 | Set `ToolPolicy.MaxCostUSD` and run compositions | the spend of earlier composition turns counts toward it | raise the limit if it was set without them in mind |
 
+### Compositions: a host's run can wait and resume
+
+A host that runs the composition engine itself can now suspend a run while a step waits, and resume it later. See [Runs that wait](/concepts/compositions/#runs-that-wait). Nothing changes for compositions run through the SDK.
+
 ### Voice: a sound of listening while the caller speaks
 
 `sdk.WithBackchannel` plays a short "mm-hm" when the caller of a realtime voice session pauses in the middle of a turn. It is off by default. See [Say "mm-hm" while the caller speaks](/sdk/how-to/voice/play-backchannels/).

@@ -97,6 +97,8 @@ In the SDK, a `prompt` or `agent` step runs its `prompt_task`'s `validators` as 
 
 Runs a sub-pipeline with tools and an LLM tool loop. The loop ends when the model replies without a tool call, when `tool_called` fires, or at the host's agent-step round limit, `sdk.Limits.AgentStepMaxRounds`, which defaults to the tool-loop limit (`sdk.Limits.MaxRounds`, default 50). A lower `MaxRounds` set with `sdk.WithToolPolicy` wins. `termination` is optional, and `termination: {}` is the same as none.
 
+The step's output is the agent's last reply. What it passes to a tool, and what the tool returns, stay inside the step. If a later step needs something, have the prompt ask for it in the reply. A step that ends at `tool_called` ends with the reply that made the call, whose text is often empty.
+
 ```yaml
 - id: synthesize
   kind: agent
@@ -177,8 +179,8 @@ Runs one inner step once per element of a list, and merges the outputs. Use it w
     kind: agent
     prompt_task: builder
     input: ${service}
-    tools: [build_run, submit_build]
-    termination: { tool_called: submit_build }
+    tools: [build_run]
+    output_schema: schemas/build-report.json
   reduce: { strategy: append, into: reports }
 ```
 
@@ -371,6 +373,22 @@ fmt.Println(string(resp.CompositionOutput()))
 
 ---
 
+## Runs that wait
+
+A host that runs the engine itself (`runtime/composition/engine`) can let a step wait for something outside the run, such as an approval, and go on later, in another process if it likes. The host stores the run. The engine stores nothing.
+
+1. Build the engine with `engine.NewForAttempts`. Its executor gets an `*engine.Attempt` for each try at a step. `Attempt.Key()`, such as `builds[api]#2`, names that try within the run and does not change when the run is executed again.
+2. While a step waits, the executor returns an error that wraps `engine.ErrStepPending`. The engine runs every step that does not follow the waiting one, then `Execute` returns an `*engine.SuspendedError` that lists the waiting steps.
+3. To go on, call `Execute` again with the same composition and input. For each attempt that has ended, the executor returns the outcome the host recorded, so its work is not done again. Return a recorded failure so that it still matches `limits.ErrBudgetExhausted` or `engine.NonRetryable` if it did, or the step is tried again. Tell the engine which attempts have begun with `SetStarted`, so a `foreach` that had failed starts no more items.
+
+A step that fails ends the run, even if another step is waiting.
+
+If an attempt was cut off with no outcome, for example by a crash, return `engine.ErrInterrupted` for it and do not run it again: nobody knows which of its side effects happened. A step with `retry` then gets a new attempt, and any other step fails.
+
+`enginetest.RunHostContract` (`runtime/composition/enginetest`) checks a host against these rules, crashes included.
+
+---
+
 ## Testing Compositions in Arena
 
 ### Mock responses: per-step responses
@@ -438,7 +456,7 @@ conversation_assertions:
 - The step kinds are `prompt`, `agent`, `tool`, `branch`, `parallel` and `foreach`. Any other kind fails validation unless it is vendor-namespaced, such as `omnia.judge`.
 - These checks run when the pack opens, and a composition that breaks one fails the open. A step tool the pack does not define, a vendor-namespaced step kind and a reduce strategy outside `append`, `replace` and `barrier` are warnings instead, because the host may supply them. A step that uses a kind or strategy this runtime does not implement fails when it runs.
 - A branch of a `parallel` step is a `prompt`, `agent`, `tool` or `foreach` step.
-- The host cannot suspend a composition and resume it later.
+- The SDK cannot suspend a composition: a tool call that needs approval inside a step fails the step. A host that runs the engine itself can (see [Runs that wait](#runs-that-wait)).
 - `output_schema` constrains the provider's response format. The runtime does not validate step output against it.
 
 ---
