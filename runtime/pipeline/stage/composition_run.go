@@ -406,14 +406,7 @@ func (r *compositionRun) admitForHost(
 	own.ApprovalGate, own.ApprovalChecker = nil, nil
 	here.deps = &own
 	if answered != nil && answered.Calls[0].Approval {
-		out, err = answeredToolStep(a.Step, answered.Calls[0].Answer)
-		if recorder, ok := r.host.(steps.OutcomeRecorder); ok {
-			if recErr := recorder.RecordOutcome(ctx, r.request(deps, a, true), resultOf(out, err)); recErr != nil {
-				return nil, true, r.stop(a, recErr)
-			}
-		}
-		r.record(key, out, nil, err)
-		r.hand(key, nil)
+		out, err = r.approvedForHost(ctx, here)
 		return out, true, err
 	}
 	r.mu.Lock()
@@ -447,6 +440,21 @@ func (r *compositionRun) admitForHost(
 	}
 	r.clear(key, false)
 	return nil, false, nil
+}
+
+// approvedForHost is the outcome of a tool step whose approval was answered, which
+// the host's journal is told of first.
+func (r *compositionRun) approvedForHost(ctx context.Context, here *inProcessRun) (json.RawMessage, error) {
+	a, key := here.attempt, here.attempt.Key()
+	out, err := answeredToolStep(a.Step, here.answered.Calls[0].Answer)
+	if recorder, ok := r.host.(steps.OutcomeRecorder); ok {
+		if recErr := recorder.RecordOutcome(ctx, r.request(here.deps, a, true), resultOf(out, err)); recErr != nil {
+			return nil, r.stop(a, recErr)
+		}
+	}
+	r.record(key, out, nil, err)
+	r.hand(key, nil)
+	return out, err
 }
 
 // clear notes that a tool step's attempt was admitted, and whether its call
