@@ -245,6 +245,35 @@ A step with `retry` gets the number of attempts the host's runtime sets: `Limits
 
 A step's error names the step once, as `step "<id>": <cause>`, and a parallel branch's as `step "<parallel id>": branch "<id>": <cause>`. A `foreach` names the run that failed, as `step "builds": iteration "builds[api]": <cause>`.
 
+### Timeouts
+
+`modifiers.timeout` gives a top-level step a time to have an outcome, and names the step to run when it has none (RFC 0019):
+
+```yaml
+- id: approval
+  kind: await_event
+  event: release_approved
+  payload_schema: schemas/approval.json
+  modifiers:
+    timeout: { seconds: 86400, on_timeout: escalate }
+- id: escalate
+  kind: tool
+  tool: notify_escalation
+- id: merge
+  kind: tool
+  tool: open_pr
+  depends_on: [approval, escalate]
+```
+
+- One clock covers every attempt of the step and the time it waits, for an event, an approval or a host's worker. It runs on while the run is paused.
+- When it runs out, the step's work is cut off and anything it still comes to is discarded. The `on_timeout` step runs, and otherwise it is skipped.
+- Other steps that depend only on the timed-out step are skipped. A step that follows either path lists both in `depends_on`.
+- On a `foreach` or `parallel` it covers the whole step. An inner step or a branch cannot have one.
+- `on_timeout` has to name a later top-level step that is no `branch` target and no other step's `on_timeout`, and that does not read the output of the step that timed out.
+- A step stopped by a resource limit before its time runs out fails, and `on_timeout` does not run.
+
+A paused run does not wake itself. `resp.Deadline()` is when the first timeout runs out among the steps it waits for: call `conv.Resume(ctx)` then, if nothing has come before. After a deadline, `DeliverEvent` rejects the event, and an answer to one of the step's tool calls fails with `sdk.ErrStepTimedOut` without running the tool.
+
 ---
 
 ## Authoring in PromptArena
@@ -330,7 +359,8 @@ Other errors:
 - `then`, `else`, `depends_on` or `output` names a step that does not exist.
 - A `foreach` breaks one of the rules above, its `as` is `input` or a step id, or a `foreach` sits inside another.
 - A step outside a `foreach` reads its `as` name, or any step reads a branch inside a `foreach`.
-- The composition sets `durable: true`, or a step has a `timeout` modifier (RFC 0019). This runtime implements neither.
+- The composition sets `durable: true` (RFC 0019), which this runtime does not provide.
+- A `timeout` modifier breaks one of the rules in [Timeouts](#timeouts).
 - An `await_event` step has no valid `event`, or no `payload_schema`.
 - The graph, including `then`, `else` and `depends_on` edges, contains a cycle.
 
@@ -483,6 +513,7 @@ The rules for an executor:
 - Return an error only when you cannot tell what became of an attempt. It ends this `Send` or `Resume`, and nothing is retried. Unless another step has failed for good, the run is kept, as it is when the turn is cancelled or times out: call `Resume` to go on with it.
 - A step run with `inProcess` can wait for a tool call's answer, and then its result is `steps.StatusPending`. That is no outcome, so do not record it as one. When you are asked again, `req.Continues` says that PromptKit still has what the step had done. Without it, `inProcess` would start the step over, so return `steps.StatusInterrupted` instead.
 - Expect calls from several steps at once, on every method.
+- `req.Deadline` is when the step's [timeout](#timeouts) runs out. Stop the work then if you can. When you are asked again later, return the result only if it ended in time, or set its `EndedAt`, and otherwise `steps.StatusPending`. Implement `steps.ClockKeeper` to have a run that is sent again after a crash keep its clocks.
 - Implement `steps.StartedReporter` as well, so a `foreach` that had failed starts no more items when its run is executed again after a crash.
 
 The executor keeps the results. The conversation keeps the run's ID and input, and what a step that waits for a tool call's answer needs to go on. It is stored on an assistant message with no text (`Message.WaitingSteps()` lists what it waits for), which a host that shows the history should skip.

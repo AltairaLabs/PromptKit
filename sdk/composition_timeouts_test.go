@@ -1,0 +1,292 @@
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
+	sdktools "github.com/AltairaLabs/PromptKit/sdk/v2/tools"
+)
+
+const timeoutsPack = `{
+	"id": "timeouts", "name": "timeouts", "version": "v1.0.0",
+	"template_engine": {"version": "v1", "syntax": "{{variable}}"},
+	"prompts": {
+		"worker": {"id": "worker", "name": "worker", "version": "v1.0.0", "system_template": "Do."},
+		"payer": {"id": "payer", "name": "payer", "version": "v1.0.0", "system_template": "Pay.", "tools": ["pay", "look"]}},
+	"tools": {
+		"pay": {"name": "pay", "description": "p", "parameters": {"type": "object", "properties": {"to": {"type": "string"}}}},
+		"look": {"name": "look", "description": "l", "parameters": {"type": "object", "properties": {"at": {"type": "string"}}}}},
+	"compositions": {
+		"fallback": {"version": 1, "steps": [
+			{"id": "fetch", "kind": "prompt", "prompt_task": "worker", "input": "fetch",
+			 "modifiers": {"timeout": {"seconds": 60, "on_timeout": "cached"}}},
+			{"id": "cached", "kind": "prompt", "prompt_task": "worker", "input": "cached"},
+			{"id": "audit", "kind": "prompt", "prompt_task": "worker", "depends_on": ["fetch"], "input": "${fetch.output}"},
+			{"id": "join", "kind": "prompt", "prompt_task": "worker", "depends_on": ["fetch", "cached"], "input": "join"}]},
+		"escalation": {"version": 1, "steps": [
+			{"id": "approval", "kind": "await_event", "event": "approved", "payload_schema": "approval.json",
+			 "modifiers": {"timeout": {"seconds": 60, "on_timeout": "escalate"}}},
+			{"id": "escalate", "kind": "prompt", "prompt_task": "worker", "input": "escalate"},
+			{"id": "merge", "kind": "prompt", "prompt_task": "worker", "depends_on": ["approval", "escalate"], "input": "merge"}]},
+		"tool": {"version": 1, "steps": [
+			{"id": "pay", "kind": "tool", "tool": "pay", "args": {"to": "ann"},
+			 "modifiers": {"timeout": {"seconds": 60, "on_timeout": "notify"}}},
+			{"id": "notify", "kind": "prompt", "prompt_task": "worker", "input": "notify"}]},
+		"agent": {"version": 1, "steps": [
+			{"id": "pay", "kind": "agent", "prompt_task": "payer", "input": "ann", "tools": ["pay", "look"],
+			 "modifiers": {"timeout": {"seconds": 60, "on_timeout": "notify"}}},
+			{"id": "notify", "kind": "tool", "tool": "look", "args": {"at": "notify"}}]}}
+}`
+
+// fastClock is a step executor that runs every step in process, and starts the clock
+// of a step so that it has left to go.
+type fastClock struct {
+	*journalExecutor
+	left   time.Duration
+	mu     sync.Mutex
+	clocks map[string]time.Time
+}
+
+func newFastClock(left time.Duration) *fastClock {
+	return &fastClock{left: left, clocks: map[string]time.Time{},
+		journalExecutor: newJournal().executor(func(*steps.Request) bool { return true })}
+}
+
+func (c *fastClock) StepClock(_ context.Context, run, step string, now time.Time) (time.Time, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	key := run + "/" + step
+	if c.clocks[key].IsZero() {
+		c.clocks[key] = now.Add(c.left - time.Minute)
+	}
+	return c.clocks[key], nil
+}
+
+func openTimeouts(t *testing.T, name string, p providers.Provider, opts ...Option) *Conversation {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "approval.json"), []byte(approvalSchema), 0o600))
+	path := filepath.Join(dir, "timeouts.pack.json")
+	require.NoError(t, os.WriteFile(path, []byte(timeoutsPack), 0o600))
+	return openEvents(t, path, name, p, opts...)
+}
+
+// A step whose model is too slow is given up, and its on_timeout runs. One that is not
+// passes that over.
+func TestTimeout_SlowStep(t *testing.T) {
+	ctx := context.Background()
+	for name, tt := range map[string]struct {
+		left time.Duration
+		want []string
+	}{
+		"expired": {30 * time.Millisecond, []string{"fetch", "cached", "join"}},
+		"met":     {time.Minute, []string{"fetch", "FETCH", "join"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newWorkingProvider()
+			p.during = func(input string) {
+				if input == "fetch" && name == "expired" {
+					time.Sleep(60 * time.Millisecond) // whatever its context says
+				}
+			}
+			resp, err := openTimeouts(t, "fallback", p, WithStepExecutor(newFastClock(tt.left))).Send(ctx, "go")
+			require.NoError(t, err)
+			assert.Equal(t, `"JOIN"`, resp.Text())
+			assert.Equal(t, tt.want, p.inputs)
+			assert.True(t, resp.Deadline().IsZero())
+		})
+	}
+	// Without an executor the step has its minute.
+	p := newWorkingProvider()
+	_, err := openTimeouts(t, "fallback", p).Send(ctx, "go")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fetch", "FETCH", "join"}, p.inputs)
+}
+
+func waitUntil(deadline time.Time) { time.Sleep(time.Until(deadline)) }
+
+// A wait for an event ends at the deadline, which the response has. An event that came
+// before it counts, however late the run is resumed.
+func TestTimeout_WaitingForAnEvent(t *testing.T) {
+	ctx := context.Background()
+	for name, inTime := range map[string]bool{"late": false, "in time": true} {
+		t.Run(name, func(t *testing.T) {
+			p, clock := newWorkingProvider(), newFastClock(100*time.Millisecond)
+			conv := openTimeouts(t, "escalation", p, WithStepExecutor(clock))
+			resp, err := conv.Send(ctx, "go")
+			require.NoError(t, err)
+			require.Len(t, resp.PendingSteps(), 1)
+			deadline := clock.clocks[resp.PendingSteps()[0].Run+"/approval"].Add(time.Minute)
+			assert.True(t, deadline.Equal(resp.Deadline()), "%v, want %v", resp.Deadline(), deadline)
+			if inTime {
+				require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d1", "sam", "")))
+			}
+			waitUntil(deadline)
+			var late error
+			p.during = func(input string) {
+				if input == "escalate" {
+					late = conv.DeliverEvent(ctx, approvedBy("d2", "sam", ""))
+				}
+			}
+			if !inTime {
+				require.ErrorIs(t, conv.DeliverEvent(ctx, approvedBy("d1", "sam", "")), ErrEventRejected)
+			}
+			resp, err = conv.Resume(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, `"MERGE"`, resp.Text())
+			if inTime {
+				assert.Equal(t, []string{"merge"}, p.inputs)
+				return
+			}
+			assert.Equal(t, []string{"escalate", "merge"}, p.inputs)
+			require.ErrorIs(t, late, ErrEventRejected)
+		})
+	}
+}
+
+// A call held for approval is given up at the deadline: approving it then runs nothing.
+// One approved in time counts for a tool step, which it is the outcome of.
+func TestTimeout_HeldCall(t *testing.T) {
+	ctx := context.Background()
+	for name, tt := range map[string]struct {
+		comp     string
+		approved bool
+		want     string
+		paid     int
+	}{
+		"tool step":               {"tool", false, `"NOTIFY"`, 0},
+		"tool step, approved":     {"tool", true, `"paid"`, 1},
+		"agent step":              {"agent", false, `"looked"`, 0},
+		"agent step, not resumed": {"agent", true, `"looked"`, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pending := sdktools.NewMemoryPendingStore()
+			var p providers.Provider = newWorkingProvider()
+			if tt.comp == "agent" {
+				p = &payingProvider{ToolProvider: mock.NewToolProvider("m", "m", false, nil)}
+			}
+			conv := openTimeouts(t, tt.comp, p, WithPendingStore(pending), WithStepExecutor(newFastClock(100*time.Millisecond)))
+			paid := 0
+			conv.OnToolAsync("pay", func(map[string]any) sdktools.PendingResult {
+				return sdktools.PendingResult{Reason: "money"}
+			}, func(map[string]any) (any, error) { paid++; return "paid", nil })
+			conv.OnTool("look", func(map[string]any) (any, error) { return "looked", nil })
+			resp, err := conv.Send(ctx, "go")
+			require.NoError(t, err)
+			require.Len(t, resp.PendingTools(), 1)
+			require.False(t, resp.Deadline().IsZero())
+			id := resp.PendingTools()[0].ID
+			if tt.approved {
+				_, err = conv.ResolveTool(ctx, id)
+				require.NoError(t, err)
+			}
+			waitUntil(resp.Deadline())
+			if tt.approved {
+				resp, err = conv.Continue(ctx)
+			} else {
+				_, lateErr := conv.ResolveTool(ctx, id)
+				require.ErrorIs(t, lateErr, ErrStepTimedOut)
+				resp, err = conv.Resume(ctx)
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, resp.Text())
+			assert.Equal(t, tt.paid, paid)
+			held, err := conv.PendingTools(ctx)
+			require.NoError(t, err)
+			assert.Empty(t, held)
+			unanswered := map[string]bool{}
+			for _, m := range conv.Messages(ctx) {
+				for _, call := range m.ToolCalls {
+					unanswered[call.ID] = true
+				}
+				if m.ToolResult != nil {
+					delete(unanswered, m.ToolResult.ID)
+				}
+			}
+			assert.Empty(t, unanswered, "every call in the history has a result")
+		})
+	}
+}
+
+// A host that runs the steps elsewhere says when one ended. What ended in time counts,
+// and what did not has timed out.
+func TestTimeout_StepsElsewhere(t *testing.T) {
+	ctx := context.Background()
+	for name, tt := range map[string]struct {
+		result *steps.Result
+		want   []string
+	}{
+		"nothing": {nil, []string{"fetch#1", "cached#1", "join#1"}},
+		"in time": {&steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`"x"`)}, []string{"fetch#1", "audit#1", "join#1"}},
+		"late": {&steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`"x"`), EndedAt: time.Now().Add(time.Hour)},
+			[]string{"fetch#1", "cached#1", "join#1"}},
+		"lost": {&steps.Result{Status: steps.StatusInterrupted}, []string{"fetch#1", "cached#1", "join#1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clock := newFastClock(50 * time.Millisecond)
+			clock.inProcess = func(req *steps.Request) bool { return req.StepID != "fetch" }
+			store := statestore.NewMemoryStore()
+			conv := openTimeouts(t, "fallback", newWorkingProvider(), WithStepExecutor(clock), WithStateStore(store))
+			resp, err := conv.Send(ctx, "go")
+			require.NoError(t, err)
+			require.Len(t, resp.PendingSteps(), 1)
+			key := resp.PendingSteps()[0].Key
+			assert.True(t, clock.started[key].Deadline.Equal(resp.Deadline()))
+			waitUntil(resp.Deadline())
+			if tt.result != nil {
+				clock.finish(t, key, tt.result)
+			}
+			resp, err = conv.Resume(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, `"JOIN"`, resp.Text())
+			var ran []string
+			for _, step := range []string{"fetch#1", "cached#1", "audit#1", "join#1"} {
+				for k := range clock.started {
+					if strings.HasSuffix(k, "/"+step) {
+						ran = append(ran, step)
+					}
+				}
+			}
+			assert.Equal(t, tt.want, ran)
+		})
+	}
+}
+
+type brokenClock struct {
+	*fastClock
+	err error
+}
+
+func (c *brokenClock) StepClock(ctx context.Context, run, step string, now time.Time) (time.Time, error) {
+	if c.err != nil {
+		return time.Time{}, c.err
+	}
+	return c.fastClock.StepClock(ctx, run, step, now)
+}
+
+// A host that cannot say when a clock started ends the Send, not the run.
+func TestTimeout_ClockError(t *testing.T) {
+	ctx := context.Background()
+	clock := &brokenClock{newFastClock(time.Minute), errors.New("clock store down")}
+	conv := openTimeouts(t, "fallback", newWorkingProvider(), WithStepExecutor(clock))
+	_, err := conv.Send(ctx, "go")
+	require.ErrorIs(t, err, clock.err)
+	clock.err = nil
+	resp, err := conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, `"JOIN"`, resp.Text())
+}

@@ -1500,6 +1500,7 @@ func (c *Conversation) buildResponse(
 		duration:     time.Since(startTime),
 		turnMessages: turnMessagesOf(result.Messages),
 		pendingSteps: waitingSteps(result.Messages),
+		deadline:     firstDeadline(result.Messages),
 	}
 
 	// Extract tool calls from response if present

@@ -3,6 +3,7 @@ package composition
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 )
 
@@ -61,6 +62,9 @@ type RuntimeSupport struct {
 	// Events reports that the runtime delivers events to await_event steps
 	// (RFC 0019), as the SDK does with Conversation.DeliverEvent.
 	Events bool
+	// Timeouts reports that the runtime keeps the clocks of steps with a timeout
+	// modifier (RFC 0019).
+	Timeouts bool
 }
 
 // eventNameRe is the schema's pattern for an await_event step's event.
@@ -126,6 +130,9 @@ func Validate(name string, c *Composition, avail Available) *ValidationResult {
 	hidden := foreachInnerIDs(c)
 	validateSteps(name, c, avail, stepIDs, hidden, r)
 	validateGraphTargets(name, c, stepIDs, hidden, r)
+	if avail.Supports.Timeouts {
+		validateTimeouts(name, c, r)
+	}
 	validateAcyclic(name, c, r)
 	validateOutput(name, c, stepIDs, hidden, r)
 	validateJoinHints(name, c, r)
@@ -331,7 +338,7 @@ func validateKind(name string, s *Step, supports RuntimeSupport, hostDefined *[]
 		},
 		KindAwaitEvent: {"event": true, "payload_schema": true},
 	}
-	if s.Modifiers != nil && s.Modifiers.Timeout != nil {
+	if s.Modifiers != nil && s.Modifiers.Timeout != nil && !supports.Timeouts {
 		r.Errors = append(r.Errors, fmt.Sprintf("%s: modifiers.timeout %s", pfx, unsupportedRFC0019))
 	}
 	if s.Kind == KindAwaitEvent && !supports.Events {
@@ -570,6 +577,56 @@ func validateOutput(
 	if c.Output != "" && (!stepIDs[c.Output] || hidden[c.Output] != nil) {
 		r.Errors = append(r.Errors, fmt.Sprintf("compositions[%q]: output %q does not reference a step", name, c.Output))
 	}
+}
+
+// validateTimeouts checks the timeout modifiers (RFC 0019's validation rules 1 to 4).
+func validateTimeouts(name string, c *Composition, r *ValidationResult) {
+	const branchTarget = "a branch target"
+	used := map[string]string{} // what else a step is for
+	for _, s := range c.Steps {
+		if s.Kind == KindBranch {
+			used[s.Then], used[s.Else] = branchTarget, branchTarget
+		}
+	}
+	for i, top := range c.Steps {
+		forEachStep(NestedSteps(top), func(s *Step) {
+			if hasTimeout(s) {
+				r.Errors = append(r.Errors, fmt.Sprintf(
+					"compositions[%q].steps[%q]: modifiers.timeout is allowed only on a top-level step", name, s.ID))
+			}
+		})
+		if hasTimeout(top) {
+			pfx := fmt.Sprintf("compositions[%q].steps[%q]: modifiers.timeout", name, top.ID)
+			validateTimeout(pfx, top, c.Steps[i+1:], used, r)
+		}
+	}
+}
+
+func hasTimeout(s *Step) bool { return s.Modifiers != nil && s.Modifiers.Timeout != nil }
+
+// validateTimeout checks one timeout modifier. later are the steps after its step.
+func validateTimeout(pfx string, step *Step, later []*Step, used map[string]string, r *ValidationResult) {
+	fail := func(format string, args ...any) {
+		r.Errors = append(r.Errors, pfx+fmt.Sprintf(format, args...))
+	}
+	timeout := step.Modifiers.Timeout
+	if timeout.Seconds < 1 {
+		fail(".seconds must be at least 1, got %d", timeout.Seconds)
+	}
+	at := slices.IndexFunc(later, func(s *Step) bool { return s.ID == timeout.OnTimeout })
+	if at < 0 {
+		fail(".on_timeout %q must name a later top-level step", timeout.OnTimeout)
+		return
+	}
+	if use := used[timeout.OnTimeout]; use != "" {
+		fail(".on_timeout %q is also %s", timeout.OnTimeout, use)
+	}
+	used[timeout.OnTimeout] = fmt.Sprintf("the on_timeout of %q", step.ID)
+	forEachStep(later[at:at+1], func(s *Step) {
+		if slices.Contains(ReferencedSteps(s), step.ID) {
+			fail(".on_timeout %q must not read the output of the step that timed out", timeout.OnTimeout)
+		}
+	})
 }
 
 // validateAcyclic checks rule 9 over the depends_on + branch (then/else) edges.

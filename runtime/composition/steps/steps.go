@@ -6,6 +6,7 @@ package steps
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
@@ -57,6 +58,15 @@ type StartedReporter interface {
 	StepStarted(key string) bool
 }
 
+// ClockKeeper is implemented by an Executor whose journal is to hold when each step with
+// a timeout modifier started. Without it the conversation has that once the run has
+// paused, so a run sent again after a crash before then starts its clocks anew.
+type ClockKeeper interface {
+	// StepClock returns when the clock of a top-level step started: now, which it is to
+	// record, the first time it is asked, and what it recorded from then on.
+	StepClock(ctx context.Context, runID, stepID string, now time.Time) (time.Time, error)
+}
+
 // OutcomeRecorder is implemented by an Executor whose journal is to hold every
 // outcome, those of tool steps the conversation ran after an approval too.
 type OutcomeRecorder interface {
@@ -87,6 +97,12 @@ type Request struct {
 	// conversation stored it: running it again could repeat tool calls it made, so
 	// return StatusInterrupted. An await_event step always continues: it only waits.
 	Continues bool `json:"continues,omitempty"`
+	// Deadline is when the timeout modifier of the step runs out, zero without one. ctx
+	// ends then too. The work may be stopped: what it comes to is not used. When a run
+	// is resumed later, ExecuteStep is asked for a begun attempt once more after its
+	// Deadline. Then start nothing: return the Result if it ended in time, and
+	// StatusPending otherwise.
+	Deadline time.Time `json:"deadline,omitzero"`
 	// Caller is who the conversation acts for, and Origin the conversation the
 	// run belongs to.
 	Caller types.Caller     `json:"-"`
@@ -122,6 +138,11 @@ type Result struct {
 	Final  bool   `json:"final,omitempty"`
 	Budget bool   `json:"budget,omitempty"`
 	Limit  string `json:"limit,omitempty"`
+
+	// EndedAt is when a step that has a Request.Deadline ended. A result that came
+	// after the Deadline is not used: the step has timed out. Leave it zero for a step
+	// that ended in time, or as ExecuteStep returns.
+	EndedAt time.Time `json:"ended_at,omitzero"`
 
 	// Cost is what the step's model calls cost, ToolCalls the calls it made, and
 	// Outputs the files those presented. They go on the message that ends the

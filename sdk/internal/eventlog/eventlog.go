@@ -144,6 +144,7 @@ func (l *Log) Waits(
 		if err != nil {
 			return "", nil, err
 		}
+		wait.Deadline = waiting.Deadline
 		run, waits = waiting.Run, append(waits, wait)
 	}
 	return run, waits, nil

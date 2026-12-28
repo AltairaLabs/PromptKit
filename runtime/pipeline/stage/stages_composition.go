@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -244,6 +245,7 @@ func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamEleme
 	}
 	result, waits, err := t.stage.execute(t.ctx, run)
 	from := t.stage.collected.take()
+	before = append(before, run.giveUpCalls(t.ctx, t.stage.deps.HoldRecorder, t.held)...)
 	if err != nil && waits == nil {
 		run.withdrawHolds(t.ctx, t.stage.deps.HoldRecorder, err)
 		return err
@@ -372,7 +374,9 @@ func (s *CompositionStage) execute(
 	}
 	eng := engine.NewForAttempts(run.executor(&s.deps), rec)
 	eng.SetLimits(CompositionEngineLimits(s.deps))
-	eng.SetStarted(run.started)
+	run.before = maps.Clone(run.Deadlines)
+	eng.SetStarted(run.begun)
+	eng.SetTimeouts(run)
 
 	start := time.Now()
 	// The steps run as sub-pipelines and tool calls whose activity the
@@ -391,7 +395,7 @@ func (s *CompositionStage) execute(
 		}
 		return nil, &runWaits{calls: openCalls(suspended), steps: run.unfinishedSteps(suspended)}, err
 	}
-	if run.cutShort(execErr) && ctx.Err() != nil {
+	if run.cutShort(execErr) && (ctx.Err() != nil || errors.As(execErr, new(*clockError))) {
 		return nil, run.leftWaiting(), fmt.Errorf("composition %q: %w", s.name, execErr)
 	}
 	if execErr != nil && run.stopped != nil {

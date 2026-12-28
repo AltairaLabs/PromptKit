@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
@@ -45,7 +46,12 @@ type Wait struct {
 	Event string
 	// Schema is the step's payload_schema.
 	Schema *tools.JSONSchema
+	// Deadline is when the step's timeout runs out, zero without one. The step takes
+	// nothing after that.
+	Deadline time.Time
 }
+
+func (w *Wait) over() bool { return !w.Deadline.IsZero() && !time.Now().Before(w.Deadline) }
 
 // StepWait is the wait of an await_event step, whose ID is its path. resolve reads
 // the step's payload_schema.
@@ -93,7 +99,7 @@ func Match(d *Delivery, run string, waits []Wait) (*Accepted, error) {
 		return nil, errors.New("an event delivery needs an ID and an event name")
 	}
 	found := slices.DeleteFunc(slices.Clone(waits), func(w Wait) bool {
-		return w.Event != d.Event || (d.Step != "" && d.Step != w.Step) || (d.Run != "" && d.Run != run)
+		return w.over() || w.Event != d.Event || (d.Step != "" && d.Step != w.Step) || (d.Run != "" && d.Run != run)
 	})
 	switch {
 	case len(found) > 1:

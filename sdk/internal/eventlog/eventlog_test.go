@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -188,4 +189,14 @@ func TestCheck(t *testing.T) {
 	assert.False(t, plain.Awaits())
 	require.NoError(t, plain.Check())
 	assert.False(t, (&Log{}).Awaits())
+}
+
+// A step takes no event once its time has run out.
+func TestAccept_Deadline(t *testing.T) {
+	ctx := context.Background()
+	log, _ := newLog(waitingStep("a"))
+	late, inTime := waits("a"), waits("a")
+	late.Deadline, inTime.Deadline = time.Now().Add(-time.Second), time.Now().Add(time.Hour)
+	require.ErrorIs(t, log.Accept(ctx, "c", paused(late), delivery("1", "", "1")), inbox.ErrRejected)
+	require.NoError(t, log.Accept(ctx, "c", paused(inTime), delivery("1", "", "1")))
 }

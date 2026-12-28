@@ -592,8 +592,8 @@ func (c *Conversation) buildToolResultMessagesFrom(
 ) ([]types.Message, error) {
 	resolutions := c.takeSettlement(history)
 	if len(resolutions) == 0 {
-		if len(waitingSteps(history)) > 0 || (pausedOnComposition(history) && !unansweredCalls(history)) {
-			return nil, nil // the step executor is asked again
+		if canResumeAsIs(history) {
+			return nil, nil
 		}
 		return nil, fmt.Errorf("no resolved tool results to resume with")
 	}
@@ -612,6 +612,18 @@ func (c *Conversation) buildToolResultMessagesFrom(
 	c.emitClientToolResolvedEvents(resolutions)
 
 	return toolMsgs, nil
+}
+
+// canResumeAsIs reports whether the paused composition that history ends in can go on
+// without an answer to a call: it waits for steps, whose events or host are asked again,
+// it was cut short with every call answered, or a step of it has timed out.
+func canResumeAsIs(history []types.Message) bool {
+	if !pausedOnComposition(history) {
+		return false
+	}
+	deadline := firstDeadline(history)
+	return len(waitingSteps(history)) > 0 || !unansweredCalls(history) ||
+		(!deadline.IsZero() && !time.Now().Before(deadline))
 }
 
 // turnProviderCalls counts the provider calls the last turn in history has
@@ -993,6 +1005,11 @@ func (c *Conversation) checkAwaitedIn(history []types.Message, callID string) er
 		return fmt.Errorf("%w: %s", ErrToolCallNotAwaited, callID)
 	}
 	made := callsOfLastAssistant(history)
+	if made[callID] {
+		if deadline := lastReply(history).CallDeadlines()[callID]; !deadline.IsZero() && !time.Now().Before(deadline) {
+			return fmt.Errorf("%w: %s", ErrStepTimedOut, callID)
+		}
+	}
 	if made == nil || made[callID] {
 		return nil
 	}

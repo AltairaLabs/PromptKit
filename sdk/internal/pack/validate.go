@@ -309,7 +309,7 @@ func (e *CompositionValidationError) Error() string {
 }
 
 // Supports is what the SDK can do for a composition beyond running its steps.
-var Supports = composition.RuntimeSupport{Events: true}
+var Supports = composition.RuntimeSupport{Events: true, Timeouts: true}
 
 // validateCompositionSection runs the RFC 0010 composition checks: each
 // composition's rules and references, and each workflow state's composition

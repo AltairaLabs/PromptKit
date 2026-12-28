@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -942,4 +943,67 @@ func (f hostFunc) ExecuteStep(
 	_ context.Context, req *steps.Request, _ func(context.Context) (*steps.Result, error),
 ) (*steps.Result, error) {
 	return f(req)
+}
+
+// Without a step executor the run keeps the clocks. When a step's time ran out while the
+// run was paused, its approval is taken back, its call gets a result, and its
+// on_timeout runs.
+func TestCompositionStage_TimeoutWhilePaused(t *testing.T) {
+	reg := presentingStepRegistry(t, map[string]*tools.ToolExecutionResult{
+		"pay":  {Status: tools.ToolStatusComplete, Content: json.RawMessage(`"paid"`)},
+		"note": {Status: tools.ToolStatusComplete, Content: json.RawMessage(`"noted"`)},
+	})
+	recorder := &slowRecorder{cancel: func() {}}
+	pay := &composition.Step{ID: "pay", Kind: composition.KindTool, Tool: "pay", Modifiers: &composition.StepModifiers{
+		Timeout: &composition.TimeoutModifier{Seconds: 60, OnTimeout: "note"}}}
+	cs := NewCompositionStage("comp", &composition.Composition{Version: 1, Steps: []*composition.Step{
+		pay, {ID: "note", Kind: composition.KindTool, Tool: "note"}}}, CompositionExecutorDeps{
+		ToolRegistry: reg, HoldRecorder: recorder,
+		ApprovalChecker: func(_ context.Context, _, name string, _ map[string]any) *tools.PendingToolInfo {
+			if name == "pay" {
+				return &tools.PendingToolInfo{Reason: "money"}
+			}
+			return nil
+		}})
+	user := &types.Message{Role: core.RoleUser, Content: `{}`}
+	start := time.Now()
+	sent, err := process(t, cs, NewMessageElement(user))
+	require.NoError(t, err)
+	var held *types.Message
+	for i := range sent {
+		if m := sent[i].Message; m != nil && len(m.ToolCalls) > 0 {
+			held = m
+		}
+	}
+	require.NotNil(t, held)
+	id := held.ToolCalls[0].ID
+	deadline := held.CallDeadlines()[id]
+	assert.WithinRange(t, deadline, start.Add(time.Minute), time.Now().Add(time.Minute))
+
+	// An hour passes.
+	var run map[string]any
+	require.NoError(t, json.Unmarshal([]byte(held.Meta[types.MetaCompositionRun].(string)), &run))
+	run["clocks"].(map[string]any)["pay"].(map[string]any)["started"] = start.Add(-time.Hour)
+	raw, err := json.Marshal(run)
+	require.NoError(t, err)
+	later := *held
+	later.Meta = map[string]any{types.MetaCompositionRun: string(raw)}
+	history := func(m *types.Message) StreamElement {
+		e := NewMessageElement(m)
+		e.Meta.FromHistory = true
+		return e
+	}
+	goOn := StreamElement{}
+	goOn.Meta.ResumeComposition = true
+	sent, err = process(t, cs, history(user), history(&later), goOn)
+	require.NoError(t, err)
+	reply := sent[len(sent)-1].Message
+	require.NotNil(t, reply)
+	assert.Equal(t, `"noted"`, reply.Content)
+	result := sent[len(sent)-2].Message
+	require.NotNil(t, result)
+	require.NotNil(t, result.ToolResult)
+	assert.Equal(t, id, result.ToolResult.ID)
+	assert.Equal(t, "step timed out", result.ToolResult.Error)
+	assert.Equal(t, 1, recorder.withdrawn)
 }

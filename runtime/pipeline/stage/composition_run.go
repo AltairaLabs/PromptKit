@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
@@ -54,6 +55,16 @@ type compositionRun struct {
 	// Awaits are the attempts at await_event steps that wait in the conversation,
 	// not in the host's step executor, with the names of their events.
 	Awaits map[string]string `json:"awaits,omitempty"`
+
+	// Clocks are those of the steps with a timeout modifier, by step ID, and Deadlines
+	// when the attempts that belong to one run out.
+	Clocks    map[string]*timeoutClock `json:"clocks,omitempty"`
+	Deadlines map[string]time.Time     `json:"deadlines,omitempty"`
+
+	comp    *composition.Composition
+	expired []waitingCall // calls of steps that timed out in this execution
+	// before are the attempts with a deadline that earlier executions came to.
+	before map[string]time.Time
 
 	events map[string]json.RawMessage // the payloads its steps have been given
 	mu     sync.Mutex
@@ -187,7 +198,8 @@ func newCompositionRun(comp *composition.Composition, input json.RawMessage) (*c
 		return nil, err
 	}
 	return &compositionRun{
-		ID: types.NewMessageID(), Definition: definition, Input: input,
+		comp: comp,
+		ID:   types.NewMessageID(), Definition: definition, Input: input,
 		Done: map[string]*stepOutcome{}, Waiting: map[string]*waitingCalls{},
 	}, nil
 }
@@ -211,6 +223,7 @@ func pausedRun(
 	if err := run.startedWith(comp); err != nil {
 		return nil, err
 	}
+	run.comp = comp
 	for _, w := range run.Waiting {
 		for i := range w.Calls {
 			answer := answers[w.Calls[i].ID]
@@ -298,14 +311,20 @@ func (r *compositionRun) executor(deps *CompositionExecutorDeps) engine.AttemptE
 			}
 			return done.Output, nil
 		}
+		r.setDeadline(key, a.Deadline)
 		if waiting != nil && slices.ContainsFunc(waiting.Calls, func(c waitingCall) bool { return c.Answer == nil }) {
 			return nil, &callsPendingError{calls: waiting.Calls, pause: waiting.Pause}
 		}
 		if r.host != nil {
 			return r.askHost(ctx, deps, a, waiting)
 		}
+		if r.tooLate(a, waiting) {
+			return nil, stepPendingError{}
+		}
 		out, transcript, err := deps.runAttempt(ctx, r, a, waiting)
-		r.record(key, out, transcript, err)
+		if !timedOut(ctx, err) {
+			r.record(key, out, transcript, err)
+		}
 		return out, err
 	}
 }
@@ -321,7 +340,8 @@ func (*eventPendingError) Unwrap() error { return engine.ErrStepPending }
 
 // awaitEvent is an await_event step: the payload it was given, or
 // *eventPendingError.
-func (deps *CompositionExecutorDeps) awaitEvent(run *compositionRun, step *composition.Step) (json.RawMessage, error) {
+func (deps *CompositionExecutorDeps) awaitEvent(run *compositionRun, a *engine.Attempt) (json.RawMessage, error) {
+	step := a.Step
 	if deps.Events == nil {
 		return nil, errors.New("this host cannot deliver events (CompositionExecutorDeps.Events)")
 	}
@@ -332,6 +352,7 @@ func (deps *CompositionExecutorDeps) awaitEvent(run *compositionRun, step *compo
 	if payload, ok := run.events[step.ID]; ok {
 		return payload, nil
 	}
+	wait.Deadline = a.Deadline
 	deps.Events.Waits(wait)
 	return nil, &eventPendingError{event: step.Event}
 }
@@ -360,8 +381,8 @@ func (r *compositionRun) askHost(
 	key := a.Key()
 	// Waiting for an event leaves nothing to lose: it always goes on.
 	req := r.request(deps, a, answered != nil || a.Step.Kind == composition.KindAwaitEvent)
-	if !r.hand(key, &types.WaitingStep{
-		Run: r.ID, Key: req.Key, StepID: req.StepID, Attempt: req.Attempt, Event: r.awaited(key)}) {
+	waiting := r.waitingStep(req.StepID, req.Attempt)
+	if !r.hand(key, &waiting) {
 		return nil, stepPendingError{}
 	}
 	here := &inProcessRun{run: r, deps: deps, attempt: a, answered: answered}
@@ -379,17 +400,28 @@ func (r *compositionRun) askHost(
 	switch {
 	case err != nil && errors.Is(err, engine.ErrStepPending):
 		result = &steps.Result{Status: steps.StatusPending}
+	case timedOut(ctx, err):
+		return nil, err
 	case err != nil:
 		return nil, r.stop(a, err)
 	case result == nil:
 		return nil, r.stop(a, errors.New("no result"))
 	}
+	return r.hostOutcome(here, result)
+}
+
+// hostOutcome is what an attempt has come to by what the host's executor returned.
+func (r *compositionRun) hostOutcome(here *inProcessRun, result *steps.Result) (json.RawMessage, error) {
+	a, key := here.attempt, here.attempt.Key()
+	if late := !a.Deadline.IsZero() && result.EndedAt.After(a.Deadline); late ||
+		(result.Status == steps.StatusInterrupted && a.TimeIsUp()) {
+		return nil, stepPendingError{} // the step had timed out
+	}
 	switch result.Status {
 	case steps.StatusPending:
 		if here.held != nil {
-			if event := r.awaited(key); event != "" {
-				r.hand(key, &types.WaitingStep{
-					Run: r.ID, Key: req.Key, StepID: req.StepID, Attempt: req.Attempt, Event: event})
+			if waiting := r.waitingStep(a.Step.ID, a.Number); waiting.Event != "" {
+				r.hand(key, &waiting)
 				return nil, here.held
 			}
 			r.hand(key, nil) // the conversation has what it waits for
@@ -430,7 +462,7 @@ func (r *compositionRun) request(deps *CompositionExecutorDeps, a *engine.Attemp
 	origin.StepAttempt = r.dispatchKey(a.Key())
 	return &steps.Request{
 		Key: origin.StepAttempt, RunID: r.ID, StepID: a.Step.ID, Attempt: a.Number,
-		Step: a.Step, Input: a.Input, Continues: continues, Caller: deps.Caller, Origin: origin,
+		Step: a.Step, Input: a.Input, Continues: continues, Deadline: a.Deadline, Caller: deps.Caller, Origin: origin,
 	}
 }
 
@@ -562,6 +594,9 @@ func (p *inProcessRun) settleSlot(ran bool) {
 
 func (p *inProcessRun) do(ctx context.Context) (*steps.Result, error) {
 	p.ran = true
+	if p.run.tooLate(p.attempt, p.answered) {
+		return &steps.Result{Status: steps.StatusPending}, nil
+	}
 	p.settleSlot(false) // the tool step takes its own
 	own := *p.deps
 	own.collected = &turnCollector{}
@@ -679,18 +714,20 @@ func (r *compositionRun) unfinishedSteps(suspended *engine.SuspendedError) []typ
 		if !errors.As(w.Err, new(*eventPendingError)) && !errors.As(w.Err, new(stepPendingError)) {
 			continue
 		}
-		unfinished = append(unfinished, types.WaitingStep{
-			Run: r.ID, Key: r.dispatchKey(w.Key()), StepID: w.StepID, Attempt: w.Attempt, Event: r.awaited(w.Key()),
-		})
+		unfinished = append(unfinished, r.waitingStep(w.StepID, w.Attempt))
 	}
 	return unfinished
 }
 
-// awaited is the event an attempt waits for in the conversation, or "".
-func (r *compositionRun) awaited(key string) string {
+// waitingStep is an attempt that waits, as the conversation is told of it.
+func (r *compositionRun) waitingStep(step string, attempt int) types.WaitingStep {
+	key := (&engine.WaitingStep{StepID: step, Attempt: attempt}).Key()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.Awaits[key]
+	return types.WaitingStep{
+		Run: r.ID, Key: r.dispatchKey(key), StepID: step, Attempt: attempt,
+		Event: r.Awaits[key], Deadline: r.Deadlines[key],
+	}
 }
 
 // openCalls are the calls suspended waits on, in the composition's order.
@@ -763,7 +800,13 @@ func endsRun(err error) bool {
 // cutShort reports whether err ends an attempt of a run whose steps the host runs
 // without an outcome: the turn was cut off before it had one.
 func (r *compositionRun) cutShort(err error) bool {
-	return r != nil && r.host != nil && !endsRun(err) &&
+	if r == nil || errors.Is(err, engine.ErrStepTimedOut) {
+		return false
+	}
+	if errors.As(err, new(*clockError)) {
+		return true
+	}
+	return r.host != nil && !endsRun(err) &&
 		(errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded))
 }
 
@@ -798,6 +841,10 @@ func (r *compositionRun) heldMessage(open []*waitingCall, unfinished []types.Wai
 		list, _ := json.Marshal(unfinished) // strings and numbers always marshal
 		msg.Meta[types.MetaWaitingSteps] = string(list)
 	}
+	if deadlines := r.callDeadlines(open); len(deadlines) > 0 {
+		list, _ := json.Marshal(deadlines) // times of this era always marshal
+		msg.Meta[types.MetaCallDeadlines] = string(list)
+	}
 	for _, call := range open {
 		msg.ToolCalls = append(msg.ToolCalls, types.MessageToolCall{
 			ID: call.ID, Name: call.Pending.ToolName, Args: call.Pending.RawArgs,
@@ -821,7 +868,7 @@ func (deps *CompositionExecutorDeps) runAttempt(
 		out, err := own.executeTool(ctx, a.Step, a.Input, holds)
 		return out, nil, err
 	case composition.KindAwaitEvent:
-		out, err := own.awaitEvent(run, a.Step)
+		out, err := own.awaitEvent(run, a)
 		return out, nil, err
 	case composition.KindPrompt, composition.KindAgent:
 		return own.execLLM(ctx, a.Step, a.Input, &llmAttempt{holds: holds, answered: answered})

@@ -1,0 +1,166 @@
+package stage
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+)
+
+// ErrStepTimedOut is matched by the error of a composition's step whose timeout
+// modifier ran out (RFC 0019), and of an answer given to it after that.
+var ErrStepTimedOut = engine.ErrStepTimedOut
+
+// timeoutClock is the clock of a step with a timeout modifier.
+type timeoutClock struct {
+	Started time.Time           `json:"started"`
+	State   engine.TimeoutState `json:"state,omitempty"`
+}
+
+// clockError is the error of a host that could not tell when a step's clock started.
+type clockError struct{ err error }
+
+func (e *clockError) Error() string { return "step executor: " + e.err.Error() }
+
+// Unwrap returns the host's error.
+func (e *clockError) Unwrap() error { return e.err }
+
+// Start implements engine.Timeouts.
+func (r *compositionRun) Start(
+	ctx context.Context, step string,
+) (started time.Time, state engine.TimeoutState, err error) {
+	r.mu.Lock()
+	clock := r.Clocks[step]
+	r.mu.Unlock()
+	if clock != nil {
+		return clock.Started, clock.State, nil
+	}
+	started = time.Now()
+	if keeper, ok := r.host.(steps.ClockKeeper); ok {
+		if started, err = keeper.StepClock(ctx, r.ID, step, started); err != nil {
+			return time.Time{}, "", &clockError{err: err}
+		}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.Clocks == nil {
+		r.Clocks = map[string]*timeoutClock{}
+	}
+	r.Clocks[step] = &timeoutClock{Started: started}
+	return started, engine.TimeoutRunning, nil
+}
+
+// End implements engine.Timeouts. What a step that timed out waited for is given up.
+func (r *compositionRun) End(step string, state engine.TimeoutState) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.Clocks[step].State = state
+	if state != engine.TimeoutExpired {
+		return
+	}
+	within := &composition.Composition{Steps: slices.DeleteFunc(slices.Clone(r.comp.Steps),
+		func(s *composition.Step) bool { return s.ID != step })}
+	for key := range r.Deadlines {
+		if composition.StepAt(within, engine.StepOfKey(key)) == nil {
+			continue
+		}
+		if w := r.Waiting[key]; w != nil {
+			for i := range w.Calls {
+				if w.Calls[i].Answer == nil {
+					r.expired = append(r.expired, w.Calls[i])
+				}
+			}
+		}
+		delete(r.Waiting, key)
+		delete(r.Awaits, key)
+		delete(r.handed, key)
+		delete(r.Deadlines, key)
+	}
+}
+
+// begun reports whether an earlier execution of the run came to the attempt, for the
+// engine. It says nothing of a tool step's approval, as started does.
+func (r *compositionRun) begun(key string) bool {
+	return !r.before[key].IsZero() || r.started(key)
+}
+
+// setDeadline notes when an attempt's time runs out.
+func (r *compositionRun) setDeadline(key string, deadline time.Time) {
+	if deadline.IsZero() {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.Deadlines == nil {
+		r.Deadlines = map[string]time.Time{}
+	}
+	r.Deadlines[key] = deadline
+}
+
+// tooLate reports whether an attempt's time has run out with no outcome. An event or
+// an answer that has come is a step's outcome: neither is taken after the deadline.
+func (r *compositionRun) tooLate(a *engine.Attempt, answered *waitingCalls) bool {
+	if !a.TimeIsUp() {
+		return false
+	}
+	switch a.Step.Kind {
+	case composition.KindAwaitEvent:
+		return r.events[a.Step.ID] == nil
+	case composition.KindTool:
+		return answered == nil
+	default:
+		return true
+	}
+}
+
+// timedOut reports whether err is the error of an attempt its step's timeout cut off.
+func timedOut(ctx context.Context, err error) bool {
+	return err != nil && errors.Is(context.Cause(ctx), engine.ErrStepTimedOut)
+}
+
+// callDeadlines is when the calls of steps with a timeout run out, by call ID.
+func (r *compositionRun) callDeadlines(open []*waitingCall) map[string]time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	deadlines := map[string]time.Time{}
+	for key, w := range r.Waiting {
+		deadline, timed := r.Deadlines[key]
+		for i := range w.Calls {
+			if id := w.Calls[i].ID; timed && slices.ContainsFunc(open, func(c *waitingCall) bool { return c.ID == id }) {
+				deadlines[id] = deadline
+			}
+		}
+	}
+	return deadlines
+}
+
+// giveUpCalls takes back the approvals that steps which timed out waited for. It
+// returns results for the calls of theirs that held makes, as the history needs one for
+// every call.
+func (r *compositionRun) giveUpCalls(
+	ctx context.Context, recorder HoldRecorder, held *types.Message,
+) []StreamElement {
+	var results []StreamElement
+	for i := range r.expired {
+		call := &r.expired[i]
+		if call.Recorded && recorder != nil {
+			recorder.WithdrawHold(context.WithoutCancel(ctx), call.ID)
+		}
+		if held == nil || !slices.ContainsFunc(held.ToolCalls, func(tc types.MessageToolCall) bool { return tc.ID == call.ID }) {
+			continue
+		}
+		result := types.NewTextToolResult(call.ID, call.Pending.ToolName, "")
+		result.Error = ErrStepTimedOut.Error()
+		msg := types.NewToolResultMessage(result)
+		results = append(results, NewMessageElement(&msg))
+	}
+	r.expired = nil
+	return results
+}
+
+var _ engine.Timeouts = (*compositionRun)(nil)

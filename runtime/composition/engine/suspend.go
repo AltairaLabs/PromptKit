@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 )
@@ -34,7 +35,16 @@ type Attempt struct {
 	Input json.RawMessage
 	// Number counts the attempts at this step path in the run, from 1.
 	Number int
+	// Deadline is when the timeout of the step it belongs to runs out (RFC 0019), zero
+	// without one. ctx ends then too. A run executed again later comes to the step with
+	// a Deadline that has passed (TimeIsUp): an executor must then start or continue
+	// nothing. It returns an outcome that was recorded before the Deadline, and an error
+	// matching ErrStepPending otherwise.
+	Deadline time.Time
 }
+
+// TimeIsUp reports whether the attempt's Deadline has passed.
+func (a *Attempt) TimeIsUp() bool { return !a.Deadline.IsZero() && !time.Now().Before(a.Deadline) }
 
 // Key names the attempt within its run, as in "builds[api]#2". It depends only
 // on the composition and the outcomes of earlier steps, never on timing, so a
@@ -43,6 +53,9 @@ type Attempt struct {
 func (a *Attempt) Key() string { return attemptKey(a.Step.ID, a.Number) }
 
 func attemptKey(path string, number int) string { return fmt.Sprintf("%s#%d", path, number) }
+
+// StepOfKey returns the step path of an Attempt.Key.
+func StepOfKey(key string) string { return key[:max(strings.LastIndex(key, "#"), 0)] }
 
 // AttemptExecutor is a StepExecutor that is told which attempt it runs, so a
 // host can record each attempt's outcome and run no attempt twice.
@@ -184,12 +197,13 @@ type schedule struct {
 	steps  []*composition.Step
 	index  map[string]int      // of each top-level step, and of the one holding each nested step
 	picks  map[string][]string // the branch steps that may select each step
+	guards map[string]string   // the step whose timeout each on_timeout step is for
 	status map[string]stepStatus
 }
 
 func newSchedule(comp *composition.Composition) *schedule {
 	s := &schedule{
-		steps: comp.Steps, index: map[string]int{}, picks: map[string][]string{},
+		steps: comp.Steps, index: map[string]int{}, picks: map[string][]string{}, guards: map[string]string{},
 		status: make(map[string]stepStatus, len(comp.Steps)),
 	}
 	var add func(step *composition.Step, i int)
@@ -205,16 +219,39 @@ func newSchedule(comp *composition.Composition) *schedule {
 			s.picks[step.Then] = append(s.picks[step.Then], step.ID)
 			s.picks[step.Else] = append(s.picks[step.Else], step.ID)
 		}
+		if timeout := timeoutOf(step); timeout != nil {
+			s.guards[timeout.OnTimeout] = step.ID
+		}
 	}
 	return s
 }
 
+// passedOver reports whether a step is not to run: it is the on_timeout of a step whose
+// time has not run out, or has depends_on and every step it depends on was skipped. A
+// step that timed out counts as skipped, but not to its own on_timeout. A skipped
+// dependency otherwise counts as satisfied.
+//
+// This reads the status of steps as walk goes through them in array order, and takes one
+// with none to be neither skipped nor waiting. That is right because the validator
+// has every depends_on target, and the step of every on_timeout, precede the step.
+func (s *schedule) passedOver(step *composition.Step) bool {
+	guarded, handler := s.guards[step.ID]
+	if handler && s.status[guarded] != statusTimedOut {
+		return s.status[guarded] != statusWaiting // blocked, rather
+	}
+	return len(step.DependsOn) > 0 && !slices.ContainsFunc(step.DependsOn, func(dep string) bool {
+		skipped := s.status[dep] == statusSkipped || (s.status[dep] == statusTimedOut && dep != guarded)
+		return !skipped
+	})
+}
+
 // blocked reports whether a top-level step follows one that is waiting, or is
 // itself blocked. The caller records either as statusWaiting. A step follows
-// the ones needsWaiting reads and a branch that may select it. One with no
+// the ones needsWaiting reads, a branch that may select it, and the step whose
+// on_timeout it is. One with no
 // depends_on also follows the step before it.
 func (s *schedule) blocked(step *composition.Step) bool {
-	if s.needsWaiting(step) || slices.ContainsFunc(s.picks[step.ID], s.waiting) {
+	if s.needsWaiting(step) || slices.ContainsFunc(s.picks[step.ID], s.waiting) || s.waiting(s.guards[step.ID]) {
 		return true
 	}
 	if len(step.DependsOn) > 0 {
