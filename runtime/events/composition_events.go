@@ -67,7 +67,8 @@ type CompositionStepCompletedData struct {
 	Attempt int `json:"attempt"`
 	// Error is the error message if the step failed; empty on success.
 	Error string `json:"error,omitempty"`
-	// ErrorKind is limits.ErrorKind of the step's error: "budget_exhausted"
+	// ErrorKind is limits.ErrorKind of the step's error: "timed_out" when its
+	// timeout modifier ran out (RFC 0019), "budget_exhausted"
 	// when the step stopped at a resource limit, empty otherwise.
 	ErrorKind string `json:"error_kind,omitempty"`
 	// Limit is limits.ExhaustedLimit of the step's error: the name of the

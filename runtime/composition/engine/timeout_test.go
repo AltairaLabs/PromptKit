@@ -441,3 +441,36 @@ func TestTimeout_HostsTime(t *testing.T) {
 		t.Errorf("Execute = %s, %v; state %q", out, err, k.states["fetch"])
 	}
 }
+
+// A timeout is recorded as one, in every execution that goes by the step, whatever the
+// step was doing when its time ran out.
+func TestTimeout_IsRecorded(t *testing.T) {
+	const parallel = `"kind": "parallel", "reduce": {"strategy": "append", "into": "o"},
+		"branches": [{"id": "p", "kind": "tool", "tool": "t"}, {"id": "q", "kind": "tool", "tool": "t"}]`
+	for name, tt := range map[string]struct {
+		fetch string
+		do    func(context.Context) error
+		left  time.Duration
+	}{
+		"working":  {fetchTool, until, short},
+		"parallel": {parallel, until, short},
+		"waiting":  {fetchTool, func(context.Context) error { return ErrStepPending }, -time.Second},
+	} {
+		h := newTimedHost(func(ctx context.Context, a *Attempt) (json.RawMessage, error) {
+			if !a.Deadline.IsZero() {
+				return nil, tt.do(ctx)
+			}
+			return nil, nil
+		})
+		comp, k := timedComp(t, tt.fetch), newClocks(tt.left)
+		for range 2 {
+			delete(h.recs, "fetch")
+			if _, err := h.run(t, comp, k); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if got := h.recs["fetch"]; !errors.Is(got, ErrStepTimedOut) || limits.ErrorKind(got) != limits.KindTimedOut {
+				t.Errorf("%s: recorded %v", name, got)
+			}
+		}
+	}
+}

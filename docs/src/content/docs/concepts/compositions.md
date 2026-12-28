@@ -273,6 +273,8 @@ A step's error names the step once, as `step "<id>": <cause>`, and a parallel br
 - A step that reads the output of a step with a timeout should depend on that step alone, so that it is skipped with it. Otherwise it fails when there is no output, and the pack gets a warning.
 - A step stopped by a resource limit before its time runs out fails, and `on_timeout` does not run.
 
+The step's completed event, and its record in a report, has the error kind `timed_out`.
+
 A paused run does not wake itself. `resp.Deadline()` is when the first timeout runs out among the steps it waits for: call `conv.Resume(ctx)` then, if nothing has come before. After a deadline, `DeliverEvent` rejects the event, and an answer to one of the step's tool calls fails with `sdk.ErrStepTimedOut` without running the tool. A tool approved in time that is still running at the deadline is not stopped, but its result is not used.
 
 ---

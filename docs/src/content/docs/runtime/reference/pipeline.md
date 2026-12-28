@@ -1943,7 +1943,7 @@ type CompositionExecutorDeps struct {
 ```
 
 <a name="CompositionRecorder"></a>
-## type [CompositionRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L45-L55>)
+## type [CompositionRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L46-L56>)
 
 CompositionRecorder captures per\-step composition execution data for Arena observability. Populated during a single engine.Execute \(RecordStepStarted and RecordStepCompleted may fire from parallel\-branch goroutines, hence the mutex\) and read afterward via CompositionMetadata. Reset\(\) is called at the start of each turn. An optional Emitter \(set via SetEmitter\) receives composition.\* events; all map mutations occur under the mutex but the emitter is called outside the lock to avoid holding it across emit from concurrent branches.
 
@@ -1954,7 +1954,7 @@ type CompositionRecorder struct {
 ```
 
 <a name="NewCompositionRecorder"></a>
-### func [NewCompositionRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L64>)
+### func [NewCompositionRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L65>)
 
 ```go
 func NewCompositionRecorder() *CompositionRecorder
@@ -1963,7 +1963,7 @@ func NewCompositionRecorder() *CompositionRecorder
 NewCompositionRecorder returns an empty recorder.
 
 <a name="CompositionRecorder.CompositionMetadata"></a>
-### func \(\*CompositionRecorder\) [CompositionMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L190>)
+### func \(\*CompositionRecorder\) [CompositionMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L191>)
 
 ```go
 func (r *CompositionRecorder) CompositionMetadata() map[string]any
@@ -1972,7 +1972,7 @@ func (r *CompositionRecorder) CompositionMetadata() map[string]any
 CompositionMetadata returns a flat snapshot for the eval metadata bridge. The returned maps are copies safe to read after the next Reset\(\).
 
 <a name="CompositionRecorder.RecordBranch"></a>
-### func \(\*CompositionRecorder\) [RecordBranch](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L165>)
+### func \(\*CompositionRecorder\) [RecordBranch](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L166>)
 
 ```go
 func (r *CompositionRecorder) RecordBranch(id, taken string)
@@ -1981,7 +1981,7 @@ func (r *CompositionRecorder) RecordBranch(id, taken string)
 RecordBranch implements engine.Recorder.
 
 <a name="CompositionRecorder.RecordParallel"></a>
-### func \(\*CompositionRecorder\) [RecordParallel](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L175>)
+### func \(\*CompositionRecorder\) [RecordParallel](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L176>)
 
 ```go
 func (r *CompositionRecorder) RecordParallel(id string, branches []engine.NamedOutput)
@@ -1990,7 +1990,7 @@ func (r *CompositionRecorder) RecordParallel(id string, branches []engine.NamedO
 RecordParallel implements engine.Recorder.
 
 <a name="CompositionRecorder.RecordStepCompleted"></a>
-### func \(\*CompositionRecorder\) [RecordStepCompleted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L118>)
+### func \(\*CompositionRecorder\) [RecordStepCompleted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L119>)
 
 ```go
 func (r *CompositionRecorder) RecordStepCompleted(id, kind string, input, output json.RawMessage, attempt int, err error)
@@ -1999,7 +1999,7 @@ func (r *CompositionRecorder) RecordStepCompleted(id, kind string, input, output
 RecordStepCompleted implements engine.Recorder.
 
 <a name="CompositionRecorder.RecordStepStarted"></a>
-### func \(\*CompositionRecorder\) [RecordStepStarted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L111>)
+### func \(\*CompositionRecorder\) [RecordStepStarted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L112>)
 
 ```go
 func (r *CompositionRecorder) RecordStepStarted(id, kind string, input json.RawMessage)
@@ -2008,7 +2008,7 @@ func (r *CompositionRecorder) RecordStepStarted(id, kind string, input json.RawM
 RecordStepStarted implements engine.Recorder.
 
 <a name="CompositionRecorder.Reset"></a>
-### func \(\*CompositionRecorder\) [Reset](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L101>)
+### func \(\*CompositionRecorder\) [Reset](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L102>)
 
 ```go
 func (r *CompositionRecorder) Reset()
@@ -2017,7 +2017,7 @@ func (r *CompositionRecorder) Reset()
 Reset clears all recorded data \(called per turn\). Does NOT clear the emitter.
 
 <a name="CompositionRecorder.SetEmitter"></a>
-### func \(\*CompositionRecorder\) [SetEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L74>)
+### func \(\*CompositionRecorder\) [SetEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L75>)
 
 ```go
 func (r *CompositionRecorder) SetEmitter(em *events.Emitter)
@@ -2026,7 +2026,7 @@ func (r *CompositionRecorder) SetEmitter(em *events.Emitter)
 SetEmitter wires an Emitter so the recorder publishes composition.\* events. Safe to call concurrently; replaces any emitter already set.
 
 <a name="CompositionRecorder.Snapshot"></a>
-### func \(\*CompositionRecorder\) [Snapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L139>)
+### func \(\*CompositionRecorder\) [Snapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L140>)
 
 ```go
 func (r *CompositionRecorder) Snapshot() *CompositionSnapshot
@@ -2035,7 +2035,7 @@ func (r *CompositionRecorder) Snapshot() *CompositionSnapshot
 Snapshot returns an ordered, richer per\-turn view of the composition execution for report rendering. The returned value is a deep copy safe to read after the next Reset\(\). Returns nil when no steps, branches, or parallel entries have been recorded \(e.g. immediately after Reset\).
 
 <a name="CompositionSnapshot"></a>
-## type [CompositionSnapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L32-L36>)
+## type [CompositionSnapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L33-L37>)
 
 CompositionSnapshot is an ordered, richer per\-turn view of composition execution for report rendering. It is attached to the assistant message Meta by CompositionStage so that JSON \(and future HTML\) reports can surface the step\-graph trace without touching the assertion\-bridge maps.
 
@@ -2106,7 +2106,7 @@ func (s *CompositionStage) Type() StageType
 Type reports this as a transform stage.
 
 <a name="CompositionStepRecord"></a>
-## type [CompositionStepRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L15-L26>)
+## type [CompositionStepRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L15-L27>)
 
 CompositionStepRecord is one entry in a CompositionSnapshot, capturing the completion order, kind, retry attempt, and output of a single step, and, for a step that stopped at a resource limit, which one.
 
@@ -2117,7 +2117,8 @@ type CompositionStepRecord struct {
     Attempt int             `json:"attempt"`
     Output  json.RawMessage `json:"output,omitempty"`
     // ErrorKind is limits.ErrorKind of the step's error: "budget_exhausted"
-    // when the step stopped at a resource limit, empty otherwise.
+    // when the step stopped at a resource limit, "timed_out" when its timeout
+    // modifier ran out, empty otherwise.
     ErrorKind string `json:"error_kind,omitempty"`
     // Limit is limits.ExhaustedLimit of the step's error: the name of the
     // limit the step stopped at, empty otherwise.

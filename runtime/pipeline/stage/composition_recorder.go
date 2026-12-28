@@ -18,7 +18,8 @@ type CompositionStepRecord struct {
 	Attempt int             `json:"attempt"`
 	Output  json.RawMessage `json:"output,omitempty"`
 	// ErrorKind is limits.ErrorKind of the step's error: "budget_exhausted"
-	// when the step stopped at a resource limit, empty otherwise.
+	// when the step stopped at a resource limit, "timed_out" when its timeout
+	// modifier ran out, empty otherwise.
 	ErrorKind string `json:"error_kind,omitempty"`
 	// Limit is limits.ExhaustedLimit of the step's error: the name of the
 	// limit the step stopped at, empty otherwise.
@@ -202,8 +203,15 @@ func (r *CompositionRecorder) CompositionMetadata() map[string]any {
 	for k, v := range r.parallel {
 		parallel[k] = v
 	}
+	errorKinds := map[string]string{}
+	for i := range r.stepRecords {
+		if kind := r.stepRecords[i].ErrorKind; kind != "" {
+			errorKinds[r.stepRecords[i].ID] = kind
+		}
+	}
 	return map[string]any{
 		"composition_step_outputs":    steps,
+		"composition_step_errors":     errorKinds,
 		"composition_branch_taken":    branches,
 		"composition_parallel_status": parallel,
 	}

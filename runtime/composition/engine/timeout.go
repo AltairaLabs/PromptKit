@@ -9,11 +9,18 @@ import (
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 )
 
 // ErrStepTimedOut is matched by the error a step is recorded with when its timeout
 // modifier ran out (RFC 0019). The run goes on with the step's on_timeout.
-var ErrStepTimedOut = errors.New("step timed out")
+// limits.ErrorKind reports it as limits.KindTimedOut.
+var ErrStepTimedOut error = timedOutError{}
+
+type timedOutError struct{}
+
+func (timedOutError) Error() string     { return "step timed out" }
+func (timedOutError) ErrorKind() string { return limits.KindTimedOut }
 
 // TimeoutState is what has become of a step's timeout.
 type TimeoutState string
@@ -95,6 +102,7 @@ func (e *Engine) runTimed(
 	switch state {
 	case TimeoutExpired:
 		status[step.ID] = statusTimedOut
+		e.recordTimeout(step)
 		return "", nil
 	case TimeoutMet:
 		return e.runStep(ctx, step, scope, status)
@@ -126,14 +134,21 @@ func (e *Engine) runTimed(
 		clocks.End(step.ID, TimeoutExpired)
 		delete(scope, step.ID)
 		status[step.ID] = statusTimedOut
-		if waits && e.recorder != nil {
-			e.recorder.RecordStepCompleted(step.ID, step.Kind, nil, nil, 1,
-				fmt.Errorf("%w after %d seconds", ErrStepTimedOut, timeout.Seconds))
+		if waits || step.Kind == composition.KindParallel { // or else its end was recorded
+			e.recordTimeout(step)
 		}
 		return "", nil
 	default:
 		clocks.End(step.ID, TimeoutMet)
 		return last, err
+	}
+}
+
+// recordTimeout records the end of a step whose time ran out.
+func (e *Engine) recordTimeout(step *composition.Step) {
+	if e.recorder != nil {
+		e.recorder.RecordStepCompleted(step.ID, step.Kind, nil, nil, 1,
+			fmt.Errorf("%w after %d seconds", ErrStepTimedOut, timeoutOf(step).Seconds))
 	}
 }
 

@@ -442,7 +442,8 @@ func (r *compositionRun) hostOutcome(
 ) (json.RawMessage, error) {
 	a, key := here.attempt, here.attempt.Key()
 	ended := result.Status == steps.StatusComplete || result.Status == steps.StatusFailed
-	if a.TimeIsUp() && r.hasOutcome(a, here.answered) && (!ended || result.EndedAt.After(a.Deadline)) {
+	up := a.TimeIsUp() || errors.Is(context.Cause(ctx), engine.ErrStepTimedOut)
+	if up && r.hasOutcome(a, here.answered) && (!ended || result.EndedAt.After(a.Deadline)) {
 		// The host was too slow to record what had come in time.
 		return r.conversationOutcome(context.WithoutCancel(ctx), here)
 	}

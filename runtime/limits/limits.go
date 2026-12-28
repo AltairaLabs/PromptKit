@@ -110,13 +110,26 @@ func orDefault(v, def int) int {
 	return def
 }
 
-// ErrorKind returns KindBudgetExhausted when err matches ErrBudgetExhausted,
-// and "" otherwise.
+// ErrorKind returns KindBudgetExhausted when err matches ErrBudgetExhausted, or else
+// the kind of the first error in err's chain that is a Kinded, and "" without one.
 func ErrorKind(err error) string {
 	if errors.Is(err, ErrBudgetExhausted) {
 		return KindBudgetExhausted
 	}
+	var kinded Kinded
+	if errors.As(err, &kinded) {
+		return kinded.ErrorKind()
+	}
 	return ""
+}
+
+// KindTimedOut is the error kind of a composition's step whose timeout modifier ran out
+// (engine.ErrStepTimedOut).
+const KindTimedOut = "timed_out"
+
+// Kinded is implemented by an error that has a kind for ErrorKind to report.
+type Kinded interface {
+	ErrorKind() string
 }
 
 // Exhausted is implemented by an error that reports a stop at a limit.
