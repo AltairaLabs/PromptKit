@@ -22,6 +22,9 @@ type timedOutError struct{}
 func (timedOutError) Error() string     { return "step timed out" }
 func (timedOutError) ErrorKind() string { return limits.KindTimedOut }
 
+// NonRetryable implements NonRetryable: one clock covers every attempt.
+func (timedOutError) NonRetryable() bool { return true }
+
 // TimeoutState is what has become of a step's timeout.
 type TimeoutState string
 
@@ -119,7 +122,9 @@ func (e *Engine) runTimed(
 		stepCtx, cancel = context.WithTimeoutCause(ctx, left, ErrStepTimedOut)
 		defer cancel()
 	}
-	run.overran = new(atomic.Bool)
+	if !late { // or else what comes was recorded before
+		run.overran = new(atomic.Bool)
+	}
 	last, err = run.runStep(stepCtx, step, scope, status)
 	suspended := suspension(err)
 	waits := suspended != nil

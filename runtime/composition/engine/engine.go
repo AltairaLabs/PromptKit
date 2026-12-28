@@ -281,6 +281,9 @@ func (e *Engine) execWithRetry(
 		out, err := e.exec(ctx, a)
 		if e.overran != nil && !a.inTime && (a.TimeIsUp() || cutOff(ctx)) {
 			e.overran.Store(true)
+			if !errors.Is(err, ErrStepPending) {
+				return nil, errors.Join(ErrStepTimedOut, err) // what it came to is not used
+			}
 		}
 		return out, err
 	})

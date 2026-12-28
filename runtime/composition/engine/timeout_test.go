@@ -60,6 +60,7 @@ type timedHost struct {
 	done map[string]json.RawMessage
 	do   func(ctx context.Context, a *Attempt) (json.RawMessage, error)
 	recs map[string]error
+	ends map[string]int // how often each step was recorded to end
 }
 
 func (h *timedHost) exec(ctx context.Context, a *Attempt) (json.RawMessage, error) {
@@ -97,6 +98,9 @@ func (h *timedHost) RecordStepCompleted(id, _ string, _, _ json.RawMessage, _ in
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.recs[id] = err
+	if h.ends != nil {
+		h.ends[id]++
+	}
 }
 func (h *timedHost) RecordBranch(string, string)          {}
 func (h *timedHost) RecordParallel(string, []NamedOutput) {}
@@ -447,14 +451,19 @@ func TestTimeout_HostsTime(t *testing.T) {
 func TestTimeout_IsRecorded(t *testing.T) {
 	const parallel = `"kind": "parallel", "reduce": {"strategy": "append", "into": "o"},
 		"branches": [{"id": "p", "kind": "tool", "tool": "t"}, {"id": "q", "kind": "tool", "tool": "t"}]`
+	const foreach = `"kind": "foreach", "items": "${input.list}", "as": "x", "reduce": {"strategy": "append", "into": "o"},
+		"step": {"kind": "tool", "tool": "t"}`
+	ignore := func(ctx context.Context) error { _ = until(ctx); return nil }
 	for name, tt := range map[string]struct {
 		fetch string
 		do    func(context.Context) error
 		left  time.Duration
 	}{
-		"working":  {fetchTool, until, short},
-		"parallel": {parallel, until, short},
-		"waiting":  {fetchTool, func(context.Context) error { return ErrStepPending }, -time.Second},
+		"working":              {fetchTool, until, short},
+		"parallel":             {parallel, until, short},
+		"ignores it":           {fetchTool, ignore, short},
+		"a foreach ignores it": {foreach, ignore, short},
+		"waiting":              {fetchTool, func(context.Context) error { return ErrStepPending }, -time.Second},
 	} {
 		h := newTimedHost(func(ctx context.Context, a *Attempt) (json.RawMessage, error) {
 			if !a.Deadline.IsZero() {
@@ -463,10 +472,19 @@ func TestTimeout_IsRecorded(t *testing.T) {
 			return nil, nil
 		})
 		comp, k := timedComp(t, tt.fetch), newClocks(tt.left)
-		for range 2 {
+		if tt.fetch == foreach {
+			comp.Steps[0].Modifiers.Retry = nil
+		}
+		for execution := range 2 {
 			delete(h.recs, "fetch")
-			if _, err := h.run(t, comp, k); err != nil {
+			h.ends = map[string]int{}
+			e := NewForAttempts(h.exec, h)
+			e.SetTimeouts(k)
+			if _, err := e.Execute(context.Background(), comp, json.RawMessage(`{"list": [1, 2]}`)); err != nil {
 				t.Fatalf("%s: %v", name, err)
+			}
+			if h.ends["fetch"] != 1 {
+				t.Errorf("%s: execution %d recorded %d ends of the step", name, execution, h.ends["fetch"])
 			}
 			if got := h.recs["fetch"]; !errors.Is(got, ErrStepTimedOut) || limits.ErrorKind(got) != limits.KindTimedOut {
 				t.Errorf("%s: recorded %v", name, got)
