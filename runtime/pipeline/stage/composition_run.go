@@ -315,21 +315,29 @@ func (r *compositionRun) executor(deps *CompositionExecutorDeps) engine.AttemptE
 		if waiting != nil && slices.ContainsFunc(waiting.Calls, func(c waitingCall) bool { return c.Answer == nil }) {
 			return nil, &callsPendingError{calls: waiting.Calls, pause: waiting.Pause}
 		}
-		if r.hasOutcome(a, waiting) {
-			a.EndedInTime()
-		}
-		if r.host != nil {
-			return r.askHost(ctx, deps, a, waiting)
-		}
-		if r.tooLate(a, waiting) {
-			return nil, stepPendingError{}
-		}
-		out, transcript, err := deps.runAttempt(ctx, r, a, waiting)
-		if !timedOut(ctx, err) {
-			r.record(key, out, transcript, err)
-		}
-		return out, err
+		return r.attempt(ctx, deps, a, waiting)
 	}
+}
+
+// attempt runs an attempt that has no outcome yet, here or by the host's executor. The
+// calls of answered, when it waited for some, all have answers.
+func (r *compositionRun) attempt(
+	ctx context.Context, deps *CompositionExecutorDeps, a *engine.Attempt, answered *waitingCalls,
+) (json.RawMessage, error) {
+	if r.hasOutcome(a, answered) {
+		a.EndedInTime()
+	}
+	if r.host != nil {
+		return r.askHost(ctx, deps, a, answered)
+	}
+	if r.tooLate(a, answered) {
+		return nil, stepPendingError{}
+	}
+	out, transcript, err := deps.runAttempt(ctx, r, a, answered)
+	if !timedOut(ctx, err) {
+		r.record(a.Key(), out, transcript, err)
+	}
+	return out, err
 }
 
 // eventPendingError is the error of an await_event step whose event has not been
