@@ -58,6 +58,18 @@ func pausedOnComposition(history []types.Message) bool {
 	return false
 }
 
+// unansweredCalls reports whether the last assistant message in history makes a
+// call that nothing after it answers.
+func unansweredCalls(history []types.Message) bool {
+	open := callsOfLastAssistant(history)
+	for i := len(history) - 1; i >= 0 && history[i].Role != roleAssistant; i-- {
+		if history[i].ToolResult != nil {
+			delete(open, history[i].ToolResult.ID)
+		}
+	}
+	return len(open) > 0
+}
+
 // continuedResult is the tool result Continue and ContinueDuplex give the
 // model for res: the rejection, the error, or the result as modelResult
 // prepares it. The result names the tool it answers, as an in-turn result

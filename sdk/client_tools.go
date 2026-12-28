@@ -592,7 +592,7 @@ func (c *Conversation) buildToolResultMessagesFrom(
 ) ([]types.Message, error) {
 	resolutions := c.takeSettlement(history)
 	if len(resolutions) == 0 {
-		if len(waitingSteps(history)) > 0 {
+		if len(waitingSteps(history)) > 0 || (pausedOnComposition(history) && !unansweredCalls(history)) {
 			return nil, nil // the step executor is asked again
 		}
 		return nil, fmt.Errorf("no resolved tool results to resume with")

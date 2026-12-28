@@ -437,6 +437,7 @@ func (wc *WorkflowConversation) Send(ctx context.Context, message any, opts ...S
 
 	resp, err := conv.Send(ctx, message, opts...)
 	if err != nil {
+		wc.keepCutShortRun(ctx, conv)
 		return nil, err
 	}
 
@@ -464,6 +465,24 @@ func (wc *WorkflowConversation) Send(ctx context.Context, message any, opts ...S
 		return resp, err
 	}
 	return resp, nil
+}
+
+// keepCutShortRun saves the workflow's context when a Send that failed left a
+// composition's run to resume, so that ResumeWorkflow finds it.
+func (wc *WorkflowConversation) keepCutShortRun(ctx context.Context, conv *Conversation) {
+	if conv.config == nil || conv.config.stepExecutor == nil {
+		return
+	}
+	history, err := conv.settlementHistory(context.WithoutCancel(ctx))
+	if err != nil || !pausedOnComposition(history) {
+		return
+	}
+	wc.mu.Lock()
+	defer wc.mu.Unlock()
+	if !wc.closed {
+		wc.suspendedTurn = true
+		wc.persistWorkflowContext()
+	}
 }
 
 // settlePendingTransition deals with a transition left pending when a new Send

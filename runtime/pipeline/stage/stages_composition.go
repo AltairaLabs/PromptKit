@@ -220,23 +220,39 @@ func (t *compositionTurn) resume() error {
 }
 
 // run executes the run and sends before, then what came of it.
+//
+// Downstream takes what a canceled turn leaves for a bounded time: the paused run,
+// when it can be resumed, then the error, which the pipeline does not report for a
+// stage that only returns it.
 func (t *compositionTurn) run(run *compositionRun, before ...StreamElement) error {
+	err := t.runAndReport(run, before)
+	if ended := t.ctx.Err(); ended != nil && errors.Is(err, ended) {
+		new(core.CancelForwarder).Forward(t.ctx, t.out, core.NewErrorElement(err))
+	}
+	return err
+}
+
+func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamElement) error {
 	run.host = t.stage.deps.StepExecutor
 	result, waits, err := t.stage.execute(t.ctx, run)
 	from := t.stage.collected.take()
-	var cutShort error
-	if errors.As(err, new(*executorError)) && t.held == nil {
-		// The run would be lost with the work the host has begun: keep it, so that
-		// it can be resumed, and report the error.
-		cutShort, err, waits = err, nil, run.leftWaiting()
-	}
-	if err != nil {
+	if err != nil && waits == nil {
 		run.withdrawHolds(t.ctx, t.stage.deps.HoldRecorder, err)
 		return err
 	}
+	// With both, the run was cut short: keep it, with the work the host has begun,
+	// so that it can be resumed, and report the error.
+	cutShort := err
 	if waits == nil {
 		t.held = nil
 		return t.send(append(before, NewMessageElement(t.stage.resultMessage(result, &from)))...)
+	}
+	ended := t.ctx.Err()
+	if ended != nil {
+		turnCtx := t.ctx
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(turnCtx), core.CanceledForwardTimeout)
+		defer func() { cancel(); t.ctx = turnCtx }()
+		t.ctx = ctx
 	}
 	undo, err := recordHolds(t.ctx, t.stage.deps.HoldRecorder, waits.calls)
 	if err != nil {
@@ -245,6 +261,9 @@ func (t *compositionTurn) run(run *compositionRun, before ...StreamElement) erro
 	delivered, err := t.pause(run, waits, &from, before)
 	if !delivered {
 		undo()
+	}
+	if ended != nil {
+		return errors.Join(cutShort, ended)
 	}
 	return errors.Join(cutShort, err)
 }
@@ -319,7 +338,8 @@ type runWaits struct {
 
 // execute runs a composition, or goes on with a paused one, on an engine of its
 // own, and brackets the whole run with composition.started / composition.completed
-// events. It returns the engine's output, or what the run waits on.
+// events. It returns the engine's output, or what the run waits on: with an error
+// too when the host's executor, or the end of ctx, cut it short.
 func (s *CompositionStage) execute(
 	ctx context.Context, run *compositionRun,
 ) (json.RawMessage, *runWaits, error) {
@@ -347,7 +367,14 @@ func (s *CompositionStage) execute(
 	stopKeepAlive()
 	var suspended *engine.SuspendedError
 	if errors.As(execErr, &suspended) {
-		return nil, &runWaits{calls: openCalls(suspended), steps: run.unfinishedSteps(suspended)}, nil
+		var err error
+		if run.stopped != nil {
+			err = fmt.Errorf("composition %q: %w", s.name, run.stopped)
+		}
+		return nil, &runWaits{calls: openCalls(suspended), steps: run.unfinishedSteps(suspended)}, err
+	}
+	if run.cutShort(execErr) && ctx.Err() != nil {
+		return nil, run.leftWaiting(), fmt.Errorf("composition %q: %w", s.name, execErr)
 	}
 	if s.emitter != nil {
 		s.emitter.CompositionCompleted(s.name, result, execErr, time.Since(start).Milliseconds())

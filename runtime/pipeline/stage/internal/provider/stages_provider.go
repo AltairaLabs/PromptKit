@@ -328,9 +328,10 @@ type ProviderConfig struct {
 	// tool normally.
 	ApprovalChecker tools.ApprovalChecker
 
-	// HeldCallID, when set, gives the ID a call that waits for a client is
-	// answered by, for its tool.client.request event. A composition sets it for
-	// its steps, whose models may give two calls the same ID. Nil: the call's own.
+	// HeldCallID, when set, gives the ID a call is answered by if it has to wait:
+	// its executor sees it (tools.ToolCall.ID), and its tool.client.request event
+	// carries it. A composition sets it for its steps, whose models may give two
+	// calls the same ID. Nil: the call's own.
 	HeldCallID func(providerID, tool string, args map[string]any) string
 
 	// ApprovalGate, when set, is the approval gate and ApprovalChecker is not

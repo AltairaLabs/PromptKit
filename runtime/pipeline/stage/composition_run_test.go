@@ -684,9 +684,12 @@ func TestCompositionStage_CancelledInProcessStepHasNoResult(t *testing.T) {
 	cancel()
 	_, err = run.executor(deps)(ctx, &engine.Attempt{Number: 1,
 		Step: &composition.Step{ID: "a", Kind: composition.KindTool, Tool: "gone"}})
-	var failed *executorError
-	require.ErrorAs(t, err, &failed)
-	assert.True(t, failed.NonRetryable())
+	require.ErrorAs(t, err, new(stepPendingError))
+	require.ErrorContains(t, run.stopped, `step "a": step executor: `)
+	_, err = run.executor(deps)(context.Background(), &engine.Attempt{Number: 1,
+		Step: &composition.Step{ID: "b", Kind: composition.KindAgent}})
+	require.ErrorAs(t, err, new(stepPendingError))
+	assert.Len(t, run.leftWaiting().steps, 2, "the host is given no more steps, and both are to do")
 }
 
 // countedCalls is a ToolCallRecorder.
@@ -729,4 +732,52 @@ func (pendingHost) ExecuteStep(
 	context.Context, *steps.Request, func(context.Context) (*steps.Result, error),
 ) (*steps.Result, error) {
 	return nil, engine.ErrStepPending
+}
+
+// limitedCalls is a ToolCallRecorder that stops at a limit.
+type limitedCalls struct{ ran, limit int }
+
+func (c *limitedCalls) RecordToolCalls(n int) { c.ran += n }
+
+func (c *limitedCalls) CheckToolCall(admitted int) error {
+	if c.ran+admitted >= c.limit {
+		return errors.New("tool call limit reached")
+	}
+	return nil
+}
+
+// A tool step the host is to run is held to the workflow's limit on tool calls as
+// one that runs in process is, and counts once however often the host is asked.
+func TestCompositionRun_ToolStepsElsewhereAreLimited(t *testing.T) {
+	run, err := newCompositionRun(&composition.Composition{Version: 1}, nil)
+	require.NoError(t, err)
+	reg := presentingStepRegistry(t, map[string]*tools.ToolExecutionResult{
+		"pay": {Status: tools.ToolStatusComplete, Content: json.RawMessage(`"paid"`)},
+	})
+	host := &scriptedSteps{results: map[string]*steps.Result{}, here: map[string]bool{"b#1": true}}
+	run.host = host
+	calls := &limitedCalls{limit: 2}
+	deps := &CompositionExecutorDeps{ToolRegistry: reg, ToolCallRecorder: calls, collected: &turnCollector{}}
+	ask := func(id string) (json.RawMessage, error) {
+		return run.executor(deps)(context.Background(), &engine.Attempt{Number: 1, Input: json.RawMessage(`{}`),
+			Step: &composition.Step{ID: id, Kind: composition.KindTool, Tool: "pay"}})
+	}
+	for range 2 {
+		_, err = ask("a")
+		require.ErrorAs(t, err, new(stepPendingError))
+		assert.Equal(t, 1, calls.ran, "queued")
+	}
+	out, err := ask("b")
+	require.NoError(t, err)
+	assert.JSONEq(t, `"paid"`, string(out))
+	assert.Equal(t, 2, calls.ran, "in process")
+
+	_, err = ask("c")
+	require.ErrorContains(t, err, `tool "pay": tool call limit reached`)
+	host.results["a#1"] = &steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`1`),
+		ToolCalls: []types.NestedToolCall{{Name: "pay", Ran: true}}}
+	out, err = ask("a")
+	require.NoError(t, err, "it was admitted before the limit was reached")
+	assert.JSONEq(t, `1`, string(out))
+	assert.Equal(t, 2, calls.ran)
 }

@@ -364,7 +364,9 @@ func (deps CompositionExecutorDeps) executeTool(
 	if err := deps.approveToolStep(ctx, step.Tool, input, holds); err != nil {
 		return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
 	}
-	call := tools.ToolCall{Name: step.Tool, Args: input, Caller: deps.Caller, Origin: deps.CallOrigin}
+	call := tools.ToolCall{
+		Name: step.Tool, Args: input, ID: holds.toolStepID(step.Tool, input), Caller: deps.Caller, Origin: deps.CallOrigin,
+	}
 	res, err := deps.runToolStep(ctx, call, holds)
 	if !errors.Is(err, engine.ErrStepPending) {
 		deps.collected.addCalls(deps.toolStepCall(ctx, &call, res, err))
@@ -530,6 +532,7 @@ func holdToolStep(tool string, input json.RawMessage, holds *stepHolds, info *to
 func (deps CompositionExecutorDeps) executeToolStepCall(
 	ctx context.Context, call tools.ToolCall,
 ) (*tools.ToolExecutionResult, error) {
+	ctx = tools.WithCallID(ctx, call.ID)
 	if cat := deps.catalog(); cat != nil {
 		only := []string{call.Name}
 		ts := toolset.NewStepToolset(cat, toolset.StepInputs{

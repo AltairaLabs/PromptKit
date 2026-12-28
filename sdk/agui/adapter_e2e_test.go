@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
+
 	aguievents "github.com/ag-ui-protocol/ag-ui/sdks/community/go/pkg/core/events"
 	aguitypes "github.com/ag-ui-protocol/ag-ui/sdks/community/go/pkg/core/types"
 	"github.com/stretchr/testify/assert"
@@ -357,4 +359,38 @@ func TestE2E_ToolResultJSONPassThrough(t *testing.T) {
 	})[0].Result)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"a":1}`, string(raw))
+}
+
+// queued is a step executor that leaves every step to a worker.
+type queued struct{}
+
+func (queued) ExecuteStep(
+	context.Context, *steps.Request, func(context.Context) (*steps.Result, error),
+) (*steps.Result, error) {
+	return &steps.Result{Status: steps.StatusPending}, nil
+}
+
+// A run whose composition waits on steps its host has not finished does not end
+// as a success.
+func TestE2E_UnfinishedStepsInterrupt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "steps.pack.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{
+		"id": "steps", "name": "steps", "version": "v1.0.0",
+		"template_engine": {"version": "v1", "syntax": "{{variable}}"},
+		"prompts": {"p": {"id": "p", "name": "p", "version": "v1.0.0", "system_template": "Go."}},
+		"compositions": {"flow": {"version": 1, "steps": [
+			{"id": "work", "kind": "prompt", "prompt_task": "p", "input": "${input}"}]}}}`), 0o600))
+	conv, err := sdk.OpenComposition(path, "flow", sdk.WithSkipSchemaValidation(),
+		sdk.WithProvider(newScriptedProvider()), sdk.WithStepExecutor(queued{}))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conv.Close() })
+
+	evts, err := sendAndCollect(t, NewEventAdapter(conv), "go")
+	require.NoError(t, err)
+	finished := evts[len(evts)-1].(*aguievents.RunFinishedEvent)
+	require.NotNil(t, finished.Outcome)
+	assert.Equal(t, aguievents.RunFinishedOutcomeTypeInterrupt, finished.Outcome.Type)
+	require.Len(t, finished.Outcome.Interrupts, 1)
+	assert.Equal(t, "promptkit:composition_step", finished.Outcome.Interrupts[0].Reason)
+	assert.Regexp(t, `/work#1$`, finished.Outcome.Interrupts[0].ID)
 }

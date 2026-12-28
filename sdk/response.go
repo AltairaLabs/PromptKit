@@ -1,6 +1,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 	"time"
 
@@ -291,6 +292,13 @@ func waitingSteps(msgs []types.Message) []types.WaitingStep {
 		}
 	}
 	return nil
+}
+
+// waitsOnStepsOnly reports whether the conversation's last turn is paused on steps
+// its host has not finished, and on no call a caller could answer.
+func (c *Conversation) waitsOnStepsOnly(ctx context.Context) bool {
+	history, err := c.settlementHistory(ctx)
+	return err == nil && len(waitingSteps(history)) > 0 && !unansweredCalls(history)
 }
 
 // waits reports whether the turn has not ended: it waits for a client tool, an

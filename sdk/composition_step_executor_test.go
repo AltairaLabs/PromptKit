@@ -17,8 +17,10 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	sdktools "github.com/AltairaLabs/PromptKit/sdk/v2/tools"
 	a2aserver "github.com/AltairaLabs/PromptKit/server/a2a/v2"
@@ -524,4 +526,349 @@ func TestForwardChunks_UnfinishedStepsArePending(t *testing.T) {
 		kinds = append(kinds, e.Kind)
 	}
 	assert.Contains(t, kinds, a2aserver.EventPending)
+}
+
+// outcomeLog is an executor that is also told the outcomes the conversation came
+// to.
+type outcomeLog struct {
+	*journalExecutor
+	told []string
+	err  error
+}
+
+func (e *outcomeLog) RecordOutcome(_ context.Context, req *steps.Request, result *steps.Result) error {
+	e.told = append(e.told, fmt.Sprintf("%s#%d %s %s%s", req.StepID, req.Attempt, result.Status, string(result.Output), result.Error))
+	return e.err
+}
+
+// The host's journal is told what an approved tool step came to, before the run
+// goes on.
+func TestWithStepExecutor_OutcomeOfAnApprovedToolStep(t *testing.T) {
+	ctx := context.Background()
+	for name, tt := range map[string]struct {
+		settle func(*Conversation, string) error
+		err    error
+		told   string
+		want   string
+	}{
+		"approved": {func(c *Conversation, id string) error { _, err := c.ResolveTool(ctx, id); return err },
+			nil, `pay#1 complete "paid:ann"`, ""},
+		"rejected": {func(c *Conversation, id string) error { _, err := c.RejectTool(ctx, id, "no"); return err },
+			nil, `pay#1 failed tool "pay": tool reported failure: rejected by user`, "rejected by user"},
+		"journal down": {func(c *Conversation, id string) error { _, err := c.ResolveTool(ctx, id); return err },
+			errJournalDown, `pay#1 complete "paid:ann"`, "step executor: journal down"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			run := &approvalRun{}
+			host := &outcomeLog{journalExecutor: newJournal().executor(func(*steps.Request) bool { return false }), err: tt.err}
+			conv := run.open(t, "tool", mock.NewProvider("m", "m", false), WithStepExecutor(host))
+			resp, err := conv.Send(ctx, `{"who": "ann"}`)
+			require.NoError(t, err)
+			require.NoError(t, tt.settle(conv, resp.PendingTools()[0].ID))
+			_, err = conv.Continue(ctx)
+			if tt.want == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tt.want)
+			}
+			assert.Equal(t, []string{tt.told}, host.told)
+		})
+	}
+}
+
+// deferring is a host's tool executor that leaves every call pending, and notes
+// the ID and step it saw.
+type deferring struct {
+	mu   sync.Mutex
+	seen map[string]string
+}
+
+func (*deferring) Name() string { return "deferring" }
+
+func (*deferring) Execute(context.Context, *tools.ToolDescriptor, json.RawMessage) (json.RawMessage, error) {
+	return nil, errors.New("not called")
+}
+
+func (d *deferring) ExecuteAsync(
+	ctx context.Context, _ *tools.ToolDescriptor, args json.RawMessage,
+) (*tools.ToolExecutionResult, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.seen[tools.CallIDFromContext(ctx)] = string(args)
+	return &tools.ToolExecutionResult{Status: tools.ToolStatusPending, PendingInfo: &tools.PendingToolInfo{Reason: "r"}}, nil
+}
+
+// A host's tool executor that holds a call sees the ID the call is answered by: a
+// tool step's, which no model named, and those of two agent steps whose models
+// gave theirs the same.
+func TestComposition_ExecutorSeesTheIDACallIsAnsweredBy(t *testing.T) {
+	ctx := context.Background()
+	for name, input := range map[string]string{"tool": `{"who": "ann"}`, "agents": `{"who": ["ann", "bob"]}`} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "approve.pack.json")
+			require.NoError(t, os.WriteFile(path, []byte(approvalPack), 0o600))
+			host := &deferring{seen: map[string]string{}}
+			conv, err := OpenComposition(path, name, WithToolExecutor("pay", host),
+				WithProvider(&payingProvider{ToolProvider: mock.NewToolProvider("m", "m", false, nil)}))
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = conv.Close() })
+			conv.OnTool("look", func(map[string]any) (any, error) { return "seen", nil })
+			resp, err := conv.Send(ctx, input)
+			require.NoError(t, err)
+			answeredBy := map[string]string{}
+			for _, call := range resp.ClientTools() {
+				raw, _ := json.Marshal(call.Args)
+				answeredBy[call.CallID] = string(raw)
+			}
+			require.Len(t, answeredBy, map[string]int{"tool": 1, "agents": 2}[name])
+			assert.Equal(t, answeredBy, host.seen)
+			for id := range answeredBy {
+				require.NoError(t, conv.SendToolResult(ctx, id, "ok"))
+			}
+			resp, err = conv.Resume(ctx)
+			require.NoError(t, err)
+			assert.Empty(t, resp.ClientTools())
+		})
+	}
+}
+
+// A step's completion is reported once, when it has one: not when the executor
+// could not tell, or the turn was cut off.
+func TestWithStepExecutor_CutShortStepsAreNotReported(t *testing.T) {
+	for name, cancelled := range map[string]bool{"journal down": false, "cancelled": true} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			bus := events.NewEventBus()
+			var mu sync.Mutex
+			reported := map[string]int{}
+			bus.Subscribe(events.EventCompositionStepCompleted, func(e *events.Event) {
+				d := e.Data.(*events.CompositionStepCompletedData)
+				mu.Lock()
+				defer mu.Unlock()
+				reported[fmt.Sprintf("%s %v", d.StepID, d.Error)]++
+			})
+			j := newJournal()
+			host := &cutOff{journalExecutor: j.executor(isTool)}
+			if cancelled {
+				host.cancel = cancel
+			}
+			conv := queueConversation(t, host, WithEventBus(bus))
+			_, err := conv.Send(ctx, `{"services": ["a", "b"]}`)
+			if cancelled {
+				require.ErrorIs(t, err, context.Canceled)
+			} else {
+				require.ErrorIs(t, err, errJournalDown)
+			}
+
+			ctx = context.Background()
+			resp, err := conv.Resume(ctx)
+			require.NoError(t, err)
+			require.Len(t, resp.PendingSteps(), 2)
+			for _, s := range resp.PendingSteps() {
+				assert.True(t, strings.HasPrefix(s.Key, host.run+"/"), "the same run goes on")
+				j.finish(t, s.Key, &steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`1`)})
+			}
+			resp, err = conv.Resume(ctx)
+			require.NoError(t, err)
+			assert.JSONEq(t, `[1, 1]`, string(resp.CompositionOutput()))
+			bus.Close()
+			mu.Lock()
+			defer mu.Unlock()
+			assert.Equal(t, map[string]int{"list ": 1, "builds[a] ": 1, "builds[b] ": 1, "builds ": 1, "ship ": 1}, reported)
+		})
+	}
+}
+
+// cutOff fails, or has its caller cancel, the first agent step it is given.
+type cutOff struct {
+	*journalExecutor
+	cancel context.CancelFunc
+	run    string
+	once   sync.Once
+}
+
+func (e *cutOff) ExecuteStep(
+	ctx context.Context, req *steps.Request, inProcess func(context.Context) (*steps.Result, error),
+) (*steps.Result, error) {
+	var err error
+	if !isTool(req) {
+		e.once.Do(func() {
+			e.run, err = req.RunID, errJournalDown
+			if e.cancel != nil {
+				e.cancel()
+				<-ctx.Done()
+				err = ctx.Err()
+			}
+		})
+	}
+	if err != nil {
+		return nil, err
+	}
+	return e.journalExecutor.ExecuteStep(ctx, req, inProcess)
+}
+
+// A workflow whose first Send the executor's error ended is there to resume in
+// another process.
+func TestWithStepExecutor_WorkflowResumesAfterAnError(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "queue.pack.json")
+	require.NoError(t, os.WriteFile(path, []byte(queuePack), 0o600))
+	store, j := statestore.NewMemoryStore(), newJournal()
+	opts := func(e steps.Executor) []Option {
+		return []Option{WithProvider(mock.NewProvider("m", "m", false)), WithStateStore(store),
+			WithConversationID("run"), WithStepExecutor(e)}
+	}
+	wc, err := OpenWorkflow(path, opts(&failingAfter{j.executor(isTool), 1})...)
+	require.NoError(t, err)
+	wc.ActiveConversation().OnTool("list", func(map[string]any) (any, error) { return "ok", nil })
+	_, err = wc.Send(ctx, `{"services": ["a"]}`)
+	require.ErrorIs(t, err, errJournalDown)
+	require.NoError(t, wc.Close())
+
+	wc, err = ResumeWorkflow("run", path, opts(j.executor(isTool))...)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = wc.Close() })
+	resp, err := wc.ActiveConversation().Resume(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"builds[a]#1"}, pendingIDs(resp))
+	assert.Len(t, j.worked, 1)
+}
+
+// An error in one step keeps what another had come to: a call that waits for an
+// approval still does, and its step goes on from there. So does an answer the
+// journal could not be told of.
+func TestWithStepExecutor_AnErrorKeepsWhatWaits(t *testing.T) {
+	ctx := context.Background()
+	run := &approvalRun{}
+	host := &outcomeLog{journalExecutor: newJournal().executor(func(*steps.Request) bool { return true })}
+	conv := run.open(t, "tool", mock.NewProvider("m", "m", false), WithStepExecutor(host))
+	resp, err := conv.Send(ctx, `{"who": "ann"}`)
+	require.NoError(t, err)
+	_, err = conv.ResolveTool(ctx, resp.PendingTools()[0].ID)
+	require.NoError(t, err)
+	host.err = errJournalDown
+	_, err = conv.Continue(ctx)
+	require.ErrorIs(t, err, errJournalDown)
+	host.err = nil
+	resp, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.JSONEq(t, `"looked:paid:ann"`, string(resp.CompositionOutput()))
+	assert.Equal(t, []string{"looked paid:ann", "paid ann"}, run.tools())
+	assert.Len(t, host.told, 2)
+
+	var bob sync.Once
+	down := errors.New("no")
+	run = &approvalRun{}
+	continues := []bool{}
+	inner := newJournal().executor(func(req *steps.Request) bool {
+		if req.StepID == "each[ann]" {
+			continues = append(continues, req.Continues)
+		}
+		return true
+	})
+	annHeld := make(chan struct{})
+	conv = run.open(t, "agents", &payingProvider{ToolProvider: mock.NewToolProvider("m", "m", false, nil)},
+		WithStepExecutor(stepFunc(func(ctx context.Context, req *steps.Request,
+			inProcess func(context.Context) (*steps.Result, error)) (*steps.Result, error) {
+			if req.StepID == "each[bob]" {
+				var err error
+				bob.Do(func() { <-annHeld; err = down })
+				if err != nil {
+					return nil, err
+				}
+			}
+			result, err := inner.ExecuteStep(ctx, req, inProcess)
+			if req.StepID == "each[ann]" && result.Status == steps.StatusPending {
+				close(annHeld)
+			}
+			return result, err
+		})))
+	_, err = conv.Send(ctx, `{"who": ["ann", "bob"]}`)
+	require.ErrorIs(t, err, down)
+	resp, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	require.Len(t, resp.PendingTools(), 2)
+	for _, held := range resp.PendingTools() {
+		_, err = conv.ResolveTool(ctx, held.ID)
+		require.NoError(t, err)
+	}
+	resp, err = conv.Continue(ctx)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"paid": {"ann": "c1=paid:ann; c2=looked:ann", "bob": "c1=paid:bob; c2=looked:bob"}}`,
+		string(resp.CompositionOutput()))
+	assert.Equal(t, []bool{false, true}, continues)
+	assert.Equal(t, []string{"looked ann", "looked bob", "looked books", "paid ann", "paid bob"}, run.tools())
+}
+
+type stepFunc func(
+	context.Context, *steps.Request, func(context.Context) (*steps.Result, error),
+) (*steps.Result, error)
+
+func (f stepFunc) ExecuteStep(
+	ctx context.Context, req *steps.Request, inProcess func(context.Context) (*steps.Result, error),
+) (*steps.Result, error) {
+	return f(ctx, req, inProcess)
+}
+
+// An A2A client that asks after a task whose steps are unfinished does not start
+// the work over.
+func TestConvAdapter_AMessageGoesOnWithUnfinishedSteps(t *testing.T) {
+	ctx := context.Background()
+	for _, streamed := range []bool{false, true} {
+		j := newJournal()
+		conv := queueConversation(t, j.executor(isTool))
+		adapter := &streamConvAdapter{convAdapter{c: conv}}
+		say := func(text string) string {
+			if !streamed {
+				resp, err := adapter.Send(ctx, text)
+				require.NoError(t, err)
+				if resp.HasPendingTools() {
+					return "pending"
+				}
+				return resp.Text()
+			}
+			said := ""
+			for e := range adapter.Stream(ctx, text) {
+				require.NoError(t, e.Error)
+				if e.Kind == a2aserver.EventPending {
+					said = "pending"
+				} else {
+					said += e.Text
+				}
+			}
+			return said
+		}
+		assert.Equal(t, "pending", say(`{"services": ["a"]}`))
+		assert.Equal(t, "pending", say("any news?"))
+		require.Len(t, j.started, 2, "list, and one build")
+		for key := range j.started {
+			if strings.Contains(key, "builds") {
+				j.finish(t, key, &steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`"built"`)})
+			}
+		}
+		assert.JSONEq(t, `["built"]`, say("and now?"))
+	}
+}
+
+// Cancelling a turn that runs a composition ends it with the cancellation, not as
+// a reply with nothing in it.
+func TestComposition_CancelledTurnReturnsTheError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "queue.pack.json")
+	require.NoError(t, os.WriteFile(path, []byte(queuePack), 0o600))
+	conv, err := OpenComposition(path, "flow", WithProvider(mock.NewProvider("m", "m", false)))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conv.Close() })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer func() { cancel() }()
+	conv.OnTool("list", func(map[string]any) (any, error) { cancel(); return "ok", nil })
+	_, err = conv.Send(ctx, `{"services": ["a"]}`)
+	require.ErrorIs(t, err, context.Canceled)
+
+	ctx, cancel = context.WithCancel(context.Background())
+	var last StreamChunk
+	for chunk := range conv.Stream(ctx, `{"services": ["a"]}`) {
+		last = chunk
+	}
+	require.ErrorIs(t, last.Error, context.Canceled)
 }

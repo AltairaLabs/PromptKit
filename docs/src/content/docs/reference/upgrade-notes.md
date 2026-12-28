@@ -209,6 +209,14 @@ A tool call that needs approval or a client's answer inside a composition now pa
 | Run a `tool` step on a tool registered with `OnToolAsync` | the check is called, and a call it holds is returned in `PendingTools()` instead of running | answer it and call `Continue` |
 | Match `stage.ErrCompositionToolNeedsApproval` from `Send` | `Send` succeeds, with the held call in `PendingTools()` | answer it and call `Continue` |
 
+### Compositions: a cancelled turn returns its error
+
+Cancelling a `Send` or `Stream` while a composition ran returned an empty reply and no error. It now returns the cancellation. A composition's reply also reaches a client that streams over A2A, which got no text.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Cancel the context of a turn that runs a composition | `Send` returns an error matching `context.Canceled` | handle it as for any other turn |
+
 ### Compositions: a host can run the steps itself
 
 `sdk.WithStepExecutor` has the host run a composition's steps, on workers of its own for example, and keep their results. A run can then outlast the process. See [Running steps elsewhere](/concepts/compositions/#running-steps-elsewhere).

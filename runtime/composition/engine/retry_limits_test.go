@@ -174,3 +174,33 @@ func TestRetryLimits_NonRetryableIsNotRetried(t *testing.T) {
 		})
 	}
 }
+
+// Of errors joined, any one that must not be retried decides, whichever comes
+// first.
+func TestRetryLimits_JoinedNonRetryableIsNotRetried(t *testing.T) {
+	retry, stop := heldErr{retryable: true}, fmt.Errorf("wrapped: %w", heldErr{})
+	for name, tc := range map[string]struct {
+		err  error
+		want int
+	}{
+		"last":  {errors.Join(retry, stop), 1},
+		"first": {errors.Join(stop, retry), 1},
+		"none":  {errors.Join(retry, errors.New("other")), 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			exec := func(context.Context, *composition.Step, json.RawMessage) (json.RawMessage, error) {
+				calls++
+				return nil, tc.err
+			}
+			_, err := New(exec).Execute(context.Background(), retryComp(&composition.RetryModifier{}),
+				mustJSON(t, map[string]any{"x": 1}))
+			if !errors.Is(err, retry) {
+				t.Errorf("err = %v, want it to hold %v", err, retry)
+			}
+			if calls != tc.want {
+				t.Errorf("calls = %d, want %d", calls, tc.want)
+			}
+		})
+	}
+}

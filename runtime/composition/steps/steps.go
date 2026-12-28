@@ -40,7 +40,8 @@ type Executor interface {
 	//
 	// A tool step whose call needs an approval is asked about before the Executor
 	// is given it. When the approval holds it, the conversation runs the tool once
-	// it is approved and keeps the outcome, and the Executor never sees it.
+	// it is approved and keeps the outcome, and ExecuteStep is not called for it
+	// (see OutcomeRecorder).
 	ExecuteStep(
 		ctx context.Context, req *Request, inProcess func(context.Context) (*Result, error),
 	) (*Result, error)
@@ -54,6 +55,15 @@ type StartedReporter interface {
 	// StepStarted reports whether ExecuteStep was called for the attempt before.
 	// key is Request.Key.
 	StepStarted(key string) bool
+}
+
+// OutcomeRecorder is implemented by an Executor whose journal is to hold every
+// outcome, those of tool steps the conversation ran after an approval too.
+type OutcomeRecorder interface {
+	// RecordOutcome is told what an attempt came to, before the run goes on with
+	// it. It may be told the same one again after a crash. An error ends this
+	// Continue as one from ExecuteStep does.
+	RecordOutcome(ctx context.Context, req *Request, result *Result) error
 }
 
 // Request is one attempt at one step.
