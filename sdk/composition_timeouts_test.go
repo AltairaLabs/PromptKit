@@ -88,7 +88,7 @@ func openTimeouts(t *testing.T, name string, p providers.Provider, opts ...Optio
 // A step whose model is too slow is given up, and its on_timeout runs. One that is not
 // passes that over.
 func TestTimeout_SlowStep(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	for name, tt := range map[string]struct {
 		left time.Duration
 		want []string
@@ -122,7 +122,7 @@ func waitUntil(deadline time.Time) { time.Sleep(time.Until(deadline)) }
 // A wait for an event ends at the deadline, which the response has. An event that came
 // before it counts, however late the run is resumed.
 func TestTimeout_WaitingForAnEvent(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	for name, inTime := range map[string]bool{"late": false, "in time": true} {
 		t.Run(name, func(t *testing.T) {
 			p, clock := newWorkingProvider(), newFastClock(100*time.Millisecond)
@@ -161,7 +161,7 @@ func TestTimeout_WaitingForAnEvent(t *testing.T) {
 // A call held for approval is given up at the deadline: approving it then runs nothing.
 // One approved in time counts for a tool step, which it is the outcome of.
 func TestTimeout_HeldCall(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	for name, tt := range map[string]struct {
 		comp     string
 		approved bool
@@ -225,7 +225,7 @@ func TestTimeout_HeldCall(t *testing.T) {
 // A host that runs the steps elsewhere says when one ended. What ended in time counts,
 // and what did not has timed out.
 func TestTimeout_StepsElsewhere(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	for name, tt := range map[string]struct {
 		result *steps.Result
 		want   []string
@@ -280,7 +280,7 @@ func (c *brokenClock) StepClock(ctx context.Context, run, step string, now time.
 
 // A host that cannot say when a clock started ends the Send, not the run.
 func TestTimeout_ClockError(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	clock := &brokenClock{newFastClock(time.Minute), errors.New("clock store down")}
 	conv := openTimeouts(t, "fallback", newWorkingProvider(), WithStepExecutor(clock))
 	_, err := conv.Send(ctx, "go")
@@ -314,7 +314,7 @@ func (c strictClock) ExecuteStep(
 // An event that came in time counts with an executor that starts nothing late. So does
 // a result in its journal, when the run is sent again after a crash.
 func TestTimeout_ExecutorThatStartsNothingLate(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	p, clock := newWorkingProvider(), newFastClock(60*time.Millisecond)
 	conv := openTimeouts(t, "escalation", p, WithStepExecutor(strictClock{clock}))
 	resp, err := conv.Send(ctx, "go")
@@ -339,7 +339,7 @@ func TestTimeout_ExecutorThatStartsNothingLate(t *testing.T) {
 // While the host's journal is down, a step whose time is up has not timed out: its
 // result may have come in time.
 func TestTimeout_JournalDown(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	clock := newFastClock(50 * time.Millisecond)
 	clock.inProcess = func(req *steps.Request) bool { return req.StepID != "fetch" }
 	down := false
@@ -401,7 +401,7 @@ func TestTimeout_CancelledWhileWindingDown(t *testing.T) {
 // An answer given late is not used, whichever way it came: the tool ran past the
 // deadline, or the call was declined after it.
 func TestTimeout_LateAnswers(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	for name, answer := range map[string]func(*Conversation, *Response) error{
 		"slow tool": func(c *Conversation, r *Response) error {
 			_, err := c.ResolveTool(ctx, r.PendingTools()[0].ID)
@@ -431,7 +431,7 @@ func TestTimeout_LateAnswers(t *testing.T) {
 
 // What a step spent before it timed out is on the reply.
 func TestTimeout_CostCounts(t *testing.T) {
-	ctx := context.Background()
+	ctx := boundedContext(t)
 	conv := openTimeouts(t, "agent", &payingProvider{ToolProvider: mock.NewToolProvider("m", "m", false, nil)},
 		WithStepExecutor(newFastClock(60*time.Millisecond)))
 	conv.OnTool("pay", func(map[string]any) (any, error) { time.Sleep(80 * time.Millisecond); return "paid", nil })
