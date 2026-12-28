@@ -6,12 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
@@ -107,7 +110,7 @@ func TestCompositionStage_PausedRun(t *testing.T) {
 	t.Run("not after a later turn", func(t *testing.T) {
 		later := &types.Message{Role: core.RoleUser, Content: "never mind"}
 		_, err := process(t, cs, fromHistory(user), fromHistory(held), fromHistory(later), NewMessageElement(&answer))
-		require.ErrorContains(t, err, "no run waits for them")
+		require.ErrorContains(t, err, "there is no paused run to go on with")
 	})
 	t.Run("with an answer a failed continuation left", func(t *testing.T) {
 		sent, err := process(t, cs, fromHistory(user), fromHistory(held), fromHistory(&answer))
@@ -453,7 +456,7 @@ func TestCompositionRun_WhatIsStored(t *testing.T) {
 	}, hold)
 	var pending *callsPendingError
 	require.ErrorAs(t, hold, &pending)
-	msg, err := run.heldMessage([]*waitingCall{&pending.calls[0]})
+	msg, err := run.heldMessage([]*waitingCall{&pending.calls[0]}, nil)
 	require.NoError(t, err)
 	assert.NotContains(t, msg.Meta[types.MetaCompositionRun], "secret thoughts")
 	assert.True(t, json.Valid(msg.ToolCalls[0].Args))
@@ -572,15 +575,115 @@ func TestPausedRun_AgentStepStoresNoRawAnswer(t *testing.T) {
 	run.Waiting["s#1"] = &waitingCalls{
 		Calls: []waitingCall{{ID: "a"}, {ID: "b"}}, Transcript: []types.Message{{Role: core.RoleAssistant}},
 	}
-	held, err := run.heldMessage(nil)
+	held, err := run.heldMessage(nil, nil)
 	require.NoError(t, err)
 	run, err = pausedRun(comp, held, map[string]*callAnswer{"a": {
 		Result: types.NewTextToolResult("a", "pay", "redacted"),
 		Given:  &types.CallAnswer{Result: json.RawMessage(`"4111"`)},
 	}})
 	require.NoError(t, err)
-	held, err = run.heldMessage(nil)
+	held, err = run.heldMessage(nil, nil)
 	require.NoError(t, err)
 	assert.NotContains(t, held.Meta[types.MetaCompositionRun], "4111")
 	assert.Contains(t, held.Meta[types.MetaCompositionRun], "redacted")
+}
+
+// scriptedSteps is a host's executor that answers from results, runs the steps
+// named in here in process, and leaves the rest pending.
+type scriptedSteps struct {
+	results map[string]*steps.Result
+	here    map[string]bool
+	started map[string]bool
+}
+
+func (e *scriptedSteps) StepStarted(key string) bool { return e.started[attemptOf(key)] }
+
+func attemptOf(key string) string { return key[strings.Index(key, "/")+1:] }
+
+func (e *scriptedSteps) ExecuteStep(
+	ctx context.Context, req *steps.Request, inProcess func(context.Context) (*steps.Result, error),
+) (*steps.Result, error) {
+	key := attemptOf(req.Key)
+	if e.here[key] {
+		return inProcess(ctx)
+	}
+	if r := e.results[key]; r != nil {
+		return r, nil
+	}
+	return &steps.Result{Status: steps.StatusPending}, nil
+}
+
+// A stage hands every step to its host's executor and keeps no outcome: it says
+// what is unfinished, and asks again when it is told to go on.
+func TestCompositionStage_StepExecutor(t *testing.T) {
+	reg := presentingStepRegistry(t, map[string]*tools.ToolExecutionResult{
+		"pay":    {Status: tools.ToolStatusComplete, Content: json.RawMessage(`"paid"`), Outputs: []types.PresentedOutput{compChart}},
+		"broken": {Status: tools.ToolStatusFailed, Error: "down"},
+	})
+	step := func(id, tool string) *composition.Step {
+		return &composition.Step{ID: id, Kind: composition.KindTool, Tool: tool}
+	}
+	both := &composition.Step{ID: "both", Kind: composition.KindParallel, Reduce: &composition.Reducer{Strategy: "barrier", Into: "o"},
+		Branches: []*composition.Step{step("a", "pay"), step("b", "pay")}}
+	host := &scriptedSteps{results: map[string]*steps.Result{}, here: map[string]bool{"a#1": true}}
+	cs := NewCompositionStage("comp", &composition.Composition{Version: 1, Steps: []*composition.Step{both}},
+		CompositionExecutorDeps{ToolRegistry: reg, StepExecutor: host})
+	user := &types.Message{Role: core.RoleUser, Content: `{}`}
+	sent, err := process(t, cs, NewMessageElement(user))
+	require.NoError(t, err)
+	require.Len(t, sent, 2, "no calls wait, so there is no element for them")
+	held := sent[1].Message
+	waiting := held.WaitingSteps()
+	require.Len(t, waiting, 1)
+	assert.Equal(t, "b", waiting[0].StepID)
+	assert.Equal(t, 1, waiting[0].Attempt)
+	assert.Regexp(t, `^[^/]+/b#1$`, waiting[0].Key)
+	assert.NotContains(t, held.Meta[types.MetaCompositionRun], "paid", "the host keeps the outcomes")
+	assert.Equal(t, []types.PresentedOutput{compChart}, held.Meta[types.MetaPresentedOutputs])
+
+	goOn := StreamElement{}
+	goOn.Meta.ResumeComposition = true
+	host.results["b#1"] = &steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`"by b"`)}
+	sent, err = process(t, cs, fromHistory(user), fromHistory(held), goOn)
+	require.NoError(t, err)
+	require.Len(t, sent, 3)
+	assert.JSONEq(t, `{"o":{"a":"paid","b":"by b"}}`, sent[2].Message.Content)
+	assert.NotContains(t, sent[2].Message.Meta, types.MetaPresentedOutputs, "what a did counts once")
+
+	_, err = process(t, cs, fromHistory(user), goOn)
+	require.ErrorContains(t, err, "there is no paused run to go on with")
+
+	// A failure in process reaches the host whole, and comes back as it was.
+	cs.comp.Steps = []*composition.Step{step("a", "broken")}
+	_, err = process(t, cs, NewMessageElement(user))
+	require.EqualError(t, err, `composition "comp": step "a": tool "broken": tool reported failure: down`)
+
+	host.here, host.results["a#1"] = nil, &steps.Result{Status: steps.StatusInterrupted}
+	_, err = process(t, cs, NewMessageElement(user))
+	require.ErrorIs(t, err, engine.ErrInterrupted)
+}
+
+// The engine learns what the host has begun, by the run's own keys.
+func TestCompositionRun_StartedAsksTheHost(t *testing.T) {
+	run, err := newCompositionRun(&composition.Composition{Version: 1}, nil)
+	require.NoError(t, err)
+	assert.False(t, run.started("a#1"))
+	run.host = &scriptedSteps{started: map[string]bool{"a#1": true}}
+	assert.True(t, run.started("a#1"))
+	assert.False(t, run.started("b#1"))
+}
+
+// Work that was cut off by its caller has no outcome for the host to record.
+func TestCompositionStage_CancelledInProcessStepHasNoResult(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	run, err := newCompositionRun(&composition.Composition{Version: 1}, nil)
+	require.NoError(t, err)
+	run.host = &scriptedSteps{here: map[string]bool{"a#1": true}}
+	deps := &CompositionExecutorDeps{ToolRegistry: tools.NewRegistry(), collected: &turnCollector{}}
+	cancel()
+	_, err = run.executor(deps)(ctx, &engine.Attempt{Number: 1,
+		Step: &composition.Step{ID: "a", Kind: composition.KindTool, Tool: "gone"}})
+	var failed *executorError
+	require.ErrorAs(t, err, &failed)
+	assert.True(t, failed.NonRetryable())
 }

@@ -83,6 +83,13 @@ func (c *turnCollector) take() stepsRecord {
 	return record
 }
 
+// addRecord records what one attempt did.
+func (c *turnCollector) addRecord(r *stepsRecord) {
+	c.add(r.outputs)
+	c.addCalls(r.calls...)
+	c.addCost(r.cost)
+}
+
 // addCost records what one model call of a step cost.
 func (c *turnCollector) addCost(cost *types.CostInfo) {
 	if c == nil || cost == nil {

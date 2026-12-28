@@ -852,8 +852,11 @@ func executeStage(cs *CompositionStage, input json.RawMessage) ([]*waitingCall, 
 	if err != nil {
 		return nil, err
 	}
-	_, open, err := cs.execute(context.Background(), run)
-	return open, err
+	_, waits, err := cs.execute(context.Background(), run)
+	if waits == nil {
+		return nil, err
+	}
+	return waits.calls, err
 }
 
 // A step held for approval waits. It is not retried, even with `retry: {}`:

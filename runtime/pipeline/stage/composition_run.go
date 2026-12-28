@@ -15,6 +15,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
@@ -40,11 +41,15 @@ type compositionRun struct {
 	// Reported counts the step events each execution of the run has emitted, so
 	// that going on with it does not emit them again.
 	Reported map[string]int `json:"reported,omitempty"`
+	// Counted are the attempts whose cost and calls a message carries already, for
+	// a run whose outcomes the host's step executor keeps.
+	Counted map[string]bool `json:"counted,omitempty"`
 	// Names maps each held call (heldCall) to its name in the conversation.
 	Names map[string]string `json:"names,omitempty"`
 
 	mu   sync.Mutex
 	seen map[string]int // the events this execution has come to
+	host steps.Executor // keeps the outcomes of the run's steps, instead of Done
 }
 
 // stepOutcome is how an attempt ended.
@@ -198,8 +203,15 @@ func pausedRun(
 func (r *compositionRun) started(key string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.Done[key] != nil || r.Waiting[key] != nil
+	if r.Done[key] != nil || r.Waiting[key] != nil {
+		return true
+	}
+	reporter, ok := r.host.(steps.StartedReporter)
+	return ok && reporter.StepStarted(r.dispatchKey(key))
 }
+
+// dispatchKey is an attempt's key outside the run.
+func (r *compositionRun) dispatchKey(key string) string { return r.ID + "/" + key }
 
 // heldCall tells one call of a run from another. A provider's ID is not enough:
 // some number the calls of each reply from zero, and some send none. An attempt
@@ -250,9 +262,116 @@ func (r *compositionRun) executor(deps *CompositionExecutorDeps) engine.AttemptE
 		if waiting != nil && slices.ContainsFunc(waiting.Calls, func(c waitingCall) bool { return c.Answer == nil }) {
 			return nil, &callsPendingError{calls: waiting.Calls, pause: waiting.Pause}
 		}
+		if r.host != nil {
+			return r.askHost(ctx, deps, a, waiting)
+		}
 		out, transcript, err := deps.runAttempt(ctx, r, a, waiting)
 		r.record(key, out, transcript, err)
 		return out, err
+	}
+}
+
+// stepPendingError is the error of an attempt the host's executor has not
+// finished.
+type stepPendingError struct{}
+
+func (stepPendingError) Error() string { return "the host's step executor has not finished it" }
+
+// Unwrap returns engine.ErrStepPending.
+func (stepPendingError) Unwrap() error { return engine.ErrStepPending }
+
+// executorError is the error of a host's executor that could not tell what has
+// become of an attempt.
+type executorError struct{ err error }
+
+func (e *executorError) Error() string { return "step executor: " + e.err.Error() }
+
+// Unwrap returns the executor's error.
+func (e *executorError) Unwrap() error { return e.err }
+
+// NonRetryable implements engine.NonRetryable: another attempt would leave this
+// one, which may have been started, behind.
+func (*executorError) NonRetryable() bool { return true }
+
+// askHost has the host's executor run an attempt, or say what it came to.
+func (r *compositionRun) askHost(
+	ctx context.Context, deps *CompositionExecutorDeps, a *engine.Attempt, answered *waitingCalls,
+) (json.RawMessage, error) {
+	key := a.Key()
+	origin := deps.CallOrigin
+	origin.StepAttempt = r.dispatchKey(key)
+	req := &steps.Request{
+		Key: r.dispatchKey(key), RunID: r.ID, StepID: a.Step.ID, Attempt: a.Number,
+		Step: a.Step, Input: a.Input, Caller: deps.Caller, Origin: origin,
+	}
+	var held error // what inProcess waits on
+	result, err := r.host.ExecuteStep(ctx, req, func(ctx context.Context) (*steps.Result, error) {
+		own := *deps
+		own.collected = &turnCollector{}
+		out, transcript, stepErr := own.runAttempt(ctx, r, a, answered)
+		if ctx.Err() != nil && stepErr != nil {
+			return nil, stepErr // cut off: no outcome
+		}
+		did := own.collected.take()
+		result := &steps.Result{Status: steps.StatusComplete, Output: out}
+		if errors.Is(stepErr, engine.ErrStepPending) {
+			held = stepErr
+			r.record(key, nil, transcript, stepErr)
+			deps.collected.addRecord(&did)
+			result.Status = steps.StatusPending
+			return result, nil
+		}
+		if stepErr != nil {
+			failed := outcomeOf(stepErr)
+			result = &steps.Result{
+				Status: steps.StatusFailed,
+				Error:  failed.Error, Final: failed.Final, Budget: failed.Budget, Limit: failed.Limit,
+			}
+		}
+		result.Cost, result.ToolCalls, result.Outputs = did.cost, did.calls, did.outputs
+		return result, nil
+	})
+	if err != nil {
+		return nil, &executorError{err: err}
+	}
+	if result == nil {
+		return nil, &executorError{err: errors.New("no result")}
+	}
+	switch result.Status {
+	case steps.StatusPending:
+		if held != nil {
+			return nil, held
+		}
+		return nil, stepPendingError{}
+	case steps.StatusComplete:
+		r.settle(key, deps.collected, result)
+		return result.Output, nil
+	case steps.StatusFailed:
+		r.settle(key, deps.collected, result)
+		return nil, &recordedFailure{outcome: &stepOutcome{
+			Error: result.Error, Final: result.Final, Budget: result.Budget, Limit: result.Limit,
+		}}
+	case steps.StatusInterrupted:
+		r.settle(key, deps.collected, result)
+		return nil, engine.ErrInterrupted
+	default:
+		return nil, &executorError{err: fmt.Errorf("unknown status %q", result.Status)}
+	}
+}
+
+// settle takes an attempt that has ended off the run, and collects what it did
+// the first time its result is seen.
+func (r *compositionRun) settle(key string, collected *turnCollector, result *steps.Result) {
+	r.mu.Lock()
+	delete(r.Waiting, key)
+	seen := r.Counted[key]
+	if r.Counted == nil {
+		r.Counted = map[string]bool{}
+	}
+	r.Counted[key] = true
+	r.mu.Unlock()
+	if !seen {
+		collected.addRecord(&stepsRecord{outputs: result.Outputs, calls: result.ToolCalls, cost: result.Cost})
 	}
 }
 
@@ -268,14 +387,34 @@ func (r *compositionRun) record(key string, out json.RawMessage, transcript []ty
 			Calls: pending.calls, Transcript: types.StripReasoning(transcript), Pause: pending.pause,
 		}
 	case err != nil:
-		var nr engine.NonRetryable
-		r.Done[key] = &stepOutcome{
-			Error: err.Error(), Limit: limits.ExhaustedLimit(err),
-			Budget: errors.Is(err, limits.ErrBudgetExhausted), Final: errors.As(err, &nr) && nr.NonRetryable(),
-		}
+		r.Done[key] = outcomeOf(err)
 	default:
 		r.Done[key] = &stepOutcome{Output: out}
 	}
+}
+
+// outcomeOf is a failure as it is kept.
+func outcomeOf(err error) *stepOutcome {
+	var nr engine.NonRetryable
+	return &stepOutcome{
+		Error: err.Error(), Limit: limits.ExhaustedLimit(err),
+		Budget: errors.Is(err, limits.ErrBudgetExhausted), Final: errors.As(err, &nr) && nr.NonRetryable(),
+	}
+}
+
+// unfinishedSteps are the attempts suspended waits on that the host's executor
+// has not finished, in the composition's order.
+func (r *compositionRun) unfinishedSteps(suspended *engine.SuspendedError) []types.WaitingStep {
+	var unfinished []types.WaitingStep
+	for i := range suspended.Waiting {
+		w := &suspended.Waiting[i]
+		if errors.As(w.Err, new(stepPendingError)) {
+			unfinished = append(unfinished, types.WaitingStep{
+				Key: r.dispatchKey(w.Key()), StepID: w.StepID, Attempt: w.Attempt,
+			})
+		}
+	}
+	return unfinished
 }
 
 // openCalls are the calls suspended waits on, in the composition's order.
@@ -361,12 +500,16 @@ func standIns(held *types.Message, open []*waitingCall) []StreamElement {
 
 // heldMessage is the assistant message that pauses the run: it makes the calls
 // the run waits on, and carries the run.
-func (r *compositionRun) heldMessage(open []*waitingCall) (*types.Message, error) {
+func (r *compositionRun) heldMessage(open []*waitingCall, unfinished []types.WaitingStep) (*types.Message, error) {
 	raw, err := json.Marshal(r)
 	if err != nil {
 		return nil, fmt.Errorf("storing the paused composition run: %w", err)
 	}
 	msg := &types.Message{Role: core.RoleAssistant, Meta: map[string]any{types.MetaCompositionRun: string(raw)}}
+	if len(unfinished) > 0 {
+		list, _ := json.Marshal(unfinished) // strings and numbers always marshal
+		msg.Meta[types.MetaWaitingSteps] = string(list)
+	}
 	for _, call := range open {
 		msg.ToolCalls = append(msg.ToolCalls, types.MessageToolCall{
 			ID: call.ID, Name: call.Pending.ToolName, Args: call.Pending.RawArgs,
@@ -386,7 +529,7 @@ func (deps *CompositionExecutorDeps) runAttempt(
 	ctx context.Context, run *compositionRun, a *engine.Attempt, answered *waitingCalls,
 ) (json.RawMessage, []types.Message, error) {
 	own := *deps
-	own.CallOrigin.StepAttempt = run.ID + "/" + a.Key()
+	own.CallOrigin.StepAttempt = run.dispatchKey(a.Key())
 	holds := &stepHolds{run: run, key: a.Key(), pause: 1, emitter: deps.Emitter}
 	if answered != nil {
 		holds.pause = answered.Pause + 1

@@ -209,9 +209,11 @@ A tool call that needs approval or a client's answer inside a composition now pa
 | Run a `tool` step on a tool registered with `OnToolAsync` | the check is called, and a call it holds is returned in `PendingTools()` instead of running | answer it and call `Continue` |
 | Match `stage.ErrCompositionToolNeedsApproval` from `Send` | `Send` succeeds, with the held call in `PendingTools()` | answer it and call `Continue` |
 
-### Compositions: a host's run can wait and resume
+### Compositions: a host can run the steps itself
 
-A host that runs the composition engine itself can now suspend a run while a step waits, and resume it later. See [Runs that wait](/concepts/compositions/#runs-that-wait). Nothing changes for compositions run through the SDK.
+`sdk.WithStepExecutor` has the host run a composition's steps, on workers of its own for example, and keep their results. A run can then outlast the process. See [Running steps elsewhere](/concepts/compositions/#running-steps-elsewhere).
+
+`ResumeWorkflow` can now resume a workflow whose first turn is paused. For one with nothing saved, its error matches `sdk.ErrWorkflowNotStarted`. The text is unchanged.
 
 ### Checks: tool checks see the calls a composition's steps make
 

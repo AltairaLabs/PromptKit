@@ -14,7 +14,7 @@ type responseAdapter struct{ r *Response }
 // HasPendingTools implements a2aserver.SendResult.
 // Returns true when HITL tools or client-side tools are pending.
 func (a *responseAdapter) HasPendingTools() bool {
-	return len(a.r.PendingTools()) > 0 || a.r.HasPendingClientTools()
+	return len(a.r.PendingTools()) > 0 || a.r.HasPendingClientTools() || len(a.r.PendingSteps()) > 0
 }
 
 // HasPendingClientTools implements a2aserver.SendResult.

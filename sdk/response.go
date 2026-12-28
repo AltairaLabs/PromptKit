@@ -272,6 +272,30 @@ func (r *Response) HasPendingClientTools() bool {
 	return len(r.clientTools) > 0
 }
 
+// PendingSteps returns the steps of a paused composition that the conversation's
+// step executor ([WithStepExecutor]) has not finished. Once some have an outcome,
+// call [Conversation.Resume]: the executor is asked again. One Resume serves any
+// number of finished steps.
+func (r *Response) PendingSteps() []types.WaitingStep {
+	return waitingSteps(r.turnMessages)
+}
+
+// waitingSteps are the steps the last assistant message in msgs waits on.
+func waitingSteps(msgs []types.Message) []types.WaitingStep {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role == roleAssistant {
+			return msgs[i].WaitingSteps()
+		}
+	}
+	return nil
+}
+
+// waits reports whether the turn has not ended: it waits for a client tool, an
+// approval, or a step of a composition.
+func (r *Response) waits() bool {
+	return len(r.clientTools) > 0 || len(r.pendingTools) > 0 || len(r.PendingSteps()) > 0
+}
+
 // PendingClientTool represents a client tool call that was deferred because
 // the tool has no handler (see [Conversation.DeferClientTool]). The caller must supply a
 // result via [Conversation.SendToolResult] or reject it via

@@ -133,18 +133,27 @@ func (s *unarySession) ExecuteWithMessage(
 	return convertExecutionResult(result), nil
 }
 
+// resumeElements is the input that resumes a turn: one element per tool result
+// message, or, without any, one that has a paused composition look again.
+func resumeElements(toolResults []types.Message) []stage.StreamElement {
+	if len(toolResults) == 0 {
+		elem := stage.StreamElement{}
+		elem.Meta.ResumeComposition = true
+		return []stage.StreamElement{elem}
+	}
+	elems := make([]stage.StreamElement, len(toolResults))
+	for i := range toolResults {
+		elems[i].Message = &toolResults[i]
+	}
+	return elems
+}
+
 // ResumeWithToolResults injects tool result messages and re-executes the pipeline.
 func (s *unarySession) ResumeWithToolResults(
 	ctx context.Context,
 	toolResults []types.Message,
 ) (*pipeline.ExecutionResult, error) {
-	// Build input elements: one per tool result message
-	inputElems := make([]stage.StreamElement, 0, len(toolResults))
-	for i := range toolResults {
-		inputElems = append(inputElems, stage.StreamElement{
-			Message: &toolResults[i],
-		})
-	}
+	inputElems := resumeElements(toolResults)
 
 	result, err := s.pipeline.ExecuteSync(ctx, inputElems...)
 	if err != nil {
@@ -212,13 +221,7 @@ func (s *unarySession) ResumeStreamWithToolResults(
 	ctx context.Context,
 	toolResults []types.Message,
 ) (<-chan providers.StreamChunk, error) {
-	// Build input elements: one per tool result message
-	inputElems := make([]stage.StreamElement, 0, len(toolResults))
-	for i := range toolResults {
-		inputElems = append(inputElems, stage.StreamElement{
-			Message: &toolResults[i],
-		})
-	}
+	inputElems := resumeElements(toolResults)
 
 	// Create input channel from tool result messages
 	inputChan := make(chan stage.StreamElement, len(inputElems))

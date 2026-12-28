@@ -730,3 +730,35 @@ func TestEnsureMessageID(t *testing.T) {
 	assert.Equal(t, "", nilMsg.ID())
 	assert.Equal(t, "", (&Message{Meta: map[string]interface{}{MetaMessageID: 7}}).ID(), "a non-string id is none")
 }
+
+// WaitingSteps reads what a paused composition's message lists, and nothing from
+// any other.
+func TestMessage_WaitingSteps(t *testing.T) {
+	m := Message{Meta: map[string]any{MetaWaitingSteps: `[{"key":"r/a#2","step_id":"a","attempt":2}]`}}
+	if got := m.WaitingSteps(); len(got) != 1 || got[0] != (WaitingStep{Key: "r/a#2", StepID: "a", Attempt: 2}) {
+		t.Errorf("waiting = %+v", got)
+	}
+	for _, meta := range []map[string]any{nil, {MetaWaitingSteps: "{"}, {MetaWaitingSteps: 3}} {
+		m.Meta = meta
+		if got := m.WaitingSteps(); got != nil {
+			t.Errorf("waiting of %v = %+v, want none", meta, got)
+		}
+	}
+}
+
+// A call's answer is read once in full. The message keeps what may be stored: not
+// the result as it was given.
+func TestMessage_CallAnswer(t *testing.T) {
+	var m Message
+	if m.TakeCallAnswer() != nil {
+		t.Error("a message without an answer has one")
+	}
+	m.SetCallAnswer(&CallAnswer{Result: []byte(`"secret"`), Rejected: true, Budget: true, Limit: "l"})
+	if got := m.TakeCallAnswer(); got == nil || string(got.Result) != `"secret"` || !got.Rejected {
+		t.Errorf("answer = %+v", got)
+	}
+	got := m.TakeCallAnswer()
+	if got == nil || got.Result != nil || !got.Rejected || !got.Budget || got.Limit != "l" {
+		t.Errorf("stored answer = %+v, want all but the result", got)
+	}
+}

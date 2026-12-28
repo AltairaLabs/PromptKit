@@ -11,6 +11,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio/cueclip"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
@@ -235,6 +236,9 @@ type Config struct {
 	// StepHoldRecorder keeps the calls a composition's steps hold
 	// (stage.CompositionExecutorDeps.HoldRecorder).
 	StepHoldRecorder stage.HoldRecorder
+	// StepExecutor runs a composition's steps instead of this process
+	// (stage.CompositionExecutorDeps.StepExecutor).
+	StepExecutor steps.Executor
 
 	// Caller is who the conversation acts for (sdk.WithCaller). The provider
 	// stages put it on every tool call, tool hook request, provider hook
@@ -1061,6 +1065,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			ApprovalGate:      cfg.ApprovalGate,
 			ApprovalChecker:   cfg.ApprovalChecker,
 			HoldRecorder:      cfg.StepHoldRecorder,
+			StepExecutor:      cfg.StepExecutor,
 			Caller:            cfg.Caller,
 			CallOrigin:        callOrigin(cfg),
 			BlockedMessage:    cfg.BlockedMessage,

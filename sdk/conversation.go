@@ -466,11 +466,11 @@ func (c *Conversation) Send(ctx context.Context, message any, opts ...SendOption
 }
 
 // endTurnUnlessHeld runs the turn's lifecycle hooks (turn count, session
-// update, turn evals) when resp ends the turn. A turn held on a client tool
-// or an approval has not ended: the hooks run when Resume or Continue
-// completes it.
+// update, turn evals) when resp ends the turn. A turn held on a client tool, an
+// approval or a composition's step has not ended: the hooks run when Resume or
+// Continue completes it.
 func (c *Conversation) endTurnUnlessHeld(ctx context.Context, resp *Response) {
-	if resp.HasPendingClientTools() || len(resp.PendingTools()) > 0 {
+	if resp.waits() {
 		return
 	}
 	c.endTurn(ctx)
@@ -997,6 +997,7 @@ func (c *Conversation) buildPipelineConfig(
 		ApprovalGate:          c.newApprovalGate(),
 		ApprovalChecker:       c.needsApproval,
 		StepHoldRecorder:      stepHoldRecorder{c},
+		StepExecutor:          c.config.stepExecutor,
 		Caller:                c.config.caller,
 		BlockedMessage:        c.blockedMessageFunc(),
 		CallRate:              c.callRateWindow(),

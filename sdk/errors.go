@@ -22,6 +22,11 @@ var (
 	// ErrConversationNotFound is returned by Resume when the conversation ID doesn't exist.
 	ErrConversationNotFound = errors.New("conversation not found")
 
+	// ErrWorkflowNotStarted is returned by ResumeWorkflow for a workflow that has
+	// neither made a transition nor paused a turn: nothing of it is saved to resume
+	// from. Open it with OpenWorkflow.
+	ErrWorkflowNotStarted = errors.New("no workflow context in metadata")
+
 	// ErrResumeHistoryUnsupported is returned by ResumeDuplex for a realtime
 	// conversation whose provider cannot give a new session the persisted
 	// history, so the conversation would continue without it.

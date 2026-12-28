@@ -204,6 +204,7 @@ var mxCoverage = map[string]string{
 	"WithTokenBudget":                         "feature: WithTokenBudget sliding truncation",
 	"WithToolDescriptorOverride":              "feature: WithToolDescriptorOverride is what is offered",
 	"WithToolExecutor":                        "feature: WithToolExecutor runs the pack tool",
+	"WithStepExecutor":                        "none: runs composition steps only; see composition_step_executor_test.go",
 	"WithToolHook":                            "feature: WithToolHook sees the call and its decision applies",
 	"WithToolLoading":                         "none: deprecated and ignored (sdk/tool_loading.go)",
 	"WithToolPolicy":                          "feature: WithToolPolicy blocklist refuses a call",

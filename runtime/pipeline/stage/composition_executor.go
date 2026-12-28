@@ -16,6 +16,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
@@ -149,6 +150,11 @@ type CompositionExecutorDeps struct {
 	// ApprovalChecker instead of ApprovalGate, and record what it holds only once
 	// the composition has paused: a run that fails leaves no approval waiting.
 	HoldRecorder HoldRecorder
+
+	// StepExecutor, when set, has a CompositionStage hand it every prompt, agent
+	// and tool step, and keep no step's outcome: the executor does. Nil runs the
+	// steps in process.
+	StepExecutor steps.Executor
 
 	// CallRate is the enclosing conversation's call-rate window
 	// (ProviderConfig.CallRate). Every step's provider stage counts in it, so

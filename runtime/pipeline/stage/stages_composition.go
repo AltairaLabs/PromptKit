@@ -100,7 +100,8 @@ func (s *CompositionStage) Type() StageType { return StageTypeTransform }
 // provider's held round does: with an assistant message that makes the calls,
 // and them on a PendingTools element. Tool results that answer them, as live
 // messages after that history or on an element's ToolResultMessages, go on with
-// the run.
+// the run. So does an element with ResumeComposition, for a run that waits on
+// steps its host's executor had not finished (types.Message.WaitingSteps).
 func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement, out chan<- StreamElement) error { //nolint:lll // Channel signature cannot be shortened
 	defer close(out)
 	turn := compositionTurn{stage: s, ctx: ctx, out: out}
@@ -121,7 +122,7 @@ type compositionTurn struct {
 	executed bool
 	held     *types.Message         // the message that paused a run, when the history ends in one
 	answers  map[string]*callAnswer // what answers its calls, by call ID
-	live     bool                   // an answer came with this turn
+	live     bool                   // this turn goes on with the run: an answer came, or it was asked to
 }
 
 // take handles one input element.
@@ -136,6 +137,9 @@ func (t *compositionTurn) take(elem StreamElement) error {
 	}
 	msg := elem.Message
 	switch {
+	case elem.Meta.ResumeComposition:
+		t.live = true
+		return nil
 	case msg == nil || elem.EndOfStream:
 	case elem.Meta.FromHistory:
 		switch msg.Role {
@@ -200,7 +204,7 @@ func (t *compositionTurn) resume() error {
 		return fmt.Errorf("composition %q: %w", t.stage.name, err)
 	}
 	if run == nil {
-		return fmt.Errorf("composition %q: tool results were given, but no run waits for them", t.stage.name)
+		return fmt.Errorf("composition %q: there is no paused run to go on with", t.stage.name)
 	}
 	t.answers, t.live, t.executed = nil, false, true
 	return t.run(run)
@@ -208,46 +212,50 @@ func (t *compositionTurn) resume() error {
 
 // run executes the run and sends before, then what came of it.
 func (t *compositionTurn) run(run *compositionRun, before ...StreamElement) error {
-	result, open, err := t.stage.execute(t.ctx, run)
+	run.host = t.stage.deps.StepExecutor
+	result, waits, err := t.stage.execute(t.ctx, run)
 	from := t.stage.collected.take()
 	if err != nil {
 		run.withdrawHolds(t.ctx, t.stage.deps.HoldRecorder, err)
 		return err
 	}
-	if len(open) == 0 {
+	if waits == nil {
 		t.held = nil
 		return t.send(append(before, NewMessageElement(t.stage.resultMessage(result, &from)))...)
 	}
-	undo, err := recordHolds(t.ctx, t.stage.deps.HoldRecorder, open)
+	undo, err := recordHolds(t.ctx, t.stage.deps.HoldRecorder, waits.calls)
 	if err != nil {
 		return fmt.Errorf("composition %q: %w", t.stage.name, err)
 	}
-	delivered, err := t.pause(run, open, &from, before)
+	delivered, err := t.pause(run, waits, &from, before)
 	if !delivered {
 		undo()
 	}
 	return err
 }
 
-// pause sends before and what ends a turn that waits on open. It reports whether
+// pause sends before and what ends a turn whose run waits. It reports whether
 // the message that holds the run was delivered: the transcript has it then,
 // whatever becomes of the rest.
 func (t *compositionTurn) pause(
-	run *compositionRun, open []*waitingCall, from *stepsRecord, before []StreamElement,
+	run *compositionRun, waits *runWaits, from *stepsRecord, before []StreamElement,
 ) (delivered bool, err error) {
-	before = append(before, standIns(t.held, open)...)
-	held, err := run.heldMessage(open)
+	before = append(before, standIns(t.held, waits.calls)...)
+	held, err := run.heldMessage(waits.calls, waits.steps)
 	if err != nil {
 		return false, err
 	}
 	from.stamp(held)
 	t.held = held
 	pending := StreamElement{}
-	for _, call := range open {
+	for _, call := range waits.calls {
 		pending.Meta.PendingTools = append(pending.Meta.PendingTools, call.Pending)
 	}
 	if err := t.send(append(before, NewMessageElement(held))...); err != nil {
 		return false, err
+	}
+	if len(waits.calls) == 0 {
+		return true, nil
 	}
 	return true, t.send(pending)
 }
@@ -277,12 +285,19 @@ func (s *CompositionStage) resultMessage(result json.RawMessage, from *stepsReco
 	return assistant
 }
 
+// runWaits is what a paused run waits on: calls the caller answers, and steps the
+// host's executor finishes.
+type runWaits struct {
+	calls []*waitingCall
+	steps []types.WaitingStep
+}
+
 // execute runs a composition, or goes on with a paused one, on an engine of its
 // own, and brackets the whole run with composition.started / composition.completed
-// events. It returns the engine's output, or the calls the run waits on.
+// events. It returns the engine's output, or what the run waits on.
 func (s *CompositionStage) execute(
 	ctx context.Context, run *compositionRun,
-) (json.RawMessage, []*waitingCall, error) {
+) (json.RawMessage, *runWaits, error) {
 	var rec engine.Recorder // stays nil without a recorder: a nil *CompositionRecorder would be called
 	if s.recorder != nil {
 		if s.emitter != nil {
@@ -307,7 +322,7 @@ func (s *CompositionStage) execute(
 	stopKeepAlive()
 	var suspended *engine.SuspendedError
 	if errors.As(execErr, &suspended) {
-		return nil, openCalls(suspended), nil
+		return nil, &runWaits{calls: openCalls(suspended), steps: run.unfinishedSteps(suspended)}, nil
 	}
 	if s.emitter != nil {
 		s.emitter.CompositionCompleted(s.name, result, execErr, time.Since(start).Milliseconds())

@@ -449,7 +449,7 @@ func (c *Conversation) executeStreamingPipeline(
 
 	// Skip lifecycle hooks while the turn is held on a client tool or an
 	// approval: Resume or Continue runs them when it completes the turn.
-	if len(state.pendingTools) == 0 && len(state.heldTools) == 0 {
+	if !state.waits() {
 		c.endTurn(ctx)
 	}
 
@@ -649,6 +649,12 @@ func emitProviderCallEnd(
 		FinishReason: end.FinishReason, ToolCalls: calls,
 	})
 	state.round++
+}
+
+// waits reports whether the streamed turn has not ended, as Response.waits does.
+func (s *streamState) waits() bool {
+	return len(s.pendingTools) > 0 || len(s.heldTools) > 0 ||
+		(s.finalResult != nil && len(waitingSteps(turnMessagesOf(s.finalResult.Messages))) > 0)
 }
 
 // emitRoundMessages forwards a tool round the pipeline reported: a
