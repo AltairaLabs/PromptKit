@@ -30,6 +30,14 @@ func (e *clockError) Error() string { return "step executor: " + e.err.Error() }
 // Unwrap returns the host's error.
 func (e *clockError) Unwrap() error { return e.err }
 
+// time is the time that timeouts run by.
+func (r *compositionRun) time() time.Time {
+	if r.now == nil {
+		return time.Now()
+	}
+	return r.now()
+}
+
 // Start implements engine.Timeouts.
 func (r *compositionRun) Start(
 	ctx context.Context, step string,
@@ -40,7 +48,7 @@ func (r *compositionRun) Start(
 	if clock != nil {
 		return clock.Started, clock.State, nil
 	}
-	started = time.Now()
+	started = r.time()
 	if keeper, ok := r.host.(steps.ClockKeeper); ok {
 		if started, err = keeper.StepClock(ctx, r.ID, step, started); err != nil {
 			return time.Time{}, "", &clockError{err: err}
@@ -128,6 +136,12 @@ func (r *compositionRun) tooLate(a *engine.Attempt, answered *waitingCalls) bool
 // timedOut reports whether err is the error of an attempt its step's timeout cut off.
 func timedOut(ctx context.Context, err error) bool {
 	return err != nil && errors.Is(context.Cause(ctx), engine.ErrStepTimedOut)
+}
+
+// cutAtDeadline is timedOut for the error of a host's executor, which may know of the
+// deadline a moment before ctx ends (steps.Request.Deadline).
+func cutAtDeadline(ctx context.Context, a *engine.Attempt, err error) bool {
+	return timedOut(ctx, err) || (a.TimeIsUp() && errors.Is(err, context.DeadlineExceeded))
 }
 
 // callDeadlines is when the calls of steps with a timeout run out, by call ID.

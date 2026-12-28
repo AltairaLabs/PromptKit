@@ -808,7 +808,7 @@ func BudgetTokensFor(p providers.Provider) int
 BudgetTokensFor returns p's context window, or DefaultBudgetTokens when it reports none.
 
 <a name="CheckPausedComposition"></a>
-## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L187>)
+## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L188>)
 
 ```go
 func CheckPausedComposition(comp *composition.Composition, held *types.Message) error
@@ -888,7 +888,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L339>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L343>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1753,7 +1753,7 @@ type CompositionEvents interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L88-L270>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L88-L274>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -1787,6 +1787,10 @@ type CompositionExecutorDeps struct {
     // Without it such a step fails: a host that cannot deliver events refuses the
     // composition when it loads the pack (composition.RuntimeSupport).
     Events CompositionEvents
+    // Now is the time that the timeouts of steps run by (RFC 0019), for a host that does
+    // not wait for them, such as a test harness. nil means the time of day. Work under way
+    // is still cut off after as long as its timeout has left when it starts.
+    Now func() time.Time
     // BaseMetadata is merged into each sub-pipeline's ProviderRequestMetadata
     // alongside composition_step_id. Arena uses this to propagate mock_scenario_id
     // so per-step mock responses are keyed against the right scenario.
@@ -3434,7 +3438,7 @@ func NewHeardReplies() *HeardReplies
 NewHeardReplies returns an empty HeardReplies.
 
 <a name="HoldRecorder"></a>
-## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L274-L280>)
+## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L278-L284>)
 
 HoldRecorder keeps the calls a composition's steps hold for approval where an approver finds them, as ApprovalGate does those of a tool loop.
 

@@ -114,6 +114,10 @@ type CompositionExecutorDeps struct {
 	// Without it such a step fails: a host that cannot deliver events refuses the
 	// composition when it loads the pack (composition.RuntimeSupport).
 	Events CompositionEvents
+	// Now is the time that the timeouts of steps run by (RFC 0019), for a host that does
+	// not wait for them, such as a test harness. nil means the time of day. Work under way
+	// is still cut off after as long as its timeout has left when it starts.
+	Now func() time.Time
 	// BaseMetadata is merged into each sub-pipeline's ProviderRequestMetadata
 	// alongside composition_step_id. Arena uses this to propagate mock_scenario_id
 	// so per-step mock responses are keyed against the right scenario.

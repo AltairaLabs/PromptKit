@@ -59,6 +59,10 @@ func TestMatch(t *testing.T) {
 	if _, err := Match(&Delivery{ID: "1", Event: "f", Payload: two}, "r", waits); !errors.Is(err, ErrRejected) {
 		t.Errorf("after the deadline: %v", err)
 	}
+	before := &Delivery{ID: "1", Event: "f", Payload: two, At: waits[2].Deadline.Add(-time.Second)}
+	if _, err := Match(before, "r", waits); err != nil {
+		t.Errorf("it arrived before the deadline: %v", err)
+	}
 	for _, d := range []Delivery{{Event: "f"}, {ID: "1"}} {
 		if _, err := Match(&d, "r", waits); err == nil || errors.Is(err, ErrRejected) {
 			t.Errorf("Match(%+v) = %v, want an error that is no rejection", d, err)

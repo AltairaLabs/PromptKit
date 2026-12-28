@@ -376,7 +376,9 @@ func (s *CompositionStage) execute(
 	eng.SetLimits(CompositionEngineLimits(s.deps))
 	run.before = maps.Clone(run.Deadlines)
 	eng.SetStarted(run.begun)
+	run.now = s.deps.Now
 	eng.SetTimeouts(run)
+	eng.SetNow(run.time)
 
 	start := time.Now()
 	// The steps run as sub-pipelines and tool calls whose activity the

@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/eventlog"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/eventlog"
 
 	"github.com/google/uuid"
 

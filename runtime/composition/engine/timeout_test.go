@@ -285,7 +285,7 @@ func TestTimeout_OtherEnds(t *testing.T) {
 	}
 }
 
-type brokenClocks struct{ freshClocks }
+type brokenClocks struct{ *clocks }
 
 func (brokenClocks) Start(context.Context, string) (time.Time, TimeoutState, error) {
 	return time.Time{}, "", errors.New("no clock")
@@ -382,5 +382,62 @@ func TestTimeout_EndedInTime(t *testing.T) {
 	late.EndedInTime()
 	if late.inTime {
 		t.Error("an attempt cannot end in time after its deadline")
+	}
+}
+
+// A step that fails on a time limit of its own, such as an HTTP client's, has not timed
+// out.
+func TestTimeout_InnerDeadline(t *testing.T) {
+	h, k := newTimedHost(func(context.Context, *Attempt) (json.RawMessage, error) {
+		return nil, context.DeadlineExceeded
+	}), newClocks(time.Minute)
+	_, err := h.run(t, timedComp(t, fetchTool), k)
+	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrStepTimedOut) || k.states["fetch"] != TimeoutMet {
+		t.Errorf("err = %v, state %q", err, k.states["fetch"])
+	}
+}
+
+// A host that does not wait for timeouts gives the time they run by. Work is cut off
+// after as long as is left of them by it.
+func TestTimeout_HostsTime(t *testing.T) {
+	now := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	waiting := true
+	h := newTimedHost(func(context.Context, *Attempt) (json.RawMessage, error) {
+		if waiting {
+			return nil, ErrStepPending
+		}
+		return nil, nil
+	})
+	k := &clocks{limit: time.Minute, left: time.Minute, starts: map[string]time.Time{"fetch": now}, states: map[string]TimeoutState{}}
+	run := func() (string, error) {
+		e := NewForAttempts(h.exec, nil)
+		e.SetTimeouts(k)
+		e.SetNow(func() time.Time { return now })
+		out, err := e.Execute(context.Background(), timedComp(t, fetchTool), json.RawMessage(`{}`))
+		return string(out), err
+	}
+	now = now.Add(59 * time.Second)
+	var s *SuspendedError
+	if _, err := run(); !errors.As(err, &s) {
+		t.Fatalf("err = %v, want it to wait", err)
+	}
+	now, waiting = now.Add(time.Second), false
+	h.ran = nil
+	if out, err := run(); err != nil || out != `"join"` {
+		t.Fatalf("Execute = %s, %v", out, err)
+	}
+	if want := []string{"cached#1", "join#1"}; !reflect.DeepEqual(h.ran, want) {
+		t.Errorf("ran %v, want %v", h.ran, want)
+	}
+
+	h = newTimedHost(func(ctx context.Context, a *Attempt) (json.RawMessage, error) {
+		if a.Step.ID == "fetch" {
+			return nil, until(ctx)
+		}
+		return nil, nil
+	})
+	k = &clocks{starts: map[string]time.Time{"fetch": now.Add(short - time.Minute)}, states: map[string]TimeoutState{}}
+	if out, err := run(); err != nil || out != `"join"` || k.states["fetch"] != TimeoutExpired {
+		t.Errorf("Execute = %s, %v; state %q", out, err, k.states["fetch"])
 	}
 }

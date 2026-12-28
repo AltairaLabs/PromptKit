@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/eventlog"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/inbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
-	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/eventlog"
 	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/pack"
 	"github.com/AltairaLabs/PromptKit/sdk/v2/session"
 )
@@ -120,20 +120,16 @@ func (e conversationEvents) Begin(ctx context.Context, run string) (map[string]j
 	if !log.Awaits() {
 		return nil, nil //nolint:nilnil // no step has been given an event
 	}
-	accepted, err := log.Accepted(ctx, e.c.ID())
-	if err != nil {
-		return nil, err
-	}
 	history, err := e.c.settlementHistory(ctx)
 	if err != nil {
 		return nil, err
 	}
-	paused, waits, err := log.Waits(history, accepted)
-	if err != nil || paused != run {
-		waits = nil // another run took over: only what the turn comes to waits
+	given, waits, err := log.Begin(ctx, e.c.ID(), run, history)
+	if err != nil {
+		return nil, err
 	}
 	e.c.eventTurn.Begin(run, waits)
-	return eventlog.Given(accepted, run), nil
+	return given, nil
 }
 
 // Waits implements stage.CompositionEvents.

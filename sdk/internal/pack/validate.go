@@ -320,7 +320,7 @@ func validateCompositionSection(p *Pack) error {
 	if len(p.Compositions) == 0 && p.Workflow == nil {
 		return nil
 	}
-	res := p.ValidateCompositionsForRuntime(Supports)
+	res := p.ValidateCompositionsForRuntime(Supports, true)
 	if res.HasErrors() {
 		return &CompositionValidationError{Errors: res.Errors, Warnings: res.Warnings}
 	}

@@ -48,6 +48,7 @@ type Attempt struct {
 	Deadline time.Time
 
 	inTime bool
+	now    func() time.Time // the time of day when nil
 }
 
 // EndedInTime says that the attempt has its outcome now, before the Deadline, although
@@ -56,7 +57,13 @@ type Attempt struct {
 func (a *Attempt) EndedInTime() { a.inTime = !a.TimeIsUp() }
 
 // TimeIsUp reports whether the attempt's Deadline has passed.
-func (a *Attempt) TimeIsUp() bool { return !a.Deadline.IsZero() && !time.Now().Before(a.Deadline) }
+func (a *Attempt) TimeIsUp() bool {
+	now := time.Now
+	if a.now != nil {
+		now = a.now
+	}
+	return !a.Deadline.IsZero() && !now().Before(a.Deadline)
+}
 
 // Key names the attempt within its run, as in "builds[api]#2". It depends only
 // on the composition and the outcomes of earlier steps, never on timing, so a

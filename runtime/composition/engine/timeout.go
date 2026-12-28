@@ -44,11 +44,25 @@ type Timeouts interface {
 // then asks for the step's attempts with an Attempt.Deadline that has passed.
 func (e *Engine) SetTimeouts(t Timeouts) { e.timeouts = t }
 
-// freshClocks starts every step's clock when it is asked for.
-type freshClocks struct{}
+// SetNow gives the engine the time that steps' timeouts run by, for a host that does not
+// wait for them, such as a test harness. Without it that is the time of day. Work under
+// way is still cut off after as long as the timeout has left when it starts. Call it
+// before Execute.
+func (e *Engine) SetNow(now func() time.Time) { e.now = now }
 
-func (freshClocks) Start(context.Context, string) (time.Time, TimeoutState, error) {
-	return time.Now(), TimeoutRunning, nil
+// time is the time that timeouts run by.
+func (e *Engine) time() time.Time {
+	if e.now == nil {
+		return time.Now()
+	}
+	return e.now()
+}
+
+// freshClocks starts every step's clock when it is asked for.
+type freshClocks struct{ now func() time.Time }
+
+func (c freshClocks) Start(context.Context, string) (time.Time, TimeoutState, error) {
+	return c.now(), TimeoutRunning, nil
 }
 
 func (freshClocks) End(string, TimeoutState) {}
@@ -72,7 +86,7 @@ func (e *Engine) runTimed(
 	}
 	clocks := e.timeouts
 	if clocks == nil {
-		clocks = freshClocks{}
+		clocks = freshClocks{now: e.time}
 	}
 	started, state, err := clocks.Start(ctx, step.ID)
 	if err != nil {
@@ -89,24 +103,25 @@ func (e *Engine) runTimed(
 
 	run := *e
 	run.deadline = started.Add(time.Duration(timeout.Seconds) * time.Second)
-	late := !time.Now().Before(run.deadline)
+	left := run.deadline.Sub(e.time())
+	late := left <= 0
 	stepCtx := ctx
 	if !late {
 		var cancel context.CancelFunc
-		stepCtx, cancel = context.WithDeadlineCause(ctx, run.deadline, ErrStepTimedOut)
+		stepCtx, cancel = context.WithTimeoutCause(ctx, left, ErrStepTimedOut)
 		defer cancel()
 	}
 	run.overran = new(atomic.Bool)
 	last, err = run.runStep(stepCtx, step, scope, status)
 	suspended := suspension(err)
 	waits := suspended != nil
-	over := !time.Now().Before(run.deadline)
+	over := !e.time().Before(run.deadline) || cutOff(stepCtx)
 	switch {
 	case ctx.Err() != nil:
 		return last, err // the run was cut off: the clock runs on
 	case waits && (!over || suspended.unknown()):
 		return "", err
-	case waits || (!late && (run.overran.Load() || errors.Is(err, context.DeadlineExceeded))):
+	case waits || (over && !late && (run.overran.Load() || errors.Is(err, context.DeadlineExceeded))):
 		// Late, what the step came to had been recorded in time.
 		clocks.End(step.ID, TimeoutExpired)
 		delete(scope, step.ID)
@@ -127,10 +142,13 @@ func (e *SuspendedError) unknown() bool {
 	return slices.ContainsFunc(e.Waiting, func(w WaitingStep) bool { return errors.Is(w.Err, ErrOutcomeUnknown) })
 }
 
+// cutOff reports whether a step's timeout ended ctx.
+func cutOff(ctx context.Context) bool { return errors.Is(context.Cause(ctx), ErrStepTimedOut) }
+
 // withTimeoutCause adds ErrStepTimedOut to the error of an attempt that the step's
 // timeout cut off.
 func withTimeoutCause(ctx context.Context, err error) error {
-	if err == nil || !errors.Is(context.Cause(ctx), ErrStepTimedOut) || errors.Is(err, ErrStepTimedOut) {
+	if err == nil || !cutOff(ctx) || errors.Is(err, ErrStepTimedOut) {
 		return err
 	}
 	return fmt.Errorf("%w: %w", ErrStepTimedOut, err)

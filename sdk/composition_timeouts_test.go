@@ -445,27 +445,45 @@ func TestTimeout_CostCounts(t *testing.T) {
 }
 
 // An event that came in time counts even when the run is resumed just before the
-// deadline, and the host takes until after it to record the step.
+// deadline, and the host takes until after it to record the step, whatever it says then.
 func TestTimeout_SlowToRecordAnEvent(t *testing.T) {
-	ctx := boundedContext(t)
-	p, clock := newWorkingProvider(), newFastClock(60*time.Millisecond)
-	var deadline time.Time
-	conv := openTimeouts(t, "escalation", p, WithStepExecutor(clockedFunc{clock,
-		func(ctx context.Context, req *steps.Request, in func(context.Context) (*steps.Result, error)) (*steps.Result, error) {
-			result, err := clock.ExecuteStep(ctx, req, in)
-			if req.StepID == "approval" && err == nil && result.Status == steps.StatusComplete {
-				waitUntil(deadline)
-			}
-			return result, err
-		}}))
-	resp, err := conv.Send(ctx, "go")
-	require.NoError(t, err)
-	deadline = resp.Deadline()
-	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d1", "sam", "")))
-	resp, err = conv.Resume(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, `"MERGE"`, resp.Text())
-	assert.Equal(t, []string{"merge"}, p.inputs)
+	for name, says := range map[string]func(*steps.Result, error) (*steps.Result, error){
+		"complete": func(r *steps.Result, err error) (*steps.Result, error) { return r, err },
+		"when it recorded it": func(r *steps.Result, err error) (*steps.Result, error) {
+			r.EndedAt = time.Now()
+			return r, err
+		},
+		"pending": func(*steps.Result, error) (*steps.Result, error) {
+			return &steps.Result{Status: steps.StatusPending}, nil
+		},
+		"interrupted": func(*steps.Result, error) (*steps.Result, error) {
+			return &steps.Result{Status: steps.StatusInterrupted}, nil
+		},
+		"cut off": func(*steps.Result, error) (*steps.Result, error) { return nil, context.DeadlineExceeded },
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := boundedContext(t)
+			p, clock := newWorkingProvider(), newFastClock(60*time.Millisecond)
+			var deadline time.Time
+			conv := openTimeouts(t, "escalation", p, WithStepExecutor(clockedFunc{clock,
+				func(ctx context.Context, req *steps.Request, in func(context.Context) (*steps.Result, error)) (*steps.Result, error) {
+					result, err := clock.ExecuteStep(ctx, req, in)
+					if req.StepID == "approval" && err == nil && result.Status == steps.StatusComplete {
+						waitUntil(deadline)
+						return says(result, err)
+					}
+					return result, err
+				}}))
+			resp, err := conv.Send(ctx, "go")
+			require.NoError(t, err)
+			deadline = resp.Deadline()
+			require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d1", "sam", "")))
+			resp, err = conv.Resume(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, `"MERGE"`, resp.Text())
+			assert.Equal(t, []string{"merge"}, p.inputs)
+		})
+	}
 }
 
 // A client's answer counts from when it is given, however long preparing it takes.

@@ -44,6 +44,7 @@ type Engine struct {
 	limits   limits.Limits
 	started  func(key string) bool // SetStarted
 	timeouts Timeouts              // SetTimeouts
+	now      func() time.Time      // SetNow
 	deadline time.Time             // of the step that runs, when it has a timeout
 	overran  *atomic.Bool          // set once an attempt at it ends after that
 	attempts *attemptCounter       // of one run: Execute sets this and sched on its own copy
@@ -273,12 +274,12 @@ func (e *Engine) execWithRetry(
 	number := 1
 	out, _, err := withRetry(ctx, e.retryAttempts(step), func(bool) (json.RawMessage, error) {
 		number = e.attempts.next(step.ID)
-		a := &Attempt{Step: step, Input: input, Number: number, Deadline: e.deadline}
+		a := &Attempt{Step: step, Input: input, Number: number, Deadline: e.deadline, now: e.now}
 		if e.started != nil && a.TimeIsUp() && !e.started(a.Key()) {
 			return nil, ErrStepPending // too late to begin it
 		}
 		out, err := e.exec(ctx, a)
-		if e.overran != nil && a.TimeIsUp() && !a.inTime {
+		if e.overran != nil && !a.inTime && (a.TimeIsUp() || cutOff(ctx)) {
 			e.overran.Store(true)
 		}
 		return out, err

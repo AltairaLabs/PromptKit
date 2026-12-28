@@ -62,7 +62,8 @@ type compositionRun struct {
 	Deadlines map[string]time.Time     `json:"deadlines,omitempty"`
 
 	comp    *composition.Composition
-	expired []waitingCall // calls of steps that timed out in this execution
+	now     func() time.Time // CompositionExecutorDeps.Now
+	expired []waitingCall    // calls of steps that timed out in this execution
 	// before are the attempts with a deadline that earlier executions came to.
 	before map[string]time.Time
 
@@ -423,21 +424,28 @@ func (r *compositionRun) askHost(
 	switch {
 	case err != nil && errors.Is(err, engine.ErrStepPending):
 		result = &steps.Result{Status: steps.StatusPending}
-	case timedOut(ctx, err) && r.hasOutcome(a, answered):
+	case cutAtDeadline(ctx, a, err) && r.hasOutcome(a, answered):
 		return r.conversationOutcome(context.WithoutCancel(ctx), here)
-	case timedOut(ctx, err):
+	case cutAtDeadline(ctx, a, err):
 		return nil, err
 	case err != nil:
 		return nil, r.stop(a, err)
 	case result == nil:
 		return nil, r.stop(a, errors.New("no result"))
 	}
-	return r.hostOutcome(here, result)
+	return r.hostOutcome(ctx, here, result)
 }
 
 // hostOutcome is what an attempt has come to by what the host's executor returned.
-func (r *compositionRun) hostOutcome(here *inProcessRun, result *steps.Result) (json.RawMessage, error) {
+func (r *compositionRun) hostOutcome(
+	ctx context.Context, here *inProcessRun, result *steps.Result,
+) (json.RawMessage, error) {
 	a, key := here.attempt, here.attempt.Key()
+	ended := result.Status == steps.StatusComplete || result.Status == steps.StatusFailed
+	if a.TimeIsUp() && r.hasOutcome(a, here.answered) && (!ended || result.EndedAt.After(a.Deadline)) {
+		// The host was too slow to record what had come in time.
+		return r.conversationOutcome(context.WithoutCancel(ctx), here)
+	}
 	if late := !a.Deadline.IsZero() && result.EndedAt.After(a.Deadline); late ||
 		(result.Status == steps.StatusInterrupted && a.TimeIsUp()) {
 		r.settle(here, result)         // what it spent counts

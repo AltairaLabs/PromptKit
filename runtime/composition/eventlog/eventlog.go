@@ -1,5 +1,6 @@
 // Package eventlog keeps the events that a conversation's compositions have accepted
-// (RFC 0019) in its state store, and decides which it accepts.
+// (RFC 0019) in its state store, and decides which it accepts, by the rules of package
+// inbox. A host's stage.CompositionEvents is a Log and the conversation's history.
 package eventlog
 
 import (
@@ -96,6 +97,23 @@ func Given(accepted []inbox.Accepted, run string) map[string]json.RawMessage {
 		}
 	}
 	return given
+}
+
+// Begin is for stage.CompositionEvents.Begin: the payloads the steps of run have been
+// given, and what it waits for by history, the conversation's, which is nothing when that
+// ends in another run.
+func (l *Log) Begin(
+	ctx context.Context, conversation, run string, history []types.Message,
+) (given map[string]json.RawMessage, waits []inbox.Wait, err error) {
+	accepted, err := l.Accepted(ctx, conversation)
+	if err != nil {
+		return nil, nil, err
+	}
+	paused, waits, err := l.Waits(history, accepted)
+	if err != nil || paused != run {
+		waits = nil // only what the turn comes to waits
+	}
+	return Given(accepted, run), waits, nil
 }
 
 // Accept stores d as the output of the step that waits for it, by what history, the

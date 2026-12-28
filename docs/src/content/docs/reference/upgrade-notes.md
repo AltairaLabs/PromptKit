@@ -223,7 +223,7 @@ An `await_event` step waits until the host delivers an event with `Conversation.
 
 | If you... | What happens | Do this |
 |---|---|---|
-| Load packs with `Pack.ValidateCompositions`, `ValidateCompositionsForLoad` or `ValidateDetailed` in a runtime of your own | a composition with `await_event` is refused | implement `stage.CompositionEvents`, set `stage.CompositionExecutorDeps.Events` to it, and use `ValidateCompositionsForRuntime` |
+| Load packs with `Pack.ValidateCompositions`, `ValidateCompositionsForLoad` or `ValidateDetailed` in a runtime of your own | a composition with `await_event` is refused | implement `stage.CompositionEvents` (`runtime/composition/eventlog` has the rules), set `stage.CompositionExecutorDeps.Events` to it, and use `ValidateCompositionsForRuntime` or `ValidateDetailedForRuntime` |
 
 ### Compositions: a step can have a timeout
 

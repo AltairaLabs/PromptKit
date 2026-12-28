@@ -966,7 +966,9 @@ func TestCompositionStage_TimeoutWhilePaused(t *testing.T) {
 			return nil
 		}})
 	user := &types.Message{Role: core.RoleUser, Content: `{}`}
-	start := time.Now()
+	start := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := start
+	cs.deps.Now = func() time.Time { return now }
 	sent, err := process(t, cs, NewMessageElement(user))
 	require.NoError(t, err)
 	var held *types.Message
@@ -978,16 +980,9 @@ func TestCompositionStage_TimeoutWhilePaused(t *testing.T) {
 	require.NotNil(t, held)
 	id := held.ToolCalls[0].ID
 	deadline := held.CallDeadlines()[id]
-	assert.WithinRange(t, deadline, start.Add(time.Minute), time.Now().Add(time.Minute))
+	assert.True(t, deadline.Equal(start.Add(time.Minute)), "%v", deadline)
 
-	// An hour passes.
-	var run map[string]any
-	require.NoError(t, json.Unmarshal([]byte(held.Meta[types.MetaCompositionRun].(string)), &run))
-	run["clocks"].(map[string]any)["pay"].(map[string]any)["started"] = start.Add(-time.Hour)
-	raw, err := json.Marshal(run)
-	require.NoError(t, err)
-	later := *held
-	later.Meta = map[string]any{types.MetaCompositionRun: string(raw)}
+	now = deadline
 	history := func(m *types.Message) StreamElement {
 		e := NewMessageElement(m)
 		e.Meta.FromHistory = true
@@ -995,7 +990,7 @@ func TestCompositionStage_TimeoutWhilePaused(t *testing.T) {
 	}
 	goOn := StreamElement{}
 	goOn.Meta.ResumeComposition = true
-	sent, err = process(t, cs, history(user), history(&later), goOn)
+	sent, err = process(t, cs, history(user), history(held), goOn)
 	require.NoError(t, err)
 	reply := sent[len(sent)-1].Message
 	require.NotNil(t, reply)
@@ -1038,5 +1033,23 @@ func TestCompositionRun_LateToolStepIsNotHandedOver(t *testing.T) {
 		}
 		require.ErrorIs(t, err, engine.ErrStepPending)
 		assert.Zero(t, asked)
+	}
+}
+
+// A host that gives up at the deadline, before the context has ended, has timed out: it
+// is no failure of the host's.
+func TestCompositionRun_HostGivesUpAtTheDeadline(t *testing.T) {
+	step := &composition.Step{ID: "s", Kind: composition.KindAgent}
+	for name, tt := range map[string]struct {
+		left time.Duration
+		stop bool
+	}{"at the deadline": {-time.Millisecond, false}, "before it": {time.Hour, true}} {
+		run, err := newCompositionRun(&composition.Composition{Version: 1, Steps: []*composition.Step{step}}, nil)
+		require.NoError(t, err)
+		run.host = hostFunc(func(*steps.Request) (*steps.Result, error) { return nil, context.DeadlineExceeded })
+		_, err = run.executor(&CompositionExecutorDeps{collected: &turnCollector{}})(context.Background(),
+			&engine.Attempt{Step: step, Number: 1, Deadline: time.Now().Add(tt.left)})
+		assert.Equal(t, tt.stop, errors.Is(err, engine.ErrStepPending), name)
+		assert.Equal(t, tt.stop, run.stopped != nil, name)
 	}
 }
