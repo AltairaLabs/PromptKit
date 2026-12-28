@@ -744,7 +744,7 @@ var (
 )
 ```
 
-<a name="ErrCompositionChanged"></a>ErrCompositionChanged fails a paused run whose composition is no longer the one it started with \(RFC 0019 G4\).
+<a name="ErrCompositionChanged"></a>ErrCompositionChanged is returned when a paused run is resumed under a composition other than the one it started with \(RFC 0019 G4\).
 
 ```go
 var ErrCompositionChanged = errors.New("the composition changed while its run was paused")

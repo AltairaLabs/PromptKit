@@ -155,24 +155,30 @@ func (t *compositionTurn) take(elem StreamElement) error {
 	case msg.Role == core.RoleTool:
 		return t.answer(elem)
 	default:
-		t.executed = true
-		t.held, t.answers = nil, nil // a run paused before is abandoned
-		run, err := newCompositionRun(t.stage.comp, compositionInput(msg))
-		if err != nil {
-			return err
-		}
-		if id, _ := msg.Meta[types.MetaCompositionRunID].(string); id != "" {
-			run.ID = id
-		}
-		if t.stage.emitter != nil {
-			t.stage.emitter.CompositionStartedCtx(t.ctx, t.stage.name, run.Input)
-		}
-		// The input is the turn's user message: it is forwarded ahead of the
-		// output, so the turn's transcript (the state store, the response's
-		// turn messages) holds both, as a provider turn's does.
-		return t.run(run, elem)
+		return t.start(elem)
 	}
 	return core.SendStreamElement(t.ctx, elem, t.out)
+}
+
+// start runs the composition on the message elem carries.
+func (t *compositionTurn) start(elem StreamElement) error {
+	msg := elem.Message
+	t.executed = true
+	t.held, t.answers = nil, nil // a run paused before is abandoned
+	run, err := newCompositionRun(t.stage.comp, compositionInput(msg))
+	if err != nil {
+		return err
+	}
+	if id, _ := msg.Meta[types.MetaCompositionRunID].(string); id != "" {
+		run.ID = id
+	}
+	if t.stage.emitter != nil {
+		t.stage.emitter.CompositionStartedCtx(t.ctx, t.stage.name, run.Input)
+	}
+	// The input is the turn's user message: it is forwarded ahead of the
+	// output, so the turn's transcript (the state store, the response's
+	// turn messages) holds both, as a provider turn's does.
+	return t.run(run, elem)
 }
 
 // answer takes a tool result of this turn, and sends it on as the transcript

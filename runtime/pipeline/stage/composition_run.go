@@ -24,8 +24,8 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
-// ErrCompositionChanged fails a paused run whose composition is no longer the
-// one it started with (RFC 0019 G4).
+// ErrCompositionChanged is returned when a paused run is resumed under a
+// composition other than the one it started with (RFC 0019 G4).
 var ErrCompositionChanged = errors.New("the composition changed while its run was paused")
 
 // compositionRun is what a composition's run has come to: the outcome of every
