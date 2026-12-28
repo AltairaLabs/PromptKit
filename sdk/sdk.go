@@ -1135,9 +1135,20 @@ func (conv *Conversation) recordHold(
 	return nil
 }
 
-// recordStepHold is recordHold for a call a composition's step holds.
-func (conv *Conversation) recordStepHold(ctx context.Context, held *tools.PendingToolExecution) error {
-	return conv.recordHold(ctx, held.CallID, held.ToolName, held.Args, held.PendingInfo)
+// stepHoldRecorder keeps the calls a composition's steps hold in the pending
+// store (stage.HoldRecorder).
+type stepHoldRecorder struct{ conv *Conversation }
+
+// RecordHold implements stage.HoldRecorder.
+func (r stepHoldRecorder) RecordHold(ctx context.Context, held *tools.PendingToolExecution) error {
+	return r.conv.recordHold(ctx, held.CallID, held.ToolName, held.Args, held.PendingInfo)
+}
+
+// WithdrawHold implements stage.HoldRecorder.
+func (r stepHoldRecorder) WithdrawHold(ctx context.Context, callID string) {
+	if _, _, err := r.conv.pendingStore.Claim(ctx, r.conv.ID(), callID); err != nil {
+		logger.Error("a failed composition's held call could not be withdrawn", "call_id", callID, "error", err)
+	}
 }
 
 // needsApproval is a tools.ApprovalChecker: what the tool's OnToolAsync check holds

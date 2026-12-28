@@ -215,9 +215,10 @@ const metaCallAnswer = "_call_answer"
 
 // CallAnswer is what was answered to a held tool call, as it was given: a tool
 // result message holds what a model is told of it. A paused composition reads it
-// for a call that is a tool step's. It is not stored with the conversation.
+// for a call that is a tool step's.
 type CallAnswer struct {
-	// Result is the call's JSON result, when it has one.
+	// Result is the call's JSON result, when it has one. It is not stored with the
+	// conversation: no result rewriter has been over it.
 	Result json.RawMessage `json:"result,omitempty"`
 	// Rejected reports that the call was refused, and did not run.
 	Rejected bool `json:"rejected,omitempty"`
@@ -230,7 +231,9 @@ type CallAnswer struct {
 // SetCallAnswer puts a on a tool result message, for CallAnswer.
 func (m *Message) SetCallAnswer(a *CallAnswer) {
 	stored := *a
-	stored.Result = NormalizeRawMessage(stored.Result)
+	if len(stored.Result) > 0 {
+		stored.Result = NormalizeRawMessage(stored.Result)
+	}
 	raw, _ := json.Marshal(stored) // strings and valid JSON always marshal
 	m.Meta = maps.Clone(m.Meta)
 	if m.Meta == nil {
@@ -239,17 +242,19 @@ func (m *Message) SetCallAnswer(a *CallAnswer) {
 	m.Meta[metaCallAnswer] = string(raw)
 }
 
-// TakeCallAnswer returns the CallAnswer of a tool result message and removes it,
-// or nil when it has none.
+// TakeCallAnswer returns the CallAnswer of a tool result message, or nil when it
+// has none, and leaves the message what may be stored of it.
 func (m *Message) TakeCallAnswer() *CallAnswer {
 	text, _ := m.Meta[metaCallAnswer].(string)
 	if text == "" {
 		return nil
 	}
-	m.Meta = maps.Clone(m.Meta)
-	delete(m.Meta, metaCallAnswer)
 	var a CallAnswer
-	if json.Unmarshal([]byte(text), &a) != nil {
+	err := json.Unmarshal([]byte(text), &a)
+	stored := a
+	stored.Result = nil
+	m.SetCallAnswer(&stored)
+	if err != nil {
 		return nil
 	}
 	return &a

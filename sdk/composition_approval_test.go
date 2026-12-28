@@ -349,3 +349,64 @@ func TestComposition_HeldCallOnAStream(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, `"looked:paid:bob"`, string(resp.CompositionOutput()), "the approver's edit applies")
 }
+
+// Two steps' models give their client calls the same ID. The request events name
+// each call as it is answered, a tool step's too.
+func TestComposition_ClientRequestEventsNameTheCallToAnswer(t *testing.T) {
+	for _, name := range []string{"agents", "tool"} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			path := filepath.Join(t.TempDir(), "client.pack.json")
+			require.NoError(t, os.WriteFile(path, []byte(strings.Replace(approvalPack,
+				`"pay": {"name": "pay",`, `"pay": {"name": "pay", "mode": "client",`, 1)), 0o600))
+			bus := events.NewEventBus()
+			t.Cleanup(bus.Close)
+			var mu sync.Mutex
+			requested := map[string]string{}
+			bus.Subscribe(events.EventClientToolRequest, func(e *events.Event) {
+				data := e.Data.(*events.ClientToolRequestData)
+				mu.Lock()
+				defer mu.Unlock()
+				requested[data.CallID] = fmt.Sprint(data.Args["to"])
+			})
+			conv, err := OpenComposition(path, name, WithSkipSchemaValidation(), WithEventBus(bus),
+				WithProvider(&payingProvider{ToolProvider: mock.NewToolProvider("m", "m", false, nil)}))
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = conv.Close() })
+			conv.DeferClientTool("pay")
+			conv.OnTool("look", func(map[string]any) (any, error) { return "seen", nil })
+			input := map[string]string{"agents": `{"who": ["ann", "bob"]}`, "tool": `{"who": "ann"}`}[name]
+			resp, err := conv.Send(ctx, input)
+			require.NoError(t, err)
+			want := map[string]string{}
+			for _, call := range resp.ClientTools() {
+				want[call.CallID] = fmt.Sprint(call.Args["to"])
+			}
+			require.Len(t, want, map[string]int{"agents": 2, "tool": 1}[name])
+			assert.Eventually(t, func() bool {
+				mu.Lock()
+				defer mu.Unlock()
+				return len(requested) == len(want)
+			}, 2*time.Second, 5*time.Millisecond)
+			mu.Lock()
+			defer mu.Unlock()
+			assert.Equal(t, want, requested)
+		})
+	}
+}
+
+// Only the answer to a paused composition carries the result as it was given. A
+// later turn's does not, whatever its history holds: no rewriter has been over it.
+func TestAnswerMessage_RawResultOnlyForAPausedComposition(t *testing.T) {
+	paused := types.Message{Role: "assistant", Meta: map[string]any{types.MetaCompositionRun: "{}"}}
+	later := types.Message{Role: "assistant", ToolCalls: []types.MessageToolCall{{ID: "c"}}}
+	res := &sdktools.ToolResolution{ID: "c", ResultJSON: json.RawMessage(`"secret"`)}
+	told := types.NewTextToolResult("c", "pay", "redacted")
+
+	msg := answerMessage([]types.Message{paused}, res, told)
+	require.NotNil(t, msg.TakeCallAnswer())
+	assert.NotContains(t, fmt.Sprint(msg.Meta), "secret", "nor is it stored")
+
+	msg = answerMessage([]types.Message{paused, later}, res, told)
+	assert.Empty(t, msg.Meta)
+}

@@ -31,6 +31,8 @@ import (
 type ToolRunnerConfig struct {
 	ApprovalGate    tools.ApprovalGate
 	ApprovalChecker tools.ApprovalChecker
+	// HeldCallID is ProviderConfig.HeldCallID.
+	HeldCallID func(providerID, tool string, args map[string]any) string
 	// CallRate is the window ToolPolicy.MaxCallsPerMinute counts calls in:
 	// the stage's resolved window (ProviderConfig.CallRate, or its own).
 	CallRate *CallRateWindow
@@ -906,6 +908,9 @@ func (r *ToolRunner) buildPendingResult(
 			CallID:   toolCall.ID,
 			ToolName: toolCall.Name,
 			Args:     argsMap,
+		}
+		if r.Config.HeldCallID != nil {
+			reqData.CallID = r.Config.HeldCallID(toolCall.ID, toolCall.Name, argsMap)
 		}
 		if asyncResult.PendingInfo != nil {
 			reqData.ConsentMsg = asyncResult.PendingInfo.Message

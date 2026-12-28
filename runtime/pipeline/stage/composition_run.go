@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
@@ -63,6 +65,8 @@ type waitingCalls struct {
 	// Transcript is an agent step's tool loop up to the calls. Empty for a tool
 	// step, whose one call it is.
 	Transcript []types.Message `json:"transcript,omitempty"`
+	// Pause counts the times the attempt has waited, this one included.
+	Pause int `json:"pause"`
 }
 
 // waitingCall is a call an attempt waits on.
@@ -77,9 +81,10 @@ type waitingCall struct {
 	// Pending is the call as the caller is shown it.
 	Pending tools.PendingToolExecution `json:"pending"`
 
-	// record puts the hold where an approver finds it (RecordHold), when the
-	// call waits for an approval that has not been recorded yet.
-	record func(context.Context) error
+	// Approval reports that the call waits for an approval, which HoldRecorder
+	// keeps once Recorded.
+	Approval bool `json:"approval,omitempty"`
+	Recorded bool `json:"recorded,omitempty"`
 }
 
 // callAnswer is the answer to a held call.
@@ -91,7 +96,10 @@ type callAnswer struct {
 }
 
 // callsPendingError is the error of an attempt whose calls wait for answers.
-type callsPendingError struct{ calls []waitingCall }
+type callsPendingError struct {
+	calls []waitingCall
+	pause int
+}
 
 func (e *callsPendingError) Error() string { return "tool calls are waiting for answers" }
 func (e *callsPendingError) Unwrap() error { return engine.ErrStepPending }
@@ -175,10 +183,11 @@ func (r *compositionRun) started(key string) bool {
 }
 
 // heldCall tells one call of a run from another. A provider's ID is not enough:
-// some number the calls of each reply from zero, and some send none.
-func heldCall(key, providerID, name string, args map[string]any) string {
+// some number the calls of each reply from zero, and some send none. An attempt
+// may make the same call again after an answer, so pause is part of it.
+func heldCall(key string, pause int, providerID, name string, args map[string]any) string {
 	raw, _ := json.Marshal(args) // decoded JSON always marshals
-	sum := sha256.Sum256([]byte(strings.Join([]string{key, providerID, name, string(raw)}, "\x00")))
+	sum := sha256.Sum256([]byte(strings.Join([]string{key, strconv.Itoa(pause), providerID, name, string(raw)}, "\x00")))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -220,7 +229,7 @@ func (r *compositionRun) executor(deps *CompositionExecutorDeps) engine.AttemptE
 			return done.Output, nil
 		}
 		if waiting != nil && slices.ContainsFunc(waiting.Calls, func(c waitingCall) bool { return c.Answer == nil }) {
-			return nil, &callsPendingError{calls: waiting.Calls}
+			return nil, &callsPendingError{calls: waiting.Calls, pause: waiting.Pause}
 		}
 		out, transcript, err := deps.runAttempt(ctx, r, a, waiting)
 		r.record(key, out, transcript, err)
@@ -236,7 +245,9 @@ func (r *compositionRun) record(key string, out json.RawMessage, transcript []ty
 	var pending *callsPendingError
 	switch {
 	case errors.As(err, &pending):
-		r.Waiting[key] = &waitingCalls{Calls: pending.calls, Transcript: types.StripReasoning(transcript)}
+		r.Waiting[key] = &waitingCalls{
+			Calls: pending.calls, Transcript: types.StripReasoning(transcript), Pause: pending.pause,
+		}
 	case err != nil:
 		var nr engine.NonRetryable
 		r.Done[key] = &stepOutcome{
@@ -267,17 +278,38 @@ func openCalls(suspended *engine.SuspendedError) []*waitingCall {
 
 // recordHolds puts the approvals the run now waits for where an approver finds
 // them. It is done once the run is paused, so that a run which fails instead
-// leaves none behind.
-func recordHolds(ctx context.Context, open []*waitingCall) error {
+// leaves none behind. When one cannot be recorded, none stays.
+func (r *compositionRun) recordHolds(ctx context.Context, recorder HoldRecorder, open []*waitingCall) error {
+	if recorder == nil {
+		return nil
+	}
 	for _, call := range open {
-		if call.record == nil {
+		if !call.Approval || call.Recorded {
 			continue
 		}
-		if err := call.record(ctx); err != nil {
+		if err := recorder.RecordHold(ctx, &call.Pending); err != nil {
+			r.withdrawHolds(ctx, recorder)
 			return fmt.Errorf("tool %q: %w", call.Pending.ToolName, err)
 		}
+		call.Recorded = true
 	}
 	return nil
+}
+
+// withdrawHolds takes back the approvals the run still waits for: it has failed,
+// and nothing would come of them.
+func (r *compositionRun) withdrawHolds(ctx context.Context, recorder HoldRecorder) {
+	if recorder == nil {
+		return
+	}
+	ctx = context.WithoutCancel(ctx) // the run may have failed because ctx ended
+	for _, w := range r.Waiting {
+		for i := range w.Calls {
+			if c := &w.Calls[i]; c.Recorded && c.Answer == nil {
+				recorder.WithdrawHold(ctx, c.ID)
+			}
+		}
+	}
 }
 
 // standIns are results for the calls of held that the run, paused again, still
@@ -327,9 +359,12 @@ func (deps *CompositionExecutorDeps) runAttempt(
 ) (json.RawMessage, []types.Message, error) {
 	own := *deps
 	own.CallOrigin.StepAttempt = run.ID + "/" + a.Key()
-	holds := &stepHolds{run: run, key: a.Key(), recordHold: deps.RecordHold}
+	holds := &stepHolds{run: run, key: a.Key(), pause: 1, emitter: deps.Emitter}
+	if answered != nil {
+		holds.pause = answered.Pause + 1
+	}
 	switch {
-	case deps.RecordHold != nil && deps.ApprovalChecker != nil:
+	case deps.HoldRecorder != nil && deps.ApprovalChecker != nil:
 		own.ApprovalGate, own.ApprovalChecker = nil, holds.check(deps.ApprovalChecker)
 	case deps.ApprovalGate != nil:
 		own.ApprovalGate = func(
@@ -360,16 +395,22 @@ func (deps *CompositionExecutorDeps) runAttempt(
 // stepHolds makes the calls an attempt holds part of a run. A nil one, in an
 // executor without a run, holds none: the step fails.
 type stepHolds struct {
-	run        *compositionRun
-	key        string
-	recordHold RecordHoldFunc
+	run     *compositionRun
+	key     string
+	pause   int // the pause a call held now belongs to
+	emitter *events.Emitter
 
 	mu       sync.Mutex
 	approval map[string]bool // the calls (heldCall) the approval check held
 }
 
+func (h *stepHolds) call(providerID, tool string, args map[string]any) string {
+	return heldCall(h.key, h.pause, providerID, tool, args)
+}
+
+// name is the ID a held call is answered by.
 func (h *stepHolds) name(providerID, tool string, args map[string]any) string {
-	return h.run.nameCall(heldCall(h.key, providerID, tool, args), providerID)
+	return h.run.nameCall(h.call(providerID, tool, args), providerID)
 }
 
 // check is checker, remembering what it held.
@@ -382,7 +423,7 @@ func (h *stepHolds) check(checker tools.ApprovalChecker) tools.ApprovalChecker {
 			if h.approval == nil {
 				h.approval = map[string]bool{}
 			}
-			h.approval[heldCall(h.key, id, name, args)] = true
+			h.approval[h.call(id, name, args)] = true
 		}
 		return info
 	}
@@ -396,7 +437,7 @@ func (h *stepHolds) hold(pending []tools.PendingToolExecution) error {
 	calls := make([]waitingCall, len(pending))
 	for i := range pending {
 		p := pending[i]
-		providerID, call := p.CallID, heldCall(h.key, p.CallID, p.ToolName, p.Args)
+		providerID, call := p.CallID, h.call(p.CallID, p.ToolName, p.Args)
 		p.CallID = h.run.nameCall(call, providerID)
 		p.RawArgs = types.NormalizeRawMessage(p.RawArgs)
 		if p.ToolResult.Name == "" {
@@ -407,12 +448,27 @@ func (h *stepHolds) hold(pending []tools.PendingToolExecution) error {
 			p.ToolResult = types.NewTextToolResult(p.CallID, p.ToolName, text)
 		}
 		p.ToolResult.ID = p.CallID
-		calls[i] = waitingCall{ID: p.CallID, CallID: providerID, Pending: p}
-		if h.recordHold != nil && h.approval[call] {
-			calls[i].record = func(ctx context.Context) error { return h.recordHold(ctx, &p) }
-		}
+		calls[i] = waitingCall{ID: p.CallID, CallID: providerID, Pending: p, Approval: h.approval[call]}
 	}
-	return &callsPendingError{calls: calls}
+	return &callsPendingError{calls: calls, pause: h.pause}
+}
+
+// announce emits tool.client.request for a tool step's call that waits for a
+// client, as a tool loop does for its own.
+func (h *stepHolds) announce(held error) {
+	var pending *callsPendingError
+	if h.emitter == nil || !errors.As(held, &pending) {
+		return
+	}
+	for i := range pending.calls {
+		p := &pending.calls[i].Pending
+		data := &events.ClientToolRequestData{CallID: p.CallID, ToolName: p.ToolName, Args: p.Args}
+		if p.PendingInfo != nil {
+			data.ConsentMsg = p.PendingInfo.Message
+			data.Categories, _ = p.PendingInfo.Metadata["categories"].([]string)
+		}
+		h.emitter.ClientToolRequest(data)
+	}
 }
 
 // answeredToolStep is the outcome of a tool step whose call was answered.
@@ -434,6 +490,11 @@ func answeredToolStep(step *composition.Step, answer *callAnswer) (json.RawMessa
 	}
 	if len(given.Result) > 0 {
 		return given.Result, nil
+	}
+	// Parts, or an answer read back from the history, have only their text.
+	text := strings.TrimSpace(answer.Result.GetTextContent())
+	if (strings.HasPrefix(text, "{") || strings.HasPrefix(text, "[")) && json.Valid([]byte(text)) {
+		return json.RawMessage(text), nil
 	}
 	return json.Marshal(answer.Result.GetTextContent())
 }
@@ -484,12 +545,10 @@ func (l *llmAttempt) goOn(policy *pipeline.ToolPolicy) (*types.Message, error) {
 			rounds++
 		}
 	}
-	for i := range l.answered.Calls {
-		c := &l.answered.Calls[i]
-		rejected := c.Answer.Given != nil && c.Answer.Given.Rejected
-		if policy.StopOnTool != "" && c.Pending.ToolName == policy.StopOnTool && !rejected {
-			return last, nil
-		}
+	if policy.StopOnTool != "" && last != nil && slices.ContainsFunc(last.ToolCalls, func(tc types.MessageToolCall) bool {
+		return tc.Name == policy.StopOnTool && !l.refused(tc.ID)
+	}) {
+		return last, nil
 	}
 	if policy.MaxRounds > 0 {
 		if rounds >= policy.MaxRounds {
@@ -498,6 +557,22 @@ func (l *llmAttempt) goOn(policy *pipeline.ToolPolicy) (*types.Message, error) {
 		policy.MaxRounds -= rounds
 	}
 	return nil, nil //nolint:nilnil // as above
+}
+
+// refused reports whether the call id of the round that waited did not run: its
+// approval was rejected, or the round refused it.
+func (l *llmAttempt) refused(id string) bool {
+	for i := range l.answered.Calls {
+		if c := &l.answered.Calls[i]; c.CallID == id {
+			return c.Answer.Given != nil && c.Answer.Given.Rejected
+		}
+	}
+	for i := len(l.answered.Transcript) - 1; i >= 0 && l.answered.Transcript[i].Role == core.RoleTool; i-- {
+		if r := l.answered.Transcript[i].ToolResult; r != nil && r.ID == id {
+			return r.ErrorType == types.ToolErrorApproval
+		}
+	}
+	return false
 }
 
 // hold is the error of an attempt whose loop ended on pending calls.

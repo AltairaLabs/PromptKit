@@ -211,6 +211,7 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
   - [func \(r \*HashRouter\) RegisterOutput\(name string, output chan\<\- StreamElement\)](<#HashRouter.RegisterOutput>)
 - [type HeardReplies](<#HeardReplies>)
   - [func NewHeardReplies\(\) \*HeardReplies](<#NewHeardReplies>)
+- [type HoldRecorder](<#HoldRecorder>)
 - [type ImageData](<#ImageData>)
   - [func \(d \*ImageData\) EnsureLoaded\(ctx context.Context, store storage.MediaStorageService\) \(\[\]byte, error\)](<#ImageData.EnsureLoaded>)
   - [func \(d \*ImageData\) Externalize\(ctx context.Context, store storage.MediaStorageService, metadata \*storage.MediaMetadata\) error](<#ImageData.Externalize>)
@@ -352,7 +353,6 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
 - [type RealtimePacing](<#RealtimePacing>)
 - [type RealtimeSlot](<#RealtimeSlot>)
 - [type ReasoningDelta](<#ReasoningDelta>)
-- [type RecordHoldFunc](<#RecordHoldFunc>)
 - [type RecordingPosition](<#RecordingPosition>)
 - [type RecordingStage](<#RecordingStage>)
   - [func NewRecordingStage\(store events.EventStore, config RecordingStageConfig\) \*RecordingStage](<#NewRecordingStage>)
@@ -865,7 +865,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L309>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L314>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1711,7 +1711,7 @@ type CompactionStrategy interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L72-L246>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L72-L245>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -1792,11 +1792,10 @@ type CompositionExecutorDeps struct {
     // call it refuses does not run.
     ApprovalGate tools.ApprovalGate
 
-    // RecordHold, when set with ApprovalChecker, has a CompositionStage ask
+    // HoldRecorder, when set with ApprovalChecker, has a CompositionStage ask
     // ApprovalChecker instead of ApprovalGate, and record what it holds only once
-    // the composition has paused: a run that fails instead leaves no approval
-    // waiting. An error from it fails the run.
-    RecordHold RecordHoldFunc
+    // the composition has paused: a run that fails leaves no approval waiting.
+    HoldRecorder HoldRecorder
 
     // CallRate is the enclosing conversation's call-rate window
     // (ProviderConfig.CallRate). Every step's provider stage counts in it, so
@@ -3377,6 +3376,21 @@ func NewHeardReplies() *HeardReplies
 ```
 
 NewHeardReplies returns an empty HeardReplies.
+
+<a name="HoldRecorder"></a>
+## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L249-L255>)
+
+HoldRecorder keeps the calls a composition's steps hold for approval where an approver finds them, as ApprovalGate does those of a tool loop.
+
+```go
+type HoldRecorder interface {
+    // RecordHold records a held call, under the ID it is answered by
+    // (held.CallID). An error fails the run.
+    RecordHold(ctx context.Context, held *tools.PendingToolExecution) error
+    // WithdrawHold removes a recorded call whose run has failed.
+    WithdrawHold(ctx context.Context, callID string)
+}
+```
 
 <a name="ImageData"></a>
 ## type [ImageData](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/element.go#L280-L294>)
@@ -4987,7 +5001,7 @@ type ProviderBudgetedCompaction interface {
 ```
 
 <a name="ProviderConfig"></a>
-## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L215-L462>)
+## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L215-L467>)
 
 ProviderConfig contains configuration for the provider stage.
 
@@ -5107,6 +5121,11 @@ type ProviderConfig struct {
     // ToolResultMessages element, continue it. Nil (default) executes every
     // tool normally.
     ApprovalChecker tools.ApprovalChecker
+
+    // HeldCallID, when set, gives the ID a call that waits for a client is
+    // answered by, for its tool.client.request event. A composition sets it for
+    // its steps, whose models may give two calls the same ID. Nil: the call's own.
+    HeldCallID func(providerID, tool string, args map[string]any) string
 
     // ApprovalGate, when set, is the approval gate and ApprovalChecker is not
     // consulted. It holds a call as ApprovalChecker does, and can also refuse
@@ -5243,7 +5262,7 @@ type ProviderConfig struct {
 ```
 
 <a name="ProviderConfig.ApplyCallParams"></a>
-### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L494>)
+### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L499>)
 
 ```go
 func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
@@ -5252,7 +5271,7 @@ func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
 ApplyCallParams sets c's sampling fields from a prompt's resolved parameters \(prompt.Registry.CallParameters\).
 
 <a name="ProviderConfig.CallParams"></a>
-### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L484>)
+### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L489>)
 
 ```go
 func (c *ProviderConfig) CallParams() prompt.CallParams
@@ -5313,7 +5332,7 @@ func NewProviderStageWithTurnState(provider providers.Provider, toolRegistry *to
 NewProviderStageWithTurnState creates a provider stage that sources system\_prompt, allowed\_tools, and provider\-bound metadata from the shared \*TurnState. Pass nil for ad\-hoc / test usage where TurnState is not wired.
 
 <a name="ProviderStage.Process"></a>
-### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L886-L890>)
+### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L892-L896>)
 
 ```go
 func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -5322,7 +5341,7 @@ func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement,
 Process executes the LLM provider call and handles tool execution.
 
 <a name="ProviderStage.RunsToolCalls"></a>
-### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L550>)
+### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L555>)
 
 ```go
 func (s *ProviderStage) RunsToolCalls() bool
@@ -5568,15 +5587,6 @@ type ReasoningDelta struct {
     Text   string
     Opaque []types.OpaqueReasoning
 }
-```
-
-<a name="RecordHoldFunc"></a>
-## type [RecordHoldFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L250>)
-
-RecordHoldFunc records a call held for approval, under the ID it is answered by \(held.CallID\), where ApprovalGate would have.
-
-```go
-type RecordHoldFunc func(ctx context.Context, held *tools.PendingToolExecution) error
 ```
 
 <a name="RecordingPosition"></a>

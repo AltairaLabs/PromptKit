@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
@@ -38,8 +37,7 @@ func answerMessage(
 	history []types.Message, res *sdktools.ToolResolution, result types.MessageToolResult,
 ) types.Message {
 	msg := types.NewToolResultMessage(result)
-	last := slices.IndexFunc(history, func(m types.Message) bool { return m.Meta[types.MetaCompositionRun] != nil })
-	if last < 0 {
+	if !pausedOnComposition(history) {
 		return msg
 	}
 	msg.SetCallAnswer(&types.CallAnswer{
@@ -47,6 +45,17 @@ func answerMessage(
 		Budget: errors.Is(res.Error, limits.ErrBudgetExhausted), Limit: limits.ExhaustedLimit(res.Error),
 	})
 	return msg
+}
+
+// pausedOnComposition reports whether the last assistant message in history, whose
+// calls are being answered, holds a paused composition.
+func pausedOnComposition(history []types.Message) bool {
+	for i := len(history) - 1; i >= 0; i-- {
+		if history[i].Role == roleAssistant {
+			return history[i].Meta[types.MetaCompositionRun] != nil
+		}
+	}
+	return false
 }
 
 // continuedResult is the tool result Continue and ContinueDuplex give the

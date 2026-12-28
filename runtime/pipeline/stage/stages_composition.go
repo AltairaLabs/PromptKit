@@ -152,6 +152,7 @@ func (t *compositionTurn) take(elem StreamElement) error {
 		return t.answer(elem)
 	default:
 		t.executed = true
+		t.held, t.answers = nil, nil // a run paused before is abandoned
 		run, err := newCompositionRun(t.stage.comp, compositionInput(msg))
 		if err != nil {
 			return err
@@ -210,13 +211,14 @@ func (t *compositionTurn) run(run *compositionRun, before ...StreamElement) erro
 	result, open, err := t.stage.execute(t.ctx, run)
 	from := t.stage.collected.take()
 	if err != nil {
+		run.withdrawHolds(t.ctx, t.stage.deps.HoldRecorder)
 		return err
 	}
 	if len(open) == 0 {
 		t.held = nil
 		return t.send(append(before, NewMessageElement(t.stage.resultMessage(result, &from)))...)
 	}
-	if err = recordHolds(t.ctx, open); err != nil {
+	if err = run.recordHolds(t.ctx, t.stage.deps.HoldRecorder, open); err != nil {
 		return fmt.Errorf("composition %q: %w", t.stage.name, err)
 	}
 	before = append(before, standIns(t.held, open)...)

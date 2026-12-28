@@ -328,6 +328,11 @@ type ProviderConfig struct {
 	// tool normally.
 	ApprovalChecker tools.ApprovalChecker
 
+	// HeldCallID, when set, gives the ID a call that waits for a client is
+	// answered by, for its tool.client.request event. A composition sets it for
+	// its steps, whose models may give two calls the same ID. Nil: the call's own.
+	HeldCallID func(providerID, tool string, args map[string]any) string
+
 	// ApprovalGate, when set, is the approval gate and ApprovalChecker is not
 	// consulted. It holds a call as ApprovalChecker does, and can also refuse
 	// it: a call it returns an error for does not execute, the model is given
@@ -643,6 +648,7 @@ func (s *ProviderStage) runner() *ToolRunner {
 		cfg = ToolRunnerConfig{
 			ApprovalGate:    s.config.ApprovalGate,
 			ApprovalChecker: s.config.ApprovalChecker,
+			HeldCallID:      s.config.HeldCallID,
 			Caller:          s.config.Caller,
 			Origin:          s.config.CallOrigin,
 			ToolGrants:      s.config.ToolGrants,

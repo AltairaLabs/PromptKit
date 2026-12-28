@@ -145,11 +145,10 @@ type CompositionExecutorDeps struct {
 	// call it refuses does not run.
 	ApprovalGate tools.ApprovalGate
 
-	// RecordHold, when set with ApprovalChecker, has a CompositionStage ask
+	// HoldRecorder, when set with ApprovalChecker, has a CompositionStage ask
 	// ApprovalChecker instead of ApprovalGate, and record what it holds only once
-	// the composition has paused: a run that fails instead leaves no approval
-	// waiting. An error from it fails the run.
-	RecordHold RecordHoldFunc
+	// the composition has paused: a run that fails leaves no approval waiting.
+	HoldRecorder HoldRecorder
 
 	// CallRate is the enclosing conversation's call-rate window
 	// (ProviderConfig.CallRate). Every step's provider stage counts in it, so
@@ -245,9 +244,15 @@ type CompositionExecutorDeps struct {
 	collected *turnCollector
 }
 
-// RecordHoldFunc records a call held for approval, under the ID it is answered by
-// (held.CallID), where ApprovalGate would have.
-type RecordHoldFunc func(ctx context.Context, held *tools.PendingToolExecution) error
+// HoldRecorder keeps the calls a composition's steps hold for approval where an
+// approver finds them, as ApprovalGate does those of a tool loop.
+type HoldRecorder interface {
+	// RecordHold records a held call, under the ID it is answered by
+	// (held.CallID). An error fails the run.
+	RecordHold(ctx context.Context, held *tools.PendingToolExecution) error
+	// WithdrawHold removes a recorded call whose run has failed.
+	WithdrawHold(ctx context.Context, callID string)
+}
 
 // stepCallRecorder is the WorkflowStateResolver a step's provider stage runs
 // with when the composition counts its calls: it reports no handoff and no
@@ -470,7 +475,9 @@ func (deps CompositionExecutorDeps) runToolStep(
 	}
 	if res.Status == tools.ToolStatusPending {
 		if holds != nil {
-			return nil, holdToolStep(call.Name, call.Args, holds, res.PendingInfo)
+			err := holdToolStep(call.Name, call.Args, holds, res.PendingInfo)
+			holds.announce(err)
+			return nil, err
 		}
 		// Another attempt meets the same hold: not retried.
 		return nil, &toolStepHeldError{err: fmt.Errorf("%w: a tool step cannot wait for approval", errToolFailed)}
@@ -621,6 +628,10 @@ func (deps CompositionExecutorDeps) execLLM(
 	cfg, err := deps.stepProviderConfig(step, provider)
 	if err != nil {
 		return nil, nil, err
+	}
+
+	if attempt != nil {
+		cfg.HeldCallID = attempt.holds.name
 	}
 
 	policy := stepToolPolicy(step, deps.ToolPolicy, deps.Limits)

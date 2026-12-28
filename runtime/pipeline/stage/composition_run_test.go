@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -119,10 +120,22 @@ func TestCompositionStage_PausedRun(t *testing.T) {
 		_, err := process(t, cs, fromHistory(user), fromHistory(held), NewMessageElement(&failed))
 		require.EqualError(t, err, `composition "comp": step "a": tool "pay": tool reported failure: rejected by user`)
 	})
+	t.Run("a refusal a failed continuation left still stands", func(t *testing.T) {
+		refusal := answerTo(id, "Tool rejected: no")
+		refusal.SetCallAnswer(&types.CallAnswer{Rejected: true, Result: json.RawMessage(`"raw"`)})
+		sent, err := process(t, cs, fromHistory(user), fromHistory(held), NewMessageElement(&refusal))
+		require.Error(t, err)
+		stored := sent[2].Message
+		assert.NotContains(t, fmt.Sprint(stored.Meta), "raw")
+		other := answerTo("other", "x")
+		_, err = process(t, cs, fromHistory(user), fromHistory(held), fromHistory(stored), NewMessageElement(&other))
+		require.ErrorContains(t, err, "Tool rejected: no")
+	})
 	t.Run("a new message starts a new run", func(t *testing.T) {
 		sent, err := process(t, cs, fromHistory(user), fromHistory(held), NewMessageElement(user))
 		require.NoError(t, err)
-		assert.NotEqual(t, id, sent[len(sent)-1].Meta.PendingTools[0].CallID)
+		require.Len(t, sent, 5, "history, the message, and the new pause: nothing for the abandoned one")
+		assert.NotEqual(t, id, sent[4].Meta.PendingTools[0].CallID)
 	})
 }
 
@@ -256,7 +269,8 @@ func TestCompositionStage_AnsweredToolStepKeepsTheResult(t *testing.T) {
 		sent, err := process(t, cs, fromHistory(user), fromHistory(held), NewMessageElement(&answer))
 		require.NoError(t, err)
 		assert.Equal(t, want, sent[3].Message.Content)
-		assert.Empty(t, sent[2].Message.Meta)
+		assert.NotContains(t, fmt.Sprint(sent[2].Message.Meta), "id", "the result as given is not stored")
+		assert.NotContains(t, fmt.Sprint(sent[2].Message.Meta), "42")
 	}
 }
 
@@ -296,41 +310,68 @@ func TestCompositionStage_RefusedToolStepIsNotRetried(t *testing.T) {
 	}
 }
 
+// holdLog is a HoldRecorder that keeps what is recorded, up to room holds.
+type holdLog struct {
+	room int
+	held []string
+}
+
+func (l *holdLog) RecordHold(_ context.Context, held *tools.PendingToolExecution) error {
+	if len(l.held) == l.room {
+		return errors.New("store full")
+	}
+	l.held = append(l.held, held.CallID)
+	return nil
+}
+
+func (l *holdLog) WithdrawHold(_ context.Context, id string) {
+	l.held = slices.DeleteFunc(l.held, func(held string) bool { return held == id })
+}
+
 // What an approval check holds is recorded when the run pauses, under the ID it
-// is answered by. A run that fails instead leaves nothing behind.
+// is answered by. A run that fails, then or later, leaves nothing behind.
 func TestCompositionStage_RecordsHoldsOfAPausedRunOnly(t *testing.T) {
-	cs, _ := heldTool(t)
-	var recorded []string
-	cs.deps.ApprovalGate = nil
-	cs.deps.ApprovalChecker = func(_ context.Context, id, _ string, _ map[string]any) *tools.PendingToolInfo {
-		assert.Empty(t, id, "a tool step's call has no model's ID")
-		return &tools.PendingToolInfo{Reason: "r"}
-	}
-	cs.deps.RecordHold = func(_ context.Context, held *tools.PendingToolExecution) error {
-		recorded = append(recorded, held.CallID)
-		return nil
-	}
 	user := &types.Message{Role: core.RoleUser, Content: `{}`}
+	pay := func(id string) *composition.Step {
+		return &composition.Step{ID: id, Kind: composition.KindTool, Tool: "pay", Args: map[string]any{"n": id}}
+	}
+	stageOf := func(log *holdLog, branches ...*composition.Step) *CompositionStage {
+		cs, _ := heldTool(t)
+		cs.deps.ApprovalGate = nil
+		cs.deps.ApprovalChecker = func(_ context.Context, id, _ string, _ map[string]any) *tools.PendingToolInfo {
+			assert.Empty(t, id, "a tool step's call has no model's ID")
+			return &tools.PendingToolInfo{Reason: "r"}
+		}
+		cs.deps.HoldRecorder = log
+		cs.comp.Steps = []*composition.Step{{ID: "both", Kind: composition.KindParallel, Branches: branches,
+			Reduce: &composition.Reducer{Strategy: "append", Into: "o"}}}
+		return cs
+	}
+
+	log := &holdLog{room: 2}
+	cs := stageOf(log, pay("a"), pay("b"))
 	sent, err := process(t, cs, NewMessageElement(user))
 	require.NoError(t, err)
-	assert.Equal(t, []string{sent[2].Meta.PendingTools[0].CallID}, recorded)
+	pending := sent[2].Meta.PendingTools
+	assert.Equal(t, []string{pending[0].CallID, pending[1].CallID}, log.held)
 
-	cs.deps.RecordHold = func(context.Context, *tools.PendingToolExecution) error { return errors.New("store down") }
-	_, err = process(t, cs, NewMessageElement(user))
-	require.EqualError(t, err, `composition "comp": tool "pay": store down`)
-
-	recorded = nil
-	cs.deps.RecordHold = func(_ context.Context, held *tools.PendingToolExecution) error {
-		recorded = append(recorded, held.CallID)
-		return nil
-	}
-	cs.comp.Steps = []*composition.Step{
-		{ID: "both", Kind: composition.KindParallel, Reduce: &composition.Reducer{Strategy: "append", Into: "o"},
-			Branches: []*composition.Step{cs.comp.Steps[0], {ID: "b", Kind: composition.KindPrompt, PromptTask: "none"}}},
-	}
-	_, err = process(t, cs, NewMessageElement(user))
+	rejection := answerTo(pending[0].CallID, "no")
+	rejection.SetCallAnswer(&types.CallAnswer{Rejected: true})
+	log.held = log.held[1:] // as the approver's answer takes it
+	_, err = process(t, cs, fromHistory(user), fromHistory(sent[1].Message), NewMessageElement(&rejection))
 	require.Error(t, err)
-	assert.Empty(t, recorded)
+	assert.Empty(t, log.held, "the run failed: its other approval is withdrawn")
+
+	log = &holdLog{room: 1}
+	_, err = process(t, stageOf(log, pay("a"), pay("b")), NewMessageElement(user))
+	require.EqualError(t, err, `composition "comp": tool "pay": store full`)
+	assert.Empty(t, log.held)
+
+	log = &holdLog{room: 2}
+	broken := &composition.Step{ID: "b", Kind: composition.KindPrompt, PromptTask: "none"}
+	_, err = process(t, stageOf(log, pay("a"), broken), NewMessageElement(user))
+	require.Error(t, err)
+	assert.Empty(t, log.held)
 }
 
 // The rounds an agent step ran before a pause count toward its limit, and an
@@ -338,12 +379,15 @@ func TestCompositionStage_RecordsHoldsOfAPausedRunOnly(t *testing.T) {
 func TestLLMAttempt_GoOn(t *testing.T) {
 	transcript := []types.Message{
 		{Role: core.RoleUser}, {Role: core.RoleAssistant, Content: "one"}, {Role: core.RoleTool},
-		{Role: core.RoleAssistant, Content: "two"},
+		{Role: core.RoleAssistant, Content: "two", ToolCalls: []types.MessageToolCall{
+			{ID: "c1", Name: "submit"}, {ID: "c2", Name: "look"}, {ID: "c3", Name: "blocked"}}},
+		types.NewToolResultMessage(types.NewTextToolResult("c2", "look", "seen")),
+		types.NewToolResultMessage(types.MessageToolResult{ID: "c3", ErrorType: types.ToolErrorApproval}),
 	}
 	attempt := func(rejected bool) *llmAttempt {
 		return &llmAttempt{answered: &waitingCalls{Transcript: transcript, Calls: []waitingCall{{
-			Pending: tools.PendingToolExecution{ToolName: "submit"},
-			Answer:  &callAnswer{Given: &types.CallAnswer{Rejected: rejected}},
+			CallID: "c1", Pending: tools.PendingToolExecution{ToolName: "submit"},
+			Answer: &callAnswer{Given: &types.CallAnswer{Rejected: rejected}},
 		}}}}
 	}
 	policy := &pipeline.ToolPolicy{MaxRounds: 5}
@@ -365,6 +409,13 @@ func TestLLMAttempt_GoOn(t *testing.T) {
 	reply, err = attempt(true).goOn(&pipeline.ToolPolicy{MaxRounds: 5, StopOnTool: "submit"})
 	require.NoError(t, err)
 	assert.Nil(t, reply, "a refused call did not run")
+
+	// The tool that ends the step may be one that ran beside the held call.
+	for tool, ends := range map[string]bool{"look": true, "blocked": false} {
+		reply, err = attempt(false).goOn(&pipeline.ToolPolicy{MaxRounds: 5, StopOnTool: tool})
+		require.NoError(t, err)
+		assert.Equal(t, ends, reply != nil, tool)
+	}
 }
 
 // Calls that share an ID, or have none, are told apart by what they ask.
@@ -383,6 +434,8 @@ func TestCompositionRun_NamesEachHeldCall(t *testing.T) {
 	}
 	assert.Len(t, names, 4)
 	assert.True(t, names["c1"], "the first keeps the ID its model gave it")
+	again := &stepHolds{run: run, key: "s#1", pause: 1}
+	assert.False(t, names[again.name("c1", "pay", map[string]any{"to": "ann"})], "the same call made after an answer is another")
 }
 
 // A pause stores no model reasoning, and arguments that are no JSON are stored
