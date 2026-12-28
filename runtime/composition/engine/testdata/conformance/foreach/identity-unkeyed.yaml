@@ -1,0 +1,17 @@
+description: Without a key, an iteration is identified by its zero-based index.
+pack: pack.yaml
+composition: append_unkeyed
+input:
+  services:
+    - { name: api, repo: r/api }
+    - { name: web, repo: r/web }
+    - { name: db, repo: r/db }
+outputs:
+  "builds[0]": { service: api }
+  "builds[1]": { service: web }
+  "builds[2]": { service: db }
+expect:
+  status: succeeded
+  started: ["builds[0]", "builds[1]", "builds[2]"]
+  step_output:
+    builds: { reports: [{ service: api }, { service: web }, { service: db }] }

@@ -121,7 +121,15 @@ func (e *Engine) runStep(
 		}
 		return "", nil
 	case composition.KindParallel:
-		out, err := e.runParallel(ctx, step, scope)
+		out, err := e.runParallel(ctx, step, scope, "")
+		if err != nil {
+			return "", fmt.Errorf("step %q: %w", step.ID, err)
+		}
+		scope[step.ID] = map[string]any{scopeOutputKey: out}
+		status[step.ID] = statusCompleted
+		return step.ID, nil
+	case composition.KindForeach:
+		out, err := e.runForeach(ctx, step, scope)
 		if err != nil {
 			return "", fmt.Errorf("step %q: %w", step.ID, err)
 		}
@@ -129,7 +137,7 @@ func (e *Engine) runStep(
 		status[step.ID] = statusCompleted
 		return step.ID, nil
 	case composition.KindPrompt, composition.KindAgent, composition.KindTool:
-		out, err := e.runLeaf(ctx, step, scope)
+		out, err := e.runLeaf(ctx, step, scope, nil)
 		if err != nil {
 			return "", fmt.Errorf("step %q: %w", step.ID, err)
 		}
@@ -163,7 +171,11 @@ func shouldSkip(step *composition.Step, status map[string]stepStatus) bool {
 }
 
 // runLeaf resolves a leaf step's input/args, executes it, and decodes the output.
-func (e *Engine) runLeaf(ctx context.Context, step *composition.Step, scope Scope) (any, error) {
+// onFailure, when set, is called if the execution fails, before the recorder is
+// told: whatever it stops has stopped by the time the failure can be observed.
+func (e *Engine) runLeaf(
+	ctx context.Context, step *composition.Step, scope Scope, onFailure func(),
+) (any, error) {
 	var raw any
 	if step.Kind == composition.KindTool {
 		raw = step.Args
@@ -184,6 +196,9 @@ func (e *Engine) runLeaf(ctx context.Context, step *composition.Step, scope Scop
 	}
 	out, attempt, execErr := e.execWithRetry(ctx, step, resolvedJSON)
 	execErr = withLimitCause(ctx, execErr)
+	if execErr != nil && onFailure != nil {
+		onFailure()
+	}
 	if e.recorder != nil {
 		e.recorder.RecordStepCompleted(step.ID, kind, resolvedJSON, out, attempt, execErr)
 	}
@@ -227,30 +242,38 @@ type NonRetryable interface {
 }
 
 // execWithRetry invokes the executor, retrying per the step's retry modifier
-// (see retryAttempts). An attempt that fails as budget_exhausted
-// (limits.ErrBudgetExhausted) is never retried: another attempt would spend
-// past the limit (RFC 0020). Nor is one whose error is NonRetryable. Returns the raw output, the number of attempts
-// actually made, and any error; the last error propagates. Used by runLeaf,
-// so parallel branches inherit retry too.
+// (see retryAttempts and withRetry). Used by runLeaf, so parallel branches
+// inherit retry too.
 func (e *Engine) execWithRetry(
 	ctx context.Context, step *composition.Step, input json.RawMessage,
 ) (json.RawMessage, int, error) {
-	attempts := e.retryAttempts(step)
+	return withRetry(ctx, e.retryAttempts(step), func() (json.RawMessage, error) {
+		return e.exec(ctx, step, input)
+	})
+}
+
+// withRetry calls fn until it succeeds, at most attempts times. An attempt that
+// fails as budget_exhausted (limits.ErrBudgetExhausted) is never retried:
+// another attempt would spend past the limit (RFC 0020). Nor is one whose error
+// is NonRetryable. Returns fn's output, the number of attempts actually made,
+// and any error; the last error propagates.
+func withRetry[T any](ctx context.Context, attempts int, fn func() (T, error)) (T, int, error) {
+	var none T
 	var lastErr error
 	for i := 0; i < attempts; i++ {
 		if err := ctx.Err(); err != nil {
-			return nil, i + 1, err
+			return none, i + 1, err
 		}
-		out, err := e.exec(ctx, step, input)
+		out, err := fn()
 		if err == nil {
 			return out, i + 1, nil
 		}
 		if !retryable(err) {
-			return nil, i + 1, err
+			return none, i + 1, err
 		}
 		lastErr = err
 	}
-	return nil, attempts, lastErr
+	return none, attempts, lastErr
 }
 
 // retryable reports whether another attempt may fix err: it matches neither
@@ -334,16 +357,23 @@ func (e *Engine) runBranch(step *composition.Step, scope Scope, status map[strin
 }
 
 // runParallel runs each branch concurrently, collects outputs in branch order,
-// and reduces them. Branches must be leaf steps (prompt|agent|tool); nested
-// branch/parallel inside a parallel is out of scope for v1 and is rejected.
+// and reduces them. Branches must be leaf steps (prompt|agent|tool) or, outside
+// a foreach, a foreach; a nested branch/parallel is out of scope for v1 and is
+// rejected.
+//
+// identityPrefix goes ahead of each branch's id in the identity it runs and is
+// recorded under: "" for a step of the composition, "builds[api]." inside a
+// foreach (RFC 0018). The reducer names outputs by the branch id alone.
 //
 // Semantics: a branch error does NOT cancel its siblings — all branches run to
 // completion and every error is surfaced together via errors.Join. The goroutine
 // count equals the (author-bounded) branch count; cancellation responsiveness
 // depends on the injected executor honoring ctx (the engine does not poll it).
-func (e *Engine) runParallel(ctx context.Context, step *composition.Step, scope Scope) (any, error) {
-	if step.Reduce == nil {
-		return nil, errors.New("missing reducer")
+func (e *Engine) runParallel(
+	ctx context.Context, step *composition.Step, scope Scope, identityPrefix string,
+) (any, error) {
+	if err := checkReducer(step.Reduce); err != nil {
+		return nil, err
 	}
 	outs := make([]NamedOutput, len(step.Branches))
 	errs := make([]error, len(step.Branches))
@@ -353,11 +383,7 @@ func (e *Engine) runParallel(ctx context.Context, step *composition.Step, scope 
 		wg.Add(1)
 		go func(i int, branch *composition.Step) {
 			defer wg.Done()
-			if branch.Kind == composition.KindBranch || branch.Kind == composition.KindParallel {
-				errs[i] = fmt.Errorf("branch %q: nested %s not supported in a parallel step", branch.ID, branch.Kind)
-				return
-			}
-			out, err := e.runLeaf(ctx, branch, scope)
+			out, err := e.runBranchStep(ctx, branch, scope, identityPrefix)
 			if err != nil {
 				errs[i] = fmt.Errorf("branch %q: %w", branch.ID, err)
 				return
@@ -375,4 +401,22 @@ func (e *Engine) runParallel(ctx context.Context, step *composition.Step, scope 
 	}
 	merged := reduce(step.Reduce, outs)
 	return map[string]any{step.Reduce.Into: merged}, nil
+}
+
+// runBranchStep runs one branch of a parallel step, under its id with
+// identityPrefix ahead of it. A foreach runs only where there is no prefix:
+// RFC 0018 does not allow one inside another.
+func (e *Engine) runBranchStep(
+	ctx context.Context, branch *composition.Step, scope Scope, identityPrefix string,
+) (any, error) {
+	switch {
+	case branch.Kind == composition.KindForeach && identityPrefix == "":
+		return e.runForeach(ctx, branch, scope)
+	case branch.Kind == composition.KindBranch, branch.Kind == composition.KindParallel,
+		branch.Kind == composition.KindForeach:
+		return nil, fmt.Errorf("nested %s not supported in a parallel step", branch.Kind)
+	}
+	named := *branch
+	named.ID = identityPrefix + branch.ID
+	return e.runLeaf(ctx, &named, scope, nil)
 }

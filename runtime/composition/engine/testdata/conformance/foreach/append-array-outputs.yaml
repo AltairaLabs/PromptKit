@@ -1,0 +1,17 @@
+description: append adds one element per output. Array outputs are not spliced in.
+pack: pack.yaml
+composition: append
+input:
+  services:
+    - { name: api, repo: r/api }
+    - { name: web, repo: r/web }
+    - { name: db, repo: r/db }
+outputs:
+  "builds[api]": [1, 2]
+  "builds[web]": []
+  "builds[db]": [3]
+expect:
+  status: succeeded
+  started: ["builds[api]", "builds[web]", "builds[db]"]
+  step_output:
+    builds: { reports: [[1, 2], [], [3]] }

@@ -1,0 +1,18 @@
+description: replace returns the output at the last position, not the last to finish.
+pack: pack.yaml
+composition: replace
+input:
+  services:
+    - { name: api, repo: r/api }
+    - { name: web, repo: r/web }
+    - { name: db, repo: r/db }
+outputs:
+  "builds[api]": { service: api }
+  "builds[web]": { service: web }
+  "builds[db]": { service: db }
+completion_order: ["builds[db]", "builds[web]", "builds[api]"]
+expect:
+  status: succeeded
+  started: ["builds[api]", "builds[web]", "builds[db]"]
+  step_output:
+    builds: { last: { service: db } }

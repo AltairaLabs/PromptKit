@@ -1,0 +1,8 @@
+description: An items reference that does not resolve fails the step.
+pack: pack.yaml
+composition: append
+input: {}
+expect:
+  status: failed
+  failed_step: builds
+  started: []

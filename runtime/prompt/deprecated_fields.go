@@ -77,19 +77,30 @@ func (p *Pack) DeprecatedFields() []DeprecatedField {
 }
 
 // deprecatedStepFields reports the deprecated fields steps set, walking into
-// each step's branches.
+// each step's branches and a foreach's inner step.
 func deprecatedStepFields(comp string, steps []*composition.Step, add func(path, field string)) {
 	for _, s := range steps {
 		if s == nil {
 			continue
 		}
 		base := fmt.Sprintf("compositions[%q].steps[%q].", comp, s.ID)
-		if s.Termination != nil && s.Termination.MaxSteps != nil {
-			add(base+"termination."+deprecatedMaxSteps, deprecatedMaxSteps)
-		}
-		if s.Modifiers != nil && s.Modifiers.Retry != nil && s.Modifiers.Retry.MaxAttempts != nil {
-			add(base+"modifiers.retry."+deprecatedMaxAttempts, deprecatedMaxAttempts)
+		deprecatedFieldsOfStep(base, s, add)
+		if inner := composition.InnerStep(s, ""); inner != nil {
+			// It has no id: its path goes through its foreach.
+			deprecatedFieldsOfStep(base+"step.", inner, add)
+			deprecatedStepFields(comp, inner.Branches, add)
 		}
 		deprecatedStepFields(comp, s.Branches, add)
+	}
+}
+
+// deprecatedFieldsOfStep reports the deprecated fields s itself sets, whose
+// path in the pack starts with base.
+func deprecatedFieldsOfStep(base string, s *composition.Step, add func(path, field string)) {
+	if s.Termination != nil && s.Termination.MaxSteps != nil {
+		add(base+"termination."+deprecatedMaxSteps, deprecatedMaxSteps)
+	}
+	if s.Modifiers != nil && s.Modifiers.Retry != nil && s.Modifiers.Retry.MaxAttempts != nil {
+		add(base+"modifiers.retry."+deprecatedMaxAttempts, deprecatedMaxAttempts)
 	}
 }

@@ -27,6 +27,9 @@ const (
 	DefaultMaxRounds         = 50
 	DefaultRetryAttempts     = 3
 	DefaultWorkflowMaxVisits = 100
+	// DefaultForeachConcurrency is the iterations of a composition's foreach
+	// step that run at once.
+	DefaultForeachConcurrency = 4
 )
 
 // Limit names, reported by ExhaustedLimit for the limit a run stopped at.
@@ -51,6 +54,11 @@ type Limits struct {
 	// RetryAttempts is the attempts a step with a retry modifier gets; 0
 	// means DefaultRetryAttempts.
 	RetryAttempts int
+	// ForeachConcurrency bounds how many iterations of one composition foreach
+	// step run at once (RFC 0018); 0 means DefaultForeachConcurrency. An
+	// iteration whose inner step is a parallel runs all its branches together
+	// and counts once. Reaching it delays an iteration; it ends no run.
+	ForeachConcurrency int
 	// WorkflowMaxVisits bounds the total state visits of a workflow run; 0
 	// means DefaultWorkflowMaxVisits.
 	WorkflowMaxVisits int
@@ -81,6 +89,12 @@ func (l Limits) EffectiveAgentStepMaxRounds() int {
 // it is unset.
 func (l Limits) EffectiveRetryAttempts() int {
 	return orDefault(l.RetryAttempts, DefaultRetryAttempts)
+}
+
+// EffectiveForeachConcurrency returns ForeachConcurrency, or
+// DefaultForeachConcurrency when it is unset.
+func (l Limits) EffectiveForeachConcurrency() int {
+	return orDefault(l.ForeachConcurrency, DefaultForeachConcurrency)
 }
 
 // EffectiveWorkflowMaxVisits returns WorkflowMaxVisits, or

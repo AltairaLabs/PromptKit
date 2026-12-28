@@ -1,0 +1,12 @@
+description: Two elements with the same key fail the step before any iteration starts.
+pack: pack.yaml
+composition: append
+input:
+  services:
+    - { name: api, repo: r/api }
+    - { name: web, repo: r/web }
+    - { name: api, repo: r/db }
+expect:
+  status: failed
+  failed_step: builds
+  started: []

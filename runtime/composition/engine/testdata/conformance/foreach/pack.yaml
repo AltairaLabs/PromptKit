@@ -1,0 +1,92 @@
+# Shared pack for the RFC 0018 fixtures. Each fixture names one composition.
+id: foreach-conformance
+name: foreach conformance
+version: 1.0.0
+template_engine: { version: v1, syntax: "{{variable}}" }
+
+prompts:
+  builder: { id: builder, name: Builder, version: 1.0.0, system_template: "Build: {{input}}" }
+
+compositions:
+  append:
+    version: 1
+    steps:
+      - id: builds
+        kind: foreach
+        items: "${input.services}"
+        as: service
+        key: "${service.name}"
+        max_items: 3
+        step: { kind: prompt, prompt_task: builder, input: "${service.repo}" }
+        reduce: { strategy: append, into: reports }
+
+  downstream:
+    version: 1
+    steps:
+      - id: builds
+        kind: foreach
+        items: "${input.services}"
+        as: service
+        key: "${service.name}"
+        step: { kind: prompt, prompt_task: builder, input: "${service.repo}" }
+        reduce: { strategy: append, into: reports }
+      - { id: summary, kind: prompt, prompt_task: builder, input: "${builds.output.reports}" }
+
+  append_unkeyed:
+    version: 1
+    steps:
+      - id: builds
+        kind: foreach
+        items: "${input.services}"
+        as: service
+        step: { kind: prompt, prompt_task: builder, input: "${service.repo}" }
+        reduce: { strategy: append, into: reports }
+
+  replace:
+    version: 1
+    steps:
+      - id: builds
+        kind: foreach
+        items: "${input.services}"
+        as: service
+        key: "${service.name}"
+        step: { kind: prompt, prompt_task: builder, input: "${service.repo}" }
+        reduce: { strategy: replace, into: last }
+
+  barrier:
+    version: 1
+    steps:
+      - id: builds
+        kind: foreach
+        items: "${input.services}"
+        as: service
+        key: "${service.name}"
+        step: { kind: prompt, prompt_task: builder, input: "${service.repo}" }
+        reduce: { strategy: barrier, into: by_name }
+
+  inner_parallel:
+    version: 1
+    steps:
+      - id: per_service
+        kind: foreach
+        items: "${input.services}"
+        as: service
+        key: "${service.name}"
+        step:
+          kind: parallel
+          branches:
+            - { id: build, kind: prompt, prompt_task: builder, input: "${service.repo}" }
+            - { id: test, kind: prompt, prompt_task: builder, input: "${service.repo}" }
+          reduce: { strategy: barrier, into: results }
+        reduce: { strategy: append, into: services }
+
+  parallel_append:
+    version: 1
+    steps:
+      - id: reviews
+        kind: parallel
+        branches:
+          - { id: first, kind: prompt, prompt_task: builder, input: "${input.text}" }
+          - { id: second, kind: prompt, prompt_task: builder, input: "${input.text}" }
+          - { id: third, kind: prompt, prompt_task: builder, input: "${input.text}" }
+        reduce: { strategy: append, into: verdicts }

@@ -21,12 +21,16 @@ on:
     branches: [ main ]
     paths:
       - 'runtime/prompt/schema/**'
+      - 'runtime/composition/engine/testdata/conformance/**'
+      - 'scripts/fetch-conformance-fixtures.sh'
       - '**/go.mod'
       - '.github/workflows/schemas.yml'
   pull_request:
     branches: [ main ]
     paths:
       - 'runtime/prompt/schema/**'
+      - 'runtime/composition/engine/testdata/conformance/**'
+      - 'scripts/fetch-conformance-fixtures.sh'
       - '**/go.mod'
       - '.github/workflows/schemas.yml'
 
@@ -59,6 +63,11 @@ jobs:
     # against promptpack.org. A warning nobody is required to read is not a gate.
     - name: Check embedded schema matches the published release
       run: make promptpack-schema-check
+
+    # Mirrored for the same reason: TestSpecConformance must not be passed by
+    # editing the fixtures it grades the engine against.
+    - name: Check conformance fixtures match the spec
+      run: make conformance-fixtures-check
 
   check-packspec:
     name: Check Generated Pack Types Are Current

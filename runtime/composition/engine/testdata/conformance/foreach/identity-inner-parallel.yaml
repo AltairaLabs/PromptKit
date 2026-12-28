@@ -1,0 +1,17 @@
+description: A branch inside an iteration adds its branch ID to the identity.
+pack: pack.yaml
+composition: inner_parallel
+input:
+  services:
+    - { name: api, repo: r/api }
+    - { name: web, repo: r/web }
+outputs:
+  "per_service[api].build": api-build
+  "per_service[api].test": api-test
+  "per_service[web].build": web-build
+  "per_service[web].test": web-test
+expect:
+  status: succeeded
+  started: ["per_service[api].build", "per_service[api].test", "per_service[web].build", "per_service[web].test"]
+  step_output:
+    per_service: { services: [{ results: { build: api-build, test: api-test } }, { results: { build: web-build, test: web-test } }] }

@@ -14,7 +14,16 @@ const (
 	fieldInput        = "input"
 	fieldOutputSchema = "output_schema"
 	fieldPromptTask   = "prompt_task"
+	fieldReduce       = "reduce"
 )
+
+// kindAwaitEvent is RFC 0019's waiting step, which this runtime does not run.
+const kindAwaitEvent StepKind = "await_event"
+
+// unsupportedRFC0019 ends the finding for each RFC 0019 feature. A runtime that
+// does not implement one must refuse the composition at load, whatever its
+// host sets, so these are always errors.
+const unsupportedRFC0019 = "is not supported by this runtime (RFC 0019)"
 
 // inputRefRoot is the special root token that refers to the composition's input.
 const inputRefRoot = "input"
@@ -99,22 +108,48 @@ func Validate(name string, c *Composition, avail Available) *ValidationResult {
 	if c.Version != 1 {
 		r.Errors = append(r.Errors, fmt.Sprintf("compositions[%q]: version must be 1, got %d", name, c.Version))
 	}
+	if c.Durable != nil && *c.Durable {
+		r.Errors = append(r.Errors, fmt.Sprintf("compositions[%q]: durable: true %s", name, unsupportedRFC0019))
+	}
 	stepIDs := validateStepIDs(name, c, r)
+	hidden := foreachInnerIDs(c)
+	validateSteps(name, c, avail, stepIDs, hidden, r)
+	validateGraphTargets(name, c, stepIDs, hidden, r)
+	validateAcyclic(name, c, r)
+	validateOutput(name, c, stepIDs, hidden, r)
+	validateJoinHints(name, c, r)
+	return r
+}
+
+// validateSteps checks each step on its own, the nested ones included.
+func validateSteps(
+	name string, c *Composition, avail Available, stepIDs map[string]bool, hidden map[string]*Step, r *ValidationResult,
+) {
 	prompts, tools, evals := stringSet(avail.Prompts), stringSet(avail.Tools), stringSet(avail.Evals)
 	hostDefined := &r.Errors
 	if avail.HostDefined {
 		hostDefined = &r.Warnings
 	}
-	forEachStep(c.Steps, func(s *Step) {
-		validateReferences(name, s, prompts, tools, evals, hostDefined, r)
-		validateRefRoots(name, s, stepIDs, r)
-		validateKind(name, s, hostDefined, r)
-	})
-	validateGraphTargets(name, c, stepIDs, r)
-	validateAcyclic(name, c, r)
-	validateOutput(name, c, stepIDs, r)
-	validateJoinHints(name, c, r)
-	return r
+	earlier := map[string]bool{}
+	for _, top := range c.Steps {
+		walkStep(top, nil, func(s, in *Step) {
+			pfx := fmt.Sprintf("compositions[%q].steps[%q]", name, s.ID)
+			if in != nil && s.ID == in.ID+innerStepSuffix && !validateInnerStep(pfx, s, r) {
+				return
+			}
+			if in != nil && s.Kind == KindForeach {
+				r.Errors = append(r.Errors, pfx+": a foreach must not be nested inside another foreach")
+				return
+			}
+			validateReferences(name, s, prompts, tools, evals, hostDefined, r)
+			validateRefRoots(name, s, in, stepIDs, hidden, r)
+			validateKind(name, s, hostDefined, r)
+			if s.Kind == KindForeach {
+				validateForeach(pfx, s, stepIDs, earlier, r)
+			}
+		})
+		earlier[top.ID] = true
+	}
 }
 
 // validateReferences checks rule 3.
@@ -133,8 +168,8 @@ func validateReferences(
 		if s.Tool != "" && !tools[s.Tool] {
 			*hostDefined = append(*hostDefined, fmt.Sprintf("%s: tool %q does not reference a valid tool", pfx, s.Tool))
 		}
-	case KindBranch, KindParallel:
-		// no key-set references for branch/parallel — tools and prompts are on child steps
+	case KindBranch, KindParallel, KindForeach:
+		// no key-set references of their own — tools and prompts are on child steps
 	}
 	validateAgentTools(pfx, s, tools, hostDefined)
 	validateModifierEvals(pfx, s, evals, r)
@@ -162,12 +197,15 @@ func validateModifierEvals(pfx string, s *Step, evals map[string]bool, r *Valida
 }
 
 // validateStepIDs checks rule 2 and returns the set of all step ids (including
-// nested parallel.branches) for downstream reference checks.
+// nested parallel.branches, a foreach's included) for downstream reference
+// checks. A foreach's inner step has no id of its own.
 func validateStepIDs(name string, c *Composition, r *ValidationResult) map[string]bool {
 	ids := map[string]bool{}
-	var walk func(steps []*Step)
-	walk = func(steps []*Step) {
-		for _, s := range steps {
+	for _, top := range c.Steps {
+		walkStep(top, nil, func(s, in *Step) {
+			if in != nil && s.ID == in.ID+innerStepSuffix {
+				return
+			}
 			if !stepIDRe.MatchString(s.ID) {
 				r.Errors = append(r.Errors, fmt.Sprintf(
 					"compositions[%q].steps: step id %q must match ^[a-zA-Z_][a-zA-Z0-9_]*$", name, s.ID))
@@ -177,32 +215,67 @@ func validateStepIDs(name string, c *Composition, r *ValidationResult) map[strin
 					"compositions[%q].steps: duplicate step id %q", name, s.ID))
 			}
 			ids[s.ID] = true
-			if s.Kind == KindParallel {
-				walk(s.Branches)
-			}
-		}
+		})
 	}
-	walk(c.Steps)
 	return ids
 }
 
-// forEachStep walks every step including nested parallel.branches.
-func forEachStep(steps []*Step, fn func(*Step)) {
-	for _, s := range steps {
-		fn(s)
-		if s.Kind == KindParallel {
-			forEachStep(s.Branches, fn)
-		}
+// foreachInnerIDs maps each step id declared inside a foreach's inner step to
+// that foreach. Such a step runs once per iteration, so nothing outside the
+// foreach can name it (RFC 0018 rule 9), and its output is never in scope.
+func foreachInnerIDs(c *Composition) map[string]*Step {
+	ids := map[string]*Step{}
+	for _, top := range c.Steps {
+		walkStep(top, nil, func(s, in *Step) {
+			if in != nil && s.ID != in.ID+innerStepSuffix {
+				ids[s.ID] = in
+			}
+		})
+	}
+	return ids
+}
+
+// walkStep calls fn for s and every step nested in it, with the outermost
+// foreach that holds the step, or nil outside one.
+func walkStep(s, in *Step, fn func(s, in *Step)) {
+	fn(s, in)
+	switch {
+	case s.Kind == KindForeach && in == nil:
+		in = s
+	case s.Kind == KindParallel:
+	default:
+		// Nothing nested, or a foreach inside another, which is rejected whole.
+		return
+	}
+	for _, nested := range NestedSteps(s) {
+		walkStep(nested, in, fn)
 	}
 }
 
-// validateRefRoots checks rule 4: every ${...} root is "input" or a known step id.
-func validateRefRoots(name string, s *Step, stepIDs map[string]bool, r *ValidationResult) {
+// forEachStep walks every step including the nested ones.
+func forEachStep(steps []*Step, fn func(*Step)) {
+	for _, s := range steps {
+		walkStep(s, nil, func(s, _ *Step) { fn(s) })
+	}
+}
+
+// validateRefRoots checks rule 4: every ${...} root is "input" or a known step
+// id, or, inside the foreach in, its binding. A step id in hidden cannot be
+// read anywhere: its siblings run alongside it, and nothing else can name it.
+func validateRefRoots(
+	name string, s, in *Step, stepIDs map[string]bool, hidden map[string]*Step, r *ValidationResult,
+) {
 	roots := collectRefRoots(StepInputValue(s))
 	roots = append(roots, collectRefRoots(s.Args)...)
 	roots = append(roots, collectRefRoots(predicatePaths(s.Predicate))...)
 	for _, root := range roots {
-		if root == inputRefRoot || stepIDs[root] {
+		if hidden[root] != nil {
+			r.Errors = append(r.Errors, fmt.Sprintf(
+				"compositions[%q].steps[%q]: references %q, which is inside a foreach; read the foreach's output instead",
+				name, s.ID, root))
+			continue
+		}
+		if root == inputRefRoot || stepIDs[root] || (in != nil && root == in.As) {
 			continue
 		}
 		r.Errors = append(r.Errors, fmt.Sprintf(
@@ -241,7 +314,17 @@ func validateKind(name string, s *Step, hostDefined *[]string, r *ValidationResu
 		KindAgent:    {fieldPromptTask: true, fieldInput: true, fieldOutputSchema: true, "tools": true, "termination": true},
 		KindTool:     {"tool": true, "args": true},
 		KindBranch:   {"predicate": true, "then": true, "else": true},
-		KindParallel: {"branches": true, "reduce": true},
+		KindParallel: {"branches": true, fieldReduce: true},
+		KindForeach: {
+			"items": true, "as": true, "key": true, "max_items": true, "step": true, fieldReduce: true,
+		},
+	}
+	if s.Modifiers != nil && s.Modifiers.Timeout != nil {
+		r.Errors = append(r.Errors, fmt.Sprintf("%s: modifiers.timeout %s", pfx, unsupportedRFC0019))
+	}
+	if s.Kind == kindAwaitEvent {
+		r.Errors = append(r.Errors, fmt.Sprintf("%s: kind %q %s", pfx, s.Kind, unsupportedRFC0019))
+		return
 	}
 	set, known := allowed[s.Kind]
 	if !known {
@@ -262,7 +345,10 @@ func validateKind(name string, s *Step, hostDefined *[]string, r *ValidationResu
 		if len(s.Branches) < minParallelBranches {
 			r.Errors = append(r.Errors, fmt.Sprintf("%s: parallel step must have at least two branches", pfx))
 		}
-		validateReducer(pfx, s.Reduce, hostDefined, r)
+		validateReducer(pfx, s, hostDefined, r)
+	case KindForeach:
+		// its other fields are checked by validateForeach
+		validateReducer(pfx, s, hostDefined, r)
 	case KindBranch:
 		if s.Then == "" {
 			r.Errors = append(r.Errors, fmt.Sprintf("%s: branch step must declare then", pfx))
@@ -308,7 +394,28 @@ func presentKindFields(s *Step) []string {
 		f = append(f, "branches")
 	}
 	if s.Reduce != nil {
-		f = append(f, "reduce")
+		f = append(f, fieldReduce)
+	}
+	return append(f, presentForeachFields(s)...)
+}
+
+// presentForeachFields lists the foreach-only fields that are set on s.
+func presentForeachFields(s *Step) []string {
+	var f []string
+	if s.Items != "" {
+		f = append(f, "items")
+	}
+	if s.As != "" {
+		f = append(f, "as")
+	}
+	if s.Key != "" {
+		f = append(f, "key")
+	}
+	if s.MaxItems != nil {
+		f = append(f, "max_items")
+	}
+	if s.Step != nil {
+		f = append(f, "step")
 	}
 	return f
 }
@@ -325,9 +432,10 @@ func reportUnknownKind(pfx string, kind StepKind, hostDefined *[]string, r *Vali
 }
 
 // validateReducer checks rule 6's reducer half.
-func validateReducer(pfx string, red *Reducer, hostDefined *[]string, r *ValidationResult) {
+func validateReducer(pfx string, s *Step, hostDefined *[]string, r *ValidationResult) {
+	red := s.Reduce
 	if red == nil {
-		r.Errors = append(r.Errors, fmt.Sprintf("%s: parallel step must declare reduce", pfx))
+		r.Errors = append(r.Errors, fmt.Sprintf("%s: %s step must declare reduce", pfx, s.Kind))
 		return
 	}
 	switch red.Strategy {
@@ -391,27 +499,42 @@ func countPredicateVariants(p *Predicate) (isCompare bool, variants int) {
 	return isCompare, variants
 }
 
-// validateGraphTargets checks rule 8's resolution half.
-func validateGraphTargets(name string, c *Composition, stepIDs map[string]bool, r *ValidationResult) {
-	forEachStep(c.Steps, func(s *Step) {
-		pfx := fmt.Sprintf("compositions[%q].steps[%q]", name, s.ID)
-		if s.Then != "" && !stepIDs[s.Then] {
-			r.Errors = append(r.Errors, fmt.Sprintf("%s: then %q does not reference a step", pfx, s.Then))
-		}
-		if s.Else != "" && !stepIDs[s.Else] {
-			r.Errors = append(r.Errors, fmt.Sprintf("%s: else %q does not reference a step", pfx, s.Else))
-		}
-		for _, dep := range s.DependsOn {
-			if !stepIDs[dep] {
-				r.Errors = append(r.Errors, fmt.Sprintf("%s: depends_on %q does not reference a step", pfx, dep))
+// validateGraphTargets checks rule 8's resolution half. A step id in hidden is
+// a target only inside its own foreach: it exists once per iteration.
+func validateGraphTargets(
+	name string, c *Composition, stepIDs map[string]bool, hidden map[string]*Step, r *ValidationResult,
+) {
+	for _, top := range c.Steps {
+		walkStep(top, nil, func(s, in *Step) {
+			pfx := fmt.Sprintf("compositions[%q].steps[%q]", name, s.ID)
+			check := func(field, target string) {
+				if !stepIDs[target] || (hidden[target] != nil && hidden[target] != in) {
+					r.Errors = append(r.Errors, fmt.Sprintf("%s: %s %q does not reference a step", pfx, field, target))
+				}
 			}
-		}
-	})
+			checkStepTargets(s, check)
+		})
+	}
+}
+
+// checkStepTargets calls check for each step id s's graph fields name.
+func checkStepTargets(s *Step, check func(field, target string)) {
+	if s.Then != "" {
+		check("then", s.Then)
+	}
+	if s.Else != "" {
+		check("else", s.Else)
+	}
+	for _, dep := range s.DependsOn {
+		check("depends_on", dep)
+	}
 }
 
 // validateOutput checks rule 10.
-func validateOutput(name string, c *Composition, stepIDs map[string]bool, r *ValidationResult) {
-	if c.Output != "" && !stepIDs[c.Output] {
+func validateOutput(
+	name string, c *Composition, stepIDs map[string]bool, hidden map[string]*Step, r *ValidationResult,
+) {
+	if c.Output != "" && (!stepIDs[c.Output] || hidden[c.Output] != nil) {
 		r.Errors = append(r.Errors, fmt.Sprintf("compositions[%q]: output %q does not reference a step", name, c.Output))
 	}
 }
@@ -448,13 +571,11 @@ func buildStepEdges(c *Composition) map[string][]string {
 	// Add depends_on edges for nested branch steps inside parallel steps.
 	// Branches within a parallel have no implicit sequential ordering.
 	for _, s := range c.Steps {
-		if s.Kind == KindParallel {
-			forEachStep(s.Branches, func(b *Step) {
-				if len(b.DependsOn) > 0 {
-					edges[b.ID] = append(edges[b.ID], b.DependsOn...)
-				}
-			})
-		}
+		forEachStep(NestedSteps(s), func(b *Step) {
+			if len(b.DependsOn) > 0 {
+				edges[b.ID] = append(edges[b.ID], b.DependsOn...)
+			}
+		})
 	}
 	return edges
 }

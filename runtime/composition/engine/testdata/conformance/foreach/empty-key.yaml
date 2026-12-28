@@ -1,0 +1,12 @@
+description: A key that resolves to an empty string fails the step before any iteration starts.
+pack: pack.yaml
+composition: append
+input:
+  services:
+    - { name: api, repo: r/api }
+    - { name: web, repo: r/web }
+    - { name: "", repo: r/db }
+expect:
+  status: failed
+  failed_step: builds
+  started: []

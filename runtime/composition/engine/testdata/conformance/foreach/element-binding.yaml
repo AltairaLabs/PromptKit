@@ -1,0 +1,21 @@
+description: Each iteration reads its own element through the as binding.
+pack: pack.yaml
+composition: append
+input:
+  services:
+    - { name: api, repo: r/api }
+    - { name: web, repo: r/web }
+    - { name: db, repo: r/db }
+outputs:
+  "builds[api]": { service: api }
+  "builds[web]": { service: web }
+  "builds[db]": { service: db }
+expect:
+  status: succeeded
+  started: ["builds[api]", "builds[web]", "builds[db]"]
+  step_output:
+    builds: { reports: [{ service: api }, { service: web }, { service: db }] }
+  step_input:
+    "builds[api]": r/api
+    "builds[web]": r/web
+    "builds[db]": r/db

@@ -167,6 +167,19 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Compositions: `foreach` steps and PromptPack v1.11.0
+
+The embedded schema is now PromptPack v1.11.0. A composition can run one step for each item of a list with a `foreach` step. See [`foreach`](/concepts/compositions/#foreach).
+
+`Limits.ForeachConcurrency` sets how many items of one `foreach` run at once. It is 4 unless you set it.
+
+v1.11.0 also defines durable compositions (RFC 0019), which PromptKit does not run. A composition with `durable: true`, `modifiers.timeout` or an `await_event` step is refused when the pack loads.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Switch on `composition.StepKind` in your own code | a pack can now hold `KindForeach`, whose inner step is in `Step.Step` | handle the kind; `composition.NestedSteps` gives the steps inside a step |
+| Have a `parallel` step with a `reduce.strategy` other than `append`, `replace` or `barrier` | the step fails before its branches run; before, they ran and the merged output was `null` | use one of the three |
+
 ### Voice: a sound of listening while the caller speaks
 
 `sdk.WithBackchannel` plays a short "mm-hm" when the caller of a realtime voice session pauses in the middle of a turn. It is off by default. See [Say "mm-hm" while the caller speaks](/sdk/how-to/voice/play-backchannels/).

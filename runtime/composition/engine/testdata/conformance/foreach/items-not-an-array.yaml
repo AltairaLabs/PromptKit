@@ -1,0 +1,9 @@
+description: items must resolve to an array.
+pack: pack.yaml
+composition: append
+input:
+  services: { name: api, repo: r/api }
+expect:
+  status: failed
+  failed_step: builds
+  started: []

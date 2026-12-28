@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: a2a-spec a2a-spec-check mcp-schema mcp-schema-check mcp-spec-docs mcp-conformance mcp-interop
+.PHONY: conformance-fixtures conformance-fixtures-check a2a-spec a2a-spec-check mcp-schema mcp-schema-check mcp-spec-docs mcp-conformance mcp-interop
 .PHONY: help build test test-race lint clean coverage install test-e2e test-e2e-mock test-e2e-coverage test-e2e-ci schemas-host bench-audio-memory
 
 # Route unknown targets to help
@@ -366,6 +366,23 @@ promptpack-schema-check: ## Check the embedded PromptPack schema IS the publishe
 		echo "::error::change the Go type or record a deliberateOmission — never the schema."; \
 		diff "$$tmp" runtime/prompt/schema/promptpack.schema.json | head -40 || true; \
 		rm -f "$$tmp"; exit 1; \
+	fi
+
+conformance-fixtures: ## Refresh the mirrored PromptPack conformance fixtures from their pinned spec commit
+	@./scripts/fetch-conformance-fixtures.sh
+
+conformance-fixtures-check: ## Check the mirrored conformance fixtures ARE the spec's (for CI)
+	@tmp=$$(mktemp -d); \
+	if ! ./scripts/fetch-conformance-fixtures.sh "$$tmp" >/dev/null; then \
+		echo "::error::Could not fetch the spec's conformance fixtures; the mirror was not compared."; \
+		rm -rf "$$tmp"; exit 1; \
+	fi; \
+	if diff -r "$$tmp" runtime/composition/engine/testdata/conformance; then \
+		echo "✓ Mirrored conformance fixtures are the spec's"; rm -rf "$$tmp"; \
+	else \
+		echo "::error::runtime/composition/engine/testdata/conformance is not the spec's copy and must never be hand-edited."; \
+		echo "::error::Run 'make conformance-fixtures'; if that breaks TestSpecConformance, fix the engine."; \
+		rm -rf "$$tmp"; exit 1; \
 	fi
 
 packspec: ## Regenerate runtime/packspec from the embedded PromptPack schema

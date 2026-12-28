@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://promptpack.org/schema/latest/promptpack.schema.json",
   "title": "PromptPack Specification",
-  "description": "Schema for packaging, testing, and running multi-prompt conversational systems with multimodal, workflow, agent, agent-loop, skills, and composition support. Agents may be backed by a workflow state (AgentDef.state) to expose stateful, looping behavior. Workflow states may use 'composition' orchestration to run a declarative step graph (RFC 0010). A pack may declare the model providers it needs to run via the optional 'requires.providers' block (RFC 0012). Packs may declare governance facts (metadata.governance) and per-tool action scope (Tool.action_scope) so consequence is recorded alongside capability. Workflow states may declare who holds the next turn via 'control' (RFC 0014). Validator.fail_on_violation is deprecated — validators always enforce (RFC 0015). Governance may record the obligations a declaration triggers and the controls that discharge them, recurring reviews, and independence requirements; policy decision points carry an opaque 'extensions' slot (RFC 0016). Prompts and composition prompt/agent steps may name the provider requirement that runs them via 'provider' (RFC 0017). Resource limits are runtime policy: WorkflowBudget, tool_policy.max_rounds, tool_policy.max_tool_calls_per_turn, TerminationPredicate.max_steps and retry.max_attempts are deprecated, and agent-step 'termination' is optional (RFC 0020).",
-  "version": "1.10.0",
+  "description": "Schema for packaging, testing, and running multi-prompt conversational systems with multimodal, workflow, agent, agent-loop, skills, and composition support. Agents may be backed by a workflow state (AgentDef.state) to expose stateful, looping behavior. Workflow states may use 'composition' orchestration to run a declarative step graph (RFC 0010), which may fan out over a list with 'foreach' (RFC 0018), wait for external events, limit step time and require runs to survive restarts (RFC 0019). A pack may declare the model providers it needs to run via the optional 'requires.providers' block (RFC 0012). Packs may declare governance facts (metadata.governance) and per-tool action scope (Tool.action_scope) so consequence is recorded alongside capability. Workflow states may declare who holds the next turn via 'control' (RFC 0014). Validator.fail_on_violation is deprecated — validators always enforce (RFC 0015). Governance may record the obligations a declaration triggers and the controls that discharge them, recurring reviews, and independence requirements; policy decision points carry an opaque 'extensions' slot (RFC 0016). Prompts and composition prompt/agent steps may name the provider requirement that runs them via 'provider' (RFC 0017). Resource limits are runtime policy: WorkflowBudget, tool_policy.max_rounds, tool_policy.max_tool_calls_per_turn, TerminationPredicate.max_steps and retry.max_attempts are deprecated, and agent-step 'termination' is optional (RFC 0020).",
+  "version": "1.11.0",
   "type": "object",
   "required": ["id", "name", "version", "template_engine", "prompts"],
   "additionalProperties": false,
@@ -2002,6 +2002,11 @@
           "type": "string",
           "description": "Human-readable description of what this composition does."
         },
+        "durable": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, the run must survive orchestrator restarts, and a runtime that cannot guarantee that rejects the composition (RFC 0019)."
+        },
         "input_schema": {
           "type": "string",
           "description": "Reference to a JSON Schema declaring the structured input shape. Path or fragment reference."
@@ -2046,7 +2051,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "Step kind. v1 conventional values: 'prompt', 'agent', 'tool', 'branch', 'parallel'. Any other kind must be vendor-namespaced as 'vendor.kind' (e.g. 'omnia.judge'); an unnamespaced kind outside the v1 set is invalid, so future specification kinds cannot collide with vendor ones."
+          "description": "Step kind. Values defined by this specification: 'prompt', 'agent', 'tool', 'branch', 'parallel', 'foreach' (RFC 0018), 'await_event' (RFC 0019). Any other kind must be vendor-namespaced as 'vendor.kind' (e.g. 'omnia.judge'); an unnamespaced kind outside that set is invalid, so future specification kinds cannot collide with vendor ones."
         },
         "description": { "type": "string" },
         "depends_on": {
@@ -2056,7 +2061,7 @@
         },
         "modifiers": {
           "$ref": "#/$defs/StepModifiers",
-          "description": "Optional declarative modifiers (retry, eval attachment). Modifier semantics are runtime-defined."
+          "description": "Optional declarative modifiers (retry, eval attachment, timeout). Semantics of 'retry' and 'eval' are runtime-defined; 'timeout' is defined by RFC 0019."
         }
       },
       "oneOf": [
@@ -2065,6 +2070,8 @@
         { "$ref": "#/$defs/ToolStep" },
         { "$ref": "#/$defs/BranchStep" },
         { "$ref": "#/$defs/ParallelStep" },
+        { "$ref": "#/$defs/ForeachStep" },
+        { "$ref": "#/$defs/AwaitEventStep" },
         { "$ref": "#/$defs/ExtensionStep" }
       ]
     },
@@ -2176,6 +2183,105 @@
       "required": ["kind", "branches", "reduce"]
     },
 
+    "ForeachStep": {
+      "description": "Step kind 'foreach': runs one inner step once per element of a list resolved at run time, and merges the outputs in item order with a declared reducer (RFC 0018).",
+      "properties": {
+        "kind": {
+          "const": "foreach"
+        },
+        "items": {
+          "type": "string",
+          "pattern": "^\\$\\{[^}]+\\}$",
+          "description": "Reference to the list to iterate, e.g. '${input.services}'. Resolved once when the step starts; must resolve to an array."
+        },
+        "as": {
+          "type": "string",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+          "description": "Name the inner step uses to read the current element, as '${<as>}' or '${<as>.field}'. Scoped to the inner step and to 'key'."
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^\\$\\{[^}]+\\}$",
+          "description": "Optional reference, evaluated per element, giving a stable identity, e.g. '${service.name}'. Must resolve to a non-empty string, unique within the list. The iteration's identity is '<id>[<key>]'; without a key it is '<id>[<index>]'."
+        },
+        "max_items": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Optional static upper bound on the list's length. A longer list fails the step before any iteration starts."
+        },
+        "step": {
+          "$ref": "#/$defs/ForeachInnerStep"
+        },
+        "reduce": {
+          "$ref": "#/$defs/Reducer"
+        }
+      },
+      "required": ["kind", "items", "as", "step", "reduce"]
+    },
+    "ForeachInnerStep": {
+      "type": "object",
+      "description": "The step a foreach runs once per element (RFC 0018). Same shape as a composition step, without 'id' or 'depends_on': its identity is derived from the enclosing foreach and the element. May not be a 'branch' or a 'foreach'.",
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "modifiers": {
+          "$ref": "#/$defs/StepModifiers"
+        }
+      },
+      "not": {
+        "anyOf": [
+          {
+            "required": ["id"]
+          },
+          {
+            "required": ["depends_on"]
+          }
+        ]
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/PromptStep"
+        },
+        {
+          "$ref": "#/$defs/AgentStep"
+        },
+        {
+          "$ref": "#/$defs/ToolStep"
+        },
+        {
+          "$ref": "#/$defs/ParallelStep"
+        },
+        {
+          "$ref": "#/$defs/AwaitEventStep"
+        },
+        {
+          "$ref": "#/$defs/ExtensionStep"
+        }
+      ]
+    },
+    "AwaitEventStep": {
+      "description": "Step kind 'await_event': waits until a named external event is delivered to the run, and outputs its payload (RFC 0019).",
+      "properties": {
+        "kind": {
+          "const": "await_event"
+        },
+        "event": {
+          "type": "string",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]*$",
+          "description": "Name of the event the step waits for."
+        },
+        "payload_schema": {
+          "type": "string",
+          "description": "Reference to a JSON Schema the event payload must conform to. A non-conforming delivery is rejected and the step keeps waiting."
+        }
+      },
+      "required": ["kind", "event", "payload_schema"]
+    },
     "Predicate": {
       "description": "A constrained, declarative branch predicate (RFC 0010). Not an expression language.",
       "oneOf": [
@@ -2232,15 +2338,15 @@
 
     "Reducer": {
       "type": "object",
-      "description": "Names how a parallel block's branch outputs are merged into a single value (RFC 0010).",
+      "description": "Names how the outputs of a parallel's branches or a foreach's iterations are merged into a single value (RFC 0010, RFC 0018).",
       "properties": {
         "strategy": {
           "type": "string",
-          "description": "v1 conventional values: 'append' (extend lists), 'replace' (last write wins), 'barrier' (collect all outputs into a named map). Free-form string; additional reducers reserved for future RFCs."
+          "description": "v1 conventional values: 'append' (an array of the outputs, one element each), 'replace' (the output at the last position), 'barrier' (an object mapping branch id, or foreach key, to output). Outputs are merged in position order (branch order for parallel, item order for foreach), never completion order (RFC 0018). Free-form string; additional reducers reserved for future RFCs."
         },
         "into": {
           "type": "string",
-          "description": "Field name under which the merged result is placed on the parallel step's output. Subsequent steps reference it as ${<parallelStepId>.output.<into>}."
+          "description": "Field name under which the merged result is placed on the parallel or foreach step's output. Subsequent steps reference it as ${<stepId>.output.<into>}."
         }
       },
       "required": ["strategy", "into"]
@@ -2248,13 +2354,31 @@
 
     "StepModifiers": {
       "type": "object",
-      "description": "Declarative annotations on a step. Semantics are runtime-defined.",
+      "description": "Declarative annotations on a step. Semantics of 'retry' and 'eval' are runtime-defined; 'timeout' is defined by RFC 0019.",
       "properties": {
         "retry": {
           "type": "object",
           "description": "Declares that the step may be retried. The number of attempts is runtime policy; 'retry: {}' is valid. A runtime MUST NOT retry an attempt that failed as 'budget_exhausted' (RFC 0020).",
           "properties": {
             "max_attempts": { "type": "integer", "minimum": 1, "deprecated": true, "description": "DEPRECATED as of v1.10.0, removed in v2.0.0 (RFC 0020). Resource limits are runtime policy: runtimes bound every loop and report a stop at a limit as 'budget_exhausted'. Runtimes MUST NOT use this value as a limit unless an operator setting tells them to." }
+          }
+        },
+        "timeout": {
+          "type": "object",
+          "description": "A deadline with a declared alternative: if the step has no outcome in time, waiting included, the 'on_timeout' step runs instead (RFC 0019). Top-level steps only. A plain time limit is runtime policy (RFC 0020). A runtime that does not implement it rejects the composition at load time.",
+          "additionalProperties": false,
+          "required": ["seconds", "on_timeout"],
+          "properties": {
+            "seconds": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Time limit for the step, all retry attempts and any waiting included, measured from dispatch of the first attempt."
+            },
+            "on_timeout": {
+              "type": "string",
+              "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+              "description": "ID of a step that runs only if the timeout expires (RFC 0019)."
+            }
           }
         },
         "eval": {
@@ -2278,7 +2402,7 @@
     },
 
     "StepInput": {
-      "description": "Input binding for a step (RFC 0010). May be a reference of the form '${path.to.value}' against the composition input ('${input.X}') or a prior step output ('${stepId.output.X}'), or an object combining literals and references.",
+      "description": "Input binding for a step (RFC 0010). May be a reference of the form '${path.to.value}' against the composition input ('${input.X}') or a prior step output ('${stepId.output.X}'), or an object combining literals and references. Inside a foreach inner step, references may also start with the 'as' binding (RFC 0018).",
       "oneOf": [
         { "type": "string", "description": "Reference of the form '${path.to.value}'." },
         { "type": "object", "additionalProperties": true }

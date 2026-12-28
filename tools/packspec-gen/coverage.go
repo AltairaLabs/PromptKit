@@ -80,7 +80,7 @@ var validationKeywords = map[string]bool{
 	"minimum": true, "maximum": true, "minLength": true, "maxLength": true,
 	"pattern": true, "minItems": true, "maxItems": true, "minProperties": true,
 	"maxProperties": true, "format": true, kwEnum: true, kwConst: true,
-	"uniqueItems": true, "multipleOf": true,
+	"uniqueItems": true, "multipleOf": true, "not": true,
 }
 
 // documentationKeywords carry no meaning for either shape or validation.

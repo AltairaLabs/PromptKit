@@ -1,0 +1,9 @@
+description: An empty list is not an error. barrier gives its empty value.
+pack: pack.yaml
+composition: barrier
+input: { services: [] }
+expect:
+  status: succeeded
+  started: []
+  step_output:
+    builds: { by_name: {} }

@@ -1,0 +1,14 @@
+description: parallel merges in branch order, whichever branch finishes first.
+pack: pack.yaml
+composition: parallel_append
+input: { text: hello }
+outputs:
+  first: 1
+  second: 2
+  third: 3
+completion_order: [third, second, first]
+expect:
+  status: succeeded
+  started: [first, second, third]
+  step_output:
+    reviews: { verdicts: [1, 2, 3] }

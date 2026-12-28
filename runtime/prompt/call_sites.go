@@ -83,13 +83,13 @@ func CallSites(p *Pack) []CallSite {
 }
 
 // appendStepCallSites adds the call sites of steps, and of the steps nested
-// in their branches, to sites.
+// in them, to sites.
 func appendStepCallSites(sites []CallSite, p *Pack, compName string, steps []*composition.Step) []CallSite {
 	for _, step := range steps {
 		if step == nil {
 			continue
 		}
-		sites = appendStepCallSites(sites, p, compName, step.Branches)
+		sites = appendStepCallSites(sites, p, compName, composition.NestedSteps(step))
 		isAgent := step.Kind == composition.KindAgent
 		if !isAgent && step.Kind != composition.KindPrompt {
 			continue
@@ -133,7 +133,7 @@ func stepsNeedDefault(p *Pack, steps []*composition.Step) bool {
 		if step == nil {
 			continue
 		}
-		if stepsNeedDefault(p, step.Branches) {
+		if stepsNeedDefault(p, composition.NestedSteps(step)) {
 			return true
 		}
 		isCall := step.Kind == composition.KindAgent || step.Kind == composition.KindPrompt

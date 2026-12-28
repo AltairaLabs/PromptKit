@@ -231,7 +231,7 @@ Key runtime types: `types.Message`, `types.ContentPart`, `types.MediaContent`, `
 
 ## Schema Reference
 
-All pack examples conform to the PromptPack Specification v1.10.0. See the [PromptPack Schema](../runtime/prompt/schema/promptpack.schema.json) for the complete specification.
+All pack examples conform to the PromptPack Specification v1.11.0. See the [PromptPack Schema](../runtime/prompt/schema/promptpack.schema.json) for the complete specification.
 
 ## Related Documentation
 
