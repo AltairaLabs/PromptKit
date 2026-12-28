@@ -1,6 +1,9 @@
 package composition
 
-import "regexp"
+import (
+	"regexp"
+	"slices"
+)
 
 // refRe matches a ${root.path...} template reference and captures the leading
 // root token (the part before the first dot or the closing brace).
@@ -49,5 +52,26 @@ func collectRefRoots(v any) []string {
 	for k := range seen {
 		out = append(out, k)
 	}
+	return out
+}
+
+// ReferencedSteps returns the ids that the ${...} references of s, and of the
+// steps nested in it, start with: the steps whose output it reads. A foreach's
+// own binding is left out. They are sorted.
+func ReferencedSteps(s *Step) []string {
+	seen := map[string]bool{}
+	var out []string
+	walkStep(s, nil, func(s, in *Step) {
+		for _, root := range collectRefRoots([]any{
+			StepInputValue(s), s.Args, predicatePaths(s.Predicate), s.Items,
+		}) {
+			if root == inputRefRoot || seen[root] || (in != nil && root == in.As) {
+				continue
+			}
+			seen[root] = true
+			out = append(out, root)
+		}
+	})
+	slices.Sort(out)
 	return out
 }

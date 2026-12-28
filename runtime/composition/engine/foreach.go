@@ -46,6 +46,9 @@ func (e *Engine) runForeach(ctx context.Context, step *composition.Step, scope S
 		e.recorder.RecordStepStarted(step.ID, step.Kind, itemsJSON)
 	}
 	out, err := e.runItems(ctx, step, scope, items)
+	if suspension(err) != nil {
+		return nil, err
+	}
 	var outJSON json.RawMessage
 	if err == nil {
 		outJSON, err = json.Marshal(out)
@@ -114,7 +117,8 @@ func itemScope(step *composition.Step, scope Scope, item any) Scope {
 
 // runIterations runs the iterations and returns their outputs in item order.
 // Once one has failed no other starts; those already running finish, as a
-// parallel's branches do, and every error is returned together.
+// parallel's branches do, and every error is returned together. An iteration
+// that waits makes room for the next.
 func (e *Engine) runIterations(
 	ctx context.Context, step *composition.Step, scope Scope, iterations []iteration,
 ) ([]NamedOutput, error) {
@@ -148,6 +152,10 @@ func (e *Engine) runIterations(
 		for i, ok := claim(); ok; i, ok = claim() {
 			it := iterations[i]
 			out, err := e.runIteration(ctx, step, itemScope(step, scope, it.item), it.identity, fail)
+			if suspension(err) != nil {
+				errs[i] = err
+				continue
+			}
 			if err != nil {
 				errs[i] = fmt.Errorf("iteration %q: %w", it.identity, err)
 				fail()
@@ -161,7 +169,7 @@ func (e *Engine) runIterations(
 		go worker()
 	}
 	wg.Wait()
-	if err := errors.Join(errs...); err != nil {
+	if err := joinResults(errs); err != nil {
 		return nil, err
 	}
 	return outs, nil
