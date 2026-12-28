@@ -216,8 +216,8 @@ func TestDeliverEvent_NamesTheStep(t *testing.T) {
 		"b": {"o": {"legal": {"approver": "bob"}, "work": "B"}}}}`, string(resp.CompositionOutput()))
 }
 
-// An event that arrives while the turn still runs is taken at once by a step that
-// already waits, and is not taken over by another in a later process.
+// An event for a step that waits while others still work is accepted when the turn
+// ends, whichever process goes on. The sender can give up waiting for that.
 func TestDeliverEvent_WhileTheTurnRuns(t *testing.T) {
 	ctx := context.Background()
 	store := statestore.NewMemoryStore()
@@ -227,18 +227,47 @@ func TestDeliverEvent_WhileTheTurnRuns(t *testing.T) {
 		return openEvents(t, path, "nested", p, WithStateStore(store), WithConversationID("c"))
 	}
 	conv := open()
-	p.during = func(string) {
-		assert.Eventually(t, func() bool {
-			return conv.DeliverEvent(ctx, approvedBy("d1", "ann", "")) == nil
-		}, 2*time.Second, time.Millisecond)
-	}
-	resp, err := conv.Send(ctx, `{"services": ["a"]}`)
-	require.NoError(t, err)
-	assert.Empty(t, resp.CompositionOutput(), "Resume goes on with it")
+	working, goOn := make(chan struct{}), make(chan struct{})
+	p.during = func(string) { close(working); <-goOn }
+	sent := make(chan *Response, 1)
+	go func() {
+		resp, err := conv.Send(ctx, `{"services": ["a"]}`)
+		assert.NoError(t, err)
+		sent <- resp
+	}()
+	<-working
+	gaveUp, cancel := context.WithCancel(ctx)
+	assert.Eventually(t, func() bool { // until the event's branch has come to wait
+		done := make(chan error, 1)
+		go func() { done <- conv.DeliverEvent(gaveUp, approvedBy("d0", "eve", "")) }()
+		select {
+		case err := <-done:
+			assert.ErrorIs(t, err, ErrEventRejected)
+			return false
+		case <-time.After(20 * time.Millisecond):
+			cancel()
+			assert.ErrorIs(t, <-done, context.Canceled)
+			return true
+		}
+	}, 5*time.Second, time.Millisecond)
 
+	delivered := make(chan error, 1)
+	go func() { delivered <- conv.DeliverEvent(ctx, approvedBy("d1", "ann", "")) }()
+	select {
+	case err := <-delivered:
+		t.Fatalf("answered before the turn ended: %v", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(goOn)
+	resp := <-sent
+	require.NotNil(t, resp)
+	require.NoError(t, <-delivered)
+	assert.Len(t, resp.PendingSteps(), 1)
+
+	p.during = nil
 	conv = open()
 	require.ErrorIs(t, conv.DeliverEvent(ctx, approvedBy("d2", "eve", "")), ErrEventRejected)
-	resp, err = conv.Resume(ctx)
+	resp, err := conv.Resume(ctx)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"by_service": {"a": {"o": {"legal": {"approver": "ann"}, "work": "A"}}}}`,
 		string(resp.CompositionOutput()))
@@ -392,18 +421,6 @@ func TestDeliverEvent_Concurrently(t *testing.T) {
 	resp, err := conv.Resume(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, resp.PendingSteps())
-
-	// While another holds the turn of a conversation that has not come to its run.
-	_, err = conv.Send(ctx, `{"services": ["x"]}`)
-	require.NoError(t, err)
-	conv = open()
-	release, ok := conv.turn.tryAcquire()
-	require.True(t, ok)
-	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("x", "x", "")))
-	release()
-	resp, err = conv.Resume(ctx)
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"by_service": {"x": {"approver": "x"}}}`, string(resp.CompositionOutput()))
 }
 
 // What waits is what the stored conversation says: not a run that another process has
@@ -427,6 +444,20 @@ func TestDeliverEvent_HistoryDecides(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, here.Clear())
 	require.ErrorIs(t, here.DeliverEvent(ctx, approvedBy("d3", "sam", "")), ErrEventRejected)
+
+	_, err = here.Send(ctx, `{"change": "c3"}`)
+	require.NoError(t, err)
+	there = open()
+	release, err := there.turn.acquire(ctx, there) // a turn that has not come to the run
+	require.NoError(t, err)
+	delivered := make(chan error, 1)
+	go func() { delivered <- there.DeliverEvent(ctx, approvedBy("d4", "sam", "")) }()
+	require.NoError(t, here.DeliverEvent(ctx, approvedBy("d5", "ann", "")))
+	release()
+	require.ErrorIs(t, <-delivered, ErrEventRejected)
+	resp, err := here.Resume(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, `"ANN"`, resp.Text())
 }
 
 // A new message that fails leaves the paused run, and the event it was given.
@@ -462,4 +493,98 @@ func TestDeliverEvent_ChangedComposition(t *testing.T) {
 	require.ErrorIs(t, open().DeliverEvent(ctx, approvedBy("d1", "sam", "")), ErrCompositionChanged)
 	require.NoError(t, os.WriteFile(path, []byte(eventsPack), 0o600))
 	require.NoError(t, open().DeliverEvent(ctx, approvedBy("d1", "sam", "")))
+}
+
+// An event accepted for a run stays with it: when the run is sent again under its ID
+// after a crash, in a fork, and when a step executor fails on another step.
+func TestDeliverEvent_StaysWithTheRun(t *testing.T) {
+	ctx := context.Background()
+	store := statestore.NewMemoryStore()
+	path := writeEventsPack(t, approvalSchema)
+	open := func(name string, opts ...Option) *Conversation {
+		return openEvents(t, path, name, newWorkingProvider(),
+			append([]Option{WithStateStore(store), WithConversationID(name)}, opts...)...)
+	}
+	const input = `{"services": ["a", "b"]}`
+	_, err := open("services").Send(ctx, input, WithCompositionRunID("order-7"))
+	require.NoError(t, err)
+	require.NoError(t, open("services").DeliverEvent(ctx, approvedBy("d1", "ann", "approvals[a]")))
+	conv := open("services")
+	resp, err := conv.Send(ctx, input, WithCompositionRunID("order-7"))
+	require.NoError(t, err)
+	require.Len(t, resp.PendingSteps(), 1)
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d2", "bob", "")))
+	fork, err := conv.Fork()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = fork.Close() })
+	for _, c := range []*Conversation{fork, conv} {
+		resp, err = c.Resume(ctx)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"by_service": {"a": {"approver": "ann"}, "b": {"approver": "bob"}}}`,
+			string(resp.CompositionOutput()))
+	}
+
+	j := newJournal()
+	host := &failingAfter{j.executor(func(req *steps.Request) bool { return req.Step.Kind == "await_event" }), 2}
+	conv = open("nested", WithStepExecutor(host))
+	_, err = conv.Send(ctx, `{"services": ["x"]}`)
+	require.NoError(t, err)
+	host.calls = 0
+	_, err = conv.Resume(ctx)
+	require.ErrorIs(t, err, errJournalDown)
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d1", "ann", "")), "it still waits")
+}
+
+// Of two events that processes accept for a step at the same moment, one counts.
+func TestDeliverEvent_TwoProcesses(t *testing.T) {
+	ctx := context.Background()
+	store := statestore.NewMemoryStore()
+	path := writeEventsPack(t, approvalSchema)
+	open := func(s statestore.Store) *Conversation {
+		return openEvents(t, path, "approval", newWorkingProvider(), WithStateStore(s), WithConversationID("c"))
+	}
+	_, err := open(store).Send(ctx, `{"change": "c1"}`)
+	require.NoError(t, err)
+	racing := &racingStore{MemoryStore: store}
+	late := open(racing)
+	racing.before = func() {
+		racing.before = nil
+		require.NoError(t, open(store).DeliverEvent(ctx, approvedBy("d1", "ann", "")))
+	}
+	err = late.DeliverEvent(ctx, approvedBy("d2", "eve", ""))
+	require.ErrorIs(t, err, ErrEventRejected)
+	require.ErrorContains(t, err, `step "approval" has been given another`)
+	resp, err := open(store).Resume(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, `"ANN"`, resp.Text())
+}
+
+// racingStore calls before ahead of the next event it is given.
+type racingStore struct {
+	*statestore.MemoryStore
+	before func()
+}
+
+func (s *racingStore) AppendList(ctx context.Context, id, name string, items [][]byte) error {
+	if s.before != nil {
+		s.before()
+	}
+	return s.MemoryStore.AppendList(ctx, id, name, items)
+}
+
+// A composition that waits for events needs a store that keeps them. One that is
+// only evaluated needs neither that nor the schemas.
+func TestDeliverEvent_WhatItNeeds(t *testing.T) {
+	path := writeEventsPack(t, approvalSchema)
+	noLists := struct {
+		statestore.Store
+		statestore.BulkWriter
+	}{statestore.NewMemoryStore(), statestore.NewMemoryStore()}
+	_, err := OpenComposition(path, "approval", WithProvider(newWorkingProvider()),
+		WithStateStore(noLists), WithConversationID("c"))
+	require.ErrorContains(t, err, `composition "approval": the state store cannot keep a composition's events`)
+
+	require.NoError(t, os.Remove(filepath.Join(filepath.Dir(path), "approval.json")))
+	_, err = Evaluate(context.Background(), EvaluateOpts{PackPath: path, SkipSchemaValidation: true})
+	require.NoError(t, err)
 }

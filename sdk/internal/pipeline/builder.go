@@ -11,7 +11,6 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio/cueclip"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/inbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
@@ -485,7 +484,7 @@ type Config struct {
 	// nil means no structured output is used.
 	SchemaResolver func(path string) (json.RawMessage, error)
 	// Events is where a composition's await_event steps get their events.
-	Events *inbox.Inbox
+	Events stage.CompositionEvents
 }
 
 // Build creates a stage-based streaming pipeline.

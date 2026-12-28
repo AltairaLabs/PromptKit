@@ -69,6 +69,20 @@ func (s *toolScopeStage) Process(ctx context.Context, in <-chan StreamElement, o
 	return nil
 }
 
+// CompositionEvents is a host's side of the events a composition waits for. Package
+// runtime/composition/inbox has the rules for accepting one.
+type CompositionEvents interface {
+	// Begin starts an execution of run, and returns the payloads its await_event
+	// steps have been given, by step path. An event accepted later is for the next
+	// execution.
+	Begin(ctx context.Context, run string) (map[string]json.RawMessage, error)
+	// Waits reports a step that this execution has found waiting for its event. It
+	// is called from several goroutines.
+	Waits(w inbox.Wait)
+	// End ends the execution Begin started.
+	End()
+}
+
 // CompositionExecutorDeps carries the runtime collaborators a composition step
 // needs to execute. Injected once; reused for every step of every Execute call.
 type CompositionExecutorDeps struct {
@@ -96,10 +110,10 @@ type CompositionExecutorDeps struct {
 	// structured output. nil (or a nil return) means no ResponseFormat is set.
 	// Plan 3 supplies the real resolver from the pack/config dir.
 	SchemaResolver func(path string) (json.RawMessage, error)
-	// Events is where the events a run's await_event steps wait for are delivered
-	// (RFC 0019). Without it such a step fails: a host that cannot deliver events
-	// refuses the composition when it loads the pack (composition.RuntimeSupport).
-	Events *inbox.Inbox
+	// Events has the events delivered to a run's await_event steps (RFC 0019).
+	// Without it such a step fails: a host that cannot deliver events refuses the
+	// composition when it loads the pack (composition.RuntimeSupport).
+	Events CompositionEvents
 	// BaseMetadata is merged into each sub-pipeline's ProviderRequestMetadata
 	// alongside composition_step_id. Arena uses this to propagate mock_scenario_id
 	// so per-step mock responses are keyed against the right scenario.

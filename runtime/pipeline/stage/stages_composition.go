@@ -10,7 +10,6 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/inbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
@@ -234,15 +233,18 @@ func (t *compositionTurn) run(run *compositionRun, before ...StreamElement) erro
 }
 
 func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamElement) error {
-	run.host, run.inbox = t.stage.deps.StepExecutor, t.stage.deps.Events
-	if run.inbox == nil {
-		run.inbox = new(inbox.Inbox) // no delivery reaches it
+	run.host = t.stage.deps.StepExecutor
+	if source := t.stage.deps.Events; source != nil {
+		given, err := source.Begin(t.ctx, run.ID)
+		if err != nil {
+			return fmt.Errorf("composition %q: %w", t.stage.name, err)
+		}
+		defer source.End()
+		run.events = given
 	}
-	run.inbox.Open(run.ID, run.Events)
 	result, waits, err := t.stage.execute(t.ctx, run)
 	from := t.stage.collected.take()
 	if err != nil && waits == nil {
-		run.inbox.Discard(run.ID)
 		run.withdrawHolds(t.ctx, t.stage.deps.HoldRecorder, err)
 		return err
 	}
@@ -251,16 +253,11 @@ func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamEleme
 	cutShort := err
 	if waits == nil {
 		t.held = nil
-		reply := t.stage.resultMessage(result, &from)
-		stampEvents(reply, run.ID, run.inbox.Accepted(run.ID))
-		run.inbox.Keep(run.ID, true)
-		return t.send(append(before, NewMessageElement(reply))...)
+		return t.send(append(before, NewMessageElement(t.stage.resultMessage(result, &from)))...)
 	}
 	if err := t.keepRun(run, waits, &from, before); err != nil {
-		run.inbox.Discard(run.ID)
 		return errors.Join(cutShort, err, t.ctx.Err())
 	}
-	run.inbox.Keep(run.ID, false)
 	return cutShort
 }
 

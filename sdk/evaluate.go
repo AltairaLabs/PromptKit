@@ -315,7 +315,7 @@ func resolveEvalDefs(opts *EvaluateOpts, dropInvalid bool) ([]evals.EvalDef, err
 			return nil, fmt.Errorf("parse pack data: %w", err)
 		}
 	case opts.PackPath != "":
-		loadOpts := pack.LoadOptions{SkipSchemaValidation: opts.SkipSchemaValidation}
+		loadOpts := pack.LoadOptions{SkipSchemaValidation: opts.SkipSchemaValidation, NoCompositions: true}
 		p, err = pack.Load(opts.PackPath, loadOpts)
 		if err != nil {
 			return nil, packLoadError(opts.PackPath, err)

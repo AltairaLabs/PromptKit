@@ -107,10 +107,9 @@ type Conversation struct {
 	// Configuration from options (includes provider)
 	config *config
 
-	// events is where the events the conversation's composition waits for are
-	// delivered (DeliverEvent).
-	events   inbox.Inbox
-	eventsMu sync.Mutex // one delivery at a time
+	// eventTurn is what the composition that a turn is running waits for
+	// (DeliverEvent).
+	eventTurn inbox.Turn
 
 	// provider runs this conversation's prompt: the provider bound to the
 	// prompt's RFC 0017 `provider` key, or the agent provider. Resolved and
@@ -1136,7 +1135,7 @@ func (c *Conversation) wireMemoryConfig(pipelineCfg *intpipeline.Config) {
 func (c *Conversation) wireComposition(pipelineCfg *intpipeline.Config) {
 	pipelineCfg.ActiveComposition = c.config.activeComposition
 	pipelineCfg.CompositionName = c.config.compositionName
-	pipelineCfg.Events = &c.events
+	pipelineCfg.Events = conversationEvents{c}
 	pipelineCfg.StepProviderResolver = stepProviderResolver(c.pack, c.config)
 	pipelineCfg.StepHookRegistry = c.config.stepHookRegistries()
 	pipelineCfg.SchemaResolver = pack.SchemaResolver(c.pack)
@@ -2089,7 +2088,7 @@ func (c *Conversation) Fork() (*Conversation, error) {
 	// Fork the session based on current mode
 	switch c.mode {
 	case UnaryMode:
-		forkSession, err := c.unarySession.ForkSession(ctx, forkID, pipeline)
+		forkSession, err := c.forkUnary(ctx, forkID, pipeline)
 		if err != nil {
 			return nil, fmt.Errorf("fork: failed to fork unary session: %w", err)
 		}

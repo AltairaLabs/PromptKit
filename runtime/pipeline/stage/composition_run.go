@@ -51,14 +51,14 @@ type compositionRun struct {
 	Cleared map[string]bool `json:"cleared,omitempty"`
 	// Names maps each held call (heldCall) to its name in the conversation.
 	Names map[string]string `json:"names,omitempty"`
-	// Events are the deliveries its await_event steps have taken, by step. inbox
-	// has them while the run goes on.
-	Events map[string]inbox.Accepted `json:"events,omitempty"`
+	// Awaits are the attempts at await_event steps that wait in the conversation,
+	// not in the host's step executor, with the names of their events.
+	Awaits map[string]string `json:"awaits,omitempty"`
 
-	inbox *inbox.Inbox
-	mu    sync.Mutex
-	seen  map[string]int // the events this execution has come to
-	host  steps.Executor // keeps the outcomes of the run's steps, instead of Done
+	events map[string]json.RawMessage // the payloads its steps have been given
+	mu     sync.Mutex
+	seen   map[string]int // the events this execution has come to
+	host   steps.Executor // keeps the outcomes of the run's steps, instead of Done
 	// handed are the attempts this execution came to that have not ended.
 	handed map[string]types.WaitingStep
 	// stopped is the first error of the host's executor in this execution. It ends
@@ -329,11 +329,11 @@ func (deps *CompositionExecutorDeps) awaitEvent(run *compositionRun, step *compo
 	if err != nil {
 		return nil, err
 	}
-	payload, ok := deps.Events.Await(run.ID, wait)
-	if !ok {
-		return nil, &eventPendingError{event: step.Event}
+	if payload, ok := run.events[step.ID]; ok {
+		return payload, nil
 	}
-	return payload, nil
+	deps.Events.Waits(wait)
+	return nil, &eventPendingError{event: step.Event}
 }
 
 // stepPendingError is the error of an attempt the host's executor has not
@@ -360,7 +360,8 @@ func (r *compositionRun) askHost(
 	key := a.Key()
 	// Waiting for an event leaves nothing to lose: it always goes on.
 	req := r.request(deps, a, answered != nil || a.Step.Kind == composition.KindAwaitEvent)
-	if !r.hand(key, &types.WaitingStep{Run: r.ID, Key: req.Key, StepID: req.StepID, Attempt: req.Attempt}) {
+	if !r.hand(key, &types.WaitingStep{
+		Run: r.ID, Key: req.Key, StepID: req.StepID, Attempt: req.Attempt, Event: r.awaited(key)}) {
 		return nil, stepPendingError{}
 	}
 	here := &inProcessRun{run: r, deps: deps, attempt: a, answered: answered}
@@ -386,10 +387,9 @@ func (r *compositionRun) askHost(
 	switch result.Status {
 	case steps.StatusPending:
 		if here.held != nil {
-			var event *eventPendingError
-			if errors.As(here.held, &event) {
+			if event := r.awaited(key); event != "" {
 				r.hand(key, &types.WaitingStep{
-					Run: r.ID, Key: req.Key, StepID: req.StepID, Attempt: req.Attempt, Event: event.event})
+					Run: r.ID, Key: req.Key, StepID: req.StepID, Attempt: req.Attempt, Event: event})
 				return nil, here.held
 			}
 			r.hand(key, nil) // the conversation has what it waits for
@@ -647,7 +647,13 @@ func (r *compositionRun) record(key string, out json.RawMessage, transcript []ty
 			Calls: pending.calls, Transcript: types.StripReasoning(transcript), Pause: pending.pause,
 		}
 	case errors.Is(err, engine.ErrStepPending):
-		// It waits for an event: the inbox has that.
+		var event *eventPendingError
+		if errors.As(err, &event) {
+			if r.Awaits == nil {
+				r.Awaits = map[string]string{}
+			}
+			r.Awaits[key] = event.event
+		}
 	case err != nil:
 		r.Done[key] = outcomeOf(err)
 	default:
@@ -670,17 +676,21 @@ func (r *compositionRun) unfinishedSteps(suspended *engine.SuspendedError) []typ
 	var unfinished []types.WaitingStep
 	for i := range suspended.Waiting {
 		w := &suspended.Waiting[i]
-		var event *eventPendingError
-		if !errors.As(w.Err, &event) && !errors.As(w.Err, new(stepPendingError)) {
+		if !errors.As(w.Err, new(*eventPendingError)) && !errors.As(w.Err, new(stepPendingError)) {
 			continue
 		}
-		step := types.WaitingStep{Run: r.ID, Key: r.dispatchKey(w.Key()), StepID: w.StepID, Attempt: w.Attempt}
-		if event != nil {
-			step.Event = event.event
-		}
-		unfinished = append(unfinished, step)
+		unfinished = append(unfinished, types.WaitingStep{
+			Run: r.ID, Key: r.dispatchKey(w.Key()), StepID: w.StepID, Attempt: w.Attempt, Event: r.awaited(w.Key()),
+		})
 	}
 	return unfinished
+}
+
+// awaited is the event an attempt waits for in the conversation, or "".
+func (r *compositionRun) awaited(key string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.Awaits[key]
 }
 
 // openCalls are the calls suspended waits on, in the composition's order.
@@ -779,9 +789,6 @@ func standIns(held *types.Message, open []*waitingCall) []StreamElement {
 // heldMessage is the assistant message that pauses the run: it makes the calls
 // the run waits on, and carries the run.
 func (r *compositionRun) heldMessage(open []*waitingCall, unfinished []types.WaitingStep) (*types.Message, error) {
-	if r.inbox != nil {
-		r.Events = r.inbox.Accepted(r.ID)
-	}
 	raw, err := json.Marshal(r)
 	if err != nil {
 		return nil, fmt.Errorf("storing the paused composition run: %w", err)
@@ -791,30 +798,12 @@ func (r *compositionRun) heldMessage(open []*waitingCall, unfinished []types.Wai
 		list, _ := json.Marshal(unfinished) // strings and numbers always marshal
 		msg.Meta[types.MetaWaitingSteps] = string(list)
 	}
-	stampEvents(msg, r.ID, r.Events)
 	for _, call := range open {
 		msg.ToolCalls = append(msg.ToolCalls, types.MessageToolCall{
 			ID: call.ID, Name: call.Pending.ToolName, Args: call.Pending.RawArgs,
 		})
 	}
 	return msg, nil
-}
-
-// stampEvents puts the events a run's steps have taken on the message that pauses
-// or ends it, so that a repeated delivery is recognized.
-func stampEvents(msg *types.Message, run string, taken map[string]inbox.Accepted) {
-	if len(taken) == 0 {
-		return
-	}
-	list := make([]types.AcceptedEvent, 0, len(taken))
-	for _, step := range slices.Sorted(maps.Keys(taken)) {
-		list = append(list, types.AcceptedEvent{Run: run, Step: step, Event: taken[step].Event, ID: taken[step].ID})
-	}
-	raw, _ := json.Marshal(list) // strings always marshal
-	if msg.Meta == nil {
-		msg.Meta = map[string]any{}
-	}
-	msg.Meta[types.MetaAcceptedEvents] = string(raw)
 }
 
 // runAttempt runs a leaf step, or goes on with one whose calls were answered.

@@ -434,13 +434,15 @@ if errors.Is(err, sdk.ErrEventRejected) {
 resp, err := conv.Resume(ctx)
 ```
 
-- An event is accepted or rejected at once, while a turn runs too. A rejected one is not kept: the sender can send it again later.
+- An accepted event is stored with the conversation before `DeliverEvent` returns. With a state store, any process can deliver it, and any other can then call `Resume`.
+- A rejected event is not kept: the sender can send it again later.
+- You can deliver while a turn runs. An event that no step of the turn waits for is rejected at once. One that a step waits for, while other steps still work, is accepted when the turn ends, and `DeliverEvent` waits for that.
 - It is rejected when no step waits for it, whether it came too early or too late, and when its payload does not conform to `payload_schema`. The step keeps waiting.
 - When several steps wait for one event, as the items of a `foreach` do, `Step` has to name one, such as `approvals[api]`. It is the pending step's `StepID`.
 - Sending an accepted event again with the same `ID` is accepted and does nothing, so a sender that lost the answer can retry. An `ID` is good for one event in the conversation.
 - Without `Run`, an event is for whichever run waits when it arrives. Give the sender the pending step's `Run` to send back, and an approval of one run cannot be taken for a later one.
-- With a state store, another process can reopen the conversation, deliver the event and call `Resume`. An accepted event is stored when that `Resume` ends. A host that must not lose one keeps it in a journal of its own, with a step executor.
-- A new `Send` abandons the run, and its events with it.
+- The state store has to implement `statestore.ListAccessor`, as the built-in ones do. Otherwise a composition with an `await_event` step does not open.
+- A new `Send` abandons the run, and its events with it. Sending the same input under the same `WithCompositionRunID` goes on with them.
 - `DeliverEvent` fails with `sdk.ErrCompositionChanged` when the pack's composition is not the one the run started with. Nothing was delivered.
 
 ---

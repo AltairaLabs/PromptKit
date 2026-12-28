@@ -942,6 +942,10 @@ func initInternalStateStore(conv *Conversation, cfg *config) error {
 		initialVars = make(map[string]string)
 	}
 
+	if _, lists := store.(statestore.ListAccessor); !lists && awaitsEvents(cfg.activeComposition) {
+		return fmt.Errorf("composition %q: %w", cfg.compositionName, errNoEventStore)
+	}
+
 	// Build pipeline once during initialization (note: pipeline doesn't capture variables anymore)
 	// No streaming provider/config for unary mode
 	pipeline, err := conv.buildPipelineWithParams(store, conversationID, nil, nil)

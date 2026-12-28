@@ -51,17 +51,6 @@ func (g *turnGate) acquire(ctx context.Context, conv *Conversation) (func(), err
 	return func() { once.Do(func() { <-g.sem }) }, nil
 }
 
-// tryAcquire takes the conversation's turn if no turn is running.
-func (g *turnGate) tryAcquire() (release func(), ok bool) {
-	g.init()
-	select {
-	case g.sem <- struct{}{}:
-		return func() { <-g.sem }, true
-	default:
-		return nil, false
-	}
-}
-
 // mark returns ctx marked as running inside a turn of conv, so a nested
 // attempt to start a turn on conv fails instead of deadlocking.
 func (g *turnGate) mark(ctx context.Context, conv *Conversation) context.Context {

@@ -232,32 +232,6 @@ type WaitingStep struct {
 	Event string `json:"event,omitempty"`
 }
 
-// MetaAcceptedEvents is the Message.Meta key, on the message that pauses or ends a
-// composition, of the events its steps have taken (JSON text): see
-// Message.AcceptedEvents.
-const MetaAcceptedEvents = "_accepted_events"
-
-// AcceptedEvent is an event a step of a composition has taken.
-type AcceptedEvent struct {
-	// Run is the ID of the composition's run.
-	Run string `json:"run"`
-	// Step is the step's path, Event the event's name and ID the delivery's.
-	Step  string `json:"step"`
-	Event string `json:"event"`
-	ID    string `json:"id"`
-}
-
-// AcceptedEvents returns the events the steps of the composition this message
-// pauses or ends have taken.
-func (m *Message) AcceptedEvents() []AcceptedEvent {
-	text, _ := m.Meta[MetaAcceptedEvents].(string)
-	var accepted []AcceptedEvent
-	if text == "" || json.Unmarshal([]byte(text), &accepted) != nil {
-		return nil
-	}
-	return accepted
-}
-
 // WaitingSteps returns the steps the composition this message pauses waits for.
 func (m *Message) WaitingSteps() []WaitingStep {
 	text, _ := m.Meta[MetaWaitingSteps].(string)
