@@ -45,6 +45,9 @@ type Response struct {
 	// HITL state - tools awaiting approval
 	pendingTools []PendingTool
 
+	// pendingSteps are the steps of a paused composition its host has not finished.
+	pendingSteps []types.WaitingStep
+
 	// Client tools awaiting caller fulfillment (deferred mode)
 	clientTools []PendingClientTool
 
@@ -277,7 +280,7 @@ func (r *Response) HasPendingClientTools() bool {
 // call [Conversation.Resume]: the executor is asked again. One Resume serves any
 // number of finished steps.
 func (r *Response) PendingSteps() []types.WaitingStep {
-	return waitingSteps(r.turnMessages)
+	return r.pendingSteps
 }
 
 // waitingSteps are the steps the last assistant message in msgs waits on.
@@ -293,7 +296,7 @@ func waitingSteps(msgs []types.Message) []types.WaitingStep {
 // waits reports whether the turn has not ended: it waits for a client tool, an
 // approval, or a step of a composition.
 func (r *Response) waits() bool {
-	return len(r.clientTools) > 0 || len(r.pendingTools) > 0 || len(r.PendingSteps()) > 0
+	return len(r.clientTools) > 0 || len(r.pendingTools) > 0 || len(r.pendingSteps) > 0
 }
 
 // PendingClientTool represents a client tool call that was deferred because

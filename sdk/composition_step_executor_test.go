@@ -21,6 +21,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	sdktools "github.com/AltairaLabs/PromptKit/sdk/v2/tools"
+	a2aserver "github.com/AltairaLabs/PromptKit/server/a2a/v2"
 )
 
 // journal is a host's record of its runs, which outlives the process: the
@@ -336,4 +337,191 @@ func TestResumeWorkflow_NotStarted(t *testing.T) {
 	require.NoError(t, store.Save(context.Background(), &statestore.ConversationState{ID: "new"}))
 	_, err := ResumeWorkflow("new", path, WithStateStore(store), WithProvider(mock.NewProvider("m", "m", false)))
 	require.ErrorIs(t, err, ErrWorkflowNotStarted)
+}
+
+// failingAfter is an executor whose journal goes down once calls attempts have
+// been asked for, as if the process had died there.
+type failingAfter struct {
+	*journalExecutor
+	calls int
+}
+
+var errJournalDown = errors.New("journal down")
+
+func (e *failingAfter) ExecuteStep(
+	ctx context.Context, req *steps.Request, inProcess func(context.Context) (*steps.Result, error),
+) (*steps.Result, error) {
+	e.mu.Lock()
+	down := e.calls == 0
+	e.calls--
+	e.mu.Unlock()
+	if down {
+		return nil, errJournalDown
+	}
+	return e.journalExecutor.ExecuteStep(ctx, req, inProcess)
+}
+
+// queueConversation opens the queue pack's composition with executor.
+func queueConversation(t *testing.T, executor steps.Executor, opts ...Option) *Conversation {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "queue.pack.json")
+	require.NoError(t, os.WriteFile(path, []byte(queuePack), 0o600))
+	conv, err := OpenComposition(path, "flow", append([]Option{
+		WithProvider(mock.NewProvider("m", "m", false)), WithStepExecutor(executor)}, opts...)...)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conv.Close() })
+	conv.OnTool("list", func(map[string]any) (any, error) { return "ok", nil })
+	conv.OnTool("ship", func(args map[string]any) (any, error) { return args["r"], nil })
+	return conv
+}
+
+// A process that dies in the first Send leaves nothing in the conversation. The
+// same input under the same run ID, from another process, asks for the same keys:
+// what had finished is not done again.
+func TestWithCompositionRunID_StartsTheSameRunAgain(t *testing.T) {
+	ctx := context.Background()
+	j := newJournal()
+	const input = `{"services": ["a"]}`
+	_, err := queueConversation(t, &failingAfter{j.executor(isTool), 1}).
+		Send(ctx, input, WithCompositionRunID("order-7"))
+	require.ErrorIs(t, err, errJournalDown)
+
+	resp, err := queueConversation(t, j.executor(isTool)).Send(ctx, input, WithCompositionRunID("order-7"))
+	require.NoError(t, err)
+	require.Len(t, resp.PendingSteps(), 1)
+	assert.Equal(t, "order-7/builds[a]#1", resp.PendingSteps()[0].Key)
+	assert.Equal(t, map[string]int{"order-7/list#1": 1}, j.worked)
+
+	var last *Response
+	for chunk := range queueConversation(t, j.executor(isTool)).Stream(ctx, input, WithCompositionRunID("order-7")) {
+		require.NoError(t, chunk.Error)
+		if chunk.Type == ChunkDone {
+			last = chunk.Message
+		}
+	}
+	require.NotNil(t, last)
+	assert.Equal(t, resp.PendingSteps(), last.PendingSteps())
+	assert.Equal(t, map[string]int{"order-7/list#1": 1}, j.worked)
+
+	_, err = queueConversation(t, j.executor(isTool)).Send(ctx, input, WithCompositionRunID(""))
+	require.ErrorContains(t, err, "WithCompositionRunID: id must not be empty")
+}
+
+// An executor that cannot tell ends the Send or Resume it was asked in. The run is
+// kept, with the work the host has begun, and resumes once it can.
+func TestWithStepExecutor_ResumesAfterAnError(t *testing.T) {
+	ctx := context.Background()
+	j := newJournal()
+	executor := &failingAfter{j.executor(isTool), 2} // list, and one of the builds
+	conv := queueConversation(t, executor)
+	_, err := conv.Send(ctx, `{"services": ["a", "b"]}`)
+	require.ErrorIs(t, err, errJournalDown)
+
+	resp, err := conv.Resume(ctx)
+	require.NoError(t, err)
+	require.Len(t, resp.PendingSteps(), 2)
+	assert.Equal(t, 1, j.worked[resp.PendingSteps()[0].Key[:strings.Index(resp.PendingSteps()[0].Key, "/")]+"/list#1"])
+
+	executor.calls = 0
+	_, err = conv.Resume(ctx)
+	require.ErrorIs(t, err, errJournalDown)
+	for _, s := range resp.PendingSteps() {
+		j.finish(t, s.Key, &steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`"` + s.StepID + `"`)})
+	}
+	resp, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.JSONEq(t, `["builds[a]", "builds[b]"]`, string(resp.CompositionOutput()))
+}
+
+// Resuming a run in which nothing has changed says so, and leaves the history as
+// it was, with a token budget too.
+func TestWithStepExecutor_PollingAddsNothing(t *testing.T) {
+	for name, opts := range map[string][]Option{"plain": nil, "token budget": {WithTokenBudget(100000)}} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			j := newJournal()
+			conv := queueConversation(t, j.executor(isTool), opts...)
+			resp, err := conv.Send(ctx, `{"services": ["a", "b"]}`)
+			require.NoError(t, err)
+			before, pending := len(conv.Messages(ctx)), resp.PendingSteps()
+			require.Len(t, pending, 2)
+			for range 3 {
+				resp, err = conv.Resume(ctx)
+				require.NoError(t, err)
+				assert.Equal(t, pending, resp.PendingSteps())
+			}
+			assert.Len(t, conv.Messages(ctx), before)
+			for _, s := range pending {
+				j.finish(t, s.Key, &steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`1`)})
+			}
+			resp, err = conv.Resume(ctx)
+			require.NoError(t, err)
+			assert.JSONEq(t, `[1, 1]`, string(resp.CompositionOutput()))
+		})
+	}
+}
+
+// A tool step's approval is asked for before the host is given the step. Once
+// approved, the conversation runs it, and the host never sees it.
+func TestWithStepExecutor_ToolStepIsApprovedFirst(t *testing.T) {
+	ctx := context.Background()
+	j, run := newJournal(), &approvalRun{}
+	conv := run.open(t, "tool", mock.NewProvider("m", "m", false),
+		WithStepExecutor(j.executor(func(*steps.Request) bool { return false })))
+	resp, err := conv.Send(ctx, `{"who": "ann"}`)
+	require.NoError(t, err)
+	require.Len(t, resp.PendingTools(), 1)
+	assert.Empty(t, resp.PendingSteps())
+	assert.Empty(t, j.started, "nothing is queued without the approval")
+	_, err = conv.ResolveTool(ctx, resp.PendingTools()[0].ID)
+	require.NoError(t, err)
+	resp, err = conv.Continue(ctx)
+	require.NoError(t, err)
+	require.Len(t, resp.PendingSteps(), 1)
+	assert.Equal(t, "after", resp.PendingSteps()[0].StepID)
+	assert.JSONEq(t, `{"at": "paid:ann"}`, string(j.started[resp.PendingSteps()[0].Key].Input))
+	assert.Equal(t, []string{"paid ann"}, run.tools())
+
+	j.finish(t, resp.PendingSteps()[0].Key, &steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`"seen"`)})
+	resp, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, `"seen"`, string(resp.CompositionOutput()))
+	assert.Equal(t, []string{"paid ann"}, run.tools(), "nor is it paid again")
+}
+
+// The host is told whether a step it runs in process goes on from a wait.
+func TestWithStepExecutor_ContinuesAHeldStep(t *testing.T) {
+	ctx := context.Background()
+	j := newJournal()
+	continues := map[string][]bool{}
+	var mu sync.Mutex
+	run := &approvalRun{}
+	conv := run.open(t, "agents", &payingProvider{ToolProvider: mock.NewToolProvider("m", "m", false, nil)},
+		WithStepExecutor(j.executor(func(req *steps.Request) bool {
+			mu.Lock()
+			defer mu.Unlock()
+			continues[req.StepID] = append(continues[req.StepID], req.Continues)
+			return true
+		})))
+	resp, err := conv.Send(ctx, `{"who": ["ann"]}`)
+	require.NoError(t, err)
+	_, err = conv.ResolveTool(ctx, resp.PendingTools()[0].ID)
+	require.NoError(t, err)
+	_, err = conv.Continue(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]bool{"first": {false}, "each[ann]": {false, true}}, continues)
+}
+
+// A streamed A2A turn whose steps are unfinished is not reported complete.
+func TestForwardChunks_UnfinishedStepsArePending(t *testing.T) {
+	conv := queueConversation(t, newJournal().executor(isTool))
+	out := make(chan a2aserver.StreamEvent, 16)
+	forwardChunks(conv.Stream(context.Background(), `{"services": ["a"]}`), out)
+	close(out)
+	var kinds []a2aserver.EventKind
+	for e := range out {
+		require.NoError(t, e.Error)
+		kinds = append(kinds, e.Kind)
+	}
+	assert.Contains(t, kinds, a2aserver.EventPending)
 }

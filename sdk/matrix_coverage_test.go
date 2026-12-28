@@ -106,6 +106,7 @@ var mxCoverage = map[string]string{
 	"WithCapability":                          "feature: WithCapability host capability's tool",
 	"WithClassifier":                          "feature: WithClassifier backs a topic guardrail that blocks the input",
 	"WithClientTools":                         "feature: WithClientTools offers the client's tools",
+	"WithCompositionRunID":                    "none: names a composition's run; see composition_step_executor_test.go",
 	"WithCompaction":                          "feature: WithCompaction(false) keeps every tool result",
 	"WithResultSearch":                        "feature: WithResultSearch(false) offers no search",
 	"WithCompactionRules":                     "feature: WithCompactionRules folds with the host's rule",

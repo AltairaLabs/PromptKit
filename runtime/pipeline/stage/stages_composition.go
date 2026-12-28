@@ -161,6 +161,9 @@ func (t *compositionTurn) take(elem StreamElement) error {
 		if err != nil {
 			return err
 		}
+		if id, _ := msg.Meta[types.MetaCompositionRunID].(string); id != "" {
+			run.ID = id
+		}
 		if t.stage.emitter != nil {
 			t.stage.emitter.CompositionStartedCtx(t.ctx, t.stage.name, run.Input)
 		}
@@ -215,6 +218,12 @@ func (t *compositionTurn) run(run *compositionRun, before ...StreamElement) erro
 	run.host = t.stage.deps.StepExecutor
 	result, waits, err := t.stage.execute(t.ctx, run)
 	from := t.stage.collected.take()
+	var cutShort error
+	if errors.As(err, new(*executorError)) && t.held == nil {
+		// The run would be lost with the work the host has begun: keep it, so that
+		// it can be resumed, and report the error.
+		cutShort, err, waits = err, nil, run.leftWaiting()
+	}
 	if err != nil {
 		run.withdrawHolds(t.ctx, t.stage.deps.HoldRecorder, err)
 		return err
@@ -231,7 +240,7 @@ func (t *compositionTurn) run(run *compositionRun, before ...StreamElement) erro
 	if !delivered {
 		undo()
 	}
-	return err
+	return errors.Join(cutShort, err)
 }
 
 // pause sends before and what ends a turn whose run waits. It reports whether
@@ -245,12 +254,16 @@ func (t *compositionTurn) pause(
 	if err != nil {
 		return false, err
 	}
-	from.stamp(held)
-	t.held = held
 	pending := StreamElement{}
 	for _, call := range waits.calls {
 		pending.Meta.PendingTools = append(pending.Meta.PendingTools, call.Pending)
 	}
+	if t.held != nil && len(before) == 0 && samePause(t.held, held) {
+		// Nothing has changed: the history has this message.
+		return true, t.send(pending)
+	}
+	from.stamp(held)
+	t.held = held
 	if err := t.send(append(before, NewMessageElement(held))...); err != nil {
 		return false, err
 	}
@@ -258,6 +271,12 @@ func (t *compositionTurn) pause(
 		return true, nil
 	}
 	return true, t.send(pending)
+}
+
+// samePause reports whether two messages pause a run at the same point.
+func samePause(a, b *types.Message) bool {
+	return a.Meta[types.MetaCompositionRun] == b.Meta[types.MetaCompositionRun] &&
+		a.Meta[types.MetaWaitingSteps] == b.Meta[types.MetaWaitingSteps]
 }
 
 func (t *compositionTurn) send(elems ...StreamElement) error {

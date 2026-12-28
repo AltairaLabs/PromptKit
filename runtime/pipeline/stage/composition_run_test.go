@@ -105,7 +105,7 @@ func TestCompositionStage_PausedRun(t *testing.T) {
 		other, _ := heldTool(t)
 		other.comp.Steps[0].Args = map[string]any{"n": 2}
 		_, err := process(t, other, fromHistory(user), fromHistory(held), NewMessageElement(&answer))
-		require.ErrorIs(t, err, errCompositionChanged)
+		require.ErrorIs(t, err, ErrCompositionChanged)
 	})
 	t.Run("not after a later turn", func(t *testing.T) {
 		later := &types.Message{Role: core.RoleUser, Content: "never mind"}
@@ -514,8 +514,9 @@ func TestCompositionRun_WithdrawsHoldsOfARunThatIsOver(t *testing.T) {
 		"refused": {fmt.Errorf("step: %w", &recordedFailure{outcome: &stepOutcome{Error: "no"}}), 0},
 		"no rounds left": {stepFailure(&composition.Step{Kind: composition.KindAgent},
 			&spentAttemptError{err: &core.MaxRoundsError{Rounds: 2}}), 0},
-		"cancelled": {context.Canceled, 1},
-		"provider":  {errors.New("503"), 1},
+		"interrupted": {fmt.Errorf("step: %w", interruptedError{}), 0},
+		"cancelled":   {context.Canceled, 1},
+		"provider":    {errors.New("503"), 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			run := &compositionRun{Waiting: map[string]*waitingCalls{"b#1": {Calls: []waitingCall{{ID: "b", Recorded: true}}}}}
@@ -686,4 +687,46 @@ func TestCompositionStage_CancelledInProcessStepHasNoResult(t *testing.T) {
 	var failed *executorError
 	require.ErrorAs(t, err, &failed)
 	assert.True(t, failed.NonRetryable())
+}
+
+// countedCalls is a ToolCallRecorder.
+type countedCalls int
+
+func (c *countedCalls) RecordToolCalls(n int) { *c += countedCalls(n) }
+
+// The tool calls a step made elsewhere count toward the workflow's limit, once,
+// and only those that ran.
+func TestCompositionRun_ToolCallsMadeElsewhereCount(t *testing.T) {
+	run, err := newCompositionRun(&composition.Composition{Version: 1}, nil)
+	require.NoError(t, err)
+	var counted countedCalls
+	deps := &CompositionExecutorDeps{ToolCallRecorder: &counted, collected: &turnCollector{}}
+	result := &steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`1`),
+		ToolCalls: []types.NestedToolCall{{Name: "a", Ran: true}, {Name: "b"}, {Name: "c", Ran: true}}}
+	run.host = &scriptedSteps{results: map[string]*steps.Result{"s#1": result}}
+	for range 2 {
+		_, err = run.executor(deps)(context.Background(), &engine.Attempt{Number: 1,
+			Step: &composition.Step{ID: "s", Kind: composition.KindAgent}})
+		require.NoError(t, err)
+	}
+	assert.EqualValues(t, 2, counted)
+	assert.Len(t, deps.collected.take().calls, 3)
+}
+
+// An executor may say that a step is pending as the engine's own contract has it.
+func TestCompositionRun_PendingAsAnError(t *testing.T) {
+	run, err := newCompositionRun(&composition.Composition{Version: 1}, nil)
+	require.NoError(t, err)
+	run.host = pendingHost{}
+	_, err = run.executor(&CompositionExecutorDeps{collected: &turnCollector{}})(context.Background(),
+		&engine.Attempt{Number: 1, Step: &composition.Step{ID: "s", Kind: composition.KindAgent}})
+	require.ErrorAs(t, err, new(stepPendingError))
+}
+
+type pendingHost struct{}
+
+func (pendingHost) ExecuteStep(
+	context.Context, *steps.Request, func(context.Context) (*steps.Result, error),
+) (*steps.Result, error) {
+	return nil, engine.ErrStepPending
 }

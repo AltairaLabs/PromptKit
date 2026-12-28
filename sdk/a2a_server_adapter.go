@@ -178,7 +178,7 @@ func forwardChunks(chunks <-chan StreamChunk, out chan<- a2aserver.StreamEvent) 
 		}
 		if chunk.Type == ChunkDone && chunk.Error == nil && chunk.Message != nil {
 			sent = forwardUnstreamedOutputs(chunk.Message, sent, out)
-			if len(chunk.Message.PendingTools()) > 0 {
+			if len(chunk.Message.PendingTools()) > 0 || len(chunk.Message.PendingSteps()) > 0 {
 				out <- a2aserver.StreamEvent{Kind: a2aserver.EventPending}
 			}
 		}

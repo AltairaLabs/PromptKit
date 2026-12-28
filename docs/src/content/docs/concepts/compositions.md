@@ -433,10 +433,17 @@ The rules for an executor:
 
 - Return the same result every time for an attempt that has ended, and do not do its work again.
 - Return `steps.StatusInterrupted` for work that was cut off with no outcome. A step with `retry` gets another attempt, and any other step fails.
-- Return an error only when you cannot tell what became of an attempt. It ends this `Send` or `Resume`, and nothing is retried.
+- Return an error only when you cannot tell what became of an attempt. It ends this `Send` or `Resume`, and nothing is retried. The run is kept: call `Resume` to ask again.
+- A step run with `inProcess` can wait for a tool call's answer, and then its result is `steps.StatusPending`. That is no outcome, so do not record it as one. When you are asked again, `req.Continues` says that PromptKit still has what the step had done. Without it, `inProcess` would start the step over, so return `steps.StatusInterrupted` instead.
 - Implement `steps.StartedReporter` as well, so a `foreach` that had failed starts no more items when its run is executed again after a crash.
 
-The executor keeps the results. The conversation keeps the run's ID and input, and what a step that waits for a tool call's answer needs to go on.
+The executor keeps the results. The conversation keeps the run's ID and input, and what a step that waits for a tool call's answer needs to go on. It is stored on an assistant message with no text (`Message.WaitingSteps()` lists what it waits for), which a host that shows the history should skip.
+
+A run's ID is first stored when the run pauses. To survive a crash before that, give the run an ID of your own: `conv.Send(ctx, input, sdk.WithCompositionRunID("order-7"))`. Sending the same input again under the same ID asks the executor for the same keys, so steps that had ended are not done again.
+
+A `tool` step that needs an approval is asked about before the executor is given it. If the approval holds it, the conversation runs the tool once approved, and the executor does not see that step.
+
+If the pack's composition has changed since the run started, `Continue` and `Resume` fail with `sdk.ErrCompositionChanged`. Open the conversation with the version it started on.
 
 A host that runs the engine without the SDK follows the same rules with `engine.NewForAttempts` (`runtime/composition/engine`). `enginetest.RunHostContract` checks such a host against them, crashes included.
 

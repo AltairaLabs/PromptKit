@@ -4055,6 +4055,9 @@ func WithStreamingVideo(cfg *VideoStreamConfig) Option {
 
 // sendConfig holds configuration for a single Send call.
 type sendConfig struct {
+	// compositionRunID is the ID from WithCompositionRunID.
+	compositionRunID string
+
 	parts []any // Additional content parts (images, audio, etc.)
 
 	// jsonInputVars holds template variables bound from WithJSONInput for this
@@ -4080,6 +4083,25 @@ type sendConfig struct {
 
 // SendOption configures a single Send call.
 type SendOption func(*sendConfig) error
+
+// WithCompositionRunID gives the composition this send runs its run ID, which every
+// step's key starts with (steps.Request.Key). Without it the run gets an ID of its
+// own, which is stored when the run first pauses: until then a crash loses it.
+//
+// A host with a step executor ([WithStepExecutor]) uses it to make starting a run
+// repeatable. When a process dies before Send returns, open the conversation again
+// and send the same input under the same ID: the executor is asked for the same
+// keys, and its journal answers for the steps that have ended. Use an ID once for
+// each input. It has no effect where no composition runs.
+func WithCompositionRunID(id string) SendOption {
+	return func(c *sendConfig) error {
+		if id == "" {
+			return errors.New("WithCompositionRunID: id must not be empty")
+		}
+		c.compositionRunID = id
+		return nil
+	}
+}
 
 // WithImageFile attaches an image from a file path.
 //

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -428,6 +429,7 @@ func (c *Conversation) Send(ctx context.Context, message any, opts ...SendOption
 	if userMsg, err = c.withSendMetadata(userMsg, sendCfg.messageMetadata); err != nil {
 		return nil, err
 	}
+	userMsg = withRunID(userMsg, sendCfg.compositionRunID)
 	if optErr := c.addContentParts(userMsg, sendCfg.parts); optErr != nil {
 		return nil, optErr
 	}
@@ -726,6 +728,21 @@ func (c *Conversation) withSendMetadata(msg *types.Message, md map[string]any) (
 		return nil, err
 	}
 	return out, nil
+}
+
+// withRunID returns msg carrying the send's WithCompositionRunID, or msg itself
+// without one.
+func withRunID(msg *types.Message, id string) *types.Message {
+	if id == "" {
+		return msg
+	}
+	out := *msg
+	out.Meta = maps.Clone(msg.Meta)
+	if out.Meta == nil {
+		out.Meta = map[string]any{}
+	}
+	out.Meta[types.MetaCompositionRunID] = id
+	return &out
 }
 
 // messageContentSize returns the total content size of a message in bytes:
@@ -1479,6 +1496,7 @@ func (c *Conversation) buildResponse(
 		message:      assistantMsg,
 		duration:     time.Since(startTime),
 		turnMessages: turnMessagesOf(result.Messages),
+		pendingSteps: waitingSteps(result.Messages),
 	}
 
 	// Extract tool calls from response if present

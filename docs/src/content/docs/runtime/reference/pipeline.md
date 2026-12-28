@@ -744,6 +744,12 @@ var (
 )
 ```
 
+<a name="ErrCompositionChanged"></a>ErrCompositionChanged fails a paused run whose composition is no longer the one it started with \(RFC 0019 G4\).
+
+```go
+var ErrCompositionChanged = errors.New("the composition changed while its run was paused")
+```
+
 <a name="ErrIdleTimeout"></a>ErrIdleTimeout is returned \(via context.Cause\) when the pipeline idle timeout fires because no activity was detected within the configured duration.
 
 ```go

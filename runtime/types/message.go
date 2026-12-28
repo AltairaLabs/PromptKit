@@ -205,6 +205,11 @@ const MetaNestedToolCalls = "_nested_tool_calls"
 // text). The composition goes on from it when the calls have been answered.
 const MetaCompositionRun = "_composition_run"
 
+// MetaCompositionRunID is the Message.Meta key, on the user message a composition
+// runs on, of the ID its caller gives the run. Without it the run gets one of its
+// own.
+const MetaCompositionRunID = "_composition_run_id"
+
 // MetaWaitingSteps is the Message.Meta key, on the message that pauses a
 // composition, holding the steps its host's executor has not finished (JSON text):
 // see Message.WaitingSteps.

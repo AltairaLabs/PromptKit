@@ -30,11 +30,17 @@ type Executor interface {
 	//     Executor, and return what that returns once it is on record. inProcess
 	//     is called at most once in each ExecuteStep. It returns StatusPending for
 	//     a step whose tool call waits for an answer, which is no outcome: do not
-	//     record one, and call inProcess again when asked again;
+	//     record one, and call inProcess again when asked again (but see
+	//     Request.Continues);
 	//   - return StatusInterrupted for work that was cut off with no outcome.
 	//
 	// An error means the Executor could not tell, because its journal is down for
-	// example. It ends this execution of the run, and the step is not retried.
+	// example. It ends this Send or Resume, and the step is not retried. The run
+	// can be resumed.
+	//
+	// A tool step whose call needs an approval is asked about before the Executor
+	// is given it. When the approval holds it, the conversation runs the tool once
+	// it is approved and keeps the outcome, and the Executor never sees it.
 	ExecuteStep(
 		ctx context.Context, req *Request, inProcess func(context.Context) (*Result, error),
 	) (*Result, error)
@@ -64,6 +70,13 @@ type Request struct {
 	Step *composition.Step `json:"step"`
 	// Input is the step's resolved input, or a tool step's resolved args.
 	Input json.RawMessage `json:"input"`
+	// Continues reports that inProcess goes on from where the step was when it
+	// waited for a tool call's answer. Without it, inProcess starts the step from
+	// the beginning. For an attempt that has returned StatusPending from inProcess
+	// before, that means what it had done was lost with the process, before the
+	// conversation stored it: running it again could repeat tool calls it made, so
+	// return StatusInterrupted.
+	Continues bool `json:"continues,omitempty"`
 	// Caller is who the conversation acts for, and Origin the conversation the
 	// run belongs to.
 	Caller types.Caller     `json:"-"`
