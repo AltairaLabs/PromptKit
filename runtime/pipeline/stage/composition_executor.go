@@ -41,7 +41,8 @@ const compositionStepIDKey = "composition_step_id"
 // toolScopeStage sets TurnState.AllowedTools, after prompt assembly, to the
 // composition step's own tools, in place of the prompt's. A prompt step (no tools)
 // therefore ends up with no tools; an agent step gets the tools of its own tools[]
-// list, whether or not its prompt_task lists them.
+// list, whether or not its prompt_task lists them. That list holds exact names, but
+// the provider stage reads a trailing "*" as a pattern, so such an entry is left out.
 type toolScopeStage struct {
 	turnState *TurnState
 	stepTools []string
@@ -55,7 +56,9 @@ func (s *toolScopeStage) Process(ctx context.Context, in <-chan StreamElement, o
 	applied := false
 	for elem := range in {
 		if !applied {
-			s.turnState.AllowedTools = slices.Clone(s.stepTools)
+			s.turnState.AllowedTools = slices.DeleteFunc(slices.Clone(s.stepTools), func(name string) bool {
+				return strings.HasSuffix(name, "*")
+			})
 			applied = true
 		}
 		select {

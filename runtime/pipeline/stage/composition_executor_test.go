@@ -767,6 +767,7 @@ func TestCompositionExecutor_ToolScopeIsTheStepsOwn(t *testing.T) {
 		{"no overlap", []string{"a"}, []string{"z"}, []string{"z"}},
 		{"empty step tools (prompt step)", []string{"a", "b"}, nil, []string{}},
 		{"empty prompt tools", nil, []string{"a"}, []string{"a"}},
+		{"a pattern is no name", []string{"lookup"}, []string{"*", "mcp__crm__*", "a"}, []string{"a"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
