@@ -21,8 +21,8 @@ func stepFixture(t *testing.T) *fixture {
 	}})
 }
 
-// A step's tools list is its whole allowlist: a pack tool is offered when the
-// step prompt also selects it, a capability tool when its capability's
+// A step's tools list is its whole allowlist: a pack tool is offered whether or not
+// the step prompt lists it, a capability tool when its capability's
 // OfferInStep offers it, and a capability tool the prompt names is never
 // selected by name. Everything offered is active.
 func TestComputeStep_StepToolsAreTheWholeAllowlist(t *testing.T) {
@@ -35,8 +35,8 @@ func TestComputeStep_StepToolsAreTheWholeAllowlist(t *testing.T) {
 
 	array, active := toolset.ComputeStep(f.catalog, in)
 
-	assert.Equal(t, []string{"mcp__crm__get", memory.RecallToolName, "search_kb"}, names(array))
-	assert.Equal(t, []string{"mcp__crm__get", memory.RecallToolName, "search_kb"}, active)
+	assert.Equal(t, []string{"mcp__crm__get", memory.RecallToolName, "refund", "search_kb"}, names(array))
+	assert.Equal(t, []string{"mcp__crm__get", memory.RecallToolName, "refund", "search_kb"}, active)
 	recall := entryNamed(t, array, memory.RecallToolName)
 	assert.Equal(t, toolset.SourceCapability, recall.Source)
 	require.NotNil(t, recall.Executor)
@@ -74,16 +74,16 @@ func TestComputeStep_CapabilityGateApplies(t *testing.T) {
 }
 
 // A step selects the session's own MCP tools as it selects the catalog's: a
-// name on its tools list that its prompt also selects is offered and runs on
-// the session's executor for its Mode; one the prompt does not select is not.
+// name on its tools list is offered, whether or not its prompt lists it, and runs
+// on the session's executor for its Mode; one it does not list is not offered.
 // A session MCP tool named like a catalog tool is the catalog's (#3014).
 func TestComputeStep_SessionMCPToolsAreSelectable(t *testing.T) {
 	f := stepFixture(t)
 	sessionMCP := &stubExecutor{name: "mcp"}
 	notesRead := tool("mcp__notes__read", "mcp")
 	in := toolset.StepInputs{
-		StepTools:   []string{"mcp__notes__read", "mcp__notes__write", "mcp__crm__get"},
-		PromptTools: []string{"mcp__notes__read", "mcp__crm__*"},
+		StepTools:   []string{"mcp__notes__read", "mcp__crm__get"},
+		PromptTools: []string{"mcp__notes__write"},
 		SessionMCPTools: []*tools.ToolDescriptor{
 			notesRead, tool("mcp__notes__write", "mcp"), {Name: "mcp__crm__get", Description: "session's", Mode: "mcp"},
 		},

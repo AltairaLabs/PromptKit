@@ -45,7 +45,7 @@
   },
   {
    "id": 6,
-   "claim": "agent tool access is the intersection of the prompt's allowed tools and the step's tools list",
+   "claim": "an agent step gets exactly the tools on its own tools list, whether or not its prompt lists them",
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/composition_executor.go:38"

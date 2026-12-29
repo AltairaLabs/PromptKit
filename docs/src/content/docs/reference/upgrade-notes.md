@@ -188,6 +188,14 @@ The mock provider ignored the `steps:` map for a composition step that was offer
 |---|---|---|
 | Have both a `steps:` entry and `turns:` for an `agent` step with tools | the step follows its `steps:` entry | delete the entry if you meant `turns:` |
 
+### Compositions: an `agent` step's own `tools` list decides
+
+An `agent` step got a tool only when both its own `tools` list and its prompt's had it, and one its prompt did not list was dropped without an error. The step's own list now decides alone. The prompt's `tool_policy` still applies.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Have an `agent` step that lists a tool its prompt does not | the step can call the tool | remove it from the step's list if it should not |
+
 ### Compositions: a reply carries what its steps cost
 
 The reply of a composition had no `CostInfo`, so `Response.Cost()`, the token counts and the totals built on them were 0. It now has the sum of its steps' model calls. `CostInfo` names a provider and model only when every step used the same one. What a failed attempt spent before a retry counts too.
