@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -594,13 +596,18 @@ func TestPausedRun_AgentStepStoresNoRawAnswer(t *testing.T) {
 // scriptedSteps is a host's executor that answers from results, runs the steps
 // named in here in process, and leaves the rest pending.
 type scriptedSteps struct {
+	mu      sync.Mutex
 	results map[string]*steps.Result
 	here    map[string]bool
 	started map[string]bool
-	fail    error // instead of running a step in process
+	down    error    // of StepStarted
+	asked   []string // ExecuteStep, by attempt
+	fail    error    // instead of running a step in process
 }
 
-func (e *scriptedSteps) StepStarted(key string) bool { return e.started[attemptOf(key)] }
+func (e *scriptedSteps) StepStarted(_ context.Context, key string) (bool, error) {
+	return e.started[attemptOf(key)] && e.down == nil, e.down
+}
 
 func attemptOf(key string) string { return key[strings.Index(key, "/")+1:] }
 
@@ -608,6 +615,9 @@ func (e *scriptedSteps) ExecuteStep(
 	ctx context.Context, req *steps.Request, inProcess func(context.Context) (*steps.Result, error),
 ) (*steps.Result, error) {
 	key := attemptOf(req.Key)
+	e.mu.Lock()
+	e.asked = append(e.asked, key)
+	e.mu.Unlock()
 	if e.here[key] && e.fail != nil {
 		ctx, cancel := context.WithCancel(ctx)
 		cancel()
@@ -677,10 +687,15 @@ func TestCompositionStage_StepExecutor(t *testing.T) {
 func TestCompositionRun_StartedAsksTheHost(t *testing.T) {
 	run, err := newCompositionRun(&composition.Composition{Version: 1}, nil)
 	require.NoError(t, err)
-	assert.False(t, run.started("a#1"))
+	started := func(key string) bool {
+		ok, err := run.started(context.Background(), key)
+		require.NoError(t, err)
+		return ok
+	}
+	assert.False(t, started("a#1"))
 	run.host = &scriptedSteps{started: map[string]bool{"a#1": true}}
-	assert.True(t, run.started("a#1"))
-	assert.False(t, run.started("b#1"))
+	assert.True(t, started("a#1"))
+	assert.False(t, started("b#1"))
 }
 
 // Work that was cut off by its caller has no outcome for the host to record.
@@ -1138,3 +1153,65 @@ func TestCompositionRun_EventCountsWhenTimeStandsStill(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `1`, string(out))
 }
+
+// A host that cannot say what it was asked for before ends the turn, not the run: it is
+// given no step, no call is counted, and the run goes on once it can.
+func TestCompositionStage_StartedUnknown(t *testing.T) {
+	reg := presentingStepRegistry(t, map[string]*tools.ToolExecutionResult{
+		"pay": {Status: tools.ToolStatusComplete, Content: json.RawMessage(`"paid"`)}})
+	for name, tt := range map[string]struct {
+		step  string
+		waits []string
+	}{
+		"tool step": {`{"id":"a","kind":"tool","tool":"pay"}`, []string{"a"}},
+		"foreach": {`{"id":"each","kind":"foreach","items":"${input.l}","as":"x","key":"${x}",
+			"step":{"kind":"tool","tool":"pay"},"reduce":{"strategy":"append","into":"o"}}`, []string{"each[p]", "each[q]"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			down := errors.New("journal down")
+			host := &scriptedSteps{down: down, results: map[string]*steps.Result{}}
+			for _, id := range tt.waits {
+				host.results[id+"#1"] = &steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`"paid"`)}
+			}
+			counted := &reservedCalls{}
+			var comp composition.Composition
+			require.NoError(t, json.Unmarshal([]byte(`{"version":1,"steps":[`+tt.step+`]}`), &comp))
+			cs := NewCompositionStage("comp", &comp,
+				CompositionExecutorDeps{ToolRegistry: reg, StepExecutor: host, ToolCallRecorder: counted})
+			user := &types.Message{Role: core.RoleUser, Content: `{"l":["p","q"]}`}
+			sent, err := process(t, cs, NewMessageElement(user))
+			require.ErrorIs(t, err, down)
+			require.ErrorContains(t, err, `composition "comp": step "`+tt.waits[0]+`": step executor: journal down`)
+			assert.Empty(t, host.asked)
+			assert.Zero(t, counted.n.Load())
+			held := sent[1].Message
+			var waiting []string
+			for _, w := range held.WaitingSteps() {
+				waiting = append(waiting, w.StepID)
+			}
+			assert.Equal(t, tt.waits, waiting)
+
+			host.down = nil
+			goOn := StreamElement{}
+			goOn.Meta.ResumeComposition = true
+			sent, err = process(t, cs, fromHistory(user), fromHistory(held), goOn)
+			require.NoError(t, err)
+			assert.Contains(t, sent[len(sent)-1].Message.Content, "paid")
+			assert.Len(t, host.asked, len(tt.waits))
+			assert.EqualValues(t, len(tt.waits), counted.n.Load())
+		})
+	}
+}
+
+// reservedCalls counts the calls that took a slot.
+type reservedCalls struct{ n atomic.Int32 }
+
+func (c *reservedCalls) RecordToolCalls(int) {}
+func (c *reservedCalls) ReserveToolCall() (ToolCallReservation, error) {
+	return (*reservedCall)(c), nil
+}
+
+type reservedCall reservedCalls
+
+func (c *reservedCall) Confirm() { c.n.Add(1) }
+func (c *reservedCall) Release() {}

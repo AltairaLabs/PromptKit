@@ -48,6 +48,7 @@ type Attempt struct {
 	Deadline time.Time
 
 	inTime bool
+	late   bool             // whatever now says
 	now    func() time.Time // the time of day when nil
 }
 
@@ -62,7 +63,7 @@ func (a *Attempt) TimeIsUp() bool {
 	if a.now != nil {
 		now = a.now
 	}
-	return !a.Deadline.IsZero() && !now().Before(a.Deadline)
+	return a.late || (!a.Deadline.IsZero() && !now().Before(a.Deadline))
 }
 
 // Key names the attempt within its run, as in "builds[api]#2". It depends only
@@ -104,6 +105,9 @@ func NewForAttempts(exec AttemptExecutor, rec Recorder) *Engine {
 // executed again after a foreach failed can start iterations the failure had
 // stopped, because recorded outcomes come back in no fixed order. Call it
 // before Execute. started may be called from several goroutines.
+//
+// A host that cannot tell answers true, begins nothing, and has the executor return an
+// error that matches ErrOutcomeUnknown for the attempt.
 func (e *Engine) SetStarted(started func(key string) bool) { e.started = started }
 
 // begunFirst splits a foreach's iterations into the ones begun in an earlier

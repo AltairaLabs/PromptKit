@@ -60,12 +60,17 @@ type compositionRun struct {
 	// when the attempts that belong to one run out.
 	Clocks    map[string]*timeoutClock `json:"clocks,omitempty"`
 	Deadlines map[string]time.Time     `json:"deadlines,omitempty"`
+	// Begun are those of Deadlines that were run, or given to the host. The others were
+	// only come to, as when the run had been stopped.
+	Begun map[string]bool `json:"begun,omitempty"`
 
 	comp    *composition.Composition
 	now     func() time.Time // CompositionExecutorDeps.Now
 	expired []waitingCall    // calls of steps that timed out in this execution
-	// before are the attempts with a deadline that earlier executions came to.
-	before map[string]time.Time
+	// before is what Begun was when this execution started.
+	before map[string]bool
+	// turn is the ctx of this execution, which no step's timeout ends.
+	turn func() context.Context
 
 	events map[string]json.RawMessage // the payloads its steps have been given
 	mu     sync.Mutex
@@ -245,17 +250,20 @@ func pausedRun(
 }
 
 // started reports whether an earlier execution of the run began the attempt.
-func (r *compositionRun) started(key string) bool {
+func (r *compositionRun) started(ctx context.Context, key string) (bool, error) {
 	r.mu.Lock()
 	known := r.Done[key] != nil || r.Waiting[key] != nil
 	r.mu.Unlock()
 	if known {
-		return true
+		return true, nil
 	}
 	// Not under the lock: the host may hold one of its own here that it also
 	// holds while it runs a step in process.
 	reporter, ok := r.host.(steps.StartedReporter)
-	return ok && reporter.StepStarted(r.dispatchKey(key))
+	if !ok {
+		return false, nil
+	}
+	return reporter.StepStarted(ctx, r.dispatchKey(key))
 }
 
 // dispatchKey is an attempt's key outside the run.
@@ -334,6 +342,7 @@ func (r *compositionRun) attempt(
 	if r.tooLate(a, answered) {
 		return nil, stepPendingError{}
 	}
+	r.begin(a.Key())
 	out, transcript, err := deps.runAttempt(ctx, r, a, answered)
 	if !timedOut(ctx, err) {
 		r.record(a.Key(), out, transcript, err)
@@ -408,14 +417,19 @@ func (r *compositionRun) askHost(
 	switch late := a.TimeIsUp(); {
 	case late && r.hasOutcome(a, answered):
 		return r.conversationOutcome(ctx, here) // its event or answer came in time
-	case late && a.Step.Kind == composition.KindTool && !r.admitted(key):
-		return nil, stepPendingError{} // the host never had it, and is not to have it now
-	case a.Step.Kind == composition.KindTool && !late:
+	case late && a.Step.Kind == composition.KindTool:
+		if had, err := r.admitted(ctx, a); err != nil {
+			return nil, err
+		} else if !had {
+			return nil, stepPendingError{} // the host never had it, and is not to have it now
+		}
+	case a.Step.Kind == composition.KindTool:
 		out, settled, err := r.admitForHost(ctx, here)
 		if settled || err != nil {
 			return out, err
 		}
 	}
+	r.begin(key)
 	result, err := r.host.ExecuteStep(ctx, req, here.do)
 	if here.slot != nil {
 		here.settleSlot(true) // it ran elsewhere, or is queued to
@@ -429,9 +443,9 @@ func (r *compositionRun) askHost(
 	case cutAtDeadline(ctx, a, err):
 		return nil, err
 	case err != nil:
-		return nil, r.stop(a, err)
+		return nil, r.stop(a.Step.ID, err)
 	case result == nil:
-		return nil, r.stop(a, errors.New("no result"))
+		return nil, r.stop(a.Step.ID, errors.New("no result"))
 	}
 	return r.hostOutcome(ctx, here, result)
 }
@@ -475,20 +489,27 @@ func (r *compositionRun) hostOutcome(
 		r.settle(here, result)
 		return nil, interruptedError{}
 	default:
-		return nil, r.stop(a, fmt.Errorf("unknown status %q", result.Status))
+		return nil, r.stop(a.Step.ID, fmt.Errorf("unknown status %q", result.Status))
 	}
 }
 
 // stop ends this execution of the run because the host's executor could not tell
-// what has become of a, or is to. The attempt is unfinished, so the run pauses
+// what has become of an attempt at step, or is to. The attempt is unfinished, so the run pauses
 // and can be resumed: nothing is retried, or reported to have failed.
-func (r *compositionRun) stop(a *engine.Attempt, err error) error {
+func (r *compositionRun) stop(step string, err error) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.stopped == nil {
-		r.stopped = fmt.Errorf("step %q: step executor: %w", a.Step.ID, err)
+		r.stopped = fmt.Errorf("step %q: step executor: %w", step, err)
 	}
 	return stepPendingError{unknown: true}
+}
+
+// isStopped reports whether stop has ended this execution.
+func (r *compositionRun) isStopped() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.stopped != nil
 }
 
 // request is what the host is told of an attempt.
@@ -534,7 +555,13 @@ func (r *compositionRun) admitForHost(
 	r.mu.Lock()
 	counted, cleared := r.Cleared[key]
 	r.mu.Unlock()
-	if counted || answered != nil || (!cleared && r.started(key)) {
+	before := counted || answered != nil
+	if !before && !cleared {
+		if before, err = r.lookUp(ctx, a); err != nil {
+			return nil, true, err
+		}
+	}
+	if before {
 		// Admitted before: by this run, or by an execution of it that was lost with
 		// its process, whose steps the host knows.
 		own.ToolCallRecorder = nil
@@ -572,7 +599,7 @@ func (r *compositionRun) conversationOutcome(ctx context.Context, here *inProces
 	out, _, err := here.deps.runAttempt(ctx, r, a, here.answered)
 	if recorder, ok := r.host.(steps.OutcomeRecorder); ok {
 		if recErr := recorder.RecordOutcome(ctx, r.request(here.deps, a, true), resultOf(out, err)); recErr != nil {
-			return nil, r.stop(a, recErr)
+			return nil, r.stop(a.Step.ID, recErr)
 		}
 	}
 	r.record(key, out, nil, err)
@@ -581,11 +608,14 @@ func (r *compositionRun) conversationOutcome(ctx context.Context, here *inProces
 }
 
 // admitted reports whether the host was given a tool step's attempt.
-func (r *compositionRun) admitted(key string) bool {
+func (r *compositionRun) admitted(ctx context.Context, a *engine.Attempt) (bool, error) {
 	r.mu.Lock()
-	_, cleared := r.Cleared[key]
+	_, cleared := r.Cleared[a.Key()]
 	r.mu.Unlock()
-	return cleared || r.started(key)
+	if cleared {
+		return true, nil
+	}
+	return r.lookUp(ctx, a)
 }
 
 // clear notes that a tool step's attempt was admitted, and whether its call

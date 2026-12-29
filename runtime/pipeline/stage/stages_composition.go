@@ -374,8 +374,10 @@ func (s *CompositionStage) execute(
 	}
 	eng := engine.NewForAttempts(run.executor(&s.deps), rec)
 	eng.SetLimits(CompositionEngineLimits(s.deps))
-	run.before = maps.Clone(run.Deadlines)
-	eng.SetStarted(run.begun)
+	run.before = maps.Clone(run.Begun)
+	run.turn = func() context.Context { return ctx }
+	// With the turn's ctx: a step's timeout does not end what it is told of its past.
+	eng.SetStarted(func(key string) bool { return run.begun(ctx, key) })
 	run.now = s.deps.Now
 	eng.SetTimeouts(run)
 	eng.SetNow(run.time)

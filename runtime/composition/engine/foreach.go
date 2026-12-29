@@ -121,6 +121,8 @@ func itemScope(step *composition.Step, scope Scope, item any) Scope {
 func (e *Engine) runIterations(
 	ctx context.Context, step *composition.Step, scope Scope, iterations []iteration,
 ) ([]NamedOutput, error) {
+	begun, rest := e.begunFirst(step, iterations)
+	e, ctx = e.afterLookup(ctx)
 	outs := make([]NamedOutput, len(iterations))
 	errs := make([]error, len(iterations))
 	run := func(i int, fail func()) error {
@@ -137,10 +139,10 @@ func (e *Engine) runIterations(
 		}
 		return nil
 	}
-	begun, rest := e.begunFirst(step, iterations)
 	if e.runBatch(begun, run) {
 		e.runBatch(rest, run)
 	}
+	forgiveCutOff(ctx, errs)
 	if err := joinResults(errs, false); err != nil {
 		return nil, err
 	}
