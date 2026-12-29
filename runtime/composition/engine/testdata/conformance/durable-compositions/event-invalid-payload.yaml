@@ -1,0 +1,21 @@
+description: A payload that fails payload_schema is rejected, and the step keeps waiting.
+pack: pack-events.yaml
+composition: approval
+input: { change: c1 }
+outputs: { review: reviewed, merge: merged }
+events:
+  - when_waiting: approval
+    event: release_approved
+    delivery_id: d1
+    payload: { approver: 42 }
+    expect: rejected
+  - when_waiting: approval
+    event: release_approved
+    delivery_id: d2
+    payload: { approver: sam }
+    expect: accepted
+expect:
+  status: succeeded
+  started: [review, approval, merge]
+  step_output: { review: reviewed, approval: { approver: sam }, merge: merged }
+  step_input: { merge: sam }

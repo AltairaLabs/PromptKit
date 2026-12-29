@@ -381,7 +381,7 @@ conformance-fixtures-check: ## Check the mirrored conformance fixtures ARE the s
 		echo "✓ Mirrored conformance fixtures are the spec's"; rm -rf "$$tmp"; \
 	else \
 		echo "::error::runtime/composition/engine/testdata/conformance is not the spec's copy and must never be hand-edited."; \
-		echo "::error::Run 'make conformance-fixtures'; if that breaks TestSpecConformance, fix the engine."; \
+		echo "::error::Run 'make conformance-fixtures'; if that breaks TestSpecConformance or TestDurableConformance, fix the runtime."; \
 		rm -rf "$$tmp"; exit 1; \
 	fi
 

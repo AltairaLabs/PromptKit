@@ -1,0 +1,12 @@
+description: A branch that depends on a waiting step does not start until that step completes. Its sibling branch does.
+pack: pack-steps.yaml
+composition: nested_dependency
+input: { pr: 7 }
+outputs: { plan: planned, left: l, free: f, after_left: a }
+calls: { left: open_pr }
+holds: [{ step: left, approved_after_seconds: 60 }]
+expect:
+  status: succeeded
+  started: [plan, left, free, after_left]
+  dispatched_before_suspend: [plan, left, free]
+  step_output: { plan: planned, left: l, pair: { results: { free: f, after_left: a } } }

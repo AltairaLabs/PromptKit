@@ -869,7 +869,7 @@ type DeferringExecutor interface {
 ```
 
 <a name="ErrToolsPending"></a>
-## type [ErrToolsPending](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L70-L72>)
+## type [ErrToolsPending](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L73-L75>)
 
 ErrToolsPending is returned by the provider stage when one or more tool calls returned ToolStatusPending. The pipeline should suspend: completed tool results are still returned alongside this error so they can be appended to the message history.
 
@@ -880,7 +880,7 @@ type ErrToolsPending struct {
 ```
 
 <a name="IsErrToolsPending"></a>
-### func [IsErrToolsPending](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L83>)
+### func [IsErrToolsPending](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L86>)
 
 ```go
 func IsErrToolsPending(err error) (*ErrToolsPending, bool)
@@ -889,7 +889,7 @@ func IsErrToolsPending(err error) (*ErrToolsPending, bool)
 IsErrToolsPending checks whether err is or wraps an \*ErrToolsPending.
 
 <a name="ErrToolsPending.Error"></a>
-### func \(\*ErrToolsPending\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L74>)
+### func \(\*ErrToolsPending\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L77>)
 
 ```go
 func (e *ErrToolsPending) Error() string
@@ -1555,7 +1555,7 @@ type MultimodalExecutor interface {
 ```
 
 <a name="PendingToolExecution"></a>
-## type [PendingToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L55-L64>)
+## type [PendingToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L55-L67>)
 
 PendingToolExecution captures a single tool call that returned ToolStatusPending.
 
@@ -1569,6 +1569,9 @@ type PendingToolExecution struct {
     RawArgs     json.RawMessage         `json:"raw_args,omitempty"`
     PendingInfo *PendingToolInfo        `json:"pending_info,omitempty"`
     ToolResult  types.MessageToolResult `json:"tool_result"`
+    // StepAttempt names the attempt at a composition's step that made the call
+    // (CallOrigin.StepAttempt). Empty outside a composition.
+    StepAttempt string `json:"step_attempt,omitempty"`
 }
 ```
 

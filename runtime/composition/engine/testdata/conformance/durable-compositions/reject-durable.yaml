@@ -1,0 +1,8 @@
+description: A runtime below Level 4 rejects a durable composition at load time, whatever its settings.
+applies_to: below_level_4
+pack: pack-durable.yaml
+composition: durable
+input: { change: c1 }
+expect:
+  status: rejected
+  started: []

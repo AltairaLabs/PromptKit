@@ -607,7 +607,7 @@ var _ = mxRegister(&mxFeature{
 			require.NoError(t, rec.heldErr)
 			require.NotNil(t, rec.held, "the host's store held the call")
 			got := *rec.held
-			got.CreatedAt = time.Time{}
+			mxHeldEntry(t, obs.env, &got)
 			assert.Equal(t, want, got, "the entry the host's store held")
 			assert.Equal(t, "approved", obs.results["mxreg-gt"], "once approved the model got the execution's answer")
 			return
@@ -618,7 +618,7 @@ var _ = mxRegister(&mxFeature{
 		for _, p := range stored {
 			if p.ID == "mxreg-gt" {
 				cp := *p
-				cp.CreatedAt = time.Time{}
+				mxHeldEntry(t, obs.env, &cp)
 				held = append(held, cp)
 			}
 		}

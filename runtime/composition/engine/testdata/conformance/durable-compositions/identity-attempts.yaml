@@ -1,0 +1,12 @@
+description: A retried iteration keeps its step path, and only its attempt number changes.
+pack: pack-steps.yaml
+composition: builds
+input: { services: [{ name: api }, { name: web }, { name: db }] }
+outputs: { "builds[api]": a, "builds[web]": w, "builds[db]": d }
+lost: [{ step: "builds[web]", attempt: 1 }]
+expect:
+  status: succeeded
+  started: ["builds[api]", "builds[web]", "builds[db]"]
+  attempts: { "builds[api]": [succeeded], "builds[web]": [interrupted, succeeded], "builds[db]": [succeeded] }
+  dispatch_keys: { "builds[api]": 1, "builds[web]": 2, "builds[db]": 1 }
+  step_output: { builds: { reports: [a, w, d] } }

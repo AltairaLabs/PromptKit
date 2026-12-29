@@ -174,6 +174,17 @@ var _ = mxRegister(&mxFeature{
 	},
 })
 
+// mxHeldEntry checks and clears what differs between runs in a held call: when it was
+// held and, for a composition's step, its attempt, which has the run's random ID.
+func mxHeldEntry(t *testing.T, env *mxEnv, held *sdktools.PendingToolCall) {
+	t.Helper()
+	held.CreatedAt = time.Time{}
+	if env.is("composition") {
+		assert.Regexp(t, `^[^/]+/[^/]+#1$`, held.StepAttempt)
+		held.StepAttempt = ""
+	}
+}
+
 var _ = mxRegister(&mxFeature{
 	name: "approval gate registered after Open",
 	pack: func(p mxPack) { mxToolsDefine(p, "mxt_refund") },
@@ -207,7 +218,7 @@ var _ = mxRegister(&mxFeature{
 			require.NoError(t, rec.heldErr)
 			require.NotNil(t, rec.held, "the call was held for approval")
 			got := *rec.held
-			got.CreatedAt = time.Time{}
+			mxHeldEntry(t, obs.env, &got)
 			assert.Equal(t, want, got, "the held entry")
 			assert.Equal(t, "refunded", obs.results["mxt-ref"], "once approved the model got the execution's answer")
 			assert.Equal(t, 1, rec.approved)
@@ -219,7 +230,7 @@ var _ = mxRegister(&mxFeature{
 		for _, p := range pending {
 			if p.ID == "mxt-ref" {
 				cp := *p
-				cp.CreatedAt = time.Time{}
+				mxHeldEntry(t, obs.env, &cp)
 				held = append(held, cp)
 			}
 		}

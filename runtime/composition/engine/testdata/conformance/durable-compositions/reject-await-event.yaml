@@ -1,0 +1,8 @@
+description: A runtime that cannot deliver events rejects a composition with await_event at load time.
+applies_to: without_events
+pack: pack-events.yaml
+composition: approval
+input: { change: c1 }
+expect:
+  status: rejected
+  started: []

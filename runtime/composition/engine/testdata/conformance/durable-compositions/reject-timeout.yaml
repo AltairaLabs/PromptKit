@@ -1,0 +1,8 @@
+description: A runtime that does not implement timeout rejects a composition that uses it at load time.
+applies_to: without_timeout
+pack: pack-timeout.yaml
+composition: fallback
+input: { url: u }
+expect:
+  status: rejected
+  started: []

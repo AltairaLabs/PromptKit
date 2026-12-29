@@ -1,0 +1,15 @@
+description: A delivery that arrives after the step timed out is rejected.
+pack: pack-escalation.yaml
+composition: escalation
+input: { change: c1 }
+outputs: { escalate: escalated, merge: merged }
+events:
+  - during: escalate
+    event: release_approved
+    delivery_id: d1
+    payload: { approver: sam }
+    expect: rejected
+expect:
+  status: succeeded
+  started: [approval, escalate, merge]
+  step_output: { escalate: escalated, merge: merged }

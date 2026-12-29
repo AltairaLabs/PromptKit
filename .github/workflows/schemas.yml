@@ -64,8 +64,8 @@ jobs:
     - name: Check embedded schema matches the published release
       run: make promptpack-schema-check
 
-    # Mirrored for the same reason: TestSpecConformance must not be passed by
-    # editing the fixtures it grades the engine against.
+    # Mirrored for the same reason: TestSpecConformance and TestDurableConformance
+    # must not be passed by editing the fixtures they grade the runtime against.
     - name: Check conformance fixtures match the spec
       run: make conformance-fixtures-check
 

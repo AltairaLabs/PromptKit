@@ -1,0 +1,10 @@
+description: On expiry the handler runs, a step that depends only on the timed-out step is skipped, and the late output is discarded.
+pack: pack-timeout.yaml
+composition: fallback
+input: { url: u }
+outputs: { fetch: fresh, cached: old, audit: audited, join: joined }
+durations: { fetch: 100 }
+expect:
+  status: succeeded
+  started: [fetch, cached, join]
+  step_output: { cached: old, join: joined }

@@ -1,0 +1,12 @@
+description: One clock covers every attempt. A retry does not reset it, and the handler runs once.
+pack: pack-timeout.yaml
+composition: retried
+input: { url: u }
+outputs: { cached: old }
+failures: [fetch]
+durations: { fetch: 40 }
+expect:
+  status: succeeded
+  started: [fetch, cached]
+  attempts: { cached: [succeeded] }
+  step_output: { cached: old }

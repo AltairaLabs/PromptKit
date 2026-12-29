@@ -61,6 +61,9 @@ type PendingToolExecution struct {
 	RawArgs     json.RawMessage         `json:"raw_args,omitempty"`
 	PendingInfo *PendingToolInfo        `json:"pending_info,omitempty"`
 	ToolResult  types.MessageToolResult `json:"tool_result"`
+	// StepAttempt names the attempt at a composition's step that made the call
+	// (CallOrigin.StepAttempt). Empty outside a composition.
+	StepAttempt string `json:"step_attempt,omitempty"`
 }
 
 // ErrToolsPending is returned by the provider stage when one or more tool calls

@@ -1,0 +1,21 @@
+description: A different delivery after the step completed is rejected.
+pack: pack-events.yaml
+composition: approval
+input: { change: c1 }
+outputs: { review: reviewed, merge: merged }
+events:
+  - when_waiting: approval
+    event: release_approved
+    delivery_id: d1
+    payload: { approver: sam }
+    expect: accepted
+  - during: merge
+    event: release_approved
+    delivery_id: d2
+    payload: { approver: ann }
+    expect: rejected
+expect:
+  status: succeeded
+  started: [review, approval, merge]
+  step_output: { review: reviewed, approval: { approver: sam }, merge: merged }
+  step_input: { merge: sam }

@@ -1,0 +1,14 @@
+description: With retry, a lost execution is followed by a second attempt that has its own dispatch key.
+pack: pack-steps.yaml
+composition: retry
+input: { pr: 7 }
+outputs: { merge: merged }
+calls: { merge: open_pr }
+lost: [{ step: merge, attempt: 1 }]
+expect:
+  status: succeeded
+  started: [merge]
+  attempts: { merge: [interrupted, succeeded] }
+  dispatch_keys: { merge: 2 }
+  calls: { merge: 2 }
+  step_output: { merge: merged }
