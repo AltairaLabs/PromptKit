@@ -539,6 +539,7 @@ A host that runs the engine without the SDK follows the same rules with `engine.
 
 ```go
 conv, err := sdk.OpenComposition("./pack.json", "release",
+    sdk.WithConversationID("order-7"),
     sdk.WithStepExecutor(journaled),
     sdk.WithDurableCompositions(),
     sdk.WithStateStore(store),
@@ -547,9 +548,10 @@ conv, err := sdk.OpenComposition("./pack.json", "release",
 resp, err := conv.Send(ctx, input, sdk.WithCompositionRunID("order-7"))
 ```
 
-The executor has to implement `steps.ClockKeeper`, or the conversation does not open. PromptKit cannot check the rest, so it is yours to do:
+The conversation does not open without a state store, or with an executor that does not implement `steps.ClockKeeper` and `steps.OutcomeRecorder`. PromptKit cannot check the rest, so it is yours to do:
 
-- Keep the executor's journal, the state store and the pending store somewhere that outlasts the process.
+- Keep the executor's journal and the state store somewhere that outlasts the process. If tools need approvals, do the same for the pending store.
+- Open the conversation under the same ID each time. Its paused run is stored under that ID.
 - Give each run an ID. After a crash, send the same input again under that ID if the run had not paused yet. If it had, reopen the conversation and call `Resume`.
 
 ---

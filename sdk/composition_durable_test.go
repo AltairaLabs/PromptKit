@@ -1,6 +1,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -39,14 +40,21 @@ func writeDurablePack(t *testing.T) string {
 
 func inProcess(*steps.Request) bool { return true }
 
+// durableKeeper is an executor that keeps all a durable run needs.
+type durableKeeper struct{ *fastClock }
+
+func newDurableKeeper() durableKeeper { return durableKeeper{newFastClock(time.Minute)} }
+
+func (durableKeeper) RecordOutcome(context.Context, *steps.Request, *steps.Result) error { return nil }
+
 // Every way to open a pack with a durable composition refuses it, unless the host says
 // that its runs survive a restart and has an executor that can keep them. A pack one
 // conversation was allowed to open stays refused for the next.
 func TestWithDurableCompositions_Opening(t *testing.T) {
 	path := writeDurablePack(t)
-	keeper := newFastClock(time.Minute)
+	keeper, store := newDurableKeeper(), statestore.NewMemoryStore()
 	base := []Option{WithProvider(mock.NewProvider("m", "m", false))}
-	allowed := append(base[:1:1], WithStepExecutor(keeper), WithDurableCompositions())
+	allowed := append(base[:1:1], WithStepExecutor(keeper), WithDurableCompositions(), WithStateStore(store))
 	open := map[string]func(...Option) error{
 		"Open": func(opts ...Option) error {
 			conv, err := Open(path, "p", opts...)
@@ -82,6 +90,12 @@ func TestWithDurableCompositions_Opening(t *testing.T) {
 			require.ErrorContains(t,
 				open(append(base[:1:1], WithStepExecutor(newJournal().executor(inProcess)), WithDurableCompositions())...),
 				"WithDurableCompositions: the step executor does not implement steps.ClockKeeper")
+			require.ErrorContains(t,
+				open(append(base[:1:1], WithStepExecutor(newFastClock(time.Minute)), WithDurableCompositions())...),
+				"WithDurableCompositions: the step executor does not implement steps.OutcomeRecorder")
+			require.ErrorContains(t,
+				open(append(base[:1:1], WithStepExecutor(keeper), WithDurableCompositions())...),
+				"WithDurableCompositions requires WithStateStore")
 		})
 	}
 }
@@ -95,7 +109,7 @@ func TestWithDurableCompositions_OtherUses(t *testing.T) {
 	_, err = ValidatePackWithOptions(path, false, WithDurableCompositions())
 	require.ErrorContains(t, err, "WithDurableCompositions requires WithStepExecutor")
 	issues, err := ValidatePackWithOptions(path, false,
-		WithStepExecutor(newFastClock(time.Minute)), WithDurableCompositions())
+		WithStepExecutor(newDurableKeeper()), WithDurableCompositions())
 	require.NoError(t, err)
 	assert.NotContains(t, fmt.Sprint(issues), "is not durable")
 
@@ -110,7 +124,7 @@ func TestWithDurableCompositions_OtherUses(t *testing.T) {
 // pauses, and again while it waits. No step is done twice.
 func TestWithDurableCompositions_RunSurvivesRestarts(t *testing.T) {
 	ctx := boundedContext(t)
-	path, store, keeper := writeDurablePack(t), statestore.NewMemoryStore(), newFastClock(time.Minute)
+	path, store, keeper := writeDurablePack(t), statestore.NewMemoryStore(), newDurableKeeper()
 	input := `{"change": "c1"}`
 	open := func(p *workingProvider) *Conversation {
 		conv, err := OpenComposition(path, "flow", WithProvider(p), WithStateStore(store), WithConversationID("c"),

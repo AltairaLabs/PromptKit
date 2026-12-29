@@ -494,7 +494,15 @@ func (c *config) applyAndValidate(opts []Option) error {
 	if c.summarizeSet && c.contextWindow <= 0 {
 		return fmt.Errorf("WithAutoSummarize requires WithContextWindow")
 	}
-	return c.checkDurableCompositions()
+	if err := c.checkDurableCompositions(); err != nil {
+		return err
+	}
+	// Not in checkDurableCompositions: peekOptions does not build the store that a
+	// runtime config names.
+	if c.durableCompositions && c.stateStore == nil {
+		return errors.New("WithDurableCompositions requires WithStateStore")
+	}
+	return nil
 }
 
 // checkDurableCompositions refuses WithDurableCompositions without an executor that
@@ -508,6 +516,9 @@ func (c *config) checkDurableCompositions() error {
 	}
 	if _, ok := c.stepExecutor.(steps.ClockKeeper); !ok {
 		return errors.New("WithDurableCompositions: the step executor does not implement steps.ClockKeeper")
+	}
+	if _, ok := c.stepExecutor.(steps.OutcomeRecorder); !ok {
+		return errors.New("WithDurableCompositions: the step executor does not implement steps.OutcomeRecorder")
 	}
 	return nil
 }
