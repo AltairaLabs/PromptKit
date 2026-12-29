@@ -20,6 +20,8 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+	sdktools "github.com/AltairaLabs/PromptKit/sdk/v2/tools"
 )
 
 const eventsPack = `{
@@ -667,4 +669,98 @@ func TestDeliverEvent_WhileResumeIsBusyElsewhere(t *testing.T) {
 	resp, err = conv.Resume(ctx)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"approver": "bob"}`, string(resp.CompositionOutput()))
+}
+
+// A process that reopens the conversation learns what its paused run waits for.
+func TestPausedRun(t *testing.T) {
+	ctx := boundedContext(t)
+	store := statestore.NewMemoryStore()
+	path := writeEventsPack(t, approvalSchema)
+	conv := openEvents(t, path, "approval", newWorkingProvider(), WithStateStore(store), WithConversationID("c"))
+	run, err := conv.PausedRun(ctx)
+	require.NoError(t, err)
+	assert.Nil(t, run)
+	resp, err := conv.Send(ctx, `{"change": "c1"}`)
+	require.NoError(t, err)
+	require.Len(t, resp.PendingSteps(), 1)
+
+	conv = openEvents(t, path, "approval", newWorkingProvider(), WithStateStore(store), WithConversationID("c"))
+	run, err = conv.PausedRun(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, &PausedRun{Steps: resp.PendingSteps()}, run)
+	require.NoError(t, conv.DeliverEvent(ctx, approvedBy("d1", "sam", "")))
+	_, err = conv.Resume(ctx)
+	require.NoError(t, err)
+	run, err = conv.PausedRun(ctx)
+	require.NoError(t, err)
+	assert.Nil(t, run, "it has ended")
+
+	_, err = conv.Send(ctx, `{"change": "c2"}`)
+	require.NoError(t, err)
+	require.NoError(t, store.AppendMessages(ctx, "c", []types.Message{{Role: "user", Content: "never mind"}}))
+	run, err = conv.PausedRun(ctx)
+	require.NoError(t, err)
+	assert.Nil(t, run, "it is abandoned")
+
+	down := &unreadableStore{MemoryStore: statestore.NewMemoryStore()}
+	conv = openEvents(t, path, "approval", newWorkingProvider(), WithStateStore(down), WithConversationID("c"))
+	down.err = errors.New("store down")
+	_, err = conv.PausedRun(ctx)
+	require.ErrorIs(t, err, down.err)
+}
+
+// It has the held calls that have no answer yet, with their steps' deadline.
+func TestPausedRun_Calls(t *testing.T) {
+	ctx := boundedContext(t)
+	conv := openTimeouts(t, "tool", newWorkingProvider(), WithStepExecutor(newFastClock(time.Minute)))
+	conv.OnToolAsync("pay", func(map[string]any) sdktools.PendingResult {
+		return sdktools.PendingResult{Reason: "money"}
+	}, func(map[string]any) (any, error) { return "paid", nil })
+	resp, err := conv.Send(ctx, "go")
+	require.NoError(t, err)
+	run, err := conv.PausedRun(ctx)
+	require.NoError(t, err)
+	require.NotNil(t, run)
+	assert.Empty(t, run.Steps)
+	require.Len(t, run.Calls, 1)
+	assert.Equal(t, resp.PendingTools()[0].ID, run.Calls[0].ID)
+	assert.False(t, run.Deadline.IsZero())
+	assert.True(t, run.Deadline.Equal(resp.Deadline()))
+}
+
+// A run that was cut short waits for nothing, and is there to resume.
+func TestPausedRun_CutShort(t *testing.T) {
+	ctx, cancel := context.WithCancel(boundedContext(t))
+	defer cancel()
+	p := newWorkingProvider()
+	clock := newFastClock(time.Minute)
+	conv := openTimeouts(t, "fallback", p, WithStepExecutor(clockedFunc{clock,
+		func(ctx context.Context, req *steps.Request, in func(context.Context) (*steps.Result, error)) (*steps.Result, error) {
+			result, err := clock.ExecuteStep(ctx, req, in)
+			cancel() // between steps
+			return result, err
+		}}))
+	_, err := conv.Send(ctx, "go")
+	require.ErrorIs(t, err, context.Canceled)
+	ctx = boundedContext(t)
+	run, err := conv.PausedRun(ctx)
+	require.NoError(t, err)
+	require.NotNil(t, run)
+	assert.Empty(t, run.Steps)
+	assert.Empty(t, run.Calls)
+	resp, err := conv.Resume(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, `"JOIN"`, resp.Text())
+}
+
+type unreadableStore struct {
+	*statestore.MemoryStore
+	err error
+}
+
+func (s *unreadableStore) Load(ctx context.Context, id string) (*statestore.ConversationState, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.MemoryStore.Load(ctx, id)
 }

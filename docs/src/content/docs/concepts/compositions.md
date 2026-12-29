@@ -507,7 +507,7 @@ func (e *queueExecutor) ExecuteStep(
 
 1. `Send` hands over every step that is ready, then returns with the unfinished ones in `resp.PendingSteps()`. Steps handed over as pending do not count toward `Limits.ForeachConcurrency`, so the host's queue decides how many run at once.
 2. When some have ended, call `conv.Resume(ctx)`. The executor is asked again about every attempt, and answers from its journal. One `Resume` serves any number of finished steps, so batch them for a large `foreach`.
-3. With a state store, another process can reopen the conversation (`sdk.ResumeWorkflow`) and call `Resume` there.
+3. With a state store, another process can reopen the conversation (`sdk.ResumeWorkflow`) and call `Resume` there. `conv.PausedRun(ctx)` says what the stored run waits for, and until when.
 
 The rules for an executor:
 
@@ -527,7 +527,7 @@ A `tool` step that needs an approval is asked about before the executor is given
 
 Over A2A, a task whose steps are unfinished is `input-required`, and a further message to that task goes on with the run. A message without the task's ID starts a new one. Over AG-UI, the run ends with an interrupt for each unfinished step, with the reason `promptkit:composition_step`.
 
-The executor can wait for an `await_event` step's event itself: return `steps.StatusPending` until it comes, check the payload against `req.Step.PayloadSchema`, and return it as the output. `Conversation.DeliverEvent` then rejects that event. When the executor calls `inProcess` instead, the conversation waits for the event, and `DeliverEvent` takes it.
+The executor can wait for an `await_event` step's event itself: return `steps.StatusPending` until it comes, and then its payload as the output. Package `runtime/composition/inbox` has the rules for accepting one. `inbox.StepWait` makes a wait of the step and reads the schema its `PayloadSchema` names. Set the wait's `Deadline` to `req.Deadline`, and hand it to `inbox.Match` with the delivery. `Conversation.DeliverEvent` then rejects that event. When the executor calls `inProcess` instead, the conversation waits for the event, and `DeliverEvent` takes it.
 
 If the pack's composition has changed since the run started, `Continue` and `Resume` fail with `sdk.ErrCompositionChanged`. Open the conversation with the version it started on.
 
@@ -599,9 +599,9 @@ conversation_assertions:
 ## Limits
 
 - The step graph is acyclic, so there are no loops.
-- The step kinds are `prompt`, `agent`, `tool`, `branch`, `parallel` and `foreach`. Any other kind fails validation unless it is vendor-namespaced, such as `omnia.judge`.
+- The step kinds are `prompt`, `agent`, `tool`, `branch`, `parallel`, `foreach` and `await_event`. Any other kind fails validation unless it is vendor-namespaced, such as `omnia.judge`.
 - These checks run when the pack opens, and a composition that breaks one fails the open. A step tool the pack does not define, a vendor-namespaced step kind and a reduce strategy outside `append`, `replace` and `barrier` are warnings instead, because the host may supply them. A step that uses a kind or strategy this runtime does not implement fails when it runs.
-- A branch of a `parallel` step is a `prompt`, `agent`, `tool` or `foreach` step.
+- A branch of a `parallel` step is a `prompt`, `agent`, `tool`, `await_event` or `foreach` step.
 - `output_schema` constrains the provider's response format. The runtime does not validate step output against it.
 
 ---

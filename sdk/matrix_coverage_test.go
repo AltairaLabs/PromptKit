@@ -35,6 +35,7 @@ var mxCoverage = map[string]string{
 	"Conversation.OnTools":                    "feature: OnTools handlers registered after Open",
 	"Conversation.OwnSubscription":            "none: an accessor or lifecycle call; it runs no round and changes nothing a round sees",
 	"Conversation.PackGovernance":             "none: an accessor or lifecycle call; it runs no round and changes nothing a round sees",
+	"Conversation.PausedRun":                  "none: an accessor or lifecycle call; it runs no round and changes nothing a round sees",
 	"Conversation.PendingTools":               "none: an accessor or lifecycle call; it runs no round and changes nothing a round sees",
 	"Conversation.RejectClientTool":           "none: answers a held call; the round that carries the answer runs on Resume, ResumeStream, Continue or ContinueDuplex, which are entry points",
 	"Conversation.RejectTool":                 "none: answers a held call; the round that carries the answer runs on Resume, ResumeStream, Continue or ContinueDuplex, which are entry points",
