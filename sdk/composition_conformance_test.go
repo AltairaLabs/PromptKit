@@ -191,7 +191,9 @@ func (r *durableRun) StepClock(_ context.Context, _, step string, now time.Time)
 	if r.clocks[step].IsZero() {
 		hold, _ := r.fx.approvedAfter(step)
 		_, works := r.fx.Outputs[step]
-		if !works || hold+r.fx.Durations[step] > r.timeouts[step] {
+		// A wait limit below the timeout ends the step first.
+		limitFirst := hold > 0 && r.fx.WaitLimit > 0 && r.fx.WaitLimit < r.timeouts[step]
+		if !limitFirst && (!works || hold+r.fx.Durations[step] > r.timeouts[step]) {
 			now = now.Add(scriptedExpiry - time.Duration(r.timeouts[step])*time.Second)
 		}
 		r.clocks[step] = now
