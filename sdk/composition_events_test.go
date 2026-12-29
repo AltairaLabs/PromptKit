@@ -20,6 +20,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
 const eventsPack = `{
@@ -667,4 +668,47 @@ func TestDeliverEvent_WhileResumeIsBusyElsewhere(t *testing.T) {
 	resp, err = conv.Resume(ctx)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"approver": "bob"}`, string(resp.CompositionOutput()))
+}
+
+// A process that reopens the conversation learns what its paused run waits for.
+func TestPendingSteps(t *testing.T) {
+	ctx := boundedContext(t)
+	store := statestore.NewMemoryStore()
+	path := writeEventsPack(t, approvalSchema)
+	open := func(s statestore.Store) *Conversation {
+		return openEvents(t, path, "approval", newWorkingProvider(), WithStateStore(s), WithConversationID("c"))
+	}
+	steps, err := open(store).PendingSteps(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, steps)
+	resp, err := open(store).Send(ctx, `{"change": "c1"}`)
+	require.NoError(t, err)
+	require.Len(t, resp.PendingSteps(), 1)
+
+	conv := open(store)
+	steps, err = conv.PendingSteps(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, resp.PendingSteps(), steps)
+	require.NoError(t, store.AppendMessages(ctx, "c", []types.Message{{Role: "user", Content: "never mind"}}))
+	steps, err = conv.PendingSteps(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, steps, "abandoned")
+
+	down := &unreadableStore{MemoryStore: statestore.NewMemoryStore()}
+	conv = open(down)
+	down.err = errors.New("store down")
+	_, err = conv.PendingSteps(ctx)
+	require.ErrorIs(t, err, down.err)
+}
+
+type unreadableStore struct {
+	*statestore.MemoryStore
+	err error
+}
+
+func (s *unreadableStore) Load(ctx context.Context, id string) (*statestore.ConversationState, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.MemoryStore.Load(ctx, id)
 }

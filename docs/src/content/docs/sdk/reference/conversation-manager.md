@@ -300,6 +300,7 @@ Mock response from mock model mock-model
   - [func \(c \*Conversation\) OwnSubscription\(unsubscribe func\(\)\)](<#Conversation.OwnSubscription>)
   - [func \(c \*Conversation\) OwnsEvent\(e \*events.Event\) bool](<#Conversation.OwnsEvent>)
   - [func \(c \*Conversation\) PackGovernance\(\) \*Governance](<#Conversation.PackGovernance>)
+  - [func \(c \*Conversation\) PendingSteps\(ctx context.Context\) \(\[\]types.WaitingStep, error\)](<#Conversation.PendingSteps>)
   - [func \(c \*Conversation\) PendingTools\(ctx context.Context\) \(\[\]\*sdktools.PendingToolCall, error\)](<#Conversation.PendingTools>)
   - [func \(c \*Conversation\) RejectClientTool\(\_ context.Context, callID, reason string\)](<#Conversation.RejectClientTool>)
   - [func \(c \*Conversation\) RejectTool\(ctx context.Context, id, reason string\) \(\*sdktools.ToolResolution, error\)](<#Conversation.RejectTool>)
@@ -2797,6 +2798,15 @@ func (c *Conversation) PackGovernance() *Governance
 
 PackGovernance returns the pack\-level governance declaration, ignoring any agent scope. Use it to show what the pack claims as a whole; use Governance for what applies to this conversation.
 
+<a name="Conversation.PendingSteps"></a>
+### func \(\*Conversation\) [PendingSteps](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L935>)
+
+```go
+func (c *Conversation) PendingSteps(ctx context.Context) ([]types.WaitingStep, error)
+```
+
+PendingSteps returns the steps that the conversation's paused composition waits for, by its stored history, as [Response.PendingSteps](<#Response.PendingSteps>) does for the turn that paused it. A process that reopens the conversation learns from it whether to call [Conversation.Resume](<#Conversation.Resume>), and when the first timeout runs out. A new Send abandons the run. A step is listed until a Resume goes on with it, also when its event has been accepted. The tool calls the run waits for are in [Conversation.PendingTools](<#Conversation.PendingTools>) and [Response.ClientTools](<#Response.ClientTools>).
+
 <a name="Conversation.PendingTools"></a>
 ### func \(\*Conversation\) [PendingTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L921>)
 
@@ -3513,7 +3523,7 @@ If no handler has been registered via [Conversation.OnStreamEvent](<#Conversatio
 Returns the complete Response or an error.
 
 <a name="Conversation.ToolRegistry"></a>
-### func \(\*Conversation\) [ToolRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L942>)
+### func \(\*Conversation\) [ToolRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L960>)
 
 ```go
 func (c *Conversation) ToolRegistry() *tools.Registry

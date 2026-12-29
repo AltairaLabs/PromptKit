@@ -925,6 +925,24 @@ func (c *Conversation) PendingTools(ctx context.Context) ([]*sdktools.PendingToo
 	return c.pendingStore.List(ctx, c.ID())
 }
 
+// PendingSteps returns the steps that the conversation's paused composition waits for,
+// by its stored history, as [Response.PendingSteps] does for the turn that paused it. A
+// process that reopens the conversation learns from it whether to call
+// [Conversation.Resume], and when the first timeout runs out. A new Send abandons the
+// run. A step is listed until a Resume goes on with it, also when its event has been
+// accepted. The tool calls the run waits for are in [Conversation.PendingTools] and
+// [Response.ClientTools].
+func (c *Conversation) PendingSteps(ctx context.Context) ([]types.WaitingStep, error) {
+	history, err := c.settlementHistory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if n := len(history); n > 0 && history[n-1].Role == roleUser {
+		return nil, nil // a later turn abandoned the run
+	}
+	return waitingSteps(history), nil
+}
+
 // ToolRegistry returns the underlying tool registry.
 //
 // This is a power-user method for direct registry access. Tool descriptors
