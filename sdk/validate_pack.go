@@ -129,7 +129,7 @@ func ValidatePack(path string, skipSchemaValidation bool) ([]PackIssue, error) {
 func ValidatePackWithRegistry(
 	path string, skipSchemaValidation bool, registry *evals.EvalTypeRegistry,
 ) ([]PackIssue, error) {
-	return validatePack(path, skipSchemaValidation, registry, nil)
+	return validatePack(path, pack.LoadOptions{SkipSchemaValidation: skipSchemaValidation}, registry, nil)
 }
 
 // ValidatePackWithOptions is ValidatePack taking the same host configuration
@@ -138,8 +138,9 @@ func ValidatePackWithRegistry(
 // handlers, and [WithJudgeProvider] supplies the default judge a judge-backed
 // validator that names no provider relies on. Without that judge such a
 // validator is reported as an error, although Open() builds it.
+// [WithDurableCompositions], with its [WithStepExecutor], allows durable: true.
 //
-// Options other than those two are accepted and ignored. An option that
+// Options other than those are accepted and ignored. An option that
 // returns an error fails the call. Everything else is as documented on
 // ValidatePack.
 func ValidatePackWithOptions(path string, skipSchemaValidation bool, opts ...Option) ([]PackIssue, error) {
@@ -149,15 +150,18 @@ func ValidatePackWithOptions(path string, skipSchemaValidation bool, opts ...Opt
 			return nil, err
 		}
 	}
-	return validatePack(path, skipSchemaValidation, cfg.evalRegistry, cfg.judgeProvider)
+	if err := cfg.checkDurableCompositions(); err != nil {
+		return nil, err
+	}
+	return validatePack(path, pack.LoadOptions{
+		SkipSchemaValidation: skipSchemaValidation, Durable: cfg.durableCompositions,
+	}, cfg.evalRegistry, cfg.judgeProvider)
 }
 
 func validatePack(
-	path string, skipSchemaValidation bool, registry *evals.EvalTypeRegistry, judge handlers.JudgeProvider,
+	path string, loadOpts pack.LoadOptions, registry *evals.EvalTypeRegistry, judge handlers.JudgeProvider,
 ) ([]PackIssue, error) {
-	loaded, err := pack.Load(path, pack.LoadOptions{
-		SkipSchemaValidation: skipSchemaValidation,
-	})
+	loaded, err := pack.Load(path, loadOpts)
 	if err != nil {
 		return nil, packLoadError(path, err)
 	}
@@ -201,7 +205,7 @@ func validatePack(
 
 	// Composition warnings (RFC 0010): what the host may supply, such as a tool
 	// the pack does not define. Composition errors fail the load above.
-	for _, w := range loaded.ValidateCompositionsForRuntime(pack.Supports, true).Warnings {
+	for _, w := range loaded.ValidateCompositionsForRuntime(pack.Supports(loadOpts.Durable), true).Warnings {
 		issues = append(issues, PackIssue{Severity: packIssueSeverityWarning, Kind: "composition", Reason: w})
 	}
 

@@ -151,6 +151,8 @@ type config struct {
 
 	// stepExecutor runs the steps of compositions (WithStepExecutor).
 	stepExecutor steps.Executor
+	// durableCompositions allows durable: true (WithDurableCompositions).
+	durableCompositions bool
 
 	// Event bus for observability
 	eventBus events.Bus
@@ -1201,6 +1203,33 @@ func WithStepExecutor(executor steps.Executor) Option {
 			return errors.New("WithStepExecutor: executor must not be nil")
 		}
 		c.stepExecutor = executor
+		return nil
+	}
+}
+
+// WithDurableCompositions lets the conversation run compositions with durable: true
+// (RFC 0019). Without it a pack that has one is refused when it loads.
+//
+// It is the host's word that a run survives a restart. PromptKit alone does not
+// provide that, so the option needs a [WithStepExecutor] whose executor keeps every
+// step's outcome and, as a [steps.ClockKeeper], when its timeouts started. Opening a
+// conversation fails without one. PromptKit cannot check the rest, which is the
+// host's to do:
+//
+//   - keep the executor's journal, the state store ([WithStateStore]) and the pending
+//     store ([WithPendingStore]) somewhere that outlasts the process;
+//
+//   - give each run an ID of its own ([WithCompositionRunID]), and after a crash send
+//     the same input under it again, or call [Conversation.Resume] once it has paused.
+//
+//     conv, err := sdk.OpenComposition("./pack.json", "release",
+//     sdk.WithStepExecutor(journaled),
+//     sdk.WithDurableCompositions(),
+//     sdk.WithStateStore(store),
+//     )
+func WithDurableCompositions() Option {
+	return func(c *config) error {
+		c.durableCompositions = true
 		return nil
 	}
 }

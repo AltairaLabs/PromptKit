@@ -195,3 +195,26 @@ func TestValidate_ReadsATimedStep(t *testing.T) {
 		}
 	}
 }
+
+// A runtime whose runs survive a restart takes durable: true, and the warning that a
+// restart can end a wait is about the composition: one that is not durable keeps it.
+func TestValidate_DurableRuntime(t *testing.T) {
+	const wait = `"steps":[{"id":"a","kind":"await_event","event":"e","payload_schema":"s.json"}]`
+	const warning = `compositions["comp"].steps["a"]: the composition is not durable, so a restart of the runtime can end a wait`
+	for fields, want := range map[string][]string{
+		`"durable":true,`:  nil,
+		`"durable":false,`: {warning},
+		``:                 {warning},
+	} {
+		var c Composition
+		if err := json.Unmarshal([]byte(`{"version":1,`+fields+wait+`}`), &c); err != nil {
+			t.Fatal(err)
+		}
+		avail := av(nil, nil, nil)
+		avail.Supports = RuntimeSupport{Events: true, Durable: true}
+		got := Validate("comp", &c, avail)
+		if len(got.Errors) != 0 || !reflect.DeepEqual(got.Warnings, want) {
+			t.Errorf("%q: errors %q, warnings %q, want only the warnings %q", fields, got.Errors, got.Warnings, want)
+		}
+	}
+}

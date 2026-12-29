@@ -308,19 +308,22 @@ func (e *CompositionValidationError) Error() string {
 	return fmt.Sprintf("composition validation failed with %d errors: %s", len(e.Errors), e.Errors[0])
 }
 
-// Supports is what the SDK can do for a composition beyond running its steps.
-var Supports = composition.RuntimeSupport{Events: true, Timeouts: true}
+// Supports is what the SDK can do for a composition beyond running its steps. durable
+// is the host's word that runs survive a restart.
+func Supports(durable bool) composition.RuntimeSupport {
+	return composition.RuntimeSupport{Events: true, Timeouts: true, Durable: durable}
+}
 
 // validateCompositionSection runs the RFC 0010 composition checks: each
 // composition's rules and references, and each workflow state's composition
 // reference. An error refuses the pack. Warnings, such as a tool the host may
 // supply, are not logged here (OpenComposition loads a pack twice);
 // sdk.ValidatePack reports them.
-func validateCompositionSection(p *Pack) error {
+func validateCompositionSection(p *Pack, durable bool) error {
 	if len(p.Compositions) == 0 && p.Workflow == nil {
 		return nil
 	}
-	res := p.ValidateCompositionsForRuntime(Supports, true)
+	res := p.ValidateCompositionsForRuntime(Supports(durable), true)
 	if res.HasErrors() {
 		return &CompositionValidationError{Errors: res.Errors, Warnings: res.Warnings}
 	}

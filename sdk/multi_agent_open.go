@@ -57,9 +57,7 @@ func loadMultiAgentPack(packPath string, opts []Option) (*pack.Pack, error) {
 		return nil, err
 	}
 
-	p, err := pack.Load(absPath, pack.LoadOptions{
-		SkipSchemaValidation: baseCfg.skipSchemaValidation,
-	})
+	p, err := pack.Load(absPath, baseCfg.packLoadOptions())
 	if err != nil {
 		return nil, packLoadError(absPath, err)
 	}

@@ -27,6 +27,10 @@ type LoadOptions struct {
 	// NoCompositions loads a pack for a use that runs none of its compositions, so
 	// that the files they name beside the pack may be missing.
 	NoCompositions bool
+
+	// Durable accepts compositions with durable: true. Without it, or
+	// NoCompositions, a pack that has one is refused.
+	Durable bool
 }
 
 // Load loads a pack from a JSON file.
@@ -61,7 +65,7 @@ func Load(path string, opts ...LoadOptions) (*Pack, error) {
 		warnDroppedToolPolicyKeys(absPath, data)
 	}
 
-	pack, err := Parse(data)
+	pack, err := parse(data, options.Durable || options.NoCompositions)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +83,9 @@ func Load(path string, opts ...LoadOptions) (*Pack, error) {
 }
 
 // Parse parses pack JSON data.
-func Parse(data []byte) (*Pack, error) {
+func Parse(data []byte) (*Pack, error) { return parse(data, false) }
+
+func parse(data []byte, durable bool) (*Pack, error) {
 	var pack Pack
 	if err := json.Unmarshal(data, &pack); err != nil {
 		return nil, fmt.Errorf("failed to parse pack JSON: %w", err)
@@ -108,7 +114,7 @@ func Parse(data []byte) (*Pack, error) {
 
 	// RFC 0010 compositions: unresolved step and state references, and broken
 	// composition rules, refuse the pack here rather than when it first runs.
-	if err := validateCompositionSection(&pack); err != nil {
+	if err := validateCompositionSection(&pack, durable); err != nil {
 		return nil, err
 	}
 
