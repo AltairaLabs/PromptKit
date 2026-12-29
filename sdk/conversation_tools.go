@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -925,22 +926,40 @@ func (c *Conversation) PendingTools(ctx context.Context) ([]*sdktools.PendingToo
 	return c.pendingStore.List(ctx, c.ID())
 }
 
-// PendingSteps returns the steps that the conversation's paused composition waits for,
-// by its stored history, as [Response.PendingSteps] does for the turn that paused it. A
-// process that reopens the conversation learns from it whether to call
-// [Conversation.Resume], and when the first timeout runs out. A new Send abandons the
-// run. A step is listed until a Resume goes on with it, also when its event has been
-// accepted. The tool calls the run waits for are in [Conversation.PendingTools] and
-// [Response.ClientTools].
-func (c *Conversation) PendingSteps(ctx context.Context) ([]types.WaitingStep, error) {
+// PausedRun is a composition's run that is paused, and can be gone on with.
+type PausedRun struct {
+	// Steps are the steps it waits for, as in [Response.PendingSteps]. A step is listed
+	// until a Resume goes on with it, also when its event has been accepted.
+	Steps []types.WaitingStep
+	// Calls are the tool calls it waits for an answer to: an approval
+	// ([Conversation.PendingTools]) or a client's result.
+	Calls []types.MessageToolCall
+	// Deadline is when the first timeout runs out among what it waits for, and the zero
+	// time without one.
+	Deadline time.Time
+}
+
+// PausedRun returns the composition's run that the conversation's stored history ends in,
+// or nil when it ends in none. A process that reopens the conversation learns from it
+// what [Response] told the one that paused the run. With no Calls, or once the Deadline
+// has passed, [Conversation.Resume] goes on with the run. One with neither Steps nor
+// Calls was cut short, and only needs that. A new Send abandons the run.
+func (c *Conversation) PausedRun(ctx context.Context) (*PausedRun, error) {
 	history, err := c.settlementHistory(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if n := len(history); n > 0 && history[n-1].Role == roleUser {
-		return nil, nil // a later turn abandoned the run
+	if n := len(history); n == 0 || history[n-1].Role == roleUser || !pausedOnComposition(history) {
+		return nil, nil //nolint:nilnil // no paused run is a valid, expected result
 	}
-	return waitingSteps(history), nil
+	run := &PausedRun{Steps: waitingSteps(history), Deadline: firstDeadline(history)}
+	answered := answeredSinceLastAssistant(history)
+	for _, call := range lastReply(history).ToolCalls {
+		if !slices.Contains(answered, call.ID) {
+			run.Calls = append(run.Calls, call)
+		}
+	}
+	return run, nil
 }
 
 // ToolRegistry returns the underlying tool registry.

@@ -507,7 +507,7 @@ func (e *queueExecutor) ExecuteStep(
 
 1. `Send` hands over every step that is ready, then returns with the unfinished ones in `resp.PendingSteps()`. Steps handed over as pending do not count toward `Limits.ForeachConcurrency`, so the host's queue decides how many run at once.
 2. When some have ended, call `conv.Resume(ctx)`. The executor is asked again about every attempt, and answers from its journal. One `Resume` serves any number of finished steps, so batch them for a large `foreach`.
-3. With a state store, another process can reopen the conversation (`sdk.ResumeWorkflow`) and call `Resume` there. `conv.PendingSteps(ctx)` says what the stored run waits for.
+3. With a state store, another process can reopen the conversation (`sdk.ResumeWorkflow`) and call `Resume` there. `conv.PausedRun(ctx)` says what the stored run waits for, and until when.
 
 The rules for an executor:
 

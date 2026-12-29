@@ -300,7 +300,7 @@ Mock response from mock model mock-model
   - [func \(c \*Conversation\) OwnSubscription\(unsubscribe func\(\)\)](<#Conversation.OwnSubscription>)
   - [func \(c \*Conversation\) OwnsEvent\(e \*events.Event\) bool](<#Conversation.OwnsEvent>)
   - [func \(c \*Conversation\) PackGovernance\(\) \*Governance](<#Conversation.PackGovernance>)
-  - [func \(c \*Conversation\) PendingSteps\(ctx context.Context\) \(\[\]types.WaitingStep, error\)](<#Conversation.PendingSteps>)
+  - [func \(c \*Conversation\) PausedRun\(ctx context.Context\) \(\*PausedRun, error\)](<#Conversation.PausedRun>)
   - [func \(c \*Conversation\) PendingTools\(ctx context.Context\) \(\[\]\*sdktools.PendingToolCall, error\)](<#Conversation.PendingTools>)
   - [func \(c \*Conversation\) RejectClientTool\(\_ context.Context, callID, reason string\)](<#Conversation.RejectClientTool>)
   - [func \(c \*Conversation\) RejectTool\(ctx context.Context, id, reason string\) \(\*sdktools.ToolResolution, error\)](<#Conversation.RejectTool>)
@@ -530,6 +530,7 @@ Mock response from mock model mock-model
   - [func \(t \*PackTemplate\) OpenDuplex\(promptName string, opts ...Option\) \(\*Conversation, error\)](<#PackTemplate.OpenDuplex>)
   - [func \(t \*PackTemplate\) OpenDuplexContext\(ctx context.Context, promptName string, opts ...Option\) \(\*Conversation, error\)](<#PackTemplate.OpenDuplexContext>)
   - [func \(t \*PackTemplate\) Pack\(\) \*pack.Pack](<#PackTemplate.Pack>)
+- [type PausedRun](<#PausedRun>)
 - [type PendingClientTool](<#PendingClientTool>)
 - [type PendingTool](<#PendingTool>)
 - [type PlatformOption](<#PlatformOption>)
@@ -2058,7 +2059,7 @@ The SDK cannot tell a finished conversation from a suspended one, so finishing i
 Complete on a conversation that is already closed or completed runs no evals and returns [ErrConversationClosed](<#ErrConversationClosed>): the session evals ran on the earlier close. To complete a conversation that was suspended, resume it and call Complete on the resumed conversation.
 
 <a name="Conversation.Continue"></a>
-### func \(\*Conversation\) [Continue](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L795>)
+### func \(\*Conversation\) [Continue](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L796>)
 
 ```go
 func (c *Conversation) Continue(ctx context.Context) (*Response, error)
@@ -2077,7 +2078,7 @@ resp, _ = conv.Continue(ctx) // LLM receives tool results
 ```
 
 <a name="Conversation.ContinueDuplex"></a>
-### func \(\*Conversation\) [ContinueDuplex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L879>)
+### func \(\*Conversation\) [ContinueDuplex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L880>)
 
 ```go
 func (c *Conversation) ContinueDuplex(ctx context.Context) error
@@ -2413,7 +2414,7 @@ conv.OnStreamEvent(func(event sdk.StreamEvent) {
 ```
 
 <a name="Conversation.OnTool"></a>
-### func \(\*Conversation\) [OnTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L42>)
+### func \(\*Conversation\) [OnTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L43>)
 
 ```go
 func (c *Conversation) OnTool(name string, handler ToolHandler)
@@ -2521,7 +2522,7 @@ Mock response from mock model mock-model
 </details>
 
 <a name="Conversation.OnToolAsync"></a>
-### func \(\*Conversation\) [OnToolAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L383-L387>)
+### func \(\*Conversation\) [OnToolAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L384-L388>)
 
 ```go
 func (c *Conversation) OnToolAsync(name string, checkFunc func(args map[string]any) sdktools.PendingResult, execFunc ToolHandler)
@@ -2554,7 +2555,7 @@ A call the check lets through runs on the tool's handlers as any call does, by t
 Lock ordering contract: asyncHandlersMu is acquired first, then handlersMu. All code paths that acquire both locks must follow this order to avoid deadlock.
 
 <a name="Conversation.OnToolAsyncCall"></a>
-### func \(\*Conversation\) [OnToolAsyncCall](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L452-L456>)
+### func \(\*Conversation\) [OnToolAsyncCall](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L453-L457>)
 
 ```go
 func (c *Conversation) OnToolAsyncCall(name string, check func(ctx context.Context, call ToolCall) sdktools.PendingResult, exec func(ctx context.Context, call ToolCall) (any, error))
@@ -2580,7 +2581,7 @@ conv.OnToolAsyncCall("process_refund",
 ```
 
 <a name="Conversation.OnToolAsyncWithContext"></a>
-### func \(\*Conversation\) [OnToolAsyncWithContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L410>)
+### func \(\*Conversation\) [OnToolAsyncWithContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L411>)
 
 ```go
 func (c *Conversation) OnToolAsyncWithContext(name string, checkFunc sdktools.AsyncToolCheck, execFunc ToolHandler)
@@ -2602,7 +2603,7 @@ conv.OnToolAsyncWithContext("process_refund",
 As with OnToolAsync, a held call, once approved, runs execFunc, and a call the check lets through runs on the tool's handlers by OnToolAsync's rule.
 
 <a name="Conversation.OnToolCall"></a>
-### func \(\*Conversation\) [OnToolCall](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L283>)
+### func \(\*Conversation\) [OnToolCall](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L284>)
 
 ```go
 func (c *Conversation) OnToolCall(name string, handler func(ctx context.Context, call ToolCall) (any, error))
@@ -2619,7 +2620,7 @@ conv.OnToolCall("get_balance", func(ctx context.Context, call sdk.ToolCall) (any
 The return value is serialized to JSON and sent back to the model as the tool result. A later OnToolCtx, OnToolHTTP or OnToolExecutor for the same name replaces it; a later OnTool does not. A later OnToolAsync or OnToolAsyncWithContext replaces it only for held calls once approved: a call its check lets through still runs this handler.
 
 <a name="Conversation.OnToolCtx"></a>
-### func \(\*Conversation\) [OnToolCtx](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L56>)
+### func \(\*Conversation\) [OnToolCtx](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L57>)
 
 ```go
 func (c *Conversation) OnToolCtx(name string, handler ToolHandlerCtx)
@@ -2711,7 +2712,7 @@ func main() {
 </details>
 
 <a name="Conversation.OnToolExecutor"></a>
-### func \(\*Conversation\) [OnToolExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L129>)
+### func \(\*Conversation\) [OnToolExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L130>)
 
 ```go
 func (c *Conversation) OnToolExecutor(name string, executor tools.Executor)
@@ -2731,7 +2732,7 @@ The executor must implement the runtime/tools.Executor interface. An executor th
 Where the conversation can suspend a call, an executor that implements \[tools.AsyncCallExecutor\] is given it through ExecuteCallAsync, and one that implements \[tools.AsyncToolExecutor\] through ExecuteAsync, as the tool registry gives a call to an executor registered on it. The content parts of a completed result go to the model, and a \[tools.ToolStatusPending\] result suspends the call: the Response reports it in ClientTools, and the host answers it with [Conversation.SendToolResult](<#Conversation.SendToolResult>) and [Conversation.Resume](<#Conversation.Resume>).
 
 <a name="Conversation.OnToolHTTP"></a>
-### func \(\*Conversation\) [OnToolHTTP](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L95>)
+### func \(\*Conversation\) [OnToolHTTP](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L96>)
 
 ```go
 func (c *Conversation) OnToolHTTP(name string, config *sdktools.HTTPToolConfig)
@@ -2753,7 +2754,7 @@ conv.OnToolHTTP("create_ticket", sdktools.NewHTTPToolConfig(
 The tool arguments from the LLM are serialized to JSON and sent as the request body. The response is parsed and returned to the LLM.
 
 <a name="Conversation.OnTools"></a>
-### func \(\*Conversation\) [OnTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L74>)
+### func \(\*Conversation\) [OnTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L75>)
 
 ```go
 func (c *Conversation) OnTools(handlers map[string]ToolHandler)
@@ -2798,17 +2799,17 @@ func (c *Conversation) PackGovernance() *Governance
 
 PackGovernance returns the pack\-level governance declaration, ignoring any agent scope. Use it to show what the pack claims as a whole; use Governance for what applies to this conversation.
 
-<a name="Conversation.PendingSteps"></a>
-### func \(\*Conversation\) [PendingSteps](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L935>)
+<a name="Conversation.PausedRun"></a>
+### func \(\*Conversation\) [PausedRun](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L947>)
 
 ```go
-func (c *Conversation) PendingSteps(ctx context.Context) ([]types.WaitingStep, error)
+func (c *Conversation) PausedRun(ctx context.Context) (*PausedRun, error)
 ```
 
-PendingSteps returns the steps that the conversation's paused composition waits for, by its stored history, as [Response.PendingSteps](<#Response.PendingSteps>) does for the turn that paused it. A process that reopens the conversation learns from it whether to call [Conversation.Resume](<#Conversation.Resume>), and when the first timeout runs out. A new Send abandons the run. A step is listed until a Resume goes on with it, also when its event has been accepted. The tool calls the run waits for are in [Conversation.PendingTools](<#Conversation.PendingTools>) and [Response.ClientTools](<#Response.ClientTools>).
+PausedRun returns the composition's run that the conversation's stored history ends in, or nil when it ends in none. A process that reopens the conversation learns from it what [Response](<#Response>) told the one that paused the run. With no Calls, or once the Deadline has passed, [Conversation.Resume](<#Conversation.Resume>) goes on with the run. One with neither Steps nor Calls was cut short, and only needs that. A new Send abandons the run.
 
 <a name="Conversation.PendingTools"></a>
-### func \(\*Conversation\) [PendingTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L921>)
+### func \(\*Conversation\) [PendingTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L922>)
 
 ```go
 func (c *Conversation) PendingTools(ctx context.Context) ([]*sdktools.PendingToolCall, error)
@@ -2828,7 +2829,7 @@ RejectClientTool rejects a deferred client tool with a human\-readable reason.
 callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). The rejection reason is sent to the LLM as the tool result. Invalid UTF\-8 in the reason is replaced with U\+FFFD. WithMaxMessageSize holds the reason as it holds a result SendToolResult is given, by its JSON encoding; since RejectClientTool cannot refuse one, a reason over the limit is cut, at a character boundary, to the longest prefix that fits.
 
 <a name="Conversation.RejectTool"></a>
-### func \(\*Conversation\) [RejectTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L763>)
+### func \(\*Conversation\) [RejectTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L764>)
 
 ```go
 func (c *Conversation) RejectTool(ctx context.Context, id, reason string) (*sdktools.ToolResolution, error)
@@ -2899,7 +2900,7 @@ func (c *Conversation) RerankProviderIDs() []string
 RerankProviderIDs returns the configured rerank provider IDs in declaration order. The first is the one RerankProvider\(\) returns.
 
 <a name="Conversation.ResolveTool"></a>
-### func \(\*Conversation\) [ResolveTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L562>)
+### func \(\*Conversation\) [ResolveTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L563>)
 
 ```go
 func (c *Conversation) ResolveTool(ctx context.Context, id string) (*sdktools.ToolResolution, error)
@@ -3012,7 +3013,7 @@ func main() {
 </details>
 
 <a name="Conversation.ResolveToolWithArgs"></a>
-### func \(\*Conversation\) [ResolveToolWithArgs](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L606-L608>)
+### func \(\*Conversation\) [ResolveToolWithArgs](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L607-L609>)
 
 ```go
 func (c *Conversation) ResolveToolWithArgs(ctx context.Context, id string, overrides map[string]any) (*sdktools.ToolResolution, error)
@@ -3523,7 +3524,7 @@ If no handler has been registered via [Conversation.OnStreamEvent](<#Conversatio
 Returns the complete Response or an error.
 
 <a name="Conversation.ToolRegistry"></a>
-### func \(\*Conversation\) [ToolRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L960>)
+### func \(\*Conversation\) [ToolRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L979>)
 
 ```go
 func (c *Conversation) ToolRegistry() *tools.Registry
@@ -7098,6 +7099,25 @@ func (t *PackTemplate) Pack() *pack.Pack
 
 Pack returns the loaded pack for inspection. The returned pack must not be modified.
 
+<a name="PausedRun"></a>
+## type [PausedRun](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L930-L940>)
+
+PausedRun is a composition's run that is paused, and can be gone on with.
+
+```go
+type PausedRun struct {
+    // Steps are the steps it waits for, as in [Response.PendingSteps]. A step is listed
+    // until a Resume goes on with it, also when its event has been accepted.
+    Steps []types.WaitingStep
+    // Calls are the tool calls it waits for an answer to: an approval
+    // ([Conversation.PendingTools]) or a client's result.
+    Calls []types.MessageToolCall
+    // Deadline is when the first timeout runs out among what it waits for, and the zero
+    // time without one.
+    Deadline time.Time
+}
+```
+
 <a name="PendingClientTool"></a>
 ## type [PendingClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L341-L357>)
 
@@ -8509,7 +8529,7 @@ type ToolApprovalEvent struct {
 ```
 
 <a name="ToolCall"></a>
-## type [ToolCall](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L258-L268>)
+## type [ToolCall](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L259-L269>)
 
 ToolCall is one call of a tool, as a handler registered with [Conversation.OnToolCall](<#Conversation.OnToolCall>) or [Conversation.OnToolAsyncCall](<#Conversation.OnToolAsyncCall>) receives it.
 
