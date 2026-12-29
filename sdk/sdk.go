@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/eventlog"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 
 	"github.com/google/uuid"
 
@@ -493,14 +494,52 @@ func (c *config) applyAndValidate(opts []Option) error {
 	if c.summarizeSet && c.contextWindow <= 0 {
 		return fmt.Errorf("WithAutoSummarize requires WithContextWindow")
 	}
+	if err := c.checkDurableCompositions(); err != nil {
+		return err
+	}
+	// Not in checkDurableCompositions: peekOptions does not build the store that a
+	// runtime config names.
+	if c.durableCompositions && c.stateStore == nil {
+		return errors.New("WithDurableCompositions requires WithStateStore")
+	}
 	return nil
 }
 
-// packCache caches loaded+validated packs by absolute path. The *pack.Pack
+// checkDurableCompositions refuses WithDurableCompositions without an executor that
+// can keep a run through a restart.
+func (c *config) checkDurableCompositions() error {
+	if !c.durableCompositions {
+		return nil
+	}
+	if c.stepExecutor == nil {
+		return errors.New("WithDurableCompositions requires WithStepExecutor")
+	}
+	if _, ok := c.stepExecutor.(steps.ClockKeeper); !ok {
+		return errors.New("WithDurableCompositions: the step executor does not implement steps.ClockKeeper")
+	}
+	if _, ok := c.stepExecutor.(steps.OutcomeRecorder); !ok {
+		return errors.New("WithDurableCompositions: the step executor does not implement steps.OutcomeRecorder")
+	}
+	return nil
+}
+
+// packLoadOptions is how the options have a pack loaded.
+func (c *config) packLoadOptions() pack.LoadOptions {
+	return pack.LoadOptions{SkipSchemaValidation: c.skipSchemaValidation, Durable: c.durableCompositions}
+}
+
+// packCacheKey is a pack file, and whether it was loaded for a host that runs
+// durable: true: one loaded for such a host is refused to any other.
+type packCacheKey struct {
+	path    string
+	durable bool
+}
+
+// packCache caches loaded+validated packs by packCacheKey. The *pack.Pack
 // returned by pack.Load is immutable after construction, so sharing across
 // goroutines is safe. This eliminates per-request file I/O, JSON parsing,
 // and JSON schema compilation — the #1 CPU bottleneck under high concurrency.
-var packCache sync.Map // map[string]*pack.Pack
+var packCache sync.Map // map[packCacheKey]*pack.Pack
 
 // loadAndValidatePack loads the pack and validates the prompt exists.
 // Packs are cached by absolute path so repeated Open() calls for the
@@ -529,14 +568,13 @@ func loadPackFile(packPath string, cfg *config) (*pack.Pack, error) {
 	}
 
 	// Check cache first.
-	if cached, ok := packCache.Load(absPath); ok {
+	key := packCacheKey{path: absPath, durable: cfg.durableCompositions}
+	if cached, ok := packCache.Load(key); ok {
 		return cached.(*pack.Pack), nil
 	}
 
 	// Cache miss — load from disk and validate.
-	loadOpts := pack.LoadOptions{
-		SkipSchemaValidation: cfg.skipSchemaValidation,
-	}
+	loadOpts := cfg.packLoadOptions()
 
 	p, err := pack.Load(absPath, loadOpts)
 	if err != nil {
@@ -545,7 +583,7 @@ func loadPackFile(packPath string, cfg *config) (*pack.Pack, error) {
 
 	// Store in cache. If another goroutine raced us, that's fine —
 	// both loaded the same file and the result is identical.
-	packCache.Store(absPath, p)
+	packCache.Store(key, p)
 	return p, nil
 }
 
@@ -1502,9 +1540,7 @@ func OpenComposition(packPath, name string, opts ...Option) (*Conversation, erro
 		return nil, err
 	}
 
-	p, err := pack.Load(absPath, pack.LoadOptions{
-		SkipSchemaValidation: cfg.skipSchemaValidation,
-	})
+	p, err := pack.Load(absPath, cfg.packLoadOptions())
 	if err != nil {
 		return nil, packLoadError(absPath, err)
 	}
@@ -1542,6 +1578,10 @@ func peekInto(cfg *config, opts []Option) (*config, error) {
 			cfg.closeBuilt()
 			return nil, fmt.Errorf("failed to apply option: %w", err)
 		}
+	}
+	if err := cfg.checkDurableCompositions(); err != nil {
+		cfg.closeBuilt()
+		return nil, err
 	}
 	return cfg, nil
 }

@@ -364,7 +364,7 @@ Other errors:
 - `then`, `else`, `depends_on` or `output` names a step that does not exist.
 - A `foreach` breaks one of the rules above, its `as` is `input` or a step id, or a `foreach` sits inside another.
 - A step outside a `foreach` reads its `as` name, or any step reads a branch inside a `foreach`.
-- The composition sets `durable: true` (RFC 0019), which this runtime does not provide.
+- The composition sets `durable: true` (RFC 0019), unless the host [provides that](#durable-compositions).
 - A `timeout` modifier breaks one of the rules in [Timeouts](#timeouts).
 - An `await_event` step has no valid `event`, or no `payload_schema`.
 - The graph, including `then`, `else` and `depends_on` edges, contains a cycle.
@@ -534,6 +534,27 @@ The executor can wait for an `await_event` step's event itself: return `steps.St
 If the pack's composition has changed since the run started, `Continue` and `Resume` fail with `sdk.ErrCompositionChanged`. Open the conversation with the version it started on.
 
 A host that runs the engine without the SDK follows the same rules with `engine.NewForAttempts` (`runtime/composition/engine`). `enginetest.RunHostContract` checks such a host against them, crashes included.
+
+### Durable compositions
+
+`durable: true` on a composition asks for runs that survive a restart of the runtime. PromptKit alone does not provide that, so it refuses a pack with such a composition when it loads. A host whose step executor keeps a journal can:
+
+```go
+conv, err := sdk.OpenComposition("./pack.json", "release",
+    sdk.WithConversationID("order-7"),
+    sdk.WithStepExecutor(journaled),
+    sdk.WithDurableCompositions(),
+    sdk.WithStateStore(store),
+    sdk.WithPendingStore(pending),
+)
+resp, err := conv.Send(ctx, input, sdk.WithCompositionRunID("order-7"))
+```
+
+The conversation does not open without a state store, or with an executor that does not implement `steps.ClockKeeper` and `steps.OutcomeRecorder`. PromptKit cannot check the rest, so it is yours to do:
+
+- Keep the executor's journal and the state store somewhere that outlasts the process. If tools need approvals, do the same for the pending store.
+- Open the conversation under the same ID each time. Its paused run is stored under that ID.
+- Give each run an ID. After a crash, send the same input again under that ID if the run had not paused yet. If it had, reopen the conversation and call `Resume`.
 
 ---
 

@@ -65,6 +65,9 @@ type RuntimeSupport struct {
 	// Timeouts reports that the runtime keeps the clocks of steps with a timeout
 	// modifier (RFC 0019).
 	Timeouts bool
+	// Durable reports that a run survives a restart of the runtime, whichever step it
+	// has come to (RFC 0019, G5), so that compositions with durable: true can run.
+	Durable bool
 }
 
 // eventNameRe is the schema's pattern for an await_event step's event.
@@ -123,7 +126,7 @@ func Validate(name string, c *Composition, avail Available) *ValidationResult {
 	if c.Version != 1 {
 		r.Errors = append(r.Errors, fmt.Sprintf("compositions[%q]: version must be 1, got %d", name, c.Version))
 	}
-	if c.Durable != nil && *c.Durable {
+	if isDurable(c) && !avail.Supports.Durable {
 		r.Errors = append(r.Errors, fmt.Sprintf("compositions[%q]: durable: true %s", name, unsupportedRFC0019))
 	}
 	stepIDs := validateStepIDs(name, c, r)
@@ -137,6 +140,17 @@ func Validate(name string, c *Composition, avail Available) *ValidationResult {
 	validateOutput(name, c, stepIDs, hidden, r)
 	validateJoinHints(name, c, r)
 	return r
+}
+
+// isDurable reports whether c asks for a run that survives a restart.
+func isDurable(c *Composition) bool { return c.Durable != nil && *c.Durable }
+
+// warnOfLostWait warns of an await_event step whose wait a restart can end.
+func warnOfLostWait(pfx string, c *Composition, s *Step, supports RuntimeSupport, r *ValidationResult) {
+	if s.Kind == KindAwaitEvent && supports.Events && !isDurable(c) {
+		r.Warnings = append(r.Warnings, fmt.Sprintf(
+			"%s: the composition is not durable, so a restart of the runtime can end a wait", pfx))
+	}
 }
 
 // validateSteps checks each step on its own, the nested ones included.
@@ -162,6 +176,7 @@ func validateSteps(
 			validateReferences(name, s, prompts, tools, evals, hostDefined, r)
 			validateRefRoots(name, s, in, stepIDs, hidden, r)
 			validateKind(name, s, avail.Supports, hostDefined, r)
+			warnOfLostWait(pfx, c, s, avail.Supports, r)
 			if s.Kind == KindForeach {
 				validateForeach(pfx, s, stepIDs, earlier, r)
 			}
@@ -386,9 +401,6 @@ func validateAwaitEvent(pfx string, s *Step, r *ValidationResult) {
 	if s.PayloadSchema == "" {
 		r.Errors = append(r.Errors, fmt.Sprintf("%s: await_event step must declare payload_schema", pfx))
 	}
-	// Every composition this runtime loads is without durable: true.
-	r.Warnings = append(r.Warnings, fmt.Sprintf(
-		"%s: the composition is not durable, so a restart of the runtime can end a wait", pfx))
 }
 
 // presentKindFields lists the kind-specific fields that are set on s.
