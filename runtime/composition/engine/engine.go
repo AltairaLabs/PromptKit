@@ -48,6 +48,7 @@ type Engine struct {
 	deadline time.Time              // of the step that runs, when it has a timeout
 	overran  *atomic.Bool           // set once an attempt at it ends after that
 	untimed  func() context.Context // the ctx its timeout does not end, while it has time left
+	late     bool                   // its time ran out before its attempts were asked for (afterLookup)
 	attempts *attemptCounter        // of one run: Execute sets this and sched on its own copy
 	sched    *schedule
 }
@@ -275,7 +276,7 @@ func (e *Engine) execWithRetry(
 	number := 1
 	out, _, err := withRetry(ctx, e.retryAttempts(step), func(bool) (json.RawMessage, error) {
 		number = e.attempts.next(step.ID)
-		a := &Attempt{Step: step, Input: input, Number: number, Deadline: e.deadline, now: e.now}
+		a := &Attempt{Step: step, Input: input, Number: number, Deadline: e.deadline, now: e.now, late: e.late}
 		if e.started != nil && a.TimeIsUp() && !e.started(a.Key()) {
 			return nil, ErrStepPending // too late to begin it
 		}
@@ -458,6 +459,7 @@ func (e *Engine) runParallel(
 	}
 	wg.Wait()
 
+	forgiveCutOff(ctx, errs)
 	if err := joinResults(errs, willRetry); err != nil {
 		return nil, err
 	}

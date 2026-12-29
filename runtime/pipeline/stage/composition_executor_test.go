@@ -755,21 +755,19 @@ func TestCompositionExecutor_GuardrailBlocksStepWithoutAbortingComposition(t *te
 		"input guardrail must evaluate once per step, not once for the whole composition")
 }
 
-func TestCompositionExecutor_ToolScopeIntersection(t *testing.T) {
-	// C1 regression test: proves that toolScopeStage narrows AllowedTools to the
-	// intersection of the prompt template's tools and the step's tools, NOT a
-	// plain replacement. A replace-semantics implementation would fail the
-	// "overlap" case (it would return ["b","c","d"] instead of ["b","c"]).
+func TestCompositionExecutor_ToolScopeIsTheStepsOwn(t *testing.T) {
+	// The step's own list decides: its prompt's neither narrows nor adds to it.
 	cases := []struct {
 		name        string
 		promptTools []string
 		stepTools   []string
 		want        []string
 	}{
-		{"overlap", []string{"a", "b", "c"}, []string{"b", "c", "d"}, []string{"b", "c"}},
-		{"no overlap", []string{"a"}, []string{"z"}, []string{}},
+		{"overlap", []string{"a", "b", "c"}, []string{"b", "c", "d"}, []string{"b", "c", "d"}},
+		{"no overlap", []string{"a"}, []string{"z"}, []string{"z"}},
 		{"empty step tools (prompt step)", []string{"a", "b"}, nil, []string{}},
-		{"empty prompt tools", nil, []string{"a"}, []string{}},
+		{"empty prompt tools", nil, []string{"a"}, []string{"a"}},
+		{"a pattern is no name", []string{"lookup"}, []string{"*", "mcp__crm__*", "a"}, []string{"a"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -777,8 +775,7 @@ func TestCompositionExecutor_ToolScopeIntersection(t *testing.T) {
 			st := &toolScopeStage{turnState: ts, stepTools: c.stepTools}
 			runStageOverChannel(t, st)
 			got := ts.AllowedTools
-			// intersectInOrder may return nil for empty results; treat nil and
-			// []string{} as equal by comparing lengths then elements.
+			// nil and []string{} are equal here: compare lengths, then elements.
 			if len(got) != len(c.want) {
 				t.Fatalf("got %v, want %v", got, c.want)
 			}

@@ -48,6 +48,7 @@ type Attempt struct {
 	Deadline time.Time
 
 	inTime bool
+	late   bool             // whatever now says
 	now    func() time.Time // the time of day when nil
 }
 
@@ -62,7 +63,7 @@ func (a *Attempt) TimeIsUp() bool {
 	if a.now != nil {
 		now = a.now
 	}
-	return !a.Deadline.IsZero() && !now().Before(a.Deadline)
+	return a.late || (!a.Deadline.IsZero() && !now().Before(a.Deadline))
 }
 
 // Key names the attempt within its run, as in "builds[api]#2". It depends only

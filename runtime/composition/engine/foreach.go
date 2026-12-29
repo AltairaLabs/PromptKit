@@ -142,6 +142,7 @@ func (e *Engine) runIterations(
 	if e.runBatch(begun, run) {
 		e.runBatch(rest, run)
 	}
+	forgiveCutOff(ctx, errs)
 	if err := joinResults(errs, false); err != nil {
 		return nil, err
 	}

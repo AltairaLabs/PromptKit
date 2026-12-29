@@ -154,11 +154,11 @@ func (e *Engine) runTimed(
 // take longer than its timeout has left. It is then like one executed again after its
 // time: its attempts are asked for what they had come to, and begin nothing.
 func (e *Engine) afterLookup(ctx context.Context) (*Engine, context.Context) {
-	if e.untimed == nil || !cutOff(ctx) || e.time().Before(e.deadline) {
+	if e.started == nil || e.untimed == nil || !cutOff(ctx) {
 		return e, ctx
 	}
 	late := *e
-	late.overran, late.untimed = nil, nil
+	late.overran, late.untimed, late.late = nil, nil, true
 	return &late, e.untimed()
 }
 
@@ -173,6 +173,23 @@ func (e *Engine) recordTimeout(step *composition.Step) {
 // unknown reports whether the host could not tell what has become of a waiting step.
 func (e *SuspendedError) unknown() bool {
 	return slices.ContainsFunc(e.Waiting, func(w WaitingStep) bool { return errors.Is(w.Err, ErrOutcomeUnknown) })
+}
+
+// forgiveCutOff drops the errors of attempts that the step's timeout cut off, when the
+// host could not tell what has become of one beside them: the step has not timed out
+// until it can.
+func forgiveCutOff(ctx context.Context, errs []error) {
+	if !cutOff(ctx) || !slices.ContainsFunc(errs, func(err error) bool {
+		s := suspension(err)
+		return s != nil && s.unknown()
+	}) {
+		return
+	}
+	for i, err := range errs {
+		if suspension(err) == nil && (errors.Is(err, ErrStepTimedOut) || errors.Is(err, context.DeadlineExceeded)) {
+			errs[i] = nil
+		}
+	}
 }
 
 // cutOff reports whether a step's timeout ended ctx.

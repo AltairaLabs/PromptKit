@@ -497,38 +497,117 @@ func TestTimeout_IsRecorded(t *testing.T) {
 // A foreach whose time runs out while the host looks up what was begun is asked for
 // what it had come to, as one that is executed again later is. It begins nothing.
 func TestTimeout_RunsOutDuringTheLookup(t *testing.T) {
-	const each = `{"id":"fetch","kind":"foreach","items":"${input}","as":"x","key":"${x}",
-		"step":{"kind":"tool","tool":"t"},"reduce":{"strategy":"append","into":"o"},
-		"modifiers":{"timeout":{"seconds":60,"on_timeout":"late"}}}`
 	for name, tt := range map[string]struct {
-		done  []string
-		state TimeoutState
-		ran   []string
+		done   []string
+		frozen bool // the host's own time, which does not say that the step is late
+		state  TimeoutState
+		ran    []string
 	}{
-		"all had ended": {[]string{"fetch[a]#1", "fetch[b]#1"}, TimeoutMet, nil},
-		"one had not":   {[]string{"fetch[a]#1"}, TimeoutExpired, []string{"late#1"}},
+		"all had ended":                   {[]string{"fetch[a]#1", "fetch[b]#1"}, false, TimeoutMet, nil},
+		"one had not":                     {[]string{"fetch[a]#1"}, false, TimeoutExpired, []string{"late#1"}},
+		"all had ended, on a host's time": {[]string{"fetch[a]#1", "fetch[b]#1"}, true, TimeoutMet, nil},
+		"one had not, on a host's time":   {[]string{"fetch[a]#1"}, true, TimeoutExpired, []string{"late#1"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var c composition.Composition
-			if err := json.Unmarshal([]byte(`{"version":1,"steps":[`+each+`,{"id":"late","kind":"tool","tool":"t"}]}`), &c); err != nil {
-				t.Fatal(err)
-			}
+			c := lookupComp(t, `{"kind":"tool","tool":"t"}`)
 			h, k := newTimedHost(nil), newClocks(20*time.Millisecond)
 			for _, key := range tt.done {
 				h.done[key] = json.RawMessage(`1`)
 			}
 			e := NewForAttempts(h.exec, h)
 			e.SetTimeouts(k)
+			if now := time.Now(); tt.frozen {
+				e.SetNow(func() time.Time { return now })
+			}
 			e.SetStarted(func(key string) bool {
 				time.Sleep(15 * time.Millisecond)
 				return slices.Contains(tt.done, key)
 			})
-			if _, err := e.Execute(context.Background(), &c, json.RawMessage(`["a","b"]`)); err != nil {
+			if _, err := e.Execute(context.Background(), c, json.RawMessage(`["a","b"]`)); err != nil {
 				t.Fatal(err)
 			}
 			if k.states["fetch"] != tt.state || !reflect.DeepEqual(h.ran, tt.ran) {
 				t.Errorf("state %q, ran %v; want %q, %v", k.states["fetch"], h.ran, tt.state, tt.ran)
 			}
 		})
+	}
+}
+
+// One attempt whose outcome the host cannot say keeps its step from timing out, though
+// the time runs out for the others beside it.
+func TestTimeout_UnknownBesideCutOff(t *testing.T) {
+	described := errors.New("rpc: context deadline exceeded") // wraps nothing
+	for name, tt := range map[string]struct {
+		inner string
+		cut   error
+	}{
+		"iterations":             {`{"kind":"tool","tool":"t"}`, context.DeadlineExceeded},
+		"iterations, error text": {`{"kind":"tool","tool":"t"}`, described},
+		"branches": {`{"kind":"parallel","reduce":{"strategy":"barrier","into":"o"},
+			"branches":[{"id":"x","kind":"tool","tool":"t"},{"id":"y","kind":"tool","tool":"t"}]}`, context.DeadlineExceeded},
+	} {
+		t.Run(name, func(t *testing.T) {
+			first := make(chan struct{}, 1)
+			first <- struct{}{}
+			k := newClocks(20 * time.Millisecond)
+			e := NewForAttempts(func(ctx context.Context, a *Attempt) (json.RawMessage, error) {
+				if a.Step.ID == "late" {
+					return json.RawMessage(`1`), nil
+				}
+				select {
+				case <-first:
+					<-ctx.Done()
+					return nil, errors.Join(ErrStepPending, ErrOutcomeUnknown)
+				default:
+					<-ctx.Done()
+					return nil, tt.cut
+				}
+			}, nil)
+			e.SetLimits(limits.Limits{ForeachConcurrency: 2})
+			e.SetTimeouts(k)
+			_, err := e.Execute(context.Background(), lookupComp(t, tt.inner), json.RawMessage(`["a","b"]`))
+			var s *SuspendedError
+			if !errors.As(err, &s) || len(s.Waiting) != 1 || k.states["fetch"] != TimeoutRunning {
+				t.Errorf("err = %v, state %q; want it to wait", err, k.states["fetch"])
+			}
+		})
+	}
+}
+
+// lookupComp has a foreach with a timeout, fetch, over its input.
+func lookupComp(t *testing.T, inner string) *composition.Composition {
+	t.Helper()
+	var c composition.Composition
+	if err := json.Unmarshal([]byte(`{"version":1,"steps":[
+		{"id":"fetch","kind":"foreach","items":"${input}","as":"x","key":"${x}","step":`+inner+`,
+		 "reduce":{"strategy":"append","into":"o"},"modifiers":{"timeout":{"seconds":60,"on_timeout":"late"}}},
+		{"id":"late","kind":"tool","tool":"t"}]}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	return &c
+}
+
+// slowRecorder takes longer to note that a step started than its timeout has left.
+type slowRecorder struct{ *timedHost }
+
+func (slowRecorder) RecordStepStarted(string, string, json.RawMessage) {
+	time.Sleep(20 * time.Millisecond)
+}
+
+// A host that is not asked what was begun does no lookup: a foreach that is late when it
+// comes to its items has timed out, and begins none.
+func TestTimeout_LateWithoutALookup(t *testing.T) {
+	h, k := newTimedHost(nil), newClocks(10*time.Millisecond)
+	e := NewForAttempts(func(_ context.Context, a *Attempt) (json.RawMessage, error) {
+		h.ran = append(h.ran, a.Key()) // whatever the time is
+		return json.RawMessage(`1`), nil
+	}, slowRecorder{h})
+	e.SetLimits(limits.Limits{ForeachConcurrency: 1})
+	e.SetTimeouts(k)
+	if _, err := e.Execute(context.Background(), lookupComp(t, `{"kind":"tool","tool":"t"}`), json.RawMessage(`["a","b"]`)); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"late#1"}; k.states["fetch"] != TimeoutExpired || !reflect.DeepEqual(h.ran, want) {
+		t.Errorf("state %q, ran %v; want it expired, and %v", k.states["fetch"], h.ran, want)
 	}
 }

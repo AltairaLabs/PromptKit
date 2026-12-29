@@ -149,7 +149,7 @@ A tool the server removed stays offered until the conversation ends. A call to i
 
 A fork (`conv.Fork()`) lists the servers again when it is created, so it takes each server's latest list, not the parent's snapshot. A server the fork cannot list keeps the tools the parent has.
 
-A composition step can use the conversation's MCP tools too. A `tool` step can name one, and an `agent` step is offered one when its `tools` list and its prompt's `tools` both name it.
+A composition step can use the conversation's MCP tools too. A `tool` step can name one, and an `agent` step is offered one that its own `tools` list names, by its full name: a pattern such as `mcp__crm__*` matches nothing there.
 
 ## Verify
 
