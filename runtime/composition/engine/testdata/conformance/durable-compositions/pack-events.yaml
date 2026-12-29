@@ -1,0 +1,37 @@
+# RFC 0019 fixtures that deliver events.
+id: durable-events-conformance
+name: events conformance
+version: 1.0.0
+template_engine: { version: v1, syntax: "{{variable}}" }
+
+prompts:
+  worker: { id: worker, name: Worker, version: 1.0.0, system_template: "Do the work you are given." }
+
+compositions:
+  approval:
+    version: 1
+    steps:
+      - { id: review, kind: prompt, prompt_task: worker, input: "${input.change}" }
+      - { id: approval, kind: await_event, event: release_approved, payload_schema: schemas/approval.json }
+      - { id: merge, kind: prompt, prompt_task: worker, input: "${approval.output.approver}" }
+
+  per_service:
+    version: 1
+    steps:
+      - id: approvals
+        kind: foreach
+        items: "${input.services}"
+        as: service
+        key: "${service.name}"
+        step: { kind: await_event, event: service_approved, payload_schema: schemas/approval.json }
+        reduce: { strategy: barrier, into: by_service }
+
+  two_branches:
+    version: 1
+    steps:
+      - id: signoffs
+        kind: parallel
+        branches:
+          - { id: legal, kind: await_event, event: signed_off, payload_schema: schemas/approval.json }
+          - { id: security, kind: await_event, event: signed_off, payload_schema: schemas/approval.json }
+        reduce: { strategy: barrier, into: by_team }

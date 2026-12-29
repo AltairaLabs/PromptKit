@@ -1,0 +1,56 @@
+# RFC 0019 fixtures that need no events and no timeout.
+id: durable-steps-conformance
+name: steps conformance
+version: 1.0.0
+template_engine: { version: v1, syntax: "{{variable}}" }
+
+prompts:
+  worker: { id: worker, name: Worker, version: 1.0.0, tools: [open_pr], system_template: "Do the work you are given." }
+
+tools:
+  open_pr: { name: open_pr, description: Open a pull request, parameters: { type: object, properties: {} } }
+
+compositions:
+  no_retry:
+    version: 1
+    steps:
+      - { id: merge, kind: agent, prompt_task: worker, tools: [open_pr], input: "${input.pr}" }
+
+  retry:
+    version: 1
+    steps:
+      - { id: merge, kind: agent, prompt_task: worker, tools: [open_pr], input: "${input.pr}", modifiers: { retry: {} } }
+
+  builds:
+    version: 1
+    steps:
+      - id: builds
+        kind: foreach
+        items: "${input.services}"
+        as: service
+        key: "${service.name}"
+        step: { kind: agent, prompt_task: worker, tools: [open_pr], input: "${service.name}", modifiers: { retry: {} } }
+        reduce: { strategy: append, into: reports }
+
+  # left and right are both ready once plan completes.
+  siblings:
+    version: 1
+    steps:
+      - { id: plan, kind: prompt, prompt_task: worker, input: "${input.pr}" }
+      - { id: left, kind: agent, prompt_task: worker, tools: [open_pr], depends_on: [plan], input: "${input.pr}" }
+      - { id: right, kind: prompt, prompt_task: worker, depends_on: [plan], input: "${input.pr}" }
+
+  # after_left is a branch that depends on a step outside its parallel. It does not
+  # read that step's output, so only depends_on holds it back.
+  nested_dependency:
+    version: 1
+    steps:
+      - { id: plan, kind: prompt, prompt_task: worker, input: "${input.pr}" }
+      - { id: left, kind: agent, prompt_task: worker, tools: [open_pr], depends_on: [plan], input: "${input.pr}" }
+      - id: pair
+        kind: parallel
+        depends_on: [plan]
+        branches:
+          - { id: free, kind: prompt, prompt_task: worker, input: "${input.pr}" }
+          - { id: after_left, kind: prompt, prompt_task: worker, depends_on: [left], input: "${input.pr}" }
+        reduce: { strategy: barrier, into: results }

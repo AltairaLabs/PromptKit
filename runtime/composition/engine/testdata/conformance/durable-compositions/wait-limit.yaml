@@ -1,0 +1,14 @@
+description: A step stopped by the runtime's limit on waiting fails as budget_exhausted, and the timeout handler does not run.
+wait_limit_seconds: 30
+pack: pack-timeout.yaml
+composition: held
+input: { pr: 7 }
+outputs: { merge: merged, notify: notified }
+calls: { merge: open_pr }
+holds: [{ step: merge, approved_after_seconds: 3600 }]
+expect:
+  status: failed
+  failed_step: merge
+  failed_reason: budget_exhausted
+  started: [merge]
+  calls: { merge: 0 }

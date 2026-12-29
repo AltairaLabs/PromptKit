@@ -1,0 +1,10 @@
+description: When the step finishes in time, the handler is skipped.
+pack: pack-timeout.yaml
+composition: fallback
+input: { url: u }
+outputs: { fetch: fresh, cached: old, audit: audited, join: joined }
+durations: { fetch: 30 }
+expect:
+  status: succeeded
+  started: [fetch, audit, join]
+  step_output: { fetch: fresh, audit: audited, join: joined }

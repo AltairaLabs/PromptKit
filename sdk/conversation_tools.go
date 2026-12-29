@@ -266,6 +266,12 @@ type ToolCall struct {
 	// Caller is who the conversation acts for ([WithCaller]); the zero Caller
 	// when none was set.
 	Caller types.Caller
+	// StepAttempt names the attempt at a composition's step that makes the call,
+	// within its run, as in "<run>/builds[api]#2". It is the Key the step's executor
+	// is given (steps.Request.Key). A tool that is given the same one twice, for the
+	// same call, can tell a repeat. Empty outside a composition, and in the check of
+	// [Conversation.OnToolAsyncCall], which runs before the call does.
+	StepAttempt string
 }
 
 // OnToolCall registers a handler for a tool defined in the pack that receives
@@ -303,7 +309,9 @@ func (c *Conversation) registerCallHandlerLocked(
 				return nil, fmt.Errorf("failed to parse tool arguments: %w", err)
 			}
 		}
-		result, err := handler(ctx, ToolCall{Name: call.Name, CallID: call.ID, Args: args, Caller: call.Caller})
+		result, err := handler(ctx, ToolCall{
+			Name: call.Name, CallID: call.ID, Args: args, Caller: call.Caller, StepAttempt: call.Origin.StepAttempt,
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -413,7 +421,9 @@ func (c *Conversation) OnToolAsyncWithContext(name string, checkFunc sdktools.As
 	defer c.asyncHandlersMu.Unlock()
 	c.initAsyncStoresLocked()
 	c.asyncHandlers[name] = checkFunc
-	c.approvalExecs[name] = func(_ context.Context, _ string, _ types.Caller, args map[string]any) (any, error) {
+	c.approvalExecs[name] = func(
+		_ context.Context, _ *sdktools.PendingToolCall, _ types.Caller, args map[string]any,
+	) (any, error) {
 		return execFunc(args)
 	}
 
@@ -462,9 +472,11 @@ func (c *Conversation) OnToolAsyncCall(
 		return check(ctx, ToolCall{Name: name, CallID: callID, Args: args, Caller: c.callerIdentity()})
 	}
 	c.approvalExecs[name] = func(
-		ctx context.Context, callID string, caller types.Caller, args map[string]any,
+		ctx context.Context, held *sdktools.PendingToolCall, caller types.Caller, args map[string]any,
 	) (any, error) {
-		return exec(ctx, ToolCall{Name: name, CallID: callID, Args: args, Caller: caller})
+		return exec(ctx, ToolCall{
+			Name: name, CallID: held.ID, Args: args, Caller: caller, StepAttempt: held.StepAttempt,
+		})
 	}
 
 	// handlersMu acquired after asyncHandlersMu per lock ordering.
@@ -503,9 +515,11 @@ func newPendingStore(cfg *config) (store sdktools.PendingStore, owned bool) {
 	return sdktools.NewMemoryPendingStore(), true
 }
 
-// approvalExec runs a held call once it is approved, with the held call's ID,
-// the caller the conversation acts for and the approved arguments.
-type approvalExec func(ctx context.Context, callID string, caller types.Caller, args map[string]any) (any, error)
+// approvalExec runs a held call once it is approved, with the caller the conversation
+// acts for and the approved arguments.
+type approvalExec func(
+	ctx context.Context, held *sdktools.PendingToolCall, caller types.Caller, args map[string]any,
+) (any, error)
 
 // lookupExecHandler recovers the registered execution handler for a tool by
 // name. A persisted pending call carries no closure, so the handler is
@@ -518,18 +532,18 @@ type approvalExec func(ctx context.Context, callID string, caller types.Caller, 
 // call's ID and the caller the conversation acts for: the call was held in
 // this conversation, which has one caller. A tool with no async registration
 // in this process falls back to its plain handler.
-func (c *Conversation) lookupExecHandler(ctx context.Context, name, callID string) sdktools.ExecFunc {
+func (c *Conversation) lookupExecHandler(ctx context.Context, held *sdktools.PendingToolCall) sdktools.ExecFunc {
 	c.asyncHandlersMu.RLock()
-	approved := c.approvalExecs[name]
+	approved := c.approvalExecs[held.Name]
 	c.asyncHandlersMu.RUnlock()
 	if approved != nil {
 		caller := c.callerIdentity()
 		return func(args map[string]any) (any, error) {
-			return approved(tools.WithCallID(ctx, callID), callID, caller, args)
+			return approved(tools.WithCallID(ctx, held.ID), held, caller, args)
 		}
 	}
 	c.handlersMu.RLock()
-	handler := c.handlers[name]
+	handler := c.handlers[held.Name]
 	c.handlersMu.RUnlock()
 	if handler == nil {
 		return nil
@@ -625,7 +639,7 @@ func (c *Conversation) ResolveToolWithArgs(
 	if awaitErr := c.discardIfNotAwaited(ctx, id); awaitErr != nil {
 		return nil, awaitErr
 	}
-	handler := c.lookupExecHandler(ctx, peek.Name, peek.ID)
+	handler := c.lookupExecHandler(ctx, peek)
 	if handler == nil {
 		return nil, markSentinel(fmt.Errorf("no handler registered for tool %q", peek.Name), ErrToolNotRegistered)
 	}

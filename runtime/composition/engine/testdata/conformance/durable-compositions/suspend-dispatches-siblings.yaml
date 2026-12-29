@@ -1,0 +1,12 @@
+description: While one step waits, another step that is ready is dispatched before the run suspends.
+pack: pack-steps.yaml
+composition: siblings
+input: { pr: 7 }
+outputs: { plan: planned, left: l, right: r }
+calls: { left: open_pr }
+holds: [{ step: left, approved_after_seconds: 60 }]
+expect:
+  status: succeeded
+  started: [plan, left, right]
+  dispatched_before_suspend: [plan, left, right]
+  step_output: { plan: planned, left: l, right: r }

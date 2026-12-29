@@ -1,0 +1,20 @@
+# RFC 0019 fixtures that use both events and timeout.
+id: durable-escalation-conformance
+name: escalation conformance
+version: 1.0.0
+template_engine: { version: v1, syntax: "{{variable}}" }
+
+prompts:
+  worker: { id: worker, name: Worker, version: 1.0.0, system_template: "Do the work you are given." }
+
+compositions:
+  escalation:
+    version: 1
+    steps:
+      - id: approval
+        kind: await_event
+        event: release_approved
+        payload_schema: schemas/approval.json
+        modifiers: { timeout: { seconds: 60, on_timeout: escalate } }
+      - { id: escalate, kind: prompt, prompt_task: worker, input: "${input.change}" }
+      - { id: merge, kind: prompt, prompt_task: worker, depends_on: [approval, escalate], input: "${input.change}" }

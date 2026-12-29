@@ -1,0 +1,15 @@
+description: A run dispatches every ready step before it suspends.
+pack: pack-steps.yaml
+composition: builds
+input: { services: [{ name: api }, { name: web }, { name: db }] }
+outputs: { "builds[api]": a, "builds[web]": w, "builds[db]": d }
+calls: { "builds[api]": open_pr, "builds[web]": open_pr, "builds[db]": open_pr }
+holds:
+  - { step: "builds[api]", approved_after_seconds: 60 }
+  - { step: "builds[web]", approved_after_seconds: 60 }
+  - { step: "builds[db]", approved_after_seconds: 60 }
+expect:
+  status: succeeded
+  started: ["builds[api]", "builds[web]", "builds[db]"]
+  dispatched_before_suspend: ["builds[api]", "builds[web]", "builds[db]"]
+  step_output: { builds: { reports: [a, w, d] } }

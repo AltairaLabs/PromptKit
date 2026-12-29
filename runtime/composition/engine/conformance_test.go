@@ -274,10 +274,10 @@ func loadConformance(t *testing.T, file string) (*confFixture, *composition.Comp
 	return &fx, comp
 }
 
-// The PromptPack spec's own behavioral fixtures (make conformance-fixtures),
-// each under every schedule it permits that this engine can be made to take.
+// The PromptPack spec's own behavioral fixtures for foreach (make
+// conformance-fixtures; the sdk runs those of durable-compositions), each under every schedule it permits that this engine can be made to take.
 func TestSpecConformance(t *testing.T) {
-	files, err := filepath.Glob("testdata/conformance/*/*.yaml")
+	files, err := filepath.Glob("testdata/conformance/foreach/*.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

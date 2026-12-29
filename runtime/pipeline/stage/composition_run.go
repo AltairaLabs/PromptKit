@@ -1018,6 +1018,7 @@ func (h *stepHolds) hold(pending []tools.PendingToolExecution) error {
 			p.ToolResult = types.NewTextToolResult(p.CallID, p.ToolName, text)
 		}
 		p.ToolResult.ID = p.CallID
+		p.StepAttempt = h.run.dispatchKey(h.key)
 		calls[i] = waitingCall{ID: p.CallID, CallID: providerID, Pending: p, Approval: h.approval[call]}
 	}
 	return &callsPendingError{calls: calls, pause: h.pause}

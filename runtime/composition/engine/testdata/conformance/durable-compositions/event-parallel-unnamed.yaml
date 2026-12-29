@@ -1,0 +1,27 @@
+description: When several branches wait on one event, a delivery that names none is rejected.
+pack: pack-events.yaml
+composition: two_branches
+input: {}
+events:
+  - when_waiting: [legal, security]
+    event: signed_off
+    delivery_id: d1
+    payload: { approver: cat }
+    expect: rejected
+  - when_waiting: legal
+    event: signed_off
+    delivery_id: d2
+    payload: { approver: ann }
+    expect: accepted
+    step: legal
+  - when_waiting: security
+    event: signed_off
+    delivery_id: d3
+    payload: { approver: bob }
+    expect: accepted
+    step: security
+expect:
+  status: succeeded
+  started: [legal, security]
+  step_output:
+    signoffs: { by_team: { legal: { approver: ann }, security: { approver: bob } } }

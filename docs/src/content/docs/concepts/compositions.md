@@ -503,7 +503,7 @@ func (e *queueExecutor) ExecuteStep(
 }
 ```
 
-`req.Key`, such as `<run>/builds[api]#2`, names one attempt at one step for good. Use it to spot a repeat.
+`req.Key`, such as `<run>/builds[api]#2`, names one attempt at one step for good. Use it to spot a repeat. The tools the step calls are given it too, as `ToolCall.StepAttempt` in a handler registered with `OnToolCall` or `OnToolAsyncCall`, approved calls included, and as `ToolCall.Origin.StepAttempt` in a `tools.CallExecutor`.
 
 1. `Send` hands over every step that is ready, then returns with the unfinished ones in `resp.PendingSteps()`. Steps handed over as pending do not count toward `Limits.ForeachConcurrency`, so the host's queue decides how many run at once.
 2. When some have ended, call `conv.Resume(ctx)`. The executor is asked again about every attempt, and answers from its journal. One `Resume` serves any number of finished steps, so batch them for a large `foreach`.

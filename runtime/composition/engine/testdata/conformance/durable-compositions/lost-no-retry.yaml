@@ -1,0 +1,13 @@
+description: A lost execution is recorded as interrupted. Without retry the step fails and is not started again.
+pack: pack-steps.yaml
+composition: no_retry
+input: { pr: 7 }
+outputs: { merge: merged }
+calls: { merge: open_pr }
+lost: [{ step: merge, attempt: 1 }]
+expect:
+  status: failed
+  failed_step: merge
+  started: [merge]
+  attempts: { merge: [interrupted] }
+  calls: { merge: 1 }

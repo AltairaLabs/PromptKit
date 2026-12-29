@@ -1,0 +1,27 @@
+description: When several iterations wait on one event, a delivery that names none is rejected.
+pack: pack-events.yaml
+composition: per_service
+input: { services: [{ name: api }, { name: web }] }
+events:
+  - when_waiting: ["approvals[api]", "approvals[web]"]
+    event: service_approved
+    delivery_id: d1
+    payload: { approver: cat }
+    expect: rejected
+  - when_waiting: "approvals[api]"
+    event: service_approved
+    delivery_id: d2
+    payload: { approver: ann }
+    expect: accepted
+    step: "approvals[api]"
+  - when_waiting: "approvals[web]"
+    event: service_approved
+    delivery_id: d3
+    payload: { approver: bob }
+    expect: accepted
+    step: "approvals[web]"
+expect:
+  status: succeeded
+  started: ["approvals[api]", "approvals[web]"]
+  step_output:
+    approvals: { by_service: { api: { approver: ann }, web: { approver: bob } } }

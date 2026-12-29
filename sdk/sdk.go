@@ -1112,7 +1112,8 @@ func (conv *Conversation) newApprovalGate() tools.ApprovalGate {
 			return nil, nil // approval not required — execute normally
 		}
 
-		if err := conv.recordHold(ctx, callID, name, args, info); err != nil {
+		held := &tools.PendingToolExecution{CallID: callID, ToolName: name, Args: args, PendingInfo: info}
+		if err := conv.recordHold(ctx, held); err != nil {
 			return nil, err
 		}
 
@@ -1121,19 +1122,18 @@ func (conv *Conversation) newApprovalGate() tools.ApprovalGate {
 }
 
 // recordHold puts a held call in the pending store.
-func (conv *Conversation) recordHold(
-	ctx context.Context, callID, name string, args map[string]any, info *tools.PendingToolInfo,
-) error {
+func (conv *Conversation) recordHold(ctx context.Context, held *tools.PendingToolExecution) error {
 	if conv.pendingStore == nil {
 		return holdNotRecorded(errors.New("no pending store"))
 	}
 	pending := &sdktools.PendingToolCall{
-		ID:             callID,
+		ID:             held.CallID,
 		ConversationID: conv.ID(),
-		Name:           name,
-		Arguments:      args,
-		Reason:         info.Reason,
-		Message:        info.Message,
+		Name:           held.ToolName,
+		Arguments:      held.Args,
+		Reason:         held.PendingInfo.Reason,
+		Message:        held.PendingInfo.Message,
+		StepAttempt:    held.StepAttempt,
 	}
 	if err := conv.pendingStore.Add(ctx, pending); err != nil {
 		return holdNotRecorded(err)
@@ -1147,7 +1147,7 @@ type stepHoldRecorder struct{ conv *Conversation }
 
 // RecordHold implements stage.HoldRecorder.
 func (r stepHoldRecorder) RecordHold(ctx context.Context, held *tools.PendingToolExecution) error {
-	return r.conv.recordHold(ctx, held.CallID, held.ToolName, held.Args, held.PendingInfo)
+	return r.conv.recordHold(ctx, held)
 }
 
 // WithdrawHold implements stage.HoldRecorder.

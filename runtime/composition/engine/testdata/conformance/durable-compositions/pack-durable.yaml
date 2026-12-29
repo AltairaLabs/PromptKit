@@ -1,0 +1,15 @@
+# A durable composition, in its own pack because runtimes below Level 4 reject it.
+id: durable-conformance
+name: durable conformance
+version: 1.0.0
+template_engine: { version: v1, syntax: "{{variable}}" }
+
+prompts:
+  worker: { id: worker, name: Worker, version: 1.0.0, system_template: "Do the work you are given." }
+
+compositions:
+  durable:
+    version: 1
+    durable: true
+    steps:
+      - { id: build, kind: prompt, prompt_task: worker, input: "${input.change}" }

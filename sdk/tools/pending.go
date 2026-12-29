@@ -106,6 +106,11 @@ type PendingToolCall struct {
 
 	// CreatedAt tracks when this entry was added, for TTL expiration.
 	CreatedAt time.Time `json:"created_at"`
+
+	// StepAttempt names the attempt at a composition's step that made the call, for
+	// the handler that runs it once approved (sdk.ToolCall). Empty outside a
+	// composition.
+	StepAttempt string `json:"step_attempt,omitempty"`
 }
 
 // PendingStore persists tool calls awaiting human approval.

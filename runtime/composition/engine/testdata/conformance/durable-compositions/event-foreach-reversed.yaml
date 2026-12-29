@@ -1,0 +1,22 @@
+description: Each delivery reaches the iteration it names, whatever the delivery order.
+pack: pack-events.yaml
+composition: per_service
+input: { services: [{ name: api }, { name: web }] }
+events:
+  - when_waiting: ["approvals[api]", "approvals[web]"]
+    event: service_approved
+    delivery_id: d1
+    payload: { approver: bob }
+    expect: accepted
+    step: "approvals[web]"
+  - when_waiting: "approvals[api]"
+    event: service_approved
+    delivery_id: d2
+    payload: { approver: ann }
+    expect: accepted
+    step: "approvals[api]"
+expect:
+  status: succeeded
+  started: ["approvals[api]", "approvals[web]"]
+  step_output:
+    approvals: { by_service: { api: { approver: ann }, web: { approver: bob } } }

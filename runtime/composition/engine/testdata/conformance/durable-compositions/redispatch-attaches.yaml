@@ -1,0 +1,14 @@
+description: Dispatching a live execution again uses the same key and attaches to it. The step runs once.
+pack: pack-steps.yaml
+composition: no_retry
+input: { pr: 7 }
+outputs: { merge: merged }
+calls: { merge: open_pr }
+redispatch: [merge]
+expect:
+  status: succeeded
+  started: [merge]
+  attempts: { merge: [succeeded] }
+  dispatch_keys: { merge: 1 }
+  calls: { merge: 1 }
+  step_output: { merge: merged }
