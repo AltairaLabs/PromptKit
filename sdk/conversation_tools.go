@@ -819,7 +819,7 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 		resolutions = c.takeSettlement(history)
 	}
 
-	if len(resolutions) == 0 {
+	if len(resolutions) == 0 && !stepTimedOut(history) {
 		return nil, fmt.Errorf("no resolved tools to continue with")
 	}
 	defer c.releaseTaken(resolutions)

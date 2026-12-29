@@ -1,6 +1,8 @@
 package prompt
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -70,4 +72,46 @@ func TestPack_Validate_KeepsCompositionErrorsAndDropsWarnings(t *testing.T) {
 	assert.Equal(t,
 		[]string{`compositions["flow"].steps["p"]: prompt_task "missing" does not reference a valid prompt`},
 		p.Validate())
+}
+
+// What a runtime supports is asked of it, by each check, and what the host may supply
+// keeps the severity the check gives it.
+func TestValidateForRuntime(t *testing.T) {
+	var p Pack
+	if err := json.Unmarshal([]byte(`{"id":"p","name":"p","version":"v1.0.0",
+		"template_engine":{"version":"v1","syntax":"{{variable}}"},
+		"prompts":{"a":{"id":"a","name":"a","version":"v1.0.0","system_template":"x"}},
+		"compositions":{"c":{"version":1,"steps":[
+			{"id":"w","kind":"await_event","event":"e","payload_schema":"s.json",
+			 "modifiers":{"timeout":{"seconds":5,"on_timeout":"t"}}},
+			{"id":"t","kind":"tool","tool":"host_tool"}]}}}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	both := composition.RuntimeSupport{Events: true, Timeouts: true}
+	hostTool := `tool "host_tool" does not reference a valid tool`
+	for name, tt := range map[string]struct {
+		errors   []string
+		want     []string
+		warnings []string
+	}{
+		"detailed":      {p.ValidateDetailed().Errors, []string{"modifiers.timeout is not supported", `"await_event" is not supported`}, nil},
+		"for a runtime": {p.ValidateDetailedForRuntime(both).Errors, nil, p.ValidateDetailedForRuntime(both).Warnings},
+		"events alone": {p.ValidateDetailedForRuntime(composition.RuntimeSupport{Events: true}).Errors,
+			[]string{"modifiers.timeout is not supported"}, nil},
+		"strict": {p.ValidateCompositionsForRuntime(both, false).Errors, []string{hostTool}, nil},
+		"load":   {p.ValidateCompositionsForRuntime(both, true).Errors, nil, p.ValidateCompositionsForRuntime(both, true).Warnings},
+	} {
+		if len(tt.errors) != len(tt.want) {
+			t.Errorf("%s: errors %q, want %q", name, tt.errors, tt.want)
+			continue
+		}
+		for i := range tt.want {
+			if !strings.Contains(tt.errors[i], tt.want[i]) {
+				t.Errorf("%s: error %q, want %q", name, tt.errors[i], tt.want[i])
+			}
+		}
+		if tt.warnings != nil && !strings.Contains(strings.Join(tt.warnings, " "), hostTool) {
+			t.Errorf("%s: warnings %q, want the host's tool", name, tt.warnings)
+		}
+	}
 }

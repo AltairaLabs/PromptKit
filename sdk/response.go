@@ -3,6 +3,8 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
@@ -48,6 +50,8 @@ type Response struct {
 
 	// pendingSteps are the steps of a paused composition its host has not finished.
 	pendingSteps []types.WaitingStep
+	// deadline is when the first timeout among what the composition waits for runs out.
+	deadline time.Time
 
 	// Client tools awaiting caller fulfillment (deferred mode)
 	clientTools []PendingClientTool
@@ -284,6 +288,30 @@ func (r *Response) PendingSteps() []types.WaitingStep {
 	return r.pendingSteps
 }
 
+// Deadline is when the first timeout modifier runs out among the steps a paused
+// composition waits for, and the zero time when none has one. Call
+// [Conversation.Resume] then, if nothing has come before: the run goes on with the
+// step's on_timeout.
+func (r *Response) Deadline() time.Time { return r.deadline }
+
+// firstDeadline is Response.Deadline for a turn that left msgs.
+func firstDeadline(msgs []types.Message) time.Time {
+	last := lastReply(msgs)
+	if last == nil {
+		return time.Time{}
+	}
+	deadlines := slices.Collect(maps.Values(last.CallDeadlines()))
+	for _, step := range last.WaitingSteps() {
+		if !step.Deadline.IsZero() {
+			deadlines = append(deadlines, step.Deadline)
+		}
+	}
+	if len(deadlines) == 0 {
+		return time.Time{}
+	}
+	return slices.MinFunc(deadlines, time.Time.Compare)
+}
+
 // waitingSteps are the steps the last assistant message in msgs waits on.
 func waitingSteps(msgs []types.Message) []types.WaitingStep {
 	if last := lastReply(msgs); last != nil {
@@ -293,10 +321,11 @@ func waitingSteps(msgs []types.Message) []types.WaitingStep {
 }
 
 // waitsOnStepsOnly reports whether the conversation's last turn is paused on steps
-// its host has not finished, and on no call a caller could answer.
+// its host has not finished, and on no call a caller could answer, or on a step whose
+// time has run out.
 func (c *Conversation) waitsOnStepsOnly(ctx context.Context) bool {
 	history, err := c.settlementHistory(ctx)
-	return err == nil && len(waitingSteps(history)) > 0 && !unansweredCalls(history)
+	return err == nil && (stepTimedOut(history) || (len(waitingSteps(history)) > 0 && !unansweredCalls(history)))
 }
 
 // waits reports whether the turn has not ended: it waits for a client tool, an

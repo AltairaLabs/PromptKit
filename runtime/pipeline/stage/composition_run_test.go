@@ -8,12 +8,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/inbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
@@ -942,4 +944,197 @@ func (f hostFunc) ExecuteStep(
 	_ context.Context, req *steps.Request, _ func(context.Context) (*steps.Result, error),
 ) (*steps.Result, error) {
 	return f(req)
+}
+
+// Without a step executor the run keeps the clocks. When a step's time ran out while the
+// run was paused, its approval is taken back, its call gets a result, and its
+// on_timeout runs.
+func TestCompositionStage_TimeoutWhilePaused(t *testing.T) {
+	reg := presentingStepRegistry(t, map[string]*tools.ToolExecutionResult{
+		"pay":  {Status: tools.ToolStatusComplete, Content: json.RawMessage(`"paid"`)},
+		"note": {Status: tools.ToolStatusComplete, Content: json.RawMessage(`"noted"`)},
+	})
+	recorder := &slowRecorder{cancel: func() {}}
+	pay := &composition.Step{ID: "pay", Kind: composition.KindTool, Tool: "pay", Modifiers: &composition.StepModifiers{
+		Timeout: &composition.TimeoutModifier{Seconds: 60, OnTimeout: "note"}}}
+	cs := NewCompositionStage("comp", &composition.Composition{Version: 1, Steps: []*composition.Step{
+		pay, {ID: "note", Kind: composition.KindTool, Tool: "note"}}}, CompositionExecutorDeps{
+		ToolRegistry: reg, HoldRecorder: recorder,
+		ApprovalChecker: func(_ context.Context, _, name string, _ map[string]any) *tools.PendingToolInfo {
+			if name == "pay" {
+				return &tools.PendingToolInfo{Reason: "money"}
+			}
+			return nil
+		}})
+	user := &types.Message{Role: core.RoleUser, Content: `{}`}
+	start := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := start
+	cs.deps.Now = func() time.Time { return now }
+	sent, err := process(t, cs, NewMessageElement(user))
+	require.NoError(t, err)
+	var held *types.Message
+	for i := range sent {
+		if m := sent[i].Message; m != nil && len(m.ToolCalls) > 0 {
+			held = m
+		}
+	}
+	require.NotNil(t, held)
+	id := held.ToolCalls[0].ID
+	deadline := held.CallDeadlines()[id]
+	assert.True(t, deadline.Equal(start.Add(time.Minute)), "%v", deadline)
+
+	now = deadline
+	history := func(m *types.Message) StreamElement {
+		e := NewMessageElement(m)
+		e.Meta.FromHistory = true
+		return e
+	}
+	goOn := StreamElement{}
+	goOn.Meta.ResumeComposition = true
+	sent, err = process(t, cs, history(user), history(held), goOn)
+	require.NoError(t, err)
+	reply := sent[len(sent)-1].Message
+	require.NotNil(t, reply)
+	assert.Equal(t, `"noted"`, reply.Content)
+	result := sent[len(sent)-2].Message
+	require.NotNil(t, result)
+	require.NotNil(t, result.ToolResult)
+	assert.Equal(t, id, result.ToolResult.ID)
+	assert.Equal(t, "step timed out", result.ToolResult.Error)
+	assert.Equal(t, 1, recorder.withdrawn)
+}
+
+// A tool step that the host was never given is not given to it once its time is up: no
+// approval was asked for it. One it was given is asked about.
+func TestCompositionRun_LateToolStepIsNotHandedOver(t *testing.T) {
+	step := &composition.Step{ID: "pay", Kind: composition.KindTool, Tool: "pay"}
+	for name, given := range map[string]bool{"never given": false, "given": true} {
+		run, err := newCompositionRun(&composition.Composition{Version: 1, Steps: []*composition.Step{step}}, nil)
+		require.NoError(t, err)
+		asked := 0
+		run.host = hostFunc(func(*steps.Request) (*steps.Result, error) {
+			asked++
+			return &steps.Result{Status: steps.StatusComplete, Output: json.RawMessage(`1`)}, nil
+		})
+		deps := &CompositionExecutorDeps{collected: &turnCollector{},
+			ApprovalChecker: func(context.Context, string, string, map[string]any) *tools.PendingToolInfo {
+				t.Errorf("%s: an approval was asked for", name)
+				return nil
+			}}
+		if given {
+			run.clear("pay#1", true)
+		}
+		out, err := run.executor(deps)(context.Background(),
+			&engine.Attempt{Step: step, Number: 1, Deadline: time.Now().Add(-time.Second)})
+		if given {
+			require.NoError(t, err)
+			assert.JSONEq(t, `1`, string(out))
+			assert.Equal(t, 1, asked)
+			continue
+		}
+		require.ErrorIs(t, err, engine.ErrStepPending)
+		assert.Zero(t, asked)
+	}
+}
+
+// A host that gives up at the deadline, before the context has ended, has timed out: it
+// is no failure of the host's.
+func TestCompositionRun_HostGivesUpAtTheDeadline(t *testing.T) {
+	step := &composition.Step{ID: "s", Kind: composition.KindAgent}
+	for name, tt := range map[string]struct {
+		left time.Duration
+		stop bool
+	}{"at the deadline": {-time.Millisecond, false}, "before it": {time.Hour, true}} {
+		run, err := newCompositionRun(&composition.Composition{Version: 1, Steps: []*composition.Step{step}}, nil)
+		require.NoError(t, err)
+		run.host = hostFunc(func(*steps.Request) (*steps.Result, error) { return nil, context.DeadlineExceeded })
+		_, err = run.executor(&CompositionExecutorDeps{collected: &turnCollector{}})(context.Background(),
+			&engine.Attempt{Step: step, Number: 1, Deadline: time.Now().Add(tt.left)})
+		assert.Equal(t, tt.stop, errors.Is(err, engine.ErrStepPending), name)
+		assert.Equal(t, tt.stop, run.stopped != nil, name)
+	}
+}
+
+// eventSource is a CompositionEvents that has the events it was given.
+type eventSource struct {
+	given  map[string]json.RawMessage
+	waited []inbox.Wait
+}
+
+func (s *eventSource) Begin(context.Context, string) (map[string]json.RawMessage, error) {
+	return s.given, nil
+}
+func (s *eventSource) Waits(w inbox.Wait) { s.waited = append(s.waited, w) }
+func (s *eventSource) End()               {}
+
+// A harness that moves its time past the deadline of a paused await_event step, and
+// resumes, sees the on_timeout run. An event taken before then counts.
+func TestCompositionStage_TimeMovedPastAnEventsDeadline(t *testing.T) {
+	for name, given := range map[string]map[string]json.RawMessage{
+		"no event": nil, "an event": {"approval": json.RawMessage(`{"by": "sam"}`)}} {
+		now := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+		source, recorder := &eventSource{}, NewCompositionRecorder()
+		cs := NewCompositionStageWithRecorder("comp", &composition.Composition{Version: 1, Output: "last", Steps: []*composition.Step{
+			{ID: "approval", Kind: composition.KindAwaitEvent, Event: "approved", PayloadSchema: "s.json",
+				Modifiers: &composition.StepModifiers{Timeout: &composition.TimeoutModifier{Seconds: 3 * 86400, OnTimeout: "note"}}},
+			{ID: "note", Kind: composition.KindTool, Tool: "note"},
+			{ID: "last", Kind: composition.KindTool, Tool: "last", DependsOn: []string{"approval", "note"}}}},
+			CompositionExecutorDeps{
+				ToolRegistry: presentingStepRegistry(t, map[string]*tools.ToolExecutionResult{
+					"note": {Status: tools.ToolStatusComplete, Content: json.RawMessage(`"noted"`),
+						Outputs: []types.PresentedOutput{compChart}},
+					"last": {Status: tools.ToolStatusComplete, Content: json.RawMessage(`"done"`)}}),
+				Events: source, Now: func() time.Time { return now },
+				SchemaResolver: func(string) (json.RawMessage, error) { return json.RawMessage(`{}`), nil }}, recorder)
+		user := &types.Message{Role: core.RoleUser, Content: `{}`}
+		sent, err := process(t, cs, NewMessageElement(user))
+		require.NoError(t, err)
+		held := sent[len(sent)-1].Message
+		require.NotNil(t, held)
+		require.Len(t, held.WaitingSteps(), 1)
+		deadline := held.WaitingSteps()[0].Deadline
+		assert.True(t, deadline.Equal(now.Add(3*24*time.Hour)), "%v", deadline)
+		require.Len(t, source.waited, 1)
+		assert.True(t, source.waited[0].Deadline.Equal(deadline))
+
+		source.given, now = given, deadline
+		history := func(m *types.Message) StreamElement {
+			e := NewMessageElement(m)
+			e.Meta.FromHistory = true
+			return e
+		}
+		goOn := StreamElement{}
+		goOn.Meta.ResumeComposition = true
+		sent, err = process(t, cs, history(user), history(held), goOn)
+		require.NoError(t, err)
+		reply := sent[len(sent)-1].Message
+		require.NotNil(t, reply)
+		assert.Equal(t, `"done"`, reply.Content)
+		assert.Equal(t, given == nil, reply.Meta[types.MetaPresentedOutputs] != nil, "%s: note ran", name)
+		want, records := map[string]string{}, reply.Meta[compositionSnapshotMetaKey].(*CompositionSnapshot).Steps
+		if given == nil {
+			want["approval"] = "timed_out"
+		}
+		assert.Equal(t, want, recorder.CompositionMetadata()["composition_step_errors"], name)
+		require.Equal(t, "approval", records[0].ID)
+		assert.Equal(t, want["approval"], records[0].ErrorKind, name)
+	}
+}
+
+// By a time that does not move, work is still cut off in real time. An event that came
+// before then counts, though the host's executor says only that the step is pending.
+func TestCompositionRun_EventCountsWhenTimeStandsStill(t *testing.T) {
+	step := &composition.Step{ID: "s", Kind: composition.KindAwaitEvent, Event: "e", PayloadSchema: "s.json",
+		Modifiers: &composition.StepModifiers{Timeout: &composition.TimeoutModifier{Seconds: 1, OnTimeout: "h"}}}
+	run, err := newCompositionRun(&composition.Composition{Version: 1, Steps: []*composition.Step{step}}, nil)
+	require.NoError(t, err)
+	run.host = hostFunc(func(*steps.Request) (*steps.Result, error) { return &steps.Result{Status: steps.StatusPending}, nil })
+	run.events = map[string]json.RawMessage{"s": json.RawMessage(`1`)}
+	ctx, cancel := context.WithCancelCause(context.Background())
+	cancel(engine.ErrStepTimedOut)
+	out, err := run.executor(&CompositionExecutorDeps{collected: &turnCollector{}, Events: &eventSource{},
+		SchemaResolver: func(string) (json.RawMessage, error) { return json.RawMessage(`{}`), nil }})(ctx,
+		&engine.Attempt{Step: step, Number: 1, Deadline: time.Now().Add(time.Hour)})
+	require.NoError(t, err)
+	assert.JSONEq(t, `1`, string(out))
 }

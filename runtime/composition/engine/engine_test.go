@@ -248,8 +248,8 @@ func TestShouldSkip_AllDepsSkipped(t *testing.T) {
 		"b": statusSkipped,
 	}
 	step := &composition.Step{ID: "c", DependsOn: []string{"a", "b"}}
-	if !shouldSkip(step, status) {
-		t.Error("expected shouldSkip=true when all deps are skipped")
+	if !(&schedule{status: status}).passedOver(step) {
+		t.Error("expected passedOver=true when all deps are skipped")
 	}
 }
 
@@ -259,15 +259,15 @@ func TestShouldSkip_OneDep_Completed(t *testing.T) {
 		"b": statusCompleted,
 	}
 	step := &composition.Step{ID: "c", DependsOn: []string{"a", "b"}}
-	if shouldSkip(step, status) {
-		t.Error("expected shouldSkip=false when one dep completed")
+	if (&schedule{status: status}).passedOver(step) {
+		t.Error("expected passedOver=false when one dep completed")
 	}
 }
 
 func TestShouldSkip_NoDeps(t *testing.T) {
 	step := &composition.Step{ID: "c"}
-	if shouldSkip(step, nil) {
-		t.Error("expected shouldSkip=false for step with no deps")
+	if (&schedule{status: nil}).passedOver(step) {
+		t.Error("expected passedOver=false for step with no deps")
 	}
 }
 

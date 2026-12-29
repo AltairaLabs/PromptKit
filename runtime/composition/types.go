@@ -83,6 +83,12 @@ type StepModifiers = packspec.StepModifiers
 // the local name every call site already uses.
 type RetryModifier = packspec.StepModifiersRetry
 
+// TimeoutModifier bounds the time a step has for an outcome (RFC 0019).
+//
+// An ALIAS for the generated packspec.StepModifiersTimeout, as RetryModifier is for
+// its own.
+type TimeoutModifier = packspec.StepModifiersTimeout
+
 // Predicate is the constrained predicate language. Exactly one variant is set:
 // compare (path+op+value), exists (path+exists), or a composite (all_of/any_of/not).
 //

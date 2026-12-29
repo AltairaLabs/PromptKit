@@ -181,6 +181,10 @@ type ToolResolution struct {
 	// overrides (see ResolveApproved). Provides an audit trail distinguishing an
 	// as-proposed approval from an edited one.
 	Edited bool
+
+	// AnsweredAt is when the conversation was given the answer. A composition's step does
+	// not take one that came after its timeout.
+	AnsweredAt time.Time
 }
 
 // ResolveApproved runs handler with the call's arguments (shallow-merged with

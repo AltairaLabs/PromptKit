@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/clienttool"
 
@@ -144,6 +145,7 @@ func (c *Conversation) settle(
 	if awaitErr := c.checkAwaitedIn(history, res.ID); awaitErr != nil {
 		return types.MessageToolResult{}, false, awaitErr
 	}
+	res.AnsweredAt = time.Now() // however long preparing it takes
 
 	// Claim the call under settleMu, then prepare its result without the
 	// lock: rewriter hooks may record other answers, which take it.

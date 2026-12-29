@@ -24,6 +24,7 @@ Package limits holds the runtime's resource limits \(RFC 0020\): the bounds a ho
   - [func \(e \*CostBudgetError\) ExhaustedLimit\(\) string](<#CostBudgetError.ExhaustedLimit>)
   - [func \(e \*CostBudgetError\) Unwrap\(\) error](<#CostBudgetError.Unwrap>)
 - [type Exhausted](<#Exhausted>)
+- [type Kinded](<#Kinded>)
 - [type Limits](<#Limits>)
   - [func \(l Limits\) EffectiveAgentStepMaxRounds\(\) int](<#Limits.EffectiveAgentStepMaxRounds>)
   - [func \(l Limits\) EffectiveForeachConcurrency\(\) int](<#Limits.EffectiveForeachConcurrency>)
@@ -67,6 +68,12 @@ const (
 const KindBudgetExhausted = "budget_exhausted"
 ```
 
+<a name="KindTimedOut"></a>KindTimedOut is the error kind of a composition's step whose timeout modifier ran out \(engine.ErrStepTimedOut\).
+
+```go
+const KindTimedOut = "timed_out"
+```
+
 ## Variables
 
 <a name="ErrBudgetExhausted"></a>ErrBudgetExhausted matches, with errors.Is, every error that ends a run because it reached a resource limit: the tool loop's or an agent step's round limit, a workflow's visit, tool\-call or wall\-time budget, MaxCostUSD, and the pipeline's ExecutionTimeout, a runtime cap on a turn's wall time. The idle timeout, context cancellation and deadlines, and the identical\-call breaker keep their own errors and do not match it.
@@ -82,10 +89,10 @@ var ErrBudgetExhausted = errors.New("budget exhausted")
 func ErrorKind(err error) string
 ```
 
-ErrorKind returns KindBudgetExhausted when err matches ErrBudgetExhausted, and "" otherwise.
+ErrorKind returns KindBudgetExhausted when err matches ErrBudgetExhausted, or else the kind of the first error in err's chain that is a Kinded, and "" without one.
 
 <a name="ExhaustedLimit"></a>
-## func [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L131>)
+## func [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L144>)
 
 ```go
 func ExhaustedLimit(err error) string
@@ -94,7 +101,7 @@ func ExhaustedLimit(err error) string
 ExhaustedLimit returns the limit name of the first error in err's chain that implements Exhausted, or "".
 
 <a name="CostBudgetError"></a>
-## type [CostBudgetError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L141-L146>)
+## type [CostBudgetError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L154-L159>)
 
 CostBudgetError ends a run whose spend exceeded ToolPolicy.MaxCostUSD. It matches ErrBudgetExhausted.
 
@@ -108,7 +115,7 @@ type CostBudgetError struct {
 ```
 
 <a name="CostBudgetError.Error"></a>
-### func \(\*CostBudgetError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L149>)
+### func \(\*CostBudgetError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L162>)
 
 ```go
 func (e *CostBudgetError) Error() string
@@ -117,7 +124,7 @@ func (e *CostBudgetError) Error() string
 Error returns the error message.
 
 <a name="CostBudgetError.ExhaustedLimit"></a>
-### func \(\*CostBudgetError\) [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L157>)
+### func \(\*CostBudgetError\) [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L170>)
 
 ```go
 func (e *CostBudgetError) ExhaustedLimit() string
@@ -126,7 +133,7 @@ func (e *CostBudgetError) ExhaustedLimit() string
 ExhaustedLimit returns LimitMaxCostUSD.
 
 <a name="CostBudgetError.Unwrap"></a>
-### func \(\*CostBudgetError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L154>)
+### func \(\*CostBudgetError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L167>)
 
 ```go
 func (e *CostBudgetError) Unwrap() error
@@ -135,7 +142,7 @@ func (e *CostBudgetError) Unwrap() error
 Unwrap returns ErrBudgetExhausted.
 
 <a name="Exhausted"></a>
-## type [Exhausted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L123-L127>)
+## type [Exhausted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L136-L140>)
 
 Exhausted is implemented by an error that reports a stop at a limit.
 
@@ -144,6 +151,17 @@ type Exhausted interface {
     // ExhaustedLimit returns the name of the limit, one of the Limit*
     // constants.
     ExhaustedLimit() string
+}
+```
+
+<a name="Kinded"></a>
+## type [Kinded](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L131-L133>)
+
+Kinded is implemented by an error that has a kind for ErrorKind to report.
+
+```go
+type Kinded interface {
+    ErrorKind() string
 }
 ```
 

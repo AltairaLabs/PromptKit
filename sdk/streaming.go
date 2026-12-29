@@ -783,6 +783,7 @@ func (c *Conversation) buildStreamingResponse(
 		resp.message.Reasoning = lastAssistantReasoning(state.finalResult.Messages)
 		resp.turnMessages = turnMessagesOf(state.finalResult.Messages)
 		resp.pendingSteps = waitingSteps(state.finalResult.Messages)
+		resp.deadline = firstDeadline(state.finalResult.Messages)
 	}
 
 	// Populate pending client tools from stream state

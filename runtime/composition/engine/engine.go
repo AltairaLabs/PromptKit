@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 
@@ -41,6 +43,10 @@ type Engine struct {
 	recorder Recorder
 	limits   limits.Limits
 	started  func(key string) bool // SetStarted
+	timeouts Timeouts              // SetTimeouts
+	now      func() time.Time      // SetNow
+	deadline time.Time             // of the step that runs, when it has a timeout
+	overran  *atomic.Bool          // set once an attempt at it ends after that
 	attempts *attemptCounter       // of one run: Execute sets this and sched on its own copy
 	sched    *schedule
 }
@@ -72,6 +78,7 @@ const (
 	statusCompleted stepStatus = iota
 	statusSkipped   stepStatus = iota
 	statusWaiting   stepStatus = iota // it waits, or follows a step that does
+	statusTimedOut  stepStatus = iota // its timeout ran out, so it has no output
 )
 
 // scopeOutputKey is the map key used to store a step's decoded output in scope.
@@ -114,7 +121,7 @@ func (e *Engine) walk(ctx context.Context, comp *composition.Composition, scope 
 		if status[step.ID] == statusSkipped {
 			continue
 		}
-		if shouldSkip(step, status) {
+		if e.sched.passedOver(step) {
 			status[step.ID] = statusSkipped
 			continue
 		}
@@ -122,7 +129,7 @@ func (e *Engine) walk(ctx context.Context, comp *composition.Composition, scope 
 			status[step.ID] = statusWaiting
 			continue
 		}
-		last, err := e.runStep(ctx, step, scope, status)
+		last, err := e.runTimed(ctx, step, scope, status)
 		if s := suspension(err); s != nil {
 			suspended.Waiting = append(suspended.Waiting, s.Waiting...)
 			status[step.ID] = statusWaiting
@@ -182,27 +189,6 @@ func (e *Engine) runStep(
 	}
 }
 
-// shouldSkip reports whether a step is unreachable: it has depends_on and every
-// dependency was skipped. A skipped dependency otherwise counts as satisfied.
-//
-// Soundness note: this reads status[dep] during an array-order walk and treats an
-// unset (pending) status as "not skipped". That is only correct because validation
-// guarantees every depends_on target precedes the step in array order (forward
-// deps are rejected by the validator's acyclic check over the sequential backbone).
-// If that invariant ever changes, a forward dep could read as pending and a skip
-// would fail to propagate.
-func shouldSkip(step *composition.Step, status map[string]stepStatus) bool {
-	if len(step.DependsOn) == 0 {
-		return false
-	}
-	for _, dep := range step.DependsOn {
-		if status[dep] != statusSkipped {
-			return false
-		}
-	}
-	return true
-}
-
 // runLeaf resolves a leaf step's input/args, executes it, and decodes the output.
 // onFailure, when set, is called if the execution fails, before the recorder is
 // told: whatever it stops has stopped by the time the failure can be observed.
@@ -232,7 +218,7 @@ func (e *Engine) runLeaf(
 	if errors.Is(execErr, ErrStepPending) {
 		return nil, &SuspendedError{Waiting: []WaitingStep{{StepID: step.ID, Attempt: attempt, Err: execErr}}}
 	}
-	execErr = withLimitCause(ctx, execErr)
+	execErr = withTimeoutCause(ctx, withLimitCause(ctx, execErr))
 	if execErr != nil && onFailure != nil {
 		onFailure()
 	}
@@ -288,7 +274,18 @@ func (e *Engine) execWithRetry(
 	number := 1
 	out, _, err := withRetry(ctx, e.retryAttempts(step), func(bool) (json.RawMessage, error) {
 		number = e.attempts.next(step.ID)
-		return e.exec(ctx, &Attempt{Step: step, Input: input, Number: number})
+		a := &Attempt{Step: step, Input: input, Number: number, Deadline: e.deadline, now: e.now}
+		if e.started != nil && a.TimeIsUp() && !e.started(a.Key()) {
+			return nil, ErrStepPending // too late to begin it
+		}
+		out, err := e.exec(ctx, a)
+		if e.overran != nil && !a.inTime && (a.TimeIsUp() || cutOff(ctx)) {
+			e.overran.Store(true)
+			if !errors.Is(err, ErrStepPending) {
+				return nil, errors.Join(ErrStepTimedOut, err) // what it came to is not used
+			}
+		}
+		return out, err
 	})
 	return out, number, err
 }

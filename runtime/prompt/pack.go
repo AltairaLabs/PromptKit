@@ -976,7 +976,7 @@ func LoadPack(filePath string) (*Pack, error) {
 // workflow, and a deprecated field is still part of the schema.
 // Use ValidateDetailed to see them and to tell errors from warnings.
 func (p *Pack) Validate() []string {
-	r := p.validateDetailed(false)
+	r := p.validateDetailed(false, composition.RuntimeSupport{})
 	return append(r.Errors, r.Warnings...)
 }
 
@@ -1006,10 +1006,17 @@ type PackValidationResult struct {
 // Each field RFC 0020 deprecates that the pack sets (see DeprecatedFields) is
 // also a warning, after the others, in path order.
 func (p *Pack) ValidateDetailed() *PackValidationResult {
-	return p.validateDetailed(true)
+	return p.validateDetailed(true, composition.RuntimeSupport{})
 }
 
-func (p *Pack) validateDetailed(detailed bool) *PackValidationResult {
+// ValidateDetailedForRuntime is ValidateDetailed for a runtime that can do what supports
+// says for compositions. ValidateDetailed takes it to support none of it, and has an
+// error for a composition that needs it.
+func (p *Pack) ValidateDetailedForRuntime(supports composition.RuntimeSupport) *PackValidationResult {
+	return p.validateDetailed(true, supports)
+}
+
+func (p *Pack) validateDetailed(detailed bool, supports composition.RuntimeSupport) *PackValidationResult {
 	r := &PackValidationResult{Errors: []string{}, Warnings: []string{}}
 	r.Errors = append(r.Errors, p.validatePackFields()...)
 	r.Errors = append(r.Errors, p.validateTemplateEngine()...)
@@ -1037,7 +1044,7 @@ func (p *Pack) validateDetailed(detailed bool) *PackValidationResult {
 	r.Errors = append(r.Errors, gov.Errors...)
 	r.Warnings = append(r.Warnings, gov.Warnings...)
 	if len(p.Compositions) > 0 || p.Workflow != nil {
-		comp := p.validateCompositions(true, composition.RuntimeSupport{})
+		comp := p.validateCompositions(true, supports)
 		r.Errors = append(r.Errors, comp.Errors...)
 		if detailed {
 			r.Warnings = append(r.Warnings, comp.Warnings...)
@@ -1099,11 +1106,14 @@ func (p *Pack) ValidateCompositionsForLoad() *composition.ValidationResult {
 	return p.validateCompositions(true, composition.RuntimeSupport{})
 }
 
-// ValidateCompositionsForRuntime is ValidateCompositionsForLoad for a runtime that
-// can do what supports says. The other checks take it to support none of it, and
-// refuse a composition that needs it.
-func (p *Pack) ValidateCompositionsForRuntime(supports composition.RuntimeSupport) *composition.ValidationResult {
-	return p.validateCompositions(true, supports)
+// ValidateCompositionsForRuntime is for a runtime that can do what supports says. The
+// other checks take it to support none of it, and refuse a composition that needs it.
+// With hostDefined it reports as ValidateCompositionsForLoad does, and as
+// ValidateCompositions does without.
+func (p *Pack) ValidateCompositionsForRuntime(
+	supports composition.RuntimeSupport, hostDefined bool,
+) *composition.ValidationResult {
+	return p.validateCompositions(hostDefined, supports)
 }
 
 // validateCompositions is ValidateCompositions, with hostDefined reporting the

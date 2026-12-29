@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
@@ -49,6 +50,18 @@ func TestMatch(t *testing.T) {
 		if want := (Accepted{Run: "r", Step: tt.want, Event: tt.d.Event, ID: "1", Payload: two}); !reflect.DeepEqual(*got, want) {
 			t.Errorf("%s: %+v, want %+v", name, *got, want)
 		}
+	}
+	waits[2].Deadline = time.Now().Add(time.Hour)
+	if _, err := Match(&Delivery{ID: "1", Event: "f", Payload: two}, "r", waits); err != nil {
+		t.Errorf("before the deadline: %v", err)
+	}
+	waits[2].Deadline = time.Now().Add(-time.Second)
+	if _, err := Match(&Delivery{ID: "1", Event: "f", Payload: two}, "r", waits); !errors.Is(err, ErrRejected) {
+		t.Errorf("after the deadline: %v", err)
+	}
+	before := &Delivery{ID: "1", Event: "f", Payload: two, At: waits[2].Deadline.Add(-time.Second)}
+	if _, err := Match(before, "r", waits); err != nil {
+		t.Errorf("it arrived before the deadline: %v", err)
 	}
 	for _, d := range []Delivery{{Event: "f"}, {ID: "1"}} {
 		if _, err := Match(&d, "r", waits); err == nil || errors.Is(err, ErrRejected) {

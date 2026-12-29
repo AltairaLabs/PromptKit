@@ -28,6 +28,11 @@ var (
 	// from. Open it with OpenWorkflow.
 	ErrWorkflowNotStarted = errors.New("no workflow context in metadata")
 
+	// ErrStepTimedOut is returned for an answer to a tool call that a composition's step
+	// waited for until its timeout modifier ran out. Call Resume: the run goes on with
+	// the step's on_timeout.
+	ErrStepTimedOut = stage.ErrStepTimedOut
+
 	// ErrCompositionChanged is returned by Continue, Resume and DeliverEvent when the pack's
 	// composition is no longer the one the paused run started with. Open the
 	// conversation with the pack version it started on.

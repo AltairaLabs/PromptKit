@@ -173,7 +173,7 @@ The embedded schema is now PromptPack v1.11.0. A composition can run one step fo
 
 `Limits.ForeachConcurrency` sets how many items of one `foreach` run at once. It is 4 unless you set it.
 
-v1.11.0 also defines durable compositions (RFC 0019). PromptKit runs `await_event` steps. A composition with `durable: true` or `modifiers.timeout` is refused when the pack loads.
+v1.11.0 also defines durable compositions (RFC 0019). PromptKit runs `await_event` steps and `modifiers.timeout`. A composition with `durable: true` is refused when the pack loads.
 
 | If you... | What happens | Do this |
 |---|---|---|
@@ -223,7 +223,15 @@ An `await_event` step waits until the host delivers an event with `Conversation.
 
 | If you... | What happens | Do this |
 |---|---|---|
-| Load packs with `Pack.ValidateCompositions`, `ValidateCompositionsForLoad` or `ValidateDetailed` in a runtime of your own | a composition with `await_event` is refused | implement `stage.CompositionEvents`, set `stage.CompositionExecutorDeps.Events` to it, and use `ValidateCompositionsForRuntime` |
+| Load packs with `Pack.ValidateCompositions`, `ValidateCompositionsForLoad` or `ValidateDetailed` in a runtime of your own | a composition with `await_event` is refused | implement `stage.CompositionEvents` (`runtime/composition/eventlog` has the rules), set `stage.CompositionExecutorDeps.Events` to it, and use `ValidateCompositionsForRuntime` or `ValidateDetailedForRuntime` |
+
+### Compositions: a step can have a timeout
+
+`modifiers.timeout` runs another step when a step has no outcome in time. See [Timeouts](/concepts/compositions/#timeouts).
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Pause compositions that have a timeout | nothing wakes the run at the deadline | call `Resume` at `resp.Deadline()` |
 
 ### Compositions: a host can run the steps itself
 

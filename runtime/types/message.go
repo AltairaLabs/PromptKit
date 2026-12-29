@@ -230,6 +230,27 @@ type WaitingStep struct {
 	// conversation: the name of the event to deliver to it. A step whose event the
 	// host's executor waits for has none.
 	Event string `json:"event,omitempty"`
+
+	// Deadline is when the timeout modifier of the step runs out (RFC 0019), zero
+	// without one. The run goes on with the step's on_timeout when it is resumed after
+	// that.
+	Deadline time.Time `json:"deadline,omitzero"`
+}
+
+// MetaCallDeadlines is the Message.Meta key, on the message that pauses a composition,
+// of the deadlines of the tool calls it waits for (JSON text): see
+// Message.CallDeadlines.
+const MetaCallDeadlines = "_call_deadlines"
+
+// CallDeadlines returns when the timeouts of the steps that made this message's tool
+// calls run out, by call ID. A call of a step without a timeout has none.
+func (m *Message) CallDeadlines() map[string]time.Time {
+	text, _ := m.Meta[MetaCallDeadlines].(string)
+	var deadlines map[string]time.Time
+	if text == "" || json.Unmarshal([]byte(text), &deadlines) != nil {
+		return nil
+	}
+	return deadlines
 }
 
 // WaitingSteps returns the steps the composition this message pauses waits for.

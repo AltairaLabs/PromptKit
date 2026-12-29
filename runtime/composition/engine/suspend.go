@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 )
@@ -17,6 +18,11 @@ import (
 // step has not failed and is not retried. The engine goes on with every step
 // that does not depend on it, then ends Execute with a *SuspendedError.
 var ErrStepPending = errors.New("step is waiting")
+
+// ErrOutcomeUnknown is matched, besides ErrStepPending, by the error of an attempt whose
+// outcome a host could not read, as when its journal is unreachable. A step with a
+// timeout does not time out on it: it may have ended in time.
+var ErrOutcomeUnknown = errors.New("the outcome of the step is not known")
 
 // ErrInterrupted is wrapped by an executor for an attempt whose work was cut
 // off with no outcome, such as one whose worker crashed. Nobody knows which of
@@ -34,6 +40,29 @@ type Attempt struct {
 	Input json.RawMessage
 	// Number counts the attempts at this step path in the run, from 1.
 	Number int
+	// Deadline is when the timeout of the step it belongs to runs out (RFC 0019), zero
+	// without one. ctx ends then too. A run executed again later comes to the step with
+	// a Deadline that has passed (TimeIsUp): an executor must then start or continue
+	// nothing. It returns an outcome that was recorded before the Deadline, and an error
+	// matching ErrStepPending otherwise.
+	Deadline time.Time
+
+	inTime bool
+	now    func() time.Time // the time of day when nil
+}
+
+// EndedInTime says that the attempt has its outcome now, before the Deadline, although
+// the executor may return it after: an event that has come, say, which the host has yet
+// to record.
+func (a *Attempt) EndedInTime() { a.inTime = !a.TimeIsUp() }
+
+// TimeIsUp reports whether the attempt's Deadline has passed.
+func (a *Attempt) TimeIsUp() bool {
+	now := time.Now
+	if a.now != nil {
+		now = a.now
+	}
+	return !a.Deadline.IsZero() && !now().Before(a.Deadline)
 }
 
 // Key names the attempt within its run, as in "builds[api]#2". It depends only
@@ -43,6 +72,9 @@ type Attempt struct {
 func (a *Attempt) Key() string { return attemptKey(a.Step.ID, a.Number) }
 
 func attemptKey(path string, number int) string { return fmt.Sprintf("%s#%d", path, number) }
+
+// StepOfKey returns the step path of an Attempt.Key.
+func StepOfKey(key string) string { return key[:max(strings.LastIndex(key, "#"), 0)] }
 
 // AttemptExecutor is a StepExecutor that is told which attempt it runs, so a
 // host can record each attempt's outcome and run no attempt twice.
@@ -184,12 +216,13 @@ type schedule struct {
 	steps  []*composition.Step
 	index  map[string]int      // of each top-level step, and of the one holding each nested step
 	picks  map[string][]string // the branch steps that may select each step
+	guards map[string]string   // the step whose timeout each on_timeout step is for
 	status map[string]stepStatus
 }
 
 func newSchedule(comp *composition.Composition) *schedule {
 	s := &schedule{
-		steps: comp.Steps, index: map[string]int{}, picks: map[string][]string{},
+		steps: comp.Steps, index: map[string]int{}, picks: map[string][]string{}, guards: map[string]string{},
 		status: make(map[string]stepStatus, len(comp.Steps)),
 	}
 	var add func(step *composition.Step, i int)
@@ -205,16 +238,38 @@ func newSchedule(comp *composition.Composition) *schedule {
 			s.picks[step.Then] = append(s.picks[step.Then], step.ID)
 			s.picks[step.Else] = append(s.picks[step.Else], step.ID)
 		}
+		if timeout := timeoutOf(step); timeout != nil {
+			s.guards[timeout.OnTimeout] = step.ID
+		}
 	}
 	return s
 }
 
+// passedOver reports whether a step is not to run: it is the on_timeout of a step whose
+// time has not run out, or it is no on_timeout, has depends_on, and every step it
+// depends on was skipped or timed out. Such a dependency otherwise counts as satisfied.
+//
+// This reads the status of steps as walk goes through them in array order, and takes one
+// with none to be neither skipped nor waiting. That is right because the validator
+// has every depends_on target, and the step of every on_timeout, precede the step.
+func (s *schedule) passedOver(step *composition.Step) bool {
+	guarded, handler := s.guards[step.ID]
+	if handler {
+		// The timeout makes it run, whatever else it depends on.
+		return s.status[guarded] != statusTimedOut && s.status[guarded] != statusWaiting
+	}
+	return len(step.DependsOn) > 0 && !slices.ContainsFunc(step.DependsOn, func(dep string) bool {
+		return s.status[dep] != statusSkipped && s.status[dep] != statusTimedOut
+	})
+}
+
 // blocked reports whether a top-level step follows one that is waiting, or is
 // itself blocked. The caller records either as statusWaiting. A step follows
-// the ones needsWaiting reads and a branch that may select it. One with no
+// the ones needsWaiting reads, a branch that may select it, and the step whose
+// on_timeout it is. One with no
 // depends_on also follows the step before it.
 func (s *schedule) blocked(step *composition.Step) bool {
-	if s.needsWaiting(step) || slices.ContainsFunc(s.picks[step.ID], s.waiting) {
+	if s.needsWaiting(step) || slices.ContainsFunc(s.picks[step.ID], s.waiting) || s.waiting(s.guards[step.ID]) {
 		return true
 	}
 	if len(step.DependsOn) > 0 {

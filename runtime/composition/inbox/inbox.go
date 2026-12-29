@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
@@ -35,6 +36,8 @@ type Delivery struct {
 	// Payload is the event's payload, which must conform to the step's
 	// payload_schema.
 	Payload json.RawMessage
+	// At is when it arrived, and the present when it is zero.
+	At time.Time
 }
 
 // Wait is an await_event step that waits.
@@ -45,7 +48,12 @@ type Wait struct {
 	Event string
 	// Schema is the step's payload_schema.
 	Schema *tools.JSONSchema
+	// Deadline is when the step's timeout runs out, zero without one. The step takes
+	// nothing after that.
+	Deadline time.Time
 }
+
+func (w *Wait) overAt(t time.Time) bool { return !w.Deadline.IsZero() && !t.Before(w.Deadline) }
 
 // StepWait is the wait of an await_event step, whose ID is its path. resolve reads
 // the step's payload_schema.
@@ -92,8 +100,12 @@ func Match(d *Delivery, run string, waits []Wait) (*Accepted, error) {
 	if d.ID == "" || d.Event == "" {
 		return nil, errors.New("an event delivery needs an ID and an event name")
 	}
+	at := d.At
+	if at.IsZero() {
+		at = time.Now()
+	}
 	found := slices.DeleteFunc(slices.Clone(waits), func(w Wait) bool {
-		return w.Event != d.Event || (d.Step != "" && d.Step != w.Step) || (d.Run != "" && d.Run != run)
+		return w.overAt(at) || w.Event != d.Event || (d.Step != "" && d.Step != w.Step) || (d.Run != "" && d.Run != run)
 	})
 	switch {
 	case len(found) > 1:

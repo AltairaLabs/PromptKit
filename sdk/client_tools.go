@@ -592,8 +592,8 @@ func (c *Conversation) buildToolResultMessagesFrom(
 ) ([]types.Message, error) {
 	resolutions := c.takeSettlement(history)
 	if len(resolutions) == 0 {
-		if len(waitingSteps(history)) > 0 || (pausedOnComposition(history) && !unansweredCalls(history)) {
-			return nil, nil // the step executor is asked again
+		if canResumeAsIs(history) {
+			return nil, nil
 		}
 		return nil, fmt.Errorf("no resolved tool results to resume with")
 	}
@@ -612,6 +612,21 @@ func (c *Conversation) buildToolResultMessagesFrom(
 	c.emitClientToolResolvedEvents(resolutions)
 
 	return toolMsgs, nil
+}
+
+// canResumeAsIs reports whether the paused composition that history ends in can go on
+// without an answer to a call: it waits for steps, whose events or host are asked again,
+// it was cut short with every call answered, or a step of it has timed out.
+func canResumeAsIs(history []types.Message) bool {
+	return pausedOnComposition(history) &&
+		(len(waitingSteps(history)) > 0 || !unansweredCalls(history) || stepTimedOut(history))
+}
+
+// stepTimedOut reports whether the time of a step that the paused composition in
+// history waits for has run out, so that the run goes on whatever has been answered.
+func stepTimedOut(history []types.Message) bool {
+	deadline := firstDeadline(history)
+	return !deadline.IsZero() && !time.Now().Before(deadline)
 }
 
 // turnProviderCalls counts the provider calls the last turn in history has
@@ -954,6 +969,10 @@ func unansweredResolutions(
 		answered[id] = true
 	}
 	made := callsOfLastAssistant(history)
+	var deadlines map[string]time.Time
+	if last := lastReply(history); last != nil {
+		deadlines = last.CallDeadlines()
+	}
 	out := make([]*sdktools.ToolResolution, 0, len(resolutions))
 	for _, res := range resolutions {
 		if answered[res.ID] {
@@ -962,6 +981,10 @@ func unansweredResolutions(
 		}
 		if len(made) > 0 && !made[res.ID] {
 			logger.Warn("dropping an answer for a call the suspended turn did not make", "call_id", res.ID)
+			continue
+		}
+		if deadline := deadlines[res.ID]; !deadline.IsZero() && !res.AnsweredAt.Before(deadline) {
+			logger.Debug("dropping an answer that came after its step's timeout", "call_id", res.ID)
 			continue
 		}
 		answered[res.ID] = true
@@ -993,6 +1016,11 @@ func (c *Conversation) checkAwaitedIn(history []types.Message, callID string) er
 		return fmt.Errorf("%w: %s", ErrToolCallNotAwaited, callID)
 	}
 	made := callsOfLastAssistant(history)
+	if made[callID] {
+		if deadline := lastReply(history).CallDeadlines()[callID]; !deadline.IsZero() && !time.Now().Before(deadline) {
+			return fmt.Errorf("%w: %s", ErrStepTimedOut, callID)
+		}
+	}
 	if made == nil || made[callID] {
 		return nil
 	}
@@ -1150,6 +1178,9 @@ func (c *Conversation) addResolution(res *sdktools.ToolResolution) {
 		// A settle is preparing this call's answer: this is a second answer.
 		logger.Debug("dropping a second answer for a tool call being settled", "call_id", res.ID)
 		return
+	}
+	if res.AnsweredAt.IsZero() {
+		res.AnsweredAt = time.Now()
 	}
 	c.resolvedStore.Add(res)
 }
