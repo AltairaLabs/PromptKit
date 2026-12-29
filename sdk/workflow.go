@@ -140,9 +140,7 @@ func openWorkflowAtState(packPath, startState string, opts ...Option) (_ *Workfl
 		setLoggerOnce(cfg.logger)
 	}
 
-	p, err := pack.Load(absPath, pack.LoadOptions{
-		SkipSchemaValidation: cfg.skipSchemaValidation,
-	})
+	p, err := pack.Load(absPath, cfg.packLoadOptions())
 	if err != nil {
 		return nil, packLoadError(absPath, err)
 	}
@@ -309,9 +307,7 @@ func ResumeWorkflow(workflowID, packPath string, opts ...Option) (_ *WorkflowCon
 		return nil, packLoadError(packPath, fmt.Errorf("failed to resolve pack path: %w", err))
 	}
 
-	p, err := pack.Load(absPath, pack.LoadOptions{
-		SkipSchemaValidation: cfg.skipSchemaValidation,
-	})
+	p, err := pack.Load(absPath, cfg.packLoadOptions())
 	if err != nil {
 		return nil, packLoadError(absPath, err)
 	}

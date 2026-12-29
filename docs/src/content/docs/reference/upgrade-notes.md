@@ -173,7 +173,7 @@ The embedded schema is now PromptPack v1.11.0. A composition can run one step fo
 
 `Limits.ForeachConcurrency` sets how many items of one `foreach` run at once. It is 4 unless you set it.
 
-v1.11.0 also defines durable compositions (RFC 0019). PromptKit runs `await_event` steps and `modifiers.timeout`. A composition with `durable: true` is refused when the pack loads.
+v1.11.0 also defines durable compositions (RFC 0019). PromptKit runs `await_event` steps and `modifiers.timeout`. A composition with `durable: true` is refused when the pack loads, unless the host sets `sdk.WithDurableCompositions`. See [Durable compositions](/concepts/compositions/#durable-compositions).
 
 | If you... | What happens | Do this |
 |---|---|---|
