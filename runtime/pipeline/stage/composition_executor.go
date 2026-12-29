@@ -12,7 +12,6 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
-	providerstage "github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/provider"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
@@ -39,11 +38,10 @@ var errToolFailed = fmt.Errorf("tool reported failure")
 // so that the mock provider (and any metadata-aware provider) can key per-step responses.
 const compositionStepIDKey = "composition_step_id"
 
-// toolScopeStage narrows TurnState.AllowedTools, after prompt assembly, to the
-// intersection of the prompt template's allowed tools and the composition step's
-// tools — matching how skill tools are scoped. A prompt step (no tools) therefore
-// ends up with no tools; an agent step gets only tools allowed by BOTH its
-// prompt_task and its own tools[] list.
+// toolScopeStage sets TurnState.AllowedTools, after prompt assembly, to the
+// composition step's own tools, in place of the prompt's. A prompt step (no tools)
+// therefore ends up with no tools; an agent step gets the tools of its own tools[]
+// list, whether or not its prompt_task lists them.
 type toolScopeStage struct {
 	turnState *TurnState
 	stepTools []string
@@ -57,7 +55,7 @@ func (s *toolScopeStage) Process(ctx context.Context, in <-chan StreamElement, o
 	applied := false
 	for elem := range in {
 		if !applied {
-			s.turnState.AllowedTools = providerstage.IntersectInOrder(s.turnState.AllowedTools, s.stepTools)
+			s.turnState.AllowedTools = slices.Clone(s.stepTools)
 			applied = true
 		}
 		select {
@@ -677,8 +675,8 @@ func (deps CompositionExecutorDeps) execLLM(
 		return out, nil, replyErr
 	}
 
-	// toolScopeStage runs after PromptAssemblyStage and narrows AllowedTools to
-	// the intersection of the prompt template's tools and the step's tools.
+	// toolScopeStage runs after PromptAssemblyStage and replaces the prompt
+	// template's tools with the step's.
 	toolsOverride := &toolScopeStage{turnState: turnState, stepTools: step.Tools}
 
 	provStage := deps.stepProviderStage(step, provider, policy, cfg, turnState)

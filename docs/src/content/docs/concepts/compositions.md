@@ -108,7 +108,9 @@ The step's output is the agent's last reply. What it passes to a tool, and what 
   output_schema: schemas/analysis.json
 ```
 
-`termination: { max_steps: n }` is deprecated (RFC 0020) and limits nothing unless the host sets `UsePackLimits`. Then it narrows the step's round limit, like the prompt's `tool_policy.max_rounds`, and the lowest of the three applies. A step that reaches its round limit fails with an error that matches `sdk.ErrBudgetExhausted`. Tool access for an `agent` step is the intersection of the prompt template's allowed tools and the step's `tools:` list. A `prompt` step has no tools.
+`termination: { max_steps: n }` is deprecated (RFC 0020) and limits nothing unless the host sets `UsePackLimits`. Then it narrows the step's round limit, like the prompt's `tool_policy.max_rounds`, and the lowest of the three applies. A step that reaches its round limit fails with an error that matches `sdk.ErrBudgetExhausted`.
+
+An `agent` step gets exactly the tools on its own `tools` list, whether or not its prompt lists them. Without a list it has none, and a `prompt` step never has any. The prompt's `tool_policy` still applies, so a tool on its `blocklist` does not run.
 
 ### `tool`
 

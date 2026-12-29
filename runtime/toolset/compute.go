@@ -139,7 +139,7 @@ type StepInputs struct {
 	Scope map[string]string
 
 	// PromptTools is the step prompt's tools list (allowed_tools,
-	// trailing-"*" globs allowed).
+	// trailing-"*" globs allowed). It selects nothing: StepTools decides.
 	PromptTools []string
 
 	// SessionMCPTools are the enclosing session's MCP tools
@@ -157,9 +157,9 @@ type StepInputs struct {
 //
 // The step's tools list is its whole allowlist. The array, sorted by name,
 // holds:
-//   - each name on the step's tools list that the step prompt's tools list
-//     also selects, from the catalog's pack, host and host MCP tools and the
-//     session's MCP tools. A capability's tools are never selected this way;
+//   - each name on the step's tools list, whether or not the step prompt's
+//     tools list has it, from the catalog's pack, host and host MCP tools and
+//     the session's MCP tools. A capability's tools are never selected this way;
 //   - each capability's OfferInStep for in.View.
 //
 // A step with an empty tools list is offered nothing. Every tool in the array

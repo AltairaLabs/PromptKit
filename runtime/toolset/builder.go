@@ -320,13 +320,9 @@ func (b *builder) activeNames() []string {
 	return out
 }
 
-// addStepTools adds each name on a step's tools list that the step prompt's
-// tools list selects.
+// addStepTools adds each name on a step's tools list.
 func (b *builder) addStepTools(in StepInputs) {
 	for _, name := range in.StepTools {
-		if !selectsName(in.PromptTools, name) {
-			continue
-		}
 		if d, source, ok := b.selectable(name); ok {
 			b.add(d, source, "", nil)
 		}
@@ -342,15 +338,4 @@ func (b *builder) addStepCapabilityTools(view capability.StepView) {
 			b.addOffered(c, c.OfferInStep(view), session)
 		}
 	}
-}
-
-// selectsName reports whether a tools list entry names name: exactly, or as a
-// trailing-"*" pattern.
-func selectsName(entries []string, name string) bool {
-	for _, entry := range entries {
-		if tools.MatchToolPattern(entry, name) {
-			return true
-		}
-	}
-	return false
 }
