@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -490,5 +491,44 @@ func TestTimeout_IsRecorded(t *testing.T) {
 				t.Errorf("%s: recorded %v", name, got)
 			}
 		}
+	}
+}
+
+// A foreach whose time runs out while the host looks up what was begun is asked for
+// what it had come to, as one that is executed again later is. It begins nothing.
+func TestTimeout_RunsOutDuringTheLookup(t *testing.T) {
+	const each = `{"id":"fetch","kind":"foreach","items":"${input}","as":"x","key":"${x}",
+		"step":{"kind":"tool","tool":"t"},"reduce":{"strategy":"append","into":"o"},
+		"modifiers":{"timeout":{"seconds":60,"on_timeout":"late"}}}`
+	for name, tt := range map[string]struct {
+		done  []string
+		state TimeoutState
+		ran   []string
+	}{
+		"all had ended": {[]string{"fetch[a]#1", "fetch[b]#1"}, TimeoutMet, nil},
+		"one had not":   {[]string{"fetch[a]#1"}, TimeoutExpired, []string{"late#1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var c composition.Composition
+			if err := json.Unmarshal([]byte(`{"version":1,"steps":[`+each+`,{"id":"late","kind":"tool","tool":"t"}]}`), &c); err != nil {
+				t.Fatal(err)
+			}
+			h, k := newTimedHost(nil), newClocks(20*time.Millisecond)
+			for _, key := range tt.done {
+				h.done[key] = json.RawMessage(`1`)
+			}
+			e := NewForAttempts(h.exec, h)
+			e.SetTimeouts(k)
+			e.SetStarted(func(key string) bool {
+				time.Sleep(15 * time.Millisecond)
+				return slices.Contains(tt.done, key)
+			})
+			if _, err := e.Execute(context.Background(), &c, json.RawMessage(`["a","b"]`)); err != nil {
+				t.Fatal(err)
+			}
+			if k.states["fetch"] != tt.state || !reflect.DeepEqual(h.ran, tt.ran) {
+				t.Errorf("state %q, ran %v; want %q, %v", k.states["fetch"], h.ran, tt.state, tt.ran)
+			}
+		})
 	}
 }

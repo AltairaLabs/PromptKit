@@ -42,12 +42,13 @@ type Engine struct {
 	exec     AttemptExecutor
 	recorder Recorder
 	limits   limits.Limits
-	started  func(key string) bool // SetStarted
-	timeouts Timeouts              // SetTimeouts
-	now      func() time.Time      // SetNow
-	deadline time.Time             // of the step that runs, when it has a timeout
-	overran  *atomic.Bool          // set once an attempt at it ends after that
-	attempts *attemptCounter       // of one run: Execute sets this and sched on its own copy
+	started  func(key string) bool  // SetStarted
+	timeouts Timeouts               // SetTimeouts
+	now      func() time.Time       // SetNow
+	deadline time.Time              // of the step that runs, when it has a timeout
+	overran  *atomic.Bool           // set once an attempt at it ends after that
+	untimed  func() context.Context // the ctx its timeout does not end, while it has time left
+	attempts *attemptCounter        // of one run: Execute sets this and sched on its own copy
 	sched    *schedule
 }
 

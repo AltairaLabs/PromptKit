@@ -174,15 +174,15 @@ func (r *durableRun) openPR(_ context.Context, call ToolCall) (any, error) {
 	return "opened", nil
 }
 
-func (r *durableRun) StepStarted(key string) bool {
+func (r *durableRun) StepStarted(_ context.Context, key string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, keys := range r.keys {
 		if slices.Contains(keys, key) {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
 func (r *durableRun) StepClock(_ context.Context, _, step string, now time.Time) (time.Time, error) {

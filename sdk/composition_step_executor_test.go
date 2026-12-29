@@ -68,11 +68,11 @@ func (j *journal) executor(inProcess func(*steps.Request) bool) *journalExecutor
 	return &journalExecutor{journal: j, inProcess: inProcess, live: map[string]bool{}}
 }
 
-func (e *journalExecutor) StepStarted(key string) bool {
+func (e *journalExecutor) StepStarted(_ context.Context, key string) (bool, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	_, ok := e.started[key]
-	return ok
+	return ok, nil
 }
 
 func (e *journalExecutor) ExecuteStep(

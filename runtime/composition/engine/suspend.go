@@ -104,6 +104,9 @@ func NewForAttempts(exec AttemptExecutor, rec Recorder) *Engine {
 // executed again after a foreach failed can start iterations the failure had
 // stopped, because recorded outcomes come back in no fixed order. Call it
 // before Execute. started may be called from several goroutines.
+//
+// A host that cannot tell answers true, begins nothing, and has the executor return an
+// error that matches ErrOutcomeUnknown for the attempt.
 func (e *Engine) SetStarted(started func(key string) bool) { e.started = started }
 
 // begunFirst splits a foreach's iterations into the ones begun in an earlier

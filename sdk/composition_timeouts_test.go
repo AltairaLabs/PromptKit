@@ -295,7 +295,9 @@ func TestTimeout_ClockError(t *testing.T) {
 // strictClock starts nothing after a Deadline, as steps.Request asks.
 type strictClock struct{ inner *fastClock }
 
-func (c strictClock) StepStarted(key string) bool { return c.inner.StepStarted(key) }
+func (c strictClock) StepStarted(ctx context.Context, key string) (bool, error) {
+	return c.inner.StepStarted(ctx, key)
+}
 
 func (c strictClock) StepClock(ctx context.Context, run, step string, now time.Time) (time.Time, error) {
 	return c.inner.StepClock(ctx, run, step, now)

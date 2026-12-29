@@ -88,6 +88,7 @@ func (r *compositionRun) End(step string, state engine.TimeoutState) {
 		delete(r.Awaits, key)
 		delete(r.handed, key)
 		delete(r.Deadlines, key)
+		delete(r.Begun, key)
 	}
 }
 
@@ -102,9 +103,53 @@ func (r *compositionRun) resumable(ctx context.Context, err error) bool {
 }
 
 // begun reports whether an earlier execution of the run came to the attempt, for the
-// engine. It says nothing of a tool step's approval, as started does.
-func (r *compositionRun) begun(key string) bool {
-	return !r.before[key].IsZero() || r.started(key)
+// engine. It says nothing of a tool step's approval, as started does. When the host
+// cannot tell, the run is stopped: the engine then asks for the attempt, which waits.
+func (r *compositionRun) begun(ctx context.Context, key string) bool {
+	if r.before[key] || r.isStopped() {
+		return true
+	}
+	begun, err := r.started(ctx, key)
+	if err != nil {
+		_ = r.stop(engine.StepOfKey(key), err) // the attempt gets this error when it is asked for
+		return true
+	}
+	return begun
+}
+
+// begin notes that an attempt with a deadline is run, or given to the host.
+func (r *compositionRun) begin(key string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.Deadlines[key].IsZero() {
+		return
+	}
+	if r.Begun == nil {
+		r.Begun = map[string]bool{}
+	}
+	r.Begun[key] = true
+}
+
+// lookUp is started for an attempt that is about to be given to the host. The step's
+// timeout does not end the lookup, but may run out during it: an attempt that had been
+// begun may then have ended in time, which the next execution learns.
+func (r *compositionRun) lookUp(ctx context.Context, a *engine.Attempt) (bool, error) {
+	turn := ctx
+	if r.turn != nil {
+		turn = r.turn()
+	}
+	known, err := r.started(turn, a.Key())
+	cut := timedOut(ctx, ctx.Err())
+	switch {
+	case err != nil:
+		return false, r.stop(a.Step.ID, err)
+	case cut && known:
+		return false, stepPendingError{unknown: true}
+	case cut:
+		return false, ctx.Err()
+	default:
+		return known, nil
+	}
 }
 
 // setDeadline notes when an attempt's time runs out.

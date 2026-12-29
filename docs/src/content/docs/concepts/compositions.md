@@ -517,7 +517,7 @@ The rules for an executor:
 - A step run with `inProcess` can wait for a tool call's answer, and then its result is `steps.StatusPending`. That is no outcome, so do not record it as one. When you are asked again, `req.Continues` says that PromptKit still has what the step had done. Without it, `inProcess` would start the step over, so return `steps.StatusInterrupted` instead.
 - Expect calls from several steps at once, on every method.
 - `req.Deadline` is when the step's [timeout](#timeouts) runs out. Stop the work then if you can. When you are asked again later, return the result only if it ended in time, or set its `EndedAt`, and otherwise `steps.StatusPending`. An event or an answer that the conversation took in time counts without asking you. Implement `steps.ClockKeeper`, which includes `steps.StartedReporter`, to have a run that is sent again after a crash keep its clocks.
-- Implement `steps.StartedReporter` as well, so a `foreach` that had failed starts no more items when its run is executed again after a crash.
+- Implement `steps.StartedReporter` as well, so a `foreach` that had failed starts no more items when its run is executed again after a crash. Return an error when your journal cannot be read: answering `false` says that the attempt was never started.
 
 The executor keeps the results. The conversation keeps the run's ID and input, and what a step that waits for a tool call's answer needs to go on. It is stored on an assistant message with no text (`Message.WaitingSteps()` lists what it waits for), which a host that shows the history should skip.
 

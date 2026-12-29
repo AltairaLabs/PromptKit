@@ -54,8 +54,10 @@ type Executor interface {
 // iteration it had not when its run is executed again, as after a crash.
 type StartedReporter interface {
 	// StepStarted reports whether ExecuteStep was called for the attempt before.
-	// key is Request.Key.
-	StepStarted(key string) bool
+	// key is Request.Key. An error means the Executor could not tell. As one from
+	// ExecuteStep does, it ends this Send or Resume, no step fails, and the run can be
+	// resumed.
+	StepStarted(ctx context.Context, key string) (bool, error)
 }
 
 // ClockKeeper is implemented by an Executor whose journal is to hold when each step with

@@ -124,6 +124,7 @@ func (e *Engine) runTimed(
 	}
 	if !late { // or else what comes was recorded before
 		run.overran = new(atomic.Bool)
+		run.untimed = func() context.Context { return ctx }
 	}
 	last, err = run.runStep(stepCtx, step, scope, status)
 	suspended := suspension(err)
@@ -147,6 +148,18 @@ func (e *Engine) runTimed(
 		clocks.End(step.ID, TimeoutMet)
 		return last, err
 	}
+}
+
+// afterLookup is how a foreach goes on once the host has said what was begun, which can
+// take longer than its timeout has left. It is then like one executed again after its
+// time: its attempts are asked for what they had come to, and begin nothing.
+func (e *Engine) afterLookup(ctx context.Context) (*Engine, context.Context) {
+	if e.untimed == nil || !cutOff(ctx) || e.time().Before(e.deadline) {
+		return e, ctx
+	}
+	late := *e
+	late.overran, late.untimed = nil, nil
+	return &late, e.untimed()
 }
 
 // recordTimeout records the end of a step whose time ran out.
