@@ -135,7 +135,7 @@ See [Templates](/concepts/templates/) for how templates are structured.
 
 ```go
 conv, err := sdk.Open("./assistant.pack.json", "chat",
-    sdk.WithModel("gpt-5-mini"),
+    sdk.WithModel("gpt-6-luna"),
 )
 if err != nil {
     log.Fatal(err)

@@ -371,7 +371,8 @@ func TestCompositionStage_RecordsHoldsOfAPausedRunOnly(t *testing.T) {
 
 	log = &holdLog{room: 1}
 	_, err = process(t, stageOf(log, pay("a"), pay("b")), NewMessageElement(user))
-	require.EqualError(t, err, `composition "comp": tool "pay": store full`)
+	require.EqualError(t, err, `composition "comp": step "both": branch "b": tool "pay": tool reported failure: `+
+		`Tool pay was not run: the approval gate refused it: store full`)
 	assert.Empty(t, log.held)
 
 	log = &holdLog{room: 2}
@@ -825,15 +826,17 @@ func (r *slowRecorder) RecordHold(ctx context.Context, _ *tools.PendingToolExecu
 
 func (r *slowRecorder) WithdrawHold(context.Context, string) { r.withdrawn++ }
 
-// A turn cancelled while its paused run is being kept still keeps it. When the
-// approvals cannot be recorded, the turn ends with the cancellation too.
+// A turn cancelled while its paused run is being kept still keeps it, also when the
+// approval it waits for cannot be recorded: the run has the refusal, and waits for none.
 func TestCompositionStage_CancelledWhileKeepingTheRun(t *testing.T) {
-	down := errors.New("store down")
-	for name, fail := range map[string]error{"kept": nil, "store down": down} {
+	for name, tt := range map[string]struct {
+		fail  error
+		calls int // that the kept run waits for
+	}{"recorded": {nil, 1}, "store down": {errors.New("store down"), 0}} {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			recorder := &slowRecorder{cancel: cancel, fail: fail}
+			recorder := &slowRecorder{cancel: cancel, fail: tt.fail}
 			cs := NewCompositionStage("comp", &composition.Composition{Version: 1, Steps: []*composition.Step{
 				{ID: "pay", Kind: composition.KindTool, Tool: "pay"}}}, CompositionExecutorDeps{
 				ToolRegistry: presentingStepRegistry(t, map[string]*tools.ToolExecutionResult{"pay": {}}),
@@ -845,27 +848,17 @@ func TestCompositionStage_CancelledWhileKeepingTheRun(t *testing.T) {
 			in <- NewMessageElement(&types.Message{Role: core.RoleUser, Content: `{}`})
 			close(in)
 			err := cs.Process(ctx, in, out)
-			var held int
-			var reported error
+			require.NoError(t, err)
+			var held []*types.Message
 			for elem := range out {
+				require.NoError(t, elem.Error)
 				if elem.Message != nil && elem.Message.Meta[types.MetaCompositionRun] != nil {
-					held++
-				}
-				if elem.Error != nil {
-					reported = elem.Error
+					held = append(held, elem.Message)
 				}
 			}
-			if fail == nil {
-				require.NoError(t, err)
-				assert.Equal(t, 1, held)
-				assert.Equal(t, 1, recorder.recorded)
-				return
-			}
-			assert.Zero(t, held)
-			for _, e := range []error{err, reported} {
-				require.ErrorIs(t, e, down)
-				require.ErrorIs(t, e, context.Canceled)
-			}
+			require.Len(t, held, 1)
+			assert.Len(t, held[0].ToolCalls, tt.calls)
+			assert.Equal(t, tt.calls, recorder.recorded)
 		})
 	}
 }

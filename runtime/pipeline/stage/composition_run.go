@@ -22,6 +22,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/provider"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -829,30 +830,40 @@ func openCalls(suspended *engine.SuspendedError) []*waitingCall {
 	return open
 }
 
-// recordHolds puts the approvals the run now waits for where an approver finds
-// them. It is done once the run is paused, so that a run which fails instead
-// leaves none behind. undo takes back what this call recorded; when one cannot be
-// recorded, that has been done.
-func recordHolds(ctx context.Context, recorder HoldRecorder, open []*waitingCall) (undo func(), err error) {
-	var added []*waitingCall
-	undo = func() {
-		for _, call := range added {
-			// ctx may be what ended the turn
-			recorder.WithdrawHold(context.WithoutCancel(ctx), call.ID)
-		}
+// refusal is the answer to a call that needs an approval and cannot be held for one:
+// what a tool loop answers when its gate refuses a call (RFC 0019, waiting steps).
+func refusal(call *waitingCall, err error) *callAnswer {
+	name := call.Pending.ToolName
+	told := provider.ToolRefusal(types.MessageToolCall{ID: call.ID, Name: name},
+		fmt.Sprintf("Tool %s was not run: the approval gate refused it: %v", name, err))
+	return &callAnswer{Result: *told.ToolResult, Given: &types.CallAnswer{Rejected: true}}
+}
+
+// reportRefusal reports a call refused for want of a hold as a tool loop reports one its
+// gate refuses: in the turn's record of calls, and as the call's failure.
+func (deps *CompositionExecutorDeps) reportRefusal(ctx context.Context, call *waitingCall, err error) {
+	p := &call.Pending
+	deps.collected.addCalls(types.NestedToolCall{
+		Name: p.ToolName, Args: p.RawArgs, Error: call.Answer.Result.Error, ErrorType: types.ToolErrorApproval,
+	})
+	if deps.Emitter != nil {
+		deps.Emitter.ToolCallStarted(p.ToolName, call.ID, p.Args, nil)
+		deps.Emitter.ToolCallFailedCtx(ctx, p.ToolName, call.ID, err, 0, nil)
 	}
-	for _, call := range open {
-		if recorder == nil || !call.Approval || call.Recorded {
-			continue
-		}
-		if err := recorder.RecordHold(ctx, &call.Pending); err != nil {
-			undo()
-			return nil, fmt.Errorf("tool %q: %w", call.Pending.ToolName, err)
-		}
-		call.Recorded = true
-		added = append(added, call)
+}
+
+// again is the run as a later execution takes it up.
+func (r *compositionRun) again() (*compositionRun, error) {
+	held, err := r.heldMessage(nil, nil)
+	if err != nil {
+		return nil, err
 	}
-	return undo, nil
+	next, err := pausedRun(r.comp, held, nil)
+	if err != nil {
+		return nil, err
+	}
+	next.host, next.events = r.host, r.events
+	return next, nil
 }
 
 // withdrawHolds takes back the approvals the run waits for once err ends it for
@@ -1140,8 +1151,9 @@ func (l *llmAttempt) input(user *types.Message) []StreamElement {
 }
 
 // goOn prepares policy for a loop that goes on: the rounds before the pause
-// count toward its limit. It returns the reply that ends the step instead, when
-// one of the answered calls was to the tool that ends it.
+// count toward its limit, and a forced tool choice was met by the first. It
+// returns the reply that ends the step instead, when one of the answered calls
+// was to the tool that ends it.
 func (l *llmAttempt) goOn(policy *pipeline.ToolPolicy) (*types.Message, error) {
 	if l == nil || l.answered == nil {
 		return nil, nil //nolint:nilnil // no reply ends the step: it goes on
@@ -1159,6 +1171,7 @@ func (l *llmAttempt) goOn(policy *pipeline.ToolPolicy) (*types.Message, error) {
 	}) {
 		return last, nil
 	}
+	policy.ToolChoice = "auto" // as after the first round of any loop, whatever the prompt's policy has
 	if policy.MaxRounds > 0 {
 		if rounds >= policy.MaxRounds {
 			return nil, &spentAttemptError{err: &core.MaxRoundsError{Rounds: policy.MaxRounds}}

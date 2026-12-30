@@ -198,6 +198,15 @@ An HTTP, MCP, `exec` or `server` tool, or a remote A2A agent, that a composition
 | Have an `exec` or `server` tool that refuses fields it does not know | requests from a composition's step have `step_attempt` and `call_key` next to `args` | accept them |
 | Embed one of PromptKit's tool executors in your own | your type is run by its own methods, and does not send the keys | hand the call to the embedded one with `tools.InvokeExecutor` |
 
+### Compositions: a call that cannot be held is refused
+
+When the pending store could not record a call that a composition's step holds for approval, because it was full or down, the whole run failed. The call is now refused, as in an ordinary turn: an `agent` step's model is told and goes on, and a `tool` step fails as it does for a rejected call.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Watch for a failed composition to learn that the pending store is down | the run may succeed without the call | watch the ERROR log `tool call needs approval but its hold could not be recorded` |
+| Return an error from your own `stage.HoldRecorder` | an `agent` step's model is given its text | leave out what a model must not see |
+
 ### The model calls of judges are reported
 
 A judge's model calls published no `provider.call.*` events when a conversation ran the check, as an eval or a guardrail, or `sdk.Evaluate` did. They now do, with source `judge` and their cost.

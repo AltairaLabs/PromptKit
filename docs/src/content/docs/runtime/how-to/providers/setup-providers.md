@@ -86,7 +86,7 @@ import (
 
 defaults := providers.ProviderDefaults{Temperature: 0.7, MaxTokens: 2000}
 
-oa := openai.NewProvider("openai", "gpt-5-mini", "", defaults, false)
+oa := openai.NewProvider("openai", "gpt-6-luna", "", defaults, false)
 defer oa.Close()
 
 cl := claude.NewProvider("claude", "claude-sonnet-5-5", "", defaults, false)
