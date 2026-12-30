@@ -200,7 +200,7 @@ When a `prompt` or `agent` step's `input` is written as an object, a key that na
 | Have a tool on the blocklist of a step's prompt, or of the host's policy | the model is no longer offered it. It was, and a call was refused | nothing |
 | Read the warnings of `ValidatePack` | a placeholder with no declared variable in a step's prompt, and a step's tool on its prompt's blocklist, are warned of | declare the variable, or remove the tool |
 
-The embedded schema is now PromptPack v1.12.0. It also defines exit gates (`termination.gate`, RFC 0021). PromptKit does not run them, and refuses a pack that uses one.
+The embedded schema is now PromptPack v1.12.0. It also defines exit gates (`termination.gate`, RFC 0021). PromptKit does not run them, and refuses a pack that uses one. The same goes for the `team` step (RFC 0022).
 
 ### Compositions: `MaxCostUSD` bounds the whole composition
 

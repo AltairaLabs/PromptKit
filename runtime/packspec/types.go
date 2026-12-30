@@ -998,6 +998,14 @@ type ForeachInnerStep struct {
 	// Event name of the event the step waits for.
 	Event string `json:"event,omitempty" yaml:"event,omitempty"`
 
+	// Gate optional check that a proposed output must pass before the step ends (RFC 0021).
+	Gate *ExitGate `json:"gate,omitempty" yaml:"gate,omitempty"`
+
+	// Goal what the team must achieve. Every member receives it. As with a step's input, an object
+	// fills the declared variables of each role's prompt, and a string is the user message (RFC
+	// 0023).
+	Goal *StepInput `json:"goal,omitempty" yaml:"goal,omitempty"`
+
 	// Input optional input binding, resolved against the composition's input and prior steps'
 	// outputs. An object's top-level keys fill the prompt's declared variables of the same
 	// name, and the other keys are sent as one JSON object in the user message. A string is
@@ -1007,6 +1015,10 @@ type ForeachInnerStep struct {
 	Kind string `json:"kind,omitempty" yaml:"kind,omitempty"`
 
 	Modifiers *StepModifiers `json:"modifiers,omitempty" yaml:"modifiers,omitempty"`
+
+	// Organize who may add members, assign tasks and propose the result. 'lead' (the default) is the
+	// member started for the first entry in 'start'; 'self' is every member.
+	Organize *string `json:"organize,omitempty" yaml:"organize,omitempty"`
 
 	// OutputSchema reference to a JSON Schema for the expected output shape. Runtimes parse the LLM response
 	// against this schema.
@@ -1024,6 +1036,13 @@ type ForeachInnerStep struct {
 	Provider string `json:"provider,omitempty" yaml:"provider,omitempty"`
 
 	Reduce *Reducer `json:"reduce,omitempty" yaml:"reduce,omitempty"`
+
+	// Roles prompt keys that members of this team may run.
+	Roles []string `json:"roles,omitempty" yaml:"roles,omitempty"`
+
+	// Start roles present at the beginning, one member per entry. The first entry is the lead, unless
+	// 'organize' is 'self'.
+	Start []string `json:"start,omitempty" yaml:"start,omitempty"`
 
 	// Termination optional condition under which the loop exits. Absent, or '{}', the step ends when the
 	// model returns a response with no tool calls. The runtime bounds the loop (RFC 0020).
@@ -1051,14 +1070,19 @@ var ForeachInnerStepKnownFields = map[string]bool{
 	"branches":       true,
 	"description":    true,
 	"event":          true,
+	"gate":           true,
+	"goal":           true,
 	"input":          true,
 	"kind":           true,
 	"modifiers":      true,
+	"organize":       true,
 	"output_schema":  true,
 	"payload_schema": true,
 	"prompt_task":    true,
 	"provider":       true,
 	"reduce":         true,
+	"roles":          true,
+	"start":          true,
 	"termination":    true,
 	"tool":           true,
 	"tools":          true,
@@ -2476,6 +2500,14 @@ type Step struct {
 	// Event name of the event the step waits for.
 	Event string `json:"event,omitempty" yaml:"event,omitempty"`
 
+	// Gate optional check that a proposed output must pass before the step ends (RFC 0021).
+	Gate *ExitGate `json:"gate,omitempty" yaml:"gate,omitempty"`
+
+	// Goal what the team must achieve. Every member receives it. As with a step's input, an object
+	// fills the declared variables of each role's prompt, and a string is the user message (RFC
+	// 0023).
+	Goal *StepInput `json:"goal,omitempty" yaml:"goal,omitempty"`
+
 	// ID stable identifier for this step. Must be unique within the composition. Used for output
 	// references, eval attachment, and trace records.
 	ID string `json:"id,omitempty" yaml:"id,omitempty"`
@@ -2496,9 +2528,10 @@ type Step struct {
 	Key string `json:"key,omitempty" yaml:"key,omitempty"`
 
 	// Kind step kind. Values defined by this specification: 'prompt', 'agent', 'tool', 'branch',
-	// 'parallel', 'foreach' (RFC 0018), 'await_event' (RFC 0019). Any other kind must be
-	// vendor-namespaced as 'vendor.kind' (e.g. 'omnia.judge'); an unnamespaced kind outside
-	// that set is invalid, so future specification kinds cannot collide with vendor ones.
+	// 'parallel', 'foreach' (RFC 0018), 'await_event' (RFC 0019), 'team' (RFC 0022). Any other
+	// kind must be vendor-namespaced as 'vendor.kind' (e.g. 'omnia.judge'); an unnamespaced
+	// kind outside that set is invalid, so future specification kinds cannot collide with
+	// vendor ones.
 	Kind string `json:"kind,omitempty" yaml:"kind,omitempty"`
 
 	// MaxItems optional static upper bound on the list's length. A longer list fails the step before any
@@ -2508,6 +2541,10 @@ type Step struct {
 	// Modifiers optional declarative modifiers (retry, eval attachment, timeout). Semantics of 'retry'
 	// and 'eval' are runtime-defined; 'timeout' is defined by RFC 0019.
 	Modifiers *StepModifiers `json:"modifiers,omitempty" yaml:"modifiers,omitempty"`
+
+	// Organize who may add members, assign tasks and propose the result. 'lead' (the default) is the
+	// member started for the first entry in 'start'; 'self' is every member.
+	Organize *string `json:"organize,omitempty" yaml:"organize,omitempty"`
 
 	// OutputSchema reference to a JSON Schema for the expected output shape. Runtimes parse the LLM response
 	// against this schema.
@@ -2527,6 +2564,13 @@ type Step struct {
 	Provider string `json:"provider,omitempty" yaml:"provider,omitempty"`
 
 	Reduce *Reducer `json:"reduce,omitempty" yaml:"reduce,omitempty"`
+
+	// Roles prompt keys that members of this team may run.
+	Roles []string `json:"roles,omitempty" yaml:"roles,omitempty"`
+
+	// Start roles present at the beginning, one member per entry. The first entry is the lead, unless
+	// 'organize' is 'self'.
+	Start []string `json:"start,omitempty" yaml:"start,omitempty"`
 
 	Step *ForeachInnerStep `json:"step,omitempty" yaml:"step,omitempty"`
 
@@ -2562,6 +2606,8 @@ var StepKnownFields = map[string]bool{
 	"description":    true,
 	"else":           true,
 	"event":          true,
+	"gate":           true,
+	"goal":           true,
 	"id":             true,
 	"input":          true,
 	"items":          true,
@@ -2569,12 +2615,15 @@ var StepKnownFields = map[string]bool{
 	"kind":           true,
 	"max_items":      true,
 	"modifiers":      true,
+	"organize":       true,
 	"output_schema":  true,
 	"payload_schema": true,
 	"predicate":      true,
 	"prompt_task":    true,
 	"provider":       true,
 	"reduce":         true,
+	"roles":          true,
+	"start":          true,
 	"step":           true,
 	"termination":    true,
 	"then":           true,
@@ -2795,6 +2844,124 @@ func (v *StepModifiers) UnmarshalYAML(unmarshal func(any) error) error {
 
 // MarshalYAML encodes through the JSON codec above, for the same reason.
 func (v StepModifiers) MarshalYAML() (any, error) {
+	return EncodeYAMLViaJSON(v)
+}
+
+// TeamStep step kind 'team': gives a goal to several agents, which organize the work through a
+// shared board (RFC 0022).
+type TeamStep struct {
+	// Gate optional check that a proposed output must pass before the step ends (RFC 0021).
+	Gate *ExitGate `json:"gate,omitempty" yaml:"gate,omitempty"`
+
+	// Goal what the team must achieve. Every member receives it. As with a step's input, an object
+	// fills the declared variables of each role's prompt, and a string is the user message (RFC
+	// 0023).
+	Goal *StepInput `json:"goal" yaml:"goal"`
+
+	Kind any `json:"kind" yaml:"kind"`
+
+	// Organize who may add members, assign tasks and propose the result. 'lead' (the default) is the
+	// member started for the first entry in 'start'; 'self' is every member.
+	Organize *string `json:"organize,omitempty" yaml:"organize,omitempty"`
+
+	// OutputSchema reference to a JSON Schema for the step's output. A proposal that does not conform is
+	// refused.
+	OutputSchema string `json:"output_schema" yaml:"output_schema"`
+
+	// Roles prompt keys that members of this team may run.
+	Roles []string `json:"roles" yaml:"roles"`
+
+	// Start roles present at the beginning, one member per entry. The first entry is the lead, unless
+	// 'organize' is 'self'.
+	Start []string `json:"start" yaml:"start"`
+
+	// Extra carries properties the schema allows but does not name.
+	// This def is additionalProperties:true — an envelope the spec expects
+	// runtimes to extend — so unknown keys are preserved here rather than
+	// dropped. Marshaled back as top-level properties, not nested.
+	Extra map[string]any `json:"-" yaml:"-"`
+}
+
+// TeamStepKnownFields are the properties the schema names. Anything else in the
+// document belongs in Extra.
+var TeamStepKnownFields = map[string]bool{
+	"gate":          true,
+	"goal":          true,
+	"kind":          true,
+	"organize":      true,
+	"output_schema": true,
+	"roles":         true,
+	"start":         true,
+}
+
+// MarshalJSON writes the named properties plus everything in Extra, flattened
+// to top level. A key in Extra that collides with a named property is dropped:
+// the typed field is authoritative.
+func (v TeamStep) MarshalJSON() ([]byte, error) {
+	if v.Roles == nil {
+		v.Roles = []string{}
+	}
+	if v.Start == nil {
+		v.Start = []string{}
+	}
+	type plain TeamStep
+	data, err := json.Marshal(plain(v))
+	if err != nil {
+		return nil, err
+	}
+	if len(v.Extra) == 0 {
+		return data, nil
+	}
+	merged := map[string]any{}
+	if err := json.Unmarshal(data, &merged); err != nil {
+		return nil, err
+	}
+	for k, val := range v.Extra {
+		if !TeamStepKnownFields[k] {
+			merged[k] = val
+		}
+	}
+	return json.Marshal(merged)
+}
+
+// UnmarshalJSON reads the named properties and captures every other key into
+// Extra, so a runtime extension survives a load/save round trip instead of
+// being silently discarded.
+func (v *TeamStep) UnmarshalJSON(data []byte) error {
+	type plain TeamStep
+	var named plain
+	if err := json.Unmarshal(data, &named); err != nil {
+		return err
+	}
+	*v = TeamStep(named)
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	for k, rawVal := range raw {
+		if TeamStepKnownFields[k] {
+			continue
+		}
+		var val any
+		if err := json.Unmarshal(rawVal, &val); err != nil {
+			return err
+		}
+		if v.Extra == nil {
+			v.Extra = map[string]any{}
+		}
+		v.Extra[k] = val
+	}
+	return nil
+}
+
+// UnmarshalYAML decodes YAML through the JSON codec above, so unions,
+// shorthands and extensions behave identically in both formats.
+func (v *TeamStep) UnmarshalYAML(unmarshal func(any) error) error {
+	return DecodeYAMLViaJSON(unmarshal, v)
+}
+
+// MarshalYAML encodes through the JSON codec above, for the same reason.
+func (v TeamStep) MarshalYAML() (any, error) {
 	return EncodeYAMLViaJSON(v)
 }
 
@@ -3263,7 +3430,8 @@ type WorkflowState struct {
 // retry.max_attempts are deprecated, and agent-step 'termination' is optional (RFC 0020). A
 // composition step's object input fills its prompt's declared variables, and an agent
 // step's own tools list replaces its prompt's (RFC 0023). An agent step's termination may
-// carry a 'gate', a tool check that must pass before the step ends (RFC 0021).
+// carry a 'gate', a tool check that must pass before the step ends (RFC 0021). A 'team'
+// step gives a goal to several agents that share a board (RFC 0022).
 type Pack struct {
 	// Schema JSON Schema reference for validation and IDE support
 	Schema *string `json:"$schema,omitempty" yaml:"$schema,omitempty"`
@@ -4134,6 +4302,7 @@ func OpenObjectPrototypes() map[string]any {
 		"Step":                     &Step{},
 		"StepModifiers":            &StepModifiers{},
 		"StepModifiersRetry":       &StepModifiersRetry{},
+		"TeamStep":                 &TeamStep{},
 		"TerminationPredicate":     &TerminationPredicate{},
 		"ToolParameters":           &ToolParameters{},
 		"ToolStep":                 &ToolStep{},
