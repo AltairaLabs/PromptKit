@@ -311,6 +311,11 @@ type CompositionExecutorDeps struct {
 	// (types.MetaPresentedOutputs) and what their model calls cost. Nil in an
 	// executor a host builds with NewCompositionStepExecutor.
 	collected *turnCollector
+
+	// spend, set by the composition stage, is what the conversation has cost, this
+	// run's steps included: ToolPolicy.MaxCostUSD bounds it. Nil in an executor a host
+	// builds with NewCompositionStepExecutor, where each step has the limit to itself.
+	spend *core.RunSpend
 }
 
 // HoldRecorder keeps the calls a composition's steps hold for approval where an
@@ -501,6 +506,7 @@ func (deps CompositionExecutorDeps) stepProviderConfig(
 		PromptDeclarations:    deps.PromptDeclarations,
 		SkipContentValidation: deps.SkipContentValidation,
 		CallRate:              deps.CallRate,
+		Spend:                 deps.spend,
 		ApprovalChecker:       deps.ApprovalChecker,
 		ApprovalGate:          deps.ApprovalGate,
 		Caller:                deps.Caller,

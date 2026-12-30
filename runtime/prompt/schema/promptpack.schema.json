@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://promptpack.org/schema/latest/promptpack.schema.json",
   "title": "PromptPack Specification",
-  "description": "Schema for packaging, testing, and running multi-prompt conversational systems with multimodal, workflow, agent, agent-loop, skills, and composition support. Agents may be backed by a workflow state (AgentDef.state) to expose stateful, looping behavior. Workflow states may use 'composition' orchestration to run a declarative step graph (RFC 0010), which may fan out over a list with 'foreach' (RFC 0018), wait for external events, limit step time and require runs to survive restarts (RFC 0019). A pack may declare the model providers it needs to run via the optional 'requires.providers' block (RFC 0012). Packs may declare governance facts (metadata.governance) and per-tool action scope (Tool.action_scope) so consequence is recorded alongside capability. Workflow states may declare who holds the next turn via 'control' (RFC 0014). Validator.fail_on_violation is deprecated — validators always enforce (RFC 0015). Governance may record the obligations a declaration triggers and the controls that discharge them, recurring reviews, and independence requirements; policy decision points carry an opaque 'extensions' slot (RFC 0016). Prompts and composition prompt/agent steps may name the provider requirement that runs them via 'provider' (RFC 0017). Resource limits are runtime policy: WorkflowBudget, tool_policy.max_rounds, tool_policy.max_tool_calls_per_turn, TerminationPredicate.max_steps and retry.max_attempts are deprecated, and agent-step 'termination' is optional (RFC 0020). A composition step's object input fills its prompt's declared variables, and an agent step's own tools list replaces its prompt's (RFC 0023). An agent step's termination may carry a 'gate', a tool check that must pass before the step ends (RFC 0021).",
+  "description": "Schema for packaging, testing, and running multi-prompt conversational systems with multimodal, workflow, agent, agent-loop, skills, and composition support. Agents may be backed by a workflow state (AgentDef.state) to expose stateful, looping behavior. Workflow states may use 'composition' orchestration to run a declarative step graph (RFC 0010), which may fan out over a list with 'foreach' (RFC 0018), wait for external events, limit step time and require runs to survive restarts (RFC 0019). A pack may declare the model providers it needs to run via the optional 'requires.providers' block (RFC 0012). Packs may declare governance facts (metadata.governance) and per-tool action scope (Tool.action_scope) so consequence is recorded alongside capability. Workflow states may declare who holds the next turn via 'control' (RFC 0014). Validator.fail_on_violation is deprecated — validators always enforce (RFC 0015). Governance may record the obligations a declaration triggers and the controls that discharge them, recurring reviews, and independence requirements; policy decision points carry an opaque 'extensions' slot (RFC 0016). Prompts and composition prompt/agent steps may name the provider requirement that runs them via 'provider' (RFC 0017). Resource limits are runtime policy: WorkflowBudget, tool_policy.max_rounds, tool_policy.max_tool_calls_per_turn, TerminationPredicate.max_steps and retry.max_attempts are deprecated, and agent-step 'termination' is optional (RFC 0020). A composition step's object input fills its prompt's declared variables, and an agent step's own tools list replaces its prompt's (RFC 0023). An agent step's termination may carry a 'gate', a tool check that must pass before the step ends (RFC 0021). A 'team' step gives a goal to several agents that share a board (RFC 0022).",
   "version": "1.12.0",
   "type": "object",
   "required": ["id", "name", "version", "template_engine", "prompts"],
@@ -2051,7 +2051,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "Step kind. Values defined by this specification: 'prompt', 'agent', 'tool', 'branch', 'parallel', 'foreach' (RFC 0018), 'await_event' (RFC 0019). Any other kind must be vendor-namespaced as 'vendor.kind' (e.g. 'omnia.judge'); an unnamespaced kind outside that set is invalid, so future specification kinds cannot collide with vendor ones."
+          "description": "Step kind. Values defined by this specification: 'prompt', 'agent', 'tool', 'branch', 'parallel', 'foreach' (RFC 0018), 'await_event' (RFC 0019), 'team' (RFC 0022). Any other kind must be vendor-namespaced as 'vendor.kind' (e.g. 'omnia.judge'); an unnamespaced kind outside that set is invalid, so future specification kinds cannot collide with vendor ones."
         },
         "description": { "type": "string" },
         "depends_on": {
@@ -2072,6 +2072,7 @@
         { "$ref": "#/$defs/ParallelStep" },
         { "$ref": "#/$defs/ForeachStep" },
         { "$ref": "#/$defs/AwaitEventStep" },
+        { "$ref": "#/$defs/TeamStep" },
         { "$ref": "#/$defs/ExtensionStep" }
       ]
     },
@@ -2263,6 +2264,9 @@
           "$ref": "#/$defs/AwaitEventStep"
         },
         {
+          "$ref": "#/$defs/TeamStep"
+        },
+        {
           "$ref": "#/$defs/ExtensionStep"
         }
       ]
@@ -2285,6 +2289,60 @@
       },
       "required": ["kind", "event", "payload_schema"]
     },
+    "TeamStep": {
+      "description": "Step kind 'team': gives a goal to several agents, which organize the work through a shared board (RFC 0022).",
+      "properties": {
+        "kind": {
+          "const": "team"
+        },
+        "goal": {
+          "$ref": "#/$defs/StepInput",
+          "description": "What the team must achieve. Every member receives it. As with a step's input, an object fills the declared variables of each role's prompt, and a string is the user message (RFC 0023)."
+        },
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          },
+          "description": "Prompt keys that members of this team may run."
+        },
+        "start": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "description": "Roles present at the beginning, one member per entry. The first entry is the lead, unless 'organize' is 'self'."
+        },
+        "organize": {
+          "type": "string",
+          "enum": [
+            "self",
+            "lead"
+          ],
+          "default": "lead",
+          "description": "Who may add members, assign tasks and propose the result. 'lead' (the default) is the member started for the first entry in 'start'; 'self' is every member."
+        },
+        "output_schema": {
+          "type": "string",
+          "description": "Reference to a JSON Schema for the step's output. A proposal that does not conform is refused."
+        },
+        "gate": {
+          "$ref": "#/$defs/ExitGate",
+          "description": "Optional check that a proposed output must pass before the step ends (RFC 0021)."
+        }
+      },
+      "required": [
+        "kind",
+        "goal",
+        "roles",
+        "start",
+        "output_schema"
+      ]
+    },
+
     "Predicate": {
       "description": "A constrained, declarative branch predicate (RFC 0010). Not an expression language.",
       "oneOf": [

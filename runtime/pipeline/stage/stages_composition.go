@@ -126,6 +126,7 @@ type compositionTurn struct {
 	answers  map[string]*callAnswer // what answers its calls, by call ID
 	live     bool                   // this turn goes on with the run: an answer came, or it was asked to
 	recorded []*waitingCall         // the calls this turn has recorded holds for
+	spent    float64                // what the history's messages cost, in USD
 }
 
 // take handles one input element.
@@ -145,6 +146,9 @@ func (t *compositionTurn) take(elem StreamElement) error {
 		return nil
 	case msg == nil || elem.EndOfStream:
 	case elem.Meta.FromHistory:
+		if msg.CostInfo != nil {
+			t.spent += msg.CostInfo.TotalCost
+		}
 		switch msg.Role {
 		case core.RoleUser:
 			t.held, t.answers = nil, nil
@@ -167,6 +171,7 @@ func (t *compositionTurn) take(elem StreamElement) error {
 func (t *compositionTurn) start(elem StreamElement) error {
 	msg := elem.Message
 	t.executed = true
+	paused := t.held
 	t.held, t.answers = nil, nil // a run paused before is abandoned
 	run, err := newCompositionRun(t.stage.comp, compositionInput(msg))
 	if err != nil {
@@ -174,6 +179,7 @@ func (t *compositionTurn) start(elem StreamElement) error {
 	}
 	if id, _ := msg.Meta[types.MetaCompositionRunID].(string); id != "" {
 		run.ID = id
+		run.takeCounted(paused)
 	}
 	if t.stage.emitter != nil {
 		t.stage.emitter.CompositionStartedCtx(t.ctx, t.stage.name, run.Input)
@@ -237,6 +243,7 @@ func (t *compositionTurn) run(run *compositionRun, before ...StreamElement) erro
 
 func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamElement) error {
 	run.host = t.stage.deps.StepExecutor
+	run.spend = core.NewRunSpend(t.spent)
 	if source := t.stage.deps.Events; source != nil {
 		given, err := source.Begin(t.ctx, run.ID)
 		if err != nil {

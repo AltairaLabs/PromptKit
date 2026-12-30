@@ -200,7 +200,18 @@ When a `prompt` or `agent` step's `input` is written as an object, a key that na
 | Have a tool on the blocklist of a step's prompt, or of the host's policy | the model is no longer offered it. It was, and a call was refused | nothing |
 | Read the warnings of `ValidatePack` | a placeholder with no declared variable in a step's prompt, and a step's tool on its prompt's blocklist, are warned of | declare the variable, or remove the tool |
 
-The embedded schema is now PromptPack v1.12.0. It also defines exit gates (`termination.gate`, RFC 0021). PromptKit does not run them, and refuses a pack that uses one.
+The embedded schema is now PromptPack v1.12.0. It also defines exit gates (`termination.gate`, RFC 0021). PromptKit does not run them, and refuses a pack that uses one. The same goes for the `team` step (RFC 0022).
+
+### Compositions: `MaxCostUSD` bounds the whole composition
+
+Each step of a composition had `ToolPolicy.MaxCostUSD` to itself, so a composition of five steps could spend five times the limit. The steps now share it, with what earlier turns of the conversation cost. The step that passes it fails with an error that matches `sdk.ErrBudgetExhausted`, and `retry` does not repeat it.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Set `MaxCostUSD` and run compositions that spend more than it in total | they fail once the total passes it | raise the limit to what a whole run may cost |
+| Run steps on workers with a step executor | the `Cost` of each `steps.Result` counts | set it |
+| Build an executor with `stage.NewCompositionStepExecutor` | each step has the limit to itself, as before | nothing |
+| Run provider stages of your own that work on one run | each counts its own spend, as before | share a `stage.RunSpend` in `ProviderConfig.Spend` to bound them together |
 
 ### Compositions: tools outside the process are sent the call's keys
 

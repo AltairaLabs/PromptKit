@@ -1,0 +1,11 @@
+description: A placeholder inside an inserted value is not filled, whichever variable is filled first.
+pack: pack.yaml
+composition: all_declared
+input: { name: "{{tone}}", tone: "{{name}}" }
+outputs: { greet: hello }
+expect:
+  status: succeeded
+  started: [greet]
+  step_output: { greet: hello }
+  model_calls:
+    greet: { system: "Greet [{{tone}}] in a {{name}} tone.", user: null, tools: [] }

@@ -76,6 +76,7 @@ type compositionRun struct {
 	events map[string]json.RawMessage // the payloads its steps have been given
 	mu     sync.Mutex
 	seen   map[string]int // the events this execution has come to
+	spend  *core.RunSpend // see CompositionExecutorDeps.spend
 	host   steps.Executor // keeps the outcomes of the run's steps, instead of Done
 	// handed are the attempts this execution came to that have not ended.
 	handed map[string]types.WaitingStep
@@ -143,9 +144,15 @@ func (e *callsPendingError) Unwrap() error { return engine.ErrStepPending }
 
 // recordedFailure is the error of an attempt that failed in an earlier
 // execution of the run. It reads and matches as the original did.
-type recordedFailure struct{ outcome *stepOutcome }
+type recordedFailure struct {
+	outcome *stepOutcome
+	cause   error // the original, in the execution it came from
+}
 
 func (e *recordedFailure) Error() string { return e.outcome.Error }
+
+// Unwrap returns the original error, nil when it was in an earlier execution.
+func (e *recordedFailure) Unwrap() error { return e.cause }
 
 // NonRetryable implements engine.NonRetryable.
 func (e *recordedFailure) NonRetryable() bool { return e.outcome.Final }
@@ -176,6 +183,15 @@ func definitionHash(comp *composition.Composition) (string, error) {
 	}
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:]), nil
+}
+
+// takeCounted has the run leave out what the run held pauses has counted already, when
+// that is this run: a host that sends a run again under its ID is asked for results that
+// the history has the cost and the calls of.
+func (r *compositionRun) takeCounted(held *types.Message) {
+	if before, err := pausedRun(r.comp, held, nil); err == nil && before != nil && before.ID == r.ID {
+		r.Counted = before.Counted
+	}
 }
 
 // startedWith returns ErrCompositionChanged unless comp is the composition the run
@@ -455,7 +471,7 @@ func (r *compositionRun) askHost(
 func (r *compositionRun) hostOutcome(
 	ctx context.Context, here *inProcessRun, result *steps.Result,
 ) (json.RawMessage, error) {
-	a, key := here.attempt, here.attempt.Key()
+	a := here.attempt
 	ended := result.Status == steps.StatusComplete || result.Status == steps.StatusFailed
 	up := a.TimeIsUp() || errors.Is(context.Cause(ctx), engine.ErrStepTimedOut)
 	if up && r.hasOutcome(a, here.answered) && (!ended || result.EndedAt.After(a.Deadline)) {
@@ -467,31 +483,53 @@ func (r *compositionRun) hostOutcome(
 		r.settle(here, result)         // what it spent counts
 		return nil, stepPendingError{} // the step had timed out
 	}
+	if result.Status == steps.StatusPending {
+		return nil, r.stillPending(here)
+	}
+	if err := r.settleWithinBudget(here, result); err != nil {
+		return nil, err
+	}
 	switch result.Status {
-	case steps.StatusPending:
-		if here.held != nil {
-			if waiting := r.waitingStep(a.Step.ID, a.Number); waiting.Event != "" {
-				r.hand(key, &waiting)
-				return nil, here.held
-			}
-			r.hand(key, nil) // the conversation has what it waits for
-			return nil, here.held
-		}
-		return nil, stepPendingError{}
 	case steps.StatusComplete:
-		r.settle(here, result)
 		return result.Output, nil
 	case steps.StatusFailed:
-		r.settle(here, result)
-		return nil, &recordedFailure{outcome: &stepOutcome{
+		return nil, &recordedFailure{cause: here.failed, outcome: &stepOutcome{
 			Error: result.Error, Final: result.Final, Budget: result.Budget, Limit: result.Limit,
 		}}
 	case steps.StatusInterrupted:
-		r.settle(here, result)
 		return nil, interruptedError{}
-	default:
-		return nil, r.stop(a.Step.ID, fmt.Errorf("unknown status %q", result.Status))
+	case steps.StatusPending: // returned above
 	}
+	return nil, r.stop(a.Step.ID, fmt.Errorf("unknown status %q", result.Status))
+}
+
+// stillPending is what an attempt the host has no outcome of waits on.
+func (r *compositionRun) stillPending(here *inProcessRun) error {
+	if here.held == nil {
+		return stepPendingError{}
+	}
+	a, key := here.attempt, here.attempt.Key()
+	if waiting := r.waitingStep(a.Step.ID, a.Number); waiting.Event != "" {
+		r.hand(key, &waiting)
+		return here.held
+	}
+	r.hand(key, nil) // the conversation has what it waits for
+	return here.held
+}
+
+// settleWithinBudget settles an attempt that has ended. It returns the error of one that
+// ran elsewhere and took the run past ToolPolicy.MaxCostUSD, however it came out, as the
+// tool loop of one that runs here ends with. A result seen before was held to the limit
+// then.
+func (r *compositionRun) settleWithinBudget(here *inProcessRun, result *steps.Result) error {
+	policy := here.deps.ToolPolicy
+	if charged := r.settle(here, result); !charged || policy == nil || policy.MaxCostUSD <= 0 {
+		return nil
+	}
+	if spent := r.spend.Total(); spent > policy.MaxCostUSD {
+		return &limits.CostBudgetError{Spent: spent, Max: policy.MaxCostUSD}
+	}
+	return nil
 }
 
 // stop ends this execution of the run because the host's executor could not tell
@@ -657,9 +695,10 @@ type inProcessRun struct {
 	attempt  *engine.Attempt
 	answered *waitingCalls
 
-	ran  bool                // it was called
-	held error               // what the step waits on, when it does
-	slot ToolCallReservation // a tool step's under the workflow's limits, until it is settled
+	ran    bool                // it was called
+	held   error               // what the step waits on, when it does
+	failed error               // what it failed with, when it did
+	slot   ToolCallReservation // a tool step's under the workflow's limits, until it is settled
 }
 
 // settleSlot settles the step's slot, once.
@@ -697,6 +736,7 @@ func (p *inProcessRun) do(ctx context.Context) (*steps.Result, error) {
 	if p.attempt.Step.Kind == composition.KindTool {
 		p.run.clear(p.attempt.Key(), true)
 	}
+	p.failed = err
 	result := resultOf(out, err)
 	result.Cost, result.ToolCalls, result.Outputs = did.cost, did.calls, did.outputs
 	return result, nil
@@ -704,8 +744,9 @@ func (p *inProcessRun) do(ctx context.Context) (*steps.Result, error) {
 
 // settle takes an attempt that has ended off the run, and collects what it did
 // the first time its result is seen. The tool calls of one that ran elsewhere
-// count toward the workflow's limit then too.
-func (r *compositionRun) settle(here *inProcessRun, result *steps.Result) {
+// count toward the workflow's limit then too, and its cost toward the run's spend:
+// charged reports that it had one.
+func (r *compositionRun) settle(here *inProcessRun, result *steps.Result) (charged bool) {
 	key, deps := here.attempt.Key(), here.deps
 	r.mu.Lock()
 	delete(r.Waiting, key)
@@ -717,11 +758,15 @@ func (r *compositionRun) settle(here *inProcessRun, result *steps.Result) {
 	r.Counted[key] = true
 	r.mu.Unlock()
 	if seen {
-		return
+		return false
 	}
 	deps.collected.addRecord(&stepsRecord{outputs: result.Outputs, calls: result.ToolCalls, cost: result.Cost})
+	if !here.ran && r.spend != nil && result.Cost != nil && result.Cost.TotalCost > 0 {
+		r.spend.Add(result.Cost) // the loops of a step that ran here have added theirs
+		charged = true
+	}
 	if deps.ToolCallRecorder == nil || here.ran || here.attempt.Step.Kind == composition.KindTool {
-		return // a tool step's one call was counted when the host was given it
+		return charged // a tool step's one call was counted when the host was given it
 	}
 	ran := 0
 	for i := range result.ToolCalls {
@@ -732,6 +777,7 @@ func (r *compositionRun) settle(here *inProcessRun, result *steps.Result) {
 	if ran > 0 {
 		deps.ToolCallRecorder.RecordToolCalls(ran)
 	}
+	return charged
 }
 
 // leftWaiting is what a run waits on that was cut short: what it had come to is
@@ -862,7 +908,7 @@ func (r *compositionRun) again() (*compositionRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	next.host, next.events = r.host, r.events
+	next.host, next.events, next.spend = r.host, r.events, r.spend
 	return next, nil
 }
 
@@ -975,6 +1021,7 @@ func (deps *CompositionExecutorDeps) forAttempt(
 	run *compositionRun, a *engine.Attempt, answered *waitingCalls,
 ) (CompositionExecutorDeps, *stepHolds) {
 	own := *deps
+	own.spend = run.spend
 	own.CallOrigin.StepAttempt = run.dispatchKey(a.Key())
 	holds := &stepHolds{run: run, key: a.Key(), pause: 1, emitter: deps.Emitter}
 	if answered != nil {

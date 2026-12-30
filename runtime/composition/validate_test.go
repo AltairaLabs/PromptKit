@@ -405,3 +405,18 @@ func TestValidate_RefusesExitGates(t *testing.T) {
 		}
 	}
 }
+
+// A team step (RFC 0022) is refused at load: this runtime does not run one, and it is no
+// vendor's kind that a host could.
+func TestValidate_RefusesTeamSteps(t *testing.T) {
+	var c Composition
+	if err := json.Unmarshal([]byte(`{"version":1,"steps":[{"id":"a","kind":"team","goal":"g","roles":["p"],"start":["p"],"output_schema":"s"}]}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	avail := av([]string{"p"}, nil, nil)
+	avail.HostDefined = true
+	want := []string{`compositions["comp"].steps["a"]: unknown kind "team"`}
+	if got := Validate("comp", &c, avail).Errors; !reflect.DeepEqual(got, want) {
+		t.Errorf("errors = %q, want %q", got, want)
+	}
+}
