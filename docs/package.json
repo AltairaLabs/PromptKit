@@ -16,7 +16,7 @@
     "@altairalabs/brand": "^0.7.2",
     "@astrojs/mdx": "^8.2.1",
     "@astrojs/sitemap": "^3.7.8",
-    "@astrojs/starlight": "^0.43.2",
+    "@astrojs/starlight": "^0.43.4",
     "astro": "^7.4.14",
     "astro-d2": "^0.15.0",
     "mermaid": "^11.17.2",
