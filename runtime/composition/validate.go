@@ -157,6 +157,13 @@ func warnOfLostWait(pfx string, c *Composition, s *Step, supports RuntimeSupport
 	}
 }
 
+// refuseGate refuses an agent step with an exit gate.
+func refuseGate(pfx string, s *Step, r *ValidationResult) {
+	if s.Termination != nil && s.Termination.Gate != nil {
+		r.Errors = append(r.Errors, pfx+": "+unsupportedGate)
+	}
+}
+
 // validateSteps checks each step on its own, the nested ones included.
 func validateSteps(
 	name string, c *Composition, avail Available, stepIDs map[string]bool, hidden map[string]*Step, r *ValidationResult,
@@ -181,9 +188,7 @@ func validateSteps(
 			validateRefRoots(name, s, in, stepIDs, hidden, r)
 			validateKind(name, s, avail.Supports, hostDefined, r)
 			warnOfLostWait(pfx, c, s, avail.Supports, r)
-			if s.Termination != nil && s.Termination.Gate != nil {
-				r.Errors = append(r.Errors, pfx+": "+unsupportedGate)
-			}
+			refuseGate(pfx, s, r)
 			if s.Kind == KindForeach {
 				validateForeach(pfx, s, stepIDs, earlier, r)
 			}
