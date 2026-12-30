@@ -567,6 +567,8 @@ The conversation does not open without a state store, or with an executor that d
 - Open the conversation under the same ID each time. Its paused run is stored under that ID.
 - Give each run an ID. After a crash, send the same input again under that ID if the run had not paused yet. If it had, reopen the conversation and call `Resume`.
 
+The [step-executor example](https://github.com/AltairaLabs/PromptKit/tree/main/sdk/examples/step-executor) is a complete host: an executor with a journal, worker processes, and a demo that kills them and recovers.
+
 ---
 
 ## Testing Compositions in Arena

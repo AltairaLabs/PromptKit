@@ -1,0 +1,136 @@
+{
+  "$schema": "https://promptpack.org/schema/latest/promptpack.schema.json",
+  "id": "step-executor-demo",
+  "name": "Step Executor Demo",
+  "version": "1.0.0",
+  "description": "A release that is reviewed on workers, waits for a person and is deployed once",
+  "template_engine": {
+    "version": "v1",
+    "syntax": "{{variable}}"
+  },
+  "prompts": {
+    "reviewer": {
+      "id": "reviewer",
+      "name": "Change reviewer",
+      "version": "1.0.0",
+      "system_template": "You review one change before a release. Reply with one sentence: the risk (low, medium or high) and why.",
+      "parameters": {
+        "max_tokens": 200
+      }
+    },
+    "writer": {
+      "id": "writer",
+      "name": "Release note writer",
+      "version": "1.0.0",
+      "system_template": "You write release notes for engineers. Reply with at most three short sentences of plain text.",
+      "parameters": {
+        "max_tokens": 300
+      }
+    }
+  },
+  "tools": {
+    "deploy": {
+      "name": "deploy",
+      "description": "Deploy a version",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "approved_by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "approved_by"
+        ]
+      }
+    },
+    "page_on_call": {
+      "name": "page_on_call",
+      "description": "Tell the on-call engineer",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  },
+  "compositions": {
+    "release": {
+      "version": 1,
+      "durable": true,
+      "description": "Review each change, write the notes, wait for approval, deploy",
+      "steps": [
+        {
+          "id": "reviews",
+          "kind": "foreach",
+          "items": "${input.changes}",
+          "as": "change",
+          "key": "${change.service}",
+          "step": {
+            "kind": "prompt",
+            "prompt_task": "reviewer",
+            "input": "Service: ${change.service}\nChange: ${change.summary}",
+            "modifiers": {
+              "retry": {}
+            }
+          },
+          "reduce": {
+            "strategy": "barrier",
+            "into": "by_service"
+          }
+        },
+        {
+          "id": "notes",
+          "kind": "prompt",
+          "prompt_task": "writer",
+          "input": "Version ${input.version}. Reviews by service: ${reviews.output.by_service}",
+          "modifiers": {
+            "retry": {}
+          }
+        },
+        {
+          "id": "approval",
+          "kind": "await_event",
+          "event": "release.approved",
+          "payload_schema": "schemas/approval.json",
+          "modifiers": {
+            "timeout": {
+              "seconds": 259200,
+              "on_timeout": "escalate"
+            }
+          }
+        },
+        {
+          "id": "escalate",
+          "kind": "tool",
+          "tool": "page_on_call",
+          "args": {
+            "message": "Nobody approved ${input.version} in time"
+          }
+        },
+        {
+          "id": "deploy",
+          "kind": "tool",
+          "tool": "deploy",
+          "depends_on": [
+            "approval"
+          ],
+          "args": {
+            "version": "${input.version}",
+            "approved_by": "${approval.output.approver}"
+          }
+        }
+      ]
+    }
+  }
+}

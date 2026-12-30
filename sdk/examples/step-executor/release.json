@@ -1,0 +1,17 @@
+{
+  "version": "2.4.0",
+  "changes": [
+    {
+      "service": "checkout",
+      "summary": "Retry failed card payments once"
+    },
+    {
+      "service": "search",
+      "summary": "Fix a typo in the empty-results page"
+    },
+    {
+      "service": "billing",
+      "summary": "Change the rounding of invoice totals"
+    }
+  ]
+}

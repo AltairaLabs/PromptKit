@@ -44,7 +44,7 @@ func TestEveryExamplePackLoads(t *testing.T) {
 			}
 			require.NoError(t, json.Unmarshal(raw, &want))
 
-			loaded, err := pack.Load(path)
+			loaded, err := pack.Load(path, pack.LoadOptions{Durable: true}) // one is for a host with a journal
 			require.NoError(t, err)
 			require.Equal(t, want.ID, loaded.ID, "the loaded pack must be the one in the file")
 		})
