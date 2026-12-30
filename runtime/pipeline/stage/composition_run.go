@@ -688,6 +688,8 @@ func (p *inProcessRun) do(ctx context.Context) (*steps.Result, error) {
 	if ctx.Err() != nil && err != nil {
 		if timedOut(ctx, err) {
 			p.deps.collected.addRecord(&did) // the run goes on without it
+		} else {
+			p.deps.collected.addCost(did.cost) // spent, whatever becomes of the step
 		}
 		return nil, err // cut off: no outcome
 	}

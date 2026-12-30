@@ -9,7 +9,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
-	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -66,22 +66,22 @@ func (c *turnCollector) take() stepsRecord {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	record := stepsRecord{outputs: c.outputs, calls: c.calls}
-	costs := c.costs
+	record.cost = core.TotalCost(c.costs...)
 	c.outputs, c.calls, c.costs = nil, nil, nil
-	if len(costs) == 0 {
-		return record
-	}
-	total := base.AggregateCost(costs...)
-	for _, cost := range costs {
-		if cost.ProviderName != total.ProviderName || cost.Model != total.Model {
-			// AggregateCost names the first call's; this total is no one model's.
-			total.ProviderName, total.Model = "", ""
-			break
-		}
-	}
-	record.cost = &total
 	return record
 }
+
+// FailedTurnCost is what the model calls of a failed turn cost that no message of
+// the turn carries, or nil when none is known. err is the error the turn ended with.
+//
+// A turn that fails leaves its messages out of its output, and their CostInfo with
+// them: the rounds of a tool loop that then failed, a reply a hook refused, or the
+// steps a composition ran before one failed. This is that cost. A message the failed
+// turn did leave has its cost on it and not here, so the two add up to the turn's: the
+// partial reply of an interrupted stream, one that keeps a composition's run to be
+// resumed, and the rounds a ProviderConfig.MessageLog recorded. It names a provider
+// and model only when every call used the same.
+func FailedTurnCost(err error) *types.CostInfo { return core.TurnCost(err) }
 
 // addRecord records what one attempt did.
 func (c *turnCollector) addRecord(r *stepsRecord) {
@@ -166,13 +166,11 @@ func madeCalls(msgs []types.Message) []types.NestedToolCall {
 	return calls
 }
 
-// addFromMessages records the tool calls in msgs, the cost of each message, and
-// the outputs each tool result presented, in order: the transcript of a prompt or
-// agent step's tool loop.
+// addFromMessages records the tool calls in msgs, and the outputs each tool result
+// presented, in order: the transcript of a prompt or agent step's tool loop.
 func (c *turnCollector) addFromMessages(msgs []types.Message) {
 	c.addCalls(madeCalls(msgs)...)
 	for i := range msgs {
-		c.addCost(msgs[i].CostInfo)
 		if tr := msgs[i].ToolResult; tr != nil {
 			c.add(tr.Outputs)
 		}

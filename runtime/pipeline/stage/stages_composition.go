@@ -248,19 +248,20 @@ func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamEleme
 	before = append(before, run.giveUpCalls(t.ctx, t.stage.deps.HoldRecorder, t.held)...)
 	if err != nil && waits == nil {
 		run.withdrawHolds(t.ctx, t.stage.deps.HoldRecorder, err)
-		return err
+		return core.WithTurnCost(err, from.cost)
 	}
 	// With both, the run was cut short: keep it, with the work the host has begun,
 	// so that it can be resumed, and report the error.
 	cutShort := err
 	if waits == nil {
 		t.held = nil
-		return t.send(append(before, NewMessageElement(t.stage.resultMessage(result, &from)))...)
+		err := t.send(append(before, NewMessageElement(t.stage.resultMessage(result, &from)))...)
+		return core.WithTurnCost(err, from.cost)
 	}
 	if err := t.keepRun(run, waits, &from, before); err != nil {
-		return errors.Join(cutShort, err, t.ctx.Err())
+		return core.WithTurnCost(errors.Join(cutShort, err, t.ctx.Err()), from.cost)
 	}
-	return cutShort
+	return core.WithTurnCost(cutShort, from.cost)
 }
 
 // keepRun records the approvals a paused run waits for, and sends the message that
@@ -312,6 +313,7 @@ func (t *compositionTurn) pause(
 	if err := t.send(append(before, NewMessageElement(held))...); err != nil {
 		return false, err
 	}
+	*from = stepsRecord{} // held carries it now
 	if len(waits.calls) == 0 {
 		return true, nil
 	}

@@ -1288,6 +1288,9 @@ func (s *ProviderStage) endFailedStreamingTurn(
 		logger.Debug("ProviderStage streaming turn canceled (barge-in)")
 		return nil
 	}
+	if endsInterrupted(full) {
+		err = core.WithTurnCost(err, nil) // the messages it kept carry it
+	}
 	logger.Error("ProviderStage streaming turn failed", "error", err)
 	return core.SendStreamElement(forwardCtx, core.NewErrorElement(err), output)
 }
@@ -1301,7 +1304,11 @@ func (s *ProviderStage) endTimedOutTurn(
 	forwardCtx context.Context, err error, full []types.Message, newStart int,
 	history *[]types.Message, pending []types.Message, output chan<- core.StreamElement,
 ) error {
-	rounds := completedRounds(full[min(newStart, len(full)):])
+	added := full[min(newStart, len(full)):]
+	rounds := completedRounds(added)
+	if s.config.MessageLog == nil { // a log has the completed rounds, and err leaves them out
+		err = core.WithTurnCost(err, core.MessagesCost(added[len(rounds):]))
+	}
 	if emitErr := s.emitResponseMessages(forwardCtx, rounds, output); emitErr != nil {
 		return emitErr
 	}
@@ -1466,6 +1473,7 @@ func (s *ProviderStage) executeAndEmit(
 		}
 		if endsInterrupted(responseMessages) {
 			s.emitInterruptedTranscript(ctx, responseMessages, output)
+			err = core.WithTurnCost(err, nil) // the messages carry it
 		} else {
 			err = core.WithFailedTurn(err, responseMessages)
 		}
@@ -1524,12 +1532,13 @@ func (s *ProviderStage) emitResponseMessages(
 func (s *ProviderStage) executeMultiRound(
 	ctx context.Context,
 	acc *providerInput,
-) ([]types.Message, error) {
+) (_ []types.Message, turnErr error) {
 	s.applyToolSelector(ctx, acc)
 	loop, err := s.newToolLoop(acc)
 	if err != nil {
 		return nil, err
 	}
+	defer func() { turnErr = loop.withCost(turnErr) }()
 	// Pre-seed: persist history messages into the log before the tool loop
 	// starts. This guarantees the full transcript is recoverable even if a
 	// mid-loop error prevents the normal end-of-turn save from running.
@@ -1558,6 +1567,7 @@ func (s *ProviderStage) executeMultiRound(
 			ctx, sent, acc.systemPrompt, loop.providerTools, loop.toolChoice, rr, acc.metadata)
 		loop.messages = compaction.KeepEdits(loop.messages, sent)
 		if err != nil {
+			loop.refused = response.CostInfo
 			return loop.messages, err
 		}
 		// Stamp before afterRound appends the response: the active state right
@@ -1748,6 +1758,10 @@ type toolLoop struct {
 	// streaming consumer receives.
 	output chan<- core.StreamElement
 
+	// refused is what the reply of a round that failed after its call cost: a
+	// hook denied it, so it is in no message.
+	refused *types.CostInfo
+
 	// reportsRounds sends each tool round's messages on output as the round
 	// happens (ElementMetadata.RoundMessages).
 	reportsRounds bool
@@ -1770,8 +1784,20 @@ func (tl *toolLoop) keepInterruptedReply(ctx context.Context, response *types.Me
 	if response.FinishReason == types.FinishReasonInterrupted {
 		tl.messages = append(tl.messages, *response)
 		tl.persistMessages(context.WithoutCancel(ctx), round)
+	} else {
+		tl.refused = response.CostInfo
 	}
 	return tl.messages
+}
+
+// withCost puts on err, which ended the loop, what the loop spent that the
+// MessageLog does not have (core.TurnCost).
+func (tl *toolLoop) withCost(err error) error {
+	if err == nil {
+		return nil
+	}
+	unlogged := tl.messages[min(tl.persistedIdx, len(tl.messages)):]
+	return core.WithTurnCost(err, core.TotalCost(core.MessagesCost(unlogged), tl.refused))
 }
 
 // reportRound sends msgs, a tool round's messages, downstream as a
@@ -2197,12 +2223,13 @@ func (s *ProviderStage) executeStreamingMultiRound(
 	ctx context.Context,
 	acc *providerInput,
 	output chan<- core.StreamElement,
-) ([]types.Message, error) {
+) (_ []types.Message, turnErr error) {
 	s.applyToolSelector(ctx, acc)
 	loop, err := s.newToolLoop(acc)
 	if err != nil {
 		return nil, err
 	}
+	defer func() { turnErr = loop.withCost(turnErr) }()
 	loop.output = output
 	// A per-turn execution reports its tool rounds as they happen; the
 	// continuous (duplex) mode delimits its turns with its own elements.
