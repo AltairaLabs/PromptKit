@@ -1,0 +1,15 @@
+description: The step fails when pass compares a value the gate's output does not have.
+pack: pack.yaml
+composition: gated
+input: { task: Fix login. }
+turns:
+  build:
+    - { reply: { workdir: a }, gate: { output: { passed: 12 } } }
+    - { reply: { workdir: b }, gate: { output: { failed: 0 } } }
+expect:
+  status: failed
+  failed_step: build
+  started: [build]
+  gate_calls:
+    build:
+      - { workdir: a }

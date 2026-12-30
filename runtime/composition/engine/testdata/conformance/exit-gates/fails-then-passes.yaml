@@ -1,0 +1,16 @@
+description: A failed gate sends its output back to the model, and the step ends with the reply that passes.
+pack: pack.yaml
+composition: gated
+input: { task: Fix login. }
+turns:
+  build:
+    - { reply: { workdir: a }, gate: { output: { failed: 2, detail: TestLogin failed } } }
+    - { reply: { workdir: b }, gate: { output: { failed: 0 } } }
+expect:
+  status: succeeded
+  started: [build]
+  step_output: { build: { workdir: b } }
+  gate_calls:
+    build:
+      - { workdir: a }
+      - { workdir: b }

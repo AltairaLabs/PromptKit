@@ -23,10 +23,6 @@ const (
 // host sets, so these are always errors.
 const unsupportedRFC0019 = "is not supported by this runtime (RFC 0019)"
 
-// unsupportedGate is the finding for an exit gate (RFC 0021), which this runtime does
-// not run: a step that ended without its check would pass for one that had it.
-const unsupportedGate = "termination.gate is not supported by this runtime (RFC 0021)"
-
 // inputRefRoot is the special root token that refers to the composition's input.
 const inputRefRoot = "input"
 
@@ -69,6 +65,9 @@ type RuntimeSupport struct {
 	// Timeouts reports that the runtime keeps the clocks of steps with a timeout
 	// modifier (RFC 0019).
 	Timeouts bool
+	// Gates reports that the runtime runs the exit gates of agent steps (RFC 0021):
+	// that a step with one ends only when its gate has passed.
+	Gates bool
 	// Durable reports that a run survives a restart of the runtime, whichever step it
 	// has come to (RFC 0019, G5), so that compositions with durable: true can run.
 	Durable bool
@@ -143,6 +142,7 @@ func Validate(name string, c *Composition, avail Available) *ValidationResult {
 	validateAcyclic(name, c, r)
 	validateOutput(name, c, stepIDs, hidden, r)
 	validateJoinHints(name, c, r)
+	validateGateNames(name, c, r)
 	return r
 }
 
@@ -154,13 +154,6 @@ func warnOfLostWait(pfx string, c *Composition, s *Step, supports RuntimeSupport
 	if s.Kind == KindAwaitEvent && supports.Events && !isDurable(c) {
 		r.Warnings = append(r.Warnings, fmt.Sprintf(
 			"%s: the composition is not durable, so a restart of the runtime can end a wait", pfx))
-	}
-}
-
-// refuseGate refuses an agent step with an exit gate.
-func refuseGate(pfx string, s *Step, r *ValidationResult) {
-	if s.Termination != nil && s.Termination.Gate != nil {
-		r.Errors = append(r.Errors, pfx+": "+unsupportedGate)
 	}
 }
 
@@ -188,7 +181,8 @@ func validateSteps(
 			validateRefRoots(name, s, in, stepIDs, hidden, r)
 			validateKind(name, s, avail.Supports, hostDefined, r)
 			warnOfLostWait(pfx, c, s, avail.Supports, r)
-			refuseGate(pfx, s, r)
+			gate := &gateCheck{pfx: pfx, step: s, in: in, stepIDs: stepIDs, hidden: hidden, tools: tools}
+			validateGate(gate, avail, hostDefined, r)
 			if s.Kind == KindForeach {
 				validateForeach(pfx, s, stepIDs, earlier, r)
 			}

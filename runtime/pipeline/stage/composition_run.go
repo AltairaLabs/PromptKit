@@ -105,6 +105,8 @@ type waitingCalls struct {
 	Transcript []types.Message `json:"transcript,omitempty"`
 	// Pause counts the times the attempt has waited, this one included.
 	Pause int `json:"pause"`
+	// Candidate is what an agent step would end with, when the call is its exit gate's.
+	Candidate json.RawMessage `json:"candidate,omitempty"`
 }
 
 // waitingCall is a call an attempt waits on.
@@ -123,6 +125,8 @@ type waitingCall struct {
 	// keeps once Recorded.
 	Approval bool `json:"approval,omitempty"`
 	Recorded bool `json:"recorded,omitempty"`
+	// Gate marks the call of the step's exit gate.
+	Gate bool `json:"gate,omitempty"`
 }
 
 // callAnswer is the answer to a held call.
@@ -137,6 +141,8 @@ type callAnswer struct {
 type callsPendingError struct {
 	calls []waitingCall
 	pause int
+	// candidate is waitingCalls.Candidate.
+	candidate json.RawMessage
 }
 
 func (e *callsPendingError) Error() string { return "tool calls are waiting for answers" }
@@ -253,8 +259,8 @@ func pausedRun(
 			if answer == nil {
 				continue
 			}
-			if len(w.Transcript) > 0 && answer.Given != nil {
-				// Only a tool step reads the result as given. An agent step may
+			if len(w.Transcript) > 0 && w.Candidate == nil && answer.Given != nil {
+				// Only a tool step and an exit gate read the result as given. An agent step may
 				// wait again, and the run is stored then.
 				told := *answer.Given
 				told.Result = nil
@@ -491,6 +497,9 @@ func (r *compositionRun) hostOutcome(
 	}
 	switch result.Status {
 	case steps.StatusComplete:
+		if a.Gate != nil && !result.GatePassed {
+			return nil, errGateNotRun
+		}
 		return result.Output, nil
 	case steps.StatusFailed:
 		return nil, &recordedFailure{cause: here.failed, outcome: &stepOutcome{
@@ -560,7 +569,8 @@ func (r *compositionRun) request(deps *CompositionExecutorDeps, a *engine.Attemp
 	}
 	return &steps.Request{
 		Key: origin.StepAttempt, RunID: r.ID, StepID: a.Step.ID, Attempt: a.Number,
-		Step: a.Step, Input: a.Input, Continues: continues, Deadline: a.Deadline, Caller: deps.Caller, Origin: origin,
+		Step: a.Step, Input: a.Input, Gate: a.Gate, Continues: continues, Deadline: a.Deadline,
+		Caller: deps.Caller, Origin: origin,
 	}
 }
 
@@ -614,7 +624,7 @@ func (r *compositionRun) admitForHost(
 	}
 	if err == nil && !cleared {
 		check, holds := deps.forAttempt(r, a, nil)
-		err = check.approveToolStep(ctx, a.Step.Tool, a.Input, holds)
+		err = check.approveToolStep(ctx, &stepCall{tool: a.Step.Tool, args: a.Input}, holds)
 	}
 	if err != nil {
 		here.settleSlot(false)
@@ -640,7 +650,9 @@ func (r *compositionRun) conversationOutcome(ctx context.Context, here *inProces
 	a, key := here.attempt, here.attempt.Key()
 	out, _, err := here.deps.runAttempt(ctx, r, a, here.answered)
 	if recorder, ok := r.host.(steps.OutcomeRecorder); ok {
-		if recErr := recorder.RecordOutcome(ctx, r.request(here.deps, a, true), resultOf(out, err)); recErr != nil {
+		result := resultOf(out, err)
+		result.GatePassed = a.Gate != nil && err == nil
+		if recErr := recorder.RecordOutcome(ctx, r.request(here.deps, a, true), result); recErr != nil {
 			return nil, r.stop(a.Step.ID, recErr)
 		}
 	}
@@ -738,6 +750,7 @@ func (p *inProcessRun) do(ctx context.Context) (*steps.Result, error) {
 	}
 	p.failed = err
 	result := resultOf(out, err)
+	result.GatePassed = p.attempt.Gate != nil && err == nil
 	result.Cost, result.ToolCalls, result.Outputs = did.cost, did.calls, did.outputs
 	return result, nil
 }
@@ -809,6 +822,7 @@ func (r *compositionRun) record(key string, out json.RawMessage, transcript []ty
 	case errors.As(err, &pending):
 		r.Waiting[key] = &waitingCalls{
 			Calls: pending.calls, Transcript: types.StripReasoning(transcript), Pause: pending.pause,
+			Candidate: pending.candidate,
 		}
 	case errors.Is(err, engine.ErrStepPending):
 		var event *eventPendingError
@@ -891,6 +905,7 @@ func (deps *CompositionExecutorDeps) reportRefusal(ctx context.Context, call *wa
 	p := &call.Pending
 	deps.collected.addCalls(types.NestedToolCall{
 		Name: p.ToolName, Args: p.RawArgs, Error: call.Answer.Result.Error, ErrorType: types.ToolErrorApproval,
+		Gate: call.Gate,
 	})
 	if deps.Emitter != nil {
 		deps.Emitter.ToolCallStarted(p.ToolName, call.ID, p.Args, nil)
@@ -978,11 +993,16 @@ func (r *compositionRun) heldMessage(open []*waitingCall, unfinished []types.Wai
 		list, _ := json.Marshal(deadlines) // times of this era always marshal
 		msg.Meta[types.MetaCallDeadlines] = string(list)
 	}
+	var gates []string
 	for _, call := range open {
 		msg.ToolCalls = append(msg.ToolCalls, types.MessageToolCall{
 			ID: call.ID, Name: call.Pending.ToolName, Args: call.Pending.RawArgs,
 		})
+		if call.Gate {
+			gates = append(gates, call.ID)
+		}
 	}
+	msg.SetGateCalls(gates)
 	return msg, nil
 }
 
@@ -1004,7 +1024,12 @@ func (deps *CompositionExecutorDeps) runAttempt(
 		out, err := own.awaitEvent(run, a)
 		return out, nil, err
 	case composition.KindPrompt, composition.KindAgent:
-		return own.execLLM(ctx, a.Step, a.Input, &llmAttempt{holds: holds, answered: answered})
+		attempt := &llmAttempt{holds: holds, answered: answered}
+		if a.Gate != nil {
+			return own.execGated(ctx, a, attempt)
+		}
+		out, transcript, err := own.execLLM(ctx, a.Step, a.Input, attempt)
+		return out, transcript, err
 	default:
 		return nil, nil, fmt.Errorf("composition executor: unsupported step kind %q", a.Step.Kind)
 	}
@@ -1067,13 +1092,13 @@ func (h *stepHolds) name(providerID, tool string, args map[string]any) string {
 
 // toolStepID is the ID a tool step's call is answered by if it has to wait. No
 // model made the call, so it has none of its own: empty without a run.
-func (h *stepHolds) toolStepID(tool string, input json.RawMessage) string {
+func (h *stepHolds) toolStepID(c *stepCall) string {
 	if h == nil {
 		return ""
 	}
 	var args map[string]any
-	_ = json.Unmarshal(input, &args) // the registry reports arguments that are no object
-	return h.run.standIn(h.call("", tool, args))
+	_ = json.Unmarshal(c.args, &args) // the registry reports arguments that are no object
+	return h.run.standIn(h.call(c.place, c.tool, args))
 }
 
 // check is checker, remembering what it held.
@@ -1092,8 +1117,9 @@ func (h *stepHolds) check(checker tools.ApprovalChecker) tools.ApprovalChecker {
 	}
 }
 
-// hold is the error of an attempt that waits on pending calls.
-func (h *stepHolds) hold(pending []tools.PendingToolExecution) error {
+// hold is the error of an attempt that waits on pending calls: own, when it is a call of
+// the step's own, and its model's otherwise.
+func (h *stepHolds) hold(pending []tools.PendingToolExecution, own *stepCall) error {
 	if h == nil {
 		return &approvalHeldError{tool: pending[0].ToolName}
 	}
@@ -1101,6 +1127,10 @@ func (h *stepHolds) hold(pending []tools.PendingToolExecution) error {
 	for i := range pending {
 		p := pending[i]
 		providerID, call := p.CallID, h.call(p.CallID, p.ToolName, p.Args)
+		approval, gate := h.approval[call], own != nil && own.gate
+		if gate {
+			call = h.call(own.place, p.ToolName, p.Args) // as toolStepID has it
+		}
 		p.CallID = h.run.nameCall(call, providerID)
 		p.RawArgs = types.NormalizeRawMessage(p.RawArgs)
 		if p.ToolResult.Name == "" {
@@ -1115,7 +1145,7 @@ func (h *stepHolds) hold(pending []tools.PendingToolExecution) error {
 		if p.CallKey == "" { // a tool step's
 			p.CallKey = tools.CallOrigin{StepAttempt: p.StepAttempt}.ForCall("", p.ToolName, p.RawArgs).CallKey
 		}
-		calls[i] = waitingCall{ID: p.CallID, CallID: providerID, Pending: p, Approval: h.approval[call]}
+		calls[i] = waitingCall{ID: p.CallID, CallID: providerID, Pending: p, Approval: approval, Gate: gate}
 	}
 	return &callsPendingError{calls: calls, pause: h.pause}
 }
@@ -1140,6 +1170,11 @@ func (h *stepHolds) announce(held error) {
 
 // answeredToolStep is the outcome of a tool step whose call was answered.
 func answeredToolStep(step *composition.Step, answer *callAnswer) (json.RawMessage, error) {
+	return answeredCall(step.Tool, answer)
+}
+
+// answeredCall is the outcome of a call to tool that no model made, once it was answered.
+func answeredCall(tool string, answer *callAnswer) (json.RawMessage, error) {
 	given := answer.Given
 	if given == nil {
 		given = &types.CallAnswer{}
@@ -1151,7 +1186,7 @@ func answeredToolStep(step *composition.Step, answer *callAnswer) (json.RawMessa
 		}
 		// A refusal stands: another attempt would ask for the same approval.
 		return nil, &recordedFailure{outcome: &stepOutcome{
-			Error: fmt.Sprintf("tool %q: %v: %s", step.Tool, errToolFailed, reason),
+			Error: fmt.Sprintf("tool %q: %v: %s", tool, errToolFailed, reason),
 			Final: given.Rejected, Budget: given.Budget, Limit: given.Limit,
 		}}
 	}
@@ -1171,6 +1206,22 @@ func answeredToolStep(step *composition.Step, answer *callAnswer) (json.RawMessa
 type llmAttempt struct {
 	holds    *stepHolds
 	answered *waitingCalls // nil for an attempt that starts
+	// feedback is what the step's exit gate had to say of the reply answered ends in,
+	// as the message the loop goes on with. Nil when none has just run.
+	feedback *types.Message
+}
+
+// transcript is the step's loop up to the point the attempt goes on from, the answers to
+// the calls it waited on included.
+func (l *llmAttempt) transcript() []types.Message {
+	if l == nil || l.answered == nil {
+		return nil
+	}
+	msgs := slices.Clone(l.answered.Transcript)
+	for _, answer := range l.answers() {
+		msgs = append(msgs, *answer)
+	}
+	return msgs
 }
 
 // input is the sub-pipeline's: the step's own user message, or the transcript
@@ -1187,14 +1238,26 @@ func (l *llmAttempt) input(user *types.Message) []StreamElement {
 		elem.Meta.FromHistory = true
 		elems = append(elems, elem)
 	}
+	for _, msg := range l.answers() {
+		elems = append(elems, NewMessageElement(msg))
+	}
+	if l.feedback != nil {
+		elems = append(elems, NewMessageElement(l.feedback))
+	}
+	return elems
+}
+
+// answers are the results of the calls the attempt waited on, as its model is told them.
+func (l *llmAttempt) answers() []*types.Message {
+	var msgs []*types.Message
 	for i := range l.answered.Calls {
 		c := &l.answered.Calls[i]
 		answer := c.Answer.Result
 		answer.ID, answer.Outputs = c.CallID, nil // the conversation's own message presents them
 		msg := types.NewToolResultMessage(answer)
-		elems = append(elems, NewMessageElement(&msg))
+		msgs = append(msgs, &msg)
 	}
-	return elems
+	return msgs
 }
 
 // goOn prepares policy for a loop that goes on: the rounds before the pause
@@ -1213,9 +1276,8 @@ func (l *llmAttempt) goOn(policy *pipeline.ToolPolicy) (*types.Message, error) {
 			rounds++
 		}
 	}
-	if policy.StopOnTool != "" && last != nil && slices.ContainsFunc(last.ToolCalls, func(tc types.MessageToolCall) bool {
-		return tc.Name == policy.StopOnTool && !l.refused(&tc)
-	}) {
+	ends := func(tc types.MessageToolCall) bool { return tc.Name == policy.StopOnTool && !l.refused(&tc) }
+	if l.feedback == nil && policy.StopOnTool != "" && last != nil && slices.ContainsFunc(last.ToolCalls, ends) {
 		return last, nil
 	}
 	policy.ToolChoice = "auto" // as after the first round of any loop, whatever the prompt's policy has
@@ -1249,9 +1311,9 @@ func (l *llmAttempt) refused(call *types.MessageToolCall) bool {
 // hold is the error of an attempt whose loop ended on pending calls.
 func (l *llmAttempt) hold(pending []tools.PendingToolExecution) error {
 	if l == nil {
-		return (*stepHolds)(nil).hold(pending)
+		return (*stepHolds)(nil).hold(pending, nil)
 	}
-	return l.holds.hold(pending)
+	return l.holds.hold(pending, nil)
 }
 
 // firstReport reports whether a step event is new to the run, and counts it. An

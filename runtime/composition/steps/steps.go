@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -96,6 +97,12 @@ type Request struct {
 	Step *composition.Step `json:"step"`
 	// Input is the step's resolved input, or a tool step's resolved args.
 	Input json.RawMessage `json:"input"`
+	// Gate is the exit gate of an agent step (RFC 0021), nil without one. inProcess runs
+	// it. An Executor that runs the step's loop itself has to as well: each time the step
+	// would end, it calls Gate.Tool with Gate.Args, and ends the step only when
+	// Gate.Passed says so of the tool's output. When it does not, that output goes to
+	// the model and the loop goes on. Say that it passed in Result.GatePassed.
+	Gate *engine.Gate `json:"gate,omitempty"`
 	// Continues reports that inProcess goes on from where the step was when it
 	// waited for a tool call's answer. Without it, inProcess starts the step from
 	// the beginning. For an attempt that has returned StatusPending from inProcess
@@ -139,6 +146,9 @@ type Result struct {
 	Status Status `json:"status"`
 	// Output is a complete step's output: a JSON value.
 	Output json.RawMessage `json:"output,omitempty"`
+	// GatePassed reports that the step's exit gate (Request.Gate) passed with Output. A
+	// complete step that has a gate fails without it.
+	GatePassed bool `json:"gate_passed,omitempty"`
 	// Error says why a step failed. Final marks a failure another attempt cannot
 	// fix. Budget marks one caused by a resource limit, which Limit names
 	// (limits.ExhaustedLimit).

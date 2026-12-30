@@ -20,32 +20,43 @@ const (
 // variant is set on p (enforced by composition.Validate); precedence here favors
 // composites, then exists, then compare.
 func evalPredicate(p *composition.Predicate, scope Scope) (bool, error) {
+	return (&predicateEval{scope: scope}).eval(p)
+}
+
+// predicateEval evaluates a predicate against scope. strict makes a comparison with a
+// value that is not there an error, as an exit gate's is.
+type predicateEval struct {
+	scope  Scope
+	strict bool
+}
+
+func (e *predicateEval) eval(p *composition.Predicate) (bool, error) {
 	if p == nil {
 		return false, fmt.Errorf("nil predicate")
 	}
 	if p.AllOf != nil {
-		return evalAllOf(p.AllOf, scope)
+		return e.allOf(p.AllOf)
 	}
 	if p.AnyOf != nil {
-		return evalAnyOf(p.AnyOf, scope)
+		return e.anyOf(p.AnyOf)
 	}
 	if p.Not != nil {
-		ok, err := evalPredicate(p.Not, scope)
+		ok, err := e.eval(p.Not)
 		if err != nil {
 			return false, err
 		}
 		return !ok, nil
 	}
 	if p.Exists != nil {
-		_, found := resolvePath(p.Path, scope)
+		_, found := resolvePath(p.Path, e.scope)
 		return found == *p.Exists, nil
 	}
-	return evalCompare(p, scope)
+	return e.compare(p)
 }
 
-func evalAllOf(preds []*composition.Predicate, scope Scope) (bool, error) {
+func (e *predicateEval) allOf(preds []*composition.Predicate) (bool, error) {
 	for _, sub := range preds {
-		ok, err := evalPredicate(sub, scope)
+		ok, err := e.eval(sub)
 		if err != nil {
 			return false, err
 		}
@@ -56,9 +67,9 @@ func evalAllOf(preds []*composition.Predicate, scope Scope) (bool, error) {
 	return true, nil
 }
 
-func evalAnyOf(preds []*composition.Predicate, scope Scope) (bool, error) {
+func (e *predicateEval) anyOf(preds []*composition.Predicate) (bool, error) {
 	for _, sub := range preds {
-		ok, err := evalPredicate(sub, scope)
+		ok, err := e.eval(sub)
 		if err != nil {
 			return false, err
 		}
@@ -69,8 +80,11 @@ func evalAnyOf(preds []*composition.Predicate, scope Scope) (bool, error) {
 	return false, nil
 }
 
-func evalCompare(p *composition.Predicate, scope Scope) (bool, error) {
-	actual, found := resolvePath(p.Path, scope)
+func (e *predicateEval) compare(p *composition.Predicate) (bool, error) {
+	actual, found := resolvePath(p.Path, e.scope)
+	if !found && e.strict {
+		return false, fmt.Errorf("there is no value at %s to compare", p.Path)
+	}
 	if !found {
 		// A missing path is not an error for compare: equals/in are false,
 		// not_equals/not_in are true. Mirror that with nil actual. Warn, because

@@ -1,0 +1,8 @@
+description: A runtime that does not implement gates rejects a composition that uses one.
+pack: pack.yaml
+composition: gated
+input: { task: Fix login. }
+applies_to: without_gates
+expect:
+  status: rejected
+  started: []

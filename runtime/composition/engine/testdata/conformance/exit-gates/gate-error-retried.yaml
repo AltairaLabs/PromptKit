@@ -1,0 +1,17 @@
+description: retry applies to a step that failed because its gate tool errored.
+pack: pack.yaml
+composition: gated_retry
+input: { task: Fix login. }
+turns:
+  build:
+    - { reply: { workdir: a }, gate: { error: true } }
+    - { reply: { workdir: b }, gate: { output: { failed: 0 } } }
+expect:
+  status: succeeded
+  started: [build]
+  step_output: { build: { workdir: b } }
+  gate_calls:
+    build:
+      - { workdir: a }
+      - { workdir: b }
+  attempts: { build: [failed, succeeded] }

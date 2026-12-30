@@ -75,6 +75,9 @@ func New(exec StepExecutor) *Engine { return NewWithRecorder(exec, nil) }
 // A nil rec is equivalent to calling New(exec).
 func NewWithRecorder(exec StepExecutor, rec Recorder) *Engine {
 	return NewForAttempts(func(ctx context.Context, a *Attempt) (json.RawMessage, error) {
+		if a.Gate != nil {
+			return nil, ErrGateNotRun // exec is not given it
+		}
 		return exec(ctx, a.Step, a.Input)
 	}, rec)
 }
@@ -223,7 +226,7 @@ func (e *Engine) runLeaf(
 	if e.recorder != nil {
 		e.recorder.RecordStepStarted(step.ID, kind, resolvedJSON)
 	}
-	out, attempt, execErr := e.execWithRetry(ctx, step, resolvedJSON)
+	out, attempt, execErr := e.execWithRetry(ctx, step, resolvedJSON, newGate(step, scope))
 	if errors.Is(execErr, ErrStepPending) {
 		return nil, &SuspendedError{Waiting: []WaitingStep{{StepID: step.ID, Attempt: attempt, Err: execErr}}}
 	}
@@ -278,12 +281,14 @@ type NonRetryable interface {
 // inherit retry too. Returns the number of the last attempt made: it counts
 // those of earlier attempts at an enclosing parallel.
 func (e *Engine) execWithRetry(
-	ctx context.Context, step *composition.Step, input json.RawMessage,
+	ctx context.Context, step *composition.Step, input json.RawMessage, gate *Gate,
 ) (json.RawMessage, int, error) {
 	number := 1
 	out, _, err := withRetry(ctx, e.retryAttempts(step), func(bool) (json.RawMessage, error) {
 		number = e.attempts.next(step.ID)
-		a := &Attempt{Step: step, Input: input, Number: number, Deadline: e.deadline, now: e.now, late: e.late}
+		a := &Attempt{
+			Step: step, Input: input, Number: number, Gate: gate, Deadline: e.deadline, now: e.now, late: e.late,
+		}
 		if e.started != nil && a.TimeIsUp() && !e.started(a.Key()) {
 			return nil, ErrStepPending // too late to begin it
 		}

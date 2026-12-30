@@ -55,14 +55,15 @@ const metadataKeyValidatorType = "validator_type"
 // lastUserTurn returns the trailing user message an input guardrail gates on.
 // ok is false when there is no trailing user message: BeforeCall runs once per
 // round inside the tool loop, and rounds after the first end in a tool-result
-// (or assistant) message rather than new user input. Single-sourced so the
+// (or assistant) message rather than new user input. The output of a composition step's
+// exit gate is no user's either. Single-sourced so the
 // eval-backed adapter and the func-backed guardrail cannot drift apart.
 func lastUserTurn(msgs []types.Message) (types.Message, bool) {
 	if len(msgs) == 0 {
 		return types.Message{}, false
 	}
 	last := msgs[len(msgs)-1]
-	if last.Role != roleUser {
+	if last.Role != roleUser || last.Meta[types.MetaGateOutput] != nil {
 		return types.Message{}, false
 	}
 	return last, true

@@ -386,7 +386,8 @@ func (r stepCallRecorder) CheckToolCall(admitted int) error {
 }
 
 // NewCompositionStepExecutor returns an engine.StepExecutor that runs prompt/agent
-// steps as sub-pipelines and tool steps via the registry.
+// steps as sub-pipelines and tool steps via the registry. It runs no exit gates, and
+// fails a step that has one: a CompositionStage runs them.
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor {
 	return func(ctx context.Context, step *composition.Step, input json.RawMessage) (json.RawMessage, error) {
 		// KindBranch, KindParallel and KindForeach are handled by the engine; a leaf executor never receives them.
@@ -394,6 +395,9 @@ func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecuto
 		case composition.KindTool:
 			return deps.executeTool(ctx, step, input, nil)
 		case composition.KindPrompt, composition.KindAgent:
+			if step.Termination != nil && step.Termination.Gate != nil {
+				return nil, engine.ErrGateNotRun
+			}
 			out, _, err := deps.execLLM(ctx, step, input, nil)
 			return out, err
 		default:
@@ -409,19 +413,37 @@ func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecuto
 func (deps CompositionExecutorDeps) executeTool(
 	ctx context.Context, step *composition.Step, input json.RawMessage, holds *stepHolds,
 ) (json.RawMessage, error) {
+	out, _, err := deps.callForStep(ctx, &stepCall{tool: step.Tool, args: input}, holds)
+	return out, err
+}
+
+// stepCall is a call a step makes that no model asked for: a tool step's one call, or an
+// exit gate's.
+type stepCall struct {
+	tool string
+	args json.RawMessage
+	// place tells the call apart from the others of its attempt, in its key and its ID.
+	// Empty for a tool step's, which is the only one.
+	place string
+	gate  bool // it is an exit gate's
+}
+
+// callForStep makes a step's own call: under the workflow's limits, after the approval
+// check, and in the turn's record of calls. text is its result as a model reads it.
+func (deps CompositionExecutorDeps) callForStep(
+	ctx context.Context, c *stepCall, holds *stepHolds,
+) (out json.RawMessage, text string, err error) {
 	if deps.ToolRegistry == nil {
-		return nil, fmt.Errorf("tool %q: tool registry not configured", step.Tool)
+		return nil, "", fmt.Errorf("tool %q: tool registry not configured", c.tool)
 	}
 	// The call holds a slot under the workflow's limits from before it runs
 	// until it is counted, so parallel tool steps cannot both take the last
 	// one (RFC 0020 rule 3).
 	var slot ToolCallReservation
 	if deps.ToolCallRecorder != nil {
-		reserved, err := ReserveToolCallOn(deps.ToolCallRecorder)
-		if err != nil {
-			return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
+		if slot, err = ReserveToolCallOn(deps.ToolCallRecorder); err != nil {
+			return nil, "", fmt.Errorf("tool %q: %w", c.tool, err)
 		}
-		slot = reserved
 	}
 	// The slot is released unless the call ran, a call that panicked
 	// included.
@@ -431,28 +453,30 @@ func (deps CompositionExecutorDeps) executeTool(
 			settleSlot(slot, ran)
 		}
 	}()
-	if err := deps.approveToolStep(ctx, step.Tool, input, holds); err != nil {
-		return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
+	if err = deps.approveToolStep(ctx, c, holds); err != nil {
+		return nil, "", fmt.Errorf("tool %q: %w", c.tool, err)
 	}
-	id := holds.toolStepID(step.Tool, input)
+	id := holds.toolStepID(c)
 	call := tools.ToolCall{
-		Name: step.Tool, Args: input, ID: id, AnswerID: id, Caller: deps.Caller,
-		Origin: deps.CallOrigin.ForCall("", step.Tool, input),
+		Name: c.tool, Args: c.args, ID: id, AnswerID: id, Caller: deps.Caller,
+		Origin: deps.CallOrigin.ForCall(c.place, c.tool, c.args),
 	}
-	res, err := deps.runToolStep(ctx, call, holds)
+	res, err := deps.runToolStep(ctx, call, c, holds)
 	if !errors.Is(err, engine.ErrStepPending) {
-		deps.collected.addCalls(deps.toolStepCall(ctx, &call, res, err))
+		made := deps.toolStepCall(ctx, &call, res, err)
+		made.Gate, text = c.gate, made.Result
+		deps.collected.addCalls(made)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("tool %q: %w", step.Tool, err)
+		return nil, "", fmt.Errorf("tool %q: %w", c.tool, err)
 	}
 	ran = true
 	// What the call presented stays presented, whether or not it failed.
 	deps.collected.add(res.Outputs)
 	if res.Error != "" {
-		return nil, fmt.Errorf("tool %q: %w: %s", step.Tool, errToolFailed, res.Error)
+		return nil, "", fmt.Errorf("tool %q: %w: %s", c.tool, errToolFailed, res.Error)
 	}
-	return res.Content, nil
+	return res.Content, text, nil
 }
 
 // stepToolPolicy returns the per-step tool policy: an agent step's tool loop
@@ -548,7 +572,7 @@ func (deps CompositionExecutorDeps) catalog() *toolset.Catalog {
 // the entry point the tool loop uses, so the result carries the outputs the
 // call presented.
 func (deps CompositionExecutorDeps) runToolStep(
-	ctx context.Context, call tools.ToolCall, holds *stepHolds,
+	ctx context.Context, call tools.ToolCall, c *stepCall, holds *stepHolds,
 ) (*tools.ToolExecutionResult, error) {
 	res, err := deps.executeToolStepCall(ctx, call)
 	if err != nil {
@@ -556,7 +580,7 @@ func (deps CompositionExecutorDeps) runToolStep(
 	}
 	if res.Status == tools.ToolStatusPending {
 		if holds != nil {
-			err := holdToolStep(call.Name, call.Args, holds, res.PendingInfo)
+			err := holdToolStep(c, holds, res.PendingInfo)
 			holds.announce(err)
 			return nil, err
 		}
@@ -569,10 +593,11 @@ func (deps CompositionExecutorDeps) runToolStep(
 // approveToolStep asks the conversation's approval gate about a tool step's call,
 // as a tool loop does before it runs one. It returns nil when the call may run.
 func (deps CompositionExecutorDeps) approveToolStep(
-	ctx context.Context, tool string, input json.RawMessage, holds *stepHolds,
+	ctx context.Context, c *stepCall, holds *stepHolds,
 ) error {
+	tool := c.tool
 	var args map[string]any
-	_ = json.Unmarshal(input, &args) // the registry reports arguments that are no object
+	_ = json.Unmarshal(c.args, &args) // the registry reports arguments that are no object
 	var info *tools.PendingToolInfo
 	switch {
 	case deps.ApprovalGate != nil:
@@ -589,15 +614,19 @@ func (deps CompositionExecutorDeps) approveToolStep(
 	case holds == nil:
 		return &toolStepHeldError{err: ErrCompositionToolNeedsApproval}
 	default:
-		return holdToolStep(tool, input, holds, info)
+		return holdToolStep(c, holds, info)
 	}
 }
 
 // holdToolStep is the error of a tool step whose call waits.
-func holdToolStep(tool string, input json.RawMessage, holds *stepHolds, info *tools.PendingToolInfo) error {
-	pending := tools.PendingToolExecution{ToolName: tool, RawArgs: input, PendingInfo: info}
-	_ = json.Unmarshal(input, &pending.Args)
-	return holds.hold([]tools.PendingToolExecution{pending})
+func holdToolStep(c *stepCall, holds *stepHolds, info *tools.PendingToolInfo) error {
+	pending := tools.PendingToolExecution{ToolName: c.tool, RawArgs: c.args, PendingInfo: info}
+	_ = json.Unmarshal(c.args, &pending.Args)
+	if c.place != "" {
+		origin := tools.CallOrigin{StepAttempt: holds.run.dispatchKey(holds.key)}
+		pending.CallKey = origin.ForCall(c.place, c.tool, c.args).CallKey
+	}
+	return holds.hold([]tools.PendingToolExecution{pending}, c)
 }
 
 // executeToolStepCall runs a tool step's call on the catalog's entry for its
@@ -734,16 +763,21 @@ func (deps CompositionExecutorDeps) execLLM(
 		cfg.HeldCallID = attempt.holds.name
 		// The rounds are numbered anew each time the step goes on.
 		cfg.CallPlace = strconv.Itoa(attempt.holds.pause) + "."
+		if n := gateRuns(attempt); n > 0 {
+			cfg.CallPlace += "g" + strconv.Itoa(n) + "."
+		}
 	}
 
 	policy := stepToolPolicy(step, deps.ToolPolicy, deps.Limits)
+	deps.narrowToPrompt(step, policy)
+	limit := policy.MaxRounds
 	reply, err := attempt.goOn(policy)
 	if err != nil {
 		return nil, nil, stepFailure(step, err)
 	}
 	if reply != nil {
 		out, replyErr := responseToJSON(&Response{Content: reply.GetContent()}, step.OutputSchema != "", step.ID)
-		return out, nil, replyErr
+		return out, attempt.transcript(), replyErr
 	}
 
 	// toolScopeStage runs after PromptAssemblyStage and replaces the prompt
@@ -762,6 +796,10 @@ func (deps CompositionExecutorDeps) execLLM(
 
 	userMsg := types.Message{Role: core.RoleUser, Content: message}
 	res, err := pipe.ExecuteSync(ctx, attempt.input(&userMsg)...)
+	var rounds *core.MaxRoundsError
+	if errors.As(err, &rounds) {
+		rounds.Rounds = limit // a loop that went on had only what was left of it
+	}
 	if res != nil {
 		// The step spent this and its calls presented these, whether or not
 		// the step then failed.
@@ -794,7 +832,19 @@ func (deps CompositionExecutorDeps) execLLM(
 		return nil, nil, errors.New("sub-pipeline produced no response")
 	}
 	out, err := responseToJSON(res.Response, step.OutputSchema != "", step.ID)
-	return out, nil, err
+	return out, res.Messages, err
+}
+
+// narrowToPrompt lowers policy's round limit to the prompt's, where pack limits count: a
+// loop that goes on has what is left of the lower one, and does not start it afresh.
+func (deps CompositionExecutorDeps) narrowToPrompt(step *composition.Step, policy *pipeline.ToolPolicy) {
+	cfg, err := deps.PromptRegistry.LoadConfig(step.PromptTask)
+	if err != nil || cfg.Spec.ToolPolicy == nil || !policy.UsePackLimits {
+		return
+	}
+	if rounds := packspec.Deref(cfg.Spec.ToolPolicy.MaxRounds, 0); rounds > 0 && rounds < policy.MaxRounds {
+		policy.MaxRounds = rounds
+	}
 }
 
 // fillPrompt gives the step's turn the variables of its prompt that input fills, and

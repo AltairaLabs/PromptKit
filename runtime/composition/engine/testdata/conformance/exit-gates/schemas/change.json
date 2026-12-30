@@ -1,0 +1,6 @@
+{
+  "type": "object",
+  "required": ["workdir"],
+  "additionalProperties": false,
+  "properties": { "workdir": { "type": "string" } }
+}

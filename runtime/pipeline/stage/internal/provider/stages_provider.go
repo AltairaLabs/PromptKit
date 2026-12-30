@@ -2156,27 +2156,30 @@ func IntersectInOrder(source, keep []string) []string {
 
 // lastUserMessageText returns the concatenated text of the most
 // recent user message in the slice, or "" when none is found. A message
-// without parts is its Content, as a composition step's input is.
+// without parts is its Content, as a composition step's input is. What a step's exit gate
+// said is no user's.
 func lastUserMessageText(msgs []types.Message) string {
 	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].Role != core.RoleUser {
+		if msgs[i].Role != core.RoleUser || msgs[i].Meta[types.MetaGateOutput] != nil {
 			continue
 		}
-		if len(msgs[i].Parts) == 0 {
-			return msgs[i].Content
-		}
-		var sb strings.Builder
-		for _, p := range msgs[i].Parts {
-			if p.Type == types.ContentTypeText && p.Text != nil {
-				if sb.Len() > 0 {
-					sb.WriteByte(' ')
-				}
-				sb.WriteString(*p.Text)
-			}
-		}
-		return sb.String()
+		return messageText(&msgs[i])
 	}
 	return ""
+}
+
+// messageText is the text of a message's parts, or its Content when it has none.
+func messageText(msg *types.Message) string {
+	if len(msg.Parts) == 0 {
+		return msg.Content
+	}
+	var texts []string
+	for _, p := range msg.Parts {
+		if p.Type == types.ContentTypeText && p.Text != nil {
+			texts = append(texts, *p.Text)
+		}
+	}
+	return strings.Join(texts, " ")
 }
 
 // policy returns the tool policy in force for this turn: the policy this stage

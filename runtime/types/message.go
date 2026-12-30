@@ -272,6 +272,38 @@ const MetaHeldAgain = "_held_again"
 // did not run because the model kept repeating it.
 const MetaCallIgnored = "_call_ignored"
 
+// MetaGateOutput is the Message.Meta key marking a user message that no user wrote: the
+// output of an agent step's exit gate that did not pass (RFC 0021).
+const MetaGateOutput = "_gate_output"
+
+// metaGateCalls is the Message.Meta key of GateCalls (JSON text).
+const metaGateCalls = "_gate_calls"
+
+// GateCalls returns the IDs of the tool calls of this message, which pauses a
+// composition, that are of a step's exit gate (RFC 0021): the runtime made them, not a
+// model.
+func (m *Message) GateCalls() []string {
+	text, _ := m.Meta[metaGateCalls].(string)
+	var ids []string
+	if text == "" || json.Unmarshal([]byte(text), &ids) != nil {
+		return nil
+	}
+	return ids
+}
+
+// SetGateCalls records the IDs GateCalls returns.
+func (m *Message) SetGateCalls(ids []string) {
+	if len(ids) == 0 {
+		return
+	}
+	raw, _ := json.Marshal(ids) // strings always marshal
+	m.Meta = maps.Clone(m.Meta)
+	if m.Meta == nil {
+		m.Meta = map[string]any{}
+	}
+	m.Meta[metaGateCalls] = string(raw)
+}
+
 // metaCallAnswer is the Message.Meta key of a CallAnswer (JSON text).
 const metaCallAnswer = "_call_answer"
 
@@ -337,6 +369,9 @@ type NestedToolCall struct {
 	// Error and ErrorType are its result's, empty when it succeeded.
 	Error     string        `json:"error,omitempty"`
 	ErrorType ToolErrorType `json:"error_type,omitempty"`
+	// Gate marks the call of a composition step's exit gate (RFC 0021), which the runtime
+	// makes to check the step's work. Tool checks leave it out: it is not the agent's.
+	Gate bool `json:"gate,omitempty"`
 }
 
 // NestedToolCalls returns the calls the tool this message is the result of made to

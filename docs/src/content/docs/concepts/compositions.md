@@ -115,9 +115,34 @@ The step's output is the agent's last reply. What it passes to a tool, and what 
 
 `termination: { max_steps: n }` is deprecated (RFC 0020) and limits nothing unless the host sets `UsePackLimits`. Then it narrows the step's round limit, like the prompt's `tool_policy.max_rounds`, and the lowest of the three applies. A step that reaches its round limit fails with an error that matches `sdk.ErrBudgetExhausted`.
 
-PromptKit does not run exit gates (`termination.gate`, RFC 0021). It refuses a pack that uses one when it loads it, so that no step ends without its check.
-
 An `agent` step gets exactly the tools on its own `tools` list, whether or not its prompt lists them. Without a list it gets the tools its prompt lists, and with an empty one (`tools: []`) it gets none. A `prompt` step never has any. A tool on the `blocklist` of the prompt's `tool_policy`, or of the host's policy, is taken away again, whichever list has it: the model is not offered it, and a call to it is refused.
+
+### Exit gates
+
+An `agent` step ends when its model says it is done. An exit gate (`termination.gate`, RFC 0021) checks that first: a tool the runtime calls each time the step would end, and what its output has to be.
+
+```yaml
+- id: build
+  kind: agent
+  prompt_task: coder
+  input: ${input.task}
+  output_schema: schemas/change.json      # { workdir, summary }
+  termination:
+    gate:
+      tool: run_tests
+      args: { workdir: "${candidate.workdir}" }
+      pass: { path: "${gate.output.failed}", op: equals, value: 0 }
+```
+
+- `${candidate}` is what the step would end with: the reply's text, or with an `output_schema` its JSON, whose fields are `${candidate.X}`. `args` and `pass` can also read the input, earlier steps and a `foreach`'s element. `pass` alone can read `${gate.output.X}`.
+- When the gate passes, the step ends. When it does not, the model is sent `{"gate": ..., "passed": false, "output": ...}` with the tool's output, and the same loop goes on. The model does not need the gate's tool on its list, and is not offered it unless it is there.
+- When the tool fails, or `pass` compares a value the output does not have, the step fails, and `retry` applies. A reply that does not conform to the `output_schema` fails it too, because the gate cannot check it.
+- The step's limits hold a gate that never passes. Its rounds count toward the step's round limit, and the gate's calls toward the limits on tool calls. The error then has what the gate last said.
+- The gate's tool is called as a `tool` step's is. It can need an approval, and then the step waits. A rejected call fails the step, and is not retried.
+- With `tool_called`, the gate runs after that tool has. The model may call it again after each failure, so it should do nothing lasting.
+- The turn's record of tool calls marks the gate's (`NestedToolCall.Gate`), and tool checks leave them out: they check what the agent did.
+
+A host that runs an `agent` step on a worker of its own gets the gate in `req.Gate`, and has to run it there. A result without `GatePassed` fails the step.
 
 ### A step's input and its prompt
 
