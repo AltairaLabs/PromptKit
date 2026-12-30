@@ -108,6 +108,8 @@ Four consequences that a flat list hides:
 
 Within a single phase, multiple hooks run in registration order. For decision-based hooks the first non-`Allow` decision short-circuits, with one exception: every chunk interceptor judges every chunk. One that enforces leaves its text (a truncation, a replacement), and the ones after it judge that text, so a truncation cannot pass on text a later guardrail blocks. Only a deny short-circuits. The last firing decides the reply's text, and every firing is recorded: a truncation a later guardrail replaced keeps its own entry in `Validations` and its own `validation.failed` event. A reply blocked mid-stream, truncated or replaced, keeps none of its tool calls: they never run, as on a reply blocked after the call. Every session hook for the event runs, and the registry logs each failure. For eval hooks every registered hook always runs, and a panic in one does not block the others.
 
+Slow guardrails are the exception to running one by one. Before and after a provider call, neighboring hooks that implement `hooks.IndependentHook` and wait for a service, such as judged guardrails, run at the same time. The quick ones among them run first, and one that blocks the call spares the slow ones after it. The outcome is that of running them all in order: the first in order that does not allow the call decides, whichever finishes first, and those still running are canceled. Every other hook runs alone, after all hooks before it and before all hooks after it.
+
 ## Hooks in a realtime session
 
 A realtime duplex conversation (`OpenDuplex` with a streaming config, on a provider such as OpenAI Realtime or Gemini Live) has no rounds. One provider session streams every turn, so the provider hooks run at the points where a session has something to check:
@@ -168,7 +170,7 @@ If you find yourself writing "if this tool, then that hook," the logic probably 
 
 These are not strict requirements. They reflect what tends to go wrong when hooks are written carelessly.
 
-Order hooks fast to slow. Decision-based hooks short-circuit on the first non-`Allow` decision, so cheap checks should run first. They protect expensive ones from running on requests that were already going to be rejected.
+Order hooks fast to slow. Decision-based hooks short-circuit on the first non-`Allow` decision, so cheap checks should run first (independent guardrails are arranged that way for you). They protect expensive ones from running on requests that were already going to be rejected.
 
 ```go
 sdk.WithGuardrail(

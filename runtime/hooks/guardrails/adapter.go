@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"github.com/AltairaLabs/PromptKit/runtime/v2/inference"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
@@ -214,12 +216,28 @@ var (
 	_ hooks.ChunkInterceptor        = (*GuardrailHookAdapter)(nil)
 	_ hooks.ChunkRequestInterceptor = (*GuardrailHookAdapter)(nil)
 	_ hooks.EmitterAware            = (*GuardrailHookAdapter)(nil)
+	_ hooks.IndependentHook         = (*GuardrailHookAdapter)(nil)
 )
 
 // SetEmitter implements hooks.EmitterAware. The provider stage calls this with
 // the conversation's emitter, which is the only path by which a pack-compiled
 // guardrail becomes observable — WithEmitter covers direct construction.
 func (a *GuardrailHookAdapter) SetEmitter(e *events.Emitter) { a.emitter.Store(e) }
+
+// Independent implements hooks.IndependentHook: a guardrail judges what it is given and
+// no other guardrail's outcome, and is slow when its check calls a model or a service
+// (evals.GroupLongRunning, evals.GroupExternal) in the direction it judges.
+func (a *GuardrailHookAdapter) Independent(direction string) (self hooks.ProviderHook, slow bool) {
+	judges := a.direction == direction || a.direction == DirectionBoth
+	if a.direction == "" { // as AfterCall takes it
+		judges = direction == DirectionOutput
+	}
+	if !judges {
+		return a, false // it allows the call at once
+	}
+	groups := evals.DefaultGroupsForType(a.evalType)
+	return a, slices.Contains(groups, evals.GroupLongRunning) || slices.Contains(groups, evals.GroupExternal)
+}
 
 // Name returns the eval type identifier for this guardrail.
 func (a *GuardrailHookAdapter) Name() string { return a.evalType }
@@ -402,14 +420,29 @@ type evalRun struct {
 func (a *GuardrailHookAdapter) evaluateWith(
 	ctx context.Context, evalCtx *evals.EvalContext, enforceTarget *types.Message, run evalRun,
 ) hooks.Decision {
-	params, thresholds := a.evalParams()
-
 	lc := lifecycle{
-		emitter: a.emitter.Load(), name: a.evalType, valType: a.evalType, direction: a.direction,
-		turnIndex: turnIndexOf(evalCtx), validator: a.declaration,
+		id: uuid.NewString(), emitter: a.emitter.Load(), name: a.evalType, valType: a.evalType,
+		direction: a.direction, turnIndex: turnIndexOf(evalCtx), validator: a.declaration,
 		segmentIndex: run.segmentIndex, segmentEnd: run.segmentEnd,
 	}
 	start := lc.start()
+	d := a.evaluateAs(ctx, &lc, start, evalCtx, enforceTarget, run)
+	if !d.Allow {
+		if d.Metadata == nil {
+			d.Metadata = map[string]any{}
+		}
+		d.Metadata[hooks.MetadataKeyValidationID] = lc.id
+		d.OnDiscard = func() { lc.cancel(start) }
+	}
+	return d
+}
+
+// evaluateAs is evaluateWith for the check lc reports, begun at start.
+func (a *GuardrailHookAdapter) evaluateAs(
+	ctx context.Context, lc *lifecycle, start time.Time,
+	evalCtx *evals.EvalContext, enforceTarget *types.Message, run evalRun,
+) hooks.Decision {
+	params, thresholds := a.evalParams()
 
 	// Bounded independently of the pipeline's own idle/execution ceilings: a
 	// handler that blocks on a slow classifier (e.g. topic_policy's backend)
@@ -425,7 +458,7 @@ func (a *GuardrailHookAdapter) evaluateWith(
 
 	// Inference providers the guardrail's handler calls report through the
 	// adapter's emitter.
-	handlerCtx = inference.WithEmitter(handlerCtx, a.emitter.Load())
+	handlerCtx = inference.WithEmitter(handlerCtx, lc.emitter)
 	// A guardrail judges the turn in progress, so a turn-level tool check sees
 	// only this turn's calls: one call on an earlier turn must not block every
 	// later reply (#2927).
@@ -437,6 +470,11 @@ func (a *GuardrailHookAdapter) evaluateWith(
 	// path below. Read once, used on both branches, so "timeout" is recorded
 	// consistently regardless of which one produced the outcome.
 	timedOut := errors.Is(handlerCtx.Err(), context.DeadlineExceeded)
+	if errors.Is(context.Cause(handlerCtx), hooks.ErrSuperseded) {
+		// Another guardrail has blocked the turn: whatever this one came to is not used.
+		lc.cancel(start)
+		return hooks.Allow
+	}
 	if err != nil {
 		// A handler that converts its own failures into a scored EvalResult
 		// (e.g. TopicPolicyHandler's on_error/timeout outcome) never reaches

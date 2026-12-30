@@ -25,6 +25,7 @@ const funcValidatorType = "func"
 // validation.failed for every guardrail, and a second emission would
 // double-count every one.
 type lifecycle struct {
+	id        string // ValidationEventData.ValidationID
 	emitter   *events.Emitter
 	name      string
 	valType   string
@@ -47,6 +48,7 @@ type lifecycle struct {
 func (l lifecycle) start() time.Time {
 	if l.emitter != nil {
 		l.emitter.GuardrailStarted(&events.ValidationEventData{
+			ValidationID:  l.id,
 			ValidatorName: l.name,
 			ValidatorType: l.valType,
 			Direction:     l.direction,
@@ -66,6 +68,7 @@ func (l lifecycle) pass(since time.Time, score *float64) {
 		return
 	}
 	data := &events.ValidationEventData{
+		ValidationID:  l.id,
 		ValidatorName: l.name,
 		ValidatorType: l.valType,
 		Direction:     l.direction,
@@ -79,4 +82,22 @@ func (l lifecycle) pass(since time.Time, score *float64) {
 		data.Score = *score
 	}
 	l.emitter.GuardrailResult(data)
+}
+
+// cancel emits validation.canceled for an evaluation whose result was not used.
+func (l lifecycle) cancel(since time.Time) {
+	if l.emitter == nil {
+		return
+	}
+	l.emitter.GuardrailCanceled(&events.ValidationEventData{
+		ValidationID:  l.id,
+		ValidatorName: l.name,
+		ValidatorType: l.valType,
+		Direction:     l.direction,
+		Duration:      time.Since(since),
+		TurnIndex:     l.turnIndex,
+		Validator:     l.validator,
+		SegmentIndex:  l.segmentIndex,
+		SegmentEnd:    l.segmentEnd,
+	})
 }

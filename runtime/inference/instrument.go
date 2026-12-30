@@ -2,9 +2,11 @@ package inference
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/internal/superseded"
 )
 
 // inferenceCapability is the CapabilityCallData.Capability value stamped on
@@ -49,6 +51,9 @@ func (p *instrumentedProvider) Infer(ctx context.Context, req Request) (Response
 	}
 
 	emitter := EmitterFromContext(ctx)
+	if err != nil && errors.Is(context.Cause(ctx), superseded.Err) {
+		return resp, err // its answer was no longer needed: the provider did not fail
+	}
 	if err != nil {
 		emitter.InferenceCallFailedCtx(ctx, &events.InferenceCallFailedData{
 			CapabilityCallData: events.CapabilityCallData{

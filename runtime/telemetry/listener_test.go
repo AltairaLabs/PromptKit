@@ -1736,3 +1736,44 @@ func TestOTelEventListener_JudgeCallsHaveSpansOfTheirOwn(t *testing.T) {
 		t.Errorf("rude: want an Error status, got %v", got)
 	}
 }
+
+// Checks of one type that run at once have a span each, and one whose result is not used
+// ends as canceled. A firing on a streamed chunk, which has no ID, is the completed
+// reply's check's.
+func TestOTelEventListener_ValidationSpansByID(t *testing.T) {
+	listener, exp, tp := newTestListener(t)
+	listener.StartSession(context.Background(), "s")
+	send := func(kind events.EventType, id string, violations ...string) {
+		listener.OnEvent(&events.Event{Type: kind, Timestamp: time.Now(), SessionID: "s", ExecutionID: "run",
+			Data: &events.ValidationEventData{ValidationID: id, ValidatorName: "judge", ValidatorType: "judge", Violations: violations}})
+	}
+	send(events.EventValidationFailed, "", "cut")
+	send(events.EventValidationStarted, "0")
+	send(events.EventValidationPassed, "0")
+	send(events.EventValidationStarted, "1")
+	send(events.EventValidationStarted, "2")
+	send(events.EventValidationStarted, "3")
+	send(events.EventValidationCanceled, "3")
+	send(events.EventValidationPassed, "1")
+	send(events.EventValidationFailed, "2", "rude")
+	listener.EndSession("s")
+
+	var got []string
+	for _, span := range flushAndGetSpans(t, tp, exp) {
+		if span.Name != "promptkit.eval.judge" {
+			continue
+		}
+		outcome := ""
+		for _, a := range span.Attributes {
+			switch a.Key {
+			case "gen_ai.evaluation.score", "gen_ai.evaluation.explanation", "promptkit.guardrail.canceled":
+				outcome += a.Value.Emit() + " "
+			}
+		}
+		got = append(got, strings.TrimSpace(outcome))
+	}
+	slices.Sort(got)
+	if want := []string{"0 cut", "0 rude", "1", "true"}; !slices.Equal(got, want) {
+		t.Errorf("spans' outcomes = %q, want %q", got, want)
+	}
+}

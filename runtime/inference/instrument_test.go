@@ -3,10 +3,12 @@ package inference_test
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/inference"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -166,4 +168,25 @@ func TestWithEmitter_NilDoesNotReplaceAnOuterEmitter(t *testing.T) {
 	require.NoError(t, err)
 	ev := waitForEvent(t, ch, time.Second)
 	assert.Equal(t, events.EventInferenceCallCompleted, ev.Type)
+}
+
+// A call canceled because its answer is no longer needed is not a failure of the
+// provider. One canceled for any other reason is reported.
+func TestInstrument_SupersededCallIsNotAFailure(t *testing.T) {
+	for name, tc := range map[string]struct {
+		cause    error
+		reported bool
+	}{"superseded": {hooks.ErrSuperseded, false}, "canceled": {errors.New("caller left"), true}} {
+		t.Run(name, func(t *testing.T) {
+			bus := events.NewEventBus()
+			var failed atomic.Int32
+			bus.Subscribe(events.EventInferenceCallFailed, func(*events.Event) { failed.Add(1) })
+			ctx, cancel := context.WithCancelCause(inference.WithEmitter(context.Background(), events.NewEmitter(bus, "", "", "")))
+			cancel(tc.cause)
+			_, err := inference.Instrument(&fakeInferProvider{err: ctx.Err()}, "hf", "huggingface").Infer(ctx, inference.Request{})
+			require.ErrorIs(t, err, context.Canceled)
+			bus.Close() // delivers what was published
+			assert.Equal(t, tc.reported, failed.Load() == 1)
+		})
+	}
 }
