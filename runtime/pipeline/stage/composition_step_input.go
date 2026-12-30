@@ -74,9 +74,14 @@ func jsonOrText(value any) string {
 	if text, ok := value.(string); ok {
 		return text
 	}
+	return jsonText(value)
+}
+
+// jsonText is value as JSON without those escapes. value is one JSON can have.
+func jsonText(value any) string {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	_ = enc.Encode(value) // it was decoded from JSON
+	_ = enc.Encode(value)
 	return strings.TrimSuffix(buf.String(), "\n")
 }

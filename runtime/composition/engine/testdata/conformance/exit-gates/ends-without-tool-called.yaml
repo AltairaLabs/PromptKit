@@ -1,0 +1,16 @@
+description: The gate also runs when the model replies without calling the tool_called tool.
+pack: pack.yaml
+composition: gated_submit
+input: { task: Fix login. }
+turns:
+  build:
+    - { reply: { workdir: a }, gate: { output: { failed: 2, detail: TestLogin failed } } }
+    - { reply: { workdir: b }, calls: submit, gate: { output: { failed: 0 } } }
+expect:
+  status: succeeded
+  started: [build]
+  step_output: { build: { workdir: b } }
+  gate_calls:
+    build:
+      - { workdir: a }
+      - { workdir: b }

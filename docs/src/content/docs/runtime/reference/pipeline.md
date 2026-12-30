@@ -815,7 +815,7 @@ func BudgetTokensFor(p providers.Provider) int
 BudgetTokensFor returns p's context window, or DefaultBudgetTokens when it reports none.
 
 <a name="CheckPausedComposition"></a>
-## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L210>)
+## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L216>)
 
 ```go
 func CheckPausedComposition(comp *composition.Composition, held *types.Message) error
@@ -906,13 +906,13 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L390>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L391>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
 ```
 
-NewCompositionStepExecutor returns an engine.StepExecutor that runs prompt/agent steps as sub\-pipelines and tool steps via the registry.
+NewCompositionStepExecutor returns an engine.StepExecutor that runs prompt/agent steps as sub\-pipelines and tool steps via the registry. It runs no exit gates, and fails a step that has one: a CompositionStage runs them.
 
 <a name="NewFileSchemaResolver"></a>
 ## func [NewFileSchemaResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L24>)

@@ -7,11 +7,13 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/inbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 
@@ -311,7 +313,7 @@ func (e *CompositionValidationError) Error() string {
 // Supports is what the SDK can do for a composition beyond running its steps. durable
 // is the host's word that runs survive a restart.
 func Supports(durable bool) composition.RuntimeSupport {
-	return composition.RuntimeSupport{Events: true, Timeouts: true, Durable: durable}
+	return composition.RuntimeSupport{Events: true, Timeouts: true, Gates: true, Durable: durable}
 }
 
 // validateCompositionSection runs the RFC 0010 composition checks: each
@@ -330,13 +332,14 @@ func validateCompositionSection(p *Pack, durable bool) error {
 	return nil
 }
 
-// validateEventSchemas refuses a pack with an await_event step whose payload_schema
-// cannot be read or compiled, in any of its compositions.
-func validateEventSchemas(p *Pack) error {
+// validateStepSchemas refuses a pack with a step that relies on a schema it cannot have,
+// in any of its compositions: an await_event step whose payload_schema cannot be read or
+// compiled, and an exit gate that reads what is not in its step's output_schema.
+func validateStepSchemas(p *Pack) error {
 	resolve := SchemaResolver(p)
 	for _, name := range slices.Sorted(maps.Keys(p.Compositions)) {
 		if comp := p.Compositions[name]; comp != nil {
-			if err := checkEventSchemas(comp.Steps, resolve); err != nil {
+			if err := checkStepSchemas(comp.Steps, resolve); err != nil {
 				return fmt.Errorf("composition %q: %w", name, err)
 			}
 		}
@@ -353,17 +356,72 @@ func SchemaResolver(p *Pack) func(path string) (json.RawMessage, error) {
 	return stage.NewFileSchemaResolver(filepath.Dir(p.FilePath))
 }
 
-// checkEventSchemas checks the await_event steps of within, nested ones included.
-func checkEventSchemas(within []*composition.Step, resolve func(string) (json.RawMessage, error)) error {
+// checkStepSchemas checks the steps of within, nested ones included.
+func checkStepSchemas(within []*composition.Step, resolve func(string) (json.RawMessage, error)) error {
 	for _, step := range within {
 		if step.Kind == composition.KindAwaitEvent {
 			if _, err := inbox.StepWait(step, resolve); err != nil {
 				return fmt.Errorf("step %q: %w", step.ID, err)
 			}
 		}
-		if err := checkEventSchemas(composition.NestedSteps(step), resolve); err != nil {
+		if err := checkGateSchema(step, resolve); err != nil {
+			return fmt.Errorf("step %q: %w", step.ID, err)
+		}
+		if err := checkStepSchemas(composition.NestedSteps(step), resolve); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// checkGateSchema checks that each ${candidate.X} of a step's exit gate is in its
+// output_schema (RFC 0021 rule 3).
+func checkGateSchema(step *composition.Step, resolve func(string) (json.RawMessage, error)) error {
+	if step.Termination == nil || step.OutputSchema == "" || resolve == nil {
+		return nil
+	}
+	paths := engine.CandidatePaths(step.Termination.Gate)
+	if len(paths) == 0 {
+		return nil
+	}
+	raw, err := resolve(step.OutputSchema)
+	if err != nil {
+		return fmt.Errorf("output_schema %q: %w", step.OutputSchema, err)
+	}
+	var shape any
+	if err := json.Unmarshal(raw, &shape); err != nil {
+		return fmt.Errorf("output_schema %q: %w", step.OutputSchema, err)
+	}
+	for _, path := range paths {
+		if !schemaHas(shape, path) {
+			return fmt.Errorf("termination.gate reads ${candidate.%s}, which is not in output_schema %q",
+				strings.Join(path, "."), step.OutputSchema)
+		}
+	}
+	return nil
+}
+
+// schemaHas reports whether a value of schema can have something at path. A schema that
+// describes its value in other ways than by properties may: it is not looked into.
+func schemaHas(shape any, path []string) bool {
+	if allowed, plain := shape.(bool); plain {
+		return allowed
+	}
+	fields, ok := shape.(map[string]any)
+	if !ok {
+		return false
+	}
+	if len(path) == 0 {
+		return true
+	}
+	properties, _ := fields["properties"].(map[string]any)
+	if next, listed := properties[path[0]]; listed {
+		return schemaHas(next, path[1:])
+	}
+	for _, other := range []string{"$ref", "allOf", "anyOf", "oneOf"} {
+		if fields[other] != nil {
+			return true
+		}
+	}
+	return false
 }

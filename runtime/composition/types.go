@@ -97,6 +97,11 @@ type TimeoutModifier = packspec.StepModifiersTimeout
 // flattens it exactly as this hand-written type already did.
 type Predicate = packspec.Predicate
 
+// ExitGate is a check an agent step has to pass before it ends (RFC 0021).
+//
+// Generated from the schema: an ALIAS for packspec.ExitGate.
+type ExitGate = packspec.ExitGate
+
 // compareOps is the set of valid comparison operators.
 var compareOps = map[string]bool{
 	"equals": true, "not_equals": true,

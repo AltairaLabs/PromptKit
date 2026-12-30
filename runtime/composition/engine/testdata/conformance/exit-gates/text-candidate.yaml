@@ -1,0 +1,14 @@
+description: Without an output_schema, the candidate is the reply's text.
+pack: pack.yaml
+composition: gated_text
+input: { task: Fix login. }
+turns:
+  build:
+    - { reply: Done., gate: { output: { failed: 0 } } }
+expect:
+  status: succeeded
+  started: [build]
+  step_output: { build: Done. }
+  gate_calls:
+    build:
+      - { report: Done., task: Fix login. }

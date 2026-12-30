@@ -439,7 +439,7 @@ func EncodeEvalWhen(when *EvalWhen) map[string]any
 EncodeEvalWhen is the inverse of DecodeEvalWhen: it renders promptkit's when\-conditions into the spec's open \`when\` object, for building an eval programmatically. A nil or empty EvalWhen yields nil.
 
 <a name="ExtractToolsOffered"></a>
-## func [ExtractToolsOffered](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L190>)
+## func [ExtractToolsOffered](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L191>)
 
 ```go
 func ExtractToolsOffered(messages []types.Message) []string
@@ -469,7 +469,7 @@ Precedence:
 An expression that does not resolve, or resolves to something non\-numeric, yields no sample.
 
 <a name="ExtractWorkflowExtras"></a>
-## func [ExtractWorkflowExtras](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L262>)
+## func [ExtractWorkflowExtras](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L267>)
 
 ```go
 func ExtractWorkflowExtras(messages []types.Message) map[string]any
@@ -609,7 +609,7 @@ func SamplePercentage(e *EvalDef) float64
 SamplePercentage returns the sampling percentage, defaulting to DefaultSamplePercentage when unset.
 
 <a name="SeedBudgetMetadata"></a>
-## func [SeedBudgetMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L93-L95>)
+## func [SeedBudgetMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L94-L96>)
 
 ```go
 func SeedBudgetMetadata(metadata map[string]any, messages []types.Message, latencyMs *int64) map[string]any
@@ -897,7 +897,7 @@ type EvalContext struct {
 ```
 
 <a name="BuildEvalContext"></a>
-### func [BuildEvalContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L22-L28>)
+### func [BuildEvalContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L23-L29>)
 
 ```go
 func BuildEvalContext(messages []types.Message, turnIndex int, sessionID string, promptID string, metadata map[string]any) *EvalContext
@@ -908,7 +908,7 @@ BuildEvalContext constructs an EvalContext from a message history snapshot. It e
 This is the canonical way to build an EvalContext outside of a live conversation. The SDK's Evaluate uses it, as does PromptArena.
 
 <a name="BuildGuardrailEvalContext"></a>
-### func [BuildGuardrailEvalContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L67-L69>)
+### func [BuildGuardrailEvalContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L68-L70>)
 
 ```go
 func BuildGuardrailEvalContext(messages []types.Message, currentOutput string, metadata map[string]any) *EvalContext
@@ -2048,7 +2048,7 @@ func CurrentTurnToolCalls(evalCtx *EvalContext) []ToolCallRecord
 CurrentTurnToolCalls returns the calls in evalCtx.ToolCalls made in the current turn: those whose TurnIndex, the index of the assistant message that made the call \(see ExtractToolCalls\), is at or after the last user message in evalCtx.Messages. With no user message in Messages the turn boundary cannot be seen, and every call is returned.
 
 <a name="ExtractToolCalls"></a>
-### func [ExtractToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L237>)
+### func [ExtractToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/evals/context.go#L238>)
 
 ```go
 func ExtractToolCalls(messages []types.Message) []ToolCallRecord

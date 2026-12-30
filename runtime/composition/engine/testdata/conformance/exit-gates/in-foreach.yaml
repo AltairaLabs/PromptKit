@@ -1,0 +1,20 @@
+description: A gate in a foreach reads its own iteration's candidate and element.
+pack: pack.yaml
+composition: gated_foreach
+input: { services: [{ name: api, suite: unit }, { name: web, suite: browser }] }
+turns:
+  "builds[api]":
+    - { reply: { workdir: api-1 }, gate: { output: { failed: 1 } } }
+    - { reply: { workdir: api-2 }, gate: { output: { failed: 0 } } }
+  "builds[web]":
+    - { reply: { workdir: web-1 }, gate: { output: { failed: 0 } } }
+expect:
+  status: succeeded
+  started: ["builds[api]", "builds[web]"]
+  step_output: { builds: { changes: [{ workdir: api-2 }, { workdir: web-1 }] } }
+  gate_calls:
+    "builds[api]":
+      - { workdir: api-1, suite: unit }
+      - { workdir: api-2, suite: unit }
+    "builds[web]":
+      - { workdir: web-1, suite: browser }

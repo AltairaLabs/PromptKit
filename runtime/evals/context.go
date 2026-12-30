@@ -2,6 +2,7 @@ package evals
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -243,9 +244,13 @@ func ExtractToolCalls(messages []types.Message) []ToolCallRecord {
 		if messages[i].Role != "assistant" {
 			continue
 		}
+		gates := messages[i].GateCalls()
 		for _, tc := range messages[i].ToolCalls {
 			result := results[call]
 			call++
+			if slices.Contains(gates, tc.ID) {
+				continue // an exit gate's: it checked the agent's work
+			}
 			if result != nil && result.Meta[types.MetaHeldAgain] != nil {
 				continue // the message that makes it again counts
 			}
@@ -343,13 +348,16 @@ func buildToolCallRecord(tc types.MessageToolCall, turnIndex int, resultMsg *typ
 	return record
 }
 
-// nestedCallRecords is the records of the nested calls msg carries.
+// nestedCallRecords is the records of the nested calls msg carries, an exit gate's aside.
 func nestedCallRecords(turnIndex int, msg *types.Message) []ToolCallRecord {
 	if msg == nil {
 		return nil
 	}
 	var records []ToolCallRecord
 	for _, call := range msg.NestedToolCalls() {
+		if call.Gate {
+			continue // it checked the agent's work, and is not part of it
+		}
 		records = append(records, ToolCallRecord{
 			TurnIndex: turnIndex, ToolName: call.Name, Arguments: parseJSONArgs(call.Args),
 			Result: call.Result, Error: call.Error, ErrorType: call.ErrorType,

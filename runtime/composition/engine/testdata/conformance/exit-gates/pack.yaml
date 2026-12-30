@@ -1,0 +1,111 @@
+# Shared pack for the RFC 0021 fixtures. Each fixture names one composition.
+id: exit-gates-conformance
+name: exit gates conformance
+version: 1.0.0
+template_engine: { version: v1, syntax: "{{variable}}" }
+
+tools:
+  run_tests:  { name: run_tests, description: "Run the tests in a directory." }
+  write_file: { name: write_file, description: "Write a file." }
+  submit:     { name: submit, description: "Say that the work is done." }
+
+prompts:
+  coder: { id: coder, name: Coder, version: 1.0.0, tools: [write_file, submit], system_template: "Make the change you are given." }
+  alert: { id: alert, name: Alert, version: 1.0.0, system_template: "Report that the change is late." }
+
+compositions:
+  gated:
+    version: 1
+    steps:
+      - id: build
+        kind: agent
+        prompt_task: coder
+        input: "${input.task}"
+        output_schema: schemas/change.json
+        termination: &tests
+          gate:
+            tool: run_tests
+            args: { workdir: "${candidate.workdir}" }
+            pass: { path: "${gate.output.failed}", op: equals, value: 0 }
+
+  gated_retry:
+    version: 1
+    steps:
+      - id: build
+        kind: agent
+        prompt_task: coder
+        input: "${input.task}"
+        output_schema: schemas/change.json
+        termination: *tests
+        modifiers: { retry: {} }
+
+  gated_text:
+    version: 1
+    steps:
+      - id: build
+        kind: agent
+        prompt_task: coder
+        input: "${input.task}"
+        termination:
+          gate:
+            tool: run_tests
+            args: { report: "${candidate}", task: "${input.task}" }
+            pass: { path: "${gate.output.failed}", op: equals, value: 0 }
+
+  gated_submit:
+    version: 1
+    steps:
+      - id: build
+        kind: agent
+        prompt_task: coder
+        input: "${input.task}"
+        output_schema: schemas/change.json
+        termination:
+          tool_called: submit
+          gate:
+            tool: run_tests
+            args: { workdir: "${candidate.workdir}" }
+            pass: { path: "${gate.output.failed}", op: equals, value: 0 }
+
+  gate_tool_listed:
+    version: 1
+    steps:
+      - id: build
+        kind: agent
+        prompt_task: coder
+        input: "${input.task}"
+        tools: [write_file, run_tests]
+        output_schema: schemas/change.json
+        termination: *tests
+
+  gated_foreach:
+    version: 1
+    steps:
+      - id: builds
+        kind: foreach
+        items: "${input.services}"
+        as: service
+        key: "${service.name}"
+        step:
+          kind: agent
+          prompt_task: coder
+          input: "${service.name}"
+          output_schema: schemas/change.json
+          termination:
+            gate:
+              tool: run_tests
+              args: { workdir: "${candidate.workdir}", suite: "${service.suite}" }
+              pass: { path: "${gate.output.failed}", op: equals, value: 0 }
+        reduce: { strategy: append, into: changes }
+
+  gated_timeout:
+    version: 1
+    steps:
+      - id: build
+        kind: agent
+        prompt_task: coder
+        input: "${input.task}"
+        output_schema: schemas/change.json
+        termination: *tests
+        modifiers: { timeout: { seconds: 60, on_timeout: late } }
+      - { id: late, kind: prompt, prompt_task: alert }

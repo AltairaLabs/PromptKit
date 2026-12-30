@@ -200,7 +200,17 @@ When a `prompt` or `agent` step's `input` is written as an object, a key that na
 | Have a tool on the blocklist of a step's prompt, or of the host's policy | the model is no longer offered it. It was, and a call was refused | nothing |
 | Read the warnings of `ValidatePack` | a placeholder with no declared variable in a step's prompt, and a step's tool on its prompt's blocklist, are warned of | declare the variable, or remove the tool |
 
-The embedded schema is now PromptPack v1.12.0. It also defines exit gates (`termination.gate`, RFC 0021). PromptKit does not run them, and refuses a pack that uses one. The same goes for the `team` step (RFC 0022).
+The embedded schema is now PromptPack v1.12.0. It also defines [exit gates](/concepts/compositions/#exit-gates) (`termination.gate`, RFC 0021), which PromptKit runs, and the `team` step (RFC 0022), which it does not: it refuses a pack that uses one.
+
+### Compositions: exit gates
+
+A composition with an [exit gate](/concepts/compositions/#exit-gates) runs in the SDK. A host with its own way of running compositions has to say that it can.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Validate packs for a runtime of your own (`ValidateCompositionsForRuntime`) | one with a gate is refused | set `composition.RuntimeSupport.Gates` once your runtime runs steps with `stage.CompositionStage`, or runs `Attempt.Gate` itself |
+| Run `agent` steps on your own workers with a step executor | a step that has a gate fails | run `req.Gate`, and set `GatePassed` on the result |
+| Have a pack tool that declares no `parameters` | it takes any arguments. It could not be called | nothing |
 
 ### Compositions: `MaxCostUSD` bounds the whole composition
 

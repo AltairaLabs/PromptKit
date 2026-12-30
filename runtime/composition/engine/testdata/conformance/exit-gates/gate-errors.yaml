@@ -1,0 +1,15 @@
+description: A gate tool that errors fails the step, and nothing is sent back to the model.
+pack: pack.yaml
+composition: gated
+input: { task: Fix login. }
+turns:
+  build:
+    - { reply: { workdir: a }, gate: { error: true } }
+    - { reply: { workdir: b }, gate: { output: { failed: 0 } } }
+expect:
+  status: failed
+  failed_step: build
+  started: [build]
+  gate_calls:
+    build:
+      - { workdir: a }

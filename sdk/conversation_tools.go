@@ -17,6 +17,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/pack"
 	sdktools "github.com/AltairaLabs/PromptKit/sdk/v2/tools"
 )
 
@@ -346,7 +347,7 @@ func (c *Conversation) toolDescriptorFor(name string) (*tools.ToolDescriptor, er
 	if packTool == nil {
 		return nil, markSentinel(fmt.Errorf("tool %q not found in pack", name), ErrToolNotInPack)
 	}
-	paramsJSON, err := json.Marshal(packTool.Parameters)
+	paramsJSON, err := pack.ToolInputSchema(packTool)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal tool schema: %w", err)
 	}

@@ -1,0 +1,14 @@
+description: A denied gate call fails the step, which is not retried.
+pack: pack.yaml
+composition: gated_retry
+input: { task: Fix login. }
+turns:
+  build:
+    - { reply: { workdir: a }, gate: { denied: true, held_seconds: 60 } }
+    - { reply: { workdir: b }, gate: { output: { failed: 0 } } }
+expect:
+  status: failed
+  failed_step: build
+  attempts: { build: [failed] }
+  started: [build]
+  gate_calls: { build: [] }

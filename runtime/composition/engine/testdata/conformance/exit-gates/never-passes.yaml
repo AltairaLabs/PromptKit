@@ -1,0 +1,15 @@
+description: A gate that never passes is bounded by the runtime's limit.
+pack: pack.yaml
+composition: gated
+input: { task: Fix login. }
+reply_limit: 2
+turns:
+  build:
+    - { reply: { workdir: a }, gate: { output: { failed: 2, detail: TestLogin failed } } }
+    - { reply: { workdir: b }, gate: { output: { failed: 2, detail: TestLogin failed } } }
+    - { reply: { workdir: c }, gate: { output: { failed: 2, detail: TestLogin failed } } }
+expect:
+  status: failed
+  failed_step: build
+  failed_reason: budget_exhausted
+  started: [build]

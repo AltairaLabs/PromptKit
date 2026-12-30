@@ -1,0 +1,16 @@
+description: The model is offered the gate tool when the step lists it, and the gate still runs.
+pack: pack.yaml
+composition: gate_tool_listed
+input: { task: Fix login. }
+turns:
+  build:
+    - { reply: { workdir: a }, gate: { output: { failed: 0 } } }
+expect:
+  status: succeeded
+  started: [build]
+  step_output: { build: { workdir: a } }
+  gate_calls:
+    build:
+      - { workdir: a }
+  model_calls:
+    build: { system: Make the change you are given., user: Fix login., tools: [write_file, run_tests] }

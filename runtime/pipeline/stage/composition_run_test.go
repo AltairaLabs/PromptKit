@@ -455,7 +455,7 @@ func TestCompositionRun_WhatIsStored(t *testing.T) {
 	require.NoError(t, err)
 	hold := (&stepHolds{run: run, key: "s#1"}).hold([]tools.PendingToolExecution{
 		{CallID: "c", ToolName: "pay", RawArgs: json.RawMessage(`{"to":"an`)},
-	})
+	}, nil)
 	run.record("s#1", nil, []types.Message{
 		{Role: core.RoleAssistant, Reasoning: &types.ReasoningTrace{Text: "secret thoughts"}},
 	}, hold)

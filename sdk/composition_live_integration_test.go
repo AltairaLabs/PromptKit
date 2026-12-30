@@ -42,6 +42,8 @@ const compositionLivePack = `{
 			"system_template": "Reply with exactly the text you are given and nothing else."},
 		"publisher": {"id": "publisher", "name": "Publisher", "version": "1.0.0", "tools": ["publish_advisory"],
 			"system_template": "You are given verdicts on security alerts. Call publish_advisory once, with the ids of the alerts that are reachable and no others. Then say in one sentence what you published."},
+		"slogans": {"id": "slogans", "name": "Slogans", "version": "1.0.0",
+			"system_template": "Reply with one short slogan and nothing else. When a check of your slogan does not pass, reply with a better one."},
 		"greeter": {"id": "greeter", "name": "Greeter", "version": "1.0.0",
 			"variables": [{"name": "name", "type": "string", "required": true}, {"name": "facts", "type": "object", "required": true}],
 			"system_template": "Write one sentence that greets {{name}} and names the city in these facts: {{facts}}"},
@@ -53,6 +55,7 @@ const compositionLivePack = `{
 			"parameters": {"type": "object", "properties": {"alert_id": {"type": "string"}}, "required": ["alert_id"]}},
 		"publish_advisory": {"name": "publish_advisory", "description": "Publishes an advisory for the alerts.",
 			"parameters": {"type": "object", "properties": {"alert_ids": {"type": "array", "items": {"type": "string"}}}, "required": ["alert_ids"]}},
+		"check_slogan": {"name": "check_slogan", "description": "Checks a slogan."},
 		"record": {"name": "record", "description": "Keeps what the run came to.", "parameters": {"type": "object", "properties": {}}}
 	},
 	"compositions": {
@@ -81,6 +84,11 @@ const compositionLivePack = `{
 			{"id": "after", "kind": "tool", "tool": "find_usage", "depends_on": ["essay"], "args": {"alert_id": "none"}},
 			{"id": "record", "kind": "tool", "tool": "record", "depends_on": ["essay", "short"],
 			 "args": {"short": "${short.output}"}}]},
+		"gated": {"version": 1, "steps": [
+			{"id": "slogan", "kind": "agent", "prompt_task": "slogans", "input": "A slogan for a museum by the sea.",
+			 "termination": {"gate": {"tool": "check_slogan", "args": {"slogan": "${candidate}"},
+				"pass": {"path": "${gate.output.missing_words}", "op": "equals", "value": 0}}}},
+			{"id": "record", "kind": "tool", "tool": "record", "args": {"slogan": "${slogan.output}"}}]},
 		"filled": {"version": 1, "steps": [
 			{"id": "greet", "kind": "prompt", "prompt_task": "greeter", "input": {"name": "${input.name}", "facts": "${input.facts}"}},
 			{"id": "record", "kind": "tool", "tool": "record", "args": {"greeting": "${greet.output}"}}]}
@@ -306,6 +314,31 @@ func TestLive_CompositionFillsAPrompt(t *testing.T) {
 			require.NoError(t, err)
 			assert.Contains(t, h.record["greeting"], "Ana")
 			assert.Contains(t, h.record["greeting"], "Lisbon")
+		})
+	}
+}
+
+// A step with an exit gate (RFC 0021) ends only when the gate passes. The model learns
+// what is wrong with its reply from the gate alone.
+func TestLive_CompositionExitGate(t *testing.T) {
+	for _, c := range compositionLiveCases() {
+		t.Run(c.name, func(t *testing.T) {
+			h := newCompositionHost(t, c)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			conv := h.open("gated")
+			checks := 0
+			conv.OnTool("check_slogan", func(args map[string]any) (any, error) {
+				checks++
+				if strings.Contains(strings.ToLower(args["slogan"].(string)), "zanzibar") {
+					return map[string]any{"missing_words": 0}, nil
+				}
+				return map[string]any{"missing_words": 1, "detail": "the slogan has to have the word Zanzibar"}, nil
+			})
+			_, err := conv.Send(ctx, "{}")
+			require.NoError(t, err)
+			assert.Contains(t, h.record["slogan"], "Zanzibar")
+			assert.Equal(t, 2, checks)
 		})
 	}
 }

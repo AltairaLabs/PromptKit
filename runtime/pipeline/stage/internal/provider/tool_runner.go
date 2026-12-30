@@ -1234,11 +1234,16 @@ func (r *ToolRunner) NewTurn(history []types.Message, maxRounds int) *ToolTurn {
 // turn's user message. A call
 // answered with a refusal (over the cap, or a tool the model may not call)
 // did not run and is not counted toward the cap, as planRound does not count
-// it. The calls their tools made count as well.
+// it. The calls their tools made count as well, and so do those of a composition step's
+// exit gate that did not pass.
 func (t *ToolTurn) countTurnCalls(history []types.Message) {
 	start := -1
 	for i := len(history) - 1; i >= 0; i-- {
 		if history[i].Role == core.RoleUser {
+			if history[i].Meta[types.MetaGateOutput] != nil {
+				t.toolCallsExecuted++ // an exit gate's call, in the middle of the turn
+				continue
+			}
 			start = i
 			break
 		}

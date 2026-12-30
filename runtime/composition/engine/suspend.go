@@ -46,6 +46,10 @@ type Attempt struct {
 	// nothing. It returns an outcome that was recorded before the Deadline, and an error
 	// matching ErrStepPending otherwise.
 	Deadline time.Time
+	// Gate is the exit gate of an agent step (RFC 0021), nil without one. The step may
+	// end only once it has passed: the executor calls its tool each time the step would
+	// end, and goes on with the step when Gate.Passed says no.
+	Gate *Gate
 
 	inTime bool
 	late   bool             // whatever now says

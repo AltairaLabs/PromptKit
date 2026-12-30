@@ -74,7 +74,7 @@ func Load(path string, opts ...LoadOptions) (*Pack, error) {
 	// RFC 0019: the schemas of the events its compositions wait for, which are
 	// beside the pack.
 	if !options.NoCompositions {
-		if err := validateEventSchemas(pack); err != nil {
+		if err := validateStepSchemas(pack); err != nil {
 			return nil, err
 		}
 	}
@@ -141,6 +141,18 @@ func ToPromptRegistry(p *Pack) *prompt.Registry {
 	return prompt.NewRegistryWithRepository(repo)
 }
 
+// noParameters is the input schema of a tool the pack declares no parameters for: an
+// object, of whatever a caller gives it.
+const noParameters = `{"type":"object","properties":{}}`
+
+// ToolInputSchema is the JSON Schema of a pack tool's arguments.
+func ToolInputSchema(tool *Tool) (json.RawMessage, error) {
+	if tool.Parameters == nil {
+		return json.RawMessage(noParameters), nil
+	}
+	return json.Marshal(tool.Parameters)
+}
+
 // ToToolRepository builds a memory.ToolRepository from the pack so the SDK uses
 // the same tools.Registry as Arena. Pack tools are registered with mode "local"
 // as a placeholder; the host binds the real execution mode.
@@ -148,7 +160,7 @@ func ToToolRepository(p *Pack) *memory.ToolRepository {
 	repo := memory.NewToolRepository()
 
 	for name, tool := range p.Tools {
-		paramsJSON, err := json.Marshal(tool.Parameters)
+		paramsJSON, err := ToolInputSchema(tool)
 		if err != nil {
 			continue
 		}

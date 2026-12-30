@@ -1,0 +1,12 @@
+description: A step's timeout includes the time its gate call is held.
+pack: pack.yaml
+composition: gated_timeout
+input: { task: Fix login. }
+turns:
+  build:
+    - { reply: { workdir: a }, gate: { output: { failed: 0 }, held_seconds: 120 } }
+outputs: { late: reported }
+expect:
+  status: succeeded
+  started: [build, late]
+  step_output: { late: reported }

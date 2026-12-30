@@ -60,7 +60,10 @@ func collectRefRoots(v any) []string {
 // inside one. Steps nested in s have their own.
 func ReferencedSteps(s *Step) []string {
 	roots := collectRefRoots([]any{StepInputValue(s), s.Args, predicatePaths(s.Predicate), s.Items})
+	if gate := gateOf(s); gate != nil {
+		roots = append(roots, GateReferences(gate)...)
+	}
 	roots = slices.DeleteFunc(roots, func(root string) bool { return root == inputRefRoot })
 	slices.Sort(roots)
-	return roots
+	return slices.Compact(roots)
 }
