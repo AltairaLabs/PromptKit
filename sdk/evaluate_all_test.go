@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -120,8 +121,14 @@ func TestEvaluateAll_SessionEvals(t *testing.T) {
 	}
 }
 
-// eaBusy is a check that uses the machine, and keeps count of how many run at once.
-type eaBusy struct{ now, most atomic.Int32 }
+// eaBusy is a check that uses the machine, and keeps count of how many run at once. Each
+// waits until want have run together, so that they do on a loaded machine too.
+type eaBusy struct {
+	now, most atomic.Int32
+	want      int32
+	together  chan struct{}
+	once      sync.Once
+}
 
 func (*eaBusy) Type() string { return "busy" }
 func (b *eaBusy) Eval(context.Context, *evals.EvalContext, map[string]any) (*evals.EvalResult, error) {
@@ -129,7 +136,14 @@ func (b *eaBusy) Eval(context.Context, *evals.EvalContext, map[string]any) (*eva
 	defer b.now.Add(-1)
 	for most := b.most.Load(); now > most && !b.most.CompareAndSwap(most, now); most = b.most.Load() {
 	}
-	time.Sleep(2 * time.Millisecond)
+	if now >= b.want {
+		b.once.Do(func() { close(b.together) })
+	}
+	select {
+	case <-b.together:
+	case <-time.After(3 * time.Second):
+	}
+	time.Sleep(2 * time.Millisecond) // for one too many to show
 	return &evals.EvalResult{Type: "busy"}, nil
 }
 
@@ -141,7 +155,7 @@ func TestEvaluateAll_AtOnce(t *testing.T) {
 		opts []EvaluateAllOption
 		most int32
 	}{{nil, 16}, {[]EvaluateAllOption{EvaluateAtOnce(3)}, 3}} {
-		busy := &eaBusy{}
+		busy := &eaBusy{want: tt.most, together: make(chan struct{})}
 		registry := evals.NewEvalTypeRegistry()
 		registry.Register(busy)
 		judge := &eaJudge{want: n * 2, full: make(chan struct{})}
