@@ -507,7 +507,16 @@ func (e *queueExecutor) ExecuteStep(
 }
 ```
 
-`req.Key`, such as `<run>/builds[api]#2`, names one attempt at one step for good. Use it to spot a repeat. The tools the step calls are given it too, as `ToolCall.StepAttempt` in a handler registered with `OnToolCall` or `OnToolAsyncCall`, approved calls included, and as `ToolCall.Origin.StepAttempt` in a `tools.CallExecutor`.
+`req.Key`, such as `<run>/builds[api]#2`, names one attempt at one step for good. Use it to spot a repeat. The tools the step calls are given two keys, approved calls included:
+
+| In a handler (`OnToolCall`, `OnToolAsyncCall`) | In a `tools.CallExecutor` | Names |
+|---|---|---|
+| `ToolCall.StepAttempt` | `ToolCall.Origin.StepAttempt` | the attempt, as `req.Key` does. All its calls have it |
+| `ToolCall.CallKey` | `ToolCall.Origin.CallKey` | this one call, such as `<run>/builds[api]#2/call-1.3.1-0f5a9c1e2b3d4c5e` |
+
+A tool that should skip a call it has already had compares `CallKey`. An approved call has the key it was held under. A key does not protect against a retry, because the new attempt and its calls have new ones: a tool that must act only once has to know the work by its arguments, such as a release ID.
+
+A host that runs a step's tool calls itself puts `req.Origin` on each. For a `tool` step it has the call's key. For the calls of an `agent` step, get one with `req.Origin.ForCall(place, tool, args)`, with a `place` that differs for each call of the attempt.
 
 1. `Send` hands over every step that is ready, then returns with the unfinished ones in `resp.PendingSteps()`. Steps handed over as pending do not count toward `Limits.ForeachConcurrency`, so the host's queue decides how many run at once.
 2. When some have ended, call `conv.Resume(ctx)`. The executor is asked again about every attempt, and answers from its journal. One `Resume` serves any number of finished steps, so batch them for a large `foreach`.

@@ -111,6 +111,9 @@ type PendingToolCall struct {
 	// the handler that runs it once approved (sdk.ToolCall). Empty outside a
 	// composition.
 	StepAttempt string `json:"step_attempt,omitempty"`
+
+	// CallKey is the call's own key in that attempt (sdk.ToolCall.CallKey).
+	CallKey string `json:"call_key,omitempty"`
 }
 
 // PendingStore persists tool calls awaiting human approval.

@@ -14,7 +14,10 @@
 package tools
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -503,10 +506,42 @@ type CallOrigin struct {
 	// ConversationID is the conversation the call is made in.
 	ConversationID string
 	// StepAttempt names the attempt at a composition's step that makes the call,
-	// within its run: "<run>/builds[api]#2" (the RFC 0019 dispatch key). Another
-	// attempt has another, so a tool that is given the same one twice, for the
-	// same call, can tell a repeat. Empty outside a composition.
+	// within its run: "<run>/builds[api]#2" (the RFC 0019 dispatch key). All calls of
+	// the attempt have it. Empty outside a composition.
 	StepAttempt string
+	// CallKey names this one call of the attempt, as in
+	// "<run>/builds[api]#2/call-1.3.1-0f5a9c1e2b3d4c5e" (the RFC 0019 call key). No other
+	// call of the run has it, and the call has the same one when it is sent again, as
+	// after an approval: a tool that is given one twice can tell a repeat. A retry of the
+	// step makes new calls, with other keys. Empty outside a composition.
+	CallKey string
+}
+
+// ForCall is o for one call of the step attempt that StepAttempt names: it sets
+// CallKey. place tells apart the calls the attempt makes, as the round and the
+// position in it do, and is empty when it makes one, as a tool step does. The tool and
+// its arguments are in the key too: an attempt that is run again may make another call
+// in the same place. Outside a composition it returns o as it is.
+//
+// PromptKit does this for the calls it runs. A host that runs a step itself
+// (runtime/composition/steps) does it for that step's calls.
+func (o CallOrigin) ForCall(place, tool string, args json.RawMessage) CallOrigin {
+	if o.StepAttempt == "" {
+		return o
+	}
+	var value any
+	decoder := json.NewDecoder(bytes.NewReader(args))
+	decoder.UseNumber() // an ID can have more digits than a float64
+	if decoder.Decode(&value) == nil {
+		args, _ = json.Marshal(value) // the same, however the model spaced and ordered it
+	}
+	const digits = 16
+	sum := sha256.Sum256([]byte(tool + "\x00" + string(args)))
+	if place != "" {
+		place += "-"
+	}
+	o.CallKey = o.StepAttempt + "/call-" + place + hex.EncodeToString(sum[:])[:digits]
+	return o
 }
 
 // ToolResult represents the result of a tool execution

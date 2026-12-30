@@ -39,7 +39,9 @@ type ToolRunnerConfig struct {
 	Caller   types.Caller
 	// Origin is the run, session and conversation the calls are made in
 	// (ProviderConfig.CallOrigin).
-	Origin       tools.CallOrigin
+	Origin tools.CallOrigin
+	// CallPlace is ProviderConfig.CallPlace.
+	CallPlace    string
 	ToolGrants   func() []string
 	DescribeTool func(*tools.ToolDescriptor) *tools.ToolDescriptor
 }
@@ -363,11 +365,10 @@ func (r *ToolRunner) runToolCalls(
 			}
 		}
 
+		ref := rr
+		ref.place = fmt.Sprintf("%s%d.%d", r.Config.CallPlace, rr.Round, idx+1)
 		g.Go(func() error {
-			decision := refused
-			decision.made = newNestedCalls()
-			result := r.executeSingleToolCall(gctx, toolCall, rr, decision)
-			decision.made.endInto(&result)
+			result := r.runRoundCall(gctx, toolCall, ref, refused)
 			// However it was answered (the blocklist, a hook or the refusal), a
 			// call the round refuses did not run, and no budget counts it.
 			_, result.unavailable = refused.refusal(toolCall.Name)
@@ -385,6 +386,19 @@ func (r *ToolRunner) runToolCalls(
 
 	r.countRound(resultSlots, gate)
 	return resultSlots, cmp.Or(stop, gate.stopped()), nil
+}
+
+// runRoundCall runs one of a round's calls, and ends the calls it makes itself.
+func (r *ToolRunner) runRoundCall(
+	ctx context.Context, call types.MessageToolCall, rr RoundRef, decision RoundDecision,
+) toolCallResult {
+	decision.made = newNestedCalls()
+	result := r.executeSingleToolCall(ctx, call, rr, decision)
+	decision.made.endInto(&result)
+	if result.pending != nil {
+		result.pending.CallKey = r.registryCall(call, rr).Origin.CallKey
+	}
+	return result
 }
 
 // countRound reports what actually ran for the workflow's tool-call limit:
@@ -704,7 +718,7 @@ func (r *ToolRunner) executeSingleToolCall(
 	// The registry admits the call under ToolPolicy.MaxCallsPerMinute once its
 	// own checks pass, immediately before the executor runs it.
 	admission := r.callRateAdmission(toolCall)
-	call := r.registryCall(toolCall)
+	call := r.registryCall(toolCall, rr)
 	if refused.made != nil {
 		call.CallTool = r.toolCaller(toolCall.ID, rr, refused)
 		call.Shortened = r.shortened
@@ -791,8 +805,8 @@ func (r *ToolRunner) toolRequest(toolCall types.MessageToolCall, tool *tools.Too
 }
 
 // registryCall is the registry request for a tool call: the call with the
-// conversation's caller and the run, session and conversation it is made in.
-func (r *ToolRunner) registryCall(toolCall types.MessageToolCall) tools.ToolCall {
+// conversation's caller, its key, and the run, session and conversation it is made in.
+func (r *ToolRunner) registryCall(toolCall types.MessageToolCall, rr RoundRef) tools.ToolCall {
 	answerID := toolCall.ID
 	if r.Config.HeldCallID != nil {
 		var args map[string]any
@@ -801,7 +815,7 @@ func (r *ToolRunner) registryCall(toolCall types.MessageToolCall) tools.ToolCall
 	}
 	return tools.ToolCall{
 		Name: toolCall.Name, Args: toolCall.Args, ID: toolCall.ID, AnswerID: answerID,
-		Caller: r.caller(), Origin: r.Config.Origin,
+		Caller: r.caller(), Origin: r.Config.Origin.ForCall(rr.place, toolCall.Name, toolCall.Args),
 	}
 }
 

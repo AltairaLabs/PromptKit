@@ -119,6 +119,7 @@ type durableRun struct {
 	clocks    map[string]time.Time
 	worked    map[string]int // seconds of work each step has done
 	toolCalls map[string]int
+	callKeys  []string // of the tool calls that ran
 }
 
 func (r *durableRun) SupportsStreaming() bool { return false }
@@ -171,6 +172,9 @@ func (r *durableRun) openPR(_ context.Context, call ToolCall) (any, error) {
 	r.toolCalls[step]++
 	keys := r.keys[step]
 	assert.Equal(r.t, keys[len(keys)-1], call.StepAttempt, "the dispatch key the tool was given")
+	assert.True(r.t, strings.HasPrefix(call.CallKey, call.StepAttempt+"/"), "the call key %q", call.CallKey)
+	assert.NotContains(r.t, r.callKeys, call.CallKey, "another call has this call key")
+	r.callKeys = append(r.callKeys, call.CallKey)
 	return "opened", nil
 }
 

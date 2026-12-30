@@ -738,7 +738,8 @@ var _ = mxRegister(&mxFeature{
 		for i := range calls { // a composition's step also names its attempt, under a run's random ID
 			if obs.env.is("composition") {
 				assert.Regexp(t, `^[^/]+/[^/]+#1$`, calls[i].Origin.StepAttempt)
-				calls[i].Origin.StepAttempt = ""
+				assert.Contains(t, calls[i].Origin.CallKey, calls[i].Origin.StepAttempt+"/call")
+				calls[i].Origin.StepAttempt, calls[i].Origin.CallKey = "", ""
 			}
 		}
 		assert.Equal(t, []mxObsvOrigin{{Caller: mxObsvCaller,

@@ -22,9 +22,12 @@ func (r *ToolRunner) toolCaller(parentID string, rr RoundRef, round RoundDecisio
 	rr.nested, rr.ParentCallID = true, parentID
 	var made atomic.Int64
 	return func(ctx context.Context, name string, args json.RawMessage) tools.CalledToolResult {
+		n := int(made.Add(1))
 		call := WithArguments([]types.MessageToolCall{{
-			ID: fmt.Sprintf("%s.%d", parentID, made.Add(1)), Name: name, Args: args,
+			ID: fmt.Sprintf("%s.%d", parentID, n), Name: name, Args: args,
 		}}, false)[0]
+		rr := rr
+		rr.place = fmt.Sprintf("%s.%d", rr.place, n)
 		if !round.made.start() {
 			return tools.CalledToolResult{MessageToolResult: tools.ErrorResult(call.ID, name, errCallReturned)}
 		}

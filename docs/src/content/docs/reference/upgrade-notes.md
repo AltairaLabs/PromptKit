@@ -253,6 +253,8 @@ An `await_event` step waits until the host delivers an event with `Conversation.
 
 `sdk.WithStepExecutor` has the host run a composition's steps, on workers of its own for example, and keep their results. A run can then outlast the process. See [Running steps elsewhere](/concepts/compositions/#running-steps-elsewhere).
 
+A tool called in a step can read which attempt called it (`ToolCall.StepAttempt`) and a key of this one call (`ToolCall.CallKey`), to tell a repeat.
+
 `ResumeWorkflow` can now resume a workflow whose first turn is paused. For one with nothing saved, its error matches `sdk.ErrWorkflowNotStarted`. The text is unchanged.
 
 ### Checks: tool checks see the calls a composition's steps make

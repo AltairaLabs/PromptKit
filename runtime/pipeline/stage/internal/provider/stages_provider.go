@@ -368,8 +368,14 @@ type ProviderConfig struct {
 	// are made in. The stage puts it on every tool call it hands the registry
 	// (tools.ToolCall.Origin), so an executor that stores media for a call,
 	// such as a mock tool storing its file outputs, files it under them. A
-	// field left empty is passed empty.
+	// field left empty is passed empty. For a composition's step, the stage gives each
+	// call a CallKey of its own.
 	CallOrigin tools.CallOrigin
+
+	// CallPlace, when set, starts the place of each call in its step attempt
+	// (tools.CallOrigin.ForCall), which is otherwise its round and position in it. A
+	// composition sets it to tell the rounds after a pause from those before.
+	CallPlace string
 
 	// BlockedMessage, when set, chooses the text a guardrail's block replaces
 	// a turn with (BlockedMessageFunc). Nil keeps the guardrail's message.
@@ -538,6 +544,9 @@ type RoundRef struct {
 	// the ID of the call they are made for.
 	nested       bool
 	ParentCallID string
+	// place is where the call being run is among those of its step attempt
+	// (tools.CallOrigin.ForCall).
+	place string
 	// messageID is the stable id of the round's reply (types.MetaMessageID),
 	// set before it streams: its text elements carry it, and the reply is
 	// stored under it.
@@ -652,6 +661,7 @@ func (s *ProviderStage) runner() *ToolRunner {
 			HeldCallID:      s.config.HeldCallID,
 			Caller:          s.config.Caller,
 			Origin:          s.config.CallOrigin,
+			CallPlace:       s.config.CallPlace,
 			ToolGrants:      s.config.ToolGrants,
 			DescribeTool:    s.config.DescribeTool,
 		}

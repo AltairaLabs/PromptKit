@@ -64,6 +64,8 @@ type PendingToolExecution struct {
 	// StepAttempt names the attempt at a composition's step that made the call
 	// (CallOrigin.StepAttempt). Empty outside a composition.
 	StepAttempt string `json:"step_attempt,omitempty"`
+	// CallKey is the call's own key (CallOrigin.CallKey).
+	CallKey string `json:"call_key,omitempty"`
 }
 
 // ErrToolsPending is returned by the provider stage when one or more tool calls
