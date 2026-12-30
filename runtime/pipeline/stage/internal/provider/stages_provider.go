@@ -924,6 +924,11 @@ func (s *ProviderStage) Process(
 	if len(accumulated.upstreamErrors) > 0 {
 		return core.ForwardUpstreamErrors(ctx, accumulated.upstreamErrors, output)
 	}
+	// The same goes for a turn that is over, by its deadline or the caller: that ends the
+	// input too, wherever it had got to, and leaves no error on it.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	logger.Debug("ProviderStage accumulated input",
 		"messages", len(accumulated.messages),
