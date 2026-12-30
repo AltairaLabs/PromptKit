@@ -1,0 +1,11 @@
+description: Numbers and booleans are inserted as JSON.
+pack: pack.yaml
+composition: typed
+input: { count: 3, urgent: true }
+outputs: { count: done }
+expect:
+  status: succeeded
+  started: [count]
+  step_output: { count: done }
+  model_calls:
+    count: { system: "Count: 3. Urgent: true.", user: null, tools: [] }

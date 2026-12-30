@@ -58,6 +58,9 @@ type TurnState struct {
 	// merge logic.
 	Variables map[string]string
 
+	// inputVariables: see SetInputVariables.
+	inputVariables map[string]string
+
 	// SystemPrompt is the rendered system prompt for this Turn. Set by
 	// TemplateStage on first execution. Mutable: Arena's instruction
 	// stages may append to it between TemplateStage and ProviderStage.
@@ -240,7 +243,8 @@ func SetCallerTurn(t *TurnState, index int) {
 }
 
 // PromptVariables is the variables the turn's prompt is rendered with: its template's
-// defaults, then those of its fragments, then the turn's own.
+// defaults, then those of its fragments, then the turn's own, then those of a composition
+// step's input.
 func PromptVariables(t *TurnState) map[string]string {
 	merged := map[string]string{}
 	if t == nil {
@@ -251,7 +255,22 @@ func PromptVariables(t *TurnState) map[string]string {
 		maps.Copy(merged, t.Template.FragmentVars)
 	}
 	maps.Copy(merged, t.Variables)
+	maps.Copy(merged, t.inputVariables)
 	return merged
+}
+
+// SetInputVariables records the values a composition step's input gives variables of its
+// prompt (RFC 0023). They win over every other source of the variable, an empty one
+// satisfies a required variable, and the text goes into the prompt as it is: a
+// placeholder in it is not filled. The composition executor owns this.
+func SetInputVariables(t *TurnState, values map[string]string) { t.inputVariables = values }
+
+// InputVariables returns the values SetInputVariables recorded.
+func InputVariables(t *TurnState) map[string]string {
+	if t == nil {
+		return nil
+	}
+	return t.inputVariables
 }
 
 // NewTurnState constructs a fresh, empty TurnState.

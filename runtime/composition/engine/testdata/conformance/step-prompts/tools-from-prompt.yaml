@@ -1,0 +1,11 @@
+description: A step with no tools list gets its prompt's tools, less any on the blocklist.
+pack: pack.yaml
+composition: tools_absent
+input: { task: Fix it. }
+outputs: { work: done }
+expect:
+  status: succeeded
+  started: [work]
+  step_output: { work: done }
+  model_calls:
+    work: { system: "Do the work you are given.", user: Fix it., tools: [read_file] }

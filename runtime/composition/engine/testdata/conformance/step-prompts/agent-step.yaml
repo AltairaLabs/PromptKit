@@ -1,0 +1,11 @@
+description: The input rules apply to agent steps too.
+pack: pack.yaml
+composition: agent_input
+input: { name: Ana, topic: launch }
+outputs: { greet: hello }
+expect:
+  status: succeeded
+  started: [greet]
+  step_output: { greet: hello }
+  model_calls:
+    greet: { system: "Greet [Ana] in a calm tone.", user: { topic: launch }, tools: [] }

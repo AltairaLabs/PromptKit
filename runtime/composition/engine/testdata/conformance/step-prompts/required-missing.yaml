@@ -1,0 +1,11 @@
+description: A required variable with no value fails the step before the model is called.
+pack: pack.yaml
+composition: required_missing
+input: { tone: warm }
+outputs: { greet: hello }
+expect:
+  status: failed
+  failed_step: greet
+  started: [greet]
+  model_calls:
+    greet: null

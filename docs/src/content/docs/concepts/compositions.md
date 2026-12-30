@@ -96,6 +96,8 @@ Runs a sub-pipeline (prompt assembly and one LLM call) for the named `prompt_tas
 
 In the SDK, a `prompt` or `agent` step runs its `prompt_task`'s `validators` as guardrails, as `sdk.Open` runs the opened prompt's, alongside the hooks and guardrails the host added once. A validator that blocks replaces the step's output with its message, or with the text `sdk.WithBlockedMessage` chooses. A validator that cannot be built fails the open.
 
+How the step's `input` reaches the model is under [A step's input and its prompt](#a-steps-input-and-its-prompt).
+
 ### `agent`
 
 Runs a sub-pipeline with tools and an LLM tool loop. The loop ends when the model replies without a tool call, when `tool_called` fires, or at the host's agent-step round limit, `sdk.Limits.AgentStepMaxRounds`, which defaults to the tool-loop limit (`sdk.Limits.MaxRounds`, default 50). A lower `MaxRounds` set with `sdk.WithToolPolicy` wins. `termination` is optional, and `termination: {}` is the same as none.
@@ -113,7 +115,35 @@ The step's output is the agent's last reply. What it passes to a tool, and what 
 
 `termination: { max_steps: n }` is deprecated (RFC 0020) and limits nothing unless the host sets `UsePackLimits`. Then it narrows the step's round limit, like the prompt's `tool_policy.max_rounds`, and the lowest of the three applies. A step that reaches its round limit fails with an error that matches `sdk.ErrBudgetExhausted`.
 
-An `agent` step gets exactly the tools on its own `tools` list, whether or not its prompt lists them. Without a list it gets the tools its prompt lists, and with an empty one (`tools: []`) it gets none. A `prompt` step never has any. The prompt's `tool_policy` still applies, so a tool on its `blocklist` does not run.
+An `agent` step gets exactly the tools on its own `tools` list, whether or not its prompt lists them. Without a list it gets the tools its prompt lists, and with an empty one (`tools: []`) it gets none. A `prompt` step never has any. A tool on the `blocklist` of the prompt's `tool_policy`, or of the host's policy, is taken away again, whichever list has it: the model is not offered it, and a call to it is refused.
+
+### A step's input and its prompt
+
+The input of a `prompt` or `agent` step goes to one of two places (RFC 0023):
+
+- **An object fills variables.** When `input` is written as an object, each key that names a variable the prompt declares gives it its value. The other keys are sent together as the user message, as one JSON object.
+- **A string is the user message**, even when it is a reference that resolves to an object. So the pack shows which variables a step fills, whatever the run-time data has in it.
+
+```yaml
+- id: merge
+  kind: agent
+  prompt_task: merger                         # declares verdicts and approver
+  input:
+    verdicts: ${review.output.verdicts}       # fills {{verdicts}}, as JSON
+    approver: ${approval.output.approver}     # fills {{approver}}
+    note: ${input.note}                       # no such variable: the user message
+```
+
+- The step's value wins over any other source of the variable: its `default`, `sdk.WithVariables`, `SetVar` or a variable provider.
+- A number has the precision of a 64-bit float, in the prompt and in the message. Pass a long numeric ID as a string.
+- A string goes into the prompt as it is, and any other value as JSON. A `{{placeholder}}` inside a value is text: it is not filled.
+- A value that does not fit the variable's `type` or `validation`, or a required variable with no value, fails the step before the model is called, and `retry` does not repeat it. An empty string is a value. The error matches `prompt.ErrVariableValue` for a value that does not fit.
+- `{{input}}` means nothing special. It needs a declared variable called `input`.
+- A step with no user message, because every key fills a variable or it has no input, starts the model's turn with `Begin.`, as providers do not answer without one.
+
+What fills a variable is part of the system prompt, where a model gives it more weight. Send text from outside as the user message.
+
+A step that a host runs elsewhere has the whole resolved input in `req.Input`. The host fills the prompt itself. Do not give a step's data to `sdk.WithVariables` for this: a `{{placeholder}}` in such a value is filled, so text from outside could read another variable. Send it as the message.
 
 ### `tool`
 

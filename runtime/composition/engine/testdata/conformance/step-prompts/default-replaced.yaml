@@ -1,0 +1,11 @@
+description: A value from input replaces the variable's default.
+pack: pack.yaml
+composition: all_declared
+input: { name: Ana, tone: "" }
+outputs: { greet: hello }
+expect:
+  status: succeeded
+  started: [greet]
+  step_output: { greet: hello }
+  model_calls:
+    greet: { system: "Greet [Ana] in a  tone.", user: null, tools: [] }

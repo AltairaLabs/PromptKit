@@ -1129,6 +1129,7 @@ func (p *Pack) validateCompositions(
 		Supports:    supports,
 	}
 	res := composition.ValidateAll(p.Compositions, avail)
+	res.Warnings = append(res.Warnings, p.stepPromptWarnings()...)
 
 	referenced := map[string]bool{}
 	if p.Workflow != nil {
@@ -1157,6 +1158,69 @@ func (p *Pack) validateCompositions(
 		}
 	}
 	return res
+}
+
+// stepPromptWarnings are RFC 0023's: a prompt that a composition's step runs has a
+// placeholder no variable is declared for, so the step can only run if the host supplies
+// it, and a step lists a tool its prompt's blocklist takes away again.
+func (p *Pack) stepPromptWarnings() []string {
+	var warnings []string
+	for _, name := range slices.Sorted(maps.Keys(p.Compositions)) {
+		composition.EachStep(p.Compositions[name], func(s *composition.Step) {
+			if pr := p.Prompts[s.PromptTask]; pr != nil {
+				at := fmt.Sprintf("compositions[%q].steps[%q]", name, s.ID)
+				warnings = append(warnings, p.stepPromptFindings(at, s, pr)...)
+			}
+		})
+	}
+	return warnings
+}
+
+// stepPromptFindings are the warnings for one step, which runs pr.
+func (p *Pack) stepPromptFindings(at string, s *composition.Step, pr *PackPrompt) []string {
+	var warnings []string
+	for _, placeholder := range p.undeclaredPlaceholders(pr) {
+		warnings = append(warnings, fmt.Sprintf("%s: prompt %q has the placeholder {{%s}}, "+
+			"but declares no variable %q", at, s.PromptTask, placeholder, placeholder))
+	}
+	if pr.ToolPolicy == nil {
+		return warnings
+	}
+	for _, tool := range s.Tools {
+		if slices.Contains(pr.ToolPolicy.Blocklist, tool) {
+			warnings = append(warnings, fmt.Sprintf(
+				"%s: tool %q is on the blocklist of prompt %q, so the step does not get it", at, tool, s.PromptTask))
+		}
+	}
+	return warnings
+}
+
+// undeclaredPlaceholders are the names in a prompt's placeholders, its fragments' and
+// model overrides' included, that it declares no variable for. A workflow artifact's needs none.
+func (p *Pack) undeclaredPlaceholders(pr *PackPrompt) []string {
+	declared := map[string]bool{}
+	for _, v := range pr.Variables {
+		if v != nil {
+			declared[v.Name] = true
+		}
+	}
+	texts := []string{pr.SystemTemplate}
+	for _, model := range slices.Sorted(maps.Keys(pr.ModelOverrides)) {
+		if o := pr.ModelOverrides[model]; o != nil {
+			texts = append(texts, o.SystemTemplate, o.SystemTemplatePrefix, o.SystemTemplateSuffix)
+		}
+	}
+	var undeclared []string
+	text := expandFragmentPlaceholders(strings.Join(texts, "\n"), p.Fragments)
+	for _, found := range fragmentRefPlaceholder.FindAllString(text, -1) {
+		name := strings.Trim(found, "{}")
+		_, fragment := p.Fragments[name]
+		if declared[name] || fragment || strings.HasPrefix(name, "artifacts.") || slices.Contains(undeclared, name) {
+			continue
+		}
+		undeclared = append(undeclared, name)
+	}
+	return undeclared
 }
 
 // toolKeys returns the pack's tool names.

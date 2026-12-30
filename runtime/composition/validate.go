@@ -285,6 +285,14 @@ func walkStep(s, in *Step, fn func(s, in *Step)) {
 	}
 }
 
+// EachStep calls fn for every step of c, the branches of a parallel and the inner step of
+// a foreach included. The inner step has the ID "<foreach>.step".
+func EachStep(c *Composition, fn func(*Step)) {
+	if c != nil {
+		forEachStep(c.Steps, fn)
+	}
+}
+
 // forEachStep walks every step including the nested ones.
 func forEachStep(steps []*Step, fn func(*Step)) {
 	for _, s := range steps {

@@ -1,0 +1,11 @@
+description: A string input is the user message, even if it resolves to an object whose key matches a declared variable.
+pack: pack.yaml
+composition: string_input
+input: { person: { name: Ana } }
+outputs: { greet: hello }
+expect:
+  status: succeeded
+  started: [greet]
+  step_output: { greet: hello }
+  model_calls:
+    greet: { system: "Greet nobody.", user: { name: Ana }, tools: [] }

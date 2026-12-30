@@ -1,0 +1,11 @@
+description: A step does not get a tool that is on its prompt's blocklist.
+pack: pack.yaml
+composition: tools_blocked
+input: { task: Fix it. }
+outputs: { work: done }
+expect:
+  status: succeeded
+  started: [work]
+  step_output: { work: done }
+  model_calls:
+    work: { system: "Do the work you are given.", user: Fix it., tools: [open_pr] }

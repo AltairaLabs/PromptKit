@@ -1,0 +1,11 @@
+description: Keys that name no declared variable are sent together as one JSON object in the user message.
+pack: pack.yaml
+composition: some_declared
+input: { name: Ana, topic: launch, days: 3 }
+outputs: { greet: hello }
+expect:
+  status: succeeded
+  started: [greet]
+  step_output: { greet: hello }
+  model_calls:
+    greet: { system: "Greet [Ana] in a calm tone.", user: { topic: launch, days: 3 }, tools: [] }

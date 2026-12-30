@@ -1,0 +1,12 @@
+description: The input rules apply to each parallel branch.
+pack: pack.yaml
+composition: in_parallel
+input: { first: Ana, second: { name: Bo } }
+outputs: { first: hello Ana, second: hello }
+expect:
+  status: succeeded
+  started: [first, second]
+  step_output: { greetings: { texts: { first: hello Ana, second: hello } } }
+  model_calls:
+    first: { system: "Greet [Ana] in a calm tone.", user: null, tools: [] }
+    second: { system: "Greet nobody.", user: { name: Bo }, tools: [] }

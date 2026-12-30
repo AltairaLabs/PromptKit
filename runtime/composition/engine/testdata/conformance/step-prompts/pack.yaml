@@ -1,0 +1,143 @@
+# Shared pack for the RFC 0023 fixtures. Each fixture names one composition.
+id: step-prompts-conformance
+name: step prompts conformance
+version: 1.0.0
+template_engine: { version: v1, syntax: "{{variable}}" }
+
+tools:
+  read_file: { name: read_file, description: "Read a file." }
+  open_pr:   { name: open_pr, description: "Open a pull request." }
+  deploy:    { name: deploy, description: "Deploy a service." }
+
+prompts:
+  greeter:
+    id: greeter
+    name: Greeter
+    version: 1.0.0
+    variables:
+      - { name: name, type: string, required: true }
+      - { name: tone, type: string, required: false, default: calm }
+    system_template: "Greet [{{name}}] in a {{tone}} tone."
+  optional:
+    id: optional
+    name: Optional
+    version: 1.0.0
+    variables:
+      - { name: name, type: string, required: false, default: nobody }
+    system_template: "Greet {{name}}."
+  strict:
+    id: strict
+    name: Strict
+    version: 1.0.0
+    variables:
+      - { name: name, type: string, required: true, validation: { min_length: 1 } }
+    system_template: "Greet {{name}}."
+  counter:
+    id: counter
+    name: Counter
+    version: 1.0.0
+    variables:
+      - { name: count, type: number, required: true }
+      - { name: urgent, type: boolean, required: true }
+    system_template: "Count: {{count}}. Urgent: {{urgent}}."
+  report:
+    id: report
+    name: Report
+    version: 1.0.0
+    variables:
+      - { name: verdicts, type: object, required: true }
+    system_template: "{{verdicts}}"
+  worker:
+    id: worker
+    name: Worker
+    version: 1.0.0
+    tools: [read_file, deploy]
+    tool_policy: { blocklist: [deploy] }
+    system_template: "Do the work you are given."
+
+compositions:
+  all_declared:
+    version: 1
+    steps:
+      - { id: greet, kind: prompt, prompt_task: greeter, input: { name: "${input.name}", tone: "${input.tone}" } }
+
+  some_declared:
+    version: 1
+    steps:
+      - { id: greet, kind: prompt, prompt_task: greeter, input: { name: "${input.name}", topic: "${input.topic}", days: "${input.days}" } }
+
+  agent_input:
+    version: 1
+    steps:
+      - { id: greet, kind: agent, prompt_task: greeter, input: { name: "${input.name}", topic: "${input.topic}" } }
+
+  string_input:
+    version: 1
+    steps:
+      - { id: greet, kind: prompt, prompt_task: optional, input: "${input.person}" }
+
+  required_only:
+    version: 1
+    steps:
+      - { id: greet, kind: prompt, prompt_task: greeter, input: { name: "${input.name}" } }
+
+  required_missing:
+    version: 1
+    steps:
+      - { id: greet, kind: prompt, prompt_task: greeter, input: { tone: "${input.tone}" } }
+
+  validated:
+    version: 1
+    steps:
+      - { id: greet, kind: prompt, prompt_task: strict, input: { name: "${input.name}" } }
+
+  typed:
+    version: 1
+    steps:
+      - { id: count, kind: prompt, prompt_task: counter, input: { count: "${input.count}", urgent: "${input.urgent}" } }
+
+  object_value:
+    version: 1
+    steps:
+      - { id: report, kind: prompt, prompt_task: report, input: { verdicts: "${input.verdicts}" } }
+
+  in_foreach:
+    version: 1
+    steps:
+      - id: greetings
+        kind: foreach
+        items: "${input.people}"
+        as: person
+        key: "${person.name}"
+        step: { kind: prompt, prompt_task: greeter, input: { name: "${person.name}", topic: "${person.topic}" } }
+        reduce: { strategy: append, into: texts }
+
+  in_parallel:
+    version: 1
+    steps:
+      - id: greetings
+        kind: parallel
+        branches:
+          - { id: first, kind: prompt, prompt_task: greeter, input: { name: "${input.first}" } }
+          - { id: second, kind: prompt, prompt_task: optional, input: "${input.second}" }
+        reduce: { strategy: barrier, into: texts }
+
+  tools_listed:
+    version: 1
+    steps:
+      - { id: work, kind: agent, prompt_task: worker, tools: [open_pr], input: "${input.task}" }
+
+  tools_absent:
+    version: 1
+    steps:
+      - { id: work, kind: agent, prompt_task: worker, input: "${input.task}" }
+
+  tools_empty:
+    version: 1
+    steps:
+      - { id: work, kind: agent, prompt_task: worker, tools: [], input: "${input.task}" }
+
+  tools_blocked:
+    version: 1
+    steps:
+      - { id: work, kind: agent, prompt_task: worker, tools: [open_pr, deploy], input: "${input.task}" }

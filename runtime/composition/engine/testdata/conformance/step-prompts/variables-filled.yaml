@@ -1,0 +1,11 @@
+description: An object input fills the declared variables, and adds no user message when every key is declared.
+pack: pack.yaml
+composition: all_declared
+input: { name: Ana, tone: warm }
+outputs: { greet: hello }
+expect:
+  status: succeeded
+  started: [greet]
+  step_output: { greet: hello }
+  model_calls:
+    greet: { system: "Greet [Ana] in a warm tone.", user: null, tools: [] }

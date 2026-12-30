@@ -57,17 +57,18 @@ const stepToolsPack = `{
 
 // An agent step gets the tools its own list names, and no others: not needing its
 // prompt to list them, and not getting those only the prompt lists. What the prompt
-// blocks stays blocked.
+// blocks it does not get.
 func TestComposition_AgentStepToolsAreItsOwn(t *testing.T) {
 	const blocked = `, "tool_policy": {"blocklist": ["open_pr"]}`
 	for name, tt := range map[string]struct {
 		policy, call string
+		offered      []string
 		ran          []string
 		reply        string
 	}{
-		"listed by the step alone":   {"", "open_pr", []string{"open_pr"}, "opened"},
-		"listed by the prompt alone": {"", "search", nil, "not available"},
-		"blocked by the prompt":      {blocked, "open_pr", nil, "blocked"},
+		"listed by the step alone":   {"", "open_pr", []string{"open_pr"}, []string{"open_pr"}, "opened"},
+		"listed by the prompt alone": {"", "search", []string{"open_pr"}, nil, "not available"},
+		"blocked by the prompt":      {blocked, "open_pr", nil, nil, "Mock response"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "st.pack.json")
@@ -82,7 +83,7 @@ func TestComposition_AgentStepToolsAreItsOwn(t *testing.T) {
 			}
 			resp, err := conv.Send(boundedContext(t), `{"pr": "7"}`)
 			require.NoError(t, err)
-			assert.Equal(t, []string{"open_pr"}, p.offered)
+			assert.Equal(t, tt.offered, p.offered)
 			assert.Equal(t, tt.ran, ran)
 			assert.Contains(t, string(resp.CompositionOutput()), tt.reply)
 		})
@@ -102,7 +103,7 @@ func TestComposition_AgentStepWithoutAToolsList(t *testing.T) {
 	}{
 		"no list":            {"", `["search"]`, "", []string{"search"}, "ran search"},
 		"no list, a pattern": {"", `["sea*"]`, "", []string{"search"}, "ran search"},
-		"no list, blocked":   {"", `["search"]`, `, "tool_policy": {"blocklist": ["search"]}`, []string{"search"}, "blocked"},
+		"no list, blocked":   {"", `["search"]`, `, "tool_policy": {"blocklist": ["search"]}`, nil, "Mock response"},
 		"empty list":         {`, "tools": []`, `["search"]`, "", nil, "Mock response"}, // sent no tools to call
 		"list of its own":    {listed, `["search"]`, "", []string{"open_pr"}, "not available"},
 	} {

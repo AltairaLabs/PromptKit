@@ -7,16 +7,16 @@
 # or report the fixture to the spec.
 #
 # TestSpecConformance (runtime/composition/engine/conformance_test.go) runs
-# foreach, and TestDurableConformance (sdk/composition_conformance_test.go) runs
-# durable-compositions. The spec does not put them in a release, so they are
-# pinned to a commit of its main branch.
+# foreach, and the SDK runs durable-compositions (TestDurableConformance) and
+# step-prompts (TestStepPromptConformance). The spec does not put them in a
+# release, so they are pinned to a commit of its main branch.
 #
 # Usage: scripts/fetch-conformance-fixtures.sh [DEST_DIR]
 #
 set -euo pipefail
 
-COMMIT="0a81872b0f81b4592a3e9fec6717cfc00064f879"
-SUITES=(foreach durable-compositions)
+COMMIT="631d627dc2930574908a7f34330b9624fc905f95"
+SUITES=(foreach durable-compositions step-prompts)
 
 DEST="${1:-runtime/composition/engine/testdata/conformance}"
 URL="https://codeload.github.com/AltairaLabs/promptpack-spec/tar.gz/${COMMIT}"

@@ -188,6 +188,18 @@ An `agent` step with no `tools` list was offered no tools. It now gets the tools
 | Have an `agent` step with `tools: []`, in a pack compiled or rewritten with an earlier version | the empty list was left out of the compiled pack, so the step reads as having no list and gets the prompt's tools | compile the pack again with a compiler built on this version, or check that the compiled pack has `"tools": []` |
 | Call `toolset.ComputeStep` for such a step | it offers what `StepTools` lists, as before | set `StepInputs.UsePromptTools` to offer the prompt's tools |
 
+### Compositions: a step's object input fills its prompt's variables
+
+When a `prompt` or `agent` step's `input` is written as an object, a key that names a variable its prompt declares now fills that variable. All of the object used to be sent as the user message. See [a step's input and its prompt](/concepts/compositions/#a-steps-input-and-its-prompt).
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Have an object `input` with a key named as a variable of the step's prompt | the value moves from the user message to the prompt, and wins over the host's | rename the key or the variable to keep it in the message |
+| Fill such a variable with a value of another type, or one its `validation` rejects | the step fails before the model is called | fix the value or the declaration |
+| Have a step with no input, or with an empty one | the model is sent `Begin.` instead of an empty message, which some providers refuse | nothing, or give the step an input |
+| Have a tool on the blocklist of a step's prompt, or of the host's policy | the model is no longer offered it. It was, and a call was refused | nothing |
+| Read the warnings of `ValidatePack` | a placeholder with no declared variable in a step's prompt, and a step's tool on its prompt's blocklist, are warned of | declare the variable, or remove the tool |
+
 ### Compositions: tools outside the process are sent the call's keys
 
 An HTTP, MCP, `exec` or `server` tool, or a remote A2A agent, that a composition's step calls is now sent a key of the attempt and a key of the call, to tell a repeat. See [the keys](/concepts/compositions/#running-steps-elsewhere).
