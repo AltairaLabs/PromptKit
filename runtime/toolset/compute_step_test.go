@@ -45,6 +45,20 @@ func TestComputeStep_StepToolsAreTheWholeAllowlist(t *testing.T) {
 	assert.Equal(t, toolset.SourcePrompt, entryNamed(t, array, "search_kb").Source)
 }
 
+// A step with no list of its own has its prompt's. A pattern stands for the names it
+// matches, except a capability's: it gives the prompt none of those either, so the step
+// gets one only by name. StepTools is not read.
+func TestComputeStep_UsesThePromptsToolsWithoutAListOfItsOwn(t *testing.T) {
+	f := stepFixture(t)
+	array, active := toolset.ComputeStep(f.catalog, toolset.StepInputs{
+		StepTools: []string{"refund"}, UsePromptTools: true, Scope: map[string]string{"user_id": "u-1"},
+		PromptTools: []string{"search_kb", "search_*", "mcp__crm__*", "memory__*", memory.RecallToolName, "unknown"},
+	})
+	want := []string{"mcp__crm__get", "mcp__crm__put", memory.RecallToolName, "search_kb"}
+	assert.Equal(t, want, names(array))
+	assert.Equal(t, want, active)
+}
+
 // A prompt step, whose tools list is empty, is offered nothing, although its
 // prompt selects tools and memory is offered at every state.
 func TestComputeStep_PromptStepWithNoToolsIsOfferedNothing(t *testing.T) {

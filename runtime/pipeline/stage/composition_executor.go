@@ -39,14 +39,21 @@ var errToolFailed = fmt.Errorf("tool reported failure")
 // so that the mock provider (and any metadata-aware provider) can key per-step responses.
 const compositionStepIDKey = "composition_step_id"
 
+// usesPromptTools reports whether step gets the tools its prompt lists: an agent step
+// with no tools list of its own (RFC 0023). An empty list is a list, of no tools.
+func usesPromptTools(step *composition.Step) bool {
+	return step.Kind == composition.KindAgent && step.Tools == nil
+}
+
 // toolScopeStage sets TurnState.AllowedTools, after prompt assembly, to the
 // composition step's own tools, in place of the prompt's. A prompt step (no tools)
 // therefore ends up with no tools; an agent step gets the tools of its own tools[]
-// list, whether or not its prompt_task lists them. That list holds exact names, but
+// list, whether or not its prompt_task lists them, and keeps the prompt's when it has
+// no list (usesPromptTools). A step's list holds exact names, but
 // the provider stage reads a trailing "*" as a pattern, so such an entry is left out.
 type toolScopeStage struct {
 	turnState *TurnState
-	stepTools []string
+	step      *composition.Step
 }
 
 func (s *toolScopeStage) Name() string    { return "composition-allowed-tools" } //nolint:revive
@@ -56,8 +63,8 @@ func (s *toolScopeStage) Process(ctx context.Context, in <-chan StreamElement, o
 	defer close(out)
 	applied := false
 	for elem := range in {
-		if !applied {
-			s.turnState.AllowedTools = slices.DeleteFunc(slices.Clone(s.stepTools), func(name string) bool {
+		if !applied && !usesPromptTools(s.step) {
+			s.turnState.AllowedTools = slices.DeleteFunc(slices.Clone(s.step.Tools), func(name string) bool {
 				return strings.HasSuffix(name, "*")
 			})
 			applied = true
@@ -587,7 +594,7 @@ func (deps CompositionExecutorDeps) stepToolset(step *composition.Step) *toolset
 	// The registry's executors run the step's tools as the session's own do:
 	// read now, so one registered after the session started is used.
 	return toolset.NewStepToolset(cat, toolset.StepInputs{
-		StepTools: step.Tools, Scope: deps.ToolScope, PromptTools: promptTools,
+		StepTools: step.Tools, Scope: deps.ToolScope, PromptTools: promptTools, UsePromptTools: usesPromptTools(step),
 		SessionMCPTools: deps.sessionMCPTools(), Executors: deps.ToolRegistry.Executors(),
 	})
 }
@@ -684,7 +691,7 @@ func (deps CompositionExecutorDeps) execLLM(
 
 	// toolScopeStage runs after PromptAssemblyStage and replaces the prompt
 	// template's tools with the step's.
-	toolsOverride := &toolScopeStage{turnState: turnState, stepTools: step.Tools}
+	toolsOverride := &toolScopeStage{turnState: turnState, step: step}
 
 	provStage := deps.stepProviderStage(step, provider, policy, cfg, turnState)
 

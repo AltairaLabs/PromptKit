@@ -165,6 +165,18 @@ changes that need you to do something, with what to change and why. Sections
 are grouped by the release that first contained the change, newest first.
 Unreleased holds changes that are on `main` and in no release.
 
+## Unreleased
+
+### Compositions: an `agent` step without a `tools` list gets its prompt's tools
+
+An `agent` step with no `tools` list was offered no tools. It now gets the tools its prompt lists, held to the prompt's `tool_policy`. A step with a list of its own, and a `prompt` step, are as before.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Have an `agent` step with no `tools` list, on a prompt that lists tools | the step can call the prompt's tools | set `tools: []` on the step if it should have none |
+| Have an `agent` step with `tools: []`, in a pack compiled or rewritten with an earlier version | the empty list was left out of the compiled pack, so the step reads as having no list and gets the prompt's tools | compile the pack again with a compiler built on this version, or check that the compiled pack has `"tools": []` |
+| Call `toolset.ComputeStep` for such a step | it offers what `StepTools` lists, as before | set `StepInputs.UsePromptTools` to offer the prompt's tools |
+
 ## v2.30.0
 
 ### Compositions: `foreach` steps and PromptPack v1.11.0

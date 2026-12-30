@@ -88,7 +88,7 @@ type AgentStep struct {
 
 	// Tools subset of the pack's tools available to this agent step. Acts as a per-step scoped tool
 	// registry.
-	Tools []string `json:"tools,omitempty" yaml:"tools,omitempty"`
+	Tools []string `json:"tools,omitzero" yaml:"tools,omitempty"`
 
 	// Extra carries properties the schema allows but does not name.
 	// This def is additionalProperties:true — an envelope the spec expects
@@ -1008,7 +1008,7 @@ type ForeachInnerStep struct {
 
 	// Tools subset of the pack's tools available to this agent step. Acts as a per-step scoped tool
 	// registry.
-	Tools []string `json:"tools,omitempty" yaml:"tools,omitempty"`
+	Tools []string `json:"tools,omitzero" yaml:"tools,omitempty"`
 
 	// Extra carries properties the schema allows but does not name.
 	// This def is additionalProperties:true — an envelope the spec expects
@@ -2511,7 +2511,7 @@ type Step struct {
 
 	// Tools subset of the pack's tools available to this agent step. Acts as a per-step scoped tool
 	// registry.
-	Tools []string `json:"tools,omitempty" yaml:"tools,omitempty"`
+	Tools []string `json:"tools,omitzero" yaml:"tools,omitempty"`
 
 	// Extra carries properties the schema allows but does not name.
 	// This def is additionalProperties:true — an envelope the spec expects
