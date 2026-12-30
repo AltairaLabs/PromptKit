@@ -125,10 +125,10 @@ func WithEmitter(ctx context.Context, e *events.Emitter) context.Context {
 	return context.WithValue(ctx, emitterContextKey{}, e)
 }
 
-// emitterFromContext returns the events.Emitter attached to ctx, or nil if
+// EmitterFromContext returns the events.Emitter WithEmitter attached to ctx, or nil if
 // none. Returning nil is safe: every Emitter method used by Instrument is a
 // nil-receiver no-op.
-func emitterFromContext(ctx context.Context) *events.Emitter {
+func EmitterFromContext(ctx context.Context) *events.Emitter {
 	if ctx == nil {
 		return nil
 	}

@@ -128,6 +128,22 @@ Score a conversation snapshot against the evals in a pack with `sdk.Evaluate()`.
 
    Explicit `groups` on an eval definition (`"groups": ["safety", "compliance"]`) replace the classification.
 
+4. Apply settings of your own without changing the pack. `EvalFilter` chooses among the evals the groups leave: one it returns false for does not run and has no result. `DefaultSamplePercentage` is the rate for sampled evals that name none, as `sdk.WithDefaultEvalSamplePercentage` is for a conversation:
+
+   ```go
+   everyOne := 100.0
+   results, err := sdk.Evaluate(ctx, sdk.EvaluateOpts{
+       PackPath:                "./app.pack.json",
+       Messages:                messages,
+       DefaultSamplePercentage: &everyOne,
+       EvalFilter: func(def *evals.EvalDef) bool {
+           return !budgetSpent || def.Type != "llm_judge"
+       },
+   })
+   ```
+
+With an `EventBus` set, each model call a judge makes publishes `provider.call.started`, then `provider.call.completed` with its tokens and cost, or `provider.call.failed`, all with source `judge`. A conversation's own evals and guardrails publish them too.
+
 `Evaluate` checks the definitions the way `Open()` does. A definition `evals.ValidateEvals` rejects (a missing or duplicate id, a missing or unknown trigger, a `sample_percentage` outside 0–100, a metric Prometheus cannot register) is skipped with a warning; a pack's pack-level and prompt-level evals are checked on their own, so a prompt eval that shares a pack eval's id overrides it. A definition its handler cannot run as written (an unknown type, a param the check does not read or rejects, a `threshold` the wrapper cannot apply) is not run: it comes back as a result whose `Error` names the problem, in def order, emitted as `eval.failed`, after the same trigger, sampling and `when` filtering as any other eval. A definition with an unusable `when` comes back as an error result too.
 
 ## Run evals inline in a conversation

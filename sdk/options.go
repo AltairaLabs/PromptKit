@@ -428,6 +428,10 @@ type config struct {
 	// Used by Send/Stream to call StartSession so pipeline spans are parented under the caller's context.
 	otelListener *telemetry.OTelEventListener
 
+	// otelDone is closed when otelListener has had its last event. Nil on a bus of the
+	// host's own type, which cannot say.
+	otelDone <-chan struct{}
+
 	// Unified metrics collector (process-level, shared across conversations).
 	metricsCollector *metrics.Collector
 	// Per-conversation instance label values for the metrics collector.

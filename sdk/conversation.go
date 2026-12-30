@@ -2217,7 +2217,7 @@ func (c *Conversation) Complete() error {
 // end closes the conversation, running its conversation evals as well when
 // complete is set. Reports whether this call closed it.
 func (c *Conversation) end(complete bool) (bool, error) {
-	busRef, first, err := c.closeLocked(complete)
+	busRef, convID, first, err := c.closeLocked(complete)
 	if !first {
 		return false, err
 	}
@@ -2229,10 +2229,26 @@ func (c *Conversation) end(complete bool) (bool, error) {
 	// conversation (a pipeline stage, or a subscriber draining the bus).
 	c.awaitPipelines()
 	c.closeAudioMonitor()
-	if busRef != nil {
-		busRef.release()
-	}
+	c.endTrace(convID, busRef != nil && busRef.release())
 	return true, err
+}
+
+// endTrace ends the conversation's OTel session span. It is the last step of a close:
+// the evals that ran in it, and their judges' calls, are in the trace and its cost once
+// the bus has delivered their events. When letGo is set the conversation was the last on
+// its bus, and the listener is waited for, up to pipelineFlushTimeout; a fork that is
+// still open keeps the listener, and an event still on its way may then come too late.
+func (c *Conversation) endTrace(convID string, letGo bool) {
+	if c.config == nil || c.config.otelListener == nil {
+		return
+	}
+	if letGo && c.config.otelDone != nil {
+		select {
+		case <-c.config.otelDone:
+		case <-time.After(pipelineFlushTimeout):
+		}
+	}
+	c.config.otelListener.EndSession(convID)
 }
 
 // takeBusRef hands over this conversation's event bus reference, leaving it
@@ -2334,8 +2350,9 @@ func shutdownPipelines[P pipelineShutdowner](pipelines []P, timeout time.Duratio
 
 // closeLocked releases everything Close releases except the pipelines and
 // the event bus, which Close handles after releasing c.mu; it hands over the
-// bus reference for that. Reports whether this call closed the conversation
-// (false when it was already closed). complete also runs the conversation
+// bus reference for that, and the ID of the session that ended, empty when none
+// had started. Reports whether this call closed the conversation (false when it
+// was already closed). complete also runs the conversation
 // evals (Complete rather than Close).
 //
 // The session and conversation evals run between two critical sections, with
@@ -2343,14 +2360,13 @@ func shutdownPipelines[P pipelineShutdowner](pipelines []P, timeout time.Duratio
 // Conversation, and those calls see it closed and return at once. Resources
 // are released only after the evals finish, since a judge may use the
 // conversation's providers.
-func (c *Conversation) closeLocked(complete bool) (*sharedEventBus, bool, error) {
+func (c *Conversation) closeLocked(complete bool) (busRef *sharedEventBus, convID string, first bool, err error) {
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
-		return nil, false, nil
+		return nil, "", false, nil
 	}
 	c.closed = true
-	var convID string
 	if (c.mode == UnaryMode && c.unarySession != nil) || (c.mode == DuplexMode && c.duplexSession != nil) {
 		convID = c.ID()
 	}
@@ -2367,7 +2383,7 @@ func (c *Conversation) closeLocked(complete bool) (*sharedEventBus, bool, error)
 	c.turnReports.await()
 
 	c.mu.Lock()
-	c.finishSession(convID)
+	c.finishSession()
 	c.mu.Unlock()
 
 	runCloseEvals(evalMW, complete)
@@ -2382,21 +2398,15 @@ func (c *Conversation) closeLocked(complete bool) (*sharedEventBus, bool, error)
 	// No explicit save needed here
 
 	logger.Info("conversation closed", "id", convID)
-	return c.takeBusRef(), true, errors.Join(errs...)
+	return c.takeBusRef(), convID, true, errors.Join(errs...)
 }
 
 // finishSession ends the conversation's session for its observers: it
-// deregisters from the shutdown manager, ends the OTel session span and runs
-// session-end hooks. Caller must hold c.mu.
-func (c *Conversation) finishSession(convID string) {
+// deregisters from the shutdown manager and runs session-end hooks. Its OTel
+// session span ends later (endTrace). Caller must hold c.mu.
+func (c *Conversation) finishSession() {
 	// Deregister from shutdown manager if configured
 	c.deregisterFromShutdownManager()
-
-	// End the OTel session span (deferred to Close so late-arriving async events
-	// from the EventBus still have a parent context).
-	if c.config != nil && c.config.otelListener != nil {
-		c.config.otelListener.EndSession(convID)
-	}
 
 	// Run session end hooks before cleanup
 	c.sessionHooks.SessionEnd(context.Background())

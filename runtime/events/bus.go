@@ -173,6 +173,7 @@ type listenerEntry struct {
 	listener Listener
 	queue    chan *Event   // filled by the dispatcher, drained by run
 	stop     chan struct{} // closed on unsubscribe: run exits without draining
+	done     chan struct{} // closed when run has exited: the listener is not called again
 
 	// Slow-call detection, read by the dispatcher on delivery: a timer per
 	// delivery is the cost being removed, so there is no timer at all.
@@ -458,6 +459,7 @@ func (eb *EventBus) recordDrop(e *listenerEntry, event *Event, reason string) {
 // closed (Clear: it exits at once).
 func (eb *EventBus) run(e *listenerEntry) {
 	defer eb.listenerWG.Done()
+	defer close(e.done)
 	defer func() {
 		eb.mu.Lock()
 		delete(eb.running, e.id)
@@ -492,17 +494,23 @@ func (eb *EventBus) run(e *listenerEntry) {
 // add subscribes listener to eventType, or to every type when global, and
 // returns its unsubscribe function. A bus that is already closed accepts the
 // subscription and never calls the listener.
-func (eb *EventBus) add(eventType EventType, global bool, listener Listener) func() {
+// done is closed when the listener is not called again.
+func (eb *EventBus) add(
+	eventType EventType, global bool, listener Listener,
+) (unsubscribe func(), done <-chan struct{}) {
 	eb.mu.Lock()
 	defer eb.mu.Unlock()
 	if eb.closed.Load() {
-		return func() {}
+		never := make(chan struct{})
+		close(never)
+		return func() {}, never
 	}
 	e := &listenerEntry{
 		id:       eb.nextID.Add(1),
 		listener: listener,
 		queue:    make(chan *Event, eb.queueSize),
 		stop:     make(chan struct{}),
+		done:     make(chan struct{}),
 	}
 	eb.listeners.Store(eb.listeners.Load().with(func(byType map[EventType][]*listenerEntry, all *[]*listenerEntry) {
 		if global {
@@ -520,7 +528,7 @@ func (eb *EventBus) add(eventType EventType, global bool, listener Listener) fun
 	eb.ensureStarted()
 
 	var once sync.Once
-	return func() { once.Do(func() { eb.remove(e) }) }
+	return func() { once.Do(func() { eb.remove(e) }) }, e.done
 }
 
 // remove unsubscribes e. The unsubscribe travels the publish channel, so the
@@ -560,7 +568,8 @@ func (eb *EventBus) detach(e *listenerEntry) {
 // events in publish order. After unsubscribe it receives the events published
 // before the call and none after.
 func (eb *EventBus) Subscribe(eventType EventType, listener Listener) func() {
-	return eb.add(eventType, false, listener)
+	unsubscribe, _ := eb.add(eventType, false, listener)
+	return unsubscribe
 }
 
 // SubscribeAll registers a listener for all event types and returns an
@@ -568,6 +577,14 @@ func (eb *EventBus) Subscribe(eventType EventType, listener Listener) func() {
 // events in publish order. After unsubscribe it receives the events published
 // before the call and none after.
 func (eb *EventBus) SubscribeAll(listener Listener) func() {
+	unsubscribe, _ := eb.add("", true, listener)
+	return unsubscribe
+}
+
+// SubscribeAllUntilDone is SubscribeAll that also says when the listener is done: done
+// is closed once it has been unsubscribed, or the bus closed, and has finished the
+// events published before that. Use it to release what the listener writes to.
+func (eb *EventBus) SubscribeAllUntilDone(listener Listener) (unsubscribe func(), done <-chan struct{}) {
 	return eb.add("", true, listener)
 }
 

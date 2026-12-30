@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -272,9 +274,15 @@ func judgeWithProvider(
 	userMsg := types.Message{Role: "user"}
 	userMsg.AddTextPart(userContent)
 
+	// Checks run at the same time, so a call's events carry its ID.
+	callID := uuid.NewString()
+
 	// Emit provider call started
 	if opts.Emitter != nil {
-		opts.Emitter.ProviderCallStarted(provider.ID(), provider.Model(), 1, 0, nil)
+		opts.Emitter.ProviderCallStartedCtx(ctx, &events.ProviderCallStartedData{
+			Provider: provider.ID(), Model: provider.Model(), MessageCount: 1,
+			Source: events.SourceJudge, CallID: callID,
+		})
 	}
 
 	startTime := time.Now()
@@ -296,6 +304,7 @@ func judgeWithProvider(
 				Error:    err,
 				Duration: duration,
 				Source:   events.SourceJudge,
+				CallID:   callID,
 			})
 		}
 		return nil, fmt.Errorf("judge predict failed: %w", err)
@@ -308,6 +317,7 @@ func judgeWithProvider(
 			Model:    provider.Model(),
 			Duration: duration,
 			Source:   events.SourceJudge,
+			CallID:   callID,
 		}
 		if resp.CostInfo != nil {
 			completedData.InputTokens = resp.CostInfo.InputTokens

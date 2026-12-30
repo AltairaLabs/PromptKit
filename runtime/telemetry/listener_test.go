@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1692,4 +1693,46 @@ func TestOTelEventListener_SessionTotalsIncludeLateUsage(t *testing.T) {
 	assert.Equal(t, "0.001745", got["promptkit.session.cost"])
 	assert.Equal(t, "761", got["promptkit.session.input_tokens"])
 	assert.Equal(t, "17", got["promptkit.session.output_tokens"])
+}
+
+// Judges call while the turn's own call is open, two at once: each call has its own span,
+// with its own cost and time, and none ends another's.
+func TestOTelEventListener_JudgeCallsHaveSpansOfTheirOwn(t *testing.T) {
+	listener, exp, tp := newTestListener(t)
+	listener.StartSession(context.Background(), "s")
+	now := time.Now()
+	send := func(kind events.EventType, data events.EventData) {
+		listener.OnEvent(&events.Event{Type: kind, Timestamp: now, SessionID: "s", ExecutionID: "run", Data: data})
+	}
+	start := func(provider, source, id string) {
+		send(events.EventProviderCallStarted, &events.ProviderCallStartedData{Provider: provider, Source: source, CallID: id})
+	}
+	end := func(provider, source, id string, tokens int) {
+		send(events.EventProviderCallCompleted, &events.ProviderCallCompletedData{
+			Provider: provider, Source: source, CallID: id, InputTokens: tokens, Duration: 2 * time.Hour})
+	}
+	start("agent", events.SourceAgent, "a")
+	start("tone", events.SourceJudge, "j1")
+	start("facts", events.SourceJudge, "j2")
+	start("rude", events.SourceJudge, "j3")
+	end("tone", events.SourceJudge, "j1", 11)
+	end("agent", events.SourceAgent, "a", 5)
+	end("facts", events.SourceJudge, "j2", 22)
+	send(events.EventProviderCallFailed, &events.ProviderCallFailedData{
+		Provider: "rude", Source: events.SourceJudge, CallID: "j3", Error: errors.New("down")})
+	listener.EndSession("s")
+
+	spans := flushAndGetSpans(t, tp, exp)
+	for provider, tokens := range map[string]int64{"agent": 5, "tone": 11, "facts": 22} {
+		span := findSpan(t, spans, provider+" chat")
+		if want := attribute.Int64("gen_ai.usage.input_tokens", tokens); !slices.Contains(span.Attributes, want) {
+			t.Errorf("%s: want %v on its span, got %v", provider, want, span.Attributes)
+		}
+	}
+	if tone := findSpan(t, spans, "tone chat"); tone.EndTime.Sub(tone.StartTime) != 2*time.Hour || !tone.EndTime.Equal(now) {
+		t.Errorf("tone: want a span of the two hours up to %v, got %v to %v", now, tone.StartTime, tone.EndTime)
+	}
+	if got := findSpan(t, spans, "rude chat").Status.Code; got != codes.Error {
+		t.Errorf("rude: want an Error status, got %v", got)
+	}
 }

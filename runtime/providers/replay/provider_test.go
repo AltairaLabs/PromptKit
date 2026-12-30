@@ -825,3 +825,24 @@ func TestProvider_RealtimeRecordingWithResumedHistory(t *testing.T) {
 	assert.InDelta(t, 0.003, second.CostInfo.TotalCost, 1e-12)
 	assert.Empty(t, p.UnattachedCalls())
 }
+
+// A judge's call in a recording is a check's, not a turn's: the turns keep their own cost,
+// recorded before or after it.
+func TestProvider_LeavesOutJudgeCalls(t *testing.T) {
+	rec := createTestRecording(t, 2)
+	judge, err := json.Marshal(events.ProviderCallCompletedData{Source: events.SourceJudge, CallID: "j", Cost: 9})
+	require.NoError(t, err)
+	call := recording.RecordedEvent{Type: events.EventProviderCallCompleted, SessionID: "test-session", Data: judge}
+	evs := rec.Events
+	rec.Events = append(append(append([]recording.RecordedEvent{call}, evs[:2]...), call), evs[2:]...)
+
+	p, err := NewProvider(rec, nil)
+	require.NoError(t, err)
+	for range 2 {
+		resp, err := p.Predict(context.Background(), providers.PredictionRequest{})
+		require.NoError(t, err)
+		require.NotNil(t, resp.CostInfo)
+		assert.InDelta(t, 0.001, resp.CostInfo.TotalCost, 1e-9)
+	}
+	assert.Empty(t, p.unattached)
+}

@@ -423,9 +423,34 @@ func (l *OTelEventListener) failPipeline(evt *events.Event) {
 
 // --- Provider ---
 
+// recordJudgeCall adds the span of a judge's model call once it has ended, dated from
+// when it began. Judges call while the turn's own call is open, several at once, and a
+// batched one waits for hours, so their calls are never held as open spans.
+func (l *OTelEventListener) recordJudgeCall(
+	evt *events.Event, provider, model string, took time.Duration, errMsg string, attrs ...attribute.KeyValue,
+) {
+	_, span := l.tracer.Start(l.parentCtxForRun(evt.SessionID, evt.ExecutionID), provider+" chat",
+		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithTimestamp(evt.Timestamp.Add(-took)),
+		trace.WithAttributes(
+			attribute.String(attrGenAIOperationName, "chat"),
+			attribute.String("gen_ai.system", provider),
+			attribute.String("gen_ai.request.model", model),
+			attribute.String("promptkit.provider.source", events.SourceJudge),
+		),
+		trace.WithAttributes(attrs...),
+	)
+	if errMsg != "" {
+		span.SetStatus(codes.Error, errMsg)
+	} else {
+		span.SetStatus(codes.Ok, "")
+	}
+	span.End(trace.WithTimestamp(evt.Timestamp))
+}
+
 func (l *OTelEventListener) startProvider(evt *events.Event) {
 	data, ok := asPtr[events.ProviderCallStartedData](evt.Data)
-	if !ok {
+	if !ok || data.Source == events.SourceJudge { // recordJudgeCall adds its span when it ends
 		return
 	}
 	attrs := []attribute.KeyValue{
@@ -492,6 +517,14 @@ func (l *OTelEventListener) completeProvider(evt *events.Event) {
 		ss.addUsage(data.InputTokens, data.OutputTokens, data.Cost)
 	}
 	l.mu.Unlock()
+	if data.Source == events.SourceJudge {
+		l.recordJudgeCall(evt, data.Provider, data.Model, data.Duration, "",
+			attribute.Int("gen_ai.usage.input_tokens", data.InputTokens),
+			attribute.Int("gen_ai.usage.output_tokens", data.OutputTokens),
+			attribute.Float64("promptkit.provider.cost", data.Cost),
+		)
+		return
+	}
 	l.endSpan(spanKeyProvider+evt.ExecutionID,
 		attribute.Int("gen_ai.usage.input_tokens", data.InputTokens),
 		attribute.Int("gen_ai.usage.output_tokens", data.OutputTokens),
@@ -504,6 +537,10 @@ func (l *OTelEventListener) completeProvider(evt *events.Event) {
 func (l *OTelEventListener) failProvider(evt *events.Event) {
 	data, ok := asPtr[events.ProviderCallFailedData](evt.Data)
 	if !ok {
+		return
+	}
+	if data.Source == events.SourceJudge {
+		l.recordJudgeCall(evt, data.Provider, data.Model, data.Duration, data.Error.Error())
 		return
 	}
 	l.failSpan(spanKeyProvider+evt.ExecutionID, data.Error.Error())

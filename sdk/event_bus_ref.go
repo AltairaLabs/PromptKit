@@ -65,9 +65,10 @@ func (s *sharedEventBus) own(unsubscribe func()) {
 // release drops a reference and lets the bus go when it was the last one.
 // Closing a bus drains pending events through its subscribers first, and so
 // does unsubscribing.
-func (s *sharedEventBus) release() {
+// Reports whether this was the last one.
+func (s *sharedEventBus) release() (last bool) {
 	if s.refs.Add(-1) != 0 {
-		return
+		return false
 	}
 	s.mu.Lock()
 	s.released = true
@@ -78,4 +79,5 @@ func (s *sharedEventBus) release() {
 		unsubscribe()
 	}
 	s.letGo()
+	return true
 }

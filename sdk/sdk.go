@@ -885,7 +885,15 @@ func initEventBus(cfg *config) {
 	if cfg.tracerProvider != nil {
 		tracer := telemetry.Tracer(cfg.tracerProvider)
 		listener := telemetry.NewOTelEventListener(tracer, cfg.telemetryOpts...)
-		subscribe(redact(listener.OnEvent))
+		if draining, ok := cfg.eventBus.(interface {
+			SubscribeAllUntilDone(listener events.Listener) (unsubscribe func(), done <-chan struct{})
+		}); ok {
+			unsubscribe, done := draining.SubscribeAllUntilDone(scope.filter(redact(listener.OnEvent)))
+			unsubscribes = append(unsubscribes, unsubscribe)
+			cfg.otelDone = done
+		} else {
+			subscribe(redact(listener.OnEvent))
+		}
 		cfg.otelListener = listener
 	}
 	// Wire unified metrics if a Collector is configured.

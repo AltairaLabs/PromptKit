@@ -160,7 +160,7 @@ func ragJudgeCall(
 	}
 
 	opts := buildJudgeOpts(content, params)
-	opts.Emitter = emitterFromEvalCtx(evalCtx)
+	opts.Emitter = judgeEmitter(ctx, evalCtx)
 	if opts.SystemPrompt == "" {
 		opts.SystemPrompt = defaultSystemPrompt
 	}

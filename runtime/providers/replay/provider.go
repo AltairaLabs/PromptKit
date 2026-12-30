@@ -280,6 +280,9 @@ func (p *Provider) processProviderCallEvent(event *recording.RecordedEvent, stat
 	if json.Unmarshal(event.Data, callData) != nil {
 		return
 	}
+	if callData.Source == events.SourceJudge {
+		return // a check's call: no turn of the recording is its reply
+	}
 	if callData.CallID != "" {
 		state.calls[callData.CallID] = callData
 	}
