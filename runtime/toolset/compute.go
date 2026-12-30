@@ -139,8 +139,13 @@ type StepInputs struct {
 	Scope map[string]string
 
 	// PromptTools is the step prompt's tools list (allowed_tools,
-	// trailing-"*" globs allowed). It selects nothing: StepTools decides.
+	// trailing-"*" globs allowed). It selects nothing, because StepTools decides,
+	// unless UsePromptTools is set.
 	PromptTools []string
+
+	// UsePromptTools is set for an agent step that has no tools list of its own:
+	// PromptTools is then its list, and StepTools is not read.
+	UsePromptTools bool
 
 	// SessionMCPTools are the enclosing session's MCP tools
 	// (Inputs.SessionMCPTools). A step selects them as it selects the
@@ -162,7 +167,9 @@ type StepInputs struct {
 //     the session's MCP tools. A capability's tools are never selected this way;
 //   - each capability's OfferInStep for in.View.
 //
-// A step with an empty tools list is offered nothing. Every tool in the array
+// A step with no list of its own has its prompt's (in.UsePromptTools), each glob in it
+// standing for the names it matches, as it does for the prompt: never a capability's,
+// which the list has to name. A step with an empty tools list is offered nothing. Every tool in the array
 // is active: no skill is activated inside a step. Executors are found as
 // Compute finds them. Capabilities see the step as a capability.StepView of
 // in's State, StepTools and Scope, with the catalog as Templates; a
@@ -174,6 +181,9 @@ func ComputeStep(cat *Catalog, in StepInputs) (array []Entry, active []string) {
 		return nil, nil
 	}
 	b := newBuilder(cat, Inputs{SessionMCPTools: in.SessionMCPTools, Executors: in.Executors})
+	if in.UsePromptTools {
+		in.StepTools = b.expandPatterns(in.PromptTools)
+	}
 	b.addStepTools(in)
 	b.addStepCapabilityTools(capability.StepView{
 		State: in.State, StepTools: in.StepTools, Scope: in.Scope, Templates: cat.Templates(),

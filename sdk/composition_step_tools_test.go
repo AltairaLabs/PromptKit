@@ -89,3 +89,49 @@ func TestComposition_AgentStepToolsAreItsOwn(t *testing.T) {
 	}
 }
 
+
+// An agent step without a tools list gets the tools its prompt lists, patterns
+// included, still held to the prompt's policy. An empty list gives it none, and a
+// prompt step has none whatever its prompt lists.
+func TestComposition_AgentStepWithoutAToolsList(t *testing.T) {
+	const listed = `, "tools": ["open_pr"]`
+	for name, tt := range map[string]struct {
+		step, prompt, policy string
+		offered              []string
+		reply                string
+	}{
+		"no list":            {"", `["search"]`, "", []string{"search"}, "ran search"},
+		"no list, a pattern": {"", `["sea*"]`, "", []string{"search"}, "ran search"},
+		"no list, blocked":   {"", `["search"]`, `, "tool_policy": {"blocklist": ["search"]}`, []string{"search"}, "blocked"},
+		"empty list":         {`, "tools": []`, `["search"]`, "", nil, "Mock response"}, // sent no tools to call
+		"list of its own":    {listed, `["search"]`, "", []string{"open_pr"}, "not available"},
+	} {
+		for shape, wrap := range map[string]func(string) string{
+			"step": func(step string) string { return step },
+			"foreach": func(step string) string {
+				return `{"id": "each", "kind": "foreach", "items": "${input.prs}", "as": "pr", "step": ` +
+					strings.Replace(step, `"id": "merge", `, "", 1) + `, "reduce": {"strategy": "append", "into": "o"}}`
+			},
+		} {
+			t.Run(name+"/"+shape, func(t *testing.T) {
+				pack := strings.Replace(stepToolsPack, "POLICY", tt.policy, 1)
+				pack = strings.Replace(pack, `"tools": ["search"]`, `"tools": `+tt.prompt, 1)
+				step := `{"id": "merge", "kind": "agent", "prompt_task": "p", "input": "go"` + tt.step + `}`
+				i, j := strings.Index(pack, `{"id": "merge"`), strings.Index(pack, `]}}`+"\n}")
+				pack = pack[:i] + wrap(step) + pack[j:]
+				path := filepath.Join(t.TempDir(), "st.pack.json")
+				require.NoError(t, os.WriteFile(path, []byte(pack), 0o600))
+				p := &callingProvider{ToolProvider: mock.NewToolProvider("m", "m", false, nil), call: "search"}
+				conv, err := OpenComposition(path, "flow", WithProvider(p))
+				require.NoError(t, err)
+				t.Cleanup(func() { _ = conv.Close() })
+				conv.OnTool("search", func(map[string]any) (any, error) { return "ran search", nil })
+				conv.OnTool("open_pr", func(map[string]any) (any, error) { return "ran open_pr", nil })
+				resp, err := conv.Send(boundedContext(t), `{"prs": [1]}`)
+				require.NoError(t, err)
+				assert.Equal(t, tt.offered, p.offered)
+				assert.Contains(t, string(resp.CompositionOutput()), tt.reply)
+			})
+		}
+	}
+}

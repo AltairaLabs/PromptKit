@@ -122,7 +122,7 @@ func (e *Emitter) emitFlattenedUnion(name string, def Node) (string, error) {
 		if i > 0 {
 			b.WriteString("\n")
 		}
-		writeField(&b, prop, typ, props[prop], false)
+		writeField(&b, name, prop, typ, props[prop], false)
 		e.cov.EmitProp(qualified)
 	}
 

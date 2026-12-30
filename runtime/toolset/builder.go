@@ -320,6 +320,25 @@ func (b *builder) activeNames() []string {
 	return out
 }
 
+// expandPatterns is entries with each trailing-"*" pattern replaced by the selectable
+// names it matches, as addPattern does for a prompt. A name appears once.
+func (b *builder) expandPatterns(entries []string) []string {
+	var names []string
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry, "*") {
+			names = append(names, entry)
+			continue
+		}
+		for _, name := range slices.Concat(b.cat.Names(), b.sessionMCPNames) {
+			if _, _, ok := b.selectable(name); ok && tools.MatchToolPattern(entry, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
 // addStepTools adds each name on a step's tools list.
 func (b *builder) addStepTools(in StepInputs) {
 	for _, name := range in.StepTools {

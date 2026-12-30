@@ -756,7 +756,8 @@ func TestCompositionExecutor_GuardrailBlocksStepWithoutAbortingComposition(t *te
 }
 
 func TestCompositionExecutor_ToolScopeIsTheStepsOwn(t *testing.T) {
-	// The step's own list decides: its prompt's neither narrows nor adds to it.
+	// The step's own list decides: its prompt's neither narrows nor adds to it, and is
+	// used only when the step has none.
 	cases := []struct {
 		name        string
 		promptTools []string
@@ -765,14 +766,15 @@ func TestCompositionExecutor_ToolScopeIsTheStepsOwn(t *testing.T) {
 	}{
 		{"overlap", []string{"a", "b", "c"}, []string{"b", "c", "d"}, []string{"b", "c", "d"}},
 		{"no overlap", []string{"a"}, []string{"z"}, []string{"z"}},
-		{"empty step tools (prompt step)", []string{"a", "b"}, nil, []string{}},
+		{"empty step tools", []string{"a", "b"}, []string{}, []string{}},
+		{"no step tools: the prompt's", []string{"a", "mcp__crm__*"}, nil, []string{"a", "mcp__crm__*"}},
 		{"empty prompt tools", nil, []string{"a"}, []string{"a"}},
 		{"a pattern is no name", []string{"lookup"}, []string{"*", "mcp__crm__*", "a"}, []string{"a"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			ts := &TurnState{AllowedTools: c.promptTools}
-			st := &toolScopeStage{turnState: ts, stepTools: c.stepTools}
+			st := &toolScopeStage{turnState: ts, step: &composition.Step{Kind: composition.KindAgent, Tools: c.stepTools}}
 			runStageOverChannel(t, st)
 			got := ts.AllowedTools
 			// nil and []string{} are equal here: compare lengths, then elements.
@@ -786,6 +788,13 @@ func TestCompositionExecutor_ToolScopeIsTheStepsOwn(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A prompt step has no tools, whatever its prompt lists.
+func TestCompositionExecutor_PromptStepHasNoTools(t *testing.T) {
+	ts := &TurnState{AllowedTools: []string{"a"}}
+	runStageOverChannel(t, &toolScopeStage{turnState: ts, step: &composition.Step{Kind: composition.KindPrompt}})
+	assert.Equal(t, 0, len(ts.AllowedTools))
 }
 
 // A step runs with its prompt's parameters, and its model_overrides entry's

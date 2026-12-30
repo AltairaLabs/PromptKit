@@ -208,7 +208,7 @@ func (e *Emitter) emitDef(name string, def Node) (string, error) {
 		if i > 0 {
 			b.WriteString("\n")
 		}
-		writeField(&b, prop, typ, node, required[prop])
+		writeField(&b, name, prop, typ, node, required[prop])
 		if required[prop] && nilableContainer(typ) {
 			reqContainers = append(reqContainers, requiredContainer{goName: goName(prop), goType: typ})
 		}
@@ -378,18 +378,34 @@ func nilableContainer(typ string) bool {
 	return strings.HasPrefix(typ, "map[") || strings.HasPrefix(typ, "[]")
 }
 
-func writeField(b *strings.Builder, prop, typ string, node Node, isRequired bool) {
+func writeField(b *strings.Builder, owner, prop, typ string, node Node, isRequired bool) {
 	if d := node.Str("description"); d != "" {
 		fmt.Fprintf(b, "\t// %s %s\n", goName(prop), wrapComment(lowerFirst(d), "\t// "))
 	}
-	tag := prop
+	jsonTag, yamlTag := prop, prop
 	if !isRequired {
-		tag = prop + ",omitempty"
+		jsonTag, yamlTag = prop+",omitempty", prop+",omitempty"
 		if needsPointer(node, typ) {
 			typ = "*" + typ
 		}
+		if emptyListIsASetting[owner+"."+prop] {
+			jsonTag = prop + ",omitzero" // leaves out a nil list, and writes an empty one
+		}
 	}
-	fmt.Fprintf(b, "\t%s %s `json:%q yaml:%q`\n", goName(prop), typ, tag, tag)
+	fmt.Fprintf(b, "\t%s %s `json:%q yaml:%q`\n", goName(prop), typ, jsonTag, yamlTag)
+}
+
+// emptyListIsASetting names the optional lists for which absent and empty mean
+// different things, so that a pack that is read and written keeps which it was. An
+// agent step without a tools list gets its prompt's tools, and one with an empty list
+// gets none (RFC 0023). Step is the union the step kinds are flattened into.
+//
+// The types it names marshal YAML through JSON, so only the JSON tag matters: a YAML
+// library has no omitzero.
+var emptyListIsASetting = map[string]bool{
+	"AgentStep.tools":        true,
+	"ForeachInnerStep.tools": true,
+	"Step.tools":             true,
 }
 
 // needsPointer decides whether an optional property must be a pointer to keep
@@ -406,7 +422,7 @@ func writeField(b *strings.Builder, prop, typ string, node Node, isRequired bool
 //     Parameters.MaxTokens as a pointer and only applies it when non-nil.
 //
 // Strings and containers are deliberately NOT pointerized. Absent and empty are
-// interchangeable for them in practice, and blanket pointers were the main
+// interchangeable for them in practice (emptyListIsASetting has the exceptions), and blanket pointers were the main
 // reason an off-the-shelf generator was unusable here: it made 42% of fields
 // pointers and would have changed every read site in the repo.
 func needsPointer(n Node, typ string) bool {
