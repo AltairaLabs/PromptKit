@@ -48,7 +48,11 @@ type eventLog struct {
 	pendingUsage map[string][]lateUsage
 	pendingOrder []string
 	total        float64
-	wg           sync.WaitGroup
+	// judgeCalls and judgeTotal are the calls the guardrails' judges made and what
+	// they cost: not the conversation's, so they are totaled apart, at the end.
+	judgeCalls int
+	judgeTotal float64
+	wg         sync.WaitGroup
 	// cutText is the text Response() carried since the last Interrupted
 	// chunk, and cut whether one arrived this turn.
 	cutText strings.Builder
@@ -110,6 +114,13 @@ func (l *eventLog) onEvent(e *events.Event) {
 	case *events.ToolCallEventData:
 		l.onTool(e.Type, d)
 	case *events.ProviderCallCompletedData:
+		if d.Source == events.SourceJudge {
+			l.mu.Lock()
+			l.judgeCalls++
+			l.judgeTotal += d.Cost
+			l.mu.Unlock()
+			break
+		}
 		l.onCost(d.Cost, d.InputTokens, d.OutputTokens, d.CallID, false)
 	case *events.ProviderCallUsageData:
 		l.onCost(d.Cost, d.InputTokens, d.OutputTokens, d.CallID, true)
@@ -421,7 +432,11 @@ func (l *eventLog) end() {
 	if l.speechCosts {
 		what = " (with STT and TTS)"
 	}
-	l.logLockedf("session", "end: %d provider calls, total cost%s $%.4f", l.calls, what, l.total)
+	judges := ""
+	if l.judgeCalls > 0 {
+		judges = fmt.Sprintf("; the guardrails' judges made %d more, $%.4f", l.judgeCalls, l.judgeTotal)
+	}
+	l.logLockedf("session", "end: %d provider calls, total cost%s $%.4f%s", l.calls, what, l.total, judges)
 }
 
 // shorten cuts text to maxShownText characters.
