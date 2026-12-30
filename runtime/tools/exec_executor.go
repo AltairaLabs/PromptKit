@@ -38,6 +38,15 @@ func (e *ExecExecutor) Name() string { return execExecutorName }
 // execToolRequest is the JSON payload written to the subprocess stdin.
 type execToolRequest struct {
 	Args json.RawMessage `json:"args"`
+	// StepAttempt and CallKey are a composition call's CallOrigin.StepAttempt and
+	// CallOrigin.CallKey.
+	StepAttempt string `json:"step_attempt,omitempty"`
+	CallKey     string `json:"call_key,omitempty"`
+}
+
+// execRequestFor is what a tool's process is sent for call.
+func execRequestFor(call ToolCall) execToolRequest {
+	return execToolRequest{Args: call.Args, StepAttempt: call.Origin.StepAttempt, CallKey: call.Origin.CallKey}
 }
 
 // execToolResponse is the JSON payload read from the subprocess stdout.
@@ -62,7 +71,14 @@ type execPending struct {
 func (e *ExecExecutor) Execute(
 	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage,
 ) (json.RawMessage, error) {
-	resp, stdout, err := e.run(ctx, descriptor, args)
+	return e.executeCall(ctx, descriptor, ToolCall{Args: args})
+}
+
+// executeCall is Execute for a whole call, whose keys it sends too.
+func (e *ExecExecutor) executeCall(
+	ctx context.Context, descriptor *ToolDescriptor, call ToolCall,
+) (json.RawMessage, error) {
+	resp, stdout, err := e.run(ctx, descriptor, call)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +97,14 @@ func (e *ExecExecutor) Execute(
 func (e *ExecExecutor) ExecuteAsync(
 	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage,
 ) (*ToolExecutionResult, error) {
-	resp, stdout, err := e.run(ctx, descriptor, args)
+	return e.executeCallAsync(ctx, descriptor, ToolCall{Args: args})
+}
+
+// executeCallAsync is ExecuteAsync for a whole call, whose keys it sends too.
+func (e *ExecExecutor) executeCallAsync(
+	ctx context.Context, descriptor *ToolDescriptor, call ToolCall,
+) (*ToolExecutionResult, error) {
+	resp, stdout, err := e.run(ctx, descriptor, call)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +115,7 @@ func (e *ExecExecutor) ExecuteAsync(
 				Reason:   resp.Pending.Reason,
 				Message:  resp.Pending.Message,
 				ToolName: descriptor.Name,
-				Args:     args,
+				Args:     call.Args,
 			},
 		}, nil
 	}
@@ -105,14 +128,14 @@ func (e *ExecExecutor) ExecuteAsync(
 // run spawns the subprocess and decodes its answer. An "error" answer is
 // returned as an error.
 func (e *ExecExecutor) run(
-	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage,
+	ctx context.Context, descriptor *ToolDescriptor, call ToolCall,
 ) (resp execToolResponse, stdout []byte, err error) {
 	if descriptor.ExecConfig == nil {
 		return resp, nil, fmt.Errorf("exec executor: tool %q has no exec configuration", descriptor.Name)
 	}
 	cfg := descriptor.ExecConfig
 
-	reqBytes, err := json.Marshal(execToolRequest{Args: args})
+	reqBytes, err := json.Marshal(execRequestFor(call))
 	if err != nil {
 		return resp, nil, fmt.Errorf("exec executor: marshaling request: %w", err)
 	}

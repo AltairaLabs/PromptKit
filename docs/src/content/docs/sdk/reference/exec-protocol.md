@@ -115,6 +115,14 @@ A line that is not valid JSON fails every pending call. A response with an `id` 
 
 The `args` object contains the tool arguments as provided by the LLM, matching the tool's input schema.
 
+A call made in a [composition's step](/concepts/compositions/) also has `step_attempt` and `call_key`, which name the attempt and the call. Compare `call_key` to tell a call you have already had:
+
+```json
+{"args": {"to": "ann"}, "step_attempt": "order-7/pay#1", "call_key": "order-7/pay#1/call-1.1.1-0f5a9c1e2b3d4c5e"}
+```
+
+A `server` tool gets the same object as the `params` of its JSON-RPC request.
+
 ### Response (stdout)
 
 Success:

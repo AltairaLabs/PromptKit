@@ -48,6 +48,16 @@ func (e *mcpRoutingExecutor) ExecuteMultimodal(
 	return out, nil, err
 }
 
+// ExecuteCall implements tools.CallExecutor.
+func (e *mcpRoutingExecutor) ExecuteCall(
+	ctx context.Context, d *tools.ToolDescriptor, call tools.ToolCall,
+) (json.RawMessage, []types.ContentPart, error) {
+	if e.isSession(d) {
+		return e.session.ExecuteCall(ctx, d, call)
+	}
+	return tools.InvokeExecutor(ctx, e.host, d, call)
+}
+
 // isSession reports whether d is a tool of one of the conversation's own
 // servers: its name is mcp__<server>__<tool> for a server they hold.
 func (e *mcpRoutingExecutor) isSession(d *tools.ToolDescriptor) bool {

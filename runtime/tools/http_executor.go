@@ -130,6 +130,13 @@ func (e *HTTPExecutor) Execute(
 	descriptor *ToolDescriptor,
 	args json.RawMessage,
 ) (json.RawMessage, error) {
+	return e.executeCall(ctx, descriptor, ToolCall{Args: args})
+}
+
+// executeCall is Execute for a whole call, whose keys it sends as headers.
+func (e *HTTPExecutor) executeCall(
+	ctx context.Context, descriptor *ToolDescriptor, call ToolCall,
+) (json.RawMessage, error) {
 	if descriptor.HTTPConfig == nil {
 		return nil, fmt.Errorf("tool %q has no HTTP configuration", descriptor.Name)
 	}
@@ -137,7 +144,7 @@ func (e *HTTPExecutor) Execute(
 	cfg := descriptor.HTTPConfig
 
 	// Create the request
-	req, err := e.buildRequest(ctx, cfg, args)
+	req, err := e.buildRequest(ctx, cfg, call)
 	if err != nil {
 		logger.Error("HTTP tool request build failed",
 			"tool", descriptor.Name, "url", cfg.URL, "error", err)
@@ -217,17 +224,37 @@ func (e *HTTPExecutor) responseMapper() ResponseMapper {
 	return &DefaultResponseMapper{}
 }
 
-// buildRequest creates an HTTP request from the config and args, then runs
+// HeaderStepAttempt and HeaderCallKey are the headers an HTTPExecutor sends a
+// composition's calls with: the RemoteKey of CallOrigin.StepAttempt and of
+// CallOrigin.CallKey. A call made outside a composition has neither.
+const (
+	HeaderStepAttempt = "PromptKit-Step-Attempt"
+	HeaderCallKey     = "PromptKit-Call-Key"
+)
+
+// setCallKeyHeaders sets the headers that carry origin's keys, over any the tool's
+// configuration set.
+func setCallKeyHeaders(h http.Header, origin CallOrigin) {
+	if origin.StepAttempt != "" {
+		h.Set(HeaderStepAttempt, RemoteKey(origin.StepAttempt))
+	}
+	if origin.CallKey != "" {
+		h.Set(HeaderCallKey, RemoteKey(origin.CallKey))
+	}
+}
+
+// buildRequest creates the HTTP request for call from the config, then runs
 // PreRequest on it.
 func (e *HTTPExecutor) buildRequest(
 	ctx context.Context,
 	cfg *HTTPConfig,
-	args json.RawMessage,
+	call ToolCall,
 ) (*http.Request, error) {
-	req, err := e.newRequest(ctx, cfg, args)
+	req, err := e.newRequest(ctx, cfg, call.Args)
 	if err != nil {
 		return nil, err
 	}
+	setCallKeyHeaders(req.Header, call.Origin)
 	if e.PreRequest != nil {
 		if err := e.PreRequest(req); err != nil {
 			return nil, fmt.Errorf("pre-request hook failed: %w", err)
@@ -597,6 +624,14 @@ func (e *HTTPExecutor) ExecuteMultimodal(
 	descriptor *ToolDescriptor,
 	args json.RawMessage,
 ) (json.RawMessage, []types.ContentPart, error) {
+	return e.executeCallMultimodal(ctx, descriptor, ToolCall{Args: args})
+}
+
+// executeCallMultimodal is ExecuteMultimodal for a whole call, whose keys it sends as
+// headers.
+func (e *HTTPExecutor) executeCallMultimodal(
+	ctx context.Context, descriptor *ToolDescriptor, call ToolCall,
+) (json.RawMessage, []types.ContentPart, error) {
 	if descriptor.HTTPConfig == nil {
 		return nil, nil, fmt.Errorf("tool %q has no HTTP configuration", descriptor.Name)
 	}
@@ -605,11 +640,11 @@ func (e *HTTPExecutor) ExecuteMultimodal(
 
 	// If multimodal is not enabled, delegate to standard Execute.
 	if cfg.Multimodal == nil || !cfg.Multimodal.Enabled {
-		result, err := e.Execute(ctx, descriptor, args)
+		result, err := e.executeCall(ctx, descriptor, call)
 		return result, nil, err
 	}
 
-	resp, err := e.doMultimodalRequest(ctx, cfg, args)
+	resp, err := e.doMultimodalRequest(ctx, cfg, call)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -632,9 +667,9 @@ func (e *HTTPExecutor) ExecuteMultimodal(
 
 // doMultimodalRequest builds and executes an HTTP request with multimodal Accept headers.
 func (e *HTTPExecutor) doMultimodalRequest(
-	ctx context.Context, cfg *HTTPConfig, args json.RawMessage,
+	ctx context.Context, cfg *HTTPConfig, call ToolCall,
 ) (*http.Response, error) {
-	req, err := e.buildRequest(ctx, cfg, args)
+	req, err := e.buildRequest(ctx, cfg, call)
 	if err != nil {
 		return nil, err
 	}

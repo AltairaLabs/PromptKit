@@ -153,17 +153,29 @@ func (c *HTTPToolConfig) Handler() func(args map[string]any) (any, error) {
 // HandlerCtx returns a context-aware tool handler function that makes the HTTP request.
 // The context is propagated to the underlying HTTP executor for tracing and cancellation.
 func (c *HTTPToolConfig) HandlerCtx() func(ctx context.Context, args map[string]any) (any, error) {
+	run := c.HandlerCall()
+	return func(ctx context.Context, args map[string]any) (any, error) {
+		return run(ctx, args, tools.CallOrigin{})
+	}
+}
+
+// HandlerCall is HandlerCtx for a handler that knows where the call is made: a call of
+// a composition's step is sent with its keys (tools.HeaderStepAttempt and
+// tools.HeaderCallKey).
+func (c *HTTPToolConfig) HandlerCall() func(
+	ctx context.Context, args map[string]any, origin tools.CallOrigin,
+) (any, error) {
 	executor := tools.NewHTTPExecutor()
 	executor.PreRequest = c.preRequest
 
-	return func(ctx context.Context, args map[string]any) (any, error) {
-		return c.executeHandler(ctx, executor, args)
+	return func(ctx context.Context, args map[string]any, origin tools.CallOrigin) (any, error) {
+		return c.executeHandler(ctx, executor, args, origin)
 	}
 }
 
 // executeHandler performs the HTTP request with transforms and post-processing.
 func (c *HTTPToolConfig) executeHandler(
-	ctx context.Context, executor *tools.HTTPExecutor, args map[string]any,
+	ctx context.Context, executor *tools.HTTPExecutor, args map[string]any, origin tools.CallOrigin,
 ) (any, error) {
 	// Apply transform if configured
 	if c.transform != nil {
@@ -187,7 +199,7 @@ func (c *HTTPToolConfig) executeHandler(
 	}
 
 	// Execute the HTTP request with pipeline context for tracing and cancellation
-	result, err := executor.Execute(ctx, descriptor, argsJSON)
+	result, _, err := tools.InvokeExecutor(ctx, executor, descriptor, tools.ToolCall{Args: argsJSON, Origin: origin})
 	if err != nil {
 		return nil, err
 	}

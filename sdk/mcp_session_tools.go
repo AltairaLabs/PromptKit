@@ -263,6 +263,16 @@ func (e *mcpSessionExecutor) ExecuteMultimodal(
 	return e.MCPExecutor.ExecuteMultimodal(ctx, d, args)
 }
 
+// ExecuteCall implements tools.CallExecutor, so the server is sent the call's keys.
+func (e *mcpSessionExecutor) ExecuteCall(
+	ctx context.Context, d *tools.ToolDescriptor, call tools.ToolCall,
+) (json.RawMessage, []types.ContentPart, error) {
+	if err := e.removed(d); err != nil {
+		return nil, nil, err
+	}
+	return tools.InvokeExecutor(ctx, e.MCPExecutor, d, call)
+}
+
 // removed returns the error for a call to a tool its server no longer lists,
 // or nil.
 func (e *mcpSessionExecutor) removed(d *tools.ToolDescriptor) error {

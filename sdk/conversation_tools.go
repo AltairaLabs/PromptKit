@@ -100,8 +100,10 @@ func (c *Conversation) OnToolHTTP(name string, config *sdktools.HTTPToolConfig) 
 		c.ctxHandlers = make(map[string]ToolHandlerCtx)
 	}
 	c.ctxHandlers[name] = config.HandlerCtx()
-	delete(c.callHandlers, name)
-	delete(c.asyncCallHandlers, name)
+	run := config.HandlerCall()
+	c.registerCallHandlerLocked(name, func(ctx context.Context, call ToolCall) (any, error) {
+		return run(ctx, call.Args, tools.CallOrigin{StepAttempt: call.StepAttempt, CallKey: call.CallKey})
+	})
 }
 
 // OnToolExecutor registers a custom executor for tools.
@@ -195,11 +197,13 @@ func executorCallFunc(executor tools.Executor) func(
 	if callExec, ok := executor.(tools.CallExecutor); ok {
 		return callExec.ExecuteCall
 	}
-	if mmExec, ok := executor.(tools.MultimodalExecutor); ok {
+	switch executor.(type) {
+	case tools.MultimodalExecutor, *tools.ExecExecutor, *tools.ServerExecutor:
+		// The built-in ones are sent the call's keys too (tools.InvokeExecutor).
 		return func(
 			ctx context.Context, desc *tools.ToolDescriptor, call tools.ToolCall,
 		) (json.RawMessage, []types.ContentPart, error) {
-			return mmExec.ExecuteMultimodal(ctx, desc, call.Args)
+			return tools.InvokeExecutor(ctx, executor, desc, call)
 		}
 	}
 	return nil
@@ -241,17 +245,7 @@ func (c *Conversation) registerExecutorAsyncLocked(name string, executor tools.E
 func executorAsyncFunc(executor tools.Executor) func(
 	context.Context, *tools.ToolDescriptor, tools.ToolCall,
 ) (*tools.ToolExecutionResult, error) {
-	if callExec, ok := executor.(tools.AsyncCallExecutor); ok {
-		return callExec.ExecuteCallAsync
-	}
-	if asyncExec, ok := executor.(tools.AsyncToolExecutor); ok {
-		return func(
-			ctx context.Context, desc *tools.ToolDescriptor, call tools.ToolCall,
-		) (*tools.ToolExecutionResult, error) {
-			return asyncExec.ExecuteAsync(ctx, desc, call.Args)
-		}
-	}
-	return nil
+	return tools.AsyncInvoker(executor)
 }
 
 // ToolCall is one call of a tool, as a handler registered with

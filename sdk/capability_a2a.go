@@ -215,14 +215,7 @@ func (e namedExecutor) Name() string { return e.name }
 func (e namedExecutor) ExecuteCall(
 	ctx context.Context, descriptor *tools.ToolDescriptor, call tools.ToolCall,
 ) (json.RawMessage, []types.ContentPart, error) {
-	if callExec, ok := e.Executor.(tools.CallExecutor); ok {
-		return callExec.ExecuteCall(ctx, descriptor, call)
-	}
-	if mmExec, ok := e.Executor.(tools.MultimodalExecutor); ok {
-		return mmExec.ExecuteMultimodal(ctx, descriptor, call.Args)
-	}
-	result, err := e.Execute(ctx, descriptor, call.Args)
-	return result, nil, err
+	return tools.InvokeExecutor(ctx, e.Executor, descriptor, call)
 }
 
 // namedAsyncExecutor is namedExecutor for a host executor that may suspend
@@ -236,10 +229,7 @@ type namedAsyncExecutor struct {
 func (e namedAsyncExecutor) ExecuteCallAsync(
 	ctx context.Context, descriptor *tools.ToolDescriptor, call tools.ToolCall,
 ) (*tools.ToolExecutionResult, error) {
-	if callExec, ok := e.Executor.(tools.AsyncCallExecutor); ok {
-		return callExec.ExecuteCallAsync(ctx, descriptor, call)
-	}
-	return e.Executor.(tools.AsyncToolExecutor).ExecuteAsync(ctx, descriptor, call.Args)
+	return tools.AsyncInvoker(e.Executor)(ctx, descriptor, call)
 }
 
 // discoverAgents fetches the agent card of every builder bridge not yet

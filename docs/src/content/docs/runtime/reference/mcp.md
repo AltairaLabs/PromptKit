@@ -46,6 +46,7 @@ The types results arrive in follow the published schemas of the revisions the cl
 - [type JSONRPCError](<#JSONRPCError>)
 - [type JSONRPCMessage](<#JSONRPCMessage>)
 - [type LoggingCapability](<#LoggingCapability>)
+- [type MetaToolCaller](<#MetaToolCaller>)
 - [type PromptsCapability](<#PromptsCapability>)
 - [type RPCError](<#RPCError>)
   - [func \(e \*RPCError\) Error\(\) string](<#RPCError.Error>)
@@ -86,6 +87,7 @@ The types results arrive in follow the published schemas of the revisions the cl
 - [type ToolAnnotations](<#ToolAnnotations>)
 - [type ToolCallRequest](<#ToolCallRequest>)
 - [type ToolCallResponse](<#ToolCallResponse>)
+  - [func CallToolWithMeta\(ctx context.Context, client Client, name string, arguments json.RawMessage, meta map\[string\]any\) \(\*ToolCallResponse, error\)](<#CallToolWithMeta>)
   - [func \(r \*ToolCallResponse\) HasStructuredContent\(\) bool](<#ToolCallResponse.HasStructuredContent>)
 - [type ToolExecution](<#ToolExecution>)
 - [type ToolFilter](<#ToolFilter>)
@@ -273,7 +275,7 @@ type Authorizer interface {
 ```
 
 <a name="Client"></a>
-## type [Client](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L273-L288>)
+## type [Client](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L283-L298>)
 
 Client interface defines the MCP client operations
 
@@ -402,7 +404,7 @@ type Content struct {
 ```
 
 <a name="DiscoverResult"></a>
-## type [DiscoverResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L426-L434>)
+## type [DiscoverResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L436-L444>)
 
 DiscoverResult is a server's answer to server/discover: its supported versions, capabilities and identity \(2026\-07\-28 server/discover\).
 
@@ -534,7 +536,7 @@ type InitializeResponse struct {
 ```
 
 <a name="InputRequest"></a>
-## type [InputRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L446-L449>)
+## type [InputRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L456-L459>)
 
 InputRequest is one request for input inside an InputRequiredResult.
 
@@ -546,7 +548,7 @@ type InputRequest struct {
 ```
 
 <a name="InputRequiredResult"></a>
-## type [InputRequiredResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L438-L443>)
+## type [InputRequiredResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L448-L453>)
 
 InputRequiredResult is a server's interim answer asking for input before it completes a request \(2026\-07\-28 multi round\-trip requests\).
 
@@ -599,6 +601,20 @@ Deprecated: the client never sends it. Setting ClientCapabilities.Logging sends 
 type LoggingCapability struct{}
 ```
 
+<a name="MetaToolCaller"></a>
+## type [MetaToolCaller](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L275-L280>)
+
+MetaToolCaller is a Client of a host's own that can send request metadata with a tool call. CallToolWithMeta uses it. This package's clients do not implement it: CallToolWithMeta knows them.
+
+```go
+type MetaToolCaller interface {
+    // CallToolWithMeta is CallTool with meta in the request's _meta.
+    CallToolWithMeta(
+        ctx context.Context, name string, arguments json.RawMessage, meta map[string]any,
+    ) (*ToolCallResponse, error)
+}
+```
+
 <a name="PromptsCapability"></a>
 ## type [PromptsCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L111-L113>)
 
@@ -611,7 +627,7 @@ type PromptsCapability struct {
 ```
 
 <a name="RPCError"></a>
-## type [RPCError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L456-L460>)
+## type [RPCError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L466-L470>)
 
 RPCError is a JSON\-RPC error returned by an MCP server. Callers can errors.As a request error into it to read the code and data.
 
@@ -624,7 +640,7 @@ type RPCError struct {
 ```
 
 <a name="RPCError.Error"></a>
-### func \(\*RPCError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L462>)
+### func \(\*RPCError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L472>)
 
 ```go
 func (e *RPCError) Error() string
@@ -633,7 +649,7 @@ func (e *RPCError) Error() string
 
 
 <a name="Registry"></a>
-## type [Registry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L397-L422>)
+## type [Registry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L407-L432>)
 
 Registry interface defines the MCP server registry operations
 
@@ -912,7 +928,7 @@ type ServerCapabilities struct {
 ```
 
 <a name="ServerConfig"></a>
-## type [ServerConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L339-L360>)
+## type [ServerConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L349-L370>)
 
 ServerConfig represents configuration for an MCP server.
 
@@ -949,7 +965,7 @@ type ServerConfig struct {
 ```
 
 <a name="ServerConfig.Transport"></a>
-### func \(\*ServerConfig\) [Transport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L383>)
+### func \(\*ServerConfig\) [Transport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L393>)
 
 ```go
 func (c *ServerConfig) Transport() Transport
@@ -1114,6 +1130,15 @@ type ToolCallResponse struct {
 }
 ```
 
+<a name="CallToolWithMeta"></a>
+### func [CallToolWithMeta](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/client.go#L458-L460>)
+
+```go
+func CallToolWithMeta(ctx context.Context, client Client, name string, arguments json.RawMessage, meta map[string]any) (*ToolCallResponse, error)
+```
+
+CallToolWithMeta calls a tool on client with meta in the request's \_meta, next to the client's own progress token. Prefix each key with a domain of yours, as the MCP specification asks. A client that is neither one of this package's nor a MetaToolCaller is called without meta. So is a type that embeds one of this package's: it is called by its own CallTool.
+
 <a name="ToolCallResponse.HasStructuredContent"></a>
 ### func \(\*ToolCallResponse\) [HasStructuredContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L220>)
 
@@ -1136,7 +1161,7 @@ type ToolExecution struct {
 ```
 
 <a name="ToolFilter"></a>
-## type [ToolFilter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L295-L298>)
+## type [ToolFilter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L305-L308>)
 
 ToolFilter controls which tools from an MCP server are exposed to the LLM. If Allowlist is non\-empty, only those tools are included. If Blocklist is non\-empty, those tools are excluded. Allowlist takes precedence over Blocklist. An entry ending in "\*" matches every tool name with that prefix; any other entry matches one name exactly.
 
@@ -1148,7 +1173,7 @@ type ToolFilter struct {
 ```
 
 <a name="ToolFilter.Includes"></a>
-### func \(ToolFilter\) [Includes](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L312>)
+### func \(ToolFilter\) [Includes](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L322>)
 
 ```go
 func (f ToolFilter) Includes(name string) bool
@@ -1201,7 +1226,7 @@ type ToolsListResponse struct {
 ```
 
 <a name="Transport"></a>
-## type [Transport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L363>)
+## type [Transport](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/mcp/types.go#L373>)
 
 Transport identifies which transport adapter should serve a config.
 

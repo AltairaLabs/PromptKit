@@ -440,7 +440,7 @@ func TestBuildRequest_DecodesBase64Media(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, req, err := buildRequest(desc, args)
+	_, req, err := buildRequest(desc, tools.ToolCall{Args: args})
 	require.NoError(t, err)
 	parts := req.Message.Parts
 	require.Len(t, parts, 3)
@@ -459,7 +459,7 @@ func TestBuildRequest_DecodesBase64Media(t *testing.T) {
 
 func TestBuildRequest_RejectsMediaThatIsNotBase64(t *testing.T) {
 	desc := &tools.ToolDescriptor{Name: "t", A2AConfig: &tools.A2AConfig{AgentURL: "http://x"}}
-	_, _, err := buildRequest(desc, json.RawMessage(`{"query":"q","image_data":"not base64!"}`))
+	_, _, err := buildRequest(desc, tools.ToolCall{Args: json.RawMessage(`{"query":"q","image_data":"not base64!"}`)})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "image_data")
 }

@@ -87,10 +87,10 @@ type serverReply struct {
 // JSON-RPC 2.0 types (local definitions to avoid coupling with adaptersdk).
 
 type jsonRPCRequest struct {
-	JSONRPC string         `json:"jsonrpc"`
-	Method  string         `json:"method"`
-	Params  map[string]any `json:"params,omitempty"`
-	ID      int64          `json:"id"`
+	JSONRPC string           `json:"jsonrpc"`
+	Method  string           `json:"method"`
+	Params  *execToolRequest `json:"params,omitempty"` // as an exec tool's request
+	ID      int64            `json:"id"`
 }
 
 type jsonRPCResponse struct {
@@ -109,6 +109,13 @@ type jsonRPCError struct {
 func (e *ServerExecutor) Execute(
 	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage,
 ) (json.RawMessage, error) {
+	return e.executeCall(ctx, descriptor, ToolCall{Args: args})
+}
+
+// executeCall is Execute for a whole call, whose keys it sends too.
+func (e *ServerExecutor) executeCall(
+	ctx context.Context, descriptor *ToolDescriptor, call ToolCall,
+) (json.RawMessage, error) {
 	if descriptor.ExecConfig == nil {
 		return nil, fmt.Errorf("server executor: tool %q has no exec configuration", descriptor.Name)
 	}
@@ -118,7 +125,7 @@ func (e *ServerExecutor) Execute(
 		return nil, fmt.Errorf("server executor: starting process for tool %q: %w", descriptor.Name, err)
 	}
 
-	return proc.call(ctx, args)
+	return proc.call(ctx, execRequestFor(call))
 }
 
 // getOrStart returns the running server process for a tool, starting it if needed.
@@ -295,7 +302,7 @@ func (p *serverProcess) waitLoop(stderrBuf *bytes.Buffer) {
 
 // call sends a JSON-RPC request and waits for its response.
 // Calls may run concurrently; responses are matched to calls by id.
-func (p *serverProcess) call(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
+func (p *serverProcess) call(ctx context.Context, params execToolRequest) (json.RawMessage, error) {
 	// Check context before sending
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("context canceled before send: %w", err)
@@ -305,9 +312,8 @@ func (p *serverProcess) call(ctx context.Context, args json.RawMessage) (json.Ra
 	req := jsonRPCRequest{
 		JSONRPC: "2.0",
 		Method:  "execute",
-		// Same params structure as exec tool requests
-		Params: map[string]any{"args": args},
-		ID:     id,
+		Params:  &params,
+		ID:      id,
 	}
 
 	ch := make(chan serverReply, 1)
