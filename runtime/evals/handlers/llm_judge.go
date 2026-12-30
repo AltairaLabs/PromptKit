@@ -7,6 +7,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/inference"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 )
 
@@ -65,7 +66,7 @@ func runJudgeEval(
 	}
 
 	opts := buildJudgeOpts(content, params)
-	opts.Emitter = emitterFromEvalCtx(evalCtx)
+	opts.Emitter = judgeEmitter(ctx, evalCtx)
 	withPartialNote(&opts, evalCtx)
 	if opts.SystemPrompt == "" {
 		systemPrompt, promptErr := judgeDefaultSystemPrompt(evalCtx, &opts)
@@ -204,15 +205,17 @@ func coerceJudgeTargets(raw any) map[string]providers.ProviderSpec {
 	}
 }
 
-// emitterFromEvalCtx extracts an *events.Emitter from eval context metadata, if present.
-func emitterFromEvalCtx(evalCtx *evals.EvalContext) *events.Emitter {
-	if evalCtx == nil || evalCtx.Metadata == nil {
-		return nil
+// judgeEmitter is the emitter a judge's calls are reported on: the one the host put in
+// the eval context's metadata ("emitter"), else that of the runner or guardrail running
+// the check, which its handlers' other model calls use too (inference.WithEmitter). Nil
+// when there is neither.
+func judgeEmitter(ctx context.Context, evalCtx *evals.EvalContext) *events.Emitter {
+	if evalCtx != nil {
+		if e, ok := evalCtx.Metadata["emitter"].(*events.Emitter); ok {
+			return e
+		}
 	}
-	if e, ok := evalCtx.Metadata["emitter"].(*events.Emitter); ok {
-		return e
-	}
-	return nil
+	return inference.EmitterFromContext(ctx)
 }
 
 // buildJudgeOpts constructs JudgeOpts from content and params.

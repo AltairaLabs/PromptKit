@@ -187,6 +187,15 @@ An HTTP, MCP, `exec` or `server` tool, or a remote A2A agent, that a composition
 | Have an `exec` or `server` tool that refuses fields it does not know | requests from a composition's step have `step_attempt` and `call_key` next to `args` | accept them |
 | Embed one of PromptKit's tool executors in your own | your type is run by its own methods, and does not send the keys | hand the call to the embedded one with `tools.InvokeExecutor` |
 
+### The model calls of judges are reported
+
+A judge's model calls published no `provider.call.*` events when a conversation ran the check, as an eval or a guardrail, or `sdk.Evaluate` did. They now do, with source `judge` and their cost.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Total cost from `provider.call.completed`, `hooks.OnProviderCall` or the metrics collector | the total includes the judges' calls | nothing, or leave out events whose `Source` is `events.SourceJudge` to count the agent's alone |
+| Add a judge's cost to such a total yourself | it is counted twice | stop adding it |
+
 ## v2.30.0
 
 ### Compositions: `foreach` steps and PromptPack v1.11.0

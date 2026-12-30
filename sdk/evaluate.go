@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,6 +58,19 @@ type EvaluateOpts struct {
 	// groups belong to the "default" group. When set, only evals with at least
 	// one matching group run. If nil, all evals run regardless of group.
 	EvalGroups []string
+
+	// EvalFilter, when set, chooses among the evals EvalGroups leaves: one it returns
+	// false for does not run and has no result. Use it for what this call needs and the
+	// pack should not say, such as leaving out judged evals while a budget is spent. It
+	// must not change the def. [EvaluateAll] may call one that several conversations
+	// share from several goroutines.
+	EvalFilter func(*evals.EvalDef) bool
+
+	// DefaultSamplePercentage is the rate (0–100) for sample_turns and sample_sessions
+	// evals that name no sample_percentage of their own, as
+	// [WithDefaultEvalSamplePercentage] sets it for a conversation. Nil means
+	// evals.DefaultSamplePercentage (5).
+	DefaultSamplePercentage *float64
 
 	// --- Trigger filter ---
 
@@ -177,12 +191,19 @@ func Evaluate(ctx context.Context, opts EvaluateOpts) ([]evals.EvalResult, error
 	// flushes the listener's events before Evaluate returns.
 	defer initEvalTracing(&opts)()
 
+	if pct := opts.DefaultSamplePercentage; pct != nil && !(*pct >= 0 && *pct <= 100) { // NaN is outside too
+		return nil, fmt.Errorf("EvaluateOpts.DefaultSamplePercentage: %v is outside 0–100", *pct)
+	}
+
 	// 1. Resolve eval defs and apply group filter
 	defs, err := resolveEvalDefs(&opts, true)
 	if err != nil {
 		return nil, fmt.Errorf("resolve eval defs: %w", err)
 	}
 	defs = evals.FilterByGroups(defs, opts.EvalGroups)
+	if opts.EvalFilter != nil {
+		defs = slices.DeleteFunc(slices.Clone(defs), func(def evals.EvalDef) bool { return !opts.EvalFilter(&def) })
+	}
 	if len(defs) == 0 {
 		return nil, nil
 	}
@@ -213,27 +234,7 @@ func Evaluate(ctx context.Context, opts EvaluateOpts) ([]evals.EvalResult, error
 			return nil, fmt.Errorf("load runtime config evals: %w", err)
 		}
 	}
-	var runnerOpts []evals.RunnerOption
-	if opts.Timeout > 0 {
-		runnerOpts = append(runnerOpts, evals.WithTimeout(opts.Timeout))
-	}
-	if opts.start != nil {
-		runnerOpts = append(runnerOpts, evals.WithConcurrentEvals(
-			func(ctx context.Context, def *evals.EvalDef) (time.Duration, func()) {
-				return opts.start(ctx, registry, def)
-			}))
-	}
-	// Wire emitter into the runner so eval events are emitted as each eval completes.
-	if opts.EventBus != nil {
-		emitter := events.NewEmitter(opts.EventBus, "", opts.SessionID, "")
-		runnerOpts = append(runnerOpts, evals.WithEmitter(emitter))
-	}
-	// A def its handler cannot run as written is not run, as Open does not run
-	// it; here it comes back as an error result naming the problem.
-	if reasons := unrunnableDefReasons(defs, registry); len(reasons) > 0 {
-		runnerOpts = append(runnerOpts, evals.WithRejectedDefs(reasons))
-	}
-	runner := evals.NewEvalRunner(registry, runnerOpts...)
+	runner := evals.NewEvalRunner(registry, evaluateRunnerOptions(&opts, defs, registry)...)
 
 	// 4. Dispatch by trigger
 	trigger := opts.Trigger
@@ -252,6 +253,36 @@ func Evaluate(ctx context.Context, opts EvaluateOpts) ([]evals.EvalResult, error
 	}
 
 	return results, nil
+}
+
+// evaluateRunnerOptions are the options of the runner Evaluate runs defs on.
+func evaluateRunnerOptions(
+	opts *EvaluateOpts, defs []evals.EvalDef, registry *evals.EvalTypeRegistry,
+) []evals.RunnerOption {
+	var runnerOpts []evals.RunnerOption
+	if opts.Timeout > 0 {
+		runnerOpts = append(runnerOpts, evals.WithTimeout(opts.Timeout))
+	}
+	if opts.DefaultSamplePercentage != nil {
+		runnerOpts = append(runnerOpts, evals.WithDefaultSamplePercentage(*opts.DefaultSamplePercentage))
+	}
+	if opts.start != nil {
+		runnerOpts = append(runnerOpts, evals.WithConcurrentEvals(
+			func(ctx context.Context, def *evals.EvalDef) (time.Duration, func()) {
+				return opts.start(ctx, registry, def)
+			}))
+	}
+	// Wire emitter into the runner so eval events are emitted as each eval completes.
+	if opts.EventBus != nil {
+		emitter := events.NewEmitter(opts.EventBus, "", opts.SessionID, "")
+		runnerOpts = append(runnerOpts, evals.WithEmitter(emitter))
+	}
+	// A def its handler cannot run as written is not run, as Open does not run
+	// it; here it comes back as an error result naming the problem.
+	if reasons := unrunnableDefReasons(defs, registry); len(reasons) > 0 {
+		runnerOpts = append(runnerOpts, evals.WithRejectedDefs(reasons))
+	}
+	return runnerOpts
 }
 
 // unrunnableDefReasons maps the id of each def evals.ValidateEvalTypes rejects

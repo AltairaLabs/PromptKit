@@ -48,7 +48,7 @@ func (p *instrumentedProvider) Infer(ctx context.Context, req Request) (Response
 		model = req.Model
 	}
 
-	emitter := emitterFromContext(ctx)
+	emitter := EmitterFromContext(ctx)
 	if err != nil {
 		emitter.InferenceCallFailedCtx(ctx, &events.InferenceCallFailedData{
 			CapabilityCallData: events.CapabilityCallData{
