@@ -78,6 +78,28 @@ func viewsFromRecords(records []evals.ToolCallRecord) []toolCallView {
 	return views
 }
 
+// whichLast is the value of the which param: only the tool's last call counts.
+const whichLast = "last"
+
+// whichCalls narrows calls to those the which param asks for: with "last", the last call
+// to tool (the last of all when tool is empty), so that a check that failed and was run
+// again is judged by its final run. Without the param it returns calls as they are.
+func whichCalls(calls []toolCallView, tool string, params map[string]any) ([]toolCallView, error) {
+	which, set := params[pnWhich]
+	if !set || which == nil {
+		return calls, nil
+	}
+	if which != whichLast {
+		return nil, fmt.Errorf("which must be %q, got %v", whichLast, which)
+	}
+	for i := len(calls) - 1; i >= 0; i-- {
+		if tool == "" || calls[i].Name == tool {
+			return calls[i : i+1], nil
+		}
+	}
+	return nil, nil
+}
+
 // coreNoToolErrors checks for tool errors in the given calls.
 // If tools is non-empty, only checks calls matching those tool names.
 func coreNoToolErrors(calls []toolCallView, tools []string) []map[string]any {

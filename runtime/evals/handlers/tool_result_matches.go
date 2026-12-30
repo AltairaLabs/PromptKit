@@ -8,11 +8,24 @@ import (
 )
 
 // ToolResultMatchesHandler checks that tool results match a regex pattern.
-// Params: tool string, pattern string, occurrence int (optional, default 1).
+// Params: tool string, pattern string, occurrence int (optional, default 1),
+// which string (optional: "last" looks at the tool's last call only).
 type ToolResultMatchesHandler struct{}
 
 // Type returns the eval type identifier.
 func (h *ToolResultMatchesHandler) Type() string { return "tool_result_matches" }
+
+// ValidateParams rejects a which that is not known, and one that occurrence
+// contradicts.
+func (h *ToolResultMatchesHandler) ValidateParams(params map[string]any) error {
+	if _, err := whichCalls(nil, "", params); err != nil {
+		return err
+	}
+	if n := extractInt(params, pnOccurrence, 1); params[pnWhich] != nil && n > 1 {
+		return fmt.Errorf("occurrence %d can never be reached with which: %s, which looks at one call", n, whichLast)
+	}
+	return nil
+}
 
 // Eval checks a regex pattern on tool results.
 func (h *ToolResultMatchesHandler) Eval(
@@ -33,6 +46,10 @@ func (h *ToolResultMatchesHandler) Eval(
 		}, nil
 	}
 
+	views, err := whichCalls(views, tool, params)
+	if err != nil {
+		return errorResult(h.Type(), err.Error()), nil
+	}
 	matchCount, err := coreToolResultMatches(views, tool, pattern)
 	if err != nil {
 		return errorResult(h.Type(), fmt.Sprintf("invalid regex: %v", err)), nil

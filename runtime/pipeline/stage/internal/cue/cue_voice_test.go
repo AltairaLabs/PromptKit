@@ -415,7 +415,7 @@ func TestCueVoice_OnDemandBudgetPlaysTheEarcon(t *testing.T) {
 	for i := 0; i < 2; i++ { // 200 ms of earcon in 100 ms chunks
 		e := c.next(t)
 		require.NotNil(t, e.Meta.CueAudio)
-		assert.Equal(t, &core.Cue{Kind: core.CueGuardrailMessage, Text: text}, e.Meta.CueAudio)
+		assert.Equal(t, &core.Cue{Kind: core.CueGuardrailMessage, Text: text, Source: core.CueSourceEarcon}, e.Meta.CueAudio)
 		earcon = append(earcon, e.Audio.Samples...)
 	}
 	assert.Equal(t, earconPCM(24000), earcon)

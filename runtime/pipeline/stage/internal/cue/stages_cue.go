@@ -3,6 +3,7 @@ package cue
 import (
 	"context"
 	"encoding/binary"
+	"strings"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio"
@@ -19,6 +20,18 @@ type Clip struct {
 	Audio *core.AudioData
 	// Meta says where the clip came from (cueclip.Clip's Meta).
 	Meta cueclip.Meta
+}
+
+// playedFrom is where c came from, for the cue it is played for. The kind of a source
+// names its service or family too ("tts:<service>").
+func (c Clip) playedFrom() core.CueSource {
+	kind, _, _ := strings.Cut(c.Meta.Source, ":")
+	source := core.CueSource(kind)
+	if source == core.CueSourceSession || source == core.CueSourceTTS ||
+		source == core.CueSourcePrewarmed || source == core.CueSourceEarcon {
+		return source
+	}
+	return core.CueSourceClip // not from a source of the session's
 }
 
 // Config configures a cue stage.
@@ -385,6 +398,7 @@ func (r *cueRun) overBudget(ctx context.Context) error {
 	r.discard()
 	if !cue.Preemptible && r.s.bank.canRender() {
 		rate := r.outputRate()
+		cue.Source = core.CueSourceEarcon
 		if err := r.emitPCM(ctx, cue, earconPCM(rate), rate, r.s.cfg.ChunkDuration); err != nil {
 			return err
 		}
@@ -439,6 +453,7 @@ func (r *cueRun) replyAudioQueued() bool {
 // its place (the earcon after the text's source failed) is not kept for the
 // text, so the text's own clip plays once its source renders it.
 func (r *cueRun) emit(ctx context.Context, cue core.Cue, clip Clip, isReady, own bool) error {
+	cue.Source = clip.playedFrom()
 	return r.emitPCM(ctx, cue, r.preparedPCM(cue.Text, clip, isReady, own), r.outputRate(), r.s.cfg.ChunkDuration)
 }
 

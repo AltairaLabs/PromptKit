@@ -381,6 +381,7 @@ func (rs *RecordingStage) recordAudioElement(ctx context.Context, elem *core.Str
 	if cue := elem.Meta.CueAudio; cue != nil {
 		data.GeneratedFrom = generatedFromCue
 		data.CueKind = string(cue.Kind)
+		data.CueSource = string(cue.Source)
 	}
 
 	rs.appendOrWarn(ctx, &events.Event{

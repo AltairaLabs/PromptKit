@@ -378,7 +378,7 @@ In a [composition](/concepts/compositions/), the calls its steps make count too:
 | `tools_not_called` | none | `tool_names` (string[], required; alias param `tools`) | 1 or 0 |
 | `tools_offered` | none | `tool_names` (string[], required; alias param `tools`), `absent` (bool), `exact` (bool) | Fraction of tools matching; 1 or 0 for `exact` |
 | `tool_args` | none | `tool_name` (string, required), `expected_args` (object, required) | 1 or 0 |
-| `tool_calls_with_args` | none | `tool_name`, `expected_args`, `args_match`, `result_includes`, `result_matches`, `no_error` | 1 or 0 |
+| `tool_calls_with_args` | none | `tool_name`, `expected_args`, `args_match`, `result_includes`, `result_matches`, `no_error`, `which` (`last`) | 1 or 0 |
 | `tool_call_count` | none | `tool` (string), `min` (int), `max` (int) | 1 or 0 |
 | `tool_call_sequence` | none | `sequence` (string[]) | Fraction of the sequence matched |
 | `tool_call_chain` | none | `steps` (array of step objects) | Fraction of steps completed |
@@ -387,7 +387,7 @@ In a [composition](/concepts/compositions/), the calls its steps make count too:
 | `tool_efficiency` | none | `max_calls` (int), `max_errors` (int), `max_error_rate` (float, 0 to 1) | See below |
 | `no_tool_errors` | none | `tools` (string[]) | 1 minus the error ratio |
 | `tool_result_includes` | none | `tool` (string), `patterns` (string[], required), `occurrence` (int, default `1`) | 1 or 0 |
-| `tool_result_matches` | none | `tool` (string), `pattern` (string, required), `occurrence` (int, default `1`) | 1 or 0 |
+| `tool_result_matches` | none | `tool` (string), `pattern` (string, required), `occurrence` (int, default `1`), `which` (`last`) | 1 or 0 |
 | `tool_result_has_media` | none | `tool` (string), `media_type` (string, required), `min_count` (int, default `1`), `filename_pattern` (string) | 1 or 0 |
 | `tool_result_media_type` | none | `tool` (string), `mime_type` (string, required), `min_count` (int, default `1`), `filename_pattern` (string) | 1 or 0 |
 
@@ -396,7 +396,7 @@ In a [composition](/concepts/compositions/), the calls its steps make count too:
 | `tools_called` | Counts calls that finished without an error. With `ignore_validation`, calls that failed argument validation also count. With `require_args`, calls with empty arguments do not count. `max_calls: 0` forbids the tool. |
 | `tools_offered` | Reads `EvalContext.ToolsOffered`, the tool names the turn handed the provider. The tools must all be offered; `absent: true` requires that none is offered; `exact: true` requires the offered set to equal `tool_names`. An empty offered set scores 0, including when the host does not populate it. |
 | `tool_args` | Passes when at least one call to `tool_name` has every expected argument. Values compare as strings. |
-| `tool_calls_with_args` | Every call to `tool_name` (every call when empty) must satisfy all constraints, or the check scores 0. `expected_args` compares values as strings. `args_match` maps an argument name to a regex. `result_includes` (string[]) matches case-insensitively against the result. `result_matches` is a regex against the result. `no_error` requires no tool error. |
+| `tool_calls_with_args` | Every call to `tool_name` (every call when empty) must satisfy all constraints, or the check scores 0. `expected_args` compares values as strings. `args_match` maps an argument name to a regex. `result_includes` (string[]) matches case-insensitively against the result. `result_matches` is a regex against the result. `no_error` requires no tool error. `which: last` checks only the last call to `tool_name`. |
 | `tool_call_count` | Counts calls to `tool`, or all calls when empty. `min` and `max` are unset by default. |
 | `tool_call_sequence` | `sequence` must appear in order as a subsequence of the calls. An empty sequence passes. |
 | `tool_call_chain` | Walks the calls in order. A step is `{tool, result_includes, result_matches, args_match, no_error}`. A call matching a step's tool must satisfy that step's constraints, or the check stops at that step. An empty chain passes. |
@@ -404,9 +404,20 @@ In a [composition](/concepts/compositions/), the calls its steps make count too:
 | `tool_no_repeat` | Fails when a tool is called more than `max_repeats` times in a row. An empty `tools` checks every tool. |
 | `tool_efficiency` | Needs at least one threshold. Exceeding any scores 0; otherwise the score is `(max_calls + 1 - calls) / (max_calls + 1)` when `max_calls` is set, else 1. A run at exactly `max_calls` scores `1 / (max_calls + 1)`, above a run that exceeds it. |
 | `tool_result_includes` | A call matches when its result contains every pattern (case-insensitive). The check passes when at least `occurrence` calls match. |
-| `tool_result_matches` | A call matches when its result matches the regex. The check passes when at least `occurrence` calls match. |
+| `tool_result_matches` | A call matches when its result matches the regex. The check passes when at least `occurrence` calls match. `which: last` looks only at the last call to `tool`, so an `occurrence` above 1 is rejected with it. |
 | `tool_result_has_media` | Counts the results' content parts whose type equals `media_type` (`image`, `audio`, `video` or `document`), and the outputs the calls presented whose MIME type is of that type: `image/*`, `audio/*`, `video/*`, and `document` for any other. Passes when it counts at least `min_count`. With `filename_pattern`, a regex, it counts only presented outputs whose filename matches. A `min_count` below 1 or an invalid pattern is an error. |
 | `tool_result_media_type` | Counts the results' non-text parts and the calls' presented outputs whose MIME type equals `mime_type`, ignoring case. Passes when it counts at least `min_count`. `filename_pattern` and the errors are as for `tool_result_has_media`. |
+
+Use `which: last` when an agent may run a check, see it fail, fix the work and run it again. It asks how the last run went:
+
+```yaml
+- id: tests-pass-in-the-end
+  type: tool_result_matches
+  trigger: on_session_complete
+  params: { tool: Bash, which: last, pattern: "exit: 0" }
+```
+
+The last call is the last of those the check sees: of the turn for an `every_turn` eval, and of the whole history here. With no `tool`, it is the last call of any tool.
 
 ```yaml
 assertions:

@@ -61,6 +61,7 @@ const (
 	pnMatchMode      = "match_mode"
 	pnResultInclude  = "result_includes"
 	pnResultMatches  = "result_matches"
+	pnWhich          = "which"
 	pnArgsMatch      = "args_match"
 	pnNoError        = "no_error"
 	pnAgentRole      = "agent_role"
@@ -188,7 +189,7 @@ func (h *ToolResultIncludesHandler) ParamNames() []string {
 
 // ParamNames implements evals.ParamNamer.
 func (h *ToolResultMatchesHandler) ParamNames() []string {
-	return []string{pnTool, pnPattern, pnOccurrence}
+	return []string{pnTool, pnPattern, pnOccurrence, pnWhich}
 }
 
 // ParamNames implements evals.ParamNamer.
@@ -209,7 +210,7 @@ func (h *ToolCallChainHandler) ParamNames() []string { return []string{"steps"} 
 
 // ParamNames implements evals.ParamNamer.
 func (h *ToolCallsWithArgsHandler) ParamNames() []string {
-	return []string{pnToolName, pnExpectedArgs, pnArgsMatch, pnResultInclude, pnResultMatches, pnNoError}
+	return []string{pnToolName, pnExpectedArgs, pnArgsMatch, pnResultInclude, pnResultMatches, pnNoError, pnWhich}
 }
 
 // ParamNames implements evals.ParamNamer.

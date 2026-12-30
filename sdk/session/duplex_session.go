@@ -1275,9 +1275,10 @@ func streamElementToStreamChunk(elem *stage.StreamElement) providers.StreamChunk
 
 	// Audio a cue stage played for a cue (a guardrail's spoken message), not
 	// the model's: the cue's kind under a stable key, so a caller can tell it
-	// from reply audio.
+	// from reply audio, and what said it, or that it was only a tone.
 	if cue := elem.Meta.CueAudio; cue != nil {
 		setChunkMetadata(&chunk, "cue", string(cue.Kind))
+		setChunkMetadata(&chunk, "cue_source", string(cue.Source))
 	}
 
 	// Handle errors
