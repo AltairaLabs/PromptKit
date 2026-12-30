@@ -23,19 +23,21 @@ func TestRecordingStage_CueAudioIsTaggedWithItsKind(t *testing.T) {
 
 	model := core.StreamElement{Audio: &core.AudioData{Samples: []byte{1, 2}, SampleRate: 24000, Channels: 1}}
 	cued := core.StreamElement{Audio: &core.AudioData{Samples: []byte{3, 4}, SampleRate: 24000, Channels: 1}}
-	cued.Meta.CueAudio = &core.Cue{Kind: core.CueGuardrailMessage, Text: "one moment"}
+	cued.Meta.CueAudio = &core.Cue{Kind: core.CueGuardrailMessage, Text: "one moment", Source: core.CueSourceTTS}
 	runTestStage(t, rs, []core.StreamElement{model, cued})
 
 	got := store.filterByType(events.EventAudioOutput)
 	require.Len(t, got, 2)
-	var from, kinds []string
+	var from, kinds, sources []string
 	for _, e := range got {
 		d := e.Data.(*events.AudioEventData)
+		sources = append(sources, d.CueSource)
 		from = append(from, d.GeneratedFrom)
 		kinds = append(kinds, d.CueKind)
 	}
 	assert.Equal(t, []string{"model", "cue"}, from)
 	assert.Equal(t, []string{"", "guardrail_message"}, kinds)
+	assert.Equal(t, []string{"", "tts"}, sources)
 }
 
 // The input recorder marks the user message it recorded, and the output

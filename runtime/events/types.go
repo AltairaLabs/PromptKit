@@ -992,6 +992,10 @@ type AudioEventData struct {
 	// CueKind is set on output audio a cue stage played for a cue (for
 	// example "guardrail_message"), with GeneratedFrom "cue".
 	CueKind string `json:"cue_kind,omitempty"`
+	// CueSource is where that audio came from: "session" (the realtime session's own
+	// voice), "tts" (the cue voice), "prewarmed" (a clip pre-warmed for the session's
+	// voice), "earcon" (a tone, with no words) or "clip" (audio the host supplied).
+	CueSource string `json:"cue_source,omitempty"`
 }
 
 type (

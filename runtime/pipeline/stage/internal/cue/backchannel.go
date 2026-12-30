@@ -400,6 +400,7 @@ func (r *cueRun) playBackchannel(ctx context.Context, cue core.Cue) error {
 		return nil
 	}
 	logger.Debug("Backchannel: playing", "sound", cue.Text)
+	cue.Source = clip.playedFrom()
 	return r.emitPCM(ctx, cue, pcm, rate, backchannelChunk)
 }
 

@@ -182,8 +182,9 @@ func endChunk() *providers.StreamChunk {
 // cueRead is what the caller read from Response(): the trace, in order, with
 // runs of cue audio as one "cue-audio" entry, and the cue audio's bytes.
 type cueRead struct {
-	trace []string
-	cue   []byte
+	trace  []string
+	cue    []byte
+	source string // what the cue's audio says it came from
 }
 
 // read reads Response() until done reports the read complete.
@@ -215,6 +216,7 @@ func (r *cueRead) add(c providers.StreamChunk) {
 				r.trace = append(r.trace, "cue-audio:"+kind)
 			}
 			r.cue = append(r.cue, c.MediaData.Data...)
+			r.source, _ = c.Metadata["cue_source"].(string)
 		} else {
 			r.trace = append(r.trace, "audio")
 		}
@@ -279,6 +281,7 @@ func TestDuplexGuardrailCue_CutReplySpeaksTheMessageFromTTS(t *testing.T) {
 		"end:safety",
 	}, r.trace)
 	assert.Equal(t, speech.played(brunoMessage), r.cue, "the TTS service's audio for the message, in full")
+	assert.Equal(t, "tts", r.source)
 	assert.Empty(t, s.sess.GetTexts(), "the model is asked to say nothing")
 	assert.Equal(t, 1, s.sess.Interrupts(), "the model is only asked to stop the blocked reply")
 
@@ -326,6 +329,7 @@ func TestDuplexGuardrailCue_CutReplyWithoutTTSPlaysTheEarcon(t *testing.T) {
 		"end:safety",
 	}, r.trace)
 	assert.Equal(t, earcon(cueRate), r.cue)
+	assert.Equal(t, "earcon", r.source)
 	assert.Empty(t, s.sess.GetTexts())
 }
 
@@ -435,6 +439,7 @@ func TestDuplexGuardrailCue_RecordingHoldsTheClip(t *testing.T) {
 		case *events.AudioEventData:
 			if d.CueKind == string(stage.CueGuardrailMessage) {
 				assert.Equal(t, "cue", d.GeneratedFrom)
+				assert.Equal(t, "tts", d.CueSource)
 				clip = append(clip, d.Payload.InlineData...)
 			}
 		case *events.MessageCreatedData:

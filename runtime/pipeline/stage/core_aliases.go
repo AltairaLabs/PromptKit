@@ -86,6 +86,26 @@ const CueGuardrailMessage CueKind = core.CueGuardrailMessage
 // the caller has the turn (Backchannel).
 const CueBackchannel CueKind = core.CueBackchannel
 
+// CueSource says where the audio played for a cue came from.
+type CueSource = core.CueSource
+
+const (
+	// CueSourceSession is the realtime session's own voice, asked to say the text
+	// outside the conversation (providers.OutOfBandSpeaker).
+	CueSourceSession CueSource = core.CueSourceSession
+	// CueSourceTTS is the cue voice, a TTS service (CueOptions.Voice).
+	CueSourceTTS CueSource = core.CueSourceTTS
+	// CueSourcePrewarmed is a clip PrewarmClips kept for the session's voice, played
+	// in a session without a cue voice. With one, a clip it pre-warmed is
+	// CueSourceTTS.
+	CueSourcePrewarmed CueSource = core.CueSourcePrewarmed
+	// CueSourceEarcon is the short tone played when nothing could say the text. The
+	// caller hears no words.
+	CueSourceEarcon CueSource = core.CueSourceEarcon
+	// CueSourceClip is ready audio the host supplied, such as BackchannelConfig.Clips.
+	CueSourceClip CueSource = core.CueSourceClip
+)
+
 // Cue asks the cue stage (NewDuplexCueStage) to play the clip for Text.
 type Cue = core.Cue
 

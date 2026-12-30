@@ -10,11 +10,18 @@ import (
 
 // ToolCallsWithArgsHandler checks that a tool was called with expected arguments.
 // Supports exact value matching (expected_args), regex pattern matching (args_match),
-// and result-level constraints (result_includes, result_matches, no_error).
+// and result-level constraints (result_includes, result_matches, no_error). With
+// which: last, only the tool's last call is checked.
 type ToolCallsWithArgsHandler struct{}
 
 // Type returns the eval type identifier.
 func (h *ToolCallsWithArgsHandler) Type() string { return "tool_calls_with_args" }
+
+// ValidateParams rejects a which that is not known.
+func (h *ToolCallsWithArgsHandler) ValidateParams(params map[string]any) error {
+	_, err := whichCalls(nil, "", params)
+	return err
+}
 
 // Eval checks tool calls for argument and result constraints.
 func (h *ToolCallsWithArgsHandler) Eval(
@@ -29,6 +36,11 @@ func (h *ToolCallsWithArgsHandler) Eval(
 	resultIncludes := extractStringSlice(params, "result_includes")
 	resultMatches, _ := params["result_matches"].(string)
 	noError := extractBool(params, "no_error")
+
+	views, err := whichCalls(views, toolName, params)
+	if err != nil {
+		return errorResult(h.Type(), err.Error()), nil
+	}
 
 	// Find matching tool calls
 	var matching []toolCallView

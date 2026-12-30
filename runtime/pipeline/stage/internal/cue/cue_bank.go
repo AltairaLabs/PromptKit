@@ -418,7 +418,7 @@ func (b *Bank) fetchOnce(ctx context.Context, src clipSource, text string, forma
 	clip Clip, led bool, err error,
 ) {
 	key := cueclip.KeyFor(src.keyText(text), src.voice(), src.kind(), format)
-	if clip, ok := b.cached(ctx, key); ok {
+	if clip, ok := b.cachedFrom(ctx, src, key); ok {
 		return clip, false, nil
 	}
 	// The flight can outlive this call (ctx done), so it reports leading
@@ -463,6 +463,14 @@ func (b *Bank) cached(ctx context.Context, key cueclip.Key) (Clip, bool) {
 	return fromCached(clip), true
 }
 
+// cachedFrom is cached for a clip of src under key. The clip says so, though a host's
+// cache need not keep its Meta.
+func (b *Bank) cachedFrom(ctx context.Context, src clipSource, key cueclip.Key) (Clip, bool) {
+	clip, ok := b.cached(ctx, key)
+	clip.Meta.Source = src.kind()
+	return clip, ok
+}
+
 // keep puts clip in the bank's cache under key, logging a cache fault.
 func (b *Bank) keep(ctx context.Context, key cueclip.Key, clip Clip) {
 	if err := b.cache.Put(ctx, key, toCached(clip)); err != nil {
@@ -505,7 +513,7 @@ func defaultClipCache() cueclip.Cache {
 func (b *Bank) renderAndKeep(ctx context.Context, src clipSource, text string, format cueclip.Format,
 	key cueclip.Key,
 ) (any, error) {
-	if clip, ok := b.cached(ctx, key); ok {
+	if clip, ok := b.cachedFrom(ctx, src, key); ok {
 		return clip, nil
 	}
 	rctx, cancel := context.WithTimeout(ctx, b.renderTimeout*time.Duration(renderTries(src)))
