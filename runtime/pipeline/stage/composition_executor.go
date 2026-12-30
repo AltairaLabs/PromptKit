@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -390,7 +391,8 @@ func (deps CompositionExecutorDeps) executeTool(
 	}
 	id := holds.toolStepID(step.Tool, input)
 	call := tools.ToolCall{
-		Name: step.Tool, Args: input, ID: id, AnswerID: id, Caller: deps.Caller, Origin: deps.CallOrigin,
+		Name: step.Tool, Args: input, ID: id, AnswerID: id, Caller: deps.Caller,
+		Origin: deps.CallOrigin.ForCall("", step.Tool, input),
 	}
 	res, err := deps.runToolStep(ctx, call, holds)
 	if !errors.Is(err, engine.ErrStepPending) {
@@ -666,6 +668,8 @@ func (deps CompositionExecutorDeps) execLLM(
 
 	if attempt != nil {
 		cfg.HeldCallID = attempt.holds.name
+		// The rounds are numbered anew each time the step goes on.
+		cfg.CallPlace = strconv.Itoa(attempt.holds.pause) + "."
 	}
 
 	policy := stepToolPolicy(step, deps.ToolPolicy, deps.Limits)

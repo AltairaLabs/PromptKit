@@ -54,6 +54,7 @@ func TestCallOrigin_CompositionToolStepIsMadeInTheConversation(t *testing.T) {
 	require.Len(t, calls, 1)
 	origin := calls[0].Origin
 	assert.Regexp(t, `^[^/]+/[^/]+#1$`, origin.StepAttempt, "the step's attempt, within its run")
-	origin.StepAttempt = ""
+	assert.Equal(t, origin.StepAttempt+"/call", callOf(t, origin.CallKey))
+	origin.StepAttempt, origin.CallKey = "", ""
 	assert.Equal(t, tools.CallOrigin{SessionID: conv.ID(), ConversationID: conv.ID()}, origin)
 }

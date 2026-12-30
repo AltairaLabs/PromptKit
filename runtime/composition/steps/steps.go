@@ -110,7 +110,9 @@ type Request struct {
 	// StatusPending otherwise.
 	Deadline time.Time `json:"deadline,omitzero"`
 	// Caller is who the conversation acts for, and Origin the conversation the
-	// run belongs to.
+	// run belongs to. A host that runs the step's tool calls itself gives each the
+	// Origin. For a tool step it has the call's CallKey. For the calls of an agent step
+	// set it with Origin.ForCall.
 	Caller types.Caller     `json:"-"`
 	Origin tools.CallOrigin `json:"origin"`
 }

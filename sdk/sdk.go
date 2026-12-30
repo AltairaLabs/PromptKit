@@ -1172,6 +1172,7 @@ func (conv *Conversation) recordHold(ctx context.Context, held *tools.PendingToo
 		Reason:         held.PendingInfo.Reason,
 		Message:        held.PendingInfo.Message,
 		StepAttempt:    held.StepAttempt,
+		CallKey:        held.CallKey,
 	}
 	if err := conv.pendingStore.Add(ctx, pending); err != nil {
 		return holdNotRecorded(err)

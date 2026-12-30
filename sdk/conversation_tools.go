@@ -268,10 +268,16 @@ type ToolCall struct {
 	Caller types.Caller
 	// StepAttempt names the attempt at a composition's step that makes the call,
 	// within its run, as in "<run>/builds[api]#2". It is the Key the step's executor
-	// is given (steps.Request.Key). A tool that is given the same one twice, for the
-	// same call, can tell a repeat. Empty outside a composition, and in the check of
-	// [Conversation.OnToolAsyncCall], which runs before the call does.
+	// is given (steps.Request.Key). All calls of the attempt have it. Empty outside a
+	// composition, and in the check of [Conversation.OnToolAsyncCall], which runs before
+	// the call does.
 	StepAttempt string
+	// CallKey names this one call, as in "<run>/builds[api]#2/call-1.3.1-0f5a9c1e2b3d4c5e".
+	// No other call of the run has it, and an approved call has the one it was held under, so a tool
+	// that is given one twice can tell a repeat. A retry of the step makes new calls, with
+	// other keys: a tool that must act once has to know the work by its arguments. Empty
+	// where StepAttempt is.
+	CallKey string
 }
 
 // OnToolCall registers a handler for a tool defined in the pack that receives
@@ -310,7 +316,8 @@ func (c *Conversation) registerCallHandlerLocked(
 			}
 		}
 		result, err := handler(ctx, ToolCall{
-			Name: call.Name, CallID: call.ID, Args: args, Caller: call.Caller, StepAttempt: call.Origin.StepAttempt,
+			Name: call.Name, CallID: call.ID, Args: args, Caller: call.Caller,
+			StepAttempt: call.Origin.StepAttempt, CallKey: call.Origin.CallKey,
 		})
 		if err != nil {
 			return nil, err
@@ -475,7 +482,8 @@ func (c *Conversation) OnToolAsyncCall(
 		ctx context.Context, held *sdktools.PendingToolCall, caller types.Caller, args map[string]any,
 	) (any, error) {
 		return exec(ctx, ToolCall{
-			Name: name, CallID: held.ID, Args: args, Caller: caller, StepAttempt: held.StepAttempt,
+			Name: name, CallID: held.ID, Args: args, Caller: caller,
+			StepAttempt: held.StepAttempt, CallKey: held.CallKey,
 		})
 	}
 

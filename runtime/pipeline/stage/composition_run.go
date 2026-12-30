@@ -516,6 +516,9 @@ func (r *compositionRun) isStopped() bool {
 func (r *compositionRun) request(deps *CompositionExecutorDeps, a *engine.Attempt, continues bool) *steps.Request {
 	origin := deps.CallOrigin
 	origin.StepAttempt = r.dispatchKey(a.Key())
+	if a.Step.Kind == composition.KindTool {
+		origin = origin.ForCall("", a.Step.Tool, a.Input)
+	}
 	return &steps.Request{
 		Key: origin.StepAttempt, RunID: r.ID, StepID: a.Step.ID, Attempt: a.Number,
 		Step: a.Step, Input: a.Input, Continues: continues, Deadline: a.Deadline, Caller: deps.Caller, Origin: origin,
@@ -1049,6 +1052,9 @@ func (h *stepHolds) hold(pending []tools.PendingToolExecution) error {
 		}
 		p.ToolResult.ID = p.CallID
 		p.StepAttempt = h.run.dispatchKey(h.key)
+		if p.CallKey == "" { // a tool step's
+			p.CallKey = tools.CallOrigin{StepAttempt: p.StepAttempt}.ForCall("", p.ToolName, p.RawArgs).CallKey
+		}
 		calls[i] = waitingCall{ID: p.CallID, CallID: providerID, Pending: p, Approval: h.approval[call]}
 	}
 	return &callsPendingError{calls: calls, pause: h.pause}

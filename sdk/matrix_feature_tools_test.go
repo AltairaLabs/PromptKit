@@ -175,13 +175,14 @@ var _ = mxRegister(&mxFeature{
 })
 
 // mxHeldEntry checks and clears what differs between runs in a held call: when it was
-// held and, for a composition's step, its attempt, which has the run's random ID.
+// held and, for a composition's step, its keys, which have the run's random ID.
 func mxHeldEntry(t *testing.T, env *mxEnv, held *sdktools.PendingToolCall) {
 	t.Helper()
 	held.CreatedAt = time.Time{}
 	if env.is("composition") {
 		assert.Regexp(t, `^[^/]+/[^/]+#1$`, held.StepAttempt)
-		held.StepAttempt = ""
+		assert.Contains(t, held.CallKey, held.StepAttempt+"/call")
+		held.StepAttempt, held.CallKey = "", ""
 	}
 }
 
