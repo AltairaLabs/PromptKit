@@ -264,6 +264,8 @@ func (l *OTelEventListener) OnEvent(evt *events.Event) {
 		l.startValidation(evt)
 	case events.EventValidationPassed:
 		l.completeValidation(evt)
+	case events.EventValidationCanceled:
+		l.cancelValidation(evt)
 	case events.EventValidationFailed:
 		l.failValidation(evt)
 	case events.EventEvalCompleted:
@@ -725,7 +727,16 @@ func (l *OTelEventListener) startValidation(evt *events.Event) {
 	if !ok {
 		return
 	}
-	l.startSpan(l.parentCtxForRun(evt.SessionID, evt.ExecutionID), spanKeyValidation+data.ValidatorName,
+	key := validationSpanKey(data)
+	// A guardrail that cut a reply as it streamed reports only the firing. The check of
+	// the completed reply gives it its span.
+	byName := spanKeyValidation + data.ValidatorName
+	l.mu.Lock()
+	if _, fired := l.pendingEnds[byName]; fired {
+		key = byName
+	}
+	l.mu.Unlock()
+	l.startSpan(l.parentCtxForRun(evt.SessionID, evt.ExecutionID), key,
 		"promptkit.eval."+data.ValidatorName,
 		trace.SpanKindInternal,
 		attribute.String("gen_ai.evaluation.name", data.ValidatorName),
@@ -739,9 +750,26 @@ func (l *OTelEventListener) completeValidation(evt *events.Event) {
 	if !ok {
 		return
 	}
-	l.endSpan(spanKeyValidation+data.ValidatorName,
+	l.endSpan(validationSpanKey(data),
 		attribute.Float64(attrGenAIEvaluationScore, 1.0),
 	)
+}
+
+// validationSpanKey is the key of a check's open span. Checks of one name run at the same
+// time, so one that has an ID is known by it.
+func validationSpanKey(data *events.ValidationEventData) string {
+	if data.ValidationID != "" {
+		return spanKeyValidation + data.ValidationID
+	}
+	return spanKeyValidation + data.ValidatorName
+}
+
+func (l *OTelEventListener) cancelValidation(evt *events.Event) {
+	data, ok := asPtr[events.ValidationEventData](evt.Data)
+	if !ok {
+		return
+	}
+	l.endSpan(validationSpanKey(data), attribute.Bool("promptkit.guardrail.canceled", true))
 }
 
 func (l *OTelEventListener) failValidation(evt *events.Event) {
@@ -756,7 +784,7 @@ func (l *OTelEventListener) failValidation(evt *events.Event) {
 	if len(data.Violations) > 0 && explanation == "" {
 		explanation = strings.Join(data.Violations, "; ")
 	}
-	l.endSpan(spanKeyValidation+data.ValidatorName,
+	l.endSpan(validationSpanKey(data),
 		attribute.Float64(attrGenAIEvaluationScore, 0.0),
 		attribute.String("gen_ai.evaluation.explanation", explanation),
 	)

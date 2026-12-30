@@ -524,6 +524,14 @@ func (e *Emitter) GuardrailResult(data *ValidationEventData) {
 	}
 }
 
+// GuardrailCanceled emits validation.canceled: the check's result was not used.
+func (e *Emitter) GuardrailCanceled(data *ValidationEventData) {
+	if data == nil {
+		return
+	}
+	e.emit(EventValidationCanceled, data)
+}
+
 // StreamHoldReleased emits stream.hold.released.
 func (e *Emitter) StreamHoldReleased(ctx context.Context, data *StreamHoldReleasedData) {
 	if data == nil {

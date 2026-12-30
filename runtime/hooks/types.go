@@ -43,6 +43,11 @@ type Decision struct {
 	// it judged (Content, or in place): one that leaves the text, or cuts it short, blocks
 	// with no message, and a template is not used. Empty is no template.
 	MessageTemplate string
+
+	// OnDiscard, when set, is called when the decision is not used because a hook before
+	// this one in order has decided (IndependentHook), from any goroutine, possibly after
+	// the call has gone on. It is where a hook ends what it reports for the check.
+	OnDiscard func() `json:"-"`
 }
 
 // Allow is the zero-cost approval decision.
@@ -179,6 +184,11 @@ type OutputRequest struct {
 // it on the validation event. The stage removes it before recording the
 // decision on the message.
 const MetadataKeyValidatorDeclaration = "validator_declaration"
+
+// MetadataKeyValidationID is the Decision.Metadata key under which a guardrail carries
+// the ID of the validation that fired (events.ValidationEventData.ValidationID). The
+// pipeline uses it for the validation.failed event and records it nowhere else.
+const MetadataKeyValidationID = "validation_id"
 
 // ToolRequest describes a tool call about to be executed.
 type ToolRequest struct {

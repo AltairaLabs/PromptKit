@@ -120,10 +120,11 @@ A client tool with a synchronous handler registered through `OnClientTool` emits
 
 ### Validation
 
-- `validation.started`, `validation.passed`, `validation.failed`
+- `validation.started`, `validation.passed`, `validation.failed`, `validation.canceled`
 
-Guardrail hooks in the provider stage emit `validation.passed` or `validation.failed`. The `ValidationEventData` payload includes:
+Guardrail hooks in the provider stage emit `validation.passed` or `validation.failed`. A judged guardrail runs at the same time as its neighbors, and emits `validation.canceled` when one before it in order has blocked the turn, so its own result is not used. The `ValidationEventData` payload includes:
 
+- `ValidationID`: the same on every event of one check. It tells apart checks of one type that run at the same time.
 - `Direction`: `"input"` (before the call) or `"output"` (after it).
 - `Enforced`: whether the guardrail modified the content or blocked the call.
 - `Score`: the evaluation score.

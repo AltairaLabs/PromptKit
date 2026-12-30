@@ -93,6 +93,10 @@ const (
 	EventValidationPassed EventType = "validation.passed"
 	// EventValidationFailed marks validation failure.
 	EventValidationFailed EventType = "validation.failed"
+	// EventValidationCanceled marks a guardrail's check whose result was not used,
+	// because one before it had already blocked the turn. Its data is a
+	// ValidationEventData.
+	EventValidationCanceled EventType = "validation.canceled"
 
 	// EventContextBuilt marks context creation.
 	EventContextBuilt EventType = "context.built"
@@ -641,6 +645,10 @@ type ContextNoteData struct {
 // zero-valued when not applicable to the current phase.
 type ValidationEventData struct {
 	baseEventData
+	// ValidationID is the same on every event of one check, and tells apart checks that
+	// run at the same time. Empty when the check has no other event.
+	ValidationID string `json:"ValidationID,omitempty"`
+
 	ValidatorName string
 	ValidatorType string        // e.g. "input", "output", "semantic"
 	Direction     string        // "input" (pre-call) or "output" (post-call)

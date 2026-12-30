@@ -4108,7 +4108,7 @@ func addedValidations(vs []types.ValidationResult, known int) []types.Validation
 func DecisionMessageMeta(d hooks.Decision) map[string]interface{} {
 	meta := make(map[string]interface{}, len(d.Metadata))
 	for k, v := range d.Metadata {
-		if k == hooks.MetadataKeyValidatorDeclaration {
+		if k == hooks.MetadataKeyValidatorDeclaration || k == hooks.MetadataKeyValidationID {
 			continue
 		}
 		meta[k] = v
@@ -4149,6 +4149,7 @@ func recordGuardrailFiring(
 		TurnIndex:     turn,
 	}
 	data.Validator, _ = d.Metadata[hooks.MetadataKeyValidatorDeclaration].(*packspec.Validator)
+	data.ValidationID, _ = d.Metadata[hooks.MetadataKeyValidationID].(string)
 	data.SegmentIndex, _ = d.Metadata[hooks.MetadataKeySegmentIndex].(int)
 	data.SegmentEnd, _ = d.Metadata[hooks.MetadataKeySegmentEnd].(int)
 	if !d.Allow {
@@ -4195,6 +4196,7 @@ func guardrailValidation(d hooks.Decision, direction string) (types.ValidationRe
 	// event. Details is public and persisted with the message, so it stays out;
 	// only the validator's id is recorded, to tell two of one type apart.
 	delete(details, hooks.MetadataKeyValidatorDeclaration)
+	delete(details, hooks.MetadataKeyValidationID)
 
 	return types.ValidationResult{
 		ValidatorType: vType,

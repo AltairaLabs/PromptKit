@@ -49,6 +49,7 @@ Package hooks provides synchronous interception points for provider calls, tool 
   - [func \(h \*ExecToolHook\) Name\(\) string](<#ExecToolHook.Name>)
 - [type HookDeniedError](<#HookDeniedError>)
   - [func \(e \*HookDeniedError\) Error\(\) string](<#HookDeniedError.Error>)
+- [type IndependentHook](<#IndependentHook>)
 - [type InputRequest](<#InputRequest>)
 - [type Option](<#Option>)
   - [func WithProviderHook\(h ProviderHook\) Option](<#WithProviderHook>)
@@ -130,6 +131,12 @@ const (
 )
 ```
 
+<a name="MetadataKeyValidationID"></a>MetadataKeyValidationID is the Decision.Metadata key under which a guardrail carries the ID of the validation that fired \(events.ValidationEventData.ValidationID\). The pipeline uses it for the validation.failed event and records it nowhere else.
+
+```go
+const MetadataKeyValidationID = "validation_id"
+```
+
 <a name="MetadataKeyValidatorDeclaration"></a>MetadataKeyValidatorDeclaration is the Decision.Metadata key under which a pack\-declared guardrail reports its \*packspec.Validator, so the stage can put it on the validation event. The stage removes it before recording the decision on the message.
 
 ```go
@@ -142,6 +149,12 @@ const MetadataKeyValidatorDeclaration = "validator_declaration"
 
 ```go
 var Allow = Decision{Allow: true} //nolint:gochecknoglobals // convenience sentinel
+```
+
+<a name="ErrSuperseded"></a>ErrSuperseded is the cause \(context.Cause\) of the canceled context of an IndependentHook whose decision is not needed: one before it in order has decided.
+
+```go
+var ErrSuperseded = superseded.Err
 ```
 
 <a name="BuildExecHooks"></a>
@@ -185,7 +198,7 @@ type ChunkInterceptor interface {
 ```
 
 <a name="ChunkJudgment"></a>
-## type [ChunkJudgment](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L264-L274>)
+## type [ChunkJudgment](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L298-L308>)
 
 ChunkJudgment is what the chunk interceptors decided about one chunk \(Registry.JudgeChunk\).
 
@@ -204,7 +217,7 @@ type ChunkJudgment struct {
 ```
 
 <a name="ChunkJudgment.MaxHold"></a>
-### func \(ChunkJudgment\) [MaxHold](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L277>)
+### func \(ChunkJudgment\) [MaxHold](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L311>)
 
 ```go
 func (j ChunkJudgment) MaxHold() int
@@ -213,7 +226,7 @@ func (j ChunkJudgment) MaxHold() int
 MaxHold is the most any interceptor holds back \(Holds\).
 
 <a name="ChunkRequest"></a>
-## type [ChunkRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L120-L135>)
+## type [ChunkRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L125-L140>)
 
 ChunkRequest is a streamed response chunk handed to a ChunkRequestInterceptor, with who the call acts for.
 
@@ -248,7 +261,7 @@ type ChunkRequestInterceptor interface {
 ```
 
 <a name="Decision"></a>
-## type [Decision](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L12-L46>)
+## type [Decision](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L12-L51>)
 
 Decision is the result of a hook evaluation.
 
@@ -287,11 +300,16 @@ type Decision struct {
     // it judged (Content, or in place): one that leaves the text, or cuts it short, blocks
     // with no message, and a template is not used. Empty is no template.
     MessageTemplate string
+
+    // OnDiscard, when set, is called when the decision is not used because a hook before
+    // this one in order has decided (IndependentHook), from any goroutine, possibly after
+    // the call has gone on. It is where a hook ends what it reports for the check.
+    OnDiscard func() `json:"-"`
 }
 ```
 
 <a name="Deny"></a>
-### func [Deny](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L52>)
+### func [Deny](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L57>)
 
 ```go
 func Deny(reason string) Decision
@@ -300,7 +318,7 @@ func Deny(reason string) Decision
 Deny creates a denial decision with a reason.
 
 <a name="DenyWithMetadata"></a>
-### func [DenyWithMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L57>)
+### func [DenyWithMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L62>)
 
 ```go
 func DenyWithMetadata(reason string, metadata map[string]any) Decision
@@ -309,7 +327,7 @@ func DenyWithMetadata(reason string, metadata map[string]any) Decision
 DenyWithMetadata creates a denial decision with a reason and metadata.
 
 <a name="Enforced"></a>
-### func [Enforced](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L63>)
+### func [Enforced](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L68>)
 
 ```go
 func Enforced(reason string, metadata map[string]any) Decision
@@ -527,8 +545,31 @@ func (e *HookDeniedError) Error() string
 
 
 
+<a name="IndependentHook"></a>
+## type [IndependentHook](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/concurrent.go#L24-L36>)
+
+IndependentHook is a provider hook whose check only reads what it is given, and depends on no other hook's. The Registry runs neighboring ones that are slow at the same time. The outcome is that of running them in order: the first in order that does not allow the call decides, and later ones have no effect.
+
+A hook is given its own copy of the request and the response, each message included. What it changes in them is used only when it decides \(ProviderRequest.Replacement, ProviderResponse.Message\). What the messages point to, such as media, is shared: it is only to be read.
+
+```go
+type IndependentHook interface {
+    ProviderHook
+    // Independent returns the hook itself, and whether its check in direction
+    // (DirectionInput or DirectionOutput) waits for a service, such as a judge model.
+    //
+    // A type that embeds an IndependentHook is one too, but is run on its own, in
+    // order: self is then the embedded hook and not the one registered.
+    //
+    // A decision that is not used, because one before it in order decided, has its
+    // OnDiscard called. A hook still working then has its context canceled, with the
+    // cause ErrSuperseded.
+    Independent(direction string) (self ProviderHook, slow bool)
+}
+```
+
 <a name="InputRequest"></a>
-## type [InputRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L148-L161>)
+## type [InputRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L153-L166>)
 
 InputRequest is the narrow view of an about\-to\-be\-sent call handed to a func\-based input guardrail. Use guardrails.InputFunc to build one.
 
@@ -586,7 +627,7 @@ func WithToolHook(h ToolHook) Option
 WithToolHook registers a tool hook.
 
 <a name="OutputRequest"></a>
-## type [OutputRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L165-L175>)
+## type [OutputRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L170-L180>)
 
 OutputRequest is the narrow view of a completed call handed to a func\-based output guardrail. Use guardrails.OutputFunc to build one.
 
@@ -634,7 +675,7 @@ type ProviderHook interface {
 ```
 
 <a name="ProviderRequest"></a>
-## type [ProviderRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L82-L116>)
+## type [ProviderRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L87-L121>)
 
 ProviderRequest describes an LLM call about to be made.
 
@@ -677,7 +718,7 @@ type ProviderRequest struct {
 ```
 
 <a name="ProviderResponse"></a>
-## type [ProviderResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L138-L144>)
+## type [ProviderResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L143-L149>)
 
 ProviderResponse describes a completed LLM call.
 
@@ -721,7 +762,7 @@ func (r *Registry) BlockMessages() []string
 BlockMessages collects the messages of the provider hooks that implement BlockMessager, each once, in registration order. Messages a hook decides only when it fires are not among them.
 
 <a name="Registry.HasChunkInterceptors"></a>
-### func \(\*Registry\) [HasChunkInterceptors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L226>)
+### func \(\*Registry\) [HasChunkInterceptors](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L260>)
 
 ```go
 func (r *Registry) HasChunkInterceptors() bool
@@ -739,7 +780,7 @@ func (r *Registry) HasProviderHooks() bool
 HasProviderHooks reports whether any provider hook is registered.
 
 <a name="Registry.HasToolResultRewriters"></a>
-### func \(\*Registry\) [HasToolResultRewriters](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L366>)
+### func \(\*Registry\) [HasToolResultRewriters](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L400>)
 
 ```go
 func (r *Registry) HasToolResultRewriters() bool
@@ -757,7 +798,7 @@ func (r *Registry) IsEmpty() bool
 IsEmpty returns true if no hooks are registered.
 
 <a name="Registry.JudgeChunk"></a>
-### func \(\*Registry\) [JudgeChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L293>)
+### func \(\*Registry\) [JudgeChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L327>)
 
 ```go
 func (r *Registry) JudgeChunk(ctx context.Context, req ChunkRequest) ChunkJudgment
@@ -768,16 +809,16 @@ JudgeChunk runs every chunk interceptor on req.Chunk and reports each one's deci
 Every interceptor judges every chunk. One that enforces leaves its text \(Decision.Content, or what it rewrote its copy to; a truncation or a replacement\), and the interceptors after it judge that text, so a truncation cannot pass on text a later interceptor blocks. A deny \(not enforced\) ends the chain.
 
 <a name="Registry.RunAfterProviderCall"></a>
-### func \(\*Registry\) [RunAfterProviderCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L174>)
+### func \(\*Registry\) [RunAfterProviderCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L189>)
 
 ```go
 func (r *Registry) RunAfterProviderCall(ctx context.Context, req *ProviderRequest, resp *ProviderResponse) Decision
 ```
 
-RunAfterProviderCall executes all provider hooks' AfterCall in order. The first non\-Allow decision wins and short\-circuits.
+RunAfterProviderCall runs the provider hooks' AfterCall. The first in order that does not allow the reply decides, and later ones have no effect. Neighboring slow ones that do not depend on each other run at the same time \(IndependentHook\).
 
 <a name="Registry.RunAfterToolExecution"></a>
-### func \(\*Registry\) [RunAfterToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L351>)
+### func \(\*Registry\) [RunAfterToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L385>)
 
 ```go
 func (r *Registry) RunAfterToolExecution(ctx context.Context, req ToolRequest, resp ToolResponse) Decision
@@ -786,13 +827,13 @@ func (r *Registry) RunAfterToolExecution(ctx context.Context, req ToolRequest, r
 RunAfterToolExecution executes all tool hooks' AfterExecution in order. First deny wins and short\-circuits.
 
 <a name="Registry.RunBeforeProviderCall"></a>
-### func \(\*Registry\) [RunBeforeProviderCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L159>)
+### func \(\*Registry\) [RunBeforeProviderCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L160>)
 
 ```go
 func (r *Registry) RunBeforeProviderCall(ctx context.Context, req *ProviderRequest) Decision
 ```
 
-RunBeforeProviderCall executes all provider hooks' BeforeCall in order. The first non\-Allow decision wins and short\-circuits.
+RunBeforeProviderCall runs the provider hooks' BeforeCall. The first in order that does not allow the call decides, and later ones have no effect. Neighboring slow ones that do not depend on each other run at the same time \(IndependentHook\).
 
 <details><summary>Example</summary>
 <p>
@@ -851,7 +892,7 @@ false model is not allowed
 </details>
 
 <a name="Registry.RunBeforeToolExecution"></a>
-### func \(\*Registry\) [RunBeforeToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L329>)
+### func \(\*Registry\) [RunBeforeToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L363>)
 
 ```go
 func (r *Registry) RunBeforeToolExecution(ctx context.Context, req ToolRequest) Decision
@@ -860,7 +901,7 @@ func (r *Registry) RunBeforeToolExecution(ctx context.Context, req ToolRequest) 
 RunBeforeToolExecution executes all tool hooks' BeforeExecution in order. First deny wins and short\-circuits.
 
 <a name="Registry.RunOnChunk"></a>
-### func \(\*Registry\) [RunOnChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L236>)
+### func \(\*Registry\) [RunOnChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L270>)
 
 ```go
 func (r *Registry) RunOnChunk(ctx context.Context, chunk *providers.StreamChunk) Decision
@@ -869,7 +910,7 @@ func (r *Registry) RunOnChunk(ctx context.Context, chunk *providers.StreamChunk)
 RunOnChunk executes all chunk interceptors in order. First deny wins and short\-circuits. It is RunOnChunkRequest for a chunk with no caller.
 
 <a name="Registry.RunOnChunkRequest"></a>
-### func \(\*Registry\) [RunOnChunkRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L250>)
+### func \(\*Registry\) [RunOnChunkRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L284>)
 
 ```go
 func (r *Registry) RunOnChunkRequest(ctx context.Context, req ChunkRequest) Decision
@@ -880,7 +921,7 @@ RunOnChunkRequest executes all chunk interceptors in order: InterceptChunk for o
 The decision returned is the last firing \(ChunkJudgment.Firings\): the deny that stopped the chain, or else the last enforcing interceptor, whose Content stands and is written to req.Chunk.Content. When every interceptor allows the chunk, the decision holds back the most any of them holds \(Decision.Hold\).
 
 <a name="Registry.RunSessionEnd"></a>
-### func \(\*Registry\) [RunSessionEnd](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L407>)
+### func \(\*Registry\) [RunSessionEnd](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L441>)
 
 ```go
 func (r *Registry) RunSessionEnd(ctx context.Context, event SessionEvent) error
@@ -889,7 +930,7 @@ func (r *Registry) RunSessionEnd(ctx context.Context, event SessionEvent) error
 RunSessionEnd executes every session hook's OnSessionEnd in order. See runSessionHooks for how failures are handled.
 
 <a name="Registry.RunSessionStart"></a>
-### func \(\*Registry\) [RunSessionStart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L391>)
+### func \(\*Registry\) [RunSessionStart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L425>)
 
 ```go
 func (r *Registry) RunSessionStart(ctx context.Context, event SessionEvent) error
@@ -898,7 +939,7 @@ func (r *Registry) RunSessionStart(ctx context.Context, event SessionEvent) erro
 RunSessionStart executes every session hook's OnSessionStart in order. See runSessionHooks for how failures are handled.
 
 <a name="Registry.RunSessionUpdate"></a>
-### func \(\*Registry\) [RunSessionUpdate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L399>)
+### func \(\*Registry\) [RunSessionUpdate](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L433>)
 
 ```go
 func (r *Registry) RunSessionUpdate(ctx context.Context, event SessionEvent) error
@@ -907,7 +948,7 @@ func (r *Registry) RunSessionUpdate(ctx context.Context, event SessionEvent) err
 RunSessionUpdate executes every session hook's OnSessionUpdate in order. See runSessionHooks for how failures are handled.
 
 <a name="Registry.RunToolResultRewriters"></a>
-### func \(\*Registry\) [RunToolResultRewriters](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L373>)
+### func \(\*Registry\) [RunToolResultRewriters](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/registry.go#L407>)
 
 ```go
 func (r *Registry) RunToolResultRewriters(ctx context.Context, req ToolRequest, content string) (string, error)
@@ -934,7 +975,7 @@ func (r *Registry) StreamHolders() []StreamHolder
 StreamHolders returns the provider hooks that hold a streamed reply past the tail their chunk check holds \(StreamHoldSegment, StreamHoldTurn\), in registration order.
 
 <a name="SessionEvent"></a>
-## type [SessionEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L212-L236>)
+## type [SessionEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L222-L246>)
 
 SessionEvent carries context for session lifecycle hooks.
 
@@ -1045,7 +1086,7 @@ type ToolHook interface {
 ```
 
 <a name="ToolRequest"></a>
-## type [ToolRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L184-L200>)
+## type [ToolRequest](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L194-L210>)
 
 ToolRequest describes a tool call about to be executed.
 
@@ -1070,7 +1111,7 @@ type ToolRequest struct {
 ```
 
 <a name="ToolResponse"></a>
-## type [ToolResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L203-L209>)
+## type [ToolResponse](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/hooks/types.go#L213-L219>)
 
 ToolResponse describes a completed tool execution.
 

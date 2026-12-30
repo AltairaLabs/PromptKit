@@ -167,6 +167,17 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Judged guardrails run at the same time
+
+Guardrails that call a model or a service ran one after another on every reply and every input, so each added its own delay. Neighboring ones now run at the same time. The outcome is the same: the first in the prompt's order that fails blocks the turn.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Set `sdk.WithJudgeProvider` or write an eval handler that a guardrail uses | several guardrails may call it at once | make it safe for concurrent use |
+| Have a judged guardrail after one that blocks a turn | it may have been asked already: it is canceled, and publishes `validation.canceled` | end a validation you track on `validation.canceled` too |
+| Match `validation.started` with its result by the validator's name | two checks of one type can be open at once | match them by `ValidationID` |
+| Write a provider hook | it runs in its place, alone, as before | implement `hooks.IndependentHook` if it may run beside its neighbors |
+
 ### Compositions: an `agent` step without a `tools` list gets its prompt's tools
 
 An `agent` step with no `tools` list was offered no tools. It now gets the tools its prompt lists, held to the prompt's `tool_policy`. A step with a list of its own, and a `prompt` step, are as before.

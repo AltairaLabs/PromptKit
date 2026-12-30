@@ -154,37 +154,71 @@ func logProviderHookDecision(h ProviderHook, d Decision, enforcedMsg, deniedMsg 
 	logger.Warn(deniedMsg, "hook", fmt.Sprintf("%T", h), "reason", d.Reason)
 }
 
-// RunBeforeProviderCall executes all provider hooks' BeforeCall in order.
-// The first non-Allow decision wins and short-circuits.
+// RunBeforeProviderCall runs the provider hooks' BeforeCall. The first in order that
+// does not allow the call decides, and later ones have no effect. Neighboring slow ones
+// that do not depend on each other run at the same time (IndependentHook).
 func (r *Registry) RunBeforeProviderCall(ctx context.Context, req *ProviderRequest) Decision {
 	if r == nil {
 		return Allow
 	}
-	for _, h := range r.providerHooks {
-		if d := h.BeforeCall(ctx, req); !d.Allow {
-			logProviderHookDecision(h, d, msgEnforcedBeforeCall, msgDeniedBeforeCall)
-			return d
+	checks := make([]hookCheck, len(r.providerHooks))
+	for i, h := range r.providerHooks {
+		checks[i] = hookCheck{
+			hook: h,
+			run:  func(ctx context.Context) Decision { return h.BeforeCall(ctx, req) },
+			runOwn: func() (check func(context.Context) Decision, adopt func()) {
+				own := ownRequest(req)
+				return func(ctx context.Context) Decision { return h.BeforeCall(ctx, own) }, func() {
+					if req != nil {
+						req.Replacement = own.Replacement
+					}
+				}
+			},
 		}
 	}
-	return Allow
+	d, h := runHookChecks(ctx, DirectionInput, checks)
+	if !d.Allow {
+		logProviderHookDecision(h, d, msgEnforcedBeforeCall, msgDeniedBeforeCall)
+	}
+	return d
 }
 
-// RunAfterProviderCall executes all provider hooks' AfterCall in order.
-// The first non-Allow decision wins and short-circuits.
+// RunAfterProviderCall runs the provider hooks' AfterCall. The first in order that does
+// not allow the reply decides, and later ones have no effect. Neighboring slow ones that
+// do not depend on each other run at the same time (IndependentHook).
 func (r *Registry) RunAfterProviderCall(ctx context.Context, req *ProviderRequest, resp *ProviderResponse) Decision {
 	if r == nil {
 		return Allow
 	}
-	for _, h := range r.providerHooks {
-		if d := h.AfterCall(ctx, req, resp); !d.Allow {
-			logProviderHookDecision(h, d, msgEnforcedAfterCall, msgDeniedAfterCall)
-			if d.Enforced && resp != nil {
-				d.Content = enforcedContent(d, &resp.Message.Content)
-			}
-			return d
+	checks := make([]hookCheck, len(r.providerHooks))
+	for i, h := range r.providerHooks {
+		checks[i] = hookCheck{
+			hook: h,
+			run:  func(ctx context.Context) Decision { return h.AfterCall(ctx, req, resp) },
+			runOwn: func() (check func(context.Context) Decision, adopt func()) {
+				ownReq, ownResp := ownRequest(req), resp
+				if resp != nil {
+					copied := *resp
+					copied.Message = ownMessage(&resp.Message)
+					ownResp = &copied
+				}
+				return func(ctx context.Context) Decision { return h.AfterCall(ctx, ownReq, ownResp) }, func() {
+					if resp != nil {
+						resp.Message = ownResp.Message
+					}
+				}
+			},
 		}
 	}
-	return Allow
+	d, h := runHookChecks(ctx, DirectionOutput, checks)
+	if d.Allow {
+		return Allow
+	}
+	logProviderHookDecision(h, d, msgEnforcedAfterCall, msgDeniedAfterCall)
+	if d.Enforced && resp != nil {
+		d.Content = enforcedContent(d, &resp.Message.Content)
+	}
+	return d
 }
 
 // enforcedContent reconciles the two ways an enforcing hook gives the text it
