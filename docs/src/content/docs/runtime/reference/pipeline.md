@@ -125,6 +125,7 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
   - [func \(r \*CompositionRecorder\) CompositionMetadata\(\) map\[string\]any](<#CompositionRecorder.CompositionMetadata>)
   - [func \(r \*CompositionRecorder\) RecordBranch\(id, taken string\)](<#CompositionRecorder.RecordBranch>)
   - [func \(r \*CompositionRecorder\) RecordParallel\(id string, branches \[\]engine.NamedOutput\)](<#CompositionRecorder.RecordParallel>)
+  - [func \(r \*CompositionRecorder\) RecordParallelOutput\(id string, output json.RawMessage\)](<#CompositionRecorder.RecordParallelOutput>)
   - [func \(r \*CompositionRecorder\) RecordStepCompleted\(id, kind string, input, output json.RawMessage, attempt int, err error\)](<#CompositionRecorder.RecordStepCompleted>)
   - [func \(r \*CompositionRecorder\) RecordStepStarted\(id, kind string, input json.RawMessage\)](<#CompositionRecorder.RecordStepStarted>)
   - [func \(r \*CompositionRecorder\) Reset\(\)](<#CompositionRecorder.Reset>)
@@ -1954,7 +1955,7 @@ type CompositionRecorder struct {
 ```
 
 <a name="NewCompositionRecorder"></a>
-### func [NewCompositionRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L65>)
+### func [NewCompositionRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L68>)
 
 ```go
 func NewCompositionRecorder() *CompositionRecorder
@@ -1963,7 +1964,7 @@ func NewCompositionRecorder() *CompositionRecorder
 NewCompositionRecorder returns an empty recorder.
 
 <a name="CompositionRecorder.CompositionMetadata"></a>
-### func \(\*CompositionRecorder\) [CompositionMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L191>)
+### func \(\*CompositionRecorder\) [CompositionMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L201>)
 
 ```go
 func (r *CompositionRecorder) CompositionMetadata() map[string]any
@@ -1972,7 +1973,7 @@ func (r *CompositionRecorder) CompositionMetadata() map[string]any
 CompositionMetadata returns a flat snapshot for the eval metadata bridge. The returned maps are copies safe to read after the next Reset\(\).
 
 <a name="CompositionRecorder.RecordBranch"></a>
-### func \(\*CompositionRecorder\) [RecordBranch](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L166>)
+### func \(\*CompositionRecorder\) [RecordBranch](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L169>)
 
 ```go
 func (r *CompositionRecorder) RecordBranch(id, taken string)
@@ -1981,7 +1982,7 @@ func (r *CompositionRecorder) RecordBranch(id, taken string)
 RecordBranch implements engine.Recorder.
 
 <a name="CompositionRecorder.RecordParallel"></a>
-### func \(\*CompositionRecorder\) [RecordParallel](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L176>)
+### func \(\*CompositionRecorder\) [RecordParallel](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L179>)
 
 ```go
 func (r *CompositionRecorder) RecordParallel(id string, branches []engine.NamedOutput)
@@ -1989,8 +1990,17 @@ func (r *CompositionRecorder) RecordParallel(id string, branches []engine.NamedO
 
 RecordParallel implements engine.Recorder.
 
+<a name="CompositionRecorder.RecordParallelOutput"></a>
+### func \(\*CompositionRecorder\) [RecordParallelOutput](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L193>)
+
+```go
+func (r *CompositionRecorder) RecordParallelOutput(id string, output json.RawMessage)
+```
+
+RecordParallelOutput implements engine.ParallelOutputRecorder.
+
 <a name="CompositionRecorder.RecordStepCompleted"></a>
-### func \(\*CompositionRecorder\) [RecordStepCompleted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L119>)
+### func \(\*CompositionRecorder\) [RecordStepCompleted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L122>)
 
 ```go
 func (r *CompositionRecorder) RecordStepCompleted(id, kind string, input, output json.RawMessage, attempt int, err error)
@@ -1999,7 +2009,7 @@ func (r *CompositionRecorder) RecordStepCompleted(id, kind string, input, output
 RecordStepCompleted implements engine.Recorder.
 
 <a name="CompositionRecorder.RecordStepStarted"></a>
-### func \(\*CompositionRecorder\) [RecordStepStarted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L112>)
+### func \(\*CompositionRecorder\) [RecordStepStarted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L115>)
 
 ```go
 func (r *CompositionRecorder) RecordStepStarted(id, kind string, input json.RawMessage)
@@ -2008,7 +2018,7 @@ func (r *CompositionRecorder) RecordStepStarted(id, kind string, input json.RawM
 RecordStepStarted implements engine.Recorder.
 
 <a name="CompositionRecorder.Reset"></a>
-### func \(\*CompositionRecorder\) [Reset](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L102>)
+### func \(\*CompositionRecorder\) [Reset](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L105>)
 
 ```go
 func (r *CompositionRecorder) Reset()
@@ -2017,7 +2027,7 @@ func (r *CompositionRecorder) Reset()
 Reset clears all recorded data \(called per turn\). Does NOT clear the emitter.
 
 <a name="CompositionRecorder.SetEmitter"></a>
-### func \(\*CompositionRecorder\) [SetEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L75>)
+### func \(\*CompositionRecorder\) [SetEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L78>)
 
 ```go
 func (r *CompositionRecorder) SetEmitter(em *events.Emitter)
@@ -2026,7 +2036,7 @@ func (r *CompositionRecorder) SetEmitter(em *events.Emitter)
 SetEmitter wires an Emitter so the recorder publishes composition.\* events. Safe to call concurrently; replaces any emitter already set.
 
 <a name="CompositionRecorder.Snapshot"></a>
-### func \(\*CompositionRecorder\) [Snapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L140>)
+### func \(\*CompositionRecorder\) [Snapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L143>)
 
 ```go
 func (r *CompositionRecorder) Snapshot() *CompositionSnapshot

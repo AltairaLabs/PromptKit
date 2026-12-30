@@ -206,6 +206,14 @@ A turn with tools and a response format can ask the model again for its answer i
 |---|---|---|
 | Set `ToolPolicy.MaxCostUSD` and run compositions | the spend of earlier composition turns counts toward it | raise the limit if it was set without them in mind |
 
+### Compositions: a value inside a longer string is JSON
+
+A reference inside a longer string, such as `"Release: ${input}"`, put an object, a list, a null or a large number in as Go prints it: `map[version:2.4.0]`, `[a b]`, `<nil>`, `1.2345678e+07`. It is now JSON. Strings, booleans and small numbers read as before.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Refer to an object, a list or a large number inside a longer string | the step's input holds JSON | update a prompt, test or mock that expects the old text |
+
 ### Compositions: a tool call in a step waits for its approval
 
 A tool call that needs approval or a client's answer inside a composition now pauses the run, where an `agent` step failed with `stage.ErrCompositionToolNeedsApproval`. See [Tool calls that wait](/concepts/compositions/#tool-calls-that-wait).

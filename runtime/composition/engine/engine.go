@@ -37,6 +37,13 @@ type Recorder interface {
 	RecordParallel(stepID string, branches []NamedOutput)
 }
 
+// ParallelOutputRecorder is implemented by a Recorder that is to have the output
+// of a parallel step too: what its reducer made of its branches', as a later step
+// reads it. It is called after RecordParallel, and only for a step that completed.
+type ParallelOutputRecorder interface {
+	RecordParallelOutput(stepID string, output json.RawMessage)
+}
+
 // Engine is the deterministic composition scheduler.
 type Engine struct {
 	exec     AttemptExecutor
@@ -466,8 +473,15 @@ func (e *Engine) runParallel(
 	if e.recorder != nil {
 		e.recorder.RecordParallel(step.ID, outs)
 	}
-	merged := reduce(step.Reduce, outs)
-	return map[string]any{step.Reduce.Into: merged}, nil
+	merged := map[string]any{step.Reduce.Into: reduce(step.Reduce, outs)}
+	if rec, ok := e.recorder.(ParallelOutputRecorder); ok {
+		output, err := json.Marshal(merged)
+		if err != nil {
+			return nil, fmt.Errorf("marshaling the merged output: %w", err)
+		}
+		rec.RecordParallelOutput(step.ID, output)
+	}
+	return merged, nil
 }
 
 // runBranchStep runs one branch of a parallel step, under its id with

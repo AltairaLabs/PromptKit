@@ -6,6 +6,8 @@
 package engine
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -72,7 +74,11 @@ func resolveInputString(v string, scope Scope) (any, error) {
 			errs = append(errs, fmt.Errorf("unresolved reference %q", ref))
 			return ref
 		}
-		return fmt.Sprint(val)
+		text, err := embeddedText(val)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("reference %q: %w", ref, err))
+		}
+		return text
 	})
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
@@ -80,9 +86,24 @@ func resolveInputString(v string, scope Scope) (any, error) {
 	return out, nil
 }
 
+// embeddedText is a value as it reads inside a longer string: a string as it is,
+// and anything else as JSON, compact and without HTML escapes.
+func embeddedText(val any) (string, error) {
+	if s, ok := val.(string); ok {
+		return s, nil
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(val); err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(buf.String(), "\n"), nil
+}
+
 // resolveInput resolves ${...} references inside a StepInput/Args value:
 //   - a whole-string reference returns the referenced value with its original type
-//   - a string containing embedded references interpolates them as text
+//   - a string containing embedded references interpolates them as text (embeddedText)
 //   - maps and slices are resolved recursively
 //   - any other value passes through unchanged
 //

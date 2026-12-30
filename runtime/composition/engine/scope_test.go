@@ -135,3 +135,37 @@ func TestResolveInput(t *testing.T) {
 		t.Errorf("nil = (%#v,%v)", got, err)
 	}
 }
+
+// A value inside a longer string reaches the step as the text a reader of JSON
+// expects, not as Go prints it.
+func TestResolveInput_EmbeddedValues(t *testing.T) {
+	scope := Scope{"input": map[string]any{
+		"release": map[string]any{"version": "2.4.0", "service": "shop"},
+		"tags":    []any{"a b", "<c>", float64(2)},
+		"id":      float64(12345678),
+		"ratio":   0.25,
+		"ok":      true,
+		"none":    nil,
+		"text":    `say "hi" & <go>`,
+	}}
+	for in, want := range map[string]string{
+		"Release: ${input.release}":     `Release: {"service":"shop","version":"2.4.0"}`,
+		"Tags: ${input.tags}":           `Tags: ["a b","<c>",2]`,
+		"id ${input.id}":                "id 12345678",
+		"ratio ${input.ratio}":          "ratio 0.25",
+		"ok ${input.ok}":                "ok true",
+		"none ${input.none}":            "none null",
+		"They ${input.text}.":           `They say "hi" & <go>.`,
+		"${input.id}/${input.release}!": `12345678/{"service":"shop","version":"2.4.0"}!`,
+	} {
+		t.Run(in, func(t *testing.T) {
+			got, err := resolveInput(in, scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+}

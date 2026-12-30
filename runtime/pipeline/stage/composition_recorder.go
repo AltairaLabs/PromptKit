@@ -55,7 +55,10 @@ type CompositionRecorder struct {
 	run *compositionRun
 }
 
-var _ engine.Recorder = (*CompositionRecorder)(nil)
+var (
+	_ engine.Recorder               = (*CompositionRecorder)(nil)
+	_ engine.ParallelOutputRecorder = (*CompositionRecorder)(nil)
+)
 
 // parallelStatusComplete is the value written to the parallel-status map when a
 // parallel step finishes. Named to satisfy the goconst linter.
@@ -184,6 +187,13 @@ func (r *CompositionRecorder) RecordParallel(id string, branches []engine.NamedO
 		}
 		em.CompositionParallelCompleted(id, evBranches)
 	}
+}
+
+// RecordParallelOutput implements engine.ParallelOutputRecorder.
+func (r *CompositionRecorder) RecordParallelOutput(id string, output json.RawMessage) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.steps[id] = output
 }
 
 // CompositionMetadata returns a flat snapshot for the eval metadata bridge.

@@ -177,6 +177,15 @@ func (o *ToolOfferHistory) takeSent() *events.ToolOfferRebuiltData {
 	return &events.ToolOfferRebuiltData{Reasons: causes, Added: added, Removed: removed}
 }
 
+// ownRebuild reports whether reasons are only a structured-output re-ask, or the
+// next turn offering again what a turn withdrew. No choice of tools avoids either,
+// and one withdrawn for another reason has been warned about as it was withdrawn.
+func ownRebuild(reasons []string) bool {
+	return !slices.ContainsFunc(reasons, func(reason string) bool {
+		return reason != events.ToolOfferReasonStructuredOutputReask && reason != events.ToolOfferReasonTurnReset
+	})
+}
+
 // claimWarning reports whether the cache-cost warning is still to be logged,
 // and marks it logged.
 func (o *ToolOfferHistory) claimWarning() bool {
@@ -310,7 +319,8 @@ func (s *ProviderStage) withdrawOffer(reason string) {
 // reportOfferSent records that round's provider call is sent the array last
 // built, and publishes tool.offer.rebuilt when it differs from the array the
 // previous call was sent. On a provider that caches the prompt it also logs,
-// once per history, what that costs.
+// once per history, what that costs, unless only the runtime's own re-ask of a
+// structured-output turn caused it (ownRebuild).
 func (s *ProviderStage) reportOfferSent(ctx context.Context, round int) {
 	o := s.offerLog()
 	change := o.takeSent()
@@ -319,7 +329,7 @@ func (s *ProviderStage) reportOfferSent(ctx context.Context, round int) {
 	}
 	change.Round = round
 	change.CachingProvider = supportsPromptCaching(s.callProvider())
-	if change.CachingProvider && o.claimWarning() {
+	if change.CachingProvider && !ownRebuild(change.Reasons) && o.claimWarning() {
 		logger.Warn("tools array changed mid-conversation: a provider that caches the prompt cannot reuse "+
 			"its cache past the first changed tool (Claude writes the whole prefix again), so this call "+
 			"pays for the prefix again; keep the offered tools the same across rounds and turns to keep "+
