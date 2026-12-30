@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -137,6 +138,7 @@ func WithMaxClients(n int) ExecutorOption {
 var (
 	_ tools.Executor           = (*Executor)(nil)
 	_ tools.MultimodalExecutor = (*Executor)(nil)
+	_ tools.SelfInvoker        = (*Executor)(nil)
 )
 
 // Executor implements tools.Executor and tools.MultimodalExecutor for A2A agent tools.
@@ -204,7 +206,7 @@ type a2aInput struct {
 // buildRequest validates the descriptor, parses args, and constructs a SendMessageRequest.
 // It returns the A2A config and the request, or an error.
 func buildRequest(
-	descriptor *tools.ToolDescriptor, args json.RawMessage,
+	descriptor *tools.ToolDescriptor, call tools.ToolCall,
 ) (*tools.A2AConfig, *SendMessageRequest, error) {
 	if descriptor.A2AConfig == nil {
 		return nil, nil, fmt.Errorf("a2a executor: tool %q has no A2AConfig", descriptor.Name)
@@ -218,7 +220,7 @@ func buildRequest(
 	// deployment-specific fields (e.g. correlation IDs, tenant tags); without
 	// this passthrough those fields would be dropped between the LLM and the
 	// outgoing A2A Message.Metadata.
-	extras, err := tools.DecodeArgsExtras(args, &input,
+	extras, err := tools.DecodeArgsExtras(call.Args, &input,
 		argKeyQuery, "image_url", "image_data", "audio_data")
 	if err != nil {
 		return nil, nil, fmt.Errorf("a2a executor: parse args: %w", err)
@@ -252,6 +254,13 @@ func buildRequest(
 		metadata = map[string]any{"skillId": cfg.SkillID}
 	}
 	metadata = tools.MergeExtrasIntoMetadata(metadata, extras)
+	// Last, over any argument of the same name: the model does not choose them.
+	if keys := tools.RemoteKeys(call.Origin); len(keys) > 0 {
+		if metadata == nil {
+			metadata = map[string]any{}
+		}
+		maps.Copy(metadata, keys)
+	}
 
 	// Return at once and poll, rather than hold a request open for the whole
 	// turn: the executor learns the task id either way, so it can wait as
@@ -390,7 +399,7 @@ func (e *Executor) executeRequest(
 func (e *Executor) Execute(
 	ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage,
 ) (json.RawMessage, error) {
-	cfg, req, err := buildRequest(descriptor, args)
+	cfg, req, err := buildRequest(descriptor, tools.ToolCall{Args: args})
 	if err != nil {
 		logger.Error("A2A tool request build failed",
 			"tool", descriptor.Name, "error", err)
@@ -412,7 +421,7 @@ func (e *Executor) Execute(
 func (e *Executor) ExecuteMultimodal(
 	ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage,
 ) (json.RawMessage, []types.ContentPart, error) {
-	raw, parts, _, err := e.executeMultimodal(ctx, descriptor, args)
+	raw, parts, _, err := e.executeMultimodal(ctx, descriptor, tools.ToolCall{Args: args})
 	return raw, parts, err
 }
 
@@ -425,7 +434,18 @@ func (e *Executor) ExecuteMultimodal(
 func (e *Executor) ExecuteAsync(
 	ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage,
 ) (*tools.ToolExecutionResult, error) {
-	raw, parts, task, err := e.executeMultimodal(ctx, descriptor, args)
+	return e.executeCall(ctx, descriptor, tools.ToolCall{Args: args})
+}
+
+// InvokeSelf implements [tools.SelfInvoker]: ExecuteAsync for a whole call, whose keys
+// it sends in the message's metadata.
+func (e *Executor) InvokeSelf() (self tools.Executor, run tools.InvokeFunc) { return e, e.executeCall }
+
+// executeCall is ExecuteAsync for a whole call.
+func (e *Executor) executeCall(
+	ctx context.Context, descriptor *tools.ToolDescriptor, call tools.ToolCall,
+) (*tools.ToolExecutionResult, error) {
+	raw, parts, task, err := e.executeMultimodal(ctx, descriptor, call)
 	if err != nil {
 		return nil, err
 	}
@@ -437,9 +457,9 @@ func (e *Executor) ExecuteAsync(
 // executeMultimodal runs a call (ExecuteMultimodal), also returning the
 // completed task.
 func (e *Executor) executeMultimodal(
-	ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage,
+	ctx context.Context, descriptor *tools.ToolDescriptor, call tools.ToolCall,
 ) (json.RawMessage, []types.ContentPart, *Task, error) {
-	cfg, req, err := buildRequest(descriptor, args)
+	cfg, req, err := buildRequest(descriptor, call)
 	if err != nil {
 		logger.Error("A2A multimodal tool request build failed",
 			"tool", descriptor.Name, "error", err)

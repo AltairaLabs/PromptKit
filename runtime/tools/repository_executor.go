@@ -71,6 +71,9 @@ func (e *RepositoryToolExecutor) ExecuteCall(
 func (e *RepositoryToolExecutor) runBase(
 	ctx context.Context, descriptor *ToolDescriptor, call ToolCall,
 ) (json.RawMessage, []types.ContentPart, error) {
+	if run := keyedEntryPoint(e.baseExecutor, true); run != nil {
+		return run(ctx, descriptor, call)
+	}
 	if callExec, ok := e.baseExecutor.(CallExecutor); ok {
 		return callExec.ExecuteCall(ctx, descriptor, call)
 	}

@@ -177,6 +177,16 @@ An `agent` step with no `tools` list was offered no tools. It now gets the tools
 | Have an `agent` step with `tools: []`, in a pack compiled or rewritten with an earlier version | the empty list was left out of the compiled pack, so the step reads as having no list and gets the prompt's tools | compile the pack again with a compiler built on this version, or check that the compiled pack has `"tools": []` |
 | Call `toolset.ComputeStep` for such a step | it offers what `StepTools` lists, as before | set `StepInputs.UsePromptTools` to offer the prompt's tools |
 
+### Compositions: tools outside the process are sent the call's keys
+
+An HTTP, MCP, `exec` or `server` tool, or a remote A2A agent, that a composition's step calls is now sent a key of the attempt and a key of the call, to tell a repeat. See [the keys](/concepts/compositions/#running-steps-elsewhere).
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Have an HTTP tool that refuses headers it does not know | calls from a composition's step carry `PromptKit-Step-Attempt` and `PromptKit-Call-Key` | allow them, or remove them in the executor's `PreRequest` |
+| Have an `exec` or `server` tool that refuses fields it does not know | requests from a composition's step have `step_attempt` and `call_key` next to `args` | accept them |
+| Embed one of PromptKit's tool executors in your own | your type is run by its own methods, and does not send the keys | hand the call to the embedded one with `tools.InvokeExecutor` |
+
 ## v2.30.0
 
 ### Compositions: `foreach` steps and PromptPack v1.11.0

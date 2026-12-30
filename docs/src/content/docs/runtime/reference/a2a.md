@@ -75,6 +75,7 @@ Types are derived from the A2A protocol specification \(a2a.proto\) and use came
   - [func \(e \*Executor\) Execute\(ctx context.Context, descriptor \*tools.ToolDescriptor, args json.RawMessage\) \(json.RawMessage, error\)](<#Executor.Execute>)
   - [func \(e \*Executor\) ExecuteAsync\(ctx context.Context, descriptor \*tools.ToolDescriptor, args json.RawMessage\) \(\*tools.ToolExecutionResult, error\)](<#Executor.ExecuteAsync>)
   - [func \(e \*Executor\) ExecuteMultimodal\(ctx context.Context, descriptor \*tools.ToolDescriptor, args json.RawMessage\) \(json.RawMessage, \[\]types.ContentPart, error\)](<#Executor.ExecuteMultimodal>)
+  - [func \(e \*Executor\) InvokeSelf\(\) \(self tools.Executor, run tools.InvokeFunc\)](<#Executor.InvokeSelf>)
   - [func \(e \*Executor\) Name\(\) string](<#Executor.Name>)
 - [type ExecutorOption](<#ExecutorOption>)
   - [func WithClientTTL\(d time.Duration\) ExecutorOption](<#WithClientTTL>)
@@ -317,7 +318,7 @@ var ErrUnknownTaskState = errors.New("a2a: task is in a state the client does no
 ```
 
 <a name="ExtractResponseParts"></a>
-## func [ExtractResponseParts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L779>)
+## func [ExtractResponseParts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L799>)
 
 ```go
 func ExtractResponseParts(task *Task) []types.ContentPart
@@ -326,7 +327,7 @@ func ExtractResponseParts(task *Task) []types.ContentPart
 ExtractResponseParts converts all A2A Parts from a completed task into PromptKit ContentParts. It collects parts from the status message \(if present\) and then all artifacts. Parts that fail conversion, such as structured data, are skipped.
 
 <a name="ExtractResponseText"></a>
-## func [ExtractResponseText](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L808>)
+## func [ExtractResponseText](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L828>)
 
 ```go
 func ExtractResponseText(task *Task) string
@@ -895,7 +896,7 @@ func WithSSEIdleTimeout(d time.Duration) ClientOption
 WithSSEIdleTimeout sets the idle timeout for SSE streams; the default is [DefaultSSEIdleTimeout](<#DefaultSSEIdleTimeout>). If no line is received within this duration, the stream is considered stale: reading stops, the channel returned by SendMessageStream receives a last event whose Error is [ErrSSEIdleTimeout](<#ErrSSEIdleTimeout>), and the channel is closed, so callers can tell a stall from a finished stream and reconnect. A zero or negative value disables the idle timeout.
 
 <a name="Executor"></a>
-## type [Executor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L156-L172>)
+## type [Executor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L158-L174>)
 
 Executor implements tools.Executor and tools.MultimodalExecutor for A2A agent tools. It dispatches tool calls to remote A2A agents via the A2A client.
 
@@ -910,7 +911,7 @@ type Executor struct {
 ```
 
 <a name="NewExecutor"></a>
-### func [NewExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L177>)
+### func [NewExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L179>)
 
 ```go
 func NewExecutor(opts ...ExecutorOption) *Executor
@@ -919,7 +920,7 @@ func NewExecutor(opts ...ExecutorOption) *Executor
 NewExecutor creates a new A2A executor with optional configuration. The executor starts a background goroutine for cache cleanup. Call Close when you are done with the executor.
 
 <a name="Executor.Close"></a>
-### func \(\*Executor\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L623>)
+### func \(\*Executor\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L643>)
 
 ```go
 func (e *Executor) Close() error
@@ -928,7 +929,7 @@ func (e *Executor) Close() error
 Close stops the background cleanup goroutine and clears the client cache. Calling it more than once is safe.
 
 <a name="Executor.Execute"></a>
-### func \(\*Executor\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L390-L392>)
+### func \(\*Executor\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L399-L401>)
 
 ```go
 func (e *Executor) Execute(ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage) (json.RawMessage, error)
@@ -937,7 +938,7 @@ func (e *Executor) Execute(ctx context.Context, descriptor *tools.ToolDescriptor
 Execute calls a remote A2A agent with the tool arguments and returns the response.
 
 <a name="Executor.ExecuteAsync"></a>
-### func \(\*Executor\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L425-L427>)
+### func \(\*Executor\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L434-L436>)
 
 ```go
 func (e *Executor) ExecuteAsync(ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage) (*tools.ToolExecutionResult, error)
@@ -946,7 +947,7 @@ func (e *Executor) ExecuteAsync(ctx context.Context, descriptor *tools.ToolDescr
 ExecuteAsync is ExecuteMultimodal with the files the remote agent returned as task artifacts \(PresentedOutputs\) as the outputs of the call, so the conversation that called it lists them and its model is told about them. It implements \[tools.AsyncToolExecutor\], the entry point the tool registry prefers, and never suspends a call: the call completes, or fails with the error ExecuteMultimodal returns.
 
 <a name="Executor.ExecuteMultimodal"></a>
-### func \(\*Executor\) [ExecuteMultimodal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L412-L414>)
+### func \(\*Executor\) [ExecuteMultimodal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L421-L423>)
 
 ```go
 func (e *Executor) ExecuteMultimodal(ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage) (json.RawMessage, []types.ContentPart, error)
@@ -954,8 +955,17 @@ func (e *Executor) ExecuteMultimodal(ctx context.Context, descriptor *tools.Tool
 
 ExecuteMultimodal calls a remote A2A agent and returns both JSON result and multimodal content parts. It implements \[tools.MultimodalExecutor\].
 
+<a name="Executor.InvokeSelf"></a>
+### func \(\*Executor\) [InvokeSelf](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L442>)
+
+```go
+func (e *Executor) InvokeSelf() (self tools.Executor, run tools.InvokeFunc)
+```
+
+InvokeSelf implements \[tools.SelfInvoker\]: ExecuteAsync for a whole call, whose keys it sends in the message's metadata.
+
 <a name="Executor.Name"></a>
-### func \(\*Executor\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L194>)
+### func \(\*Executor\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L196>)
 
 ```go
 func (e *Executor) Name() string
@@ -964,7 +974,7 @@ func (e *Executor) Name() string
 Name returns "a2a" to match the Mode on A2A tool descriptors.
 
 <a name="ExecutorOption"></a>
-## type [ExecutorOption](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L112>)
+## type [ExecutorOption](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L113>)
 
 ExecutorOption configures an [Executor](<#Executor>).
 
@@ -973,7 +983,7 @@ type ExecutorOption func(*Executor)
 ```
 
 <a name="WithClientTTL"></a>
-### func [WithClientTTL](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L126>)
+### func [WithClientTTL](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L127>)
 
 ```go
 func WithClientTTL(d time.Duration) ExecutorOption
@@ -982,7 +992,7 @@ func WithClientTTL(d time.Duration) ExecutorOption
 WithClientTTL sets the time\-to\-live for cached A2A clients. Clients not used within this duration are evicted from the cache.
 
 <a name="WithMaxClients"></a>
-### func [WithMaxClients](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L132>)
+### func [WithMaxClients](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L133>)
 
 ```go
 func WithMaxClients(n int) ExecutorOption
@@ -991,7 +1001,7 @@ func WithMaxClients(n int) ExecutorOption
 WithMaxClients sets the maximum number of cached A2A clients. When exceeded, the least recently used client is evicted.
 
 <a name="WithNoRetry"></a>
-### func [WithNoRetry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L120>)
+### func [WithNoRetry](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L121>)
 
 ```go
 func WithNoRetry() ExecutorOption
@@ -1000,7 +1010,7 @@ func WithNoRetry() ExecutorOption
 WithNoRetry disables retry for the A2A executor.
 
 <a name="WithRetryPolicy"></a>
-### func [WithRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L115>)
+### func [WithRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L116>)
 
 ```go
 func WithRetryPolicy(policy RetryPolicy) ExecutorOption
@@ -1417,7 +1427,7 @@ func (e *RPCError) Error() string
 
 
 <a name="RetryPolicy"></a>
-## type [RetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L90-L100>)
+## type [RetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L91-L101>)
 
 RetryPolicy configures retry behavior for the A2A executor. The executor retries only the SendMessage call, on HTTP 429, 502, 503 and 504 and on transient network errors, and waits an exponentially growing delay between attempts, capped at MaxDelay, with random jitter that shortens each delay by up to 50%. No delay exceeds MaxDelay, and delays at the cap still vary. A Retry\-After from the agent replaces the delay; one past MaxDelay is not waited, and the call fails at once. A tool's A2AConfig.RetryPolicy is merged onto this policy for that agent, unless MaxRetries is zero.
 
@@ -1436,7 +1446,7 @@ type RetryPolicy struct {
 ```
 
 <a name="DefaultRetryPolicy"></a>
-### func [DefaultRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L103>)
+### func [DefaultRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/a2a/executor.go#L104>)
 
 ```go
 func DefaultRetryPolicy() RetryPolicy

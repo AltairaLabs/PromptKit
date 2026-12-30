@@ -88,7 +88,7 @@ func (e *MCPExecutor) Name() string {
 func (e *MCPExecutor) Execute(
 	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage,
 ) (json.RawMessage, error) {
-	result, _, err := e.execute(ctx, descriptor, args, true)
+	result, _, err := e.execute(ctx, descriptor, ToolCall{Args: args}, true)
 	return result, err
 }
 
@@ -97,20 +97,20 @@ func (e *MCPExecutor) Execute(
 func (e *MCPExecutor) ExecuteMultimodal(
 	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage,
 ) (json.RawMessage, []types.ContentPart, error) {
-	return e.execute(ctx, descriptor, args, false)
+	return e.execute(ctx, descriptor, ToolCall{Args: args}, false)
 }
 
 func (e *MCPExecutor) execute(
-	ctx context.Context, descriptor *ToolDescriptor, args json.RawMessage, inlineMedia bool,
+	ctx context.Context, descriptor *ToolDescriptor, call ToolCall, inlineMedia bool,
 ) (json.RawMessage, []types.ContentPart, error) {
 	if descriptor.Mode != modeMCP {
 		return nil, nil, ErrMCPExecutorOnly
 	}
 
 	logger.Info("MCP tool call", "tool", descriptor.Name)
-	logger.Debug("MCP tool call args", "tool", descriptor.Name, "args", string(args))
+	logger.Debug("MCP tool call args", "tool", descriptor.Name, "args", string(call.Args))
 
-	response, err := e.callMCPTool(ctx, descriptor.Name, args)
+	response, err := e.callMCPTool(ctx, descriptor.Name, call)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -152,7 +152,7 @@ func (e *MCPExecutor) validateStructured(descriptor *ToolDescriptor, response *m
 }
 
 func (e *MCPExecutor) callMCPTool(
-	ctx context.Context, toolName string, args json.RawMessage,
+	ctx context.Context, toolName string, call ToolCall,
 ) (*mcp.ToolCallResponse, error) {
 	// Use the raw MCP name (without namespace prefix) for server communication
 	rawName := mcpRawToolName(toolName)
@@ -172,13 +172,25 @@ func (e *MCPExecutor) callMCPTool(
 		return nil, fmt.Errorf("failed to get MCP client for tool %s: %w", toolName, err)
 	}
 
-	response, err := client.CallTool(ctx, rawName, args)
+	response, err := callWithKeys(ctx, client, rawName, call)
 	if err != nil {
 		logger.Error("MCP tool call failed", "tool", toolName, "error", err)
 		return nil, fmt.Errorf("MCP tool call failed: %w", err)
 	}
 
 	return response, nil
+}
+
+// callWithKeys calls the tool, with the call's keys in the request's _meta when it has
+// any.
+func callWithKeys(
+	ctx context.Context, client mcp.Client, name string, call ToolCall,
+) (*mcp.ToolCallResponse, error) {
+	meta := RemoteKeys(call.Origin)
+	if len(meta) == 0 {
+		return client.CallTool(ctx, name, call.Args)
+	}
+	return mcp.CallToolWithMeta(ctx, client, name, call.Args, meta)
 }
 
 // mcpRawToolName strips the "mcp__server__" prefix from a qualified tool name,

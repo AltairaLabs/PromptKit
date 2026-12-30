@@ -675,7 +675,13 @@ var _ = mxRegister(&mxFeature{
 	calls: []types.MessageToolCall{mxCall("mx-st", "stamp", `{"who":"ada"}`)},
 	check: func(t *testing.T, obs *mxObs) {
 		assert.Contains(t, obs.round(t).tools, "stamp", "stamp is offered on the round")
-		assert.JSONEq(t, `{"args":{"who":"ada"}}`, obs.results["mx-st"], "the model gets the exec tool's answer")
+		// The tool answers with its request. A composition's call has its keys in it too.
+		var request map[string]any
+		require.NoError(t, json.Unmarshal([]byte(obs.results["mx-st"]), &request))
+		delete(request, "step_attempt")
+		delete(request, "call_key")
+		assert.Equal(t, map[string]any{"args": map[string]any{"who": "ada"}}, request,
+			"the model gets the exec tool's answer")
 	},
 })
 

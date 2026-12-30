@@ -504,22 +504,6 @@ func parentStopped(execCtx context.Context) error {
 	return context.Cause(execCtx)
 }
 
-// invokeExecutor runs the call on its executor, preferring the call-taking
-// entry point, then the multimodal one, when the executor supports them.
-// call.Args are the coerced, validated arguments.
-func invokeExecutor(
-	ctx context.Context, executor Executor, tool *ToolDescriptor, call ToolCall,
-) (json.RawMessage, []types.ContentPart, error) {
-	if callExec, ok := executor.(CallExecutor); ok {
-		return callExec.ExecuteCall(ctx, tool, call)
-	}
-	if mmExec, ok := executor.(MultimodalExecutor); ok {
-		return mmExec.ExecuteMultimodal(ctx, tool, call.Args)
-	}
-	result, err := executor.Execute(ctx, tool, call.Args)
-	return result, nil, err
-}
-
 // Execute runs a tool with the given arguments. It is ExecuteCall for a call
 // with no ID and no caller.
 func (r *Registry) Execute(
@@ -597,7 +581,7 @@ func (r *Registry) executeCall(ctx context.Context, call ToolCall) (*ToolResult,
 	// Execute the call with its coerced, validated arguments
 	call.Args = args
 	start := getCurrentTimeMs()
-	result, parts, err := invokeExecutor(execCtx, executor, tool, call)
+	result, parts, err := InvokeExecutor(execCtx, executor, tool, call)
 	latency := getCurrentTimeMs() - start
 
 	if err != nil {
@@ -810,7 +794,8 @@ func (r *Registry) runAdmitted(
 	defer cancel()
 
 	// Try async execution if supported
-	if run, ok := asyncEntryPoint(executor, tool, call); ok {
+	if invoke := AsyncInvoker(executor); invoke != nil {
+		run := func(ctx context.Context) (*ToolExecutionResult, error) { return invoke(ctx, tool, call) }
 		result, err := r.executeWithAsyncExecutor(execCtx, run, tool)
 		if err != nil {
 			return nil, err
@@ -876,26 +861,6 @@ func deferCall(executor Executor, tool *ToolDescriptor, call ToolCall) (*ToolExe
 	return d.Defer(tool, call)
 }
 
-// asyncEntryPoint is the executor's entry point that may suspend call:
-// ExecuteCallAsync when it implements AsyncCallExecutor, else ExecuteAsync
-// when it implements AsyncToolExecutor. ok is false for a synchronous
-// executor.
-func asyncEntryPoint(
-	executor Executor, tool *ToolDescriptor, call ToolCall,
-) (run func(context.Context) (*ToolExecutionResult, error), ok bool) {
-	if e, isCall := executor.(AsyncCallExecutor); isCall {
-		return func(ctx context.Context) (*ToolExecutionResult, error) {
-			return e.ExecuteCallAsync(ctx, tool, call)
-		}, true
-	}
-	if e, isAsync := executor.(AsyncToolExecutor); isAsync {
-		return func(ctx context.Context) (*ToolExecutionResult, error) {
-			return e.ExecuteAsync(ctx, tool, call.Args)
-		}, true
-	}
-	return nil, false
-}
-
 // getExecutorForTool finds the appropriate executor for a tool.
 // Priority order:
 // 1. Built-in mode mapping (mock, live, mcp) for backwards compatibility
@@ -951,7 +916,7 @@ func mockExecutorFor(tool *ToolDescriptor) string {
 }
 
 // executeWithAsyncExecutor executes a tool through an entry point that may
-// suspend it (asyncEntryPoint). An executor error is reported as a failed
+// suspend it (AsyncInvoker). An executor error is reported as a failed
 // result.
 func (r *Registry) executeWithAsyncExecutor(
 	ctx context.Context, run func(context.Context) (*ToolExecutionResult, error), tool *ToolDescriptor,
@@ -991,7 +956,7 @@ func (r *Registry) executeWithAsyncExecutor(
 func (r *Registry) executeSyncFallback(
 	ctx context.Context, executor Executor, tool *ToolDescriptor, call ToolCall,
 ) (*ToolExecutionResult, error) {
-	result, parts, err := invokeExecutor(ctx, executor, tool, call)
+	result, parts, err := InvokeExecutor(ctx, executor, tool, call)
 	if err != nil {
 		if stopped := parentStopped(ctx); stopped != nil {
 			return nil, stopped

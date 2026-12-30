@@ -544,6 +544,40 @@ func (o CallOrigin) ForCall(place, tool string, args json.RawMessage) CallOrigin
 	return o
 }
 
+// RemoteKey is the form in which a tool reached over HTTP, MCP or A2A is sent
+// CallOrigin.StepAttempt or CallOrigin.CallKey: the key's SHA-256, in hex. The same key
+// always gives the same one, so a tool can tell a repeat, and a host can find the key it
+// stands for. The key itself holds the run's ID and the key of a foreach's item, such as
+// a customer's address, which are not the tool's to know, and has no limit on its length. A
+// digest of a key that can be guessed whole hides nothing: a run ID of the host's own
+// (sdk.WithCompositionRunID) should not be guessable when items' keys are private.
+func RemoteKey(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:])
+}
+
+// MetaStepAttempt and MetaCallKey are the metadata keys that carry a composition's call
+// keys to a remote tool: in the _meta of an MCP tools/call request, and in the metadata
+// of the message an A2A agent is sent.
+const (
+	MetaStepAttempt = "ai.altairalabs.promptkit/step-attempt"
+	MetaCallKey     = "ai.altairalabs.promptkit/call-key"
+)
+
+// RemoteKeys is the metadata that carries origin's keys to a remote tool: the RemoteKey
+// of each, under MetaStepAttempt and MetaCallKey. It is empty for a call made outside a
+// composition.
+func RemoteKeys(origin CallOrigin) map[string]any {
+	meta := map[string]any{}
+	if origin.StepAttempt != "" {
+		meta[MetaStepAttempt] = RemoteKey(origin.StepAttempt)
+	}
+	if origin.CallKey != "" {
+		meta[MetaCallKey] = RemoteKey(origin.CallKey)
+	}
+	return meta
+}
+
 // ToolResult represents the result of a tool execution
 type ToolResult struct {
 	Name      string              `json:"name"`

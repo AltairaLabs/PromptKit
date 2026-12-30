@@ -22,6 +22,9 @@ verified:
     - runtime/prompt/pack.go
     - runtime/providers/mock/mock.go
     - runtime/providers/mock/mock_repository.go
+    - runtime/tools/http_executor.go
+    - runtime/tools/invoke.go
+    - runtime/tools/mcp_executor.go
     - runtime/workflow/types.go
     - sdk/conversation.go
     - sdk/conversation_tools.go
@@ -513,6 +516,17 @@ func (e *queueExecutor) ExecuteStep(
 |---|---|---|
 | `ToolCall.StepAttempt` | `ToolCall.Origin.StepAttempt` | the attempt, as `req.Key` does. All its calls have it |
 | `ToolCall.CallKey` | `ToolCall.Origin.CallKey` | this one call, such as `<run>/builds[api]#2/call-1.3.1-0f5a9c1e2b3d4c5e` |
+
+A tool that runs outside the process is sent both keys with the call:
+
+| Tool | Attempt | Call |
+|---|---|---|
+| HTTP | `PromptKit-Step-Attempt` header | `PromptKit-Call-Key` header |
+| MCP | `ai.altairalabs.promptkit/step-attempt` in the request's `_meta` | `ai.altairalabs.promptkit/call-key` in `_meta` |
+| Remote A2A agent | the same name in the message's `metadata` | the same name in the message's `metadata` |
+| `exec` and `server` | `step_attempt`, next to `args` | `call_key`, next to `args` |
+
+HTTP and MCP tools and A2A agents are sent the SHA-256 of each key, in hex, because a key holds the run's ID and, in a `foreach`, the item's own key. It is the same for the same key, so it still tells a repeat, and `tools.RemoteKey` gives it to a host that has the key. A digest hides only what cannot be guessed, so when the items' keys are private, do not set a run ID that others can guess. `exec` and `server` tools are sent the keys themselves. An executor of your own that hands calls to one of PromptKit's uses `tools.InvokeExecutor`, so that the keys are sent.
 
 A tool that should skip a call it has already had compares `CallKey`. An approved call has the key it was held under. A key does not protect against a retry, because the new attempt and its calls have new ones: a tool that must act only once has to know the work by its arguments, such as a release ID.
 

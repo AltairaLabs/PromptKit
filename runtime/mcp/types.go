@@ -269,6 +269,16 @@ type Annotations struct {
 	LastModified string   `json:"lastModified,omitempty"`
 }
 
+// MetaToolCaller is a Client of a host's own that can send request metadata with a
+// tool call. CallToolWithMeta uses it. This package's clients do not implement it:
+// CallToolWithMeta knows them.
+type MetaToolCaller interface {
+	// CallToolWithMeta is CallTool with meta in the request's _meta.
+	CallToolWithMeta(
+		ctx context.Context, name string, arguments json.RawMessage, meta map[string]any,
+	) (*ToolCallResponse, error)
+}
+
 // Client interface defines the MCP client operations
 type Client interface {
 	// Initialize establishes the MCP connection and negotiates capabilities

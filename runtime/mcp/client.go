@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -446,11 +447,42 @@ func (c *sdkClient) listTools(ctx context.Context, degrade bool) ([]Tool, error)
 // The call asks for progress notifications, and each one restarts its
 // request timeout.
 func (c *sdkClient) CallTool(ctx context.Context, name string, arguments json.RawMessage) (*ToolCallResponse, error) {
+	return c.callTool(ctx, name, arguments, nil)
+}
+
+// CallToolWithMeta calls a tool on client with meta in the request's _meta, next to
+// the client's own progress token. Prefix each key with a domain of yours, as the MCP
+// specification asks. A client that is neither one of this package's nor a
+// MetaToolCaller is called without meta. So is a type that embeds one of this
+// package's: it is called by its own CallTool.
+func CallToolWithMeta(
+	ctx context.Context, client Client, name string, arguments json.RawMessage, meta map[string]any,
+) (*ToolCallResponse, error) {
+	switch c := client.(type) {
+	case *sdkClient:
+		return c.callTool(ctx, name, arguments, meta)
+	case *StdioClient:
+		return c.callTool(ctx, name, arguments, meta)
+	case *StreamableClient:
+		return c.callTool(ctx, name, arguments, meta)
+	case *SSEClient:
+		return c.callTool(ctx, name, arguments, meta)
+	case MetaToolCaller:
+		return c.CallToolWithMeta(ctx, name, arguments, meta)
+	default:
+		return client.CallTool(ctx, name, arguments)
+	}
+}
+
+// callTool is CallTool with meta in the request's _meta.
+func (c *sdkClient) callTool(
+	ctx context.Context, name string, arguments json.RawMessage, meta map[string]any,
+) (*ToolCallResponse, error) {
 	session, err := c.ready()
 	if err != nil {
 		return nil, err
 	}
-	params := &gosdk.CallToolParams{Name: name}
+	params := &gosdk.CallToolParams{Name: name, Meta: maps.Clone(meta)} // the progress token is added to it
 	if len(arguments) > 0 {
 		params.Arguments = arguments
 	}
