@@ -708,3 +708,60 @@ func TestToolOfferRebuilt_UnsentChangeIsForgotten(t *testing.T) {
 		Reasons: []string{events.ToolOfferReasonWorkflowState}, Added: []string{"show_map"}, Round: 1,
 	}}, ev.all())
 }
+
+// The re-ask of a structured-output turn, and the next turn's return to the
+// tools it left out, are the runtime's own doing: they are reported and not
+// warned about, and a later change the caller can avoid still is.
+func TestToolOfferRebuilt_StructuredOutputReaskDoesNotWarn(t *testing.T) {
+	var buf bytes.Buffer
+	logger.SetOutput(&buf)
+	t.Cleanup(func() { logger.SetOutput(nil) })
+
+	ev := newOfferEvents(t)
+	prov := newOfferScriptProvider("p", []types.MessageToolCall{offerCall("c1", "lookup_order")})
+	prov.caching = true
+	var client []string
+	s := newOfferStage(t, prov, registryWithTools(t, "lookup_order", "show_map"), ev, offerStageOpts{
+		allowed: []string{"lookup_order"},
+		cfg: &ProviderConfig{ResponseFormat: jsonSchemaFormat(),
+			ToolGrants: func() []string { return client }},
+	})
+
+	runOfferTurn(t, s, "where is my order")
+	runOfferTurn(t, s, "and now?")
+
+	assert.Len(t, ev.all(), 3, "the re-ask, the next turn's tools and its own re-ask")
+	assert.NotContains(t, buf.String(), offerRebuiltWarning)
+
+	client = []string{"show_map"}
+	runOfferTurn(t, s, "show me")
+
+	assert.Equal(t, 1, strings.Count(buf.String(), offerRebuiltWarning), buf.String())
+	assert.Contains(t, buf.String(), "reasons=[client_tools]")
+}
+
+// A tool registered between two structured-output turns is the caller's change,
+// though the turn also takes back the tools the re-ask left out.
+func TestToolOfferRebuilt_ChangeAfterReaskWarns(t *testing.T) {
+	var buf bytes.Buffer
+	logger.SetOutput(&buf)
+	t.Cleanup(func() { logger.SetOutput(nil) })
+
+	prov := newOfferScriptProvider("p")
+	prov.caching = true
+	registry := registryWithTools(t, "lookup_order")
+	s := newOfferStage(t, prov, registry, nil, offerStageOpts{
+		allowed: []string{"lookup_order", "refund"},
+		cfg:     &ProviderConfig{ResponseFormat: jsonSchemaFormat()},
+	})
+	runOfferTurn(t, s, "where is my order")
+	assert.NotContains(t, buf.String(), offerRebuiltWarning)
+
+	refund, err := registryWithTools(t, "refund").GetTool("refund")
+	require.NoError(t, err)
+	require.NoError(t, registry.Register(refund))
+	runOfferTurn(t, s, "refund it")
+
+	assert.Equal(t, 1, strings.Count(buf.String(), offerRebuiltWarning), buf.String())
+	assert.Contains(t, buf.String(), "added=\"[lookup_order refund]\"")
+}

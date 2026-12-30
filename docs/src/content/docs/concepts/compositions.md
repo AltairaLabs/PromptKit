@@ -228,6 +228,8 @@ Steps receive data through the `input` field, which is a `${...}` reference, a s
 - `${stepID.output.X}` is field `X` of step `stepID`'s output.
 - `${meta.output.metadata}` is the merged output of a `parallel` step named `meta`.
 
+A value that is the whole field keeps its type. Inside a longer string, a string is put in as it is and anything else as JSON: `"Release: ${input}"` becomes `Release: {"service":"shop","version":"2.4.0"}`.
+
 A reference to a step id that does not exist is a validation error.
 
 ---
@@ -599,7 +601,7 @@ Four handlers verify composition behavior at each layer. They are pure eval prim
 
 ```yaml
 assertions:
-  - type: composition_step_output      # a step's output
+  - type: composition_step_output      # a step's output, a parallel's merged one included
     params:
       step: classify
       contains: '"type": "research_paper"'

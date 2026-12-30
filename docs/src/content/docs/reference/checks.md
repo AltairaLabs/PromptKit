@@ -589,7 +589,7 @@ These checks assert on the internal execution of a [Workflow Composition](/conce
 
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
-| `step` | string | Yes | Step ID to inspect. |
+| `step` | string | Yes | Step ID to inspect. For a `parallel` or `foreach` step the output is the merged one. |
 | `contains` | string | No | The output must contain this substring. |
 | `equals` | string | No | The output must equal this string exactly. Takes precedence over `contains`. |
 
