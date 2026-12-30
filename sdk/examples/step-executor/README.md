@@ -94,3 +94,9 @@ Work that was cut off may have been paid for. What a killed worker had spent on 
 ```bash
 go test .
 ```
+
+`live_integration_test.go` runs the demo with a real model from each provider you have a key for:
+
+```bash
+go test -tags integration -run TestLive_Demo -v .
+```

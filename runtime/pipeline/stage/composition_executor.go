@@ -286,9 +286,11 @@ type CompositionExecutorDeps struct {
 // approver finds them, as ApprovalGate does those of a tool loop.
 type HoldRecorder interface {
 	// RecordHold records a held call, under the ID it is answered by
-	// (held.CallID). An error fails the run.
+	// (held.CallID). An error refuses the call, as a rejected approval does, and
+	// is what the step's model is told.
 	RecordHold(ctx context.Context, held *tools.PendingToolExecution) error
-	// WithdrawHold removes a recorded call whose run has failed.
+	// WithdrawHold removes a recorded call that the run no longer waits for, as when
+	// it has failed.
 	WithdrawHold(ctx context.Context, callID string)
 }
 

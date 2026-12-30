@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -34,7 +35,17 @@ const (
 	// scriptedExpiry is what a step that is scripted to outlast its timeout has left
 	// of it, in real time. One that is not keeps all of it.
 	scriptedExpiry = 100 * time.Millisecond
+	// cannotHold is a runtime that cannot keep a held call: one whose store for them
+	// takes no more.
+	cannotHold = "cannot_hold"
 )
+
+// fullPendingStore has no room for another held call.
+type fullPendingStore struct{ sdktools.PendingStore }
+
+func (fullPendingStore) Add(context.Context, *sdktools.PendingToolCall) error {
+	return sdktools.ErrPendingStoreFull
+}
 
 // stepNames is one step execution or several.
 type stepNames []string
@@ -113,6 +124,7 @@ type durableRun struct {
 	next      int // the event to deliver next
 	limited   bool
 	keys      map[string][]string // the keys each step was dispatched under
+	asked     map[string]int      // the dispatches under each key
 	inputs    map[string]json.RawMessage
 	results   map[string]*steps.Result
 	attempts  map[string][]string
@@ -212,6 +224,7 @@ func (r *durableRun) ExecuteStep(
 	if !slices.Contains(r.keys[req.StepID], req.Key) {
 		r.keys[req.StepID] = append(r.keys[req.StepID], req.Key)
 	}
+	r.asked[req.Key]++
 	r.inputs[req.StepID] = req.Input
 	ended := r.results[req.Key]
 	_, held := r.fx.approvedAfter(req.StepID)
@@ -240,6 +253,10 @@ func (r *durableRun) ExecuteStep(
 	r.results[req.Key] = result
 	r.attempts[req.StepID] = append(r.attempts[req.StepID],
 		strings.Replace(string(result.Status), string(steps.StatusComplete), "succeeded", 1))
+	if slices.Contains(r.fx.Redispatch, req.StepID) {
+		// The work goes on for longer than this dispatch. The next one attaches to it.
+		return &steps.Result{Status: steps.StatusPending}, nil
+	}
 	return result, nil
 }
 
@@ -272,7 +289,7 @@ func (r *durableRun) wake(ctx context.Context, resp *Response) (*Response, error
 			!slices.ContainsFunc(whenWaiting, func(id string) bool { return !slices.Contains(waiting, id) })
 		delivered = delivered || ready
 		return ready
-	}) > 0 {
+	}) > 0 || slices.ContainsFunc(waiting, func(id string) bool { return slices.Contains(r.fx.Redispatch, id) }) {
 		return r.conv.Resume(ctx)
 	}
 
@@ -343,7 +360,7 @@ func runDurable(t *testing.T, fx *durableFixture, target string, concurrency int
 	require.NoError(t, os.WriteFile(path, packJSON, 0o600))
 
 	r := &durableRun{ToolProvider: mock.NewToolProvider("m", "m", false, nil), t: t, fx: fx,
-		timeouts: map[string]int{}, keys: map[string][]string{}, inputs: map[string]json.RawMessage{},
+		timeouts: map[string]int{}, keys: map[string][]string{}, asked: map[string]int{}, inputs: map[string]json.RawMessage{},
 		results: map[string]*steps.Result{}, attempts: map[string][]string{}, clocks: map[string]time.Time{},
 		worked: map[string]int{}, toolCalls: map[string]int{}}
 	for _, step := range comps[fx.Composition].Steps {
@@ -351,8 +368,12 @@ func runDurable(t *testing.T, fx *durableFixture, target string, concurrency int
 			r.timeouts[step.ID] = step.Modifiers.Timeout.Seconds
 		}
 	}
-	r.conv, err = OpenComposition(path, fx.Composition, WithProvider(r), WithStepExecutor(r),
-		WithLimits(limits.Limits{RetryAttempts: 5, ForeachConcurrency: concurrency}))
+	opts := []Option{WithProvider(r), WithStepExecutor(r),
+		WithLimits(limits.Limits{RetryAttempts: 5, ForeachConcurrency: concurrency})}
+	if fx.AppliesTo == cannotHold {
+		opts = append(opts, WithPendingStore(fullPendingStore{sdktools.NewMemoryPendingStore()}))
+	}
+	r.conv, err = OpenComposition(path, fx.Composition, opts...)
 	if fx.Expect.Status == "rejected" {
 		require.ErrorContains(t, err, "durable")
 		return []string{}
@@ -394,10 +415,40 @@ func runDurable(t *testing.T, fx *durableFixture, target string, concurrency int
 	for id, want := range fx.Expect.Calls {
 		assert.Equal(t, want, r.toolCalls[id], "calls %s made", id)
 	}
+	for _, id := range fx.Redispatch {
+		assert.Equal(t, 2, r.asked[r.keys[id][0]], "dispatches of %s under its key", id)
+	}
 	for id, want := range fx.Expect.DispatchKeys {
 		assert.Len(t, r.keys[id], want, "dispatch keys of %s", id)
 	}
 	return r.started()
+}
+
+// requireRefused checks that a runtime with only the given support, which the SDK is not,
+// refuses the fixture's composition when it loads it. The validator is what such a
+// runtime loads with.
+func requireRefused(t *testing.T, fx *durableFixture, supports composition.RuntimeSupport, lacks string) {
+	t.Helper()
+	require.Equal(t, "rejected", fx.Expect.Status)
+	raw, err := os.ReadFile(filepath.Join(durableFixtures, fx.Pack))
+	require.NoError(t, err)
+	var pack struct {
+		Compositions any            `yaml:"compositions"`
+		Prompts      map[string]any `yaml:"prompts"`
+		Tools        map[string]any `yaml:"tools"`
+	}
+	require.NoError(t, yaml.Unmarshal(raw, &pack))
+	comps, err := composition.ParseConfig(pack.Compositions)
+	require.NoError(t, err)
+	available := composition.Available{Prompts: slices.Collect(maps.Keys(pack.Prompts)),
+		Tools: slices.Collect(maps.Keys(pack.Tools)), Supports: supports}
+	refused := composition.Validate(fx.Composition, comps[fx.Composition], available).Errors
+	require.NotEmpty(t, refused)
+	for _, finding := range refused {
+		assert.Contains(t, finding, lacks+" is not supported by this runtime (RFC 0019)")
+	}
+	available.Supports = composition.RuntimeSupport{Events: true, Timeouts: true, Durable: true}
+	assert.Empty(t, composition.Validate(fx.Composition, comps[fx.Composition], available).Errors)
 }
 
 // The PromptPack spec's own fixtures for RFC 0019 (make conformance-fixtures), run as
@@ -415,11 +466,16 @@ func TestDurableConformance(t *testing.T) {
 			dec := yaml.NewDecoder(bytes.NewReader(raw))
 			dec.KnownFields(true) // a field this runner does not know is a rule it does not check
 			require.NoError(t, dec.Decode(&fx))
-			switch {
-			case fx.AppliesTo != "" && fx.AppliesTo != "below_level_4":
-				t.Skipf("for a runtime that lacks what this one has: %s", fx.AppliesTo)
-			case len(fx.Redispatch) > 0:
-				t.Skip("the step executor, which is the host's, dispatches a step again")
+			switch fx.AppliesTo {
+			case "", cannotHold, "below_level_4": // the SDK is that until WithDurableCompositions
+			case "without_events":
+				requireRefused(t, &fx, composition.RuntimeSupport{Timeouts: true, Durable: true}, `kind "await_event"`)
+				return
+			case "without_timeout":
+				requireRefused(t, &fx, composition.RuntimeSupport{Events: true, Durable: true}, "modifiers.timeout")
+				return
+			default:
+				t.Fatalf("a kind of runtime this runner does not know: %s", fx.AppliesTo)
 			}
 			targets := []string{""}
 			if fx.Expect.Status == "succeeded" {

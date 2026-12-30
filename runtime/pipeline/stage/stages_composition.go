@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -124,6 +125,7 @@ type compositionTurn struct {
 	held     *types.Message         // the message that paused a run, when the history ends in one
 	answers  map[string]*callAnswer // what answers its calls, by call ID
 	live     bool                   // this turn goes on with the run: an answer came, or it was asked to
+	recorded []*waitingCall         // the calls this turn has recorded holds for
 }
 
 // take handles one input element.
@@ -244,6 +246,18 @@ func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamEleme
 		run.events = given
 	}
 	result, waits, err := t.stage.execute(t.ctx, run)
+	for err == nil && waits != nil {
+		next, holdErr := t.refuseUnheld(run, waits.calls)
+		if holdErr != nil {
+			return core.WithTurnCost(holdErr, t.stage.collected.take().cost)
+		}
+		if next == nil {
+			break
+		}
+		before = append(before, run.giveUpCalls(t.ctx, t.stage.deps.HoldRecorder, t.held)...)
+		run = next
+		result, waits, err = t.stage.execute(t.ctx, run)
+	}
 	from := t.stage.collected.take()
 	before = append(before, run.giveUpCalls(t.ctx, t.stage.deps.HoldRecorder, t.held)...)
 	if err != nil && waits == nil {
@@ -264,27 +278,86 @@ func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamEleme
 	return core.WithTurnCost(cutShort, from.cost)
 }
 
+// refuseUnheld records the calls a paused run waits for an approval of where an
+// approver finds them. One that cannot be recorded would wait for good, so it is
+// refused, and the run, which it returns, can go on. It returns nil when none was, or
+// the turn has ended.
+//
+// The holds this turn recorded are taken back first, and recorded again when the run
+// next pauses: until the message that pauses it is out, an answer to them is lost.
+func (t *compositionTurn) refuseUnheld(run *compositionRun, open []*waitingCall) (*compositionRun, error) {
+	ctx, done := outlasting(t.ctx)
+	defer done()
+	if !t.recordHolds(ctx, open) {
+		return nil, nil //nolint:nilnil // nothing to go on with is a valid, expected result
+	}
+	if t.ctx.Err() != nil {
+		return nil, nil //nolint:nilnil // the turn is over: keepRun keeps the run, with the refusals
+	}
+	t.withdrawRecorded()
+	return run.again()
+}
+
+// recordHolds records those of open that wait for an approval and are not recorded, and
+// answers those that cannot be with a refusal, which it reports. It is done once the run
+// is paused, so that a run which fails instead leaves none behind.
+func (t *compositionTurn) recordHolds(ctx context.Context, open []*waitingCall) (refused bool) {
+	deps := &t.stage.deps
+	for _, call := range open {
+		if deps.HoldRecorder == nil || !call.Approval || call.Recorded {
+			continue
+		}
+		if err := deps.HoldRecorder.RecordHold(ctx, &call.Pending); err != nil {
+			call.Answer = refusal(call, err)
+			deps.reportRefusal(ctx, call, err)
+			refused = true
+			continue
+		}
+		call.Recorded = true
+		t.recorded = append(t.recorded, call)
+	}
+	return refused
+}
+
+// withdrawRecorded takes back the holds this turn recorded, whose run is not in the
+// transcript as waiting for them.
+func (t *compositionTurn) withdrawRecorded() {
+	for _, call := range t.recorded {
+		// t.ctx may be what ended the turn
+		t.stage.deps.HoldRecorder.WithdrawHold(context.WithoutCancel(t.ctx), call.ID)
+		call.Recorded = false
+	}
+	t.recorded = nil
+}
+
+// outlasting returns a ctx that lives on for a bounded time when ctx ends.
+func outlasting(ctx context.Context) (longer context.Context, done func()) {
+	longer, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, func() { time.AfterFunc(core.CanceledForwardTimeout, cancel) })
+	return longer, func() {
+		stop()
+		cancel()
+	}
+}
+
 // keepRun records the approvals a paused run waits for, and sends the message that
 // holds it. The end of the turn stops neither at once: the run would be lost.
 func (t *compositionTurn) keepRun(
 	run *compositionRun, waits *runWaits, from *stepsRecord, before []StreamElement,
 ) error {
 	turnCtx := t.ctx
-	ctx, cancel := context.WithCancel(context.WithoutCancel(turnCtx))
-	stop := context.AfterFunc(turnCtx, func() { time.AfterFunc(core.CanceledForwardTimeout, cancel) })
+	ctx, done := outlasting(turnCtx)
 	defer func() {
-		stop()
-		cancel()
+		done()
 		t.ctx = turnCtx
 	}()
 	t.ctx = ctx
-	undo, err := recordHolds(ctx, t.stage.deps.HoldRecorder, waits.calls)
-	if err != nil {
-		return fmt.Errorf("composition %q: %w", t.stage.name, err)
-	}
+	t.recordHolds(ctx, waits.calls)
+	// The run was cut short when some were refused: the steps are told once it is resumed.
+	waits.calls = slices.DeleteFunc(waits.calls, func(c *waitingCall) bool { return c.Answer != nil })
 	delivered, err := t.pause(run, waits, from, before)
 	if !delivered {
-		undo()
+		t.withdrawRecorded()
 	}
 	return err
 }
