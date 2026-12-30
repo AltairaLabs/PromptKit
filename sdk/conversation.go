@@ -1325,7 +1325,7 @@ func (c *Conversation) duplexTurnRecorded(ctx context.Context, turn intpipeline.
 	// The hooks and the evals' transcript read must not fail because the
 	// session is winding down: the turn is already stored.
 	ctx = context.WithoutCancel(ctx)
-	c.sessionHooks.IncrementTurn()
+	c.turnReports.count(c.sessionHooks, upTo)
 	c.sessionHooks.SessionUpdateUpTo(ctx, upTo)
 	index := -1
 	if turn.HasTurn {
@@ -1367,10 +1367,33 @@ type duplexTurnReporter struct {
 	begun   atomic.Bool
 	done    chan struct{}
 	endOnce sync.Once
+
+	countMu sync.Mutex
+	counted int // the messages of the transcript whose turns the hooks' count has
 }
 
 func newDuplexTurnReporter(conv *Conversation, prior int) *duplexTurnReporter {
-	return &duplexTurnReporter{conv: conv, prior: prior, done: make(chan struct{})}
+	return &duplexTurnReporter{conv: conv, prior: prior, counted: prior, done: make(chan struct{})}
+}
+
+// count counts the turn that ends the transcript's first upTo messages. Nil-safe.
+func (r *duplexTurnReporter) count(turns *sessionHookDispatcher, upTo int) {
+	if r == nil {
+		turns.IncrementTurn()
+		return
+	}
+	r.countMu.Lock()
+	defer r.countMu.Unlock()
+	turns.IncrementTurn()
+	r.counted = upTo
+}
+
+// countedSoFar is turns' count, and how many messages of the transcript it covers: a turn
+// is stored before it is counted, so the transcript may be ahead.
+func (r *duplexTurnReporter) countedSoFar(turns *sessionHookDispatcher) (count, messages int) {
+	r.countMu.Lock()
+	defer r.countMu.Unlock()
+	return turns.TurnIndex(), r.counted
 }
 
 // Begin records that the turn observer has started.
@@ -2109,11 +2132,14 @@ func (c *Conversation) Fork() (*Conversation, error) {
 			return fork.buildStreamPipelineWithParams(stateStore, convID, streamProvider, streamConfig)
 		}
 
+		// Read before the transcript is copied, so the copy has at least the turns counted.
+		turns, counted := c.turnReports.countedSoFar(c.sessionHooks)
 		forkSession, err := c.duplexSession.ForkSession(ctx, forkID, pipelineBuilder)
 		if err != nil {
 			return nil, fmt.Errorf("fork: failed to fork duplex session: %w", err)
 		}
 		fork.duplexSession = forkSession
+		fork.sessionHooks.continueAt(turns, fork.Messages(ctx), counted)
 	}
 
 	// The fork's events carry its own ID: they belong to the fork, and to the
