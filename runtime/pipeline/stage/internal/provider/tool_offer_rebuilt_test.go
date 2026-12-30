@@ -739,3 +739,29 @@ func TestToolOfferRebuilt_StructuredOutputReaskDoesNotWarn(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(buf.String(), offerRebuiltWarning), buf.String())
 	assert.Contains(t, buf.String(), "reasons=[client_tools]")
 }
+
+// A tool registered between two structured-output turns is the caller's change,
+// though the turn also takes back the tools the re-ask left out.
+func TestToolOfferRebuilt_ChangeAfterReaskWarns(t *testing.T) {
+	var buf bytes.Buffer
+	logger.SetOutput(&buf)
+	t.Cleanup(func() { logger.SetOutput(nil) })
+
+	prov := newOfferScriptProvider("p")
+	prov.caching = true
+	registry := registryWithTools(t, "lookup_order")
+	s := newOfferStage(t, prov, registry, nil, offerStageOpts{
+		allowed: []string{"lookup_order", "refund"},
+		cfg:     &ProviderConfig{ResponseFormat: jsonSchemaFormat()},
+	})
+	runOfferTurn(t, s, "where is my order")
+	assert.NotContains(t, buf.String(), offerRebuiltWarning)
+
+	refund, err := registryWithTools(t, "refund").GetTool("refund")
+	require.NoError(t, err)
+	require.NoError(t, registry.Register(refund))
+	runOfferTurn(t, s, "refund it")
+
+	assert.Equal(t, 1, strings.Count(buf.String(), offerRebuiltWarning), buf.String())
+	assert.Contains(t, buf.String(), "added=\"[lookup_order refund]\"")
+}

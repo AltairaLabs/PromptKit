@@ -48,6 +48,12 @@ func TestCompositionStepOutput_Parallel(t *testing.T) {
 		"merged output": {`{"id":"p","kind":"parallel",` + branches + `}`, "p", merged, 1},
 		"inside a foreach": {`{"id":"each","kind":"foreach","items":"${input.list}","as":"i","key":"${i}",
 			"step":{"kind":"parallel",` + branches + `},"reduce":{"strategy":"append","into":"o"}}`, "each[x]", merged, 1},
+		"characters HTML escapes": {`{"id":"p","kind":"parallel","branches":[
+			{"id":"a","kind":"tool","tool":"echo","args":{"t":"R&D <1>"}}],"reduce":{"strategy":"barrier","into":"o"}}`,
+			"p", `{"o":{"a":{"t":"R&D <1>"}}}`, 1},
+		"characters HTML escapes, in a foreach": {`{"id":"f","kind":"foreach","items":"${input.list}","as":"i",
+			"step":{"kind":"tool","tool":"echo","args":{"t":"a&b"}},"reduce":{"strategy":"replace","into":"o"}}`,
+			"f", `{"o":{"t":"a&b"}}`, 1},
 		"failed": {`{"id":"p","kind":"parallel","branches":[{"id":"a","kind":"tool","tool":"echo","args":{}},
 			{"id":"b","kind":"tool","tool":"broken","args":{}}],"reduce":{"strategy":"barrier","into":"both"}}`, "p", "", 0},
 	} {

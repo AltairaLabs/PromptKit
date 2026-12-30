@@ -87,18 +87,25 @@ func resolveInputString(v string, scope Scope) (any, error) {
 }
 
 // embeddedText is a value as it reads inside a longer string: a string as it is,
-// and anything else as JSON, compact and without HTML escapes.
+// and anything else as JSON.
 func embeddedText(val any) (string, error) {
 	if s, ok := val.(string); ok {
 		return s, nil
 	}
+	raw, err := plainJSON(val)
+	return string(raw), err
+}
+
+// plainJSON is val as JSON that a person or a check reads: json.Marshal writes &, <
+// and > as escapes.
+func plainJSON(val any) (json.RawMessage, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(val); err != nil {
-		return "", err
+		return nil, err
 	}
-	return strings.TrimSuffix(buf.String(), "\n"), nil
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 // resolveInput resolves ${...} references inside a StepInput/Args value:

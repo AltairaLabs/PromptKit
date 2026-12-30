@@ -75,6 +75,10 @@ type offerLog struct {
 	causes    []string      // what changed the array since the last call, in order, each once
 	withdrawn bool          // the turn withdrew tools (excluded, exhausted, structured_output_reask)
 	warned    bool          // the cache-cost warning was logged (claimWarning)
+
+	// beforeReask is the array sent before a structured-output re-ask was sent none,
+	// until another array is sent.
+	beforeReask offerSnapshot
 }
 
 // setCurrent records snap as the array last built.
@@ -160,30 +164,29 @@ func (o *ToolOfferHistory) lastInputs() offerInputs {
 }
 
 // takeSent records the array last built as sent, and returns the change from
-// the array sent before it, or nil when there is none.
-func (o *ToolOfferHistory) takeSent() *events.ToolOfferRebuiltData {
+// the array sent before it, or nil when there is none. own reports a change that
+// is the runtime's own doing, which no choice of tools avoids: a structured-output
+// re-ask is sent no tools, and the next turn the array from before it.
+func (o *ToolOfferHistory) takeSent() (change *events.ToolOfferRebuiltData, own bool) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	cur, prev, first := o.log.current, o.log.sent, !o.log.sentAny
 	causes := o.log.causes
 	o.log.sent, o.log.sentAny, o.log.causes = cur, true, nil
 	if first || cur.equal(prev) {
-		return nil
+		return nil, false
+	}
+	if slices.Equal(causes, []string{events.ToolOfferReasonStructuredOutputReask}) {
+		o.log.beforeReask, own = prev, true
+	} else {
+		own = len(o.log.beforeReask.names) > 0 && cur.equal(o.log.beforeReask)
+		o.log.beforeReask = offerSnapshot{}
 	}
 	if len(causes) == 0 {
 		causes = []string{events.ToolOfferReasonRegistry}
 	}
 	added, removed := diffNames(prev.names, cur.names)
-	return &events.ToolOfferRebuiltData{Reasons: causes, Added: added, Removed: removed}
-}
-
-// ownRebuild reports whether reasons are only a structured-output re-ask, or the
-// next turn offering again what a turn withdrew. No choice of tools avoids either,
-// and one withdrawn for another reason has been warned about as it was withdrawn.
-func ownRebuild(reasons []string) bool {
-	return !slices.ContainsFunc(reasons, func(reason string) bool {
-		return reason != events.ToolOfferReasonStructuredOutputReask && reason != events.ToolOfferReasonTurnReset
-	})
+	return &events.ToolOfferRebuiltData{Reasons: causes, Added: added, Removed: removed}, own
 }
 
 // claimWarning reports whether the cache-cost warning is still to be logged,
@@ -319,17 +322,17 @@ func (s *ProviderStage) withdrawOffer(reason string) {
 // reportOfferSent records that round's provider call is sent the array last
 // built, and publishes tool.offer.rebuilt when it differs from the array the
 // previous call was sent. On a provider that caches the prompt it also logs,
-// once per history, what that costs, unless only the runtime's own re-ask of a
-// structured-output turn caused it (ownRebuild).
+// once per history, what that costs, unless the change is the runtime's own
+// (takeSent).
 func (s *ProviderStage) reportOfferSent(ctx context.Context, round int) {
 	o := s.offerLog()
-	change := o.takeSent()
+	change, own := o.takeSent()
 	if change == nil {
 		return
 	}
 	change.Round = round
 	change.CachingProvider = supportsPromptCaching(s.callProvider())
-	if change.CachingProvider && !ownRebuild(change.Reasons) && o.claimWarning() {
+	if change.CachingProvider && !own && o.claimWarning() {
 		logger.Warn("tools array changed mid-conversation: a provider that caches the prompt cannot reuse "+
 			"its cache past the first changed tool (Claude writes the whole prefix again), so this call "+
 			"pays for the prefix again; keep the offered tools the same across rounds and turns to keep "+

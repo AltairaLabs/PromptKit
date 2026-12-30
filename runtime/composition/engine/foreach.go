@@ -51,7 +51,7 @@ func (e *Engine) runForeach(ctx context.Context, step *composition.Step, scope S
 	}
 	var outJSON json.RawMessage
 	if err == nil {
-		outJSON, err = json.Marshal(out)
+		outJSON, err = plainJSON(out)
 	}
 	if e.recorder != nil {
 		e.recorder.RecordStepCompleted(step.ID, step.Kind, itemsJSON, outJSON, 1, err)

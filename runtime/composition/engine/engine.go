@@ -475,7 +475,7 @@ func (e *Engine) runParallel(
 	}
 	merged := map[string]any{step.Reduce.Into: reduce(step.Reduce, outs)}
 	if rec, ok := e.recorder.(ParallelOutputRecorder); ok {
-		output, err := json.Marshal(merged)
+		output, err := plainJSON(merged)
 		if err != nil {
 			return nil, fmt.Errorf("marshaling the merged output: %w", err)
 		}
