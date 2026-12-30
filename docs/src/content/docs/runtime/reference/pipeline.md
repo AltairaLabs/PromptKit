@@ -386,6 +386,10 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
   - [func RouteAudio\(output string, format AudioFormat\) RoutingRule](<#RouteAudio>)
   - [func RouteContentType\(output string, ct ContentType\) RoutingRule](<#RouteContentType>)
   - [func RouteWhen\(output string, predicate func\(StreamElement\) bool\) RoutingRule](<#RouteWhen>)
+- [type RunSpend](<#RunSpend>)
+  - [func NewRunSpend\(spent float64\) \*RunSpend](<#NewRunSpend>)
+  - [func \(s \*RunSpend\) Add\(cost \*types.CostInfo\) float64](<#RunSpend.Add>)
+  - [func \(s \*RunSpend\) Total\(\) float64](<#RunSpend.Total>)
 - [type STTStage](<#STTStage>)
   - [func NewSTTStage\(service base.STTProvider, config STTStageConfig\) \*STTStage](<#NewSTTStage>)
   - [func NewSTTStageWithEmitter\(service base.STTProvider, config STTStageConfig, emitter \*events.Emitter\) \*STTStage](<#NewSTTStageWithEmitter>)
@@ -811,7 +815,7 @@ func BudgetTokensFor(p providers.Provider) int
 BudgetTokensFor returns p's context window, or DefaultBudgetTokens when it reports none.
 
 <a name="CheckPausedComposition"></a>
-## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L194>)
+## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L210>)
 
 ```go
 func CheckPausedComposition(comp *composition.Composition, held *types.Message) error
@@ -902,7 +906,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L385>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L390>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1379,7 +1383,7 @@ type BaseStage struct {
 ```
 
 <a name="NewBaseStage"></a>
-### func [NewBaseStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L475>)
+### func [NewBaseStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L485>)
 
 ```go
 func NewBaseStage(name string, stageType StageType) BaseStage
@@ -1767,7 +1771,7 @@ type CompositionEvents interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L128-L314>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L128-L319>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -3121,7 +3125,7 @@ type FilterStage struct {
 ```
 
 <a name="NewFilterStage"></a>
-### func [NewFilterStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L503>)
+### func [NewFilterStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L513>)
 
 ```go
 func NewFilterStage(name string, predicate func(StreamElement) bool) *FilterStage
@@ -3495,7 +3499,7 @@ func NewHeardReplies() *HeardReplies
 NewHeardReplies returns an empty HeardReplies.
 
 <a name="HoldRecorder"></a>
-## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L318-L326>)
+## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L323-L331>)
 
 HoldRecorder keeps the calls a composition's steps hold for approval where an approver finds them, as ApprovalGate does those of a tool loop.
 
@@ -3849,7 +3853,7 @@ TRANSFORMED: hello
 </details>
 
 <a name="NewMapStage"></a>
-### func [NewMapStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L511>)
+### func [NewMapStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L521>)
 
 ```go
 func NewMapStage(name string, mapFunc func(StreamElement) (StreamElement, error)) *MapStage
@@ -4526,7 +4530,7 @@ type PassthroughStage struct {
 ```
 
 <a name="NewPassthroughStage"></a>
-### func [NewPassthroughStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L495>)
+### func [NewPassthroughStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L505>)
 
 ```go
 func NewPassthroughStage(name string) *PassthroughStage
@@ -5120,7 +5124,7 @@ type ProviderBudgetedCompaction interface {
 ```
 
 <a name="ProviderConfig"></a>
-## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L215-L474>)
+## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L215-L481>)
 
 ProviderConfig contains configuration for the provider stage.
 
@@ -5266,6 +5270,13 @@ type ProviderConfig struct {
     // the call if Admit does. Nil gives the stage a window of its own.
     CallRate *CallRateWindow
 
+    // Spend, when set, is what ToolPolicy.MaxCostUSD bounds, in place of the cost on
+    // the history the stage is given plus this turn's. Share one across stages that
+    // work on the same run, as a composition's steps do: the stage adds the cost of
+    // its model calls, and stops once the total passes the limit. Calls already under
+    // way in the other stages can take it further over.
+    Spend *RunSpend
+
     // Caller is who the conversation acts for, as the host set it with
     // sdk.WithCaller. The stage puts it on every tool call it hands the
     // registry (tools.ToolCall.Caller), on every tool hook request
@@ -5388,7 +5399,7 @@ type ProviderConfig struct {
 ```
 
 <a name="ProviderConfig.ApplyCallParams"></a>
-### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L506>)
+### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L513>)
 
 ```go
 func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
@@ -5397,7 +5408,7 @@ func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
 ApplyCallParams sets c's sampling fields from a prompt's resolved parameters \(prompt.Registry.CallParameters\).
 
 <a name="ProviderConfig.CallParams"></a>
-### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L496>)
+### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L503>)
 
 ```go
 func (c *ProviderConfig) CallParams() prompt.CallParams
@@ -5458,7 +5469,7 @@ func NewProviderStageWithTurnState(provider providers.Provider, toolRegistry *to
 NewProviderStageWithTurnState creates a provider stage that sources system\_prompt, allowed\_tools, and provider\-bound metadata from the shared \*TurnState. Pass nil for ad\-hoc / test usage where TurnState is not wired.
 
 <a name="ProviderStage.Process"></a>
-### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L903-L907>)
+### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L911-L915>)
 
 ```go
 func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -5467,7 +5478,7 @@ func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement,
 Process executes the LLM provider call and handles tool execution.
 
 <a name="ProviderStage.RunsToolCalls"></a>
-### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L565>)
+### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L572>)
 
 ```go
 func (s *ProviderStage) RunsToolCalls() bool
@@ -6104,6 +6115,44 @@ func RouteWhen(output string, predicate func(StreamElement) bool) RoutingRule
 
 RouteWhen creates a routing rule with the given predicate.
 
+<a name="RunSpend"></a>
+## type [RunSpend](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/run_spend.go#L12-L15>)
+
+RunSpend is what a run has cost so far. Tool loops that share one \(ProviderConfig.Spend\) share ToolPolicy.MaxCostUSD: each adds its model calls and is held to the total. A composition shares one among its steps. Safe for concurrent use.
+
+```go
+type RunSpend struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="NewRunSpend"></a>
+### func [NewRunSpend](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L387>)
+
+```go
+func NewRunSpend(spent float64) *RunSpend
+```
+
+NewRunSpend returns the spend of a run that has cost spent, in USD, already.
+
+<a name="RunSpend.Add"></a>
+### func \(\*RunSpend\) [Add](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/run_spend.go#L21>)
+
+```go
+func (s *RunSpend) Add(cost *types.CostInfo) float64
+```
+
+Add counts a cost, nil for none, and returns the total.
+
+<a name="RunSpend.Total"></a>
+### func \(\*RunSpend\) [Total](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/run_spend.go#L31>)
+
+```go
+func (s *RunSpend) Total() float64
+```
+
+Total returns what the run has cost.
+
 <a name="STTStage"></a>
 ## type [STTStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/voice/stages_speech.go#L777-L784>)
 
@@ -6412,7 +6461,7 @@ type StageFunc struct {
 ```
 
 <a name="NewStageFunc"></a>
-### func [NewStageFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L486>)
+### func [NewStageFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L496>)
 
 ```go
 func NewStageFunc(name string, stageType StageType, fn func(context.Context, <-chan StreamElement, chan<- StreamElement) error) *StageFunc
@@ -7738,7 +7787,7 @@ type TurnState struct {
 ```
 
 <a name="NewTurnState"></a>
-### func [NewTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L546>)
+### func [NewTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L556>)
 
 ```go
 func NewTurnState() *TurnState

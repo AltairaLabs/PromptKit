@@ -353,6 +353,13 @@ type ProviderConfig struct {
 	// the call if Admit does. Nil gives the stage a window of its own.
 	CallRate *CallRateWindow
 
+	// Spend, when set, is what ToolPolicy.MaxCostUSD bounds, in place of the cost on
+	// the history the stage is given plus this turn's. Share one across stages that
+	// work on the same run, as a composition's steps do: the stage adds the cost of
+	// its model calls, and stops once the total passes the limit. Calls already under
+	// way in the other stages can take it further over.
+	Spend *core.RunSpend
+
 	// Caller is who the conversation acts for, as the host set it with
 	// sdk.WithCaller. The stage puts it on every tool call it hands the
 	// registry (tools.ToolCall.Caller), on every tool hook request
@@ -662,6 +669,7 @@ func (s *ProviderStage) runner() *ToolRunner {
 			Caller:          s.config.Caller,
 			Origin:          s.config.CallOrigin,
 			CallPlace:       s.config.CallPlace,
+			Spend:           s.config.Spend,
 			ToolGrants:      s.config.ToolGrants,
 			DescribeTool:    s.config.DescribeTool,
 		}

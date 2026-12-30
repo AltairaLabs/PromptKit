@@ -361,9 +361,7 @@ func (tl *toolLoop) reaskUnderSchema(ctx context.Context, rr RoundRef) {
 	// failing the turn here would discard it to enforce a bound that the extra
 	// call was always going to cross. The cost is still reported, so the
 	// overshoot is visible rather than hidden.
-	if constrained.CostInfo != nil {
-		tl.CumulativeCost += constrained.CostInfo.TotalCost
-	}
+	tl.charge(constrained.CostInfo)
 	// The replaced answer was paid for too, and this message is the only one
 	// left to carry its cost. CumulativeCost already counts it.
 	if replaced := tl.messages[last].CostInfo; replaced != nil {

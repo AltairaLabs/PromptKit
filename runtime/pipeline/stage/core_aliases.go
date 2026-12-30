@@ -378,6 +378,16 @@ func ResetIdleFromContext(ctx context.Context) {
 	core.ResetIdleFromContext(ctx)
 }
 
+// RunSpend is what a run has cost so far. Tool loops that share one
+// (ProviderConfig.Spend) share ToolPolicy.MaxCostUSD: each adds its model calls and is
+// held to the total. A composition shares one among its steps. Safe for concurrent use.
+type RunSpend = core.RunSpend
+
+// NewRunSpend returns the spend of a run that has cost spent, in USD, already.
+func NewRunSpend(spent float64) *RunSpend {
+	return core.NewRunSpend(spent)
+}
+
 // Stage is a processing unit in the pipeline DAG.
 // Unlike traditional middleware, stages explicitly declare their I/O characteristics
 // and operate on channels of StreamElements, enabling true streaming execution.

@@ -36,7 +36,9 @@ type ToolRunnerConfig struct {
 	// CallRate is the window ToolPolicy.MaxCallsPerMinute counts calls in:
 	// the stage's resolved window (ProviderConfig.CallRate, or its own).
 	CallRate *CallRateWindow
-	Caller   types.Caller
+	// Spend is ProviderConfig.Spend.
+	Spend  *core.RunSpend
+	Caller types.Caller
 	// Origin is the run, session and conversation the calls are made in
 	// (ProviderConfig.CallOrigin).
 	Origin tools.CallOrigin
@@ -1202,7 +1204,8 @@ type RoundOutcome struct {
 }
 
 // NewTurn starts a turn whose run has already spent the cost on history, so
-// MaxCostUSD bounds the whole run rather than each turn.
+// MaxCostUSD bounds the whole run rather than each turn. With a shared spend
+// (ToolRunnerConfig.Spend) the run has spent that instead.
 //
 // A held turn carried on by Resume or Continue runs a new tool loop over the
 // same turn, so the calls the turn made before it was held count toward the
@@ -1218,6 +1221,9 @@ func (r *ToolRunner) NewTurn(history []types.Message, maxRounds int) *ToolTurn {
 		rejectionCounts: map[string]int{},
 		identicalCalls:  map[string]*repeatRun{},
 		CumulativeCost:  SumHistoryCost(history),
+	}
+	if r.Config.Spend != nil {
+		t.CumulativeCost = r.Config.Spend.Total()
 	}
 	t.countTurnCalls(history)
 	return t
@@ -1286,13 +1292,21 @@ func (t *ToolTurn) AddCost(c *types.CostInfo) error {
 	if t == nil {
 		return nil
 	}
-	if c != nil {
-		t.CumulativeCost += c.TotalCost
-	}
+	t.charge(c)
 	if p := t.r.Policy(); p != nil && p.MaxCostUSD > 0 && t.CumulativeCost > p.MaxCostUSD {
 		return &limits.CostBudgetError{Spent: t.CumulativeCost, Max: p.MaxCostUSD}
 	}
 	return nil
+}
+
+// charge adds a provider call's cost to the run's spend.
+func (t *ToolTurn) charge(c *types.CostInfo) {
+	switch {
+	case t.r.Config.Spend != nil:
+		t.CumulativeCost = t.r.Config.Spend.Add(c)
+	case c != nil:
+		t.CumulativeCost += c.TotalCost
+	}
 }
 
 // RunRound runs one round's tool calls under the turn's policy: the
