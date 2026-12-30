@@ -70,6 +70,10 @@ type AgentDef struct {
 // AgentStep step kind 'agent': a bounded LLM-tool loop. Internal to a single composition; distinct
 // from RFC 0007 agents.
 type AgentStep struct {
+	// Input optional input binding, resolved against the composition's input and prior steps'
+	// outputs. An object's top-level keys fill the prompt's declared variables of the same
+	// name, and the other keys are sent as one JSON object in the user message. A string is
+	// always the user message, even if it resolves to an object (RFC 0023).
 	Input *StepInput `json:"input,omitempty" yaml:"input,omitempty"`
 
 	Kind any `json:"kind" yaml:"kind"`
@@ -86,8 +90,9 @@ type AgentStep struct {
 	// model returns a response with no tool calls. The runtime bounds the loop (RFC 0020).
 	Termination *TerminationPredicate `json:"termination,omitempty" yaml:"termination,omitempty"`
 
-	// Tools subset of the pack's tools available to this agent step. Acts as a per-step scoped tool
-	// registry.
+	// Tools exactly the tools this agent step gets, whether or not its prompt lists them. Each must
+	// be a key in the pack's tools. Absent means the prompt's tools; an empty list means none.
+	// The prompt's tool_policy still applies (RFC 0023).
 	Tools []string `json:"tools,omitzero" yaml:"tools,omitempty"`
 
 	// Extra carries properties the schema allows but does not name.
@@ -869,6 +874,25 @@ func (v ExistsPredicate) MarshalYAML() (any, error) {
 	return EncodeYAMLViaJSON(v)
 }
 
+// ExitGate a tool the runtime calls each time an agent step would end, and the predicate its output
+// must satisfy. If 'pass' is false, the tool's output goes back to the model and the loop
+// continues. If the tool errors, or 'pass' compares a value the output does not have, the
+// step fails (RFC 0021).
+type ExitGate struct {
+	// Args argument bindings, as in a tool step. May also reference '${candidate}', the output the
+	// step would have if it ended now, and, when the step has an output_schema,
+	// '${candidate.X}'.
+	Args map[string]any `json:"args,omitempty" yaml:"args,omitempty"`
+
+	// Pass the step ends only when this is true. May also reference '${gate.output.X}', the gate
+	// tool's output, and '${candidate.X}'.
+	Pass *Predicate `json:"pass" yaml:"pass"`
+
+	// Tool key in the pack's tools. The runtime calls it directly, and does not offer it to the
+	// model unless the step also gets it as a tool.
+	Tool string `json:"tool" yaml:"tool"`
+}
+
 // ExtensionStep a vendor-namespaced step kind, written 'vendor.kind' (e.g. 'omnia.judge'). The namespace
 // dot keeps extension kinds disjoint from the v1 kinds and from any future unnamespaced
 // kind the specification defines. Fields beyond the common step fields are defined by the
@@ -974,8 +998,10 @@ type ForeachInnerStep struct {
 	// Event name of the event the step waits for.
 	Event string `json:"event,omitempty" yaml:"event,omitempty"`
 
-	// Input optional input binding. Variables resolved against the composition's input and prior
-	// steps' outputs.
+	// Input optional input binding, resolved against the composition's input and prior steps'
+	// outputs. An object's top-level keys fill the prompt's declared variables of the same
+	// name, and the other keys are sent as one JSON object in the user message. A string is
+	// always the user message, even if it resolves to an object (RFC 0023).
 	Input *StepInput `json:"input,omitempty" yaml:"input,omitempty"`
 
 	Kind string `json:"kind,omitempty" yaml:"kind,omitempty"`
@@ -1006,8 +1032,9 @@ type ForeachInnerStep struct {
 	// Tool reference to a tool key defined in the pack's tools object.
 	Tool string `json:"tool,omitempty" yaml:"tool,omitempty"`
 
-	// Tools subset of the pack's tools available to this agent step. Acts as a per-step scoped tool
-	// registry.
+	// Tools exactly the tools this agent step gets, whether or not its prompt lists them. Each must
+	// be a key in the pack's tools. Absent means the prompt's tools; an empty list means none.
+	// The prompt's tool_policy still applies (RFC 0023).
 	Tools []string `json:"tools,omitzero" yaml:"tools,omitempty"`
 
 	// Extra carries properties the schema allows but does not name.
@@ -1928,8 +1955,8 @@ type Prompt struct {
 	// ToolPolicy policy governing how tools can be used by this prompt
 	ToolPolicy *ToolPolicy `json:"tool_policy,omitempty" yaml:"tool_policy,omitempty"`
 
-	// Tools list of tool names that this prompt is allowed to use. Tools must be defined in the
-	// pack-level 'tools' object.
+	// Tools list of tool names that this prompt is allowed to use, unless a composition step gives
+	// its own list (RFC 0023). Tools must be defined in the pack-level 'tools' object.
 	Tools []string `json:"tools,omitempty" yaml:"tools,omitempty"`
 
 	// Validators validation rules (guardrails) applied to LLM responses
@@ -1947,8 +1974,10 @@ type Prompt struct {
 // PromptStep step kind 'prompt': a one-shot model invocation against a declared prompt task with an
 // optional output schema. No tool calls.
 type PromptStep struct {
-	// Input optional input binding. Variables resolved against the composition's input and prior
-	// steps' outputs.
+	// Input optional input binding, resolved against the composition's input and prior steps'
+	// outputs. An object's top-level keys fill the prompt's declared variables of the same
+	// name, and the other keys are sent as one JSON object in the user message. A string is
+	// always the user message, even if it resolves to an object (RFC 0023).
 	Input *StepInput `json:"input,omitempty" yaml:"input,omitempty"`
 
 	Kind any `json:"kind" yaml:"kind"`
@@ -2451,8 +2480,10 @@ type Step struct {
 	// references, eval attachment, and trace records.
 	ID string `json:"id,omitempty" yaml:"id,omitempty"`
 
-	// Input optional input binding. Variables resolved against the composition's input and prior
-	// steps' outputs.
+	// Input optional input binding, resolved against the composition's input and prior steps'
+	// outputs. An object's top-level keys fill the prompt's declared variables of the same
+	// name, and the other keys are sent as one JSON object in the user message. A string is
+	// always the user message, even if it resolves to an object (RFC 0023).
 	Input *StepInput `json:"input,omitempty" yaml:"input,omitempty"`
 
 	// Items reference to the list to iterate, e.g. '${input.services}'. Resolved once when the step
@@ -2509,8 +2540,9 @@ type Step struct {
 	// Tool reference to a tool key defined in the pack's tools object.
 	Tool string `json:"tool,omitempty" yaml:"tool,omitempty"`
 
-	// Tools subset of the pack's tools available to this agent step. Acts as a per-step scoped tool
-	// registry.
+	// Tools exactly the tools this agent step gets, whether or not its prompt lists them. Each must
+	// be a key in the pack's tools. Absent means the prompt's tools; an empty list means none.
+	// The prompt's tool_policy still applies (RFC 0023).
 	Tools []string `json:"tools,omitzero" yaml:"tools,omitempty"`
 
 	// Extra carries properties the schema allows but does not name.
@@ -2769,12 +2801,17 @@ func (v StepModifiers) MarshalYAML() (any, error) {
 // TerminationPredicate termination condition for an agent step's loop (RFC 0010). '{}' is the same as no
 // termination (RFC 0020).
 type TerminationPredicate struct {
+	// Gate optional deterministic check that must pass before the step ends (RFC 0021). A runtime
+	// that does not implement gates MUST reject the composition at load time.
+	Gate *ExitGate `json:"gate,omitempty" yaml:"gate,omitempty"`
+
 	// MaxSteps DEPRECATED as of v1.10.0, removed in v2.0.0 (RFC 0020). Resource limits are runtime
 	// policy: runtimes bound every loop and report a stop at a limit as 'budget_exhausted'.
 	// Runtimes MUST NOT use this value as a limit unless an operator setting tells them to.
 	MaxSteps *int `json:"max_steps,omitempty" yaml:"max_steps,omitempty"`
 
-	// ToolCalled tool name; agent terminates when the LLM successfully invokes this tool.
+	// ToolCalled tool name; agent terminates when the LLM successfully invokes this tool. With a gate, the
+	// step ends only if the gate then passes (RFC 0021).
 	ToolCalled string `json:"tool_called,omitempty" yaml:"tool_called,omitempty"`
 
 	// Extra carries properties the schema allows but does not name.
@@ -2787,6 +2824,7 @@ type TerminationPredicate struct {
 // TerminationPredicateKnownFields are the properties the schema names. Anything else in the
 // document belongs in Extra.
 var TerminationPredicateKnownFields = map[string]bool{
+	"gate":        true,
 	"max_steps":   true,
 	"tool_called": true,
 }
@@ -3222,7 +3260,10 @@ type WorkflowState struct {
 // provider requirement that runs them via 'provider' (RFC 0017). Resource limits are
 // runtime policy: WorkflowBudget, tool_policy.max_rounds,
 // tool_policy.max_tool_calls_per_turn, TerminationPredicate.max_steps and
-// retry.max_attempts are deprecated, and agent-step 'termination' is optional (RFC 0020).
+// retry.max_attempts are deprecated, and agent-step 'termination' is optional (RFC 0020). A
+// composition step's object input fills its prompt's declared variables, and an agent
+// step's own tools list replaces its prompt's (RFC 0023). An agent step's termination may
+// carry a 'gate', a tool check that must pass before the step ends (RFC 0021).
 type Pack struct {
 	// Schema JSON Schema reference for validation and IDE support
 	Schema *string `json:"$schema,omitempty" yaml:"$schema,omitempty"`

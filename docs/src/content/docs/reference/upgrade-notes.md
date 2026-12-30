@@ -200,6 +200,8 @@ When a `prompt` or `agent` step's `input` is written as an object, a key that na
 | Have a tool on the blocklist of a step's prompt, or of the host's policy | the model is no longer offered it. It was, and a call was refused | nothing |
 | Read the warnings of `ValidatePack` | a placeholder with no declared variable in a step's prompt, and a step's tool on its prompt's blocklist, are warned of | declare the variable, or remove the tool |
 
+The embedded schema is now PromptPack v1.12.0. It also defines exit gates (`termination.gate`, RFC 0021). PromptKit does not run them, and refuses a pack that uses one.
+
 ### Compositions: tools outside the process are sent the call's keys
 
 An HTTP, MCP, `exec` or `server` tool, or a remote A2A agent, that a composition's step calls is now sent a key of the attempt and a key of the call, to tell a repeat. See [the keys](/concepts/compositions/#running-steps-elsewhere).

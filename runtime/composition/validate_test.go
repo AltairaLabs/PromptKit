@@ -1,6 +1,8 @@
 package composition
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -378,5 +380,28 @@ func TestValidate_FullValidCompositionNoErrors(t *testing.T) {
 			[]string{"analysis_quality"}))
 	if r.HasErrors() {
 		t.Fatalf("expected no errors, got %v (warnings %v)", r.Errors, r.Warnings)
+	}
+}
+
+// A step with an exit gate is refused at load, wherever it is: run without its check, it
+// would pass for one that had it. What the host or the runtime can do changes nothing.
+func TestValidate_RefusesExitGates(t *testing.T) {
+	const agent = `"kind":"agent","prompt_task":"p","termination":{"gate":{"tool":"t","pass":{"path":"${gate.output.ok}","equals":true}}}`
+	const reduce = `"reduce":{"strategy":"append","into":"o"}`
+	for step, id := range map[string]string{
+		`{"id":"a",` + agent + `}`: "a",
+		`{"id":"p1","kind":"parallel","branches":[{"id":"b",` + agent + `},{"id":"c","kind":"tool","tool":"t"}],` + reduce + `}`: "b",
+		`{"id":"e","kind":"foreach","items":"${input.l}","as":"x","step":{` + agent + `},` + reduce + `}`:                        "e.step",
+	} {
+		var c Composition
+		if err := json.Unmarshal([]byte(`{"version":1,"steps":[`+step+`]}`), &c); err != nil {
+			t.Fatal(err)
+		}
+		avail := av([]string{"p"}, []string{"t"}, nil)
+		avail.HostDefined, avail.Supports = true, RuntimeSupport{Events: true, Timeouts: true, Durable: true}
+		want := []string{`compositions["comp"].steps["` + id + `"]: termination.gate is not supported by this runtime (RFC 0021)`}
+		if got := Validate("comp", &c, avail).Errors; !reflect.DeepEqual(got, want) {
+			t.Errorf("errors = %q, want %q", got, want)
+		}
 	}
 }

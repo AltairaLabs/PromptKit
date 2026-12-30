@@ -23,6 +23,10 @@ const (
 // host sets, so these are always errors.
 const unsupportedRFC0019 = "is not supported by this runtime (RFC 0019)"
 
+// unsupportedGate is the finding for an exit gate (RFC 0021), which this runtime does
+// not run: a step that ended without its check would pass for one that had it.
+const unsupportedGate = "termination.gate is not supported by this runtime (RFC 0021)"
+
 // inputRefRoot is the special root token that refers to the composition's input.
 const inputRefRoot = "input"
 
@@ -177,6 +181,9 @@ func validateSteps(
 			validateRefRoots(name, s, in, stepIDs, hidden, r)
 			validateKind(name, s, avail.Supports, hostDefined, r)
 			warnOfLostWait(pfx, c, s, avail.Supports, r)
+			if s.Termination != nil && s.Termination.Gate != nil {
+				r.Errors = append(r.Errors, pfx+": "+unsupportedGate)
+			}
 			if s.Kind == KindForeach {
 				validateForeach(pfx, s, stepIDs, earlier, r)
 			}

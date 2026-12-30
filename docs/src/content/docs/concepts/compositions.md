@@ -115,6 +115,8 @@ The step's output is the agent's last reply. What it passes to a tool, and what 
 
 `termination: { max_steps: n }` is deprecated (RFC 0020) and limits nothing unless the host sets `UsePackLimits`. Then it narrows the step's round limit, like the prompt's `tool_policy.max_rounds`, and the lowest of the three applies. A step that reaches its round limit fails with an error that matches `sdk.ErrBudgetExhausted`.
 
+PromptKit does not run exit gates (`termination.gate`, RFC 0021). It refuses a pack that uses one when it loads it, so that no step ends without its check.
+
 An `agent` step gets exactly the tools on its own `tools` list, whether or not its prompt lists them. Without a list it gets the tools its prompt lists, and with an empty one (`tools: []`) it gets none. A `prompt` step never has any. A tool on the `blocklist` of the prompt's `tool_policy`, or of the host's policy, is taken away again, whichever list has it: the model is not offered it, and a call to it is refused.
 
 ### A step's input and its prompt
