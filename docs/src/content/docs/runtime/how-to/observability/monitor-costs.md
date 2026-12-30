@@ -7,6 +7,7 @@ verified:
   commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/metrics/collector.go
+    - runtime/pipeline/stage/composition_outputs.go
     - runtime/pipeline/stage/core_aliases.go
     - runtime/pipeline/stage/pipeline.go
     - runtime/pipeline/stage/provider_aliases.go
@@ -18,6 +19,7 @@ verified:
     - runtime/providers/provider.go
     - runtime/telemetry/listener.go
     - runtime/types/message.go
+    - sdk/failed_turn_cost.go
     - sdk/options.go
     - sdk/response.go
 ---
@@ -40,6 +42,16 @@ if err != nil {
 log.Printf("tokens: %d in, %d out, %d total", resp.InputTokens(), resp.OutputTokens(), resp.TokensUsed())
 log.Printf("cost: $%.6f", resp.Cost())
 ```
+
+A turn that fails returns no `Response`, but the model calls it made first are still billed: the rounds of a tool loop, a reply a hook refused, or the steps a composition ran before one failed. `sdk.FailedTurnCost` reads that cost from the error, and returns nil when there is none:
+
+```go
+if cost := sdk.FailedTurnCost(err); cost != nil {
+    log.Printf("failed turn cost: $%.6f", cost.TotalCost)
+}
+```
+
+A failed turn can still leave messages in the conversation's history: the rounds and partial reply of an interrupted stream, the message that keeps a composition's run to be resumed, and the rounds `sdk.WithMessageLog` recorded. Their cost is on those messages, not on the error, so the two add up to the turn's cost. For a pipeline, call `stage.FailedTurnCost`.
 
 A pipeline run returns a `types.CostInfo` on the `ExecutionResult`. It sums the cost of every assistant message in `Messages`, so replies loaded from conversation history count along with this run's:
 
@@ -140,12 +152,15 @@ if !budgets.Allow(userID) {
 }
 resp, err := conv.Send(ctx, text)
 if err != nil {
+    if cost := sdk.FailedTurnCost(err); cost != nil {
+        budgets.Record(userID, cost.TotalCost)
+    }
     return err
 }
 budgets.Record(userID, resp.Cost())
 ```
 
-The check runs before the call, so the call that crosses the limit still completes.
+The check runs before the call, so the call that crosses the limit still completes. `FailedTurnCost` leaves out the cost of messages a failed turn left in the history. To count every model call whatever became of its turn, add up the `Cost` of the `provider.call.completed` and `provider.call.usage` events instead.
 
 ## 5. Export cost to your monitoring stack
 

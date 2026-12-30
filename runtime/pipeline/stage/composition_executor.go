@@ -700,9 +700,12 @@ func (deps CompositionExecutorDeps) execLLM(
 		// The step spent this and its calls presented these, whether or not
 		// the step then failed.
 		deps.collected.addFromMessages(newMessages(res.Messages, res.PendingTools))
+		deps.collected.addCost(core.MessagesCost(res.Messages))
 	}
-	// A turn that failed kept its messages to itself: its error has them.
+	// A turn that failed kept its messages to itself: its error has them, and
+	// what they cost.
 	deps.collected.addFromMessages(newMessages(core.FailedTurnMessages(err), nil))
+	deps.collected.addCost(core.TurnCost(err))
 	// A caller cancel is silent in the sub-pipeline: it ends with whatever it
 	// produced, which may be nothing or a partial turn. Report the cancel
 	// itself, so the caller can tell it from a failed step.

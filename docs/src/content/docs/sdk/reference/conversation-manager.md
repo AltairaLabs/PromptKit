@@ -195,6 +195,7 @@ Mock response from mock model mock-model
 - [Variables](<#variables>)
 - [func DescribeGovernance\(g \*Governance\) string](<#DescribeGovernance>)
 - [func Evaluate\(ctx context.Context, opts EvaluateOpts\) \(\[\]evals.EvalResult, error\)](<#Evaluate>)
+- [func FailedTurnCost\(err error\) \*types.CostInfo](<#FailedTurnCost>)
 - [func GracefulShutdown\(mgr \*ShutdownManager, timeout time.Duration\)](<#GracefulShutdown>)
 - [func PrewarmCueClips\(ctx context.Context, packPath, voice string, opts ...Option\) error](<#PrewarmCueClips>)
 - [func RegisteredProviderTypes\(\) map\[string\]\[\]string](<#RegisteredProviderTypes>)
@@ -878,6 +879,30 @@ Eval definitions can come from three sources \(checked in order\):
 3. PackPath — load a PromptPack from the filesystem
 
 The function builds an \[evals.EvalContext\] from the provided messages, dispatches to the appropriate runner method based on Trigger, and optionally emits events on the EventBus.
+
+<a name="FailedTurnCost"></a>
+## func [FailedTurnCost](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/failed_turn_cost.go#L30>)
+
+```go
+func FailedTurnCost(err error) *types.CostInfo
+```
+
+FailedTurnCost is what the model calls of a failed turn cost that is on none of the conversation's messages, or nil when none is known. err is what Send, Resume, Continue or a stream's last chunk returned.
+
+A turn that fails returns no [Response](<#Response>) to read Cost from, but the model calls it made before it failed are still billed: the rounds of a tool loop, a reply a hook refused, or the steps a composition ran before one failed.
+
+```
+resp, err := conv.Send(ctx, "Hello")
+if err != nil {
+	if cost := sdk.FailedTurnCost(err); cost != nil {
+		budget.Add(cost.TotalCost)
+	}
+	return err
+}
+budget.Add(resp.Cost())
+```
+
+A message the failed turn did leave in the conversation's history has its cost on it instead: an interrupted stream's rounds and partial reply, one that keeps a composition's run to be resumed, and the rounds [WithMessageLog](<#WithMessageLog>) recorded. To count every model call whatever became of its turn, subscribe to the bus's provider.call.completed and provider.call.usage events.
 
 <a name="GracefulShutdown"></a>
 ## func [GracefulShutdown](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/shutdown.go#L150>)

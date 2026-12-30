@@ -104,3 +104,46 @@ func TestWithFailedTurn(t *testing.T) {
 		t.Errorf("messages = %v, want none", got)
 	}
 }
+
+// The cost nearest the caller replaces any an error inside carries, a nil one
+// included, and the error still reads and matches as its cause.
+func TestWithTurnCost(t *testing.T) {
+	cause := errors.New("down")
+	assert.Same(t, cause, WithTurnCost(cause, nil))
+	require.NoError(t, WithTurnCost(nil, &types.CostInfo{TotalCost: 1}))
+
+	inner := fmt.Errorf("step: %w", WithTurnCost(cause, &types.CostInfo{TotalCost: 1}))
+	assert.EqualError(t, inner, "step: down")
+	assert.ErrorIs(t, inner, cause)
+	assert.Equal(t, &types.CostInfo{TotalCost: 1}, TurnCost(inner))
+	assert.Equal(t, &types.CostInfo{TotalCost: 3}, TurnCost(WithTurnCost(inner, &types.CostInfo{TotalCost: 3})))
+	assert.Nil(t, TurnCost(WithTurnCost(inner, nil)))
+}
+
+// A total covers this turn's messages only, and names a model only when there is one.
+func TestMessagesCost(t *testing.T) {
+	msg := func(source, provider, model string) types.Message {
+		return types.Message{Source: source, CostInfo: &types.CostInfo{
+			OutputTokens: 2, TotalCost: 0.5, ProviderName: provider, Model: model}}
+	}
+	for name, tc := range map[string]struct {
+		msgs            []types.Message
+		cost            float64
+		provider, model string
+	}{
+		"one model": {[]types.Message{msg("", "p", "m"), {}, msg("", "p", "m"), msg(SourceStateStore, "q", "n")},
+			1, "p", "m"},
+		"two models":    {[]types.Message{msg("", "p", "m"), msg("", "p", "n")}, 1, "", ""},
+		"two providers": {[]types.Message{msg("", "p", "m"), msg("", "q", "m")}, 1, "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := MessagesCost(tc.msgs)
+			require.NotNil(t, got)
+			assert.InDelta(t, tc.cost, got.TotalCost, 1e-9)
+			assert.Equal(t, 4, got.OutputTokens)
+			assert.Equal(t, []string{tc.provider, tc.model}, []string{got.ProviderName, got.Model})
+		})
+	}
+	var none *types.CostInfo
+	assert.Equal(t, none, MessagesCost([]types.Message{{}, msg(SourceStateStore, "p", "m")}))
+}

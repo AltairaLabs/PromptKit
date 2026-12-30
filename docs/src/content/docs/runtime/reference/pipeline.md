@@ -45,6 +45,7 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
 - [func DefaultToolSearchLine\(groups \[\]ToolGroup\) string](<#DefaultToolSearchLine>)
 - [func DescribeCapabilities\(stage Stage\) string](<#DescribeCapabilities>)
 - [func ExcludeFromModelContext\(msgs \[\]types.Message\) \[\]types.Message](<#ExcludeFromModelContext>)
+- [func FailedTurnCost\(err error\) \*types.CostInfo](<#FailedTurnCost>)
 - [func IsTranscriptMessage\(elem \*StreamElement\) bool](<#IsTranscriptMessage>)
 - [func ModelContextMask\(msgs \[\]types.Message\) \[\]bool](<#ModelContextMask>)
 - [func NewCompositionStepExecutor\(deps CompositionExecutorDeps\) engine.StepExecutor](<#NewCompositionStepExecutor>)
@@ -869,6 +870,17 @@ func ExcludeFromModelContext(msgs []types.Message) []types.Message
 ```
 
 ExcludeFromModelContext returns msgs without what never goes back to a model, the messages ModelContextMask marks: interrupted replies \(types.ExcludeInterrupted\), blocked input turns \(the canned reply marked Meta\[types.MetaBlockedInput\] and the user message it answered\), and each message marked Meta\[types.MetaExcludedFromModel\]. A transcript keeps both; any path that builds model context from one \(a carry\-forward summary, a host's own summarizer\) passes it through this first. A message that context compaction folded has the text the model was sent \(types.MetaCompacted\). msgs is returned as\-is when it holds none of these.
+
+<a name="FailedTurnCost"></a>
+## func [FailedTurnCost](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_outputs.go#L84>)
+
+```go
+func FailedTurnCost(err error) *types.CostInfo
+```
+
+FailedTurnCost is what the model calls of a failed turn cost that no message of the turn carries, or nil when none is known. err is the error the turn ended with.
+
+A turn that fails leaves its messages out of its output, and their CostInfo with them: the rounds of a tool loop that then failed, a reply a hook refused, or the steps a composition ran before one failed. This is that cost. A message the failed turn did leave has its cost on it and not here, so the two add up to the turn's: the partial reply of an interrupted stream, one that keeps a composition's run to be resumed, and the rounds a ProviderConfig.MessageLog recorded. It names a provider and model only when every call used the same.
 
 <a name="IsTranscriptMessage"></a>
 ## func [IsTranscriptMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/persist_aliases.go#L199>)
@@ -3819,7 +3831,7 @@ func (ms *MapStage) Process(ctx context.Context, input <-chan StreamElement, out
 Process transforms each element using the map function.
 
 <a name="MaxRoundsError"></a>
-## type [MaxRoundsError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L150-L153>)
+## type [MaxRoundsError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L152-L155>)
 
 MaxRoundsError is the error the provider stage returns when the tool loop reaches its round limit. It wraps ErrMaxRoundsExceeded and matches limits.ErrBudgetExhausted.
 
@@ -3831,7 +3843,7 @@ type MaxRoundsError struct {
 ```
 
 <a name="MaxRoundsError.Error"></a>
-### func \(\*MaxRoundsError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L156>)
+### func \(\*MaxRoundsError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L158>)
 
 ```go
 func (e *MaxRoundsError) Error() string
@@ -3840,7 +3852,7 @@ func (e *MaxRoundsError) Error() string
 Error returns the error message.
 
 <a name="MaxRoundsError.ExhaustedLimit"></a>
-### func \(\*MaxRoundsError\) [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L172>)
+### func \(\*MaxRoundsError\) [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L174>)
 
 ```go
 func (e *MaxRoundsError) ExhaustedLimit() string
@@ -3849,7 +3861,7 @@ func (e *MaxRoundsError) ExhaustedLimit() string
 ExhaustedLimit returns limits.LimitMaxRounds.
 
 <a name="MaxRoundsError.Is"></a>
-### func \(\*MaxRoundsError\) [Is](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L167>)
+### func \(\*MaxRoundsError\) [Is](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L169>)
 
 ```go
 func (e *MaxRoundsError) Is(target error) bool
@@ -3858,7 +3870,7 @@ func (e *MaxRoundsError) Is(target error) bool
 Is reports whether target is limits.ErrBudgetExhausted: a round limit is a stop at a resource limit \(RFC 0020\).
 
 <a name="MaxRoundsError.Unwrap"></a>
-### func \(\*MaxRoundsError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L161>)
+### func \(\*MaxRoundsError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L163>)
 
 ```go
 func (e *MaxRoundsError) Unwrap() error
@@ -6312,7 +6324,7 @@ An empty prefix returns s unchanged, which is the single\-branch case: the const
 The original stage is not mutated, so the same instance can be wrapped more than once. Wrapping shares the underlying stage, including any state it holds. Branches needing independent state must construct separate stages.
 
 <a name="StageError"></a>
-## type [StageError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L108-L112>)
+## type [StageError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L110-L114>)
 
 StageError wraps an error with stage information. The pipeline delivers a failed stage's error to the caller as a \*StageError, except for an error the stage already emitted as an error element before returning it, which the caller receives as emitted. errors.Is and errors.As see through it to the stage's error.
 
@@ -6334,7 +6346,7 @@ func NewStageError(stageName string, stageType StageType, err error) *StageError
 NewStageError creates a new StageError.
 
 <a name="StageError.Error"></a>
-### func \(\*StageError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L115>)
+### func \(\*StageError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L117>)
 
 ```go
 func (e *StageError) Error() string
@@ -6343,7 +6355,7 @@ func (e *StageError) Error() string
 Error returns the error message.
 
 <a name="StageError.Unwrap"></a>
-### func \(\*StageError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L120>)
+### func \(\*StageError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/errors.go#L122>)
 
 ```go
 func (e *StageError) Unwrap() error

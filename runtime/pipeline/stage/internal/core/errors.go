@@ -3,8 +3,10 @@ package core
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
@@ -213,4 +215,61 @@ func FailedTurnMessages(err error) []types.Message {
 		return failed.messages
 	}
 	return nil
+}
+
+// turnCostError carries what a failed turn spent that none of its messages carry.
+// It reads and matches as the error it wraps.
+type turnCostError struct {
+	err  error
+	cost *types.CostInfo
+}
+
+func (e *turnCostError) Error() string { return e.err.Error() }
+func (e *turnCostError) Unwrap() error { return e.err }
+
+// WithTurnCost returns err carrying cost, for TurnCost, in place of any cost an
+// error it wraps carries. A nil cost leaves err with none.
+func WithTurnCost(err error, cost *types.CostInfo) error {
+	if err == nil || cost == nil && TurnCost(err) == nil {
+		return err
+	}
+	return &turnCostError{err: err, cost: cost}
+}
+
+// TurnCost returns the cost WithTurnCost put on an error in err's chain, or nil.
+func TurnCost(err error) *types.CostInfo {
+	var spent *turnCostError
+	if errors.As(err, &spent) {
+		return spent.cost
+	}
+	return nil
+}
+
+// TotalCost is the sum of costs, or nil when none is set. It names a provider and
+// model only when all of them have the same.
+func TotalCost(costs ...*types.CostInfo) *types.CostInfo {
+	costs = slices.DeleteFunc(slices.Clone(costs), func(c *types.CostInfo) bool { return c == nil })
+	if len(costs) == 0 {
+		return nil
+	}
+	total := base.AggregateCost(costs...)
+	for _, cost := range costs {
+		if cost.ProviderName != total.ProviderName || cost.Model != total.Model {
+			// AggregateCost names the first call's; this total is no one model's.
+			total.ProviderName, total.Model = "", ""
+			break
+		}
+	}
+	return &total
+}
+
+// MessagesCost is the TotalCost of the messages in msgs that are new this turn.
+func MessagesCost(msgs []types.Message) *types.CostInfo {
+	var costs []*types.CostInfo
+	for i := range msgs {
+		if IsNewMessage(&msgs[i]) {
+			costs = append(costs, msgs[i].CostInfo)
+		}
+	}
+	return TotalCost(costs...)
 }
