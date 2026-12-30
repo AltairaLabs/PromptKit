@@ -12,7 +12,11 @@
 package template
 
 import (
+	"errors"
 	"fmt"
+	"maps"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -89,6 +93,70 @@ func (r *Renderer) RenderDetailed(templateText string, vars map[string]string) (
 		UnusedVars: unusedKeys(vars, usedVars),
 		Passes:     passes,
 	}, nil
+}
+
+// RenderDetailedLiteral is RenderDetailed with values that are inserted as they are:
+// those in literal, which win over vars of the same name. A placeholder in such a value
+// is text, neither filled nor reported as unresolved, so that a value from outside
+// cannot read another variable. Where the template builds a name from one, as in
+// {{persona_{{region}}}}, the value takes part in the name.
+func (r *Renderer) RenderDetailedLiteral(
+	templateText string, vars, literal map[string]string,
+) (*RenderResult, error) {
+	if len(literal) == 0 {
+		return r.RenderDetailed(templateText, vars)
+	}
+	// A mark stands for each literal value until every other placeholder is filled. The
+	// values then go in at once, so none is looked at again.
+	names := r.MergeVars(vars, literal)
+	marked := make(map[string]string, len(names))
+	for name, value := range vars {
+		marked[name] = fillNames(value, names)
+	}
+	var values, placeholders []string // each after its mark
+	for i, name := range sortedKeys(literal) {
+		mark := fmt.Sprintf("\x00literal:%d\x00", i)
+		marked[name] = mark
+		values = append(values, mark, literal[name])
+		placeholders = append(placeholders, mark, "{{"+name+"}}")
+	}
+	result, err := r.RenderDetailed(fillNames(templateText, names), marked)
+	if err != nil {
+		return nil, errors.New(strings.NewReplacer(placeholders...).Replace(err.Error()))
+	}
+	fill := strings.NewReplacer(values...)
+	result.Text = fill.Replace(result.Text)
+	for name, value := range result.UsedVars {
+		result.UsedVars[name] = fill.Replace(value)
+	}
+	return result, nil
+}
+
+// builtName matches a placeholder whose name has placeholders in it.
+var builtName = regexp.MustCompile(`\{\{[^{}]*(?:\{\{[^{}]+\}\}[^{}]*)+\}\}`)
+
+// innerName matches a placeholder with a plain name.
+var innerName = regexp.MustCompile(`\{\{[^{}]+\}\}`)
+
+// fillNames fills the placeholders inside the names of text's placeholders, where that
+// gives the name of a variable there is.
+func fillNames(text string, vars map[string]string) string {
+	return builtName.ReplaceAllStringFunc(text, func(outer string) string {
+		name := innerName.ReplaceAllStringFunc(outer[len("{{"):len(outer)-len("}}")], func(inner string) string {
+			if value, ok := vars[strings.Trim(inner, "{}")]; ok {
+				return value
+			}
+			return inner
+		})
+		if _, ok := vars[name]; !ok {
+			return outer
+		}
+		return "{{" + name + "}}"
+	})
+}
+
+func sortedKeys(m map[string]string) []string {
+	return slices.Sorted(maps.Keys(m))
 }
 
 // applyPasses performs up to maxPasses substitution passes and returns the result,

@@ -1,0 +1,11 @@
+description: An object value is inserted as JSON.
+pack: pack.yaml
+composition: object_value
+input: { verdicts: { critic: ok, issues: [1, 2] } }
+outputs: { report: done }
+expect:
+  status: succeeded
+  started: [report]
+  step_output: { report: done }
+  model_calls:
+    report: { system: { critic: ok, issues: [1, 2] }, user: null, tools: [] }

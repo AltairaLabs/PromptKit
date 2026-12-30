@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://promptpack.org/schema/latest/promptpack.schema.json",
   "title": "PromptPack Specification",
-  "description": "Schema for packaging, testing, and running multi-prompt conversational systems with multimodal, workflow, agent, agent-loop, skills, and composition support. Agents may be backed by a workflow state (AgentDef.state) to expose stateful, looping behavior. Workflow states may use 'composition' orchestration to run a declarative step graph (RFC 0010), which may fan out over a list with 'foreach' (RFC 0018), wait for external events, limit step time and require runs to survive restarts (RFC 0019). A pack may declare the model providers it needs to run via the optional 'requires.providers' block (RFC 0012). Packs may declare governance facts (metadata.governance) and per-tool action scope (Tool.action_scope) so consequence is recorded alongside capability. Workflow states may declare who holds the next turn via 'control' (RFC 0014). Validator.fail_on_violation is deprecated — validators always enforce (RFC 0015). Governance may record the obligations a declaration triggers and the controls that discharge them, recurring reviews, and independence requirements; policy decision points carry an opaque 'extensions' slot (RFC 0016). Prompts and composition prompt/agent steps may name the provider requirement that runs them via 'provider' (RFC 0017). Resource limits are runtime policy: WorkflowBudget, tool_policy.max_rounds, tool_policy.max_tool_calls_per_turn, TerminationPredicate.max_steps and retry.max_attempts are deprecated, and agent-step 'termination' is optional (RFC 0020).",
-  "version": "1.11.0",
+  "description": "Schema for packaging, testing, and running multi-prompt conversational systems with multimodal, workflow, agent, agent-loop, skills, and composition support. Agents may be backed by a workflow state (AgentDef.state) to expose stateful, looping behavior. Workflow states may use 'composition' orchestration to run a declarative step graph (RFC 0010), which may fan out over a list with 'foreach' (RFC 0018), wait for external events, limit step time and require runs to survive restarts (RFC 0019). A pack may declare the model providers it needs to run via the optional 'requires.providers' block (RFC 0012). Packs may declare governance facts (metadata.governance) and per-tool action scope (Tool.action_scope) so consequence is recorded alongside capability. Workflow states may declare who holds the next turn via 'control' (RFC 0014). Validator.fail_on_violation is deprecated — validators always enforce (RFC 0015). Governance may record the obligations a declaration triggers and the controls that discharge them, recurring reviews, and independence requirements; policy decision points carry an opaque 'extensions' slot (RFC 0016). Prompts and composition prompt/agent steps may name the provider requirement that runs them via 'provider' (RFC 0017). Resource limits are runtime policy: WorkflowBudget, tool_policy.max_rounds, tool_policy.max_tool_calls_per_turn, TerminationPredicate.max_steps and retry.max_attempts are deprecated, and agent-step 'termination' is optional (RFC 0020). A composition step's object input fills its prompt's declared variables, and an agent step's own tools list replaces its prompt's (RFC 0023). An agent step's termination may carry a 'gate', a tool check that must pass before the step ends (RFC 0021).",
+  "version": "1.12.0",
   "type": "object",
   "required": ["id", "name", "version", "template_engine", "prompts"],
   "additionalProperties": false,
@@ -362,7 +362,7 @@
         
         "tools": {
           "type": "array",
-          "description": "List of tool names that this prompt is allowed to use. Tools must be defined in the pack-level 'tools' object.",
+          "description": "List of tool names that this prompt is allowed to use, unless a composition step gives its own list (RFC 0023). Tools must be defined in the pack-level 'tools' object.",
           "items": {
             "type": "string"
           },
@@ -2101,7 +2101,7 @@
         },
         "input": {
           "$ref": "#/$defs/StepInput",
-          "description": "Optional input binding. Variables resolved against the composition's input and prior steps' outputs."
+          "description": "Optional input binding, resolved against the composition's input and prior steps' outputs. An object's top-level keys fill the prompt's declared variables of the same name, and the other keys are sent as one JSON object in the user message. A string is always the user message, even if it resolves to an object (RFC 0023)."
         },
         "output_schema": {
           "type": "string",
@@ -2120,11 +2120,14 @@
           "type": "string",
           "description": "Key of the provider requirement that runs this step, overriding the provider of the step's prompt_task. Absent means the prompt's provider (RFC 0017)."
         },
-        "input": { "$ref": "#/$defs/StepInput" },
+        "input": {
+          "$ref": "#/$defs/StepInput",
+          "description": "Optional input binding, resolved against the composition's input and prior steps' outputs. An object's top-level keys fill the prompt's declared variables of the same name, and the other keys are sent as one JSON object in the user message. A string is always the user message, even if it resolves to an object (RFC 0023)."
+        },
         "tools": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Subset of the pack's tools available to this agent step. Acts as a per-step scoped tool registry."
+          "description": "Exactly the tools this agent step gets, whether or not its prompt lists them. Each must be a key in the pack's tools. Absent means the prompt's tools; an empty list means none. The prompt's tool_policy still applies (RFC 0023)."
         },
         "termination": {
           "$ref": "#/$defs/TerminationPredicate",
@@ -2396,9 +2399,35 @@
         "max_steps": { "type": "integer", "minimum": 1, "deprecated": true, "description": "DEPRECATED as of v1.10.0, removed in v2.0.0 (RFC 0020). Resource limits are runtime policy: runtimes bound every loop and report a stop at a limit as 'budget_exhausted'. Runtimes MUST NOT use this value as a limit unless an operator setting tells them to." },
         "tool_called": {
           "type": "string",
-          "description": "Tool name; agent terminates when the LLM successfully invokes this tool."
+          "description": "Tool name; agent terminates when the LLM successfully invokes this tool. With a gate, the step ends only if the gate then passes (RFC 0021)."
+        },
+        "gate": {
+          "$ref": "#/$defs/ExitGate",
+          "description": "Optional deterministic check that must pass before the step ends (RFC 0021). A runtime that does not implement gates MUST reject the composition at load time."
         }
       }
+    },
+
+    "ExitGate": {
+      "type": "object",
+      "description": "A tool the runtime calls each time an agent step would end, and the predicate its output must satisfy. If 'pass' is false, the tool's output goes back to the model and the loop continues. If the tool errors, or 'pass' compares a value the output does not have, the step fails (RFC 0021).",
+      "additionalProperties": false,
+      "properties": {
+        "tool": {
+          "type": "string",
+          "description": "Key in the pack's tools. The runtime calls it directly, and does not offer it to the model unless the step also gets it as a tool."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Argument bindings, as in a tool step. May also reference '${candidate}', the output the step would have if it ended now, and, when the step has an output_schema, '${candidate.X}'."
+        },
+        "pass": {
+          "$ref": "#/$defs/Predicate",
+          "description": "The step ends only when this is true. May also reference '${gate.output.X}', the gate tool's output, and '${candidate.X}'."
+        }
+      },
+      "required": ["tool", "pass"]
     },
 
     "StepInput": {

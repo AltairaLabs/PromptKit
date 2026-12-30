@@ -1,0 +1,11 @@
+description: A value that does not fit the variable's type fails the step before the model is called.
+pack: pack.yaml
+composition: typed
+input: { count: many, urgent: true }
+outputs: { count: done }
+expect:
+  status: failed
+  failed_step: count
+  started: [count]
+  model_calls:
+    count: null

@@ -23,6 +23,10 @@ const (
 // host sets, so these are always errors.
 const unsupportedRFC0019 = "is not supported by this runtime (RFC 0019)"
 
+// unsupportedGate is the finding for an exit gate (RFC 0021), which this runtime does
+// not run: a step that ended without its check would pass for one that had it.
+const unsupportedGate = "termination.gate is not supported by this runtime (RFC 0021)"
+
 // inputRefRoot is the special root token that refers to the composition's input.
 const inputRefRoot = "input"
 
@@ -153,6 +157,13 @@ func warnOfLostWait(pfx string, c *Composition, s *Step, supports RuntimeSupport
 	}
 }
 
+// refuseGate refuses an agent step with an exit gate.
+func refuseGate(pfx string, s *Step, r *ValidationResult) {
+	if s.Termination != nil && s.Termination.Gate != nil {
+		r.Errors = append(r.Errors, pfx+": "+unsupportedGate)
+	}
+}
+
 // validateSteps checks each step on its own, the nested ones included.
 func validateSteps(
 	name string, c *Composition, avail Available, stepIDs map[string]bool, hidden map[string]*Step, r *ValidationResult,
@@ -177,6 +188,7 @@ func validateSteps(
 			validateRefRoots(name, s, in, stepIDs, hidden, r)
 			validateKind(name, s, avail.Supports, hostDefined, r)
 			warnOfLostWait(pfx, c, s, avail.Supports, r)
+			refuseGate(pfx, s, r)
 			if s.Kind == KindForeach {
 				validateForeach(pfx, s, stepIDs, earlier, r)
 			}
@@ -282,6 +294,14 @@ func walkStep(s, in *Step, fn func(s, in *Step)) {
 	}
 	for _, nested := range NestedSteps(s) {
 		walkStep(nested, in, fn)
+	}
+}
+
+// EachStep calls fn for every step of c, the branches of a parallel and the inner step of
+// a foreach included. The inner step has the ID "<foreach>.step".
+func EachStep(c *Composition, fn func(*Step)) {
+	if c != nil {
+		forEachStep(c.Steps, fn)
 	}
 }
 

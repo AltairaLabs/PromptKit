@@ -50,10 +50,36 @@ func usesPromptTools(step *composition.Step) bool {
 // therefore ends up with no tools; an agent step gets the tools of its own tools[]
 // list, whether or not its prompt_task lists them, and keeps the prompt's when it has
 // no list (usesPromptTools). A step's list holds exact names, but
-// the provider stage reads a trailing "*" as a pattern, so such an entry is left out.
+// the provider stage reads a trailing "*" as a pattern, so such an entry is left out, and
+// so is a tool on the prompt's or the host's blocklist.
 type toolScopeStage struct {
 	turnState *TurnState
 	step      *composition.Step
+	blocked   []string // the names the step does not get
+	registry  *tools.Registry
+}
+
+// withoutBlocked is names without the blocked ones. A pattern that matches one of those
+// is replaced by the registered names it matches.
+func (s *toolScopeStage) withoutBlocked(names []string) []string {
+	if len(s.blocked) == 0 {
+		return names
+	}
+	var kept []string
+	for _, name := range names {
+		matched := []string{name}
+		if strings.HasSuffix(name, "*") && s.registry != nil &&
+			slices.ContainsFunc(s.blocked, func(b string) bool { return tools.MatchToolPattern(name, b) }) {
+			matched = slices.DeleteFunc(s.registry.List(), func(n string) bool { return !tools.MatchToolPattern(name, n) })
+			slices.Sort(matched)
+		}
+		for _, n := range matched {
+			if !slices.Contains(s.blocked, n) {
+				kept = append(kept, n)
+			}
+		}
+	}
+	return kept
 }
 
 func (s *toolScopeStage) Name() string    { return "composition-allowed-tools" } //nolint:revive
@@ -63,10 +89,15 @@ func (s *toolScopeStage) Process(ctx context.Context, in <-chan StreamElement, o
 	defer close(out)
 	applied := false
 	for elem := range in {
-		if !applied && !usesPromptTools(s.step) {
-			s.turnState.AllowedTools = slices.DeleteFunc(slices.Clone(s.step.Tools), func(name string) bool {
-				return strings.HasSuffix(name, "*")
-			})
+		if !applied {
+			names, own := s.turnState.AllowedTools, !usesPromptTools(s.step)
+			if own {
+				names = s.step.Tools
+			}
+			if own {
+				names = slices.DeleteFunc(slices.Clone(names), func(name string) bool { return strings.HasSuffix(name, "*") })
+			}
+			s.turnState.AllowedTools = s.withoutBlocked(names)
 			applied = true
 		}
 		select {
@@ -597,8 +628,22 @@ func (deps CompositionExecutorDeps) stepToolset(step *composition.Step) *toolset
 	// read now, so one registered after the session started is used.
 	return toolset.NewStepToolset(cat, toolset.StepInputs{
 		StepTools: step.Tools, Scope: deps.ToolScope, PromptTools: promptTools, UsePromptTools: usesPromptTools(step),
+		Blocked:         deps.blockedTools(step),
 		SessionMCPTools: deps.sessionMCPTools(), Executors: deps.ToolRegistry.Executors(),
 	})
+}
+
+// blockedTools are the tools a step does not get, whichever list has them: those on the
+// blocklist of its prompt's tool_policy, and on the host's (RFC 0023).
+func (deps CompositionExecutorDeps) blockedTools(step *composition.Step) []string {
+	var blocked []string
+	if deps.ToolPolicy != nil {
+		blocked = append(blocked, deps.ToolPolicy.Blocklist...)
+	}
+	if cfg, err := deps.PromptRegistry.LoadConfig(step.PromptTask); err == nil && cfg.Spec.ToolPolicy != nil {
+		blocked = append(blocked, cfg.Spec.ToolPolicy.Blocklist...)
+	}
+	return blocked
 }
 
 // sessionMCPTools returns the session's own MCP tools as they are now
@@ -665,6 +710,10 @@ func (deps CompositionExecutorDeps) execLLM(
 		return nil, nil, err
 	}
 	turnState := deps.stepTurnState(step)
+	message, err := deps.fillPrompt(step, input, turnState)
+	if err != nil {
+		return nil, nil, err
+	}
 	promptStage := NewPromptAssemblyStageWithTurnState(
 		deps.PromptRegistry, step.PromptTask, deps.BaseVariables, turnState,
 	).WithModel(provider.Model())
@@ -693,7 +742,9 @@ func (deps CompositionExecutorDeps) execLLM(
 
 	// toolScopeStage runs after PromptAssemblyStage and replaces the prompt
 	// template's tools with the step's.
-	toolsOverride := &toolScopeStage{turnState: turnState, step: step}
+	toolsOverride := &toolScopeStage{
+		turnState: turnState, step: step, blocked: deps.blockedTools(step), registry: deps.ToolRegistry,
+	}
 
 	provStage := deps.stepProviderStage(step, provider, policy, cfg, turnState)
 
@@ -703,7 +754,7 @@ func (deps CompositionExecutorDeps) execLLM(
 		return nil, nil, fmt.Errorf("building sub-pipeline: %w", err)
 	}
 
-	userMsg := types.Message{Role: core.RoleUser, Content: stepInputToText(input)}
+	userMsg := types.Message{Role: core.RoleUser, Content: message}
 	res, err := pipe.ExecuteSync(ctx, attempt.input(&userMsg)...)
 	if res != nil {
 		// The step spent this and its calls presented these, whether or not
@@ -738,6 +789,21 @@ func (deps CompositionExecutorDeps) execLLM(
 	}
 	out, err := responseToJSON(res.Response, step.OutputSchema != "", step.ID)
 	return out, nil, err
+}
+
+// fillPrompt gives the step's turn the variables of its prompt that input fills, and
+// returns the step's user message. A prompt that does not load fails the step later, with
+// what is wrong with it.
+func (deps CompositionExecutorDeps) fillPrompt(
+	step *composition.Step, input json.RawMessage, turnState *TurnState,
+) (message string, err error) {
+	var variables []prompt.VariableMetadata
+	if cfg, loadErr := deps.PromptRegistry.LoadConfig(step.PromptTask); loadErr == nil {
+		variables = cfg.Spec.Variables
+	}
+	filled, message, err := bindStepInput(step, variables, input)
+	core.SetInputVariables(turnState, filled)
+	return message, err
 }
 
 // newMessages are the messages a step's sub-pipeline added, without the calls
@@ -806,7 +872,12 @@ func (e *toolStepHeldError) NonRetryable() bool { return true }
 // An agent step whose tool loop reached its round limit fails with an
 // agentStepRoundsError, which names the agent step's limit (RFC 0020). The
 // step's name is not added: the engine adds it to every step's error.
+//
+// One whose prompt cannot be filled is not retried: another attempt has the same values.
 func stepFailure(step *composition.Step, err error) error {
+	if errors.Is(err, ErrTemplateUnresolved) || errors.Is(err, prompt.ErrVariableNotInEnum) {
+		return &stepInputError{err: err}
+	}
 	var maxRounds *MaxRoundsError
 	if step.Kind == composition.KindAgent && errors.As(err, &maxRounds) {
 		return &agentStepRoundsError{err: err}

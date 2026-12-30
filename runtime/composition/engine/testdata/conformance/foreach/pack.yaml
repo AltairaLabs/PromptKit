@@ -5,7 +5,7 @@ version: 1.0.0
 template_engine: { version: v1, syntax: "{{variable}}" }
 
 prompts:
-  builder: { id: builder, name: Builder, version: 1.0.0, system_template: "Build: {{input}}" }
+  builder: { id: builder, name: Builder, version: 1.0.0, system_template: "Build the repository you are given." }
 
 compositions:
   append:

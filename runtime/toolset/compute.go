@@ -147,6 +147,10 @@ type StepInputs struct {
 	// PromptTools is then its list, and StepTools is not read.
 	UsePromptTools bool
 
+	// Blocked are the names the step does not get, whatever lists them: the
+	// blocklists of its prompt's tool_policy and of the host's.
+	Blocked []string
+
 	// SessionMCPTools are the enclosing session's MCP tools
 	// (Inputs.SessionMCPTools). A step selects them as it selects the
 	// catalog's tools, and a catalog tool of the same name wins.
@@ -188,6 +192,7 @@ func ComputeStep(cat *Catalog, in StepInputs) (array []Entry, active []string) {
 	b.addStepCapabilityTools(capability.StepView{
 		State: in.State, StepTools: in.StepTools, Scope: in.Scope, Templates: cat.Templates(),
 	})
+	b.remove(in.Blocked)
 	b.sortBase()
 	return b.array, b.activeNames()
 }

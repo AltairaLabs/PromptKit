@@ -1,0 +1,12 @@
+description: The input rules apply to the inner step of a foreach.
+pack: pack.yaml
+composition: in_foreach
+input: { people: [{ name: Ana, topic: launch }, { name: Bo, topic: rollback }] }
+outputs: { "greetings[Ana]": hello Ana, "greetings[Bo]": hello Bo }
+expect:
+  status: succeeded
+  started: ["greetings[Ana]", "greetings[Bo]"]
+  step_output: { greetings: { texts: [hello Ana, hello Bo] } }
+  model_calls:
+    "greetings[Ana]": { system: "Greet [Ana] in a calm tone.", user: { topic: launch }, tools: [] }
+    "greetings[Bo]": { system: "Greet [Bo] in a calm tone.", user: { topic: rollback }, tools: [] }

@@ -224,6 +224,15 @@ func (b *builder) sortBase() {
 	})
 }
 
+// remove takes names out of the array and the active set.
+func (b *builder) remove(names []string) {
+	b.array = slices.DeleteFunc(b.array, func(e Entry) bool { return slices.Contains(names, e.Descriptor.Name) })
+	for _, name := range names {
+		delete(b.held, name)
+		delete(b.active, name)
+	}
+}
+
 // addSkillGrants appends each activated skill's grants, in activation order,
 // and makes those of skills not revoked callable.
 func (b *builder) addSkillGrants() {

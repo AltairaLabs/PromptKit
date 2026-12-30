@@ -255,7 +255,7 @@ func (s *TemplateStage) renderTurnPrompt() error {
 
 	// Required variables are checked here, where every source has been merged:
 	// static variables, SetVar and VariableProvider values, per-request input.
-	if missing := missingRequiredVars(tmpl.RequiredVars, mergedVars); len(missing) > 0 {
+	if missing := missingRequiredVars(tmpl.RequiredVars, mergedVars, core.InputVariables(s.turnState)); len(missing) > 0 {
 		err := fmt.Errorf("%w: %s: missing required variables: %s",
 			ErrTemplateUnresolved, tmpl.TaskType, strings.Join(missing, ", "))
 		logger.Error("Template rendering failed in pipeline", "task_type", tmpl.TaskType, "error", err)
@@ -272,11 +272,11 @@ func (s *TemplateStage) renderTurnPrompt() error {
 }
 
 // missingRequiredVars returns the required names with no non-empty value in
-// vars, in declaration order.
-func missingRequiredVars(required []string, vars map[string]string) []string {
+// vars, in declaration order. One in given has its value, empty or not.
+func missingRequiredVars(required []string, vars, given map[string]string) []string {
 	var missing []string
 	for _, name := range required {
-		if vars[name] == "" {
+		if _, ok := given[name]; !ok && vars[name] == "" {
 			missing = append(missing, name)
 		}
 	}
@@ -304,7 +304,7 @@ func (s *TemplateStage) renderSystemTemplate(
 		s.emitter.TemplateStarted(taskType, rawTemplate, len(vars), modelOverride)
 	}
 
-	result, err := s.renderer.RenderDetailed(rawTemplate, vars)
+	result, err := s.renderer.RenderDetailedLiteral(rawTemplate, vars, core.InputVariables(s.turnState))
 	if err != nil {
 		wrapped := fmt.Errorf("%w: %s: %w (variables available: %s)",
 			ErrTemplateUnresolved, taskType, err, strings.Join(sortedVarNames(vars), ", "))

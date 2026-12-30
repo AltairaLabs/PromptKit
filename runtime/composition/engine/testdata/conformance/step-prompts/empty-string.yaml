@@ -1,0 +1,11 @@
+description: An empty string is a value, so it satisfies required.
+pack: pack.yaml
+composition: required_only
+input: { name: "" }
+outputs: { greet: hello }
+expect:
+  status: succeeded
+  started: [greet]
+  step_output: { greet: hello }
+  model_calls:
+    greet: { system: "Greet [] in a calm tone.", user: null, tools: [] }

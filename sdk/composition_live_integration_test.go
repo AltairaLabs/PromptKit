@@ -42,6 +42,9 @@ const compositionLivePack = `{
 			"system_template": "Reply with exactly the text you are given and nothing else."},
 		"publisher": {"id": "publisher", "name": "Publisher", "version": "1.0.0", "tools": ["publish_advisory"],
 			"system_template": "You are given verdicts on security alerts. Call publish_advisory once, with the ids of the alerts that are reachable and no others. Then say in one sentence what you published."},
+		"greeter": {"id": "greeter", "name": "Greeter", "version": "1.0.0",
+			"variables": [{"name": "name", "type": "string", "required": true}, {"name": "facts", "type": "object", "required": true}],
+			"system_template": "Write one sentence that greets {{name}} and names the city in these facts: {{facts}}"},
 		"essayist": {"id": "essayist", "name": "Essayist", "version": "1.0.0",
 			"system_template": "Write an essay of at least 3000 words on the subject you are given."}
 	},
@@ -77,7 +80,10 @@ const compositionLivePack = `{
 			{"id": "short", "kind": "prompt", "prompt_task": "repeater", "input": "no essay in time"},
 			{"id": "after", "kind": "tool", "tool": "find_usage", "depends_on": ["essay"], "args": {"alert_id": "none"}},
 			{"id": "record", "kind": "tool", "tool": "record", "depends_on": ["essay", "short"],
-			 "args": {"short": "${short.output}"}}]}
+			 "args": {"short": "${short.output}"}}]},
+		"filled": {"version": 1, "steps": [
+			{"id": "greet", "kind": "prompt", "prompt_task": "greeter", "input": {"name": "${input.name}", "facts": "${input.facts}"}},
+			{"id": "record", "kind": "tool", "tool": "record", "args": {"greeting": "${greet.output}"}}]}
 	}
 }`
 
@@ -284,6 +290,22 @@ func TestLive_CompositionTimesOut(t *testing.T) {
 			assert.Equal(t, `"recorded"`, string(resp.CompositionOutput()))
 			assert.Equal(t, map[string]any{"short": "no essay in time"}, h.record)
 			assert.Empty(t, h.usage, "a step that follows only the one that timed out ran")
+		})
+	}
+}
+
+// A step all of whose input fills its prompt (RFC 0023) has no message of its own, and
+// the model still answers.
+func TestLive_CompositionFillsAPrompt(t *testing.T) {
+	for _, c := range compositionLiveCases() {
+		t.Run(c.name, func(t *testing.T) {
+			h := newCompositionHost(t, c)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			_, err := h.open("filled").Send(ctx, `{"name": "Ana", "facts": {"city": "Lisbon", "guests": 3}}`)
+			require.NoError(t, err)
+			assert.Contains(t, h.record["greeting"], "Ana")
+			assert.Contains(t, h.record["greeting"], "Lisbon")
 		})
 	}
 }

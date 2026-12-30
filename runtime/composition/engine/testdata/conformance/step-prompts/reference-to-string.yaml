@@ -1,0 +1,11 @@
+description: A string input that resolves to a string is sent as is.
+pack: pack.yaml
+composition: string_input
+input: { person: Ana }
+outputs: { greet: hello }
+expect:
+  status: succeeded
+  started: [greet]
+  step_output: { greet: hello }
+  model_calls:
+    greet: { system: "Greet nobody.", user: Ana, tools: [] }

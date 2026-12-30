@@ -955,7 +955,7 @@ func checkEnumValues(config *Config, vars map[string]string) error {
 			continue
 		}
 		allowed := variableEnum(config, v.Name)
-		if len(allowed) == 0 || slices.Contains(allowed, value) {
+		if len(allowed) == 0 || slices.Contains(allowed, value) || isEnumJSON(&v, value) {
 			continue
 		}
 		return fmt.Errorf("%w: prompt %q, variable %q, allowed: %s",

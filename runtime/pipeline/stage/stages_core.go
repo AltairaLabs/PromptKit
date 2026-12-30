@@ -153,7 +153,7 @@ func (s *PromptAssemblyStage) loadTemplate(ctx context.Context) (*prompt.Templat
 	// variable resolve from it: the stage's base variables, then the turn's
 	// (static, provider and SetVar values, published by VariableProviderStage),
 	// then per-request variables carried on the context (an SDK structured
-	// input), the same precedence the render uses.
+	// input), then a composition step's input, the same precedence the render uses.
 	loadVars := make(map[string]string, len(s.baseVariables))
 	for k, v := range s.baseVariables {
 		loadVars[k] = v
@@ -164,6 +164,9 @@ func (s *PromptAssemblyStage) loadTemplate(ctx context.Context) (*prompt.Templat
 		}
 	}
 	for k, v := range variables.RequestVars(ctx) {
+		loadVars[k] = v
+	}
+	for k, v := range core.InputVariables(s.turnState) {
 		loadVars[k] = v
 	}
 
