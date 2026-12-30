@@ -51,6 +51,12 @@ Voice Activity Detection examples.
 ### 👤 [hitl](./hitl/)
 Human-in-the-loop workflows.
 
+### 🧩 [step-executor](./step-executor/)
+Running a composition's steps your own way with `WithStepExecutor`.
+- Some steps on worker processes, the rest in the host
+- A journal that lets a `durable: true` run survive killed processes
+- A demo that kills its own processes and recovers
+
 ### 🛡️ [topic-policy](./topic-policy/)
 Confining a conversation to a declared subject scope with the `topic_policy` guardrail.
 - Pack validator + host-side classifier, the two declaration sites
