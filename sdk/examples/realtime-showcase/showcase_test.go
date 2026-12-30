@@ -370,7 +370,7 @@ func TestShowcaseEventLog_ScriptedSession(t *testing.T) {
 	bus.Close()
 	elog.end()
 	assert.Equal(t, []string{
-		`09:30:00.000  session   end: 6 provider calls, total cost $0.0250`,
+		`09:30:00.000  session   end: 6 provider calls, total cost $0.0250; the guardrails' judges made 4 more, $0.0011`,
 	}, r.step(1))
 }
 
@@ -659,7 +659,7 @@ func TestShowcaseEventLog_ScriptedVADSession(t *testing.T) {
 	bus.Close()
 	elog.end()
 	assert.Equal(t, []string{
-		`09:30:00.000  session   end: 1 provider calls, total cost (with STT and TTS) $0.0017`,
+		`09:30:00.000  session   end: 1 provider calls, total cost (with STT and TTS) $0.0017; the guardrails' judges made 1 more, $0.0003`,
 	}, r.collect(1))
 }
 
