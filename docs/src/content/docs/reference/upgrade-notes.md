@@ -165,7 +165,7 @@ changes that need you to do something, with what to change and why. Sections
 are grouped by the release that first contained the change, newest first.
 Unreleased holds changes that are on `main` and in no release.
 
-## Unreleased
+## v2.30.0
 
 ### Compositions: `foreach` steps and PromptPack v1.11.0
 
