@@ -80,6 +80,16 @@ func (d *sessionHookDispatcher) continueFrom(parent *sessionHookDispatcher) {
 	d.turns.Store(int64(parent.TurnIndex()))
 }
 
+// continueAt starts the count from a transcript of whose turns, those of its first
+// counted messages, turns have been counted.
+func (d *sessionHookDispatcher) continueAt(turns int, transcript []types.Message, counted int) {
+	if d == nil {
+		return
+	}
+	rest := transcript[min(counted, len(transcript)):]
+	d.turns.Store(int64(turns + completedTurns(rest)))
+}
+
 // SessionUpdate dispatches OnSessionUpdate to all registered session hooks.
 func (d *sessionHookDispatcher) SessionUpdate(ctx context.Context) {
 	if d == nil {
