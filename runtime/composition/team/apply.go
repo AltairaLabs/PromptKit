@@ -402,15 +402,15 @@ func (s *State) withdraw(cmd *Command, by Author) error {
 		return err
 	}
 	s.emit(&Entry{Kind: EntryWithdrawn, Target: id, Author: &by, Reason: cmd.Reason})
-	var told []string
-	if post.Status == TaskOpen || post.Status == TaskClaimed {
-		if told = []string{post.Holder}; post.Holder != by.ID {
-			s.event(post.Holder, &Event{Kind: EventWithdrawn, Post: id, Reason: cmd.Reason})
-		}
-		s.emit(&Entry{Kind: EntryTask, Target: id, Outcome: TaskDropped})
-		told = append(told, s.tellClosed(post, append(told, by.ID, post.Author.ID))...)
+	what, holder := &Event{Kind: EventWithdrawn, Post: id, Reason: cmd.Reason}, post.Holder
+	if holder != by.ID {
+		s.event(holder, what)
 	}
-	s.tellReliant(post, by, &Event{Kind: EventWithdrawn, Post: id, Reason: cmd.Reason}, told)
+	s.tellReliant(post, by, what, []string{holder})
+	if post.Status == TaskOpen || post.Status == TaskClaimed {
+		s.emit(&Entry{Kind: EntryTask, Target: id, Outcome: TaskDropped})
+		s.tellClosed(post, by.ID)
+	}
 	return nil
 }
 
@@ -449,7 +449,7 @@ func (s *State) closeTask(m *member, cmd *Command, _ *Result) error {
 		return refuse("a task is closed as done or dropped, not %q", cmd.Outcome)
 	}
 	s.emit(&Entry{Kind: EntryTask, Target: post.ID, Outcome: cmd.Outcome})
-	s.tellClosed(post, []string{m.ID})
+	s.tellClosed(post, m.ID)
 	return nil
 }
 

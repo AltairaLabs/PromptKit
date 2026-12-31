@@ -190,12 +190,26 @@ func TestWhoGaveOutATaskIsToldHoweverItEnds(t *testing.T) {
 	assert.Equal(t, []Event{{Kind: EventClosed, Post: task, Outcome: TaskDone}}, x.start("lead-1").Events)
 }
 
-func TestTheHolderIsToldOnceThatItsTaskWasWithdrawn(t *testing.T) {
+func TestWhoMadeAndHoldsAWithdrawnTaskIsToldEachThingOnce(t *testing.T) {
 	x := started(t, nil)
 	task := x.post("worker-1", Task, "Check.")
 	x.ok(x.as("worker-1", Command{Kind: DoClaim, Target: task}))
 	x.ok(Command{Kind: DoHostWithdraw, Target: task})
-	assert.Equal(t, []Event{{Kind: EventWithdrawn, Post: task}}, x.pause("worker-1").Delivery.Events)
+	assert.Equal(t, []Event{
+		{Kind: EventWithdrawn, Post: task}, {Kind: EventClosed, Post: task, Outcome: TaskDropped},
+	}, x.pause("worker-1").Delivery.Events)
+}
+
+func TestWhoGaveOutATaskAndReliesOnItIsToldBoth(t *testing.T) {
+	x := started(t, nil)
+	task := x.post("worker-2", Task, "Check.")
+	x.ok(x.as("lead-1", Command{Kind: DoAssign, Target: "worker-1", Task: task}))
+	x.post("lead-1", Finding, "It has to be checked.", Cite{CitePost, task})
+	x.pause("lead-1")
+	x.ok(x.as("worker-2", Command{Kind: DoWithdraw, Target: task}))
+	assert.Equal(t, []Event{
+		{Kind: EventWithdrawn, Post: task}, {Kind: EventClosed, Post: task, Outcome: TaskDropped},
+	}, x.start("lead-1").Events)
 }
 
 func TestCallsOfThoseWhoLeftAreNotHeld(t *testing.T) {
@@ -302,4 +316,20 @@ func TestADecidedGateIsToldUntilItIsSettled(t *testing.T) {
 	assert.Equal(t, told, x.start("lead-1").Events)
 	assert.Equal(t, told, x.pause("lead-1").Delivery.Events)
 	assert.Equal(t, EndAccepted, x.ok(x.as("lead-1", Command{Kind: DoGate, Gate: GatePassed})).End.Kind)
+}
+
+// A task the host withdraws is both withdrawn and closed: whoever made it or gave it out is
+// told both at once, so that it does not wake for the one and miss the other.
+func TestTheHostWithdrawingATaskTellsWhoMadeItBoth(t *testing.T) {
+	x := started(t, nil)
+	task := x.post("lead-1", Task, "Check the disk.")
+	x.ok(x.as("worker-1", Command{Kind: DoClaim, Target: task}))
+	x.pause("lead-1")
+	x.ok(Command{Kind: DoHostWithdraw, Target: task, Reason: "Not now."})
+	assert.Equal(t, []Event{
+		{Kind: EventWithdrawn, Post: task, Reason: "Not now."},
+		{Kind: EventClosed, Post: task, Outcome: TaskDropped},
+	}, x.start("lead-1").Events)
+	assert.Equal(t, []Event{{Kind: EventWithdrawn, Post: task, Reason: "Not now."}},
+		x.pause("worker-1").Delivery.Events, "it only held the task")
 }

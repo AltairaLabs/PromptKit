@@ -51,17 +51,15 @@ func (s *State) tellReliant(changed *Post, by Author, what *Event, told []string
 	}
 }
 
-// tellClosed tells who made or gave out a task that it has ended, but for those who know. It
-// returns whom it told.
-func (s *State) tellClosed(post *Post, know []string) []string {
-	var told []string
+// tellClosed tells who made or gave out a task that it has ended, but for by, who ended it.
+func (s *State) tellClosed(post *Post, by string) {
+	told := []string{by}
 	for _, id := range append([]string{post.Author.ID}, s.tasks[post.ID].assigners...) {
-		if !slices.Contains(know, id) && !slices.Contains(told, id) {
+		if !slices.Contains(told, id) {
 			told = append(told, id)
 			s.event(id, &Event{Kind: EventClosed, Post: post.ID, Outcome: post.Status})
 		}
 	}
-	return told
 }
 
 // settle does what follows from a command: it offers open tasks to members that could take

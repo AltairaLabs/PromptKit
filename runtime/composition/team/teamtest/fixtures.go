@@ -338,7 +338,7 @@ func (s *scripted) carryOut(op *operation) {
 	}
 	member := s.ids[op.Member]
 	refusable := op.Expect == refused
-	if member != "" && op.Do != opLose && !refusable {
+	if member != "" && op.Do != opLose && (!refusable || op.WokenBy != nil) {
 		s.takeTurn(op, member)
 	}
 	cmd := s.command(op, member)
