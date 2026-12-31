@@ -15,6 +15,9 @@ const (
 	ToolErrorExecution ToolErrorType = "execution"
 	// ToolErrorApproval indicates a user or policy rejected the tool call.
 	ToolErrorApproval ToolErrorType = "approval"
+	// ToolErrorUnknown indicates a call of a composition's step that was cut off before
+	// it had a result, as when the team its member is in ended: it may have run.
+	ToolErrorUnknown ToolErrorType = "unknown"
 )
 
 // ToolCallRecord captures a single tool invocation for eval/assertion context.
@@ -37,4 +40,6 @@ type ToolCallRecord struct {
 	// Compacted is the text the model was later sent in place of Result, when
 	// context compaction folded it (MetaCompacted); nil otherwise.
 	Compacted *string `json:"compacted,omitempty"`
+	// MadeBy is what made the call in a composition (NestedToolCall.MadeBy).
+	MadeBy *CallMaker `json:"made_by,omitempty"`
 }

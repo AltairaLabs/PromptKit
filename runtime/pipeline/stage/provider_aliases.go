@@ -13,6 +13,20 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 )
 
+// CallLog keeps a log of a tool loop's calls, as a team's board does (RFC 0022). An error
+// from it ends the turn. It is used from several goroutines at once.
+type CallLog = provider.CallLog
+
+// CallEnd is what came of a call.
+type CallEnd = provider.CallEnd
+
+// What can come of a call.
+const (
+	CallReturned CallEnd = provider.CallReturned
+	CallDenied   CallEnd = provider.CallDenied
+	CallHeld     CallEnd = provider.CallHeld
+)
+
 // DefaultResultSearchLine is the line that ends the system prompt once the model is
 // offered tools.ResultSearchToolName. Without it some models answer from the shortened
 // results and never search.

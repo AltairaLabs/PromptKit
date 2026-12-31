@@ -16,6 +16,11 @@ const (
 	fieldOutputSchema = "output_schema"
 	fieldPromptTask   = "prompt_task"
 	fieldReduce       = "reduce"
+	fieldGoal         = "goal"
+	fieldGate         = "gate"
+	fieldRoles        = "roles"
+	fieldStart        = "start"
+	fieldOrganize     = "organize"
 )
 
 // unsupportedRFC0019 ends the finding for each RFC 0019 feature. A runtime that
@@ -68,6 +73,8 @@ type RuntimeSupport struct {
 	// Gates reports that the runtime runs the exit gates of agent steps (RFC 0021):
 	// that a step with one ends only when its gate has passed.
 	Gates bool
+	// Teams reports that the runtime runs team steps, all of RFC 0022.
+	Teams bool
 	// Durable reports that a run survives a restart of the runtime, whichever step it
 	// has come to (RFC 0019, G5), so that compositions with durable: true can run.
 	Durable bool
@@ -115,6 +122,7 @@ func ValidateAll(comps map[string]*Composition, avail Available) *ValidationResu
 		}
 		r.merge(Validate(name, comps[name], avail))
 	}
+	validateTeamTools(comps, avail, r)
 	return r
 }
 
@@ -206,6 +214,12 @@ func validateReferences(
 	case KindTool:
 		if s.Tool != "" && !tools[s.Tool] {
 			*hostDefined = append(*hostDefined, fmt.Sprintf("%s: tool %q does not reference a valid tool", pfx, s.Tool))
+		}
+	case KindTeam:
+		for _, role := range s.Roles {
+			if !prompts[role] {
+				r.Errors = append(r.Errors, fmt.Sprintf("%s: role %q does not reference a valid prompt", pfx, role))
+			}
 		}
 	case KindBranch, KindParallel, KindForeach:
 		// no key-set references of their own — tools and prompts are on child steps
@@ -366,12 +380,19 @@ func validateKind(name string, s *Step, supports RuntimeSupport, hostDefined *[]
 			"items": true, "as": true, "key": true, "max_items": true, "step": true, fieldReduce: true,
 		},
 		KindAwaitEvent: {"event": true, "payload_schema": true},
+		KindTeam: {
+			fieldGoal: true, fieldRoles: true, fieldStart: true, fieldOrganize: true, fieldOutputSchema: true, fieldGate: true,
+		},
 	}
 	if s.Modifiers != nil && s.Modifiers.Timeout != nil && !supports.Timeouts {
 		r.Errors = append(r.Errors, fmt.Sprintf("%s: modifiers.timeout %s", pfx, unsupportedRFC0019))
 	}
 	if s.Kind == KindAwaitEvent && !supports.Events {
 		r.Errors = append(r.Errors, fmt.Sprintf("%s: kind %q %s", pfx, s.Kind, unsupportedRFC0019))
+		return
+	}
+	if s.Kind == KindTeam && !supports.Teams {
+		r.Errors = append(r.Errors, fmt.Sprintf("%s: kind %q %s", pfx, s.Kind, unsupportedRFC0022))
 		return
 	}
 	set, known := allowed[s.Kind]
@@ -387,6 +408,8 @@ func validateKind(name string, s *Step, supports RuntimeSupport, hostDefined *[]
 	switch s.Kind {
 	case KindAwaitEvent:
 		validateAwaitEvent(pfx, s, r)
+	case KindTeam:
+		validateTeam(pfx, s, r)
 	case KindPrompt, KindTool, KindAgent:
 		// no additional structural checks beyond the allowed-field set. An
 		// agent step's termination is optional (RFC 0020): without one, or
@@ -423,7 +446,7 @@ func presentKindFields(s *Step) []string {
 	if s.PromptTask != "" {
 		f = append(f, fieldPromptTask)
 	}
-	if StepInputValue(s) != nil {
+	if inputValue(s.Input) != nil {
 		f = append(f, fieldInput)
 	}
 	if s.OutputSchema != "" {
@@ -462,7 +485,7 @@ func presentKindFields(s *Step) []string {
 	if s.PayloadSchema != "" {
 		f = append(f, "payload_schema")
 	}
-	return append(f, presentForeachFields(s)...)
+	return append(append(f, presentForeachFields(s)...), presentTeamFields(s)...)
 }
 
 // presentForeachFields lists the foreach-only fields that are set on s.

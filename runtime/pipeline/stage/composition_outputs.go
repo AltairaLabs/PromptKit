@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
@@ -191,6 +192,10 @@ func madeCalls(msgs []types.Message) []types.NestedToolCall {
 			Error: r.Error, ErrorType: r.ErrorType,
 		}
 		switch result := r.Result.(type) {
+		case nil:
+			if r.Error == "" {
+				calls[i].Error, calls[i].ErrorType = "the call was cut off, and may have run", types.ToolErrorUnknown
+			}
 		case string:
 			calls[i].Result = result
 		case []types.ContentPart:
@@ -200,13 +205,43 @@ func madeCalls(msgs []types.Message) []types.NestedToolCall {
 	return calls
 }
 
-// addFromMessages records the tool calls in msgs, and the outputs each tool result
-// presented, in order: the transcript of a prompt or agent step's tool loop.
-func (c *turnCollector) addFromMessages(msgs []types.Message) {
-	c.addCalls(madeCalls(msgs)...)
+// madeBy is calls, with the step and the member of a team that made them.
+func (deps CompositionExecutorDeps) madeBy(calls ...types.NestedToolCall) []types.NestedToolCall {
+	if deps.step == "" {
+		return calls // of an executor without a run
+	}
+	for i := range calls {
+		by := types.CallMaker{Step: deps.step}
+		if deps.member != nil {
+			by.Member, by.Role = deps.member.ID, deps.member.Role
+			by.Call, calls[i].Result = citedAs(calls[i].Result)
+		}
+		calls[i].MadeBy = &by
+	}
+	return calls
+}
+
+// citedAs takes the ID that a CallLog put in front of a member's tool result off it: only
+// the model needs it there.
+func citedAs(result string) (id, rest string) {
+	dec := json.NewDecoder(strings.NewReader(result))
+	dec.DisallowUnknownFields()
+	var first struct {
+		ID string `json:"call_id"`
+	}
+	if dec.Decode(&first) != nil || first.ID == "" {
+		return "", result
+	}
+	return first.ID, result[dec.InputOffset():]
+}
+
+// collect records the tool calls in msgs, and the outputs each tool result presented, in
+// order: the transcript of a prompt or agent step's tool loop.
+func (deps CompositionExecutorDeps) collect(msgs []types.Message) {
+	deps.collected.addCalls(deps.madeBy(madeCalls(msgs)...)...)
 	for i := range msgs {
 		if tr := msgs[i].ToolResult; tr != nil {
-			c.add(tr.Outputs)
+			deps.collected.add(tr.Outputs)
 		}
 	}
 }

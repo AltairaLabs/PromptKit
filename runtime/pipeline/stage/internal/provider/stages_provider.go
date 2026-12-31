@@ -384,6 +384,14 @@ type ProviderConfig struct {
 	// composition sets it to tell the rounds after a pause from those before.
 	CallPlace string
 
+	// CallLog, when set, keeps a log of the turn's tool calls (CallLog).
+	CallLog CallLog
+
+	// EndsTurn, when set, is asked after each round with the results of its calls, and
+	// ends the turn as a call to ToolPolicy.StopOnTool does. It is for a turn that ends on
+	// what came of a call, and not on its having been made.
+	EndsTurn func(results []types.Message) bool
+
 	// BlockedMessage, when set, chooses the text a guardrail's block replaces
 	// a turn with (BlockedMessageFunc). Nil keeps the guardrail's message.
 	BlockedMessage BlockedMessageFunc
@@ -669,6 +677,8 @@ func (s *ProviderStage) runner() *ToolRunner {
 			Caller:          s.config.Caller,
 			Origin:          s.config.CallOrigin,
 			CallPlace:       s.config.CallPlace,
+			CallLog:         s.config.CallLog,
+			EndsTurn:        s.config.EndsTurn,
 			Spend:           s.config.Spend,
 			ToolGrants:      s.config.ToolGrants,
 			DescribeTool:    s.config.DescribeTool,
@@ -2156,11 +2166,11 @@ func IntersectInOrder(source, keep []string) []string {
 
 // lastUserMessageText returns the concatenated text of the most
 // recent user message in the slice, or "" when none is found. A message
-// without parts is its Content, as a composition step's input is. What a step's exit gate
-// said is no user's.
+// without parts is its Content, as a composition step's input is. What the runtime said,
+// as of a step's exit gate, is no user's.
 func lastUserMessageText(msgs []types.Message) string {
 	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].Role != core.RoleUser || msgs[i].Meta[types.MetaGateOutput] != nil {
+		if msgs[i].Role != core.RoleUser || msgs[i].FromRuntime() {
 			continue
 		}
 		return messageText(&msgs[i])

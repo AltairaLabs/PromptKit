@@ -30,7 +30,10 @@ func (s *State) Apply(cmd *Command) ([]Entry, *Result, error) {
 		}
 		return nil, s.complete(cmd, before.Result), nil
 	}
-	s.pending, s.stopped, s.at = nil, nil, cmd.At
+	s.pending, s.stopped, s.dropped, s.at, s.by = nil, nil, nil, cmd.At, ""
+	if !cmd.Kind.ByHost() {
+		s.by = cmd.Member
+	}
 	res := &Result{}
 	if err := s.do(cmd, res); err != nil {
 		if why, ok := err.(refusal); ok { //nolint:errorlint // made here, and never wrapped
@@ -62,6 +65,7 @@ func (s *State) complete(cmd *Command, stored *Result) *Result {
 	res := *stored
 	res.Members, res.Calls = slices.Clone(res.Members), slices.Clone(res.Calls)
 	res.Wake, res.Stop = slices.Clone(res.Wake), slices.Clone(res.Stop)
+	res.Unanswered = slices.Clone(res.Unanswered)
 	if stored.End != nil {
 		end := *stored.End
 		res.End = &end
@@ -83,6 +87,7 @@ func (s *State) complete(cmd *Command, stored *Result) *Result {
 
 // concerns notes who a command concerns, from the entries it made.
 func (s *State) concerns(res *Result) {
+	res.Unanswered = s.dropped
 	for i := range s.pending {
 		switch e := &s.pending[i]; e.Kind { //nolint:exhaustive // the others concern nobody
 		case EntryAdded, EntryEvent, EntryInterrupted, EntryHandedBack:
@@ -96,6 +101,9 @@ func (s *State) concerns(res *Result) {
 			}
 		case EntryEnded:
 			res.End, res.Wake, res.Stop = e.End, nil, s.running()
+			for _, m := range s.members {
+				res.Unanswered = append(res.Unanswered, s.unanswered(m)...)
+			}
 		}
 	}
 }
@@ -139,8 +147,9 @@ var hostCommands = map[Kind]func(*State, *Command, *Result) error{
 	DoHostWithdraw: func(s *State, cmd *Command, _ *Result) error {
 		return s.withdraw(cmd, Author{Kind: ByHost})
 	},
-	DoDecide: (*State).decide,
-	DoGone:   (*State).gone,
+	DoMessage: (*State).message,
+	DoDecide:  (*State).decide,
+	DoGone:    (*State).gone,
 	DoLimit: func(s *State, cmd *Command, _ *Result) error {
 		s.emit(&Entry{Kind: EntryLimit, Number: cmd.Count})
 		return nil
@@ -194,19 +203,15 @@ func (s *State) organizes(m *member) bool {
 
 func (m *member) author() Author { return Author{Kind: ByMember, ID: m.ID} }
 
-func (s *State) start(m *member, cmd *Command, res *Result) error {
+func (s *State) start(m *member, _ *Command, res *Result) error {
 	switch m.Status { //nolint:exhaustive // those that left were refused
 	case MemberDue:
 	case MemberRunning:
 		return refuse("%s already runs", m.ID)
 	case MemberHeld:
-		if !cmd.Message {
-			return refuse("%s waits for a decision", m.ID)
-		}
+		return refuse("%s waits for a decision", m.ID)
 	default:
-		if !cmd.Message {
-			return refuse("%s has nothing to do", m.ID)
-		}
+		return refuse("%s has nothing to do", m.ID)
 	}
 	res.Number = m.Number + 1
 	s.emit(&Entry{Kind: EntryStarted, Member: m.ID, Number: res.Number})
@@ -221,6 +226,10 @@ func (s *State) tell(m *member, res *Result) {
 }
 
 func (s *State) pause(m *member, _ *Command, res *Result) error {
+	if m.hasMessage() {
+		s.tell(m, res)
+		return nil
+	}
 	if !s.waits(m) {
 		if len(m.events) == 0 {
 			if left := s.unfinished(m); len(left) > 0 {
@@ -402,15 +411,15 @@ func (s *State) withdraw(cmd *Command, by Author) error {
 		return err
 	}
 	s.emit(&Entry{Kind: EntryWithdrawn, Target: id, Author: &by, Reason: cmd.Reason})
-	var told []string
-	if post.Status == TaskOpen || post.Status == TaskClaimed {
-		if told = []string{post.Holder}; post.Holder != by.ID {
-			s.event(post.Holder, &Event{Kind: EventWithdrawn, Post: id, Reason: cmd.Reason})
-		}
-		s.emit(&Entry{Kind: EntryTask, Target: id, Outcome: TaskDropped})
-		told = append(told, s.tellClosed(post, append(told, by.ID, post.Author.ID))...)
+	what, holder := &Event{Kind: EventWithdrawn, Post: id, Reason: cmd.Reason}, post.Holder
+	if holder != by.ID {
+		s.event(holder, what)
 	}
-	s.tellReliant(post, by, &Event{Kind: EventWithdrawn, Post: id, Reason: cmd.Reason}, told)
+	s.tellReliant(post, by, what, []string{holder})
+	if post.Status == TaskOpen || post.Status == TaskClaimed {
+		s.emit(&Entry{Kind: EntryTask, Target: id, Outcome: TaskDropped})
+		s.tellClosed(post, by.ID)
+	}
 	return nil
 }
 
@@ -449,7 +458,7 @@ func (s *State) closeTask(m *member, cmd *Command, _ *Result) error {
 		return refuse("a task is closed as done or dropped, not %q", cmd.Outcome)
 	}
 	s.emit(&Entry{Kind: EntryTask, Target: post.ID, Outcome: cmd.Outcome})
-	s.tellClosed(post, []string{m.ID})
+	s.tellClosed(post, m.ID)
 	return nil
 }
 
@@ -528,11 +537,20 @@ func (s *State) retire(m *member, cmd *Command, _ *Result) error {
 	return nil
 }
 
+// unanswered are the messages that a member which goes on no more leaves without an answer.
+func (s *State) unanswered(m *member) []string {
+	if m.ID == s.by {
+		return messages(m.events)
+	}
+	return append(messages(m.given), messages(m.events)...)
+}
+
 // leave takes a member out of the team, and gives back what it held.
 func (s *State) leave(m *member, as MemberStatus, why string) {
 	if m.Status == MemberRunning {
 		s.stopped = m
 	}
+	s.dropped = s.unanswered(m)
 	s.emit(&Entry{Kind: EntryLeft, Member: m.ID, Status: as})
 	for _, id := range slices.Clone(m.tasks) {
 		s.emit(&Entry{Kind: EntryTask, Target: id, Outcome: TaskOpen})
@@ -541,6 +559,19 @@ func (s *State) leave(m *member, as MemberStatus, why string) {
 		s.emit(&Entry{Kind: EntryGate, Gate: GateFailed, Reason: why})
 	}
 	s.noticef("%s", why)
+}
+
+// message passes a person's message to a member.
+func (s *State) message(cmd *Command, _ *Result) error {
+	if len(cmd.Message) == 0 || !validJSON(cmd.Message) {
+		return malformed("the message is not JSON")
+	}
+	m := s.member[cmd.Member]
+	if m == nil || !m.inTeam() {
+		return refuse("there is no member %q in the team", cmd.Member)
+	}
+	s.event(m.ID, &Event{Kind: EventMessage, ID: cmd.ID, Message: cmd.Message})
+	return nil
 }
 
 func (s *State) gone(cmd *Command, _ *Result) error {

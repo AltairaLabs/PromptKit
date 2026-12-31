@@ -94,6 +94,20 @@ func (m *member) due() Due { return Due{Member: m.ID, Role: m.Role, Number: m.Nu
 
 func (m *member) inTeam() bool { return m.Status != MemberRetired && m.Status != MemberLost }
 
+// hasMessage reports whether a person's message waits for the member.
+func (m *member) hasMessage() bool { return len(messages(m.events)) > 0 }
+
+// messages are the IDs of the messages among events.
+func messages(events []Event) []string {
+	var ids []string
+	for i := range events {
+		if events[i].Kind == EventMessage {
+			ids = append(ids, events[i].ID)
+		}
+	}
+	return ids
+}
+
 // task is what the rules know of a task post besides its status and holder.
 type task struct {
 	assigners []string        // who gave it to a holder, so far
@@ -134,8 +148,10 @@ type State struct {
 	resumed  bool
 	done     map[string]*Done // by the ID of the command
 
-	pending []Entry // of the command being applied
-	stopped *member // whom it had to stop
+	pending []Entry  // of the command being applied
+	stopped *member  // whom it had to stop
+	dropped []string // the messages a member it took out had not answered
+	by      string   // the member that gave it, or "" for the host
 	at      time.Time
 }
 
@@ -285,7 +301,7 @@ func (s *State) takeMember(e *Entry) {
 		m.Status, m.events, m.given = e.Status, nil, nil
 	case EntryEvent:
 		m.events = append(m.events, *e.Event)
-		if m.Status == MemberPaused || m.Status == MemberHeld && !s.waits(m) {
+		if m.Status == MemberPaused || m.Status == MemberHeld && (!s.waits(m) || m.hasMessage()) {
 			m.Status = MemberDue
 		}
 	case EntryTold:
@@ -499,6 +515,9 @@ type Query struct {
 	Author string     `json:"author,omitempty"` // a member's ID
 	Text   string     `json:"text,omitempty"`   // in the body, whatever its case
 	Limit  int        `json:"limit,omitempty"`
+	// Extras are arguments that a host added to a team tool. A board that
+	// wants them reads them here.
+	Extras map[string]any `json:"extras,omitempty"`
 }
 
 func (q *Query) matches(p *Post) bool {

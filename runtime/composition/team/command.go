@@ -12,9 +12,7 @@ type Kind string
 const (
 	// DoStart is a member that begins to run: Number is the one before, 0 the first time.
 	// Result.Number is its own from now on, and Result.Delivery what it has to know. It is
-	// refused for a member with nothing to do, so that waking one twice does no harm. With
-	// Message it has a message from outside the team, and starts for that when it is paused,
-	// or waits for a decision. It still waits for that when it pauses again.
+	// refused for a member with nothing to do, so that waking one twice does no harm.
 	DoStart Kind = "start"
 	// DoPause is a member that waits to be woken, with its conversation stored: what it was
 	// told is not told again. Until then it is, to a start that follows one that was cut
@@ -59,6 +57,9 @@ const (
 	// DoHostWithdraw withdraws the post Target, for Reason, as a person asked whom the host
 	// lets do it.
 	DoHostWithdraw Kind = "host_withdraw"
+	// DoMessage passes Member the Message of a person. It wakes the member, also one that
+	// waits for a decision, which waits for that again when it next pauses. It is not a post.
+	DoMessage Kind = "message"
 	// DoDecide decides the held call Target, or, when Target is empty, the held gate, by
 	// Decision.
 	DoDecide Kind = "decide"
@@ -116,9 +117,13 @@ type Command struct {
 	Gate     GateOutcome     `json:"gate,omitempty"`
 	Decision *Decision       `json:"decision,omitempty"`
 	Lost     bool            `json:"lost,omitempty"`
-	Message  bool            `json:"message,omitempty"`
-	End      *End            `json:"end,omitempty"`
-	Reason   string          `json:"reason,omitempty"`
+	// Message is any JSON: the text itself, or where the host keeps it.
+	Message json.RawMessage `json:"message,omitempty"`
+	End     *End            `json:"end,omitempty"`
+	Reason  string          `json:"reason,omitempty"`
+	// Extras are arguments that a host added to a team tool. The rules ignore them, and they
+	// are not stored: a board that wants them reads them here.
+	Extras map[string]any `json:"extras,omitempty"`
 }
 
 // NewPost is a post to write.
@@ -155,6 +160,13 @@ type Result struct {
 	// Wake are the members that are now due, and Stop those that run and should not.
 	Wake []Due    `json:"wake,omitempty"`
 	Stop []Member `json:"stop,omitempty"`
+	// Unanswered are the IDs of the messages that nobody will answer now, because this
+	// command ended the team, or the part of the member they were for: those it had not been
+	// given, and those it was given in the start that this cuts off. It may have answered
+	// one of the latter all the same, before it was told of something else. Those of the
+	// member that gave the command are not among them, unless it had not been given them: it
+	// is not cut off.
+	Unanswered []string `json:"unanswered,omitempty"`
 	// End is how the team ended, when this command ended it.
 	End *End `json:"end,omitempty"`
 }

@@ -98,6 +98,7 @@ func randomCommand(r *rand.Rand, p *play) team.Command {
 		{Kind: team.DoRetire, Target: pick(r, names)},
 		{Kind: team.DoCalls, Calls: []team.Call{{Tool: tool, Status: team.CallStarted}}},
 		{Kind: team.DoCalls, Calls: []team.Call{{Tool: tool, Status: team.CallHeld}}},
+		{Kind: team.DoMessage, Message: someMessage},
 		{Kind: team.DoGone}, {Kind: team.DoGone, Lost: pick(r, []bool{true, false, false, false})},
 		{Kind: team.DoFinish, Output: json.RawMessage(`{}`)},
 		{Kind: team.DoGate, Gate: pick(r, []team.GateOutcome{team.GateFailed, team.GateHeld, team.GatePassed})},

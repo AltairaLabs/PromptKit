@@ -354,13 +354,16 @@ func nestedCallRecords(turnIndex int, msg *types.Message) []ToolCallRecord {
 		return nil
 	}
 	var records []ToolCallRecord
-	for _, call := range msg.NestedToolCalls() {
+	made := msg.NestedToolCalls()
+	for i := range made {
+		call := &made[i]
 		if call.Gate {
 			continue // it checked the agent's work, and is not part of it
 		}
 		records = append(records, ToolCallRecord{
 			TurnIndex: turnIndex, ToolName: call.Name, Arguments: parseJSONArgs(call.Args),
 			Result: call.Result, Error: call.Error, ErrorType: call.ErrorType,
+			MadeBy: call.MadeBy,
 		})
 	}
 	return records

@@ -24,13 +24,13 @@ func TestAMessageToAMemberThatWaitsForADecision(t *testing.T) {
 	x := started(t, nil)
 	call := x.held("lead-1", `{}`)
 	x.refused("waits for a decision", x.as("lead-1", Command{Kind: DoStart}))
-	x.ok(x.as("lead-1", Command{Kind: DoStart, Message: true}))
+	x.messaged("lead-1")
 	assert.Len(t, x.s.Held(), 1)
 	x.post("lead-1", Question, "Can it wait?")
 	x.pause("lead-1")
 	assert.Equal(t, MemberHeld, x.status("lead-1"))
 
-	x.ok(x.as("lead-1", Command{Kind: DoStart, Message: true}))
+	x.messaged("lead-1")
 	assert.Empty(t, x.ok(Command{Kind: DoDecide, Target: call, Decision: &Decision{}}).Wake)
 	assert.Equal(t, []EventKind{EventDecided}, kinds(x.pause("lead-1").Delivery.Events))
 }
@@ -40,7 +40,7 @@ func TestAMessageWhileTheGateIsHeld(t *testing.T) {
 	x.ok(x.as("lead-1", Command{Kind: DoFinish, Output: output("disk")}))
 	x.ok(x.as("lead-1", Command{Kind: DoGate, Gate: GateHeld}))
 	x.pause("lead-1")
-	x.ok(x.as("lead-1", Command{Kind: DoStart, Message: true}))
+	x.messaged("lead-1")
 	x.ok(Command{Kind: DoDecide, Decision: &Decision{}})
 	assert.Equal(t, []EventKind{EventGate}, kinds(x.pause("lead-1").Delivery.Events))
 	assert.Equal(t, []EventKind{EventGate}, kinds(x.pause("lead-1").Delivery.Events), "it has yet to go on with it")
@@ -101,7 +101,7 @@ func TestWhoTheHostActedForAndWhy(t *testing.T) {
 }
 
 func TestWhichCommandsAreTheHosts(t *testing.T) {
-	for _, k := range []Kind{DoHostWithdraw, DoDecide, DoGone, DoLimit, DoEnd, DoResumed} {
+	for _, k := range []Kind{DoHostWithdraw, DoMessage, DoDecide, DoGone, DoLimit, DoEnd, DoResumed} {
 		assert.True(t, k.ByHost(), k)
 	}
 	for _, k := range []Kind{

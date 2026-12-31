@@ -22,6 +22,7 @@ package capability
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
@@ -133,6 +134,24 @@ type StepView struct {
 	// Scope is the enclosing session's identity scope, as SessionView.Scope.
 	Scope map[string]string
 
+	// Member is whom the offer is for when it is a member of a team (RFC 0022),
+	// and nil in any other step. A capability whose tools every member is to
+	// have offers them whenever it is set, whatever StepTools lists. Its
+	// executor is told which member calls on tools.CallOrigin.Member.
+	Member *TeamMember
+
 	// Templates is the session's catalog lookup.
 	Templates Templates
+}
+
+// TeamMember is a member of a team, as a capability decides its offer from.
+type TeamMember struct {
+	// ID is the member's, "worker-2", and Role the prompt it runs.
+	ID   string
+	Role string
+	// Organizes reports whether it may add, retire and assign members, and
+	// finish the team.
+	Organizes bool
+	// OutputSchema is the JSON schema of the team's output.
+	OutputSchema json.RawMessage
 }

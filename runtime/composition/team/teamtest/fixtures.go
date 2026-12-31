@@ -88,6 +88,7 @@ type wokenBy struct {
 	Outcome   string `yaml:"outcome"`
 	Unclosed  string `yaml:"unclosed"`
 	Withdrawn string `yaml:"withdrawn"`
+	Message   string `yaml:"message"`
 }
 
 type operation struct {
@@ -199,6 +200,8 @@ type scripted struct {
 	op     int               // the operation being carried out
 	ids    map[string]string // by label: of members, posts, tasks and calls
 	calls  map[string]bool   // the labels of calls
+	sent   map[string]string // the texts of messages, by label
+	to     map[string]string // the members they are for, by text
 	runs   map[string]bool   // by member ID
 	told   map[string][]told // by member ID, since its last operation
 	tasks  map[string]string // by member ID: the task it was added with
@@ -221,7 +224,8 @@ func runFixture(t *testing.T, b team.Board, pack *fixturePack, fx *fixture) {
 		cfg.Roles = append(cfg.Roles, team.Role{Name: role})
 	}
 	s := &scripted{
-		play: newPlay(t, b, cfg), ids: map[string]string{}, calls: map[string]bool{}, runs: map[string]bool{},
+		play: newPlay(t, b, cfg), ids: map[string]string{}, calls: map[string]bool{},
+		sent: map[string]string{}, to: map[string]string{}, runs: map[string]bool{},
 		told: map[string][]told{}, tasks: map[string]string{}, reminded: map[string]bool{}, op: -1,
 	}
 	for i, due := range s.due() {
@@ -285,13 +289,17 @@ func (s *scripted) startDue() {
 }
 
 func (s *scripted) tell(member string, res *team.Result) {
-	for _, e := range res.Delivery.Events {
+	for _, e := range res.Delivery.Events { //nolint:gocritic // a copy of an event is cheap here
+		if e.Kind == team.EventMessage && s.to[string(e.Message)] != member {
+			s.t.Fatalf("%s was given the message %s, which is not for it", member, e.Message)
+		}
 		if e.Kind == team.EventUnclosed {
 			if s.over && s.reminded[member] {
 				s.t.Fatalf("%s was told again that %s is not closed", member, e.Post)
 			}
 			s.reminded[member] = true
 		}
+		e.ID = "" // which the script does not give
 		s.told[member] = append(s.told[member], told{event: e, after: s.op})
 	}
 }
@@ -338,7 +346,7 @@ func (s *scripted) carryOut(op *operation) {
 	}
 	member := s.ids[op.Member]
 	refusable := op.Expect == refused
-	if member != "" && op.Do != opLose && !refusable {
+	if member != "" && op.Do != opLose && (!refusable || op.WokenBy != nil) {
 		s.takeTurn(op, member)
 	}
 	cmd := s.command(op, member)
@@ -382,6 +390,9 @@ func (s *scripted) command(op *operation, member string) *team.Command {
 		if op.Member == opHost {
 			cmd.Kind = team.DoHostWithdraw
 		}
+	case "message":
+		s.sent[op.As], s.to[string(encoded(op.Body))] = op.Body, s.ids[op.Target]
+		cmd.Kind, cmd.Member, cmd.Message = team.DoMessage, s.ids[op.Target], encoded(op.Body)
 	case opClaim:
 		cmd.Kind, cmd.Target = team.DoClaim, s.ids[op.Task]
 	case "close":
@@ -597,6 +608,8 @@ func (s *scripted) checkWoken(op *operation, member string) {
 		want = team.Event{Kind: team.EventClosed, Post: id, Outcome: team.TaskStatus(w.Outcome)}
 	case w.Unclosed != "":
 		want, justNow = team.Event{Kind: team.EventUnclosed, Post: s.ids[w.Unclosed]}, true
+	case w.Message != "":
+		want = team.Event{Kind: team.EventMessage, Message: encoded(s.sent[w.Message])}
 	case w.Withdrawn != "":
 		want = team.Event{Kind: team.EventWithdrawn, Post: s.ids[w.Withdrawn]}
 	}

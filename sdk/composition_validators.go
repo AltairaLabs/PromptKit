@@ -39,18 +39,17 @@ func compileStepsValidators(
 		if err := compileStepsValidators(p, cfg, composition.NestedSteps(step), compiled); err != nil {
 			return err
 		}
-		if _, done := compiled[step.PromptTask]; done {
-			continue
+		for _, task := range composition.PromptTasks(step) {
+			prompt := p.Prompts[task]
+			if _, done := compiled[task]; done || prompt == nil {
+				continue
+			}
+			built, err := compilePackValidators(prompt, cfg)
+			if err != nil {
+				return fmt.Errorf("composition step %q: prompt %q: %w", step.ID, task, err)
+			}
+			compiled[task] = built
 		}
-		prompt := p.Prompts[step.PromptTask]
-		if step.PromptTask == "" || prompt == nil {
-			continue
-		}
-		built, err := compilePackValidators(prompt, cfg)
-		if err != nil {
-			return fmt.Errorf("composition step %q: prompt %q: %w", step.ID, step.PromptTask, err)
-		}
-		compiled[step.PromptTask] = built
 	}
 	return nil
 }

@@ -31,10 +31,11 @@ type Gate struct {
 
 // newGate is step's gate in scope, or nil when it has none.
 func newGate(step *composition.Step, scope Scope) *Gate {
-	if step.Termination == nil || step.Termination.Gate == nil {
+	gate := composition.GateOf(step)
+	if gate == nil {
 		return nil
 	}
-	g := &Gate{ExitGate: step.Termination.Gate, Scope: map[string]any{}}
+	g := &Gate{ExitGate: gate, Scope: map[string]any{}}
 	for _, root := range composition.GateReferences(g.ExitGate) {
 		if value, ok := scope[root]; ok {
 			g.Scope[root] = value

@@ -85,7 +85,8 @@ func compareWorkflowState(
 // uniqueToolNames extracts a sorted, deduplicated list of tool names from tool calls.
 func uniqueToolNames(calls []evals.ToolCallRecord) []string {
 	seen := make(map[string]struct{}, len(calls))
-	for _, tc := range calls {
+	for i := range calls {
+		tc := &calls[i]
 		seen[tc.ToolName] = struct{}{}
 	}
 	names := make([]string, 0, len(seen))

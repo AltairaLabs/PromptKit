@@ -30,6 +30,10 @@ const (
 	// DefaultForeachConcurrency is the iterations of a composition's foreach
 	// step that run at once.
 	DefaultForeachConcurrency = 4
+	// DefaultTeamConcurrency is the members of one team that run at once in
+	// this process, and DefaultTeamMembers how many one team can have in all.
+	DefaultTeamConcurrency = 4
+	DefaultTeamMembers     = 10
 )
 
 // Limit names, reported by ExhaustedLimit for the limit a run stopped at.
@@ -59,6 +63,17 @@ type Limits struct {
 	// iteration whose inner step is a parallel runs all its branches together
 	// and counts once. Reaching it delays an iteration; it ends no run.
 	ForeachConcurrency int
+	// TeamConcurrency bounds how many members of one composition team step run
+	// at once (RFC 0022); 0 means DefaultTeamConcurrency. Reaching it delays a
+	// member; it ends no run. The members run in the order they became due, and
+	// those that became due together in the order they joined the team, so with 1
+	// the same replies give the same run of the team every time. Teams in a
+	// foreach still run side by side, as ForeachConcurrency has it.
+	TeamConcurrency int
+	// TeamMembers bounds how many members one team can have in all, those that
+	// left included; 0 means DefaultTeamMembers. Reaching it refuses to add one;
+	// it ends no run.
+	TeamMembers int
 	// WorkflowMaxVisits bounds the total state visits of a workflow run; 0
 	// means DefaultWorkflowMaxVisits.
 	WorkflowMaxVisits int
@@ -95,6 +110,18 @@ func (l Limits) EffectiveRetryAttempts() int {
 // DefaultForeachConcurrency when it is unset.
 func (l Limits) EffectiveForeachConcurrency() int {
 	return orDefault(l.ForeachConcurrency, DefaultForeachConcurrency)
+}
+
+// EffectiveTeamConcurrency returns TeamConcurrency, or DefaultTeamConcurrency
+// when it is unset.
+func (l Limits) EffectiveTeamConcurrency() int {
+	return orDefault(l.TeamConcurrency, DefaultTeamConcurrency)
+}
+
+// EffectiveTeamMembers returns TeamMembers, or DefaultTeamMembers when it is
+// unset.
+func (l Limits) EffectiveTeamMembers() int {
+	return orDefault(l.TeamMembers, DefaultTeamMembers)
 }
 
 // EffectiveWorkflowMaxVisits returns WorkflowMaxVisits, or

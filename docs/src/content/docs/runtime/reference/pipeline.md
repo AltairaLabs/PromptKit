@@ -100,6 +100,8 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
   - [func \(s ByOriginalIndex\) Len\(\) int](<#ByOriginalIndex.Len>)
   - [func \(s ByOriginalIndex\) Less\(i, j int\) bool](<#ByOriginalIndex.Less>)
   - [func \(s ByOriginalIndex\) Swap\(i, j int\)](<#ByOriginalIndex.Swap>)
+- [type CallEnd](<#CallEnd>)
+- [type CallLog](<#CallLog>)
 - [type CallRateLimitError](<#CallRateLimitError>)
   - [func \(e \*CallRateLimitError\) Error\(\) string](<#CallRateLimitError.Error>)
 - [type CallRateWindow](<#CallRateWindow>)
@@ -473,6 +475,8 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
   - [func \(s \*TTSStageWithInterruption\) Process\(ctx context.Context, input \<\-chan StreamElement, output chan\<\- StreamElement\) error](<#TTSStageWithInterruption.Process>)
 - [type TTSStageWithInterruptionConfig](<#TTSStageWithInterruptionConfig>)
   - [func DefaultTTSStageWithInterruptionConfig\(\) TTSStageWithInterruptionConfig](<#DefaultTTSStageWithInterruptionConfig>)
+- [type TeamMessage](<#TeamMessage>)
+- [type TeamReply](<#TeamReply>)
 - [type TemplateStage](<#TemplateStage>)
   - [func NewTemplateStage\(\) \*TemplateStage](<#NewTemplateStage>)
   - [func NewTemplateStageWithEmitter\(emitter \*events.Emitter\) \*TemplateStage](<#NewTemplateStageWithEmitter>)
@@ -785,6 +789,12 @@ var ErrSessionBoundSource = errors.New("the clip source is session-bound: a prov
 var ErrStepTimedOut = engine.ErrStepTimedOut
 ```
 
+<a name="ErrTeamStalled"></a>ErrTeamStalled fails a team step in which every member waits and nothing can wake one \(RFC 0022\).
+
+```go
+var ErrTeamStalled = errors.New("the team stalled")
+```
+
 <a name="ErrTemplateUnresolved"></a>ErrTemplateUnresolved is returned by TemplateStage when the system prompt references a variable nothing supplied. The turn fails and the error reaches the caller wrapped in a \*StageError, so errors.Is matches it. The stage does not send the unrendered template to the model.
 
 ```go
@@ -851,7 +861,7 @@ For text embeddings, values typically range from 0.0 to 1.0, with higher values 
 Returns 0.0 if vectors have different lengths, are empty, or have zero magnitude.
 
 <a name="DefaultToolSearchLine"></a>
-## func [DefaultToolSearchLine](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L406>)
+## func [DefaultToolSearchLine](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L420>)
 
 ```go
 func DefaultToolSearchLine(groups []ToolGroup) string
@@ -878,7 +888,7 @@ func ExcludeFromModelContext(msgs []types.Message) []types.Message
 ExcludeFromModelContext returns msgs without what never goes back to a model, the messages ModelContextMask marks: interrupted replies \(types.ExcludeInterrupted\), blocked input turns \(the canned reply marked Meta\[types.MetaBlockedInput\] and the user message it answered\), and each message marked Meta\[types.MetaExcludedFromModel\]. A transcript keeps both; any path that builds model context from one \(a carry\-forward summary, a host's own summarizer\) passes it through this first. A message that context compaction folded has the text the model was sent \(types.MetaCompacted\). msgs is returned as\-is when it holds none of these.
 
 <a name="FailedTurnCalls"></a>
-## func [FailedTurnCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_outputs.go#L90>)
+## func [FailedTurnCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_outputs.go#L91>)
 
 ```go
 func FailedTurnCalls(err error) []types.NestedToolCall
@@ -887,7 +897,7 @@ func FailedTurnCalls(err error) []types.NestedToolCall
 FailedTurnCalls are the tool calls the steps of a composition made in a turn that failed, which no message of the turn carries, or nil when none are known. err is the error the turn ended with. A turn that ends has them on its reply \(types.Message.NestedToolCalls\), as does the message that keeps a run to be resumed.
 
 <a name="FailedTurnCost"></a>
-## func [FailedTurnCost](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_outputs.go#L84>)
+## func [FailedTurnCost](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_outputs.go#L85>)
 
 ```go
 func FailedTurnCost(err error) *types.CostInfo
@@ -916,7 +926,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L391>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L425>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -925,7 +935,7 @@ func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecuto
 NewCompositionStepExecutor returns an engine.StepExecutor that runs prompt/agent steps as sub\-pipelines and tool steps via the registry. It runs no exit gates, and fails a step that has one: a CompositionStage runs them.
 
 <a name="NewFileSchemaResolver"></a>
-## func [NewFileSchemaResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L24>)
+## func [NewFileSchemaResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L38>)
 
 ```go
 func NewFileSchemaResolver(configDir string) func(path string) (json.RawMessage, error)
@@ -1532,6 +1542,43 @@ func (s ByOriginalIndex) Swap(i, j int)
 
 
 
+<a name="CallEnd"></a>
+## type [CallEnd](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/call_log.go#L26>)
+
+CallEnd is what came of a call.
+
+```go
+type CallEnd string
+```
+
+<a name="CallReturned"></a>What can come of a call.
+
+```go
+const (
+    CallReturned CallEnd = "returned" // it ran, and has a result or an error
+    CallDenied   CallEnd = "denied"   // it did not run
+    CallHeld     CallEnd = "held"     // it waits for a decision, or for its result
+)
+```
+
+<a name="CallLog"></a>
+## type [CallLog](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/call_log.go#L14-L23>)
+
+CallLog keeps a log of a tool loop's calls, as a team's board does \(RFC 0022\). An error from it ends the turn. It is used from several goroutines at once.
+
+```go
+type CallLog interface {
+    // Starting is told of the calls of a round, in the order the model made them, before
+    // any of them runs. It returns the ID it gives each, or "" for one it does not keep.
+    // Calls the model was refused are not among them.
+    Starting(ctx context.Context, calls []tools.ToolCall) ([]string, error)
+    // Ended is told what came of the call with an ID, as soon as it is known. The result
+    // of one that returned has {"call_id": "<ID>"} as its first part, for the model to
+    // name the call by.
+    Ended(ctx context.Context, id string, end CallEnd) error
+}
+```
+
 <a name="CallRateLimitError"></a>
 ## type [CallRateLimitError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/tool_call_rate.go#L34-L37>)
 
@@ -1577,7 +1624,7 @@ type CallRateWindow struct {
 ```
 
 <a name="NewCallRateWindow"></a>
-### func [NewCallRateWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L339>)
+### func [NewCallRateWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L353>)
 
 ```go
 func NewCallRateWindow() *CallRateWindow
@@ -1762,7 +1809,7 @@ type CompactionStrategy interface {
 ```
 
 <a name="CompositionEvents"></a>
-## type [CompositionEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L114-L124>)
+## type [CompositionEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L115-L125>)
 
 CompositionEvents is a host's side of the events a composition waits for. Package runtime/composition/inbox has the rules for accepting one.
 
@@ -1781,7 +1828,7 @@ type CompositionEvents interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L128-L319>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L129-L353>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -1949,6 +1996,34 @@ type CompositionExecutorDeps struct {
     // decide a step's offer (capability.StepView.Scope). Used with
     // ToolCatalog.
     ToolScope map[string]string
+
+    // TeamBoard has the boards of the composition's team steps (RFC 0022): one
+    // serves every team, each under an ID that no other execution has. Nil gives
+    // each execution of a team step a board in memory, for as long as it runs.
+    TeamBoard team.Board
+
+    // TeamReply, when set, is given what a member of a team replies before it
+    // pauses, or as its turn ends the team, with the IDs of the messages of people
+    // (team.DoMessage) it was given since its last reply. A member that is cut off
+    // replies nothing: its messages are in team.Result.Unanswered.
+    //
+    // It gets a reply again when the instance was cut off before the pause was
+    // recorded: a message ID tells a repeat. An error fails the step, so that no
+    // reply is lost unseen. ctx ends when the member is stopped, as at the end of
+    // the team: a host that is storing a reply then should go on
+    // (context.WithoutCancel).
+    TeamReply func(ctx context.Context, r *TeamReply) error
+
+    // TeamMessage, when set, returns what a person's message to a member says, for
+    // a host that gave the board only where it keeps it (team.Command.Message). It
+    // is asked as the member is about to read it. No parts mean that the message is
+    // gone, as when the person had it erased: the member is not told of it. An error
+    // is that it could not be looked up, and fails the step. Nil: the message is the
+    // text itself.
+    //
+    // What it returns is in the member's conversation from then on, and has to be
+    // erased there too.
+    TeamMessage func(ctx context.Context, m *TeamMessage) ([]types.ContentPart, error)
 
     // ToolCallRecorder, when set, is told of every tool call a step runs: a
     // tool step's call, and each call an agent step's provider stage counts.
@@ -3509,7 +3584,7 @@ func NewHeardReplies() *HeardReplies
 NewHeardReplies returns an empty HeardReplies.
 
 <a name="HoldRecorder"></a>
-## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L323-L331>)
+## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L357-L365>)
 
 HoldRecorder keeps the calls a composition's steps hold for approval where an approver finds them, as ApprovalGate does those of a tool loop.
 
@@ -5134,7 +5209,7 @@ type ProviderBudgetedCompaction interface {
 ```
 
 <a name="ProviderConfig"></a>
-## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L215-L481>)
+## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L215-L489>)
 
 ProviderConfig contains configuration for the provider stage.
 
@@ -5311,6 +5386,14 @@ type ProviderConfig struct {
     // composition sets it to tell the rounds after a pause from those before.
     CallPlace string
 
+    // CallLog, when set, keeps a log of the turn's tool calls (CallLog).
+    CallLog CallLog
+
+    // EndsTurn, when set, is asked after each round with the results of its calls, and
+    // ends the turn as a call to ToolPolicy.StopOnTool does. It is for a turn that ends on
+    // what came of a call, and not on its having been made.
+    EndsTurn func(results []types.Message) bool
+
     // BlockedMessage, when set, chooses the text a guardrail's block replaces
     // a turn with (BlockedMessageFunc). Nil keeps the guardrail's message.
     BlockedMessage BlockedMessageFunc
@@ -5409,7 +5492,7 @@ type ProviderConfig struct {
 ```
 
 <a name="ProviderConfig.ApplyCallParams"></a>
-### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L513>)
+### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L521>)
 
 ```go
 func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
@@ -5418,7 +5501,7 @@ func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
 ApplyCallParams sets c's sampling fields from a prompt's resolved parameters \(prompt.Registry.CallParameters\).
 
 <a name="ProviderConfig.CallParams"></a>
-### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L503>)
+### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L511>)
 
 ```go
 func (c *ProviderConfig) CallParams() prompt.CallParams
@@ -5443,7 +5526,7 @@ type ProviderStage struct {
 ```
 
 <a name="NewProviderStage"></a>
-### func [NewProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L69>)
+### func [NewProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L83>)
 
 ```go
 func NewProviderStage(provider providers.Provider, toolRegistry *tools.Registry, toolPolicy *pipeline.ToolPolicy, config *ProviderConfig) *ProviderStage
@@ -5452,7 +5535,7 @@ func NewProviderStage(provider providers.Provider, toolRegistry *tools.Registry,
 NewProviderStage creates a new provider stage for request/response mode.
 
 <a name="NewProviderStageWithEmitter"></a>
-### func [NewProviderStageWithEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L76>)
+### func [NewProviderStageWithEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L90>)
 
 ```go
 func NewProviderStageWithEmitter(provider providers.Provider, toolRegistry *tools.Registry, toolPolicy *pipeline.ToolPolicy, config *ProviderConfig, emitter *events.Emitter) *ProviderStage
@@ -5461,7 +5544,7 @@ func NewProviderStageWithEmitter(provider providers.Provider, toolRegistry *tool
 NewProviderStageWithEmitter creates a new provider stage with event emission support. The stage emits provider.call.started, provider.call.completed, and provider.call.failed events through it for observability and session recording.
 
 <a name="NewProviderStageWithHooks"></a>
-### func [NewProviderStageWithHooks](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L83>)
+### func [NewProviderStageWithHooks](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L97>)
 
 ```go
 func NewProviderStageWithHooks(provider providers.Provider, toolRegistry *tools.Registry, toolPolicy *pipeline.ToolPolicy, config *ProviderConfig, emitter *events.Emitter, hookRegistry *hooks.Registry) *ProviderStage
@@ -5470,7 +5553,7 @@ func NewProviderStageWithHooks(provider providers.Provider, toolRegistry *tools.
 NewProviderStageWithHooks creates a provider stage with event emission and hook support. The hookRegistry enables synchronous interception of provider calls, streaming chunks, and tool execution. Pass nil for no hooks \(zero overhead\).
 
 <a name="NewProviderStageWithTurnState"></a>
-### func [NewProviderStageWithTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L90>)
+### func [NewProviderStageWithTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L104>)
 
 ```go
 func NewProviderStageWithTurnState(provider providers.Provider, toolRegistry *tools.Registry, toolPolicy *pipeline.ToolPolicy, config *ProviderConfig, emitter *events.Emitter, hookRegistry *hooks.Registry, turnState *TurnState) *ProviderStage
@@ -5479,7 +5562,7 @@ func NewProviderStageWithTurnState(provider providers.Provider, toolRegistry *to
 NewProviderStageWithTurnState creates a provider stage that sources system\_prompt, allowed\_tools, and provider\-bound metadata from the shared \*TurnState. Pass nil for ad\-hoc / test usage where TurnState is not wired.
 
 <a name="ProviderStage.Process"></a>
-### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L911-L915>)
+### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L921-L925>)
 
 ```go
 func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -5488,7 +5571,7 @@ func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement,
 Process executes the LLM provider call and handles tool execution.
 
 <a name="ProviderStage.RunsToolCalls"></a>
-### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L572>)
+### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L580>)
 
 ```go
 func (s *ProviderStage) RunsToolCalls() bool
@@ -6880,7 +6963,7 @@ func NewVideoElement(video *VideoData) StreamElement
 NewVideoElement creates a new StreamElement with video data.
 
 <a name="StreamMediaToElement"></a>
-### func [StreamMediaToElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L96>)
+### func [StreamMediaToElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L110>)
 
 ```go
 func StreamMediaToElement(media *providers.StreamMediaData) StreamElement
@@ -7131,7 +7214,7 @@ const (
 ```
 
 <a name="ParseStructuredOutputMode"></a>
-### func [ParseStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L275>)
+### func [ParseStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L289>)
 
 ```go
 func ParseStructuredOutputMode(raw string) StructuredOutputMode
@@ -7301,6 +7384,42 @@ func DefaultTTSStageWithInterruptionConfig() TTSStageWithInterruptionConfig
 ```
 
 DefaultTTSStageWithInterruptionConfig returns sensible defaults.
+
+<a name="TeamMessage"></a>
+## type [TeamMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L38-L46>)
+
+TeamMessage is a person's message to a member of a team, as the host gave it to the board \(CompositionExecutorDeps.TeamMessage\).
+
+```go
+type TeamMessage struct {
+    // Team is the ID of the team on its board, and Member that of the member.
+    Team   string
+    Member string
+    // ID is the message's: that of its team.DoMessage command.
+    ID  string
+    // Message is the command's.
+    Message json.RawMessage
+}
+```
+
+<a name="TeamReply"></a>
+## type [TeamReply](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L24-L34>)
+
+TeamReply is what a member of a team replied before it pauses \(CompositionExecutorDeps.TeamReply\).
+
+```go
+type TeamReply struct {
+    // Team is the ID of the team on its board.
+    Team string
+    // Member is the member's ID, "lead-1", and Role the prompt it runs.
+    Member string
+    Role   string
+    // Text is what it said. It may be empty: a member can wait without a word.
+    Text string
+    // Messages are the IDs of the messages it was given since its last reply.
+    Messages []string
+}
+```
 
 <a name="TemplateStage"></a>
 ## type [TemplateStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L135-L150>)
@@ -7492,7 +7611,7 @@ type ToolCallReservation interface {
 ```
 
 <a name="ReserveToolCallOn"></a>
-### func [ReserveToolCallOn](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L196>)
+### func [ReserveToolCallOn](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L210>)
 
 ```go
 func ReserveToolCallOn(target any) (ToolCallReservation, error)
@@ -7609,7 +7728,7 @@ type ToolOfferHistory struct {
 ```
 
 <a name="NewToolOfferHistory"></a>
-### func [NewToolOfferHistory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L387>)
+### func [NewToolOfferHistory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L401>)
 
 ```go
 func NewToolOfferHistory() *ToolOfferHistory

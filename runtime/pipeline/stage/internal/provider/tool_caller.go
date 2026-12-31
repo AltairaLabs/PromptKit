@@ -163,7 +163,9 @@ func nestedCallsRun(msgs ...types.Message) []types.MessageToolCall {
 		if msgs[i].ToolResult == nil {
 			continue
 		}
-		for _, call := range msgs[i].NestedToolCalls() {
+		made := msgs[i].NestedToolCalls()
+		for i := range made {
+			call := &made[i]
 			if call.Ran {
 				ran = append(ran, types.MessageToolCall{ID: call.ID, Name: call.Name, Args: call.Args})
 			}

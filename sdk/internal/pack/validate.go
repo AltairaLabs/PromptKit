@@ -377,10 +377,10 @@ func checkStepSchemas(within []*composition.Step, resolve func(string) (json.Raw
 // checkGateSchema checks that each ${candidate.X} of a step's exit gate is in its
 // output_schema (RFC 0021 rule 3).
 func checkGateSchema(step *composition.Step, resolve func(string) (json.RawMessage, error)) error {
-	if step.Termination == nil || step.OutputSchema == "" || resolve == nil {
+	if step.OutputSchema == "" || resolve == nil {
 		return nil
 	}
-	paths := engine.CandidatePaths(step.Termination.Gate)
+	paths := engine.CandidatePaths(composition.GateOf(step))
 	if len(paths) == 0 {
 		return nil
 	}
@@ -394,8 +394,8 @@ func checkGateSchema(step *composition.Step, resolve func(string) (json.RawMessa
 	}
 	for _, path := range paths {
 		if !schemaHas(shape, path) {
-			return fmt.Errorf("termination.gate reads ${candidate.%s}, which is not in output_schema %q",
-				strings.Join(path, "."), step.OutputSchema)
+			return fmt.Errorf("%s reads ${candidate.%s}, which is not in output_schema %q",
+				composition.GateField(step), strings.Join(path, "."), step.OutputSchema)
 		}
 	}
 	return nil

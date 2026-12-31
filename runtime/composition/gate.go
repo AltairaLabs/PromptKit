@@ -16,16 +16,31 @@ const (
 
 // unsupportedGate is the finding for an exit gate in a runtime that does not run them: a
 // step that ended without its check would pass for one that had it.
-const unsupportedGate = "termination.gate is not supported by this runtime (RFC 0021)"
+const unsupportedGate = " is not supported by this runtime (RFC 0021)"
 
 // refPathRe matches a ${...} reference and captures its dotted path.
 var refPathRe = regexp.MustCompile(`\$\{\s*([a-zA-Z_][a-zA-Z0-9_.]*)\s*\}`)
 
-func gateOf(s *Step) *ExitGate {
-	if s == nil || s.Termination == nil {
+// GateOf is the exit gate of an agent step, or of a team step, which has it as a field of
+// its own (RFC 0022). It is nil for a step without one.
+func GateOf(s *Step) *ExitGate {
+	switch {
+	case s == nil:
+		return nil
+	case s.Kind == KindTeam:
+		return s.Gate
+	case s.Termination == nil:
 		return nil
 	}
 	return s.Termination.Gate
+}
+
+// GateField is the name of the field that has a step's gate, for messages.
+func GateField(s *Step) string {
+	if s.Kind == KindTeam {
+		return fieldGate
+	}
+	return "termination.gate"
 }
 
 // GatePaths are the paths of the references in a gate's args and pass, each as its
@@ -83,25 +98,25 @@ type gateCheck struct {
 // validateGate checks an agent step's exit gate (RFC 0021 rules 1 to 3). That a
 // ${candidate.X} is in the step's output_schema takes the schema: a loader checks it.
 func validateGate(c *gateCheck, avail Available, hostDefined *[]string, r *ValidationResult) {
-	g := gateOf(c.step)
-	if g == nil {
-		return
+	g, field := GateOf(c.step), GateField(c.step)
+	if g == nil || c.step.Kind == KindTeam && !avail.Supports.Teams {
+		return // a team that is refused as a whole needs no more findings
 	}
 	if !avail.Supports.Gates {
-		r.Errors = append(r.Errors, c.pfx+": "+unsupportedGate)
+		r.Errors = append(r.Errors, c.pfx+": "+field+unsupportedGate)
 		return
 	}
 	switch {
 	case g.Tool == "":
-		r.Errors = append(r.Errors, c.pfx+": termination.gate must declare tool")
+		r.Errors = append(r.Errors, c.pfx+": "+field+" must declare tool")
 	case !c.tools[g.Tool]:
 		*hostDefined = append(*hostDefined,
-			fmt.Sprintf("%s: termination.gate tool %q does not reference a valid tool", c.pfx, g.Tool))
+			fmt.Sprintf("%s: %s tool %q does not reference a valid tool", c.pfx, field, g.Tool))
 	}
 	if g.Pass == nil {
-		r.Errors = append(r.Errors, c.pfx+": termination.gate must declare pass")
+		r.Errors = append(r.Errors, c.pfx+": "+field+" must declare pass")
 	} else {
-		validatePredicate(c.pfx+": termination.gate.pass", g.Pass, r)
+		validatePredicate(c.pfx+": "+field+".pass", g.Pass, r)
 	}
 	for _, path := range refPaths(g.Args) {
 		c.checkRef("args", path, r)
@@ -114,7 +129,7 @@ func validateGate(c *gateCheck, avail Available, hostDefined *[]string, r *Valid
 // checkRef checks one reference in a gate's args or pass.
 func (c *gateCheck) checkRef(where string, path []string, r *ValidationResult) {
 	fail := func(why string) {
-		finding := fmt.Sprintf("%s: termination.gate %s reads ${%s}, %s", c.pfx, where, strings.Join(path, "."), why)
+		finding := fmt.Sprintf("%s: %s %s reads ${%s}, %s", c.pfx, GateField(c.step), where, strings.Join(path, "."), why)
 		if !slices.Contains(r.Errors, finding) {
 			r.Errors = append(r.Errors, finding)
 		}
@@ -142,7 +157,7 @@ func (c *gateCheck) checkRef(where string, path []string, r *ValidationResult) {
 // references, in a composition that has a gate (RFC 0021 rule 4).
 func validateGateNames(name string, c *Composition, r *ValidationResult) {
 	gated := false
-	EachStep(c, func(s *Step) { gated = gated || gateOf(s) != nil })
+	EachStep(c, func(s *Step) { gated = gated || GateOf(s) != nil })
 	if !gated {
 		return
 	}

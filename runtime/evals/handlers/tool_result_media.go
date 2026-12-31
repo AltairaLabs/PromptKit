@@ -52,7 +52,8 @@ func parseMediaMatch(params map[string]any) (mediaMatch, string) {
 // count returns how many media parts and presented outputs of the calls m
 // looks at it matches, and the first tool that had one.
 func (m mediaMatch) count(calls []evals.ToolCallRecord) (n int, tool string) {
-	for _, tc := range calls {
+	for i := range calls {
+		tc := &calls[i]
 		if m.tool != "" && tc.ToolName != m.tool {
 			continue
 		}
@@ -67,7 +68,7 @@ func (m mediaMatch) count(calls []evals.ToolCallRecord) (n int, tool string) {
 
 // countCall returns how many of one call's media parts and presented outputs
 // m matches.
-func (m mediaMatch) countCall(tc evals.ToolCallRecord) int {
+func (m mediaMatch) countCall(tc *evals.ToolCallRecord) int {
 	found := 0
 	if m.filename == nil { // a media part has no filename to match
 		for _, p := range extractContentParts(tc.Result) {

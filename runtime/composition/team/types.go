@@ -206,6 +206,8 @@ const (
 	// EventGate is about the gate of its proposal. With Gate it did not pass, as Output says.
 	// Otherwise it was decided, as Call says, or cut off: the member is to go on with it.
 	EventGate EventKind = "gate"
+	// EventMessage is a person's Message, which the host passed on to this member alone.
+	EventMessage EventKind = "message"
 )
 
 // Event is something a member has to be told.
@@ -219,6 +221,10 @@ type Event struct {
 	Output json.RawMessage `json:"output,omitempty"`
 	Gate   GateOutcome     `json:"gate,omitempty"`
 	Reason string          `json:"reason,omitempty"`
+	// Message is as the host gave it, and ID that of the DoMessage command. A member that was
+	// cut off is given it again, with the same ID.
+	Message json.RawMessage `json:"message,omitempty"`
+	ID      string          `json:"id,omitempty"`
 }
 
 // EndKind is how a team ended.

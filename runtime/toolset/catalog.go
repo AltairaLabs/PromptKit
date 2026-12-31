@@ -156,6 +156,26 @@ func (c *Catalog) WithHostTools(host, hostMCP []*tools.ToolDescriptor) *Catalog 
 	return build(src, c.templates)
 }
 
+// WithCapability returns a catalog built from the same sources as c, with capab
+// in place of any capability of its name. The others' templates are those c was
+// built with. c is not changed.
+func (c *Catalog) WithCapability(capab capability.Capability) (*Catalog, error) {
+	ds, err := capab.Tools(c.src.Config)
+	if err != nil {
+		return nil, fmt.Errorf("toolset: capability %s: %w", capab.Name(), err)
+	}
+	src := c.src
+	src.Capabilities = nil
+	var templates [][]*tools.ToolDescriptor
+	for i, other := range c.src.Capabilities {
+		if other != nil && other.Name() != capab.Name() {
+			src.Capabilities, templates = append(src.Capabilities, other), append(templates, c.templates[i])
+		}
+	}
+	src.Capabilities = append(src.Capabilities, capab)
+	return build(src, append(templates, ds)), nil
+}
+
 // build builds a catalog from src, with templates as each capability's Tools
 // result.
 func build(src Sources, templates [][]*tools.ToolDescriptor) *Catalog {

@@ -43,7 +43,10 @@ type ToolRunnerConfig struct {
 	// (ProviderConfig.CallOrigin).
 	Origin tools.CallOrigin
 	// CallPlace is ProviderConfig.CallPlace.
-	CallPlace    string
+	CallPlace string
+	// CallLog and EndsTurn are ProviderConfig's.
+	CallLog      CallLog
+	EndsTurn     func(results []types.Message) bool
 	ToolGrants   func() []string
 	DescribeTool func(*tools.ToolDescriptor) *tools.ToolDescriptor
 }
@@ -342,6 +345,10 @@ func (r *ToolRunner) runToolCalls(
 	defer core.KeepIdleAlive(ctx)()
 
 	resultSlots := make([]toolCallResult, len(toolCalls))
+	logged, err := r.logStarting(ctx, toolCalls, rr, refused)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(r.getMaxParallelToolCalls())
@@ -367,20 +374,20 @@ func (r *ToolRunner) runToolCalls(
 			}
 		}
 
-		ref := rr
-		ref.place = fmt.Sprintf("%s%d.%d", r.Config.CallPlace, rr.Round, idx+1)
+		ref := r.placed(rr, idx)
 		g.Go(func() error {
 			result := r.runRoundCall(gctx, toolCall, ref, refused)
 			// However it was answered (the blocklist, a hook or the refusal), a
 			// call the round refuses did not run, and no budget counts it.
 			_, result.unavailable = refused.refusal(toolCall.Name)
 			result.index = idx
+			logErr := r.logEnded(ctx, logged, &result)
 			resultSlots[idx] = result // each goroutine writes its own slot
-			return nil
+			return logErr
 		})
 	}
 
-	// errgroup goroutines always return nil, so this only errors on ctx cancel.
+	// A call's failure is its result: this errors only when a call could not be logged.
 	if err := g.Wait(); err != nil {
 		gate.releaseAll()
 		return nil, nil, err
@@ -1229,6 +1236,21 @@ func (r *ToolRunner) NewTurn(history []types.Message, maxRounds int) *ToolTurn {
 	return t
 }
 
+// turnStart is the position of the message the current turn began with, or -1, and how
+// many calls of an exit gate came after it.
+func turnStart(history []types.Message) (start, gates int) {
+	for i := len(history) - 1; i >= 0; i-- {
+		switch {
+		case history[i].Role != core.RoleUser:
+		case history[i].Meta[types.MetaGateOutput] != nil:
+			gates++
+		default: // a user's, or what woke a member of a team
+			return i, gates
+		}
+	}
+	return -1, gates
+}
+
 // countTurnCalls counts toward the per-turn cap the calls the current turn
 // made before this tool loop: those of the assistant messages after the
 // turn's user message. A call
@@ -1237,17 +1259,8 @@ func (r *ToolRunner) NewTurn(history []types.Message, maxRounds int) *ToolTurn {
 // it. The calls their tools made count as well, and so do those of a composition step's
 // exit gate that did not pass.
 func (t *ToolTurn) countTurnCalls(history []types.Message) {
-	start := -1
-	for i := len(history) - 1; i >= 0; i-- {
-		if history[i].Role == core.RoleUser {
-			if history[i].Meta[types.MetaGateOutput] != nil {
-				t.toolCallsExecuted++ // an exit gate's call, in the middle of the turn
-				continue
-			}
-			start = i
-			break
-		}
-	}
+	start, gates := turnStart(history)
+	t.toolCallsExecuted += gates
 	if start < 0 {
 		return
 	}
@@ -1414,6 +1427,14 @@ func (t *ToolTurn) runRound(
 		out.OfferExhausted = true
 	}
 	out.Stop, out.Err = t.roundStop(append(plan.rest(), nestedCallsRun(results...)...), held, refused, rr)
+	return t.endedBy(results, out)
+}
+
+// endedBy is out, with the turn over if ProviderConfig.EndsTurn has it that results end it.
+func (t *ToolTurn) endedBy(results []types.Message, out RoundOutcome) RoundOutcome {
+	if ends := t.r.Config.EndsTurn; ends != nil && ends(results) {
+		out.Stop, out.Err = true, nil
+	}
 	return out
 }
 

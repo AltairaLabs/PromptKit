@@ -1167,21 +1167,47 @@ func (p *Pack) stepPromptWarnings() []string {
 	var warnings []string
 	for _, name := range slices.Sorted(maps.Keys(p.Compositions)) {
 		composition.EachStep(p.Compositions[name], func(s *composition.Step) {
-			if pr := p.Prompts[s.PromptTask]; pr != nil {
-				at := fmt.Sprintf("compositions[%q].steps[%q]", name, s.ID)
-				warnings = append(warnings, p.stepPromptFindings(at, s, pr)...)
+			at := fmt.Sprintf("compositions[%q].steps[%q]", name, s.ID)
+			for _, task := range composition.PromptTasks(s) {
+				pr := p.Prompts[task]
+				if pr == nil {
+					continue
+				}
+				warnings = append(warnings, p.stepPromptFindings(at, s, task, pr)...)
+				if s.Kind == composition.KindTeam {
+					warnings = append(warnings, roleFindings(at, s, task, pr)...)
+				}
 			}
 		})
 	}
 	return warnings
 }
 
-// stepPromptFindings are the warnings for one step, which runs pr.
-func (p *Pack) stepPromptFindings(at string, s *composition.Step, pr *PackPrompt) []string {
+// roleFindings are the warnings for a role of a team (RFC 0022, validation rules 6 and 7).
+func roleFindings(at string, s *composition.Step, role string, pr *PackPrompt) []string {
+	var warnings []string
+	if pr.Description == "" {
+		warnings = append(warnings, fmt.Sprintf("%s: role %q has no description, and members choose roles by it", at, role))
+	}
+	goal, _ := composition.StepInputValue(s).(map[string]any)
+	for _, v := range pr.Variables {
+		if v == nil || !v.Required || v.Binding != nil {
+			continue
+		}
+		if _, filled := goal[v.Name]; !filled {
+			warnings = append(warnings, fmt.Sprintf(
+				"%s: prompt %q requires the variable %q, which goal does not fill", at, role, v.Name))
+		}
+	}
+	return warnings
+}
+
+// stepPromptFindings are the warnings for one step, which runs pr, the prompt task.
+func (p *Pack) stepPromptFindings(at string, s *composition.Step, task string, pr *PackPrompt) []string {
 	var warnings []string
 	for _, placeholder := range p.undeclaredPlaceholders(pr) {
 		warnings = append(warnings, fmt.Sprintf("%s: prompt %q has the placeholder {{%s}}, "+
-			"but declares no variable %q", at, s.PromptTask, placeholder, placeholder))
+			"but declares no variable %q", at, task, placeholder, placeholder))
 	}
 	if pr.ToolPolicy == nil {
 		return warnings
@@ -1189,7 +1215,7 @@ func (p *Pack) stepPromptFindings(at string, s *composition.Step, pr *PackPrompt
 	for _, tool := range s.Tools {
 		if slices.Contains(pr.ToolPolicy.Blocklist, tool) {
 			warnings = append(warnings, fmt.Sprintf(
-				"%s: tool %q is on the blocklist of prompt %q, so the step does not get it", at, tool, s.PromptTask))
+				"%s: tool %q is on the blocklist of prompt %q, so the step does not get it", at, tool, task))
 		}
 	}
 	return warnings

@@ -36,7 +36,8 @@ func (h *AgentNotInvokedHandler) Eval(
 	}
 
 	var called []string
-	for _, tc := range evalCtx.ToolCalls {
+	for i := range evalCtx.ToolCalls {
+		tc := &evalCtx.ToolCalls[i]
 		if forbiddenSet[tc.ToolName] {
 			called = append(called, tc.ToolName)
 		}

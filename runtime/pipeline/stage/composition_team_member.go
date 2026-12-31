@@ -1,0 +1,485 @@
+package stage
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamtools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+)
+
+// TeamReply is what a member of a team replied before it pauses
+// (CompositionExecutorDeps.TeamReply).
+type TeamReply struct {
+	// Team is the ID of the team on its board.
+	Team string
+	// Member is the member's ID, "lead-1", and Role the prompt it runs.
+	Member string
+	Role   string
+	// Text is what it said. It may be empty: a member can wait without a word.
+	Text string
+	// Messages are the IDs of the messages it was given since its last reply.
+	Messages []string
+}
+
+// TeamMessage is a person's message to a member of a team, as the host gave it to the board
+// (CompositionExecutorDeps.TeamMessage).
+type TeamMessage struct {
+	// Team is the ID of the team on its board, and Member that of the member.
+	Team   string
+	Member string
+	// ID is the message's: that of its team.DoMessage command.
+	ID string
+	// Message is the command's.
+	Message json.RawMessage
+}
+
+// metaTeamMessages is the Message.Meta key of what people said to a member: the IDs of their
+// messages, each as a JSON string and a line end.
+const metaTeamMessages = "_team_messages"
+
+// teamMember is a member of a team as this process runs it. One goroutine at a time uses it.
+type teamMember struct {
+	team   *teamRun
+	id     string
+	role   string
+	number int // of its start
+	turns  int // of its loop since then
+
+	transcript []types.Message // of its whole life
+	unanswered []string        // the messages it was given since it last replied
+}
+
+func (r *teamRun) newMember(due *team.Due) *teamMember {
+	return &teamMember{team: r, id: due.Member, role: due.Role}
+}
+
+func (m *teamMember) organizes() bool {
+	step := m.team.attempt.Step
+	return m.id == m.team.lead() || step.Organize != nil && *step.Organize == team.OrganizeSelf
+}
+
+// apply gives the board a command of the member's runner, named by what.
+func (m *teamMember) apply(ctx context.Context, what string, cmd *team.Command) (*team.Result, error) {
+	cmd.ID = fmt.Sprintf("%s/%s/%d.%d/%s", m.team.id, m.id, m.number, m.turns, what)
+	cmd.Member, cmd.Number = m.id, m.number
+	res, boardErr := m.team.board.Apply(ctx, m.team.id, cmd)
+	if err := hostError(ctx, boardErr); err != nil {
+		return nil, err
+	}
+	if res.Refused != "" && cmd.Kind != team.DoStart {
+		return nil, fmt.Errorf("%w: %s", errLeft, res.Refused) // the only thing they are refused for
+	}
+	return res, nil
+}
+
+// errLeft stops a member that has left the team while it ran.
+var errLeft = errors.New("the member has left the team")
+
+// hostError is the error of something a host gave the team, as a member is stopped with it:
+// one of the host's own means that the team cannot be run on.
+func hostError(ctx context.Context, err error) error {
+	switch {
+	case ctx.Err() != nil:
+		return errors.Join(err, ctx.Err())
+	case err == nil, isOver(err):
+		return err
+	}
+	return &boardError{err: err}
+}
+
+// run starts a member whose last start was after, and runs its loop until it pauses, or the
+// team ends.
+func (m *teamMember) run(ctx context.Context, after int) error {
+	m.number, m.turns = after, 0
+	res, err := m.apply(ctx, "start", &team.Command{Kind: team.DoStart})
+	if err != nil || res.Refused != "" {
+		return err // it has nothing to do any more
+	}
+	m.number = res.Number
+	told := res.Delivery
+	for {
+		news, err := m.news(ctx, told)
+		if err != nil {
+			return err
+		}
+		m.turns++ // before the pause below, which is another each time
+		if len(news) > 0 {
+			var done bool
+			if done, err = m.untilItWaits(ctx, news); done || err != nil {
+				return err
+			}
+		} // or else what it was woken for is gone
+		if res, err = m.apply(ctx, "pause", &team.Command{Kind: team.DoPause}); err != nil {
+			return err
+		}
+		if told = res.Delivery; told == nil {
+			return nil
+		}
+	}
+}
+
+// untilItWaits runs the member's loop with news, and again for as long as the gate does not
+// pass what it proposes. done is set when the team has ended.
+func (m *teamMember) untilItWaits(ctx context.Context, news []types.Message) (done bool, err error) {
+	for ; ; m.turns++ {
+		turn := &memberTurn{member: m, transcript: m.transcript, news: news}
+		deps, step := m.deps(), m.step()
+		reply, transcript, err := deps.execLLM(ctx, step, m.team.attempt.Input, &llmAttempt{member: turn})
+		if err != nil {
+			return false, err
+		}
+		m.transcript = transcript
+		switch turn.finish {
+		case teamtools.StatusFinished, statusRetired:
+			return true, m.reply(ctx, reply)
+		case teamtools.StatusChecking:
+			feedback, err := m.gate(ctx)
+			if err != nil {
+				return true, err
+			}
+			if feedback == nil {
+				return true, m.reply(ctx, reply)
+			}
+			news = []types.Message{*feedback}
+		default:
+			return false, m.reply(ctx, reply)
+		}
+	}
+}
+
+// deps are the step's for a turn of this member.
+func (m *teamMember) deps() CompositionExecutorDeps {
+	own := *m.team.deps
+	own.CallOrigin.StepAttempt = m.team.id + "/" + m.id
+	own.CallOrigin.Member = tools.MemberOrigin{Team: m.team.id, ID: m.id, Role: m.role, Number: m.number}
+	own.member = &capability.TeamMember{ID: m.id, Role: m.role, Organizes: m.organizes()}
+	if name := m.team.attempt.Step.OutputSchema; name != "" && own.SchemaResolver != nil {
+		own.member.OutputSchema, _ = own.SchemaResolver(name) // the pack was checked for it
+	}
+	return own
+}
+
+// step is the member as an agent step of its own. Its ID is the key of a mock's replies.
+func (m *teamMember) step() *composition.Step {
+	return &composition.Step{ID: m.team.attempt.Step.ID + "/" + m.id, Kind: composition.KindAgent, PromptTask: m.role}
+}
+
+// reply hands over what the member said before it pauses.
+func (m *teamMember) reply(ctx context.Context, said json.RawMessage) error {
+	var text string
+	_ = json.Unmarshal(said, &text) // of a step without output_schema, so it is a string
+	hand := m.team.deps.TeamReply
+	if hand != nil && (text != "" || len(m.unanswered) > 0) {
+		if err := hand(ctx, &TeamReply{
+			Team: m.team.id, Member: m.id, Role: m.role, Text: text, Messages: m.unanswered,
+		}); err != nil {
+			return hostError(ctx, fmt.Errorf("handing over a reply: %w", err))
+		}
+	}
+	m.unanswered = nil
+	return nil
+}
+
+// gate puts the output the member proposed, as the board took it, to the step's gate. It
+// returns what to tell the member when it has not passed, and nil when the team has ended.
+func (m *teamMember) gate(ctx context.Context) (*types.Message, error) {
+	r := m.team
+	r.mu.Lock()
+	r.gates++
+	n, output := r.gates, r.output
+	r.mu.Unlock()
+	verdict, err := r.deps.runGate(ctx, r.attempt, nil, output, n)
+	cmd := &team.Command{Kind: team.DoGate, Gate: team.GatePassed}
+	var final engine.NonRetryable
+	switch {
+	case err != nil && (endsTeam(err) || ctx.Err() != nil):
+		return nil, err
+	case err != nil:
+		r.cause("", err)
+		cmd.Gate, cmd.Reason = team.GateError, err.Error()
+		if errors.As(err, &final) && final.NonRetryable() {
+			cmd.Gate = team.GateDenied
+		}
+	case !verdict.passed:
+		cmd.Gate, cmd.Output = team.GateFailed, json.RawMessage(verdict.text)
+		if !json.Valid(cmd.Output) {
+			cmd.Output, _ = json.Marshal(verdict.text)
+		}
+	}
+	if _, err := m.apply(ctx, "gate", cmd); err != nil || cmd.Gate != team.GateFailed {
+		return nil, err
+	}
+	return verdict.feedback(r.attempt.Gate), nil
+}
+
+// teamNews is what a member is told of its team, as JSON in a user message.
+type teamNews struct {
+	You    *teamPlace       `json:"you,omitempty"` // the first time
+	Tasks  []string         `json:"tasks,omitempty"`
+	Events []team.Event     `json:"events,omitempty"`
+	Posts  []teamtools.Post `json:"posts,omitempty"` // those the others name
+}
+
+// teamPlace is a member's place in the team.
+type teamPlace struct {
+	ID       string       `json:"id"`
+	Role     string       `json:"role"`
+	Members  []teamFellow `json:"members"`
+	Organize []team.Role  `json:"roles_you_can_add,omitempty"`
+}
+
+type teamFellow struct {
+	ID   string `json:"id"`
+	Role string `json:"role"`
+}
+
+// news is what the member is told as the messages its loop goes on with: what is new in the
+// team, and then the messages of people, which are not marked as the runtime's.
+func (m *teamMember) news(ctx context.Context, told *team.Delivery) ([]types.Message, error) {
+	var news teamNews
+	var people []types.Message
+	for i := range told.Events {
+		e := &told.Events[i]
+		if e.Kind != team.EventMessage {
+			news.Events = append(news.Events, *e)
+			continue
+		}
+		msg, err := m.personal(ctx, e)
+		if err != nil {
+			return nil, err
+		}
+		if msg != nil {
+			people = append(people, *msg)
+		}
+	}
+	first := len(m.transcript) == 0
+	if first {
+		news.You, news.Tasks = m.place(told), told.Tasks
+	}
+	if !first && len(news.Events) == 0 {
+		return people, nil
+	}
+	var err error
+	if news.Posts, err = m.posts(ctx, &news); err != nil {
+		return nil, err
+	}
+	return append([]types.Message{{
+		Role: core.RoleUser, Content: jsonText(news), Meta: map[string]any{types.MetaTeamDelivery: true},
+	}}, people...), nil
+}
+
+// personal is a person's message to the member, or nil when it is gone, or the member has it
+// already: it was cut off after it was given it.
+func (m *teamMember) personal(ctx context.Context, e *team.Event) (*types.Message, error) {
+	id := jsonText(e.ID) + "\n"
+	known := slices.ContainsFunc(m.transcript, func(msg types.Message) bool {
+		ids, _ := msg.Meta[metaTeamMessages].(string)
+		return strings.Contains("\n"+ids, "\n"+id)
+	})
+	msg := &types.Message{Role: core.RoleUser, Meta: map[string]any{metaTeamMessages: id}}
+	if !known {
+		if look := m.team.deps.TeamMessage; look == nil {
+			msg.Parts = []types.ContentPart{types.NewTextPart(stepInputToText(e.Message))}
+		} else {
+			parts, err := look(ctx, &TeamMessage{Team: m.team.id, Member: m.id, ID: e.ID, Message: e.Message})
+			if err != nil {
+				return nil, hostError(ctx, fmt.Errorf("looking up a message: %w", err))
+			}
+			msg.Parts = parts
+		}
+		if len(msg.Parts) == 0 {
+			return nil, nil //nolint:nilnil // it is gone
+		}
+	}
+	if !slices.Contains(m.unanswered, e.ID) {
+		m.unanswered = append(m.unanswered, e.ID)
+	}
+	if known {
+		return nil, nil //nolint:nilnil // it has it
+	}
+	return msg, nil
+}
+
+func (m *teamMember) place(told *team.Delivery) *teamPlace {
+	place := &teamPlace{ID: m.id, Role: m.role}
+	for i := range told.Members {
+		place.Members = append(place.Members, teamFellow{ID: told.Members[i].ID, Role: told.Members[i].Role})
+	}
+	if m.organizes() && told.Team != nil {
+		place.Organize = told.Team.Roles
+	}
+	return place
+}
+
+// posts are those that news names, so that the member need not read them first.
+func (m *teamMember) posts(ctx context.Context, news *teamNews) ([]teamtools.Post, error) {
+	ids := slices.Clone(news.Tasks)
+	for i := range news.Events {
+		if id := news.Events[i].Post; id != "" && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	found, boardErr := m.team.board.Read(
+		ctx, m.team.id, team.Reader{Member: m.id, Number: m.number}, &team.Query{IDs: ids})
+	if err := hostError(ctx, boardErr); err != nil {
+		return nil, err
+	}
+	return teamtools.Posts(found), nil
+}
+
+// memberTurn is one run of a member's loop.
+type memberTurn struct {
+	member     *teamMember
+	transcript []types.Message // before it
+	news       []types.Message
+	finish     string // the status of the team__finish that ended it, or statusRetired
+}
+
+// statusRetired is the end of the turn of a member that has retired itself.
+const statusRetired = "retired"
+
+// configure has the provider stage run the loop of a member.
+func (t *memberTurn) configure(cfg *ProviderConfig) {
+	cfg.CallPlace = strconv.Itoa(t.member.number) + "." + strconv.Itoa(t.member.turns) + "."
+	cfg.CallLog = &memberCalls{member: t.member}
+	cfg.EndsTurn = t.ends
+}
+
+// ends reports whether a round ends the loop: the member waits, or its output was taken.
+func (t *memberTurn) ends(results []types.Message) bool {
+	waits := false
+	for i := range results {
+		res := results[i].ToolResult
+		if res == nil || res.Error != "" {
+			continue
+		}
+		switch res.Name {
+		case teamtools.WaitTool:
+			waits = true
+		case teamtools.FinishTool:
+			var is struct {
+				Status string `json:"status"`
+			}
+			_ = json.Unmarshal([]byte(res.GetTextContent()), &is) // the tool's own
+			t.finish = is.Status
+		case teamtools.RetireTool:
+			var out struct {
+				Member string `json:"member"`
+			}
+			_ = json.Unmarshal([]byte(res.GetTextContent()), &out) // the tool's own
+			if out.Member == t.member.id && t.finish == "" {
+				t.finish = statusRetired
+			}
+		}
+	}
+	return waits || t.finish != ""
+}
+
+// input is the turn's: what the member's conversation holds, and what is new. A member that
+// has none begins with the goal, as goal has it.
+//
+// What people said comes last and in one message, the goal too: an input guardrail reads the
+// last message, and has to have all of it.
+func (t *memberTurn) input(goal *types.Message) []StreamElement {
+	var elems []StreamElement
+	for i := range t.transcript {
+		msg := t.transcript[i]
+		msg.Source = core.SourceStateStore
+		elem := NewMessageElement(&msg)
+		elem.Meta.FromHistory = true
+		elems = append(elems, elem)
+	}
+	var people []types.Message
+	if len(t.transcript) == 0 && goal.Content != "" {
+		people = append(people, *goal)
+	}
+	for i := range t.news {
+		if msg := &t.news[i]; msg.FromRuntime() {
+			elems = append(elems, NewMessageElement(msg))
+		} else {
+			people = append(people, *msg)
+		}
+	}
+	if len(people) > 0 {
+		elems = append(elems, NewMessageElement(asOne(people)))
+	}
+	return elems
+}
+
+// asOne is what people said, as one message.
+func asOne(people []types.Message) *types.Message {
+	if len(people) == 1 {
+		return &people[0]
+	}
+	said := types.Message{Role: core.RoleUser}
+	ids := ""
+	for i := range people {
+		parts := people[i].Parts
+		if len(parts) == 0 {
+			parts = []types.ContentPart{types.NewTextPart(people[i].Content)}
+		}
+		if i > 0 {
+			said.Parts = append(said.Parts, types.NewTextPart("\n\n"))
+		}
+		said.Parts = append(said.Parts, parts...)
+		more, _ := people[i].Meta[metaTeamMessages].(string)
+		ids += more
+	}
+	said.Meta = map[string]any{metaTeamMessages: ids}
+	return &said
+}
+
+// memberCalls has the board keep a member's tool calls, so that posts can cite them. Its
+// calls to the team's own tools are not among them.
+type memberCalls struct{ member *teamMember }
+
+// Starting implements CallLog.
+func (c *memberCalls) Starting(ctx context.Context, calls []tools.ToolCall) ([]string, error) {
+	ids := make([]string, len(calls))
+	var starting []team.Call
+	var at []int
+	for i := range calls {
+		if !strings.HasPrefix(calls[i].Name, composition.TeamToolPrefix) {
+			starting, at = append(starting, team.Call{Tool: calls[i].Name, Status: team.CallStarted}), append(at, i)
+		}
+	}
+	if len(starting) == 0 {
+		return ids, nil
+	}
+	res, err := c.member.apply(ctx, "calls-"+calls[at[0]].Origin.CallKey, &team.Command{
+		Kind: team.DoCalls, Calls: starting,
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i, id := range res.Calls {
+		ids[at[i]] = id
+	}
+	return ids, nil
+}
+
+// Ended implements CallLog.
+func (c *memberCalls) Ended(ctx context.Context, id string, end CallEnd) error {
+	status := map[CallEnd]team.CallStatus{
+		CallReturned: team.CallReturned, CallDenied: team.CallDenied, CallHeld: team.CallHeld,
+	}[end]
+	_, err := c.member.apply(ctx, id+"-"+string(end), &team.Command{
+		Kind: team.DoCalls, Calls: []team.Call{{ID: id, Status: status}},
+	})
+	return err
+}

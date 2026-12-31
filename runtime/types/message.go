@@ -276,6 +276,16 @@ const MetaCallIgnored = "_call_ignored"
 // output of an agent step's exit gate that did not pass (RFC 0021).
 const MetaGateOutput = "_gate_output"
 
+// MetaTeamDelivery is the Message.Meta key marking a user message that no user wrote: what
+// a member of a team is told of the team (RFC 0022).
+const MetaTeamDelivery = "_team_delivery"
+
+// FromRuntime reports whether a message with the user role was written by the runtime, and
+// not by a user: MetaGateOutput or MetaTeamDelivery marks it.
+func (m *Message) FromRuntime() bool {
+	return m.Meta[MetaGateOutput] != nil || m.Meta[MetaTeamDelivery] != nil
+}
+
 // metaGateCalls is the Message.Meta key of GateCalls (JSON text).
 const metaGateCalls = "_gate_calls"
 
@@ -372,6 +382,21 @@ type NestedToolCall struct {
 	// Gate marks the call of a composition step's exit gate (RFC 0021), which the runtime
 	// makes to check the step's work. Tool checks leave it out: it is not the agent's.
 	Gate bool `json:"gate,omitempty"`
+	// MadeBy is what made the call, when that was a composition.
+	MadeBy *CallMaker `json:"made_by,omitempty"`
+}
+
+// CallMaker is what made a tool call in a composition.
+type CallMaker struct {
+	// Step is the path of the step, "builds[api]".
+	Step string `json:"step"`
+	// Member is the member that made it in a step that is a team (RFC 0022), "worker-2",
+	// and Role the prompt the member runs. Both are empty in other steps.
+	Member string `json:"member,omitempty"`
+	Role   string `json:"role,omitempty"`
+	// Call is the ID the team's board gave the call, "worker-2/call-3", which posts cite
+	// it by. It is empty for a call that posts cannot cite.
+	Call string `json:"call,omitempty"`
 }
 
 // NestedToolCalls returns the calls the tool this message is the result of made to

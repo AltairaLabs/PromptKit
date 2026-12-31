@@ -515,6 +515,19 @@ type CallOrigin struct {
 	// after an approval: a tool that is given one twice can tell a repeat. A retry of the
 	// step makes new calls, with other keys. Empty outside a composition.
 	CallKey string
+	// Member is the member of a team that makes the call. Empty outside a team.
+	Member MemberOrigin
+}
+
+// MemberOrigin is the member of a team (RFC 0022) that a call is made by.
+type MemberOrigin struct {
+	// Team names the team, one execution of a team step.
+	Team string
+	// ID is the member's, "worker-2", and Role the prompt it runs.
+	ID   string
+	Role string
+	// Number counts the times the member was started.
+	Number int
 }
 
 // ForCall is o for one call of the step attempt that StepAttempt names: it sets
