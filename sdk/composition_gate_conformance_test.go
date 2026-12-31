@@ -34,7 +34,7 @@ const gateFixtures = "../runtime/composition/engine/testdata/conformance/exit-ga
 type gateTurn struct {
 	Reply any    `yaml:"reply"`
 	Calls string `yaml:"calls"`
-	Gate  struct {
+	Gate  *struct {
 		Output any  `yaml:"output"`
 		Error  bool `yaml:"error"`
 		Denied bool `yaml:"denied"`
@@ -122,7 +122,7 @@ func (r *gateRun) PredictWithTools(
 	if n == 0 {
 		names, _ := offered.([]string)
 		r.first[id] = &modelCall{System: req.System, User: req.Messages[0].GetContent(), Tools: names}
-	} else if before := r.fx.Turns[id][n-1].Gate; !before.Error {
+	} else if before := r.fx.Turns[id][n-1].Gate; before != nil && !before.Error {
 		// The model has what the gate said of its last reply.
 		want, err := json.Marshal(before.Output)
 		assert.NoError(r.t, err)
@@ -161,6 +161,10 @@ func (r *gateRun) runTests(_ context.Context, call ToolCall) (any, error) {
 	assert.True(r.t, strings.HasPrefix(call.CallKey, call.StepAttempt+"/"), "the call key %q", call.CallKey)
 	assert.NotContains(r.t, r.keys, call.CallKey, "another call has this call key")
 	r.keys = append(r.keys, call.CallKey)
+	if turn.Gate == nil {
+		assert.Fail(r.t, "the gate ran on a reply it must not check", id)
+		return nil, errors.New("no gate in this turn")
+	}
 	if turn.Gate.Error {
 		return nil, errors.New("the test runner broke")
 	}
@@ -169,7 +173,7 @@ func (r *gateRun) runTests(_ context.Context, call ToolCall) (any, error) {
 
 func (r *gateRun) held() bool {
 	for _, turns := range r.fx.Turns {
-		if slices.ContainsFunc(turns, func(turn gateTurn) bool { return turn.Gate.Held > 0 }) {
+		if slices.ContainsFunc(turns, func(turn gateTurn) bool { return turn.Gate != nil && turn.Gate.Held > 0 }) {
 			return true
 		}
 	}

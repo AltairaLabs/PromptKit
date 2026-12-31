@@ -1,0 +1,16 @@
+description: A reply that does not conform to output_schema fails the attempt, and the gate does not run. retry applies.
+pack: pack.yaml
+composition: gated_retry
+input: { task: Fix login. }
+turns:
+  build:
+    - { reply: { workdir: 7 } }
+    - { reply: { workdir: b }, gate: { output: { failed: 0 } } }
+expect:
+  status: succeeded
+  started: [build]
+  step_output: { build: { workdir: b } }
+  gate_calls:
+    build:
+      - { workdir: b }
+  attempts: { build: [failed, succeeded] }

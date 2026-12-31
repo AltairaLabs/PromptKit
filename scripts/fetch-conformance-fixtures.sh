@@ -15,7 +15,7 @@
 #
 set -euo pipefail
 
-COMMIT="07a5d0c2893cdad1b75535cdab8308396a3ec5c0"
+COMMIT="c653b8cad002d0004b3758d0a27d103f16eb2169"
 SUITES=(foreach durable-compositions step-prompts exit-gates)
 
 DEST="${1:-runtime/composition/engine/testdata/conformance}"
