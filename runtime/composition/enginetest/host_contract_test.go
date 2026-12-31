@@ -6,6 +6,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
@@ -41,6 +42,9 @@ type journal struct {
 
 // journalHost is the smallest host that keeps the contract. broken names a rule
 // it drops.
+// forgetsStarts is a host that does not say which attempts were started.
+const forgetsStarts = "does not say what was started"
+
 type journalHost struct {
 	journal *journal
 	broken  string
@@ -68,6 +72,12 @@ func (h *journalHost) Run(
 		defer h.journal.mu.Unlock()
 		switch {
 		case e.ended && e.failed != "":
+			if h.broken == forgetsStarts {
+				// The other iterations get ahead of the failure, on any machine.
+				h.journal.mu.Unlock()
+				time.Sleep(time.Millisecond)
+				h.journal.mu.Lock()
+			}
 			return nil, replayed{e}
 		case e.ended:
 			return e.output, nil
@@ -77,7 +87,7 @@ func (h *journalHost) Run(
 			return nil, engine.ErrInterrupted
 		}
 	}, nil)
-	if h.broken != "does not say what was started" {
+	if h.broken != forgetsStarts {
 		eng.SetStarted(func(key string) bool {
 			h.journal.mu.Lock()
 			defer h.journal.mu.Unlock()
@@ -160,7 +170,7 @@ func TestHostChecks_CatchABrokenHost(t *testing.T) {
 		"stores the wrong output":           {waits, failed, during, ends},
 		"runs an interrupted attempt again": {during, ends, cut},
 		"ignores the attempt number":        {failed, during, ends},
-		"does not say what was started":     {over},
+		forgetsStarts:                       {over},
 		"shares runs":                       {during, ends, apart},
 	} {
 		t.Run(broken, func(t *testing.T) {
