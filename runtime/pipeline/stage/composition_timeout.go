@@ -205,7 +205,26 @@ func (r *compositionRun) callDeadlines(open []*waitingCall) map[string]time.Time
 	return deadlines
 }
 
-// giveUpCalls takes back the approvals that steps which timed out waited for. It
+// giveUp notes calls that nobody waits for any more, and why, for giveUpCalls.
+func (r *compositionRun) giveUp(calls []waitingCall, why string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range calls {
+		call := calls[i]
+		call.gaveUp = why
+		r.expired = append(r.expired, call)
+	}
+}
+
+// failed forgets what giveUp noted in an execution that failed: the run waits as it did before.
+func (r *compositionRun) failed() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.expired = slices.DeleteFunc(r.expired, func(c waitingCall) bool { return c.gaveUp != "" })
+}
+
+// giveUpCalls takes back the approvals of calls that nobody waits for any more: those of
+// steps that timed out, and of teams that went on without them. It
 // returns results for the calls of theirs that held makes, as the history needs one for
 // every call.
 func (r *compositionRun) giveUpCalls(
@@ -221,7 +240,9 @@ func (r *compositionRun) giveUpCalls(
 			continue
 		}
 		result := types.NewTextToolResult(call.ID, call.Pending.ToolName, "")
-		result.Error = ErrStepTimedOut.Error()
+		if result.Error = call.gaveUp; result.Error == "" {
+			result.Error = ErrStepTimedOut.Error()
+		}
 		msg := types.NewToolResultMessage(result)
 		results = append(results, NewMessageElement(&msg))
 	}

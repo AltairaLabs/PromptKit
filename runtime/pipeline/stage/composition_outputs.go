@@ -230,14 +230,22 @@ func (deps CompositionExecutorDeps) madeBy(calls ...types.NestedToolCall) []type
 		return calls // of an executor without a run
 	}
 	for i := range calls {
-		by := types.CallMaker{Step: deps.step}
+		by := deps.maker()
 		if deps.member != nil {
-			by.Member, by.Role = deps.member.ID, deps.member.Role
 			by.Call, calls[i].Result = citedAs(calls[i].Result)
 		}
-		calls[i].MadeBy = &by
+		calls[i].MadeBy = by
 	}
 	return calls
+}
+
+// maker is the step, and the member of a team, that deps are for.
+func (deps CompositionExecutorDeps) maker() *types.CallMaker {
+	by := &types.CallMaker{Step: deps.step}
+	if deps.member != nil {
+		by.Member, by.Role = deps.member.ID, deps.member.Role
+	}
+	return by
 }
 
 // citedAs takes the ID that a CallLog put in front of a member's tool result off it: only

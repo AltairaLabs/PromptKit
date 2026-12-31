@@ -865,3 +865,24 @@ func TestTeam_AHostsPrompt(t *testing.T) {
 		assert.Equal(t, "You look for faults.", tt.model.asked["solve/worker-1"][0].System)
 	}
 }
+
+// The calls to the team's tools in one reply are done in the order they were made, so that
+// what they make has the same IDs every time.
+func TestTeam_CallsOfOneReplyAreInOrder(t *testing.T) {
+	const n = 8
+	posts := make([]string, n)
+	for i := range posts {
+		posts[i] = fmt.Sprintf(`{name: team__post, arguments: {type: question, body: "%d", cites: []}}`, i+1)
+	}
+	for range 30 {
+		tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), `
+      solve/lead-1:
+        - tool_calls: [`+strings.Join(posts, ", ")+`, {name: search, arguments: {}}]
+        - tool_calls: [{name: team__finish, arguments: {output: {answer: disk}}}]`+idleWorker, nil)
+		_, err := tt.run(t)
+		require.NoError(t, err)
+		for i := range n {
+			assert.Equal(t, fmt.Sprintf(`{"post_id":"lead-1/post-%d"}`, i+1), tt.calls[i].Result)
+		}
+	}
+}

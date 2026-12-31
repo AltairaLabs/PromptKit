@@ -230,7 +230,9 @@ type Post struct {
 	Holder    string          `json:"holder,omitempty"`
 	Revisions int             `json:"revisions,omitempty"`
 	Withdrawn bool            `json:"withdrawn,omitempty"`
-	Reason    string          `json:"reason,omitempty"`
+	// WithdrawnBy is "host" for a post that its author did not withdraw itself.
+	WithdrawnBy string `json:"withdrawn_by,omitempty"`
+	Reason      string `json:"reason,omitempty"`
 }
 
 // Posts are posts as members see them.
@@ -241,6 +243,9 @@ func Posts(found []team.Post) []Post {
 		posts[i] = Post{
 			ID: p.ID, Position: p.Position, Author: p.Author.ID, Type: p.Type, Body: p.Body, Cites: p.Cites,
 			Status: p.Status, Holder: p.Holder, Revisions: p.Revisions, Withdrawn: p.Withdrawn, Reason: p.Reason,
+		}
+		if p.WithdrawnBy != nil && p.WithdrawnBy.Kind == team.ByHost {
+			posts[i].WithdrawnBy = string(team.ByHost)
 		}
 		if posts[i].Author == "" {
 			posts[i].Author = string(p.Author.Kind)

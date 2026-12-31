@@ -343,7 +343,7 @@ func (c *Conversation) buildStreamMessage(message any, opts []SendOption) (*type
 	if err != nil {
 		return nil, nil, err
 	}
-	userMsg = withRunID(userMsg, sendCfg.compositionRunID)
+	userMsg = withRunID(userMsg, sendCfg)
 
 	// Add content parts to message
 	if partsErr := c.addContentParts(userMsg, sendCfg.parts); partsErr != nil {

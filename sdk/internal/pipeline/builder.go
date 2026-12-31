@@ -10,8 +10,10 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/audio/cueclip"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
@@ -239,6 +241,8 @@ type Config struct {
 	// StepExecutor runs a composition's steps instead of this process
 	// (stage.CompositionExecutorDeps.StepExecutor).
 	StepExecutor steps.Executor
+	// Team is what a composition's team steps run on. Nil is the runtime's defaults.
+	Team *TeamConfig
 
 	// Caller is who the conversation acts for (sdk.WithCaller). The provider
 	// stages put it on every tool call, tool hook request, provider hook
@@ -1090,6 +1094,10 @@ func buildCompositionStages(cfg *Config, turnState *stage.TurnState) []stage.Sta
 		// conversation's idle timeout, as the turn's own would be (#3047).
 		IdleTimeout: cfg.IdleTimeout,
 	}
+	if t := cfg.Team; t != nil {
+		deps.TeamBoard, deps.TeamPrompt, deps.TeamTools = t.Board, t.Prompt, t.Tools
+		deps.TeamReply, deps.TeamMessage = t.Reply, t.Message
+	}
 	name := cfg.CompositionName
 	if name == "" {
 		name = "composition"
@@ -1340,4 +1348,14 @@ func providerModel(p providers.Provider) string {
 		return ""
 	}
 	return p.Model()
+}
+
+// TeamConfig is what the team steps of a composition run on (RFC 0022): the fields of
+// stage.CompositionExecutorDeps whose names start with Team.
+type TeamConfig struct {
+	Board   team.Board
+	Prompt  func(m *capability.TeamMember) string
+	Tools   []string
+	Reply   func(ctx context.Context, r *stage.TeamReply) error
+	Message func(ctx context.Context, m *stage.TeamMessage) ([]types.ContentPart, error)
 }

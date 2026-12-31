@@ -161,14 +161,14 @@ func (m *teamMember) untilItWaits(ctx context.Context, news []types.Message) (do
 		turn := &memberTurn{member: m, transcript: m.transcript, news: news}
 		reply, err := m.turn(ctx, turn)
 		switch {
-		case err != nil || turn.held:
+		case err != nil || turn.held && turn.finish == "":
 			return false, err
 		case turn.finish == "":
 			return false, m.reply(ctx, reply)
 		case turn.finish != teamtools.StatusChecking:
 			return true, m.reply(ctx, reply)
 		}
-		feedback, err := m.gate(ctx)
+		feedback, err := m.gate(ctx, false)
 		switch {
 		case errors.Is(err, errGateHeld):
 			return false, nil
@@ -184,11 +184,12 @@ func (m *teamMember) untilItWaits(ctx context.Context, news []types.Message) (do
 // turn runs the member's loop once, and keeps its conversation. t.held is set when calls it
 // made wait for a decision.
 func (m *teamMember) turn(ctx context.Context, t *memberTurn) (json.RawMessage, error) {
-	own := m.deps()
+	own := m.deps(m.number)
 	deps, holds := m.holding(&own)
 	reply, transcript, err := deps.execLLM(ctx, m.step(), m.team.attempt.Input, &llmAttempt{member: t, holds: holds})
 	var pending *callsPendingError
 	if errors.As(err, &pending) {
+		t.ends(lastResults(transcript)) // a round with a call that waits does not ask
 		m.hold(pending, t.calls, transcript)
 		t.held = true
 		return nil, nil
@@ -200,10 +201,11 @@ func (m *teamMember) turn(ctx context.Context, t *memberTurn) (json.RawMessage, 
 }
 
 // deps are the step's for a turn of this member.
-func (m *teamMember) deps() CompositionExecutorDeps {
+func (m *teamMember) deps(number int) CompositionExecutorDeps {
 	own := *m.team.deps
-	own.CallOrigin.Member = tools.MemberOrigin{Team: m.team.id, ID: m.id, Role: m.role, Number: m.number}
+	own.CallOrigin.Member = tools.MemberOrigin{Team: m.team.id, ID: m.id, Role: m.role, Number: number}
 	own.member = &capability.TeamMember{ID: m.id, Role: m.role, Organizes: m.organizes()}
+	own.Emitter = own.Emitter.For(own.maker())
 	if name := m.team.attempt.Step.OutputSchema; name != "" && own.SchemaResolver != nil {
 		own.member.OutputSchema, _ = own.SchemaResolver(name) // the pack was checked for it
 	}
@@ -212,7 +214,10 @@ func (m *teamMember) deps() CompositionExecutorDeps {
 
 // step is the member as an agent step of its own. Its ID is the key of a mock's replies.
 func (m *teamMember) step() *composition.Step {
-	return &composition.Step{ID: m.team.attempt.Step.ID + "/" + m.id, Kind: composition.KindAgent, PromptTask: m.role}
+	return &composition.Step{
+		ID: m.team.attempt.Step.ID + "/" + m.id, Kind: composition.KindAgent,
+		PromptTask: m.role, Input: m.team.attempt.Step.Goal,
+	}
 }
 
 // teamPrompt is what a member's system prompt ends with, and "" for any other step.
@@ -273,18 +278,24 @@ func (m *teamMember) reply(ctx context.Context, said json.RawMessage) error {
 
 // gate puts the output the member proposed, as the board took it, to the step's gate. It
 // returns what to tell the member when it has not passed, and nil when the team has ended.
-func (m *teamMember) gate(ctx context.Context) (*types.Message, error) {
+//
+// approved is set for a gate whose call the host has approved already.
+func (m *teamMember) gate(ctx context.Context, approved bool) (*types.Message, error) {
 	r := m.team
 	r.mu.Lock()
 	r.gates++
 	n, output := r.gates, r.output
 	r.mu.Unlock()
 	deps, holds := r.deps.holding(r.runs, r.attempt.Key(), n)
+	if approved {
+		deps.ApprovalGate, deps.ApprovalChecker = nil, nil
+	}
 	verdict, err := deps.runGate(ctx, r.attempt, holds, output, n)
 	var pending *callsPendingError
 	if errors.As(err, &pending) {
 		call := pending.calls[0]
 		call.Member = m.id
+		call.Pending.Member, call.Pending.Step = m.id, r.attempt.Step.ID
 		r.wait(call)
 		if _, err = m.apply(ctx, "gate", &team.Command{Kind: team.DoGate, Gate: team.GateHeld}); err == nil {
 			err = errGateHeld
@@ -301,6 +312,11 @@ var errGateHeld = errors.New("the gate waits for a decision")
 func (m *teamMember) judge(ctx context.Context, verdict *gateVerdict, err error) (*types.Message, error) {
 	r := m.team
 	cmd := &team.Command{Kind: team.DoGate, Gate: team.GatePassed}
+	if err == nil {
+		if cmd.Output = json.RawMessage(verdict.text); !json.Valid(cmd.Output) {
+			cmd.Output, _ = json.Marshal(verdict.text)
+		}
+	}
 	var final engine.NonRetryable
 	switch {
 	case err != nil && (endsTeam(err) || ctx.Err() != nil):
@@ -312,10 +328,7 @@ func (m *teamMember) judge(ctx context.Context, verdict *gateVerdict, err error)
 			cmd.Gate = team.GateDenied
 		}
 	case !verdict.passed:
-		cmd.Gate, cmd.Output = team.GateFailed, json.RawMessage(verdict.text)
-		if !json.Valid(cmd.Output) {
-			cmd.Output, _ = json.Marshal(verdict.text)
-		}
+		cmd.Gate = team.GateFailed
 	}
 	if _, err := m.apply(ctx, "gate", cmd); err != nil || cmd.Gate != team.GateFailed {
 		return nil, err
@@ -350,15 +363,7 @@ func (m *teamMember) news(ctx context.Context, told *team.Delivery) ([]types.Mes
 	var news teamNews
 	var people []types.Message
 	for i := range told.Events {
-		e := &told.Events[i]
-		if asksToSettle(*e) {
-			continue // run does it
-		}
-		if e.Kind != team.EventMessage {
-			news.Events = append(news.Events, *e)
-			continue
-		}
-		msg, err := m.personal(ctx, e)
+		msg, err := m.take(ctx, &told.Events[i], &news)
 		if err != nil {
 			return nil, err
 		}
@@ -380,6 +385,30 @@ func (m *teamMember) news(ctx context.Context, told *team.Delivery) ([]types.Mes
 	return append([]types.Message{{
 		Role: core.RoleUser, Content: jsonText(news), Meta: map[string]any{types.MetaTeamDelivery: true},
 	}}, people...), nil
+}
+
+// take adds an event to news, or returns what a person said. It runs a call that was approved
+// first, and tells what came of it. What asks the member to go on with its gate is left to
+// newsAndGate.
+func (m *teamMember) take(ctx context.Context, e *team.Event, news *teamNews) (*types.Message, error) {
+	switch {
+	case asksToSettle(*e):
+		return nil, nil //nolint:nilnil // it is no news
+	case e.Kind == team.EventMessage:
+		return m.personal(ctx, e)
+	case e.Kind == team.EventDecided && e.Call.Status == team.CallApproved:
+		output, err := m.runApproved(ctx, e.Call)
+		if err != nil {
+			return nil, err
+		}
+		a := m.team.approved(e.Call.ID)
+		a.mu.Lock()
+		a.told = true
+		a.mu.Unlock()
+		e.Output, e.Call = output, &team.Call{ID: e.Call.ID, Tool: e.Call.Tool, Status: team.CallReturned}
+	}
+	news.Events = append(news.Events, *e)
+	return nil, nil //nolint:nilnil // it is in news
 }
 
 // asksToSettle reports whether an event asks the member to go on with the gate of its proposal.
@@ -466,6 +495,7 @@ func (t *memberTurn) configure(cfg *ProviderConfig) {
 	t.calls = &memberCalls{member: t.member}
 	cfg.CallLog = t.calls
 	cfg.EndsTurn = t.ends
+	cfg.InOrder = func(tool string) bool { return strings.HasPrefix(tool, composition.TeamToolPrefix) }
 }
 
 // ends reports whether a round ends the loop: the member waits, or its output was taken.
@@ -496,6 +526,15 @@ func (t *memberTurn) ends(results []types.Message) bool {
 		}
 	}
 	return waits || t.finish != ""
+}
+
+// lastResults are the tool results that a transcript ends with.
+func lastResults(transcript []types.Message) []types.Message {
+	n := len(transcript)
+	for n > 0 && transcript[n-1].Role == core.RoleTool {
+		n--
+	}
+	return transcript[n:]
 }
 
 // input is the turn's: what the member's conversation holds, and what is new. A member that

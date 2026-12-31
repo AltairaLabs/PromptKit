@@ -12,12 +12,18 @@ verified:
     - runtime/composition/engine/reduce.go
     - runtime/composition/engine/scope.go
     - runtime/composition/foreach.go
+    - runtime/composition/team/board.go
+    - runtime/composition/team/teamtools/teamtools.go
+    - runtime/composition/team_step.go
     - runtime/composition/types.go
     - runtime/composition/validate.go
     - runtime/evals/handlers/composition.go
     - runtime/limits/limits.go
     - runtime/packspec/types.go
     - runtime/pipeline/stage/composition_executor.go
+    - runtime/pipeline/stage/composition_team.go
+    - runtime/pipeline/stage/composition_team_held.go
+    - runtime/pipeline/stage/composition_team_member.go
     - runtime/pipeline/stage/stages_composition.go
     - runtime/prompt/pack.go
     - runtime/providers/mock/mock.go
@@ -26,6 +32,7 @@ verified:
     - runtime/tools/invoke.go
     - runtime/tools/mcp_executor.go
     - runtime/workflow/types.go
+    - sdk/capability_team.go
     - sdk/conversation.go
     - sdk/conversation_tools.go
     - sdk/options.go
@@ -35,7 +42,7 @@ verified:
     - sdk/workflow.go
 ---
 
-A **composition** is a declarative step graph the runtime executes for a workflow state, instead of an LLM-driven turn. A normal workflow state calls a language model and waits for it to call the `workflow__transition` tool. A composition state runs a graph of `prompt`, `agent`, `tool`, `branch`, `parallel` and `foreach` steps and returns structured output, with no free-form conversation.
+A **composition** is a declarative step graph the runtime executes for a workflow state, instead of an LLM-driven turn. A normal workflow state calls a language model and waits for it to call the `workflow__transition` tool. A composition state runs a graph of `prompt`, `agent`, `tool`, `branch`, `parallel`, `foreach` and `team` steps and returns structured output, with no free-form conversation.
 
 Compositions implement [RFC 0010](https://promptpack.org/docs/rfcs/workflow-composition), and `foreach` implements [RFC 0018](https://promptpack.org/docs/rfcs/foreach).
 
@@ -262,24 +269,86 @@ The host decides how many elements run at once: `Limits.ForeachConcurrency` (`sd
 
 Events, step records and errors name each run `builds[api]` with a `key`, or `builds[0]` without one. A branch of an inner `parallel` adds its id: `builds[api].test`. The `foreach` itself is reported as a step too, with the list as its input and the merged result as its output.
 
----
+### `team`
 
-### `await_event`
-
-Waits until an event from outside is delivered to the run, such as a person's approval. The event's payload is the step's output. It can also be the inner step of a `foreach` or a branch of a `parallel`.
+Runs several agents that work on one goal together (RFC 0022). They share a board, on which they give each other tasks and post what they find. Use a team when agents have to build on each other's findings. When the items of work do not depend on each other, a `foreach` does it with less.
 
 ```yaml
-- id: approval
-  kind: await_event
-  event: release_approved
-  payload_schema: schemas/approval.json   # relative to the pack; draft 2020-12 or draft-07
-- id: merge
-  kind: tool
-  tool: open_pr
-  args: { approver: "${approval.output.approver}" }
+- id: find_cause
+  kind: team
+  goal: ${input.outage}
+  roles: [lead, investigator]                  # prompts of this pack
+  start: [lead, investigator, investigator]    # who is there from the beginning
+  output_schema: schemas/cause.json
+  gate:
+    tool: check_cause
+    args: { cause: "${candidate.cause}" }
+    pass: { path: "${gate.output.fits}", op: equals, value: true }
 ```
 
-See [Waiting for an event](#waiting-for-an-event) for how a host delivers one. A pack does not open when the `payload_schema` of any such step cannot be read or compiled.
+Every member runs its own role's prompt, with that prompt's tools, validators and provider, and has one conversation for its whole life. `goal` reaches it as a step's `input` does. The first entry of `start` leads: it alone gives out tasks, adds and retires members, and proposes the output. With `organize: self`, every member can.
+
+```mermaid
+flowchart LR
+    lead["lead-1"] -->|assigns tasks| board[("board")]
+    board -->|wakes| w1["investigator-1"]
+    board -->|wakes| w2["investigator-2"]
+    w1 -->|facts, task done| board
+    w2 -->|facts, task done| board
+    board -->|wakes| lead
+    lead -->|proposes the output| gate{"gate"}
+    gate -->|passes| out["step output"]
+    gate -->|does not pass| lead
+```
+
+- **The board** holds posts: facts, findings, questions and tasks. A fact has to cite the tool call, file or source that shows it, and a finding the posts it follows from. A member can correct or withdraw its own posts, and whoever relied on them is told.
+- **Waiting costs nothing.** A member that waits makes no model calls until something concerns it: a task, an answer, or a task it gave out being closed.
+- **The team ends** when `team__finish` proposes an output that conforms to `output_schema` and the [gate](#exit-gates), if there is one, passes. The others are stopped then.
+- **A member whose model fails, or that reaches its round limit, is lost.** Its tasks are open again and the team goes on. Losing the lead fails the step.
+- **A team in which everybody waits and nothing can wake anyone** fails with `stage.ErrTeamStalled`.
+
+The members' tools (`team__post`, `team__read`, `team__assign`, `team__finish` and others) are the runtime's. A pack does not list them, and cannot have a tool whose name starts with `team__` next to a team.
+
+The host sets how large a team gets with `sdk.WithLimits`: `TeamMembers`, 10 in all by default, and `TeamConcurrency`, 4 at once by default. `MaxCostUSD` and the limits on tool calls count what all members do together. With a `TeamConcurrency` of 1, members run in the order they were woken, so the same replies give the same run every time. Teams in a `foreach` still run side by side unless `ForeachConcurrency` is 1 too.
+
+#### Approvals and questions
+
+A call that needs an approval holds up its member only. When nobody else can go on, `Send` returns with the call in `PendingTools()`, and the team is stored with the conversation. A person can ask the member something before deciding:
+
+```go
+call := resp.PendingTools()[0]
+resp, err = conv.Send(ctx, "Why do you need that?", sdk.ForTeamMember(call.Member))
+fmt.Println(resp.Text()) // its answer: the call still waits
+
+conv.ResolveTool(ctx, call.ID) // or RejectTool
+resp, err = conv.Continue(ctx)
+```
+
+Without `ForTeamMember`, the message goes to the lead. When several teams wait, put the step before the member: `call.Step + "/" + call.Member`. Only the approval decides the call, whatever the member or the person says.
+
+#### Your own board and tools
+
+`sdk.WithTeam` replaces what a team runs on:
+
+```go
+sdk.WithTeam(board,                                // a team.Board, or nil for one in memory
+    sdk.WithTeamTools("raise_concern"),            // tools of the host that every member gets
+    sdk.WithTeamPrompt(howWeWork),                 // what each system prompt ends with
+    sdk.WithTeamReplies(deliver),                  // what members answer people
+    sdk.WithTeamMessages(lookUp),                  // the text of a message the host keeps itself
+)
+```
+
+- A board of your own can run the rules with `team.NewBoard` on a `team.Journal`, or implement `team.Board`. Package `runtime/composition/team/teamtest` checks one.
+- A board that implements `teamtools.ToolProvider` adds tools of its own for every member. `sdk.WithToolDescriptorOverride` changes a `team__` tool, and arguments it adds reach the board in `Command.Extras`.
+- A host can act on the board while the team runs: give a member a message (`team.DoMessage`), withdraw a post, or decide a held call.
+- With `WithTeamMessages`, the text it returns is in the member's conversation from then on. A host that has to erase a person's words has to erase them there too.
+
+All members run in one process.
+
+The [team example](https://github.com/AltairaLabs/PromptKit/tree/main/sdk/examples/team) has a lead and two investigators, a gate, and a call that a person asks about before approving it.
+
+---
 
 ## Inputs and References
 
@@ -430,6 +499,7 @@ Other errors:
 - The composition sets `durable: true` (RFC 0019), unless the host [provides that](#durable-compositions).
 - A `timeout` modifier breaks one of the rules in [Timeouts](#timeouts).
 - An `await_event` step has no valid `event`, or no `payload_schema`.
+- A `team` step has no `goal`, `roles`, `start` or `output_schema`, names a role that is not a prompt of the pack, or starts one that is not among its `roles`.
 - The graph, including `then`, `else` and `depends_on` edges, contains a cycle.
 
 A step that follows a `branch` or `parallel` without `depends_on` produces a warning that asks you to mark the join point.
@@ -511,7 +581,7 @@ resp, err = conv.Continue(ctx)
 - The paused run is stored with the conversation, results of its finished steps included, so a conversation resumed from its state store in another process can continue it.
 - That record stays in the conversation's history. It holds the finished steps' results as they are, before any tool result rewriter.
 - If the composition's definition has changed since, `Continue` fails.
-- A new `Send` abandons the paused run.
+- A new `Send` abandons the paused run, unless it is a [team](#approvals-and-questions) that waits: then the message is for a member of it.
 
 A host that builds a step executor itself (`stage.NewCompositionStepExecutor`) has no conversation to hold the call in, so there the step fails with `stage.ErrCompositionToolNeedsApproval`.
 
@@ -677,7 +747,7 @@ To script several rounds of an `agent` step's tool loop, make the entry a list w
 
 If the step calls the model again after the last item, it gets that item once more without its `tool_calls`. An item with nothing but `tool_calls` leaves the reply to `turns:` or the default. Don't combine a list with a compactor that uses `CollapsePairs`: it drops earlier replies, which are what the mock counts rounds by.
 
-An iteration of a `foreach` is looked up by its own name, such as `builds[api]`. A step id present in `steps:` takes priority over any `turns:` entry. With no matching step entry, the lookup falls back to the scenario default.
+An iteration of a `foreach` is looked up by its own name, such as `builds[api]`, and a member of a team by the step and its ID, such as `find_cause/investigator-1`. A step id present in `steps:` takes priority over any `turns:` entry. With no matching step entry, the lookup falls back to the scenario default.
 
 ### Composition assertions
 
@@ -708,7 +778,7 @@ conversation_assertions:
 ## Limits
 
 - The step graph is acyclic, so there are no loops.
-- The step kinds are `prompt`, `agent`, `tool`, `branch`, `parallel`, `foreach` and `await_event`. Any other kind fails validation unless it is vendor-namespaced, such as `omnia.judge`.
+- The step kinds are `prompt`, `agent`, `tool`, `branch`, `parallel`, `foreach`, `await_event` and `team`. Any other kind fails validation unless it is vendor-namespaced, such as `omnia.judge`.
 - These checks run when the pack opens, and a composition that breaks one fails the open. A step tool the pack does not define, a vendor-namespaced step kind and a reduce strategy outside `append`, `replace` and `barrier` are warnings instead, because the host may supply them. A step that uses a kind or strategy this runtime does not implement fails when it runs.
 - A branch of a `parallel` step is a `prompt`, `agent`, `tool`, `await_event` or `foreach` step.
 - `output_schema` constrains the provider's response format. The runtime does not validate step output against it.

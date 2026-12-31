@@ -200,7 +200,18 @@ When a `prompt` or `agent` step's `input` is written as an object, a key that na
 | Have a tool on the blocklist of a step's prompt, or of the host's policy | the model is no longer offered it. It was, and a call was refused | nothing |
 | Read the warnings of `ValidatePack` | a placeholder with no declared variable in a step's prompt, and a step's tool on its prompt's blocklist, are warned of | declare the variable, or remove the tool |
 
-The embedded schema is now PromptPack v1.12.0. It also defines [exit gates](/concepts/compositions/#exit-gates) (`termination.gate`, RFC 0021), which PromptKit runs, and the `team` step (RFC 0022), which it does not: it refuses a pack that uses one.
+The embedded schema is now PromptPack v1.12.0. It also defines [exit gates](/concepts/compositions/#exit-gates) (`termination.gate`, RFC 0021) and the [`team` step](/concepts/compositions/#team) (RFC 0022), and PromptKit runs both.
+
+### Compositions: teams
+
+A composition with a [`team` step](/concepts/compositions/#team) runs in the SDK.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Validate packs for a runtime of your own (`ValidateCompositionsForRuntime`) | one with a team is refused | set `composition.RuntimeSupport.Teams` once your runtime runs steps with `stage.CompositionStage` |
+| Compare whole `types.NestedToolCall` or `ToolCallRecord` values | they have `MadeBy`: the composition step that made the call, and the member of a team | compare the fields you need |
+| Read the calls of a composition that failed (`sdk.FailedTurnCalls`) | a call that was cut off before it had a result has an `Error`, and the `ErrorType` `unknown`. It read as a success | nothing |
+| Subscribe to events | those of a composition step's model and tool calls have `Event.MadeBy` | nothing |
 
 ### Compositions: exit gates
 

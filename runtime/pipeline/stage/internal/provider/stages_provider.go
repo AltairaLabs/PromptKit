@@ -387,6 +387,10 @@ type ProviderConfig struct {
 	// CallLog, when set, keeps a log of the turn's tool calls (CallLog).
 	CallLog CallLog
 
+	// InOrder, when set, says which tools' calls in one reply run one after another, in the
+	// order the model made them. The others run beside them, as many as may.
+	InOrder func(tool string) bool
+
 	// EndsTurn, when set, is asked after each round with the results of its calls, and
 	// ends the turn as a call to ToolPolicy.StopOnTool does. It is for a turn that ends on
 	// what came of a call, and not on its having been made.
@@ -687,6 +691,7 @@ func (s *ProviderStage) runner() *ToolRunner {
 			CallPlace:       s.config.CallPlace,
 			CallLog:         s.config.CallLog,
 			EndsTurn:        s.config.EndsTurn,
+			InOrder:         s.config.InOrder,
 			Spend:           s.config.Spend,
 			ToolGrants:      s.config.ToolGrants,
 			DescribeTool:    s.config.DescribeTool,

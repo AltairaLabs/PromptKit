@@ -313,7 +313,7 @@ func (e *CompositionValidationError) Error() string {
 // Supports is what the SDK can do for a composition beyond running its steps. durable
 // is the host's word that runs survive a restart.
 func Supports(durable bool) composition.RuntimeSupport {
-	return composition.RuntimeSupport{Events: true, Timeouts: true, Gates: true, Durable: durable}
+	return composition.RuntimeSupport{Events: true, Timeouts: true, Gates: true, Teams: true, Durable: durable}
 }
 
 // validateCompositionSection runs the RFC 0010 composition checks: each

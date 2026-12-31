@@ -476,7 +476,10 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
   - [func \(s \*TTSStageWithInterruption\) Process\(ctx context.Context, input \<\-chan StreamElement, output chan\<\- StreamElement\) error](<#TTSStageWithInterruption.Process>)
 - [type TTSStageWithInterruptionConfig](<#TTSStageWithInterruptionConfig>)
   - [func DefaultTTSStageWithInterruptionConfig\(\) TTSStageWithInterruptionConfig](<#DefaultTTSStageWithInterruptionConfig>)
+- [type TeamMemberRecord](<#TeamMemberRecord>)
 - [type TeamMessage](<#TeamMessage>)
+- [type TeamProposal](<#TeamProposal>)
+- [type TeamRecord](<#TeamRecord>)
 - [type TeamReply](<#TeamReply>)
 - [type TemplateStage](<#TemplateStage>)
   - [func NewTemplateStage\(\) \*TemplateStage](<#NewTemplateStage>)
@@ -827,7 +830,7 @@ func BudgetTokensFor(p providers.Provider) int
 BudgetTokensFor returns p's context window, or DefaultBudgetTokens when it reports none.
 
 <a name="CheckPausedComposition"></a>
-## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L239>)
+## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L243>)
 
 ```go
 func CheckPausedComposition(comp *composition.Composition, held *types.Message) error
@@ -862,7 +865,7 @@ For text embeddings, values typically range from 0.0 to 1.0, with higher values 
 Returns 0.0 if vectors have different lengths, are empty, or have zero magnitude.
 
 <a name="DefaultTeamPrompt"></a>
-## func [DefaultTeamPrompt](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L248>)
+## func [DefaultTeamPrompt](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L253>)
 
 ```go
 func DefaultTeamPrompt(organizes bool) string
@@ -936,7 +939,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L430>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L437>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1838,7 +1841,7 @@ type CompositionEvents interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L129-L358>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L129-L365>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -2017,6 +2020,11 @@ type CompositionExecutorDeps struct {
     // DefaultTeamPrompt, and "" adds nothing.
     TeamPrompt func(m *capability.TeamMember) string
 
+    // TeamTools are tools of the host that every member of a team is offered,
+    // whatever its prompt lists: they are found where the prompt's are. A name that
+    // starts with team__, or is a tool of the pack, fails the step.
+    TeamTools []string
+
     // TeamReply, when set, is given what a member of a team replies before it
     // pauses, or as its turn ends the team, with the IDs of the messages of people
     // (team.DoMessage) it was given since its last reply. A member that is cut off
@@ -2061,7 +2069,7 @@ type CompositionExecutorDeps struct {
 ```
 
 <a name="CompositionRecorder"></a>
-## type [CompositionRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L46-L56>)
+## type [CompositionRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L49-L60>)
 
 CompositionRecorder captures per\-step composition execution data for Arena observability. Populated during a single engine.Execute \(RecordStepStarted and RecordStepCompleted may fire from parallel\-branch goroutines, hence the mutex\) and read afterward via CompositionMetadata. Reset\(\) is called at the start of each turn. An optional Emitter \(set via SetEmitter\) receives composition.\* events; all map mutations occur under the mutex but the emitter is called outside the lock to avoid holding it across emit from concurrent branches.
 
@@ -2072,7 +2080,7 @@ type CompositionRecorder struct {
 ```
 
 <a name="NewCompositionRecorder"></a>
-### func [NewCompositionRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L68>)
+### func [NewCompositionRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L72>)
 
 ```go
 func NewCompositionRecorder() *CompositionRecorder
@@ -2081,7 +2089,7 @@ func NewCompositionRecorder() *CompositionRecorder
 NewCompositionRecorder returns an empty recorder.
 
 <a name="CompositionRecorder.CompositionMetadata"></a>
-### func \(\*CompositionRecorder\) [CompositionMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L201>)
+### func \(\*CompositionRecorder\) [CompositionMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L219>)
 
 ```go
 func (r *CompositionRecorder) CompositionMetadata() map[string]any
@@ -2090,7 +2098,7 @@ func (r *CompositionRecorder) CompositionMetadata() map[string]any
 CompositionMetadata returns a flat snapshot for the eval metadata bridge. The returned maps are copies safe to read after the next Reset\(\).
 
 <a name="CompositionRecorder.RecordBranch"></a>
-### func \(\*CompositionRecorder\) [RecordBranch](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L169>)
+### func \(\*CompositionRecorder\) [RecordBranch](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L187>)
 
 ```go
 func (r *CompositionRecorder) RecordBranch(id, taken string)
@@ -2099,7 +2107,7 @@ func (r *CompositionRecorder) RecordBranch(id, taken string)
 RecordBranch implements engine.Recorder.
 
 <a name="CompositionRecorder.RecordParallel"></a>
-### func \(\*CompositionRecorder\) [RecordParallel](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L179>)
+### func \(\*CompositionRecorder\) [RecordParallel](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L197>)
 
 ```go
 func (r *CompositionRecorder) RecordParallel(id string, branches []engine.NamedOutput)
@@ -2108,7 +2116,7 @@ func (r *CompositionRecorder) RecordParallel(id string, branches []engine.NamedO
 RecordParallel implements engine.Recorder.
 
 <a name="CompositionRecorder.RecordParallelOutput"></a>
-### func \(\*CompositionRecorder\) [RecordParallelOutput](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L193>)
+### func \(\*CompositionRecorder\) [RecordParallelOutput](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L211>)
 
 ```go
 func (r *CompositionRecorder) RecordParallelOutput(id string, output json.RawMessage)
@@ -2117,7 +2125,7 @@ func (r *CompositionRecorder) RecordParallelOutput(id string, output json.RawMes
 RecordParallelOutput implements engine.ParallelOutputRecorder.
 
 <a name="CompositionRecorder.RecordStepCompleted"></a>
-### func \(\*CompositionRecorder\) [RecordStepCompleted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L122>)
+### func \(\*CompositionRecorder\) [RecordStepCompleted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L140>)
 
 ```go
 func (r *CompositionRecorder) RecordStepCompleted(id, kind string, input, output json.RawMessage, attempt int, err error)
@@ -2126,7 +2134,7 @@ func (r *CompositionRecorder) RecordStepCompleted(id, kind string, input, output
 RecordStepCompleted implements engine.Recorder.
 
 <a name="CompositionRecorder.RecordStepStarted"></a>
-### func \(\*CompositionRecorder\) [RecordStepStarted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L115>)
+### func \(\*CompositionRecorder\) [RecordStepStarted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L133>)
 
 ```go
 func (r *CompositionRecorder) RecordStepStarted(id, kind string, input json.RawMessage)
@@ -2135,7 +2143,7 @@ func (r *CompositionRecorder) RecordStepStarted(id, kind string, input json.RawM
 RecordStepStarted implements engine.Recorder.
 
 <a name="CompositionRecorder.Reset"></a>
-### func \(\*CompositionRecorder\) [Reset](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L105>)
+### func \(\*CompositionRecorder\) [Reset](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L110>)
 
 ```go
 func (r *CompositionRecorder) Reset()
@@ -2144,7 +2152,7 @@ func (r *CompositionRecorder) Reset()
 Reset clears all recorded data \(called per turn\). Does NOT clear the emitter.
 
 <a name="CompositionRecorder.SetEmitter"></a>
-### func \(\*CompositionRecorder\) [SetEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L78>)
+### func \(\*CompositionRecorder\) [SetEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L82>)
 
 ```go
 func (r *CompositionRecorder) SetEmitter(em *events.Emitter)
@@ -2153,7 +2161,7 @@ func (r *CompositionRecorder) SetEmitter(em *events.Emitter)
 SetEmitter wires an Emitter so the recorder publishes composition.\* events. Safe to call concurrently; replaces any emitter already set.
 
 <a name="CompositionRecorder.Snapshot"></a>
-### func \(\*CompositionRecorder\) [Snapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L143>)
+### func \(\*CompositionRecorder\) [Snapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L161>)
 
 ```go
 func (r *CompositionRecorder) Snapshot() *CompositionSnapshot
@@ -2162,7 +2170,7 @@ func (r *CompositionRecorder) Snapshot() *CompositionSnapshot
 Snapshot returns an ordered, richer per\-turn view of the composition execution for report rendering. The returned value is a deep copy safe to read after the next Reset\(\). Returns nil when no steps, branches, or parallel entries have been recorded \(e.g. immediately after Reset\).
 
 <a name="CompositionSnapshot"></a>
-## type [CompositionSnapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L33-L37>)
+## type [CompositionSnapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L34-L40>)
 
 CompositionSnapshot is an ordered, richer per\-turn view of composition execution for report rendering. It is attached to the assistant message Meta by CompositionStage so that JSON \(and future HTML\) reports can surface the step\-graph trace without touching the assertion\-bridge maps.
 
@@ -2171,6 +2179,8 @@ type CompositionSnapshot struct {
     Steps    []CompositionStepRecord `json:"steps"`
     Branches map[string]string       `json:"branches,omitempty"`
     Parallel map[string]string       `json:"parallel,omitempty"`
+    // Teams are the records of the steps that are teams, by step ID.
+    Teams map[string]TeamRecord `json:"teams,omitempty"`
 }
 ```
 
@@ -2233,7 +2243,7 @@ func (s *CompositionStage) Type() StageType
 Type reports this as a transform stage.
 
 <a name="CompositionStepRecord"></a>
-## type [CompositionStepRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L15-L27>)
+## type [CompositionStepRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_recorder.go#L16-L28>)
 
 CompositionStepRecord is one entry in a CompositionSnapshot, capturing the completion order, kind, retry attempt, and output of a single step, and, for a step that stopped at a resource limit, which one.
 
@@ -3599,7 +3609,7 @@ func NewHeardReplies() *HeardReplies
 NewHeardReplies returns an empty HeardReplies.
 
 <a name="HoldRecorder"></a>
-## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L362-L370>)
+## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L369-L377>)
 
 HoldRecorder keeps the calls a composition's steps hold for approval where an approver finds them, as ApprovalGate does those of a tool loop.
 
@@ -5224,7 +5234,7 @@ type ProviderBudgetedCompaction interface {
 ```
 
 <a name="ProviderConfig"></a>
-## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L215-L493>)
+## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L215-L497>)
 
 ProviderConfig contains configuration for the provider stage.
 
@@ -5404,6 +5414,10 @@ type ProviderConfig struct {
     // CallLog, when set, keeps a log of the turn's tool calls (CallLog).
     CallLog CallLog
 
+    // InOrder, when set, says which tools' calls in one reply run one after another, in the
+    // order the model made them. The others run beside them, as many as may.
+    InOrder func(tool string) bool
+
     // EndsTurn, when set, is asked after each round with the results of its calls, and
     // ends the turn as a call to ToolPolicy.StopOnTool does. It is for a turn that ends on
     // what came of a call, and not on its having been made.
@@ -5511,7 +5525,7 @@ type ProviderConfig struct {
 ```
 
 <a name="ProviderConfig.ApplyCallParams"></a>
-### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L529>)
+### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L533>)
 
 ```go
 func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
@@ -5520,7 +5534,7 @@ func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
 ApplyCallParams sets c's sampling fields from a prompt's resolved parameters \(prompt.Registry.CallParameters\).
 
 <a name="ProviderConfig.CallParams"></a>
-### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L519>)
+### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L523>)
 
 ```go
 func (c *ProviderConfig) CallParams() prompt.CallParams
@@ -5581,7 +5595,7 @@ func NewProviderStageWithTurnState(provider providers.Provider, toolRegistry *to
 NewProviderStageWithTurnState creates a provider stage that sources system\_prompt, allowed\_tools, and provider\-bound metadata from the shared \*TurnState. Pass nil for ad\-hoc / test usage where TurnState is not wired.
 
 <a name="ProviderStage.Process"></a>
-### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L929-L933>)
+### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L934-L938>)
 
 ```go
 func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -5590,7 +5604,7 @@ func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement,
 Process executes the LLM provider call and handles tool execution.
 
 <a name="ProviderStage.RunsToolCalls"></a>
-### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L588>)
+### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L592>)
 
 ```go
 func (s *ProviderStage) RunsToolCalls() bool
@@ -7404,6 +7418,24 @@ func DefaultTTSStageWithInterruptionConfig() TTSStageWithInterruptionConfig
 
 DefaultTTSStageWithInterruptionConfig returns sensible defaults.
 
+<a name="TeamMemberRecord"></a>
+## type [TeamMemberRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_record.go#L27-L36>)
+
+TeamMemberRecord is one member of a team.
+
+```go
+type TeamMemberRecord struct {
+    ID   string `json:"id"`
+    Role string `json:"role"` // the prompt it ran
+    // AddedBy is the member that added it, and empty for those the team started with.
+    AddedBy string `json:"added_by,omitempty"`
+    // Ended is MemberRetired or MemberLost for one that left before the team ended, and
+    // Reason why it was lost.
+    Ended  team.MemberStatus `json:"ended,omitempty"`
+    Reason string            `json:"reason,omitempty"`
+}
+```
+
 <a name="TeamMessage"></a>
 ## type [TeamMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L39-L47>)
 
@@ -7418,6 +7450,42 @@ type TeamMessage struct {
     ID  string
     // Message is the command's.
     Message json.RawMessage
+}
+```
+
+<a name="TeamProposal"></a>
+## type [TeamProposal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_record.go#L39-L47>)
+
+TeamProposal is an output that a member proposed.
+
+```go
+type TeamProposal struct {
+    Member string          `json:"member"`
+    Output json.RawMessage `json:"output"`
+    // Gate is what the gate said of it, GateHeld while its call waits for a decision, and
+    // empty without a gate.
+    Gate       team.GateOutcome `json:"gate,omitempty"`
+    GateOutput json.RawMessage  `json:"gate_output,omitempty"`
+    Reason     string           `json:"reason,omitempty"`
+}
+```
+
+<a name="TeamRecord"></a>
+## type [TeamRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_record.go#L13-L24>)
+
+TeamRecord is what a team step came to \(CompositionRecorder\), whether or not it succeeded.
+
+```go
+type TeamRecord struct {
+    // Members are all that were in the team, in the order they joined it.
+    Members []TeamMemberRecord `json:"members,omitempty"`
+    // Posts are the board, tasks and the runtime's notices included, in order.
+    Posts []teamtools.Post `json:"posts,omitempty"`
+    // Proposals are the outputs that were put to the gate, or accepted without one.
+    Proposals []TeamProposal `json:"proposals,omitempty"`
+    // End is how the team ended, and nil while it waits for a decision on a call.
+    End *team.End `json:"end,omitempty"`
+    // contains filtered or unexported fields
 }
 ```
 

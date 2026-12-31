@@ -57,6 +57,12 @@ Running a composition's steps your own way with `WithStepExecutor`.
 - A journal that lets a `durable: true` run survive killed processes
 - A demo that kills its own processes and recovers
 
+### 👥 [team](./team/)
+A team of agents on one step of a composition: a lead, two investigators and a shared board.
+- A person asks an investigator about a call before approving it
+- A gate decides when the team is done
+- Runs offline with `-mock`
+
 ### 🛡️ [topic-policy](./topic-policy/)
 Confining a conversation to a declared subject scope with the `topic_policy` guardrail.
 - Pack validator + host-side classifier, the two declaration sites

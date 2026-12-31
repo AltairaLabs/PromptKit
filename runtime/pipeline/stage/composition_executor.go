@@ -300,6 +300,11 @@ type CompositionExecutorDeps struct {
 	// DefaultTeamPrompt, and "" adds nothing.
 	TeamPrompt func(m *capability.TeamMember) string
 
+	// TeamTools are tools of the host that every member of a team is offered,
+	// whatever its prompt lists: they are found where the prompt's are. A name that
+	// starts with team__, or is a tool of the pack, fails the step.
+	TeamTools []string
+
 	// TeamReply, when set, is given what a member of a team replies before it
 	// pauses, or as its turn ends the team, with the IDs of the messages of people
 	// (team.DoMessage) it was given since its last reply. A member that is cut off
@@ -353,6 +358,8 @@ type CompositionExecutorDeps struct {
 
 	// member is the member of a team that the step is a turn of, or nil.
 	member *capability.TeamMember
+	// recorder, set by the composition stage, keeps the records of teams. Nil keeps none.
+	recorder *CompositionRecorder
 	// step is the path of the step that is run, for the record of its calls.
 	step string
 }
@@ -699,6 +706,9 @@ func (deps CompositionExecutorDeps) stepToolset(step *composition.Step) *toolset
 	if cfg, err := deps.PromptRegistry.LoadConfig(step.PromptTask); err == nil {
 		promptTools = cfg.Spec.AllowedTools
 	}
+	if deps.member != nil {
+		promptTools = append(slices.Clone(promptTools), deps.TeamTools...)
+	}
 	// The registry's executors run the step's tools as the session's own do:
 	// read now, so one registered after the session started is used.
 	return toolset.NewStepToolset(cat, toolset.StepInputs{
@@ -719,9 +729,10 @@ func (deps CompositionExecutorDeps) blockedTools(step *composition.Step) []strin
 	if cfg, err := deps.PromptRegistry.LoadConfig(step.PromptTask); err == nil && cfg.Spec.ToolPolicy != nil {
 		blocked = append(blocked, cfg.Spec.ToolPolicy.Blocklist...)
 	}
-	// The tools of a team are the runtime's: no list takes them from a member.
+	// The tools of a team are the runtime's, or the host's: no list takes them from a member.
 	return slices.DeleteFunc(blocked, func(name string) bool {
-		return deps.member != nil && strings.HasPrefix(name, composition.TeamToolPrefix)
+		return deps.member != nil &&
+			(strings.HasPrefix(name, composition.TeamToolPrefix) || slices.Contains(deps.TeamTools, name))
 	})
 }
 

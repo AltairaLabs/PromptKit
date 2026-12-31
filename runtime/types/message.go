@@ -281,7 +281,8 @@ const MetaGateOutput = "_gate_output"
 const MetaTeamDelivery = "_team_delivery"
 
 // MetaTeamMember is the Message.Meta key of the member of a team that a user's message is for,
-// "worker-2", while the team waits for an answer to a tool call (RFC 0022). Without it, the
+// "worker-2", while the team waits for an answer to a tool call (RFC 0022). The composition's
+// step can come before it, "find_cause/worker-2", when several teams wait. Without it, the
 // message is for the lead.
 const MetaTeamMember = "_team_member"
 

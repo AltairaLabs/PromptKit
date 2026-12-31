@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -205,4 +206,77 @@ func TestTeam_AMessageWhileItWaitsIsForTheLead(t *testing.T) {
 	got := msgs[len(msgs)-1]
 	require.Len(t, got.Parts, 2)
 	assert.Equal(t, &url, got.Parts[1].Media.URL)
+}
+
+// A host that acts on the board while the team runs is noticed: its message, and its approval,
+// after which the member runs the call itself, once.
+func TestTeam_AHostActsOnTheBoardOfARunningTeam(t *testing.T) {
+	board := team.NewBoard(team.NewMemoryJournal())
+	ids := make(chan string, 1)
+	tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), `
+      solve/lead-1:
+        - {type: text, content: I wait.}
+        - tool_calls: [{name: team__finish, arguments: {output: {answer: disk}}}]
+      solve/worker-1:
+        - tool_calls: [{name: search, arguments: {path: /var}}]
+        - {type: text, content: Done.}
+`, func(d *CompositionExecutorDeps) {
+		holding("search")(d)
+		d.TeamBoard = &announced{Board: board, ids: ids}
+		d.Limits.TeamConcurrency = 2
+		waited := make(chan struct{})
+		d.TeamReply = func(_ context.Context, r *TeamReply) error { // the lead waits once it has all been decided
+			if r.Member == "worker-1" {
+				close(waited)
+			} else if len(r.Messages) == 0 {
+				<-waited
+			}
+			return nil
+		}
+	})
+	go func() {
+		id := <-ids
+		for { // until the worker's call is held
+			held, _ := board.Held(context.Background(), id)
+			if len(held) == 1 {
+				_, _ = board.Apply(context.Background(), id, &team.Command{
+					ID: "ok", Kind: team.DoDecide, Target: held[0].Call.ID, Decision: &team.Decision{},
+				})
+				break
+			}
+			time.Sleep(time.Millisecond)
+		}
+		_, _ = board.Apply(context.Background(), id, &team.Command{
+			ID: "m", Kind: team.DoMessage, Member: "lead-1", Message: json.RawMessage(`"Finish now."`),
+		})
+	}()
+	out, err := tt.run(t)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"answer":"disk"}`, out)
+	assert.Equal(t, []string{`{"path":"/var"}`}, tt.search.args, "once")
+	assert.Contains(t, tt.model.last(t, "solve/worker-1", 1), `"output":{"lines":3}`)
+	var searched []types.NestedToolCall
+	for _, call := range tt.calls {
+		if call.Name == "search" {
+			searched = append(searched, call)
+		}
+	}
+	require.Len(t, searched, 1)
+	assert.Equal(t, "worker-1/call-1", searched[0].MadeBy.Call)
+}
+
+// announced says the ID of a team as it is made.
+type announced struct {
+	team.Board
+	ids chan string
+}
+
+func (a *announced) Create(ctx context.Context, id string, cfg *team.Config) error {
+	err := a.Board.Create(ctx, id, cfg)
+	a.ids <- id
+	return err
+}
+
+func (a *announced) Watch(id string, seen func(*team.Command, *team.Result)) func() {
+	return a.Board.(team.Watcher).Watch(id, seen)
 }

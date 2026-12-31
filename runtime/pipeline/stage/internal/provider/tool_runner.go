@@ -44,7 +44,8 @@ type ToolRunnerConfig struct {
 	Origin tools.CallOrigin
 	// CallPlace is ProviderConfig.CallPlace.
 	CallPlace string
-	// CallLog and EndsTurn are ProviderConfig's.
+	// CallLog, EndsTurn and InOrder are ProviderConfig's.
+	InOrder      func(tool string) bool
 	CallLog      CallLog
 	EndsTurn     func(results []types.Message) bool
 	ToolGrants   func() []string
@@ -360,6 +361,7 @@ func (r *ToolRunner) runToolCalls(
 	gate := r.newCallGate(len(toolCalls))
 	refused.gate = gate
 	refused.slots = make(chan struct{}, r.getMaxParallelToolCalls())
+	order := callOrder{ordered: r.Config.InOrder}
 	for i, tc := range toolCalls {
 		idx := i
 		toolCall := tc
@@ -375,7 +377,10 @@ func (r *ToolRunner) runToolCalls(
 		}
 
 		ref := r.placed(rr, idx)
+		await, done := order.next(toolCall.Name)
 		g.Go(func() error {
+			defer done()
+			await()
 			result := r.runRoundCall(gctx, toolCall, ref, refused)
 			// However it was answered (the blocklist, a hook or the refusal), a
 			// call the round refuses did not run, and no budget counts it.

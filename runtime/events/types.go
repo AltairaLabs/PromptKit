@@ -229,8 +229,11 @@ type Event struct {
 	SessionID      string
 	ConversationID string
 	UserID         string
-	Data           EventData
-	SpanContext    trace.SpanContext `json:"-"` // trace span for exemplar correlation; not serialized
+	// MadeBy is the composition step the event is of, and the member of a team in it, when
+	// it is of one's own work: a model call, a tool call. Nil for any other.
+	MadeBy      *types.CallMaker
+	Data        EventData
+	SpanContext trace.SpanContext `json:"-"` // trace span for exemplar correlation; not serialized
 }
 
 // baseEventData provides a shared marker implementation for all event payloads.

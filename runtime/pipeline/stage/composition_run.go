@@ -56,6 +56,8 @@ type compositionRun struct {
 	Cleared map[string]bool `json:"cleared,omitempty"`
 	// Names maps each held call (heldCall) to its name in the conversation.
 	Names map[string]string `json:"names,omitempty"`
+	// Teams are the records of its team steps, by step ID.
+	Teams map[string]TeamRecord `json:"teams,omitempty"`
 	// Awaits are the attempts at await_event steps that wait in the conversation,
 	// not in the host's step executor, with the names of their events.
 	Awaits map[string]string `json:"awaits,omitempty"`
@@ -77,7 +79,7 @@ type compositionRun struct {
 	turn func() context.Context
 
 	events map[string]json.RawMessage // the payloads its steps have been given
-	said   []teamSaid                 // what people said to its team in this execution
+	said   *teamSaid                  // what a person said to a team of it in this execution
 	mu     sync.Mutex
 	seen   map[string]int // the events this execution has come to
 	spend  *core.RunSpend // see CompositionExecutorDeps.spend
@@ -117,12 +119,12 @@ type waitingCalls struct {
 
 // goesOn reports whether an attempt that waited can go on: every call has its answer, or, in
 // a team, one has, or a member has been told something.
-func (w *waitingCalls) goesOn(messages []teamSaid) bool {
+func (w *waitingCalls) goesOn(told bool) bool {
 	open := func(c waitingCall) bool { return c.Answer == nil }
 	if w.Team == nil || len(w.Calls) == 0 {
 		return !slices.ContainsFunc(w.Calls, open)
 	}
-	return len(messages) > 0 || slices.ContainsFunc(w.Calls, func(c waitingCall) bool { return c.Answer != nil })
+	return told || slices.ContainsFunc(w.Calls, func(c waitingCall) bool { return c.Answer != nil })
 }
 
 // waitingCall is a call an attempt waits on.
@@ -148,6 +150,8 @@ type waitingCall struct {
 	// board has it under, "worker-1/call-3".
 	Member   string `json:"member,omitempty"`
 	TeamCall string `json:"team_call,omitempty"`
+
+	gaveUp string // why nobody waits for it any more, when that is not its step's timeout
 }
 
 // callAnswer is the answer to a held call.
@@ -278,21 +282,25 @@ func pausedRun(
 	run.comp = comp
 	for _, w := range run.Waiting {
 		for i := range w.Calls {
-			answer := answers[w.Calls[i].ID]
-			if answer == nil {
-				continue
+			if answer := answers[w.Calls[i].ID]; answer != nil {
+				w.Calls[i].Answer = w.taken(&w.Calls[i], answer)
 			}
-			if len(w.Transcript) > 0 && w.Candidate == nil && answer.Given != nil {
-				// Only a tool step and an exit gate read the result as given. An agent step may
-				// wait again, and the run is stored then.
-				told := *answer.Given
-				told.Result = nil
-				answer = &callAnswer{Result: answer.Result, Given: &told}
-			}
-			w.Calls[i].Answer = answer
 		}
 	}
 	return run, nil
+}
+
+// taken is the answer to a call as the attempt keeps it. Only a tool step and an exit gate read
+// the result as given: a model is told it as the host's rewriters have it. That attempt may
+// wait again, and the run is stored then.
+func (w *waitingCalls) taken(call *waitingCall, answer *callAnswer) *callAnswer {
+	model := len(w.Transcript) > 0 && w.Candidate == nil || w.Team != nil && !call.Gate
+	if !model || answer.Given == nil {
+		return answer
+	}
+	told := *answer.Given
+	told.Result = nil
+	return &callAnswer{Result: answer.Result, Given: &told}
 }
 
 // started reports whether an earlier execution of the run began the attempt.
@@ -367,7 +375,7 @@ func (r *compositionRun) executor(deps *CompositionExecutorDeps) engine.AttemptE
 			return done.Output, nil
 		}
 		r.setDeadline(key, a.Deadline)
-		if waiting != nil && !waiting.goesOn(r.said) {
+		if waiting != nil && !waiting.goesOn(r.said != nil && r.said.key == key) {
 			return nil, &callsPendingError{calls: waiting.Calls, pause: waiting.Pause, team: waiting.Team}
 		}
 		return r.attempt(ctx, deps, a, waiting)
@@ -1090,6 +1098,7 @@ func (deps *CompositionExecutorDeps) forAttempt(
 ) (CompositionExecutorDeps, *stepHolds) {
 	own := *deps
 	own.spend, own.step = run.spend, a.Step.ID
+	own.Emitter = deps.Emitter.For(own.maker())
 	pause := 1
 	if answered != nil {
 		pause = answered.Pause + 1
@@ -1247,11 +1256,17 @@ func answeredCall(tool string, answer *callAnswer) (json.RawMessage, error) {
 		return given.Result, nil
 	}
 	// Parts, or an answer read back from the history, have only their text.
-	text := strings.TrimSpace(answer.Result.GetTextContent())
+	return textOrJSON(answer.Result.GetTextContent()), nil
+}
+
+// textOrJSON is a result that is known by its text: the JSON object or list it is, or the text.
+func textOrJSON(result string) json.RawMessage {
+	text := strings.TrimSpace(result)
 	if (strings.HasPrefix(text, "{") || strings.HasPrefix(text, "[")) && json.Valid([]byte(text)) {
-		return json.RawMessage(text), nil
+		return json.RawMessage(text)
 	}
-	return json.Marshal(answer.Result.GetTextContent())
+	raw, _ := json.Marshal(result) // a string
+	return raw
 }
 
 const toolChoiceAuto = "auto"
