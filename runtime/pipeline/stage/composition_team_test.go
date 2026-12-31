@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -93,6 +94,9 @@ func (m *teamModel) last(t *testing.T, step string, n int) string {
 const teamStep = `{"id": "solve", "kind": "team", "goal": "Find the fault.", "roles": ["lead", "worker"],
 	"start": ["lead", "worker"], "output_schema": "s.json"%s}`
 
+// teamTestTime is far more than any of these tests takes.
+const teamTestTime = 15 * time.Second
+
 type teamTest struct {
 	model  *teamModel
 	search *checkTool
@@ -106,6 +110,9 @@ type teamTest struct {
 // mock file, has it.
 func newTeamTest(t *testing.T, steps, script string, change func(*CompositionExecutorDeps)) *teamTest {
 	t.Helper()
+	// A team that hangs would hold up every test after it, until the whole run's time is out.
+	hung := time.AfterFunc(teamTestTime, func() { panic(t.Name() + ": the team hangs") })
+	t.Cleanup(func() { hung.Stop() })
 	file := filepath.Join(t.TempDir(), "mock.yaml")
 	require.NoError(t, os.WriteFile(file, []byte("scenarios:\n  s:\n    steps:\n"+script), 0o600))
 	repo, err := mock.NewFileMockRepository(file)
