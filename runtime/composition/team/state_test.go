@@ -56,8 +56,11 @@ func (x *script) apply(c Command) (*Result, error) {
 	c.At = testTime
 	entries, res, err := x.s.Apply(&c)
 	x.entries = append(x.entries, entries...)
-	if err != nil || res.Refused != "" {
-		assert.Empty(x.t, entries, "a command that was not done has no entries")
+	if err != nil {
+		assert.Empty(x.t, entries, "a command that is malformed has no entries")
+	} else if res.Refused != "" && len(entries) > 0 {
+		assert.Len(x.t, entries, 1, "only that it was refused")
+		assert.Equal(x.t, entryRefused, entries[0].Kind)
 	}
 	return res, err
 }
@@ -166,6 +169,11 @@ func TestNewRefusesATeamThatCannotRun(t *testing.T) {
 		_, err := New(cfg, testTime)
 		assert.ErrorIs(t, err, ErrBadCommand, name)
 	}
+}
+
+func TestATeamCanStartAtItsLimit(t *testing.T) {
+	x := newScript(t, func(c *Config) { c.MaxMembers = len(c.Start) })
+	assert.Len(t, x.s.Members(), 3)
 }
 
 func TestStartGivesTheNextNumberAndRefusesARunningMember(t *testing.T) {

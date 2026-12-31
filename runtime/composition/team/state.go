@@ -37,6 +37,7 @@ const (
 	entryLimit       EntryKind = "limit"       // Number is the new Config.MaxMembers
 	entryEnded       EntryKind = "ended"       // as End
 	entryResumed     EntryKind = "resumed"
+	entryRefused     EntryKind = "refused" // Command, as Result says
 )
 
 // Entry is one thing that happened in a team. A team is the sequence of its entries: a
@@ -73,6 +74,7 @@ type member struct {
 	Member
 	posts, calls int      // made so far
 	events       []Event  // it has not been told of
+	given        []Event  // it was told of since it last paused
 	tasks        []string // it holds
 	waiting      int      // for decisions on calls it made
 	told         int      // the number of posts there were when it was last told anything
@@ -83,10 +85,10 @@ func (m *member) inTeam() bool { return m.Status != MemberRetired && m.Status !=
 
 // task is what the rules know of a task post besides its status and holder.
 type task struct {
-	assigner string          // who gave it to its holder, when that was not the holder
-	reopened bool            // its holder left
-	offered  map[string]bool // members told that it is open, since it last was
-	last     string          // the last one of them
+	assigners []string        // who gave it to a holder, so far
+	reopened  bool            // its holder left
+	offered   map[string]bool // members told that it is open, since it last was
+	last      string          // the last one of them
 }
 
 // call is a Call and who made it.
@@ -122,6 +124,7 @@ type State struct {
 	results  map[string]*Result // by the ID of the command
 
 	pending []Entry // of the command being applied
+	stopped string  // the member it had to stop
 	at      time.Time
 }
 
@@ -131,8 +134,8 @@ func New(cfg *Config, at time.Time) ([]Entry, error) {
 		return nil, err
 	}
 	s := &State{at: at}
-	s.emit(&Entry{Kind: entryCreated, Config: cfg})
-	for _, role := range cfg.Start {
+	s.emit(&Entry{Kind: entryCreated, Config: cfg.clone()})
+	for _, role := range s.cfg.Start {
 		s.addMember(role)
 	}
 	return s.pending, nil
@@ -156,6 +159,12 @@ func checkConfig(cfg *Config) error {
 	return nil
 }
 
+func (c *Config) clone() *Config {
+	own := *c
+	own.Roles, own.Start = slices.Clone(c.Roles), slices.Clone(c.Start)
+	return &own
+}
+
 func (c *Config) hasRole(name string) bool {
 	return slices.ContainsFunc(c.Roles, func(r Role) bool { return r.Name == name })
 }
@@ -164,6 +173,9 @@ func (c *Config) hasRole(name string) bool {
 func Replay(entries []Entry) (*State, error) {
 	if len(entries) == 0 {
 		return nil, ErrNoTeam
+	}
+	if entries[0].Kind != entryCreated {
+		return nil, fmt.Errorf("team: the history does not begin with the team: %q", entries[0].Kind)
 	}
 	s := &State{}
 	if err := s.Advance(entries...); err != nil {
@@ -202,7 +214,7 @@ func (s *State) take(e *Entry) error {
 	switch e.Kind {
 	case entryCreated:
 		*s = State{
-			cfg: *e.Config, pending: s.pending, at: s.at, byRole: map[string]int{},
+			cfg: *e.Config.clone(), pending: s.pending, at: s.at, byRole: map[string]int{},
 			member: map[string]*member{}, post: map[string]*Post{},
 			tasks: map[string]*task{}, calls: map[string]*call{}, results: map[string]*Result{},
 		}
@@ -222,6 +234,7 @@ func (s *State) take(e *Entry) error {
 		s.end, s.proposal = e.End, nil
 	case entryResumed:
 		s.resumed = true
+	case entryRefused: // its result is kept below
 	default:
 		return fmt.Errorf("%w: %q", ErrUnknownEntry, e.Kind)
 	}
@@ -244,23 +257,43 @@ func (s *State) takeMember(e *Entry) {
 	case entryStarted:
 		m.Status, m.Number = MemberRunning, e.Number
 	case entryPaused:
-		m.Status = MemberPaused
+		m.Status, m.given = MemberPaused, nil
 		if s.waits(m) {
 			m.Status = MemberHeld
 		}
 	case entryInterrupted:
 		m.Status = MemberDue
+		m.events = append(slices.DeleteFunc(m.given, s.outdated), m.events...)
+		m.given = nil
 	case entryLeft:
-		m.Status, m.events = e.Status, nil
+		m.Status, m.events, m.given = e.Status, nil, nil
 	case entryEvent:
 		m.events = append(m.events, *e.Event)
 		if m.Status == MemberPaused || m.Status == MemberHeld && !s.waits(m) {
 			m.Status = MemberDue
 		}
 	case entryTold:
+		m.given = append(m.given, m.events...)
 		m.events, m.told = nil, len(s.posts)
 	case entryReminded:
 		m.reminded = s.changes
+	}
+}
+
+// outdated reports whether an event that a member was told of no longer holds: the member,
+// or another, has done something about it.
+func (s *State) outdated(e Event) bool {
+	switch e.Kind { //nolint:exhaustive // the others tell what happened
+	case EventOpenTask:
+		return s.post[e.Post].Status != TaskOpen
+	case EventAssigned, EventUnclosed:
+		return s.post[e.Post].Status != TaskClaimed
+	case EventDecided:
+		return e.Call.Status == CallApproved && s.calls[e.Call.ID].Status != CallApproved
+	case EventGate:
+		return e.Gate == "" && s.proposal == nil
+	default:
+		return false
 	}
 }
 
@@ -306,11 +339,11 @@ func (s *State) takeTask(e *Entry) {
 		m.tasks = append(m.tasks, post.ID)
 	}
 	if e.Outcome == TaskOpen {
-		*t = task{reopened: true, offered: map[string]bool{}}
+		*t = task{reopened: true, offered: map[string]bool{}, assigners: t.assigners}
 		s.open = append(s.open, post.ID)
 	}
-	if e.Author != nil {
-		t.assigner = e.Author.ID
+	if e.Author != nil && !slices.Contains(t.assigners, e.Author.ID) {
+		t.assigners = append(t.assigners, e.Author.ID)
 	}
 }
 
@@ -335,6 +368,8 @@ func (s *State) takeGate(e *Entry) {
 	case GateHeld:
 		s.proposal.held = true
 	case GateFailed:
+		m := s.member[s.proposal.member]
+		m.given = append(m.given, Event{Kind: EventGate, Gate: GateFailed, Output: e.Output})
 		s.proposal = nil
 	case "": // decided, and to be settled by the member
 		s.proposal.held = false
@@ -350,7 +385,13 @@ func (s *State) waits(m *member) bool {
 func (s *State) Position() int { return s.position }
 
 // Ended is how the team ended, or nil.
-func (s *State) Ended() *End { return s.end }
+func (s *State) Ended() *End {
+	if s.end == nil {
+		return nil
+	}
+	end := *s.end
+	return &end
+}
 
 // Members are all that were ever in the team, in the order they joined it.
 func (s *State) Members() []Member {
@@ -361,10 +402,17 @@ func (s *State) Members() []Member {
 	return members
 }
 
-// CanRead reports whether a member may read the board now.
-func (s *State) CanRead(id string) bool {
+// CanRead returns ErrNotMember unless id is a member of the team now, and ErrStale unless
+// number is that of its last start.
+func (s *State) CanRead(id string, number int) error {
 	m := s.member[id]
-	return s.end == nil && m != nil && m.inTeam()
+	switch {
+	case s.end != nil || m == nil || !m.inTeam():
+		return ErrNotMember
+	case number != m.Number || m.Status != MemberRunning:
+		return ErrStale
+	}
+	return nil
 }
 
 // Due is what the host has to see to now. It is the same until it has been done, so a host
@@ -397,7 +445,7 @@ type HeldCall struct {
 func (s *State) Held() []HeldCall {
 	var held []HeldCall
 	for _, id := range slices.Sorted(maps.Keys(s.calls)) {
-		if c := s.calls[id]; c.Status == CallHeld {
+		if c := s.calls[id]; c.Status == CallHeld && s.member[c.member].inTeam() {
 			held = append(held, HeldCall{Member: c.member, Call: c.Call})
 		}
 	}
@@ -433,7 +481,9 @@ func (s *State) Posts(q *Query) []Post {
 			break
 		}
 		if q.matches(p) {
-			posts = append(posts, *p)
+			post := *p
+			post.Cites = slices.Clone(p.Cites)
+			posts = append(posts, post)
 		}
 	}
 	return posts

@@ -201,7 +201,7 @@ func TestNothingIsAcceptedAfterTheEnd(t *testing.T) {
 	x.ok(Command{Kind: DoResumed})
 	assert.Empty(t, x.s.Due())
 	assert.Equal(t, EndAccepted, x.s.Ended().Kind)
-	assert.False(t, x.s.CanRead("lead-1"))
+	assert.ErrorIs(t, x.s.CanRead("lead-1", 1), ErrNotMember)
 }
 
 func TestTheHostEndsTheTeam(t *testing.T) {

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
-	"slices"
 	"testing"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
@@ -18,7 +17,7 @@ const (
 )
 
 // runRandomTeams sends teams commands at random. Whatever they do, a task has one holder,
-// no member waits for ever, and the history gives the team again.
+// nobody waits for ever.
 func runRandomTeams(t *testing.T, newBoard func(t *testing.T) team.Board) {
 	const withGate, selfOrganized = 2, 3 // one team in so many
 	for seed := range uint64(randomTeams) {
@@ -36,7 +35,12 @@ func runRandomTeams(t *testing.T, newBoard func(t *testing.T) team.Board) {
 				}
 				doSomething(r, p)
 			}
-			checkHistory(p)
+			checkTasks(p)
+			running := map[string]bool{}
+			for name := range p.number {
+				running[name] = true
+			}
+			checkEnds(p, running)
 		})
 	}
 }
@@ -82,13 +86,13 @@ func randomCommand(r *rand.Rand, p *play) team.Command {
 	const tool, atOnce = "search", 2
 	cmd := pick(r, []team.Command{
 		{Kind: team.DoPause}, {Kind: team.DoPause}, {Kind: team.DoPause},
-		{Kind: team.DoPost, Post: &team.NewPost{Type: team.Task, Body: "Check."}},
+		{Kind: team.DoPost, Post: &team.NewPost{Type: team.Task, Body: someTask}},
 		{Kind: team.DoPost, Post: &team.NewPost{
 			Type: team.Finding, Body: "So.", Cites: []team.Cite{{Kind: team.CitePost, ID: pick(r, posts)}},
 		}},
 		{Kind: team.DoClaim, Target: pick(r, posts)}, {Kind: team.DoClaim, Target: pick(r, posts)},
 		{Kind: team.DoClose, Target: pick(r, posts), Outcome: team.TaskDone},
-		{Kind: team.DoWithdraw, Target: pick(r, posts)},
+		{Kind: team.DoWithdraw, Target: pick(r, posts)}, {Kind: team.DoHostWithdraw, Target: pick(r, posts)},
 		{Kind: team.DoAssign, Target: pick(r, names), Post: &team.NewPost{Body: "Look."}},
 		{Kind: team.DoAdd, Role: worker, Count: atOnce},
 		{Kind: team.DoRetire, Target: pick(r, names)},
@@ -100,59 +104,71 @@ func randomCommand(r *rand.Rand, p *play) team.Command {
 		{Kind: team.DoDecide, Decision: &team.Decision{}},
 		{Kind: team.DoDecide, Target: pick(r, names) + "/call-1", Decision: &team.Decision{Denied: true}},
 	})
-	if cmd.Kind != team.DoDecide {
+	if cmd.Kind != team.DoDecide && cmd.Kind != team.DoHostWithdraw {
 		cmd.Member = pick(r, names)
 	}
 	return cmd
 }
 
-// checkHistory rebuilds the team from its history and checks both.
-func checkHistory(p *play) {
+// checkTasks checks that a task has a holder exactly while it is claimed, and that no post is
+// missing.
+func checkTasks(p *play) {
 	p.t.Helper()
-	history, err := p.board.History(p.t.Context(), p.id, 0)
-	if err != nil {
-		p.t.Fatalf("History: %v", err)
-	}
-	s, err := team.Replay(history)
-	if err != nil {
-		p.t.Fatalf("Replay of the history: %v", err)
-	}
-	same(p.t, "posts", s.Posts(&team.Query{}), p.read(&team.Query{}))
-	same(p.t, "due", s.Due(), p.due())
-	same(p.t, "ended", s.Ended(), p.ended())
-	checkTasks(p.t, s)
-	checkGoesOn(p.t, s)
-	stored, err := json.Marshal(history)
-	if err != nil {
-		p.t.Fatalf("the history as JSON: %v", err)
-	}
-	var again []team.Entry
-	if err = json.Unmarshal(stored, &again); err != nil || len(again) != len(history) {
-		p.t.Fatalf("the history from JSON: %v", err)
-	}
-}
-
-// checkTasks checks that a task has a holder exactly while it is claimed.
-func checkTasks(t *testing.T, s *team.State) {
-	t.Helper()
-	posts := s.Posts(&team.Query{Types: []team.PostType{team.Task}})
+	posts := p.read(&team.Query{})
 	for i := range posts {
-		if p := &posts[i]; (p.Status == team.TaskClaimed) != (p.Holder != "") {
-			t.Errorf("task %s is %s, held by %q", p.ID, p.Status, p.Holder)
+		post := &posts[i]
+		if (post.Status == team.TaskClaimed) != (post.Holder != "") {
+			p.t.Errorf("task %s is %s, held by %q", post.ID, post.Status, post.Holder)
+		}
+		if post.Position != i+1 {
+			p.t.Errorf("post %d, %s, has position %d", i+1, post.ID, post.Position)
 		}
 	}
 }
 
-// checkGoesOn checks that a team ends when nobody can go on, and stalls only then.
-func checkGoesOn(t *testing.T, s *team.State) {
-	t.Helper()
-	active := slices.ContainsFunc(s.Members(), func(m team.Member) bool {
-		return m.Status == team.MemberDue || m.Status == team.MemberRunning || m.Status == team.MemberHeld
-	})
-	switch end := s.Ended(); {
-	case end == nil && !active:
-		t.Error("nobody can go on, and the team has not ended")
-	case end != nil && end.Kind == team.EndStalled && active:
-		t.Errorf("the team stalled, and has %+v", s.Members())
+// checkEnds has every member do nothing from now on, and checks that the team ends.
+func checkEnds(p *play, running map[string]bool) {
+	p.t.Helper()
+	const rounds = 200
+	for range rounds {
+		if p.ended() != nil {
+			same(p.t, "due after the end", p.due(), []team.Due{{Run: true}})
+			return
+		}
+		denyAll(p)
+		if p.ended() != nil {
+			continue
+		}
+		for _, due := range p.due() {
+			p.start(due.Member)
+			running[due.Member] = true
+		}
+		for name := range running {
+			doNothing(p, name)
+		}
+	}
+	p.t.Error("every member waits, and the team does not end")
+}
+
+// denyAll denies every call that waits for a decision.
+func denyAll(p *play) {
+	p.t.Helper()
+	held, err := p.board.Held(p.t.Context(), p.id)
+	if err != nil {
+		p.t.Fatalf("Held: %v", err)
+	}
+	for i := range held { // the ID of a gate is empty, as DoDecide has it
+		p.do(team.Command{Kind: team.DoDecide, Target: held[i].Call.ID, Decision: &team.Decision{Denied: true}})
+	}
+}
+
+// doNothing has a member pause, once the gate of its proposal, if it has one, has failed.
+func doNothing(p *play, member string) {
+	p.t.Helper()
+	for _, kind := range []team.Kind{team.DoGate, team.DoPause} {
+		cmd := team.Command{Kind: kind, Member: member, Gate: team.GateFailed}
+		if _, err := p.try(cmd); err != nil && !isRuleError(err) {
+			p.t.Fatalf("%s by %s: %v", kind, member, err)
+		}
 	}
 }

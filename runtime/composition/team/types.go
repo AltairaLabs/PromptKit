@@ -25,7 +25,7 @@ var (
 	ErrEnded = errors.New("team: the team has ended")
 	// ErrNoTeam is returned for a team that was not created.
 	ErrNoTeam = errors.New("team: no such team")
-	// ErrNotMember is returned for a read by a member that is not in the team, or not any more.
+	// ErrNotMember is returned for a read by one that is not in the team, or not any more.
 	ErrNotMember = errors.New("team: only current members can read the board")
 	// ErrUnknownEntry is returned for an entry of a kind or format this version does not
 	// know. A later version wrote it, and leaving it out would give another team.
@@ -41,7 +41,8 @@ const (
 	OrganizeSelf = "self" // every member
 )
 
-// Config is what a team is created with.
+// Config is what a team is created with. Its members get their IDs from their role and the
+// order they join in: "lead-1", "worker-1", "worker-2".
 type Config struct {
 	// Goal is what the team is to achieve: the step's resolved goal.
 	Goal json.RawMessage `json:"goal,omitempty"`
@@ -201,7 +202,9 @@ const (
 	EventUnclosed  EventKind = "unclosed"  // Post is a task it still holds, and nobody else can go on
 	EventDecided   EventKind = "decided"   // Call was approved, denied or answered
 	EventUnknown   EventKind = "unknown"   // Call was cut off: it may have run
-	EventGate      EventKind = "gate"      // the gate of its proposal was decided, or cut off
+	// EventGate is about the gate of its proposal. With Gate it did not pass, as Output says.
+	// Otherwise it was decided, as Call says, or cut off: the member is to go on with it.
+	EventGate EventKind = "gate"
 )
 
 // Event is something a member has to be told.
@@ -213,6 +216,7 @@ type Event struct {
 	Call *Call `json:"call,omitempty"`
 	// Output answers the call, or the gate, that a person or client answered itself.
 	Output json.RawMessage `json:"output,omitempty"`
+	Gate   GateOutcome     `json:"gate,omitempty"`
 	Reason string          `json:"reason,omitempty"`
 }
 

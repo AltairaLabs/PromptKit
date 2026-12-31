@@ -39,6 +39,8 @@ const (
 	worker   = "worker"
 	leadID   = "lead-1"
 	workerID = "worker-1"
+	secondID = "worker-2"
+	someTask = "Check the disk."
 )
 
 // play drives one team.
@@ -144,7 +146,7 @@ func (p *play) due() []team.Due {
 // read is what the host reads.
 func (p *play) read(q *team.Query) []team.Post {
 	p.t.Helper()
-	posts, err := p.board.Read(p.t.Context(), p.id, "", q)
+	posts, err := p.board.Read(p.t.Context(), p.id, team.Reader{Host: true}, q)
 	if err != nil {
 		p.t.Fatalf("Read: %v", err)
 	}
@@ -160,11 +162,25 @@ func (p *play) ended() *team.End {
 	return end
 }
 
+// same compares what a board returned as a host could have stored it: an empty list is no
+// list.
 func same(t *testing.T, what string, got, want any) {
 	t.Helper()
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("%s: got %+v, want %+v", what, got, want)
+	if a, b := asJSON(t, got), asJSON(t, want); a != b {
+		t.Errorf("%s: got %s, want %s", what, a, b)
 	}
+}
+
+func asJSON(t *testing.T, v any) string {
+	t.Helper()
+	if list := reflect.ValueOf(v); list.Kind() == reflect.Slice && list.Len() == 0 {
+		return "[]"
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("%+v as JSON: %v", v, err)
+	}
+	return string(raw)
 }
 
 type check struct {
@@ -215,6 +231,10 @@ var checks = []check{
 			t.Error("it is told the same again")
 		}
 	}},
+	{"what a command returns", checkResults},
+	{"what a query returns", checkReading},
+	{"what a member was told as its instance died", checkCrashes},
+	{"adding members up to the limit", checkLimit},
 	{"calls that were cut off", func(t *testing.T, b team.Board) {
 		const tool = "deploy"
 		p := running(t, b, 1)
@@ -238,7 +258,8 @@ var checks = []check{
 		if !errors.Is(err, team.ErrEnded) {
 			t.Errorf("a post: got %v, want ErrEnded", err)
 		}
-		if _, err = b.Read(t.Context(), p.id, workerID, &team.Query{}); !errors.Is(err, team.ErrNotMember) {
+		_, err = b.Read(t.Context(), p.id, team.Reader{Member: workerID, Number: 1}, &team.Query{})
+		if !errors.Is(err, team.ErrNotMember) {
 			t.Errorf("a read: got %v, want ErrNotMember", err)
 		}
 		same(t, "due", p.due(), []team.Due{{Run: true}})
@@ -254,9 +275,19 @@ func checkSentTwice(t *testing.T, b team.Board) {
 		ID: "ask", Kind: team.DoPost, Member: workerID, Post: &team.NewPost{Type: team.Question, Body: "Which disk?"},
 	}
 	first := p.do(ask)
-	p.post("worker-2", team.Question, "Which host?")
+	p.post(secondID, team.Question, "Which host?")
 	same(t, "the second result", p.do(ask), first)
 	same(t, "posts", len(p.read(&team.Query{})), workers)
+
+	task := p.post(leadID, team.Task, "Check the disk.")
+	claim := team.Command{ID: opClaim, Kind: team.DoClaim, Member: workerID, Target: task}
+	p.do(team.Command{Kind: team.DoClaim, Member: secondID, Target: task})
+	for range 2 {
+		if res, err := p.try(claim); err != nil || res.Refused == "" {
+			t.Errorf("a claim that was refused: got %+v and %v", res, err)
+		}
+		p.do(team.Command{ID: "gone", Kind: team.DoGone, Member: secondID, Number: 1, Lost: true})
+	}
 
 	end := team.Command{ID: "end", Kind: team.DoFinish, Member: leadID, Output: json.RawMessage(`{}`)}
 	first = p.do(end)
@@ -345,13 +376,106 @@ func checkManyStart(t *testing.T, b team.Board) {
 	}
 	wg.Wait()
 	same(t, "due", len(p.due()), 0)
-	history, err := b.History(t.Context(), p.id, 0)
-	if err != nil {
-		t.Fatalf("History: %v", err)
+}
+
+// checkResults checks what a host and a member learn from the result of a command.
+func checkResults(t *testing.T, b team.Board) {
+	p := newPlay(t, b, config(lead, worker, worker))
+	first := p.start(leadID).Delivery
+	if first.Team == nil || first.Team.Roles[1].Name != worker || string(first.Team.Goal) != `"Find the fault."` {
+		t.Errorf("the lead was told of the team %+v", first.Team)
 	}
-	for i := range history {
-		if history[i].Position != i+1 {
-			t.Fatalf("entry %d has position %d", i+1, history[i].Position)
+	same(t, "members", first.Members, []team.Member{
+		{ID: leadID, Role: lead, Status: team.MemberRunning, Number: 1},
+		{ID: workerID, Role: worker, Status: team.MemberDue},
+		{ID: secondID, Role: worker, Status: team.MemberDue},
+	})
+	p.start(workerID)
+	p.do(team.Command{Kind: team.DoPause, Member: workerID})
+	res := p.do(team.Command{
+		Kind: team.DoAssign, Member: leadID, Target: workerID, Post: &team.NewPost{Body: "Check the disk."},
+	})
+	task := res.Post
+	same(t, "wake", res.Wake, []string{workerID})
+	same(t, "tasks", p.start(workerID).Delivery.Tasks, []string{task})
+	res = p.do(team.Command{Kind: team.DoClose, Member: workerID, Target: task, Outcome: team.TaskDone})
+	same(t, "wake, of a member that runs", res.Wake, []string{})
+	res = p.do(team.Command{Kind: team.DoPause, Member: leadID})
+	same(t, "after", res.Delivery.After, 0)
+	question := p.post(workerID, team.Question, "Why?")
+	p.do(team.Command{Kind: team.DoPause, Member: leadID})
+	res = p.do(team.Command{Kind: team.DoStart, Member: leadID, Message: true})
+	same(t, "after, once told", res.Delivery.After, 1)
+	res = p.do(team.Command{Kind: team.DoRetire, Member: leadID, Target: workerID})
+	same(t, "stop, of a member that runs", res.Stop, []string{workerID})
+	p.do(team.Command{Kind: team.DoHostWithdraw, Target: question})
+	res = p.do(team.Command{Kind: team.DoFinish, Member: leadID, Output: json.RawMessage(`{"answer":"disk"}`)})
+	same(t, "end", res.End, &team.End{Kind: team.EndAccepted, Output: json.RawMessage(`{"answer":"disk"}`)})
+	same(t, "stop, at the end", res.Stop, []string{leadID})
+}
+
+func checkReading(t *testing.T, b team.Board) {
+	p := running(t, b, 1)
+	disk := p.post(leadID, team.Question, "Is the DISK full?")
+	task := p.post(workerID, team.Task, "Check the network.")
+	host := p.post(leadID, team.Question, "Which host?")
+	for name, c := range map[string]struct {
+		q    team.Query
+		want []string
+	}{
+		"everything":       {team.Query{}, []string{disk, task, host}},
+		"after a position": {team.Query{After: 1}, []string{task, host}},
+		"by type":          {team.Query{Types: []team.PostType{team.Question}}, []string{disk, host}},
+		"by author":        {team.Query{Author: workerID}, []string{task}},
+		"by text":          {team.Query{Text: "disk"}, []string{disk}},
+		"by ID":            {team.Query{IDs: []string{host}}, []string{host}},
+		"the first":        {team.Query{Limit: 1}, []string{disk}},
+	} {
+		ids := []string{}
+		posts := p.read(&c.q)
+		for i := range posts {
+			ids = append(ids, posts[i].ID)
 		}
+		same(t, name, ids, c.want)
 	}
+	p.do(team.Command{Kind: team.DoCorrect, Member: leadID, Target: disk, Post: &team.NewPost{Body: "Is memory full?"}})
+	posts := p.read(&team.Query{IDs: []string{disk}})
+	same(t, "a corrected post", posts[0].Body, "Is memory full?")
+	same(t, "its position", posts[0].Position, 1)
+	p.do(team.Command{Kind: team.DoGone, Member: workerID})
+	p.start(workerID)
+	_, err := b.Read(t.Context(), p.id, team.Reader{Member: workerID, Number: 1}, &team.Query{})
+	if !errors.Is(err, team.ErrStale) {
+		t.Errorf("a read by a start that was replaced: got %v, want ErrStale", err)
+	}
+}
+
+func checkCrashes(t *testing.T, b team.Board) {
+	p := running(t, b, 1)
+	question := p.post(leadID, team.Question, "Is it full?")
+	p.do(team.Command{Kind: team.DoPause, Member: leadID})
+	answer := p.post(workerID, team.Finding, "It is.", team.Cite{Kind: team.CitePost, ID: question})
+	want := []team.Event{{Kind: team.EventCited, Post: answer}}
+	same(t, "told", p.start(leadID).Delivery.Events, want)
+	p.do(team.Command{Kind: team.DoGone, Member: leadID})
+	same(t, "told, after a crash", p.start(leadID).Delivery.Events, want)
+}
+
+func checkLimit(t *testing.T, b team.Board) {
+	const limit = 4
+	cfg := config(lead)
+	cfg.MaxMembers = limit
+	p := newPlay(t, b, cfg)
+	p.start(leadID)
+	res := p.do(team.Command{
+		Kind: team.DoAdd, Member: leadID, Role: worker, Count: limit * limit, Tasks: []string{someTask},
+	})
+	same(t, "added", res.Members, []string{workerID, secondID, "worker-3"})
+	same(t, "their tasks", len(p.start(workerID).Delivery.Tasks), 1)
+	add := team.Command{Kind: team.DoAdd, Member: leadID, Role: worker}
+	if res, err := p.try(add); err != nil || res.Refused == "" {
+		t.Errorf("one more than the limit: got %+v and %v, want a refusal", res, err)
+	}
+	p.do(team.Command{Kind: team.DoLimit, Count: limit + 1})
+	same(t, "added, with a higher limit", p.do(add).Members, []string{"worker-4"})
 }

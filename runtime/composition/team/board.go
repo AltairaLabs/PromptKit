@@ -22,18 +22,23 @@ type Board interface {
 	// this package means that the board cannot tell whether it was done: send the command
 	// again as it is.
 	Apply(ctx context.Context, id string, cmd *Command) (*Result, error)
-	// Read returns posts to a member, or with an empty member to the host, which decides
-	// who else may see them. A member that is not in the team, or not any more, gets
-	// ErrNotMember.
-	Read(ctx context.Context, id, member string, q *Query) ([]Post, error)
+	// Read returns posts to by. One that is not in the team, or not any more, gets
+	// ErrNotMember, and one that was started again since ErrStale.
+	Read(ctx context.Context, id string, by Reader, q *Query) ([]Post, error)
 	// Due is what the host has to see to now, whether or not it was told before.
 	Due(ctx context.Context, id string) ([]Due, error)
 	// Held are the calls that wait for a decision.
 	Held(ctx context.Context, id string) ([]HeldCall, error)
 	// Ended is how the team ended, or nil.
 	Ended(ctx context.Context, id string) (*End, error)
-	// History is all that happened after a position, in order.
-	History(ctx context.Context, id string, after int) ([]Entry, error)
+}
+
+// Reader is who reads a board: a member, in its start Number, or the host, which decides who
+// else may see it.
+type Reader struct {
+	Member string `json:"member,omitempty"`
+	Number int    `json:"number,omitempty"`
+	Host   bool   `json:"host,omitempty"`
 }
 
 // ErrMoved is returned by a Journal that has entries the caller does not know of.
@@ -50,9 +55,10 @@ type Journal interface {
 }
 
 // NewBoard returns a Board that runs the rules in this process and stores its teams in j.
-// Boards of several instances can share a journal. Each checks its command again when
-// another has written first, which is wasteful with many instances writing to one team at
-// once: a host of that size runs a State where it orders the writes.
+// Boards of several instances can share a journal. When another has written first, a board
+// reads the whole team again and checks its command against that. This is for a few
+// instances: with many that write to one team at once, run a State where the writes are
+// ordered.
 func NewBoard(j Journal) Board { return &board{journal: j, teams: map[string]*held{}} }
 
 type board struct {
@@ -101,7 +107,7 @@ func (b *board) current(ctx context.Context, id string, t *held) (*State, error)
 	return t.state, nil
 }
 
-// forget drops a team there is nothing of.
+// forget drops a team there is nothing of, or nothing more to do with.
 func (b *board) forget(id string, t *held) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -138,11 +144,17 @@ func (b *board) Apply(ctx context.Context, id string, cmd *Command) (*Result, er
 			return res, err
 		}
 		if err = b.journal.Append(ctx, id, before, entries); err == nil {
+			if s.resumed {
+				b.forget(id, t)
+			}
 			return res, nil
 		}
 		t.state = nil // it is ahead of the journal
 		if !errors.Is(err, ErrMoved) {
 			return nil, fmt.Errorf("team: writing the journal: %w", err)
+		}
+		if ctx.Err() != nil {
+			return nil, context.Cause(ctx)
 		}
 	}
 }
@@ -160,17 +172,17 @@ func (b *board) look(ctx context.Context, id string, fn func(*State)) error {
 }
 
 // Read implements Board.
-func (b *board) Read(ctx context.Context, id, member string, q *Query) (posts []Post, err error) {
-	allowed := false
+func (b *board) Read(ctx context.Context, id string, by Reader, q *Query) (posts []Post, err error) {
+	var denied error
 	err = b.look(ctx, id, func(s *State) {
-		if allowed = member == "" || s.CanRead(member); allowed {
+		if !by.Host {
+			denied = s.CanRead(by.Member, by.Number)
+		}
+		if denied == nil {
 			posts = s.Posts(q)
 		}
 	})
-	if err == nil && !allowed {
-		err = ErrNotMember
-	}
-	return posts, err
+	return posts, errors.Join(err, denied)
 }
 
 // Due implements Board.
@@ -189,18 +201,6 @@ func (b *board) Held(ctx context.Context, id string) (calls []HeldCall, err erro
 func (b *board) Ended(ctx context.Context, id string) (end *End, err error) {
 	err = b.look(ctx, id, func(s *State) { end = s.Ended() })
 	return end, err
-}
-
-// History implements Board.
-func (b *board) History(ctx context.Context, id string, after int) ([]Entry, error) {
-	entries, err := b.journal.Load(ctx, id, after)
-	if err != nil {
-		return nil, fmt.Errorf("team: reading the journal: %w", err)
-	}
-	if after == 0 && len(entries) == 0 {
-		return nil, ErrNoTeam
-	}
-	return entries, nil
 }
 
 // NewMemoryJournal returns a Journal that keeps its teams in this process.

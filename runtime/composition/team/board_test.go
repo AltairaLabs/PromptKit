@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -71,9 +70,7 @@ func TestNoSuchTeam(t *testing.T) {
 	assert.ErrorIs(t, err, ErrNoTeam)
 	_, err = b.Held(t.Context(), "t")
 	assert.ErrorIs(t, err, ErrNoTeam)
-	_, err = b.Read(t.Context(), "t", "", &Query{})
-	assert.ErrorIs(t, err, ErrNoTeam)
-	_, err = b.History(t.Context(), "t", 0)
+	_, err = b.Read(t.Context(), "t", Reader{Host: true}, &Query{})
 	assert.ErrorIs(t, err, ErrNoTeam)
 }
 
@@ -87,7 +84,7 @@ func TestTheBoardsOfTwoInstancesAreOne(t *testing.T) {
 	task := run(t, a, Command{
 		ID: "task", Kind: DoPost, Member: "lead-1", Number: 1, Post: &NewPost{Type: Task, Body: "Check."},
 	}).Post
-	posts, err := b.Read(t.Context(), "t", "worker-2", &Query{})
+	posts, err := b.Read(t.Context(), "t", Reader{Member: "worker-2", Number: 1}, &Query{})
 	require.NoError(t, err)
 	assert.Len(t, posts, 1)
 	// worker-2 claims it on b, while a is about to store worker-1's claim.
@@ -107,7 +104,7 @@ func TestLostReplyIsNotAppliedTwice(t *testing.T) {
 	_, err := b.Apply(t.Context(), "t", &post)
 	require.ErrorIs(t, err, broken)
 	assert.Equal(t, "lead-1/post-1", run(t, b, post).Post)
-	posts, err := b.Read(t.Context(), "t", "", &Query{})
+	posts, err := b.Read(t.Context(), "t", Reader{Host: true}, &Query{})
 	require.NoError(t, err)
 	assert.Len(t, posts, 1)
 }
@@ -123,7 +120,7 @@ func TestAWriteThatFailedIsNotSeen(t *testing.T) {
 	})
 	require.ErrorIs(t, err, broken)
 	j.err = nil
-	posts, err := b.Read(t.Context(), "t", "", &Query{})
+	posts, err := b.Read(t.Context(), "t", Reader{Host: true}, &Query{})
 	require.NoError(t, err)
 	assert.Empty(t, posts)
 }
@@ -165,7 +162,8 @@ func TestTwoClaimsAtOnce(t *testing.T) {
 }
 
 func TestThreeHundredStartAtOnce(t *testing.T) {
-	b := testBoard(t, NewMemoryJournal(), 300)
+	j := NewMemoryJournal()
+	b := testBoard(t, j, 300)
 	due, err := b.Due(t.Context(), "t")
 	require.NoError(t, err)
 	require.Len(t, due, 300)
@@ -182,27 +180,26 @@ func TestThreeHundredStartAtOnce(t *testing.T) {
 	due, err = b.Due(t.Context(), "t")
 	require.NoError(t, err)
 	assert.Empty(t, due)
-	history, err := b.History(t.Context(), "t", 0)
+	history, err := j.Load(t.Context(), "t", 0)
 	require.NoError(t, err)
 	for i := range history {
 		require.Equal(t, i+1, history[i].Position)
 	}
-	later, err := b.History(t.Context(), "t", 10)
-	require.NoError(t, err)
-	assert.Equal(t, history[10:], later)
 }
 
 func TestWhoReadsTheBoard(t *testing.T) {
 	b := testBoard(t, NewMemoryJournal(), 2)
 	run(t, b, Command{ID: "s", Kind: DoStart, Member: "lead-1"})
 	run(t, b, Command{ID: "r", Kind: DoRetire, Member: "lead-1", Number: 1, Target: "worker-1"})
-	_, err := b.Read(t.Context(), "t", "worker-1", &Query{})
+	_, err := b.Read(t.Context(), "t", Reader{Member: "worker-1"}, &Query{})
 	assert.ErrorIs(t, err, ErrNotMember)
-	run(t, b, Command{ID: "f", Kind: DoFinish, Member: "lead-1", Number: 1})
-	_, err = b.Read(t.Context(), "t", "lead-1", &Query{})
+	run(t, b, Command{ID: "f", Kind: DoFinish, Member: "lead-1", Number: 1, Output: output("disk")})
+	_, err = b.Read(t.Context(), "t", Reader{Member: "lead-1", Number: 1}, &Query{})
 	assert.ErrorIs(t, err, ErrNotMember)
-	posts, err := b.Read(t.Context(), "t", "", &Query{})
+	posts, err := b.Read(t.Context(), "t", Reader{Host: true}, &Query{})
 	require.NoError(t, err, "the host reads it after the end too")
+	_, readErr := b.Read(t.Context(), "t", Reader{}, &Query{})
+	assert.ErrorIs(t, readErr, ErrNotMember, "nobody has the host's rights by leaving out who it is")
 	assert.Len(t, posts, 1)
 }
 
@@ -234,5 +231,40 @@ func TestMemoryJournalKeepsItsOwnCopy(t *testing.T) {
 	got, err = j.Load(t.Context(), "t", 2)
 	require.NoError(t, err)
 	assert.Empty(t, got)
-	assert.True(t, slices.IsSortedFunc(got, func(a, b Entry) int { return a.Position - b.Position }))
+}
+
+func TestApplyStopsWithItsContext(t *testing.T) {
+	j := &movingJournal{Journal: NewMemoryJournal()}
+	b := testBoard(t, j, 1)
+	j.moving = true
+	ctx, cancel := context.WithCancel(t.Context())
+	j.cancel = cancel
+	_, err := b.Apply(ctx, "t", &Command{ID: "s", Kind: DoStart, Member: "lead-1"})
+	assert.ErrorIs(t, err, context.Canceled)
+}
+
+// movingJournal is always ahead of who writes to it.
+type movingJournal struct {
+	Journal
+	moving bool
+	cancel func()
+}
+
+func (j *movingJournal) Append(ctx context.Context, id string, after int, batch []Entry) error {
+	if !j.moving {
+		return j.Journal.Append(ctx, id, after, batch)
+	}
+	j.cancel()
+	return ErrMoved
+}
+
+func TestATeamThatIsOverIsNotKept(t *testing.T) {
+	b := testBoard(t, NewMemoryJournal(), 1).(*board)
+	run(t, b, Command{ID: "e", Kind: DoEnd, End: &End{Kind: EndCanceled}})
+	assert.Len(t, b.teams, 1)
+	run(t, b, Command{ID: "r", Kind: DoResumed})
+	assert.Empty(t, b.teams)
+	end, err := b.Ended(t.Context(), "t")
+	require.NoError(t, err)
+	assert.Equal(t, EndCanceled, end.Kind, "it can still be read")
 }

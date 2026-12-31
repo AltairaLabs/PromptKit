@@ -25,13 +25,18 @@ func (s *State) Apply(cmd *Command) ([]Entry, *Result, error) {
 		return nil, nil, malformed("it has no ID")
 	}
 	if before := s.results[cmd.ID]; before != nil {
+		if before.Delivery != nil && s.member[cmd.Member] == nil {
+			return nil, nil, malformed("%q was the ID of another command", cmd.ID)
+		}
 		return nil, s.complete(cmd, before), nil
 	}
-	s.pending, s.at = nil, cmd.At
+	s.pending, s.stopped, s.at = nil, "", cmd.At
 	res := &Result{}
 	if err := s.do(cmd, res); err != nil {
 		if why, ok := err.(refusal); ok { //nolint:errorlint // made here, and never wrapped
-			return nil, &Result{Refused: string(why)}, nil
+			res = &Result{Refused: string(why)}
+			s.emit(&Entry{Kind: entryRefused, Member: cmd.Member})
+			return s.record(cmd, res), s.complete(cmd, res), nil
 		}
 		return nil, nil, err
 	}
@@ -40,20 +45,32 @@ func (s *State) Apply(cmd *Command) ([]Entry, *Result, error) {
 		return nil, res, nil
 	}
 	s.concerns(res)
+	return s.record(cmd, res), s.complete(cmd, res), nil
+}
+
+// record keeps what came of a command with its last entry.
+func (s *State) record(cmd *Command, res *Result) []Entry {
 	last := &s.pending[len(s.pending)-1]
 	last.Command, last.Result = cmd.ID, res
 	s.results[cmd.ID] = res
-	return s.pending, s.complete(cmd, res), nil
+	return s.pending
 }
 
-// complete adds what is not stored with a result: what a member is told of the whole team.
+// complete is a stored result as the caller gets it, with what is not stored: what a member
+// is told of the whole team.
 func (s *State) complete(cmd *Command, stored *Result) *Result {
-	if stored.Delivery == nil {
-		return stored
+	res := *stored
+	res.Members, res.Calls = slices.Clone(res.Members), slices.Clone(res.Calls)
+	res.Wake, res.Stop = slices.Clone(res.Wake), slices.Clone(res.Stop)
+	if stored.End != nil {
+		end := *stored.End
+		res.End = &end
 	}
-	res, delivery := *stored, *stored.Delivery
-	cfg := s.cfg
-	delivery.Team = &cfg
+	if stored.Delivery == nil {
+		return &res
+	}
+	delivery := *stored.Delivery
+	delivery.Events, delivery.Team = slices.Clone(delivery.Events), s.cfg.clone()
 	for _, m := range s.members {
 		if m.inTeam() {
 			delivery.Members = append(delivery.Members, m.Member)
@@ -73,23 +90,30 @@ func (s *State) concerns(res *Result) {
 				res.Wake = append(res.Wake, e.Member)
 			}
 		case entryLeft:
-			res.Stop = append(res.Stop, e.Member)
-		case entryEnded:
-			res.End, res.Wake, res.Stop = e.End, nil, nil
-			for _, m := range s.members {
-				if m.Status == MemberRunning {
-					res.Stop = append(res.Stop, m.ID)
-				}
+			if s.stopped != "" {
+				res.Stop = append(res.Stop, s.stopped)
 			}
+		case entryEnded:
+			res.End, res.Wake, res.Stop = e.End, nil, s.running()
 		}
 	}
+}
+
+func (s *State) running() []string {
+	var ids []string
+	for _, m := range s.members {
+		if m.Status == MemberRunning {
+			ids = append(ids, m.ID)
+		}
+	}
+	return ids
 }
 
 func (s *State) do(cmd *Command, res *Result) error {
 	if s.end != nil && cmd.Kind != DoResumed {
 		return ErrEnded
 	}
-	if act := hostCommands[cmd.Kind]; act != nil && cmd.Kind != DoWithdraw || act != nil && cmd.Member == "" {
+	if act := hostCommands[cmd.Kind]; act != nil {
 		return act(s, cmd, res)
 	}
 	act := memberCommands[cmd.Kind]
@@ -111,7 +135,7 @@ func (s *State) do(cmd *Command, res *Result) error {
 }
 
 var hostCommands = map[Kind]func(*State, *Command, *Result) error{
-	DoWithdraw: func(s *State, cmd *Command, _ *Result) error {
+	DoHostWithdraw: func(s *State, cmd *Command, _ *Result) error {
 		return s.withdraw(cmd.Target, Author{Kind: ByHost})
 	},
 	DoDecide: (*State).decide,
@@ -195,6 +219,9 @@ func (s *State) tell(m *member, res *Result) {
 
 func (s *State) pause(m *member, _ *Command, res *Result) error {
 	if !s.waits(m) {
+		if s.proposal != nil && s.proposal.member == m.ID {
+			return malformed("%s has not said what the gate of its proposal came to", m.ID)
+		}
 		if len(m.events) == 0 {
 			s.offerTo(m)
 		}
@@ -211,28 +238,34 @@ func (s *State) pause(m *member, _ *Command, res *Result) error {
 func (s *State) checkCite(cite Cite) error {
 	switch cite.Kind {
 	case CitePost:
-		if s.post[cite.ID] == nil {
+		if post := s.post[cite.ID]; post == nil {
 			return refuse("there is no such post as %q", cite.ID)
+		} else if post.Withdrawn {
+			return refuse("%s was withdrawn, so nothing can follow from it", cite.ID)
 		}
 	case CiteCall:
 		if c := s.calls[cite.ID]; c == nil || c.Status != CallReturned {
 			return refuse("%q is not a tool call that returned a result, so it cannot be cited", cite.ID)
 		}
-	case CiteFile, CiteSource: // recorded as given
+	case CiteFile, CiteSource:
+		if cite.ID == "" {
+			return refuse("a citation of a %s names nothing", cite.Kind)
+		}
 	default:
 		return refuse("%q is not a kind of citation", cite.Kind)
 	}
 	return nil
 }
 
-// checkPost refuses a post that breaks the rules of its type.
-func (s *State) checkPost(p *NewPost) error {
+// checkPost refuses a post that breaks the rules of its type. Those of its citations that
+// it had before are kept, whatever has become of what they name.
+func (s *State) checkPost(p *NewPost, had ...Cite) error {
 	if strings.TrimSpace(p.Body) == "" {
 		return refuse("a post cannot be empty")
 	}
 	posts := 0
 	for _, cite := range p.Cites {
-		if err := s.checkCite(cite); err != nil {
+		if err := s.checkCite(cite); err != nil && !slices.Contains(had, cite) {
 			return err
 		}
 		if cite.Kind == CitePost {
@@ -277,7 +310,7 @@ func (s *State) addPost(m *member, p *NewPost) string {
 		post.Status = TaskOpen
 	}
 	s.emitPost(post)
-	s.tellCited(m, post)
+	s.tellCited(m, post, nil)
 	return post.ID
 }
 
@@ -322,11 +355,16 @@ func (s *State) correct(m *member, cmd *Command, _ *Result) error {
 	if len(now.Cites) == 0 {
 		now.Cites = post.Cites
 	}
-	if err := s.checkPost(now); err != nil {
+	if slices.Contains(now.Cites, Cite{Kind: CitePost, ID: post.ID}) {
+		return refuse("%s cannot follow from itself", post.ID)
+	}
+	if err := s.checkPost(now, post.Cites...); err != nil {
 		return err
 	}
+	had := post.Cites
 	s.emit(&Entry{Kind: entryCorrected, Target: post.ID, Post: &Post{Body: now.Body, Cites: now.Cites}})
-	s.tellReliant(post, m.author(), EventRevised)
+	s.tellReliant(post, m.author(), EventRevised, nil)
+	s.tellCited(m, post, had)
 	return nil
 }
 
@@ -336,14 +374,15 @@ func (s *State) withdraw(id string, by Author) error {
 		return err
 	}
 	s.emit(&Entry{Kind: entryWithdrawn, Target: id, Author: &by})
+	var told []string
 	if post.Status == TaskOpen || post.Status == TaskClaimed {
-		holder := post.Holder
-		s.emit(&Entry{Kind: entryTask, Target: id, Outcome: TaskDropped})
-		if holder != by.ID {
-			s.event(holder, &Event{Kind: EventWithdrawn, Post: id})
+		if told = []string{post.Holder}; post.Holder != by.ID {
+			s.event(post.Holder, &Event{Kind: EventWithdrawn, Post: id})
 		}
+		s.emit(&Entry{Kind: entryTask, Target: id, Outcome: TaskDropped})
+		told = append(told, s.tellClosed(post, append(told, by.ID, post.Author.ID))...)
 	}
-	s.tellReliant(post, by, EventWithdrawn)
+	s.tellReliant(post, by, EventWithdrawn, told)
 	return nil
 }
 
@@ -381,16 +420,8 @@ func (s *State) closeTask(m *member, cmd *Command, _ *Result) error {
 	case cmd.Outcome != TaskDone && cmd.Outcome != TaskDropped:
 		return refuse("a task is closed as done or dropped, not %q", cmd.Outcome)
 	}
-	told := []string{post.Author.ID}
-	if by := s.tasks[post.ID].assigner; by != post.Author.ID {
-		told = append(told, by)
-	}
 	s.emit(&Entry{Kind: entryTask, Target: post.ID, Outcome: cmd.Outcome})
-	for _, id := range told {
-		if id != m.ID {
-			s.event(id, &Event{Kind: EventClosed, Post: post.ID, Outcome: cmd.Outcome})
-		}
-	}
+	s.tellClosed(post, []string{m.ID})
 	return nil
 }
 
@@ -471,6 +502,9 @@ func (s *State) retire(m *member, cmd *Command, _ *Result) error {
 
 // leave takes a member out of the team, and gives back what it held.
 func (s *State) leave(m *member, as MemberStatus, why string) {
+	if m.Status == MemberRunning {
+		s.stopped = m.ID
+	}
 	s.emit(&Entry{Kind: entryLeft, Member: m.ID, Status: as})
 	for _, id := range slices.Clone(m.tasks) {
 		s.emit(&Entry{Kind: entryTask, Target: id, Outcome: TaskOpen})

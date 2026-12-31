@@ -37,6 +37,8 @@ const (
 	opCall       = "call"
 	opFinish     = "finish"
 	opDecideGate = "decide_gate"
+	opClaim      = "claim"
+	opHost       = "host" // as the member of an operation
 )
 
 const (
@@ -55,6 +57,15 @@ var notTheBoards = map[string]string{
 	"reject-team":               "it is for runtimes without teams",
 	"retry-starts-empty":        "a retry of the step has a team of its own",
 	"user-post":                 membersOnly,
+}
+
+// failsAs is how the team ends in the fixtures that expect a failure, which do not say.
+var failsAs = map[string]team.EndKind{
+	"gate-denied":          team.EndDenied,
+	"gate-errors":          team.EndFailed,
+	"lost-lead":            team.EndFailed,
+	"stalled":              team.EndStalled,
+	"unclosed-task-stalls": team.EndStalled,
 }
 
 type fixtureGate struct {
@@ -233,8 +244,9 @@ func (s *scripted) checkEnd(fx *fixture, step string) {
 	switch {
 	case end == nil:
 		t.Fatal("the team has not ended")
-	case fx.Expect.Status == "failed" && end.Kind == team.EndAccepted:
-		t.Errorf("the step succeeded with %s", end.Output)
+	case fx.Expect.Status == "failed":
+		want := failsAs[strings.TrimPrefix(t.Name()[strings.LastIndex(t.Name(), "/"):], "/")]
+		same(t, "how it ended", end.Kind, want)
 	case fx.Expect.Status == "succeeded":
 		same(t, "how it ended", end.Kind, team.EndAccepted)
 		same(t, "output", decoded(t, end.Output), any(fx.Expect.StepOutput[step]))
@@ -335,8 +347,9 @@ func (s *scripted) carryOut(op *operation) {
 	}
 	res, err := s.try(*cmd)
 	if refusable {
-		if err == nil && res.Refused == "" {
-			s.t.Fatalf("operation %d, %s by %q was accepted", s.op+1, op.Do, op.Member)
+		// A member that left may also be told that its start is over.
+		if err != nil && !errors.Is(err, team.ErrStale) || err == nil && res.Refused == "" {
+			s.t.Fatalf("operation %d, %s by %q: got %+v and %v, want a refusal", s.op+1, op.Do, op.Member, res, err)
 		}
 		return
 	}
@@ -366,7 +379,10 @@ func (s *scripted) command(op *operation, member string) *team.Command {
 		cmd.Post = &team.NewPost{Type: team.PostType(op.Type), Body: op.Body, Cites: s.cites(op.Cites)}
 	case "withdraw":
 		cmd.Kind, cmd.Target = team.DoWithdraw, s.ids[op.Post]
-	case "claim":
+		if op.Member == opHost {
+			cmd.Kind = team.DoHostWithdraw
+		}
+	case opClaim:
 		cmd.Kind, cmd.Target = team.DoClaim, s.ids[op.Task]
 	case "close":
 		cmd.Kind, cmd.Target, cmd.Outcome = team.DoClose, s.tasks[member], team.TaskStatus(op.Outcome)
@@ -520,7 +536,8 @@ func (s *scripted) cites(labels []string) []team.Cite {
 
 func (s *scripted) checkRead(op *operation, member string) {
 	s.t.Helper()
-	posts, err := s.board.Read(s.t.Context(), s.id, member, &team.Query{})
+	by := team.Reader{Member: member, Number: s.number[member]}
+	posts, err := s.board.Read(s.t.Context(), s.id, by, &team.Query{})
 	if op.Expect == refused {
 		if !errors.Is(err, team.ErrNotMember) {
 			s.t.Fatalf("operation %d: a read by %q: got %v, want ErrNotMember", s.op+1, op.Member, err)

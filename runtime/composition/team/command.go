@@ -15,14 +15,16 @@ const (
 	// refused for a member with nothing to do, so that waking one twice does no harm. With
 	// Message it has a message from outside the team, and a paused member starts for that.
 	DoStart Kind = "start"
-	// DoPause is a member that waits to be woken. If something came for it meanwhile, it
+	// DoPause is a member that waits to be woken, with its conversation stored: what it was
+	// told is not told again. Until then it is, to a start that follows one that was cut
+	// off. If something came for it meanwhile, it
 	// has not paused: Result.Delivery has it, and the member goes on.
 	DoPause Kind = "pause"
 	// DoPost writes Post.
 	DoPost Kind = "post"
 	// DoCorrect replaces the text, and with Cites the citations, of Target by Post.
 	DoCorrect Kind = "correct"
-	// DoWithdraw withdraws the post Target. A host does it for a person, without Member.
+	// DoWithdraw withdraws the post Target.
 	DoWithdraw Kind = "withdraw"
 	// DoClaim takes the open task Target.
 	DoClaim Kind = "claim"
@@ -49,6 +51,8 @@ const (
 
 // What a host does. Member, where it is set, is whom it does it to.
 const (
+	// DoHostWithdraw withdraws the post Target, for a person the host lets do it.
+	DoHostWithdraw Kind = "host_withdraw"
 	// DoDecide decides the held call Target, or, when Target is empty, the held gate, by
 	// Decision.
 	DoDecide Kind = "decide"
@@ -78,7 +82,7 @@ const (
 // Command is one thing done to a team.
 type Command struct {
 	// ID names the command. Sent again with the same ID, as after a reply that was lost,
-	// it is done once and has the same Result.
+	// it is done once and has the same Result, also when that was to refuse it.
 	ID string    `json:"id"`
 	At time.Time `json:"at,omitzero"`
 
@@ -122,7 +126,7 @@ type Decision struct {
 // Result is what came of a Command.
 type Result struct {
 	// Refused says which rule the command broke, in words its member can act on. Nothing
-	// was done then.
+	// was done then, and nothing is when the same command comes again.
 	Refused string `json:"refused,omitempty"`
 	// Post, Members and Calls are the IDs the command made.
 	Post    string   `json:"post,omitempty"`

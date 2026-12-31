@@ -53,7 +53,7 @@ func TestWhatWakesAMember(t *testing.T) {
 		},
 		"the host withdrawing one of its own": {
 			before: func(x *script) string { return x.post("lead-1", Question, "Is it full?") },
-			act:    func(x *script, id string) { x.ok(Command{Kind: DoWithdraw, Target: id}) },
+			act:    func(x *script, id string) { x.ok(Command{Kind: DoHostWithdraw, Target: id}) },
 			want:   func(id string) []Event { return []Event{{Kind: EventWithdrawn, Post: id}} },
 		},
 		"a new open task": {

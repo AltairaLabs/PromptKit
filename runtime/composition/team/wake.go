@@ -1,6 +1,7 @@
 package team
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 )
@@ -12,11 +13,11 @@ func (s *State) event(id string, e *Event) {
 	}
 }
 
-// tellCited tells the authors of the posts that a new one cites.
-func (s *State) tellCited(by *member, post *Post) {
+// tellCited tells the authors of the posts that one cites, but for those it cited before.
+func (s *State) tellCited(by *member, post *Post, before []Cite) {
 	told := []string{by.ID}
 	for _, cite := range post.Cites {
-		if cite.Kind != CitePost {
+		if cite.Kind != CitePost || slices.Contains(before, cite) {
 			continue
 		}
 		if author := s.post[cite.ID].Author.ID; !slices.Contains(told, author) {
@@ -27,9 +28,9 @@ func (s *State) tellCited(by *member, post *Post) {
 }
 
 // tellReliant tells the authors of the posts that rest on one that by has changed, directly
-// or through others, and its own author when that is not who changed it.
-func (s *State) tellReliant(changed *Post, by Author, what EventKind) {
-	told := []string{by.ID}
+// or through others, and its own author when that is not who changed it. Those in told know.
+func (s *State) tellReliant(changed *Post, by Author, what EventKind, told []string) {
+	told = append(slices.Clone(told), by.ID)
 	tell := func(id string) {
 		if !slices.Contains(told, id) {
 			told = append(told, id)
@@ -50,24 +51,55 @@ func (s *State) tellReliant(changed *Post, by Author, what EventKind) {
 	}
 }
 
+// tellClosed tells who made or gave out a task that it has ended, but for those who know. It
+// returns whom it told.
+func (s *State) tellClosed(post *Post, know []string) []string {
+	var told []string
+	for _, id := range append([]string{post.Author.ID}, s.tasks[post.ID].assigners...) {
+		if !slices.Contains(know, id) && !slices.Contains(told, id) {
+			told = append(told, id)
+			s.event(id, &Event{Kind: EventClosed, Post: post.ID, Outcome: post.Status})
+		}
+	}
+	return told
+}
+
 // settle does what follows from a command: it offers open tasks to members that could take
 // them, reminds those that forgot one, and ends a team in which nobody can go on.
 func (s *State) settle() {
 	if s.end != nil {
 		return
 	}
-	for _, id := range s.open {
-		if s.considered(id) {
-			continue
-		}
-		if m := s.candidate(s.post[id]); m != nil {
-			s.offer(s.post[id], m)
-		}
-	}
+	s.offerOpen()
 	if s.active() || s.remind() {
 		return
 	}
 	s.finish(&End{Kind: EndStalled, Reason: "every member waits, and nothing can wake one"})
+}
+
+// offerOpen offers each open task that nobody considers to a member with nothing to do.
+func (s *State) offerOpen() {
+	if len(s.open) == 0 {
+		return
+	}
+	var idle []*member
+	for _, m := range s.members {
+		if m.Status == MemberPaused && len(m.tasks) == 0 {
+			idle = append(idle, m)
+		}
+	}
+	for _, id := range s.open {
+		if len(idle) == 0 {
+			return
+		}
+		if s.considered(id) {
+			continue
+		}
+		if i := slices.IndexFunc(idle, func(m *member) bool { return s.canTake(m, s.post[id]) }); i >= 0 {
+			s.offer(s.post[id], idle[i])
+			idle = slices.Delete(idle, i, i+1)
+		}
+	}
 }
 
 // considered reports whether the last member that was offered an open task has not paused
@@ -81,15 +113,6 @@ func (s *State) considered(id string) bool {
 func (s *State) canTake(m *member, p *Post) bool {
 	t := s.tasks[p.ID]
 	return !t.offered[m.ID] && (p.Author.ID != m.ID || t.reopened) && len(m.tasks) == 0
-}
-
-// candidate is the next paused member to offer an open task to.
-func (s *State) candidate(p *Post) *member {
-	i := slices.IndexFunc(s.members, func(m *member) bool { return m.Status == MemberPaused && s.canTake(m, p) })
-	if i < 0 {
-		return nil
-	}
-	return s.members[i]
 }
 
 func (s *State) offer(p *Post, m *member) {
@@ -139,6 +162,8 @@ func (s *State) propose(m *member, cmd *Command, res *Result) error {
 	switch {
 	case s.proposal != nil:
 		return refuse("the output that %s proposed is being checked. Go on, or wait", s.proposal.member)
+	case !validJSON(cmd.Output) || len(cmd.Output) == 0:
+		return malformed("the output is not JSON")
 	case !s.cfg.Gated:
 		s.finish(&End{Kind: EndAccepted, Output: cmd.Output})
 		return nil
@@ -152,6 +177,12 @@ func (s *State) gateCame(m *member, cmd *Command, _ *Result) error {
 	p := s.proposal
 	if p == nil || p.member != m.ID {
 		return malformed("%s has proposed nothing", m.ID)
+	}
+	if p.held {
+		return malformed("the gate of %s waits for a decision", m.ID)
+	}
+	if !validJSON(cmd.Output) {
+		return malformed("the gate's output is not JSON")
 	}
 	switch cmd.Gate {
 	case GatePassed:
@@ -193,19 +224,35 @@ func (s *State) recordCalls(m *member, cmd *Command, res *Result) error {
 }
 
 func (s *State) checkCall(m *member, c *Call) error {
-	if known := s.calls[c.ID]; c.ID != "" && (known == nil || known.member != m.ID) {
-		return malformed("%q is not a call of %s", c.ID, m.ID)
+	if !validJSON(c.Args) {
+		return malformed("the arguments of a call to %q are not JSON", c.Tool)
 	}
-	if c.ID == "" && c.Tool == "" {
+	var is CallStatus
+	if c.ID != "" {
+		known := s.calls[c.ID]
+		if known == nil || known.member != m.ID {
+			return malformed("%q is not a call of %s", c.ID, m.ID)
+		}
+		is = known.Status
+	} else if c.Tool == "" {
 		return malformed("a call without a tool")
 	}
-	switch c.Status {
-	case CallStarted, CallReturned, CallDenied, CallHeld:
-		return nil
-	case CallApproved, CallUnknown: // the rules set these
+	if !slices.Contains(callsGo[is], c.Status) {
+		return malformed("a call of %s that is %q cannot become %q", m.ID, is, c.Status)
 	}
-	return malformed("a member cannot say that a call is %q", c.Status)
+	return nil
 }
+
+// callsGo is what a member can say has become of its call, by what it was. A decision or a
+// crash does the rest.
+var callsGo = map[CallStatus][]CallStatus{
+	"":           {CallStarted, CallReturned, CallDenied, CallHeld},
+	CallStarted:  {CallReturned, CallDenied, CallHeld},
+	CallApproved: {CallStarted, CallReturned, CallDenied},
+}
+
+// validJSON reports whether raw can be stored: empty, or JSON.
+func validJSON(raw json.RawMessage) bool { return len(raw) == 0 || json.Valid(raw) }
 
 // cutOff tells a member that was cut off what it does not know of its own work.
 func (s *State) cutOff(m *member) {
@@ -219,7 +266,8 @@ func (s *State) cutOff(m *member) {
 		s.emit(&Entry{Kind: entryCall, Member: m.ID, Call: &unknown})
 		s.event(m.ID, &Event{Kind: EventUnknown, Call: &unknown})
 	}
-	if p := s.proposal; p != nil && p.member == m.ID && !p.held {
+	answered := slices.ContainsFunc(m.events, func(e Event) bool { return e.Kind == EventGate })
+	if p := s.proposal; p != nil && p.member == m.ID && !p.held && !answered {
 		s.event(m.ID, &Event{Kind: EventGate, Call: &Call{Status: CallUnknown}, Output: p.output})
 	}
 }
@@ -240,6 +288,9 @@ func (s *State) decide(cmd *Command, _ *Result) error {
 	d := cmd.Decision
 	if d == nil {
 		return malformed("it has no decision")
+	}
+	if !validJSON(d.Output) {
+		return malformed("the answer is not JSON")
 	}
 	if cmd.Target == "" {
 		return s.decideGate(d)

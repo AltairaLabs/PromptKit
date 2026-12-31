@@ -22,6 +22,7 @@ func TestFactNeedsACallThatRan(t *testing.T) {
 	x.refused(denied, fact(Cite{CiteCall, denied}))
 	x.refused("no such post", fact(x.called("worker-1"), Cite{CitePost, "lead-1/post-9"}))
 	x.ok(fact(x.called("worker-1")))
+	x.refused("names nothing", fact(Cite{CiteFile, ""}))
 	x.ok(fact(Cite{CiteFile, "df.txt"}))
 	x.ok(fact(Cite{CiteSource, "https://example.com"}))
 
@@ -62,7 +63,7 @@ func TestOnlyTheAuthorCorrects(t *testing.T) {
 	x.refused("only its author", x.as("worker-2", Command{Kind: DoCorrect, Target: id, Post: &NewPost{Body: "No."}}))
 	x.refused("no such post", x.as("worker-1", Command{Kind: DoWithdraw, Target: "worker-1/post-9"}))
 	x.refused("must cite", x.as("worker-1", Command{Kind: DoCorrect, Target: id, Post: &NewPost{
-		Body: "It is half full.", Cites: []Cite{{CitePost, id}},
+		Body: "It is half full.", Cites: []Cite{{CitePost, x.post("lead-1", Question, "?")}},
 	}}))
 	x.ok(x.as("worker-1", Command{Kind: DoCorrect, Target: id, Post: &NewPost{Body: "It is half full."}}))
 	got := x.lookup(id)
@@ -82,7 +83,7 @@ func TestTheHostWithdrawsAndDoesNotCorrect(t *testing.T) {
 	id := x.post("worker-1", Question, "Is it full?")
 	_, err := x.apply(Command{Kind: DoCorrect, Target: id, Post: &NewPost{Body: "No."}})
 	assert.ErrorIs(t, err, ErrBadCommand)
-	x.ok(Command{Kind: DoWithdraw, Target: id})
+	x.ok(Command{Kind: DoHostWithdraw, Target: id})
 	got := x.lookup(id)
 	assert.Equal(t, &Author{Kind: ByHost}, got.WithdrawnBy)
 	assert.Equal(t, "Is it full?", got.Body)
@@ -98,7 +99,7 @@ func TestTasksAndNoticesAreNotRevised(t *testing.T) {
 
 	x.ok(Command{Kind: DoGone, Member: "worker-1", Number: 1, Lost: true})
 	notice := x.s.Posts(&Query{Types: []PostType{Notice}})[0]
-	res, err := x.apply(Command{Kind: DoWithdraw, Target: notice.ID})
+	res, err := x.apply(Command{Kind: DoHostWithdraw, Target: notice.ID})
 	assert.NoError(t, err)
 	assert.Contains(t, res.Refused, "notice")
 }
@@ -219,9 +220,10 @@ func TestRetiredMemberIsOut(t *testing.T) {
 		x.refused("no longer in the team", x.as("worker-1", c))
 	}
 	x.refused("no member", x.as("lead-1", Command{Kind: DoRetire, Target: "worker-1"}))
-	assert.False(t, x.s.CanRead("worker-1"))
-	assert.True(t, x.s.CanRead("worker-2"))
-	assert.False(t, x.s.CanRead("worker-9"))
+	assert.ErrorIs(t, x.s.CanRead("worker-1", 1), ErrNotMember)
+	assert.NoError(t, x.s.CanRead("worker-2", 1))
+	assert.ErrorIs(t, x.s.CanRead("worker-2", 2), ErrStale)
+	assert.ErrorIs(t, x.s.CanRead("worker-9", 1), ErrNotMember)
 	x.ok(Command{Kind: DoGone, Member: "worker-1", Number: 1})
 	assert.Equal(t, MemberRetired, x.status("worker-1"))
 }
