@@ -45,6 +45,7 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
 - [func DefaultToolSearchLine\(groups \[\]ToolGroup\) string](<#DefaultToolSearchLine>)
 - [func DescribeCapabilities\(stage Stage\) string](<#DescribeCapabilities>)
 - [func ExcludeFromModelContext\(msgs \[\]types.Message\) \[\]types.Message](<#ExcludeFromModelContext>)
+- [func FailedTurnCalls\(err error\) \[\]types.NestedToolCall](<#FailedTurnCalls>)
 - [func FailedTurnCost\(err error\) \*types.CostInfo](<#FailedTurnCost>)
 - [func IsTranscriptMessage\(elem \*StreamElement\) bool](<#IsTranscriptMessage>)
 - [func ModelContextMask\(msgs \[\]types.Message\) \[\]bool](<#ModelContextMask>)
@@ -815,7 +816,7 @@ func BudgetTokensFor(p providers.Provider) int
 BudgetTokensFor returns p's context window, or DefaultBudgetTokens when it reports none.
 
 <a name="CheckPausedComposition"></a>
-## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L216>)
+## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L219>)
 
 ```go
 func CheckPausedComposition(comp *composition.Composition, held *types.Message) error
@@ -875,6 +876,15 @@ func ExcludeFromModelContext(msgs []types.Message) []types.Message
 ```
 
 ExcludeFromModelContext returns msgs without what never goes back to a model, the messages ModelContextMask marks: interrupted replies \(types.ExcludeInterrupted\), blocked input turns \(the canned reply marked Meta\[types.MetaBlockedInput\] and the user message it answered\), and each message marked Meta\[types.MetaExcludedFromModel\]. A transcript keeps both; any path that builds model context from one \(a carry\-forward summary, a host's own summarizer\) passes it through this first. A message that context compaction folded has the text the model was sent \(types.MetaCompacted\). msgs is returned as\-is when it holds none of these.
+
+<a name="FailedTurnCalls"></a>
+## func [FailedTurnCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_outputs.go#L90>)
+
+```go
+func FailedTurnCalls(err error) []types.NestedToolCall
+```
+
+FailedTurnCalls are the tool calls the steps of a composition made in a turn that failed, which no message of the turn carries, or nil when none are known. err is the error the turn ended with. A turn that ends has them on its reply \(types.Message.NestedToolCalls\), as does the message that keeps a run to be resumed.
 
 <a name="FailedTurnCost"></a>
 ## func [FailedTurnCost](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_outputs.go#L84>)

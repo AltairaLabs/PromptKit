@@ -140,7 +140,8 @@ An `agent` step ends when its model says it is done. An exit gate (`termination.
 - The step's limits hold a gate that never passes. Its rounds count toward the step's round limit, and the gate's calls toward the limits on tool calls. The error then has what the gate last said.
 - The gate's tool is called as a `tool` step's is. It can need an approval, and then the step waits. A rejected call fails the step, and is not retried.
 - With `tool_called`, the gate runs after that tool has. The model may call it again after each failure, so it should do nothing lasting.
-- The turn's record of tool calls marks the gate's (`NestedToolCall.Gate`), and tool checks leave them out: they check what the agent did.
+- `${gate.output.X}` needs a tool whose output is JSON. An MCP server has to return it as `structuredContent`: JSON it returns as text stays text, which has no fields.
+- The turn's record of tool calls marks the gate's (`NestedToolCall.Gate`), and tool checks leave them out: they check what the agent did. A run that fails has no reply to keep the record on: read it from the error with `sdk.FailedTurnCalls(err)`.
 
 A host that runs an `agent` step on a worker of its own gets the gate in `req.Gate`, and has to run it there. A result without `GatePassed` fails the step.
 

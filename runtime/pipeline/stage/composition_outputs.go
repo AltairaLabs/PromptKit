@@ -83,6 +83,40 @@ func (c *turnCollector) take() stepsRecord {
 // and model only when every call used the same.
 func FailedTurnCost(err error) *types.CostInfo { return core.TurnCost(err) }
 
+// FailedTurnCalls are the tool calls the steps of a composition made in a turn that
+// failed, which no message of the turn carries, or nil when none are known. err is the
+// error the turn ended with. A turn that ends has them on its reply
+// (types.Message.NestedToolCalls), as does the message that keeps a run to be resumed.
+func FailedTurnCalls(err error) []types.NestedToolCall {
+	var made *turnCallsError
+	if errors.As(err, &made) {
+		return made.calls
+	}
+	return nil
+}
+
+// turnCallsError carries the calls of a failed turn's steps. It reads and matches as the
+// error it wraps.
+type turnCallsError struct {
+	err   error
+	calls []types.NestedToolCall
+}
+
+func (e *turnCallsError) Error() string { return e.err.Error() }
+func (e *turnCallsError) Unwrap() error { return e.err }
+
+// empty reports that the steps did nothing to tell of. Outputs come with the calls that
+// presented them.
+func (r *stepsRecord) empty() bool { return r.cost == nil && len(r.calls) == 0 }
+
+// failure is err, which ended the turn, carrying the calls and the cost no message has.
+func (r *stepsRecord) failure(err error) error {
+	if err == nil {
+		return nil
+	}
+	return core.WithTurnCost(&turnCallsError{err: err, calls: r.calls}, r.cost)
+}
+
 // addRecord records what one attempt did.
 func (c *turnCollector) addRecord(r *stepsRecord) {
 	c.add(r.outputs)

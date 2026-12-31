@@ -195,6 +195,7 @@ Mock response from mock model mock-model
 - [Variables](<#variables>)
 - [func DescribeGovernance\(g \*Governance\) string](<#DescribeGovernance>)
 - [func Evaluate\(ctx context.Context, opts EvaluateOpts\) \(\[\]evals.EvalResult, error\)](<#Evaluate>)
+- [func FailedTurnCalls\(err error\) \[\]types.NestedToolCall](<#FailedTurnCalls>)
 - [func FailedTurnCost\(err error\) \*types.CostInfo](<#FailedTurnCost>)
 - [func GracefulShutdown\(mgr \*ShutdownManager, timeout time.Duration\)](<#GracefulShutdown>)
 - [func PrewarmCueClips\(ctx context.Context, packPath, voice string, opts ...Option\) error](<#PrewarmCueClips>)
@@ -879,6 +880,26 @@ Eval definitions can come from three sources \(checked in order\):
 3. PackPath — load a PromptPack from the filesystem
 
 The function builds an \[evals.EvalContext\] from the provided messages, dispatches to the appropriate runner method based on Trigger, and optionally emits events on the EventBus.
+
+<a name="FailedTurnCalls"></a>
+## func [FailedTurnCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/failed_turn_calls.go#L23>)
+
+```go
+func FailedTurnCalls(err error) []types.NestedToolCall
+```
+
+FailedTurnCalls are the tool calls the steps of a composition made in a turn that failed, or nil when none are known. err is what Send, Resume, Continue or a stream's last chunk returned.
+
+A turn that ends has them on its reply \(\[types.Message.NestedToolCalls\]\), as does the message that keeps a run which was cut short and can be resumed. A run that fails leaves no message, so a check of what its steps called reads them here: without them, a check that a tool was not called has nothing to look at, and passes.
+
+```
+resp, err := conv.Send(ctx, "Refund order 7")
+for _, call := range sdk.FailedTurnCalls(err) {
+	log.Printf("before it failed: %s (ran: %t)", call.Name, call.Ran)
+}
+```
+
+It has nothing for a turn of a prompt, whose tool loop is not a composition's.
 
 <a name="FailedTurnCost"></a>
 ## func [FailedTurnCost](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/failed_turn_cost.go#L30>)
