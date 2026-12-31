@@ -44,6 +44,8 @@ const (
 	someTool = "remove"
 )
 
+var someMessage = json.RawMessage(`"Check the disk too."`)
+
 // play drives one team.
 type play struct {
 	t      *testing.T
@@ -136,6 +138,12 @@ func (p *play) start(member string) *team.Result {
 		p.t.Fatalf("%s started and was told nothing", member)
 	}
 	return res
+}
+
+func (p *play) messaged(member string) *team.Result {
+	p.t.Helper()
+	p.do(team.Command{Kind: team.DoMessage, Member: member, Message: someMessage})
+	return p.start(member)
 }
 
 func (p *play) post(member string, typ team.PostType, body string, cites ...team.Cite) string {
@@ -422,7 +430,7 @@ func checkResults(t *testing.T, b team.Board) {
 	same(t, "after", res.Delivery.After, 0)
 	question := p.post(workerID, team.Question, "Why?")
 	p.do(team.Command{Kind: team.DoPause, Member: leadID})
-	res = p.do(team.Command{Kind: team.DoStart, Member: leadID, Message: true})
+	res = p.messaged(leadID)
 	same(t, "after, once told", res.Delivery.After, 1)
 	res = p.do(team.Command{Kind: team.DoRetire, Member: leadID, Target: workerID})
 	same(t, "stop, of a member that runs", res.Stop, []team.Member{
@@ -514,12 +522,20 @@ func checkMessage(t *testing.T, b team.Board) {
 		{Tool: someTool, Status: team.CallHeld},
 	}}).Calls[0]
 	p.do(team.Command{Kind: team.DoPause, Member: leadID})
-	p.do(team.Command{Kind: team.DoStart, Member: leadID, Message: true})
+	p.messaged(leadID)
 	p.do(team.Command{Kind: team.DoDecide, Target: call, Decision: &team.Decision{}})
 	res := p.do(team.Command{Kind: team.DoPause, Member: leadID})
 	if res.Delivery == nil || len(res.Delivery.Events) != 1 || res.Delivery.Events[0].Kind != team.EventDecided {
 		t.Errorf("told %+v, want the decision", res.Delivery)
 	}
+	p.do(team.Command{Kind: team.DoCalls, Member: leadID, Calls: []team.Call{{ID: call, Status: team.CallReturned}}})
+	p.do(team.Command{Kind: team.DoPause, Member: workerID})
+	p.do(team.Command{Kind: team.DoMessage, Member: leadID, Message: someMessage})
+	res = p.do(team.Command{Kind: team.DoPause, Member: leadID})
+	if res.Delivery == nil {
+		t.Fatal("a message came for the last member that runs, which paused without it")
+	}
+	same(t, "told of the message", res.Delivery.Events, []team.Event{{Kind: team.EventMessage, Message: someMessage}})
 }
 
 func checkLimit(t *testing.T, b team.Board) {

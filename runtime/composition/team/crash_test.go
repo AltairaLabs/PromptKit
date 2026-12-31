@@ -29,8 +29,8 @@ func TestWhatItWasToldIsToldAgainAfterACrash(t *testing.T) {
 	assert.Equal(t, closed, x.again("lead-1"), "and after another")
 	x.ok(x.as("lead-1", Command{Kind: DoAdd, Role: "worker"}))
 	x.pause("lead-1")
-	x.ok(x.as("lead-1", Command{Kind: DoStart, Message: true}))
-	assert.Empty(t, x.again("lead-1"), "it had paused, with its conversation stored")
+	message := x.messaged("lead-1")
+	assert.Equal(t, message, x.again("lead-1"), "it had paused, with its conversation stored")
 }
 
 func TestToldAsItWouldPauseIsToldAgainToo(t *testing.T) {
@@ -83,8 +83,8 @@ func TestAFailedGateOutlivesItsInstance(t *testing.T) {
 	x.ok(x.as("lead-1", Command{Kind: DoGate, Gate: GateFailed, Output: json.RawMessage(`{"hint":"no"}`)}))
 	assert.Equal(t, []Event{{Kind: EventGate, Gate: GateFailed, Output: json.RawMessage(`{"hint":"no"}`)}}, x.again("lead-1"))
 	x.pause("lead-1")
-	x.ok(x.as("lead-1", Command{Kind: DoStart, Message: true}))
-	assert.Empty(t, x.again("lead-1"))
+	message := x.messaged("lead-1")
+	assert.Equal(t, message, x.again("lead-1"))
 }
 
 func TestAProposerSettlesItsGateBeforeItPauses(t *testing.T) {
@@ -296,8 +296,8 @@ func TestAnApprovedCallWhileAnotherIsHeld(t *testing.T) {
 	}})).Calls
 	x.pause("worker-1")
 	x.ok(Command{Kind: DoDecide, Target: calls[0], Decision: &Decision{}})
-	told := x.ok(x.as("worker-1", Command{Kind: DoStart, Message: true})).Delivery.Events
-	require.Equal(t, []EventKind{EventDecided}, kinds(told))
+	told := x.messaged("worker-1")
+	require.Equal(t, []EventKind{EventDecided, EventMessage}, kinds(told))
 	assert.Nil(t, x.pause("worker-1").Delivery, "it still waits for the other")
 	x.ok(Command{Kind: DoDecide, Target: calls[1], Decision: &Decision{Denied: true}})
 	again := x.start("worker-1").Events

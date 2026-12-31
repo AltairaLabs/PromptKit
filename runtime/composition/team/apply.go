@@ -139,8 +139,9 @@ var hostCommands = map[Kind]func(*State, *Command, *Result) error{
 	DoHostWithdraw: func(s *State, cmd *Command, _ *Result) error {
 		return s.withdraw(cmd, Author{Kind: ByHost})
 	},
-	DoDecide: (*State).decide,
-	DoGone:   (*State).gone,
+	DoMessage: (*State).message,
+	DoDecide:  (*State).decide,
+	DoGone:    (*State).gone,
 	DoLimit: func(s *State, cmd *Command, _ *Result) error {
 		s.emit(&Entry{Kind: EntryLimit, Number: cmd.Count})
 		return nil
@@ -194,19 +195,15 @@ func (s *State) organizes(m *member) bool {
 
 func (m *member) author() Author { return Author{Kind: ByMember, ID: m.ID} }
 
-func (s *State) start(m *member, cmd *Command, res *Result) error {
+func (s *State) start(m *member, _ *Command, res *Result) error {
 	switch m.Status { //nolint:exhaustive // those that left were refused
 	case MemberDue:
 	case MemberRunning:
 		return refuse("%s already runs", m.ID)
 	case MemberHeld:
-		if !cmd.Message {
-			return refuse("%s waits for a decision", m.ID)
-		}
+		return refuse("%s waits for a decision", m.ID)
 	default:
-		if !cmd.Message {
-			return refuse("%s has nothing to do", m.ID)
-		}
+		return refuse("%s has nothing to do", m.ID)
 	}
 	res.Number = m.Number + 1
 	s.emit(&Entry{Kind: EntryStarted, Member: m.ID, Number: res.Number})
@@ -221,6 +218,10 @@ func (s *State) tell(m *member, res *Result) {
 }
 
 func (s *State) pause(m *member, _ *Command, res *Result) error {
+	if m.hasMessage() {
+		s.tell(m, res)
+		return nil
+	}
 	if !s.waits(m) {
 		if len(m.events) == 0 {
 			if left := s.unfinished(m); len(left) > 0 {
@@ -541,6 +542,19 @@ func (s *State) leave(m *member, as MemberStatus, why string) {
 		s.emit(&Entry{Kind: EntryGate, Gate: GateFailed, Reason: why})
 	}
 	s.noticef("%s", why)
+}
+
+// message passes a person's message to a member.
+func (s *State) message(cmd *Command, _ *Result) error {
+	if len(cmd.Message) == 0 || !validJSON(cmd.Message) {
+		return malformed("the message is not JSON")
+	}
+	m := s.member[cmd.Member]
+	if m == nil || !m.inTeam() {
+		return refuse("there is no member %q in the team", cmd.Member)
+	}
+	s.event(m.ID, &Event{Kind: EventMessage, Message: cmd.Message})
+	return nil
 }
 
 func (s *State) gone(cmd *Command, _ *Result) error {

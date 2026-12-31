@@ -12,9 +12,7 @@ type Kind string
 const (
 	// DoStart is a member that begins to run: Number is the one before, 0 the first time.
 	// Result.Number is its own from now on, and Result.Delivery what it has to know. It is
-	// refused for a member with nothing to do, so that waking one twice does no harm. With
-	// Message it has a message from outside the team, and starts for that when it is paused,
-	// or waits for a decision. It still waits for that when it pauses again.
+	// refused for a member with nothing to do, so that waking one twice does no harm.
 	DoStart Kind = "start"
 	// DoPause is a member that waits to be woken, with its conversation stored: what it was
 	// told is not told again. Until then it is, to a start that follows one that was cut
@@ -59,6 +57,9 @@ const (
 	// DoHostWithdraw withdraws the post Target, for Reason, as a person asked whom the host
 	// lets do it.
 	DoHostWithdraw Kind = "host_withdraw"
+	// DoMessage passes Member the Message of a person. It wakes the member, also one that
+	// waits for a decision, which waits for that again when it next pauses. It is not a post.
+	DoMessage Kind = "message"
 	// DoDecide decides the held call Target, or, when Target is empty, the held gate, by
 	// Decision.
 	DoDecide Kind = "decide"
@@ -116,9 +117,10 @@ type Command struct {
 	Gate     GateOutcome     `json:"gate,omitempty"`
 	Decision *Decision       `json:"decision,omitempty"`
 	Lost     bool            `json:"lost,omitempty"`
-	Message  bool            `json:"message,omitempty"`
-	End      *End            `json:"end,omitempty"`
-	Reason   string          `json:"reason,omitempty"`
+	// Message is any JSON: the text itself, or where the host keeps it.
+	Message json.RawMessage `json:"message,omitempty"`
+	End     *End            `json:"end,omitempty"`
+	Reason  string          `json:"reason,omitempty"`
 }
 
 // NewPost is a post to write.

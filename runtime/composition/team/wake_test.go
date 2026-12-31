@@ -161,13 +161,45 @@ func TestPauseWithSomethingWaitingDoesNotPause(t *testing.T) {
 	assert.Equal(t, MemberPaused, x.status("worker-1"))
 }
 
-func TestAMessageStartsAPausedMember(t *testing.T) {
+func TestAMessageWakesAPausedMember(t *testing.T) {
 	x := started(t, nil)
 	x.pause("lead-1")
 	x.refused("nothing to do", x.as("lead-1", Command{Kind: DoStart}))
-	x.ok(x.as("lead-1", Command{Kind: DoStart, Message: true}))
-	assert.Equal(t, 2, x.number("lead-1"))
-	x.refused("already runs", x.as("lead-1", Command{Kind: DoStart, Message: true}))
+	res := x.ok(Command{Kind: DoMessage, Member: "lead-1", Message: hello})
+	assert.Equal(t, []Due{{Member: "lead-1", Role: "lead", Number: 1}}, res.Wake)
+	assert.Equal(t, []Event{{Kind: EventMessage, Message: hello}}, x.start("lead-1").Events)
+	assert.Nil(t, x.pause("worker-1").Delivery, "it is told to nobody else")
+	assert.Empty(t, x.s.Posts(&Query{}), "and is not a post")
+}
+
+func TestAMessageToAMemberThatRunsKeepsTheTeamFromStalling(t *testing.T) {
+	x := started(t, nil)
+	x.pause("worker-1")
+	x.pause("worker-2")
+	assert.Empty(t, x.ok(Command{Kind: DoMessage, Member: "lead-1", Message: hello}).Wake)
+	assert.Equal(t, []Event{{Kind: EventMessage, Message: hello}}, x.pause("lead-1").Delivery.Events)
+	assert.Nil(t, x.s.Ended())
+	assert.Equal(t, EndStalled, x.pause("lead-1").End.Kind, "once it was given")
+}
+
+func TestAMessageThatComesAsAMemberStopsForADecision(t *testing.T) {
+	x := started(t, nil)
+	x.ok(x.as("lead-1", Command{Kind: DoCalls, Calls: []Call{{Tool: "search", Status: CallHeld}}}))
+	x.ok(Command{Kind: DoMessage, Member: "lead-1", Message: hello})
+	assert.Equal(t, []Event{{Kind: EventMessage, Message: hello}}, x.pause("lead-1").Delivery.Events)
+	assert.Nil(t, x.pause("lead-1").Delivery)
+	assert.Equal(t, MemberHeld, x.status("lead-1"))
+}
+
+func TestAMessageThatCannotBePassedOn(t *testing.T) {
+	x := started(t, nil)
+	x.ok(x.as("lead-1", Command{Kind: DoRetire, Target: "worker-1"}))
+	x.refused("no member", Command{Kind: DoMessage, Member: "worker-1", Message: hello})
+	x.refused("no member", Command{Kind: DoMessage, Member: "worker-9", Message: hello})
+	for _, bad := range []string{"", `{"a":`} {
+		_, err := x.apply(Command{Kind: DoMessage, Member: "lead-1", Message: json.RawMessage(bad)})
+		assert.ErrorIs(t, err, ErrBadCommand, bad)
+	}
 }
 
 func TestOpenTaskWakesOneThenTheOthers(t *testing.T) {

@@ -94,6 +94,11 @@ func (m *member) due() Due { return Due{Member: m.ID, Role: m.Role, Number: m.Nu
 
 func (m *member) inTeam() bool { return m.Status != MemberRetired && m.Status != MemberLost }
 
+// hasMessage reports whether a person's message waits for the member.
+func (m *member) hasMessage() bool {
+	return slices.ContainsFunc(m.events, func(e Event) bool { return e.Kind == EventMessage })
+}
+
 // task is what the rules know of a task post besides its status and holder.
 type task struct {
 	assigners []string        // who gave it to a holder, so far
@@ -285,7 +290,7 @@ func (s *State) takeMember(e *Entry) {
 		m.Status, m.events, m.given = e.Status, nil, nil
 	case EntryEvent:
 		m.events = append(m.events, *e.Event)
-		if m.Status == MemberPaused || m.Status == MemberHeld && !s.waits(m) {
+		if m.Status == MemberPaused || m.Status == MemberHeld && (!s.waits(m) || m.hasMessage()) {
 			m.Status = MemberDue
 		}
 	case EntryTold:

@@ -135,6 +135,13 @@ func (x *script) start(member string) *Delivery {
 	return x.ok(x.as(member, Command{Kind: DoStart})).Delivery
 }
 
+// messaged is what a member is told when it starts for a person's message.
+func (x *script) messaged(member string) []Event {
+	x.t.Helper()
+	x.ok(Command{Kind: DoMessage, Member: member, Message: hello})
+	return x.start(member).Events
+}
+
 func (x *script) status(member string) MemberStatus { return x.member(member).Status }
 
 func (x *script) lookup(id string) Post {
@@ -143,6 +150,8 @@ func (x *script) lookup(id string) Post {
 	require.Len(x.t, posts, 1)
 	return posts[0]
 }
+
+var hello = json.RawMessage(`"Check the disk too."`)
 
 func self(c *Config) { c.Organize = OrganizeSelf }
 
