@@ -150,7 +150,8 @@ type State struct {
 
 	pending []Entry  // of the command being applied
 	stopped *member  // whom it had to stop
-	dropped []string // the messages for a member it took out
+	dropped []string // the messages a member it took out had not answered
+	by      string   // the member that gave it, or "" for the host
 	at      time.Time
 }
 

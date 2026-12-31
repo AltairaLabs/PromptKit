@@ -106,13 +106,13 @@ func TestCallLogIsToldOfARoundInOrder(t *testing.T) {
 	elems, err := runProviderStage(t, stage, "go")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"call-1 starts look", "call-2 starts fail", "call-3 starts look"}, book.lines[:3])
-	assert.ElementsMatch(t, []string{"call-1 returned", "call-2 returned", "call-3 returned"}, book.lines[3:])
+	assert.ElementsMatch(t, []string{"call-1 returned", "call-2 denied", "call-3 returned"}, book.lines[3:])
 	texts := toolTexts(elems)
 	require.Len(t, texts, 4)
 	assert.Contains(t, texts[0], `{"call_id":"call-1"}`)
 	assert.Contains(t, texts[0], `{"tool":"look"}`)
 	assert.JSONEq(t, `{"tool":"unlogged"}`, texts[1], "one that is not kept has no ID")
-	assert.Contains(t, texts[2], `{"call_id":"call-2"}`, "a call that failed has shown something too")
+	assert.NotContains(t, texts[2], "call_id", "its arguments were wrong, so it did not run")
 	assert.Contains(t, texts[3], `{"call_id":"call-3"}`)
 }
 
@@ -190,8 +190,8 @@ func TestEndsTurnInTheLastRound(t *testing.T) {
 	assert.Equal(t, []string{`{"tool":"done"}`}, toolTexts(elems))
 }
 
-// What a team tells a member is no user's: it is not what an input guardrail is for, and
-// starts no turn.
+// What a team tells a member is no user's: it is not what an input guardrail is for. It is
+// what a turn of the member begins with.
 func TestADeliveryIsNoUsersMessage(t *testing.T) {
 	msgs := []types.Message{
 		{Role: core.RoleUser, Content: "Find it."},
@@ -202,5 +202,5 @@ func TestADeliveryIsNoUsersMessage(t *testing.T) {
 	assert.Equal(t, "Find it.", lastUserMessageText(msgs))
 	turn := &ToolTurn{}
 	turn.countTurnCalls(msgs)
-	assert.Equal(t, 1, turn.toolCallsExecuted, "the call before it, and none for the delivery")
+	assert.Zero(t, turn.toolCallsExecuted, "a member that is woken has a turn of its own")
 }

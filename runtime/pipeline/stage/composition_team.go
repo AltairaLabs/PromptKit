@@ -38,6 +38,7 @@ type teamRun struct {
 	running map[string]context.CancelFunc // by member ID
 	members map[string]*teamMember
 	gates   int              // the calls of the gate so far
+	output  json.RawMessage  // the last proposal the board took
 	causes  map[string]error // by the ID of the member that was lost, or "" for the team
 	broken  error            // why the team cannot be run on
 
@@ -120,25 +121,28 @@ func (r *teamRun) config() *team.Config {
 // notedBoard is a board that has its team's runner told what came of each command.
 type notedBoard struct {
 	team.Board
-	note func(by string, res *team.Result)
+	note func(cmd *team.Command, res *team.Result)
 }
 
 // Apply implements team.Board.
 func (b *notedBoard) Apply(ctx context.Context, id string, cmd *team.Command) (*team.Result, error) {
 	res, err := b.Board.Apply(ctx, id, cmd)
 	if err == nil {
-		b.note(cmd.Member, res)
+		b.note(cmd, res)
 	}
 	return res, err
 }
 
 // note takes up what a command came to: members to start, and members to stop. A member that
-// ends the team itself is at the end of its turn, and is left to come to it.
-func (r *teamRun) note(by string, res *team.Result) {
+// ends the team, or its own part in it, is at the end of its turn, and is left to come to it.
+func (r *teamRun) note(cmd *team.Command, res *team.Result) {
 	r.mu.Lock()
+	if res.Gate {
+		r.output = cmd.Output
+	}
 	r.enqueue(res.Wake)
 	for i := range res.Stop {
-		if stop := r.running[res.Stop[i].ID]; stop != nil && res.Stop[i].ID != by {
+		if stop := r.running[res.Stop[i].ID]; stop != nil && res.Stop[i].ID != cmd.Member {
 			stop()
 		}
 	}
@@ -183,6 +187,9 @@ func (r *teamRun) run(ctx context.Context) (json.RawMessage, error) {
 			return nil, r.abandon(ctx, err)
 		case end != nil:
 			members.Wait() // what they spent counts, and what they did
+			if err := r.failure(); err != nil {
+				return nil, err // the last reply was not handed over
+			}
 			return r.outcome(ctx, end)
 		}
 		if err := r.launch(ctx, &members); err != nil {
@@ -191,64 +198,89 @@ func (r *teamRun) run(ctx context.Context) (json.RawMessage, error) {
 		select {
 		case <-r.changed:
 		case <-ctx.Done():
-			return nil, r.abandon(ctx, context.Cause(ctx))
+			return nil, r.abandon(ctx, ctx.Err())
 		}
 	}
 }
 
 // ended is how the team ended, or nil, and the error that keeps it from being run on.
 func (r *teamRun) ended(ctx context.Context) (*team.End, error) {
-	r.mu.Lock()
-	broken := r.broken
-	r.mu.Unlock()
-	if broken != nil {
-		return nil, broken
+	if err := r.failure(); err != nil {
+		return nil, err
 	}
 	return r.board.Ended(ctx, r.id)
 }
 
-// abandon ends a team that is not run on, and returns why.
+func (r *teamRun) failure() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.broken
+}
+
+// abandon ends a team that is not run on, and returns why. A run that was canceled says so,
+// whatever that made of the team first.
 func (r *teamRun) abandon(ctx context.Context, why error) error {
 	kind := team.EndFailed
-	if ctx.Err() != nil {
-		kind = team.EndCanceled
+	if err := ctx.Err(); err != nil {
+		kind, why = team.EndCanceled, err
+		if cause := context.Cause(ctx); !errors.Is(cause, err) {
+			why = errors.Join(err, cause)
+		}
 	}
-	r.tell(context.WithoutCancel(ctx), &team.Command{
+	_, _ = r.board.Apply(context.WithoutCancel(ctx), r.id, &team.Command{
 		ID: r.id + "/end", Kind: team.DoEnd, End: &team.End{Kind: kind, Reason: why.Error()},
-	})
+	}) // the step fails with why, whether or not the board can keep it
 	return why
 }
 
-// tell gives the board a command of the runner's own. The board has ended, or says so later,
-// when it cannot be given.
-func (r *teamRun) tell(ctx context.Context, cmd *team.Command) {
-	_, _ = r.board.Apply(ctx, r.id, cmd)
+// tell gives the board a command of the runner's own, for what why did. The team cannot be
+// run on when the board does not take it.
+func (r *teamRun) tell(ctx context.Context, why error, cmd *team.Command) {
+	if _, err := r.board.Apply(ctx, r.id, cmd); err != nil && !isOver(err) && ctx.Err() == nil {
+		r.fail(errors.Join(why, &boardError{err: err}))
+	}
+}
+
+// fail has the step fail with err.
+func (r *teamRun) fail(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.broken == nil {
+		r.broken = err
+	}
+}
+
+// isOver reports whether err is the board's for a start of a member, or a team, that is over.
+func isOver(err error) bool {
+	return errors.Is(err, team.ErrStale) || errors.Is(err, team.ErrEnded) || errors.Is(err, team.ErrNotMember) ||
+		errors.Is(err, errLeft)
 }
 
 // launch starts the members that are due, as many as may run at once.
 func (r *teamRun) launch(ctx context.Context, members *sync.WaitGroup) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.broken != nil {
+		return r.broken // since run looked
+	}
 	if len(r.queue) == 0 && len(r.running) == 0 {
 		due, err := r.board.Due(ctx, r.id)
 		if err != nil {
 			return err
 		}
-		r.enqueue(due)
-		if len(r.queue) == 0 {
+		if len(due) == 0 {
 			return errTeamWaits
 		}
+		r.enqueue(due)
 	}
 	for len(r.running) < r.limit {
-		i := slices.IndexFunc(r.queue, func(d team.Due) bool { return r.running[d.Member] == nil })
-		if i < 0 {
+		due := r.next()
+		if due == nil {
 			return nil
 		}
-		due := r.queue[i]
-		r.queue = slices.Delete(r.queue, i, i+1)
 		m := r.members[due.Member]
 		if m == nil {
-			m = r.newMember(&due)
+			m = r.newMember(due)
 			r.members[due.Member] = m
 		}
 		own, stop := context.WithCancel(ctx)
@@ -263,23 +295,37 @@ func (r *teamRun) launch(ctx context.Context, members *sync.WaitGroup) error {
 	return nil
 }
 
+// next takes the first member off the queue that does not run, or nil. One that was started
+// since it was queued has been told what it was queued for. r is locked.
+func (r *teamRun) next() *team.Due {
+	r.queue = slices.DeleteFunc(r.queue, func(d team.Due) bool {
+		m := r.members[d.Member]
+		return r.running[d.Member] == nil && m != nil && d.Number < m.number
+	})
+	i := slices.IndexFunc(r.queue, func(d team.Due) bool { return r.running[d.Member] == nil })
+	if i < 0 {
+		return nil
+	}
+	due := r.queue[i]
+	r.queue = slices.Delete(r.queue, i, i+1)
+	return &due
+}
+
 // stopped takes note of a member that runs no more, and why when it failed.
 func (r *teamRun) stopped(ctx context.Context, m *teamMember, err error) {
 	var broken *boardError
 	switch {
-	case err == nil, errors.Is(err, team.ErrStale), errors.Is(err, team.ErrEnded), ctx.Err() != nil:
+	case err == nil, isOver(err), ctx.Err() != nil:
 	case errors.As(err, &broken):
-		r.mu.Lock()
-		r.broken = err
-		r.mu.Unlock()
+		r.fail(err)
 	case endsTeam(err):
 		r.cause("", err)
-		r.tell(ctx, &team.Command{
+		r.tell(ctx, err, &team.Command{
 			ID: r.id + "/budget", Kind: team.DoEnd, End: &team.End{Kind: team.EndBudget, Reason: err.Error()},
 		})
 	default:
 		r.cause(m.id, err)
-		r.tell(ctx, &team.Command{
+		r.tell(ctx, err, &team.Command{
 			ID: fmt.Sprintf("%s/lost-%s-%d", r.id, m.id, m.number), Kind: team.DoGone,
 			Member: m.id, Number: m.number, Lost: true, Reason: err.Error(),
 		})
@@ -305,7 +351,9 @@ func endsTeam(err error) bool {
 
 // outcome is the step's, by how the team ended.
 func (r *teamRun) outcome(ctx context.Context, end *team.End) (json.RawMessage, error) {
-	r.tell(context.WithoutCancel(ctx), &team.Command{ID: r.id + "/resumed", Kind: team.DoResumed})
+	_, _ = r.board.Apply(context.WithoutCancel(ctx), r.id, &team.Command{
+		ID: r.id + "/resumed", Kind: team.DoResumed,
+	}) // it only tells the board that it can forget the team
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	switch end.Kind { //nolint:exhaustive // EndFailed is the rest
@@ -352,10 +400,11 @@ func (e *teamFailure) Error() string { return "the team failed: " + e.reason }
 // Unwrap returns what it failed by.
 func (e *teamFailure) Unwrap() []error { return e.causes }
 
-// boardError is a board that did not answer, which no member is to blame for.
+// boardError is a host's board, or what takes its members' replies, that failed. No member is
+// to blame for it, and the team cannot be run on.
 type boardError struct{ err error }
 
-func (e *boardError) Error() string { return "the team's board: " + e.err.Error() }
+func (e *boardError) Error() string { return "running the team: " + e.err.Error() }
 
-// Unwrap returns the board's error.
+// Unwrap returns the host's error.
 func (e *boardError) Unwrap() error { return e.err }

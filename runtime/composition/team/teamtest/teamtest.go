@@ -541,7 +541,7 @@ func checkMessage(t *testing.T, b team.Board) {
 		{Kind: team.EventMessage, ID: id, Message: someMessage},
 	})
 	res = p.do(team.Command{Kind: team.DoGone, Member: leadID, Lost: true})
-	same(t, "undelivered, as it never paused", res.Undelivered, []string{first, id})
+	same(t, "undelivered, as it never paused", res.Unanswered, []string{first, id})
 }
 
 func checkLimit(t *testing.T, b team.Board) {

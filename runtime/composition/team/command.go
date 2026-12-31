@@ -160,10 +160,13 @@ type Result struct {
 	// Wake are the members that are now due, and Stop those that run and should not.
 	Wake []Due    `json:"wake,omitempty"`
 	Stop []Member `json:"stop,omitempty"`
-	// Undelivered are the IDs of the messages that nobody will be given now, because this
-	// command ended the team, or the part of the member they were for. One that a lost member
-	// was given in the start that was cut off is among them.
-	Undelivered []string `json:"undelivered,omitempty"`
+	// Unanswered are the IDs of the messages that nobody will answer now, because this
+	// command ended the team, or the part of the member they were for: those it had not been
+	// given, and those it was given in the start that this cuts off. It may have answered
+	// one of the latter all the same, before it was told of something else. Those of the
+	// member that gave the command are not among them, unless it had not been given them: it
+	// is not cut off.
+	Unanswered []string `json:"unanswered,omitempty"`
 	// End is how the team ended, when this command ended it.
 	End *End `json:"end,omitempty"`
 }

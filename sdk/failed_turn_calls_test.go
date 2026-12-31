@@ -54,7 +54,9 @@ func TestFailedTurnCalls(t *testing.T) {
 
 			err = send(conv)
 			require.Error(t, err)
-			assert.Equal(t, []types.NestedToolCall{lookedUp("shipped")}, FailedTurnCalls(err))
+			want := lookedUp("shipped")
+			want.MadeBy = &types.CallMaker{Step: "ag"}
+			assert.Equal(t, []types.NestedToolCall{want}, FailedTurnCalls(err))
 			assert.InDelta(t, 1.0, FailedTurnCost(err).TotalCost, 1e-9, "and what it cost")
 			assert.Empty(t, historyCalls(t, conv))
 		})

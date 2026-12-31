@@ -33,8 +33,21 @@ type TeamReply struct {
 	Messages []string
 }
 
-// metaTeamMessage is the Message.Meta key of a person's message to a member: its ID.
-const metaTeamMessage = "_team_message"
+// TeamMessage is a person's message to a member of a team, as the host gave it to the board
+// (CompositionExecutorDeps.TeamMessage).
+type TeamMessage struct {
+	// Team is the ID of the team on its board, and Member that of the member.
+	Team   string
+	Member string
+	// ID is the message's: that of its team.DoMessage command.
+	ID string
+	// Message is the command's.
+	Message json.RawMessage
+}
+
+// metaTeamMessages is the Message.Meta key of what people said to a member: the IDs of their
+// messages, each as a JSON string and a line end.
+const metaTeamMessages = "_team_messages"
 
 // teamMember is a member of a team as this process runs it. One goroutine at a time uses it.
 type teamMember struct {
@@ -61,14 +74,29 @@ func (m *teamMember) organizes() bool {
 func (m *teamMember) apply(ctx context.Context, what string, cmd *team.Command) (*team.Result, error) {
 	cmd.ID = fmt.Sprintf("%s/%s/%d.%d/%s", m.team.id, m.id, m.number, m.turns, what)
 	cmd.Member, cmd.Number = m.id, m.number
-	res, err := m.team.board.Apply(ctx, m.team.id, cmd)
-	switch {
-	case errors.Is(err, team.ErrStale), errors.Is(err, team.ErrEnded), ctx.Err() != nil:
-		return nil, errors.Join(err, ctx.Err())
-	case err != nil:
-		return nil, &boardError{err: err}
+	res, boardErr := m.team.board.Apply(ctx, m.team.id, cmd)
+	if err := hostError(ctx, boardErr); err != nil {
+		return nil, err
+	}
+	if res.Refused != "" && cmd.Kind != team.DoStart {
+		return nil, fmt.Errorf("%w: %s", errLeft, res.Refused) // the only thing they are refused for
 	}
 	return res, nil
+}
+
+// errLeft stops a member that has left the team while it ran.
+var errLeft = errors.New("the member has left the team")
+
+// hostError is the error of something a host gave the team, as a member is stopped with it:
+// one of the host's own means that the team cannot be run on.
+func hostError(ctx context.Context, err error) error {
+	switch {
+	case ctx.Err() != nil:
+		return errors.Join(err, ctx.Err())
+	case err == nil, isOver(err):
+		return err
+	}
+	return &boardError{err: err}
 }
 
 // run starts a member whose last start was after, and runs its loop until it pauses, or the
@@ -86,10 +114,13 @@ func (m *teamMember) run(ctx context.Context, after int) error {
 		if err != nil {
 			return err
 		}
-		done, err := m.untilItWaits(ctx, news)
-		if done || err != nil {
-			return err
-		}
+		m.turns++ // before the pause below, which is another each time
+		if len(news) > 0 {
+			var done bool
+			if done, err = m.untilItWaits(ctx, news); done || err != nil {
+				return err
+			}
+		} // or else what it was woken for is gone
 		if res, err = m.apply(ctx, "pause", &team.Command{Kind: team.DoPause}); err != nil {
 			return err
 		}
@@ -102,8 +133,7 @@ func (m *teamMember) run(ctx context.Context, after int) error {
 // untilItWaits runs the member's loop with news, and again for as long as the gate does not
 // pass what it proposes. done is set when the team has ended.
 func (m *teamMember) untilItWaits(ctx context.Context, news []types.Message) (done bool, err error) {
-	for {
-		m.turns++
+	for ; ; m.turns++ {
 		turn := &memberTurn{member: m, transcript: m.transcript, news: news}
 		deps, step := m.deps(), m.step()
 		reply, transcript, err := deps.execLLM(ctx, step, m.team.attempt.Input, &llmAttempt{member: turn})
@@ -112,12 +142,15 @@ func (m *teamMember) untilItWaits(ctx context.Context, news []types.Message) (do
 		}
 		m.transcript = transcript
 		switch turn.finish {
-		case teamtools.StatusFinished:
-			return true, nil
+		case teamtools.StatusFinished, statusRetired:
+			return true, m.reply(ctx, reply)
 		case teamtools.StatusChecking:
-			feedback, err := m.gate(ctx, turn.proposed(transcript))
-			if feedback == nil || err != nil {
+			feedback, err := m.gate(ctx)
+			if err != nil {
 				return true, err
+			}
+			if feedback == nil {
+				return true, m.reply(ctx, reply)
 			}
 			news = []types.Message{*feedback}
 		default:
@@ -152,20 +185,20 @@ func (m *teamMember) reply(ctx context.Context, said json.RawMessage) error {
 		if err := hand(ctx, &TeamReply{
 			Team: m.team.id, Member: m.id, Role: m.role, Text: text, Messages: m.unanswered,
 		}); err != nil {
-			return fmt.Errorf("handing over a reply: %w", err)
+			return hostError(ctx, fmt.Errorf("handing over a reply: %w", err))
 		}
 	}
 	m.unanswered = nil
 	return nil
 }
 
-// gate puts a proposed output to the step's gate. It returns what to tell the member when
-// it has not passed, and nil when the team has ended.
-func (m *teamMember) gate(ctx context.Context, output json.RawMessage) (*types.Message, error) {
+// gate puts the output the member proposed, as the board took it, to the step's gate. It
+// returns what to tell the member when it has not passed, and nil when the team has ended.
+func (m *teamMember) gate(ctx context.Context) (*types.Message, error) {
 	r := m.team
 	r.mu.Lock()
 	r.gates++
-	n := r.gates
+	n, output := r.gates, r.output
 	r.mu.Unlock()
 	verdict, err := r.deps.runGate(ctx, r.attempt, nil, output, n)
 	cmd := &team.Command{Kind: team.DoGate, Gate: team.GatePassed}
@@ -213,7 +246,7 @@ type teamFellow struct {
 }
 
 // news is what the member is told as the messages its loop goes on with: what is new in the
-// team, and then the messages of people, each as a user message of its own.
+// team, and then the messages of people, which are not marked as the runtime's.
 func (m *teamMember) news(ctx context.Context, told *team.Delivery) ([]types.Message, error) {
 	var news teamNews
 	var people []types.Message
@@ -221,7 +254,13 @@ func (m *teamMember) news(ctx context.Context, told *team.Delivery) ([]types.Mes
 		e := &told.Events[i]
 		if e.Kind != team.EventMessage {
 			news.Events = append(news.Events, *e)
-		} else if msg := m.personal(e); msg != nil {
+			continue
+		}
+		msg, err := m.personal(ctx, e)
+		if err != nil {
+			return nil, err
+		}
+		if msg != nil {
 			people = append(people, *msg)
 		}
 	}
@@ -241,18 +280,36 @@ func (m *teamMember) news(ctx context.Context, told *team.Delivery) ([]types.Mes
 	}}, people...), nil
 }
 
-// personal is a person's message to the member, or nil when it has it already: it was cut
-// off after it was given it.
-func (m *teamMember) personal(e *team.Event) *types.Message {
+// personal is a person's message to the member, or nil when it is gone, or the member has it
+// already: it was cut off after it was given it.
+func (m *teamMember) personal(ctx context.Context, e *team.Event) (*types.Message, error) {
+	id := jsonText(e.ID) + "\n"
+	known := slices.ContainsFunc(m.transcript, func(msg types.Message) bool {
+		ids, _ := msg.Meta[metaTeamMessages].(string)
+		return strings.Contains("\n"+ids, "\n"+id)
+	})
+	msg := &types.Message{Role: core.RoleUser, Meta: map[string]any{metaTeamMessages: id}}
+	if !known {
+		if look := m.team.deps.TeamMessage; look == nil {
+			msg.Parts = []types.ContentPart{types.NewTextPart(stepInputToText(e.Message))}
+		} else {
+			parts, err := look(ctx, &TeamMessage{Team: m.team.id, Member: m.id, ID: e.ID, Message: e.Message})
+			if err != nil {
+				return nil, hostError(ctx, fmt.Errorf("looking up a message: %w", err))
+			}
+			msg.Parts = parts
+		}
+		if len(msg.Parts) == 0 {
+			return nil, nil //nolint:nilnil // it is gone
+		}
+	}
 	if !slices.Contains(m.unanswered, e.ID) {
 		m.unanswered = append(m.unanswered, e.ID)
 	}
-	if slices.ContainsFunc(m.transcript, func(msg types.Message) bool { return msg.Meta[metaTeamMessage] == e.ID }) {
-		return nil
+	if known {
+		return nil, nil //nolint:nilnil // it has it
 	}
-	return &types.Message{
-		Role: core.RoleUser, Content: stepInputToText(e.Message), Meta: map[string]any{metaTeamMessage: e.ID},
-	}
+	return msg, nil
 }
 
 func (m *teamMember) place(told *team.Delivery) *teamPlace {
@@ -277,9 +334,9 @@ func (m *teamMember) posts(ctx context.Context, news *teamNews) ([]teamtools.Pos
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	found, err := m.team.board.Read(
+	found, boardErr := m.team.board.Read(
 		ctx, m.team.id, team.Reader{Member: m.id, Number: m.number}, &team.Query{IDs: ids})
-	if err != nil {
+	if err := hostError(ctx, boardErr); err != nil {
 		return nil, err
 	}
 	return teamtools.Posts(found), nil
@@ -290,9 +347,11 @@ type memberTurn struct {
 	member     *teamMember
 	transcript []types.Message // before it
 	news       []types.Message
-	finish     string // the status of the team__finish that ended it
-	finishID   string // and its ID
+	finish     string // the status of the team__finish that ended it, or statusRetired
 }
+
+// statusRetired is the end of the turn of a member that has retired itself.
+const statusRetired = "retired"
 
 // configure has the provider stage run the loop of a member.
 func (t *memberTurn) configure(cfg *ProviderConfig) {
@@ -317,31 +376,25 @@ func (t *memberTurn) ends(results []types.Message) bool {
 				Status string `json:"status"`
 			}
 			_ = json.Unmarshal([]byte(res.GetTextContent()), &is) // the tool's own
-			t.finish, t.finishID = is.Status, res.ID
+			t.finish = is.Status
+		case teamtools.RetireTool:
+			var out struct {
+				Member string `json:"member"`
+			}
+			_ = json.Unmarshal([]byte(res.GetTextContent()), &out) // the tool's own
+			if out.Member == t.member.id && t.finish == "" {
+				t.finish = statusRetired
+			}
 		}
 	}
 	return waits || t.finish != ""
 }
 
-// proposed is the output of the call to team__finish that was taken.
-func (t *memberTurn) proposed(transcript []types.Message) json.RawMessage {
-	for i := len(transcript) - 1; i >= 0; i-- {
-		for _, call := range transcript[i].ToolCalls {
-			if call.ID != t.finishID || call.Name != teamtools.FinishTool {
-				continue
-			}
-			var args struct {
-				Output json.RawMessage `json:"output"`
-			}
-			_ = json.Unmarshal(call.Args, &args) // the tool took them
-			return args.Output
-		}
-	}
-	return nil
-}
-
 // input is the turn's: what the member's conversation holds, and what is new. A member that
 // has none begins with the goal, as goal has it.
+//
+// What people said comes last and in one message, the goal too: an input guardrail reads the
+// last message, and has to have all of it.
 func (t *memberTurn) input(goal *types.Message) []StreamElement {
 	var elems []StreamElement
 	for i := range t.transcript {
@@ -351,13 +404,44 @@ func (t *memberTurn) input(goal *types.Message) []StreamElement {
 		elem.Meta.FromHistory = true
 		elems = append(elems, elem)
 	}
+	var people []types.Message
 	if len(t.transcript) == 0 && goal.Content != "" {
-		elems = append(elems, NewMessageElement(goal))
+		people = append(people, *goal)
 	}
 	for i := range t.news {
-		elems = append(elems, NewMessageElement(&t.news[i]))
+		if msg := &t.news[i]; msg.FromRuntime() {
+			elems = append(elems, NewMessageElement(msg))
+		} else {
+			people = append(people, *msg)
+		}
+	}
+	if len(people) > 0 {
+		elems = append(elems, NewMessageElement(asOne(people)))
 	}
 	return elems
+}
+
+// asOne is what people said, as one message.
+func asOne(people []types.Message) *types.Message {
+	if len(people) == 1 {
+		return &people[0]
+	}
+	said := types.Message{Role: core.RoleUser}
+	ids := ""
+	for i := range people {
+		parts := people[i].Parts
+		if len(parts) == 0 {
+			parts = []types.ContentPart{types.NewTextPart(people[i].Content)}
+		}
+		if i > 0 {
+			said.Parts = append(said.Parts, types.NewTextPart("\n\n"))
+		}
+		said.Parts = append(said.Parts, parts...)
+		more, _ := people[i].Meta[metaTeamMessages].(string)
+		ids += more
+	}
+	said.Meta = map[string]any{metaTeamMessages: ids}
+	return &said
 }
 
 // memberCalls has the board keep a member's tool calls, so that posts can cite them. Its

@@ -394,6 +394,9 @@ type CallMaker struct {
 	// and Role the prompt the member runs. Both are empty in other steps.
 	Member string `json:"member,omitempty"`
 	Role   string `json:"role,omitempty"`
+	// Call is the ID the team's board gave the call, "worker-2/call-3", which posts cite
+	// it by. It is empty for a call that posts cannot cite.
+	Call string `json:"call,omitempty"`
 }
 
 // NestedToolCalls returns the calls the tool this message is the result of made to

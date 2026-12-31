@@ -67,7 +67,8 @@ type Limits struct {
 	// at once (RFC 0022); 0 means DefaultTeamConcurrency. Reaching it delays a
 	// member; it ends no run. The members run in the order they became due, and
 	// those that became due together in the order they joined the team, so with 1
-	// the same replies give the same run every time.
+	// the same replies give the same run of the team every time. Teams in a
+	// foreach still run side by side, as ForeachConcurrency has it.
 	TeamConcurrency int
 	// TeamMembers bounds how many members one team can have in all, those that
 	// left included; 0 means DefaultTeamMembers. Reaching it refuses to add one;

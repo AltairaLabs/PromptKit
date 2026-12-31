@@ -295,12 +295,28 @@ type CompositionExecutorDeps struct {
 	// each execution of a team step a board in memory, for as long as it runs.
 	TeamBoard team.Board
 
-	// TeamReply, when set, is given what a member of a team replies, and the IDs
-	// of the messages of people (team.DoMessage) it was given since its last
-	// reply, before the member pauses. It gets a reply again when the instance
-	// was cut off before the pause was recorded: a message ID tells a repeat. An
-	// error stops the member as one that was cut off.
+	// TeamReply, when set, is given what a member of a team replies before it
+	// pauses, or as its turn ends the team, with the IDs of the messages of people
+	// (team.DoMessage) it was given since its last reply. A member that is cut off
+	// replies nothing: its messages are in team.Result.Unanswered.
+	//
+	// It gets a reply again when the instance was cut off before the pause was
+	// recorded: a message ID tells a repeat. An error fails the step, so that no
+	// reply is lost unseen. ctx ends when the member is stopped, as at the end of
+	// the team: a host that is storing a reply then should go on
+	// (context.WithoutCancel).
 	TeamReply func(ctx context.Context, r *TeamReply) error
+
+	// TeamMessage, when set, returns what a person's message to a member says, for
+	// a host that gave the board only where it keeps it (team.Command.Message). It
+	// is asked as the member is about to read it. No parts mean that the message is
+	// gone, as when the person had it erased: the member is not told of it. An error
+	// is that it could not be looked up, and fails the step. Nil: the message is the
+	// text itself.
+	//
+	// What it returns is in the member's conversation from then on, and has to be
+	// erased there too.
+	TeamMessage func(ctx context.Context, m *TeamMessage) ([]types.ContentPart, error)
 
 	// ToolCallRecorder, when set, is told of every tool call a step runs: a
 	// tool step's call, and each call an agent step's provider stage counts.

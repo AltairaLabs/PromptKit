@@ -1236,16 +1236,16 @@ func (r *ToolRunner) NewTurn(history []types.Message, maxRounds int) *ToolTurn {
 	return t
 }
 
-// turnStart is the position of the user message the current turn began with, or -1, and how
+// turnStart is the position of the message the current turn began with, or -1, and how
 // many calls of an exit gate came after it.
 func turnStart(history []types.Message) (start, gates int) {
 	for i := len(history) - 1; i >= 0; i-- {
 		switch {
 		case history[i].Role != core.RoleUser:
-		case !history[i].FromRuntime():
-			return i, gates
 		case history[i].Meta[types.MetaGateOutput] != nil:
 			gates++
+		default: // a user's, or what woke a member of a team
+			return i, gates
 		}
 	}
 	return -1, gates

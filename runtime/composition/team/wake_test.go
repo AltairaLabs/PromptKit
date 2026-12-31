@@ -321,7 +321,7 @@ func TestAMessageKeepsItsIDWhenItIsToldAgain(t *testing.T) {
 	assert.Equal(t, want, x.again("lead-1"))
 }
 
-func TestMessagesThatNobodyWillBeGiven(t *testing.T) {
+func TestMessagesThatNobodyWillAnswer(t *testing.T) {
 	setup := func(t *testing.T) *script {
 		x := started(t, nil)
 		x.ok(Command{ID: "told", Kind: DoMessage, Member: "worker-1", Message: hello})
@@ -333,25 +333,36 @@ func TestMessagesThatNobodyWillBeGiven(t *testing.T) {
 	finish := Command{Kind: DoFinish, Output: output("disk")}
 
 	x := setup(t)
-	assert.Equal(t, []string{"new"}, x.ok(x.as("lead-1", Command{Kind: DoRetire, Target: "worker-1"})).Undelivered)
-	assert.Equal(t, []string{"other"}, x.ok(x.as("lead-1", finish)).Undelivered, "each is reported once")
+	assert.Equal(t, []string{"told", "new"}, x.ok(x.as("lead-1", Command{Kind: DoRetire, Target: "worker-1"})).Unanswered)
+	assert.Equal(t, []string{"other"}, x.ok(x.as("lead-1", finish)).Unanswered, "each is reported once")
 	_, err := x.apply(Command{Kind: DoMessage, Member: "lead-1", Message: hello})
 	assert.ErrorIs(t, err, ErrEnded)
 
 	x = setup(t)
-	assert.Equal(t, []string{"new", "other"}, x.ok(x.as("lead-1", finish)).Undelivered)
+	assert.Equal(t, []string{"told", "new", "other"}, x.ok(x.as("lead-1", finish)).Unanswered, "worker-1 is stopped")
+
+	x = setup(t)
+	x.ok(Command{ID: "lead's", Kind: DoMessage, Member: "lead-1", Message: hello})
+	x.pause("lead-1")
+	assert.Equal(t, []string{"told", "new", "other"}, x.ok(x.as("lead-1", finish)).Unanswered,
+		"the lead comes to the end of its turn, and can answer")
+
+	x = setup(t)
+	x.ok(x.as("worker-1", Command{Kind: DoHandBack}))
+	assert.Equal(t, []string{"new", "other"}, x.ok(Command{Kind: DoEnd, End: &End{Kind: EndCanceled}}).Unanswered,
+		"it had stopped by itself, and answered")
 
 	x = setup(t)
 	lost := Command{Kind: DoGone, Member: "worker-1", Number: 1}
-	assert.Empty(t, x.ok(lost).Undelivered, "it is started again")
+	assert.Empty(t, x.ok(lost).Unanswered, "it is started again")
 	lost.Lost = true
-	assert.Equal(t, []string{"told", "new"}, x.ok(lost).Undelivered)
+	assert.Equal(t, []string{"told", "new"}, x.ok(lost).Unanswered)
 
 	x = setup(t)
-	assert.Equal(t, []string{"told", "new"}, x.ok(lost).Undelivered, "it was cut off with the first")
+	assert.Equal(t, []string{"told", "new"}, x.ok(lost).Unanswered, "it was cut off with the first")
 
 	x = setup(t)
 	x.ok(Command{ID: "lead's", Kind: DoMessage, Member: "lead-1", Message: hello})
 	res := x.ok(Command{Kind: DoGone, Member: "lead-1", Number: 1, Lost: true})
-	assert.Equal(t, []string{"lead's", "new", "other"}, res.Undelivered, "the team ends without its lead")
+	assert.Equal(t, []string{"lead's", "told", "new", "other"}, res.Unanswered, "the team ends without its lead")
 }

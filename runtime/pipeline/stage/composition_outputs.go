@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
@@ -209,14 +210,29 @@ func (deps CompositionExecutorDeps) madeBy(calls ...types.NestedToolCall) []type
 	if deps.step == "" {
 		return calls // of an executor without a run
 	}
-	by := &types.CallMaker{Step: deps.step}
-	if deps.member != nil {
-		by.Member, by.Role = deps.member.ID, deps.member.Role
-	}
 	for i := range calls {
-		calls[i].MadeBy = by
+		by := types.CallMaker{Step: deps.step}
+		if deps.member != nil {
+			by.Member, by.Role = deps.member.ID, deps.member.Role
+			by.Call, calls[i].Result = citedAs(calls[i].Result)
+		}
+		calls[i].MadeBy = &by
 	}
 	return calls
+}
+
+// citedAs takes the ID that a CallLog put in front of a member's tool result off it: only
+// the model needs it there.
+func citedAs(result string) (id, rest string) {
+	dec := json.NewDecoder(strings.NewReader(result))
+	dec.DisallowUnknownFields()
+	var first struct {
+		ID string `json:"call_id"`
+	}
+	if dec.Decode(&first) != nil || first.ID == "" {
+		return "", result
+	}
+	return first.ID, result[dec.InputOffset():]
 }
 
 // collect records the tool calls in msgs, and the outputs each tool result presented, in

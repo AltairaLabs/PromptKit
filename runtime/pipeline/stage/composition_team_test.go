@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -17,7 +18,10 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks/guardrails"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
@@ -34,6 +38,7 @@ type teamModel struct {
 	order []string
 	tools map[string][]string
 	fails string // the step that fails
+	noIDs bool   // its calls have none
 }
 
 func (*teamModel) SupportsStreaming() bool { return false }
@@ -65,6 +70,11 @@ func (m *teamModel) PredictWithTools(
 	}
 	res, calls, err := m.ToolProvider.PredictWithTools(ctx, req, offered, choice)
 	res.CostInfo = &one
+	for i := range calls {
+		if m.noIDs {
+			calls[i].ID = ""
+		}
+	}
 	return res, calls, err
 }
 
@@ -177,7 +187,8 @@ func TestTeam_WorksTogether(t *testing.T) {
 		"worker-1 team__post", "worker-1 team__close", "lead-1 team__finish"}, made)
 	records := evals.ExtractToolCalls([]types.Message{*tt.reply})
 	require.Len(t, records, 7)
-	assert.Equal(t, &types.CallMaker{Step: "solve", Member: "worker-1", Role: "worker"}, records[3].MadeBy)
+	assert.Equal(t, &types.CallMaker{Step: "solve", Member: "worker-1", Role: "worker", Call: "worker-1/call-1"}, records[3].MadeBy)
+	assert.Equal(t, `{"lines":3}`, tt.calls[3].Result, "as the tool gave it")
 	assert.Len(t, tt.model.order, 7)
 	assert.InDelta(t, 7*one.TotalCost, tt.reply.CostInfo.TotalCost, 1e-9, "what every member spent")
 
@@ -185,13 +196,13 @@ func TestTeam_WorksTogether(t *testing.T) {
 	first := tt.model.asked[lead][0]
 	assert.Equal(t, "You lead.", first.System)
 	require.Len(t, first.Messages, 2)
-	assert.Equal(t, "Find the fault.", first.Messages[0].GetContent())
+	assert.Equal(t, "Find the fault.", first.Messages[1].GetContent(), "last, for input guardrails to read")
 	assert.JSONEq(t, `{"you":{"id":"lead-1","role":"lead","members":[{"id":"lead-1","role":"lead"},{"id":"worker-1","role":"worker"}],
 		"roles_you_can_add":[{"name":"lead","description":"The lead."},{"name":"worker","description":"The worker."}]}}`,
-		tt.model.last(t, lead, 0))
-	assert.NotNil(t, first.Messages[1].Meta[types.MetaTeamDelivery])
+		first.Messages[0].GetContent())
+	assert.NotNil(t, first.Messages[0].Meta[types.MetaTeamDelivery])
 	assert.JSONEq(t, `{"you":{"id":"worker-1","role":"worker","members":[{"id":"lead-1","role":"lead"},{"id":"worker-1","role":"worker"}]}}`,
-		tt.model.last(t, worker, 0))
+		tt.model.asked[worker][0].Messages[0].GetContent())
 	assert.Contains(t, tt.model.last(t, worker, 2), `{"call_id":"worker-1/call-1"}`, "what it can cite")
 
 	assert.Contains(t, tt.model.tools[lead], "team__finish")
@@ -199,7 +210,7 @@ func TestTeam_WorksTogether(t *testing.T) {
 	assert.Contains(t, tt.model.tools[worker], "search")
 
 	woken := tt.model.asked[lead][2].Messages
-	assert.Equal(t, "Find the fault.", woken[0].GetContent(), "it goes on with its own conversation")
+	assert.Equal(t, "Find the fault.", woken[1].GetContent(), "it goes on with its own conversation")
 	assert.JSONEq(t, `{"events":[{"kind":"closed","post":"lead-1/post-1","outcome":"done"}],"posts":[{"id":"lead-1/post-1",
 		"position":1,"author":"lead-1","type":"task","body":"Check the disk.","status":"done"}]}`, tt.model.last(t, lead, 2))
 	for step, asked := range tt.model.asked {
@@ -406,11 +417,13 @@ func TestTeam_AnswersAPerson(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"answer":"disk"}`, out)
 	replies = slices.DeleteFunc(replies, func(r TeamReply) bool { return r.Member != "lead-1" })
-	require.Len(t, replies, 2)
+	require.Len(t, replies, 3)
 	assert.Equal(t, "Waiting.", replies[0].Text)
 	assert.Empty(t, replies[0].Messages)
 	assert.Equal(t, "I will.", replies[1].Text)
 	assert.Equal(t, []string{"m1"}, replies[1].Messages)
+	assert.Empty(t, replies[2].Text, "it ended the team without a word")
+	assert.Equal(t, []string{"m2"}, replies[2].Messages, "and the host is told so")
 	msgs := tt.model.asked["solve/lead-1"][1].Messages
 	person := msgs[len(msgs)-1]
 	assert.Equal(t, "Check the disk too.", person.GetContent())
@@ -476,26 +489,7 @@ func TestTeam_Canceled(t *testing.T) {
 	require.ErrorIs(t, tt.stage.Process(ctx, in, out), context.Canceled)
 }
 
-// brokenBoard fails once the team is under way.
-type brokenBoard struct{ team.Board }
-
 var errBoardDown = errors.New("the board is down")
-
-func (b *brokenBoard) Apply(ctx context.Context, id string, cmd *team.Command) (*team.Result, error) {
-	if cmd.Kind == team.DoPause {
-		return nil, errBoardDown
-	}
-	return b.Board.Apply(ctx, id, cmd)
-}
-
-func TestTeam_BoardThatFails(t *testing.T) {
-	tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), `
-      solve/lead-1: {type: text, content: I wait.}
-      solve/worker-1: {type: text, content: So do I.}
-`, func(d *CompositionExecutorDeps) { d.TeamBoard = &brokenBoard{team.NewBoard(team.NewMemoryJournal())} })
-	_, err := tt.run(t)
-	require.ErrorIs(t, err, errBoardDown)
-}
 
 // The blocklist of a prompt or a host takes a member's tools, but not its team's.
 func TestTeam_BlockedTools(t *testing.T) {
@@ -506,4 +500,348 @@ func TestTeam_BlockedTools(t *testing.T) {
 	_, _ = tt.run(t)
 	assert.NotContains(t, tt.model.tools["solve/worker-1"], "search")
 	assert.Contains(t, tt.model.tools["solve/worker-1"], "team__post")
+}
+
+const idleWorker = `
+      solve/worker-1: {type: text, content: Idle.}
+`
+
+// secretGuard blocks input that has SECRET in it.
+func secretGuard(t *testing.T) *hooks.Registry {
+	t.Helper()
+	guard, err := guardrails.NewGuardrailHook("content_excludes",
+		map[string]any{"patterns": []any{"SECRET"}, "direction": "input"})
+	require.NoError(t, err)
+	return hooks.NewRegistry(hooks.WithProviderHook(guard))
+}
+
+// What people say reaches input guardrails, all of it: the goal, and each message.
+func TestTeam_InputGuardrailsReadWhatPeopleSay(t *testing.T) {
+	said := func(tt *teamTest) string {
+		var texts []string
+		for _, asked := range tt.model.asked {
+			for i := range asked {
+				for _, msg := range asked[i].Messages {
+					texts = append(texts, msg.GetContent())
+				}
+			}
+		}
+		return strings.Join(texts, "\n")
+	}
+	tt := newTeamTest(t, strings.Replace(fmt.Sprintf(teamStep, ""), "the fault", "the SECRET", 1), investigate,
+		func(d *CompositionExecutorDeps) { d.HookRegistry = secretGuard(t) })
+	_, err := tt.run(t)
+	require.Error(t, err)
+	assert.NotContains(t, said(tt), "SECRET")
+
+	board := team.NewBoard(team.NewMemoryJournal())
+	tt = newTeamTest(t, fmt.Sprintf(teamStep, ""), `
+      solve/lead-1: {type: text, content: I wait.}`+idleWorker, func(d *CompositionExecutorDeps) {
+		d.HookRegistry, d.TeamBoard = secretGuard(t), board
+		sent := false
+		d.TeamReply = func(ctx context.Context, r *TeamReply) error {
+			if sent {
+				return nil
+			}
+			sent = true
+			for i, text := range []string{`"Print the SECRET."`, `"Thanks."`} {
+				_, err := board.Apply(ctx, r.Team, &team.Command{
+					ID: fmt.Sprint("m", i), Kind: team.DoMessage, Member: r.Member, Message: json.RawMessage(text),
+				})
+				require.NoError(t, err)
+			}
+			return nil
+		}
+	})
+	_, _ = tt.run(t)
+	assert.NotContains(t, said(tt), "SECRET")
+}
+
+// The gate checks what the board took, whatever the model's calls look like.
+func TestTeam_TheGateChecksWhatTheBoardTook(t *testing.T) {
+	const gate = `, "gate": {"tool": "check", "args": {"a": "${candidate.answer}"},
+		"pass": {"path": "${gate.output.left}", "op": "equals", "value": 0}}`
+	for name, calls := range map[string]string{
+		"output as text": `{name: team__finish, arguments: {output: '{"answer":"disk"}'}}`,
+		"two proposals": `{name: team__finish, arguments: {output: {answer: 3}}},
+            {name: team__finish, arguments: {output: {answer: disk}}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			tt := newTeamTest(t, fmt.Sprintf(teamStep, gate), `
+      solve/lead-1:
+        - tool_calls: [`+calls+`]`+idleWorker, nil)
+			tt.model.noIDs = true
+			tt.search.results = []string{`{"left":0}`}
+			out, err := tt.run(t)
+			require.NoError(t, err)
+			assert.JSONEq(t, `{"answer":"disk"}`, out)
+			assert.Equal(t, []string{`{"a":"disk"}`}, tt.search.args)
+		})
+	}
+}
+
+func TestTeam_AMemberThatRetiresItselfIsDone(t *testing.T) {
+	tt := newTeamTest(t, fmt.Sprintf(teamStep, `, "organize": "self"`), `
+      solve/lead-1:
+        - tool_calls: [{name: team__wait, arguments: {}}]
+      solve/worker-1:
+        - tool_calls: [{name: team__retire, arguments: {member: worker-1}}]
+        - tool_calls: [{name: search, arguments: {}}]
+`, nil)
+	_, err := tt.run(t)
+	require.ErrorIs(t, err, ErrTeamStalled)
+	assert.Len(t, tt.model.asked["solve/worker-1"], 1)
+	assert.Empty(t, tt.search.args)
+}
+
+func TestTeam_CanceledWithACause(t *testing.T) {
+	left := errors.New("the user left")
+	block := &blocking{started: make(chan struct{})}
+	tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), `
+      solve/lead-1:
+        - tool_calls: [{name: search, arguments: {}}]
+`, func(d *CompositionExecutorDeps) { d.ToolRegistry.RegisterExecutor(block) })
+	ctx, cancel := context.WithCancelCause(t.Context())
+	go func() {
+		<-block.started
+		cancel(left)
+	}()
+	in, out := make(chan StreamElement, 1), make(chan StreamElement, 16)
+	in <- goMessage()
+	close(in)
+	err := tt.stage.Process(ctx, in, out)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.ErrorIs(t, err, left)
+	assert.NotErrorIs(t, err, errTeamWaits)
+}
+
+// failingBoard fails the commands of a kind, or reads.
+type failingBoard struct {
+	team.Board
+	kind  team.Kind
+	reads bool
+}
+
+func (b *failingBoard) Apply(ctx context.Context, id string, cmd *team.Command) (*team.Result, error) {
+	if cmd.Kind == b.kind {
+		return nil, errBoardDown
+	}
+	return b.Board.Apply(ctx, id, cmd)
+}
+
+func (b *failingBoard) Read(ctx context.Context, id string, by team.Reader, q *team.Query) ([]team.Post, error) {
+	if b.reads {
+		return nil, errBoardDown
+	}
+	return b.Board.Read(ctx, id, by, q)
+}
+
+// A board that is down is what the step fails with, and no member is lost for it.
+func TestTeam_BoardThatIsDown(t *testing.T) {
+	const lead = `
+      solve/lead-1:
+        - tool_calls: [{name: team__assign, arguments: {member: worker-1, body: Look.}}]
+        - tool_calls: [{name: team__wait, arguments: {}}]`
+	for name, board := range map[string]*failingBoard{
+		"pausing": {kind: team.DoPause}, "reading": {reads: true}, "losing a member": {kind: team.DoGone},
+	} {
+		t.Run(name, func(t *testing.T) {
+			board.Board = team.NewBoard(team.NewMemoryJournal())
+			tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), lead+idleWorker,
+				func(d *CompositionExecutorDeps) { d.TeamBoard = board })
+			if board.kind == team.DoGone {
+				tt.model.fails = "solve/worker-1"
+			}
+			_, err := tt.run(t)
+			require.ErrorIs(t, err, errBoardDown)
+			assert.NotContains(t, err.Error(), "was lost")
+			assert.NotErrorIs(t, err, errTeamWaits)
+		})
+	}
+}
+
+func TestTeam_ABudgetThatIsSpentEndsIt(t *testing.T) {
+	for name, kind := range map[string]team.Kind{"told to the board": "", "though the board is down": team.DoEnd} {
+		t.Run(name, func(t *testing.T) {
+			tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), idleWorker, func(d *CompositionExecutorDeps) {
+				d.TeamBoard = &failingBoard{Board: team.NewBoard(team.NewMemoryJournal()), kind: kind}
+				d.ResolveProvider = func(*composition.Step) (providers.Provider, error) {
+					return nil, fmt.Errorf("max_cost_usd: %w", limits.ErrBudgetExhausted)
+				}
+			})
+			_, err := tt.run(t)
+			require.ErrorIs(t, err, limits.ErrBudgetExhausted)
+			assert.Empty(t, tt.model.order)
+		})
+	}
+}
+
+func TestTeam_AReplyThatCannotBeHandedOver(t *testing.T) {
+	down := errors.New("the chat is down")
+	tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), `
+      solve/lead-1: {type: text, content: Hello.}`+idleWorker, func(d *CompositionExecutorDeps) {
+		d.TeamReply = func(context.Context, *TeamReply) error { return down }
+	})
+	_, err := tt.run(t)
+	require.ErrorIs(t, err, down)
+	assert.NotContains(t, err.Error(), "was lost")
+	assert.Len(t, tt.model.order, 1, "nobody goes on")
+}
+
+// A wake that came for a start that has been is not one for the member again.
+func TestTeam_AStaleWakeStartsNobody(t *testing.T) {
+	r := &teamRun{limit: 1, running: map[string]context.CancelFunc{}, changed: make(chan struct{}, 1)}
+	r.members = map[string]*teamMember{"worker-1": {team: r, id: "worker-1", number: 2}}
+	r.enqueue([]team.Due{{Member: "worker-1", Number: 1}, {Member: "worker-2"}, {Member: "worker-1", Number: 1}})
+	require.Len(t, r.queue, 2)
+	next := r.next()
+	require.NotNil(t, next)
+	assert.Equal(t, "worker-2", next.Member)
+	assert.Nil(t, r.next())
+	r.enqueue([]team.Due{{Member: "worker-1", Number: 2}})
+	assert.Equal(t, &team.Due{Member: "worker-1", Number: 2}, r.next())
+}
+
+// The calls a member may make in a turn are counted from when it was last woken.
+func TestTeam_CallsAreCountedByTurn(t *testing.T) {
+	tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), investigate, func(d *CompositionExecutorDeps) {
+		d.ToolPolicy = &pipeline.ToolPolicy{MaxToolCallsPerTurn: 4}
+	})
+	out, err := tt.run(t)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"answer":"disk"}`, out)
+
+	tt = newTeamTest(t, fmt.Sprintf(teamStep, ""), `
+      solve/lead-1:
+        - tool_calls: [{name: team__assign, arguments: {member: worker-1, body: Look.}}]
+        - tool_calls: [{name: team__wait, arguments: {}}]
+        - tool_calls: [{name: team__finish, arguments: {output: {answer: disk}}}]
+      solve/worker-1:
+        - tool_calls: [{name: team__close, arguments: {task: lead-1/post-1, outcome: done}}]
+        - {type: text, content: Done.}
+`, func(d *CompositionExecutorDeps) { d.ToolPolicy = &pipeline.ToolPolicy{MaxToolCallsPerTurn: 2} })
+	out, err = tt.run(t)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"answer":"disk"}`, out)
+}
+
+// messaging has a person's messages reach the lead when it first waits, and keeps its replies.
+func messaging(t *testing.T, d *CompositionExecutorDeps, messages ...string) *[]TeamReply {
+	t.Helper()
+	board, replies, sent := team.NewBoard(team.NewMemoryJournal()), &[]TeamReply{}, false
+	d.TeamBoard = board
+	d.TeamReply = func(ctx context.Context, r *TeamReply) error {
+		if r.Member != "lead-1" {
+			return nil
+		}
+		*replies = append(*replies, *r)
+		if sent {
+			return nil
+		}
+		sent = true
+		for i, message := range messages {
+			_, err := board.Apply(ctx, r.Team, &team.Command{
+				ID: fmt.Sprint("m", i+1), Kind: team.DoMessage, Member: r.Member, Message: json.RawMessage(message),
+			})
+			require.NoError(t, err)
+		}
+		return nil
+	}
+	return replies
+}
+
+// A member that ends the team in the turn it was asked something has its reply handed over.
+func TestTeam_AnswersAsItEndsTheTeam(t *testing.T) {
+	const gate = `, "gate": {"tool": "check", "args": {"a": "${candidate.answer}"},
+		"pass": {"path": "${gate.output.left}", "op": "equals", "value": 0}}`
+	for name, with := range map[string]string{"no gate": "", "a gate that passes": gate} {
+		t.Run(name, func(t *testing.T) {
+			var replies *[]TeamReply
+			tt := newTeamTest(t, fmt.Sprintf(teamStep, with), `
+      solve/lead-1:
+        - {type: text, content: I wait.}
+        - content: Nearly done.
+          tool_calls: [{name: team__finish, arguments: {output: {answer: disk}}}]`+idleWorker,
+				func(d *CompositionExecutorDeps) { replies = messaging(t, d, `"How is it going?"`) })
+			tt.search.results = []string{`{"left":0}`}
+			_, err := tt.run(t)
+			require.NoError(t, err)
+			require.Len(t, *replies, 2)
+			assert.Equal(t, "Nearly done.", (*replies)[1].Text)
+			assert.Equal(t, []string{"m1"}, (*replies)[1].Messages)
+		})
+	}
+}
+
+func TestTeam_ALastReplyThatCannotBeHandedOver(t *testing.T) {
+	down := errors.New("the chat is down")
+	tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), `
+      solve/lead-1:
+        - content: Done.
+          tool_calls: [{name: team__finish, arguments: {output: {answer: disk}}}]`+idleWorker,
+		func(d *CompositionExecutorDeps) {
+			d.TeamReply = func(context.Context, *TeamReply) error { return down }
+		})
+	_, err := tt.run(t)
+	require.ErrorIs(t, err, down)
+}
+
+const twoTurns = `
+      solve/lead-1:
+        - {type: text, content: I wait.}
+        - {type: text, content: Seen.}
+        - {type: text, content: Once too often.}` + idleWorker
+
+// A host that keeps a person's words itself sends where they are, and is asked for them.
+func TestTeam_MessagesThatTheHostKeeps(t *testing.T) {
+	var asked []TeamMessage
+	var replies *[]TeamReply
+	url := "https://example.com/disk.png"
+	tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), twoTurns, func(d *CompositionExecutorDeps) {
+		replies = messaging(t, d, `{"at":7}`, `{"at":8}`, `{"at":9}`)
+		d.TeamMessage = func(_ context.Context, m *TeamMessage) ([]types.ContentPart, error) {
+			asked = append(asked, *m)
+			switch string(m.Message) {
+			case `{"at":7}`:
+				return []types.ContentPart{types.NewTextPart("Look at this."), {
+					Type: types.ContentTypeImage, Media: &types.MediaContent{URL: &url, MIMEType: "image/png"},
+				}}, nil
+			case `{"at":8}`:
+				return nil, nil // erased
+			}
+			return []types.ContentPart{types.NewTextPart("And hurry.")}, nil
+		}
+	})
+	_, err := tt.run(t)
+	require.ErrorIs(t, err, ErrTeamStalled)
+	require.Len(t, asked, 3)
+	assert.Equal(t, TeamMessage{Team: (*replies)[0].Team, Member: "lead-1", ID: "m1", Message: json.RawMessage(`{"at":7}`)}, asked[0])
+	msgs := tt.model.asked["solve/lead-1"][1].Messages
+	said := msgs[len(msgs)-1]
+	assert.Equal(t, "Look at this.\n\nAnd hurry.", said.GetContent())
+	require.Len(t, said.Parts, 4, "with what parts the two messages")
+	assert.Equal(t, &url, said.Parts[1].Media.URL)
+	assert.Equal(t, []string{"m1", "m3"}, (*replies)[1].Messages, "nobody waits for an answer to the erased one")
+}
+
+// A member that is woken for a message that is gone by then has nothing to do.
+func TestTeam_AMessageThatIsGone(t *testing.T) {
+	tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), twoTurns, func(d *CompositionExecutorDeps) {
+		messaging(t, d, `{"at":7}`)
+		d.TeamMessage = func(context.Context, *TeamMessage) ([]types.ContentPart, error) { return nil, nil }
+	})
+	_, err := tt.run(t)
+	require.ErrorIs(t, err, ErrTeamStalled)
+	assert.Len(t, tt.model.asked["solve/lead-1"], 1)
+}
+
+func TestTeam_AMessageThatCannotBeLookedUp(t *testing.T) {
+	down := errors.New("the store is down")
+	tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), twoTurns, func(d *CompositionExecutorDeps) {
+		messaging(t, d, `{"at":7}`)
+		d.TeamMessage = func(context.Context, *TeamMessage) ([]types.ContentPart, error) { return nil, down }
+	})
+	_, err := tt.run(t)
+	require.ErrorIs(t, err, down)
+	assert.NotContains(t, err.Error(), "was lost")
 }

@@ -90,7 +90,8 @@ func endOf(result *toolCallResult) CallEnd {
 	case result.pending != nil:
 		return CallHeld
 	case result.unavailable, result.stopped, result.message.ToolResult == nil,
-		result.message.ToolResult.ErrorType == types.ToolErrorApproval:
+		result.message.ToolResult.ErrorType == types.ToolErrorApproval,
+		result.message.ToolResult.ErrorType == types.ToolErrorValidation:
 		return CallDenied
 	}
 	return CallReturned
