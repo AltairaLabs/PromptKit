@@ -151,6 +151,10 @@ type StepInputs struct {
 	// blocklists of its prompt's tool_policy and of the host's.
 	Blocked []string
 
+	// Member is whom the step is run as when it is a member of a team, for the
+	// capabilities to decide what they offer it (capability.StepView.Member).
+	Member *capability.TeamMember
+
 	// SessionMCPTools are the enclosing session's MCP tools
 	// (Inputs.SessionMCPTools). A step selects them as it selects the
 	// catalog's tools, and a catalog tool of the same name wins.
@@ -190,7 +194,7 @@ func ComputeStep(cat *Catalog, in StepInputs) (array []Entry, active []string) {
 	}
 	b.addStepTools(in)
 	b.addStepCapabilityTools(capability.StepView{
-		State: in.State, StepTools: in.StepTools, Scope: in.Scope, Templates: cat.Templates(),
+		State: in.State, StepTools: in.StepTools, Scope: in.Scope, Member: in.Member, Templates: cat.Templates(),
 	})
 	b.remove(in.Blocked)
 	b.sortBase()

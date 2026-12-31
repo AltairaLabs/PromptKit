@@ -121,6 +121,9 @@ type Command struct {
 	Message json.RawMessage `json:"message,omitempty"`
 	End     *End            `json:"end,omitempty"`
 	Reason  string          `json:"reason,omitempty"`
+	// Extras are arguments that a host added to a team tool. The rules ignore them, and they
+	// are not stored: a board that wants them reads them here.
+	Extras map[string]any `json:"extras,omitempty"`
 }
 
 // NewPost is a post to write.

@@ -447,7 +447,7 @@ func checkReading(t *testing.T, b team.Board) {
 	disk := p.post(leadID, team.Question, "Is the DISK full?")
 	task := p.post(workerID, team.Task, "Check the network.")
 	host := p.post(leadID, team.Question, "Which host?")
-	for name, c := range map[string]struct {
+	for name, c := range map[string]struct { //nolint:gocritic // a copy of a case is cheap here
 		q    team.Query
 		want []string
 	}{

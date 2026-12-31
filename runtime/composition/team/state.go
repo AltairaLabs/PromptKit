@@ -514,6 +514,9 @@ type Query struct {
 	Author string     `json:"author,omitempty"` // a member's ID
 	Text   string     `json:"text,omitempty"`   // in the body, whatever its case
 	Limit  int        `json:"limit,omitempty"`
+	// Extras are arguments that a host added to a team tool. A board that
+	// wants them reads them here.
+	Extras map[string]any `json:"extras,omitempty"`
 }
 
 func (q *Query) matches(p *Post) bool {
