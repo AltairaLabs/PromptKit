@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
@@ -156,15 +157,15 @@ func (tt *teamTest) run(t *testing.T) (string, error) {
 
 const investigate = `
       solve/lead-1:
-        - tool_calls: [{name: team__post, arguments: {type: task, body: Check the disk.}}]
+        - tool_calls: [{name: team__post, arguments: {type: task, body: Check the disk., cites: []}}]
         - tool_calls: [{name: team__wait, arguments: {}}]
         - tool_calls: [{name: team__finish, arguments: {output: {answer: disk}}}]
       solve/worker-1:
-        - tool_calls: [{name: team__claim, arguments: {task: lead-1/post-1}}]
+        - tool_calls: [{name: team__claim, arguments: {task_id: lead-1/post-1}}]
         - tool_calls: [{name: search, arguments: {path: /var}}]
         - tool_calls:
             - {name: team__post, arguments: {type: fact, body: The disk is full., cites: [{kind: call, id: worker-1/call-1}]}}
-            - {name: team__close, arguments: {task: lead-1/post-1, outcome: done}}
+            - {name: team__close, arguments: {task_id: lead-1/post-1, outcome: done}}
         - content: Done.
           type: text
 `
@@ -194,7 +195,8 @@ func TestTeam_WorksTogether(t *testing.T) {
 
 	lead, worker := "solve/lead-1", "solve/worker-1"
 	first := tt.model.asked[lead][0]
-	assert.Equal(t, "You lead.", first.System)
+	assert.Equal(t, "You lead.\n\n"+DefaultTeamPrompt(true), first.System)
+	assert.Equal(t, "You look for faults.\n\n"+DefaultTeamPrompt(false), tt.model.asked[worker][0].System)
 	require.Len(t, first.Messages, 2)
 	assert.Equal(t, "Find the fault.", first.Messages[1].GetContent(), "last, for input guardrails to read")
 	assert.JSONEq(t, `{"you":{"id":"lead-1","role":"lead","members":[{"id":"lead-1","role":"lead"},{"id":"worker-1","role":"worker"}],
@@ -274,7 +276,7 @@ func TestTeam_InAForeach(t *testing.T) {
 	for _, item := range []string{"one", "two"} {
 		script += `
       "solve[` + item + `]/lead-1":
-        - tool_calls: [{name: team__post, arguments: {type: question, body: Anyone}}]
+        - tool_calls: [{name: team__post, arguments: {type: question, body: Anyone, cites: []}}]
         - tool_calls: [{name: team__finish, arguments: {output: {answer: ` + item + `}}}]
       "solve[` + item + `]/worker-1": {type: text, content: Idle.}`
 	}
@@ -348,7 +350,7 @@ func TestTeam_Stalls(t *testing.T) {
 func TestTeam_LostMembers(t *testing.T) {
 	const script = `
       solve/lead-1:
-        - tool_calls: [{name: team__assign, arguments: {member: worker-1, body: Look.}}]
+        - tool_calls: [{name: team__assign, arguments: {member: worker-1, task: Look.}}]
         - tool_calls: [{name: team__wait, arguments: {}}]
         - tool_calls: [{name: team__finish, arguments: {output: {answer: none}}}]
 `
@@ -640,7 +642,7 @@ func (b *failingBoard) Read(ctx context.Context, id string, by team.Reader, q *t
 func TestTeam_BoardThatIsDown(t *testing.T) {
 	const lead = `
       solve/lead-1:
-        - tool_calls: [{name: team__assign, arguments: {member: worker-1, body: Look.}}]
+        - tool_calls: [{name: team__assign, arguments: {member: worker-1, task: Look.}}]
         - tool_calls: [{name: team__wait, arguments: {}}]`
 	for name, board := range map[string]*failingBoard{
 		"pausing": {kind: team.DoPause}, "reading": {reads: true}, "losing a member": {kind: team.DoGone},
@@ -713,11 +715,11 @@ func TestTeam_CallsAreCountedByTurn(t *testing.T) {
 
 	tt = newTeamTest(t, fmt.Sprintf(teamStep, ""), `
       solve/lead-1:
-        - tool_calls: [{name: team__assign, arguments: {member: worker-1, body: Look.}}]
+        - tool_calls: [{name: team__assign, arguments: {member: worker-1, task: Look.}}]
         - tool_calls: [{name: team__wait, arguments: {}}]
         - tool_calls: [{name: team__finish, arguments: {output: {answer: disk}}}]
       solve/worker-1:
-        - tool_calls: [{name: team__close, arguments: {task: lead-1/post-1, outcome: done}}]
+        - tool_calls: [{name: team__close, arguments: {task_id: lead-1/post-1, outcome: done}}]
         - {type: text, content: Done.}
 `, func(d *CompositionExecutorDeps) { d.ToolPolicy = &pipeline.ToolPolicy{MaxToolCallsPerTurn: 2} })
 	out, err = tt.run(t)
@@ -844,4 +846,22 @@ func TestTeam_AMessageThatCannotBeLookedUp(t *testing.T) {
 	_, err := tt.run(t)
 	require.ErrorIs(t, err, down)
 	assert.NotContains(t, err.Error(), "was lost")
+}
+
+// A host has its own words for how its teams work, or none.
+func TestTeam_AHostsPrompt(t *testing.T) {
+	for _, text := range []string{"Be brief.", ""} {
+		tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), investigate, func(d *CompositionExecutorDeps) {
+			d.TeamPrompt = func(m *capability.TeamMember) string {
+				if m.Organizes {
+					return text
+				}
+				return ""
+			}
+		})
+		_, err := tt.run(t)
+		require.NoError(t, err)
+		assert.Equal(t, strings.TrimSpace("You lead.\n\n"+text), tt.model.asked["solve/lead-1"][0].System)
+		assert.Equal(t, "You look for faults.", tt.model.asked["solve/worker-1"][0].System)
+	}
 }

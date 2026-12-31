@@ -176,6 +176,43 @@ func (m *teamMember) step() *composition.Step {
 	return &composition.Step{ID: m.team.attempt.Step.ID + "/" + m.id, Kind: composition.KindAgent, PromptTask: m.role}
 }
 
+// teamPrompt is what a member's system prompt ends with, and "" for any other step.
+func (deps CompositionExecutorDeps) teamPrompt() string {
+	switch {
+	case deps.member == nil:
+		return ""
+	case deps.TeamPrompt != nil:
+		return deps.TeamPrompt(deps.member)
+	}
+	return DefaultTeamPrompt(deps.member.Organizes)
+}
+
+const teamPromptAll = `You are a member of a team that works on one goal and shares a board. The others see ` +
+	`only what is on the board, not your replies or your tool results.
+- Post what they need to know, once. A fact cites the tool call that shows it, by the call_id its result begins with.
+- When you have a task, do that task and no other. Post what you found, then close it with team__close.
+- When you are done, call team__wait. You are told when something concerns you.`
+
+const teamPromptWorker = `
+- Another member divides the goal into tasks. If you have no task, call team__wait at once, before anything else: ` +
+	`you are given one, or told of one to claim. Do not work on the whole goal by yourself.`
+
+const teamPromptOrganizer = `
+- You organize the team. Divide the goal into separate tasks and give each to a member with ` +
+	`team__assign. Members who are in the team already come first; add one only when all have a task. Then call ` +
+	`team__wait: you are told as each task is closed.
+- When the board supports an answer, propose it with team__finish. That ends the team.`
+
+// DefaultTeamPrompt is what is added to the system prompt of a member of a team, one that
+// organizes it or one that does not, unless the host has its own
+// (CompositionExecutorDeps.TeamPrompt).
+func DefaultTeamPrompt(organizes bool) string {
+	if organizes {
+		return teamPromptAll + teamPromptOrganizer
+	}
+	return teamPromptAll + teamPromptWorker
+}
+
 // reply hands over what the member said before it pauses.
 func (m *teamMember) reply(ctx context.Context, said json.RawMessage) error {
 	var text string

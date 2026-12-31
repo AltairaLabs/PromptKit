@@ -28,6 +28,7 @@ var (
 	errNoBoard  = errors.New("team tools: there is no board")
 	errBoth     = errors.New("give one of the two, not both")
 	errNoBody   = errors.New("it has no body")
+	errNoTask   = errors.New("it has no task")
 )
 
 // executor turns the calls of members into commands for the board. It holds nothing of a
@@ -56,10 +57,11 @@ type arguments struct {
 	Member   string          `json:"member"`
 	Outcome  team.TaskStatus `json:"outcome"`
 	Output   json.RawMessage `json:"output"`
-	Post     string          `json:"post"`
+	PostID   string          `json:"post_id"`
 	Reason   string          `json:"reason"`
 	Role     string          `json:"role"`
 	Task     string          `json:"task"`
+	TaskID   string          `json:"task_id"`
 	Tasks    []string        `json:"tasks"`
 	Text     string          `json:"text"`
 	Type     team.PostType   `json:"type"`
@@ -72,11 +74,11 @@ var known = map[string][]string{
 	PostTool:   {argType, argBody, argCites},
 	ReadTool:   {argAfter, argIDs, argTypes, argAuthor, argLimit},
 	SearchTool: {argText, argTypes, argAuthor, argLimit, argAfter},
-	ReviseTool: {argPost, argBody, argCites, argWithdraw, argReason},
-	ClaimTool:  {argTask},
-	CloseTool:  {argTask, argOutcome},
+	ReviseTool: {argPostID, argBody, argCites, argWithdraw, argReason},
+	ClaimTool:  {argTaskID},
+	CloseTool:  {argTaskID, argOutcome},
 	WaitTool:   {},
-	AssignTool: {argMember, argBody, argCites, argTask},
+	AssignTool: {argMember, argTask, argTaskID},
 	AddTool:    {argRole, argCount, argTasks},
 	RetireTool: {argMember},
 	FinishTool: {argOutput},
@@ -152,11 +154,11 @@ func commandOf(tool string, args *arguments) (*team.Command, error) {
 	case ReviseTool:
 		return revision(args, post)
 	case ClaimTool:
-		return &team.Command{Kind: team.DoClaim, Target: args.Task}, nil
+		return &team.Command{Kind: team.DoClaim, Target: args.TaskID}, nil
 	case CloseTool:
-		return &team.Command{Kind: team.DoClose, Target: args.Task, Outcome: args.Outcome}, nil
+		return &team.Command{Kind: team.DoClose, Target: args.TaskID, Outcome: args.Outcome}, nil
 	case AssignTool:
-		return assignment(args, post)
+		return assignment(args)
 	case AddTool:
 		return &team.Command{Kind: team.DoAdd, Role: args.Role, Count: args.Count, Tasks: args.Tasks}, nil
 	case RetireTool:
@@ -171,39 +173,39 @@ func revision(args *arguments, post *team.NewPost) (*team.Command, error) {
 	case args.Withdraw && args.Body != "":
 		return nil, fmt.Errorf("%s and %s: %w", argWithdraw, argBody, errBoth)
 	case args.Withdraw:
-		return &team.Command{Kind: team.DoWithdraw, Target: args.Post, Reason: args.Reason}, nil
+		return &team.Command{Kind: team.DoWithdraw, Target: args.PostID, Reason: args.Reason}, nil
 	case args.Body == "":
 		return nil, errNoBody
 	}
-	return &team.Command{Kind: team.DoCorrect, Target: args.Post, Post: post}, nil
+	return &team.Command{Kind: team.DoCorrect, Target: args.PostID, Post: post}, nil
 }
 
-func assignment(args *arguments, post *team.NewPost) (*team.Command, error) {
+func assignment(args *arguments) (*team.Command, error) {
 	switch {
-	case args.Task != "" && args.Body != "":
-		return nil, fmt.Errorf("%s and %s: %w", argTask, argBody, errBoth)
-	case args.Task != "":
-		return &team.Command{Kind: team.DoAssign, Target: args.Member, Task: args.Task}, nil
-	case args.Body == "":
-		return nil, errNoBody
+	case args.Task != "" && args.TaskID != "":
+		return nil, fmt.Errorf("%s and %s: %w", argTask, argTaskID, errBoth)
+	case args.TaskID != "":
+		return &team.Command{Kind: team.DoAssign, Target: args.Member, Task: args.TaskID}, nil
+	case args.Task == "":
+		return nil, errNoTask
 	}
-	return &team.Command{Kind: team.DoAssign, Target: args.Member, Post: post}, nil
+	return &team.Command{Kind: team.DoAssign, Target: args.Member, Post: &team.NewPost{Body: args.Task}}, nil
 }
 
 // resultOf is what a member is told of a command that was done.
 func resultOf(cmd *team.Command, res *team.Result) map[string]any {
 	switch cmd.Kind { //nolint:exhaustive // those of commandOf
 	case team.DoPost:
-		return map[string]any{argPost: res.Post}
+		return map[string]any{argPostID: res.Post}
 	case team.DoCorrect, team.DoWithdraw:
-		return map[string]any{argPost: cmd.Target}
+		return map[string]any{argPostID: cmd.Target}
 	case team.DoClaim, team.DoClose:
-		return map[string]any{argTask: cmd.Target}
+		return map[string]any{argTaskID: cmd.Target}
 	case team.DoAssign:
 		if cmd.Task != "" {
-			return map[string]any{argTask: cmd.Task}
+			return map[string]any{argTaskID: cmd.Task}
 		}
-		return map[string]any{argTask: res.Post}
+		return map[string]any{argTaskID: res.Post}
 	case team.DoAdd:
 		return map[string]any{"members": res.Members}
 	case team.DoRetire:

@@ -42,6 +42,7 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
 - [func CheckPausedComposition\(comp \*composition.Composition, held \*types.Message\) error](<#CheckPausedComposition>)
 - [func CompositionEngineLimits\(deps CompositionExecutorDeps\) limits.Limits](<#CompositionEngineLimits>)
 - [func CosineSimilarity\(a, b \[\]float32\) float64](<#CosineSimilarity>)
+- [func DefaultTeamPrompt\(organizes bool\) string](<#DefaultTeamPrompt>)
 - [func DefaultToolSearchLine\(groups \[\]ToolGroup\) string](<#DefaultToolSearchLine>)
 - [func DescribeCapabilities\(stage Stage\) string](<#DescribeCapabilities>)
 - [func ExcludeFromModelContext\(msgs \[\]types.Message\) \[\]types.Message](<#ExcludeFromModelContext>)
@@ -860,6 +861,15 @@ For text embeddings, values typically range from 0.0 to 1.0, with higher values 
 
 Returns 0.0 if vectors have different lengths, are empty, or have zero magnitude.
 
+<a name="DefaultTeamPrompt"></a>
+## func [DefaultTeamPrompt](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L209>)
+
+```go
+func DefaultTeamPrompt(organizes bool) string
+```
+
+DefaultTeamPrompt is what is added to the system prompt of a member of a team, one that organizes it or one that does not, unless the host has its own \(CompositionExecutorDeps.TeamPrompt\).
+
 <a name="DefaultToolSearchLine"></a>
 ## func [DefaultToolSearchLine](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L420>)
 
@@ -926,7 +936,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L425>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L430>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1828,7 +1838,7 @@ type CompositionEvents interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L129-L353>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L129-L358>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -2001,6 +2011,11 @@ type CompositionExecutorDeps struct {
     // serves every team, each under an ID that no other execution has. Nil gives
     // each execution of a team step a board in memory, for as long as it runs.
     TeamBoard team.Board
+
+    // TeamPrompt, when set, returns what is added to the system prompt of a member
+    // of a team, after its role's own: how teams work here. Nil is
+    // DefaultTeamPrompt, and "" adds nothing.
+    TeamPrompt func(m *capability.TeamMember) string
 
     // TeamReply, when set, is given what a member of a team replies before it
     // pauses, or as its turn ends the team, with the IDs of the messages of people
@@ -3584,7 +3599,7 @@ func NewHeardReplies() *HeardReplies
 NewHeardReplies returns an empty HeardReplies.
 
 <a name="HoldRecorder"></a>
-## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L357-L365>)
+## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L362-L370>)
 
 HoldRecorder keeps the calls a composition's steps hold for approval where an approver finds them, as ApprovalGate does those of a tool loop.
 
@@ -5209,7 +5224,7 @@ type ProviderBudgetedCompaction interface {
 ```
 
 <a name="ProviderConfig"></a>
-## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L215-L489>)
+## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L215-L493>)
 
 ProviderConfig contains configuration for the provider stage.
 
@@ -5475,6 +5490,10 @@ type ProviderConfig struct {
     // of being sent every definition. See ToolSearch.
     ToolSearch *ToolSearch
 
+    // SystemPromptEnd is added to the system prompt, after a blank line. It is not a
+    // template.
+    SystemPromptEnd string
+
     // ResultSearchLine replaces DefaultResultSearchLine, the line that ends the
     // system prompt once the model is offered the search of the tool results that
     // Compactor shortened. "" adds none.
@@ -5492,7 +5511,7 @@ type ProviderConfig struct {
 ```
 
 <a name="ProviderConfig.ApplyCallParams"></a>
-### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L521>)
+### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L529>)
 
 ```go
 func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
@@ -5501,7 +5520,7 @@ func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
 ApplyCallParams sets c's sampling fields from a prompt's resolved parameters \(prompt.Registry.CallParameters\).
 
 <a name="ProviderConfig.CallParams"></a>
-### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L511>)
+### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L519>)
 
 ```go
 func (c *ProviderConfig) CallParams() prompt.CallParams
@@ -5562,7 +5581,7 @@ func NewProviderStageWithTurnState(provider providers.Provider, toolRegistry *to
 NewProviderStageWithTurnState creates a provider stage that sources system\_prompt, allowed\_tools, and provider\-bound metadata from the shared \*TurnState. Pass nil for ad\-hoc / test usage where TurnState is not wired.
 
 <a name="ProviderStage.Process"></a>
-### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L921-L925>)
+### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L929-L933>)
 
 ```go
 func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -5571,7 +5590,7 @@ func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement,
 Process executes the LLM provider call and handles tool execution.
 
 <a name="ProviderStage.RunsToolCalls"></a>
-### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L580>)
+### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L588>)
 
 ```go
 func (s *ProviderStage) RunsToolCalls() bool

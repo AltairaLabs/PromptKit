@@ -19,10 +19,11 @@ const (
 	argMember   = "member"
 	argOutcome  = "outcome"
 	argOutput   = "output"
-	argPost     = "post"
+	argPostID   = "post_id"
 	argReason   = "reason"
 	argRole     = "role"
 	argTask     = "task"
+	argTaskID   = "task_id"
 	argTasks    = "tasks"
 	argText     = "text"
 	argType     = "type"
@@ -82,7 +83,9 @@ func descriptors() []*tools.ToolDescriptor {
 	cites := list(object(schema{
 		"kind": oneOf("What it names.", team.CitePost, team.CiteCall, team.CiteFile, team.CiteSource),
 		"id":   text("The ID of the post or tool call, or the name of the file or source."),
-	}, "kind", "id"), "What this rests on. A fact needs a tool call, file or source, and a finding a post.")
+	}, "kind", "id"), "What this rests on, or [] for nothing. A fact has to cite the tool call, file or source that "+
+		"shows it: the result of a tool call begins with its call_id, so cite {\"kind\": \"call\", \"id\": that call_id}. "+
+		"A finding has to cite the posts it follows from.")
 	types := list(oneOf("", team.Fact, team.Finding, team.Task, team.Question, team.Notice), "Only posts of these types.")
 	author := text("Only posts by this member.")
 	limit := number("How many posts to return at most. 50 if not given.")
@@ -94,7 +97,7 @@ func descriptors() []*tools.ToolDescriptor {
 				team.Fact, team.Finding, team.Question, team.Task),
 			argBody:  text("What it says."),
 			argCites: cites,
-		}, argType, argBody)),
+		}, argType, argBody, argCites)),
 		tool(ReadTool, "Read the team's board, oldest posts first. If more is true, read on after the last position.",
 			object(schema{
 				argAfter: of("integer", "Only posts after this position."),
@@ -108,26 +111,25 @@ func descriptors() []*tools.ToolDescriptor {
 		}, argText)),
 		tool(ReviseTool, "Correct or withdraw one of your own posts. Members whose posts rest on it are told.",
 			object(schema{
-				argPost:     text("The ID of the post."),
+				argPostID:   text("The ID of the post."),
 				argBody:     text("What it says now."),
 				argCites:    cites,
 				argWithdraw: of("boolean", "True to withdraw it. Do not give a body then."),
 				argReason:   text("Why it is withdrawn."),
-			}, argPost)),
+			}, argPostID)),
 		tool(ClaimTool, "Take an open task. Only one member can hold it.", object(schema{
-			argTask: text("The ID of the task."),
-		}, argTask)),
+			argTaskID: text("The ID of the task."),
+		}, argTaskID)),
 		tool(CloseTool, "Close a task you hold.", object(schema{
-			argTask:    text("The ID of the task."),
+			argTaskID:  text("The ID of the task."),
 			argOutcome: oneOf("Whether it was done, or dropped.", team.TaskDone, team.TaskDropped),
-		}, argTask, argOutcome)),
+		}, argTaskID, argOutcome)),
 		tool(WaitTool, "Stop until something concerns you, such as an answer, a task, or a task you gave out being closed.",
 			object(schema{})),
-		tool(AssignTool, "Give a member a task: a new one with a body, or an open one by its ID.", object(schema{
+		tool(AssignTool, "Give a member a task: a new one, or one that is open on the board.", object(schema{
 			argMember: text("The ID of the member."),
-			argBody:   text("What a new task says."),
-			argCites:  cites,
-			argTask:   text("The ID of an open task. Do not give a body then."),
+			argTask:   text("What a new task says: all that the member has to know to do it."),
+			argTaskID: text("The ID of an open task to give it instead. Leave task out then."),
 		}, argMember)),
 		tool(AddTool, "Add members to the team.", object(schema{
 			argRole:  text("The role they have."),

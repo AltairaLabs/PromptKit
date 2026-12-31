@@ -473,6 +473,10 @@ type ProviderConfig struct {
 	// of being sent every definition. See ToolSearch.
 	ToolSearch *ToolSearch
 
+	// SystemPromptEnd is added to the system prompt, after a blank line. It is not a
+	// template.
+	SystemPromptEnd string
+
 	// ResultSearchLine replaces DefaultResultSearchLine, the line that ends the
 	// system prompt once the model is offered the search of the tool results that
 	// Compactor shortened. "" adds none.
@@ -495,7 +499,11 @@ type ProviderConfig struct {
 // resolver's, which it renders, suffix included, every round, and is sent as
 // it is. The tool search line, when there is one, ends it (deferTools).
 func (s *ProviderStage) roundSystemPrompt(sys string) string {
-	return s.offerState().withSearchLine(core.RoundSystemPrompt(s.turnState, sys))
+	sys = core.RoundSystemPrompt(s.turnState, sys)
+	if s.config != nil && s.config.SystemPromptEnd != "" {
+		sys = strings.TrimPrefix(sys+"\n\n"+s.config.SystemPromptEnd, "\n\n")
+	}
+	return s.offerState().withSearchLine(sys)
 }
 
 // requestMessages returns msgs as config's RequestMessages rewrites them, or

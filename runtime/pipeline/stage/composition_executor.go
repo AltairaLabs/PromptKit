@@ -295,6 +295,11 @@ type CompositionExecutorDeps struct {
 	// each execution of a team step a board in memory, for as long as it runs.
 	TeamBoard team.Board
 
+	// TeamPrompt, when set, returns what is added to the system prompt of a member
+	// of a team, after its role's own: how teams work here. Nil is
+	// DefaultTeamPrompt, and "" adds nothing.
+	TeamPrompt func(m *capability.TeamMember) string
+
 	// TeamReply, when set, is given what a member of a team replies before it
 	// pauses, or as its turn ends the team, with the IDs of the messages of people
 	// (team.DoMessage) it was given since its last reply. A member that is cut off
@@ -574,6 +579,7 @@ func (deps CompositionExecutorDeps) stepProviderConfig(
 		ToolSelector:          deps.ToolSelector,
 		ToolSearch:            deps.ToolSearch,
 		ResultSearchLine:      deps.ResultSearchLine,
+		SystemPromptEnd:       deps.teamPrompt(),
 	}
 	// The step's prompt parameters, with its model_overrides entry for the
 	// provider that runs the step, as an opened prompt gets them.
