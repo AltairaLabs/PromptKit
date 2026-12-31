@@ -221,8 +221,10 @@ type Event struct {
 	Output json.RawMessage `json:"output,omitempty"`
 	Gate   GateOutcome     `json:"gate,omitempty"`
 	Reason string          `json:"reason,omitempty"`
-	// Message is as the host gave it.
+	// Message is as the host gave it, and ID that of the DoMessage command. A member that was
+	// cut off is given it again, with the same ID.
 	Message json.RawMessage `json:"message,omitempty"`
+	ID      string          `json:"id,omitempty"`
 }
 
 // EndKind is how a team ended.

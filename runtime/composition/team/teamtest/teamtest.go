@@ -522,7 +522,9 @@ func checkMessage(t *testing.T, b team.Board) {
 		{Tool: someTool, Status: team.CallHeld},
 	}}).Calls[0]
 	p.do(team.Command{Kind: team.DoPause, Member: leadID})
-	p.messaged(leadID)
+	const first, id = "message-1", "message-2"
+	p.do(team.Command{ID: first, Kind: team.DoMessage, Member: leadID, Message: someMessage})
+	p.start(leadID)
 	p.do(team.Command{Kind: team.DoDecide, Target: call, Decision: &team.Decision{}})
 	res := p.do(team.Command{Kind: team.DoPause, Member: leadID})
 	if res.Delivery == nil || len(res.Delivery.Events) != 1 || res.Delivery.Events[0].Kind != team.EventDecided {
@@ -530,12 +532,16 @@ func checkMessage(t *testing.T, b team.Board) {
 	}
 	p.do(team.Command{Kind: team.DoCalls, Member: leadID, Calls: []team.Call{{ID: call, Status: team.CallReturned}}})
 	p.do(team.Command{Kind: team.DoPause, Member: workerID})
-	p.do(team.Command{Kind: team.DoMessage, Member: leadID, Message: someMessage})
+	p.do(team.Command{ID: id, Kind: team.DoMessage, Member: leadID, Message: someMessage})
 	res = p.do(team.Command{Kind: team.DoPause, Member: leadID})
 	if res.Delivery == nil {
 		t.Fatal("a message came for the last member that runs, which paused without it")
 	}
-	same(t, "told of the message", res.Delivery.Events, []team.Event{{Kind: team.EventMessage, Message: someMessage}})
+	same(t, "told of the message", res.Delivery.Events, []team.Event{
+		{Kind: team.EventMessage, ID: id, Message: someMessage},
+	})
+	res = p.do(team.Command{Kind: team.DoGone, Member: leadID, Lost: true})
+	same(t, "undelivered, as it never paused", res.Undelivered, []string{first, id})
 }
 
 func checkLimit(t *testing.T, b team.Board) {

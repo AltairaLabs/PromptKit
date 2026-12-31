@@ -30,7 +30,7 @@ func (s *State) Apply(cmd *Command) ([]Entry, *Result, error) {
 		}
 		return nil, s.complete(cmd, before.Result), nil
 	}
-	s.pending, s.stopped, s.at = nil, nil, cmd.At
+	s.pending, s.stopped, s.dropped, s.at = nil, nil, nil, cmd.At
 	res := &Result{}
 	if err := s.do(cmd, res); err != nil {
 		if why, ok := err.(refusal); ok { //nolint:errorlint // made here, and never wrapped
@@ -62,6 +62,7 @@ func (s *State) complete(cmd *Command, stored *Result) *Result {
 	res := *stored
 	res.Members, res.Calls = slices.Clone(res.Members), slices.Clone(res.Calls)
 	res.Wake, res.Stop = slices.Clone(res.Wake), slices.Clone(res.Stop)
+	res.Undelivered = slices.Clone(res.Undelivered)
 	if stored.End != nil {
 		end := *stored.End
 		res.End = &end
@@ -83,6 +84,7 @@ func (s *State) complete(cmd *Command, stored *Result) *Result {
 
 // concerns notes who a command concerns, from the entries it made.
 func (s *State) concerns(res *Result) {
+	res.Undelivered = s.dropped
 	for i := range s.pending {
 		switch e := &s.pending[i]; e.Kind { //nolint:exhaustive // the others concern nobody
 		case EntryAdded, EntryEvent, EntryInterrupted, EntryHandedBack:
@@ -96,6 +98,9 @@ func (s *State) concerns(res *Result) {
 			}
 		case EntryEnded:
 			res.End, res.Wake, res.Stop = e.End, nil, s.running()
+			for _, m := range s.members {
+				res.Undelivered = append(res.Undelivered, messages(m.events)...)
+			}
 		}
 	}
 }
@@ -534,6 +539,10 @@ func (s *State) leave(m *member, as MemberStatus, why string) {
 	if m.Status == MemberRunning {
 		s.stopped = m
 	}
+	if as == MemberLost {
+		s.dropped = messages(m.given)
+	}
+	s.dropped = append(s.dropped, messages(m.events)...)
 	s.emit(&Entry{Kind: EntryLeft, Member: m.ID, Status: as})
 	for _, id := range slices.Clone(m.tasks) {
 		s.emit(&Entry{Kind: EntryTask, Target: id, Outcome: TaskOpen})
@@ -553,7 +562,7 @@ func (s *State) message(cmd *Command, _ *Result) error {
 	if m == nil || !m.inTeam() {
 		return refuse("there is no member %q in the team", cmd.Member)
 	}
-	s.event(m.ID, &Event{Kind: EventMessage, Message: cmd.Message})
+	s.event(m.ID, &Event{Kind: EventMessage, ID: cmd.ID, Message: cmd.Message})
 	return nil
 }
 

@@ -95,8 +95,17 @@ func (m *member) due() Due { return Due{Member: m.ID, Role: m.Role, Number: m.Nu
 func (m *member) inTeam() bool { return m.Status != MemberRetired && m.Status != MemberLost }
 
 // hasMessage reports whether a person's message waits for the member.
-func (m *member) hasMessage() bool {
-	return slices.ContainsFunc(m.events, func(e Event) bool { return e.Kind == EventMessage })
+func (m *member) hasMessage() bool { return len(messages(m.events)) > 0 }
+
+// messages are the IDs of the messages among events.
+func messages(events []Event) []string {
+	var ids []string
+	for i := range events {
+		if events[i].Kind == EventMessage {
+			ids = append(ids, events[i].ID)
+		}
+	}
+	return ids
 }
 
 // task is what the rules know of a task post besides its status and holder.
@@ -139,8 +148,9 @@ type State struct {
 	resumed  bool
 	done     map[string]*Done // by the ID of the command
 
-	pending []Entry // of the command being applied
-	stopped *member // whom it had to stop
+	pending []Entry  // of the command being applied
+	stopped *member  // whom it had to stop
+	dropped []string // the messages for a member it took out
 	at      time.Time
 }
 

@@ -165,9 +165,9 @@ func TestAMessageWakesAPausedMember(t *testing.T) {
 	x := started(t, nil)
 	x.pause("lead-1")
 	x.refused("nothing to do", x.as("lead-1", Command{Kind: DoStart}))
-	res := x.ok(Command{Kind: DoMessage, Member: "lead-1", Message: hello})
+	res := x.ok(Command{ID: "m", Kind: DoMessage, Member: "lead-1", Message: hello})
 	assert.Equal(t, []Due{{Member: "lead-1", Role: "lead", Number: 1}}, res.Wake)
-	assert.Equal(t, []Event{{Kind: EventMessage, Message: hello}}, x.start("lead-1").Events)
+	assert.Equal(t, []Event{{Kind: EventMessage, ID: "m", Message: hello}}, x.start("lead-1").Events)
 	assert.Nil(t, x.pause("worker-1").Delivery, "it is told to nobody else")
 	assert.Empty(t, x.s.Posts(&Query{}), "and is not a post")
 }
@@ -176,8 +176,8 @@ func TestAMessageToAMemberThatRunsKeepsTheTeamFromStalling(t *testing.T) {
 	x := started(t, nil)
 	x.pause("worker-1")
 	x.pause("worker-2")
-	assert.Empty(t, x.ok(Command{Kind: DoMessage, Member: "lead-1", Message: hello}).Wake)
-	assert.Equal(t, []Event{{Kind: EventMessage, Message: hello}}, x.pause("lead-1").Delivery.Events)
+	assert.Empty(t, x.ok(Command{ID: "m", Kind: DoMessage, Member: "lead-1", Message: hello}).Wake)
+	assert.Equal(t, []Event{{Kind: EventMessage, ID: "m", Message: hello}}, x.pause("lead-1").Delivery.Events)
 	assert.Nil(t, x.s.Ended())
 	assert.Equal(t, EndStalled, x.pause("lead-1").End.Kind, "once it was given")
 }
@@ -185,8 +185,8 @@ func TestAMessageToAMemberThatRunsKeepsTheTeamFromStalling(t *testing.T) {
 func TestAMessageThatComesAsAMemberStopsForADecision(t *testing.T) {
 	x := started(t, nil)
 	x.ok(x.as("lead-1", Command{Kind: DoCalls, Calls: []Call{{Tool: "search", Status: CallHeld}}}))
-	x.ok(Command{Kind: DoMessage, Member: "lead-1", Message: hello})
-	assert.Equal(t, []Event{{Kind: EventMessage, Message: hello}}, x.pause("lead-1").Delivery.Events)
+	x.ok(Command{ID: "m", Kind: DoMessage, Member: "lead-1", Message: hello})
+	assert.Equal(t, []Event{{Kind: EventMessage, ID: "m", Message: hello}}, x.pause("lead-1").Delivery.Events)
 	assert.Nil(t, x.pause("lead-1").Delivery)
 	assert.Equal(t, MemberHeld, x.status("lead-1"))
 }
@@ -310,3 +310,48 @@ func TestTheLastMemberLeaving(t *testing.T) {
 }
 
 func output(answer string) json.RawMessage { return json.RawMessage(`{"answer":"` + answer + `"}`) }
+
+func TestAMessageKeepsItsIDWhenItIsToldAgain(t *testing.T) {
+	x := started(t, nil)
+	for _, id := range []string{"m1", "m2"} {
+		x.ok(Command{ID: id, Kind: DoMessage, Member: "lead-1", Message: hello})
+	}
+	want := []Event{{Kind: EventMessage, ID: "m1", Message: hello}, {Kind: EventMessage, ID: "m2", Message: hello}}
+	assert.Equal(t, want, x.pause("lead-1").Delivery.Events)
+	assert.Equal(t, want, x.again("lead-1"))
+}
+
+func TestMessagesThatNobodyWillBeGiven(t *testing.T) {
+	setup := func(t *testing.T) *script {
+		x := started(t, nil)
+		x.ok(Command{ID: "told", Kind: DoMessage, Member: "worker-1", Message: hello})
+		x.pause("worker-1")
+		x.ok(Command{ID: "new", Kind: DoMessage, Member: "worker-1", Message: hello})
+		x.ok(Command{ID: "other", Kind: DoMessage, Member: "worker-2", Message: hello})
+		return x
+	}
+	finish := Command{Kind: DoFinish, Output: output("disk")}
+
+	x := setup(t)
+	assert.Equal(t, []string{"new"}, x.ok(x.as("lead-1", Command{Kind: DoRetire, Target: "worker-1"})).Undelivered)
+	assert.Equal(t, []string{"other"}, x.ok(x.as("lead-1", finish)).Undelivered, "each is reported once")
+	_, err := x.apply(Command{Kind: DoMessage, Member: "lead-1", Message: hello})
+	assert.ErrorIs(t, err, ErrEnded)
+
+	x = setup(t)
+	assert.Equal(t, []string{"new", "other"}, x.ok(x.as("lead-1", finish)).Undelivered)
+
+	x = setup(t)
+	lost := Command{Kind: DoGone, Member: "worker-1", Number: 1}
+	assert.Empty(t, x.ok(lost).Undelivered, "it is started again")
+	lost.Lost = true
+	assert.Equal(t, []string{"told", "new"}, x.ok(lost).Undelivered)
+
+	x = setup(t)
+	assert.Equal(t, []string{"told", "new"}, x.ok(lost).Undelivered, "it was cut off with the first")
+
+	x = setup(t)
+	x.ok(Command{ID: "lead's", Kind: DoMessage, Member: "lead-1", Message: hello})
+	res := x.ok(Command{Kind: DoGone, Member: "lead-1", Number: 1, Lost: true})
+	assert.Equal(t, []string{"lead's", "new", "other"}, res.Undelivered, "the team ends without its lead")
+}

@@ -299,6 +299,7 @@ func (s *scripted) tell(member string, res *team.Result) {
 			}
 			s.reminded[member] = true
 		}
+		e.ID = "" // which the script does not give
 		s.told[member] = append(s.told[member], told{event: e, after: s.op})
 	}
 }
