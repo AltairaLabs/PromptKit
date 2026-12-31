@@ -8,7 +8,8 @@ import "github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 // StepKind identifies a composition step's kind.
 type StepKind = string
 
-// Step kinds (RFC 0010 v1, foreach from RFC 0018, and await_event from RFC 0019).
+// Step kinds (RFC 0010 v1, foreach from RFC 0018, await_event from RFC 0019, and team
+// from RFC 0022).
 const (
 	KindPrompt     StepKind = "prompt"
 	KindAgent      StepKind = "agent"
@@ -17,6 +18,7 @@ const (
 	KindParallel   StepKind = "parallel"
 	KindForeach    StepKind = "foreach"
 	KindAwaitEvent StepKind = "await_event"
+	KindTeam       StepKind = "team"
 )
 
 // Reduce strategies (RFC 0010 v1).
@@ -41,23 +43,33 @@ type Composition = packspec.Composition
 type Step = packspec.Step
 
 // StepInputValue returns a step's input in the form the resolver expects: the
-// reference string, the literal object, or nil.
+// reference string, the literal object, or nil. A team's is its goal.
 //
 // The spec models input as a union — a "${...}" reference or an object of
 // literals and references — so the generated field is a small wrapper rather
 // than `any`. This unwraps it in one place instead of at each call site.
 func StepInputValue(s *Step) any {
-	if s == nil || s.Input == nil {
+	if s == nil {
 		return nil
 	}
-	if s.Input.Object != nil {
-		return s.Input.Object
+	if s.Kind == KindTeam {
+		return inputValue(s.Goal)
+	}
+	return inputValue(s.Input)
+}
+
+func inputValue(in *packspec.StepInput) any {
+	if in == nil {
+		return nil
+	}
+	if in.Object != nil {
+		return in.Object
 	}
 	// An explicitly empty string is still an input. Returning nil for it would
 	// hide the field from validateKind's allowed-field check, so a step kind
 	// that may not carry `input` could declare an empty one and pass — a
 	// validation guard weakened by the representation change, not by intent.
-	return s.Input.String
+	return in.String
 }
 
 // Termination bounds an agent step's tool loop. anyOf max_steps | tool_called.

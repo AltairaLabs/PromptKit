@@ -90,6 +90,10 @@ func appendStepCallSites(sites []CallSite, p *Pack, compName string, steps []*co
 			continue
 		}
 		sites = appendStepCallSites(sites, p, compName, composition.NestedSteps(step))
+		if step.Kind == composition.KindTeam {
+			sites = appendTeamCallSites(sites, p, compName, step)
+			continue
+		}
 		isAgent := step.Kind == composition.KindAgent
 		if !isAgent && step.Kind != composition.KindPrompt {
 			continue
@@ -103,6 +107,19 @@ func appendStepCallSites(sites []CallSite, p *Pack, compName string, steps []*co
 			Key:        key,
 			NeedsTools: isAgent,
 		})
+	}
+	return sites
+}
+
+// appendTeamCallSites adds the call sites of a team's roles to sites. Every member gets the
+// team's tools, whatever its prompt lists.
+func appendTeamCallSites(sites []CallSite, p *Pack, compName string, step *composition.Step) []CallSite {
+	for _, role := range step.Roles {
+		if key := CallProviderKey(p, role, ""); IsNamedProviderKey(key) {
+			sites = append(sites, CallSite{
+				Site: fmt.Sprintf("composition %q step %q role %q", compName, step.ID, role), Key: key, NeedsTools: true,
+			})
+		}
 	}
 	return sites
 }
@@ -134,6 +151,11 @@ func stepsNeedDefault(p *Pack, steps []*composition.Step) bool {
 			continue
 		}
 		if stepsNeedDefault(p, composition.NestedSteps(step)) {
+			return true
+		}
+		if step.Kind == composition.KindTeam && slices.ContainsFunc(step.Roles, func(role string) bool {
+			return !IsNamedProviderKey(CallProviderKey(p, role, ""))
+		}) {
 			return true
 		}
 		isCall := step.Kind == composition.KindAgent || step.Kind == composition.KindPrompt

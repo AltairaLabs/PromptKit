@@ -415,7 +415,7 @@ func TestValidate_RefusesTeamSteps(t *testing.T) {
 	}
 	avail := av([]string{"p"}, nil, nil)
 	avail.HostDefined = true
-	want := []string{`compositions["comp"].steps["a"]: unknown kind "team"`}
+	want := []string{`compositions["comp"].steps["a"]: kind "team" is not supported by this runtime (RFC 0022)`}
 	if got := Validate("comp", &c, avail).Errors; !reflect.DeepEqual(got, want) {
 		t.Errorf("errors = %q, want %q", got, want)
 	}

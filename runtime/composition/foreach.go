@@ -26,6 +26,7 @@ func InnerStep(s *Step, id string) *Step {
 		Tool: in.Tool, Args: in.Args,
 		Branches: in.Branches, Reduce: in.Reduce,
 		Event: in.Event, PayloadSchema: in.PayloadSchema,
+		Goal: in.Goal, Roles: in.Roles, Start: in.Start, Organize: in.Organize, Gate: in.Gate,
 		Extra: in.Extra,
 	}
 }
