@@ -1,0 +1,155 @@
+package team
+
+import (
+	"encoding/json"
+	"time"
+)
+
+// Kind is what a Command does.
+type Kind string
+
+// What a member does. Member and Number say who, in which of its starts.
+const (
+	// DoStart is a member that begins to run: Number is the one before, 0 the first time.
+	// Result.Number is its own from now on, and Result.Delivery what it has to know. It is
+	// refused for a member with nothing to do, so that waking one twice does no harm. With
+	// Message it has a message from outside the team, and a paused member starts for that.
+	DoStart Kind = "start"
+	// DoPause is a member that waits to be woken. If something came for it meanwhile, it
+	// has not paused: Result.Delivery has it, and the member goes on.
+	DoPause Kind = "pause"
+	// DoPost writes Post.
+	DoPost Kind = "post"
+	// DoCorrect replaces the text, and with Cites the citations, of Target by Post.
+	DoCorrect Kind = "correct"
+	// DoWithdraw withdraws the post Target. A host does it for a person, without Member.
+	DoWithdraw Kind = "withdraw"
+	// DoClaim takes the open task Target.
+	DoClaim Kind = "claim"
+	// DoClose ends the task Target, which the member holds, as Outcome.
+	DoClose Kind = "close"
+	// DoAssign gives the member Target the open task Task, or a new one with Post.Body.
+	DoAssign Kind = "assign"
+	// DoAdd starts Count members, or 1, of Role, and gives each in turn a task from Tasks.
+	// Result.Members are those there was room for.
+	DoAdd Kind = "add"
+	// DoRetire ends the part of the member Target.
+	DoRetire Kind = "retire"
+	// DoCalls records Calls, tool calls of the member. One without an ID is new, and gets
+	// one in Result.Calls. It is recorded before it runs, and again when it has returned,
+	// was denied, or is held.
+	DoCalls Kind = "calls"
+	// DoFinish proposes Output. With Result.Gate the runtime now runs the gate and sends
+	// DoGate, and otherwise the team has ended.
+	DoFinish Kind = "finish"
+	// DoGate is what the gate of the member's proposal came to, as Gate. Output is what it
+	// returned.
+	DoGate Kind = "gate"
+)
+
+// What a host does. Member, where it is set, is whom it does it to.
+const (
+	// DoDecide decides the held call Target, or, when Target is empty, the held gate, by
+	// Decision.
+	DoDecide Kind = "decide"
+	// DoGone reports that Number, a start of Member, runs no more. The member is started
+	// again, or, with Lost, is out of the team. A report on an earlier start does nothing.
+	DoGone Kind = "gone"
+	// DoLimit sets Config.MaxMembers to Count.
+	DoLimit Kind = "limit"
+	// DoEnd ends the team as End, for a limit that was reached or a cancel.
+	DoEnd Kind = "end"
+	// DoResumed records that the composition has gone on from the team's end.
+	DoResumed Kind = "resumed"
+)
+
+// GateOutcome is what a gate came to.
+type GateOutcome string
+
+// What a gate can come to.
+const (
+	GatePassed GateOutcome = "passed"
+	GateFailed GateOutcome = "failed" // the member is told why, and goes on
+	GateHeld   GateOutcome = "held"   // for a decision, DoDecide
+	GateError  GateOutcome = "error"  // it did not run: the team has failed
+	GateDenied GateOutcome = "denied" // the host refused it: the team has failed
+)
+
+// Command is one thing done to a team.
+type Command struct {
+	// ID names the command. Sent again with the same ID, as after a reply that was lost,
+	// it is done once and has the same Result.
+	ID string    `json:"id"`
+	At time.Time `json:"at,omitzero"`
+
+	Kind   Kind   `json:"kind"`
+	Member string `json:"member,omitempty"`
+	Number int    `json:"number,omitempty"`
+
+	// What each Kind reads is in its comment.
+	Target   string          `json:"target,omitempty"`
+	Task     string          `json:"task,omitempty"`
+	Post     *NewPost        `json:"post,omitempty"`
+	Outcome  TaskStatus      `json:"outcome,omitempty"`
+	Role     string          `json:"role,omitempty"`
+	Count    int             `json:"count,omitempty"`
+	Tasks    []string        `json:"tasks,omitempty"`
+	Calls    []Call          `json:"calls,omitempty"`
+	Output   json.RawMessage `json:"output,omitempty"`
+	Gate     GateOutcome     `json:"gate,omitempty"`
+	Decision *Decision       `json:"decision,omitempty"`
+	Lost     bool            `json:"lost,omitempty"`
+	Message  bool            `json:"message,omitempty"`
+	End      *End            `json:"end,omitempty"`
+	Reason   string          `json:"reason,omitempty"`
+}
+
+// NewPost is a post to write.
+type NewPost struct {
+	Type  PostType `json:"type,omitempty"`
+	Body  string   `json:"body"`
+	Cites []Cite   `json:"cites,omitempty"`
+}
+
+// Decision is what became of a held call. With Denied it does not run. With Output it was
+// answered, and does not have to. Otherwise it was approved, and its member runs it.
+type Decision struct {
+	Denied bool            `json:"denied,omitempty"`
+	Reason string          `json:"reason,omitempty"`
+	Output json.RawMessage `json:"output,omitempty"`
+}
+
+// Result is what came of a Command.
+type Result struct {
+	// Refused says which rule the command broke, in words its member can act on. Nothing
+	// was done then.
+	Refused string `json:"refused,omitempty"`
+	// Post, Members and Calls are the IDs the command made.
+	Post    string   `json:"post,omitempty"`
+	Members []string `json:"members,omitempty"`
+	Calls   []string `json:"calls,omitempty"`
+	// Number is the member's own, after DoStart.
+	Number int `json:"number,omitempty"`
+	// Delivery is what a member is told after DoStart, and after a DoPause that did not
+	// pause it.
+	Delivery *Delivery `json:"delivery,omitempty"`
+	// Gate asks for the gate to be run on the proposal.
+	Gate bool `json:"gate,omitempty"`
+	// Wake are the members that are now due, and Stop those that run and should not.
+	Wake []string `json:"wake,omitempty"`
+	Stop []string `json:"stop,omitempty"`
+	// End is how the team ended, when this command ended it.
+	End *End `json:"end,omitempty"`
+}
+
+// Delivery is what a member is told when it begins to run, or would have paused.
+type Delivery struct {
+	Events []Event `json:"events,omitempty"`
+	// Tasks are those the member holds.
+	Tasks []string `json:"tasks,omitempty"`
+	// After is the position of the last post there was when it was last told anything.
+	After int `json:"after"`
+	// Team is what the team was created with, and Members who is in it now.
+	Team    *Config  `json:"team,omitempty"`
+	Members []Member `json:"members,omitempty"`
+}

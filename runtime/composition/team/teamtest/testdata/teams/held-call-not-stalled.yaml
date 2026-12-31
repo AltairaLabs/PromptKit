@@ -1,0 +1,20 @@
+description: A team is not stalled while a member's call is held, even if every other member is paused.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: w1, do: call, tool: search, as: c1, held: true }
+      - { member: w2, do: wait }
+      - { member: lead, do: post, type: question, body: "Is the disk full?", as: q1 }
+      - { member: lead, do: wait }
+      - { do: decide, call: c1, result: { lines: 3 } }
+      - { member: w1, do: post, type: fact, body: "The disk is full.", cites: [c1], as: f1 }
+      - { member: w1, do: post, type: finding, body: "The disk is full.", cites: [f1, q1], as: g1 }
+      - { member: lead, do: finish, output: { answer: disk } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }

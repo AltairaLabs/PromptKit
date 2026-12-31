@@ -1,0 +1,14 @@
+description: By default, only the lead is offered the tools that organize the team.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: lead, do: finish, output: { answer: disk } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }
+  organizers: { solve: [lead] }

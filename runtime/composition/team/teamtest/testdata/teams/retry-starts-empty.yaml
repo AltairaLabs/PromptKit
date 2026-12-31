@@ -1,0 +1,18 @@
+description: A retry starts with a new team and an empty board.
+pack: pack.yaml
+composition: gated_retry
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: w1, do: call, tool: search, as: c1, result: { lines: 3 } }
+      - { member: w1, do: post, type: fact, body: "The disk is full.", cites: [c1], as: f1 }
+      - { member: lead, do: finish, output: { answer: disk }, gate: { error: true } }
+      - { member: lead, do: read, sees: [] }
+      - { member: lead, do: finish, output: { answer: disk }, gate: { output: { correct: true } } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }
+  attempts: { solve: [failed, succeeded] }

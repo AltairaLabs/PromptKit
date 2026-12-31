@@ -1,0 +1,357 @@
+// Package teamtest checks a team.Board against the rules of a team step (RFC 0022). It is
+// an ordinary package, not a test file, so a host can run it on its own board:
+//
+//	func TestBoard(t *testing.T) {
+//		teamtest.Run(t, func(t *testing.T) team.Board { return myhost.NewBoard(openTestDB(t)) })
+//	}
+//
+// It runs the PromptPack spec's fixtures for teams, and what they leave out: commands that
+// are sent twice, members that were replaced, and many members at once. It plays the
+// members, so it needs no model.
+package teamtest
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
+)
+
+// Run checks the board that newBoard returns, an empty one for each test.
+func Run(t *testing.T, newBoard func(t *testing.T) team.Board) {
+	t.Helper()
+	for _, c := range checks {
+		t.Run(c.name, func(t *testing.T) { c.run(t, newBoard(t)) })
+	}
+	t.Run("fixtures", func(t *testing.T) { runFixtures(t, newBoard) })
+	t.Run("random teams", func(t *testing.T) { runRandomTeams(t, newBoard) })
+}
+
+const (
+	teamID   = "run/solve#1"
+	lead     = "lead"
+	worker   = "worker"
+	leadID   = "lead-1"
+	workerID = "worker-1"
+)
+
+// play drives one team.
+type play struct {
+	t      *testing.T
+	board  team.Board
+	id     string
+	mu     sync.Mutex
+	sent   int
+	number map[string]int
+}
+
+func newPlay(t *testing.T, b team.Board, cfg *team.Config) *play {
+	t.Helper()
+	p := &play{t: t, board: b, id: teamID, number: map[string]int{}}
+	if err := b.Create(t.Context(), p.id, cfg); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	return p
+}
+
+func config(start ...string) *team.Config {
+	return &team.Config{
+		Goal: json.RawMessage(`"Find the fault."`), Roles: []team.Role{{Name: lead}, {Name: worker}}, Start: start,
+	}
+}
+
+// running is a team of a lead and n workers that all run.
+func running(t *testing.T, b team.Board, n int) *play {
+	t.Helper()
+	p := newPlay(t, b, config(append([]string{lead}, slices.Repeat([]string{worker}, n)...)...))
+	for _, due := range p.due() {
+		p.start(due.Member)
+	}
+	return p
+}
+
+// prepare gives a command an ID, unless it has one, and a member's its number.
+func (p *play) prepare(cmd *team.Command) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if cmd.ID == "" {
+		p.sent++
+		cmd.ID = fmt.Sprintf("command-%d", p.sent)
+	}
+	cmd.At = time.Unix(int64(p.sent), 0).UTC()
+	if cmd.Member != "" && cmd.Number == 0 {
+		cmd.Number = p.number[cmd.Member]
+	}
+}
+
+func (p *play) try(cmd team.Command) (*team.Result, error) {
+	p.prepare(&cmd)
+	res, err := p.board.Apply(p.t.Context(), p.id, &cmd)
+	if err == nil && res == nil {
+		return nil, errors.New("no result and no error")
+	}
+	if err == nil && res.Number > 0 {
+		p.mu.Lock()
+		p.number[cmd.Member] = res.Number
+		p.mu.Unlock()
+	}
+	return res, err
+}
+
+func (p *play) do(cmd team.Command) *team.Result {
+	p.t.Helper()
+	res, err := p.try(cmd)
+	switch {
+	case err != nil:
+		p.t.Fatalf("%s by %q: %v", cmd.Kind, cmd.Member, err)
+	case res.Refused != "":
+		p.t.Fatalf("%s by %q was refused: %s", cmd.Kind, cmd.Member, res.Refused)
+	}
+	return res
+}
+
+func (p *play) start(member string) *team.Result {
+	p.t.Helper()
+	res := p.do(team.Command{Kind: team.DoStart, Member: member})
+	if res.Delivery == nil {
+		p.t.Fatalf("%s started and was told nothing", member)
+	}
+	return res
+}
+
+func (p *play) post(member string, typ team.PostType, body string, cites ...team.Cite) string {
+	p.t.Helper()
+	return p.do(team.Command{
+		Kind: team.DoPost, Member: member, Post: &team.NewPost{Type: typ, Body: body, Cites: cites},
+	}).Post
+}
+
+func (p *play) due() []team.Due {
+	p.t.Helper()
+	due, err := p.board.Due(p.t.Context(), p.id)
+	if err != nil {
+		p.t.Fatalf("Due: %v", err)
+	}
+	return due
+}
+
+// read is what the host reads.
+func (p *play) read(q *team.Query) []team.Post {
+	p.t.Helper()
+	posts, err := p.board.Read(p.t.Context(), p.id, "", q)
+	if err != nil {
+		p.t.Fatalf("Read: %v", err)
+	}
+	return posts
+}
+
+func (p *play) ended() *team.End {
+	p.t.Helper()
+	end, err := p.board.Ended(p.t.Context(), p.id)
+	if err != nil {
+		p.t.Fatalf("Ended: %v", err)
+	}
+	return end
+}
+
+func same(t *testing.T, what string, got, want any) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s: got %+v, want %+v", what, got, want)
+	}
+}
+
+type check struct {
+	name string
+	run  func(t *testing.T, b team.Board)
+}
+
+var checks = []check{
+	{"a team that was not created", func(t *testing.T, b team.Board) {
+		_, err := b.Apply(t.Context(), "none", &team.Command{ID: "1", Kind: team.DoResumed})
+		if !errors.Is(err, team.ErrNoTeam) {
+			t.Errorf("Apply: got %v, want ErrNoTeam", err)
+		}
+		if _, err = b.Due(t.Context(), "none"); !errors.Is(err, team.ErrNoTeam) {
+			t.Errorf("Due: got %v, want ErrNoTeam", err)
+		}
+	}},
+	{"a team created twice is one team", func(t *testing.T, b team.Board) {
+		p := newPlay(t, b, config(lead, worker))
+		p.start(leadID)
+		if err := b.Create(t.Context(), p.id, config(worker)); err != nil {
+			t.Fatalf("the second Create: %v", err)
+		}
+		same(t, "due", p.due(), []team.Due{{Member: workerID, Role: worker}})
+	}},
+	{"two teams are apart", func(t *testing.T, b team.Board) {
+		p := running(t, b, 1)
+		other := &play{t: t, board: b, id: "run/solve#2", number: map[string]int{}}
+		if err := b.Create(t.Context(), other.id, config(lead)); err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		p.post(leadID, team.Question, "Is the disk full?")
+		same(t, "posts of the other", len(other.read(&team.Query{})), 0)
+	}},
+	{"a command sent twice is done once", checkSentTwice},
+	{"an old number is stale", checkStale},
+	{"a post between the last look and the pause", func(t *testing.T, b team.Board) {
+		p := running(t, b, 1)
+		q := p.post(leadID, team.Question, "Is the disk full?")
+		cites := team.Cite{Kind: team.CitePost, ID: q}
+		found := p.post(workerID, team.Finding, "It is.", cites)
+		res := p.do(team.Command{Kind: team.DoPause, Member: leadID})
+		if res.Delivery == nil {
+			t.Fatal("the lead paused, and nobody will tell it of the post")
+		}
+		same(t, "told", res.Delivery.Events, []team.Event{{Kind: team.EventCited, Post: found}})
+		if res = p.do(team.Command{Kind: team.DoPause, Member: leadID}); res.Delivery != nil {
+			t.Error("it is told the same again")
+		}
+	}},
+	{"calls that were cut off", func(t *testing.T, b team.Board) {
+		const tool = "deploy"
+		p := running(t, b, 1)
+		call := p.do(team.Command{Kind: team.DoCalls, Member: workerID, Calls: []team.Call{
+			{Tool: tool, Status: team.CallStarted},
+		}}).Calls[0]
+		p.do(team.Command{Kind: team.DoGone, Member: workerID})
+		same(t, "told", p.start(workerID).Delivery.Events, []team.Event{
+			{Kind: team.EventUnknown, Call: &team.Call{ID: call, Tool: tool, Status: team.CallUnknown}},
+		})
+	}},
+	{"a held call keeps its arguments", checkHeldCall},
+	{"one of many claims a task", checkClaims},
+	{"many start at once", checkManyStart},
+	{"nothing is done after the end", func(t *testing.T, b team.Board) {
+		p := running(t, b, 1)
+		p.do(team.Command{Kind: team.DoFinish, Member: leadID, Output: json.RawMessage(`{"answer":"disk"}`)})
+		_, err := p.try(team.Command{
+			Kind: team.DoPost, Member: workerID, Post: &team.NewPost{Type: team.Question, Body: "?"},
+		})
+		if !errors.Is(err, team.ErrEnded) {
+			t.Errorf("a post: got %v, want ErrEnded", err)
+		}
+		if _, err = b.Read(t.Context(), p.id, workerID, &team.Query{}); !errors.Is(err, team.ErrNotMember) {
+			t.Errorf("a read: got %v, want ErrNotMember", err)
+		}
+		same(t, "due", p.due(), []team.Due{{Run: true}})
+		p.do(team.Command{Kind: team.DoResumed})
+		same(t, "due once the run has gone on", len(p.due()), 0)
+	}},
+}
+
+func checkSentTwice(t *testing.T, b team.Board) {
+	const workers = 2 // one asks, and the other posts in between
+	p := running(t, b, workers)
+	ask := team.Command{
+		ID: "ask", Kind: team.DoPost, Member: workerID, Post: &team.NewPost{Type: team.Question, Body: "Which disk?"},
+	}
+	first := p.do(ask)
+	p.post("worker-2", team.Question, "Which host?")
+	same(t, "the second result", p.do(ask), first)
+	same(t, "posts", len(p.read(&team.Query{})), workers)
+
+	end := team.Command{ID: "end", Kind: team.DoFinish, Member: leadID, Output: json.RawMessage(`{}`)}
+	first = p.do(end)
+	same(t, "the second result, of the command that ended the team", p.do(end), first)
+}
+
+func checkStale(t *testing.T, b team.Board) {
+	p := running(t, b, 1)
+	ask := team.Command{
+		Kind: team.DoPost, Member: workerID, Number: 1, Post: &team.NewPost{Type: team.Question, Body: "?"},
+	}
+	p.do(team.Command{Kind: team.DoGone, Member: workerID, Number: 1})
+	if _, err := p.try(ask); !errors.Is(err, team.ErrStale) {
+		t.Errorf("a post by a start that was reported gone: got %v, want ErrStale", err)
+	}
+	const second = 2
+	same(t, "the next number", p.start(workerID).Number, second)
+	if _, err := p.try(ask); !errors.Is(err, team.ErrStale) {
+		t.Errorf("a post with number 1: got %v, want ErrStale", err)
+	}
+	p.do(team.Command{Kind: team.DoGone, Member: workerID, Number: 1, Lost: true})
+	p.post(workerID, team.Question, "Is it still me?")
+	same(t, "posts", len(p.read(&team.Query{})), 1)
+	if res, err := p.try(team.Command{Kind: team.DoStart, Member: workerID}); err != nil || res.Refused == "" {
+		t.Errorf("a start of a member that runs: got %+v and %v, want a refusal", res, err)
+	}
+}
+
+func checkHeldCall(t *testing.T, b team.Board) {
+	p := running(t, b, 1)
+	args := json.RawMessage(`{"path":"/secret"}`)
+	call := p.do(team.Command{Kind: team.DoCalls, Member: workerID, Calls: []team.Call{
+		{Tool: "remove", Status: team.CallHeld, Args: args},
+	}}).Calls[0]
+	p.do(team.Command{Kind: team.DoPause, Member: workerID})
+	held, err := b.Held(t.Context(), p.id)
+	if err != nil || len(held) != 1 {
+		t.Fatalf("Held: got %+v and %v, want one call", held, err)
+	}
+	same(t, "held", held[0].Call.ID, call)
+	same(t, "its arguments", string(held[0].Call.Args), string(args))
+	p.do(team.Command{Kind: team.DoDecide, Target: call, Decision: &team.Decision{}})
+	events := p.start(workerID).Delivery.Events
+	if len(events) != 1 || events[0].Call == nil || events[0].Call.Status != team.CallApproved ||
+		string(events[0].Call.Args) != string(args) {
+		t.Errorf("told %+v, want the approved call with its arguments", events)
+	}
+}
+
+func checkClaims(t *testing.T, b team.Board) {
+	const workers = 20
+	p := running(t, b, workers)
+	task := p.post(leadID, team.Task, "Check the disk.")
+	claimed := make([]bool, workers)
+	var wg sync.WaitGroup
+	for i := range workers {
+		wg.Go(func() {
+			res, err := p.try(team.Command{Kind: team.DoClaim, Member: fmt.Sprintf("worker-%d", i+1), Target: task})
+			if err != nil {
+				t.Errorf("claim: %v", err)
+				return
+			}
+			claimed[i] = res.Refused == ""
+		})
+	}
+	wg.Wait()
+	holder := slices.Index(claimed, true)
+	if holder < 0 || slices.Contains(claimed[holder+1:], true) {
+		t.Fatalf("got %v, want one claim that was accepted", claimed)
+	}
+	same(t, "holder", p.read(&team.Query{IDs: []string{task}})[0].Holder, fmt.Sprintf("worker-%d", holder+1))
+}
+
+func checkManyStart(t *testing.T, b team.Board) {
+	const members = 300
+	p := newPlay(t, b, config(append([]string{lead}, slices.Repeat([]string{worker}, members-1)...)...))
+	due := p.due()
+	same(t, "due", len(due), members)
+	var wg sync.WaitGroup
+	for _, d := range due {
+		wg.Go(func() {
+			if res, err := p.try(team.Command{Kind: team.DoStart, Member: d.Member}); err != nil || res.Number != 1 {
+				t.Errorf("start of %s: got %+v and %v", d.Member, res, err)
+			}
+		})
+	}
+	wg.Wait()
+	same(t, "due", len(p.due()), 0)
+	history, err := b.History(t.Context(), p.id, 0)
+	if err != nil {
+		t.Fatalf("History: %v", err)
+	}
+	for i := range history {
+		if history[i].Position != i+1 {
+			t.Fatalf("entry %d has position %d", i+1, history[i].Position)
+		}
+	}
+}

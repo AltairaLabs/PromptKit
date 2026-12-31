@@ -1,0 +1,15 @@
+description: A proposal that does not conform to output_schema is refused, and the gate does not run.
+pack: pack.yaml
+composition: gated
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: lead, do: finish, output: { reply: disk }, expect: refused }
+      - { member: lead, do: finish, output: { answer: disk }, gate: { output: { correct: true } } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }
+  gate_calls: { solve: [{ answer: disk }] }

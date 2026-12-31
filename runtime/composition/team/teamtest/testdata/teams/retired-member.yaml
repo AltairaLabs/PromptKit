@@ -1,0 +1,18 @@
+description: A retired member can no longer use the board, even with a call that was already on its way.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: w1, do: call, tool: search, as: c1, result: { lines: 3 } }
+      - { member: lead, do: retire, target: w1 }
+      - { member: w1, do: post, type: fact, body: "The disk is full.", cites: [c1], as: f1, expect: refused }
+      - { member: w1, do: read, expect: refused }
+      - { member: w2, do: read, sees: [] }
+      - { member: lead, do: finish, output: { answer: disk } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }

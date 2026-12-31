@@ -1,0 +1,19 @@
+description: A withdrawn fact is read as withdrawn, and the author of a finding that cites it is told, even if paused.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: w1, do: call, tool: search, as: c1, result: { lines: 3 } }
+      - { member: w1, do: post, type: fact, body: "The disk is full.", cites: [c1], as: f1 }
+      - { member: lead, do: post, type: finding, body: "Logs filled the disk.", cites: [f1], as: g1 }
+      - { member: lead, do: wait }
+      - { member: w1, do: withdraw, post: f1 }
+      - { member: lead, do: read, sees: [{ post: f1, author: w1, type: fact, withdrawn: true }, { post: g1, author: lead, type: finding }] }
+      - { member: lead, do: finish, output: { answer: unknown } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: unknown } }

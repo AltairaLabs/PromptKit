@@ -1,0 +1,18 @@
+description: Only the member whose call is held waits. The call is not evidence until it has run.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: w1, do: call, tool: search, as: c1, held: true }
+      - { member: w2, do: post, type: fact, body: "The disk is full.", cites: [c1], as: f1, expect: refused }
+      - { member: w2, do: call, tool: search, as: c2, result: { lines: 3 } }
+      - { do: decide, call: c1, result: { lines: 3 } }
+      - { member: w1, do: post, type: fact, body: "The disk is full.", cites: [c1], as: f2 }
+      - { member: lead, do: finish, output: { answer: disk } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }

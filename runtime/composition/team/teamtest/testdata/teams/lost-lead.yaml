@@ -1,0 +1,13 @@
+description: The step fails if the lead is lost and cannot be restored.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { do: lose, member: lead }
+expect:
+  status: failed
+  failed_step: solve
+  started: [solve]

@@ -1,0 +1,21 @@
+description: A member that pauses without closing its task is left paused while others work. It is woken and told so only when the team is about to stall.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: lead, do: post, type: task, body: "Check the disk.", as: t1 }
+      - { member: w1, do: claim, task: t1 }
+      - { member: w2, do: wait }
+      - { member: w1, do: reply, body: "The disk is full." }
+      - { member: lead, do: read, sees: [{ post: t1, author: lead, type: task }] }
+      - { member: lead, do: wait }
+      - { member: w1, do: close, woken_by: { unclosed: t1 }, task: t1, outcome: done }
+      - { member: w1, do: wait }
+      - { member: lead, do: finish, woken_by: { closed: t1, outcome: done }, output: { answer: disk } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }

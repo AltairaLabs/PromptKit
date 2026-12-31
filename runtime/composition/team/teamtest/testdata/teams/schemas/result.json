@@ -1,0 +1,6 @@
+{
+  "type": "object",
+  "required": ["answer"],
+  "additionalProperties": false,
+  "properties": { "answer": { "type": "string" } }
+}

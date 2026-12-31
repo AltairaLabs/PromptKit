@@ -22,6 +22,7 @@ on:
     paths:
       - 'runtime/prompt/schema/**'
       - 'runtime/composition/engine/testdata/conformance/**'
+      - 'runtime/composition/team/teamtest/testdata/teams/**'
       - 'scripts/fetch-conformance-fixtures.sh'
       - '**/go.mod'
       - '.github/workflows/schemas.yml'
@@ -30,6 +31,7 @@ on:
     paths:
       - 'runtime/prompt/schema/**'
       - 'runtime/composition/engine/testdata/conformance/**'
+      - 'runtime/composition/team/teamtest/testdata/teams/**'
       - 'scripts/fetch-conformance-fixtures.sh'
       - '**/go.mod'
       - '.github/workflows/schemas.yml'

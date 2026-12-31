@@ -1,0 +1,17 @@
+description: A string goal is every member's user message.
+pack: pack.yaml
+composition: gated
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: lead, do: finish, output: { answer: disk }, gate: { output: { correct: true } } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }
+  member_calls:
+    solve:
+      lead: { system: Lead the work on anything., user: Find the fault., tools: [search] }
+      w1: { system: Work in anywhere., user: Find the fault., tools: [search] }

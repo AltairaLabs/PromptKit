@@ -1,0 +1,281 @@
+package team
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestWhatWakesAMember(t *testing.T) {
+	cite := func(id string) Cite { return Cite{CitePost, id} }
+	for name, tt := range map[string]struct {
+		// before runs while lead-1 works, and act once it has paused.
+		before func(x *script) string
+		act    func(x *script, id string)
+		// want is what wakes lead-1, given the ID before returned. Nil: nothing does.
+		want func(id string) []Event
+	}{
+		"a task assigned to it": {
+			act: func(x *script, _ string) {
+				x.ok(x.as("worker-1", Command{Kind: DoAssign, Target: "lead-1", Post: &NewPost{Body: "Decide."}}))
+			},
+			want: func(string) []Event { return []Event{{Kind: EventAssigned, Post: "worker-1/post-1"}} },
+		},
+		"a post that cites one of its own": {
+			before: func(x *script) string { return x.post("lead-1", Question, "Is it full?") },
+			act: func(x *script, id string) {
+				x.post("worker-1", Fact, "It is.", x.called("worker-1"), cite(id))
+			},
+			want: func(string) []Event { return []Event{{Kind: EventCited, Post: "worker-1/post-1"}} },
+		},
+		"a correction to one it cited": {
+			before: func(x *script) string {
+				fact := x.post("worker-1", Fact, "It is full.", x.called("worker-1"))
+				x.post("lead-1", Finding, "Logs.", cite(fact))
+				return fact
+			},
+			act: func(x *script, id string) {
+				x.ok(x.as("worker-1", Command{Kind: DoCorrect, Target: id, Post: &NewPost{Body: "Half full."}}))
+			},
+			want: func(id string) []Event { return []Event{{Kind: EventRevised, Post: id}} },
+		},
+		"a withdrawal of one it cited through another": {
+			before: func(x *script) string {
+				fact := x.post("worker-1", Fact, "It is full.", x.called("worker-1"))
+				finding := x.post("worker-2", Finding, "Logs.", cite(fact))
+				x.post("lead-1", Finding, "Turn off logs.", cite(finding))
+				return fact
+			},
+			act:  func(x *script, id string) { x.ok(x.as("worker-1", Command{Kind: DoWithdraw, Target: id})) },
+			want: func(id string) []Event { return []Event{{Kind: EventWithdrawn, Post: id}} },
+		},
+		"the host withdrawing one of its own": {
+			before: func(x *script) string { return x.post("lead-1", Question, "Is it full?") },
+			act:    func(x *script, id string) { x.ok(Command{Kind: DoWithdraw, Target: id}) },
+			want:   func(id string) []Event { return []Event{{Kind: EventWithdrawn, Post: id}} },
+		},
+		"a new open task": {
+			act:  func(x *script, _ string) { x.post("worker-1", Task, "Check.") },
+			want: func(string) []Event { return []Event{{Kind: EventOpenTask, Post: "worker-1/post-1"}} },
+		},
+		"a task it made, closed": {
+			before: func(x *script) string {
+				task := x.post("lead-1", Task, "Check.")
+				x.ok(x.as("worker-1", Command{Kind: DoClaim, Target: task}))
+				return task
+			},
+			act: func(x *script, id string) {
+				x.ok(x.as("worker-1", Command{Kind: DoClose, Target: id, Outcome: TaskDropped}))
+			},
+			want: func(id string) []Event { return []Event{{Kind: EventClosed, Post: id, Outcome: TaskDropped}} },
+		},
+		"a task it gave out, closed": {
+			before: func(x *script) string {
+				task := x.post("worker-2", Task, "Check.")
+				x.ok(x.as("lead-1", Command{Kind: DoAssign, Target: "worker-1", Task: task}))
+				return task
+			},
+			act: func(x *script, id string) {
+				x.ok(x.as("worker-1", Command{Kind: DoClose, Target: id, Outcome: TaskDone}))
+			},
+			want: func(id string) []Event { return []Event{{Kind: EventClosed, Post: id, Outcome: TaskDone}} },
+		},
+		"its own task, reopened": {
+			before: func(x *script) string {
+				task := x.post("lead-1", Task, "Check.")
+				x.ok(x.as("worker-1", Command{Kind: DoClaim, Target: task}))
+				return task
+			},
+			act: func(x *script, _ string) {
+				x.ok(Command{Kind: DoGone, Member: "worker-1", Number: 1, Lost: true})
+			},
+			want: func(id string) []Event { return []Event{{Kind: EventOpenTask, Post: id}} },
+		},
+		"not a post that has nothing to do with it": {
+			before: func(x *script) string { return x.post("worker-2", Question, "?") },
+			act:    func(x *script, id string) { x.post("worker-1", Fact, "Yes.", x.called("worker-1"), cite(id)) },
+		},
+		"not a new open task, when it holds one": {
+			before: func(x *script) string {
+				task := x.post("worker-1", Task, "One.")
+				x.ok(x.as("lead-1", Command{Kind: DoClaim, Target: task}))
+				return task
+			},
+			act: func(x *script, _ string) { x.post("worker-1", Task, "Two.") },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := started(t, self)
+			id := ""
+			if tt.before != nil {
+				id = tt.before(x)
+			}
+			x.pause("lead-1")
+			require.Equal(t, MemberPaused, x.status("lead-1"))
+			tt.act(x, id)
+			if tt.want == nil {
+				assert.Equal(t, MemberPaused, x.status("lead-1"))
+				return
+			}
+			require.Equal(t, MemberDue, x.status("lead-1"))
+			assert.Equal(t, tt.want(id), x.start("lead-1").Events)
+			assert.Nil(t, x.pause("lead-1").Delivery, "it is told once")
+		})
+	}
+}
+
+func TestItsOwnNewTaskDoesNotWakeIt(t *testing.T) {
+	x := started(t, nil)
+	x.post("lead-1", Task, "Check the disk.")
+	assert.Nil(t, x.pause("lead-1").Delivery)
+	assert.Equal(t, MemberPaused, x.status("lead-1"))
+}
+
+func TestOneCiterIsToldOnce(t *testing.T) {
+	x := started(t, nil)
+	a := x.post("worker-1", Question, "a")
+	b := x.post("worker-1", Question, "b")
+	x.post("lead-1", Finding, "Both.", Cite{CitePost, a}, Cite{CitePost, b})
+	x.post("lead-1", Finding, "Again.", Cite{CitePost, a})
+	assert.Equal(t, []Event{
+		{Kind: EventCited, Post: "lead-1/post-1"}, {Kind: EventCited, Post: "lead-1/post-2"},
+	}, x.pause("worker-1").Delivery.Events)
+	x.ok(x.as("worker-1", Command{Kind: DoWithdraw, Target: a}))
+	assert.Equal(t, []Event{{Kind: EventWithdrawn, Post: a}}, x.pause("lead-1").Delivery.Events)
+	assert.Nil(t, x.pause("worker-1").Delivery, "it withdrew the post itself")
+}
+
+func TestPauseWithSomethingWaitingDoesNotPause(t *testing.T) {
+	x := started(t, nil)
+	before := x.post("worker-1", Question, "Is it full?")
+	x.post("worker-2", Finding, "It is.", Cite{CitePost, before})
+	res := x.pause("worker-1")
+	assert.Equal(t, []Event{{Kind: EventCited, Post: "worker-2/post-1"}}, res.Delivery.Events)
+	assert.Equal(t, MemberRunning, x.status("worker-1"))
+	assert.Equal(t, 0, res.Delivery.After, "nothing was on the board when it started")
+	x.post("worker-2", Finding, "Really.", Cite{CitePost, before})
+	assert.Equal(t, 2, x.pause("worker-1").Delivery.After)
+	assert.Nil(t, x.pause("worker-1").Delivery)
+	assert.Equal(t, MemberPaused, x.status("worker-1"))
+}
+
+func TestAMessageStartsAPausedMember(t *testing.T) {
+	x := started(t, nil)
+	x.pause("lead-1")
+	x.refused("nothing to do", x.as("lead-1", Command{Kind: DoStart}))
+	x.ok(x.as("lead-1", Command{Kind: DoStart, Message: true}))
+	assert.Equal(t, 2, x.number("lead-1"))
+	x.refused("already runs", x.as("lead-1", Command{Kind: DoStart, Message: true}))
+	x.held("worker-1", `{}`)
+	x.refused("waits for a decision", x.as("worker-1", Command{Kind: DoStart, Message: true}))
+}
+
+func TestOpenTaskWakesOneThenTheOthers(t *testing.T) {
+	x := started(t, nil)
+	x.pause("worker-1")
+	x.pause("worker-2")
+	x.post("lead-1", Task, "Check the disk.")
+	assert.Equal(t, []MemberStatus{MemberDue, MemberPaused}, []MemberStatus{x.status("worker-1"), x.status("worker-2")})
+	x.pause("lead-1")
+	x.start("worker-1")
+	assert.Equal(t, MemberPaused, x.status("worker-2"), "worker-1 may still take it")
+	res := x.pause("worker-1")
+	assert.Equal(t, []string{"worker-2"}, res.Wake)
+	assert.Nil(t, x.s.Ended())
+	x.start("worker-2")
+	res = x.pause("worker-2")
+	assert.Equal(t, &End{Kind: EndStalled, Reason: res.End.Reason}, x.s.Ended())
+}
+
+func TestAWorkingMemberIsOfferedAnOpenTaskWhenItWouldPause(t *testing.T) {
+	x := started(t, nil)
+	task := x.post("lead-1", Task, "Check the disk.")
+	assert.Equal(t, []Event{{Kind: EventOpenTask, Post: task}}, x.pause("worker-1").Delivery.Events)
+	assert.Nil(t, x.pause("worker-2").Delivery, "worker-1 has just been offered it")
+	assert.Equal(t, MemberPaused, x.status("worker-2"))
+}
+
+func TestHolderIsRemindedOnce(t *testing.T) {
+	x := started(t, nil)
+	task := x.post("lead-1", Task, "Check the disk.")
+	x.ok(x.as("worker-1", Command{Kind: DoClaim, Target: task}))
+	x.pause("worker-2")
+	x.pause("worker-1")
+	assert.Equal(t, MemberPaused, x.status("worker-1"), "the lead still works: no reminder")
+	x.pause("lead-1")
+	require.Equal(t, MemberDue, x.status("worker-1"))
+	assert.Equal(t, []Event{{Kind: EventUnclosed, Post: task}}, x.start("worker-1").Events)
+	x.pause("worker-1")
+	require.NotNil(t, x.s.Ended())
+	assert.Equal(t, EndStalled, x.s.Ended().Kind)
+}
+
+func TestHolderIsRemindedAgainOnceTheBoardChanged(t *testing.T) {
+	x := started(t, nil)
+	task := x.post("lead-1", Task, "Check the disk.")
+	x.ok(x.as("worker-1", Command{Kind: DoClaim, Target: task}))
+	x.pause("worker-2")
+	x.pause("lead-1")
+	x.pause("worker-1")
+	x.start("worker-1")
+	x.post("worker-1", Question, "Which disk?")
+	x.pause("worker-1")
+	assert.Equal(t, []Event{{Kind: EventUnclosed, Post: task}}, x.start("worker-1").Events)
+	x.ok(x.as("worker-1", Command{Kind: DoClose, Target: task, Outcome: TaskDone}))
+	x.pause("worker-1")
+	assert.Equal(t, []Event{{Kind: EventClosed, Post: task, Outcome: TaskDone}}, x.start("lead-1").Events)
+}
+
+func TestDueMemberIsNotStalled(t *testing.T) {
+	x := newScript(t, nil)
+	x.start("lead-1")
+	x.pause("lead-1")
+	assert.Nil(t, x.s.Ended(), "the workers have not even started")
+	assert.Equal(t, MemberPaused, x.status("lead-1"))
+	assert.Len(t, x.s.Due(), 2)
+}
+
+func TestHeldCallIsNotStalled(t *testing.T) {
+	x := started(t, nil)
+	call := x.held("worker-1", `{}`)
+	x.pause("worker-2")
+	x.pause("lead-1")
+	assert.Nil(t, x.s.Ended())
+	assert.Empty(t, x.s.Due())
+	x.ok(Command{Kind: DoDecide, Target: call, Decision: &Decision{}})
+	assert.Equal(t, []Due{{Member: "worker-1", Role: "worker"}}, x.s.Due())
+}
+
+func TestLostLeadEndsTheTeam(t *testing.T) {
+	x := started(t, nil)
+	res := x.ok(Command{Kind: DoGone, Member: "lead-1", Number: 1, Lost: true, Reason: "no provider"})
+	require.NotNil(t, res.End)
+	assert.Equal(t, EndFailed, res.End.Kind)
+	assert.Contains(t, res.End.Reason, "no provider")
+	assert.Equal(t, []string{"worker-1", "worker-2"}, res.Stop)
+
+	x = started(t, self)
+	assert.Nil(t, x.ok(Command{Kind: DoGone, Member: "lead-1", Number: 1, Lost: true}).End)
+}
+
+func TestMembersWhoLeftAreNotTold(t *testing.T) {
+	x := started(t, nil)
+	question := x.post("worker-1", Question, "?")
+	x.ok(x.as("lead-1", Command{Kind: DoRetire, Target: "worker-1"}))
+	x.post("worker-2", Finding, "Yes.", Cite{CitePost, question})
+	assert.Equal(t, MemberRetired, x.status("worker-1"))
+	assert.Empty(t, x.s.Due())
+}
+
+func TestTheLastMemberLeaving(t *testing.T) {
+	x := started(t, self)
+	x.ok(x.as("lead-1", Command{Kind: DoRetire, Target: "worker-1"}))
+	x.ok(x.as("lead-1", Command{Kind: DoRetire, Target: "worker-2"}))
+	res := x.ok(x.as("lead-1", Command{Kind: DoRetire, Target: "lead-1"}))
+	require.NotNil(t, res.End)
+	assert.Equal(t, EndStalled, res.End.Kind)
+}
+
+func output(answer string) json.RawMessage { return json.RawMessage(`{"answer":"` + answer + `"}`) }

@@ -1,0 +1,15 @@
+description: A finding that cites no post is refused.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: w1, do: post, type: finding, body: "Logs filled the disk.", cites: [], as: g1, expect: refused }
+      - { member: lead, do: read, sees: [] }
+      - { member: lead, do: finish, output: { answer: disk } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }

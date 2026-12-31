@@ -1,0 +1,22 @@
+description: Each foreach iteration has its own team and board.
+pack: pack.yaml
+composition: per_item
+input: { goals: [{ id: one, text: "Find x." }, { id: two, text: "Find y." }] }
+team:
+  "solve[one]":
+    start: [lead]
+    script:
+      - { member: lead, do: call, tool: search, as: c1, result: { lines: 3 } }
+      - { member: lead, do: post, type: fact, body: "The disk is full.", cites: [c1], as: f1 }
+      - { member: lead, do: read, sees: [{ post: f1, author: lead, type: fact }] }
+      - { member: lead, do: finish, output: { answer: disk } }
+  "solve[two]":
+    start: [lead]
+    script:
+      - { member: lead, do: post, type: question, body: "Which host?", as: q1 }
+      - { member: lead, do: read, sees: [{ post: q1, author: lead, type: question }] }
+      - { member: lead, do: finish, output: { answer: network } }
+expect:
+  status: succeeded
+  started: ["solve[one]", "solve[two]"]
+  step_output: { solve: { answers: [{ answer: disk }, { answer: network }] } }
