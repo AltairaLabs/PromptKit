@@ -248,3 +248,58 @@ func TestReplayNeedsTheBeginning(t *testing.T) {
 	_, err := Replay([]Entry{{Format: EntryFormat, Position: 1, Kind: "added", Member: "a-1", Role: "a"}})
 	assert.ErrorContains(t, err, "does not begin")
 }
+
+// approved has a member told of a call that was approved, and that it has not run.
+func (x *script) approved(member string) (string, []Event) {
+	x.t.Helper()
+	call := x.held(member, `{"path":"/x"}`)
+	x.ok(Command{Kind: DoDecide, Target: call, Decision: &Decision{}})
+	told := x.start(member).Events
+	require.Equal(x.t, []EventKind{EventDecided}, kinds(told))
+	return call, told
+}
+
+func TestAnApprovedCallIsToldUntilItRuns(t *testing.T) {
+	x := started(t, nil)
+	call, told := x.approved("worker-1")
+	x.ok(x.as("worker-1", Command{Kind: DoHandBack}))
+	assert.Equal(t, told, x.start("worker-1").Events, "after a hand-back")
+	assert.Equal(t, told, x.pause("worker-1").Delivery.Events, "instead of a pause")
+	pause := x.as("worker-1", Command{ID: "pause", Kind: DoPause})
+	assert.Equal(t, told, x.ok(pause).Delivery.Events)
+	x.ok(x.as("worker-1", Command{Kind: DoCalls, Calls: []Call{{ID: call, Status: CallStarted}}}))
+	x.ok(x.as("worker-1", Command{Kind: DoCalls, Calls: []Call{{ID: call, Status: CallReturned}}}))
+	assert.Equal(t, told, x.ok(pause).Delivery.Events, "a late copy of the pause does not pause it")
+	x.ok(x.as("worker-1", Command{Kind: DoHandBack}))
+	assert.Empty(t, x.start("worker-1").Events)
+	assert.Nil(t, x.pause("worker-1").Delivery)
+}
+
+func TestAnApprovedCallWhileAnotherIsHeld(t *testing.T) {
+	x := started(t, nil)
+	calls := x.ok(x.as("worker-1", Command{Kind: DoCalls, Calls: []Call{
+		{Tool: "a", Status: CallHeld}, {Tool: "b", Status: CallHeld},
+	}})).Calls
+	x.pause("worker-1")
+	x.ok(Command{Kind: DoDecide, Target: calls[0], Decision: &Decision{}})
+	told := x.ok(x.as("worker-1", Command{Kind: DoStart, Message: true})).Delivery.Events
+	require.Equal(t, []EventKind{EventDecided}, kinds(told))
+	assert.Nil(t, x.pause("worker-1").Delivery, "it still waits for the other")
+	x.ok(Command{Kind: DoDecide, Target: calls[1], Decision: &Decision{Denied: true}})
+	again := x.start("worker-1").Events
+	require.Len(t, again, 2)
+	assert.Equal(t, told[0], again[0])
+}
+
+func TestADecidedGateIsToldUntilItIsSettled(t *testing.T) {
+	x := started(t, gated)
+	x.ok(x.as("lead-1", Command{Kind: DoFinish, Output: output("disk")}))
+	x.ok(x.as("lead-1", Command{Kind: DoGate, Gate: GateHeld}))
+	x.pause("lead-1")
+	x.ok(Command{Kind: DoDecide, Decision: &Decision{Output: json.RawMessage(`{"correct":true}`)}})
+	told := x.start("lead-1").Events
+	x.ok(x.as("lead-1", Command{Kind: DoHandBack}))
+	assert.Equal(t, told, x.start("lead-1").Events)
+	assert.Equal(t, told, x.pause("lead-1").Delivery.Events)
+	assert.Equal(t, EndAccepted, x.ok(x.as("lead-1", Command{Kind: DoGate, Gate: GatePassed})).End.Kind)
+}

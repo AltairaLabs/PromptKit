@@ -269,7 +269,8 @@ func (s *State) takeMember(e *Entry) {
 	case EntryStarted:
 		m.Status, m.Number = MemberRunning, e.Number
 	case EntryPaused:
-		m.Status, m.given = MemberPaused, nil
+		m.Status = MemberPaused
+		s.keepUnfinished(m)
 		if s.waits(m) {
 			m.Status = MemberHeld
 		}
@@ -278,7 +279,8 @@ func (s *State) takeMember(e *Entry) {
 		m.events = append(slices.DeleteFunc(m.given, s.outdated), m.events...)
 		m.given = nil
 	case EntryHandedBack:
-		m.Status, m.given = MemberDue, nil
+		m.Status = MemberDue
+		s.keepUnfinished(m)
 	case EntryLeft:
 		m.Status, m.events, m.given = e.Status, nil, nil
 	case EntryEvent:
@@ -292,6 +294,26 @@ func (s *State) takeMember(e *Entry) {
 	case EntryReminded:
 		m.reminded = s.changes
 	}
+}
+
+// unfinished are the events a member was told of that ask it to do something it has not done:
+// run a call that was approved, or go on with a gate that was decided.
+func (s *State) unfinished(m *member) []Event {
+	var left []Event
+	for i := range m.given {
+		e := &m.given[i]
+		asks := e.Kind == EventDecided && e.Call.Status == CallApproved || e.Kind == EventGate && e.Gate == ""
+		if asks && !s.outdated(*e) {
+			left = append(left, *e)
+		}
+	}
+	return left
+}
+
+// keepUnfinished has a member that stops be told again of what is unfinished. The rest is in
+// its conversation.
+func (s *State) keepUnfinished(m *member) {
+	m.events, m.given = append(s.unfinished(m), m.events...), nil
 }
 
 // outdated reports whether an event that a member was told of no longer holds: the member,

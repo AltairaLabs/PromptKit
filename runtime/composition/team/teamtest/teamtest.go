@@ -488,6 +488,24 @@ func checkHandBack(t *testing.T, b team.Board) {
 	same(t, "told", len(p.do(team.Command{Kind: team.DoPause, Member: leadID}).Delivery.Events), 1)
 	p.do(team.Command{Kind: team.DoHandBack, Member: leadID})
 	same(t, "told again", p.start(leadID).Delivery.Events, []team.Event{})
+
+	call := p.do(team.Command{Kind: team.DoCalls, Member: leadID, Calls: []team.Call{
+		{Tool: someTool, Status: team.CallHeld},
+	}}).Calls[0]
+	p.do(team.Command{Kind: team.DoPause, Member: leadID})
+	p.do(team.Command{Kind: team.DoDecide, Target: call, Decision: &team.Decision{}})
+	told := p.start(leadID).Delivery.Events
+	p.do(team.Command{Kind: team.DoHandBack, Member: leadID})
+	same(t, "told of an approved call that has not run", p.start(leadID).Delivery.Events, told)
+	res := p.do(team.Command{Kind: team.DoPause, Member: leadID})
+	if res.Delivery == nil {
+		t.Fatal("it paused, and the approved call will never run")
+	}
+	same(t, "told as it would pause", res.Delivery.Events, told)
+	p.do(team.Command{Kind: team.DoCalls, Member: leadID, Calls: []team.Call{{ID: call, Status: team.CallReturned}}})
+	if res = p.do(team.Command{Kind: team.DoPause, Member: leadID}); res.Delivery != nil {
+		t.Errorf("told %+v once it has run", res.Delivery.Events)
+	}
 }
 
 func checkMessage(t *testing.T, b team.Board) {

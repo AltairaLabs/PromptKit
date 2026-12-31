@@ -223,6 +223,11 @@ func (s *State) tell(m *member, res *Result) {
 func (s *State) pause(m *member, _ *Command, res *Result) error {
 	if !s.waits(m) {
 		if len(m.events) == 0 {
+			if left := s.unfinished(m); len(left) > 0 {
+				res.Delivery = &Delivery{Events: left, After: m.told}
+				s.emit(&Entry{Kind: EntryTold, Member: m.ID})
+				return nil
+			}
 			if err := s.checkSettled(m); err != nil {
 				return err
 			}
@@ -246,7 +251,7 @@ func (s *State) checkSettled(m *member) error {
 }
 
 func (s *State) handBack(m *member, _ *Command, _ *Result) error {
-	if err := s.checkSettled(m); err != nil {
+	if err := s.checkSettled(m); err != nil && len(s.unfinished(m)) == 0 {
 		return err
 	}
 	if c := s.underWay(m); c != nil {

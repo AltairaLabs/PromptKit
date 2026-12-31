@@ -43,8 +43,7 @@ func TestAMessageWhileTheGateIsHeld(t *testing.T) {
 	x.ok(x.as("lead-1", Command{Kind: DoStart, Message: true}))
 	x.ok(Command{Kind: DoDecide, Decision: &Decision{}})
 	assert.Equal(t, []EventKind{EventGate}, kinds(x.pause("lead-1").Delivery.Events))
-	_, err := x.apply(x.as("lead-1", Command{Kind: DoPause}))
-	assert.ErrorIs(t, err, ErrBadCommand, "it has yet to say what the gate came to")
+	assert.Equal(t, []EventKind{EventGate}, kinds(x.pause("lead-1").Delivery.Events), "it has yet to go on with it")
 }
 
 func TestAnIDOfAnotherMembersCommand(t *testing.T) {

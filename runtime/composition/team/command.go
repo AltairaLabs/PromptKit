@@ -22,7 +22,8 @@ const (
 	// has not paused: Result.Delivery has it, and the member goes on.
 	DoPause Kind = "pause"
 	// DoHandBack is a member whose instance gives it up between two calls, with its
-	// conversation stored. It is due again, and is told only what is new.
+	// conversation stored. It is due again, and is told what is new, and what it was asked to
+	// do and has not, such as to run a call that was approved.
 	DoHandBack Kind = "hand_back"
 	// DoPost writes Post.
 	DoPost Kind = "post"
