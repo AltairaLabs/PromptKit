@@ -47,6 +47,9 @@ type compositionRun struct {
 	// Counted are the attempts whose cost and calls a message carries already, for
 	// a run whose outcomes the host's step executor keeps.
 	Counted map[string]bool `json:"counted,omitempty"`
+	// Unkept are attempts that ended here, and whose work a message or an error carries
+	// already, without the host having returned their outcome.
+	Unkept map[string]bool `json:"unkept,omitempty"`
 	// Cleared are the tool steps' attempts that need no approval, or not any more,
 	// for a run whose steps the host's executor runs: they are not checked again.
 	// One is true once its call counted toward the workflow's limit.
@@ -196,7 +199,7 @@ func definitionHash(comp *composition.Composition) (string, error) {
 // the history has the cost and the calls of.
 func (r *compositionRun) takeCounted(held *types.Message) {
 	if before, err := pausedRun(r.comp, held, nil); err == nil && before != nil && before.ID == r.ID {
-		r.Counted = before.Counted
+		r.Counted, r.Unkept = before.Counted, before.Unkept
 	}
 }
 
@@ -458,6 +461,7 @@ func (r *compositionRun) askHost(
 		here.settleSlot(true) // it ran elsewhere, or is queued to
 		r.clear(key, true)
 	}
+	r.collectUnkept(here, result, err)
 	switch {
 	case err != nil && errors.Is(err, engine.ErrStepPending):
 		result = &steps.Result{Status: steps.StatusPending}
@@ -710,6 +714,7 @@ type inProcessRun struct {
 	ran    bool                // it was called
 	held   error               // what the step waits on, when it does
 	failed error               // what it failed with, when it did
+	ended  *steps.Result       // what it came to, when it ended
 	slot   ToolCallReservation // a tool step's under the workflow's limits, until it is settled
 }
 
@@ -738,12 +743,8 @@ func (p *inProcessRun) do(ctx context.Context) (*steps.Result, error) {
 		return &steps.Result{Status: steps.StatusPending}, nil
 	}
 	if ctx.Err() != nil && err != nil {
-		if timedOut(ctx, err) {
-			p.deps.collected.addRecord(&did) // the run goes on without it
-		} else {
-			p.deps.collected.addCost(did.cost) // spent, whatever becomes of the step
-		}
-		return nil, err // cut off: no outcome
+		p.deps.collected.addRecord(&did) // it happened, whatever becomes of the step
+		return nil, err                  // cut off: no outcome
 	}
 	if p.attempt.Step.Kind == composition.KindTool {
 		p.run.clear(p.attempt.Key(), true)
@@ -752,7 +753,25 @@ func (p *inProcessRun) do(ctx context.Context) (*steps.Result, error) {
 	result := resultOf(out, err)
 	result.GatePassed = p.attempt.Gate != nil && err == nil
 	result.Cost, result.ToolCalls, result.Outputs = did.cost, did.calls, did.outputs
+	p.ended = &steps.Result{Cost: did.cost, ToolCalls: did.calls, Outputs: did.outputs}
 	return result, nil
+}
+
+// collectUnkept collects what a step that ended here did, when the host returned no
+// outcome of it. The host may have kept it all the same, and return it later: settle
+// collects that only if the step was run here again.
+func (r *compositionRun) collectUnkept(here *inProcessRun, returned *steps.Result, err error) {
+	did := here.ended
+	if did == nil || err == nil && (returned == nil || returned.Status != steps.StatusPending) {
+		return
+	}
+	r.mu.Lock()
+	if r.Unkept == nil {
+		r.Unkept = map[string]bool{}
+	}
+	r.Unkept[here.attempt.Key()] = true
+	r.mu.Unlock()
+	here.deps.collected.addRecord(&stepsRecord{outputs: did.Outputs, calls: did.ToolCalls, cost: did.Cost})
 }
 
 // settle takes an attempt that has ended off the run, and collects what it did
@@ -764,7 +783,7 @@ func (r *compositionRun) settle(here *inProcessRun, result *steps.Result) (charg
 	r.mu.Lock()
 	delete(r.Waiting, key)
 	delete(r.handed, key)
-	seen := r.Counted[key]
+	seen := r.Counted[key] || r.Unkept[key] && here.ended == nil
 	if r.Counted == nil {
 		r.Counted = map[string]bool{}
 	}

@@ -3,12 +3,17 @@ package stage
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
@@ -119,4 +124,140 @@ func TestFailedTurnCost_CompositionFailingAgentStep(t *testing.T) {
 	cost := FailedTurnCost(err)
 	require.NotNil(t, cost)
 	assert.InDelta(t, 2.5, cost.TotalCost, 1e-9, "one call for a, and the four rounds b's loop ran")
+}
+
+// A composition that fails partway reports the calls of its steps, those of the step that
+// failed and of attempts before it included. No message has them.
+func TestFailedTurnCalls_Composition(t *testing.T) {
+	exec := &presentingStepExecutor{results: map[string]*tools.ToolExecutionResult{
+		"quiet":  {Status: tools.ToolStatusComplete, Content: json.RawMessage(`{"n":1}`)},
+		"broken": {Status: tools.ToolStatusFailed, Error: "down"},
+	}}
+	cs := NewCompositionStage("comp", nil, failedCostDeps(t, exec, "quiet", "broken"))
+	callsOf := func(steps ...*composition.Step) []types.NestedToolCall {
+		t.Helper()
+		cs.comp = &composition.Composition{Version: 1, Steps: steps}
+		_, err := runComposition(cs)
+		require.ErrorContains(t, err, "down")
+		return FailedTurnCalls(err)
+	}
+	quiet := &composition.Step{ID: "a", Kind: composition.KindTool, Tool: "quiet"}
+	broken := &composition.Step{ID: "z", Kind: composition.KindTool, Tool: "broken"}
+
+	made := callsOf(quiet, broken)
+	require.Len(t, made, 2)
+	assert.Equal(t, []string{"quiet", "broken"}, []string{made[0].Name, made[1].Name})
+	assert.Equal(t, []string{`{"n":1}`, ""}, []string{made[0].Result, made[1].Result})
+	assert.Equal(t, []string{"", "down"}, []string{made[0].Error, made[1].Error})
+
+	assert.Len(t, callsOf(broken), 1, "each execution has its own")
+	assert.Nil(t, FailedTurnCalls(errors.New("other")))
+}
+
+// lossyHost runs a step in process when here says so, and returns what answer has.
+type lossyHost struct {
+	here   bool
+	answer func(came *steps.Result) (*steps.Result, error)
+	came   *steps.Result
+}
+
+func (h *lossyHost) ExecuteStep(
+	ctx context.Context, _ *steps.Request, inProcess func(context.Context) (*steps.Result, error),
+) (*steps.Result, error) {
+	if h.here {
+		h.came, _ = inProcess(ctx)
+	}
+	return h.answer(h.came)
+}
+
+// The work of a step that ended here is collected when the host returns no outcome of it,
+// and when it was done again. An outcome the host turns out to have kept adds nothing.
+func TestCompositionRun_OutcomeTheHostDidNotReturn(t *testing.T) {
+	exec := &presentingStepExecutor{results: map[string]*tools.ToolExecutionResult{
+		"quiet": {Status: tools.ToolStatusComplete, Content: json.RawMessage(`{}`)},
+	}}
+	deps := failedCostDeps(t, exec, "quiet")
+	down := func(*steps.Result) (*steps.Result, error) { return nil, errors.New("journal down") }
+	pending := func(*steps.Result) (*steps.Result, error) { return &steps.Result{Status: steps.StatusPending}, nil }
+	kept := func(came *steps.Result) (*steps.Result, error) { return came, nil }
+	for name, first := range map[string]func(*steps.Result) (*steps.Result, error){"down": down, "pending": pending} {
+		for again, want := range map[bool]int{true: 1, false: 0} {
+			t.Run(fmt.Sprintf("%s/done again %t", name, again), func(t *testing.T) {
+				comp := &composition.Composition{Version: 1}
+				host := &lossyHost{here: true, answer: first}
+				execute := func(run *compositionRun) int {
+					own := deps
+					own.collected = &turnCollector{}
+					run.host = host
+					_, _ = run.executor(&own)(context.Background(), &engine.Attempt{Number: 1,
+						Step: &composition.Step{ID: "s", Kind: composition.KindTool, Tool: "quiet"}})
+					return len(own.collected.take().calls)
+				}
+				run, err := newCompositionRun(comp, nil)
+				require.NoError(t, err)
+				run.comp = comp
+				assert.Equal(t, 1, execute(run))
+
+				// The run goes on in another execution, or is sent again under its ID.
+				held, err := run.heldMessage(nil, nil)
+				require.NoError(t, err)
+				resumed, err := pausedRun(comp, held, nil)
+				require.NoError(t, err)
+				sentAgain, err := newCompositionRun(comp, nil)
+				require.NoError(t, err)
+				sentAgain.ID = run.ID
+				sentAgain.takeCounted(held)
+				host.here, host.answer = again, kept
+				assert.Equal(t, want, execute(resumed), "resumed")
+				assert.Equal(t, want, execute(sentAgain), "sent again")
+			})
+		}
+	}
+}
+
+// A run that pauses where it was before is told of again only when its steps did
+// something since: a message then has what they called, or what they cost.
+func TestCompositionStage_PausedAgainWhereItWas(t *testing.T) {
+	exec := &presentingStepExecutor{results: map[string]*tools.ToolExecutionResult{
+		"quiet": {Status: tools.ToolStatusComplete, Content: json.RawMessage(`{}`)},
+	}}
+	for name, step := range map[string]*composition.Step{
+		"a call": {ID: "s", Kind: composition.KindTool, Tool: "quiet"},
+		"a cost": {ID: "s", Kind: composition.KindPrompt, PromptTask: "p"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			deps := failedCostDeps(t, exec, "quiet")
+			deps.Provider = newHalfDollarProvider("m1", "")
+			host := &lossyHost{here: true, answer: func(*steps.Result) (*steps.Result, error) {
+				return &steps.Result{Status: steps.StatusPending}, nil
+			}}
+			deps.StepExecutor = host
+			cs := NewCompositionStage("comp", &composition.Composition{Version: 1, Steps: []*composition.Step{step}}, deps)
+			user := &types.Message{Role: core.RoleUser, Content: `{}`}
+			sent, err := process(t, cs, NewMessageElement(user))
+			require.NoError(t, err)
+			held := sent[1].Message
+
+			goOn := StreamElement{}
+			goOn.Meta.ResumeComposition = true
+			told := func() (added []*types.Message) {
+				sent, err := process(t, cs, fromHistory(user), fromHistory(held), goOn)
+				require.NoError(t, err)
+				for i := range sent {
+					if msg := sent[i].Message; msg != nil && !sent[i].Meta.FromHistory {
+						added = append(added, msg)
+					}
+				}
+				return added
+			}
+			added := told()
+			require.Len(t, added, 1)
+			assert.Equal(t, held.NestedToolCalls(), added[0].NestedToolCalls())
+			assert.Equal(t, held.CostInfo, added[0].CostInfo)
+			assert.NotEqual(t, held.CostInfo == nil, held.NestedToolCalls() == nil, "it did one of the two")
+
+			host.here = false
+			assert.Empty(t, told(), "nothing was done")
+		})
+	}
 }

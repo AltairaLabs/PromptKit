@@ -256,7 +256,8 @@ func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamEleme
 	for err == nil && waits != nil {
 		next, holdErr := t.refuseUnheld(run, waits.calls)
 		if holdErr != nil {
-			return core.WithTurnCost(holdErr, t.stage.collected.take().cost)
+			from := t.stage.collected.take()
+			return from.failure(holdErr)
 		}
 		if next == nil {
 			break
@@ -269,7 +270,7 @@ func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamEleme
 	before = append(before, run.giveUpCalls(t.ctx, t.stage.deps.HoldRecorder, t.held)...)
 	if err != nil && waits == nil {
 		run.withdrawHolds(t.ctx, t.stage.deps.HoldRecorder, err)
-		return core.WithTurnCost(err, from.cost)
+		return from.failure(err)
 	}
 	// With both, the run was cut short: keep it, with the work the host has begun,
 	// so that it can be resumed, and report the error.
@@ -277,12 +278,12 @@ func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamEleme
 	if waits == nil {
 		t.held = nil
 		err := t.send(append(before, NewMessageElement(t.stage.resultMessage(result, &from)))...)
-		return core.WithTurnCost(err, from.cost)
+		return from.failure(err)
 	}
 	if err := t.keepRun(run, waits, &from, before); err != nil {
-		return core.WithTurnCost(errors.Join(cutShort, err, t.ctx.Err()), from.cost)
+		return from.failure(errors.Join(cutShort, err, t.ctx.Err()))
 	}
-	return core.WithTurnCost(cutShort, from.cost)
+	return from.failure(cutShort)
 }
 
 // refuseUnheld records the calls a paused run waits for an approval of where an
@@ -384,7 +385,7 @@ func (t *compositionTurn) pause(
 	for _, call := range waits.calls {
 		pending.Meta.PendingTools = append(pending.Meta.PendingTools, call.Pending)
 	}
-	if t.held != nil && len(before) == 0 && samePause(t.held, held) {
+	if t.held != nil && len(before) == 0 && from.empty() && samePause(t.held, held) {
 		// Nothing has changed: the history has this message.
 		return true, t.send(pending)
 	}
