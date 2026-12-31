@@ -29,14 +29,19 @@ var errTeamWaits = errors.New("the team waits for a decision on a tool call, whi
 type teamRun struct {
 	deps    *CompositionExecutorDeps
 	attempt *engine.Attempt
+	runs    *compositionRun // that the step is part of
 	id      string
 	board   team.Board
-	limit   int // the members that run at once
+	journal team.Journal // of a board that is the run's own, or nil
+	pauses  int          // the times the team has waited for a decision before
+	limit   int          // the members that run at once
 
 	mu      sync.Mutex
 	queue   []team.Due                    // the members to start, in the order they became due
 	running map[string]context.CancelFunc // by member ID
 	members map[string]*teamMember
+	joined  []string         // the IDs of members, in the order they were first due
+	waiting []waitingCall    // for a decision
 	gates   int              // the calls of the gate so far
 	output  json.RawMessage  // the last proposal the board took
 	causes  map[string]error // by the ID of the member that was lost, or "" for the team
@@ -46,15 +51,18 @@ type teamRun struct {
 }
 
 // runTeam runs a team step.
-func (deps *CompositionExecutorDeps) runTeam(ctx context.Context, a *engine.Attempt) (json.RawMessage, error) {
+func (deps *CompositionExecutorDeps) runTeam(
+	ctx context.Context, run *compositionRun, a *engine.Attempt, answered *waitingCalls,
+) (json.RawMessage, error) {
 	r := &teamRun{
-		attempt: a, id: deps.CallOrigin.StepAttempt, limit: deps.Limits.EffectiveTeamConcurrency(),
+		attempt: a, runs: run, id: deps.CallOrigin.StepAttempt, limit: deps.Limits.EffectiveTeamConcurrency(),
 		running: map[string]context.CancelFunc{}, members: map[string]*teamMember{}, causes: map[string]error{},
 		changed: make(chan struct{}, 1),
 	}
 	board := deps.TeamBoard
 	if board == nil {
-		board = team.NewBoard(team.NewMemoryJournal())
+		r.journal = team.NewMemoryJournal()
+		board = team.NewBoard(r.journal)
 	}
 	r.board = &notedBoard{Board: board, note: r.note}
 	own := *deps
@@ -64,7 +72,19 @@ func (deps *CompositionExecutorDeps) runTeam(ctx context.Context, a *engine.Atte
 	}
 	own.ToolCatalog, own.ToolCatalogSource = catalog, nil
 	r.deps = &own
-	if err := r.board.Create(ctx, r.id, r.config()); err != nil {
+	if answered == nil || answered.Team == nil {
+		if err := r.board.Create(ctx, r.id, r.config()); err != nil {
+			return nil, err
+		}
+		return r.run(ctx)
+	}
+	r.pauses = answered.Pause
+	if r.journal != nil {
+		if err := r.journal.Append(ctx, r.id, 0, answered.Team.Entries); err != nil {
+			return nil, err
+		}
+	}
+	if err := r.restore(ctx, answered); err != nil {
 		return nil, err
 	}
 	return r.run(ctx)
@@ -157,6 +177,9 @@ func (r *teamRun) enqueue(due []team.Due) {
 		if d.Member == "" {
 			continue
 		}
+		if !slices.Contains(r.joined, d.Member) {
+			r.joined = append(r.joined, d.Member)
+		}
 		if i := slices.IndexFunc(r.queue, same); i >= 0 {
 			r.queue[i].Number = max(r.queue[i].Number, d.Number)
 			continue
@@ -193,6 +216,9 @@ func (r *teamRun) run(ctx context.Context) (json.RawMessage, error) {
 			return r.outcome(ctx, end)
 		}
 		if err := r.launch(ctx, &members); err != nil {
+			if errors.As(err, new(*callsPendingError)) && ctx.Err() == nil {
+				return nil, err // the team waits: it has not ended
+			}
 			return nil, r.abandon(ctx, err)
 		}
 		select {
@@ -269,7 +295,7 @@ func (r *teamRun) launch(ctx context.Context, members *sync.WaitGroup) error {
 			return err
 		}
 		if len(due) == 0 {
-			return errTeamWaits
+			return r.pause(ctx)
 		}
 		r.enqueue(due)
 	}

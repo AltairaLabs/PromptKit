@@ -77,6 +77,7 @@ type compositionRun struct {
 	turn func() context.Context
 
 	events map[string]json.RawMessage // the payloads its steps have been given
+	said   []teamSaid                 // what people said to its team in this execution
 	mu     sync.Mutex
 	seen   map[string]int // the events this execution has come to
 	spend  *core.RunSpend // see CompositionExecutorDeps.spend
@@ -110,6 +111,18 @@ type waitingCalls struct {
 	Pause int `json:"pause"`
 	// Candidate is what an agent step would end with, when the call is its exit gate's.
 	Candidate json.RawMessage `json:"candidate,omitempty"`
+	// Team is the team that a team step's calls are those of.
+	Team *pausedTeam `json:"team,omitempty"`
+}
+
+// goesOn reports whether an attempt that waited can go on: every call has its answer, or, in
+// a team, one has, or a member has been told something.
+func (w *waitingCalls) goesOn(messages []teamSaid) bool {
+	open := func(c waitingCall) bool { return c.Answer == nil }
+	if w.Team == nil || len(w.Calls) == 0 {
+		return !slices.ContainsFunc(w.Calls, open)
+	}
+	return len(messages) > 0 || slices.ContainsFunc(w.Calls, func(c waitingCall) bool { return c.Answer != nil })
 }
 
 // waitingCall is a call an attempt waits on.
@@ -130,6 +143,11 @@ type waitingCall struct {
 	Recorded bool `json:"recorded,omitempty"`
 	// Gate marks the call of the step's exit gate.
 	Gate bool `json:"gate,omitempty"`
+
+	// Member is the member of a team that made the call, and TeamCall the ID the team's
+	// board has it under, "worker-1/call-3".
+	Member   string `json:"member,omitempty"`
+	TeamCall string `json:"team_call,omitempty"`
 }
 
 // callAnswer is the answer to a held call.
@@ -146,6 +164,8 @@ type callsPendingError struct {
 	pause int
 	// candidate is waitingCalls.Candidate.
 	candidate json.RawMessage
+	// team is waitingCalls.Team.
+	team *pausedTeam
 }
 
 func (e *callsPendingError) Error() string { return "tool calls are waiting for answers" }
@@ -347,8 +367,8 @@ func (r *compositionRun) executor(deps *CompositionExecutorDeps) engine.AttemptE
 			return done.Output, nil
 		}
 		r.setDeadline(key, a.Deadline)
-		if waiting != nil && slices.ContainsFunc(waiting.Calls, func(c waitingCall) bool { return c.Answer == nil }) {
-			return nil, &callsPendingError{calls: waiting.Calls, pause: waiting.Pause}
+		if waiting != nil && !waiting.goesOn(r.said) {
+			return nil, &callsPendingError{calls: waiting.Calls, pause: waiting.Pause, team: waiting.Team}
 		}
 		return r.attempt(ctx, deps, a, waiting)
 	}
@@ -841,7 +861,7 @@ func (r *compositionRun) record(key string, out json.RawMessage, transcript []ty
 	case errors.As(err, &pending):
 		r.Waiting[key] = &waitingCalls{
 			Calls: pending.calls, Transcript: types.StripReasoning(transcript), Pause: pending.pause,
-			Candidate: pending.candidate,
+			Candidate: pending.candidate, Team: pending.team,
 		}
 	case errors.Is(err, engine.ErrStepPending):
 		var event *eventPendingError
@@ -1043,7 +1063,8 @@ func (deps *CompositionExecutorDeps) runAttempt(
 		out, err := own.awaitEvent(run, a)
 		return out, nil, err
 	case composition.KindTeam:
-		out, err := own.runTeam(ctx, a)
+		own.ApprovalGate, own.ApprovalChecker = deps.ApprovalGate, deps.ApprovalChecker // each member has its own
+		out, err := own.runTeam(ctx, run, a, answered)
 		return out, nil, err
 	case composition.KindPrompt, composition.KindAgent:
 		attempt := &llmAttempt{holds: holds, answered: answered}
@@ -1069,11 +1090,21 @@ func (deps *CompositionExecutorDeps) forAttempt(
 ) (CompositionExecutorDeps, *stepHolds) {
 	own := *deps
 	own.spend, own.step = run.spend, a.Step.ID
-	own.CallOrigin.StepAttempt = run.dispatchKey(a.Key())
-	holds := &stepHolds{run: run, key: a.Key(), pause: 1, emitter: deps.Emitter}
+	pause := 1
 	if answered != nil {
-		holds.pause = answered.Pause + 1
+		pause = answered.Pause + 1
 	}
+	return own.holding(run, a.Key(), pause)
+}
+
+// holding returns deps for what makes calls under key, and what makes those it holds part of
+// the run.
+func (deps *CompositionExecutorDeps) holding(
+	run *compositionRun, key string, pause int,
+) (CompositionExecutorDeps, *stepHolds) {
+	own := *deps
+	own.CallOrigin.StepAttempt = run.dispatchKey(key)
+	holds := &stepHolds{run: run, key: key, pause: pause, emitter: deps.Emitter}
 	switch {
 	case deps.HoldRecorder != nil && deps.ApprovalChecker != nil:
 		own.ApprovalGate, own.ApprovalChecker = nil, holds.check(deps.ApprovalChecker)
@@ -1243,6 +1274,7 @@ func (l *llmAttempt) configure(cfg *ProviderConfig) {
 	case l == nil:
 	case l.member != nil:
 		l.member.configure(cfg)
+		cfg.HeldCallID = l.holds.name
 	default:
 		cfg.HeldCallID = l.holds.name
 		// The rounds are numbered anew each time the step goes on.

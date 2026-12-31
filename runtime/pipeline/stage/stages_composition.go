@@ -172,6 +172,12 @@ func (t *compositionTurn) start(elem StreamElement) error {
 	msg := elem.Message
 	t.executed = true
 	paused := t.held
+	if run, err := teamToTell(t.stage.comp, paused, t.answers, msg); err != nil {
+		return fmt.Errorf("composition %q: %w", t.stage.name, err)
+	} else if run != nil {
+		t.answers = nil
+		return t.run(run, elem)
+	}
 	t.held, t.answers = nil, nil // a run paused before is abandoned
 	run, err := newCompositionRun(t.stage.comp, compositionInput(msg))
 	if err != nil {

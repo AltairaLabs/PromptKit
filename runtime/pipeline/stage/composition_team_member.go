@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
@@ -109,25 +110,48 @@ func (m *teamMember) run(ctx context.Context, after int) error {
 	}
 	m.number = res.Number
 	told := res.Delivery
-	for {
-		news, err := m.news(ctx, told)
+	for told != nil {
+		news, done, err := m.newsAndGate(ctx, told)
 		if err != nil {
 			return err
 		}
-		m.turns++ // before the pause below, which is another each time
-		if len(news) > 0 {
-			var done bool
-			if done, err = m.untilItWaits(ctx, news); done || err != nil {
-				return err
-			}
-		} // or else what it was woken for is gone
+		m.turns++                   // before the pause below, which is another each time
+		if !done && len(news) > 0 { // or else what it was woken for is gone
+			done, err = m.untilItWaits(ctx, news)
+		}
+		if done || err != nil {
+			return err
+		}
 		if res, err = m.apply(ctx, "pause", &team.Command{Kind: team.DoPause}); err != nil {
 			return err
 		}
-		if told = res.Delivery; told == nil {
-			return nil
-		}
+		told = res.Delivery
 	}
+	return nil
+}
+
+// newsAndGate is what the member is told, after it went on with the gate of its proposal if
+// that was decided. done is set when the team has ended with it.
+func (m *teamMember) newsAndGate(
+	ctx context.Context, told *team.Delivery,
+) (news []types.Message, done bool, err error) {
+	if news, err = m.news(ctx, told); err != nil {
+		return nil, false, err
+	}
+	i := slices.IndexFunc(told.Events, asksToSettle)
+	if i < 0 {
+		return news, false, nil
+	}
+	feedback, err := m.settle(ctx, &told.Events[i])
+	switch {
+	case errors.Is(err, errGateHeld):
+		return news, false, nil
+	case err != nil:
+		return nil, false, err
+	case feedback == nil:
+		return nil, true, m.reply(ctx, nil)
+	}
+	return append([]types.Message{*feedback}, news...), false, nil
 }
 
 // untilItWaits runs the member's loop with news, and again for as long as the gate does not
@@ -135,34 +159,49 @@ func (m *teamMember) run(ctx context.Context, after int) error {
 func (m *teamMember) untilItWaits(ctx context.Context, news []types.Message) (done bool, err error) {
 	for ; ; m.turns++ {
 		turn := &memberTurn{member: m, transcript: m.transcript, news: news}
-		deps, step := m.deps(), m.step()
-		reply, transcript, err := deps.execLLM(ctx, step, m.team.attempt.Input, &llmAttempt{member: turn})
-		if err != nil {
+		reply, err := m.turn(ctx, turn)
+		switch {
+		case err != nil || turn.held:
 			return false, err
-		}
-		m.transcript = transcript
-		switch turn.finish {
-		case teamtools.StatusFinished, statusRetired:
-			return true, m.reply(ctx, reply)
-		case teamtools.StatusChecking:
-			feedback, err := m.gate(ctx)
-			if err != nil {
-				return true, err
-			}
-			if feedback == nil {
-				return true, m.reply(ctx, reply)
-			}
-			news = []types.Message{*feedback}
-		default:
+		case turn.finish == "":
 			return false, m.reply(ctx, reply)
+		case turn.finish != teamtools.StatusChecking:
+			return true, m.reply(ctx, reply)
 		}
+		feedback, err := m.gate(ctx)
+		switch {
+		case errors.Is(err, errGateHeld):
+			return false, nil
+		case err != nil:
+			return true, err
+		case feedback == nil:
+			return true, m.reply(ctx, reply)
+		}
+		news = []types.Message{*feedback}
 	}
+}
+
+// turn runs the member's loop once, and keeps its conversation. t.held is set when calls it
+// made wait for a decision.
+func (m *teamMember) turn(ctx context.Context, t *memberTurn) (json.RawMessage, error) {
+	own := m.deps()
+	deps, holds := m.holding(&own)
+	reply, transcript, err := deps.execLLM(ctx, m.step(), m.team.attempt.Input, &llmAttempt{member: t, holds: holds})
+	var pending *callsPendingError
+	if errors.As(err, &pending) {
+		m.hold(pending, t.calls, transcript)
+		t.held = true
+		return nil, nil
+	}
+	if err == nil {
+		m.transcript = transcript
+	}
+	return reply, err
 }
 
 // deps are the step's for a turn of this member.
 func (m *teamMember) deps() CompositionExecutorDeps {
 	own := *m.team.deps
-	own.CallOrigin.StepAttempt = m.team.id + "/" + m.id
 	own.CallOrigin.Member = tools.MemberOrigin{Team: m.team.id, ID: m.id, Role: m.role, Number: m.number}
 	own.member = &capability.TeamMember{ID: m.id, Role: m.role, Organizes: m.organizes()}
 	if name := m.team.attempt.Step.OutputSchema; name != "" && own.SchemaResolver != nil {
@@ -217,6 +256,9 @@ func DefaultTeamPrompt(organizes bool) string {
 func (m *teamMember) reply(ctx context.Context, said json.RawMessage) error {
 	var text string
 	_ = json.Unmarshal(said, &text) // of a step without output_schema, so it is a string
+	if len(m.unanswered) > 0 {
+		m.team.deps.collected.addReply(text)
+	}
 	hand := m.team.deps.TeamReply
 	if hand != nil && (text != "" || len(m.unanswered) > 0) {
 		if err := hand(ctx, &TeamReply{
@@ -237,7 +279,27 @@ func (m *teamMember) gate(ctx context.Context) (*types.Message, error) {
 	r.gates++
 	n, output := r.gates, r.output
 	r.mu.Unlock()
-	verdict, err := r.deps.runGate(ctx, r.attempt, nil, output, n)
+	deps, holds := r.deps.holding(r.runs, r.attempt.Key(), n)
+	verdict, err := deps.runGate(ctx, r.attempt, holds, output, n)
+	var pending *callsPendingError
+	if errors.As(err, &pending) {
+		call := pending.calls[0]
+		call.Member = m.id
+		r.wait(call)
+		if _, err = m.apply(ctx, "gate", &team.Command{Kind: team.DoGate, Gate: team.GateHeld}); err == nil {
+			err = errGateHeld
+		}
+		return nil, err
+	}
+	return m.judge(ctx, verdict, err)
+}
+
+// errGateHeld has a member wait for the gate of its proposal.
+var errGateHeld = errors.New("the gate waits for a decision")
+
+// judge tells the board what a call of the gate came to, and returns what gate does.
+func (m *teamMember) judge(ctx context.Context, verdict *gateVerdict, err error) (*types.Message, error) {
+	r := m.team
 	cmd := &team.Command{Kind: team.DoGate, Gate: team.GatePassed}
 	var final engine.NonRetryable
 	switch {
@@ -289,6 +351,9 @@ func (m *teamMember) news(ctx context.Context, told *team.Delivery) ([]types.Mes
 	var people []types.Message
 	for i := range told.Events {
 		e := &told.Events[i]
+		if asksToSettle(*e) {
+			continue // run does it
+		}
 		if e.Kind != team.EventMessage {
 			news.Events = append(news.Events, *e)
 			continue
@@ -317,6 +382,9 @@ func (m *teamMember) news(ctx context.Context, told *team.Delivery) ([]types.Mes
 	}}, people...), nil
 }
 
+// asksToSettle reports whether an event asks the member to go on with the gate of its proposal.
+func asksToSettle(e team.Event) bool { return e.Kind == team.EventGate && e.Gate == "" }
+
 // personal is a person's message to the member, or nil when it is gone, or the member has it
 // already: it was cut off after it was given it.
 func (m *teamMember) personal(ctx context.Context, e *team.Event) (*types.Message, error) {
@@ -328,7 +396,7 @@ func (m *teamMember) personal(ctx context.Context, e *team.Event) (*types.Messag
 	msg := &types.Message{Role: core.RoleUser, Meta: map[string]any{metaTeamMessages: id}}
 	if !known {
 		if look := m.team.deps.TeamMessage; look == nil {
-			msg.Parts = []types.ContentPart{types.NewTextPart(stepInputToText(e.Message))}
+			msg.Parts = partsOf(e.Message)
 		} else {
 			parts, err := look(ctx, &TeamMessage{Team: m.team.id, Member: m.id, ID: e.ID, Message: e.Message})
 			if err != nil {
@@ -384,6 +452,8 @@ type memberTurn struct {
 	member     *teamMember
 	transcript []types.Message // before it
 	news       []types.Message
+	calls      *memberCalls
+	held       bool   // some of its calls wait for a decision
 	finish     string // the status of the team__finish that ended it, or statusRetired
 }
 
@@ -393,7 +463,8 @@ const statusRetired = "retired"
 // configure has the provider stage run the loop of a member.
 func (t *memberTurn) configure(cfg *ProviderConfig) {
 	cfg.CallPlace = strconv.Itoa(t.member.number) + "." + strconv.Itoa(t.member.turns) + "."
-	cfg.CallLog = &memberCalls{member: t.member}
+	t.calls = &memberCalls{member: t.member}
+	cfg.CallLog = t.calls
 	cfg.EndsTurn = t.ends
 }
 
@@ -483,7 +554,13 @@ func asOne(people []types.Message) *types.Message {
 
 // memberCalls has the board keep a member's tool calls, so that posts can cite them. Its
 // calls to the team's own tools are not among them.
-type memberCalls struct{ member *teamMember }
+type memberCalls struct {
+	member *teamMember
+
+	mu   sync.Mutex
+	made map[string]tools.ToolCall // by the board's ID
+	held []memberHeld
+}
 
 // Starting implements CallLog.
 func (c *memberCalls) Starting(ctx context.Context, calls []tools.ToolCall) ([]string, error) {
@@ -504,8 +581,13 @@ func (c *memberCalls) Starting(ctx context.Context, calls []tools.ToolCall) ([]s
 	if err != nil {
 		return nil, err
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.made == nil {
+		c.made = map[string]tools.ToolCall{}
+	}
 	for i, id := range res.Calls {
-		ids[at[i]] = id
+		ids[at[i]], c.made[id] = id, calls[at[i]]
 	}
 	return ids, nil
 }
@@ -515,8 +597,14 @@ func (c *memberCalls) Ended(ctx context.Context, id string, end CallEnd) error {
 	status := map[CallEnd]team.CallStatus{
 		CallReturned: team.CallReturned, CallDenied: team.CallDenied, CallHeld: team.CallHeld,
 	}[end]
-	_, err := c.member.apply(ctx, id+"-"+string(end), &team.Command{
-		Kind: team.DoCalls, Calls: []team.Call{{ID: id, Status: status}},
-	})
+	call := team.Call{ID: id, Status: status}
+	if end == CallHeld {
+		c.mu.Lock()
+		made := c.made[id]
+		c.held = append(c.held, memberHeld{teamCall: id, callID: made.ID, tool: made.Name})
+		c.mu.Unlock()
+		call.Args = types.NormalizeRawMessage(made.Args)
+	}
+	_, err := c.member.apply(ctx, id+"-"+string(end), &team.Command{Kind: team.DoCalls, Calls: []team.Call{call}})
 	return err
 }

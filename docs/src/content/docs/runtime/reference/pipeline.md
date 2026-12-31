@@ -827,7 +827,7 @@ func BudgetTokensFor(p providers.Provider) int
 BudgetTokensFor returns p's context window, or DefaultBudgetTokens when it reports none.
 
 <a name="CheckPausedComposition"></a>
-## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L219>)
+## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L239>)
 
 ```go
 func CheckPausedComposition(comp *composition.Composition, held *types.Message) error
@@ -862,7 +862,7 @@ For text embeddings, values typically range from 0.0 to 1.0, with higher values 
 Returns 0.0 if vectors have different lengths, are empty, or have zero magnitude.
 
 <a name="DefaultTeamPrompt"></a>
-## func [DefaultTeamPrompt](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L209>)
+## func [DefaultTeamPrompt](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L248>)
 
 ```go
 func DefaultTeamPrompt(organizes bool) string
@@ -898,7 +898,7 @@ func ExcludeFromModelContext(msgs []types.Message) []types.Message
 ExcludeFromModelContext returns msgs without what never goes back to a model, the messages ModelContextMask marks: interrupted replies \(types.ExcludeInterrupted\), blocked input turns \(the canned reply marked Meta\[types.MetaBlockedInput\] and the user message it answered\), and each message marked Meta\[types.MetaExcludedFromModel\]. A transcript keeps both; any path that builds model context from one \(a carry\-forward summary, a host's own summarizer\) passes it through this first. A message that context compaction folded has the text the model was sent \(types.MetaCompacted\). msgs is returned as\-is when it holds none of these.
 
 <a name="FailedTurnCalls"></a>
-## func [FailedTurnCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_outputs.go#L91>)
+## func [FailedTurnCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_outputs.go#L97>)
 
 ```go
 func FailedTurnCalls(err error) []types.NestedToolCall
@@ -907,7 +907,7 @@ func FailedTurnCalls(err error) []types.NestedToolCall
 FailedTurnCalls are the tool calls the steps of a composition made in a turn that failed, which no message of the turn carries, or nil when none are known. err is the error the turn ended with. A turn that ends has them on its reply \(types.Message.NestedToolCalls\), as does the message that keeps a run to be resumed.
 
 <a name="FailedTurnCost"></a>
-## func [FailedTurnCost](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_outputs.go#L85>)
+## func [FailedTurnCost](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_outputs.go#L91>)
 
 ```go
 func FailedTurnCost(err error) *types.CostInfo
@@ -7405,7 +7405,7 @@ func DefaultTTSStageWithInterruptionConfig() TTSStageWithInterruptionConfig
 DefaultTTSStageWithInterruptionConfig returns sensible defaults.
 
 <a name="TeamMessage"></a>
-## type [TeamMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L38-L46>)
+## type [TeamMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L39-L47>)
 
 TeamMessage is a person's message to a member of a team, as the host gave it to the board \(CompositionExecutorDeps.TeamMessage\).
 
@@ -7422,7 +7422,7 @@ type TeamMessage struct {
 ```
 
 <a name="TeamReply"></a>
-## type [TeamReply](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L24-L34>)
+## type [TeamReply](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L25-L35>)
 
 TeamReply is what a member of a team replied before it pauses \(CompositionExecutorDeps.TeamReply\).
 
