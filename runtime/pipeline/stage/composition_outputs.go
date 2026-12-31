@@ -26,6 +26,7 @@ type turnCollector struct {
 	outputs []types.PresentedOutput
 	costs   []*types.CostInfo
 	calls   []types.NestedToolCall
+	said    []string // what members of a team answered people
 }
 
 // add records outputs a step's call presented. A nil collector (an executor a
@@ -46,11 +47,15 @@ type stepsRecord struct {
 	// cost is nil when no step called a model. It names a provider and model
 	// only when every call used the same.
 	cost *types.CostInfo
+	said []string
 }
 
 // stamp puts the record on the message that ends the turn.
 func (r *stepsRecord) stamp(msg *types.Message) {
 	msg.CostInfo = r.cost
+	if msg.Content == "" {
+		msg.Content = strings.Join(r.said, "\n\n") // the run waits, and this is the turn's answer
+	}
 	if len(r.outputs) > 0 {
 		if msg.Meta == nil {
 			msg.Meta = map[string]any{}
@@ -68,7 +73,8 @@ func (c *turnCollector) take() stepsRecord {
 	defer c.mu.Unlock()
 	record := stepsRecord{outputs: c.outputs, calls: c.calls}
 	record.cost = core.TotalCost(c.costs...)
-	c.outputs, c.calls, c.costs = nil, nil, nil
+	record.said = c.said
+	c.outputs, c.calls, c.costs, c.said = nil, nil, nil, nil
 	return record
 }
 
@@ -108,7 +114,7 @@ func (e *turnCallsError) Unwrap() error { return e.err }
 
 // empty reports that the steps did nothing to tell of. Outputs come with the calls that
 // presented them.
-func (r *stepsRecord) empty() bool { return r.cost == nil && len(r.calls) == 0 }
+func (r *stepsRecord) empty() bool { return r.cost == nil && len(r.calls) == 0 && len(r.said) == 0 }
 
 // failure is err, which ended the turn, carrying the calls and the cost no message has.
 func (r *stepsRecord) failure(err error) error {
@@ -123,6 +129,9 @@ func (c *turnCollector) addRecord(r *stepsRecord) {
 	c.add(r.outputs)
 	c.addCalls(r.calls...)
 	c.addCost(r.cost)
+	for _, text := range r.said {
+		c.addReply(text)
+	}
 }
 
 // addCost records what one model call of a step cost.
@@ -133,6 +142,16 @@ func (c *turnCollector) addCost(cost *types.CostInfo) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.costs = append(c.costs, cost)
+}
+
+// addReply records what a member of a team answered a person.
+func (c *turnCollector) addReply(text string) {
+	if c == nil || text == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.said = append(c.said, text)
 }
 
 // addCalls records the calls a step made to tools, in order.
@@ -211,14 +230,22 @@ func (deps CompositionExecutorDeps) madeBy(calls ...types.NestedToolCall) []type
 		return calls // of an executor without a run
 	}
 	for i := range calls {
-		by := types.CallMaker{Step: deps.step}
+		by := deps.maker()
 		if deps.member != nil {
-			by.Member, by.Role = deps.member.ID, deps.member.Role
 			by.Call, calls[i].Result = citedAs(calls[i].Result)
 		}
-		calls[i].MadeBy = &by
+		calls[i].MadeBy = by
 	}
 	return calls
+}
+
+// maker is the step, and the member of a team, that deps are for.
+func (deps CompositionExecutorDeps) maker() *types.CallMaker {
+	by := &types.CallMaker{Step: deps.step}
+	if deps.member != nil {
+		by.Member, by.Role = deps.member.ID, deps.member.Role
+	}
+	return by
 }
 
 // citedAs takes the ID that a CallLog put in front of a member's tool result off it: only

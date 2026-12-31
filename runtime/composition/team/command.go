@@ -141,6 +141,9 @@ type Decision struct {
 	Output json.RawMessage `json:"output,omitempty"`
 }
 
+// Runs reports whether the decision is that the member is to run the call.
+func (d *Decision) Runs() bool { return d != nil && !d.Denied && len(d.Output) == 0 }
+
 // Result is what came of a Command.
 type Result struct {
 	// Refused says which rule the command broke, in words its member can act on. Nothing

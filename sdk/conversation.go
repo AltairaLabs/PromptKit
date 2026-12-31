@@ -433,7 +433,7 @@ func (c *Conversation) Send(ctx context.Context, message any, opts ...SendOption
 	if userMsg, err = c.withSendMetadata(userMsg, sendCfg.messageMetadata); err != nil {
 		return nil, err
 	}
-	userMsg = withRunID(userMsg, sendCfg.compositionRunID)
+	userMsg = withRunID(userMsg, sendCfg)
 	if optErr := c.addContentParts(userMsg, sendCfg.parts); optErr != nil {
 		return nil, optErr
 	}
@@ -734,10 +734,10 @@ func (c *Conversation) withSendMetadata(msg *types.Message, md map[string]any) (
 	return out, nil
 }
 
-// withRunID returns msg carrying the send's WithCompositionRunID, or msg itself
-// without one.
-func withRunID(msg *types.Message, id string) *types.Message {
-	if id == "" {
+// withRunID returns msg carrying the send's WithCompositionRunID and ForTeamMember, or msg
+// itself without either.
+func withRunID(msg *types.Message, cfg *sendConfig) *types.Message {
+	if cfg.compositionRunID == "" && cfg.teamMember == "" {
 		return msg
 	}
 	out := *msg
@@ -745,7 +745,12 @@ func withRunID(msg *types.Message, id string) *types.Message {
 	if out.Meta == nil {
 		out.Meta = map[string]any{}
 	}
-	out.Meta[types.MetaCompositionRunID] = id
+	if cfg.compositionRunID != "" {
+		out.Meta[types.MetaCompositionRunID] = cfg.compositionRunID
+	}
+	if cfg.teamMember != "" {
+		out.Meta[types.MetaTeamMember] = cfg.teamMember
+	}
 	return &out
 }
 
@@ -1019,6 +1024,7 @@ func (c *Conversation) buildPipelineConfig(
 		ApprovalChecker:       c.needsApproval,
 		StepHoldRecorder:      stepHoldRecorder{c},
 		StepExecutor:          c.config.stepExecutor,
+		Team:                  c.teamConfig(),
 		Caller:                c.config.caller,
 		BlockedMessage:        c.blockedMessageFunc(),
 		CallRate:              c.callRateWindow(),
@@ -1583,6 +1589,8 @@ func (c *Conversation) heldTool(ctx context.Context, pt *tools.PendingToolExecut
 		Arguments: held.Arguments,
 		Reason:    held.Reason,
 		Message:   held.Message,
+		Member:    pt.Member,
+		Step:      pt.Step,
 	}, true
 }
 

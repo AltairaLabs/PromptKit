@@ -291,6 +291,9 @@ func (c *Catalog) Names() []string {
 	return slices.Sorted(maps.Keys(c.entries))
 }
 
+// HasPackTool reports whether the pack declares a tool called name.
+func (c *Catalog) HasPackTool(name string) bool { return c.packNames[name] }
+
 // Executor returns the catalog executor registered under name.
 func (c *Catalog) Executor(name string) (tools.Executor, bool) {
 	e, ok := c.executors[name]

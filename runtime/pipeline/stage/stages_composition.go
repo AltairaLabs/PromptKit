@@ -74,7 +74,7 @@ func NewCompositionStageWithRecorder(
 		// a nil Recorder: the engine would call it.
 		return NewCompositionStage(name, comp, deps)
 	}
-	deps.collected = &turnCollector{}
+	deps.collected, deps.recorder = &turnCollector{}, rec
 	return &CompositionStage{
 		name:      name,
 		comp:      comp,
@@ -172,6 +172,12 @@ func (t *compositionTurn) start(elem StreamElement) error {
 	msg := elem.Message
 	t.executed = true
 	paused := t.held
+	if run, err := teamToTell(t.stage.comp, paused, t.answers, msg); err != nil {
+		return fmt.Errorf("composition %q: %w", t.stage.name, err)
+	} else if run != nil {
+		t.answers = nil
+		return t.run(run, elem)
+	}
 	t.held, t.answers = nil, nil // a run paused before is abandoned
 	run, err := newCompositionRun(t.stage.comp, compositionInput(msg))
 	if err != nil {
@@ -267,6 +273,9 @@ func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamEleme
 		result, waits, err = t.stage.execute(t.ctx, run)
 	}
 	from := t.stage.collected.take()
+	if err != nil && waits == nil {
+		run.failed() // the history has it as it was, and it can be gone on with
+	}
 	before = append(before, run.giveUpCalls(t.ctx, t.stage.deps.HoldRecorder, t.held)...)
 	if err != nil && waits == nil {
 		run.withdrawHolds(t.ctx, t.stage.deps.HoldRecorder, err)

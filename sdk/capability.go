@@ -90,6 +90,10 @@ func inferCapabilities(p *pack.Pack) []Capability {
 		sources := convertSkillSources(p.Skills)
 		caps = append(caps, NewSkillsCapability(sources))
 	}
+	if hasTeam(p) {
+		logger.Debug(logCapabilityInferred, "capability", "team")
+		caps = append(caps, NewTeamCapability(nil))
+	}
 	if len(caps) == 0 {
 		logger.Debug("no capabilities inferred from pack")
 	}

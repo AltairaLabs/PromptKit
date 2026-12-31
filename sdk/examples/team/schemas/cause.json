@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "required": ["cause"],
+  "additionalProperties": false,
+  "properties": {
+    "cause": { "type": "string", "description": "The root cause, with the version and the setting that caused it." }
+  }
+}

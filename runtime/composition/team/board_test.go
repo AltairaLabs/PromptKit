@@ -268,3 +268,34 @@ func TestATeamThatIsOverIsNotKept(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, EndCanceled, end.Kind, "it can still be read")
 }
+
+func TestDecisionsThatHaveTheCallRun(t *testing.T) {
+	assert.True(t, (&Decision{}).Runs())
+	assert.False(t, (&Decision{Denied: true}).Runs())
+	assert.False(t, (&Decision{Output: []byte(`{}`)}).Runs(), "it was answered")
+	assert.False(t, (*Decision)(nil).Runs())
+}
+
+func TestABoardIsWatched(t *testing.T) {
+	b := NewBoard(NewMemoryJournal())
+	cfg := &Config{Roles: []Role{{Name: "lead"}}, Start: []string{"lead"}}
+	require.NoError(t, b.Create(t.Context(), "a", cfg))
+	require.NoError(t, b.Create(t.Context(), "b", cfg))
+	var seen []Kind
+	stop := b.(Watcher).Watch("a", func(cmd *Command, res *Result) {
+		assert.NotNil(t, res)
+		seen = append(seen, cmd.Kind)
+		_, err := b.Due(t.Context(), "a") // it can use the board
+		assert.NoError(t, err)
+	})
+	do := func(id, cmd string) {
+		_, _ = b.Apply(t.Context(), id, &Command{ID: cmd, Kind: DoLimit, Count: 3})
+	}
+	do("a", "1")
+	do("b", "1")
+	_, err := b.Apply(t.Context(), "a", &Command{Kind: DoLimit})
+	require.Error(t, err)
+	stop()
+	do("a", "2")
+	assert.Equal(t, []Kind{DoLimit}, seen)
+}

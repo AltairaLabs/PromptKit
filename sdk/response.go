@@ -262,6 +262,12 @@ type PendingTool struct {
 
 	// Human-readable message about why approval is needed
 	Message string
+
+	// Member is the member of a team that made the call, "worker-2", and Step the step of the
+	// composition that is the team (RFC 0022). Both are empty outside a team.
+	// [ForTeamMember] has a message reach the member before the call is decided.
+	Member string
+	Step   string
 }
 
 // ClientTools returns client tools awaiting fulfillment by the caller.

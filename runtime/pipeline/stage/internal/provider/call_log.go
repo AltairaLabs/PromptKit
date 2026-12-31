@@ -96,3 +96,23 @@ func endOf(result *toolCallResult) CallEnd {
 	}
 	return CallReturned
 }
+
+// callOrder has the calls of a round that ProviderConfig.InOrder names run one after another.
+type callOrder struct {
+	ordered func(tool string) bool
+	last    chan struct{} // closed when the last of them so far is done
+}
+
+// next returns what a call does before it runs, and after. The calls are asked for in order.
+func (o *callOrder) next(tool string) (await, done func()) {
+	if o.ordered == nil || !o.ordered(tool) {
+		return func() {}, func() {}
+	}
+	before, own := o.last, make(chan struct{})
+	o.last = own
+	return func() {
+		if before != nil {
+			<-before // it was started first, so it ends whatever the limit on calls is
+		}
+	}, func() { close(own) }
+}

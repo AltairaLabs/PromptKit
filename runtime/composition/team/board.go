@@ -33,6 +33,16 @@ type Board interface {
 	Ended(ctx context.Context, id string) (*End, error)
 }
 
+// Watcher is a Board that tells what runs a team's members of every command that was done,
+// whoever gave it: the host, or an instance of its own. Without it, a runner learns of what
+// others do when a member of its own next does something.
+type Watcher interface {
+	// Watch has seen called after each command to the team id, until stop is called. seen
+	// may use the board. It may be called more than once for a command, and from several
+	// goroutines.
+	Watch(id string, seen func(cmd *Command, res *Result)) (stop func())
+}
+
 // Reader is who reads a board: a member, in its start Number, or the host, which decides who
 // else may see it.
 type Reader struct {
@@ -59,12 +69,39 @@ type Journal interface {
 // reads the whole team again and checks its command against that. This is for a few
 // instances: with many that write to one team at once, run a State where the writes are
 // ordered.
-func NewBoard(j Journal) Board { return &board{journal: j, teams: map[string]*held{}} }
+//
+// It is a Watcher of the commands given to this value, and not of those another instance
+// writes to the journal.
+func NewBoard(j Journal) Board {
+	return &board{journal: j, teams: map[string]*held{}, watchers: map[string][]*watcher{}}
+}
 
 type board struct {
 	journal Journal
 	mu      sync.Mutex
 	teams   map[string]*held
+
+	watchers map[string][]*watcher // by team
+}
+
+type watcher struct {
+	seen func(*Command, *Result)
+}
+
+// Watch implements Watcher.
+func (b *board) Watch(id string, seen func(*Command, *Result)) (stop func()) {
+	w := &watcher{seen: seen}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.watchers[id] = append(b.watchers[id], w)
+	return func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		left := slices.DeleteFunc(slices.Clone(b.watchers[id]), func(other *watcher) bool { return other == w })
+		if b.watchers[id] = left; len(left) == 0 {
+			delete(b.watchers, id)
+		}
+	}
 }
 
 // held is what a board remembers of a team, up to an entry it has read.
@@ -130,6 +167,19 @@ func (b *board) Create(ctx context.Context, id string, cfg *Config) error {
 
 // Apply implements Board.
 func (b *board) Apply(ctx context.Context, id string, cmd *Command) (*Result, error) {
+	res, err := b.apply(ctx, id, cmd)
+	if err == nil {
+		b.mu.Lock()
+		watchers := b.watchers[id]
+		b.mu.Unlock()
+		for _, w := range watchers {
+			w.seen(cmd, res)
+		}
+	}
+	return res, err
+}
+
+func (b *board) apply(ctx context.Context, id string, cmd *Command) (*Result, error) {
 	t := b.team(id)
 	t.mu.Lock()
 	defer t.mu.Unlock()

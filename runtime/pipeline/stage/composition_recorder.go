@@ -2,6 +2,7 @@ package stage
 
 import (
 	"encoding/json"
+	"maps"
 	"sync"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
@@ -34,6 +35,8 @@ type CompositionSnapshot struct {
 	Steps    []CompositionStepRecord `json:"steps"`
 	Branches map[string]string       `json:"branches,omitempty"`
 	Parallel map[string]string       `json:"parallel,omitempty"`
+	// Teams are the records of the steps that are teams, by step ID.
+	Teams map[string]TeamRecord `json:"teams,omitempty"`
 }
 
 // CompositionRecorder captures per-step composition execution data for Arena
@@ -48,6 +51,7 @@ type CompositionRecorder struct {
 	steps       map[string]json.RawMessage
 	branches    map[string]string
 	parallel    map[string]string
+	teams       map[string]TeamRecord
 	emitter     *events.Emitter
 	stepRecords []CompositionStepRecord
 	// run is the run being executed: events it has emitted before are not
@@ -99,6 +103,7 @@ func (r *CompositionRecorder) setRun(run *compositionRun) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.run = run
+	r.teams = maps.Clone(run.Teams) // of steps that ended before it was paused
 }
 
 // Reset clears all recorded data (called per turn). Does NOT clear the emitter.
@@ -108,7 +113,20 @@ func (r *CompositionRecorder) Reset() {
 	r.steps = map[string]json.RawMessage{}
 	r.branches = map[string]string{}
 	r.parallel = map[string]string{}
-	r.stepRecords = nil
+	r.stepRecords, r.teams = nil, nil
+}
+
+// recordTeam keeps what a team step came to, or is at when it waits.
+func (r *CompositionRecorder) recordTeam(step string, record *TeamRecord) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.teams == nil {
+		r.teams = map[string]TeamRecord{}
+	}
+	r.teams[step] = *record
 }
 
 // RecordStepStarted implements engine.Recorder.
@@ -143,7 +161,7 @@ func (r *CompositionRecorder) RecordStepCompleted(id, kind string, input, output
 func (r *CompositionRecorder) Snapshot() *CompositionSnapshot {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if len(r.stepRecords) == 0 && len(r.branches) == 0 && len(r.parallel) == 0 {
+	if len(r.stepRecords) == 0 && len(r.branches) == 0 && len(r.parallel) == 0 && len(r.teams) == 0 {
 		return nil
 	}
 	steps := make([]CompositionStepRecord, len(r.stepRecords))
@@ -162,7 +180,7 @@ func (r *CompositionRecorder) Snapshot() *CompositionSnapshot {
 			parallel[k] = v
 		}
 	}
-	return &CompositionSnapshot{Steps: steps, Branches: branches, Parallel: parallel}
+	return &CompositionSnapshot{Steps: steps, Branches: branches, Parallel: parallel, Teams: maps.Clone(r.teams)}
 }
 
 // RecordBranch implements engine.Recorder.
@@ -224,5 +242,6 @@ func (r *CompositionRecorder) CompositionMetadata() map[string]any {
 		"composition_step_errors":     errorKinds,
 		"composition_branch_taken":    branches,
 		"composition_parallel_status": parallel,
+		"composition_teams":           maps.Clone(r.teams),
 	}
 }

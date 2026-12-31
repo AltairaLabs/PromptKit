@@ -333,3 +333,24 @@ func TestTheHostWithdrawingATaskTellsWhoMadeItBoth(t *testing.T) {
 	assert.Equal(t, []Event{{Kind: EventWithdrawn, Post: task, Reason: "Not now."}},
 		x.pause("worker-1").Delivery.Events, "it only held the task")
 }
+
+// The decision on one proposal is not told again with that on the next.
+func TestADecidedGateIsNotToldForTheNextProposal(t *testing.T) {
+	x := started(t, gated)
+	held := func(answer string) {
+		x.ok(x.as("lead-1", Command{Kind: DoFinish, Output: output(answer)}))
+		x.ok(x.as("lead-1", Command{Kind: DoGate, Gate: GateHeld}))
+		x.pause("lead-1")
+	}
+	decide := func(verdict string) []Event {
+		x.ok(Command{Kind: DoDecide, Decision: &Decision{Output: json.RawMessage(verdict)}})
+		return x.start("lead-1").Events
+	}
+	held("disk")
+	require.Len(t, decide(`{"left":2}`), 1)
+	x.ok(x.as("lead-1", Command{Kind: DoGate, Gate: GateFailed}))
+	held("network")
+	events := decide(`{"left":0}`)
+	require.Len(t, events, 1)
+	assert.JSONEq(t, `{"left":0}`, string(events[0].Output))
+}

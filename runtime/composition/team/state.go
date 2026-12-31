@@ -421,6 +421,7 @@ func (s *State) takeGate(e *Entry) {
 		s.proposal.held = true
 	case GateFailed:
 		m := s.member[s.proposal.member]
+		m.given = slices.DeleteFunc(m.given, func(e Event) bool { return e.Kind == EventGate && e.Gate == "" }) // settled
 		m.given = append(m.given, Event{Kind: EventGate, Gate: GateFailed, Output: e.Output})
 		s.proposal = nil
 	case "": // decided, and to be settled by the member

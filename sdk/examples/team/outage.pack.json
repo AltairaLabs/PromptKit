@@ -1,0 +1,71 @@
+{
+  "$schema": "https://promptpack.org/schema/latest/promptpack.schema.json",
+  "id": "team-demo",
+  "name": "Team Demo",
+  "version": "1.0.0",
+  "description": "A team that looks for the cause of an outage, with a person who approves what touches production",
+  "template_engine": { "version": "v1", "syntax": "{{variable}}" },
+  "prompts": {
+    "lead": {
+      "id": "lead",
+      "name": "Incident lead",
+      "version": "1.0.0",
+      "description": "Runs the investigation.",
+      "system_template": "You lead the investigation of an outage. You cannot read any system yourself. Have one investigator look at the logs and the deploys, and the other count the database's connections. Propose the cause once facts on the board support it.",
+      "tools": [],
+      "parameters": { "max_tokens": 1200 }
+    },
+    "investigator": {
+      "id": "investigator",
+      "name": "Investigator",
+      "version": "1.0.0",
+      "description": "Looks at systems and posts facts.",
+      "system_template": "You investigate outages. Read systems with your tools and report what they show. count_connections runs a query on the production database, which a person may have to approve first.",
+      "tools": ["read_logs", "read_deploys", "count_connections"],
+      "parameters": { "max_tokens": 1200 }
+    }
+  },
+  "tools": {
+    "read_logs": {
+      "name": "read_logs",
+      "description": "Read the latest log lines of a service.",
+      "parameters": { "type": "object", "properties": { "service": { "type": "string" } }, "required": ["service"] }
+    },
+    "read_deploys": {
+      "name": "read_deploys",
+      "description": "List today's deploys.",
+      "parameters": { "type": "object", "properties": {} }
+    },
+    "count_connections": {
+      "name": "count_connections",
+      "description": "Count the open connections of the production database now, by service, and return its limit. It runs a query on production.",
+      "parameters": { "type": "object", "properties": {} }
+    },
+    "check_cause": {
+      "name": "check_cause",
+      "description": "Check that a cause fits the timeline of the outage.",
+      "parameters": { "type": "object", "properties": { "cause": { "type": "string" } }, "required": ["cause"] }
+    }
+  },
+  "compositions": {
+    "investigate": {
+      "version": 1,
+      "output": "find_cause",
+      "steps": [
+        {
+          "id": "find_cause",
+          "kind": "team",
+          "goal": "${input.outage}",
+          "roles": ["lead", "investigator"],
+          "start": ["lead", "investigator", "investigator"],
+          "output_schema": "schemas/cause.json",
+          "gate": {
+            "tool": "check_cause",
+            "args": { "cause": "${candidate.cause}" },
+            "pass": { "path": "${gate.output.fits}", "op": "equals", "value": true }
+          }
+        }
+      ]
+    }
+  }
+}

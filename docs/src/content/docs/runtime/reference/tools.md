@@ -942,7 +942,7 @@ type DeferringExecutor interface {
 ```
 
 <a name="ErrToolsPending"></a>
-## type [ErrToolsPending](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L75-L77>)
+## type [ErrToolsPending](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L79-L81>)
 
 ErrToolsPending is returned by the provider stage when one or more tool calls returned ToolStatusPending. The pipeline should suspend: completed tool results are still returned alongside this error so they can be appended to the message history.
 
@@ -953,7 +953,7 @@ type ErrToolsPending struct {
 ```
 
 <a name="IsErrToolsPending"></a>
-### func [IsErrToolsPending](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L88>)
+### func [IsErrToolsPending](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L92>)
 
 ```go
 func IsErrToolsPending(err error) (*ErrToolsPending, bool)
@@ -962,7 +962,7 @@ func IsErrToolsPending(err error) (*ErrToolsPending, bool)
 IsErrToolsPending checks whether err is or wraps an \*ErrToolsPending.
 
 <a name="ErrToolsPending.Error"></a>
-### func \(\*ErrToolsPending\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L79>)
+### func \(\*ErrToolsPending\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L83>)
 
 ```go
 func (e *ErrToolsPending) Error() string
@@ -1663,7 +1663,7 @@ type MultimodalExecutor interface {
 ```
 
 <a name="PendingToolExecution"></a>
-## type [PendingToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L55-L69>)
+## type [PendingToolExecution](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tools/errors.go#L55-L73>)
 
 PendingToolExecution captures a single tool call that returned ToolStatusPending.
 
@@ -1682,6 +1682,10 @@ type PendingToolExecution struct {
     StepAttempt string `json:"step_attempt,omitempty"`
     // CallKey is the call's own key (CallOrigin.CallKey).
     CallKey string `json:"call_key,omitempty"`
+    // Member is the member of a team that made the call, "worker-2" (RFC 0022), and
+    // Step the composition step that is the team. Both are empty outside a team.
+    Member string `json:"member,omitempty"`
+    Step   string `json:"step,omitempty"`
 }
 ```
 

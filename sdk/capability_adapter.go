@@ -45,7 +45,7 @@ type hostCapabilityTools struct {
 // (runtimeCapabilities), not from RegisterTools.
 func isBuiltInCapability(c Capability) bool {
 	switch c.(type) {
-	case *SkillsCapability, *MemoryCapability, *A2ACapability, *WorkflowCapability:
+	case *SkillsCapability, *MemoryCapability, *A2ACapability, *WorkflowCapability, *TeamCapability:
 		return true
 	default:
 		return false

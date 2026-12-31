@@ -15,6 +15,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/internal/lru"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
 // File system constants.
@@ -76,15 +77,16 @@ type StoredEvent struct {
 // SerializableEvent is a JSON-friendly version of Event.
 // The Data field uses json.RawMessage to preserve type information during round-trips.
 type SerializableEvent struct {
-	Type           EventType       `json:"type"`
-	Timestamp      time.Time       `json:"timestamp"`
-	Sequence       int64           `json:"sequence,omitempty"`
-	ExecutionID    string          `json:"execution_id,omitempty"`
-	SessionID      string          `json:"session_id"`
-	ConversationID string          `json:"conversation_id,omitempty"`
-	UserID         string          `json:"user_id,omitempty"`
-	DataType       string          `json:"data_type,omitempty"`
-	Data           json.RawMessage `json:"data,omitempty"`
+	Type           EventType        `json:"type"`
+	Timestamp      time.Time        `json:"timestamp"`
+	Sequence       int64            `json:"sequence,omitempty"`
+	ExecutionID    string           `json:"execution_id,omitempty"`
+	SessionID      string           `json:"session_id"`
+	ConversationID string           `json:"conversation_id,omitempty"`
+	UserID         string           `json:"user_id,omitempty"`
+	MadeBy         *types.CallMaker `json:"made_by,omitempty"`
+	DataType       string           `json:"data_type,omitempty"`
+	Data           json.RawMessage  `json:"data,omitempty"`
 }
 
 // toSerializable converts an Event to SerializableEvent.
@@ -97,6 +99,7 @@ func toSerializable(e *Event) (*SerializableEvent, error) {
 		SessionID:      e.SessionID,
 		ConversationID: e.ConversationID,
 		UserID:         e.UserID,
+		MadeBy:         e.MadeBy,
 	}
 	if e.Data != nil {
 		se.DataType = fmt.Sprintf("%T", e.Data)
@@ -120,6 +123,7 @@ func (se *SerializableEvent) toEvent() *Event {
 		SessionID:      se.SessionID,
 		ConversationID: se.ConversationID,
 		UserID:         se.UserID,
+		MadeBy:         se.MadeBy,
 	}
 
 	// Attempt to deserialize Data based on DataType
@@ -581,12 +585,12 @@ func (s *FileEventStore) getOrCreateFile(sessionID string) (*os.File, error) {
 }
 
 // buildTypeSet pre-builds a set from the filter's Types slice for O(1) lookups.
-func buildTypeSet(types []EventType) map[EventType]struct{} {
-	if len(types) == 0 {
+func buildTypeSet(wanted []EventType) map[EventType]struct{} {
+	if len(wanted) == 0 {
 		return nil
 	}
-	m := make(map[EventType]struct{}, len(types))
-	for _, t := range types {
+	m := make(map[EventType]struct{}, len(wanted))
+	for _, t := range wanted {
 		m[t] = struct{}{}
 	}
 	return m

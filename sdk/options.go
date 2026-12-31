@@ -4099,6 +4099,9 @@ type sendConfig struct {
 	// compositionRunID is the ID from WithCompositionRunID.
 	compositionRunID string
 
+	// teamMember is the member's ID from ForTeamMember.
+	teamMember string
+
 	parts []any // Additional content parts (images, audio, etc.)
 
 	// jsonInputVars holds template variables bound from WithJSONInput for this

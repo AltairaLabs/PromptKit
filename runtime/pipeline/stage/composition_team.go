@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 	"sync"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamtools"
@@ -29,34 +32,58 @@ var errTeamWaits = errors.New("the team waits for a decision on a tool call, whi
 type teamRun struct {
 	deps    *CompositionExecutorDeps
 	attempt *engine.Attempt
+	runs    *compositionRun // that the step is part of
 	id      string
 	board   team.Board
-	limit   int // the members that run at once
+	journal team.Journal // of a board that is the run's own, or nil
+	pauses  int          // the times the team has waited for a decision before
+	limit   int          // the members that run at once
 
 	mu      sync.Mutex
 	queue   []team.Due                    // the members to start, in the order they became due
 	running map[string]context.CancelFunc // by member ID
 	members map[string]*teamMember
-	gates   int              // the calls of the gate so far
-	output  json.RawMessage  // the last proposal the board took
-	causes  map[string]error // by the ID of the member that was lost, or "" for the team
-	broken  error            // why the team cannot be run on
+	numbers map[string]int           // of the last start of each member
+	decided map[string]*approvedCall // by the board's ID
+	working int                      // how many of decided run now
+	gated   json.RawMessage          // the output of a gate that was approved on the board and run elsewhere
+	work    sync.WaitGroup           // the calls of decided that run
+	ctx     context.Context          //nolint:containedctx // of the run, for those calls
+	joined  []string                 // the IDs of members, in the order they were first due
+	waiting []waitingCall            // for a decision
+	gates   int                      // the calls of the gate so far
+	output  json.RawMessage          // the last proposal the board took
+	causes  map[string]error         // by the ID of the member that was lost, or "" for the team
+	broken  error                    // why the team cannot be run on
+	record  TeamRecord
 
 	changed chan struct{}
 }
 
-// runTeam runs a team step.
-func (deps *CompositionExecutorDeps) runTeam(ctx context.Context, a *engine.Attempt) (json.RawMessage, error) {
+// runTeam runs a team step, or goes on with a team that waited.
+func (deps *CompositionExecutorDeps) runTeam(
+	ctx context.Context, run *compositionRun, a *engine.Attempt, answered *waitingCalls,
+) (json.RawMessage, error) {
+	if err := errors.Join(deps.checkTeamTools(), deps.checkGoal(a)); err != nil {
+		return nil, &stepInputError{err: err}
+	}
 	r := &teamRun{
-		attempt: a, id: deps.CallOrigin.StepAttempt, limit: deps.Limits.EffectiveTeamConcurrency(),
-		running: map[string]context.CancelFunc{}, members: map[string]*teamMember{}, causes: map[string]error{},
+		attempt: a, runs: run, id: deps.CallOrigin.StepAttempt, limit: deps.Limits.EffectiveTeamConcurrency(),
+		running: map[string]context.CancelFunc{}, members: map[string]*teamMember{},
+		numbers: map[string]int{}, decided: map[string]*approvedCall{}, ctx: ctx, causes: map[string]error{},
 		changed: make(chan struct{}, 1),
 	}
 	board := deps.TeamBoard
 	if board == nil {
-		board = team.NewBoard(team.NewMemoryJournal())
+		r.journal = team.NewMemoryJournal()
+		board = team.NewBoard(r.journal)
 	}
-	r.board = &notedBoard{Board: board, note: r.note}
+	if w, ok := board.(team.Watcher); ok {
+		r.board = board
+		defer w.Watch(r.id, r.note)()
+	} else {
+		r.board = &notedBoard{Board: board, note: r.note}
+	}
 	own := *deps
 	catalog, err := own.teamCatalog(r.board, board)
 	if err != nil {
@@ -64,10 +91,69 @@ func (deps *CompositionExecutorDeps) runTeam(ctx context.Context, a *engine.Atte
 	}
 	own.ToolCatalog, own.ToolCatalogSource = catalog, nil
 	r.deps = &own
-	if err := r.board.Create(ctx, r.id, r.config()); err != nil {
+	out, err := r.begin(ctx, answered)
+	r.keepRecord(ctx)
+	if !errors.As(err, new(*callsPendingError)) {
+		r.runs.giveUp(r.waiting, "the team ended without it")
+	}
+	return out, err
+}
+
+// begin makes the team, or has it as it was when it paused for answered, and runs it.
+func (r *teamRun) begin(ctx context.Context, answered *waitingCalls) (json.RawMessage, error) {
+	if answered == nil || answered.Team == nil {
+		if err := r.board.Create(ctx, r.id, r.config()); err != nil {
+			return nil, err
+		}
+		return r.run(ctx)
+	}
+	r.pauses = answered.Pause
+	if r.journal != nil {
+		if err := r.journal.Append(ctx, r.id, 0, answered.Team.Entries); err != nil {
+			return nil, err
+		}
+	}
+	if err := r.restore(ctx, answered); err != nil {
 		return nil, err
 	}
 	return r.run(ctx)
+}
+
+// checkTeamTools refuses tools of the host that a pack's own, or a team's, would be taken for.
+func (deps *CompositionExecutorDeps) checkTeamTools() error {
+	catalog := deps.catalog()
+	for _, name := range deps.TeamTools {
+		if strings.HasPrefix(name, composition.TeamToolPrefix) || catalog != nil && catalog.HasPackTool(name) {
+			return fmt.Errorf("the host's tool %q for teams has a name that the pack or the runtime uses", name)
+		}
+	}
+	return nil
+}
+
+// checkGoal checks the goal against the prompt of every role, before any member starts.
+func (deps *CompositionExecutorDeps) checkGoal(a *engine.Attempt) error {
+	for _, role := range a.Step.Roles {
+		cfg, err := deps.PromptRegistry.LoadConfig(role)
+		if err != nil {
+			return fmt.Errorf("role %q: %w", role, err)
+		}
+		filled, _, err := bindStepInput(&composition.Step{Input: a.Step.Goal}, cfg.Spec.Variables, a.Input)
+		if err != nil {
+			return fmt.Errorf("role %q: %w", role, err)
+		}
+		vars := maps.Clone(deps.BaseVariables)
+		if vars == nil {
+			vars = map[string]string{}
+		}
+		if deps.ParentTurnState != nil {
+			maps.Copy(vars, deps.ParentTurnState.Variables)
+		}
+		maps.Copy(vars, filled)
+		if _, err := deps.PromptRegistry.LoadTemplate(role, vars, ""); err != nil {
+			return fmt.Errorf("role %q: %w", role, err)
+		}
+	}
+	return nil
 }
 
 // teamCatalog is the session's catalog with the team's tools on noted, which is what the
@@ -140,9 +226,20 @@ func (r *teamRun) note(cmd *team.Command, res *team.Result) {
 	if res.Gate {
 		r.output = cmd.Output
 	}
+	r.record.note(cmd, res)
+	if cmd.Kind == team.DoStart && res.Number > 0 {
+		r.numbers[cmd.Member] = max(r.numbers[cmd.Member], res.Number)
+	}
+	if cmd.Kind == team.DoDecide && cmd.Target != "" && res.Refused == "" && cmd.Decision.Runs() {
+		r.runDecided(cmd.Target)
+	}
 	r.enqueue(res.Wake)
+	by := cmd.Member
+	if cmd.Kind.ByHost() {
+		by = "" // it is whom the host does it to
+	}
 	for i := range res.Stop {
-		if stop := r.running[res.Stop[i].ID]; stop != nil && res.Stop[i].ID != cmd.Member {
+		if stop := r.running[res.Stop[i].ID]; stop != nil && res.Stop[i].ID != by {
 			stop()
 		}
 	}
@@ -157,6 +254,10 @@ func (r *teamRun) enqueue(due []team.Due) {
 		if d.Member == "" {
 			continue
 		}
+		if !slices.Contains(r.joined, d.Member) {
+			r.joined = append(r.joined, d.Member)
+		}
+		r.record.member(d.Member, d.Role)
 		if i := slices.IndexFunc(r.queue, same); i >= 0 {
 			r.queue[i].Number = max(r.queue[i].Number, d.Number)
 			continue
@@ -175,10 +276,14 @@ func (r *teamRun) wake() {
 
 func (r *teamRun) run(ctx context.Context) (json.RawMessage, error) {
 	ctx, stop := context.WithCancel(ctx)
+	r.mu.Lock()
+	r.ctx = ctx
+	r.mu.Unlock()
 	var members sync.WaitGroup
 	defer func() {
 		stop()
 		members.Wait()
+		r.work.Wait()
 	}()
 	for {
 		end, err := r.ended(ctx)
@@ -187,12 +292,17 @@ func (r *teamRun) run(ctx context.Context) (json.RawMessage, error) {
 			return nil, r.abandon(ctx, err)
 		case end != nil:
 			members.Wait() // what they spent counts, and what they did
+			stop()
+			r.work.Wait()
 			if err := r.failure(); err != nil {
 				return nil, err // the last reply was not handed over
 			}
 			return r.outcome(ctx, end)
 		}
 		if err := r.launch(ctx, &members); err != nil {
+			if errors.As(err, new(*callsPendingError)) && ctx.Err() == nil {
+				return nil, err // the team waits: it has not ended
+			}
 			return nil, r.abandon(ctx, err)
 		}
 		select {
@@ -222,15 +332,37 @@ func (r *teamRun) failure() error {
 func (r *teamRun) abandon(ctx context.Context, why error) error {
 	kind := team.EndFailed
 	if err := ctx.Err(); err != nil {
+		if r.pauses > 0 {
+			defer r.interrupted(context.WithoutCancel(ctx)) // it can be gone on with from where it waited
+		}
 		kind, why = team.EndCanceled, err
 		if cause := context.Cause(ctx); !errors.Is(cause, err) {
 			why = errors.Join(err, cause)
+		}
+		if r.pauses > 0 {
+			return why
 		}
 	}
 	_, _ = r.board.Apply(context.WithoutCancel(ctx), r.id, &team.Command{
 		ID: r.id + "/end", Kind: team.DoEnd, End: &team.End{Kind: kind, Reason: why.Error()},
 	}) // the step fails with why, whether or not the board can keep it
 	return why
+}
+
+// interrupted has the members that ran be due again.
+func (r *teamRun) interrupted(ctx context.Context) {
+	r.mu.Lock()
+	var cut []team.Member
+	for id := range r.running {
+		cut = append(cut, team.Member{ID: id, Number: r.numbers[id]})
+	}
+	r.mu.Unlock()
+	for _, m := range cut {
+		_, _ = r.board.Apply(ctx, r.id, &team.Command{
+			ID:   fmt.Sprintf("%s/cut-%s-%d", r.id, m.ID, m.Number),
+			Kind: team.DoGone, Member: m.ID, Number: m.Number, Reason: "the turn was canceled",
+		}) // or its host reports it
+	}
 }
 
 // tell gives the board a command of the runner's own, for what why did. The team cannot be
@@ -269,7 +401,9 @@ func (r *teamRun) launch(ctx context.Context, members *sync.WaitGroup) error {
 			return err
 		}
 		if len(due) == 0 {
-			return errTeamWaits
+			if err := r.pause(ctx); err != nil {
+				return err
+			}
 		}
 		r.enqueue(due)
 	}
@@ -351,6 +485,7 @@ func endsTeam(err error) bool {
 
 // outcome is the step's, by how the team ended.
 func (r *teamRun) outcome(ctx context.Context, end *team.End) (json.RawMessage, error) {
+	r.readRecord(ctx, end)
 	_, _ = r.board.Apply(context.WithoutCancel(ctx), r.id, &team.Command{
 		ID: r.id + "/resumed", Kind: team.DoResumed,
 	}) // it only tells the board that it can forget the team

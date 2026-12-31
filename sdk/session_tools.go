@@ -153,6 +153,8 @@ func (c *Conversation) runtimeCapabilities() []capability.Capability {
 			out = append(out, typed.runtimeCapability())
 		case *A2ACapability:
 			out = append(out, typed.runtimeCapability())
+		case *TeamCapability:
+			out = append(out, typed.runtimeCapability())
 		}
 	}
 	ensureProviderPool(c.config)

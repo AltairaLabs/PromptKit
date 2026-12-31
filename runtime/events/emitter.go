@@ -19,6 +19,17 @@ type Emitter struct {
 	sessionID      string
 	conversationID string
 	userID         string
+	madeBy         *types.CallMaker
+}
+
+// For returns an emitter like e whose events are of a composition step's work (Event.MadeBy).
+func (e *Emitter) For(by *types.CallMaker) *Emitter {
+	if e == nil {
+		return nil
+	}
+	own := *e
+	own.madeBy = by
+	return &own
 }
 
 // NewEmitter creates a new event emitter.
@@ -84,6 +95,7 @@ func (e *Emitter) emit(eventType EventType, data EventData) {
 		SessionID:      e.sessionID,
 		ConversationID: e.conversationID,
 		UserID:         e.userID,
+		MadeBy:         e.madeBy,
 		Data:           data,
 	})
 }
@@ -108,6 +120,7 @@ func (e *Emitter) emitCtx(ctx context.Context, eventType EventType, data EventDa
 		SessionID:      e.sessionID,
 		ConversationID: e.conversationID,
 		UserID:         e.userID,
+		MadeBy:         e.madeBy,
 		Data:           data,
 		SpanContext:    sc,
 	}

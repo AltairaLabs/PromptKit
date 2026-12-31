@@ -155,8 +155,8 @@ func TestWhoIsOfferedWhat(t *testing.T) {
 
 func TestPostAndRead(t *testing.T) {
 	f := newFixture(t, nil)
-	got := f.ok(workerID, PostTool, `{"type":"question","body":"Which host?"}`)
-	assert.Equal(t, map[string]any{"post": "worker-1/post-1"}, got)
+	got := f.ok(workerID, PostTool, `{"type":"question","body":"Which host?","cites":[]}`)
+	assert.Equal(t, map[string]any{"post_id": "worker-1/post-1"}, got)
 	f.ok(leadID, PostTool, `{"type":"finding","body":"Host A.","cites":[{"kind":"post","id":"worker-1/post-1"}]}`)
 	assert.Equal(t, []team.Cite{{Kind: team.CitePost, ID: "worker-1/post-1"}}, f.post("lead-1/post-1").Cites)
 	assert.Equal(t, map[string]any{"more": false, "posts": []any{
@@ -177,14 +177,14 @@ func TestPostAndRead(t *testing.T) {
 	assert.Equal(t, []string{"lead-1/post-1"}, ids(ReadTool, `{"ids":["lead-1/post-1"]}`))
 	assert.Equal(t, []string{"lead-1/post-1"}, ids(SearchTool, `{"text":"host a"}`))
 	assert.Empty(t, ids(SearchTool, `{"text":"host","types":["task"]}`))
-	f.refused("cite", workerID, PostTool, `{"type":"fact","body":"Full."}`)
-	f.refused("args_invalid", workerID, PostTool, `{"type":"notice","body":"Full."}`)
+	f.refused("cite", workerID, PostTool, `{"type":"fact","body":"Full.","cites":[]}`)
+	f.refused("args_invalid", workerID, PostTool, `{"type":"notice","body":"Full.","cites":[]}`)
 }
 
 func TestALongBoardIsReadInParts(t *testing.T) {
 	f := newFixture(t, nil)
 	for range DefaultLimit + 1 {
-		f.ok(workerID, PostTool, `{"type":"question","body":"?"}`)
+		f.ok(workerID, PostTool, `{"type":"question","body":"?","cites":[]}`)
 	}
 	first := f.ok(leadID, ReadTool, `{}`)
 	assert.Len(t, first["posts"], DefaultLimit)
@@ -199,14 +199,14 @@ func TestALongBoardIsReadInParts(t *testing.T) {
 
 func TestRevise(t *testing.T) {
 	f := newFixture(t, nil)
-	f.ok(workerID, PostTool, `{"type":"question","body":"Which host?"}`)
+	f.ok(workerID, PostTool, `{"type":"question","body":"Which host?","cites":[]}`)
 	const id = "worker-1/post-1"
-	f.ok(workerID, ReviseTool, `{"post":"`+id+`","body":"Which disk?"}`)
+	f.ok(workerID, ReviseTool, `{"post_id":"`+id+`","body":"Which disk?"}`)
 	assert.Equal(t, "Which disk?", f.post(id).Body)
-	f.refused("only its author", leadID, ReviseTool, `{"post":"`+id+`","withdraw":true}`)
-	f.refused("body", workerID, ReviseTool, `{"post":"`+id+`"}`)
-	f.refused("not both", workerID, ReviseTool, `{"post":"`+id+`","withdraw":true,"body":"New."}`)
-	f.ok(workerID, ReviseTool, `{"post":"`+id+`","withdraw":true,"reason":"Answered."}`)
+	f.refused("only its author", leadID, ReviseTool, `{"post_id":"`+id+`","withdraw":true}`)
+	f.refused("body", workerID, ReviseTool, `{"post_id":"`+id+`"}`)
+	f.refused("not both", workerID, ReviseTool, `{"post_id":"`+id+`","withdraw":true,"body":"New."}`)
+	f.ok(workerID, ReviseTool, `{"post_id":"`+id+`","withdraw":true,"reason":"Answered."}`)
 	assert.True(t, f.post(id).Withdrawn)
 	read := f.ok(leadID, ReadTool, `{}`)["posts"].([]any)[0].(map[string]any)
 	assert.Equal(t, true, read["withdrawn"])
@@ -215,41 +215,41 @@ func TestRevise(t *testing.T) {
 
 func TestTasks(t *testing.T) {
 	f := newFixture(t, nil)
-	f.ok(leadID, PostTool, `{"type":"task","body":"Check the disk."}`)
+	f.ok(leadID, PostTool, `{"type":"task","body":"Check the disk.","cites":[]}`)
 	const id = "lead-1/post-1"
-	f.ok(workerID, ClaimTool, `{"task":"`+id+`"}`)
+	f.ok(workerID, ClaimTool, `{"task_id":"`+id+`"}`)
 	assert.Equal(t, workerID, f.post(id).Holder)
 	read := f.ok(leadID, ReadTool, `{}`)["posts"].([]any)[0].(map[string]any)
 	assert.Equal(t, []any{"claimed", workerID}, []any{read["status"], read["holder"]})
-	f.refused("holds it", leadID, CloseTool, `{"task":"`+id+`","outcome":"done"}`)
-	f.ok(workerID, CloseTool, `{"task":"`+id+`","outcome":"dropped"}`)
+	f.refused("holds it", leadID, CloseTool, `{"task_id":"`+id+`","outcome":"done"}`)
+	f.ok(workerID, CloseTool, `{"task_id":"`+id+`","outcome":"dropped"}`)
 	assert.Equal(t, team.TaskDropped, f.post(id).Status)
 }
 
 func TestOrganizing(t *testing.T) {
 	f := newFixture(t, nil)
-	assert.Equal(t, map[string]any{"task": "lead-1/post-1"},
-		f.ok(leadID, AssignTool, `{"member":"worker-1","body":"Check the disk."}`))
+	assert.Equal(t, map[string]any{"task_id": "lead-1/post-1"},
+		f.ok(leadID, AssignTool, `{"member":"worker-1","task":"Check the disk."}`))
 	assert.Equal(t, workerID, f.post("lead-1/post-1").Holder)
-	open := f.ok(leadID, PostTool, `{"type":"task","body":"Check the network."}`)["post"].(string)
-	assert.Equal(t, map[string]any{"task": open},
-		f.ok(leadID, AssignTool, `{"member":"worker-1","task":"`+open+`"}`))
+	open := f.ok(leadID, PostTool, `{"type":"task","body":"Check the network.","cites":[]}`)["post_id"].(string)
+	assert.Equal(t, map[string]any{"task_id": open},
+		f.ok(leadID, AssignTool, `{"member":"worker-1","task_id":"`+open+`"}`))
 	assert.Equal(t, workerID, f.post(open).Holder)
-	f.refused("not both", leadID, AssignTool, `{"member":"worker-1","task":"x","body":"y"}`)
-	f.refused("body", leadID, AssignTool, `{"member":"worker-1"}`)
+	f.refused("not both", leadID, AssignTool, `{"member":"worker-1","task":"x","task_id":"y"}`)
+	f.refused("no task", leadID, AssignTool, `{"member":"worker-1"}`)
 
 	assert.Equal(t, map[string]any{"members": []any{"worker-2", "worker-3"}},
 		f.ok(leadID, AddTool, `{"role":"worker","count":2,"tasks":["Check the logs."]}`))
 	f.refused("not a role", leadID, AddTool, `{"role":"writer"}`)
 	f.ok(leadID, RetireTool, `{"member":"worker-1"}`)
-	_, err := f.call(workerID, PostTool, `{"type":"question","body":"?"}`)
+	_, err := f.call(workerID, PostTool, `{"type":"question","body":"?","cites":[]}`)
 	assert.ErrorContains(t, err, "no longer in the team")
 }
 
 func TestWaitPausesNobodyItself(t *testing.T) {
 	f := newFixture(t, nil)
 	assert.Equal(t, map[string]any{"waiting": true}, f.ok(leadID, WaitTool, `{}`))
-	f.ok(leadID, PostTool, `{"type":"question","body":"It still runs."}`)
+	f.ok(leadID, PostTool, `{"type":"question","body":"It still runs.","cites":[]}`)
 }
 
 func TestFinish(t *testing.T) {
@@ -258,7 +258,7 @@ func TestFinish(t *testing.T) {
 	end, err := f.board.Ended(t.Context(), teamID)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"answer":"disk"}`, string(end.Output))
-	_, err = f.call(leadID, PostTool, `{"type":"question","body":"?"}`)
+	_, err = f.call(leadID, PostTool, `{"type":"question","body":"?","cites":[]}`)
 	assert.ErrorContains(t, err, team.ErrEnded.Error())
 
 	gated := newFixture(t, func(c *team.Config) { c.Gated = true })
@@ -297,12 +297,12 @@ func TestFinishTakesTheTeamsOutputOnly(t *testing.T) {
 func TestACallThatIsSentAgainCountsOnce(t *testing.T) {
 	f := newFixture(t, nil)
 	for range 2 {
-		got, err := f.callAs("same", workerID, PostTool, `{"type":"question","body":"?"}`)
+		got, err := f.callAs("same", workerID, PostTool, `{"type":"question","body":"?","cites":[]}`)
 		require.NoError(t, err)
-		assert.Equal(t, map[string]any{"post": "worker-1/post-1"}, got)
+		assert.Equal(t, map[string]any{"post_id": "worker-1/post-1"}, got)
 	}
 	assert.Len(t, f.posts(), 1)
-	_, err := f.callAs("", workerID, PostTool, `{"type":"question","body":"?"}`)
+	_, err := f.callAs("", workerID, PostTool, `{"type":"question","body":"?","cites":[]}`)
 	assert.ErrorContains(t, err, "call key")
 }
 
@@ -319,7 +319,7 @@ func TestAnInstanceThatWasReplacedDoesNothing(t *testing.T) {
 	f := newFixture(t, nil)
 	f.number[workerID] = 0
 	for _, tool := range []string{ReadTool, ClaimTool} {
-		_, err := f.call(workerID, tool, `{"task":"x"}`)
+		_, err := f.call(workerID, tool, `{"task_id":"x"}`)
 		assert.ErrorContains(t, err, team.ErrStale.Error(), tool)
 	}
 }
@@ -366,7 +366,7 @@ func TestAHostExtendsTheTools(t *testing.T) {
 	f.overrides = []toolset.Override{{Name: PostTool, Patch: addPriority}, {Name: ReadTool, Patch: addPriority}}
 	entry, _ := f.toolset(workerID).Lookup(PostTool)
 	assert.Equal(t, "Post, as we do it here.", entry.Descriptor.Description)
-	f.ok(workerID, PostTool, `{"type":"question","body":"?","priority":"high"}`)
+	f.ok(workerID, PostTool, `{"type":"question","body":"?","priority":"high","cites":[]}`)
 	f.ok(workerID, ReadTool, `{"floor":2}`)
 	assert.Equal(t, []map[string]any{{"priority": "high"}, {"floor": 2.0}}, own.extras)
 	assert.Equal(t, map[string]any{"voted": true}, f.ok(workerID, "board__vote", `{}`), "every member has the board's own")

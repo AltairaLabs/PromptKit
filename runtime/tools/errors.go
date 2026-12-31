@@ -66,6 +66,10 @@ type PendingToolExecution struct {
 	StepAttempt string `json:"step_attempt,omitempty"`
 	// CallKey is the call's own key (CallOrigin.CallKey).
 	CallKey string `json:"call_key,omitempty"`
+	// Member is the member of a team that made the call, "worker-2" (RFC 0022), and
+	// Step the composition step that is the team. Both are empty outside a team.
+	Member string `json:"member,omitempty"`
+	Step   string `json:"step,omitempty"`
 }
 
 // ErrToolsPending is returned by the provider stage when one or more tool calls

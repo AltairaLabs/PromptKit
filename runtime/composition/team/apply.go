@@ -311,7 +311,8 @@ func (s *State) checkPost(p *NewPost, had ...Cite) error {
 	switch p.Type {
 	case Fact:
 		if len(p.Cites) == posts {
-			return refuse("a fact must cite a tool call, a file or a source that shows it")
+			return refuse("a fact must cite a tool call, a file or a source that shows it. " +
+				"Cite a tool call by the call_id that its result begins with")
 		}
 	case Finding:
 		if posts == 0 {
