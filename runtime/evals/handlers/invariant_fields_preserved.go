@@ -83,7 +83,8 @@ func (h *InvariantFieldsPreservedHandler) Eval(
 // filterCallArgs returns the Arguments maps for tool calls matching the given name.
 func filterCallArgs(records []evals.ToolCallRecord, tool string) []map[string]any {
 	var result []map[string]any
-	for _, tc := range records {
+	for i := range records {
+		tc := &records[i]
 		if tc.ToolName == tool {
 			result = append(result, tc.Arguments)
 		}

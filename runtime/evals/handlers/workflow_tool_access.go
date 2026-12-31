@@ -45,7 +45,8 @@ func (h *WorkflowToolAccessHandler) Eval(
 	turnState := buildTurnStateMap(evalCtx)
 
 	var violations []map[string]any
-	for _, tc := range evalCtx.ToolCalls {
+	for i := range evalCtx.ToolCalls {
+		tc := &evalCtx.ToolCalls[i]
 		state, ok := turnState[tc.TurnIndex]
 		if !ok {
 			// No state known for this turn — open policy.
@@ -162,7 +163,8 @@ func buildTurnStateMap(evalCtx *evals.EvalContext) map[int]string {
 
 	// Build timeline: determine state at each tool call's turn index.
 	// Collect all tool call turn indices we need to resolve.
-	for _, tc := range evalCtx.ToolCalls {
+	for i := range evalCtx.ToolCalls {
+		tc := &evalCtx.ToolCalls[i]
 		state := resolveStateAtTurn(parsed, tc.TurnIndex)
 		if state != "" {
 			turnState[tc.TurnIndex] = state
@@ -219,7 +221,8 @@ func fallbackState(evalCtx *evals.EvalContext) map[int]string {
 
 func constantState(evalCtx *evals.EvalContext, state string) map[int]string {
 	turnState := make(map[int]string)
-	for _, tc := range evalCtx.ToolCalls {
+	for i := range evalCtx.ToolCalls {
+		tc := &evalCtx.ToolCalls[i]
 		turnState[tc.TurnIndex] = state
 	}
 	return turnState

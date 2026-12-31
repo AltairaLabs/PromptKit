@@ -7,17 +7,18 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/packspec"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/inbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
@@ -289,6 +290,18 @@ type CompositionExecutorDeps struct {
 	// ToolCatalog.
 	ToolScope map[string]string
 
+	// TeamBoard has the boards of the composition's team steps (RFC 0022): one
+	// serves every team, each under an ID that no other execution has. Nil gives
+	// each execution of a team step a board in memory, for as long as it runs.
+	TeamBoard team.Board
+
+	// TeamReply, when set, is given what a member of a team replies, and the IDs
+	// of the messages of people (team.DoMessage) it was given since its last
+	// reply, before the member pauses. It gets a reply again when the instance
+	// was cut off before the pause was recorded: a message ID tells a repeat. An
+	// error stops the member as one that was cut off.
+	TeamReply func(ctx context.Context, r *TeamReply) error
+
 	// ToolCallRecorder, when set, is told of every tool call a step runs: a
 	// tool step's call, and each call an agent step's provider stage counts.
 	// The enclosing workflow's tool-call limit counts them, as it counts the
@@ -316,6 +329,11 @@ type CompositionExecutorDeps struct {
 	// run's steps included: ToolPolicy.MaxCostUSD bounds it. Nil in an executor a host
 	// builds with NewCompositionStepExecutor, where each step has the limit to itself.
 	spend *core.RunSpend
+
+	// member is the member of a team that the step is a turn of, or nil.
+	member *capability.TeamMember
+	// step is the path of the step that is run, for the record of its calls.
+	step string
 }
 
 // HoldRecorder keeps the calls a composition's steps hold for approval where an
@@ -465,7 +483,7 @@ func (deps CompositionExecutorDeps) callForStep(
 	if !errors.Is(err, engine.ErrStepPending) {
 		made := deps.toolStepCall(ctx, &call, res, err)
 		made.Gate, text = c.gate, made.Result
-		deps.collected.addCalls(made)
+		deps.collected.addCalls(deps.madeBy(made)...)
 	}
 	if err != nil {
 		return nil, "", fmt.Errorf("tool %q: %w", c.tool, err)
@@ -663,6 +681,7 @@ func (deps CompositionExecutorDeps) stepToolset(step *composition.Step) *toolset
 	// read now, so one registered after the session started is used.
 	return toolset.NewStepToolset(cat, toolset.StepInputs{
 		StepTools: step.Tools, Scope: deps.ToolScope, PromptTools: promptTools, UsePromptTools: usesPromptTools(step),
+		Member:          deps.member,
 		Blocked:         deps.blockedTools(step),
 		SessionMCPTools: deps.sessionMCPTools(), Executors: deps.ToolRegistry.Executors(),
 	})
@@ -678,7 +697,10 @@ func (deps CompositionExecutorDeps) blockedTools(step *composition.Step) []strin
 	if cfg, err := deps.PromptRegistry.LoadConfig(step.PromptTask); err == nil && cfg.Spec.ToolPolicy != nil {
 		blocked = append(blocked, cfg.Spec.ToolPolicy.Blocklist...)
 	}
-	return blocked
+	// The tools of a team are the runtime's: no list takes them from a member.
+	return slices.DeleteFunc(blocked, func(name string) bool {
+		return deps.member != nil && strings.HasPrefix(name, composition.TeamToolPrefix)
+	})
 }
 
 // sessionMCPTools returns the session's own MCP tools as they are now
@@ -759,14 +781,7 @@ func (deps CompositionExecutorDeps) execLLM(
 		return nil, nil, err
 	}
 
-	if attempt != nil {
-		cfg.HeldCallID = attempt.holds.name
-		// The rounds are numbered anew each time the step goes on.
-		cfg.CallPlace = strconv.Itoa(attempt.holds.pause) + "."
-		if n := gateRuns(attempt); n > 0 {
-			cfg.CallPlace += "g" + strconv.Itoa(n) + "."
-		}
-	}
+	attempt.configure(cfg)
 
 	policy := stepToolPolicy(step, deps.ToolPolicy, deps.Limits)
 	deps.narrowToPrompt(step, policy)
@@ -803,12 +818,12 @@ func (deps CompositionExecutorDeps) execLLM(
 	if res != nil {
 		// The step spent this and its calls presented these, whether or not
 		// the step then failed.
-		deps.collected.addFromMessages(newMessages(res.Messages, res.PendingTools))
+		deps.collect(newMessages(res.Messages, res.PendingTools))
 		deps.collected.addCost(core.MessagesCost(res.Messages))
 	}
 	// A turn that failed kept its messages to itself: its error has them, and
 	// what they cost.
-	deps.collected.addFromMessages(newMessages(core.FailedTurnMessages(err), nil))
+	deps.collect(newMessages(core.FailedTurnMessages(err), nil))
 	deps.collected.addCost(core.TurnCost(err))
 	// A caller cancel is silent in the sub-pipeline: it ends with whatever it
 	// produced, which may be nothing or a partial turn. Report the cancel

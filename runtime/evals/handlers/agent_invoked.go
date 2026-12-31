@@ -31,7 +31,8 @@ func (h *AgentInvokedHandler) Eval(
 	}
 
 	calledSet := make(map[string]bool)
-	for _, tc := range evalCtx.ToolCalls {
+	for i := range evalCtx.ToolCalls {
+		tc := &evalCtx.ToolCalls[i]
 		calledSet[tc.ToolName] = true
 	}
 

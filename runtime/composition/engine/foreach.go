@@ -202,7 +202,8 @@ func (e *Engine) runIteration(
 ) (any, error) {
 	inner := composition.InnerStep(step, identity)
 	switch inner.Kind {
-	case composition.KindPrompt, composition.KindAgent, composition.KindTool, composition.KindAwaitEvent:
+	case composition.KindPrompt, composition.KindAgent, composition.KindTool, composition.KindAwaitEvent,
+		composition.KindTeam:
 		return e.runLeaf(ctx, inner, scope, onFailure)
 	case composition.KindParallel:
 		out, _, err := withRetry(ctx, e.retryAttempts(inner), func(more bool) (any, error) {

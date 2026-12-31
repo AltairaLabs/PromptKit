@@ -62,7 +62,8 @@ func (v *toolCallView) sentResult() string {
 // viewsFromRecords converts ToolCallRecords to normalized views.
 func viewsFromRecords(records []evals.ToolCallRecord) []toolCallView {
 	views := make([]toolCallView, len(records))
-	for i, r := range records {
+	for i := range records {
+		r := &records[i]
 		views[i] = toolCallView{
 			Name:  r.ToolName,
 			Args:  r.Arguments,

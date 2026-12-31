@@ -28,6 +28,7 @@ Package types defines the shared data types of the runtime: messages and their c
 - [func NewMessageID\(\) string](<#NewMessageID>)
 - [func NormalizeRawMessage\(raw json.RawMessage\) json.RawMessage](<#NormalizeRawMessage>)
 - [type CallAnswer](<#CallAnswer>)
+- [type CallMaker](<#CallMaker>)
 - [type Caller](<#Caller>)
   - [func \(c Caller\) IsZero\(\) bool](<#Caller.IsZero>)
 - [type ChunkReader](<#ChunkReader>)
@@ -404,7 +405,7 @@ func HasOnlyTextContent(msg Message) bool
 HasOnlyTextContent returns true if the message contains only text \(no media\)
 
 <a name="IsReservedMetaKey"></a>
-## func [IsReservedMetaKey](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L423>)
+## func [IsReservedMetaKey](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L435>)
 
 ```go
 func IsReservedMetaKey(key string) bool
@@ -449,7 +450,7 @@ func MigrateToMultimodal(msg *Message)
 MigrateToMultimodal converts a legacy text\-only message to use the Parts structure.
 
 <a name="NewMessageID"></a>
-## func [NewMessageID](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L437>)
+## func [NewMessageID](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L449>)
 
 ```go
 func NewMessageID() string
@@ -458,7 +459,7 @@ func NewMessageID() string
 NewMessageID returns a new, random stable message id \(see MetaMessageID\).
 
 <a name="NormalizeRawMessage"></a>
-## func [NormalizeRawMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L585>)
+## func [NormalizeRawMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L597>)
 
 ```go
 func NormalizeRawMessage(raw json.RawMessage) json.RawMessage
@@ -482,6 +483,22 @@ type CallAnswer struct {
     // Limit names it (limits.ExhaustedLimit).
     Budget bool   `json:"budget,omitempty"`
     Limit  string `json:"limit,omitempty"`
+}
+```
+
+<a name="CallMaker"></a>
+## type [CallMaker](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L390-L397>)
+
+CallMaker is what made a tool call in a composition.
+
+```go
+type CallMaker struct {
+    // Step is the path of the step, "builds[api]".
+    Step string `json:"step"`
+    // Member is the member that made it in a step that is a team (RFC 0022), "worker-2",
+    // and Role the prompt the member runs. Both are empty in other steps.
+    Member string `json:"member,omitempty"`
+    Role   string `json:"role,omitempty"`
 }
 ```
 
@@ -821,7 +838,7 @@ func (cp *ContentPart) Validate() error
 Validate checks if the ContentPart is valid
 
 <a name="CostInfo"></a>
-## type [CostInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L612-L634>)
+## type [CostInfo](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L624-L646>)
 
 CostInfo tracks token usage and associated costs for LLM operations. All cost values are in USD. Used for both individual messages and aggregated tracking.
 
@@ -888,7 +905,7 @@ $0.018 total (1000 in / 500 out)
 </details>
 
 <a name="CostInfo.CacheWriteTokens"></a>
-### func \(\*CostInfo\) [CacheWriteTokens](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L644>)
+### func \(\*CostInfo\) [CacheWriteTokens](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L656>)
 
 ```go
 func (c *CostInfo) CacheWriteTokens() int
@@ -897,7 +914,7 @@ func (c *CostInfo) CacheWriteTokens() int
 CacheWriteTokens returns the input tokens the call wrote to the provider's prompt cache, as the provider reported them: Claude's cache\_creation\_input\_tokens, for one. Zero for a nil CostInfo or a provider that reports no cache writes. Cache writes are not part of InputTokens.
 
 <a name="CostLineItem"></a>
-## type [CostLineItem](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L654-L661>)
+## type [CostLineItem](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L666-L673>)
 
 CostLineItem is one row of a cost breakdown, suitable for surfacing in reports. Carries provider \+ capability tags so consumers can group across the conversation without re\-deriving them.
 
@@ -1021,7 +1038,7 @@ Validate checks if the MediaContent is valid.
 At least one of Data, FilePath, URL or StorageReference must be set, and MIMEType must be non\-empty. Data \+ FilePath is permitted: Data is the canonical bytes and FilePath is an origin hint. URL is mutually exclusive with both Data and FilePath: a URL refers to an external resource that is not carried inline.
 
 <a name="MediaItemSummary"></a>
-## type [MediaItemSummary](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L952-L960>)
+## type [MediaItemSummary](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L964-L972>)
 
 MediaItemSummary provides details about a single media item in a message.
 
@@ -1038,7 +1055,7 @@ type MediaItemSummary struct {
 ```
 
 <a name="MediaSummary"></a>
-## type [MediaSummary](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L941-L949>)
+## type [MediaSummary](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L953-L961>)
 
 MediaSummary provides a high\-level overview of media content in a message. This is included in JSON output to make multimodal messages more observable.
 
@@ -1127,7 +1144,7 @@ func ConvertTextToMultimodal(role, content string) Message
 ConvertTextToMultimodal is a convenience function that creates a multimodal message from a role and text content. This helps with code migration.
 
 <a name="EnsureMessageID"></a>
-### func [EnsureMessageID](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L444>)
+### func [EnsureMessageID](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L456>)
 
 ```go
 func EnsureMessageID(msg Message) Message
@@ -1136,7 +1153,7 @@ func EnsureMessageID(msg Message) Message
 EnsureMessageID returns msg carrying a stable id: msg itself when it has one \(ID\), otherwise a copy with a new, random id under MetaMessageID. The copy gets its own Meta map, so the id never reaches another holder of msg's Meta.
 
 <a name="ExcludeInterrupted"></a>
-### func [ExcludeInterrupted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L755>)
+### func [ExcludeInterrupted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L767>)
 
 ```go
 func ExcludeInterrupted(msgs []Message) []Message
@@ -1147,7 +1164,7 @@ ExcludeInterrupted returns msgs without interrupted replies, for any path that s
 What a caller heard of a spoken reply they cut off \(IsHeardPrefix\) is kept: it was said, so the model goes on from it, as a realtime model goes on from the reply its provider truncated to what was heard.
 
 <a name="NewAssistantMessage"></a>
-### func [NewAssistantMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L905>)
+### func [NewAssistantMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L917>)
 
 ```go
 func NewAssistantMessage(content string) Message
@@ -1156,7 +1173,7 @@ func NewAssistantMessage(content string) Message
 NewAssistantMessage creates an assistant message with text content.
 
 <a name="NewMultimodalMessage"></a>
-### func [NewMultimodalMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L932>)
+### func [NewMultimodalMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L944>)
 
 ```go
 func NewMultimodalMessage(role string, parts []ContentPart) Message
@@ -1200,7 +1217,7 @@ parts: 2
 </details>
 
 <a name="NewSystemMessage"></a>
-### func [NewSystemMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L910>)
+### func [NewSystemMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L922>)
 
 ```go
 func NewSystemMessage(content string) Message
@@ -1209,7 +1226,7 @@ func NewSystemMessage(content string) Message
 NewSystemMessage creates a system message with text content.
 
 <a name="NewTextMessage"></a>
-### func [NewTextMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L892>)
+### func [NewTextMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L904>)
 
 ```go
 func NewTextMessage(role, content string) Message
@@ -1247,7 +1264,7 @@ user -> Hello!
 </details>
 
 <a name="NewToolResultMessage"></a>
-### func [NewToolResultMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L921>)
+### func [NewToolResultMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L933>)
 
 ```go
 func NewToolResultMessage(result MessageToolResult) Message
@@ -1258,7 +1275,7 @@ NewToolResultMessage creates a properly normalized tool result message. This ens
 IMPORTANT: Always use this constructor instead of directly creating Message\{Role: "tool", ToolResult: ...\} to avoid Content/ToolResult.Parts synchronization issues.
 
 <a name="NewUserMessage"></a>
-### func [NewUserMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L900>)
+### func [NewUserMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L912>)
 
 ```go
 func NewUserMessage(content string) Message
@@ -1267,7 +1284,7 @@ func NewUserMessage(content string) Message
 NewUserMessage creates a user message with text content.
 
 <a name="StripReasoning"></a>
-### func [StripReasoning](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L731>)
+### func [StripReasoning](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L743>)
 
 ```go
 func StripReasoning(msgs []Message) []Message
@@ -1276,7 +1293,7 @@ func StripReasoning(msgs []Message) []Message
 StripReasoning returns copies of msgs with Reasoning cleared, for persistence or export paths that must not retain model reasoning \(the default behavior; see Message.Reasoning\). The input slice and its messages are not mutated.
 
 <a name="Message.AddAudioPart"></a>
-### func \(\*Message\) [AddAudioPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L854>)
+### func \(\*Message\) [AddAudioPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L866>)
 
 ```go
 func (m *Message) AddAudioPart(filePath string) error
@@ -1285,7 +1302,7 @@ func (m *Message) AddAudioPart(filePath string) error
 AddAudioPart adds an audio content part from a file path
 
 <a name="Message.AddDocumentPart"></a>
-### func \(\*Message\) [AddDocumentPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L874>)
+### func \(\*Message\) [AddDocumentPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L886>)
 
 ```go
 func (m *Message) AddDocumentPart(filePath string) error
@@ -1294,7 +1311,7 @@ func (m *Message) AddDocumentPart(filePath string) error
 AddDocumentPart adds a document content part from a file path
 
 <a name="Message.AddImagePart"></a>
-### func \(\*Message\) [AddImagePart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L839>)
+### func \(\*Message\) [AddImagePart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L851>)
 
 ```go
 func (m *Message) AddImagePart(filePath string, detail *string) error
@@ -1303,7 +1320,7 @@ func (m *Message) AddImagePart(filePath string, detail *string) error
 AddImagePart adds an image content part from a file path
 
 <a name="Message.AddImagePartFromURL"></a>
-### func \(\*Message\) [AddImagePartFromURL](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L849>)
+### func \(\*Message\) [AddImagePartFromURL](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L861>)
 
 ```go
 func (m *Message) AddImagePartFromURL(url string, detail *string)
@@ -1312,7 +1329,7 @@ func (m *Message) AddImagePartFromURL(url string, detail *string)
 AddImagePartFromURL adds an image content part from a URL
 
 <a name="Message.AddPart"></a>
-### func \(\*Message\) [AddPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L826>)
+### func \(\*Message\) [AddPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L838>)
 
 ```go
 func (m *Message) AddPart(part ContentPart)
@@ -1321,7 +1338,7 @@ func (m *Message) AddPart(part ContentPart)
 AddPart adds a content part to the message. If this is the first part added, it clears the legacy Content field.
 
 <a name="Message.AddTextPart"></a>
-### func \(\*Message\) [AddTextPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L834>)
+### func \(\*Message\) [AddTextPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L846>)
 
 ```go
 func (m *Message) AddTextPart(text string)
@@ -1330,7 +1347,7 @@ func (m *Message) AddTextPart(text string)
 AddTextPart adds a text content part to the message
 
 <a name="Message.AddVideoPart"></a>
-### func \(\*Message\) [AddVideoPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L864>)
+### func \(\*Message\) [AddVideoPart](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L876>)
 
 ```go
 func (m *Message) AddVideoPart(filePath string) error
@@ -1366,7 +1383,7 @@ func (m *Message) GateCalls() []string
 GateCalls returns the IDs of the tool calls of this message, which pauses a composition, that are of a step's exit gate \(RFC 0021\): the runtime made them, not a model.
 
 <a name="Message.GetContent"></a>
-### func \(\*Message\) [GetContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L698>)
+### func \(\*Message\) [GetContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L710>)
 
 ```go
 func (m *Message) GetContent() string
@@ -1375,7 +1392,7 @@ func (m *Message) GetContent() string
 GetContent returns the content of the message. This is the recommended way to access message content as it handles all cases: 1. For tool messages \(Role="tool"\) with a ToolResult: returns ToolResult.GetTextContent\(\) 2. For multimodal messages: returns concatenated text parts 3. For legacy messages: returns the Content field
 
 <a name="Message.HasMediaContent"></a>
-### func \(\*Message\) [HasMediaContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L800>)
+### func \(\*Message\) [HasMediaContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L812>)
 
 ```go
 func (m *Message) HasMediaContent() bool
@@ -1384,7 +1401,7 @@ func (m *Message) HasMediaContent() bool
 HasMediaContent returns true if the message contains any media \(image, audio, video, document\)
 
 <a name="Message.ID"></a>
-### func \(\*Message\) [ID](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L428>)
+### func \(\*Message\) [ID](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L440>)
 
 ```go
 func (m *Message) ID() string
@@ -1393,7 +1410,7 @@ func (m *Message) ID() string
 ID returns the message's stable id \(MetaMessageID\), or "" when it has none.
 
 <a name="Message.IsHeardPrefix"></a>
-### func \(\*Message\) [IsHeardPrefix](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L779>)
+### func \(\*Message\) [IsHeardPrefix](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L791>)
 
 ```go
 func (m *Message) IsHeardPrefix() bool
@@ -1402,7 +1419,7 @@ func (m *Message) IsHeardPrefix() bool
 IsHeardPrefix reports whether m is what a caller heard of a spoken reply they cut off: an interrupted reply whose text was truncated to what had played \(Meta MetaHeardPrefix\), with no tool calls. A reply whose playback was cut but whose text was not \(a realtime reply: playout\_cut alone\) is not: much of its text was never heard.
 
 <a name="Message.IsInterrupted"></a>
-### func \(\*Message\) [IsInterrupted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L742>)
+### func \(\*Message\) [IsInterrupted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L754>)
 
 ```go
 func (m *Message) IsInterrupted() bool
@@ -1411,7 +1428,7 @@ func (m *Message) IsInterrupted() bool
 IsInterrupted reports whether m is a partial reply kept from a stream that failed before the model finished \(see FinishReasonInterrupted\).
 
 <a name="Message.IsMultimodal"></a>
-### func \(\*Message\) [IsMultimodal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L795>)
+### func \(\*Message\) [IsMultimodal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L807>)
 
 ```go
 func (m *Message) IsMultimodal() bool
@@ -1420,7 +1437,7 @@ func (m *Message) IsMultimodal() bool
 IsMultimodal returns true if the message contains multimodal content \(Parts\)
 
 <a name="Message.LeavesModelContext"></a>
-### func \(\*Message\) [LeavesModelContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L790>)
+### func \(\*Message\) [LeavesModelContext](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L802>)
 
 ```go
 func (m *Message) LeavesModelContext() bool
@@ -1429,7 +1446,7 @@ func (m *Message) LeavesModelContext() bool
 LeavesModelContext reports whether m is left out of history sent back to a model \(ExcludeInterrupted\): an interrupted reply that is not what a caller heard of it.
 
 <a name="Message.MarshalJSON"></a>
-### func \(Message\) [MarshalJSON](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L967>)
+### func \(Message\) [MarshalJSON](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L979>)
 
 ```go
 func (m Message) MarshalJSON() ([]byte, error)
@@ -1438,7 +1455,7 @@ func (m Message) MarshalJSON() ([]byte, error)
 MarshalJSON implements custom JSON marshaling for Message. This enhances the output by: 1. Populating the Content field with a human\-readable summary when Parts exist 2. Adding a MediaSummary field for observability of multimodal content 3. Omitting Content field when ToolResult is present to avoid duplication
 
 <a name="Message.Metadata"></a>
-### func \(\*Message\) [Metadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L461>)
+### func \(\*Message\) [Metadata](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L473>)
 
 ```go
 func (m *Message) Metadata() map[string]any
@@ -1447,7 +1464,7 @@ func (m *Message) Metadata() map[string]any
 Metadata returns a copy of the metadata an application attached to the message \(see MetaMessageMetadata\), or nil when there is none. The copy is deep, so changing it never changes the message, or any other holder of the message's Meta.
 
 <a name="Message.ModelContent"></a>
-### func \(\*Message\) [ModelContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L721>)
+### func \(\*Message\) [ModelContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L733>)
 
 ```go
 func (m *Message) ModelContent() string
@@ -1456,7 +1473,7 @@ func (m *Message) ModelContent() string
 ModelContent returns the content of the message as the model is sent it: what context compaction folded it to \(MetaCompacted\), or GetContent when it was not folded.
 
 <a name="Message.NestedToolCalls"></a>
-### func \(\*Message\) [NestedToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L390>)
+### func \(\*Message\) [NestedToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L402>)
 
 ```go
 func (m *Message) NestedToolCalls() []NestedToolCall
@@ -1483,7 +1500,7 @@ func (m *Message) SetGateCalls(ids []string)
 SetGateCalls records the IDs GateCalls returns.
 
 <a name="Message.SetMultimodalContent"></a>
-### func \(\*Message\) [SetMultimodalContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L819>)
+### func \(\*Message\) [SetMultimodalContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L831>)
 
 ```go
 func (m *Message) SetMultimodalContent(parts []ContentPart)
@@ -1492,7 +1509,7 @@ func (m *Message) SetMultimodalContent(parts []ContentPart)
 SetMultimodalContent sets the message content to multimodal parts. This clears the legacy Content field.
 
 <a name="Message.SetNestedToolCalls"></a>
-### func \(\*Message\) [SetNestedToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L400>)
+### func \(\*Message\) [SetNestedToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L412>)
 
 ```go
 func (m *Message) SetNestedToolCalls(calls []NestedToolCall)
@@ -1501,7 +1518,7 @@ func (m *Message) SetNestedToolCalls(calls []NestedToolCall)
 SetNestedToolCalls records the calls NestedToolCalls returns.
 
 <a name="Message.SetTextContent"></a>
-### func \(\*Message\) [SetTextContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L812>)
+### func \(\*Message\) [SetTextContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L824>)
 
 ```go
 func (m *Message) SetTextContent(text string)
@@ -1519,7 +1536,7 @@ func (m *Message) TakeCallAnswer() *CallAnswer
 TakeCallAnswer returns the CallAnswer of a tool result message, or nil when it has none, and leaves the message what may be stored of it.
 
 <a name="Message.UnmarshalJSON"></a>
-### func \(\*Message\) [UnmarshalJSON](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L1002>)
+### func \(\*Message\) [UnmarshalJSON](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L1014>)
 
 ```go
 func (m *Message) UnmarshalJSON(data []byte) error
@@ -1537,7 +1554,7 @@ func (m *Message) WaitingSteps() []WaitingStep
 WaitingSteps returns the steps the composition this message pauses waits for.
 
 <a name="MessageToolCall"></a>
-## type [MessageToolCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L497-L508>)
+## type [MessageToolCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L509-L520>)
 
 MessageToolCall represents a request to call a tool within a Message. The Args field contains the JSON\-encoded arguments for the tool.
 
@@ -1557,7 +1574,7 @@ type MessageToolCall struct {
 ```
 
 <a name="MessageToolCall.MarshalJSON"></a>
-### func \(MessageToolCall\) [MarshalJSON](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L594>)
+### func \(MessageToolCall\) [MarshalJSON](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L606>)
 
 ```go
 func (mtc MessageToolCall) MarshalJSON() ([]byte, error)
@@ -1566,7 +1583,7 @@ func (mtc MessageToolCall) MarshalJSON() ([]byte, error)
 MarshalJSON ensures Args is always valid JSON \(empty \-\> \{\}\). A tool call with no arguments must never crash request building or result persistence.
 
 <a name="MessageToolResult"></a>
-## type [MessageToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L512-L527>)
+## type [MessageToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L524-L539>)
 
 MessageToolResult represents the result of a tool execution in a Message. When embedded in Message, the Message.Role should be "tool".
 
@@ -1590,7 +1607,7 @@ type MessageToolResult struct {
 ```
 
 <a name="NewTextToolResult"></a>
-### func [NewTextToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L554>)
+### func [NewTextToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L566>)
 
 ```go
 func NewTextToolResult(id, name, text string) MessageToolResult
@@ -1599,7 +1616,7 @@ func NewTextToolResult(id, name, text string) MessageToolResult
 NewTextToolResult creates a MessageToolResult with text\-only content. This is the most common case and should be used everywhere that would otherwise set a text string Content.
 
 <a name="MessageToolResult.GetTextContent"></a>
-### func \(\*MessageToolResult\) [GetTextContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L531>)
+### func \(\*MessageToolResult\) [GetTextContent](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L543>)
 
 ```go
 func (r *MessageToolResult) GetTextContent() string
@@ -1608,7 +1625,7 @@ func (r *MessageToolResult) GetTextContent() string
 GetTextContent returns concatenated text from all text parts. This is the recommended way to access tool result content as text.
 
 <a name="MessageToolResult.HasMedia"></a>
-### func \(\*MessageToolResult\) [HasMedia](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L542>)
+### func \(\*MessageToolResult\) [HasMedia](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L554>)
 
 ```go
 func (r *MessageToolResult) HasMedia() bool
@@ -1617,7 +1634,7 @@ func (r *MessageToolResult) HasMedia() bool
 HasMedia returns true if any non\-text parts exist in the tool result.
 
 <a name="NestedToolCall"></a>
-## type [NestedToolCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L370-L385>)
+## type [NestedToolCall](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L370-L387>)
 
 NestedToolCall is a call a tool made to another tool while it ran, such as one a program the model wrote makes, or a call a composition's step made. The model of the conversation did not make it, and was not given its result.
 
@@ -1637,6 +1654,8 @@ type NestedToolCall struct {
     // Gate marks the call of a composition step's exit gate (RFC 0021), which the runtime
     // makes to check the step's work. Tool checks leave it out: it is not the agent's.
     Gate bool `json:"gate,omitempty"`
+    // MadeBy is what made the call, when that was a composition.
+    MadeBy *CallMaker `json:"made_by,omitempty"`
 }
 ```
 
@@ -1767,7 +1786,7 @@ func (c *StreamingMediaConfig) Validate() error
 Validate checks that Type is audio, video or image. Audio and video require a positive ChunkSize. Audio also requires a positive SampleRate and Channels and a non\-empty Encoding. Video requires a positive Width, Height and FrameRate.
 
 <a name="ToolCallRecord"></a>
-## type [ToolCallRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/tool_call_record.go#L22-L40>)
+## type [ToolCallRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/tool_call_record.go#L25-L45>)
 
 ToolCallRecord captures a single tool invocation for eval/assertion context. Shared between runtime/evals and PromptArena's assertions.
 
@@ -1790,11 +1809,13 @@ type ToolCallRecord struct {
     // Compacted is the text the model was later sent in place of Result, when
     // context compaction folded it (MetaCompacted); nil otherwise.
     Compacted *string `json:"compacted,omitempty"`
+    // MadeBy is what made the call in a composition (NestedToolCall.MadeBy).
+    MadeBy *CallMaker `json:"made_by,omitempty"`
 }
 ```
 
 <a name="ToolDef"></a>
-## type [ToolDef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L566-L571>)
+## type [ToolDef](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L578-L583>)
 
 ToolDef represents a tool definition that can be provided to an LLM. The InputSchema and OutputSchema use JSON Schema format for validation.
 
@@ -1808,7 +1829,7 @@ type ToolDef struct {
 ```
 
 <a name="ToolDef.MarshalJSON"></a>
-### func \(ToolDef\) [MarshalJSON](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L603>)
+### func \(ToolDef\) [MarshalJSON](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L615>)
 
 ```go
 func (td ToolDef) MarshalJSON() ([]byte, error)
@@ -1838,11 +1859,14 @@ const (
     ToolErrorExecution ToolErrorType = "execution"
     // ToolErrorApproval indicates a user or policy rejected the tool call.
     ToolErrorApproval ToolErrorType = "approval"
+    // ToolErrorUnknown indicates a call of a composition's step that was cut off before
+    // it had a result, as when the team its member is in ended: it may have run.
+    ToolErrorUnknown ToolErrorType = "unknown"
 )
 ```
 
 <a name="ToolStats"></a>
-## type [ToolStats](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L665-L668>)
+## type [ToolStats](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L677-L680>)
 
 ToolStats tracks tool usage statistics across a conversation or run. Useful for monitoring which tools are being used and how frequently.
 
@@ -1854,7 +1878,7 @@ type ToolStats struct {
 ```
 
 <a name="ValidationError"></a>
-## type [ValidationError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L672-L676>)
+## type [ValidationError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L684-L688>)
 
 ValidationError represents a validation failure in tool usage or message content. It provides structured error information when validation fails.
 
@@ -1867,7 +1891,7 @@ type ValidationError struct {
 ```
 
 <a name="ValidationResult"></a>
-## type [ValidationResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L680-L688>)
+## type [ValidationResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/types/message.go#L692-L700>)
 
 ValidationResult represents the outcome of a validator check on a message. These are attached to assistant messages to show which validations passed or failed.
 

@@ -66,7 +66,8 @@ func (h *SkillActivatedHandler) Eval(
 // Tool calls that returned an error (e.g., filtered by state) are not counted.
 func countSkillCalls(toolCalls []evals.ToolCallRecord) map[string]int {
 	counts := make(map[string]int)
-	for _, tc := range toolCalls {
+	for i := range toolCalls {
+		tc := &toolCalls[i]
 		if tc.ToolName != skillActivateToolName {
 			continue
 		}

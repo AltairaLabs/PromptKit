@@ -28,7 +28,8 @@ func (h *SkillNotActivatedHandler) Eval(
 	}
 
 	var violations []evals.EvalViolation
-	for _, tc := range evalCtx.ToolCalls {
+	for i := range evalCtx.ToolCalls {
+		tc := &evalCtx.ToolCalls[i]
 		if tc.ToolName != skillActivateToolName {
 			continue
 		}

@@ -475,6 +475,7 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
   - [func \(s \*TTSStageWithInterruption\) Process\(ctx context.Context, input \<\-chan StreamElement, output chan\<\- StreamElement\) error](<#TTSStageWithInterruption.Process>)
 - [type TTSStageWithInterruptionConfig](<#TTSStageWithInterruptionConfig>)
   - [func DefaultTTSStageWithInterruptionConfig\(\) TTSStageWithInterruptionConfig](<#DefaultTTSStageWithInterruptionConfig>)
+- [type TeamReply](<#TeamReply>)
 - [type TemplateStage](<#TemplateStage>)
   - [func NewTemplateStage\(\) \*TemplateStage](<#NewTemplateStage>)
   - [func NewTemplateStageWithEmitter\(emitter \*events.Emitter\) \*TemplateStage](<#NewTemplateStageWithEmitter>)
@@ -787,6 +788,12 @@ var ErrSessionBoundSource = errors.New("the clip source is session-bound: a prov
 var ErrStepTimedOut = engine.ErrStepTimedOut
 ```
 
+<a name="ErrTeamStalled"></a>ErrTeamStalled fails a team step in which every member waits and nothing can wake one \(RFC 0022\).
+
+```go
+var ErrTeamStalled = errors.New("the team stalled")
+```
+
 <a name="ErrTemplateUnresolved"></a>ErrTemplateUnresolved is returned by TemplateStage when the system prompt references a variable nothing supplied. The turn fails and the error reaches the caller wrapped in a \*StageError, so errors.Is matches it. The stage does not send the unrendered template to the model.
 
 ```go
@@ -918,7 +925,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L391>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L409>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1801,7 +1808,7 @@ type CompactionStrategy interface {
 ```
 
 <a name="CompositionEvents"></a>
-## type [CompositionEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L114-L124>)
+## type [CompositionEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L115-L125>)
 
 CompositionEvents is a host's side of the events a composition waits for. Package runtime/composition/inbox has the rules for accepting one.
 
@@ -1820,7 +1827,7 @@ type CompositionEvents interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L128-L319>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L129-L337>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -1988,6 +1995,18 @@ type CompositionExecutorDeps struct {
     // decide a step's offer (capability.StepView.Scope). Used with
     // ToolCatalog.
     ToolScope map[string]string
+
+    // TeamBoard has the boards of the composition's team steps (RFC 0022): one
+    // serves every team, each under an ID that no other execution has. Nil gives
+    // each execution of a team step a board in memory, for as long as it runs.
+    TeamBoard team.Board
+
+    // TeamReply, when set, is given what a member of a team replies, and the IDs
+    // of the messages of people (team.DoMessage) it was given since its last
+    // reply, before the member pauses. It gets a reply again when the instance
+    // was cut off before the pause was recorded: a message ID tells a repeat. An
+    // error stops the member as one that was cut off.
+    TeamReply func(ctx context.Context, r *TeamReply) error
 
     // ToolCallRecorder, when set, is told of every tool call a step runs: a
     // tool step's call, and each call an agent step's provider stage counts.
@@ -3548,7 +3567,7 @@ func NewHeardReplies() *HeardReplies
 NewHeardReplies returns an empty HeardReplies.
 
 <a name="HoldRecorder"></a>
-## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L323-L331>)
+## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L341-L349>)
 
 HoldRecorder keeps the calls a composition's steps hold for approval where an approver finds them, as ApprovalGate does those of a tool loop.
 
@@ -7348,6 +7367,25 @@ func DefaultTTSStageWithInterruptionConfig() TTSStageWithInterruptionConfig
 ```
 
 DefaultTTSStageWithInterruptionConfig returns sensible defaults.
+
+<a name="TeamReply"></a>
+## type [TeamReply](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L24-L34>)
+
+TeamReply is what a member of a team replied before it pauses \(CompositionExecutorDeps.TeamReply\).
+
+```go
+type TeamReply struct {
+    // Team is the ID of the team on its board.
+    Team string
+    // Member is the member's ID, "lead-1", and Role the prompt it runs.
+    Member string
+    Role   string
+    // Text is what it said. It may be empty: a member can wait without a word.
+    Text string
+    // Messages are the IDs of the messages it was given since its last reply.
+    Messages []string
+}
+```
 
 <a name="TemplateStage"></a>
 ## type [TemplateStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_utilities.go#L135-L150>)

@@ -34,7 +34,8 @@ func (h *AgentResponseContainsHandler) Eval(
 	}
 
 	// Check tool call records for matching agent
-	for _, tc := range evalCtx.ToolCalls {
+	for i := range evalCtx.ToolCalls {
+		tc := &evalCtx.ToolCalls[i]
 		if tc.ToolName != agent {
 			continue
 		}

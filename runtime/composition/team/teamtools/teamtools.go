@@ -63,6 +63,9 @@ type ToolProvider interface {
 type CapabilityConfig struct {
 	// Board has the teams. It may be nil for a catalog that only lists the tools.
 	Board team.Board
+	// Tools adds the tools of a Board that is wrapped in another. Nil: those of Board, if
+	// it is a ToolProvider.
+	Tools ToolProvider
 }
 
 // Capability offers a member of a team its tools. It is offered nowhere else. One serves
@@ -93,8 +96,11 @@ func (c *Capability) Tools(capability.CatalogConfig) ([]*tools.ToolDescriptor, e
 
 func (c *Capability) build() {
 	c.own = descriptors()
-	provider, ok := c.cfg.Board.(ToolProvider)
-	if !ok {
+	provider := c.cfg.Tools
+	if provider == nil {
+		provider, _ = c.cfg.Board.(ToolProvider)
+	}
+	if provider == nil {
 		return
 	}
 	scratch := tools.NewRegistry()

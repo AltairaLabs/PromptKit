@@ -1042,6 +1042,9 @@ func (deps *CompositionExecutorDeps) runAttempt(
 	case composition.KindAwaitEvent:
 		out, err := own.awaitEvent(run, a)
 		return out, nil, err
+	case composition.KindTeam:
+		out, err := own.runTeam(ctx, a)
+		return out, nil, err
 	case composition.KindPrompt, composition.KindAgent:
 		attempt := &llmAttempt{holds: holds, answered: answered}
 		if a.Gate != nil {
@@ -1065,7 +1068,7 @@ func (deps *CompositionExecutorDeps) forAttempt(
 	run *compositionRun, a *engine.Attempt, answered *waitingCalls,
 ) (CompositionExecutorDeps, *stepHolds) {
 	own := *deps
-	own.spend = run.spend
+	own.spend, own.step = run.spend, a.Step.ID
 	own.CallOrigin.StepAttempt = run.dispatchKey(a.Key())
 	holds := &stepHolds{run: run, key: a.Key(), pause: 1, emitter: deps.Emitter}
 	if answered != nil {
@@ -1220,6 +1223,8 @@ func answeredCall(tool string, answer *callAnswer) (json.RawMessage, error) {
 	return json.Marshal(answer.Result.GetTextContent())
 }
 
+const toolChoiceAuto = "auto"
+
 // llmAttempt is what execLLM needs to pause a prompt or agent step's tool loop
 // on calls that wait for an answer, and to go on with it.
 type llmAttempt struct {
@@ -1228,6 +1233,24 @@ type llmAttempt struct {
 	// feedback is what the step's exit gate had to say of the reply answered ends in,
 	// as the message the loop goes on with. Nil when none has just run.
 	feedback *types.Message
+	// member is set for a turn of a member of a team, which goes on with its transcript.
+	member *memberTurn
+}
+
+// configure has the provider stage name the attempt's calls, and run the turn of a member.
+func (l *llmAttempt) configure(cfg *ProviderConfig) {
+	switch {
+	case l == nil:
+	case l.member != nil:
+		l.member.configure(cfg)
+	default:
+		cfg.HeldCallID = l.holds.name
+		// The rounds are numbered anew each time the step goes on.
+		cfg.CallPlace = strconv.Itoa(l.holds.pause) + "."
+		if n := gateRuns(l); n > 0 {
+			cfg.CallPlace += "g" + strconv.Itoa(n) + "."
+		}
+	}
 }
 
 // transcript is the step's loop up to the point the attempt goes on from, the answers to
@@ -1246,6 +1269,9 @@ func (l *llmAttempt) transcript() []types.Message {
 // input is the sub-pipeline's: the step's own user message, or the transcript
 // so far, as history, with the answers.
 func (l *llmAttempt) input(user *types.Message) []StreamElement {
+	if l != nil && l.member != nil {
+		return l.member.input(user)
+	}
 	if l == nil || l.answered == nil {
 		return []StreamElement{NewMessageElement(user)}
 	}
@@ -1284,6 +1310,9 @@ func (l *llmAttempt) answers() []*types.Message {
 // returns the reply that ends the step instead, when one of the answered calls
 // was to the tool that ends it.
 func (l *llmAttempt) goOn(policy *pipeline.ToolPolicy) (*types.Message, error) {
+	if l != nil && l.member != nil && len(l.member.transcript) > 0 {
+		policy.ToolChoice = toolChoiceAuto // each turn of a member has its own rounds
+	}
 	if l == nil || l.answered == nil {
 		return nil, nil //nolint:nilnil // no reply ends the step: it goes on
 	}
@@ -1299,7 +1328,7 @@ func (l *llmAttempt) goOn(policy *pipeline.ToolPolicy) (*types.Message, error) {
 	if l.feedback == nil && policy.StopOnTool != "" && last != nil && slices.ContainsFunc(last.ToolCalls, ends) {
 		return last, nil
 	}
-	policy.ToolChoice = "auto" // as after the first round of any loop, whatever the prompt's policy has
+	policy.ToolChoice = toolChoiceAuto // as after the first round of any loop, whatever the prompt's policy has
 	if policy.MaxRounds > 0 {
 		if rounds >= policy.MaxRounds {
 			return nil, &spentAttemptError{err: &core.MaxRoundsError{Rounds: policy.MaxRounds}}

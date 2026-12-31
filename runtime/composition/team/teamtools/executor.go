@@ -216,8 +216,8 @@ func resultOf(cmd *team.Command, res *team.Result) map[string]any {
 	}
 }
 
-// post is a post as members see it.
-type post struct {
+// Post is a post as members see it.
+type Post struct {
 	ID        string          `json:"id"`
 	Position  int             `json:"position"`
 	Author    string          `json:"author"` // a member's ID, or "runtime"
@@ -229,6 +229,22 @@ type post struct {
 	Revisions int             `json:"revisions,omitempty"`
 	Withdrawn bool            `json:"withdrawn,omitempty"`
 	Reason    string          `json:"reason,omitempty"`
+}
+
+// Posts are posts as members see them.
+func Posts(found []team.Post) []Post {
+	posts := make([]Post, len(found)) // a list in JSON when there are none
+	for i := range found {
+		p := &found[i]
+		posts[i] = Post{
+			ID: p.ID, Position: p.Position, Author: p.Author.ID, Type: p.Type, Body: p.Body, Cites: p.Cites,
+			Status: p.Status, Holder: p.Holder, Revisions: p.Revisions, Withdrawn: p.Withdrawn, Reason: p.Reason,
+		}
+		if posts[i].Author == "" {
+			posts[i].Author = string(p.Author.Kind)
+		}
+	}
+	return posts
 }
 
 // read returns posts, and whether there are more than it was to return.
@@ -246,17 +262,5 @@ func (e *executor) read(
 	if err != nil {
 		return nil, err
 	}
-	more := len(found) > limit
-	posts := make([]post, min(len(found), limit)) // a list in JSON when there are none
-	for i := range posts {
-		p := &found[i]
-		posts[i] = post{
-			ID: p.ID, Position: p.Position, Author: p.Author.ID, Type: p.Type, Body: p.Body, Cites: p.Cites,
-			Status: p.Status, Holder: p.Holder, Revisions: p.Revisions, Withdrawn: p.Withdrawn, Reason: p.Reason,
-		}
-		if posts[i].Author == "" {
-			posts[i].Author = string(p.Author.Kind)
-		}
-	}
-	return map[string]any{"posts": posts, "more": more}, nil
+	return map[string]any{"posts": Posts(found[:min(len(found), limit)]), "more": len(found) > limit}, nil
 }

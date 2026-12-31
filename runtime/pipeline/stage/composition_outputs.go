@@ -191,6 +191,10 @@ func madeCalls(msgs []types.Message) []types.NestedToolCall {
 			Error: r.Error, ErrorType: r.ErrorType,
 		}
 		switch result := r.Result.(type) {
+		case nil:
+			if r.Error == "" {
+				calls[i].Error, calls[i].ErrorType = "the call was cut off, and may have run", types.ToolErrorUnknown
+			}
 		case string:
 			calls[i].Result = result
 		case []types.ContentPart:
@@ -200,13 +204,28 @@ func madeCalls(msgs []types.Message) []types.NestedToolCall {
 	return calls
 }
 
-// addFromMessages records the tool calls in msgs, and the outputs each tool result
-// presented, in order: the transcript of a prompt or agent step's tool loop.
-func (c *turnCollector) addFromMessages(msgs []types.Message) {
-	c.addCalls(madeCalls(msgs)...)
+// madeBy is calls, with the step and the member of a team that made them.
+func (deps CompositionExecutorDeps) madeBy(calls ...types.NestedToolCall) []types.NestedToolCall {
+	if deps.step == "" {
+		return calls // of an executor without a run
+	}
+	by := &types.CallMaker{Step: deps.step}
+	if deps.member != nil {
+		by.Member, by.Role = deps.member.ID, deps.member.Role
+	}
+	for i := range calls {
+		calls[i].MadeBy = by
+	}
+	return calls
+}
+
+// collect records the tool calls in msgs, and the outputs each tool result presented, in
+// order: the transcript of a prompt or agent step's tool loop.
+func (deps CompositionExecutorDeps) collect(msgs []types.Message) {
+	deps.collected.addCalls(deps.madeBy(madeCalls(msgs)...)...)
 	for i := range msgs {
 		if tr := msgs[i].ToolResult; tr != nil {
-			c.add(tr.Outputs)
+			deps.collected.add(tr.Outputs)
 		}
 	}
 }

@@ -382,6 +382,18 @@ type NestedToolCall struct {
 	// Gate marks the call of a composition step's exit gate (RFC 0021), which the runtime
 	// makes to check the step's work. Tool checks leave it out: it is not the agent's.
 	Gate bool `json:"gate,omitempty"`
+	// MadeBy is what made the call, when that was a composition.
+	MadeBy *CallMaker `json:"made_by,omitempty"`
+}
+
+// CallMaker is what made a tool call in a composition.
+type CallMaker struct {
+	// Step is the path of the step, "builds[api]".
+	Step string `json:"step"`
+	// Member is the member that made it in a step that is a team (RFC 0022), "worker-2",
+	// and Role the prompt the member runs. Both are empty in other steps.
+	Member string `json:"member,omitempty"`
+	Role   string `json:"role,omitempty"`
 }
 
 // NestedToolCalls returns the calls the tool this message is the result of made to

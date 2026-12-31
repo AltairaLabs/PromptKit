@@ -83,7 +83,8 @@ func (h *SkillActivationOrderHandler) Eval(
 // extractActivatedSkills builds an ordered list of skill names from skill__activate tool calls.
 func extractActivatedSkills(toolCalls []evals.ToolCallRecord) []string {
 	var skills []string
-	for _, tc := range toolCalls {
+	for i := range toolCalls {
+		tc := &toolCalls[i]
 		if tc.ToolName != skillActivateToolName {
 			continue
 		}

@@ -30,6 +30,8 @@ Package limits holds the runtime's resource limits \(RFC 0020\): the bounds a ho
   - [func \(l Limits\) EffectiveForeachConcurrency\(\) int](<#Limits.EffectiveForeachConcurrency>)
   - [func \(l Limits\) EffectiveMaxRounds\(\) int](<#Limits.EffectiveMaxRounds>)
   - [func \(l Limits\) EffectiveRetryAttempts\(\) int](<#Limits.EffectiveRetryAttempts>)
+  - [func \(l Limits\) EffectiveTeamConcurrency\(\) int](<#Limits.EffectiveTeamConcurrency>)
+  - [func \(l Limits\) EffectiveTeamMembers\(\) int](<#Limits.EffectiveTeamMembers>)
   - [func \(l Limits\) EffectiveWorkflowMaxVisits\(\) int](<#Limits.EffectiveWorkflowMaxVisits>)
 
 
@@ -45,6 +47,10 @@ const (
     // DefaultForeachConcurrency is the iterations of a composition's foreach
     // step that run at once.
     DefaultForeachConcurrency = 4
+    // DefaultTeamConcurrency is the members of one team that run at once in
+    // this process, and DefaultTeamMembers how many one team can have in all.
+    DefaultTeamConcurrency = 4
+    DefaultTeamMembers     = 10
 )
 ```
 
@@ -83,7 +89,7 @@ var ErrBudgetExhausted = errors.New("budget exhausted")
 ```
 
 <a name="ErrorKind"></a>
-## func [ErrorKind](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L115>)
+## func [ErrorKind](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L141>)
 
 ```go
 func ErrorKind(err error) string
@@ -92,7 +98,7 @@ func ErrorKind(err error) string
 ErrorKind returns KindBudgetExhausted when err matches ErrBudgetExhausted, or else the kind of the first error in err's chain that is a Kinded, and "" without one.
 
 <a name="ExhaustedLimit"></a>
-## func [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L144>)
+## func [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L170>)
 
 ```go
 func ExhaustedLimit(err error) string
@@ -101,7 +107,7 @@ func ExhaustedLimit(err error) string
 ExhaustedLimit returns the limit name of the first error in err's chain that implements Exhausted, or "".
 
 <a name="CostBudgetError"></a>
-## type [CostBudgetError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L154-L159>)
+## type [CostBudgetError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L180-L185>)
 
 CostBudgetError ends a run whose spend exceeded ToolPolicy.MaxCostUSD. It matches ErrBudgetExhausted.
 
@@ -115,7 +121,7 @@ type CostBudgetError struct {
 ```
 
 <a name="CostBudgetError.Error"></a>
-### func \(\*CostBudgetError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L162>)
+### func \(\*CostBudgetError\) [Error](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L188>)
 
 ```go
 func (e *CostBudgetError) Error() string
@@ -124,7 +130,7 @@ func (e *CostBudgetError) Error() string
 Error returns the error message.
 
 <a name="CostBudgetError.ExhaustedLimit"></a>
-### func \(\*CostBudgetError\) [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L170>)
+### func \(\*CostBudgetError\) [ExhaustedLimit](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L196>)
 
 ```go
 func (e *CostBudgetError) ExhaustedLimit() string
@@ -133,7 +139,7 @@ func (e *CostBudgetError) ExhaustedLimit() string
 ExhaustedLimit returns LimitMaxCostUSD.
 
 <a name="CostBudgetError.Unwrap"></a>
-### func \(\*CostBudgetError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L167>)
+### func \(\*CostBudgetError\) [Unwrap](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L193>)
 
 ```go
 func (e *CostBudgetError) Unwrap() error
@@ -142,7 +148,7 @@ func (e *CostBudgetError) Unwrap() error
 Unwrap returns ErrBudgetExhausted.
 
 <a name="Exhausted"></a>
-## type [Exhausted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L136-L140>)
+## type [Exhausted](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L162-L166>)
 
 Exhausted is implemented by an error that reports a stop at a limit.
 
@@ -155,7 +161,7 @@ type Exhausted interface {
 ```
 
 <a name="Kinded"></a>
-## type [Kinded](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L131-L133>)
+## type [Kinded](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L157-L159>)
 
 Kinded is implemented by an error that has a kind for ErrorKind to report.
 
@@ -166,7 +172,7 @@ type Kinded interface {
 ```
 
 <a name="Limits"></a>
-## type [Limits](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L48-L75>)
+## type [Limits](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L52-L89>)
 
 Limits are the resource limits the runtime applies to a run. The zero value is the runtime's defaults.
 
@@ -185,6 +191,16 @@ type Limits struct {
     // iteration whose inner step is a parallel runs all its branches together
     // and counts once. Reaching it delays an iteration; it ends no run.
     ForeachConcurrency int
+    // TeamConcurrency bounds how many members of one composition team step run
+    // at once (RFC 0022); 0 means DefaultTeamConcurrency. Reaching it delays a
+    // member; it ends no run. The members run in the order they became due, and
+    // those that became due together in the order they joined the team, so with 1
+    // the same replies give the same run every time.
+    TeamConcurrency int
+    // TeamMembers bounds how many members one team can have in all, those that
+    // left included; 0 means DefaultTeamMembers. Reaching it refuses to add one;
+    // it ends no run.
+    TeamMembers int
     // WorkflowMaxVisits bounds the total state visits of a workflow run; 0
     // means DefaultWorkflowMaxVisits.
     WorkflowMaxVisits int
@@ -202,7 +218,7 @@ type Limits struct {
 ```
 
 <a name="Limits.EffectiveAgentStepMaxRounds"></a>
-### func \(Limits\) [EffectiveAgentStepMaxRounds](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L84>)
+### func \(Limits\) [EffectiveAgentStepMaxRounds](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L98>)
 
 ```go
 func (l Limits) EffectiveAgentStepMaxRounds() int
@@ -211,7 +227,7 @@ func (l Limits) EffectiveAgentStepMaxRounds() int
 EffectiveAgentStepMaxRounds returns AgentStepMaxRounds, or EffectiveMaxRounds when it is unset.
 
 <a name="Limits.EffectiveForeachConcurrency"></a>
-### func \(Limits\) [EffectiveForeachConcurrency](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L96>)
+### func \(Limits\) [EffectiveForeachConcurrency](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L110>)
 
 ```go
 func (l Limits) EffectiveForeachConcurrency() int
@@ -220,7 +236,7 @@ func (l Limits) EffectiveForeachConcurrency() int
 EffectiveForeachConcurrency returns ForeachConcurrency, or DefaultForeachConcurrency when it is unset.
 
 <a name="Limits.EffectiveMaxRounds"></a>
-### func \(Limits\) [EffectiveMaxRounds](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L78>)
+### func \(Limits\) [EffectiveMaxRounds](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L92>)
 
 ```go
 func (l Limits) EffectiveMaxRounds() int
@@ -229,7 +245,7 @@ func (l Limits) EffectiveMaxRounds() int
 EffectiveMaxRounds returns MaxRounds, or DefaultMaxRounds when it is unset.
 
 <a name="Limits.EffectiveRetryAttempts"></a>
-### func \(Limits\) [EffectiveRetryAttempts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L90>)
+### func \(Limits\) [EffectiveRetryAttempts](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L104>)
 
 ```go
 func (l Limits) EffectiveRetryAttempts() int
@@ -237,8 +253,26 @@ func (l Limits) EffectiveRetryAttempts() int
 
 EffectiveRetryAttempts returns RetryAttempts, or DefaultRetryAttempts when it is unset.
 
+<a name="Limits.EffectiveTeamConcurrency"></a>
+### func \(Limits\) [EffectiveTeamConcurrency](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L116>)
+
+```go
+func (l Limits) EffectiveTeamConcurrency() int
+```
+
+EffectiveTeamConcurrency returns TeamConcurrency, or DefaultTeamConcurrency when it is unset.
+
+<a name="Limits.EffectiveTeamMembers"></a>
+### func \(Limits\) [EffectiveTeamMembers](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L122>)
+
+```go
+func (l Limits) EffectiveTeamMembers() int
+```
+
+EffectiveTeamMembers returns TeamMembers, or DefaultTeamMembers when it is unset.
+
 <a name="Limits.EffectiveWorkflowMaxVisits"></a>
-### func \(Limits\) [EffectiveWorkflowMaxVisits](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L102>)
+### func \(Limits\) [EffectiveWorkflowMaxVisits](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/limits/limits.go#L128>)
 
 ```go
 func (l Limits) EffectiveWorkflowMaxVisits() int

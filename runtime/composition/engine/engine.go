@@ -188,7 +188,8 @@ func (e *Engine) runStep(
 		scope[step.ID] = map[string]any{scopeOutputKey: out}
 		status[step.ID] = statusCompleted
 		return step.ID, nil
-	case composition.KindPrompt, composition.KindAgent, composition.KindTool, composition.KindAwaitEvent:
+	case composition.KindPrompt, composition.KindAgent, composition.KindTool, composition.KindAwaitEvent,
+		composition.KindTeam:
 		out, err := e.runLeaf(ctx, step, scope, nil)
 		if err != nil {
 			return "", fmt.Errorf("step %q: %w", step.ID, err)
