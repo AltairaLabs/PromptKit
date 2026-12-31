@@ -100,6 +100,8 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
   - [func \(s ByOriginalIndex\) Len\(\) int](<#ByOriginalIndex.Len>)
   - [func \(s ByOriginalIndex\) Less\(i, j int\) bool](<#ByOriginalIndex.Less>)
   - [func \(s ByOriginalIndex\) Swap\(i, j int\)](<#ByOriginalIndex.Swap>)
+- [type CallEnd](<#CallEnd>)
+- [type CallLog](<#CallLog>)
 - [type CallRateLimitError](<#CallRateLimitError>)
   - [func \(e \*CallRateLimitError\) Error\(\) string](<#CallRateLimitError.Error>)
 - [type CallRateWindow](<#CallRateWindow>)
@@ -851,7 +853,7 @@ For text embeddings, values typically range from 0.0 to 1.0, with higher values 
 Returns 0.0 if vectors have different lengths, are empty, or have zero magnitude.
 
 <a name="DefaultToolSearchLine"></a>
-## func [DefaultToolSearchLine](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L406>)
+## func [DefaultToolSearchLine](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L420>)
 
 ```go
 func DefaultToolSearchLine(groups []ToolGroup) string
@@ -925,7 +927,7 @@ func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecuto
 NewCompositionStepExecutor returns an engine.StepExecutor that runs prompt/agent steps as sub\-pipelines and tool steps via the registry. It runs no exit gates, and fails a step that has one: a CompositionStage runs them.
 
 <a name="NewFileSchemaResolver"></a>
-## func [NewFileSchemaResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L24>)
+## func [NewFileSchemaResolver](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L38>)
 
 ```go
 func NewFileSchemaResolver(configDir string) func(path string) (json.RawMessage, error)
@@ -1532,6 +1534,43 @@ func (s ByOriginalIndex) Swap(i, j int)
 
 
 
+<a name="CallEnd"></a>
+## type [CallEnd](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/call_log.go#L26>)
+
+CallEnd is what came of a call.
+
+```go
+type CallEnd string
+```
+
+<a name="CallReturned"></a>What can come of a call.
+
+```go
+const (
+    CallReturned CallEnd = "returned" // it ran, and has a result or an error
+    CallDenied   CallEnd = "denied"   // it did not run
+    CallHeld     CallEnd = "held"     // it waits for a decision, or for its result
+)
+```
+
+<a name="CallLog"></a>
+## type [CallLog](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/call_log.go#L14-L23>)
+
+CallLog keeps a log of a tool loop's calls, as a team's board does \(RFC 0022\). An error from it ends the turn. It is used from several goroutines at once.
+
+```go
+type CallLog interface {
+    // Starting is told of the calls of a round, in the order the model made them, before
+    // any of them runs. It returns the ID it gives each, or "" for one it does not keep.
+    // Calls the model was refused are not among them.
+    Starting(ctx context.Context, calls []tools.ToolCall) ([]string, error)
+    // Ended is told what came of the call with an ID, as soon as it is known. The result
+    // of one that returned has {"call_id": "<ID>"} as its first part, for the model to
+    // name the call by.
+    Ended(ctx context.Context, id string, end CallEnd) error
+}
+```
+
 <a name="CallRateLimitError"></a>
 ## type [CallRateLimitError](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/tool_call_rate.go#L34-L37>)
 
@@ -1577,7 +1616,7 @@ type CallRateWindow struct {
 ```
 
 <a name="NewCallRateWindow"></a>
-### func [NewCallRateWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L339>)
+### func [NewCallRateWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L353>)
 
 ```go
 func NewCallRateWindow() *CallRateWindow
@@ -5134,7 +5173,7 @@ type ProviderBudgetedCompaction interface {
 ```
 
 <a name="ProviderConfig"></a>
-## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L215-L481>)
+## type [ProviderConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L215-L489>)
 
 ProviderConfig contains configuration for the provider stage.
 
@@ -5311,6 +5350,14 @@ type ProviderConfig struct {
     // composition sets it to tell the rounds after a pause from those before.
     CallPlace string
 
+    // CallLog, when set, keeps a log of the turn's tool calls (CallLog).
+    CallLog CallLog
+
+    // EndsTurn, when set, is asked after each round with the results of its calls, and
+    // ends the turn as a call to ToolPolicy.StopOnTool does. It is for a turn that ends on
+    // what came of a call, and not on its having been made.
+    EndsTurn func(results []types.Message) bool
+
     // BlockedMessage, when set, chooses the text a guardrail's block replaces
     // a turn with (BlockedMessageFunc). Nil keeps the guardrail's message.
     BlockedMessage BlockedMessageFunc
@@ -5409,7 +5456,7 @@ type ProviderConfig struct {
 ```
 
 <a name="ProviderConfig.ApplyCallParams"></a>
-### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L513>)
+### func \(\*ProviderConfig\) [ApplyCallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L521>)
 
 ```go
 func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
@@ -5418,7 +5465,7 @@ func (c *ProviderConfig) ApplyCallParams(p prompt.CallParams)
 ApplyCallParams sets c's sampling fields from a prompt's resolved parameters \(prompt.Registry.CallParameters\).
 
 <a name="ProviderConfig.CallParams"></a>
-### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L503>)
+### func \(\*ProviderConfig\) [CallParams](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L511>)
 
 ```go
 func (c *ProviderConfig) CallParams() prompt.CallParams
@@ -5443,7 +5490,7 @@ type ProviderStage struct {
 ```
 
 <a name="NewProviderStage"></a>
-### func [NewProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L69>)
+### func [NewProviderStage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L83>)
 
 ```go
 func NewProviderStage(provider providers.Provider, toolRegistry *tools.Registry, toolPolicy *pipeline.ToolPolicy, config *ProviderConfig) *ProviderStage
@@ -5452,7 +5499,7 @@ func NewProviderStage(provider providers.Provider, toolRegistry *tools.Registry,
 NewProviderStage creates a new provider stage for request/response mode.
 
 <a name="NewProviderStageWithEmitter"></a>
-### func [NewProviderStageWithEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L76>)
+### func [NewProviderStageWithEmitter](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L90>)
 
 ```go
 func NewProviderStageWithEmitter(provider providers.Provider, toolRegistry *tools.Registry, toolPolicy *pipeline.ToolPolicy, config *ProviderConfig, emitter *events.Emitter) *ProviderStage
@@ -5461,7 +5508,7 @@ func NewProviderStageWithEmitter(provider providers.Provider, toolRegistry *tool
 NewProviderStageWithEmitter creates a new provider stage with event emission support. The stage emits provider.call.started, provider.call.completed, and provider.call.failed events through it for observability and session recording.
 
 <a name="NewProviderStageWithHooks"></a>
-### func [NewProviderStageWithHooks](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L83>)
+### func [NewProviderStageWithHooks](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L97>)
 
 ```go
 func NewProviderStageWithHooks(provider providers.Provider, toolRegistry *tools.Registry, toolPolicy *pipeline.ToolPolicy, config *ProviderConfig, emitter *events.Emitter, hookRegistry *hooks.Registry) *ProviderStage
@@ -5470,7 +5517,7 @@ func NewProviderStageWithHooks(provider providers.Provider, toolRegistry *tools.
 NewProviderStageWithHooks creates a provider stage with event emission and hook support. The hookRegistry enables synchronous interception of provider calls, streaming chunks, and tool execution. Pass nil for no hooks \(zero overhead\).
 
 <a name="NewProviderStageWithTurnState"></a>
-### func [NewProviderStageWithTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L90>)
+### func [NewProviderStageWithTurnState](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L104>)
 
 ```go
 func NewProviderStageWithTurnState(provider providers.Provider, toolRegistry *tools.Registry, toolPolicy *pipeline.ToolPolicy, config *ProviderConfig, emitter *events.Emitter, hookRegistry *hooks.Registry, turnState *TurnState) *ProviderStage
@@ -5479,7 +5526,7 @@ func NewProviderStageWithTurnState(provider providers.Provider, toolRegistry *to
 NewProviderStageWithTurnState creates a provider stage that sources system\_prompt, allowed\_tools, and provider\-bound metadata from the shared \*TurnState. Pass nil for ad\-hoc / test usage where TurnState is not wired.
 
 <a name="ProviderStage.Process"></a>
-### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L911-L915>)
+### func \(\*ProviderStage\) [Process](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L921-L925>)
 
 ```go
 func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement, output chan<- StreamElement) error
@@ -5488,7 +5535,7 @@ func (s *ProviderStage) Process(ctx context.Context, input <-chan StreamElement,
 Process executes the LLM provider call and handles tool execution.
 
 <a name="ProviderStage.RunsToolCalls"></a>
-### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L572>)
+### func \(\*ProviderStage\) [RunsToolCalls](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/provider/stages_provider.go#L580>)
 
 ```go
 func (s *ProviderStage) RunsToolCalls() bool
@@ -6880,7 +6927,7 @@ func NewVideoElement(video *VideoData) StreamElement
 NewVideoElement creates a new StreamElement with video data.
 
 <a name="StreamMediaToElement"></a>
-### func [StreamMediaToElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L96>)
+### func [StreamMediaToElement](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L110>)
 
 ```go
 func StreamMediaToElement(media *providers.StreamMediaData) StreamElement
@@ -7131,7 +7178,7 @@ const (
 ```
 
 <a name="ParseStructuredOutputMode"></a>
-### func [ParseStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L275>)
+### func [ParseStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L289>)
 
 ```go
 func ParseStructuredOutputMode(raw string) StructuredOutputMode
@@ -7492,7 +7539,7 @@ type ToolCallReservation interface {
 ```
 
 <a name="ReserveToolCallOn"></a>
-### func [ReserveToolCallOn](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L196>)
+### func [ReserveToolCallOn](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L210>)
 
 ```go
 func ReserveToolCallOn(target any) (ToolCallReservation, error)
@@ -7609,7 +7656,7 @@ type ToolOfferHistory struct {
 ```
 
 <a name="NewToolOfferHistory"></a>
-### func [NewToolOfferHistory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L387>)
+### func [NewToolOfferHistory](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/provider_aliases.go#L401>)
 
 ```go
 func NewToolOfferHistory() *ToolOfferHistory

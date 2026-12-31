@@ -276,6 +276,16 @@ const MetaCallIgnored = "_call_ignored"
 // output of an agent step's exit gate that did not pass (RFC 0021).
 const MetaGateOutput = "_gate_output"
 
+// MetaTeamDelivery is the Message.Meta key marking a user message that no user wrote: what
+// a member of a team is told of the team (RFC 0022).
+const MetaTeamDelivery = "_team_delivery"
+
+// FromRuntime reports whether a message with the user role was written by the runtime, and
+// not by a user: MetaGateOutput or MetaTeamDelivery marks it.
+func (m *Message) FromRuntime() bool {
+	return m.Meta[MetaGateOutput] != nil || m.Meta[MetaTeamDelivery] != nil
+}
+
 // metaGateCalls is the Message.Meta key of GateCalls (JSON text).
 const metaGateCalls = "_gate_calls"
 
