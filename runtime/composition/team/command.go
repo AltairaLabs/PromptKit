@@ -13,18 +13,22 @@ const (
 	// DoStart is a member that begins to run: Number is the one before, 0 the first time.
 	// Result.Number is its own from now on, and Result.Delivery what it has to know. It is
 	// refused for a member with nothing to do, so that waking one twice does no harm. With
-	// Message it has a message from outside the team, and a paused member starts for that.
+	// Message it has a message from outside the team, and starts for that when it is paused,
+	// or waits for a decision. It still waits for that when it pauses again.
 	DoStart Kind = "start"
 	// DoPause is a member that waits to be woken, with its conversation stored: what it was
 	// told is not told again. Until then it is, to a start that follows one that was cut
 	// off. If something came for it meanwhile, it
 	// has not paused: Result.Delivery has it, and the member goes on.
 	DoPause Kind = "pause"
+	// DoHandBack is a member whose instance gives it up between two calls, with its
+	// conversation stored. It is due again, and is told only what is new.
+	DoHandBack Kind = "hand_back"
 	// DoPost writes Post.
 	DoPost Kind = "post"
 	// DoCorrect replaces the text, and with Cites the citations, of Target by Post.
 	DoCorrect Kind = "correct"
-	// DoWithdraw withdraws the post Target.
+	// DoWithdraw withdraws the post Target, for Reason.
 	DoWithdraw Kind = "withdraw"
 	// DoClaim takes the open task Target.
 	DoClaim Kind = "claim"
@@ -51,12 +55,13 @@ const (
 
 // What a host does. Member, where it is set, is whom it does it to.
 const (
-	// DoHostWithdraw withdraws the post Target, for a person the host lets do it.
+	// DoHostWithdraw withdraws the post Target, for Reason, as a person asked whom the host
+	// lets do it.
 	DoHostWithdraw Kind = "host_withdraw"
 	// DoDecide decides the held call Target, or, when Target is empty, the held gate, by
 	// Decision.
 	DoDecide Kind = "decide"
-	// DoGone reports that Number, a start of Member, runs no more. The member is started
+	// DoGone reports that Number, a start of Member, was cut off and runs no more. The member is started
 	// again, or, with Lost, is out of the team. A report on an earlier start does nothing.
 	DoGone Kind = "gone"
 	// DoLimit sets Config.MaxMembers to Count.
@@ -66,6 +71,11 @@ const (
 	// DoResumed records that the composition has gone on from the team's end.
 	DoResumed Kind = "resumed"
 )
+
+// ByHost reports whether a command is one that only a host may send. A host that takes
+// commands from its members' instances refuses these. So is any kind this version does not
+// know.
+func (k Kind) ByHost() bool { return memberCommands[k] == nil }
 
 // GateOutcome is what a gate came to.
 type GateOutcome string
@@ -89,6 +99,8 @@ type Command struct {
 	Kind   Kind   `json:"kind"`
 	Member string `json:"member,omitempty"`
 	Number int    `json:"number,omitempty"`
+	// By is whom the host acts for, in its own terms. It is kept in the history only.
+	By string `json:"by,omitempty"`
 
 	// What each Kind reads is in its comment.
 	Target   string          `json:"target,omitempty"`
@@ -140,8 +152,8 @@ type Result struct {
 	// Gate asks for the gate to be run on the proposal.
 	Gate bool `json:"gate,omitempty"`
 	// Wake are the members that are now due, and Stop those that run and should not.
-	Wake []string `json:"wake,omitempty"`
-	Stop []string `json:"stop,omitempty"`
+	Wake []Due    `json:"wake,omitempty"`
+	Stop []Member `json:"stop,omitempty"`
 	// End is how the team ended, when this command ended it.
 	End *End `json:"end,omitempty"`
 }

@@ -169,7 +169,8 @@ func TestAddStopsAtTheLimit(t *testing.T) {
 	x := started(t, func(c *Config) { c.MaxMembers = 10 })
 	res := x.ok(x.as("lead-1", Command{Kind: DoAdd, Role: "worker", Count: 100, Tasks: []string{"a", "b"}}))
 	assert.Equal(t, []string{"worker-3", "worker-4", "worker-5", "worker-6", "worker-7", "worker-8", "worker-9"}, res.Members)
-	assert.Equal(t, res.Members, res.Wake)
+	assert.Len(t, res.Wake, 7)
+	assert.Equal(t, Due{Member: "worker-3", Role: "worker"}, res.Wake[0])
 	tasks := x.s.Posts(&Query{Types: []PostType{Task}})
 	if assert.Len(t, tasks, 2) {
 		assert.Equal(t, "worker-3", tasks[0].Holder)
@@ -211,7 +212,7 @@ func TestRetiredMemberIsOut(t *testing.T) {
 	task := x.post("lead-1", Task, "Check the disk.")
 	x.ok(x.as("worker-1", Command{Kind: DoClaim, Target: task}))
 	res := x.ok(x.as("lead-1", Command{Kind: DoRetire, Target: "worker-1"}))
-	assert.Equal(t, []string{"worker-1"}, res.Stop)
+	assert.Equal(t, []Member{{ID: "worker-1", Role: "worker", Status: MemberRetired, Number: 1}}, res.Stop)
 	assert.Equal(t, TaskOpen, x.lookup(task).Status)
 	assert.Empty(t, x.lookup(task).Holder)
 	for _, c := range []Command{

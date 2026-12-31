@@ -24,18 +24,18 @@ func (s *State) Apply(cmd *Command) ([]Entry, *Result, error) {
 	if cmd.ID == "" {
 		return nil, nil, malformed("it has no ID")
 	}
-	if before := s.results[cmd.ID]; before != nil {
-		if before.Delivery != nil && s.member[cmd.Member] == nil {
-			return nil, nil, malformed("%q was the ID of another command", cmd.ID)
+	if before := s.done[cmd.ID]; before != nil {
+		if before.Kind != cmd.Kind || before.Member != cmd.Member {
+			return nil, nil, malformed("%q is the ID of another command, %s by %q", cmd.ID, before.Kind, before.Member)
 		}
-		return nil, s.complete(cmd, before), nil
+		return nil, s.complete(cmd, before.Result), nil
 	}
-	s.pending, s.stopped, s.at = nil, "", cmd.At
+	s.pending, s.stopped, s.at = nil, nil, cmd.At
 	res := &Result{}
 	if err := s.do(cmd, res); err != nil {
 		if why, ok := err.(refusal); ok { //nolint:errorlint // made here, and never wrapped
 			res = &Result{Refused: string(why)}
-			s.emit(&Entry{Kind: entryRefused, Member: cmd.Member})
+			s.emit(&Entry{Kind: EntryRefused, Member: cmd.Member})
 			return s.record(cmd, res), s.complete(cmd, res), nil
 		}
 		return nil, nil, err
@@ -51,8 +51,8 @@ func (s *State) Apply(cmd *Command) ([]Entry, *Result, error) {
 // record keeps what came of a command with its last entry.
 func (s *State) record(cmd *Command, res *Result) []Entry {
 	last := &s.pending[len(s.pending)-1]
-	last.Command, last.Result = cmd.ID, res
-	s.results[cmd.ID] = res
+	last.Done = &Done{ID: cmd.ID, Kind: cmd.Kind, Member: cmd.Member, By: cmd.By, Result: res}
+	s.done[cmd.ID] = last.Done
 	return s.pending
 }
 
@@ -85,28 +85,29 @@ func (s *State) complete(cmd *Command, stored *Result) *Result {
 func (s *State) concerns(res *Result) {
 	for i := range s.pending {
 		switch e := &s.pending[i]; e.Kind { //nolint:exhaustive // the others concern nobody
-		case entryAdded, entryEvent, entryInterrupted:
-			if s.member[e.Member].Status == MemberDue && !slices.Contains(res.Wake, e.Member) {
-				res.Wake = append(res.Wake, e.Member)
+		case EntryAdded, EntryEvent, EntryInterrupted, EntryHandedBack:
+			m := s.member[e.Member]
+			if m.Status == MemberDue && !slices.Contains(res.Wake, m.due()) {
+				res.Wake = append(res.Wake, m.due())
 			}
-		case entryLeft:
-			if s.stopped != "" {
-				res.Stop = append(res.Stop, s.stopped)
+		case EntryLeft:
+			if s.stopped != nil {
+				res.Stop = append(res.Stop, s.stopped.Member)
 			}
-		case entryEnded:
+		case EntryEnded:
 			res.End, res.Wake, res.Stop = e.End, nil, s.running()
 		}
 	}
 }
 
-func (s *State) running() []string {
-	var ids []string
+func (s *State) running() []Member {
+	var running []Member
 	for _, m := range s.members {
 		if m.Status == MemberRunning {
-			ids = append(ids, m.ID)
+			running = append(running, m.Member)
 		}
 	}
-	return ids
+	return running
 }
 
 func (s *State) do(cmd *Command, res *Result) error {
@@ -136,12 +137,12 @@ func (s *State) do(cmd *Command, res *Result) error {
 
 var hostCommands = map[Kind]func(*State, *Command, *Result) error{
 	DoHostWithdraw: func(s *State, cmd *Command, _ *Result) error {
-		return s.withdraw(cmd.Target, Author{Kind: ByHost})
+		return s.withdraw(cmd, Author{Kind: ByHost})
 	},
 	DoDecide: (*State).decide,
 	DoGone:   (*State).gone,
 	DoLimit: func(s *State, cmd *Command, _ *Result) error {
-		s.emit(&Entry{Kind: entryLimit, Number: cmd.Count})
+		s.emit(&Entry{Kind: EntryLimit, Number: cmd.Count})
 		return nil
 	},
 	DoEnd: func(s *State, cmd *Command, _ *Result) error {
@@ -156,7 +157,7 @@ var hostCommands = map[Kind]func(*State, *Command, *Result) error{
 			return malformed("the team has not ended")
 		}
 		if !s.resumed {
-			s.emit(&Entry{Kind: entryResumed})
+			s.emit(&Entry{Kind: EntryResumed})
 		}
 		return nil
 	},
@@ -166,10 +167,10 @@ var memberCommands map[Kind]func(*State, *member, *Command, *Result) error
 
 func init() { //nolint:gochecknoinits // the methods refer to each other
 	memberCommands = map[Kind]func(*State, *member, *Command, *Result) error{
-		DoStart: (*State).start, DoPause: (*State).pause,
+		DoStart: (*State).start, DoPause: (*State).pause, DoHandBack: (*State).handBack,
 		DoPost: (*State).write, DoCorrect: (*State).correct,
 		DoWithdraw: func(s *State, m *member, cmd *Command, _ *Result) error {
-			return s.withdraw(cmd.Target, m.author())
+			return s.withdraw(cmd, m.author())
 		},
 		DoClaim: (*State).claim, DoClose: (*State).closeTask,
 		DoAssign: organizer((*State).assign), DoAdd: organizer((*State).add), DoRetire: organizer((*State).retire),
@@ -199,14 +200,16 @@ func (s *State) start(m *member, cmd *Command, res *Result) error {
 	case MemberRunning:
 		return refuse("%s already runs", m.ID)
 	case MemberHeld:
-		return refuse("%s waits for a decision", m.ID)
+		if !cmd.Message {
+			return refuse("%s waits for a decision", m.ID)
+		}
 	default:
 		if !cmd.Message {
 			return refuse("%s has nothing to do", m.ID)
 		}
 	}
 	res.Number = m.Number + 1
-	s.emit(&Entry{Kind: entryStarted, Member: m.ID, Number: res.Number})
+	s.emit(&Entry{Kind: EntryStarted, Member: m.ID, Number: res.Number})
 	s.tell(m, res)
 	return nil
 }
@@ -214,15 +217,15 @@ func (s *State) start(m *member, cmd *Command, res *Result) error {
 // tell gives a member all it has not been told.
 func (s *State) tell(m *member, res *Result) {
 	res.Delivery = &Delivery{Events: slices.Clone(m.events), After: m.told}
-	s.emit(&Entry{Kind: entryTold, Member: m.ID})
+	s.emit(&Entry{Kind: EntryTold, Member: m.ID})
 }
 
 func (s *State) pause(m *member, _ *Command, res *Result) error {
 	if !s.waits(m) {
-		if s.proposal != nil && s.proposal.member == m.ID {
-			return malformed("%s has not said what the gate of its proposal came to", m.ID)
-		}
 		if len(m.events) == 0 {
+			if err := s.checkSettled(m); err != nil {
+				return err
+			}
 			s.offerTo(m)
 		}
 		if len(m.events) > 0 {
@@ -230,7 +233,26 @@ func (s *State) pause(m *member, _ *Command, res *Result) error {
 			return nil
 		}
 	}
-	s.emit(&Entry{Kind: entryPaused, Member: m.ID})
+	s.emit(&Entry{Kind: EntryPaused, Member: m.ID})
+	return nil
+}
+
+// checkSettled reports a member that stops with the gate of its proposal still to be run.
+func (s *State) checkSettled(m *member) error {
+	if p := s.proposal; p != nil && p.member == m.ID && !p.held {
+		return malformed("%s has not said what the gate of its proposal came to", m.ID)
+	}
+	return nil
+}
+
+func (s *State) handBack(m *member, _ *Command, _ *Result) error {
+	if err := s.checkSettled(m); err != nil {
+		return err
+	}
+	if c := s.underWay(m); c != nil {
+		return malformed("%s still runs %s", m.ID, c.ID)
+	}
+	s.emit(&Entry{Kind: EntryHandedBack, Member: m.ID})
 	return nil
 }
 
@@ -316,7 +338,7 @@ func (s *State) addPost(m *member, p *NewPost) string {
 
 func (s *State) emitPost(post *Post) {
 	post.Position, post.At = len(s.posts)+1, s.at
-	s.emit(&Entry{Kind: entryPosted, Post: post})
+	s.emit(&Entry{Kind: EntryPosted, Post: post})
 }
 
 // noticef puts a change to the team on the board.
@@ -362,27 +384,28 @@ func (s *State) correct(m *member, cmd *Command, _ *Result) error {
 		return err
 	}
 	had := post.Cites
-	s.emit(&Entry{Kind: entryCorrected, Target: post.ID, Post: &Post{Body: now.Body, Cites: now.Cites}})
-	s.tellReliant(post, m.author(), EventRevised, nil)
+	s.emit(&Entry{Kind: EntryCorrected, Target: post.ID, Post: &Post{Body: now.Body, Cites: now.Cites}})
+	s.tellReliant(post, m.author(), &Event{Kind: EventRevised, Post: post.ID}, nil)
 	s.tellCited(m, post, had)
 	return nil
 }
 
-func (s *State) withdraw(id string, by Author) error {
+func (s *State) withdraw(cmd *Command, by Author) error {
+	id := cmd.Target
 	post, err := s.standing(id, by)
 	if err != nil {
 		return err
 	}
-	s.emit(&Entry{Kind: entryWithdrawn, Target: id, Author: &by})
+	s.emit(&Entry{Kind: EntryWithdrawn, Target: id, Author: &by, Reason: cmd.Reason})
 	var told []string
 	if post.Status == TaskOpen || post.Status == TaskClaimed {
 		if told = []string{post.Holder}; post.Holder != by.ID {
-			s.event(post.Holder, &Event{Kind: EventWithdrawn, Post: id})
+			s.event(post.Holder, &Event{Kind: EventWithdrawn, Post: id, Reason: cmd.Reason})
 		}
-		s.emit(&Entry{Kind: entryTask, Target: id, Outcome: TaskDropped})
+		s.emit(&Entry{Kind: EntryTask, Target: id, Outcome: TaskDropped})
 		told = append(told, s.tellClosed(post, append(told, by.ID, post.Author.ID))...)
 	}
-	s.tellReliant(post, by, EventWithdrawn, told)
+	s.tellReliant(post, by, &Event{Kind: EventWithdrawn, Post: id, Reason: cmd.Reason}, told)
 	return nil
 }
 
@@ -404,7 +427,7 @@ func (s *State) claim(m *member, cmd *Command, _ *Result) error {
 	if err := s.checkOpen(cmd.Target); err != nil {
 		return err
 	}
-	s.emit(&Entry{Kind: entryTask, Target: cmd.Target, Outcome: TaskClaimed, Member: m.ID})
+	s.emit(&Entry{Kind: EntryTask, Target: cmd.Target, Outcome: TaskClaimed, Member: m.ID})
 	return nil
 }
 
@@ -420,7 +443,7 @@ func (s *State) closeTask(m *member, cmd *Command, _ *Result) error {
 	case cmd.Outcome != TaskDone && cmd.Outcome != TaskDropped:
 		return refuse("a task is closed as done or dropped, not %q", cmd.Outcome)
 	}
-	s.emit(&Entry{Kind: entryTask, Target: post.ID, Outcome: cmd.Outcome})
+	s.emit(&Entry{Kind: EntryTask, Target: post.ID, Outcome: cmd.Outcome})
 	s.tellClosed(post, []string{m.ID})
 	return nil
 }
@@ -454,7 +477,7 @@ func (s *State) assign(m *member, cmd *Command, res *Result) error {
 
 func (s *State) give(m *member, id string, to *member) {
 	by := m.author()
-	s.emit(&Entry{Kind: entryTask, Target: id, Outcome: TaskClaimed, Member: to.ID, Author: &by})
+	s.emit(&Entry{Kind: EntryTask, Target: id, Outcome: TaskClaimed, Member: to.ID, Author: &by})
 }
 
 func (s *State) add(m *member, cmd *Command, res *Result) error {
@@ -484,7 +507,7 @@ func (s *State) add(m *member, cmd *Command, res *Result) error {
 }
 
 func (s *State) addMember(role string) *member {
-	s.emit(&Entry{Kind: entryAdded, Member: fmt.Sprintf("%s-%d", role, s.byRole[role]+1), Role: role})
+	s.emit(&Entry{Kind: EntryAdded, Member: fmt.Sprintf("%s-%d", role, s.byRole[role]+1), Role: role})
 	return s.members[len(s.members)-1]
 }
 
@@ -503,14 +526,14 @@ func (s *State) retire(m *member, cmd *Command, _ *Result) error {
 // leave takes a member out of the team, and gives back what it held.
 func (s *State) leave(m *member, as MemberStatus, why string) {
 	if m.Status == MemberRunning {
-		s.stopped = m.ID
+		s.stopped = m
 	}
-	s.emit(&Entry{Kind: entryLeft, Member: m.ID, Status: as})
+	s.emit(&Entry{Kind: EntryLeft, Member: m.ID, Status: as})
 	for _, id := range slices.Clone(m.tasks) {
-		s.emit(&Entry{Kind: entryTask, Target: id, Outcome: TaskOpen})
+		s.emit(&Entry{Kind: EntryTask, Target: id, Outcome: TaskOpen})
 	}
 	if p := s.proposal; p != nil && p.member == m.ID {
-		s.emit(&Entry{Kind: entryGate, Gate: GateFailed, Reason: why})
+		s.emit(&Entry{Kind: EntryGate, Gate: GateFailed, Reason: why})
 	}
 	s.noticef("%s", why)
 }
@@ -537,7 +560,7 @@ func (s *State) gone(cmd *Command, _ *Result) error {
 	if m.Status != MemberRunning {
 		return nil
 	}
-	s.emit(&Entry{Kind: entryInterrupted, Member: m.ID})
+	s.emit(&Entry{Kind: EntryInterrupted, Member: m.ID})
 	s.cutOff(m)
 	return nil
 }

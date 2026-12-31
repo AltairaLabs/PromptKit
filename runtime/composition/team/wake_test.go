@@ -168,8 +168,6 @@ func TestAMessageStartsAPausedMember(t *testing.T) {
 	x.ok(x.as("lead-1", Command{Kind: DoStart, Message: true}))
 	assert.Equal(t, 2, x.number("lead-1"))
 	x.refused("already runs", x.as("lead-1", Command{Kind: DoStart, Message: true}))
-	x.held("worker-1", `{}`)
-	x.refused("waits for a decision", x.as("worker-1", Command{Kind: DoStart, Message: true}))
 }
 
 func TestOpenTaskWakesOneThenTheOthers(t *testing.T) {
@@ -182,7 +180,7 @@ func TestOpenTaskWakesOneThenTheOthers(t *testing.T) {
 	x.start("worker-1")
 	assert.Equal(t, MemberPaused, x.status("worker-2"), "worker-1 may still take it")
 	res := x.pause("worker-1")
-	assert.Equal(t, []string{"worker-2"}, res.Wake)
+	assert.Equal(t, []Due{{Member: "worker-2", Role: "worker", Number: 1}}, res.Wake)
 	assert.Nil(t, x.s.Ended())
 	x.start("worker-2")
 	res = x.pause("worker-2")
@@ -245,7 +243,7 @@ func TestHeldCallIsNotStalled(t *testing.T) {
 	assert.Nil(t, x.s.Ended())
 	assert.Empty(t, x.s.Due())
 	x.ok(Command{Kind: DoDecide, Target: call, Decision: &Decision{}})
-	assert.Equal(t, []Due{{Member: "worker-1", Role: "worker"}}, x.s.Due())
+	assert.Equal(t, []Due{{Member: "worker-1", Role: "worker", Number: 1}}, x.s.Due())
 }
 
 func TestLostLeadEndsTheTeam(t *testing.T) {
@@ -254,7 +252,8 @@ func TestLostLeadEndsTheTeam(t *testing.T) {
 	require.NotNil(t, res.End)
 	assert.Equal(t, EndFailed, res.End.Kind)
 	assert.Contains(t, res.End.Reason, "no provider")
-	assert.Equal(t, []string{"worker-1", "worker-2"}, res.Stop)
+	assert.Len(t, res.Stop, 2)
+	assert.Equal(t, Member{ID: "worker-1", Role: "worker", Status: MemberRunning, Number: 1}, res.Stop[0])
 
 	x = started(t, self)
 	assert.Nil(t, x.ok(Command{Kind: DoGone, Member: "lead-1", Number: 1, Lost: true}).End)

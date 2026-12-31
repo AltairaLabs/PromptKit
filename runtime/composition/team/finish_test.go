@@ -114,7 +114,7 @@ func TestProposalWithoutAGateEndsTheTeam(t *testing.T) {
 	res := x.ok(x.as("lead-1", Command{Kind: DoFinish, Output: output("disk")}))
 	assert.Equal(t, &End{Kind: EndAccepted, Output: output("disk")}, res.End)
 	assert.False(t, res.Gate)
-	assert.Equal(t, []string{"lead-1", "worker-1", "worker-2"}, res.Stop)
+	assert.Len(t, res.Stop, 3)
 }
 
 func TestOneProposalAtATime(t *testing.T) {

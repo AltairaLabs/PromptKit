@@ -9,7 +9,7 @@ import (
 // event gives a member, if it is still in the team, something to be told.
 func (s *State) event(id string, e *Event) {
 	if m := s.member[id]; m != nil && m.inTeam() {
-		s.emit(&Entry{Kind: entryEvent, Member: id, Event: e})
+		s.emit(&Entry{Kind: EntryEvent, Member: id, Event: e})
 	}
 }
 
@@ -29,12 +29,12 @@ func (s *State) tellCited(by *member, post *Post, before []Cite) {
 
 // tellReliant tells the authors of the posts that rest on one that by has changed, directly
 // or through others, and its own author when that is not who changed it. Those in told know.
-func (s *State) tellReliant(changed *Post, by Author, what EventKind, told []string) {
+func (s *State) tellReliant(changed *Post, by Author, what *Event, told []string) {
 	told = append(slices.Clone(told), by.ID)
 	tell := func(id string) {
 		if !slices.Contains(told, id) {
 			told = append(told, id)
-			s.event(id, &Event{Kind: what, Post: changed.ID})
+			s.event(id, what)
 		}
 	}
 	tell(changed.Author.ID)
@@ -116,7 +116,7 @@ func (s *State) canTake(m *member, p *Post) bool {
 }
 
 func (s *State) offer(p *Post, m *member) {
-	s.emit(&Entry{Kind: entryOffered, Target: p.ID, Member: m.ID})
+	s.emit(&Entry{Kind: EntryOffered, Target: p.ID, Member: m.ID})
 	s.event(m.ID, &Event{Kind: EventOpenTask, Post: p.ID})
 }
 
@@ -146,7 +146,7 @@ func (s *State) remind() bool {
 		if len(held) == 0 || m.reminded == s.changes {
 			continue
 		}
-		s.emit(&Entry{Kind: entryReminded, Member: m.ID})
+		s.emit(&Entry{Kind: EntryReminded, Member: m.ID})
 		for _, id := range held {
 			s.event(m.ID, &Event{Kind: EventUnclosed, Post: id})
 		}
@@ -155,7 +155,7 @@ func (s *State) remind() bool {
 	return told
 }
 
-func (s *State) finish(end *End) { s.emit(&Entry{Kind: entryEnded, End: end}) }
+func (s *State) finish(end *End) { s.emit(&Entry{Kind: EntryEnded, End: end}) }
 
 // propose is a member that says what the team's output is to be.
 func (s *State) propose(m *member, cmd *Command, res *Result) error {
@@ -168,7 +168,7 @@ func (s *State) propose(m *member, cmd *Command, res *Result) error {
 		s.finish(&End{Kind: EndAccepted, Output: cmd.Output})
 		return nil
 	}
-	s.emit(&Entry{Kind: entryProposed, Member: m.ID, Output: cmd.Output})
+	s.emit(&Entry{Kind: EntryProposed, Member: m.ID, Output: cmd.Output})
 	res.Gate = true
 	return nil
 }
@@ -186,10 +186,10 @@ func (s *State) gateCame(m *member, cmd *Command, _ *Result) error {
 	}
 	switch cmd.Gate {
 	case GatePassed:
-		s.emit(&Entry{Kind: entryGate, Gate: GatePassed, Output: cmd.Output})
+		s.emit(&Entry{Kind: EntryGate, Gate: GatePassed, Output: cmd.Output})
 		s.finish(&End{Kind: EndAccepted, Output: p.output})
 	case GateHeld, GateFailed:
-		s.emit(&Entry{Kind: entryGate, Gate: cmd.Gate, Output: cmd.Output})
+		s.emit(&Entry{Kind: EntryGate, Gate: cmd.Gate, Output: cmd.Output})
 	case GateError:
 		s.finish(&End{Kind: EndFailed, Reason: cmd.Reason})
 	case GateDenied:
@@ -217,7 +217,7 @@ func (s *State) recordCalls(m *member, cmd *Command, res *Result) error {
 		if c.Status != CallHeld {
 			c.Args = nil
 		}
-		s.emit(&Entry{Kind: entryCall, Member: m.ID, Call: &c})
+		s.emit(&Entry{Kind: EntryCall, Member: m.ID, Call: &c})
 		res.Calls = append(res.Calls, c.ID)
 	}
 	return nil
@@ -254,16 +254,22 @@ var callsGo = map[CallStatus][]CallStatus{
 // validJSON reports whether raw can be stored: empty, or JSON.
 func validJSON(raw json.RawMessage) bool { return len(raw) == 0 || json.Valid(raw) }
 
+// underWay is the first call of a member that has begun and not ended, or nil.
+func (s *State) underWay(m *member) *call {
+	for n := range m.calls {
+		if c := s.calls[fmt.Sprintf("%s/call-%d", m.ID, n+1)]; c.Status == CallStarted {
+			return c
+		}
+	}
+	return nil
+}
+
 // cutOff tells a member that was cut off what it does not know of its own work.
 func (s *State) cutOff(m *member) {
-	for n := range m.calls {
-		c := s.calls[fmt.Sprintf("%s/call-%d", m.ID, n+1)]
-		if c.Status != CallStarted {
-			continue
-		}
+	for c := s.underWay(m); c != nil; c = s.underWay(m) {
 		unknown := c.Call
 		unknown.Status = CallUnknown
-		s.emit(&Entry{Kind: entryCall, Member: m.ID, Call: &unknown})
+		s.emit(&Entry{Kind: EntryCall, Member: m.ID, Call: &unknown})
 		s.event(m.ID, &Event{Kind: EventUnknown, Call: &unknown})
 	}
 	answered := slices.ContainsFunc(m.events, func(e Event) bool { return e.Kind == EventGate })
@@ -301,7 +307,7 @@ func (s *State) decide(cmd *Command, _ *Result) error {
 	}
 	decided := c.Call
 	decided.Status = d.status()
-	s.emit(&Entry{Kind: entryCall, Member: c.member, Call: &decided})
+	s.emit(&Entry{Kind: EntryCall, Member: c.member, Call: &decided})
 	s.event(c.member, &Event{Kind: EventDecided, Call: &decided, Output: d.Output, Reason: d.Reason})
 	return nil
 }
@@ -315,7 +321,7 @@ func (s *State) decideGate(d *Decision) error {
 		s.finish(&End{Kind: EndDenied, Reason: d.Reason})
 		return nil
 	}
-	s.emit(&Entry{Kind: entryGate, Reason: d.Reason})
+	s.emit(&Entry{Kind: EntryGate, Reason: d.Reason})
 	s.event(p.member, &Event{Kind: EventGate, Call: &Call{Status: d.status()}, Output: d.Output})
 	return nil
 }

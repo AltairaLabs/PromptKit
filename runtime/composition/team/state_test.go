@@ -60,7 +60,7 @@ func (x *script) apply(c Command) (*Result, error) {
 		assert.Empty(x.t, entries, "a command that is malformed has no entries")
 	} else if res.Refused != "" && len(entries) > 0 {
 		assert.Len(x.t, entries, 1, "only that it was refused")
-		assert.Equal(x.t, entryRefused, entries[0].Kind)
+		assert.Equal(x.t, EntryRefused, entries[0].Kind)
 	}
 	return res, err
 }

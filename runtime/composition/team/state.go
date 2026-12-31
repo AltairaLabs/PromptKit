@@ -17,27 +17,28 @@ type EntryKind string
 
 // The kinds of Entry.
 const (
-	entryCreated     EntryKind = "created"
-	entryAdded       EntryKind = "added"       // Member, in Role
-	entryStarted     EntryKind = "started"     // Member, as Number
-	entryPaused      EntryKind = "paused"      // Member, or held when it waits for a decision
-	entryInterrupted EntryKind = "interrupted" // Member runs no more, and is due again
-	entryLeft        EntryKind = "left"        // Member, as Status
-	entryPosted      EntryKind = "posted"      // Post
-	entryCorrected   EntryKind = "corrected"   // Target, by Post
-	entryWithdrawn   EntryKind = "withdrawn"   // Target, by Author
-	entryTask        EntryKind = "task"        // Target is now Outcome, held by Member
-	entryOffered     EntryKind = "offered"     // the task Target, to Member
-	entryReminded    EntryKind = "reminded"    // Member, of the tasks it holds
-	entryEvent       EntryKind = "event"       // Event, for Member
-	entryTold        EntryKind = "told"        // Member, of all its events
-	entryCall        EntryKind = "call"        // Call, by Member
-	entryProposed    EntryKind = "proposed"    // Output, by Member
-	entryGate        EntryKind = "gate"        // the proposal's, as Gate
-	entryLimit       EntryKind = "limit"       // Number is the new Config.MaxMembers
-	entryEnded       EntryKind = "ended"       // as End
-	entryResumed     EntryKind = "resumed"
-	entryRefused     EntryKind = "refused" // Command, as Result says
+	EntryCreated     EntryKind = "created"
+	EntryAdded       EntryKind = "added"       // Member, in Role
+	EntryStarted     EntryKind = "started"     // Member, as Number
+	EntryPaused      EntryKind = "paused"      // Member, or held when it waits for a decision
+	EntryInterrupted EntryKind = "interrupted" // Member runs no more, and is due again
+	EntryLeft        EntryKind = "left"        // Member, as Status
+	EntryPosted      EntryKind = "posted"      // Post
+	EntryCorrected   EntryKind = "corrected"   // Target, by Post
+	EntryWithdrawn   EntryKind = "withdrawn"   // Target, by Author
+	EntryTask        EntryKind = "task"        // Target is now Outcome, held by Member
+	EntryOffered     EntryKind = "offered"     // the task Target, to Member
+	EntryReminded    EntryKind = "reminded"    // Member, of the tasks it holds
+	EntryEvent       EntryKind = "event"       // Event, for Member
+	EntryTold        EntryKind = "told"        // Member, of all its events
+	EntryCall        EntryKind = "call"        // Call, by Member
+	EntryProposed    EntryKind = "proposed"    // Output, by Member
+	EntryGate        EntryKind = "gate"        // the proposal's, as Gate
+	EntryLimit       EntryKind = "limit"       // Number is the new Config.MaxMembers
+	EntryEnded       EntryKind = "ended"       // as End
+	EntryResumed     EntryKind = "resumed"
+	EntryRefused     EntryKind = "refused"     // Done, as its Result says
+	EntryHandedBack  EntryKind = "handed_back" // Member is due again
 )
 
 // Entry is one thing that happened in a team. A team is the sequence of its entries: a
@@ -64,9 +65,17 @@ type Entry struct {
 	Reason  string          `json:"reason,omitempty"`
 	Config  *Config         `json:"config,omitempty"`
 
-	// Command is on the last entry of each command, with what came of it.
-	Command string  `json:"command,omitempty"`
-	Result  *Result `json:"result,omitempty"`
+	// Done is on the last entry of each command, and says which it was.
+	Done *Done `json:"done,omitempty"`
+}
+
+// Done is a command that was done, or refused, and what came of it.
+type Done struct {
+	ID     string  `json:"id"`
+	Kind   Kind    `json:"kind"`
+	Member string  `json:"member,omitempty"`
+	By     string  `json:"by,omitempty"` // Command.By
+	Result *Result `json:"result"`
 }
 
 // member is a Member and what only the rules see of it.
@@ -80,6 +89,8 @@ type member struct {
 	told         int      // the number of posts there were when it was last told anything
 	reminded     int      // changes when it was last reminded of its tasks, -1 before that
 }
+
+func (m *member) due() Due { return Due{Member: m.ID, Role: m.Role, Number: m.Number} }
 
 func (m *member) inTeam() bool { return m.Status != MemberRetired && m.Status != MemberLost }
 
@@ -121,10 +132,10 @@ type State struct {
 	proposal *proposal
 	end      *End
 	resumed  bool
-	results  map[string]*Result // by the ID of the command
+	done     map[string]*Done // by the ID of the command
 
 	pending []Entry // of the command being applied
-	stopped string  // the member it had to stop
+	stopped *member // whom it had to stop
 	at      time.Time
 }
 
@@ -134,7 +145,7 @@ func New(cfg *Config, at time.Time) ([]Entry, error) {
 		return nil, err
 	}
 	s := &State{at: at}
-	s.emit(&Entry{Kind: entryCreated, Config: cfg.clone()})
+	s.emit(&Entry{Kind: EntryCreated, Config: cfg.clone()})
 	for _, role := range s.cfg.Start {
 		s.addMember(role)
 	}
@@ -174,7 +185,7 @@ func Replay(entries []Entry) (*State, error) {
 	if len(entries) == 0 {
 		return nil, ErrNoTeam
 	}
-	if entries[0].Kind != entryCreated {
+	if entries[0].Kind != EntryCreated {
 		return nil, fmt.Errorf("team: the history does not begin with the team: %q", entries[0].Kind)
 	}
 	s := &State{}
@@ -212,41 +223,42 @@ func (s *State) emit(e *Entry) {
 // take is what an entry does to the state.
 func (s *State) take(e *Entry) error {
 	switch e.Kind {
-	case entryCreated:
+	case EntryCreated:
 		*s = State{
 			cfg: *e.Config.clone(), pending: s.pending, at: s.at, byRole: map[string]int{},
 			member: map[string]*member{}, post: map[string]*Post{},
-			tasks: map[string]*task{}, calls: map[string]*call{}, results: map[string]*Result{},
+			tasks: map[string]*task{}, calls: map[string]*call{}, done: map[string]*Done{},
 		}
-	case entryAdded, entryStarted, entryPaused, entryInterrupted, entryLeft, entryEvent, entryTold, entryReminded:
+	case EntryAdded, EntryStarted, EntryPaused, EntryInterrupted, EntryHandedBack, EntryLeft,
+		EntryEvent, EntryTold, EntryReminded:
 		s.takeMember(e)
-	case entryPosted, entryCorrected, entryWithdrawn, entryTask, entryOffered:
+	case EntryPosted, EntryCorrected, EntryWithdrawn, EntryTask, EntryOffered:
 		s.takeBoard(e)
-	case entryCall:
+	case EntryCall:
 		s.takeCall(e)
-	case entryProposed:
+	case EntryProposed:
 		s.proposal = &proposal{member: e.Member, output: e.Output}
-	case entryGate:
+	case EntryGate:
 		s.takeGate(e)
-	case entryLimit:
+	case EntryLimit:
 		s.cfg.MaxMembers = e.Number
-	case entryEnded:
+	case EntryEnded:
 		s.end, s.proposal = e.End, nil
-	case entryResumed:
+	case EntryResumed:
 		s.resumed = true
-	case entryRefused: // its result is kept below
+	case EntryRefused: // its result is kept below
 	default:
 		return fmt.Errorf("%w: %q", ErrUnknownEntry, e.Kind)
 	}
 	s.position = e.Position
-	if e.Command != "" {
-		s.results[e.Command] = e.Result
+	if e.Done != nil {
+		s.done[e.Done.ID] = e.Done
 	}
 	return nil
 }
 
 func (s *State) takeMember(e *Entry) {
-	if e.Kind == entryAdded {
+	if e.Kind == EntryAdded {
 		s.byRole[e.Role]++
 		m := &member{Member: Member{ID: e.Member, Role: e.Role, Status: MemberDue}, reminded: -1}
 		s.members, s.member[m.ID] = append(s.members, m), m
@@ -254,28 +266,30 @@ func (s *State) takeMember(e *Entry) {
 	}
 	m := s.member[e.Member]
 	switch e.Kind { //nolint:exhaustive // the entries on a member
-	case entryStarted:
+	case EntryStarted:
 		m.Status, m.Number = MemberRunning, e.Number
-	case entryPaused:
+	case EntryPaused:
 		m.Status, m.given = MemberPaused, nil
 		if s.waits(m) {
 			m.Status = MemberHeld
 		}
-	case entryInterrupted:
+	case EntryInterrupted:
 		m.Status = MemberDue
 		m.events = append(slices.DeleteFunc(m.given, s.outdated), m.events...)
 		m.given = nil
-	case entryLeft:
+	case EntryHandedBack:
+		m.Status, m.given = MemberDue, nil
+	case EntryLeft:
 		m.Status, m.events, m.given = e.Status, nil, nil
-	case entryEvent:
+	case EntryEvent:
 		m.events = append(m.events, *e.Event)
 		if m.Status == MemberPaused || m.Status == MemberHeld && !s.waits(m) {
 			m.Status = MemberDue
 		}
-	case entryTold:
+	case EntryTold:
 		m.given = append(m.given, m.events...)
 		m.events, m.told = nil, len(s.posts)
-	case entryReminded:
+	case EntryReminded:
 		m.reminded = s.changes
 	}
 }
@@ -299,7 +313,7 @@ func (s *State) outdated(e Event) bool {
 
 func (s *State) takeBoard(e *Entry) {
 	switch e.Kind { //nolint:exhaustive // the entries on a post
-	case entryPosted:
+	case EntryPosted:
 		post := *e.Post
 		s.posts, s.post[post.ID] = append(s.posts, &post), &post
 		if m := s.member[post.Author.ID]; m != nil {
@@ -309,16 +323,16 @@ func (s *State) takeBoard(e *Entry) {
 			s.tasks[post.ID] = &task{offered: map[string]bool{}}
 			s.open = append(s.open, post.ID)
 		}
-	case entryCorrected:
+	case EntryCorrected:
 		post := s.post[e.Target]
 		post.Body, post.Cites = e.Post.Body, e.Post.Cites
 		post.Revisions++
-	case entryWithdrawn:
+	case EntryWithdrawn:
 		post := s.post[e.Target]
-		post.Withdrawn, post.WithdrawnBy = true, e.Author
-	case entryTask:
+		post.Withdrawn, post.WithdrawnBy, post.Reason = true, e.Author, e.Reason
+	case EntryTask:
 		s.takeTask(e)
-	case entryOffered:
+	case EntryOffered:
 		t := s.tasks[e.Target]
 		t.offered[e.Member], t.last = true, e.Member
 		return // the board has not changed
@@ -427,7 +441,7 @@ func (s *State) Due() []Due {
 	var due []Due
 	for _, m := range s.members {
 		if m.Status == MemberDue {
-			due = append(due, Due{Member: m.ID, Role: m.Role})
+			due = append(due, m.due())
 		}
 	}
 	return due

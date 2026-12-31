@@ -133,9 +133,10 @@ type Post struct {
 	Cites    []Cite    `json:"cites,omitempty"`
 	// Revisions counts the times its author corrected it. The history has the earlier texts.
 	Revisions int `json:"revisions,omitempty"`
-	// Withdrawn reports that it no longer stands, and WithdrawnBy who said so.
+	// Withdrawn reports that it no longer stands, WithdrawnBy who said so, and Reason why.
 	Withdrawn   bool    `json:"withdrawn,omitempty"`
 	WithdrawnBy *Author `json:"withdrawn_by,omitempty"`
+	Reason      string  `json:"reason,omitempty"`
 	// Status and Holder are a task's.
 	Status TaskStatus `json:"status,omitempty"`
 	Holder string     `json:"holder,omitempty"`
@@ -245,5 +246,7 @@ type End struct {
 type Due struct {
 	Member string `json:"member,omitempty"`
 	Role   string `json:"role,omitempty"`
-	Run    bool   `json:"run,omitempty"`
+	// Number is the member's last start, as DoStart has it.
+	Number int  `json:"number,omitempty"`
+	Run    bool `json:"run,omitempty"`
 }

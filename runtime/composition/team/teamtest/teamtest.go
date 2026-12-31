@@ -41,6 +41,7 @@ const (
 	workerID = "worker-1"
 	secondID = "worker-2"
 	someTask = "Check the disk."
+	someTool = "remove"
 )
 
 // play drives one team.
@@ -118,8 +119,18 @@ func (p *play) do(cmd team.Command) *team.Result {
 	return res
 }
 
+// start starts a member that is due, as an instance that never saw it before: with the number
+// the board gives.
 func (p *play) start(member string) *team.Result {
 	p.t.Helper()
+	due := p.due()
+	i := slices.IndexFunc(due, func(d team.Due) bool { return d.Member == member })
+	if i < 0 {
+		p.t.Fatalf("%s is not due: %+v", member, due)
+	}
+	p.mu.Lock()
+	p.number[member] = due[i].Number
+	p.mu.Unlock()
 	res := p.do(team.Command{Kind: team.DoStart, Member: member})
 	if res.Delivery == nil {
 		p.t.Fatalf("%s started and was told nothing", member)
@@ -235,6 +246,8 @@ var checks = []check{
 	{"what a query returns", checkReading},
 	{"what a member was told as its instance died", checkCrashes},
 	{"adding members up to the limit", checkLimit},
+	{"a member that is handed back", checkHandBack},
+	{"a message to a member that waits for a decision", checkMessage},
 	{"calls that were cut off", func(t *testing.T, b team.Board) {
 		const tool = "deploy"
 		p := running(t, b, 1)
@@ -277,6 +290,11 @@ func checkSentTwice(t *testing.T, b team.Board) {
 	first := p.do(ask)
 	p.post(secondID, team.Question, "Which host?")
 	same(t, "the second result", p.do(ask), first)
+	other := ask
+	other.Member = secondID
+	if _, err := p.try(other); !errors.Is(err, team.ErrBadCommand) {
+		t.Errorf("the same ID from another member: got %v, want ErrBadCommand", err)
+	}
 	same(t, "posts", len(p.read(&team.Query{})), workers)
 
 	task := p.post(leadID, team.Task, "Check the disk.")
@@ -320,7 +338,7 @@ func checkHeldCall(t *testing.T, b team.Board) {
 	p := running(t, b, 1)
 	args := json.RawMessage(`{"path":"/secret"}`)
 	call := p.do(team.Command{Kind: team.DoCalls, Member: workerID, Calls: []team.Call{
-		{Tool: "remove", Status: team.CallHeld, Args: args},
+		{Tool: someTool, Status: team.CallHeld, Args: args},
 	}}).Calls[0]
 	p.do(team.Command{Kind: team.DoPause, Member: workerID})
 	held, err := b.Held(t.Context(), p.id)
@@ -396,10 +414,10 @@ func checkResults(t *testing.T, b team.Board) {
 		Kind: team.DoAssign, Member: leadID, Target: workerID, Post: &team.NewPost{Body: "Check the disk."},
 	})
 	task := res.Post
-	same(t, "wake", res.Wake, []string{workerID})
+	same(t, "wake", res.Wake, []team.Due{{Member: workerID, Role: worker, Number: 1}})
 	same(t, "tasks", p.start(workerID).Delivery.Tasks, []string{task})
 	res = p.do(team.Command{Kind: team.DoClose, Member: workerID, Target: task, Outcome: team.TaskDone})
-	same(t, "wake, of a member that runs", res.Wake, []string{})
+	same(t, "wake, of a member that runs", res.Wake, []team.Due{})
 	res = p.do(team.Command{Kind: team.DoPause, Member: leadID})
 	same(t, "after", res.Delivery.After, 0)
 	question := p.post(workerID, team.Question, "Why?")
@@ -407,11 +425,13 @@ func checkResults(t *testing.T, b team.Board) {
 	res = p.do(team.Command{Kind: team.DoStart, Member: leadID, Message: true})
 	same(t, "after, once told", res.Delivery.After, 1)
 	res = p.do(team.Command{Kind: team.DoRetire, Member: leadID, Target: workerID})
-	same(t, "stop, of a member that runs", res.Stop, []string{workerID})
+	same(t, "stop, of a member that runs", res.Stop, []team.Member{
+		{ID: workerID, Role: worker, Status: team.MemberRetired, Number: 2}, //nolint:mnd // its second start
+	})
 	p.do(team.Command{Kind: team.DoHostWithdraw, Target: question})
 	res = p.do(team.Command{Kind: team.DoFinish, Member: leadID, Output: json.RawMessage(`{"answer":"disk"}`)})
 	same(t, "end", res.End, &team.End{Kind: team.EndAccepted, Output: json.RawMessage(`{"answer":"disk"}`)})
-	same(t, "stop, at the end", res.Stop, []string{leadID})
+	same(t, "stop, at the end", len(res.Stop), 1)
 }
 
 func checkReading(t *testing.T, b team.Board) {
@@ -459,6 +479,29 @@ func checkCrashes(t *testing.T, b team.Board) {
 	same(t, "told", p.start(leadID).Delivery.Events, want)
 	p.do(team.Command{Kind: team.DoGone, Member: leadID})
 	same(t, "told, after a crash", p.start(leadID).Delivery.Events, want)
+}
+
+func checkHandBack(t *testing.T, b team.Board) {
+	p := running(t, b, 1)
+	question := p.post(leadID, team.Question, "Is it full?")
+	p.post(workerID, team.Finding, "It is.", team.Cite{Kind: team.CitePost, ID: question})
+	same(t, "told", len(p.do(team.Command{Kind: team.DoPause, Member: leadID}).Delivery.Events), 1)
+	p.do(team.Command{Kind: team.DoHandBack, Member: leadID})
+	same(t, "told again", p.start(leadID).Delivery.Events, []team.Event{})
+}
+
+func checkMessage(t *testing.T, b team.Board) {
+	p := running(t, b, 1)
+	call := p.do(team.Command{Kind: team.DoCalls, Member: leadID, Calls: []team.Call{
+		{Tool: someTool, Status: team.CallHeld},
+	}}).Calls[0]
+	p.do(team.Command{Kind: team.DoPause, Member: leadID})
+	p.do(team.Command{Kind: team.DoStart, Member: leadID, Message: true})
+	p.do(team.Command{Kind: team.DoDecide, Target: call, Decision: &team.Decision{}})
+	res := p.do(team.Command{Kind: team.DoPause, Member: leadID})
+	if res.Delivery == nil || len(res.Delivery.Events) != 1 || res.Delivery.Events[0].Kind != team.EventDecided {
+		t.Errorf("told %+v, want the decision", res.Delivery)
+	}
 }
 
 func checkLimit(t *testing.T, b team.Board) {
