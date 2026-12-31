@@ -1,0 +1,8 @@
+description: A runtime that does not implement team rejects a composition that uses one.
+pack: pack.yaml
+composition: led
+applies_to: without_teams
+input: { goal: Find the fault. }
+expect:
+  status: rejected
+  started: []

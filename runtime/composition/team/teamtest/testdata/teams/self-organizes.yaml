@@ -1,0 +1,14 @@
+description: With organize set to self, every member is offered the tools that organize the team.
+pack: pack.yaml
+composition: self_organized
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [a, b]
+    script:
+      - { member: b, do: finish, output: { answer: disk }, gate: { output: { correct: true } } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }
+  organizers: { solve: [a, b] }

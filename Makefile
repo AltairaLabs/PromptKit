@@ -373,14 +373,15 @@ conformance-fixtures: ## Refresh the mirrored PromptPack conformance fixtures fr
 
 conformance-fixtures-check: ## Check the mirrored conformance fixtures ARE the spec's (for CI)
 	@tmp=$$(mktemp -d); \
-	if ! ./scripts/fetch-conformance-fixtures.sh "$$tmp" >/dev/null; then \
+	if ! ./scripts/fetch-conformance-fixtures.sh "$$tmp/engine" "$$tmp/teams" >/dev/null; then \
 		echo "::error::Could not fetch the spec's conformance fixtures; the mirror was not compared."; \
 		rm -rf "$$tmp"; exit 1; \
 	fi; \
-	if diff -r "$$tmp" runtime/composition/engine/testdata/conformance; then \
+	if diff -r "$$tmp/engine" runtime/composition/engine/testdata/conformance && \
+		diff -r "$$tmp/teams" runtime/composition/team/teamtest/testdata/teams; then \
 		echo "✓ Mirrored conformance fixtures are the spec's"; rm -rf "$$tmp"; \
 	else \
-		echo "::error::runtime/composition/engine/testdata/conformance is not the spec's copy and must never be hand-edited."; \
+		echo "::error::A mirror of the spec's fixtures is not the spec's copy, and must never be hand-edited."; \
 		echo "::error::Run 'make conformance-fixtures'; if that breaks TestSpecConformance or TestDurableConformance, fix the runtime."; \
 		rm -rf "$$tmp"; exit 1; \
 	fi

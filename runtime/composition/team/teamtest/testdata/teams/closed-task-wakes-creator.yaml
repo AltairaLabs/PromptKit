@@ -1,0 +1,19 @@
+description: A paused member is woken when another member closes a task it posted, even as dropped and with no post about it.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: lead, do: post, type: task, body: "Check the disk.", as: t1 }
+      - { member: w1, do: claim, task: t1 }
+      - { member: w2, do: wait }
+      - { member: lead, do: wait }
+      - { member: w1, do: close, task: t1, outcome: dropped }
+      - { member: w1, do: wait }
+      - { member: lead, do: finish, woken_by: { closed: t1, outcome: dropped }, output: { answer: unknown } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: unknown } }

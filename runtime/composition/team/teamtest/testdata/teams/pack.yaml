@@ -1,0 +1,128 @@
+# Shared pack for the RFC 0022 fixtures. Each fixture names one composition.
+id: teams-conformance
+name: teams conformance
+version: 1.0.0
+template_engine: { version: v1, syntax: "{{variable}}" }
+
+tools:
+  search:       { name: search, description: "Search the logs." }
+  check_answer: { name: check_answer, description: "Check an answer." }
+
+prompts:
+  lead:
+    id: lead
+    name: Lead
+    version: 1.0.0
+    description: Runs the team.
+    tools: [search]
+    variables:
+      - { name: topic, type: string, required: false, default: anything }
+    system_template: "Lead the work on {{topic}}."
+  worker:
+    id: worker
+    name: Worker
+    version: 1.0.0
+    description: Does the work.
+    tools: [search]
+    variables:
+      - { name: place, type: string, required: false, default: anywhere }
+    system_template: "Work in {{place}}."
+  strict:
+    id: strict
+    name: Strict
+    version: 1.0.0
+    description: Needs a deadline.
+    variables:
+      - { name: deadline, type: string, required: true }
+    system_template: "Finish by {{deadline}}."
+  outsider:
+    id: outsider
+    name: Outsider
+    version: 1.0.0
+    description: Not a role in any team.
+    system_template: "Do something else."
+
+compositions:
+  led:
+    version: 1
+    steps:
+      - id: solve
+        kind: team
+        goal: "${input.goal}"
+        roles: [lead, worker]
+        start: [lead, worker, worker]
+        output_schema: schemas/result.json
+
+  gated:
+    version: 1
+    steps:
+      - id: solve
+        kind: team
+        goal: "${input.goal}"
+        roles: [lead, worker]
+        start: [lead, worker, worker]
+        output_schema: schemas/result.json
+        gate: &check
+          tool: check_answer
+          args: { answer: "${candidate.answer}" }
+          pass: { path: "${gate.output.correct}", op: equals, value: true }
+
+  gated_retry:
+    version: 1
+    steps:
+      - id: solve
+        kind: team
+        goal: "${input.goal}"
+        roles: [lead, worker]
+        start: [lead, worker, worker]
+        output_schema: schemas/result.json
+        gate: *check
+        modifiers: { retry: {} }
+
+  self_organized:
+    version: 1
+    steps:
+      - id: solve
+        kind: team
+        goal: "${input.goal}"
+        roles: [lead, worker]
+        start: [worker, worker]
+        organize: self
+        output_schema: schemas/result.json
+        gate: *check
+
+  object_goal:
+    version: 1
+    steps:
+      - id: solve
+        kind: team
+        goal: { topic: "${input.topic}", place: "${input.place}", note: "${input.note}" }
+        roles: [lead, worker]
+        start: [lead, worker]
+        output_schema: schemas/result.json
+
+  unfilled_role:
+    version: 1
+    steps:
+      - id: solve
+        kind: team
+        goal: { topic: "${input.topic}" }
+        roles: [lead, strict]
+        start: [lead]
+        output_schema: schemas/result.json
+
+  per_item:
+    version: 1
+    steps:
+      - id: solve
+        kind: foreach
+        items: "${input.goals}"
+        as: goal
+        key: "${goal.id}"
+        step:
+          kind: team
+          goal: "${goal.text}"
+          roles: [lead, worker]
+          start: [lead]
+          output_schema: schemas/result.json
+        reduce: { strategy: append, into: answers }

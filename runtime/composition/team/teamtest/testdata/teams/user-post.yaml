@@ -1,0 +1,15 @@
+description: A post by the user carries the user as its author.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: user, do: post, type: question, body: "Did you check the disk?", as: q1 }
+      - { member: lead, do: read, sees: [{ post: q1, author: user, type: question }] }
+      - { member: lead, do: finish, output: { answer: disk } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }

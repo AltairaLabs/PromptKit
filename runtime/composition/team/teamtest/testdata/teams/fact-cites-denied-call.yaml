@@ -1,0 +1,15 @@
+description: A fact that cites a denied call is refused. The team continues.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: w1, do: call, tool: search, as: c1, denied: true }
+      - { member: w1, do: post, type: fact, body: "The disk is full.", cites: [c1], as: f1, expect: refused }
+      - { member: lead, do: finish, output: { answer: disk } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }

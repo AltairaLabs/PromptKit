@@ -1,0 +1,14 @@
+description: The step fails before any member starts if the goal leaves a required variable of any role without a value.
+pack: pack.yaml
+composition: unfilled_role
+input: { topic: storage }
+team:
+  solve:
+    start: [lead]
+    script:
+      - { member: lead, do: finish, output: { answer: disk } }
+expect:
+  status: failed
+  failed_step: solve
+  started: [solve]
+  member_calls: { solve: { lead: null } }

@@ -1,0 +1,14 @@
+description: A gate tool that errors fails the step.
+pack: pack.yaml
+composition: gated
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: lead, do: finish, output: { answer: disk }, gate: { error: true } }
+expect:
+  status: failed
+  failed_step: solve
+  started: [solve]
+  gate_calls: { solve: [{ answer: disk }] }

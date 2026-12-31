@@ -1,0 +1,15 @@
+description: A team whose members are all paused, with nothing to wake one, fails.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: w1, do: wait }
+      - { member: w2, do: reply, body: "Nothing to add." }
+      - { member: lead, do: wait }
+expect:
+  status: failed
+  failed_step: solve
+  started: [solve]

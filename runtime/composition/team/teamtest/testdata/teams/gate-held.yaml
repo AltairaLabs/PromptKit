@@ -1,0 +1,17 @@
+description: While a gate call is held, the other members continue and another proposal is refused.
+pack: pack.yaml
+composition: self_organized
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [a, b]
+    script:
+      - { member: a, do: finish, output: { answer: disk }, gate: { held: true } }
+      - { member: b, do: call, tool: search, as: c1, result: { lines: 3 } }
+      - { member: b, do: finish, output: { answer: network }, expect: refused }
+      - { do: decide_gate, gate: { output: { correct: true } } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }
+  gate_calls: { solve: [{ answer: disk }] }

@@ -1,0 +1,15 @@
+description: At its size limit, a team is refused a new member and continues.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    size_limit: 3
+    script:
+      - { member: lead, do: add, role: worker, as: w3, expect: refused }
+      - { member: lead, do: finish, output: { answer: disk } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }

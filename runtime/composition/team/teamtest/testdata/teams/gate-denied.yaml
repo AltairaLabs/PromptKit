@@ -1,0 +1,15 @@
+description: A denied gate call fails the step, which is not retried.
+pack: pack.yaml
+composition: gated_retry
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: lead, do: finish, output: { answer: disk }, gate: { denied: true } }
+expect:
+  status: failed
+  failed_step: solve
+  started: [solve]
+  attempts: { solve: [failed] }
+  gate_calls: { solve: [] }
