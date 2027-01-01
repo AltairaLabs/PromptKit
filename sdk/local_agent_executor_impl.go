@@ -9,6 +9,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
+	sdktools "github.com/AltairaLabs/PromptKit/sdk/v2/tools"
 )
 
 // resolveMemberName extracts the bare member name from a potentially qualified
@@ -123,8 +124,9 @@ func (e *LocalAgentExecutor) begin(
 		return nil, nil, no
 	}
 	turn = &agentTurn{executor: e, name: name, agent: agent, caller: scope}
-	// A composition cannot decide for an agent, nor can an agent, or a caller that is not known.
-	turn.passesOn = scope != "" && origin.StepAttempt == "" && len(by) == 0 && conversationOf(agent) != nil
+	// A composition cannot decide for an agent, nor can a caller that is not known. An agent
+	// passes it on to its own caller, or fails when that cannot.
+	turn.passesOn = scope != "" && origin.StepAttempt == "" && conversationOf(agent) != nil
 	if !hasConversations(agent) {
 		return turn, func() {}, nil
 	}
@@ -132,7 +134,7 @@ func (e *LocalAgentExecutor) begin(
 	turn.key = e.key(scope, name, known)
 	switch open := e.waiting.openAt(turn.key); {
 	case e.calls == nil:
-		unlock, err = e.lockShared(ctx, by, name)
+		unlock, err = e.lockShared(ctx, len(by) > 0 && !decision, name)
 	case decision && open != nil:
 		turn.agent, turn.id = open, known
 		unlock, err = e.calls.busy.lock(ctx, turn.key)
@@ -159,13 +161,14 @@ func (e *LocalAgentExecutor) begin(
 	return turn, done, nil
 }
 
-// lockShared has the one conversation of an agent for a turn. An agent does not wait for it: the
-// turn that has it may wait for that agent, or for one that does.
-func (e *LocalAgentExecutor) lockShared(ctx context.Context, by []string, name string) (func(), error) {
+// lockShared has the one conversation of an agent for a turn. nested is for a question of another
+// agent, which does not wait for it: the turn that has it may wait for that agent, or for one
+// that does.
+func (e *LocalAgentExecutor) lockShared(ctx context.Context, nested bool, name string) (func(), error) {
 	if name == e.entry {
 		return nil, errors.New("it is in the middle of its turn, and waits for this answer")
 	}
-	if len(by) == 0 {
+	if !nested {
 		return e.shared.lock(ctx, name)
 	}
 	unlock, ok := e.shared.tryLock(name)
@@ -201,8 +204,8 @@ func (e *LocalAgentExecutor) key(scope, name, id string) string {
 func (t *agentTurn) result(ctx context.Context, resp *Response) (*tools.ToolExecutionResult, error) {
 	waits := len(resp.PendingTools()) > 0
 	if len(resp.ClientTools()) > 0 || waits && !t.passesOn {
-		t.dropHeld(ctx, resp)
-		return &tools.ToolExecutionResult{Status: tools.ToolStatusFailed, Cost: resp.cost()},
+		cost := totalCost([]*types.CostInfo{resp.cost(), t.dropHeld(ctx, resp)})
+		return &tools.ToolExecutionResult{Status: tools.ToolStatusFailed, Cost: cost},
 			fmt.Errorf("agent %s waits for an answer to a tool call, which its caller cannot pass on", t.name)
 	}
 	if waits {
@@ -211,8 +214,10 @@ func (t *agentTurn) result(ctx context.Context, resp *Response) (*tools.ToolExec
 			return &tools.ToolExecutionResult{Status: tools.ToolStatusFailed, Cost: resp.cost()},
 				fmt.Errorf("agent %s failed: %w", t.name, err)
 		}
+		// The cost is for a call that fails after all, as what it waits for cannot be kept.
+		cost := totalCost([]*types.CostInfo{resp.cost(), costBelow(agentHoldOf(info).calls...)})
 		return &tools.ToolExecutionResult{
-			Status: tools.ToolStatusPending, PendingInfo: info, Cost: resp.cost(),
+			Status: tools.ToolStatusPending, PendingInfo: info, Cost: cost,
 		}, nil
 	}
 	reply := map[string]string{agentToolResultResponse: resp.Text()}
@@ -226,16 +231,24 @@ func (t *agentTurn) result(ctx context.Context, resp *Response) (*tools.ToolExec
 }
 
 // dropHeld takes the calls that the turn waits for from the pending store, when nobody can
-// decide them. A conversation that is the host's too keeps them.
-func (t *agentTurn) dropHeld(ctx context.Context, resp *Response) {
+// decide them. A conversation that is the host's too keeps them. It returns what the agents
+// that made them have cost.
+func (t *agentTurn) dropHeld(ctx context.Context, resp *Response) *types.CostInfo {
 	conv := conversationOf(t.agent)
-	if t.executor.calls == nil || conv == nil || !hasConversations(t.agent) {
-		return
+	if conv == nil || !hasConversations(t.agent) {
+		return nil
 	}
+	ctx = context.WithoutCancel(ctx)
+	costs := []*types.CostInfo{costBelow(&sdktools.PendingToolCall{Agent: &sdktools.AgentCall{Answers: conv.answers()}})}
 	waits := resp.PendingTools()
 	for i := range waits {
-		_, _, _ = conv.pendingStore.Claim(context.WithoutCancel(ctx), conv.ID(), waits[i].ID)
+		held, _, _ := conv.pendingStore.Get(ctx, conv.ID(), waits[i].ID)
+		costs = append(costs, costBelow(&sdktools.PendingToolCall{Agent: &sdktools.AgentCall{Held: held}}))
+		if t.executor.calls != nil {
+			_, _, _ = conv.pendingStore.Claim(ctx, conv.ID(), waits[i].ID)
+		}
 	}
+	return totalCost(costs)
 }
 
 // cost is what the response's model calls cost, or nil for nothing.

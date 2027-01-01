@@ -1778,7 +1778,7 @@ type ClientToolRequestEvent struct {
 ```
 
 <a name="Conversation"></a>
-## type [Conversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L89-L345>)
+## type [Conversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L89-L347>)
 
 Conversation represents an active LLM conversation.
 
@@ -2094,7 +2094,7 @@ AudioMonitor returns the channel that carries the conversation's monitored audio
 Delivery never slows the conversation: the channel is buffered, and a frame that finds it full is dropped. Close closes the channel.
 
 <a name="Conversation.Clear"></a>
-### func \(\*Conversation\) [Clear](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1955>)
+### func \(\*Conversation\) [Clear](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1960>)
 
 ```go
 func (c *Conversation) Clear() error
@@ -2109,7 +2109,7 @@ Clearing a turn held on a client tool or an approval clears the held calls with 
 It waits for a running turn to end, so it must not be called from inside one of the conversation's own turns \(a tool handler of the conversation\).
 
 <a name="Conversation.Close"></a>
-### func \(\*Conversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2286>)
+### func \(\*Conversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2291>)
 
 ```go
 func (c *Conversation) Close() error
@@ -2126,7 +2126,7 @@ Close closes the providers in the conversation's pool \(WithProvider's included\
 An event bus the SDK created is closed last, once this conversation and any forks of it are all closed. Before closing it, Close waits up to one second for pipeline executions still in flight, so the events a turn publishes after it returns \(pipeline.completed among them\) reach the bus's subscribers. A bus supplied via [WithEventBus](<#WithEventBus>) is left open for the caller to close.
 
 <a name="Conversation.Complete"></a>
-### func \(\*Conversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2305>)
+### func \(\*Conversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2310>)
 
 ```go
 func (c *Conversation) Complete() error
@@ -2158,7 +2158,7 @@ resp, _ = conv.Continue(ctx) // LLM receives tool results
 ```
 
 <a name="Conversation.ContinueDuplex"></a>
-### func \(\*Conversation\) [ContinueDuplex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L914>)
+### func \(\*Conversation\) [ContinueDuplex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L919>)
 
 ```go
 func (c *Conversation) ContinueDuplex(ctx context.Context) error
@@ -2218,7 +2218,7 @@ A nil error means that the event was accepted and is stored with the conversatio
 It can be called while a turn runs. An event that no step of that turn waits for is rejected at once. One that a step does wait for, while others still work, is accepted when the turn ends: DeliverEvent waits for that, or for the end of ctx.
 
 <a name="Conversation.Done"></a>
-### func \(\*Conversation\) [Done](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1807>)
+### func \(\*Conversation\) [Done](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1812>)
 
 ```go
 func (c *Conversation) Done() (<-chan struct{}, error)
@@ -2227,7 +2227,7 @@ func (c *Conversation) Done() (<-chan struct{}, error)
 Done returns a channel that's closed when the duplex session ends. Only available when the conversation was opened with OpenDuplex\(\).
 
 <a name="Conversation.EventBus"></a>
-### func \(\*Conversation\) [EventBus](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2709>)
+### func \(\*Conversation\) [EventBus](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2714>)
 
 ```go
 func (c *Conversation) EventBus() events.Bus
@@ -2257,7 +2257,7 @@ FailClientTool reports that a deferred client tool failed.
 callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). partial, when not nil, is the output the tool produced before failing and must be JSON\-serializable; a [PresentedResult](<#PresentedResult>) also keeps the files the tool presented before it failed. The model is told about the failure, the stored tool result carries err as its Error, and the tool.client.resolved event reports the call as an error. Call [Conversation.Resume](<#Conversation.Resume>) once every pending tool is resolved.
 
 <a name="Conversation.Fork"></a>
-### func \(\*Conversation\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2030>)
+### func \(\*Conversation\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2035>)
 
 ```go
 func (c *Conversation) Fork() (*Conversation, error)
@@ -2374,7 +2374,7 @@ Alice true
 </details>
 
 <a name="Conversation.GetVar"></a>
-### func \(\*Conversation\) [GetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1916>)
+### func \(\*Conversation\) [GetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1921>)
 
 ```go
 func (c *Conversation) GetVar(name string) (string, bool)
@@ -2398,7 +2398,7 @@ Nothing in PromptKit acts on the result. A governance block describes and does n
 The result is a copy; adjusting it does not change the loaded pack.
 
 <a name="Conversation.ID"></a>
-### func \(\*Conversation\) [ID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2695>)
+### func \(\*Conversation\) [ID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2700>)
 
 ```go
 func (c *Conversation) ID() string
@@ -2416,7 +2416,7 @@ func (c *Conversation) MCPTools() []string
 MCPTools returns the names of the tools the conversation's own MCP servers gave it, sorted: for each server, its tools as its first successful listing had them, after the server's ToolFilter. The model is offered those the prompt's tools list selects or an active skill grants. A list a server reports later reaches conversations that open afterwards, not this one.
 
 <a name="Conversation.Messages"></a>
-### func \(\*Conversation\) [Messages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1929>)
+### func \(\*Conversation\) [Messages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1934>)
 
 ```go
 func (c *Conversation) Messages(ctx context.Context) []types.Message
@@ -2851,7 +2851,7 @@ conv.OnTools(map[string]sdk.ToolHandler{
 ```
 
 <a name="Conversation.OwnSubscription"></a>
-### func \(\*Conversation\) [OwnSubscription](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2731>)
+### func \(\*Conversation\) [OwnSubscription](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2736>)
 
 ```go
 func (c *Conversation) OwnSubscription(unsubscribe func())
@@ -2862,7 +2862,7 @@ OwnSubscription ties a subscription on [Conversation.EventBus](<#Conversation.Ev
 The \[hooks\] helpers call it, so their handlers stop with the conversation even on a bus supplied with [WithEventBus](<#WithEventBus>), which outlives it.
 
 <a name="Conversation.OwnsEvent"></a>
-### func \(\*Conversation\) [OwnsEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2721>)
+### func \(\*Conversation\) [OwnsEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2726>)
 
 ```go
 func (c *Conversation) OwnsEvent(e *events.Event) bool
@@ -2880,7 +2880,7 @@ func (c *Conversation) PackGovernance() *Governance
 PackGovernance returns the pack\-level governance declaration, ignoring any agent scope. Use it to show what the pack claims as a whole; use Governance for what applies to this conversation.
 
 <a name="Conversation.PausedRun"></a>
-### func \(\*Conversation\) [PausedRun](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L981>)
+### func \(\*Conversation\) [PausedRun](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L986>)
 
 ```go
 func (c *Conversation) PausedRun(ctx context.Context) (*PausedRun, error)
@@ -2889,7 +2889,7 @@ func (c *Conversation) PausedRun(ctx context.Context) (*PausedRun, error)
 PausedRun returns the composition's run that the conversation's stored history ends in, or nil when it ends in none. A process that reopens the conversation learns from it what [Response](<#Response>) told the one that paused the run. With no Calls, or once the Deadline has passed, [Conversation.Resume](<#Conversation.Resume>) goes on with the run. One with neither Steps nor Calls was cut short, and only needs that. A new Send abandons the run.
 
 <a name="Conversation.PendingTools"></a>
-### func \(\*Conversation\) [PendingTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L956>)
+### func \(\*Conversation\) [PendingTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L961>)
 
 ```go
 func (c *Conversation) PendingTools(ctx context.Context) ([]*sdktools.PendingToolCall, error)
@@ -3121,7 +3121,7 @@ resp, _ = conv.Continue(ctx)
 ```
 
 <a name="Conversation.Response"></a>
-### func \(\*Conversation\) [Response](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1794>)
+### func \(\*Conversation\) [Response](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1799>)
 
 ```go
 func (c *Conversation) Response() (<-chan providers.StreamChunk, error)
@@ -3174,7 +3174,7 @@ for chunk := range conv.ResumeStream(ctx) {
 As with [Conversation.Stream](<#Conversation.Stream>), drain the channel or cancel ctx: the stream holds the conversation's turn until it ends.
 
 <a name="Conversation.Send"></a>
-### func \(\*Conversation\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L421>)
+### func \(\*Conversation\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L423>)
 
 ```go
 func (c *Conversation) Send(ctx context.Context, message any, opts ...SendOption) (*Response, error)
@@ -3301,7 +3301,7 @@ Mock response from mock model mock-model
 </details>
 
 <a name="Conversation.SendChunk"></a>
-### func \(\*Conversation\) [SendChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1677>)
+### func \(\*Conversation\) [SendChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1682>)
 
 ```go
 func (c *Conversation) SendChunk(ctx context.Context, chunk *providers.StreamChunk) error
@@ -3312,7 +3312,7 @@ SendChunk sends a streaming chunk in duplex mode. Only available when the conver
 Once the session has ended \(Close, the idle timeout, a provider error, the provider closing the session\) it returns at once: with the error that ended the session, as SessionError reports it, else with [ErrSessionClosed](<#ErrSessionClosed>). SendText, SendFrame, SendVideoChunk and TriggerStart do the same.
 
 <a name="Conversation.SendFrame"></a>
-### func \(\*Conversation\) [SendFrame](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1718>)
+### func \(\*Conversation\) [SendFrame](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1723>)
 
 ```go
 func (c *Conversation) SendFrame(ctx context.Context, frame *session.ImageFrame) error
@@ -3332,7 +3332,7 @@ conv.SendFrame(ctx, frame)
 ```
 
 <a name="Conversation.SendText"></a>
-### func \(\*Conversation\) [SendText](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1695>)
+### func \(\*Conversation\) [SendText](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1700>)
 
 ```go
 func (c *Conversation) SendText(ctx context.Context, text string) error
@@ -3369,7 +3369,7 @@ callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) va
 After all pending tools have been resolved \(via SendToolResult, SendToolResultMultimodal, or RejectClientTool\), call [Conversation.Resume](<#Conversation.Resume>) to continue the pipeline.
 
 <a name="Conversation.SendVideoChunk"></a>
-### func \(\*Conversation\) [SendVideoChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1742>)
+### func \(\*Conversation\) [SendVideoChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1747>)
 
 ```go
 func (c *Conversation) SendVideoChunk(ctx context.Context, chunk *session.VideoChunk) error
@@ -3390,7 +3390,7 @@ conv.SendVideoChunk(ctx, chunk)
 ```
 
 <a name="Conversation.SessionError"></a>
-### func \(\*Conversation\) [SessionError](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1824>)
+### func \(\*Conversation\) [SessionError](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1829>)
 
 ```go
 func (c *Conversation) SessionError() error
@@ -3399,7 +3399,7 @@ func (c *Conversation) SessionError() error
 SessionError returns the error that ended the duplex session \(the idle timeout, a provider error\): nil while the session runs, and nil when it ended without one \(Close, or the provider closing the session\). The error is also delivered on Response\(\) before it closes. Only available when the conversation was opened with OpenDuplex\(\). Note: This is named SessionError to avoid conflict with the Error interface method.
 
 <a name="Conversation.SetVar"></a>
-### func \(\*Conversation\) [SetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1849>)
+### func \(\*Conversation\) [SetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1854>)
 
 ```go
 func (c *Conversation) SetVar(name, value string)
@@ -3418,7 +3418,7 @@ conv.SetVar("customer_name", "Alice")
 A unary conversation renders the system prompt on every Send, so a value changed between sends changes the next prompt. A duplex conversation \(OpenDuplex\) renders it once, when the first input starts the session, and the provider session is created with that render as its system instruction. Set duplex variables before the first SendChunk/SendText; a later SetVar is stored but never reaches the provider, and the first one is logged at Warn.
 
 <a name="Conversation.SetVars"></a>
-### func \(\*Conversation\) [SetVars](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1867>)
+### func \(\*Conversation\) [SetVars](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1872>)
 
 ```go
 func (c *Conversation) SetVars(vars map[string]any)
@@ -3435,7 +3435,7 @@ conv.SetVars(map[string]any{
 ```
 
 <a name="Conversation.SetVarsFromEnv"></a>
-### func \(\*Conversation\) [SetVarsFromEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1889>)
+### func \(\*Conversation\) [SetVarsFromEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1894>)
 
 ```go
 func (c *Conversation) SetVarsFromEnv(prefix string)
@@ -3604,7 +3604,7 @@ If no handler has been registered via [Conversation.OnStreamEvent](<#Conversatio
 Returns the complete Response or an error.
 
 <a name="Conversation.ToolRegistry"></a>
-### func \(\*Conversation\) [ToolRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L1013>)
+### func \(\*Conversation\) [ToolRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L1018>)
 
 ```go
 func (c *Conversation) ToolRegistry() *tools.Registry
@@ -3638,7 +3638,7 @@ It leaves out result\_\_search \([WithResultSearch](<#WithResultSearch>)\), whic
 Array and Active come from one computation. A conversation that never built a pipeline returns the zero value.
 
 <a name="Conversation.TriggerStart"></a>
-### func \(\*Conversation\) [TriggerStart](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1765>)
+### func \(\*Conversation\) [TriggerStart](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1770>)
 
 ```go
 func (c *Conversation) TriggerStart(ctx context.Context, message string) error
@@ -4060,7 +4060,7 @@ func NewLocalAgentExecutor(members map[string]Agent) *LocalAgentExecutor
 NewLocalAgentExecutor creates an executor that routes tool calls to local agents.
 
 <a name="LocalAgentExecutor.Execute"></a>
-### func \(\*LocalAgentExecutor\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor_impl.go#L27-L31>)
+### func \(\*LocalAgentExecutor\) [Execute](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor_impl.go#L28-L32>)
 
 ```go
 func (e *LocalAgentExecutor) Execute(ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage) (json.RawMessage, error)
@@ -4069,7 +4069,7 @@ func (e *LocalAgentExecutor) Execute(ctx context.Context, descriptor *tools.Tool
 Execute is ExecuteCallAsync without what goes with the result: the files the member's tools presented, and what its model calls cost.
 
 <a name="LocalAgentExecutor.ExecuteAsync"></a>
-### func \(\*LocalAgentExecutor\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor_impl.go#L41-L45>)
+### func \(\*LocalAgentExecutor\) [ExecuteAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor_impl.go#L42-L46>)
 
 ```go
 func (e *LocalAgentExecutor) ExecuteAsync(ctx context.Context, descriptor *tools.ToolDescriptor, args json.RawMessage) (*tools.ToolExecutionResult, error)
@@ -4078,7 +4078,7 @@ func (e *LocalAgentExecutor) ExecuteAsync(ctx context.Context, descriptor *tools
 ExecuteAsync is ExecuteCallAsync for a caller that is not known: each call begins a conversation that cannot be gone on with. It implements tools.AsyncToolExecutor.
 
 <a name="LocalAgentExecutor.ExecuteCallAsync"></a>
-### func \(\*LocalAgentExecutor\) [ExecuteCallAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor_impl.go#L66-L68>)
+### func \(\*LocalAgentExecutor\) [ExecuteCallAsync](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor_impl.go#L67-L69>)
 
 ```go
 func (e *LocalAgentExecutor) ExecuteCallAsync(ctx context.Context, descriptor *tools.ToolDescriptor, call tools.ToolCall) (*tools.ToolExecutionResult, error)
@@ -4098,7 +4098,7 @@ func (e *LocalAgentExecutor) Name() string
 Name returns the executor name. Must be "a2a" to intercept A2A tool dispatches.
 
 <a name="LocalAgentExecutor.Queue"></a>
-### func \(\*LocalAgentExecutor\) [Queue](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor_impl.go#L180-L182>)
+### func \(\*LocalAgentExecutor\) [Queue](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor_impl.go#L183-L185>)
 
 ```go
 func (e *LocalAgentExecutor) Queue(ctx context.Context, descriptor *tools.ToolDescriptor, call tools.ToolCall) (leave func(), err error)
@@ -7319,7 +7319,7 @@ func (t *PackTemplate) Pack() *pack.Pack
 Pack returns the loaded pack for inspection. The returned pack must not be modified.
 
 <a name="PausedRun"></a>
-## type [PausedRun](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L964-L974>)
+## type [PausedRun](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation_tools.go#L969-L979>)
 
 PausedRun is a composition's run that is paused, and can be gone on with.
 
@@ -7338,7 +7338,7 @@ type PausedRun struct {
 ```
 
 <a name="PendingClientTool"></a>
-## type [PendingClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L356-L372>)
+## type [PendingClientTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L357-L373>)
 
 PendingClientTool represents a client tool call that was deferred because the tool has no handler \(see [Conversation.DeferClientTool](<#Conversation.DeferClientTool>)\). The caller must supply a result via [Conversation.SendToolResult](<#Conversation.SendToolResult>) or reject it via [Conversation.RejectClientTool](<#Conversation.RejectClientTool>) and then call [Conversation.Resume](<#Conversation.Resume>).
 
@@ -7363,7 +7363,7 @@ type PendingClientTool struct {
 ```
 
 <a name="PendingTool"></a>
-## type [PendingTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L251-L280>)
+## type [PendingTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L251-L281>)
 
 PendingTool represents a tool call that requires external approval.
 
@@ -7391,7 +7391,8 @@ type PendingTool struct {
     Step   string
 
     // Agent is the agent that made the call, when it was one the conversation asked in this
-    // process ([OpenMultiAgent]), and empty otherwise. The call is decided like any other, on the
+    // process ([OpenMultiAgent], [WithLocalAgents]), and empty otherwise. For one that an agent
+    // asked in turn it is the path to it, "billing/refunds". The call is decided like any other, on the
     // conversation that asked: [Conversation.Continue] then has the agent go on first.
     Agent string
 
@@ -7815,7 +7816,7 @@ func NewResponseForTest(text string, toolCalls []types.MessageToolCall, opts ...
 NewResponseForTest creates a Response for use in tests outside the sdk package. This is not intended for production use.
 
 <a name="Response.ClientTools"></a>
-### func \(\*Response\) [ClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L288>)
+### func \(\*Response\) [ClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L289>)
 
 ```go
 func (r *Response) ClientTools() []PendingClientTool
@@ -7844,7 +7845,7 @@ func (r *Response) Cost() float64
 Cost returns the total cost in USD of the model calls made for this response, those of the agents its tool calls asked in this process included \([OpenMultiAgent](<#OpenMultiAgent>)\). A turn held for a client tool or an approval returns one response when it is held and another when it is resumed, each with its own calls. So the responses of a conversation add up to its cost.
 
 <a name="Response.Deadline"></a>
-### func \(\*Response\) [Deadline](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L310>)
+### func \(\*Response\) [Deadline](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L311>)
 
 ```go
 func (r *Response) Deadline() time.Time
@@ -7871,7 +7872,7 @@ func (r *Response) HasMedia() bool
 HasMedia returns true if the response contains any media content.
 
 <a name="Response.HasPendingClientTools"></a>
-### func \(\*Response\) [HasPendingClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L294>)
+### func \(\*Response\) [HasPendingClientTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L295>)
 
 ```go
 func (r *Response) HasPendingClientTools() bool
@@ -7938,7 +7939,7 @@ Parts returns all content parts in the response.
 Use this for multimodal responses that may contain text, images, audio, or other content types.
 
 <a name="Response.PendingSteps"></a>
-### func \(\*Response\) [PendingSteps](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L302>)
+### func \(\*Response\) [PendingSteps](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/response.go#L303>)
 
 ```go
 func (r *Response) PendingSteps() []types.WaitingStep
@@ -8971,7 +8972,7 @@ type ToolGroup = stage.ToolGroup
 ```
 
 <a name="ToolHandler"></a>
-## type [ToolHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L381>)
+## type [ToolHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L383>)
 
 ToolHandler is a function that executes a tool call. It receives the parsed arguments from the LLM and returns a result.
 
@@ -8989,7 +8990,7 @@ type ToolHandler func(args map[string]any) (any, error)
 ```
 
 <a name="ToolHandlerCtx"></a>
-## type [ToolHandlerCtx](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L389>)
+## type [ToolHandlerCtx](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L391>)
 
 ToolHandlerCtx is like [ToolHandler](<#ToolHandler>) but receives a context. Use this when your tool implementation needs context for cancellation or deadlines.
 

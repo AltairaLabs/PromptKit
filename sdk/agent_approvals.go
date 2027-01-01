@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -53,6 +54,7 @@ type waitingAgents struct {
 
 type waitingAgent struct {
 	caller string // the conversation that decides
+	id     string // the agent's conversation, which can have agents of its own that wait
 	// open is a workflow that is kept open: it can have a transition to make that is not
 	// stored. Nil for a conversation that is opened again.
 	open *WorkflowConversation
@@ -67,7 +69,7 @@ func (w *waitingAgents) add(key, caller string, agent Agent, own bool) {
 	if w.in == nil {
 		w.in = map[string]*waitingAgent{}
 	}
-	one := &waitingAgent{caller: caller}
+	one := &waitingAgent{caller: caller, id: conversationOf(agent).ID()}
 	if wc, ok := agent.(*WorkflowConversation); ok && own && !w.closed {
 		one.open = wc
 	}
@@ -130,15 +132,36 @@ func (w *waitingAgents) remove(key string) *WorkflowConversation {
 	return one.open
 }
 
-// forget is remove, closing what was kept open.
+// forget is remove, closing what was kept open, for the agent and those that wait for it.
 func (w *waitingAgents) forget(key string) {
+	w.mu.Lock()
+	one := w.in[key]
+	w.mu.Unlock()
+	if one == nil {
+		return
+	}
 	if open := w.remove(key); open != nil {
 		_ = open.Close()
 	}
+	w.forgetAsked(one.id)
 }
 
-// forgetCaller forgets every agent that waits for caller.
+// forgetCaller forgets every agent that waits for caller, unless that is an agent that waits
+// too: its conversation closes until there is a decision.
 func (w *waitingAgents) forgetCaller(caller string) {
+	w.mu.Lock()
+	waits := false
+	for _, one := range w.in {
+		waits = waits || one.id == caller
+	}
+	w.mu.Unlock()
+	if !waits {
+		w.forgetAsked(caller)
+	}
+}
+
+// forgetAsked forgets every agent that waits for caller.
+func (w *waitingAgents) forgetAsked(caller string) {
 	w.mu.Lock()
 	var keys []string
 	for key, one := range w.in {
@@ -226,20 +249,30 @@ func (u *underWay) wait(ctx context.Context) error {
 
 // hold is what the turn, which ended as resp, waits for.
 func (t *agentTurn) hold(ctx context.Context, resp *Response) (*tools.PendingToolInfo, error) {
-	conv, own := conversationOf(t.agent), t.id != ""
-	hold := &agentHold{}
+	conv := conversationOf(t.agent)
+	var calls []*sdktools.PendingToolCall
 	waits := resp.PendingTools()
 	for i := range waits {
 		held, ok, err := conv.pendingStore.Get(ctx, conv.ID(), waits[i].ID)
 		if err != nil || !ok {
 			return nil, errors.Join(err, fmt.Errorf("its held call %s is not in the pending store", waits[i].ID))
 		}
+		calls = append(calls, held)
+	}
+	return t.holdCalls(calls, resp.cost()), nil
+}
+
+// holdCalls is what the turn waits for when that is calls, and it has cost cost.
+func (t *agentTurn) holdCalls(calls []*sdktools.PendingToolCall, cost *types.CostInfo) *tools.PendingToolInfo {
+	conv, own := conversationOf(t.agent), t.id != ""
+	hold := &agentHold{}
+	for _, held := range calls {
 		hold.calls = append(hold.calls, &sdktools.PendingToolCall{
 			Name: held.Name, Arguments: held.Arguments, Reason: held.Reason, Message: held.Message,
 			Agent: &sdktools.AgentCall{Name: t.name, Conversation: t.id, Held: held},
 		})
 	}
-	hold.calls[0].Agent.Cost = resp.cost()
+	hold.calls[0].Agent.Cost, hold.calls[0].Agent.Answers = cost, conv.answers()
 	store, id := conv.pendingStore, conv.ID()
 	hold.taken = func(ctx context.Context) error {
 		if !own {
@@ -265,7 +298,84 @@ func (t *agentTurn) hold(ctx context.Context, resp *Response) (*tools.PendingToo
 		Metadata: map[string]any{metaAgentHold: hold},
 		MustKeep: fmt.Errorf("agent %s waits for an answer to a tool call, which its caller cannot pass on", t.name),
 		Dropped:  hold.dropped,
-	}, nil
+	}
+}
+
+// continuesWith notes the answers that a Continue gives the model. It is nil as one begins, and
+// once one has ended as it should.
+func (c *Conversation) continuesWith(taken []*sdktools.ToolResolution) {
+	c.agentMu.Lock()
+	defer c.agentMu.Unlock()
+	c.continuedWith = taken
+}
+
+// answers are those the conversation has and has not given its model.
+func (c *Conversation) answers() []sdktools.AgentAnswer {
+	if c.resolvedStore == nil {
+		return nil
+	}
+	return storedAnswers(c.resolvedStore.All())
+}
+
+// storedAnswers are resolutions as a held call keeps them.
+func storedAnswers(resolutions []*sdktools.ToolResolution) []sdktools.AgentAnswer {
+	var answers []sdktools.AgentAnswer
+	for _, res := range resolutions {
+		answer := sdktools.AgentAnswer{
+			Call: res.ID, Result: res.ResultJSON, Parts: res.Parts, Outputs: res.Outputs, Cost: res.Cost,
+			Rejected: res.Rejected, Reason: res.RejectionReason, Arguments: res.Arguments, Edited: res.Edited,
+			AnsweredAt: res.AnsweredAt,
+		}
+		if answer.Result == nil && res.Result != nil {
+			answer.Result, _ = json.Marshal(res.Result)
+		}
+		if res.Error != nil {
+			var limited *stage.CallRateLimitError
+			answer.Error, answer.Limited = toolResultErrorText(res.Error), errors.As(res.Error, &limited)
+		}
+		answers = append(answers, answer)
+	}
+	return answers
+}
+
+// answeredError is the error of an answer that was stored.
+type answeredError struct {
+	text    string
+	limited bool
+}
+
+func (e *answeredError) Error() string { return e.text }
+
+// As makes it a *stage.CallRateLimitError when it was one.
+func (e *answeredError) As(target any) bool {
+	to, ok := target.(**stage.CallRateLimitError)
+	if ok && e.limited {
+		*to = &stage.CallRateLimitError{}
+		return true
+	}
+	return false
+}
+
+// addAnswers gives the conversation answers it had before it closed.
+func (c *Conversation) addAnswers(answers []sdktools.AgentAnswer) {
+	for i := range answers {
+		answer := &answers[i]
+		if c.resolvedStore.Has(answer.Call) {
+			continue // it stayed open
+		}
+		res := &sdktools.ToolResolution{
+			ID: answer.Call, ResultJSON: answer.Result, Parts: answer.Parts, Outputs: answer.Outputs, Cost: answer.Cost,
+			Rejected: answer.Rejected, RejectionReason: answer.Reason, Arguments: answer.Arguments, Edited: answer.Edited,
+			AnsweredAt: answer.AnsweredAt,
+		}
+		if answer.Result != nil {
+			res.Result = parseToolResult(answer.Result)
+		}
+		if answer.Error != "" {
+			res.Error = &answeredError{text: answer.Error, limited: answer.Limited}
+		}
+		c.addResolution(res)
+	}
 }
 
 // keepAgentHold keeps what an agent waits for in the conversation's pending store, as calls of
@@ -398,9 +508,10 @@ func (c *Conversation) decideForAgent(
 	}
 	res, err := c.decideInAgent(ctx, held.Agent, decide)
 	switch {
-	case err == nil:
-		c.keepDecisions(turn, held.Agent.Call, agentDecision{on: held.Agent, res: res})
-	case errors.Is(err, ErrToolCallNotAwaited), errors.Is(err, errDecidedOnAgent):
+	case err == nil, held.Agent.Held.Agent != nil && decidedForGood(err):
+		// An agent of the agent's that cannot be told fails its own call: the agent is told.
+		c.keepDecisions(turn, held.Agent.Call, agentDecision{on: held.Agent, res: res, err: err})
+	case decidedForGood(err):
 		c.keepDecisions(turn, held.Agent.Call, agentDecision{on: held.Agent, err: err})
 	default:
 		if addErr := c.pendingStore.Add(context.WithoutCancel(ctx), held); addErr != nil {
@@ -409,6 +520,11 @@ func (c *Conversation) decideForAgent(
 		}
 	}
 	return res, err
+}
+
+// decidedForGood reports whether err says that a held call can be decided no more.
+func decidedForGood(err error) bool {
+	return errors.Is(err, ErrToolCallNotAwaited) || errors.Is(err, errDecidedOnAgent)
 }
 
 // errDecidedOnAgent is for a held call of a shared agent that the host decided on the agent.
@@ -454,13 +570,37 @@ func (c *Conversation) decideInAgent(
 func (c *Conversation) keepDecisions(turn int, callID string, decisions ...agentDecision) {
 	c.agentMu.Lock()
 	defer c.agentMu.Unlock()
-	if turn != c.agentTurn {
+	if turn != c.agentTurn || len(decisions) == 0 {
 		return
 	}
 	if c.agentDecisions == nil {
 		c.agentDecisions = map[string][]agentDecision{}
 	}
-	c.agentDecisions[callID] = append(decisions, c.agentDecisions[callID]...)
+	kept := c.agentDecisions[callID]
+	decisions = slices.DeleteFunc(slices.Clone(decisions), func(d agentDecision) bool {
+		return slices.ContainsFunc(kept, func(k agentDecision) bool { return k.on.Held.ID == d.on.Held.ID })
+	})
+	c.agentDecisions[callID] = append(decisions, kept...)
+}
+
+// tell gives the agent, which goes on, the answers it had, and what was decided on calls it
+// made, or that agents of its own made.
+func (c *Conversation) tell(decided []agentDecision) {
+	for _, d := range decided {
+		c.addAnswers(d.on.Answers)
+	}
+	c.agentMu.Lock()
+	turn := c.agentTurn
+	c.agentMu.Unlock()
+	for _, d := range decided {
+		of := d.on.Held.Agent
+		switch {
+		case of == nil && !c.resolvedStore.Has(d.res.ID): // one that stayed open has it
+			c.addResolution(d.res)
+		case of != nil && !c.resolvedStore.Has(of.Call): // or that agent has gone on and answered
+			c.keepDecisions(turn, of.Call, agentDecision{on: of, res: d.res, err: d.err})
+		}
+	}
 }
 
 // discardAgentHolds drops what agents wait for, for a turn that is given up.
@@ -619,21 +759,35 @@ func (c *Conversation) continueDecided(ctx context.Context, held []*sdktools.Pen
 		if waiting[callID] {
 			continue
 		}
-		res, hold, err := c.continueAgent(ctx, callID, decided[callID])
+		res, hold, left, err := c.continueAgent(ctx, callID, decided[callID])
 		if err != nil {
+			decided[callID] = left
 			return false, err
 		}
 		delete(decided, callID)
 		if hold != nil {
-			if err = c.keepAgentHold(ctx, callID, hold); err == nil {
-				waiting[callID] = true
-				continue
-			}
-			res = c.failedAgentCall(callID, agentHoldOf(hold).calls[0].Agent, err)
+			res = c.waitAgain(ctx, callID, hold)
+		}
+		if res == nil {
+			waiting[callID] = true
+			continue
 		}
 		c.addResolution(res)
 	}
 	return len(waiting) > 0, nil
+}
+
+// waitAgain keeps what an agent that has gone on waits for now. It returns the result of the
+// call to it when that cannot be kept, or nil.
+func (c *Conversation) waitAgain(
+	ctx context.Context, callID string, hold *tools.PendingToolInfo,
+) *sdktools.ToolResolution {
+	err := c.keepAgentHold(ctx, callID, hold)
+	if err == nil {
+		return nil
+	}
+	calls := agentHoldOf(hold).calls
+	return c.failedAgentCall(callID, calls[0].Agent, err, costBelow(calls...))
 }
 
 // awaitedHolds are the held calls that the last turn in history waits for, in the order they
@@ -673,24 +827,33 @@ func (c *Conversation) failedAgentCall(
 	}
 }
 
+// agentCosts is what the agent that made decided calls has cost so far, and what those below it
+// have, which nobody else counts when it does not go on.
+type agentCosts struct{ own, below *types.CostInfo }
+
+func decisionCosts(decided []agentDecision) agentCosts {
+	var own, below []*types.CostInfo
+	for i := range decided {
+		own = append(own, decided[i].on.Cost)
+		below = append(below, costBelow(&sdktools.PendingToolCall{Agent: decided[i].on}))
+	}
+	return agentCosts{own: totalCost(own), below: totalCost(below)}
+}
+
 // continueAgent has an agent go on with what was decided on the calls it made for the call
 // callID. It returns what came of that call, or what the agent waits for now. An error is that
-// it has not gone on, and can be had to again.
+// it has not gone on, and can be had to again with the decisions in left.
 func (c *Conversation) continueAgent(
 	ctx context.Context, callID string, decided []agentDecision,
-) (*sdktools.ToolResolution, *tools.PendingToolInfo, error) {
+) (res *sdktools.ToolResolution, hold *tools.PendingToolInfo, left []agentDecision, err error) {
 	if ctx.Err() != nil {
-		return nil, nil, context.Cause(ctx)
+		return nil, nil, decided, context.Cause(ctx)
 	}
-	on := *decided[0].on
-	var costs []*types.CostInfo
+	on, lost := *decided[0].on, decisionCosts(decided)
+	on.Cost = lost.own
 	for i := range decided {
-		costs = append(costs, decided[i].on.Cost)
-	}
-	on.Cost = totalCost(costs) // so far
-	for i := range decided {
-		if err := decided[i].err; err != nil {
-			return c.failedAgentCall(callID, &on, err), nil, nil
+		if no := decided[i].err; no != nil && decided[i].on.Held.Agent == nil {
+			return c.failedAgentCall(callID, &on, no, lost.below), nil, nil, nil
 		}
 	}
 	own, cancel := withAgentTimeout(ctx)
@@ -698,40 +861,179 @@ func (c *Conversation) continueAgent(
 	turn, done, err := c.waitingTurn(own, &on)
 	switch {
 	case errors.Is(err, ErrToolCallNotAwaited): // its conversation is gone
-		return c.failedAgentCall(callID, &on, err), nil, nil
+		return c.failedAgentCall(callID, &on, err, lost.below), nil, nil, nil
 	case err != nil:
-		return nil, nil, err
+		return nil, nil, decided, err
 	}
 	defer done()
 	agent := conversationOf(turn.agent)
 	agent.useAsyncStores()
-	for _, d := range decided {
-		if !agent.resolvedStore.Has(d.res.ID) { // one that stayed open has it
-			agent.addResolution(d.res)
-		}
-	}
+	agent.tell(decided)
 	before := len(agent.Messages(own))
 	resp, err := agent.Continue(own)
+	if ctx.Err() != nil && (err != nil || resp.unfinished()) {
+		left, err = c.interrupted(ctx, callID, turn, before, on.Cost, decided)
+		return nil, nil, left, err
+	}
+	taken := agent.takeContinuedWith()
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil, nil, context.Cause(ctx)
+		cost := failedCost(own, agent, before, err)
+		if len(agent.Messages(context.WithoutCancel(own))) == before { // those have what answers cost
+			cost = totalCost([]*types.CostInfo{cost, costBelow(&sdktools.PendingToolCall{
+				Agent: &sdktools.AgentCall{Answers: storedAnswers(taken)}})})
 		}
-		return c.failedAgentCall(callID, &on, err, failedCost(own, agent, before, err)), nil, nil
+		return c.failedAgentCall(callID, &on, err, cost), nil, nil, nil
 	}
 	c.agentExecutor().waiting.remove(turn.key) // it is closed below, unless it waits again
 	result, err := turn.result(own, resp)
 	switch {
 	case err != nil:
-		return c.failedAgentCall(callID, &on, err, result.Cost), nil, nil
+		return c.failedAgentCall(callID, &on, err, result.Cost), nil, nil, nil
 	case result.Status == tools.ToolStatusPending:
 		first := agentHoldOf(result.PendingInfo).calls[0].Agent
 		first.Cost = totalCost([]*types.CostInfo{on.Cost, first.Cost})
-		return nil, result.PendingInfo, nil
+		return nil, result.PendingInfo, nil, nil
 	}
 	return &sdktools.ToolResolution{
 		ID: callID, Result: parseToolResult(result.Content), ResultJSON: result.Content,
 		Outputs: result.Outputs, Cost: totalCost([]*types.CostInfo{on.Cost, result.Cost}),
-	}, nil, nil
+	}, nil, nil, nil
+}
+
+// interrupted keeps what an agent had done of its turn when ctx ended: the answers it has, and
+// what agents of its own wait for now, which the conversation has to decide. It returns the
+// decisions that the agent is to be told when it goes on, and why ctx ended. before is how many
+// messages it had, and cost what it had cost.
+func (c *Conversation) interrupted(
+	ctx context.Context, callID string, turn *agentTurn, before int, cost *types.CostInfo, decided []agentDecision,
+) (left []agentDecision, err error) {
+	why := context.Cause(ctx)
+	ctx = context.WithoutCancel(ctx)
+	agent := conversationOf(turn.agent)
+	taken := agent.takeContinuedWith()
+	again := taken != nil && len(agent.Messages(ctx)) == before
+	waits, err := agent.dropHolds(ctx, turn, again)
+	if err != nil {
+		return decided, errors.Join(why, err)
+	}
+	if again { // its model was being asked, with every answer: one decision says that it can go on
+		on := *decided[0].on
+		on.Cost, on.Answers = cost, storedAnswers(taken)
+		return []agentDecision{{on: &on, res: decided[0].res, err: decided[0].err}}, why
+	}
+	left = agent.untold(decided)
+	if len(waits) == 0 {
+		if len(left) == 0 {
+			on := *decided[0].on
+			left = []agentDecision{{on: &on, res: decided[0].res, err: decided[0].err}}
+		}
+		left[0].on.Cost, left[0].on.Answers = cost, append(agent.answers(), storedAnswers(taken)...)
+		return left, why
+	}
+	info := turn.holdCalls(waits, cost)
+	if err = c.keepAgentHold(ctx, callID, info); err == nil {
+		return left, why
+	}
+	// The call fails when the conversation goes on, with what everybody has cost.
+	first := agentHoldOf(info).calls[0].Agent
+	costs := []*types.CostInfo{cost, costBelow(agentHoldOf(info).calls...)}
+	for i := range left {
+		costs = append(costs, costBelow(&sdktools.PendingToolCall{Agent: left[i].on}))
+	}
+	return []agentDecision{{err: err, on: &sdktools.AgentCall{
+		Name: first.Name, Conversation: first.Conversation, Call: callID, Cost: totalCost(costs),
+		Held: &sdktools.PendingToolCall{ID: waits[0].ID},
+	}}}, why
+}
+
+// takeContinuedWith returns what the last Continue took and did not get an answer to, once.
+func (c *Conversation) takeContinuedWith() []*sdktools.ToolResolution {
+	c.agentMu.Lock()
+	defer c.agentMu.Unlock()
+	taken := c.continuedWith
+	c.continuedWith = nil
+	return taken
+}
+
+// dropHolds drops what the agent's turn came to wait for and its history, as it was stored, does
+// not: calls of a round that is to be made again. It returns the others.
+func (c *Conversation) dropHolds(
+	ctx context.Context, turn *agentTurn, all bool,
+) (awaited []*sdktools.PendingToolCall, err error) {
+	held, err := c.pendingStore.List(ctx, c.ID())
+	if err != nil {
+		return nil, err
+	}
+	if !all {
+		if awaited, err = c.awaitedHolds(ctx, c.Messages(ctx)); err != nil {
+			return nil, err
+		}
+	}
+	if all && c.agentExecutor() != nil {
+		c.agentExecutor().waiting.forgetAsked(c.ID())
+	}
+	if turn.id == "" {
+		return awaited, nil // the host may decide the others on the agent
+	}
+	for _, call := range held {
+		if !slices.ContainsFunc(awaited, func(a *sdktools.PendingToolCall) bool { return a.ID == call.ID }) {
+			_, _, _ = c.pendingStore.Claim(ctx, c.ID(), call.ID)
+		}
+	}
+	return awaited, nil
+}
+
+// untold are those of decided that the agent, which was interrupted, still has to be told. A
+// decision for an agent of its own is as the agent has it by now: with what that one has done.
+func (c *Conversation) untold(decided []agentDecision) []agentDecision {
+	c.agentMu.Lock()
+	defer c.agentMu.Unlock()
+	var left []agentDecision
+	seen := map[string]bool{}
+	for _, d := range decided {
+		on := *d.on
+		on.Cost, on.Answers = nil, nil // the caller has them
+		of := on.Held.Agent
+		if of == nil {
+			left = append(left, agentDecision{on: &on, res: d.res, err: d.err})
+			continue
+		}
+		if seen[of.Call] {
+			continue
+		}
+		seen[of.Call] = true
+		for _, now := range c.agentDecisions[of.Call] {
+			own, held := on, *on.Held
+			held.ID, held.Agent = of.Call+"/"+now.on.Held.ID, now.on
+			own.Held = &held
+			left = append(left, agentDecision{on: &own, res: now.res, err: now.err})
+		}
+	}
+	return left
+}
+
+// costBelow is what the agents that the agents of calls asked have cost by then, which those
+// agents do not count yet.
+func costBelow(calls ...*sdktools.PendingToolCall) *types.CostInfo {
+	var costs []*types.CostInfo
+	for _, call := range calls {
+		if call == nil || call.Agent == nil {
+			continue
+		}
+		for i := range call.Agent.Answers {
+			costs = append(costs, call.Agent.Answers[i].Cost)
+		}
+		if held := call.Agent.Held; held != nil && held.Agent != nil {
+			costs = append(costs, held.Agent.Cost, costBelow(held))
+		}
+	}
+	return totalCost(costs)
+}
+
+// unfinished reports whether the response is no answer: the model's calls were not all made, or
+// it has nothing.
+func (r *Response) unfinished() bool {
+	return len(r.ToolCalls()) > 0 || r.Text() == "" && len(r.Outputs()) == 0
 }
 
 // totalCost is the sum of costs, or nil when none is set.

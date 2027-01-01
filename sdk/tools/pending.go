@@ -134,6 +134,25 @@ type AgentCall struct {
 	Held *PendingToolCall `json:"held"`
 	// Cost is what the agent's model calls have cost by then, for its first held call.
 	Cost *types.CostInfo `json:"cost,omitempty"`
+	// Answers are those the agent already has to other calls of the same round, for its first
+	// held call. Its model is given them together with the answer to this one.
+	Answers []AgentAnswer `json:"answers,omitempty"`
+}
+
+// AgentAnswer is a ToolResolution that is stored with a held call.
+type AgentAnswer struct {
+	Call       string                  `json:"call"`
+	Result     json.RawMessage         `json:"result,omitempty"`
+	Parts      []types.ContentPart     `json:"parts,omitempty"`
+	Outputs    []types.PresentedOutput `json:"outputs,omitempty"`
+	Cost       *types.CostInfo         `json:"cost,omitempty"`
+	Error      string                  `json:"error,omitempty"`
+	Limited    bool                    `json:"limited,omitempty"` // Error is a call rate limit's
+	Rejected   bool                    `json:"rejected,omitempty"`
+	Reason     string                  `json:"reason,omitempty"`
+	Arguments  map[string]any          `json:"arguments"` // nil for a call that was not run
+	Edited     bool                    `json:"edited,omitempty"`
+	AnsweredAt time.Time               `json:"answered_at"`
 }
 
 // PendingStore persists tool calls awaiting human approval.
@@ -293,6 +312,13 @@ func (s *ResolvedStore) PopAll() []*ToolResolution {
 	resolutions := s.resolutions
 	s.resolutions = make([]*ToolResolution, 0)
 	return resolutions
+}
+
+// All returns the stored resolutions, and leaves them there.
+func (s *ResolvedStore) All() []*ToolResolution {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]*ToolResolution(nil), s.resolutions...)
 }
 
 // Has reports whether a resolution for the call id is stored.

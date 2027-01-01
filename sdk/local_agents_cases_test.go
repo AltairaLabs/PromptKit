@@ -22,7 +22,6 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
-	sdktools "github.com/AltairaLabs/PromptKit/sdk/v2/tools"
 )
 
 func callAgent(id, to, q string) types.MessageToolCall {
@@ -357,41 +356,6 @@ func (m *stopsWithContext) PredictWithTools(ctx context.Context, req providers.P
 	case <-ctx.Done():
 		return providers.PredictionResponse{}, nil, ctx.Err()
 	}
-}
-
-// b, asked by a, needs an approval: it fails, costs are counted, nothing is left held.
-func TestLocalAgents_NestedApproval(t *testing.T) {
-	mustEnd(t)
-	ps := sdktools.NewMemoryPendingStore()
-	model := newAgentModel(nil)
-	model.say = func(system string, texts []string) (string, []types.MessageToolCall, error) {
-		me := strings.TrimSuffix(strings.Fields(system)[2], ".")
-		if len(texts) > 1 {
-			return me + "(" + texts[len(texts)-1] + ")", nil, nil
-		}
-		switch me {
-		case "a":
-			return "", []types.MessageToolCall{callAgent("1", "b", "x")}, nil
-		case "b":
-			return "", []types.MessageToolCall{callAgent("2", "c", "x")}, nil
-		}
-		return "", []types.MessageToolCall{{ID: "r", Name: "refund", Args: []byte(`{}`)}}, nil
-	}
-	pack := strings.Replace(chainPack, `"system_template": "I am c.", "tools": ["a", "b", "c"]`, `"system_template": "I am c.", "tools": ["refund"]`, 1)
-	pack = strings.Replace(pack, `"prompts": {`, `"tools": {"refund": {"name": "refund", "description": "r", "parameters": {"type":"object"}}}, "prompts": {`, 1)
-	conv, err := Open(writeWorkflowTestPack(t, pack), "a", WithProvider(model), WithSkipSchemaValidation(), WithLocalAgents(), WithPendingStore(ps), WithConversationID("n"))
-	require.NoError(t, err)
-	defer conv.Close()
-	conv.Agents()["c"].(*Conversation).OnToolAsync("refund", func(map[string]any) sdktools.PendingResult {
-		return sdktools.PendingResult{Reason: "r", Message: "m"}
-	}, func(map[string]any) (any, error) { return "x", nil })
-	resp, err := conv.Send(t.Context(), "go")
-	require.NoError(t, err)
-	assert.InDelta(t, 0.05, resp.Cost(), 1e-9)
-	assert.Empty(t, resp.PendingTools())
-	left, err := ps.List(t.Context(), "n/b-1/c-1")
-	require.NoError(t, err)
-	assert.Empty(t, left)
 }
 
 // The evals of the conversations that agents had run when what has the agents completes: once for

@@ -203,7 +203,9 @@ type Conversation struct {
 	// the agent. Guarded by agentMu.
 	agentMu        sync.Mutex
 	agentDecisions map[string][]agentDecision
-	ownAgents      *packAgents // those it can ask that WithLocalAgents opened, or nil
+	// continuedWith are the answers that Continue took, until the model has been given them.
+	continuedWith []*sdktools.ToolResolution
+	ownAgents     *packAgents // those it can ask that WithLocalAgents opened, or nil
 	// completesAgents is set for what those were opened for: they complete when it does.
 	completesAgents bool
 	agentTurn       int      // counts the turns, for decisions that come after theirs was given up
@@ -1624,6 +1626,9 @@ func pendingTool(held *sdktools.PendingToolCall) PendingTool {
 	}
 	if held.Agent != nil {
 		tool.Agent, tool.AgentCall = held.Agent.Name, held.Agent.Call
+		for of := held.Agent.Held; of != nil && of.Agent != nil; of = of.Agent.Held {
+			tool.Agent += "/" + of.Agent.Name
+		}
 	}
 	return tool
 }
