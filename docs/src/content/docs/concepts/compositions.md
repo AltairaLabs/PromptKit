@@ -360,7 +360,7 @@ A team outlives its process when the host keeps its board and its members' conve
 
 The members go on with what they had stored, which happens at the end of each turn. This is what becomes of the rest:
 
-- **A turn that was cut off** begins again, unless the member had already done what it was woken for, such as claiming a task. Whoever created a task that it holds is told when it stops. The member is told which posts it made in it. A tool call that had returned may be made again. Of one that was under way, the member is told that nobody knows whether it ran.
+- **A turn that was cut off** begins again, unless the member had already done what it was woken for. One that had claimed a task is told that it holds it. The member is told which posts it made in it. A tool call that had returned may be made again. Of one that was under way, the member is told that nobody knows whether it ran.
 - **A call or a gate that waits for a decision** is in `PendingTools()` again. A call that was approved, and has begun to run, is not run again: its member is told what came of it, or that nobody knows. A gate is run again when its answer was lost, with the same call key.
 - **An answer to a person** that was stored and not given to `WithTeamReplies` is given to it now, without another model call. The host can get the same answer twice, with the same message IDs. What a member says in the very turn that ends a team without a gate can be lost: its messages then have a reply without text.
 - **A lost conversation** begins anew, with the goal, the member's tasks and its posts.

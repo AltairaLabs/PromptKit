@@ -250,7 +250,7 @@ func TestTeamHost_ASlowInstance(t *testing.T) {
 		looks++
 		h.tell(&team.Command{ID: "gone", Kind: team.DoGone, Member: "worker-1", Number: 1})
 		require.Len(t, h.queue, 1)
-		model.turns["solve/worker-1"] = model.turns["solve/worker-1"][1:] // the other one closes the task
+		model.turns["solve/worker-1"] = model.turns["solve/worker-1"][1:] // the other one reports
 		model.asked["solve/worker-1"] = nil
 		worker, h.queue = h.queue[0], nil
 		res, err := h.instance().RunTeamMember(t.Context(), h.job(worker))

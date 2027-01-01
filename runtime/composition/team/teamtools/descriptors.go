@@ -122,7 +122,8 @@ func descriptors() []*tools.ToolDescriptor {
 			"Report your result in a post that cites it.", object(schema{
 			argTaskID: text("The ID of the task."),
 		}, argTaskID)),
-		tool(CloseTool, "Close a task you created, once its result is good or it is not needed any more. "+
+		tool(CloseTool, "Close a task you created, or one whose creator has left the team, once its result "+
+			"is good or it is not needed any more. "+
 			"Its holder is told.", object(schema{
 			argTaskID:  text("The ID of the task."),
 			argOutcome: oneOf("Whether it was done, or dropped.", team.TaskDone, team.TaskDropped),

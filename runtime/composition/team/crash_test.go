@@ -52,6 +52,7 @@ func TestAnApprovedCallOutlivesItsInstance(t *testing.T) {
 	assert.Equal(t, []Event{{Kind: EventUnknown, Call: &Call{ID: call, Tool: "search", Status: CallUnknown}}}, x.again("worker-1"))
 }
 
+// An offer that it took is not told again. That it holds the task is.
 func TestWhatNoLongerHoldsIsNotToldAgain(t *testing.T) {
 	x := started(t, nil)
 	x.pause("worker-1")
@@ -61,7 +62,7 @@ func TestWhatNoLongerHoldsIsNotToldAgain(t *testing.T) {
 	x.ok(x.as("worker-1", Command{Kind: DoClaim, Target: task}))
 	x.ok(Command{Kind: DoGone, Member: "worker-1", Number: x.number("worker-1")})
 	told := x.start("worker-1")
-	assert.Empty(t, told.Events)
+	assert.Equal(t, []Event{{Kind: EventAssigned, Post: task}}, told.Events)
 	assert.Equal(t, []string{task}, told.Tasks)
 }
 
@@ -322,4 +323,50 @@ func TestADecidedGateIsNotToldForTheNextProposal(t *testing.T) {
 	events := decide(`{"left":0}`)
 	require.Len(t, events, 1)
 	assert.JSONEq(t, `{"left":0}`, string(events[0].Output))
+}
+
+// A member that is cut off as it has claimed a task it was offered is told that it holds it.
+func TestAClaimThatWasCutOff(t *testing.T) {
+	x := started(t, nil)
+	x.pause("worker-1")
+	task := x.post("lead-1", Task, "Check the disk.")
+	require.Equal(t, []Event{{Kind: EventOpenTask, Post: task}}, x.start("worker-1").Events)
+	x.ok(x.as("worker-1", Command{Kind: DoClaim, Target: task}))
+	assert.Equal(t, []Event{{Kind: EventAssigned, Post: task}}, x.again("worker-1"))
+	assert.Equal(t, []Event{{Kind: EventAssigned, Post: task}}, x.again("worker-1"), "and again")
+}
+
+// A pause that the creator has dealt with before it was told of it is not told.
+func TestAPauseThatIsDealtWith(t *testing.T) {
+	for name, act := range map[string]func(x *script, task string) Command{
+		"closed":    func(x *script, task string) Command { return Command{Kind: DoClose, Target: task, Outcome: TaskDone} },
+		"withdrawn": func(x *script, task string) Command { return Command{Kind: DoWithdraw, Target: task} },
+		"asked about": func(x *script, task string) Command {
+			return Command{Kind: DoPost, Post: &NewPost{Type: Question, Body: "Which?", Cites: []Cite{{CitePost, task}}}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := started(t, nil)
+			task := heldByWorker(x)
+			x.pause("worker-1")
+			x.ok(x.as("lead-1", act(x, task)))
+			assert.Nil(t, x.pause("lead-1").Delivery)
+			if name != "asked about" {
+				return
+			}
+			x.start("worker-1")
+			x.pause("worker-1")
+			assert.Equal(t, []Event{{Kind: EventStopped, Post: task, Holder: "worker-1"}}, x.start("lead-1").Events)
+		})
+	}
+}
+
+// That a holder left is told, also when another has the task by then.
+func TestALeaveIsToldThoughTheTaskIsTaken(t *testing.T) {
+	x := started(t, nil)
+	task := heldByWorker(x)
+	x.ok(Command{Kind: DoGone, Member: "worker-1", Number: 1, Lost: true})
+	x.ok(x.as("worker-2", Command{Kind: DoClaim, Target: task}))
+	assert.Equal(t, []Event{{Kind: EventStopped, Post: task, Holder: "worker-1", Reason: "worker-1 was lost."}},
+		x.pause("lead-1").Delivery.Events)
 }

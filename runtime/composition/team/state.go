@@ -294,6 +294,12 @@ func (s *State) takeMember(e *Entry) {
 		}
 	case EntryInterrupted:
 		m.Status = MemberDue
+		for i := range m.given {
+			// It claimed the task, and its conversation may not say so.
+			if e := &m.given[i]; e.Kind == EventOpenTask && s.post[e.Post].Holder == m.ID {
+				e.Kind = EventAssigned
+			}
+		}
 		m.events = append(slices.DeleteFunc(m.given, s.outdated), m.events...)
 		m.given = nil
 	case EntryHandedBack:
@@ -387,7 +393,18 @@ func (s *State) talkedOf(by Author, cites []Cite) {
 	for _, cite := range cites {
 		if t := s.tasks[cite.ID]; cite.Kind == CitePost && t != nil && s.post[cite.ID].Author == by {
 			t.reported = false
+			s.forgetStop(cite.ID)
 		}
+	}
+}
+
+// forgetStop drops the news that the holder of a task has paused, if its creator has not been
+// told yet: it has dealt with the task since.
+func (s *State) forgetStop(task string) {
+	if m := s.member[s.post[task].Author.ID]; m != nil {
+		m.events = slices.DeleteFunc(m.events, func(e Event) bool {
+			return e.Kind == EventStopped && e.Post == task && e.Reason == ""
+		})
 	}
 }
 
@@ -400,6 +417,7 @@ func (s *State) takeTask(e *Entry) {
 		m.tasks = slices.DeleteFunc(m.tasks, same)
 	}
 	post.Status, post.Holder = e.Outcome, e.Member
+	s.forgetStop(post.ID)
 	if m := s.member[post.Holder]; m != nil {
 		m.tasks = append(m.tasks, post.ID)
 	}

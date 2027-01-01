@@ -105,7 +105,7 @@ func TestTeamHost_ManyOnOneConversation(t *testing.T) {
 	defer conv.Close()
 	var looks atomic.Int32
 	conv.OnTool("look", func(map[string]any) (any, error) { looks.Add(1); return "x", nil })
-	// The lead only waits, so the team stalls once the tasks are closed.
+	// The lead only waits, so the team stalls once the tasks are done.
 	onlyStalled := func(err error) {
 		if err != nil {
 			assert.ErrorContains(t, err, stage.ErrTeamStalled.Error())

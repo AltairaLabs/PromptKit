@@ -286,7 +286,8 @@ const teamPromptOrganizer = `
 	`team__assign. Members who are in the team already come first; add one only when all have a task. Then call ` +
 	`team__wait: you are told when a member posts about a task of yours, or stops or leaves with one.
 - Close each task with team__close once its result is on the board, as done, or as dropped if it is not needed any ` +
-	`more. To ask its holder for more, post a question that cites the task.
+	`more. Call team__wait in the same round if nothing else is left to do. To ask its holder for ` +
+	`more, post a question that cites the task.
 - When the board supports an answer, propose it with team__finish. That ends the team.`
 
 // DefaultTeamPrompt is what is added to the system prompt of a member of a team, one that
