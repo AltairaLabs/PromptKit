@@ -65,6 +65,8 @@ type teamMember struct {
 	results    []team.Event    // of its approved calls, which it is to be told
 	stored     bool            // the host's store has had its conversation
 	recalled   bool            // this start is the first one here
+	unfinished bool            // it was handed back within a turn, and goes on with it
+	handBack   <-chan struct{} // closed when its instance is to give it up, nil for never
 	again      string          // what tells this start from another with the same Job
 }
 
@@ -124,8 +126,8 @@ func (m *teamMember) run(ctx context.Context, after int) error {
 		if err != nil {
 			return err
 		}
-		m.turns++                   // before the pause below, which is another each time
-		if !done && len(news) > 0 { // or else what it was woken for is gone
+		m.turns++                                     // before the pause below, which is another each time
+		if !done && (len(news) > 0 || m.unfinished) { // or else what it was woken for is gone
 			done, err = m.untilItWaits(ctx, news)
 		}
 		if done || err != nil {
@@ -177,6 +179,8 @@ func (m *teamMember) untilItWaits(ctx context.Context, news []types.Message) (do
 		switch {
 		case err != nil:
 			return false, err
+		case turn.handedBack:
+			return true, m.giveUp(ctx)
 		case turn.held && turn.finish == "":
 			return false, m.save(ctx, nil)
 		case turn.finish == "":
@@ -204,21 +208,33 @@ func (m *teamMember) untilItWaits(ctx context.Context, news []types.Message) (do
 	}
 }
 
+// giveUp stores the member as it is between two calls of its model, and has it be due again.
+func (m *teamMember) giveUp(ctx context.Context) error {
+	if err := m.save(ctx, nil); err != nil {
+		return err
+	}
+	_, err := m.apply(ctx, "hand-back", &team.Command{Kind: team.DoHandBack})
+	return err
+}
+
 // turn runs the member's loop once, and keeps its conversation. t.held is set when calls it
 // made wait for a decision.
 func (m *teamMember) turn(ctx context.Context, t *memberTurn) (json.RawMessage, error) {
 	own := m.deps(m.number)
+	if err := own.overBudget(); err != nil { // the others may have reached the limit since
+		return nil, err
+	}
 	deps, holds := m.holding(&own)
 	reply, transcript, err := deps.execLLM(ctx, m.step(), m.team.attempt.Input, &llmAttempt{member: t, holds: holds})
 	var pending *callsPendingError
 	if errors.As(err, &pending) {
 		t.ends(lastResults(transcript)) // a round with a call that waits does not ask
 		m.hold(pending, t.calls, transcript)
-		m.results, t.held = nil, true
+		m.results, t.held, t.handedBack, m.unfinished = nil, true, false, false
 		return nil, nil
 	}
 	if err == nil {
-		m.transcript, m.results = transcript, nil
+		m.transcript, m.results, m.unfinished = transcript, nil, t.handedBack
 	}
 	return reply, err
 }
@@ -378,7 +394,7 @@ func (m *teamMember) judge(ctx context.Context, verdict *gateVerdict, err error)
 	}
 	var final engine.NonRetryable
 	switch {
-	case err != nil && (endsTeam(err) || ctx.Err() != nil):
+	case err != nil && (endsTeam(err) || ctx.Err() != nil || errors.As(err, new(*boardError))):
 		return nil, err
 	case err != nil:
 		r.cause("", err)
@@ -574,6 +590,7 @@ type memberTurn struct {
 	news       []types.Message
 	calls      *memberCalls
 	held       bool   // some of its calls wait for a decision
+	handedBack bool   // its instance gives it up
 	finish     string // the status of the team__finish that ended it, or statusRetired
 }
 
@@ -616,7 +633,11 @@ func (t *memberTurn) ends(results []types.Message) bool {
 			}
 		}
 	}
-	return waits || t.finish != ""
+	if waits || t.finish != "" {
+		return true
+	}
+	t.handedBack = closed(t.member.handBack)
+	return t.handedBack
 }
 
 // lastResults are the tool results that a transcript ends with.

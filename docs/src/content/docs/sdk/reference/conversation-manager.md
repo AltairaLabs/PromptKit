@@ -657,6 +657,7 @@ Mock response from mock model mock-model
 - [type TeamOption](<#TeamOption>)
   - [func WithTeamConversations\(store teamhost.Conversations\) TeamOption](<#WithTeamConversations>)
   - [func WithTeamHost\(host teamhost.Host\) TeamOption](<#WithTeamHost>)
+  - [func WithTeamLedger\(ledger teamhost.Ledger\) TeamOption](<#WithTeamLedger>)
   - [func WithTeamMessages\(message func\(ctx context.Context, m \*stage.TeamMessage\) \(\[\]types.ContentPart, error\)\) TeamOption](<#WithTeamMessages>)
   - [func WithTeamPrompt\(prompt func\(m \*capability.TeamMember\) string\) TeamOption](<#WithTeamPrompt>)
   - [func WithTeamReplies\(reply func\(ctx context.Context, r \*stage.TeamReply\) error\) TeamOption](<#WithTeamReplies>)
@@ -3178,7 +3179,7 @@ for chunk := range conv.ResumeStream(ctx) {
 As with [Conversation.Stream](<#Conversation.Stream>), drain the channel or cancel ctx: the stream holds the conversation's turn until it ends.
 
 <a name="Conversation.RunTeamMember"></a>
-### func \(\*Conversation\) [RunTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L144>)
+### func \(\*Conversation\) [RunTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L156>)
 
 ```go
 func (c *Conversation) RunTeamMember(ctx context.Context, job *teamhost.Job) (*stage.TeamMemberResult, error)
@@ -8088,7 +8089,7 @@ type SendOption func(*sendConfig) error
 ```
 
 <a name="ForTeamMember"></a>
-### func [ForTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L162>)
+### func [ForTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L174>)
 
 ```go
 func ForTeamMember(id string) SendOption
@@ -8822,7 +8823,7 @@ type TeamOption func(*TeamCapability)
 ```
 
 <a name="WithTeamConversations"></a>
-### func [WithTeamConversations](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L120>)
+### func [WithTeamConversations](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L123>)
 
 ```go
 func WithTeamConversations(store teamhost.Conversations) TeamOption
@@ -8835,7 +8836,7 @@ It needs a board of the host's own. Once a team has run with it, keep it for as 
 Without it their conversations are in this process, and stored with the conversation while the team waits for an approval.
 
 <a name="WithTeamHost"></a>
-### func [WithTeamHost](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L136>)
+### func [WithTeamHost](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L140>)
 
 ```go
 func WithTeamHost(host teamhost.Host) TeamOption
@@ -8847,10 +8848,19 @@ It needs a board and [WithTeamConversations](<#WithTeamConversations>), and ever
 
 Calls that wait for a decision are on the board \(team.Board.Held\), where the host decides them \(team.DoDecide\). They are not among [Response.PendingTools](<#Response.PendingTools>). The host gives the board messages for a member, too: [ForTeamMember](<#ForTeamMember>) does not reach such a team.
 
-What the members cost is in the result of each RunTeamMember, and not in the run's.
+Without [WithTeamLedger](<#WithTeamLedger>), what the members cost is in the result of each RunTeamMember, and not in the run's.
+
+<a name="WithTeamLedger"></a>
+### func [WithTeamLedger](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L148>)
+
+```go
+func WithTeamLedger(ledger teamhost.Ledger) TeamOption
+```
+
+WithTeamLedger has ledger keep what the teams of [WithTeamHost](<#WithTeamHost>) cost, on every instance. The run then has the cost of its teams, and pipeline.ToolPolicy.MaxCostUSD bounds the run with the members of all its teams, wherever they run. Calls already under way elsewhere can take it further over, and steps beside a team count its cost once it has ended.
 
 <a name="WithTeamMessages"></a>
-### func [WithTeamMessages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L104-L106>)
+### func [WithTeamMessages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L107-L109>)
 
 ```go
 func WithTeamMessages(message func(ctx context.Context, m *stage.TeamMessage) ([]types.ContentPart, error)) TeamOption
@@ -8859,7 +8869,7 @@ func WithTeamMessages(message func(ctx context.Context, m *stage.TeamMessage) ([
 WithTeamMessages has message look up what a person's message to a member says, for a host that gives its board only where it keeps the message \(stage.CompositionExecutorDeps.TeamMessage\).
 
 <a name="WithTeamPrompt"></a>
-### func [WithTeamPrompt](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L82>)
+### func [WithTeamPrompt](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L85>)
 
 ```go
 func WithTeamPrompt(prompt func(m *capability.TeamMember) string) TeamOption
@@ -8868,7 +8878,7 @@ func WithTeamPrompt(prompt func(m *capability.TeamMember) string) TeamOption
 WithTeamPrompt sets what the system prompt of each member ends with, after its role's own: how teams work here. Without it, that is \[stage.DefaultTeamPrompt\]. An empty text adds nothing.
 
 <a name="WithTeamReplies"></a>
-### func [WithTeamReplies](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L97>)
+### func [WithTeamReplies](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L100>)
 
 ```go
 func WithTeamReplies(reply func(ctx context.Context, r *stage.TeamReply) error) TeamOption
@@ -8877,7 +8887,7 @@ func WithTeamReplies(reply func(ctx context.Context, r *stage.TeamReply) error) 
 WithTeamReplies has reply given what a member says as it pauses or ends its team, with the IDs of the messages it answers \(stage.CompositionExecutorDeps.TeamReply\). An error fails the step.
 
 <a name="WithTeamTools"></a>
-### func [WithTeamTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L90>)
+### func [WithTeamTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L93>)
 
 ```go
 func WithTeamTools(names ...string) TeamOption

@@ -3,7 +3,10 @@ package teamtest
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"path"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,6 +14,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamhost"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
 func TestDefaultBoard(t *testing.T) {
@@ -89,4 +93,55 @@ func TestReplayOfRandomTeams(t *testing.T) {
 	assert.Greater(t, ends[team.EndAccepted], 0, "the random teams get somewhere")
 	assert.Greater(t, ends[team.EndStalled], 0)
 	assert.Greater(t, ends[team.EndFailed], 0)
+}
+
+// brokenLedger is a ledger with something wrong.
+type brokenLedger struct {
+	teamhost.Ledger
+	how string
+	n   atomic.Int32
+}
+
+func (b *brokenLedger) Charge(ctx context.Context, c *teamhost.Charge) (float64, error) {
+	n := b.n.Add(1)
+	own := *c
+	switch {
+	case b.how == "counts twice":
+		own.Key = fmt.Sprint(c.Key, n)
+	case b.how == "one for all runs":
+		own.Run = ""
+	case b.how == "only the team's own":
+		own.Run = c.Team
+	case b.how == "refuses an old start" && c.Member.Number == 1 && c.Key == "b":
+		return 0, team.ErrStale
+	}
+	return b.Ledger.Charge(ctx, &own)
+}
+
+func (b *brokenLedger) Total(ctx context.Context, run, id string) (*types.CostInfo, error) {
+	switch b.how {
+	case "one for all runs":
+		run = ""
+	case "only the team's own":
+		run = id
+	case "cannot tell":
+		return nil, errors.New("down")
+	}
+	return b.Ledger.Total(ctx, run, id)
+}
+
+func TestLedger(t *testing.T) {
+	RunLedger(t, func(*testing.T) teamhost.Ledger { return teamhost.NewMemoryLedger() })
+	for how, want := range map[string]string{
+		"counts twice":         "what every member spent counts once: sent again: got 0.02, want 0.01",
+		"one for all runs":     "the teams of a run share its total: another run: got 0.02, want 0",
+		"only the team's own":  "the teams of a run share its total: the run: got 0.01, want 0.02",
+		"refuses an old start": "a start that was replaced has spent it too: Charge b: " + team.ErrStale.Error(),
+		"cannot tell":          "nothing was charged: Total: down",
+	} {
+		wrong := checkLedger(t.Context(), func() teamhost.Ledger {
+			return &brokenLedger{Ledger: teamhost.NewMemoryLedger(), how: how}
+		})
+		assert.Contains(t, wrong, want, how)
+	}
 }

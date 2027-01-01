@@ -138,3 +138,30 @@ func TestTeamHost_ManyOnOneConversation(t *testing.T) {
 	})
 	wg.Wait()
 }
+
+// With a ledger the run has what its team cost, wherever the members ran.
+func TestTeamHost_TheRunHasTheCost(t *testing.T) {
+	mustEnd(t)
+	model := newAgentModel(func(_ string, _ []string) (string, []types.MessageToolCall, error) {
+		return "", []types.MessageToolCall{{ID: "f", Name: "team__finish", Args: []byte(`{"output":{"answer":"no"}}`)}}, nil
+	})
+	h := newTeamInstances(t, teamPack, nil)
+	h.pack, h.name = stepsWithAgents(t), "team"
+	ledger := teamhost.NewMemoryLedger()
+	open := func() *Conversation {
+		conv, err := OpenComposition(h.pack, h.name, WithProvider(model), WithSkipSchemaValidation(),
+			WithTeam(h.board, WithTeamConversations(h.store), WithTeamHost(h), WithTeamLedger(ledger)))
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = conv.Close() })
+		return conv
+	}
+	conv := open()
+	_, err := conv.Send(t.Context(), `{"q":"go"}`)
+	require.NoError(t, err)
+	_, err = open().RunTeamMember(t.Context(), h.job(h.queue[0]))
+	require.NoError(t, err)
+	resp, err := conv.Resume(t.Context())
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"answer":"no"}`, string(resp.CompositionOutput()))
+	assert.InDelta(t, 0.01, resp.Cost(), 1e-9)
+}

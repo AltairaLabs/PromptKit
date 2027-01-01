@@ -22,6 +22,7 @@ verified:
     - runtime/packspec/types.go
     - runtime/pipeline/stage/composition_executor.go
     - runtime/composition/team/teamhost/host.go
+    - runtime/composition/team/teamhost/ledger.go
     - runtime/pipeline/stage/composition_team.go
     - runtime/pipeline/stage/composition_team_elsewhere.go
     - runtime/pipeline/stage/composition_team_held.go
@@ -391,7 +392,11 @@ No process holds the team, so these are yours to do:
 - **Pass on people's messages** with `team.DoMessage`. `ForTeamMember` does not reach the team.
 - **End the team of a run you give up** with `team.DoEnd`.
 
-An instance whose pack file differs refuses the job with `teamhost.ErrPackChanged`, and one that opened another composition than `Team.Composition` with `teamhost.ErrOtherComposition`. The member stays due. An agent that a member asks cannot wait for an approval there: the member is told that its call failed. `RunTeamMember` returns what the member's start cost. That is not in the cost of the run, and `MaxCostUSD` applies to each start by itself.
+An instance whose pack file differs refuses the job with `teamhost.ErrPackChanged`, and one that opened another composition than `Team.Composition` with `teamhost.ErrOtherComposition`. The member stays due. An agent that a member asks cannot wait for an approval there: the member is told that its call failed.
+
+**Cost.** Add `sdk.WithTeamLedger(ledger)` to share one cost between all instances. `MaxCostUSD` then bounds the run with the members of all its teams, wherever they run, and the run has what its teams cost. Steps that run beside a team count its cost once it has ended. A `teamhost.Ledger` is charged after each model call. When it returns an error that matches `limits.ErrBudgetExhausted`, the team ends, so you can apply a limit of your own there. To pause the team instead, close the `HandBack` channels described below and hand out no more of its jobs until you have decided. Without a ledger, each start of a member has `MaxCostUSD` for itself, and its cost is only in what `RunTeamMember` returns. Package `teamtest` checks a ledger of your own with `RunLedger`.
+
+**Shutdown.** Give each `Job` a `HandBack` channel, and close it when the instance is to stop. The member finishes the round it is in, tool calls included, is stored and is due again. Another instance goes on with it, and nothing is done twice. A member that was given news at that moment, or whose gate runs, takes one more round first. A job that is taken after the channel was closed returns `teamhost.ErrHandedBack`: keep it, because its member is still due. Cancel the context of `RunTeamMember` to cut a member off at once, and report it with `team.DoGone`.
 
 The [team example](https://github.com/AltairaLabs/PromptKit/tree/main/sdk/examples/team) has a lead and two investigators, a gate, and a call that a person asks about before approving it.
 

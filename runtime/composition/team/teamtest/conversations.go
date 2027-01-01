@@ -75,6 +75,7 @@ func said(text string) *teamhost.Conversation {
 		Unanswered: []string{"m2"},
 		Reply:      &teamhost.Reply{Text: text, Messages: []string{"m1"}},
 		Said:       "Is it the disk?",
+		Unfinished: true,
 		Proposed:   json.RawMessage(`{"answer":"disk"}`),
 		Results: []team.Event{{
 			Kind: team.EventDecided, Call: &team.Call{ID: workerID + "/call-1", Tool: someTool, Status: team.CallReturned},

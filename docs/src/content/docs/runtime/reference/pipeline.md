@@ -395,6 +395,7 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
 - [type RunSpend](<#RunSpend>)
   - [func NewRunSpend\(spent float64\) \*RunSpend](<#NewRunSpend>)
   - [func \(s \*RunSpend\) Add\(cost \*types.CostInfo\) float64](<#RunSpend.Add>)
+  - [func \(s \*RunSpend\) Err\(\) error](<#RunSpend.Err>)
   - [func \(s \*RunSpend\) Total\(\) float64](<#RunSpend.Total>)
 - [type STTStage](<#STTStage>)
   - [func NewSTTStage\(service base.STTProvider, config STTStageConfig\) \*STTStage](<#NewSTTStage>)
@@ -833,7 +834,7 @@ func BudgetTokensFor(p providers.Provider) int
 BudgetTokensFor returns p's context window, or DefaultBudgetTokens when it reports none.
 
 <a name="CheckPausedComposition"></a>
-## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L247>)
+## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L249>)
 
 ```go
 func CheckPausedComposition(comp *composition.Composition, held *types.Message) error
@@ -868,7 +869,7 @@ For text embeddings, values typically range from 0.0 to 1.0, with higher values 
 Returns 0.0 if vectors have different lengths, are empty, or have zero magnitude.
 
 <a name="DefaultTeamPrompt"></a>
-## func [DefaultTeamPrompt](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L276>)
+## func [DefaultTeamPrompt](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L292>)
 
 ```go
 func DefaultTeamPrompt(organizes bool) string
@@ -942,7 +943,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L460>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L468>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1853,7 +1854,7 @@ type CompositionEvents interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L130-L387>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L130-L395>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -2074,7 +2075,15 @@ type CompositionExecutorDeps struct {
     // (CompositionStage.RunTeamMember). A team step then waits, as a step does that
     // StepExecutor runs elsewhere, until the team has ended. It needs a TeamBoard and
     // TeamConversations that the instances share. Nil runs the members in this process.
+    //
+    // A host with an ApprovalGate and an ApprovalChecker has only the checker asked there.
     TeamHost teamhost.Host
+
+    // TeamLedger, when set, keeps what the teams of a TeamHost cost. ToolPolicy.MaxCostUSD
+    // then bounds the run with the members of all its teams, and the run has their cost;
+    // steps beside a team count it once the team has ended. Without it each
+    // start of a member has the limit for itself, and its cost is in TeamMemberResult only.
+    TeamLedger teamhost.Ledger
 
     // PackDigest tells the pack from another version of it. An instance with another
     // digest, or none, refuses to run a member of a TeamHost's team.
@@ -2266,7 +2275,7 @@ Process reads the first non\-history message element as the composition input \(
 A run with calls that wait for an approval or a client ends the turn as a provider's held round does: with an assistant message that makes the calls, and them on a PendingTools element. Tool results that answer them, as live messages after that history or on an element's ToolResultMessages, go on with the run. So does an element with ResumeComposition, for a run that waits on steps its host's executor had not finished \(types.Message.WaitingSteps\).
 
 <a name="CompositionStage.RunTeamMember"></a>
-### func \(\*CompositionStage\) [RunTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_elsewhere.go#L170>)
+### func \(\*CompositionStage\) [RunTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_elsewhere.go#L216>)
 
 ```go
 func (s *CompositionStage) RunTeamMember(ctx context.Context, job *teamhost.Job) (*TeamMemberResult, error)
@@ -2274,9 +2283,9 @@ func (s *CompositionStage) RunTeamMember(ctx context.Context, job *teamhost.Job)
 
 RunTeamMember runs one start of a member of a team, for a teamhost.Host: until the member waits, leaves, or ends the team. Several may run at once. It needs the TeamBoard, TeamConversations and TeamHost that the team's step had, or that share what those have.
 
-Cancel ctx when the host's Stop names this start. With any error the board does not know that the member runs no more, unless the host tells it with team.DoGone, for the start job.Member.Number\+1: the member is then due again. A member that failed for good, as one whose model cannot be called, is no error: the board has it as lost.
+Cancel ctx when the host's Stop names this start. Close job.HandBack when the instance is to shut down. With any error the board does not know that the member runs no more, unless the host tells it with team.DoGone, for the start job.Member.Number\+1: the member is then due again. A member that failed for good, as one whose model cannot be called, is no error: the board has it as lost.
 
-What a member did is in the result with an error too, if it started.
+What a member did is in the result with an error too, if it started. With teamhost.ErrHandedBack it has not, and there is nothing to report.
 
 <a name="CompositionStage.Type"></a>
 ### func \(\*CompositionStage\) [Type](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L92>)
@@ -3654,7 +3663,7 @@ func NewHeardReplies() *HeardReplies
 NewHeardReplies returns an empty HeardReplies.
 
 <a name="HoldRecorder"></a>
-## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L391-L400>)
+## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L399-L408>)
 
 HoldRecorder keeps the calls a composition's steps hold for approval where an approver finds them, as ApprovalGate does those of a tool loop.
 
@@ -6294,7 +6303,7 @@ func RouteWhen(output string, predicate func(StreamElement) bool) RoutingRule
 RouteWhen creates a routing rule with the given predicate.
 
 <a name="RunSpend"></a>
-## type [RunSpend](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/run_spend.go#L12-L15>)
+## type [RunSpend](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/run_spend.go#L12-L19>)
 
 RunSpend is what a run has cost so far. Tool loops that share one \(ProviderConfig.Spend\) share ToolPolicy.MaxCostUSD: each adds its model calls and is held to the total. A composition shares one among its steps. Safe for concurrent use.
 
@@ -6314,7 +6323,7 @@ func NewRunSpend(spent float64) *RunSpend
 NewRunSpend returns the spend of a run that has cost spent, in USD, already.
 
 <a name="RunSpend.Add"></a>
-### func \(\*RunSpend\) [Add](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/run_spend.go#L21>)
+### func \(\*RunSpend\) [Add](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/run_spend.go#L39>)
 
 ```go
 func (s *RunSpend) Add(cost *types.CostInfo) float64
@@ -6322,8 +6331,17 @@ func (s *RunSpend) Add(cost *types.CostInfo) float64
 
 Add counts a cost, nil for none, and returns the total.
 
+<a name="RunSpend.Err"></a>
+### func \(\*RunSpend\) [Err](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/run_spend.go#L32>)
+
+```go
+func (s *RunSpend) Err() error
+```
+
+Err returns the error of the last Add, which a spend that is shared between processes can have.
+
 <a name="RunSpend.Total"></a>
-### func \(\*RunSpend\) [Total](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/run_spend.go#L31>)
+### func \(\*RunSpend\) [Total](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/internal/core/run_spend.go#L56>)
 
 ```go
 func (s *RunSpend) Total() float64
@@ -7489,7 +7507,7 @@ type TeamMemberRecord struct {
 ```
 
 <a name="TeamMemberResult"></a>
-## type [TeamMemberResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_elsewhere.go#L145-L158>)
+## type [TeamMemberResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_elsewhere.go#L189-L202>)
 
 TeamMemberResult is what one start of a member came to \(CompositionStage.RunTeamMember\), for the host's own records. The team does not need it.
 

@@ -270,6 +270,9 @@ var checks = []check{
 	}},
 	{"a held call keeps its arguments", checkHeldCall},
 	{"who was ever in the team", checkMembers},
+	{"handed back as its gate is decided", checkHandBackAtGate},
+	{"why a team failed that lost its lead", checkLostLead},
+	{"why a team failed whose gate could not be called", checkGateError},
 	{"a proposal whose gate was cut off", checkProposal},
 	{"one of many claims a task", checkClaims},
 	{"many start at once", checkManyStart},
@@ -581,6 +584,23 @@ func checkMembers(t *testing.T, b team.Board) {
 		{ID: workerID, Role: worker, Number: 1, Status: team.MemberRetired},
 		{ID: secondID, Role: worker, Status: team.MemberDue},
 	})
+}
+
+// checkHandBackAtGate checks that a member can be handed back whose gate was decided since it was
+// last told anything, and that its next start is told.
+func checkHandBackAtGate(t *testing.T, b team.Board) {
+	cfg := config(lead)
+	cfg.Gated = true
+	p := newPlay(t, b, cfg)
+	p.start(leadID)
+	p.do(team.Command{Kind: team.DoFinish, Member: leadID, Output: json.RawMessage(`{"answer":"disk"}`)})
+	p.do(team.Command{Kind: team.DoGate, Member: leadID, Gate: team.GateHeld})
+	p.do(team.Command{Kind: team.DoDecide, Decision: &team.Decision{}})
+	p.do(team.Command{Kind: team.DoHandBack, Member: leadID})
+	events := p.start(leadID).Delivery.Events
+	if len(events) != 1 || events[0].Kind != team.EventGate {
+		t.Errorf("told %+v, want that its gate was decided", events)
+	}
 }
 
 // checkProposal checks that a member started again has the output it proposed.

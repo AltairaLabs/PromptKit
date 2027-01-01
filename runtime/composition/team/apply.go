@@ -263,7 +263,8 @@ func (s *State) checkSettled(m *member) error {
 }
 
 func (s *State) handBack(m *member, _ *Command, _ *Result) error {
-	if err := s.checkSettled(m); err != nil && len(s.unfinished(m)) == 0 {
+	asked := slices.ContainsFunc(m.events, func(e Event) bool { return e.Kind == EventGate && e.Gate == "" })
+	if err := s.checkSettled(m); err != nil && !asked && len(s.unfinished(m)) == 0 {
 		return err
 	}
 	if c := s.underWay(m); c != nil {

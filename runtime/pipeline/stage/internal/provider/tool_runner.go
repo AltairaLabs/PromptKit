@@ -1356,6 +1356,9 @@ func (t *ToolTurn) AddCost(c *types.CostInfo) error {
 		return nil
 	}
 	t.charge(c)
+	if s := t.r.Config.Spend; s != nil && s.Err() != nil {
+		return s.Err()
+	}
 	if p := t.r.Policy(); p != nil && p.MaxCostUSD > 0 && t.CumulativeCost > p.MaxCostUSD {
 		return &limits.CostBudgetError{Spent: t.CumulativeCost, Max: p.MaxCostUSD}
 	}

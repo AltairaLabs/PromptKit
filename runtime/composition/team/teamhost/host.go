@@ -28,6 +28,8 @@ import (
 //
 // Since no process holds the team, these are the host's:
 //   - how many members of a team run at once. Due returns all that are due.
+//   - an instance that shuts down. Close the HandBack of its jobs, and cancel what
+//     still runs when it has to go.
 //   - a member whose instance is gone. The host tells the board (team.DoGone), and the member is
 //     due again. The command has the number of the start that is gone: Job.Member.Number+1, or
 //     the one in team.Board.Members. With an earlier one it does nothing.
@@ -70,6 +72,9 @@ type Team struct {
 	Pack string `json:"pack,omitempty"`
 	// Variables are those that the prompts of the roles are filled with, beside the goal.
 	Variables map[string]string `json:"variables,omitempty"`
+	// SpentUSD is what the run had cost when the team was started, without its teams. It counts
+	// toward ToolPolicy.MaxCostUSD with what the Ledger has for the run.
+	SpentUSD float64 `json:"spent_usd,omitempty"`
 	// TurnIndex is the turn of the conversation that the step runs in.
 	TurnIndex int `json:"turn_index,omitempty"`
 }
@@ -81,7 +86,20 @@ type Job struct {
 	// nothing. That is no proof that its start came to an end: when its instance died, report
 	// that first (team.DoGone), and run the member with what is due then.
 	Member team.Due `json:"member"`
+	// HandBack, when set, is closed when the instance is to give the member up: as it shuts down,
+	// or to pause a team, whose members then wait for as long as the host gives out no jobs of
+	// theirs. The member finishes
+	// the tool calls of the round it is in, is stored, and is due again with nothing lost: any
+	// instance goes on with it. One that has just been given news, or whose gate runs, first takes
+	// one more round. A member that has not started stays due (ErrHandedBack).
+	//
+	// The ctx of RunTeamMember still cuts the member off.
+	HandBack <-chan struct{} `json:"-"`
 }
+
+// ErrHandedBack is returned for a Job whose HandBack was closed before it began. The member
+// stays due, and nothing tells the host again: keep the Job.
+var ErrHandedBack = errors.New("teamhost: the instance takes no more members")
 
 // ErrOtherComposition is returned for a Job of a team of another composition than the one that
 // the instance has opened. The member stays due: open Team.Composition for it.
