@@ -55,7 +55,9 @@ func (p *mortal) Apply(ctx context.Context, id string, cmd *team.Command) (*team
 	if err != nil {
 		return nil, err
 	}
-	p.id = id
+	if p.id != id { // tools read it while the team runs
+		p.id = id
+	}
 	p.noted = append(p.noted, res)
 	switch {
 	case cmd.Kind == team.DoStart && res.Number > 0:
@@ -78,6 +80,13 @@ func (p *mortal) restart(t *testing.T) {
 		_, _ = p.Board.Apply(t.Context(), p.id, &team.Command{ID: fmt.Sprintf("gone-%s-%d", id, n), Kind: team.DoGone, Member: id, Number: n})
 	}
 	clear(p.running)
+}
+
+// startOf is the number of the start in which a member runs.
+func (p *mortal) startOf(member string) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.running[member]
 }
 
 func (p *mortal) isDead() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.dead }
@@ -1041,7 +1050,7 @@ func TestTeamCrash_GoneAfterAnApprovedCallRan(t *testing.T) {
 						if cs++; cs == 1 {
 							approveOn(t, p, "ok", "worker-1/call-1")
 							<-done
-							_, err := p.Apply(context.Background(), p.id, &team.Command{ID: "g", Kind: team.DoGone, Member: "worker-1", Number: p.running["worker-1"]})
+							_, err := p.Apply(context.Background(), p.id, &team.Command{ID: "g", Kind: team.DoGone, Member: "worker-1", Number: p.startOf("worker-1")})
 							require.NoError(t, err)
 						}
 						return json.RawMessage(`{}`), nil
