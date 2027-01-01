@@ -1,4 +1,4 @@
-description: A post by the user carries the user as its author.
+description: A member cannot claim a task it created.
 pack: pack.yaml
 composition: led
 input: { goal: Find the fault. }
@@ -6,8 +6,9 @@ team:
   solve:
     start: [lead, w1, w2]
     script:
-      - { member: user, do: post, type: question, body: "Did you check the disk?", as: q1 }
-      - { member: lead, do: read, sees: [{ post: q1, author: user, type: question }] }
+      - { member: lead, do: post, type: task, body: "Check the disk.", as: t1 }
+      - { member: lead, do: claim, task: t1, expect: refused }
+      - { member: w1, do: claim, task: t1 }
       - { member: lead, do: finish, output: { answer: disk } }
 expect:
   status: succeeded

@@ -32,11 +32,11 @@ const (
 	SearchTool = Prefix + "search"
 	ReviseTool = Prefix + "revise"
 	ClaimTool  = Prefix + "claim"
-	CloseTool  = Prefix + "close"
 	// WaitTool only says that its member wants to wait: what runs the member pauses it.
 	WaitTool = Prefix + "wait"
 
 	// These are for the members that organize the team.
+	CloseTool  = Prefix + "close"
 	AssignTool = Prefix + "assign"
 	AddTool    = Prefix + "add"
 	RetireTool = Prefix + "retire"
@@ -50,7 +50,7 @@ const ExecutorMode = "team"
 const DefaultLimit = 50
 
 // organizing are the tools of the members that organize the team.
-var organizing = []string{AssignTool, AddTool, RetireTool, FinishTool}
+var organizing = []string{CloseTool, AssignTool, AddTool, RetireTool, FinishTool}
 
 // ToolProvider is a Board that has tools of its own, which every member of its teams is
 // offered. RegisterTools runs once, on a registry made for it. The executors it registers
@@ -139,8 +139,11 @@ func (c *Capability) OfferInStep(s capability.StepView) []*tools.ToolDescriptor 
 	}
 	offered := capability.Named(s.Templates, own, names)
 	for i, d := range offered {
-		if d.Name == FinishTool && len(s.Member.OutputSchema) > 0 {
+		switch {
+		case d.Name == FinishTool && len(s.Member.OutputSchema) > 0:
 			offered[i] = withOutput(d, s.Member.OutputSchema)
+		case d.Name == PostTool && !s.Member.Organizes:
+			offered[i] = withoutTasks(d)
 		}
 	}
 	return offered
@@ -152,6 +155,23 @@ func (c *Capability) Bind(capability.SessionView) ([]tools.Executor, error) {
 		return nil, err
 	}
 	return append([]tools.Executor{&executor{board: c.cfg.Board}}, c.execs...), nil
+}
+
+// withoutTasks is d, team__post, for a member that may not create a task. A host that took the
+// types out of the schema has it as it is.
+func withoutTasks(d *tools.ToolDescriptor) *tools.ToolDescriptor {
+	var input map[string]any
+	_ = json.Unmarshal(d.InputSchema, &input) // or it has no types
+	properties, _ := input[keyProperties].(map[string]any)
+	kind, _ := properties[argType].(map[string]any)
+	types, ok := kind["enum"].([]any)
+	if !ok {
+		return d
+	}
+	kind["enum"] = slices.DeleteFunc(types, func(t any) bool { return t == string(team.Task) })
+	own := *d
+	own.InputSchema, _ = json.Marshal(input) // it was JSON
+	return &own
 }
 
 // withOutput is d, team__finish, with schema as that of its argument output: the model sees

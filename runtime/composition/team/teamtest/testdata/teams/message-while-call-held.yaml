@@ -1,0 +1,18 @@
+description: A person's message to a member whose call is held reaches it no later than the decision, and does not decide the call.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: w1, do: call, tool: search, as: c1, held: true }
+      - { do: message, target: w1, body: "Yes, go ahead and search.", as: m1 }
+      - { member: lead, do: post, type: fact, body: "The search ran.", cites: [c1], as: f1, expect: refused }
+      - { do: decide, call: c1, result: { lines: 3 } }
+      - { member: w1, do: post, woken_by: { message: m1 }, type: fact, body: "The disk is full.", cites: [c1], as: f2 }
+      - { member: lead, do: finish, output: { answer: disk } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }

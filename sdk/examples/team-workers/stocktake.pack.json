@@ -11,14 +11,14 @@
       "name": "Lead",
       "version": "1.0.0",
       "description": "Gives out the shops.",
-      "system_template": "You lead a stocktake. Add one counter for each shop, with the task to count it. Finish once every task is closed."
+      "system_template": "You lead a stocktake. Add one counter for each shop, with the task to count it. Close a task once its count is on the board, and finish once every task is closed."
     },
     "counter": {
       "id": "counter",
       "name": "Counter",
       "version": "1.0.0",
       "description": "Counts the stock of one shop.",
-      "system_template": "You count the stock of one shop: the one in your task. Other counters have the other shops, so never count those. Post the count as one fact, and close the task.",
+      "system_template": "You count the stock of one shop: the one in your task. Other counters have the other shops, so never count those. Post the count as one fact that cites your task and your call of count_stock.",
       "tools": ["count_stock"]
     }
   },

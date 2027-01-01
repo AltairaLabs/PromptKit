@@ -56,16 +56,15 @@ var notTheBoards = map[string]string{
 	"proposal-does-not-conform": "output_schema is checked before a proposal is made",
 	"reject-team":               "it is for runtimes without teams",
 	"retry-starts-empty":        "a retry of the step has a team of its own",
-	"user-post":                 membersOnly,
 }
 
 // failsAs is how the team ends in the fixtures that expect a failure, which do not say.
 var failsAs = map[string]team.EndKind{
-	"gate-denied":          team.EndDenied,
-	"gate-errors":          team.EndFailed,
-	"lost-lead":            team.EndFailed,
-	"stalled":              team.EndStalled,
-	"unclosed-task-stalls": team.EndStalled,
+	"gate-denied":            team.EndDenied,
+	"gate-errors":            team.EndFailed,
+	"lost-lead":              team.EndFailed,
+	"stalled":                team.EndStalled,
+	"holder-pause-told-once": team.EndStalled,
 }
 
 type fixtureGate struct {
@@ -86,7 +85,7 @@ type fixturePost struct {
 type wokenBy struct {
 	Closed    string `yaml:"closed"`
 	Outcome   string `yaml:"outcome"`
-	Unclosed  string `yaml:"unclosed"`
+	Stopped   string `yaml:"stopped"`
 	Withdrawn string `yaml:"withdrawn"`
 	Message   string `yaml:"message"`
 }
@@ -188,28 +187,19 @@ func fixtureFile(t *testing.T, name string) []byte {
 	return raw
 }
 
-// told is an event a member was given, and after which operation.
-type told struct {
-	event team.Event
-	after int
-}
-
 // scripted is a fixture as it is played.
 type scripted struct {
 	*play
-	op     int               // the operation being carried out
-	ids    map[string]string // by label: of members, posts, tasks and calls
-	calls  map[string]bool   // the labels of calls
-	sent   map[string]string // the texts of messages, by label
-	to     map[string]string // the members they are for, by text
-	runs   map[string]bool   // by member ID
-	told   map[string][]told // by member ID, since its last operation
-	tasks  map[string]string // by member ID: the task it was added with
-	gates  []any             // the proposals whose gate ran
-	output json.RawMessage   // the last proposal
-
-	reminded map[string]bool // members told that a task is not closed
-	over     bool            // the script is: nobody is to be reminded again
+	op     int                     // the operation being carried out
+	ids    map[string]string       // by label: of members, posts, tasks and calls
+	calls  map[string]bool         // the labels of calls
+	sent   map[string]string       // the texts of messages, by label
+	to     map[string]string       // the members they are for, by text
+	runs   map[string]bool         // by member ID
+	told   map[string][]team.Event // by member ID, since its last operation
+	tasks  map[string]string       // by member ID: the task it was added with
+	gates  []any                   // the proposals whose gate ran
+	output json.RawMessage         // the last proposal
 }
 
 func runFixture(t *testing.T, b team.Board, pack *fixturePack, fx *fixture) {
@@ -226,7 +216,7 @@ func runFixture(t *testing.T, b team.Board, pack *fixturePack, fx *fixture) {
 	s := &scripted{
 		play: newPlay(t, b, cfg), ids: map[string]string{}, calls: map[string]bool{},
 		sent: map[string]string{}, to: map[string]string{}, runs: map[string]bool{},
-		told: map[string][]told{}, tasks: map[string]string{}, reminded: map[string]bool{}, op: -1,
+		told: map[string][]team.Event{}, tasks: map[string]string{}, op: -1,
 	}
 	for i, due := range s.due() {
 		s.ids[script.Start[i]] = due.Member
@@ -293,14 +283,8 @@ func (s *scripted) tell(member string, res *team.Result) {
 		if e.Kind == team.EventMessage && s.to[string(e.Message)] != member {
 			s.t.Fatalf("%s was given the message %s, which is not for it", member, e.Message)
 		}
-		if e.Kind == team.EventUnclosed {
-			if s.over && s.reminded[member] {
-				s.t.Fatalf("%s was told again that %s is not closed", member, e.Post)
-			}
-			s.reminded[member] = true
-		}
 		e.ID = "" // which the script does not give
-		s.told[member] = append(s.told[member], told{event: e, after: s.op})
+		s.told[member] = append(s.told[member], e)
 	}
 }
 
@@ -318,7 +302,6 @@ func (s *scripted) pause(member string) {
 // pauseAll has the members that still run pause, until the team has ended.
 func (s *scripted) pauseAll() {
 	s.t.Helper()
-	s.over = true
 	const rounds = 50
 	for n := 0; s.ended() == nil; n++ {
 		if n == rounds {
@@ -396,10 +379,7 @@ func (s *scripted) command(op *operation, member string) *team.Command {
 	case opClaim:
 		cmd.Kind, cmd.Target = team.DoClaim, s.ids[op.Task]
 	case "close":
-		cmd.Kind, cmd.Target, cmd.Outcome = team.DoClose, s.tasks[member], team.TaskStatus(op.Outcome)
-		if op.Task != "" {
-			cmd.Target = s.ids[op.Task]
-		}
+		cmd.Kind, cmd.Target, cmd.Outcome = team.DoClose, s.task(op.Task), team.TaskStatus(op.Outcome)
 	case opAdd:
 		cmd.Kind, cmd.Role = team.DoAdd, op.Role
 		if op.Task != "" {
@@ -564,6 +544,14 @@ func (s *scripted) checkRead(op *operation, member string) {
 	}
 }
 
+// task is the ID of a task by its label, or by that of the member it was added with.
+func (s *scripted) task(label string) string {
+	if added := s.tasks[s.ids[label]]; added != "" {
+		return added
+	}
+	return s.ids[label]
+}
+
 // label is the script's name for an ID.
 func (s *scripted) label(id string) string {
 	for name, known := range s.ids {
@@ -598,23 +586,20 @@ func (s *scripted) checkWoken(op *operation, member string) {
 	if w == nil {
 		return
 	}
-	want, justNow := team.Event{}, false
+	want := team.Event{}
 	switch {
 	case w.Closed != "":
-		id := s.ids[w.Closed]
-		if added := s.tasks[id]; added != "" {
-			id = added
-		}
-		want = team.Event{Kind: team.EventClosed, Post: id, Outcome: team.TaskStatus(w.Outcome)}
-	case w.Unclosed != "":
-		want, justNow = team.Event{Kind: team.EventUnclosed, Post: s.ids[w.Unclosed]}, true
+		want = team.Event{Kind: team.EventClosed, Post: s.task(w.Closed), Outcome: team.TaskStatus(w.Outcome)}
+	case w.Stopped != "":
+		want = team.Event{Kind: team.EventStopped, Post: s.task(w.Stopped)}
 	case w.Message != "":
 		want = team.Event{Kind: team.EventMessage, Message: encoded(s.sent[w.Message])}
 	case w.Withdrawn != "":
 		want = team.Event{Kind: team.EventWithdrawn, Post: s.ids[w.Withdrawn]}
 	}
-	if !slices.ContainsFunc(s.told[member], func(e told) bool {
-		return reflect.DeepEqual(e.event, want) && (!justNow || e.after == s.op-1)
+	if !slices.ContainsFunc(s.told[member], func(e team.Event) bool {
+		e.Holder, e.Reason = "", "" // which the script does not give
+		return reflect.DeepEqual(e, want)
 	}) {
 		s.t.Errorf("operation %d: %q was told %+v, want %+v", s.op+1, op.Member, s.told[member], want)
 	}

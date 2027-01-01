@@ -93,7 +93,8 @@ func descriptors() []*tools.ToolDescriptor {
 	return []*tools.ToolDescriptor{
 		tool(PostTool, "Put a post on the team's board, for every member to read.", object(schema{
 			argType: oneOf("A fact is something observed, a finding a conclusion from other posts, a task work that "+
-				"any member can claim, and a question is answered by a post that cites it.",
+				"another member is to do, which only an organizer of the team can post, and a question is answered "+
+				"by a post that cites it.",
 				team.Fact, team.Finding, team.Question, team.Task),
 			argBody:  text("What it says."),
 			argCites: cites,
@@ -117,16 +118,19 @@ func descriptors() []*tools.ToolDescriptor {
 				argWithdraw: of("boolean", "True to withdraw it. Do not give a body then."),
 				argReason:   text("Why it is withdrawn."),
 			}, argPostID)),
-		tool(ClaimTool, "Take an open task. Only one member can hold it.", object(schema{
+		tool(ClaimTool, "Take an open task that another member created. Only one member can hold it. "+
+			"Report your result in a post that cites it.", object(schema{
 			argTaskID: text("The ID of the task."),
 		}, argTaskID)),
-		tool(CloseTool, "Close a task you hold.", object(schema{
+		tool(CloseTool, "Close a task you created, or one whose creator has left the team, once its result "+
+			"is good or it is not needed any more. "+
+			"Its holder is told.", object(schema{
 			argTaskID:  text("The ID of the task."),
 			argOutcome: oneOf("Whether it was done, or dropped.", team.TaskDone, team.TaskDropped),
 		}, argTaskID, argOutcome)),
-		tool(WaitTool, "Stop until something concerns you, such as an answer, a task, or a task you gave out being closed.",
+		tool(WaitTool, "Stop until something concerns you, such as an answer, a task, or a post about a task of yours.",
 			object(schema{})),
-		tool(AssignTool, "Give a member a task: a new one, or one that is open on the board.", object(schema{
+		tool(AssignTool, "Give another member a task: a new one, or one that is open on the board.", object(schema{
 			argMember: text("The ID of the member."),
 			argTask:   text("What a new task says: all that the member has to know to do it."),
 			argTaskID: text("The ID of an open task to give it instead. Leave task out then."),

@@ -107,7 +107,7 @@ func TestTeamEdge_DecidedWhileItPauses(t *testing.T) {
         - tool_calls: [{name: team__finish, arguments: {output: {answer: disk}}}]
       solve/worker-1:
         - tool_calls: [{name: search, arguments: {path: /var}}]
-        - tool_calls: [{name: team__close, arguments: {task_id: lead-1/post-1, outcome: done}}]
+        - tool_calls: [{name: team__post, arguments: {type: finding, body: It is done., cites: [{kind: post, id: lead-1/post-1}]}}]
         - {type: text, content: Done.}
 `, onBoard(b, "search"))
 	done, pending, err := tt.attempt(t, nil, goMessage())
@@ -278,7 +278,7 @@ const heldSearchClosed = `
         - tool_calls: [{name: team__finish, arguments: {output: {answer: disk}}}]
       solve/worker-1:
         - tool_calls: [{name: search, arguments: {path: /var}}]
-        - tool_calls: [{name: team__close, arguments: {task_id: lead-1/post-1, outcome: done}}]
+        - tool_calls: [{name: team__post, arguments: {type: finding, body: It is done., cites: [{kind: post, id: lead-1/post-1}]}}]
         - {type: text, content: Done.}
 `
 

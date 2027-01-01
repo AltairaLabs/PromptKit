@@ -96,7 +96,7 @@ func TestTeamHost_ManyOnOneConversation(t *testing.T) {
 	}, "solve/worker-1": {{Content: "Idle."}}}
 	for i := 2; i <= 5; i++ {
 		turns[fmt.Sprintf("solve/worker-%d", i)] = []mock.Turn{does("look", nil),
-			does("team__close", map[string]any{"task_id": fmt.Sprintf("lead-1/post-%d", i-1), "outcome": "done"}), {Content: "Done."}}
+			reports(fmt.Sprintf("lead-1/post-%d", i-1)), {Content: "Done."}}
 	}
 	model, q := &lockedModel{teamScripts: newTeamScripts(turns)}, &quiet{}
 	h := newTeamInstances(t, teamPack, nil)
@@ -105,7 +105,7 @@ func TestTeamHost_ManyOnOneConversation(t *testing.T) {
 	defer conv.Close()
 	var looks atomic.Int32
 	conv.OnTool("look", func(map[string]any) (any, error) { looks.Add(1); return "x", nil })
-	// The lead only waits, so the team stalls once the tasks are closed.
+	// The lead only waits, so the team stalls once the tasks are done.
 	onlyStalled := func(err error) {
 		if err != nil {
 			assert.ErrorContains(t, err, stage.ErrTeamStalled.Error())

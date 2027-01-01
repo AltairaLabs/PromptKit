@@ -16,7 +16,7 @@ A run with a small model costs around one cent. `MaxCostUSD` in `main.go` stops 
 ## What happens
 
 1. The lead assigns two tasks, and waits. Waiting members make no model calls.
-2. One investigator reads the logs and the deploys, posts two facts that cite those calls, and closes its task.
+2. One investigator reads the logs and the deploys, posts two facts that cite those calls and its task. That tells the lead, which closes the task.
 3. The other wants to count the connections of the production database. A person has to approve that, so the run pauses with the call in `resp.PendingTools()`.
 4. The person asks why, with `sdk.ForTeamMember(call.Member)`. The investigator answers while its call still waits.
 5. The person approves. The call runs once, and the investigator goes on.

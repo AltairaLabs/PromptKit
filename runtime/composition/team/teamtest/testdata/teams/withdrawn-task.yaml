@@ -1,0 +1,21 @@
+description: Withdrawing a claimed task drops it. Its holder is told even though it is paused, and nobody can claim the task.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: w1, do: post, type: question, body: "What should I check?", as: q1 }
+      - { member: w1, do: wait }
+      - { member: lead, do: post, type: task, body: "Check the disk.", cites: [q1], as: t1 }
+      - { member: w1, do: claim, task: t1 }
+      - { member: w1, do: wait }
+      - { member: lead, do: withdraw, post: t1 }
+      - { member: w1, do: claim, woken_by: { withdrawn: t1 }, task: t1, expect: refused }
+      - { member: w2, do: claim, task: t1, expect: refused }
+      - { member: lead, do: finish, output: { answer: unknown } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: unknown } }

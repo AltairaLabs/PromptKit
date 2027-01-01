@@ -1,0 +1,16 @@
+description: A person's message that the host passes to a paused member wakes it. The message is not a post.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: lead, do: wait }
+      - { do: message, target: lead, body: "Check the disk too.", as: m1 }
+      - { member: lead, do: read, woken_by: { message: m1 }, sees: [] }
+      - { member: lead, do: finish, output: { answer: disk } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }

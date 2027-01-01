@@ -79,6 +79,12 @@ func does(name string, args map[string]any) mock.Turn {
 	return mock.Turn{ToolCalls: []mock.ToolCall{{Name: name, Arguments: args}}}
 }
 
+// reports is a holder's post that its task is done, which tells who created the task.
+func reports(task string) mock.Turn {
+	return does("team__post", map[string]any{"type": "finding", "body": "It is done.",
+		"cites": []any{map[string]any{"kind": "post", "id": task}}})
+}
+
 func heldLook() map[string][]mock.Turn {
 	return map[string][]mock.Turn{
 		"solve/lead-1": {
@@ -87,7 +93,7 @@ func heldLook() map[string][]mock.Turn {
 		},
 		"solve/worker-1": {
 			does("look", nil), {Content: "To see it."},
-			does("team__close", map[string]any{"task_id": "lead-1/post-1", "outcome": "done"}), {Content: "Done."},
+			reports("lead-1/post-1"), {Content: "Done."},
 		},
 	}
 }
@@ -168,7 +174,7 @@ func TestTeam_GoesOnInAnotherProcess(t *testing.T) {
 			does("team__finish", map[string]any{"output": map[string]any{"answer": "seen"}}),
 		},
 		"solve/worker-1": {
-			does("team__close", map[string]any{"task_id": "lead-1/post-1", "outcome": "done"}), {Content: "I closed it."},
+			reports("lead-1/post-1"), {Content: "I closed it."},
 		},
 	})
 	board := &lostTouch{Board: team.NewBoard(team.NewMemoryJournal()), last: map[string]int{}}
@@ -240,7 +246,7 @@ func (c concerns) ExecuteCall(
 func TestTeam_AHostsOwn(t *testing.T) {
 	turns := heldLook()
 	turns["solve/worker-1"] = []mock.Turn{
-		does("raise_concern", nil), does("team__close", map[string]any{"task_id": "lead-1/post-1", "outcome": "done"}),
+		does("raise_concern", nil), reports("lead-1/post-1"),
 		{Content: "Done."},
 	}
 	model, raised, board := newTeamScripts(turns), &raising{}, team.NewBoard(team.NewMemoryJournal())
@@ -263,7 +269,7 @@ func TestTeam_AHostsOwn(t *testing.T) {
 	assert.Equal(t, "You work.\n\nBe kind, worker-1.", model.asked["solve/worker-1"][0].System)
 	posts, err := board.Read(t.Context(), id, team.Reader{Host: true}, &team.Query{})
 	require.NoError(t, err)
-	assert.Len(t, posts, 1, "the board is the host's")
+	assert.Len(t, posts, 2, "the board is the host's")
 
 	conv = openTeam(t, WithProvider(newTeamScripts(turns)), WithTeam(nil, WithTeamTools("look")))
 	_, err = conv.Send(t.Context(), `{"goal":"Find it."}`)

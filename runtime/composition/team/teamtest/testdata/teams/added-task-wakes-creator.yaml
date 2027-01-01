@@ -1,4 +1,4 @@
-description: A paused lead is woken when a member it added with a task closes that task, with no post about it.
+description: A paused lead is told when a member it added with a task pauses without reporting.
 pack: pack.yaml
 composition: led
 input: { goal: Find the fault. }
@@ -10,9 +10,9 @@ team:
       - { member: w2, do: wait }
       - { member: lead, do: add, role: worker, task: "Check the disk.", as: w3 }
       - { member: lead, do: wait }
-      - { member: w3, do: close, outcome: done }
       - { member: w3, do: reply, body: "Checked." }
-      - { member: lead, do: finish, woken_by: { closed: w3, outcome: done }, output: { answer: disk } }
+      - { member: lead, do: close, woken_by: { stopped: w3 }, task: w3, outcome: done }
+      - { member: lead, do: finish, output: { answer: disk } }
 expect:
   status: succeeded
   started: [solve]

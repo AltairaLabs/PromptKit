@@ -1,0 +1,22 @@
+description: A creator's post that cites a task wakes its paused holder. If the holder pauses again, the creator is told again.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: lead, do: post, type: task, body: "Check the disk.", as: t1 }
+      - { member: w1, do: claim, task: t1 }
+      - { member: w2, do: wait }
+      - { member: lead, do: wait }
+      - { member: w1, do: reply, body: "The disk is full." }
+      - { member: lead, do: post, woken_by: { stopped: t1 }, type: question, body: "Which disk?", cites: [t1], as: q1 }
+      - { member: lead, do: wait }
+      - { member: w1, do: reply, body: "The first one." }
+      - { member: lead, do: close, woken_by: { stopped: t1 }, task: t1, outcome: done }
+      - { member: lead, do: finish, output: { answer: disk } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }

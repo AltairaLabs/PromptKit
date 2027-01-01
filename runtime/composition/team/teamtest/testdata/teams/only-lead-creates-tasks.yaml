@@ -1,0 +1,15 @@
+description: With the default organize, a member other than the lead cannot create a task.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: w1, do: post, type: task, body: "Check the disk.", as: t1, expect: refused }
+      - { member: lead, do: read, sees: [] }
+      - { member: lead, do: finish, output: { answer: disk } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }

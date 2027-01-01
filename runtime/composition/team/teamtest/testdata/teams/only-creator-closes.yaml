@@ -1,0 +1,18 @@
+description: Neither a task's holder nor another member can close it. Its creator can.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: lead, do: post, type: task, body: "Check the disk.", as: t1 }
+      - { member: w1, do: claim, task: t1 }
+      - { member: w1, do: close, task: t1, outcome: done, expect: refused }
+      - { member: w2, do: close, task: t1, outcome: dropped, expect: refused }
+      - { member: lead, do: close, task: t1, outcome: done }
+      - { member: lead, do: finish, output: { answer: disk } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }

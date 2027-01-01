@@ -1,0 +1,19 @@
+description: The host withdraws a claimed task. The paused member that created it is told, and nobody can claim it.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: lead, do: post, type: task, body: "Check the disk.", as: t1 }
+      - { member: w1, do: claim, task: t1 }
+      - { member: lead, do: wait }
+      - { member: host, do: withdraw, post: t1 }
+      - { member: w2, do: claim, task: t1, expect: refused }
+      - { member: w2, do: post, type: question, body: "Is the task gone?", cites: [t1], as: q1, expect: refused }
+      - { member: lead, do: finish, woken_by: { withdrawn: t1 }, output: { answer: unknown } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: unknown } }
