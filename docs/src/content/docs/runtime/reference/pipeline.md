@@ -2275,7 +2275,7 @@ Process reads the first non\-history message element as the composition input \(
 A run with calls that wait for an approval or a client ends the turn as a provider's held round does: with an assistant message that makes the calls, and them on a PendingTools element. Tool results that answer them, as live messages after that history or on an element's ToolResultMessages, go on with the run. So does an element with ResumeComposition, for a run that waits on steps its host's executor had not finished \(types.Message.WaitingSteps\).
 
 <a name="CompositionStage.RunTeamMember"></a>
-### func \(\*CompositionStage\) [RunTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_elsewhere.go#L215>)
+### func \(\*CompositionStage\) [RunTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_elsewhere.go#L216>)
 
 ```go
 func (s *CompositionStage) RunTeamMember(ctx context.Context, job *teamhost.Job) (*TeamMemberResult, error)
@@ -2285,7 +2285,7 @@ RunTeamMember runs one start of a member of a team, for a teamhost.Host: until t
 
 Cancel ctx when the host's Stop names this start. Close job.HandBack when the instance is to shut down. With any error the board does not know that the member runs no more, unless the host tells it with team.DoGone, for the start job.Member.Number\+1: the member is then due again. A member that failed for good, as one whose model cannot be called, is no error: the board has it as lost.
 
-What a member did is in the result with an error too, if it started.
+What a member did is in the result with an error too, if it started. With teamhost.ErrHandedBack it has not, and there is nothing to report.
 
 <a name="CompositionStage.Type"></a>
 ### func \(\*CompositionStage\) [Type](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L92>)

@@ -181,8 +181,8 @@ func TestTeamElsewhere_HandBack(t *testing.T) {
 	assert.Len(t, tt.model.asked["solve/worker-1"], 2)
 
 	again, err := tt.stage.RunTeamMember(t.Context(), &teamhost.Job{Team: h.team, Member: h.queue[0], HandBack: stopping})
-	require.NoError(t, err)
-	assert.False(t, again.Started, "an instance that shuts down takes nobody on")
+	require.ErrorIs(t, err, teamhost.ErrHandedBack, "or the host would take the job as done")
+	assert.False(t, again.Started)
 
 	tt.work(t, h)
 	assert.Equal(t, 1, searches)
@@ -456,4 +456,48 @@ func TestTeamElsewhere_HandBackAsTheGateIsDecided(t *testing.T) {
 	out, err := tt.resume(t)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"answer":"disk"}`, out)
+}
+
+// lostAnswers is a ledger that takes a cost, and whose answer is then lost.
+type lostAnswers struct {
+	teamhost.Ledger
+	lose int
+}
+
+func (l *lostAnswers) Charge(ctx context.Context, c *teamhost.Charge) (float64, error) {
+	total, err := l.Ledger.Charge(ctx, c)
+	if c.Cost != nil && l.lose > 0 {
+		l.lose--
+		return 0, errors.New("connection reset")
+	}
+	return total, err
+}
+
+// A cost counts once, also when the ledger took it and its answer was lost.
+func TestTeamLedger_ALostAnswer(t *testing.T) {
+	for _, lose := range []int{1, 2} {
+		l := &lostAnswers{Ledger: teamhost.NewMemoryLedger(), lose: lose}
+		tt, h := elsewhereTest(t, fmt.Sprintf(teamStep, ""), investigate, func(d *CompositionExecutorDeps) { d.TeamLedger = l })
+		_, err := tt.run(t)
+		require.NoError(t, err)
+		_, err = tt.start(t, t.Context(), h, h.queue[0])
+		require.ErrorContains(t, err, "connection reset")
+		total, err := l.Total(t.Context(), h.team.Request.RunID, h.team.Request.Key)
+		require.NoError(t, err)
+		assert.InDelta(t, one.TotalCost, total.TotalCost, 1e-9, "answers lost: %d", lose)
+	}
+}
+
+// A cost that the ledger did not take is there once it can take it again.
+func TestTeamLedger_TakenTheSecondTime(t *testing.T) {
+	l := teamhost.NewMemoryLedger()
+	down := &countedLedger{Ledger: l, err: errors.New("down")}
+	b := &memberBill{ctx: t.Context(), ledger: down, charge: teamhost.Charge{Run: "r", Team: "t"}}
+	_, err := b.add(&types.CostInfo{TotalCost: 1})
+	require.ErrorIs(t, err, down.err)
+	down.err = nil
+	b.rest(&types.CostInfo{TotalCost: 3})
+	total, err := l.Total(t.Context(), "r", "t")
+	require.NoError(t, err)
+	assert.InDelta(t, 3.0, total.TotalCost, 1e-9, "that, and what was never sent")
 }

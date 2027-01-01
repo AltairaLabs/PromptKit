@@ -22,9 +22,14 @@ type Ledger interface {
 	// asked for run, and with no cost before the next one. Costs of a start that was replaced, or
 	// that come after the end of the team, were spent too: it takes them.
 	//
+	// A cost that gets an error is sent once more, with its Key, as the start ends: the ledger may
+	// have taken it. ctx has no deadline, and does not end with the member: set a time limit, or a
+	// ledger that hangs holds up the member even when it is cut off.
+	//
 	// An error that matches limits.ErrBudgetExhausted ends the team, for a host with a limit of
-	// its own. With any other, RunTeamMember ends with an error and the team goes on: the host
-	// reports the member as gone, and it is due again.
+	// its own. Record the cost first: it is not sent again. To pause the team at a limit instead,
+	// close the Job.HandBack of its members. With any other error, RunTeamMember ends with an
+	// error and the team goes on: the host reports the member as gone, and it is due again.
 	Charge(ctx context.Context, c *Charge) (float64, error)
 	// Total returns what one team of a run has cost, and nil when nothing was charged.
 	Total(ctx context.Context, run, team string) (*types.CostInfo, error)

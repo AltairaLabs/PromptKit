@@ -86,14 +86,20 @@ type Job struct {
 	// nothing. That is no proof that its start came to an end: when its instance died, report
 	// that first (team.DoGone), and run the member with what is due then.
 	Member team.Due `json:"member"`
-	// HandBack, when set, is closed when the instance is to shut down. The member then finishes
+	// HandBack, when set, is closed when the instance is to give the member up: as it shuts down,
+	// or to pause a team, whose members then wait for as long as the host gives out no jobs of
+	// theirs. The member finishes
 	// the tool calls of the round it is in, is stored, and is due again with nothing lost: any
 	// instance goes on with it. One that has just been given news, or whose gate runs, first takes
-	// one more round. A member that has not started stays due.
+	// one more round. A member that has not started stays due (ErrHandedBack).
 	//
 	// The ctx of RunTeamMember still cuts the member off.
 	HandBack <-chan struct{} `json:"-"`
 }
+
+// ErrHandedBack is returned for a Job whose HandBack was closed before it began. The member
+// stays due, and nothing tells the host again: keep the Job.
+var ErrHandedBack = errors.New("teamhost: the instance takes no more members")
 
 // ErrOtherComposition is returned for a Job of a team of another composition than the one that
 // the instance has opened. The member stays due: open Team.Composition for it.

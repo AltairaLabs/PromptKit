@@ -211,7 +211,8 @@ type TeamMemberResult struct {
 // job.Member.Number+1: the member is then due again. A member that failed for good, as one
 // whose model cannot be called, is no error: the board has it as lost.
 //
-// What a member did is in the result with an error too, if it started.
+// What a member did is in the result with an error too, if it started. With teamhost.ErrHandedBack
+// it has not, and there is nothing to report.
 func (s *CompositionStage) RunTeamMember(ctx context.Context, job *teamhost.Job) (*TeamMemberResult, error) {
 	deps := s.deps
 	deps.collected = &turnCollector{}
@@ -221,7 +222,8 @@ func (s *CompositionStage) RunTeamMember(ctx context.Context, job *teamhost.Job)
 	}
 	m := r.newMember(&job.Member)
 	if closed(job.HandBack) { // it stays due
-		return &TeamMemberResult{Member: team.Member{ID: m.id, Role: m.role, Number: job.Member.Number}}, nil
+		return &TeamMemberResult{Member: team.Member{ID: m.id, Role: m.role, Number: job.Member.Number}},
+			teamhost.ErrHandedBack
 	}
 	m.handBack = job.HandBack
 	m.again = "-" + types.NewMessageID() // given to the board twice, a Job starts its member once
@@ -303,7 +305,8 @@ type memberBill struct {
 	before float64         // what the run had cost beside its teams
 	start  string
 	n      int
-	usd    float64 // what it took
+	usd    float64           // what it took
+	unsure []teamhost.Charge // what it gave no answer for
 }
 
 func (deps *CompositionExecutorDeps) newBill(ctx context.Context, job *teamhost.Job) *memberBill {
@@ -333,26 +336,45 @@ func (b *memberBill) add(cost *types.CostInfo) (float64, error) {
 	b.n++
 	c := b.charge
 	c.Key, c.Cost = fmt.Sprintf("%s/%s/%d", c.Member.ID, b.start, b.n), cost
-	total, err := b.ledger.Charge(b.ctx, &c)
-	switch {
-	case err != nil && !errors.Is(err, limits.ErrBudgetExhausted):
+	total, err := b.send(&c)
+	if err != nil && !errors.Is(err, limits.ErrBudgetExhausted) {
+		if cost != nil {
+			b.unsure = append(b.unsure, c)
+		}
 		return 0, &boardError{err: fmt.Errorf("the team's ledger: %w", err)}
-	case cost != nil:
-		b.usd += cost.TotalCost
 	}
 	return b.before + total, err
 }
 
-// rest charges what the member spent in all, but for what is charged: the calls of a round that
-// was cut off, or what the ledger did not take.
+// send makes one charge. One that the ledger refuses for a limit it has taken.
+func (b *memberBill) send(c *teamhost.Charge) (float64, error) {
+	total, err := b.ledger.Charge(b.ctx, c)
+	if c.Cost != nil && (err == nil || errors.Is(err, limits.ErrBudgetExhausted)) {
+		b.usd += c.Cost.TotalCost
+	}
+	return total, err
+}
+
+// rest charges what the member spent in all, but for what is charged: what the ledger did not
+// answer for, as it was sent, and the calls of a round that was cut off.
 func (b *memberBill) rest(all *types.CostInfo) {
 	const least = 1e-9
-	if b == nil || all == nil || all.TotalCost-b.usd < least {
+	if b == nil || all == nil {
 		return
 	}
-	if _, err := b.add(&types.CostInfo{TotalCost: all.TotalCost - b.usd}); err != nil &&
-		!errors.Is(err, limits.ErrBudgetExhausted) {
-		logger.Warn("what a member spent is not in the ledger", "team", b.charge.Team,
+	var err error
+	for i := range b.unsure {
+		if _, sendErr := b.send(&b.unsure[i]); sendErr != nil && !errors.Is(sendErr, limits.ErrBudgetExhausted) {
+			err = sendErr // under another key it could count twice
+		}
+	}
+	if left := all.TotalCost - b.usd; err == nil && left > least {
+		if _, err = b.add(&types.CostInfo{TotalCost: left}); errors.Is(err, limits.ErrBudgetExhausted) {
+			err = nil
+		}
+	}
+	if err != nil {
+		logger.Warn("what a member spent may not be in the ledger", "team", b.charge.Team,
 			"member", b.charge.Member.ID, "usd", all.TotalCost-b.usd, "error", err)
 	}
 }
