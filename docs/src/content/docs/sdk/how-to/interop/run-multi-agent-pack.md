@@ -102,6 +102,8 @@ resp, err = session.Continue(ctx)
 
 `ResolveTool` runs the call in the member's conversation. `Continue` has the member go on, and asks the entry agent's model once every member is done. A member can need another approval by then: `Continue` returns with it in `PendingTools()`, so handle it in a loop. With a pending store (`sdk.WithPendingStore`), a state store and a fixed conversation ID, another process can do both. The process that decides is the one that has to call `Continue`. A new message gives the turn up, and what the members wait for with it.
 
+When a member asked another member, and that one needs the approval, both wait and you decide in the same place. `call.Agent` is then the path to it, such as `billing/refunds`.
+
 While a member waits, other calls of the same round to that conversation of it fail. What the member has cost by then is counted once it is done.
 
 A realtime conversation ([`OpenDuplex`](/sdk/reference/conversation-manager/)) with a `LocalAgentExecutor` of your own cannot decide for an agent: a call to one that needs an approval fails.
@@ -127,7 +129,7 @@ defer conv.Close() // closes the agents too
 conv.Agents()["refunds"].(*sdk.Conversation).OnTool("issue_refund", issueRefund)
 ```
 
-Any prompt that lists an agent in its `tools` can then ask it: that of a conversation, a workflow state, an `agent` step or a [team](/concepts/compositions/#team) member, and an agent's own. Each step and each team member has conversations of its own with the agents it asks, unless you set `sdk.WithSharedAgentConversations()`. A tool call of an agent that needs an approval fails the call to the agent when a composition, or another agent, asked.
+Any prompt that lists an agent in its `tools` can then ask it: that of a conversation, a workflow state, an `agent` step or a [team](/concepts/compositions/#team) member, and an agent's own. Each step and each team member has conversations of its own with the agents it asks, unless you set `sdk.WithSharedAgentConversations()`. A tool call of an agent that needs an approval fails the call to the agent when a composition or a team asked, or an agent that one of those asked.
 
 ## Limit how agents ask one another
 

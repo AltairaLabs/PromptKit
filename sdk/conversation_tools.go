@@ -842,6 +842,7 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	c.continuesWith(nil)
 	if waits, agentErr := c.continueAgents(ctx, history, startTime); waits != nil || agentErr != nil {
 		return waits, agentErr
 	}
@@ -858,6 +859,7 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 		return nil, fmt.Errorf("no resolved tools to continue with")
 	}
 	defer c.releaseTaken(resolutions)
+	c.continuesWith(resolutions)
 	// A client tool answered here rather than through Resume is admitted the
 	// same way.
 	calls := callsIn(history)
@@ -876,6 +878,9 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 	result, err := c.unarySession.ResumeWithToolResults(c.withConversationState(ctx), toolMsgs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to process tool results: %w", c.wrapTurnError(err))
+	}
+	if ctx.Err() == nil { // or the turn may have stopped short, without an error
+		c.continuesWith(nil)
 	}
 
 	resp := c.buildResponse(ctx, result, startTime)

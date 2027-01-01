@@ -271,7 +271,8 @@ type PendingTool struct {
 	Step   string
 
 	// Agent is the agent that made the call, when it was one the conversation asked in this
-	// process ([OpenMultiAgent]), and empty otherwise. The call is decided like any other, on the
+	// process ([OpenMultiAgent], [WithLocalAgents]), and empty otherwise. For one that an agent
+	// asked in turn it is the path to it, "billing/refunds". The call is decided like any other, on the
 	// conversation that asked: [Conversation.Continue] then has the agent go on first.
 	Agent string
 
