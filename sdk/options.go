@@ -92,6 +92,9 @@ type config struct {
 	// the host passes (WithStateStore) is the host's to close.
 	built            []io.Closer
 	stateStoreCloser io.Closer
+	// stateStorePinned is set when the store is one that the entry point opened for the
+	// conversation (pinOwnedStateStore).
+	stateStorePinned bool
 	// builtPool is the providers the options built into the pool
 	// (WithLLMProvider, ...). The pool closes them with the conversation; a
 	// config no conversation takes closes them itself (closeBuilt).
@@ -361,6 +364,9 @@ type config struct {
 
 	// Local agent executor for in-process multi-agent routing
 	localAgentExecutor *LocalAgentExecutor
+	// localAgents is WithLocalAgents, and ownAgents what it opened, for the conversation to use.
+	localAgents bool
+	ownAgents   *packAgents
 	// heardBy is the conversation whose bus this one publishes to, and whose listeners hear
 	// it: it has none of its own. Nil for a bus and listeners of its own.
 	heardBy *Conversation

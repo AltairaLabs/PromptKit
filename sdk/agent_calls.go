@@ -40,20 +40,38 @@ func (k *keyedLocks) lock(ctx context.Context, key string) (done func(), err err
 	}
 	l.uses++
 	k.mu.Unlock()
-	leave := func() {
-		k.mu.Lock()
-		defer k.mu.Unlock()
-		l.uses--
-		if l.uses == 0 {
-			delete(k.locks, key)
-		}
-	}
 	select {
 	case l.slot <- struct{}{}:
-		return func() { <-l.slot; leave() }, nil
+		return func() { <-l.slot; k.leave(key, l) }, nil
 	case <-ctx.Done():
-		leave()
+		k.leave(key, l)
 		return nil, context.Cause(ctx)
+	}
+}
+
+// tryLock is lock, but for a lock that somebody has or awaits, which it does not wait for.
+func (k *keyedLocks) tryLock(key string) (done func(), ok bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.locks[key] != nil {
+		return nil, false
+	}
+	l := &keyedLock{slot: make(chan struct{}, 1), uses: 1}
+	l.slot <- struct{}{}
+	if k.locks == nil {
+		k.locks = map[string]*keyedLock{}
+	}
+	k.locks[key] = l
+	return func() { <-l.slot; k.leave(key, l) }, true
+}
+
+// leave notes that one fewer has or awaits l, the lock of key.
+func (k *keyedLocks) leave(key string, l *keyedLock) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	l.uses--
+	if l.uses == 0 {
+		delete(k.locks, key)
 	}
 }
 

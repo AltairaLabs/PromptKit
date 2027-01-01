@@ -12,6 +12,7 @@ verified:
     - sdk/agent_resolver.go
     - sdk/capability_a2a.go
     - sdk/local_agent_executor.go
+    - sdk/local_agents.go
     - sdk/local_agent_executor_impl.go
     - sdk/multi_agent.go
     - sdk/multi_agent_open.go
@@ -43,7 +44,7 @@ Run an entry agent and its member agents from one pack, with agent-to-agent call
 
 A member with a `state` key runs the pack's workflow from that state. Any other member runs the prompt named by its key.
 
-List the members the entry agent may call in the entry agent's prompt `tools`, by member key (`refunds`) or qualified name (`a2a__refunds`). Only the entry agent's calls route to members in process:
+List the members the entry agent may call in the entry agent's prompt `tools`, by member key (`refunds`) or qualified name (`a2a__refunds`). Members can list one another in the same way, and all those calls run in process:
 
 ```json
 {
@@ -83,7 +84,7 @@ What the member's model calls cost is part of `resp.Cost()` and counts toward th
 
 Each call begins a conversation of its own with the member, which knows nothing of earlier calls. The result names it in `conversation_id`, such as `refunds-1`. The entry agent can give that back with its next call to go on with the same conversation. Only the conversation that began it can. With a state store and a fixed `sdk.WithConversationID`, this works after a restart too. Calls to one member run side by side, but those that go on with the same conversation run one after another.
 
-Set up members before you send: the conversation of a call has the handlers, variables and skills that `session.Members()["refunds"]` has when the call is made. Skills do not carry over to a workflow-backed member that has moved to another state. What you put in the member's own history is not in a call. To have each member keep one conversation for the whole session, open it with `sdk.WithSharedAgentConversations()`. Calls to one member then wait for each other.
+Set up members before you send: the conversation of a call has the handlers, variables and skills that `session.Members()["refunds"]` has when the call is made. Skills do not carry over to a workflow-backed member that has moved to another state. What you put in the member's own history is not in a call. To have each member keep one conversation for the whole session, open it with `sdk.WithSharedAgentConversations()`. Calls to one member then wait for each other, and a member that asks a busy one is told so, because the two could wait for each other.
 
 #### Approvals
 
@@ -109,6 +110,38 @@ A member whose tool call waits for a client ([client tools](/sdk/how-to/tools/cl
 
 A member is one tool however many skills its card lists. A card with several skills adds a line for each skill to the tool description and leaves the skill ID unset, so the remote agent routes the call. A member whose card lists no skills is not offered.
 
+## Use the agents from a composition, a team or one prompt
+
+`sdk.WithLocalAgents()` opens the pack's agents for `Open`, `OpenComposition` or `OpenWorkflow`, without an entry agent in front:
+
+```go
+conv, err := sdk.OpenComposition("./support.pack.json", "handle_claim",
+	sdk.WithModel("gpt-6-luna"),
+	sdk.WithLocalAgents(),
+)
+if err != nil {
+	return err
+}
+defer conv.Close() // closes the agents too
+
+conv.Agents()["refunds"].(*sdk.Conversation).OnTool("issue_refund", issueRefund)
+```
+
+Any prompt that lists an agent in its `tools` can then ask it: that of a conversation, a workflow state, an `agent` step or a [team](/concepts/compositions/#team) member, and an agent's own. Each step and each team member has conversations of its own with the agents it asks, unless you set `sdk.WithSharedAgentConversations()`. A tool call of an agent that needs an approval fails the call to the agent when a composition, or another agent, asked.
+
+## Limit how agents ask one another
+
+```go
+sdk.WithLimits(limits.Limits{
+	AgentDepth:       2, // an agent can ask another, and that one nobody. 3 by default
+	AgentConcurrency: 8, // calls that run at once, at each depth. 4 by default
+})
+```
+
+A call past the depth fails, and the model that made it is told why. A call over the number that can run at once waits, and that wait does not count toward the call's own timeout. When an agent made the call, it does count toward the timeout of the call that agent is answering. `MaxCostUSD` counts an agent's cost, and that of the agents it asked, toward its caller's.
+
+A host executor set with `sdk.WithA2AToolExecutor` receives the calls that agents make to one another, so that your policy sees them. What you opened asks its agents in this process.
+
 ## Verify
 
 Send a message that needs a member. The reply comes from the entry agent and reflects the member's answer.
@@ -130,7 +163,9 @@ Send a message that needs a member. The reply comes from the entry agent and ref
 
 `LocalAgentExecutor` implements `tools.Executor` and `tools.AsyncToolExecutor` under the name `a2a`, so it takes the calls that would otherwise go to remote A2A agents. A call carries `{"query": "..."}`, with a `conversation_id` to go on with an earlier one, and the executor returns `{"response": "<member reply>", "conversation_id": "..."}`. `ExecuteCallAsync`, which the tool registry calls, also returns the files the member's tools presented as the call's outputs, and what its model calls cost; `Execute` returns the reply alone. `ShareConversations` has every call go on with the member's own conversation. An `Agent` of a type of your own always does.
 
-The executor finds the member by the bare name at the end of the qualified tool name, so `a2a__refunds` reaches `refunds`. An unknown name returns an error to the model. A call whose context has no deadline gets a five-minute timeout.
+The executor finds the member by the bare name at the end of the qualified tool name, so `a2a__refunds` reaches `refunds`. An unknown name returns an error to the model. A call has the timeout of any tool, 30 seconds unless the tool registry sets another (`tools.WithDefaultTimeout`), and that covers the calls the member makes in turn. A call you make on the executor with no deadline gets five minutes.
+
+An executor you make has no limit on depth or on how many calls run at once.
 
 To route calls yourself, pass `sdk.WithA2AToolExecutor(sdk.NewLocalAgentExecutor(members))` when you open a conversation, where `members` is a `map[string]sdk.Agent`.
 

@@ -3,6 +3,7 @@ package sdk
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/persistence/memory"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/prompt"
@@ -35,6 +36,10 @@ import (
 //	    go handleConversation(conv, req)
 //	}
 type PackTemplate struct {
+	// path is the pack's, and skipSchema how it was loaded, to open its agents (WithLocalAgents).
+	path       string
+	skipSchema bool
+
 	// pack is the immutable loaded pack (read-only after construction).
 	pack *pack.Pack
 
@@ -88,6 +93,8 @@ func LoadTemplate(packPath string, opts ...Option) (*PackTemplate, error) {
 	}
 
 	return &PackTemplate{
+		path:           absPath,
+		skipSchema:     cfg.skipSchemaValidation,
 		pack:           p,
 		promptRegistry: pack.ToPromptRegistry(p),
 		toolRepository: pack.ToToolRepository(p),
@@ -140,7 +147,20 @@ func (t *PackTemplate) openConversation(
 	promptName string,
 	duplex bool,
 	opts ...Option,
-) (*Conversation, error) {
+) (_ *Conversation, err error) {
+	if duplex {
+		if no := refuseLocalAgents(opts); no != nil {
+			return nil, no
+		}
+	}
+	if t.skipSchema {
+		opts = append(slices.Clone(opts), WithSkipSchemaValidation())
+	}
+	opts, agents, err := withPackAgents(t.path, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { agents.opened(err) }()
 	cfg, err := applyOpenOptions(promptName, opts)
 	if err != nil {
 		return nil, err
@@ -160,5 +180,9 @@ func (t *PackTemplate) openConversation(
 	if err != nil {
 		return nil, err
 	}
-	return completeOpen(ctx, conv, prov, duplex)
+	if conv, err = completeOpen(ctx, conv, prov, duplex); err != nil {
+		return nil, err
+	}
+	conv.completesAgents = agents != nil
+	return conv, nil
 }

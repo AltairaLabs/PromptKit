@@ -17,11 +17,23 @@ type LocalAgentExecutor struct {
 	calls   *agentCalls // nil when each member has one conversation
 	shared  keyedLocks  // by member, for those
 	waiting waitingAgents
+	nested  nestedCalls
+	// entry is the member whose own conversation is the session's (OpenMultiAgent), or empty.
+	entry string
 }
 
 // NewLocalAgentExecutor creates an executor that routes tool calls to local agents.
 func NewLocalAgentExecutor(members map[string]Agent) *LocalAgentExecutor {
 	return &LocalAgentExecutor{members: members, calls: newAgentCalls()}
+}
+
+// limit sets how deep the agents can ask one another, and how many run at once. An executor of
+// the host's own serves any number of conversations, and has no limits.
+func (e *LocalAgentExecutor) limit(l Limits) {
+	e.nested.depth, e.nested.slots = l.EffectiveAgentDepth(), nil
+	for range e.nested.depth {
+		e.nested.slots = append(e.nested.slots, make(chan struct{}, l.EffectiveAgentConcurrency()))
+	}
 }
 
 // ShareConversations has every call to a member go on with the member's own conversation.

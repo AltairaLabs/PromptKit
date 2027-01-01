@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sync"
 	"time"
 
@@ -82,7 +83,8 @@ type WorkflowConversation struct {
 	// it when it ends. Nil for a store the host passed (WithStateStore).
 	stateStoreCloser    io.Closer
 	workflowID          string
-	startState          string // that it was opened at, or empty for the workflow's entry
+	ownAgents           *packAgents // those opened for it (WithLocalAgents), or nil
+	startState          string      // that it was opened at, or empty for the workflow's entry
 	contextCarryForward bool
 	workflowCap         *WorkflowCapability
 	transExec           *workflow.TransitionExecutor
@@ -116,6 +118,15 @@ func OpenWorkflow(packPath string, opts ...Option) (*WorkflowConversation, error
 // (the OpenWorkflow behavior). RFC 0011 state-backed agents enter the workflow
 // at the agent's declared state via this helper.
 func openWorkflowAtState(packPath, startState string, opts ...Option) (_ *WorkflowConversation, err error) {
+	opts, agents, err := withPackAgents(packPath, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			_ = agents.end()
+		}
+	}()
 	absPath, err := resolvePackPath(packPath)
 	if err != nil {
 		return nil, packLoadError(packPath, fmt.Errorf("failed to resolve pack path: %w", err))
@@ -197,6 +208,7 @@ func openWorkflowAtState(packPath, startState string, opts ...Option) (_ *Workfl
 		stateStoreCloser:    cfg.stateStoreCloser,
 		workflowID:          cfg.conversationID,
 		startState:          startState,
+		ownAgents:           agents,
 		contextCarryForward: cfg.contextCarryForward,
 		workflowCap:         wfCap,
 	}
@@ -289,7 +301,23 @@ func resolveCompositionOptForState(p *pack.Pack, stateName string) (Option, erro
 //	wc, err := sdk.ResumeWorkflow("workflow-123", "./support.pack.json",
 //	    sdk.WithStateStore(store),
 //	)
-func ResumeWorkflow(workflowID, packPath string, opts ...Option) (_ *WorkflowConversation, err error) {
+func ResumeWorkflow(workflowID, packPath string, opts ...Option) (*WorkflowConversation, error) {
+	opts = append(slices.Clone(opts), WithConversationID(workflowID))
+	opts, agents, err := withPackAgents(packPath, opts)
+	if err != nil {
+		return nil, err
+	}
+	wc, err := resumeWorkflow(workflowID, packPath, opts)
+	if err != nil {
+		_ = agents.end()
+		return nil, err
+	}
+	wc.ownAgents = agents
+	return wc, nil
+}
+
+// resumeWorkflow is ResumeWorkflow once the pack's agents are open.
+func resumeWorkflow(workflowID, packPath string, opts []Option) (_ *WorkflowConversation, err error) {
 	cfg, err := peekOptionsWithStore(opts)
 	if err != nil {
 		return nil, err
@@ -961,16 +989,24 @@ func (wc *WorkflowConversation) end(complete bool) (bool, error) {
 	wc.closed = true
 
 	defer wc.closeStateStore()
+	if complete {
+		wc.ownAgents.completes()
+	}
 	if wc.activeConv == nil {
-		return true, nil
+		return true, wc.ownAgents.release()
 	}
 	// A transition committed by a turn that then suspended has not had its
 	// evals dispatched; Close waits for them.
 	wc.dispatchWorkflowStepEvals()
+	end := wc.activeConv.Close
 	if complete {
-		return true, wc.activeConv.Complete()
+		end = wc.activeConv.Complete
 	}
-	return true, wc.activeConv.Close()
+	err := end()
+	if agentsErr := wc.ownAgents.release(); agentsErr != nil {
+		err = errors.Join(err, agentsErr)
+	}
+	return true, err
 }
 
 // closeStateStore closes the state store the workflow's options built, once

@@ -203,9 +203,12 @@ type Conversation struct {
 	// the agent. Guarded by agentMu.
 	agentMu        sync.Mutex
 	agentDecisions map[string][]agentDecision
-	agentTurn      int      // counts the turns, for decisions that come after theirs was given up
-	agentDeciding  underWay // the decisions that are being made
-	agentsGoOn     underWay // the calls of continueAgents
+	ownAgents      *packAgents // those it can ask that WithLocalAgents opened, or nil
+	// completesAgents is set for what those were opened for: they complete when it does.
+	completesAgents bool
+	agentTurn       int      // counts the turns, for decisions that come after theirs was given up
+	agentDeciding   underWay // the decisions that are being made
+	agentsGoOn      underWay // the calls of continueAgents
 
 	// shared counts who uses the capabilities and the MCP servers: this conversation and its
 	// forks.
@@ -2209,6 +2212,7 @@ func (c *Conversation) fork(id string, history bool) (*Conversation, error) {
 
 // shareWith has fork hold on to what it shares with c: the last of them to close closes it.
 func (c *Conversation) shareWith(fork *Conversation) {
+	fork.ownAgents = c.ownAgents.acquire()
 	if c.shared != nil {
 		c.shared.acquire()
 		fork.shared = c.shared
@@ -2309,6 +2313,9 @@ func (c *Conversation) Complete() error {
 // end closes the conversation, running its conversation evals as well when
 // complete is set. Reports whether this call closed it.
 func (c *Conversation) end(complete bool) (bool, error) {
+	if complete && c.completesAgents {
+		c.ownAgents.completes()
+	}
 	busRef, convID, first, err := c.closeLocked(complete)
 	if !first {
 		return false, err
@@ -2482,11 +2489,15 @@ func (c *Conversation) closeLocked(complete bool) (busRef *sharedEventBus, convI
 	c.mu.Unlock()
 
 	runCloseEvals(evalMW, complete)
+	agentsErr := c.ownAgents.release() // their evals run too
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	// Collect all errors and always execute all cleanup steps.
 	errs := drainErr
+	if agentsErr != nil {
+		errs = append(errs, agentsErr)
+	}
 	errs = append(errs, c.releaseResources()...)
 
 	// State is automatically persisted by the StateStore middleware in the pipeline

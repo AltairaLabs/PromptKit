@@ -540,24 +540,14 @@ func (r *Registry) executeCall(ctx context.Context, call ToolCall) (*ToolResult,
 		return nil, err
 	}
 
-	// Coerce string-encoded numbers/booleans to match schema types
-	coercedArgs, coercions, coerceErr := r.validator.CoerceArgs(tool, args)
-	if coerceErr != nil {
-		logger.Debug("tool argument coercion failed", "tool", toolName, "error", coerceErr)
-	} else if len(coercions) > 0 {
-		args = coercedArgs
-		logger.Debug("coerced tool arguments", "tool", toolName, "coercions", len(coercions))
-	}
-
-	// Validate arguments
-	if valErr := r.validator.ValidateArgs(tool, args); valErr != nil {
-		logger.Debug("tool argument validation failed",
-			"tool", toolName, "error", valErr)
-		return nil, valErr
+	args, err = r.checkArgsLogged(tool, args)
+	if err != nil {
+		return nil, err
 	}
 
 	// Check per-tool rate limit
-	if rateLimitErr := r.rateLimiter.Allow(toolName); rateLimitErr != nil {
+	recordedAt, rateLimitErr := r.rateLimiter.allowAdmitted(toolName, nil)
+	if rateLimitErr != nil {
 		return &ToolResult{
 			Name:  toolName,
 			Error: rateLimitErr.Error(),
@@ -574,12 +564,14 @@ func (r *Registry) executeCall(ctx context.Context, call ToolCall) (*ToolResult,
 		"tool", toolName, "mode", tool.Mode, "executor", executor.Name(),
 		"timeout_ms", tool.TimeoutMs)
 
-	// Apply timeout from tool descriptor
-	execCtx, cancel := r.withTimeout(ctx, tool)
-	defer cancel()
+	call.Args = args
+	execCtx, done, err := r.startCall(ctx, executor, tool, call, recordedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 
 	// Execute the call with its coerced, validated arguments
-	call.Args = args
 	start := getCurrentTimeMs()
 	result, parts, err := InvokeExecutor(execCtx, executor, tool, call)
 	latency := getCurrentTimeMs() - start
@@ -704,6 +696,26 @@ func (r *Registry) ExecuteCallAsyncAdmitted(
 	return r.runAdmitted(ctx, tool, executor, call, admit)
 }
 
+// checkArgsLogged is checkArgs, with what it did in the debug log.
+func (r *Registry) checkArgsLogged(tool *ToolDescriptor, args json.RawMessage) (json.RawMessage, error) {
+	// Coerce string-encoded numbers/booleans to match schema types
+	coercedArgs, coercions, coerceErr := r.validator.CoerceArgs(tool, args)
+	if coerceErr != nil {
+		logger.Debug("tool argument coercion failed", "tool", tool.Name, "error", coerceErr)
+	} else if len(coercions) > 0 {
+		args = coercedArgs
+		logger.Debug("coerced tool arguments", "tool", tool.Name, "coercions", len(coercions))
+	}
+
+	// Validate arguments
+	if valErr := r.validator.ValidateArgs(tool, args); valErr != nil {
+		logger.Debug("tool argument validation failed",
+			"tool", tool.Name, "error", valErr)
+		return nil, valErr
+	}
+	return args, nil
+}
+
 // ExecuteCallWith is ExecuteCallAsyncAdmitted for a tool the caller resolved
 // itself: tool is the definition the call is held to and executor the one
 // that runs it, so neither is looked up in the registry, and tool need not be
@@ -789,9 +801,11 @@ func (r *Registry) runAdmitted(
 		}, nil
 	}
 
-	// Apply timeout from tool descriptor
-	execCtx, cancel := r.withTimeout(ctx, tool)
-	defer cancel()
+	execCtx, done, err := r.startCall(ctx, executor, tool, call, recordedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 
 	// Try async execution if supported
 	if invoke := AsyncInvoker(executor); invoke != nil {
@@ -849,6 +863,32 @@ func (r *Registry) AdmitSettledRelease(toolName string, admit func() error) (rel
 // normally.
 type DeferringExecutor interface {
 	Defer(tool *ToolDescriptor, call ToolCall) (*ToolExecutionResult, bool)
+}
+
+// QueuingExecutor is implemented by an executor that has only so many calls run at once. The
+// registry asks Queue before it runs a call: Queue returns when the call can run, and the
+// registry calls leave when it has. The time a call waits there does not count toward the
+// tool's TimeoutMs. An error, such as the cause of ctx's end, means the call does not run, and
+// is returned as it is.
+type QueuingExecutor interface {
+	Queue(ctx context.Context, tool *ToolDescriptor, call ToolCall) (leave func(), err error)
+}
+
+// startCall waits until executor can run call (QueuingExecutor) and then starts the tool's
+// timeout. done ends both. A call that does not run does not count toward the rate limit, which
+// counted it at recordedAt.
+func (r *Registry) startCall(
+	ctx context.Context, executor Executor, tool *ToolDescriptor, call ToolCall, recordedAt int64,
+) (execCtx context.Context, done func(), err error) {
+	leave := func() {}
+	if q, ok := executor.(QueuingExecutor); ok {
+		if leave, err = q.Queue(ctx, tool, call); err != nil {
+			r.rateLimiter.withdraw(call.Name, recordedAt)
+			return nil, nil, err
+		}
+	}
+	execCtx, cancel := r.withTimeout(ctx, tool)
+	return execCtx, func() { cancel(); leave() }, nil
 }
 
 // deferCall is executor's DeferringExecutor.Defer for call, or false when it

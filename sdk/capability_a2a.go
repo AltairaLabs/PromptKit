@@ -209,6 +209,16 @@ type namedExecutor struct {
 // Name returns the registry name the executor is registered under.
 func (e namedExecutor) Name() string { return e.name }
 
+// Queue is the host executor's, when it has one (tools.QueuingExecutor).
+func (e namedExecutor) Queue(
+	ctx context.Context, descriptor *tools.ToolDescriptor, call tools.ToolCall,
+) (func(), error) {
+	if q, ok := e.Executor.(tools.QueuingExecutor); ok {
+		return q.Queue(ctx, descriptor, call)
+	}
+	return func() {}, nil
+}
+
 // ExecuteCall runs call on the host executor's most specific synchronous
 // entry point: ExecuteCall, then ExecuteMultimodal, then Execute — the same
 // order the registry uses for an executor registered directly.
