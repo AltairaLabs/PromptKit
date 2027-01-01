@@ -76,6 +76,11 @@ type Pack struct {
 	// never serialized; loaders set it so schema/fragment resolution can
 	// resolve paths relative to the pack file.
 	FilePath string `json:"-" yaml:"-"`
+
+	// Digest is the SHA-256 of the file the pack was loaded from, in hex, and empty for a
+	// pack that was not. Instances that work on one thing compare it to know that they have
+	// the same pack.
+	Digest string `json:"-" yaml:"-"`
 }
 
 // SkillSourceConfig declares a skill source for the pack.

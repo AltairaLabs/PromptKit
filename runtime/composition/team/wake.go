@@ -187,7 +187,11 @@ func (s *State) gateCame(m *member, cmd *Command, _ *Result) error {
 		s.emit(&Entry{Kind: EntryGate, Gate: GatePassed, Output: cmd.Output})
 		s.finish(&End{Kind: EndAccepted, Output: p.output})
 	case GateHeld, GateFailed:
-		s.emit(&Entry{Kind: EntryGate, Gate: cmd.Gate, Output: cmd.Output})
+		e := &Entry{Kind: EntryGate, Gate: cmd.Gate, Output: cmd.Output}
+		if cmd.Gate == GateHeld && len(cmd.Calls) > 0 {
+			e.Call = &Call{Tool: cmd.Calls[0].Tool, CallKey: cmd.Calls[0].CallKey}
+		}
+		s.emit(e)
 	case GateError:
 		s.finish(&End{Kind: EndFailed, Reason: cmd.Reason})
 	case GateDenied:
@@ -213,7 +217,7 @@ func (s *State) recordCalls(m *member, cmd *Command, res *Result) error {
 			c.Tool = s.calls[c.ID].Tool
 		}
 		if c.Status != CallHeld {
-			c.Args = nil
+			c.Args, c.CallKey = nil, ""
 		}
 		s.emit(&Entry{Kind: EntryCall, Member: m.ID, Call: &c})
 		res.Calls = append(res.Calls, c.ID)

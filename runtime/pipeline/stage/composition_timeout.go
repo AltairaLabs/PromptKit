@@ -95,7 +95,7 @@ func (r *compositionRun) End(step string, state engine.TimeoutState) {
 // resumable reports whether err ended an execution of a run whose steps the host runs,
 // and not the run: the turn was cut off, or the host could not tell when a clock started.
 func (r *compositionRun) resumable(ctx context.Context, err error) bool {
-	if err == nil || r.host == nil || endsRun(err) {
+	if err == nil || !r.elsewhere() || endsRun(err) {
 		return false
 	}
 	return errors.As(err, new(*clockError)) ||

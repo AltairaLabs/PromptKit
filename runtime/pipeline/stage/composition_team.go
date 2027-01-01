@@ -70,19 +70,10 @@ type teamRun struct {
 func (deps *CompositionExecutorDeps) runTeam(
 	ctx context.Context, run *compositionRun, a *engine.Attempt, answered *waitingCalls,
 ) (json.RawMessage, error) {
-	err := errors.Join(deps.checkTeamTools(), deps.checkGoal(a))
-	if deps.TeamConversations != nil && deps.TeamBoard == nil {
-		err = errors.Join(err, errNoBoard)
+	if err := deps.checkTeam(a); err != nil {
+		return nil, err
 	}
-	if err != nil {
-		return nil, &stepInputError{err: err}
-	}
-	r := &teamRun{
-		attempt: a, runs: run, id: deps.CallOrigin.StepAttempt, limit: deps.Limits.EffectiveTeamConcurrency(),
-		running: map[string]context.CancelFunc{}, members: map[string]*teamMember{},
-		numbers: map[string]int{}, decided: map[string]*approvedCall{}, ctx: ctx, causes: map[string]error{},
-		changed: make(chan struct{}, 1),
-	}
+	r := deps.newTeamRun(ctx, run, a)
 	board := deps.TeamBoard
 	if board == nil {
 		r.journal = team.NewMemoryJournal()
@@ -94,19 +85,58 @@ func (deps *CompositionExecutorDeps) runTeam(
 	} else {
 		r.board = &notedBoard{Board: board, note: r.note}
 	}
-	own := *deps
-	catalog, err := own.teamCatalog(r.board, board)
-	if err != nil {
+	if err := r.equip(board); err != nil {
 		return nil, err
 	}
-	own.ToolCatalog, own.ToolCatalogSource = catalog, nil
-	r.deps = &own
 	out, err := r.begin(ctx, answered)
 	r.keepRecord(ctx)
 	if !errors.As(err, new(*callsPendingError)) {
 		r.runs.giveUp(r.waiting, "the team ended without it")
 	}
 	return out, err
+}
+
+// checkTeam checks what a team needs, before any member starts.
+func (deps *CompositionExecutorDeps) checkTeam(a *engine.Attempt) error {
+	err := errors.Join(deps.checkTeamTools(), deps.checkGoal(a))
+	if (deps.TeamConversations != nil || deps.TeamHost != nil) && deps.TeamBoard == nil {
+		err = errors.Join(err, errNoBoard)
+	}
+	if deps.TeamHost != nil && deps.TeamConversations == nil {
+		err = errors.Join(err, errNoConversations)
+	}
+	if err != nil {
+		return &stepInputError{err: err}
+	}
+	return nil
+}
+
+var errNoConversations = errors.New("TeamHost needs TeamConversations")
+
+// newTeamRun is the team of an attempt, without a board yet.
+func (deps *CompositionExecutorDeps) newTeamRun(
+	ctx context.Context, run *compositionRun, a *engine.Attempt,
+) *teamRun {
+	return &teamRun{
+		deps: deps, attempt: a, runs: run, id: deps.CallOrigin.StepAttempt,
+		limit:   deps.Limits.EffectiveTeamConcurrency(),
+		running: map[string]context.CancelFunc{}, members: map[string]*teamMember{},
+		numbers: map[string]int{}, decided: map[string]*approvedCall{}, ctx: ctx, causes: map[string]error{},
+		changed: make(chan struct{}, 1),
+	}
+}
+
+// equip gives the members the team's tools, on r.board. host is the board without what r put
+// around it.
+func (r *teamRun) equip(host team.Board) error {
+	own := *r.deps
+	catalog, err := own.teamCatalog(r.board, host)
+	if err != nil {
+		return err
+	}
+	own.ToolCatalog, own.ToolCatalogSource = catalog, nil
+	r.deps = &own
+	return nil
 }
 
 // begin makes the team, or has it as it was when it paused for answered, and runs it.
@@ -157,19 +187,23 @@ func (deps *CompositionExecutorDeps) checkGoal(a *engine.Attempt) error {
 		if err != nil {
 			return fmt.Errorf("role %q: %w", role, err)
 		}
-		vars := maps.Clone(deps.BaseVariables)
-		if vars == nil {
-			vars = map[string]string{}
-		}
-		if deps.ParentTurnState != nil {
-			maps.Copy(vars, deps.ParentTurnState.Variables)
-		}
+		vars := deps.teamVariables()
 		maps.Copy(vars, filled)
 		if _, err := deps.PromptRegistry.LoadTemplate(role, vars, ""); err != nil {
 			return fmt.Errorf("role %q: %w", role, err)
 		}
 	}
 	return nil
+}
+
+// teamVariables are those that the prompts of a team's roles are filled with, beside the goal.
+func (deps *CompositionExecutorDeps) teamVariables() map[string]string {
+	vars := map[string]string{}
+	maps.Copy(vars, deps.BaseVariables)
+	if deps.ParentTurnState != nil {
+		maps.Copy(vars, deps.ParentTurnState.Variables)
+	}
+	return vars
 }
 
 // teamCatalog is the session's catalog with the team's tools on noted, which is what the

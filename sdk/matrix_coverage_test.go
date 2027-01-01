@@ -216,6 +216,7 @@ var mxCoverage = map[string]string{
 	"WithSharedAgentConversations":            "none: what a member agent remembers between calls; see multi_agent_calls_test.go",
 	"WithTeam":                                "none: runs team steps of compositions only; see composition_team_test.go",
 	"ForTeamMember":                           "none: reaches a member of a team that waits, and no round of the conversation; see composition_team_test.go",
+	"Conversation.RunTeamMember":              "none: runs a member of a team for a host, and no round of the conversation; see team_host_test.go",
 	"WithStepExecutor":                        "none: runs composition steps only; see composition_step_executor_test.go",
 	"WithDurableCompositions":                 "none: decides whether a pack loads; see composition_durable_test.go",
 	"WithToolHook":                            "feature: WithToolHook sees the call and its decision applies",

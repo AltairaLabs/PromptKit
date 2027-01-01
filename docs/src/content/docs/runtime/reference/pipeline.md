@@ -143,6 +143,7 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
   - [func NewCompositionStageWithRecorder\(name string, comp \*composition.Composition, deps CompositionExecutorDeps, rec \*CompositionRecorder\) \*CompositionStage](<#NewCompositionStageWithRecorder>)
   - [func \(s \*CompositionStage\) Name\(\) string](<#CompositionStage.Name>)
   - [func \(s \*CompositionStage\) Process\(ctx context.Context, in \<\-chan StreamElement, out chan\<\- StreamElement\) error](<#CompositionStage.Process>)
+  - [func \(s \*CompositionStage\) RunTeamMember\(ctx context.Context, job \*teamhost.Job\) \(\*TeamMemberResult, error\)](<#CompositionStage.RunTeamMember>)
   - [func \(s \*CompositionStage\) Type\(\) StageType](<#CompositionStage.Type>)
 - [type CompositionStepRecord](<#CompositionStepRecord>)
 - [type ContentRouter](<#ContentRouter>)
@@ -478,6 +479,7 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
 - [type TTSStageWithInterruptionConfig](<#TTSStageWithInterruptionConfig>)
   - [func DefaultTTSStageWithInterruptionConfig\(\) TTSStageWithInterruptionConfig](<#DefaultTTSStageWithInterruptionConfig>)
 - [type TeamMemberRecord](<#TeamMemberRecord>)
+- [type TeamMemberResult](<#TeamMemberResult>)
 - [type TeamMessage](<#TeamMessage>)
 - [type TeamProposal](<#TeamProposal>)
 - [type TeamRecord](<#TeamRecord>)
@@ -866,7 +868,7 @@ For text embeddings, values typically range from 0.0 to 1.0, with higher values 
 Returns 0.0 if vectors have different lengths, are empty, or have zero magnitude.
 
 <a name="DefaultTeamPrompt"></a>
-## func [DefaultTeamPrompt](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L275>)
+## func [DefaultTeamPrompt](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L276>)
 
 ```go
 func DefaultTeamPrompt(organizes bool) string
@@ -940,7 +942,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L449>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L459>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1851,7 +1853,7 @@ type CompositionEvents interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L130-L376>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L130-L386>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -2068,6 +2070,16 @@ type CompositionExecutorDeps struct {
     // process, and with the run while the team waits for a decision.
     TeamConversations teamhost.Conversations
 
+    // TeamHost, when set, has the members of teams run on instances of its own
+    // (CompositionStage.RunTeamMember). A team step then waits, as a step does that
+    // StepExecutor runs elsewhere, until the team has ended. It needs a TeamBoard and
+    // TeamConversations that the instances share. Nil runs the members in this process.
+    TeamHost teamhost.Host
+
+    // PackDigest tells the pack from another version of it. An instance with another
+    // digest refuses to run a member of a TeamHost's team. Empty is not checked.
+    PackDigest string
+
     // ToolCallRecorder, when set, is told of every tool call a step runs: a
     // tool step's call, and each call an agent step's provider stage counts.
     // The enclosing workflow's tool-call limit counts them, as it counts the
@@ -2252,6 +2264,19 @@ func (s *CompositionStage) Process(ctx context.Context, in <-chan StreamElement,
 Process reads the first non\-history message element as the composition input \(its message Content bytes are the input JSON\), runs the composition, and forwards the input element followed by one assistant element whose Content is the composition's structured output. History elements \(elem.Meta.FromHistory == true\), non\-message/EndOfStream elements, and any elements after the first live message are forwarded unchanged.
 
 A run with calls that wait for an approval or a client ends the turn as a provider's held round does: with an assistant message that makes the calls, and them on a PendingTools element. Tool results that answer them, as live messages after that history or on an element's ToolResultMessages, go on with the run. So does an element with ResumeComposition, for a run that waits on steps its host's executor had not finished \(types.Message.WaitingSteps\).
+
+<a name="CompositionStage.RunTeamMember"></a>
+### func \(\*CompositionStage\) [RunTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_elsewhere.go#L150>)
+
+```go
+func (s *CompositionStage) RunTeamMember(ctx context.Context, job *teamhost.Job) (*TeamMemberResult, error)
+```
+
+RunTeamMember runs one start of a member of a team, for a teamhost.Host: until the member waits, leaves, or ends the team. Several may run at once. It needs the TeamBoard, TeamConversations and TeamHost that the team's step had, or that share what those have.
+
+Cancel ctx when the host's Stop names this start. With any error the board does not know that the member runs no more, unless the host tells it with team.DoGone: the member is then due again. A member that failed for good, as one whose model cannot be called, is no error: the board has it as lost.
+
+What a member did is in the result with an error too, if it started.
 
 <a name="CompositionStage.Type"></a>
 ### func \(\*CompositionStage\) [Type](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/stages_composition.go#L92>)
@@ -3629,7 +3654,7 @@ func NewHeardReplies() *HeardReplies
 NewHeardReplies returns an empty HeardReplies.
 
 <a name="HoldRecorder"></a>
-## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L380-L389>)
+## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L390-L399>)
 
 HoldRecorder keeps the calls a composition's steps hold for approval where an approver finds them, as ApprovalGate does those of a tool loop.
 
@@ -7460,6 +7485,28 @@ type TeamMemberRecord struct {
     // Reason why it was lost.
     Ended  team.MemberStatus `json:"ended,omitempty"`
     Reason string            `json:"reason,omitempty"`
+}
+```
+
+<a name="TeamMemberResult"></a>
+## type [TeamMemberResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_elsewhere.go#L125-L138>)
+
+TeamMemberResult is what one start of a member came to \(CompositionStage.RunTeamMember\), for the host's own records. The team does not need it.
+
+```go
+type TeamMemberResult struct {
+    // Started is false when there was nothing to do: the job has run, or runs, or its member
+    // has left the team, or the team has ended.
+    Started bool `json:"started"`
+    // Member is the member as the board has it after this.
+    Member team.Member `json:"member"`
+    // End is how the team ended, nil while it goes on.
+    End *team.End `json:"end,omitempty"`
+    // Cost is what its model calls, and those of agents it asked, cost. ToolCalls are the tool
+    // calls it made, and Outputs what they presented.
+    Cost      *types.CostInfo         `json:"cost,omitempty"`
+    ToolCalls []types.NestedToolCall  `json:"tool_calls,omitempty"`
+    Outputs   []types.PresentedOutput `json:"outputs,omitempty"`
 }
 ```
 

@@ -21,7 +21,9 @@ verified:
     - runtime/limits/limits.go
     - runtime/packspec/types.go
     - runtime/pipeline/stage/composition_executor.go
+    - runtime/composition/team/teamhost/host.go
     - runtime/pipeline/stage/composition_team.go
+    - runtime/pipeline/stage/composition_team_elsewhere.go
     - runtime/pipeline/stage/composition_team_held.go
     - runtime/pipeline/stage/composition_team_member.go
     - runtime/pipeline/stage/stages_composition.go
@@ -362,6 +364,34 @@ The members go on with what they had stored, which happens at the end of each tu
 - **A lost conversation** begins anew, with the goal, the member's tasks and its posts.
 
 Package `teamtest` checks a store of your own with `RunConversations`. Delete a team's conversations once its board has the `team.DoResumed` command, or when you give its run up.
+
+#### Members on many instances
+
+With `WithTeamHost`, the members run on instances of your own, and the step holds no process while they work. Each instance opens the same composition of the same pack, with the same board and conversations, or others that share their storage:
+
+```go
+conv, err := sdk.OpenComposition("app.pack.json", "investigate",
+    sdk.WithTeam(board, sdk.WithTeamConversations(store), sdk.WithTeamHost(host)))
+
+resp, err := conv.Send(ctx, input) // resp.PendingSteps() has the team
+// on any instance, for each member that host was told is due:
+result, err := conv.RunTeamMember(ctx, &teamhost.Job{Team: team, Member: due})
+// once the team has ended:
+resp, err = conv.Resume(ctx)
+```
+
+Your `teamhost.Host` is told of the team (`Start`), of members that are due (`Wake`), of members to cancel (`Stop`) and of the end (`Ended`). Put each due member on a queue as a `Job`, which can be stored as JSON. `Request.Caller` is not in it: set it again before you run the job. Signals can be lost or repeated. `Board.Due` always has what is due, and a job that comes twice runs once.
+
+No process holds the team, so these are yours to do:
+
+- **Limit how many members run at once.** `TeamConcurrency` does not apply.
+- **Report a member whose instance is gone** with `team.DoGone`. It is then due again, and goes on from its last stored turn. An instance that was only slow can change nothing any more.
+- **Resume the run at `Request.Deadline`**, when the step has a timeout. The step then ends the team.
+- **Decide held calls on the board**, with `Board.Held` and `team.DoDecide`. They are not in `PendingTools()`. The `CallKey` of a held call is the one its approval was asked for under.
+- **Pass on people's messages** with `team.DoMessage`. `ForTeamMember` does not reach the team.
+- **End the team of a run you give up** with `team.DoEnd`.
+
+An instance whose pack file differs refuses the job with `teamhost.ErrPackChanged`, and the member stays due. An agent that a member asks cannot wait for an approval there: the member is told that its call failed. `RunTeamMember` returns what the member's start cost. That is not in the cost of the run, and `MaxCostUSD` applies to each start by itself.
 
 The [team example](https://github.com/AltairaLabs/PromptKit/tree/main/sdk/examples/team) has a lead and two investigators, a gate, and a call that a person asks about before approving it.
 
