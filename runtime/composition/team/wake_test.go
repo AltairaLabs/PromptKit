@@ -238,8 +238,87 @@ func TestHolderIsRemindedOnce(t *testing.T) {
 	require.Equal(t, MemberDue, x.status("worker-1"))
 	assert.Equal(t, []Event{{Kind: EventUnclosed, Post: task}}, x.start("worker-1").Events)
 	x.pause("worker-1")
-	require.NotNil(t, x.s.Ended())
-	assert.Equal(t, EndStalled, x.s.Ended().Kind)
+	require.Nil(t, x.s.Ended(), "who made the task is told first")
+	assert.Equal(t, MemberPaused, x.status("worker-1"), "it is not told twice")
+	assert.Equal(t, []Event{{Kind: EventUnclosed, Post: task, Holder: "worker-1"}}, x.start("lead-1").Events)
+	assert.Equal(t, EndStalled, x.pause("lead-1").End.Kind, "once")
+}
+
+// unclosed is a team in which worker-1 holds a task that maker made, and everybody has paused
+// with worker-1 reminded of it.
+func unclosed(t *testing.T, cfg func(*Config), maker string) (*script, string) {
+	t.Helper()
+	x := started(t, cfg)
+	task := x.post(maker, Task, "Check the disk.")
+	x.ok(x.as("worker-1", Command{Kind: DoClaim, Target: task}))
+	x.pause("worker-2")
+	x.pause("lead-1")
+	x.pause("worker-1")
+	x.start("worker-1")
+	return x, task
+}
+
+func TestWhoeverMadeTheTaskIsToldBeforeTheTeamStalls(t *testing.T) {
+	x, task := unclosed(t, self, "worker-2")
+	x.pause("worker-1")
+	assert.Equal(t, []Due{{Member: "worker-2", Role: "worker", Number: 1}}, x.s.Due())
+	assert.Equal(t, []Event{{Kind: EventUnclosed, Post: task, Holder: "worker-1"}}, x.start("worker-2").Events)
+	x.ok(x.as("worker-2", Command{Kind: DoFinish, Output: output("disk")}))
+	assert.Equal(t, EndAccepted, x.s.Ended().Kind, "it can go on without it")
+}
+
+func TestWhoGaveOutTheTaskIsToldToo(t *testing.T) {
+	x := started(t, nil)
+	task := x.post("worker-2", Task, "Check the disk.")
+	x.ok(x.as("lead-1", Command{Kind: DoAssign, Target: "worker-1", Task: task}))
+	x.pause("worker-2")
+	x.pause("lead-1")
+	require.NotNil(t, x.pause("worker-1").Delivery, "it is given the task")
+	x.pause("worker-1")
+	x.start("worker-1") // for the reminder
+	x.pause("worker-1")
+	assert.Equal(t, []Due{
+		{Member: "lead-1", Role: "lead", Number: 1}, {Member: "worker-2", Role: "worker", Number: 1},
+	}, x.s.Due())
+}
+
+func TestAMakerIsToldAgainOnceTheBoardChanged(t *testing.T) {
+	x, task := unclosed(t, nil, "lead-1")
+	x.pause("worker-1")
+	x.start("lead-1")
+	x.post("lead-1", Question, "What does it take?")
+	x.pause("lead-1")
+	assert.Equal(t, []Event{{Kind: EventUnclosed, Post: task}}, x.start("worker-1").Events, "its holder first")
+	x.pause("worker-1")
+	assert.Equal(t, []Event{{Kind: EventUnclosed, Post: task, Holder: "worker-1"}}, x.start("lead-1").Events)
+	assert.Equal(t, EndStalled, x.pause("lead-1").End.Kind)
+}
+
+func TestAMakerThatHoldsTheTaskIsNotToldTwice(t *testing.T) {
+	x, _ := unclosed(t, nil, "worker-1")
+	assert.Equal(t, EndStalled, x.pause("worker-1").End.Kind)
+}
+
+func TestTheMakerOfTheTaskHasLeft(t *testing.T) {
+	for name, tt := range map[string]struct {
+		cfg func(*Config)
+		due int
+	}{"led: the lead is told": {nil, 1}, "self-organized: nobody is": {self, 0}} {
+		t.Run(name, func(t *testing.T) {
+			x := started(t, tt.cfg)
+			task := x.post("worker-2", Task, "Check the disk.")
+			x.ok(x.as("worker-1", Command{Kind: DoClaim, Target: task}))
+			x.ok(x.as(map[bool]string{true: "lead-1", false: "worker-2"}[tt.due > 0], Command{Kind: DoRetire, Target: "worker-2"}))
+			x.pause("lead-1")
+			x.pause("worker-1")
+			x.start("worker-1")
+			x.pause("worker-1")
+			assert.Equal(t, tt.due == 0, x.s.Ended() != nil)
+			if tt.due > 0 {
+				assert.Equal(t, []Event{{Kind: EventUnclosed, Post: task, Holder: "worker-1"}}, x.start("lead-1").Events)
+			}
+		})
+	}
 }
 
 func TestHolderIsRemindedAgainOnceTheBoardChanged(t *testing.T) {

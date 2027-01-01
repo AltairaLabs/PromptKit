@@ -492,3 +492,23 @@ func TestTeamEdge_TheRecordOfProposals(t *testing.T) {
 	assert.Equal(t, team.GateDenied, got.Gate)
 	assert.Equal(t, "No.", got.Reason)
 }
+
+// A worker stops without closing its task, also once it is reminded. The lead is told who holds
+// it, and ends the team with what it has.
+func TestTeam_TheLeadIsWokenBeforeAStall(t *testing.T) {
+	tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), `
+      solve/lead-1:
+        - tool_calls: [{name: team__assign, arguments: {member: worker-1, task: Check the disk.}}]
+        - tool_calls: [{name: team__wait, arguments: {}}]
+        - tool_calls: [{name: team__finish, arguments: {output: {answer: disk}}}]
+      solve/worker-1:
+        - {type: text, content: It is full.}
+        - {type: text, content: I said that it is full.}
+`, nil)
+	out, err := tt.run(t)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"answer":"disk"}`, out)
+	assert.Contains(t, tt.model.last(t, "solve/worker-1", 1), `{"kind":"unclosed","post":"lead-1/post-1"}`)
+	assert.Contains(t, tt.model.last(t, "solve/lead-1", 2), `{"kind":"unclosed","post":"lead-1/post-1","holder":"worker-1"}`)
+	assert.Len(t, tt.model.asked["solve/worker-1"], 2, "it is reminded once")
+}

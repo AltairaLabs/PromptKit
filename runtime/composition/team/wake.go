@@ -63,13 +63,14 @@ func (s *State) tellClosed(post *Post, by string) {
 }
 
 // settle does what follows from a command: it offers open tasks to members that could take
-// them, reminds those that forgot one, and ends a team in which nobody can go on.
+// them, reminds those that forgot one, then tells who gave it, and ends a team in which nobody
+// can go on.
 func (s *State) settle() {
 	if s.end != nil {
 		return
 	}
 	s.offerOpen()
-	if s.active() || s.remind() {
+	if s.active() || s.remind() || s.warn() {
 		return
 	}
 	s.finish(&End{Kind: EndStalled, Reason: "every member waits, and nothing can wake one"})
@@ -151,6 +152,52 @@ func (s *State) remind() bool {
 		told = true
 	}
 	return told
+}
+
+// warn tells whoever gave a task that its holder, which was reminded, has not closed it, unless
+// the board is as it was when they were last told. They may be able to go on without it.
+func (s *State) warn() bool {
+	told := false
+	for _, m := range s.members {
+		left := s.heldFor(m)
+		if m.warned == s.changes || len(left) == 0 {
+			continue
+		}
+		s.emit(&Entry{Kind: EntryWarned, Member: m.ID})
+		for _, p := range left {
+			s.event(m.ID, &Event{Kind: EventUnclosed, Post: p.ID, Holder: p.Holder})
+		}
+		told = true
+	}
+	return told
+}
+
+// heldFor are the tasks that m gave and others hold.
+func (s *State) heldFor(m *member) []*Post {
+	var held []*Post
+	for _, holder := range s.members {
+		for _, id := range holder.tasks {
+			if holder != m && slices.Contains(s.givers(id), m.ID) {
+				held = append(held, s.post[id])
+			}
+		}
+	}
+	return held
+}
+
+// givers are who made a task or gave it out and are still in the team, or else its lead, if it has
+// one.
+func (s *State) givers(id string) []string {
+	var ids []string
+	for _, by := range append([]string{s.post[id].Author.ID}, s.tasks[id].assigners...) {
+		if m := s.member[by]; m != nil && m.inTeam() {
+			ids = append(ids, by)
+		}
+	}
+	if len(ids) == 0 && s.cfg.Organize != OrganizeSelf {
+		ids = []string{s.members[0].ID}
+	}
+	return ids
 }
 
 func (s *State) finish(end *End) { s.emit(&Entry{Kind: EntryEnded, End: end}) }

@@ -413,7 +413,7 @@ func (p *teamPlay) member(op *teamOp, what string) bool {
 	}
 	news := p.told(ask)
 	for kind, label := range op.WokenBy {
-		p.checkWoken(what, news, kind, label, op.WokenBy["outcome"])
+		p.checkWoken(what, news, kind, label, op.WokenBy)
 	}
 	turn := p.reply(op, id)
 	ask.reply <- turn
@@ -426,11 +426,11 @@ func (p *teamPlay) current() string {
 	return p.id
 }
 
-func (p *teamPlay) checkWoken(what, news, kind, label, outcome string) {
+func (p *teamPlay) checkWoken(what, news, kind, label string, by map[string]string) {
 	id := p.lookup(label)
 	want := ""
 	switch kind {
-	case "outcome":
+	case "outcome", "holder":
 		return
 	case "message":
 		want = id // its text
@@ -438,7 +438,12 @@ func (p *teamPlay) checkWoken(what, news, kind, label, outcome string) {
 		if task := p.tasks[id]; task != "" {
 			id = task
 		}
-		want = fmt.Sprintf(`{"kind":"closed","post":%q,"outcome":%q}`, id, outcome)
+		want = fmt.Sprintf(`{"kind":"closed","post":%q,"outcome":%q}`, id, by["outcome"])
+	case "unclosed":
+		want = fmt.Sprintf(`{"kind":"unclosed","post":%q`, id)
+		if holder := by["holder"]; holder != "" {
+			want += fmt.Sprintf(`,"holder":%q`, p.lookup(holder))
+		}
 	default:
 		want = fmt.Sprintf(`{"kind":%q,"post":%q`, kind, id)
 	}

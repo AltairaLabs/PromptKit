@@ -284,6 +284,8 @@ const teamPromptOrganizer = `
 - You organize the team. Divide the goal into separate tasks and give each to a member with ` +
 	`team__assign. Members who are in the team already come first; add one only when all have a task. Then call ` +
 	`team__wait: you are told as each task is closed.
+- If you are told that a task is unclosed, its holder has stopped without closing it. Retire the holder to open the ` +
+	`task again, or go on without it.
 - When the board supports an answer, propose it with team__finish. That ends the team.`
 
 // DefaultTeamPrompt is what is added to the system prompt of a member of a team, one that

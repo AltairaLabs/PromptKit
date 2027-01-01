@@ -87,6 +87,7 @@ type wokenBy struct {
 	Closed    string `yaml:"closed"`
 	Outcome   string `yaml:"outcome"`
 	Unclosed  string `yaml:"unclosed"`
+	Holder    string `yaml:"holder"` // of the unclosed task, when it is not the member
 	Withdrawn string `yaml:"withdrawn"`
 	Message   string `yaml:"message"`
 }
@@ -607,7 +608,9 @@ func (s *scripted) checkWoken(op *operation, member string) {
 		}
 		want = team.Event{Kind: team.EventClosed, Post: id, Outcome: team.TaskStatus(w.Outcome)}
 	case w.Unclosed != "":
-		want, justNow = team.Event{Kind: team.EventUnclosed, Post: s.ids[w.Unclosed]}, true
+		want, justNow = team.Event{
+			Kind: team.EventUnclosed, Post: s.ids[w.Unclosed], Holder: s.ids[w.Holder],
+		}, true
 	case w.Message != "":
 		want = team.Event{Kind: team.EventMessage, Message: encoded(s.sent[w.Message])}
 	case w.Withdrawn != "":
