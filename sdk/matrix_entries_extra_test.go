@@ -234,10 +234,10 @@ func mxExA2AMessage(text string) *a2a.SendMessageRequest {
 }
 
 // mxExOpenAgents opens the multi-agent pack on a provider that plays script.
-func (c *mxCell) mxExOpenAgents(script [][]types.MessageToolCall) (*MultiAgentSession, *mxProvider) {
+func (c *mxCell) mxExOpenAgents(script [][]types.MessageToolCall, extra ...Option) (*MultiAgentSession, *mxProvider) {
 	c.t.Helper()
 	p := newMxProvider(script...)
-	sess, err := OpenMultiAgent(c.packPath(mxExAgentsPack), c.options(p)...)
+	sess, err := OpenMultiAgent(c.packPath(mxExAgentsPack), c.options(p, extra...)...)
 	require.NoError(c.t, err)
 	c.t.Cleanup(func() { _ = sess.Close() })
 	return sess, p
@@ -311,6 +311,22 @@ var mxExEntries = []mxEntry{
 	}},
 	{"MultiAgentSession.Send, member round", func(c *mxCell) *mxObs {
 		sess, p := c.mxExOpenAgents(c.script([]types.MessageToolCall{mxExHelperCall}))
+		member, ok := sess.Members()["helper"].(*Conversation)
+		require.True(c.t, ok, "the member agent is a single-prompt conversation")
+		// The call has a conversation of its own, like the member's.
+		c.env.convID = sess.Entry().(*Conversation).ID() + "/helper-1"
+		c.late(member)
+		_, err := sess.Send(context.Background(), "ada")
+		own, openErr := member.anew(c.env.convID)
+		require.NoError(c.t, openErr)
+		c.t.Cleanup(func() { _ = own.Close() })
+		if c.failed(err) {
+			return c.errObs(mxExOwnRounds(c, p, own), 0, own)
+		}
+		return c.roundsObs(mxExOwnRounds(c, p, own), 0, own, mxExLastAssistantText(own))
+	}},
+	{"MultiAgentSession.Send, shared member round", func(c *mxCell) *mxObs {
+		sess, p := c.mxExOpenAgents(c.script([]types.MessageToolCall{mxExHelperCall}), WithSharedAgentConversations())
 		member, ok := sess.Members()["helper"].(*Conversation)
 		require.True(c.t, ok, "the member agent is a single-prompt conversation")
 		c.env.convID = member.ID()

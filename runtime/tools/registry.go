@@ -798,7 +798,7 @@ func (r *Registry) runAdmitted(
 		run := func(ctx context.Context) (*ToolExecutionResult, error) { return invoke(ctx, tool, call) }
 		result, err := r.executeWithAsyncExecutor(execCtx, run, tool)
 		if err != nil {
-			return nil, err
+			return result, err
 		}
 		if result.Status == ToolStatusPending {
 			// The executor deferred the call: it counts when it is settled.
@@ -917,15 +917,20 @@ func mockExecutorFor(tool *ToolDescriptor) string {
 
 // executeWithAsyncExecutor executes a tool through an entry point that may
 // suspend it (AsyncInvoker). An executor error is reported as a failed
-// result.
+// result. What the call cost by then, in a result returned with the error, is kept, also
+// when ctx's end stopped it.
 func (r *Registry) executeWithAsyncExecutor(
 	ctx context.Context, run func(context.Context) (*ToolExecutionResult, error), tool *ToolDescriptor,
 ) (*ToolExecutionResult, error) {
 	result, err := run(ctx)
 
 	if err != nil {
+		var cost *types.CostInfo
+		if result != nil {
+			cost = result.Cost
+		}
 		if stopped := parentStopped(ctx); stopped != nil {
-			return nil, stopped
+			return &ToolExecutionResult{Status: ToolStatusFailed, Error: stopped.Error(), Cost: cost}, stopped
 		}
 		errMsg := err.Error()
 		if timedOut(ctx) {
@@ -937,6 +942,7 @@ func (r *Registry) executeWithAsyncExecutor(
 		return &ToolExecutionResult{
 			Status: ToolStatusFailed,
 			Error:  errMsg,
+			Cost:   cost,
 		}, nil
 	}
 
@@ -948,7 +954,7 @@ func (r *Registry) executeWithAsyncExecutor(
 	checked := r.checkResult(tool, result.Content, result.Parts)
 	// What the call presented stays presented, whether or not its result
 	// passes the output schema.
-	checked.Outputs = result.Outputs
+	checked.Outputs, checked.Cost = result.Outputs, result.Cost
 	return checked, nil
 }
 

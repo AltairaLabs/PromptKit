@@ -2488,6 +2488,7 @@ func (tl *toolLoop) applyRound(
 	ctx context.Context, allowedTools []string, out RoundOutcome, round int,
 ) (bool, []types.Message, error) {
 	if out.Err != nil && !out.Stop {
+		tl.refused = core.TotalCost(tl.refused, core.TurnCost(out.Err)) // of the calls, which no message answers
 		return true, tl.messages, out.Err
 	}
 	tl.messages = append(tl.messages, out.Results...)

@@ -193,6 +193,15 @@ func (c *A2ACapability) runtimeCapability() *agenttools.Capability {
 	}
 	if len(cfg.Members) > 0 || len(cfg.Bridges) > 0 {
 		cfg.Executor = c.a2aExecutor(cfg)
+		local, _ := cfg.Executor.(*LocalAgentExecutor)
+		if _, routes := cfg.Executor.(*a2aRoutingExecutor); routes {
+			local = c.localExecutor
+		}
+		if local.goesOn() {
+			for key, descriptors := range cfg.Members {
+				cfg.Members[key] = inThisProcess(descriptors)
+			}
+		}
 	}
 	return agenttools.NewCapability(cfg)
 }

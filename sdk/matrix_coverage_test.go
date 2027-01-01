@@ -207,6 +207,7 @@ var mxCoverage = map[string]string{
 	"WithTokenBudget":                         "feature: WithTokenBudget sliding truncation",
 	"WithToolDescriptorOverride":              "feature: WithToolDescriptorOverride is what is offered",
 	"WithToolExecutor":                        "feature: WithToolExecutor runs the pack tool",
+	"WithSharedAgentConversations":            "none: what a member agent remembers between calls; see multi_agent_calls_test.go",
 	"WithTeam":                                "none: runs team steps of compositions only; see composition_team_test.go",
 	"ForTeamMember":                           "none: reaches a member of a team that waits, and no round of the conversation; see composition_team_test.go",
 	"WithStepExecutor":                        "none: runs composition steps only; see composition_step_executor_test.go",

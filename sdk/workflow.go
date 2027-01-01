@@ -82,6 +82,7 @@ type WorkflowConversation struct {
 	// it when it ends. Nil for a store the host passed (WithStateStore).
 	stateStoreCloser    io.Closer
 	workflowID          string
+	startState          string // that it was opened at, or empty for the workflow's entry
 	contextCarryForward bool
 	workflowCap         *WorkflowCapability
 	transExec           *workflow.TransitionExecutor
@@ -195,6 +196,7 @@ func openWorkflowAtState(packPath, startState string, opts ...Option) (_ *Workfl
 		stateStore:          cfg.stateStore,
 		stateStoreCloser:    cfg.stateStoreCloser,
 		workflowID:          cfg.conversationID,
+		startState:          startState,
 		contextCarryForward: cfg.contextCarryForward,
 		workflowCap:         wfCap,
 	}

@@ -102,13 +102,25 @@ func (c *Conversation) eventLog() *eventlog.Log {
 
 // forkUnary forks the conversation's unary session, with the events it has accepted.
 func (c *Conversation) forkUnary(
-	ctx context.Context, id string, pipeline *stage.StreamPipeline,
+	ctx context.Context, id string, pipeline *stage.StreamPipeline, history bool,
 ) (session.UnarySession, error) {
+	if !history {
+		return c.beginUnary(id, pipeline)
+	}
 	forked, err := c.unarySession.ForkSession(ctx, id, pipeline)
 	if err != nil {
 		return nil, err
 	}
 	return forked, c.eventLog().Copy(ctx, c.ID(), id)
+}
+
+// beginUnary returns a session named id on c's store and variables, without c's history.
+func (c *Conversation) beginUnary(id string, pipeline *stage.StreamPipeline) (session.UnarySession, error) {
+	return session.NewUnarySession(session.UnarySessionConfig{
+		ConversationID: id, UserID: c.config.userID, StateStore: c.agentStore(), Pipeline: pipeline,
+		Metadata: c.config.sessionMetadata, Variables: c.unarySession.Variables(),
+		StreamReasoning: c.config.streamReasoning,
+	})
 }
 
 // conversationEvents gives a composition the events its conversation has accepted.

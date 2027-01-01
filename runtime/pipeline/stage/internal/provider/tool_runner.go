@@ -395,11 +395,20 @@ func (r *ToolRunner) runToolCalls(
 	// A call's failure is its result: this errors only when a call could not be logged.
 	if err := g.Wait(); err != nil {
 		gate.releaseAll()
-		return nil, nil, err
+		return nil, nil, withCallsCost(err, resultSlots)
 	}
 
 	r.countRound(resultSlots, gate)
 	return resultSlots, cmp.Or(stop, gate.stopped()), nil
+}
+
+// withCallsCost puts on err, which leaves a round's calls without their messages, what they cost.
+func withCallsCost(err error, calls []toolCallResult) error {
+	var costs []*types.CostInfo
+	for i := range calls {
+		costs = append(costs, calls[i].message.CostInfo)
+	}
+	return core.WithTurnCost(err, core.TotalCost(costs...))
 }
 
 // runRoundCall runs one of a round's calls, and ends the calls it makes itself.
@@ -744,7 +753,11 @@ func (r *ToolRunner) executeSingleToolCall(
 		return toolCallResult{message: refusal}
 	}
 	if err != nil {
-		return r.toolCallFailed(ctx, toolCall, err, startTime, labels, rr)
+		failed := r.toolCallFailed(ctx, toolCall, err, startTime, labels, rr)
+		if asyncResult != nil {
+			failed.message.CostInfo = asyncResult.Cost
+		}
+		return failed
 	}
 
 	if asyncResult.Status == tools.ToolStatusPending {
@@ -759,7 +772,9 @@ func (r *ToolRunner) executeSingleToolCall(
 
 	result, err := r.buildToolResult(toolCall, asyncResult, r.resultRewriter(ctx, toolReq), r.maxResultSize(rr.nested))
 	if err != nil {
-		return r.toolCallFailed(ctx, toolCall, err, startTime, labels, rr)
+		failed := r.toolCallFailed(ctx, toolCall, err, startTime, labels, rr)
+		failed.message.CostInfo = asyncResult.Cost
+		return failed
 	}
 	if r.Emitter != nil {
 		r.Emitter.ToolCallEventCtx(ctx, events.EventToolCallCompleted, &events.ToolCallEventData{
@@ -776,6 +791,7 @@ func (r *ToolRunner) executeSingleToolCall(
 	}
 	r.emitOutputsPresented(ctx, toolCall, result.Outputs, rr)
 	resultMsg := types.NewToolResultMessage(result)
+	resultMsg.CostInfo = asyncResult.Cost
 	if hookDecision.Metadata != nil {
 		resultMsg.Meta = hookDecision.Metadata
 	}
@@ -1332,6 +1348,16 @@ func (t *ToolTurn) charge(c *types.CostInfo) {
 	}
 }
 
+// chargeCalls adds what the calls that results answer cost, and returns stop, or else the error
+// of a run that they took past its budget. A realtime session keeps its own account.
+func (t *ToolTurn) chargeCalls(results []types.Message, stop error, realtime bool) error {
+	cost := core.MessagesCost(results)
+	if cost == nil || realtime {
+		return stop
+	}
+	return cmp.Or(stop, t.AddCost(cost))
+}
+
 // RunRound runs one round's tool calls under the turn's policy: the
 // repeated-identical-call breaker, the per-turn call cap, execution (policy,
 // hooks, approval, the registry), rejection tracking, termination.tool_called
@@ -1414,6 +1440,7 @@ func (t *ToolTurn) runRound(
 			results = append(results, *m)
 		}
 	}
+	stop = t.chargeCalls(results, stop, pastPending)
 	if stop != nil {
 		// A realtime turn returns its held calls in Pending, as for any stop.
 		return RoundOutcome{Results: results, Pending: held, Stop: true, Err: stop}

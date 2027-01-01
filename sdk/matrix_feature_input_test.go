@@ -744,7 +744,7 @@ var _ = mxRegister(&mxFeature{
 		"Resume after a client tool": mxInNoStream, "Resume after an AsyncCallExecutor hold": mxInNoStream,
 		"Resume reopened from the state store": mxInNoStream, "Continue after an approval hold": mxInNoStream,
 		"Fork then Send": mxInNoStream, "PackTemplate.Open then Send": mxInNoStream,
-		"MultiAgentSession.Send, entry round": mxInNoStream, "MultiAgentSession.Send, member round": mxInNoStream,
+		"MultiAgentSession.Send, entry round": mxInNoStream, "kind:member": mxInNoStream,
 		"kind:workflow": mxInNoStream, "kind:composition": mxInNoStream,
 		"kind:realtime": "WithStreamReasoning applies to Stream and ResumeStream (sdk/options.go); a realtime " +
 			"session's output is its Response channel, which the entry point drains",

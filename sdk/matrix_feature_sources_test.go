@@ -326,17 +326,17 @@ var _ = mxRegister(&mxFeature{
 			"(mxSession records only tools and instruction)",
 		"kind:composition": "a composition step's messages are its input only: the composition stage forwards " +
 			"the history around the step (CompositionStage.Process, runtime/pipeline/stage/stages_composition.go)",
-		"Send":                                 mxSrcFirstTurn,
-		"Stream":                               mxSrcFirstTurn,
-		"StreamWithCallback":                   mxSrcFirstTurn,
-		"StreamRaw":                            mxSrcFirstTurn,
-		"Fork then Send":                       mxSrcFirstTurn,
-		"PackTemplate.Open then Send":          mxSrcFirstTurn,
-		"A2A message/send":                     mxSrcFirstTurn,
-		"A2A message/stream":                   mxSrcFirstTurn,
-		"MultiAgentSession.Send, entry round":  mxSrcFirstTurn,
-		"MultiAgentSession.Send, member round": mxSrcFirstTurn,
-		"workflow Send":                        mxSrcFirstTurn,
+		"Send":                                mxSrcFirstTurn,
+		"Stream":                              mxSrcFirstTurn,
+		"StreamWithCallback":                  mxSrcFirstTurn,
+		"StreamRaw":                           mxSrcFirstTurn,
+		"Fork then Send":                      mxSrcFirstTurn,
+		"PackTemplate.Open then Send":         mxSrcFirstTurn,
+		"A2A message/send":                    mxSrcFirstTurn,
+		"A2A message/stream":                  mxSrcFirstTurn,
+		"MultiAgentSession.Send, entry round": mxSrcFirstTurn,
+		"kind:member":                         mxSrcFirstTurn,
+		"workflow Send":                       mxSrcFirstTurn,
 		"workflow round after a mid-turn transition": mxSrcFirstTurn,
 		"workflow Send after a host Transition":      mxSrcFirstTurn,
 		"VAD voice turn":                             mxSrcFirstTurn,
@@ -455,7 +455,7 @@ var _ = mxRegister(&mxFeature{
 		"MultiAgentSession.Send, entry round": "the session's pack is the feature's own agents pack opened as " +
 			"one: OpenMultiAgent runs the member in-process and routes its tool to the member conversation " +
 			"(LocalAgentExecutor, sdk/multi_agent_open.go:10-12), not to the WithAgentEndpoints endpoint",
-		"MultiAgentSession.Send, member round": "the round under test is the helper member's own, whose prompt " +
+		"kind:member": "the round under test is the helper member's own, whose prompt " +
 			"the feature defines without the agent tool: a member does not call itself",
 	},
 })

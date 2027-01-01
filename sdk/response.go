@@ -95,7 +95,7 @@ func turnCost(msgs []types.Message) *types.CostInfo {
 	var costs []*types.CostInfo
 	turn := turnMessagesOf(msgs)
 	for i := range turn {
-		if turn[i].Role == roleAssistant { // AggregateCost skips a nil cost
+		if turn[i].Role == roleAssistant || turn[i].ToolResult != nil { // AggregateCost skips a nil cost
 			costs = append(costs, turn[i].CostInfo)
 		}
 	}
@@ -222,7 +222,8 @@ func (r *Response) OutputTokens() int {
 	return r.message.CostInfo.OutputTokens
 }
 
-// Cost returns the total cost in USD of the model calls made for this response.
+// Cost returns the total cost in USD of the model calls made for this response, those of the
+// agents its tool calls asked in this process included ([OpenMultiAgent]).
 // A turn held for a client tool or an approval returns one response when it is
 // held and another when it is resumed, each with its own calls. So the responses
 // of a conversation add up to its cost.

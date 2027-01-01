@@ -301,6 +301,7 @@ func prepareConversation(
 	pendingStore, ownsPending := newPendingStore(cfg)
 	conv := &Conversation{
 		owned:            newOwnedResources(cfg),
+		shared:           &sharedUse{},
 		provider:         callProv,
 		pack:             p,
 		prompt:           prompt,
@@ -833,6 +834,12 @@ var newEventBus = func() events.Bus { return events.NewEventBus() }
 // If an event store is configured, it is subscribed to the bus for persistence.
 // If a TracerProvider is configured, an OTel event listener is wired in.
 func initEventBus(cfg *config) {
+	if by := cfg.heardBy; by != nil {
+		cfg.eventBus, cfg.busScope = by.config.eventBus, by.eventScope.fork(cfg.conversationID)
+		cfg.otelListener, cfg.metricContext = by.config.otelListener, by.config.metricContext
+		cfg.ownedEventBus = newSharedEventBus(func() {}) // the other's to close
+		return
+	}
 	owned := cfg.eventBus == nil
 	if owned {
 		cfg.eventBus = newEventBus()

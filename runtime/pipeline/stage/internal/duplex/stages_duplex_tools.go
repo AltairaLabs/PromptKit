@@ -1114,6 +1114,11 @@ func (s *DuplexProviderStage) runToolJob(ctx context.Context, job *duplexToolJob
 // refusal cap (refuseStoppedTurn).
 func (s *DuplexProviderStage) runRound(ctx context.Context, job *duplexToolJob) *duplexToolResult {
 	out := job.turn.RunRoundPastPending(ctx, provider.WithArguments(job.calls, false), job.rr)
+	if cost := core.MessagesCost(out.Results); cost != nil {
+		if spent := s.charge(job.turn, cost); spent != nil && out.Err == nil {
+			out.Stop, out.Err = true, spent
+		}
+	}
 	s.applyStateChange(ctx)
 	s.syncSessionTools(ctx, job.turn, job.turn.Excluded, true)
 	if out.AllRefused {

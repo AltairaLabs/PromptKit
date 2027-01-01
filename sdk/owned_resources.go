@@ -59,12 +59,40 @@ type ownedResources struct {
 	// builtPool is the pool's providers the options built: a refused open
 	// closes those, and leaves the host's own (WithProvider) to the host.
 	builtPool []providers.Provider
+	// borrowed leaves the host's providers open (config.borrows).
+	borrowed bool
+}
+
+// sharedUse counts a conversation and its forks, which share the MCP servers and capabilities:
+// the last of them to close closes those.
+type sharedUse struct {
+	mu   sync.Mutex
+	refs int // those besides the first
+}
+
+func (u *sharedUse) acquire() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.refs++
+}
+
+// release reports whether the last one has let go. Nil is not shared.
+func (u *sharedUse) release() bool {
+	if u == nil {
+		return true
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.refs--
+	return u.refs < 0
 }
 
 // newOwnedResources takes over what cfg's options built, and its pool. cfg
 // no longer holds them: closeBuilt on it then closes nothing.
 func newOwnedResources(cfg *config) *ownedResources {
-	o := &ownedResources{refs: 1, closers: cfg.built, pool: cfg.providers, builtPool: cfg.builtPool}
+	o := &ownedResources{
+		refs: 1, closers: cfg.built, pool: cfg.providers, builtPool: cfg.builtPool, borrowed: cfg.borrows,
+	}
 	if cfg.stateStoreCloser != nil {
 		o.closers = append(o.closers, cfg.stateStoreCloser)
 	}
@@ -90,6 +118,9 @@ func (o *ownedResources) acquire() bool {
 // release drops a reference; the last one closes the resources, returning
 // what failed to close.
 func (o *ownedResources) release() error {
+	if o != nil && o.borrowed {
+		return o.releaseRefused()
+	}
 	closers, pool, _ := o.drop()
 	return closeOwned(closers, pool)
 }

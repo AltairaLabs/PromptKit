@@ -528,12 +528,32 @@ func (deps CompositionExecutorDeps) callForStep(
 		return nil, "", fmt.Errorf("tool %q: %w", c.tool, err)
 	}
 	ran = true
+	if err := deps.charge(res.Cost); err != nil {
+		return nil, "", fmt.Errorf("tool %q: %w", c.tool, err)
+	}
 	// What the call presented stays presented, whether or not it failed.
 	deps.collected.add(res.Outputs)
 	if res.Error != "" {
 		return nil, "", fmt.Errorf("tool %q: %w: %s", c.tool, errToolFailed, res.Error)
 	}
 	return res.Content, text, nil
+}
+
+// charge counts what a step's own call cost, and returns the error of a run that it took past
+// ToolPolicy.MaxCostUSD.
+func (deps CompositionExecutorDeps) charge(cost *types.CostInfo) error {
+	if cost == nil {
+		return nil
+	}
+	deps.collected.addCost(cost)
+	if deps.spend == nil {
+		return nil
+	}
+	spent := deps.spend.Add(cost)
+	if p := deps.ToolPolicy; p != nil && p.MaxCostUSD > 0 && spent > p.MaxCostUSD {
+		return &limits.CostBudgetError{Spent: spent, Max: p.MaxCostUSD}
+	}
+	return nil
 }
 
 // stepToolPolicy returns the per-step tool policy: an agent step's tool loop
@@ -634,6 +654,9 @@ func (deps CompositionExecutorDeps) runToolStep(
 ) (*tools.ToolExecutionResult, error) {
 	res, err := deps.executeToolStepCall(ctx, call)
 	if err != nil {
+		if res != nil {
+			_ = deps.charge(res.Cost) // err ends the step already
+		}
 		return nil, err
 	}
 	if res.Status == tools.ToolStatusPending {

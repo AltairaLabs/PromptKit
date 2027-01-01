@@ -3,6 +3,7 @@ package sdk
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/AltairaLabs/PromptKit/sdk/v2/internal/pack"
 )
@@ -21,18 +22,28 @@ func OpenMultiAgent(packPath string, opts ...Option) (*MultiAgentSession, error)
 		return nil, err
 	}
 
-	members, err := openMembers(packPath, p, opts)
+	cfg, err := peekOptions(opts)
+	if err != nil {
+		return nil, err
+	}
+	members, err := openMembers(packPath, p, cfg.conversationID, opts)
 	if err != nil {
 		return nil, err
 	}
 
-	entry, err := openEntryAgent(packPath, p.Agents.Entry, p.Agents.Members[p.Agents.Entry], members, opts)
+	localExec := NewLocalAgentExecutor(members)
+	if cfg.sharedAgentConversations {
+		localExec.ShareConversations()
+	} else {
+		localExec.calls.remember()
+	}
+	entry, err := openEntryAgent(packPath, p.Agents.Entry, p.Agents.Members[p.Agents.Entry], localExec, opts)
 	if err != nil {
 		closeAll(members)
 		return nil, fmt.Errorf("failed to open entry agent %q: %w", p.Agents.Entry, err)
 	}
 
-	return &MultiAgentSession{entry: entry, members: members}, nil
+	return &MultiAgentSession{entry: entry, members: members, calls: localExec.calls}, nil
 }
 
 // Send sends a message through the entry agent.
@@ -72,10 +83,13 @@ func loadMultiAgentPack(packPath string, opts []Option) (*pack.Pack, error) {
 	return p, nil
 }
 
-// openMembers opens agents for all non-entry members.
+// openMembers opens agents for all non-entry members. Under the ID of the session's
+// conversation, if it was given one, each has its own: "<id>/<name>-0". Those of calls are
+// numbered from 1 (agentCalls).
 func openMembers(
 	packPath string,
 	p *pack.Pack,
+	id string,
 	opts []Option,
 ) (map[string]Agent, error) {
 	members := make(map[string]Agent)
@@ -83,7 +97,11 @@ func openMembers(
 		if name == p.Agents.Entry {
 			continue
 		}
-		agent, err := openAgent(packPath, name, def, opts)
+		own := opts
+		if id != "" {
+			own = append(slices.Clone(opts), WithConversationID(id+"/"+name+"-0"))
+		}
+		agent, err := openAgent(packPath, name, def, own)
 		if err != nil {
 			closeAll(members)
 			return nil, fmt.Errorf("failed to open member agent %q: %w", name, err)
@@ -98,10 +116,9 @@ func openMembers(
 func openEntryAgent(
 	packPath, entryName string,
 	def *pack.AgentDef,
-	members map[string]Agent,
+	localExec *LocalAgentExecutor,
 	opts []Option,
 ) (Agent, error) {
-	localExec := NewLocalAgentExecutor(members)
 	entryOpts := make([]Option, len(opts))
 	copy(entryOpts, opts)
 	entryOpts = append(entryOpts, withLocalAgentExecutor(localExec))
