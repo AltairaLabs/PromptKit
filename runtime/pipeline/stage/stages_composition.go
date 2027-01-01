@@ -201,6 +201,9 @@ func (t *compositionTurn) start(elem StreamElement) error {
 func (t *compositionTurn) answer(elem StreamElement) error {
 	msg := *elem.Message
 	t.live = true
+	if msg.CostInfo != nil { // an agent's, say
+		t.spent += msg.CostInfo.TotalCost
+	}
 	t.keep(&msg)
 	elem.Message = &msg
 	return t.send(elem)
@@ -258,27 +261,18 @@ func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamEleme
 		defer source.End()
 		run.events = given
 	}
-	result, waits, err := t.stage.execute(t.ctx, run)
-	for err == nil && waits != nil {
-		next, holdErr := t.refuseUnheld(run, waits.calls)
-		if holdErr != nil {
-			from := t.stage.collected.take()
-			return from.failure(holdErr)
-		}
-		if next == nil {
-			break
-		}
-		before = append(before, run.giveUpCalls(t.ctx, t.stage.deps.HoldRecorder, t.held)...)
-		run = next
-		result, waits, err = t.stage.execute(t.ctx, run)
-	}
-	from := t.stage.collected.take()
-	if err != nil && waits == nil {
+	run, before, result, waits, err := t.execute(run, before)
+	failed := err != nil && waits == nil
+	if failed {
 		run.failed() // the history has it as it was, and it can be gone on with
 	}
-	before = append(before, run.giveUpCalls(t.ctx, t.stage.deps.HoldRecorder, t.held)...)
-	if err != nil && waits == nil {
-		run.withdrawHolds(t.ctx, t.stage.deps.HoldRecorder, err)
+	before = append(before, run.giveUpCalls(t.ctx, &t.stage.deps, t.held)...)
+	if failed {
+		run.withdrawHolds(t.ctx, &t.stage.deps, err)
+		run.dropUnrecorded(&t.stage.deps)
+	}
+	from := t.stage.collected.take()
+	if failed {
 		return from.failure(err)
 	}
 	// With both, the run was cut short: keep it, with the work the host has begun,
@@ -293,6 +287,27 @@ func (t *compositionTurn) runAndReport(run *compositionRun, before []StreamEleme
 		return from.failure(errors.Join(cutShort, err, t.ctx.Err()))
 	}
 	return from.failure(cutShort)
+}
+
+// execute executes the run until it ends, or pauses with everything it waits for recorded. It
+// returns the run as it is then, and before with what has to be sent ahead of what came of it.
+func (t *compositionTurn) execute(run *compositionRun, before []StreamElement) (
+	*compositionRun, []StreamElement, json.RawMessage, *runWaits, error,
+) {
+	result, waits, err := t.stage.execute(t.ctx, run)
+	for err == nil && waits != nil {
+		next, holdErr := t.refuseUnheld(run, waits.calls)
+		if holdErr != nil {
+			return run, before, nil, nil, holdErr
+		}
+		if next == nil {
+			break
+		}
+		before = append(before, run.giveUpCalls(t.ctx, &t.stage.deps, t.held)...)
+		run = next
+		result, waits, err = t.stage.execute(t.ctx, run)
+	}
+	return run, before, result, waits, err
 }
 
 // refuseUnheld records the calls a paused run waits for an approval of where an

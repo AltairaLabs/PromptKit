@@ -380,7 +380,8 @@ type CompositionExecutorDeps struct {
 type HoldRecorder interface {
 	// RecordHold records a held call, under the ID it is answered by
 	// (held.CallID). An error refuses the call, as a rejected approval does, and
-	// is what the step's model is told.
+	// is what the step's model is told. A call whose executor left it pending with a
+	// PendingInfo.MustKeep, as one to an agent that waits, is recorded too.
 	RecordHold(ctx context.Context, held *tools.PendingToolExecution) error
 	// WithdrawHold removes a recorded call that the run no longer waits for, as when
 	// it has failed.
@@ -660,6 +661,11 @@ func (deps CompositionExecutorDeps) runToolStep(
 		return nil, err
 	}
 	if res.Status == tools.ToolStatusPending {
+		if info := res.PendingInfo; mustKeep(info) && (holds == nil || !deps.keepsHolds()) {
+			dropHold(info)
+			_ = deps.charge(res.Cost)
+			return nil, &toolStepHeldError{err: info.MustKeep}
+		}
 		if holds != nil {
 			err := holdToolStep(c, holds, res.PendingInfo)
 			holds.announce(err)
@@ -669,6 +675,17 @@ func (deps CompositionExecutorDeps) runToolStep(
 		return nil, &toolStepHeldError{err: fmt.Errorf("%w: a tool step cannot wait for approval", errToolFailed)}
 	}
 	return res, nil
+}
+
+// keepsHolds reports whether what a call waits for, when that has to be kept
+// (tools.PendingToolInfo.MustKeep), is: the run pauses, and HoldRecorder has it then.
+func (deps CompositionExecutorDeps) keepsHolds() bool { return deps.HoldRecorder != nil }
+
+// dropHold says that nobody waits for the call of info after all.
+func dropHold(info *tools.PendingToolInfo) {
+	if info != nil && info.Dropped != nil {
+		info.Dropped()
+	}
 }
 
 // approveToolStep asks the conversation's approval gate about a tool step's call,
@@ -853,6 +870,10 @@ func (deps CompositionExecutorDeps) execLLM(
 	}
 
 	attempt.configure(cfg)
+	if attempt != nil && attempt.holds != nil && deps.keepsHolds() {
+		// What the call waits for is kept once the run has paused (HoldRecorder).
+		cfg.KeepHold = func(context.Context, string, *tools.PendingToolInfo) error { return nil }
+	}
 
 	policy := stepToolPolicy(step, deps.ToolPolicy, deps.Limits)
 	deps.narrowToPrompt(step, policy)

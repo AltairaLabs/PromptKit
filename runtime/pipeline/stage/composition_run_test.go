@@ -526,7 +526,7 @@ func TestCompositionRun_WithdrawsHoldsOfARunThatIsOver(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			run := &compositionRun{Waiting: map[string]*waitingCalls{"b#1": {Calls: []waitingCall{{ID: "b", Recorded: true}}}}}
 			log := &holdLog{held: []string{"b"}}
-			run.withdrawHolds(context.Background(), log, tt.err)
+			run.withdrawHolds(context.Background(), &CompositionExecutorDeps{HoldRecorder: log, collected: &turnCollector{}}, tt.err)
 			assert.Len(t, log.held, tt.kept)
 		})
 	}

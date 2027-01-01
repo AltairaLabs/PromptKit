@@ -1189,6 +1189,9 @@ func (conv *Conversation) recordHold(ctx context.Context, held *tools.PendingToo
 	if conv.pendingStore == nil {
 		return holdNotRecorded(errors.New("no pending store"))
 	}
+	if held.PendingInfo.Reason == reasonAgentWaits {
+		return conv.recordAgentHold(ctx, held)
+	}
 	pending := &sdktools.PendingToolCall{
 		ID:             held.CallID,
 		ConversationID: conv.ID(),
@@ -1198,6 +1201,8 @@ func (conv *Conversation) recordHold(ctx context.Context, held *tools.PendingToo
 		Message:        held.PendingInfo.Message,
 		StepAttempt:    held.StepAttempt,
 		CallKey:        held.CallKey,
+		Step:           held.Step,
+		Member:         held.Member,
 	}
 	if err := conv.pendingStore.Add(ctx, pending); err != nil {
 		return holdNotRecorded(err)
@@ -1216,7 +1221,8 @@ func (r stepHoldRecorder) RecordHold(ctx context.Context, held *tools.PendingToo
 
 // WithdrawHold implements stage.HoldRecorder.
 func (r stepHoldRecorder) WithdrawHold(ctx context.Context, callID string) {
-	if _, _, err := r.conv.pendingStore.Claim(ctx, r.conv.ID(), callID); err != nil {
+	_, _, err := r.conv.pendingStore.Claim(ctx, r.conv.ID(), callID)
+	if err = errors.Join(err, r.conv.withdrawAgentHold(ctx, callID)); err != nil {
 		logger.Error("a failed composition's held call could not be withdrawn", "call_id", callID, "error", err)
 	}
 }

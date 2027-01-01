@@ -678,6 +678,9 @@ type PendingToolInfo struct {
 	// MustKeep, when set, is why the call fails where nothing keeps what it waits for
 	// (stage.ProviderConfig.KeepHold): nobody could ever answer it.
 	MustKeep error `json:"-"`
+	// Cost is what the call has cost so far, which its result has too once it comes. It counts
+	// when nobody waits for the call any more.
+	Cost *types.CostInfo `json:"cost,omitempty"`
 	// Dropped, when set, is called when the call is not waited for after all.
 	Dropped func() `json:"-"`
 }

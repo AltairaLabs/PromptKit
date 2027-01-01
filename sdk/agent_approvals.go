@@ -269,7 +269,7 @@ func (t *agentTurn) holdCalls(calls []*sdktools.PendingToolCall, cost *types.Cos
 	for _, held := range calls {
 		hold.calls = append(hold.calls, &sdktools.PendingToolCall{
 			Name: held.Name, Arguments: held.Arguments, Reason: held.Reason, Message: held.Message,
-			Agent: &sdktools.AgentCall{Name: t.name, Conversation: t.id, Held: held},
+			Agent: &sdktools.AgentCall{Name: t.name, Conversation: t.id, StepAttempt: t.attempt, Held: held},
 		})
 	}
 	hold.calls[0].Agent.Cost, hold.calls[0].Agent.Answers = cost, conv.answers()
@@ -414,6 +414,45 @@ func (c *Conversation) keepAgentHold(ctx context.Context, callID string, info *t
 	return nil
 }
 
+// recordAgentHold keeps what an agent waits for that a composition's step asked, now that the run
+// has paused (stage.HoldRecorder).
+func (c *Conversation) recordAgentHold(ctx context.Context, held *tools.PendingToolExecution) error {
+	c.agentMu.Lock()
+	hold := agentHoldOf(held.PendingInfo)
+	if hold == nil {
+		hold = c.stepHolds[held.CallID]
+	}
+	if c.stepHolds == nil {
+		c.stepHolds = map[string]*agentHold{}
+	}
+	c.stepHolds[held.CallID] = hold
+	c.agentMu.Unlock()
+	if hold == nil {
+		return holdNotRecorded(errors.New("what the agent waits for is not known in this process"))
+	}
+	for _, call := range hold.calls {
+		call.Step, call.Member, call.StepAttempt = held.Step, held.Member, held.StepAttempt
+	}
+	info := &tools.PendingToolInfo{Metadata: map[string]any{metaAgentHold: hold}}
+	if err := c.keepAgentHold(ctx, held.CallID, info); err != nil {
+		return holdNotRecorded(err)
+	}
+	return nil
+}
+
+// withdrawAgentHold takes back what an agent waits for that the call callID is to.
+func (c *Conversation) withdrawAgentHold(ctx context.Context, callID string) error {
+	held, err := c.pendingStore.List(ctx, c.ID())
+	errs := []error{err}
+	for _, call := range held {
+		if call.Agent != nil && call.Agent.Call == callID {
+			_, _, err = c.pendingStore.Claim(ctx, c.ID(), call.ID)
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // awaitsAgent reports whether the agent that the conversation asked with the call callID can
 // still go on: a call of it is to be decided, or has been.
 func (c *Conversation) awaitsAgent(callID string) bool {
@@ -463,7 +502,7 @@ func (c *Conversation) waitingTurn(ctx context.Context, call *sdktools.AgentCall
 	if executor == nil || executor.members[call.Name] == nil {
 		return nil, nil, markSentinel(fmt.Errorf("no agent %q in this process", call.Name), ErrToolNotRegistered)
 	}
-	origin := &tools.CallOrigin{ConversationID: c.ID()}
+	origin := &tools.CallOrigin{ConversationID: c.ID(), StepAttempt: call.StepAttempt}
 	leave, err := executor.nested.queue(ctx, executor.nested.chain(c.ID()))
 	if err != nil {
 		return nil, nil, err
@@ -611,7 +650,7 @@ func (c *Conversation) discardAgentHolds() {
 	}
 	c.agentMu.Lock()
 	c.agentTurn++
-	c.agentDecisions = nil
+	c.agentDecisions, c.stepHolds = nil, nil
 	c.agentMu.Unlock()
 	executor.waiting.forgetCaller(c.ID())
 	if c.pendingStore == nil {
@@ -629,14 +668,21 @@ func (c *Conversation) discardAgentHolds() {
 	}
 }
 
+// canHaveWaitingAgents reports whether the conversation has agents in this process, and where to
+// keep what they wait for.
+func (c *Conversation) canHaveWaitingAgents() bool {
+	return c.agentExecutor() != nil && c.pendingStore != nil && c.resolvedStore != nil
+}
+
 // continueAgents has the agents go on whose held calls have all been decided, and keeps what
 // they answer as the results of the calls to them. It returns a response when the turn waits
-// still: for a decision on a call of an agent, an earlier one or a new one.
+// still: for a decision on a call of an agent, an earlier one or a new one. goesOn says that the
+// composition it is paused on can go on without.
 func (c *Conversation) continueAgents(
-	ctx context.Context, history []types.Message, startTime time.Time,
+	ctx context.Context, history []types.Message, startTime time.Time, goesOn bool,
 ) (*Response, error) {
-	if c.agentExecutor() == nil || c.pendingStore == nil || c.resolvedStore == nil {
-		return nil, nil //nolint:nilnil // it has no agents that wait
+	if !c.canHaveWaitingAgents() {
+		return nil, nil //nolint:nilnil // none waits
 	}
 	defer c.agentsGoOn.begin()()
 	for {
@@ -647,6 +693,9 @@ func (c *Conversation) continueAgents(
 		waits, err := c.continueDecided(ctx, held)
 		if err != nil || !waits {
 			return nil, err
+		}
+		if goesOn || pausedOnComposition(history) && c.resolvedStore.Len() > 0 {
+			return nil, nil //nolint:nilnil // a step can go on, and the run waits for the others again
 		}
 		if held, err = c.awaitedHolds(ctx, history); err != nil {
 			return nil, err
@@ -728,7 +777,7 @@ func (c *Conversation) openClientTools(
 func (c *Conversation) streamAgents(
 	ctx context.Context, history []types.Message, startTime time.Time, ch chan<- StreamChunk,
 ) (ended bool) {
-	waits, err := c.continueAgents(ctx, history, startTime)
+	waits, err := c.continueAgents(ctx, history, startTime, canResumeAsIs(history))
 	switch {
 	case err != nil:
 		sendFinalErrorChunk(ctx, ch, StreamChunk{Error: err})
@@ -818,7 +867,8 @@ func (c *Conversation) failedAgentCall(
 	callID string, on *sdktools.AgentCall, err error, costs ...*types.CostInfo,
 ) *sdktools.ToolResolution {
 	executor := c.agentExecutor()
-	executor.waiting.forget(executor.key(c.ID(), on.Name, on.Conversation))
+	scope := callScope(&tools.CallOrigin{ConversationID: c.ID(), StepAttempt: on.StepAttempt})
+	executor.waiting.forget(executor.key(scope, on.Name, on.Conversation))
 	return &sdktools.ToolResolution{
 		ID: callID, Cost: totalCost(append(costs, on.Cost)),
 		Error: &ToolError{
@@ -941,7 +991,8 @@ func (c *Conversation) interrupted(
 		costs = append(costs, costBelow(&sdktools.PendingToolCall{Agent: left[i].on}))
 	}
 	return []agentDecision{{err: err, on: &sdktools.AgentCall{
-		Name: first.Name, Conversation: first.Conversation, Call: callID, Cost: totalCost(costs),
+		Name: first.Name, Conversation: first.Conversation, StepAttempt: first.StepAttempt, Call: callID,
+		Cost: totalCost(costs),
 		Held: &sdktools.PendingToolCall{ID: waits[0].ID},
 	}}}, why
 }

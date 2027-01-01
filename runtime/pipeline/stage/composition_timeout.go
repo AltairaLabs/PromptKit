@@ -228,14 +228,17 @@ func (r *compositionRun) failed() {
 // returns results for the calls of theirs that held makes, as the history needs one for
 // every call.
 func (r *compositionRun) giveUpCalls(
-	ctx context.Context, recorder HoldRecorder, held *types.Message,
+	ctx context.Context, deps *CompositionExecutorDeps, held *types.Message,
 ) []StreamElement {
 	var results []StreamElement
 	for i := range r.expired {
 		call := &r.expired[i]
-		if call.Recorded && recorder != nil {
-			recorder.WithdrawHold(context.WithoutCancel(ctx), call.ID)
+		if call.Recorded && deps.HoldRecorder != nil {
+			deps.HoldRecorder.WithdrawHold(context.WithoutCancel(ctx), call.ID)
+		} else {
+			dropHold(call.Pending.PendingInfo)
 		}
+		deps.countLost(call)
 		if held == nil || !slices.ContainsFunc(held.ToolCalls, func(tc types.MessageToolCall) bool { return tc.ID == call.ID }) {
 			continue
 		}

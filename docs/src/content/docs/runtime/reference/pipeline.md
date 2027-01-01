@@ -56,6 +56,7 @@ Most stages are implemented in packages under stage/internal, one per subsystem 
 - [func PrewarmClips\(ctx context.Context, cache cueclip.Cache, svc tts.Service, voice string, format cueclip.Format, texts \[\]string\) error](<#PrewarmClips>)
 - [func PutElement\(elem \*StreamElement\)](<#PutElement>)
 - [func ResetIdleFromContext\(ctx context.Context\)](<#ResetIdleFromContext>)
+- [func TellsPausedTeam\(comp \*composition.Composition, held, msg \*types.Message\) bool](<#TellsPausedTeam>)
 - [func ValidateCapabilities\(stages \[\]Stage, edges map\[string\]\[\]string\)](<#ValidateCapabilities>)
 - [type AudioCapability](<#AudioCapability>)
   - [func \(ac \*AudioCapability\) AcceptsAudio\(audio \*AudioData\) bool](<#AudioCapability.AcceptsAudio>)
@@ -939,7 +940,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L448>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L449>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -995,6 +996,15 @@ func ResetIdleFromContext(ctx context.Context)
 ```
 
 ResetIdleFromContext extracts the idle reset function from the context and calls it. This is a no\-op if no idle timeout is configured.
+
+<a name="TellsPausedTeam"></a>
+## func [TellsPausedTeam](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_held.go#L98>)
+
+```go
+func TellsPausedTeam(comp *composition.Composition, held, msg *types.Message) bool
+```
+
+TellsPausedTeam reports whether msg, sent while the run that held pauses waits, is for a member of a team in it. The run goes on then, and still waits for what it waited for. Any other message gives the run up.
 
 <a name="ValidateCapabilities"></a>
 ## func [ValidateCapabilities](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/core_aliases.go#L68>)
@@ -3619,7 +3629,7 @@ func NewHeardReplies() *HeardReplies
 NewHeardReplies returns an empty HeardReplies.
 
 <a name="HoldRecorder"></a>
-## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L380-L388>)
+## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L380-L389>)
 
 HoldRecorder keeps the calls a composition's steps hold for approval where an approver finds them, as ApprovalGate does those of a tool loop.
 
@@ -3627,7 +3637,8 @@ HoldRecorder keeps the calls a composition's steps hold for approval where an ap
 type HoldRecorder interface {
     // RecordHold records a held call, under the ID it is answered by
     // (held.CallID). An error refuses the call, as a rejected approval does, and
-    // is what the step's model is told.
+    // is what the step's model is told. A call whose executor left it pending with a
+    // PendingInfo.MustKeep, as one to an agent that waits, is recorded too.
     RecordHold(ctx context.Context, held *tools.PendingToolExecution) error
     // WithdrawHold removes a recorded call that the run no longer waits for, as when
     // it has failed.

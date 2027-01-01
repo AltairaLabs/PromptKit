@@ -115,6 +115,11 @@ type PendingToolCall struct {
 	// CallKey is the call's own key in that attempt (sdk.ToolCall.CallKey).
 	CallKey string `json:"call_key,omitempty"`
 
+	// Member is the member of a team that made the call, and Step the step that is the team
+	// (sdk.PendingTool). Empty outside a team.
+	Step   string `json:"step,omitempty"`
+	Member string `json:"member,omitempty"`
+
 	// Agent is set for a call that an agent in this process made, which the conversation
 	// that asked the agent decides.
 	Agent *AgentCall `json:"agent,omitempty"`
@@ -127,6 +132,9 @@ type AgentCall struct {
 	// Conversation is the conversation_id of the agent's conversation, empty for the agent's
 	// own (sdk.WithSharedAgentConversations).
 	Conversation string `json:"conversation,omitempty"`
+	// StepAttempt is the attempt at a composition's step that asked the agent, empty when the
+	// caller's own model did. Each has conversations of its own with the agent.
+	StepAttempt string `json:"step_attempt,omitempty"`
 	// Call is the ID of the caller's call to the agent.
 	Call string `json:"call"`
 	// Held is the call as the agent's conversation held it. The caller has it until it is

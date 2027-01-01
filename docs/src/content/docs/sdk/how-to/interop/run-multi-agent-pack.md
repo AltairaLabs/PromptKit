@@ -129,7 +129,12 @@ defer conv.Close() // closes the agents too
 conv.Agents()["refunds"].(*sdk.Conversation).OnTool("issue_refund", issueRefund)
 ```
 
-Any prompt that lists an agent in its `tools` can then ask it: that of a conversation, a workflow state, an `agent` step or a [team](/concepts/compositions/#team) member, and an agent's own. Each step and each team member has conversations of its own with the agents it asks, unless you set `sdk.WithSharedAgentConversations()`. A tool call of an agent that needs an approval fails the call to the agent when a composition or a team asked, or an agent that one of those asked.
+Any prompt that lists an agent in its `tools` can then ask it: that of a conversation, a workflow state, an `agent` step or a [team](/concepts/compositions/#team) member, and an agent's own. Each step and each team member has conversations of its own with the agents it asks, unless you set `sdk.WithSharedAgentConversations()`.
+
+When an agent needs an approval, what asked it waits, as with [approvals](#approvals) of a member:
+
+- **A composition** pauses. `resp.PendingTools()` lists the agent's call with its `Agent`, its `Step`, and in a team its `Member`. Decide it on the conversation with `ResolveTool` or `RejectTool`, then call `Continue`. The steps or members that have their answer go on, and the others keep waiting. Another process can do this, with a state store, a pending store and a fixed conversation ID.
+- **In a team**, decide on the conversation and not on the team's board. A call to an agent that is approved on the board asks the agent anew.
 
 ## Limit how agents ask one another
 

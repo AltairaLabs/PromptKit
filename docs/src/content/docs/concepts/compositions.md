@@ -578,7 +578,7 @@ fmt.Println(string(resp.CompositionOutput()))
 
 ## Tool calls that wait
 
-A tool call in a step can need an approval (`OnToolAsync`) or a client's answer, as one in a normal turn can. This covers a `tool` step's call and the calls an `agent` step's model makes, for every item of a `foreach`.
+A tool call in a step can need an approval (`OnToolAsync`) or a client's answer, as one in a normal turn can. This covers a `tool` step's call and the calls an `agent` step's model makes, for every item of a `foreach`. It also covers the calls of an [agent that a step asks](/sdk/how-to/interop/run-multi-agent-pack/#use-the-agents-from-a-composition-a-team-or-one-prompt).
 
 `Send` runs every step that does not follow the waiting one, then returns with the held calls in `PendingTools()` or `ClientTools()`. Answer them, and continue as after any held turn:
 

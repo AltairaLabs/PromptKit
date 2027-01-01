@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	sdktools "github.com/AltairaLabs/PromptKit/sdk/v2/tools"
 )
@@ -294,28 +295,23 @@ func (k *keepsIDs) Add(ctx context.Context, call *sdktools.PendingToolCall) erro
 	return k.MemoryPendingStore.Add(ctx, call)
 }
 
-// A composition cannot decide for an agent: the call fails with what all of them cost, and
-// nothing is left that nobody can decide.
+// A caller that is not known cannot decide for an agent: the call fails with what all of them cost,
+// and nothing is left that nobody can decide.
 func TestNestedApproval_NobodyDecides(t *testing.T) {
 	mustEnd(t)
 	var ran refunded
 	store := &keepsIDs{MemoryPendingStore: sdktools.NewMemoryPendingStore()}
-	conv, err := OpenComposition(refundPack(t), "step", WithProvider(scripted(aAsksBAsksC)), WithSkipSchemaValidation(),
-		WithLocalAgents(), WithPendingStore(store))
-	require.NoError(t, err)
-	defer conv.Close()
-	holdRefunds(conv, &ran)
-	resp, err := conv.Send(t.Context(), `{"q":"go"}`)
-	require.NoError(t, err)
-	assert.Contains(t, resp.Text(), "agent b waits for an answer to a tool call, which its caller cannot pass on")
-	assert.InDelta(t, 0.04, resp.Cost(), 1e-9, "two of a, and one each of b and c")
-	assert.Empty(t, resp.PendingTools())
+	conv := openRefunds(t, refundPack(t), scripted(aAsksBAsksC), &ran, WithPendingStore(store))
+	executor := conv.agentExecutor()
+	res, err := executor.ExecuteAsync(t.Context(), &tools.ToolDescriptor{Name: "a2a__b"}, []byte(`{"query":"go"}`))
+	require.ErrorContains(t, err, "agent b waits for an answer to a tool call, which its caller cannot pass on")
+	assert.InDelta(t, 0.02, res.Cost.TotalCost, 1e-9, "one each of b and c")
 	assert.Len(t, store.ids, 2, "c held it, and then b")
 	for _, id := range store.ids {
 		left, err := store.List(t.Context(), id)
 		require.NoError(t, err)
 		assert.Empty(t, left, id)
 	}
-	assert.Empty(t, conv.agentExecutor().waiting.in)
+	assert.Empty(t, executor.waiting.in)
 	assert.Empty(t, ran.ran())
 }
