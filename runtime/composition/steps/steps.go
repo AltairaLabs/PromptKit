@@ -50,12 +50,13 @@ type Executor interface {
 }
 
 // StartedReporter is implemented by an Executor that can tell which attempts it
-// was asked for in earlier executions of a run. A foreach then goes through those
-// iterations before it starts another. Without it, one that failed can start an
+// was asked for in earlier executions of a run. A foreach that PromptKit runs then goes
+// through those iterations before it starts another. Without it, one that failed can start an
 // iteration it had not when its run is executed again, as after a crash.
 type StartedReporter interface {
-	// StepStarted reports whether ExecuteStep was called for the attempt before.
-	// key is Request.Key. An error means the Executor could not tell. As one from
+	// StepStarted reports whether ExecuteStep was called for the attempt before, or
+	// ExecuteForeach (ForeachExecutor) for the foreach. key is Request.Key, or
+	// ForeachRequest.Key. An error means the Executor could not tell. As one from
 	// ExecuteStep does, it ends this Send or Resume, no step fails, and the run can be
 	// resumed.
 	StepStarted(ctx context.Context, key string) (bool, error)
@@ -124,6 +125,16 @@ type Request struct {
 	Origin tools.CallOrigin `json:"origin"`
 }
 
+// Work is what one attempt at a step of a foreach's item did. However often it is reported, it
+// counts once.
+type Work struct {
+	// Key is the attempt's (Request.Key).
+	Key       string                  `json:"key"`
+	Cost      *types.CostInfo         `json:"cost,omitempty"`
+	ToolCalls []types.NestedToolCall  `json:"tool_calls,omitempty"`
+	Outputs   []types.PresentedOutput `json:"outputs,omitempty"`
+}
+
 // Status is what has become of an attempt.
 type Status string
 
@@ -161,6 +172,10 @@ type Result struct {
 	// after the Deadline is not used: the step has timed out. Leave it zero for a step
 	// that ended in time, or as ExecuteStep returns.
 	EndedAt time.Time `json:"ended_at,omitzero"`
+
+	// Did is what steps did that went through ForeachRequest.Run, whose Result has it. The
+	// Result of the foreach is to have that of all its items.
+	Did []Work `json:"did,omitempty"`
 
 	// Cost is what the step's model calls cost, ToolCalls the calls it made, and
 	// Outputs the files those presented. They go on the message that ends the

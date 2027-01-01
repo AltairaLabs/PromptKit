@@ -299,3 +299,15 @@ func TestABoardIsWatched(t *testing.T) {
 	do("a", "2")
 	assert.Equal(t, []Kind{DoLimit}, seen)
 }
+
+// wrapped is a host's own board around PromptKit's.
+type wrapped struct{ Board }
+
+func TestIsNewBoard(t *testing.T) {
+	own := NewBoard(NewMemoryJournal())
+	for board, want := range map[Board]bool{nil: true, own: true, wrapped{own}: false} {
+		if got := IsNewBoard(board); got != want {
+			t.Errorf("IsNewBoard(%T) = %v", board, got)
+		}
+	}
+}

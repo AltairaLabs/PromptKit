@@ -68,7 +68,12 @@ func (e *Engine) runItems(ctx context.Context, step *composition.Step, scope Sco
 	if err != nil {
 		return nil, err
 	}
-	outs, err := e.runIterations(ctx, step, scope, iterations)
+	var outs []NamedOutput
+	if e.foreach != nil && len(iterations) > 0 {
+		outs, err = e.runForHost(ctx, step, scope, items, iterations)
+	} else {
+		outs, err = e.runIterations(ctx, step, scope, iterations)
+	}
 	if err != nil {
 		return nil, err
 	}

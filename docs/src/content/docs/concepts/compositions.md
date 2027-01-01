@@ -265,7 +265,7 @@ A later step reads `${builds.output.reports}`. The result does not depend on whi
 
 If `items` is not a list, is longer than `max_items`, or has a bad key, the step fails before it runs anything. When one element fails, after any retries, no further elements start. The ones already running finish, and the step fails with every error.
 
-The host decides how many elements run at once: `Limits.ForeachConcurrency` (`sdk.WithLimits`), 4 by default. An inner `parallel` runs all its branches together and counts once.
+The host decides how many elements run at once: `Limits.ForeachConcurrency` (`sdk.WithLimits`), 4 by default. An inner `parallel` runs all its branches together and counts once. A host that needs thousands at once can [run the whole `foreach` itself](#running-a-whole-foreach), with limits of its own.
 
 Events, step records and errors name each run `builds[api]` with a `key`, or `builds[0]` without one. A branch of an inner `parallel` adds its id: `builds[api].test`. The `foreach` itself is reported as a step too, with the list as its input and the merged result as its output.
 
@@ -309,7 +309,7 @@ flowchart LR
 
 The members' tools (`team__post`, `team__read`, `team__assign`, `team__finish` and others) are the runtime's. A pack does not list them, and cannot have a tool whose name starts with `team__` next to a team.
 
-The host sets how large a team gets with `sdk.WithLimits`: `TeamMembers`, 10 in all by default, and `TeamConcurrency`, 4 at once by default. `MaxCostUSD` and the limits on tool calls count what all members do together. With a `TeamConcurrency` of 1, members run in the order they were woken, so the same replies give the same run every time. Teams in a `foreach` still run side by side unless `ForeachConcurrency` is 1 too.
+The host sets how large a team gets with `sdk.WithLimits`: `TeamMembers`, 10 in all by default, and `TeamConcurrency`, 4 at once by default. A `team.Board` of the host's own has to limit the size of its teams itself unless `TeamMembers` is set: `Config.MaxMembers` is 0 then, also for a board that wraps `team.NewBoard`. `MaxCostUSD` and the limits on tool calls count what all members do together. With a `TeamConcurrency` of 1, members run in the order they were woken, so the same replies give the same run every time. Teams in a `foreach` still run side by side unless `ForeachConcurrency` is 1 too.
 
 #### Approvals and questions
 
@@ -705,6 +705,50 @@ The executor can wait for an `await_event` step's event itself: return `steps.St
 If the pack's composition has changed since the run started, `Continue` and `Resume` fail with `sdk.ErrCompositionChanged`. Open the conversation with the version it started on.
 
 A host that runs the engine without the SDK follows the same rules with `engine.NewForAttempts` (`runtime/composition/engine`). `enginetest.RunHostContract` checks such a host against them, crashes included.
+
+### Running a whole foreach
+
+An executor can take a `foreach` as one piece of work, such as one built to run thousands of items at once. Implement `steps.ForeachExecutor` on the value you pass to `sdk.WithStepExecutor`:
+
+```go
+func (e *queueExecutor) ExecuteForeach(
+    ctx context.Context, req *steps.ForeachRequest,
+) (*steps.Result, error) {
+    if result := e.journal.Result(req.Key); result != nil {
+        return result, nil // Output is the list of the items' outputs, in order
+    }
+    if !e.journal.Queued(req.Key) {
+        for i := range req.Items {
+            requests, err := req.Requests(i, 1)
+            if err != nil { // such as an input that does not resolve
+                return &steps.Result{Status: steps.StatusFailed, Error: err.Error()}, nil
+            }
+            e.queue.Add(requests...) // a no-op for a key it has
+        }
+        e.journal.SetQueued(req.Key) // last, so that a crash before it queues them again
+    }
+    return &steps.Result{Status: steps.StatusPending}, nil
+}
+```
+
+PromptKit does not limit how many items run at once, and asks once for the whole list, both at first and each time the run is resumed. It answers an empty list itself. `resp.PendingSteps()` lists the `foreach` while it has not ended, and any item given to `req.Run` that waits.
+
+| The executor | PromptKit |
+|---|---|
+| decides how many items run at once, and where | checks the list: its type, `max_items` and the keys |
+| keeps each item's outcome, and does not run a finished item again | resolves each item's input, and gives it the key it always has |
+| tries a failed item again, up to `req.MaxAttempts`, and stops the rest when one has failed for good | merges the outputs by the `foreach`'s `reduce` |
+| reports what the items that ran elsewhere cost and called, in `Result.Cost` and `Result.ToolCalls` | counts that toward `MaxCostUSD` and the limit on tool calls, once the `foreach` has ended |
+| stops its items before they cost more than `req.CostLeftUSD` | says there what the run can still spend, each time it asks |
+
+There are two ways to run an item, and one `foreach` can use both:
+
+- **Elsewhere.** `req.Requests(i, attempt)` returns what one attempt at the item has to run: its step, or one for each branch of a `parallel`, whose outputs the executor then merges by the `parallel`'s own `reduce`.
+- **As PromptKit does.** `req.Run(ctx, i)` tries the item again as its `retry` has it, holds calls for approval, and counts its cost. Put the `Did` of each result it returns in the `Did` of the `foreach`'s result: after a crash that is all PromptKit has to count it by. `Run` asks `ExecuteStep` about each step. When its result is `steps.StatusPending`, a step of it waits: return `steps.StatusPending` too, and call `Run` for that item again when you are next asked.
+
+An item with a `tool` or `await_event` step has to go through `Run`, because the conversation may have to ask for an approval first, or be given the event. So does a `parallel` with a branch that has a `retry` of its own. `Requests` returns `steps.ErrUseRun` for it. `ExecuteStep` can still hand the step to a worker.
+
+When the items' steps have an [exit gate](#exit-gates), set `Result.GatePassed` once every gate has passed. The `foreach` fails without it. An item that runs elsewhere has no events or step records of its own. If you implement `steps.StartedReporter` or `steps.ClockKeeper`, answer for `req.Key` too: a `foreach` that ended in time is lost after a crash otherwise.
 
 ### Durable compositions
 

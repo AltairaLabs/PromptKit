@@ -466,6 +466,9 @@ func (s *CompositionStage) execute(
 	}
 	eng := engine.NewForAttempts(run.executor(&s.deps), rec)
 	eng.SetLimits(CompositionEngineLimits(s.deps))
+	if run.host != nil {
+		eng.SetForeachExecutor(run.foreachExecutor(&s.deps))
+	}
 	run.before = maps.Clone(run.Begun)
 	run.turn = func() context.Context { return ctx }
 	// With the turn's ctx: a step's timeout does not end what it is told of its past.
@@ -485,6 +488,9 @@ func (s *CompositionStage) execute(
 	stopKeepAlive()
 	var suspended *engine.SuspendedError
 	if errors.As(execErr, &suspended) {
+		if run.host != nil {
+			run.keepWaiting(suspended)
+		}
 		var err error
 		if run.stopped != nil {
 			err = fmt.Errorf("composition %q: %w", s.name, run.stopped)
