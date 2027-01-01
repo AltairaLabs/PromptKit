@@ -846,7 +846,8 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 		return nil, err
 	}
 	c.continuesWith(nil)
-	if waits, agentErr := c.continueAgents(ctx, history, startTime); waits != nil || agentErr != nil {
+	waits, agentErr := c.continueAgents(ctx, history, startTime, stepTimedOut(history))
+	if waits != nil || agentErr != nil {
 		return waits, agentErr
 	}
 	// The continued round's skills selection and tools, as Resume's.

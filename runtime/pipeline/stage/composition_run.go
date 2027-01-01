@@ -400,8 +400,15 @@ func (r *compositionRun) attempt(
 	}
 	r.begin(a.Key())
 	out, transcript, err := deps.runAttempt(ctx, r, a, answered)
-	if !timedOut(ctx, err) {
+	var pending *callsPendingError
+	switch {
+	case !timedOut(ctx, err):
 		r.record(a.Key(), out, transcript, err)
+	case errors.As(err, &pending): // nobody waits for what it came to wait for
+		for i := range pending.calls {
+			dropHold(pending.calls[i].Pending.PendingInfo)
+			deps.countLost(&pending.calls[i])
+		}
 	}
 	return out, err
 }
@@ -1072,9 +1079,17 @@ func (deps *CompositionExecutorDeps) reportRefusal(ctx context.Context, call *wa
 		Name: p.ToolName, Args: p.RawArgs, Error: call.Answer.Result.Error, ErrorType: types.ToolErrorApproval,
 		Gate: call.Gate,
 	})
+	deps.countLost(call)
 	if deps.Emitter != nil {
 		deps.Emitter.ToolCallStarted(p.ToolName, call.ID, p.Args, nil)
 		deps.Emitter.ToolCallFailedCtx(ctx, p.ToolName, call.ID, err, 0, nil)
+	}
+}
+
+// countLost counts what a call had cost that nobody waits for any more.
+func (deps *CompositionExecutorDeps) countLost(call *waitingCall) {
+	if info := call.Pending.PendingInfo; info != nil && info.Cost != nil {
+		deps.collected.addCost(info.Cost)
 	}
 }
 
@@ -1096,7 +1111,8 @@ func (r *compositionRun) again() (*compositionRun, error) {
 // good: an answer it was given fails it, and would again. After any other error,
 // such as a provider's or the caller's cancel, the run can be continued as it
 // was, so they stay.
-func (r *compositionRun) withdrawHolds(ctx context.Context, recorder HoldRecorder, err error) {
+func (r *compositionRun) withdrawHolds(ctx context.Context, deps *CompositionExecutorDeps, err error) {
+	recorder := deps.HoldRecorder
 	if recorder == nil || !endsRun(err) {
 		return
 	}
@@ -1104,6 +1120,20 @@ func (r *compositionRun) withdrawHolds(ctx context.Context, recorder HoldRecorde
 		for i := range w.Calls {
 			if c := &w.Calls[i]; c.Recorded && c.Answer == nil {
 				recorder.WithdrawHold(context.WithoutCancel(ctx), c.ID)
+				deps.countLost(c)
+			}
+		}
+	}
+}
+
+// dropUnrecorded says of the calls that wait in this execution and that nothing has recorded that
+// nobody waits for them: the run has failed, or goes on from before them.
+func (r *compositionRun) dropUnrecorded(deps *CompositionExecutorDeps) {
+	for _, w := range r.Waiting {
+		for i := range w.Calls {
+			if c := &w.Calls[i]; !c.Recorded && c.Answer == nil {
+				dropHold(c.Pending.PendingInfo)
+				deps.countLost(c)
 			}
 		}
 	}
@@ -1313,7 +1343,7 @@ func (h *stepHolds) hold(pending []tools.PendingToolExecution, own *stepCall) er
 	for i := range pending {
 		p := pending[i]
 		providerID, call := p.CallID, h.call(p.CallID, p.ToolName, p.Args)
-		approval, gate := h.approval[call], own != nil && own.gate
+		approval, gate := h.approval[call] || mustKeep(p.PendingInfo), own != nil && own.gate
 		if own != nil && own.place != "" {
 			call = h.call(own.place, p.ToolName, p.Args) // as toolStepID has it
 		}
@@ -1335,6 +1365,9 @@ func (h *stepHolds) hold(pending []tools.PendingToolExecution, own *stepCall) er
 	}
 	return &callsPendingError{calls: calls, pause: h.pause}
 }
+
+// mustKeep reports whether somebody has to decide what a call waits for, as they do an approval.
+func mustKeep(info *tools.PendingToolInfo) bool { return info != nil && info.MustKeep != nil }
 
 // announce emits tool.client.request for a tool step's call that waits for a
 // client, as a tool loop does for its own.

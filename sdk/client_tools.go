@@ -479,7 +479,8 @@ func (c *Conversation) Resume(ctx context.Context) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	if waits, agentErr := c.continueAgents(ctx, history, startTime); waits != nil || agentErr != nil {
+	waits, agentErr := c.continueAgents(ctx, history, startTime, canResumeAsIs(history))
+	if waits != nil || agentErr != nil {
 		return waits, agentErr
 	}
 	// The held turn's skills selection, for a conversation reopened on it.
@@ -1150,6 +1151,13 @@ func callsOfLastAssistant(history []types.Message) map[string]bool {
 		return made
 	}
 	return nil
+}
+
+// tellsWaitingTeam reports whether msg is for a team that waits ([ForTeamMember]). It gives nothing
+// up: the team still waits for its decisions.
+func (c *Conversation) tellsWaitingTeam(ctx context.Context, msg *types.Message) bool {
+	return c.config != nil && c.config.activeComposition != nil &&
+		stage.TellsPausedTeam(c.config.activeComposition, lastReply(c.Messages(ctx)), msg)
 }
 
 // discardAbandonedResolutions drops answers stored for a suspended turn when

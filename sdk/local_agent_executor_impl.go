@@ -62,8 +62,8 @@ type agentArgs struct {
 // It implements tools.AsyncCallExecutor, the entry point the tool registry prefers. When a tool
 // call of the member waits for an approval, so does the call to the member: the calling
 // conversation has the member's call in [Response.PendingTools]. A result returned with an error
-// has the cost only, and nobody has an approval to decide of a caller that is not known, or is a
-// composition: the call fails.
+// has the cost only, and nobody has an approval to decide of a caller that is not known: the call
+// fails.
 func (e *LocalAgentExecutor) ExecuteCallAsync(
 	ctx context.Context, descriptor *tools.ToolDescriptor, call tools.ToolCall,
 ) (*tools.ToolExecutionResult, error) {
@@ -108,7 +108,8 @@ type agentTurn struct {
 	agent    Agent  // the conversation it runs on
 	id       string // that it can be gone on with by, or empty for the agent's own
 	key      string // of it among those that wait
-	caller   string
+	caller   string // the conversation that asked
+	attempt  string // the composition's step of it that did, if one did
 	// passesOn reports whether the caller can be given the agent's calls to decide.
 	passesOn bool
 }
@@ -123,10 +124,10 @@ func (e *LocalAgentExecutor) begin(
 	if no := e.nested.allows(by); no != nil {
 		return nil, nil, no
 	}
-	turn = &agentTurn{executor: e, name: name, agent: agent, caller: scope}
-	// A composition cannot decide for an agent, nor can a caller that is not known. An agent
-	// passes it on to its own caller, or fails when that cannot.
-	turn.passesOn = scope != "" && origin.StepAttempt == "" && conversationOf(agent) != nil
+	turn = &agentTurn{executor: e, name: name, agent: agent, caller: origin.ConversationID, attempt: origin.StepAttempt}
+	// A caller that is not known cannot decide for an agent. An agent passes it on to its own
+	// caller, and a composition's run pauses. What can do neither fails the call (MustKeep).
+	turn.passesOn = scope != "" && conversationOf(agent) != nil
 	if !hasConversations(agent) {
 		return turn, func() {}, nil
 	}
@@ -216,6 +217,7 @@ func (t *agentTurn) result(ctx context.Context, resp *Response) (*tools.ToolExec
 		}
 		// The cost is for a call that fails after all, as what it waits for cannot be kept.
 		cost := totalCost([]*types.CostInfo{resp.cost(), costBelow(agentHoldOf(info).calls...)})
+		info.Cost = cost
 		return &tools.ToolExecutionResult{
 			Status: tools.ToolStatusPending, PendingInfo: info, Cost: cost,
 		}, nil

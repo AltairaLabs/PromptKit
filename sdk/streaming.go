@@ -433,7 +433,9 @@ func (c *Conversation) executeStreamingPipeline(
 	// End the previous turn's render cache — see Send (#1959). The streaming
 	// path shares the Conversation's TurnState, so it freezes the same way.
 	c.turnState.BeginTurn()
-	c.discardAbandonedResolutions()
+	if !c.tellsWaitingTeam(ctx, userMsg) {
+		c.discardAbandonedResolutions()
+	}
 
 	// Execute streaming through the unary session (only called from Stream which checks mode)
 	c.startingExecution()

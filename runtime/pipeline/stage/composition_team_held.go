@@ -92,6 +92,17 @@ func teamToTell(
 	return run, nil
 }
 
+// TellsPausedTeam reports whether msg, sent while the run that held pauses waits, is for a member
+// of a team in it. The run goes on then, and still waits for what it waited for. Any other message
+// gives the run up.
+func TellsPausedTeam(comp *composition.Composition, held, msg *types.Message) bool {
+	if comp == nil || held == nil {
+		return false
+	}
+	run, err := teamToTell(comp, held, nil, msg)
+	return run != nil || err != nil // it fails for a member that is not there, and the run waits on
+}
+
 // addressee is the member of a team that waits whom a message is for: to is its ID, which can
 // have its step before it, "find_cause/worker-2", and is empty for the lead of the first such
 // team. It is nil when no team waits.

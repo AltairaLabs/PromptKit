@@ -203,6 +203,9 @@ type Conversation struct {
 	// the agent. Guarded by agentMu.
 	agentMu        sync.Mutex
 	agentDecisions map[string][]agentDecision
+	// stepHolds are the holds of agents that steps of a composition asked, by the ID of the call:
+	// a run that pauses can take one back, and keep it again when it next does.
+	stepHolds map[string]*agentHold
 	// continuedWith are the answers that Continue took, until the model has been given them.
 	continuedWith []*sdktools.ToolResolution
 	ownAgents     *packAgents // those it can ask that WithLocalAgents opened, or nil
@@ -471,7 +474,9 @@ func (c *Conversation) Send(ctx context.Context, message any, opts ...SendOption
 	// rendered once per conversation and every later turn ships turn one's
 	// variables (#1959).
 	c.turnState.BeginTurn()
-	c.discardAbandonedResolutions()
+	if !c.tellsWaitingTeam(ctx, userMsg) {
+		c.discardAbandonedResolutions()
+	}
 
 	// Build and execute pipeline
 	result, err := c.executePipeline(ctx, userMsg)
@@ -1599,9 +1604,9 @@ func (c *Conversation) splitSuspendedTools(
 // heldTools reports whether a suspended call is an OnToolAsync approval hold, or a call to an
 // agent whose own calls are, and the holds as Response.PendingTools reports them.
 func (c *Conversation) heldTools(ctx context.Context, pt *tools.PendingToolExecution) ([]PendingTool, bool) {
-	if hold := agentHoldOf(pt.PendingInfo); hold != nil {
-		held := make([]PendingTool, len(hold.calls)) // keepAgentHold has kept them
-		for i, call := range hold.calls {
+	if waits := c.heldForAgent(ctx, pt); len(waits) > 0 || toWaitingAgent(pt.PendingInfo) {
+		held := make([]PendingTool, len(waits))
+		for i, call := range waits {
 			held[i] = pendingTool(call)
 		}
 		return held, true
@@ -1615,6 +1620,32 @@ func (c *Conversation) heldTools(ctx context.Context, pt *tools.PendingToolExecu
 	return []PendingTool{tool}, true
 }
 
+// toWaitingAgent reports whether info is of a call to an agent that waits. With none of the agent's
+// calls left to decide, as when the last was decided this moment, Continue goes on with it.
+func toWaitingAgent(info *tools.PendingToolInfo) bool {
+	return info != nil && info.Reason == reasonAgentWaits
+}
+
+// heldForAgent are the calls that the agent a suspended call is to waits for, which keepAgentHold
+// has kept. It is empty for any other call.
+func (c *Conversation) heldForAgent(
+	ctx context.Context, pt *tools.PendingToolExecution,
+) []*sdktools.PendingToolCall {
+	if hold := agentHoldOf(pt.PendingInfo); hold != nil {
+		return hold.calls
+	}
+	if !toWaitingAgent(pt.PendingInfo) || c.pendingStore == nil {
+		return nil
+	}
+	held, err := c.pendingStore.List(ctx, c.ID()) // a composition's run that paused before
+	if err != nil {
+		logger.Error("listing the held calls of an agent", "call_id", pt.CallID, "error", err)
+	}
+	return slices.DeleteFunc(slices.Clone(held), func(call *sdktools.PendingToolCall) bool {
+		return call.Agent == nil || call.Agent.Call != pt.CallID
+	})
+}
+
 // pendingTool is a held call as Response.PendingTools reports it.
 func pendingTool(held *sdktools.PendingToolCall) PendingTool {
 	tool := PendingTool{
@@ -1623,6 +1654,8 @@ func pendingTool(held *sdktools.PendingToolCall) PendingTool {
 		Arguments: held.Arguments,
 		Reason:    held.Reason,
 		Message:   held.Message,
+		Step:      held.Step,
+		Member:    held.Member,
 	}
 	if held.Agent != nil {
 		tool.Agent, tool.AgentCall = held.Agent.Name, held.Agent.Call
