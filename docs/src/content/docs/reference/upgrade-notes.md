@@ -185,6 +185,20 @@ An executor of your own can report what a call cost in `tools.ToolExecutionResul
 
 A fork (`Conversation.Fork`) now keeps its MCP servers and capabilities until the original and every fork have closed. Before, the first of them to close closed those for all.
 
+### A turn that stops partway can go on
+
+When the context of `Continue`, `Resume` or `ResumeStream` ended, or the model failed, the answers to the held calls were lost. Now you can call the same method again.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Call `Continue` again after an error | the model gets the same answers, where it returned `no resolved tools to continue with` | none |
+| Answer a call again, while an attempt runs or before you retry | the first answer stays | retry without answering again |
+| Retry after part of a streamed reply arrived | the model is asked again. The partial reply stays in the history, marked as interrupted, and the model does not see it | none |
+| Use `WithMessageLog`, and a turn stops after its tools have run | `Continue` goes on with it, where it returned an error. That is so for a turn that reached its round limit too, which gets a new set of rounds | none |
+| Cancel a turn while its tools run | the call returns an error that matches the context's, where it could return a nil error and an empty response | handle the error |
+| Cancel a round in which another call waits for an approval | the whole round is stored and the response lists that call, where part of the round could be missing from the history | none |
+| Call `ExecuteSync` on a pipeline of your own and cancel it before there is a reply | it returns an error that matches the context's and its cause | handle the error |
+
 ### Judged guardrails run at the same time
 
 Guardrails that call a model or a service ran one after another on every reply and every input, so each added its own delay. Neighboring ones now run at the same time. The outcome is the same: the first in the prompt's order that fails blocks the turn.

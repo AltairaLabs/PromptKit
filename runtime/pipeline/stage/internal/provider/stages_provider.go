@@ -1502,16 +1502,9 @@ func (s *ProviderStage) executeAndEmit(
 		// pending list on a typed marker element so the SDK can surface
 		// them to the caller.
 		if ep, ok := tools.IsErrToolsPending(err); ok {
-			if emitErr := s.emitResponseMessages(ctx, responseMessages, output); emitErr != nil {
-				return emitErr
-			}
 			pendingElem := core.StreamElement{}
 			pendingElem.Meta.PendingTools = ep.Pending
-			select {
-			case output <- pendingElem:
-			case <-ctx.Done():
-				return ctx.Err()
-			}
+			emitWhole(ctx, responseMessages, output, pendingElem)
 			return nil
 		}
 		if endsInterrupted(responseMessages) {
@@ -1524,7 +1517,23 @@ func (s *ProviderStage) executeAndEmit(
 		return err
 	}
 
-	return s.emitResponseMessages(ctx, responseMessages, output)
+	emitWhole(ctx, responseMessages, output)
+	return nil
+}
+
+// emitWhole emits what a turn that is done produced, and then more. When ctx has ended by then,
+// it is still delivered to a consumer that is reading (CancelForwarder): part of a round in the
+// transcript, such as calls without their results, could not be gone on from.
+func emitWhole(
+	ctx context.Context, messages []types.Message, output chan<- core.StreamElement, more ...core.StreamElement,
+) {
+	var fwd core.CancelForwarder
+	for i := range messages {
+		fwd.Forward(ctx, output, core.NewMessageElement(&messages[i]))
+	}
+	for i := range more {
+		fwd.Forward(ctx, output, more[i])
+	}
 }
 
 // endsInterrupted reports whether a turn's messages end in a reply kept from a

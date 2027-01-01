@@ -201,6 +201,8 @@ The approved handler's result is checked against the `output_schema` of the defi
 
 Settle every held call before you continue. `conv.Continue(ctx)` gives the model every result of the round in one request and returns its reply. A `Continue` with calls still unanswered carries on without them, and the conversation then stops waiting on those calls.
 
+When `Continue` returns an error, because its context ended or the model failed, call it again to go on. The model is asked again with the same results, also when part of its reply had arrived, and no approved call runs twice. `Resume` and `ResumeStream` work the same way. A new `Send` gives the turn and its results up.
+
 The conversation does not wait on a call whose turn was continued or abandoned before the call was settled: `Continue` carried on without it, or `Send` started a new turn. `ResolveTool`, `ResolveToolWithArgs` and `RejectTool` return `sdk.ErrToolCallNotAwaited` for it and remove it from the store, and `ResolveTool` does not run its handler. `SendToolResult`, `SendToolResultMultimodal` and `FailClientTool` refuse such a call the same way.
 
 When the check needs the caller's context (an identity or claims the caller put on the `Send` context, or a deadline for a remote policy service), register it with `OnToolAsyncWithContext`. The check also receives the provider's call id:

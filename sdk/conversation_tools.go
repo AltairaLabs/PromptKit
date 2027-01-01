@@ -824,6 +824,9 @@ func (c *Conversation) RejectTool(ctx context.Context, id, reason string) (*sdkt
 //	    conv.ResolveTool(ctx, pending.ID)
 //	}
 //	resp, _ = conv.Continue(ctx) // LLM receives tool results
+//
+// When it returns an error, because ctx ended or the model failed, call it again to go on with
+// the same results. No tool runs again for that.
 func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 	startTime := time.Now()
 
@@ -838,7 +841,7 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 		return nil, err
 	}
 	// Get all resolved tool results
-	history, err := c.settlementHistory(ctx)
+	history, err := c.heldHistory(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -855,7 +858,7 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 		resolutions = c.takeSettlement(history)
 	}
 
-	if len(resolutions) == 0 && !stepTimedOut(history) {
+	if len(resolutions) == 0 && !stepTimedOut(history) && !cutShort(history) {
 		return nil, fmt.Errorf("no resolved tools to continue with")
 	}
 	defer c.releaseTaken(resolutions)
@@ -877,11 +880,10 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 	c.startingExecution()
 	result, err := c.unarySession.ResumeWithToolResults(c.withConversationState(ctx), toolMsgs)
 	if err != nil {
+		c.giveBack(givenAnswers{resolutions, toolMsgs})
 		return nil, fmt.Errorf("failed to process tool results: %w", c.wrapTurnError(err))
 	}
-	if ctx.Err() == nil { // or the turn may have stopped short, without an error
-		c.continuesWith(nil)
-	}
+	c.continuesWith(nil)
 
 	resp := c.buildResponse(ctx, result, startTime)
 	c.endTurnUnlessHeld(ctx, resp)

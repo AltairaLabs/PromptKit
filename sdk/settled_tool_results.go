@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
@@ -242,6 +243,48 @@ func (c *Conversation) settled(resolutions []*sdktools.ToolResolution) {
 	}
 	c.settledMu.Unlock()
 	runReleases(confirms)
+}
+
+// givenAnswers are the answers that a Resume or Continue gives the model, and the messages they
+// are given in.
+type givenAnswers struct {
+	resolutions []*sdktools.ToolResolution
+	messages    []types.Message
+}
+
+// giveBack keeps the answers for another Resume or Continue, after one that failed before the
+// turn went on. They are given as they were: what they count toward has counted them. Those
+// that the history has by then are dropped when they are taken (takeSettlement).
+func (c *Conversation) giveBack(given givenAnswers) {
+	c.settledMu.Lock()
+	if c.prepared == nil {
+		c.prepared = map[*sdktools.ToolResolution]preparedAnswer{}
+	}
+	ids := map[string]bool{}
+	for i, res := range given.resolutions {
+		ids[res.ID] = true
+		if !c.settledClosed {
+			c.prepared[res] = preparedAnswer{result: *given.messages[i].ToolResult, again: true}
+		}
+	}
+	c.settledMu.Unlock()
+
+	c.settleMu.Lock()
+	defer c.settleMu.Unlock()
+	answers := c.resolvedStore.PopAll()
+	others := slices.DeleteFunc(slices.Clone(answers), func(res *sdktools.ToolResolution) bool { return ids[res.ID] })
+	c.dropPrepared(answers, others) // second answers, sent while the attempt was under way
+	for _, res := range append(slices.Clone(given.resolutions), others...) {
+		c.resolvedStore.Add(res)
+	}
+}
+
+// cutShort reports whether the turn in history stopped with every call of its last round
+// answered, so that it can go on without another answer.
+func cutShort(history []types.Message) bool {
+	n := len(history)
+	return n > 0 && history[n-1].Role == roleToolMessage &&
+		callsOfLastAssistant(history) != nil && !unansweredCalls(history)
 }
 
 // forgetSettled forgets every approval and prepared answer not yet given to

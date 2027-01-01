@@ -1665,7 +1665,8 @@ func (p *StreamPipeline) collectOutput(
 // failed the turn, that is the failure (see Execute for its form). The result is
 // non-nil alongside the error and holds whatever the pipeline produced. When
 // Shutdown abandoned the execution and output was dropped, the error wraps
-// ErrOutputTruncated (see Shutdown).
+// ErrOutputTruncated (see Shutdown). When ctx ended before the turn had its reply, the error
+// matches ctx's error and its cause.
 func (p *StreamPipeline) ExecuteSync(ctx context.Context, input ...StreamElement) (*ExecutionResult, error) {
 	// Create input channel
 	inputChan := make(chan StreamElement, len(input))
@@ -1682,7 +1683,20 @@ func (p *StreamPipeline) ExecuteSync(ctx context.Context, input ...StreamElement
 	}
 
 	// Accumulate all output elements
-	return p.accumulateSync(output, out)
+	result, err := p.accumulateSync(output, out)
+	if err == nil && ctx.Err() != nil && result.unfinished() {
+		err = callerStopped(ctx)
+	}
+	return result, err
+}
+
+// callerStopped is why the caller's context ended. It matches the context's error too.
+func callerStopped(ctx context.Context) error {
+	cause := context.Cause(ctx)
+	if errors.Is(cause, ctx.Err()) {
+		return cause
+	}
+	return &timeoutCauseError{cause: cause, err: ctx.Err()}
 }
 
 // accumulateSync is accumulateResult for ExecuteSync: when the execution
@@ -1710,6 +1724,12 @@ type ExecutionResult struct {
 	CostInfo     types.CostInfo               // Cost of all of Messages, those loaded from history included
 	PendingTools []tools.PendingToolExecution // Tool calls suspended awaiting out-of-band completion
 	Metadata     map[string]interface{}       // Additional metadata
+}
+
+// unfinished reports whether the turn stopped before it had a reply: there is none, or the last
+// one made calls that nothing waits for.
+func (r *ExecutionResult) unfinished() bool {
+	return r == nil || len(r.PendingTools) == 0 && (r.Response == nil || len(r.Response.ToolCalls) > 0)
 }
 
 // Response represents a response message (for compatibility with existing pipeline).
