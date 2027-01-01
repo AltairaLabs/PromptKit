@@ -1,0 +1,48 @@
+{
+  "$schema": "https://promptpack.org/schema/latest/promptpack.schema.json",
+  "id": "team-workers-demo",
+  "name": "Team Workers Demo",
+  "version": "1.0.0",
+  "description": "A team that counts the stock of many shops, with its members on many processes",
+  "template_engine": { "version": "v1", "syntax": "{{variable}}" },
+  "prompts": {
+    "lead": {
+      "id": "lead",
+      "name": "Lead",
+      "version": "1.0.0",
+      "description": "Gives out the shops.",
+      "system_template": "You lead a stocktake. Add one counter for each shop, with the task to count it. Finish once every task is closed."
+    },
+    "counter": {
+      "id": "counter",
+      "name": "Counter",
+      "version": "1.0.0",
+      "description": "Counts the stock of one shop.",
+      "system_template": "You count the stock of the shop in your task. Post the count as a fact, and close the task.",
+      "tools": ["count_stock"]
+    }
+  },
+  "tools": {
+    "count_stock": {
+      "name": "count_stock",
+      "description": "Count the stock of a shop.",
+      "parameters": { "type": "object", "properties": { "shop": { "type": "integer" } }, "required": ["shop"] }
+    }
+  },
+  "compositions": {
+    "stocktake": {
+      "version": 1,
+      "output": "count",
+      "steps": [
+        {
+          "id": "count",
+          "kind": "team",
+          "goal": "Count the stock of ${input.shops} shops.",
+          "roles": ["lead", "counter"],
+          "start": ["lead"],
+          "output_schema": "schemas/stock.json"
+        }
+      ]
+    }
+  }
+}
