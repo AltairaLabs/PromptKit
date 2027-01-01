@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -92,6 +93,17 @@ func round(calls ...types.MessageToolCall) func([]string) []types.MessageToolCal
 	return func([]string) []types.MessageToolCall { return calls }
 }
 
+// agentTestTime is far more than any test of agents takes.
+const agentTestTime = 20 * time.Second
+
+// mustEnd ends the run when the test hangs, which would hold up every test after it until the
+// whole run's time is out.
+func mustEnd(t *testing.T) {
+	t.Helper()
+	hung := time.AfterFunc(agentTestTime, func() { panic(t.Name() + ": a call to an agent hangs") })
+	t.Cleanup(func() { hung.Stop() })
+}
+
 func openAgents(t *testing.T, model providers.Provider, opts ...Option) *MultiAgentSession {
 	t.Helper()
 	sess, err := OpenMultiAgent(writeWorkflowTestPack(t, presentingAgentsPackJSON),
@@ -119,6 +131,7 @@ func repliesOf(t *testing.T, resp *Response) []agentReply {
 
 // Each call begins a conversation of its own: what an earlier one said is not in it.
 func TestAgentCalls_BeginAfresh(t *testing.T) {
+	mustEnd(t)
 	model := delegates(
 		round(asks("a", map[string]any{"query": "one"})),
 		round(asks("b", map[string]any{"query": "two"}), asks("c", map[string]any{"query": "three"})),
@@ -139,6 +152,7 @@ func TestAgentCalls_BeginAfresh(t *testing.T) {
 
 // A caller that gives back the ID of a conversation goes on with it, in a later turn too.
 func TestAgentCalls_GoOn(t *testing.T) {
+	mustEnd(t)
 	for name, opts := range map[string][]Option{
 		"no store":   nil,
 		"with store": {WithStateStore(statestore.NewMemoryStore()), WithConversationID("conv")},
@@ -173,6 +187,7 @@ func TestAgentCalls_GoOn(t *testing.T) {
 
 // An ID that is not one of the caller's conversations with the agent is refused.
 func TestAgentCalls_UnknownConversation(t *testing.T) {
+	mustEnd(t)
 	store := statestore.NewMemoryStore()
 	other := openAgents(t, delegates(round(asks("a", map[string]any{"query": "secret"}))),
 		WithStateStore(store), WithConversationID("theirs"))
@@ -193,6 +208,7 @@ func TestAgentCalls_UnknownConversation(t *testing.T) {
 
 // What an agent's model calls cost is the caller's too.
 func TestAgentCalls_Cost(t *testing.T) {
+	mustEnd(t)
 	sess := openAgents(t, delegates(
 		round(asks("a", map[string]any{"query": "one"}), asks("b", map[string]any{"query": "two"}))))
 	resp, err := sess.Send(t.Context(), "go")
@@ -203,6 +219,7 @@ func TestAgentCalls_Cost(t *testing.T) {
 }
 
 func TestAgentCalls_CountTowardMaxCost(t *testing.T) {
+	mustEnd(t)
 	model := delegates(round(asks("a", map[string]any{"query": "one"})), round(asks("b", map[string]any{"query": "two"})))
 	sess := openAgents(t, model, WithToolPolicy(&pipeline.ToolPolicy{MaxCostUSD: 0.015}))
 	_, err := sess.Send(t.Context(), "go")
@@ -212,6 +229,7 @@ func TestAgentCalls_CountTowardMaxCost(t *testing.T) {
 
 // A call that fails costs what the agent's model calls before it did.
 func TestAgentCalls_CostOfAFailedCall(t *testing.T) {
+	mustEnd(t)
 	first := true
 	model := newAgentModel(nil)
 	model.say = func(system string, texts []string) (string, []types.MessageToolCall, error) {
@@ -238,6 +256,7 @@ func TestAgentCalls_CostOfAFailedCall(t *testing.T) {
 
 // With WithSharedAgentConversations an agent has one conversation for all its calls.
 func TestAgentCalls_Shared(t *testing.T) {
+	mustEnd(t)
 	model := delegates(round(asks("a", map[string]any{"query": "one"})), round(asks("b", map[string]any{"query": "two"})))
 	resp, err := openAgents(t, model, WithSharedAgentConversations()).Send(t.Context(), "go")
 	require.NoError(t, err)
@@ -263,6 +282,7 @@ const workflowAgentPackJSON = `{
 
 // An agent that is a workflow begins each call afresh too, with the handlers of the member.
 func TestAgentCalls_AWorkflow(t *testing.T) {
+	mustEnd(t)
 	looked := 0
 	model := newAgentModel(nil)
 	calls := []types.MessageToolCall{
@@ -307,6 +327,7 @@ func TestAgentCalls_AWorkflow(t *testing.T) {
 
 // Until an agent's questions can be passed on, one that waits for an answer fails its call.
 func TestAgentCalls_AnAgentThatWaits(t *testing.T) {
+	mustEnd(t)
 	model := newAgentModel(func(system string, texts []string) (string, []types.MessageToolCall, error) {
 		switch {
 		case system != "You delegate.":
@@ -332,6 +353,7 @@ func TestAgentCalls_AnAgentThatWaits(t *testing.T) {
 
 // Completing the session completes the conversation of each call.
 func TestAgentCalls_Complete(t *testing.T) {
+	mustEnd(t)
 	model := delegates(round(asks("a", map[string]any{"query": "one"}), asks("b", map[string]any{"query": "two"})))
 	sess := openAgents(t, model)
 	_, err := sess.Send(t.Context(), "go")

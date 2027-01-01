@@ -30,6 +30,7 @@ func twoWorkers() string {
 }
 
 func TestAgentCalls_MemberNamedLikeACall(t *testing.T) {
+	mustEnd(t)
 	// the host talked to worker-1 itself; worker can be asked to go on with that
 	model := delegates(round(asks("a", map[string]any{"query": "what was said?", "conversation_id": "worker-1"})))
 	sess, err := OpenMultiAgent(writeWorkflowTestPack(t, twoWorkers()), WithProvider(model), WithSkipSchemaValidation(),
@@ -44,6 +45,7 @@ func TestAgentCalls_MemberNamedLikeACall(t *testing.T) {
 }
 
 func TestAgentCalls_CallInMembersOwn(t *testing.T) {
+	mustEnd(t)
 	model := delegates(round(asks("a", map[string]any{"query": "one"})))
 	sess, err := OpenMultiAgent(writeWorkflowTestPack(t, twoWorkers()), WithProvider(model), WithSkipSchemaValidation(),
 		WithStateStore(statestore.NewMemoryStore()), WithConversationID("conv"))
@@ -62,6 +64,7 @@ func (*closeCap) RegisterTools(*tools.Registry) {}
 func (c *closeCap) Close() error                { c.closed++; return nil }
 
 func TestAgentCalls_HostCapability(t *testing.T) {
+	mustEnd(t)
 	for name, pack := range map[string]string{"prompt": presentingAgentsPackJSON, "workflow": workflowAgentPackJSON} {
 		t.Run(name, func(t *testing.T) {
 			c := &closeCap{}
@@ -91,6 +94,7 @@ func (startHook) OnSessionUpdate(context.Context, hooks.SessionEvent) error     
 func (startHook) OnSessionEnd(context.Context, hooks.SessionEvent) error         { return nil }
 
 func TestAgentCalls_StartHookUsesTheMember(t *testing.T) {
+	mustEnd(t)
 	var sess *MultiAgentSession
 	h := startHook{on: func(hooks.SessionEvent) {
 		if sess != nil {
@@ -117,6 +121,7 @@ func openAgentsNoCleanup(t *testing.T, model *agentModel, opts ...Option) *Multi
 }
 
 func TestAgentCalls_SharedWaits(t *testing.T) {
+	mustEnd(t)
 	model := newAgentModel(func(system string, texts []string) (string, []types.MessageToolCall, error) {
 		switch {
 		case system != "You delegate.":
@@ -141,6 +146,7 @@ func TestAgentCalls_SharedWaits(t *testing.T) {
 
 // The session is closed while a call runs: its MCP tool still works, and all closes once.
 func TestAgentCalls_CloseWhileACallRuns(t *testing.T) {
+	mustEnd(t)
 	docs := newDocsMCPServer(t)
 	started, goOn := make(chan struct{}), make(chan struct{})
 	var got string
@@ -177,6 +183,7 @@ func TestAgentCalls_CloseWhileACallRuns(t *testing.T) {
 
 // A workflow member with a skill: the calls of its conversation see what is active, and can activate.
 func TestAgentCalls_WorkflowSkills(t *testing.T) {
+	mustEnd(t)
 	dir := t.TempDir()
 	for _, n := range []string{"alpha", "beta"} {
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, n), 0o755))
@@ -208,6 +215,7 @@ func TestAgentCalls_WorkflowSkills(t *testing.T) {
 
 // Listeners on a workflow member hear its calls, as those on a prompt member do.
 func TestAgentCalls_Listeners(t *testing.T) {
+	mustEnd(t)
 	for name, pack := range map[string]string{"prompt": presentingAgentsPackJSON, "workflow": workflowAgentPackJSON} {
 		first := true
 		model := newAgentModel(func(system string, _ []string) (string, []types.MessageToolCall, error) {
@@ -237,6 +245,7 @@ func TestAgentCalls_Listeners(t *testing.T) {
 
 // Each model call is counted once by a metrics collector, an agent's calls too.
 func TestAgentCalls_AreCountedOnce(t *testing.T) {
+	mustEnd(t)
 	for name, pack := range map[string]string{"prompt": presentingAgentsPackJSON, "workflow": workflowAgentPackJSON} {
 		t.Run(name, func(t *testing.T) {
 			n := 0

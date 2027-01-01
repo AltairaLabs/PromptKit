@@ -36,6 +36,7 @@ func (r *closableMCP) GetClientForTool(ctx context.Context, n string) (mcp.Clien
 }
 
 func TestAgentCalls_MCPSecondCall(t *testing.T) {
+	mustEnd(t)
 	servers := newFakeMCPServers()
 	servers.set("srv", "find")
 	var results []string
@@ -73,6 +74,7 @@ func TestAgentCalls_MCPSecondCall(t *testing.T) {
 }
 
 func TestAgentCalls_SessionHooks(t *testing.T) {
+	mustEnd(t)
 	h := &turnSeenHook{}
 	model := delegates(round(asks("a", map[string]any{"query": "one"})),
 		round(asks("b", map[string]any{"query": "two", "conversation_id": "worker-1"})))
@@ -94,6 +96,7 @@ func TestAgentCalls_SessionHooks(t *testing.T) {
 }
 
 func TestAgentCalls_WorkflowMemberVars(t *testing.T) {
+	mustEnd(t)
 	var systems []string
 	model := newAgentModel(nil)
 	first := true
@@ -128,6 +131,7 @@ type closingModel struct {
 func (m *closingModel) Close() error { m.closed++; return nil }
 
 func TestAgentCalls_WorkflowMemberClosesProvider(t *testing.T) {
+	mustEnd(t)
 	for _, pack := range []string{presentingAgentsPackJSON, workflowAgentPackJSON} {
 		first := true
 		m := &closingModel{}
@@ -153,6 +157,7 @@ func TestAgentCalls_WorkflowMemberClosesProvider(t *testing.T) {
 
 // The worker spends 0.01, then its tool outlives the call's own timeout.
 func TestAgentCalls_TimeoutCost(t *testing.T) {
+	mustEnd(t)
 	first := true
 	model := newAgentModel(func(system string, texts []string) (string, []types.MessageToolCall, error) {
 		switch {
@@ -185,6 +190,7 @@ func (brokenAgent) Send(context.Context, any, ...SendOption) (*Response, error) 
 func (brokenAgent) Close() error { return nil }
 
 func TestAgentCalls_ExecuteKeepsTheError(t *testing.T) {
+	mustEnd(t)
 	e := NewLocalAgentExecutor(map[string]Agent{"w": brokenAgent{}}).ShareConversations()
 	_, err := e.Execute(t.Context(), &tools.ToolDescriptor{Name: "a2a__w"}, json.RawMessage(`{"query":"q"}`))
 	require.Error(t, err)
@@ -195,6 +201,7 @@ func TestAgentCalls_ExecuteKeepsTheError(t *testing.T) {
 
 // A round of an agent's call and one that waits: the cost is told once over the two responses.
 func TestAgentCalls_HeldRoundCost(t *testing.T) {
+	mustEnd(t)
 	for _, shared := range []bool{false, true} {
 		first := true
 		model := newAgentModel(func(system string, texts []string) (string, []types.MessageToolCall, error) {
@@ -233,6 +240,7 @@ func TestAgentCalls_HeldRoundCost(t *testing.T) {
 
 // A call that is canceled while it waits for another to end.
 func TestAgentCalls_CanceledWaiter(t *testing.T) {
+	mustEnd(t)
 	block, started := make(chan struct{}), make(chan struct{})
 	n := 0
 	model := newAgentModel(func(string, []string) (string, []types.MessageToolCall, error) {
@@ -270,6 +278,7 @@ func TestAgentCalls_CanceledWaiter(t *testing.T) {
 }
 
 func TestAgentCalls_StorelessWorkflow(t *testing.T) {
+	mustEnd(t)
 	first := true
 	model := newAgentModel(func(system string, texts []string) (string, []types.MessageToolCall, error) {
 		if strings.HasPrefix(system, "You delegate") && first {
@@ -288,6 +297,7 @@ func TestAgentCalls_StorelessWorkflow(t *testing.T) {
 
 // Two calls to a shared member, one failing after the other ended: whose cost is whose.
 func TestAgentCalls_SharedFailedCost(t *testing.T) {
+	mustEnd(t)
 	began, release := make(chan struct{}), make(chan struct{})
 	model := newAgentModel(func(_ string, texts []string) (string, []types.MessageToolCall, error) {
 		if texts[len(texts)-1] == "bad" {
@@ -324,6 +334,7 @@ func TestAgentCalls_SharedFailedCost(t *testing.T) {
 
 // Side by side, and two that go on with one conversation.
 func TestAgentCalls_Parallel(t *testing.T) {
+	mustEnd(t)
 	var calls, again []types.MessageToolCall
 	for _, id := range []string{"a", "b", "c", "d", "e", "f"} {
 		calls = append(calls, asks(id, map[string]any{"query": id}))
@@ -338,6 +349,7 @@ func TestAgentCalls_Parallel(t *testing.T) {
 
 // Real registry, real HTTP MCP server.
 func TestAgentCalls_RealMCPSecondCall(t *testing.T) {
+	mustEnd(t)
 	docs := newDocsMCPServer(t)
 	n := 0
 	var results []string
@@ -368,6 +380,7 @@ func TestAgentCalls_RealMCPSecondCall(t *testing.T) {
 
 // Member used directly once before: the turn numbers of a call's conversation.
 func TestAgentCalls_TurnIndexAfterDirectUse(t *testing.T) {
+	mustEnd(t)
 	h := &turnSeenHook{}
 	sess := openAgents(t, delegates(round(asks("a", map[string]any{"query": "one"}))),
 		WithSessionHook(h), WithStateStore(statestore.NewMemoryStore()), WithConversationID("conv"))
@@ -401,6 +414,7 @@ func (s *flakyStore) Load(ctx context.Context, id string) (*statestore.Conversat
 
 // A workflow agent that moved to another state goes on there, or the call fails.
 func TestAgentCalls_WorkflowResumeError(t *testing.T) {
+	mustEnd(t)
 	for _, fail := range []bool{false, true} {
 		store := &flakyStore{MemoryStore: statestore.NewMemoryStore(), id: "c/worker-1", skip: 1}
 		var systems []string
@@ -441,6 +455,7 @@ func TestAgentCalls_WorkflowResumeError(t *testing.T) {
 
 // The caller cancels while the worker, which has spent 0.01, runs its tool.
 func TestAgentCalls_CanceledTurnCost(t *testing.T) {
+	mustEnd(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	model := newAgentModel(func(system string, texts []string) (string, []types.MessageToolCall, error) {
 		if system == "You delegate." {
@@ -470,6 +485,7 @@ func TestAgentCalls_CanceledTurnCost(t *testing.T) {
 
 // A shared member has its messages to itself, also when the session has an ID of its own.
 func TestAgentCalls_SharedUnderAnID(t *testing.T) {
+	mustEnd(t)
 	model := delegates(round(asks("a", map[string]any{"query": "one"})), round(asks("b", map[string]any{"query": "two"})))
 	_, err := openAgents(t, model, WithSharedAgentConversations(),
 		WithStateStore(statestore.NewMemoryStore()), WithConversationID("conv")).Send(t.Context(), "go")
@@ -479,6 +495,7 @@ func TestAgentCalls_SharedUnderAnID(t *testing.T) {
 
 // A caller that is not known cannot go on with a conversation, its own or another's.
 func TestAgentCalls_AnUnknownCaller(t *testing.T) {
+	mustEnd(t)
 	sess := openAgents(t, delegates())
 	e := NewLocalAgentExecutor(sess.Members())
 	d := &tools.ToolDescriptor{Name: "a2a__worker"}

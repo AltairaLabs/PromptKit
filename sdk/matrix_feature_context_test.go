@@ -855,7 +855,7 @@ func newMxCtxMCPServer(t *testing.T, requireToken bool) *mxCtxMCPServer {
 		}
 		handler.ServeHTTP(w, r)
 	}))
-	t.Cleanup(srv.Close)
+	t.Cleanup(func() { closeMCPServer(t, srv) })
 	s.url = srv.URL
 	return s
 }
