@@ -833,7 +833,7 @@ func BudgetTokensFor(p providers.Provider) int
 BudgetTokensFor returns p's context window, or DefaultBudgetTokens when it reports none.
 
 <a name="CheckPausedComposition"></a>
-## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L245>)
+## func [CheckPausedComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_run.go#L247>)
 
 ```go
 func CheckPausedComposition(comp *composition.Composition, held *types.Message) error
@@ -942,7 +942,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L459>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L460>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1853,7 +1853,7 @@ type CompositionEvents interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L130-L386>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L130-L387>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -2077,7 +2077,7 @@ type CompositionExecutorDeps struct {
     TeamHost teamhost.Host
 
     // PackDigest tells the pack from another version of it. An instance with another
-    // digest refuses to run a member of a TeamHost's team. Empty is not checked.
+    // digest, or none, refuses to run a member of a TeamHost's team.
     PackDigest string
 
     // ToolCallRecorder, when set, is told of every tool call a step runs: a
@@ -2266,7 +2266,7 @@ Process reads the first non\-history message element as the composition input \(
 A run with calls that wait for an approval or a client ends the turn as a provider's held round does: with an assistant message that makes the calls, and them on a PendingTools element. Tool results that answer them, as live messages after that history or on an element's ToolResultMessages, go on with the run. So does an element with ResumeComposition, for a run that waits on steps its host's executor had not finished \(types.Message.WaitingSteps\).
 
 <a name="CompositionStage.RunTeamMember"></a>
-### func \(\*CompositionStage\) [RunTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_elsewhere.go#L150>)
+### func \(\*CompositionStage\) [RunTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_elsewhere.go#L170>)
 
 ```go
 func (s *CompositionStage) RunTeamMember(ctx context.Context, job *teamhost.Job) (*TeamMemberResult, error)
@@ -2274,7 +2274,7 @@ func (s *CompositionStage) RunTeamMember(ctx context.Context, job *teamhost.Job)
 
 RunTeamMember runs one start of a member of a team, for a teamhost.Host: until the member waits, leaves, or ends the team. Several may run at once. It needs the TeamBoard, TeamConversations and TeamHost that the team's step had, or that share what those have.
 
-Cancel ctx when the host's Stop names this start. With any error the board does not know that the member runs no more, unless the host tells it with team.DoGone: the member is then due again. A member that failed for good, as one whose model cannot be called, is no error: the board has it as lost.
+Cancel ctx when the host's Stop names this start. With any error the board does not know that the member runs no more, unless the host tells it with team.DoGone, for the start job.Member.Number\+1: the member is then due again. A member that failed for good, as one whose model cannot be called, is no error: the board has it as lost.
 
 What a member did is in the result with an error too, if it started.
 
@@ -3654,7 +3654,7 @@ func NewHeardReplies() *HeardReplies
 NewHeardReplies returns an empty HeardReplies.
 
 <a name="HoldRecorder"></a>
-## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L390-L399>)
+## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L391-L400>)
 
 HoldRecorder keeps the calls a composition's steps hold for approval where an approver finds them, as ApprovalGate does those of a tool loop.
 
@@ -7471,7 +7471,7 @@ func DefaultTTSStageWithInterruptionConfig() TTSStageWithInterruptionConfig
 DefaultTTSStageWithInterruptionConfig returns sensible defaults.
 
 <a name="TeamMemberRecord"></a>
-## type [TeamMemberRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_record.go#L27-L36>)
+## type [TeamMemberRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_record.go#L31-L40>)
 
 TeamMemberRecord is one member of a team.
 
@@ -7489,7 +7489,7 @@ type TeamMemberRecord struct {
 ```
 
 <a name="TeamMemberResult"></a>
-## type [TeamMemberResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_elsewhere.go#L125-L138>)
+## type [TeamMemberResult](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_elsewhere.go#L145-L158>)
 
 TeamMemberResult is what one start of a member came to \(CompositionStage.RunTeamMember\), for the host's own records. The team does not need it.
 
@@ -7528,7 +7528,7 @@ type TeamMessage struct {
 ```
 
 <a name="TeamProposal"></a>
-## type [TeamProposal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_record.go#L39-L47>)
+## type [TeamProposal](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_record.go#L43-L51>)
 
 TeamProposal is an output that a member proposed.
 
@@ -7545,9 +7545,11 @@ type TeamProposal struct {
 ```
 
 <a name="TeamRecord"></a>
-## type [TeamRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_record.go#L13-L24>)
+## type [TeamRecord](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_record.go#L17-L28>)
 
 TeamRecord is what a team step came to \(CompositionRecorder\), whether or not it succeeded.
+
+It has what the process that runs the step knows, and what the board has. For a team whose members a teamhost.Host runs, or that went on after a crash, that is not Proposals, AddedBy and Reason.
 
 ```go
 type TeamRecord struct {

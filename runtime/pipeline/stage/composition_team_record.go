@@ -10,6 +10,10 @@ import (
 )
 
 // TeamRecord is what a team step came to (CompositionRecorder), whether or not it succeeded.
+//
+// It has what the process that runs the step knows, and what the board has. For a team whose
+// members a teamhost.Host runs, or that went on after a crash, that is not Proposals, AddedBy and
+// Reason.
 type TeamRecord struct {
 	// Members are all that were in the team, in the order they joined it.
 	Members []TeamMemberRecord `json:"members,omitempty"`
@@ -102,7 +106,10 @@ func (r *teamRun) readRecord(ctx context.Context, end *team.End) {
 		r.record.Posts = teamtools.Posts(posts)
 	}
 	for i := range members {
-		r.record.member(members[i].ID, members[i].Role)
+		m := r.record.member(members[i].ID, members[i].Role)
+		if s := members[i].Status; m.Ended == "" && (s == team.MemberRetired || s == team.MemberLost) {
+			m.Ended = s
+		}
 	}
 	r.record.End = end
 }

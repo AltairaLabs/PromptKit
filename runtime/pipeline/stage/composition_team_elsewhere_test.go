@@ -27,11 +27,15 @@ type teamQueue struct {
 	stopped []string
 	ended   int
 	starts  int
+	onStart func()
 	err     error // of every method
 }
 
 func (h *teamQueue) Start(_ context.Context, t *teamhost.Team, due []team.Due) error {
 	h.starts++
+	if h.onStart != nil {
+		h.onStart()
+	}
 	if h.team == nil {
 		h.team = t
 		h.queue = append(h.queue, due...)
@@ -195,6 +199,16 @@ func TestTeamElsewhere_WithAStepExecutor(t *testing.T) {
 	assert.Equal(t, []steps.Status{steps.StatusPending, steps.StatusComplete}, seen)
 }
 
+// teamsEach is a host that runs a foreach itself, and steps in process.
+type teamsEach struct {
+	stepFunc
+	each func(ctx context.Context, req *steps.ForeachRequest) (*steps.Result, error)
+}
+
+func (h teamsEach) ExecuteForeach(ctx context.Context, req *steps.ForeachRequest) (*steps.Result, error) {
+	return h.each(ctx, req)
+}
+
 type stepFunc func(
 	context.Context, *steps.Request, func(context.Context) (*steps.Result, error),
 ) (*steps.Result, error)
@@ -245,6 +259,11 @@ func TestTeamElsewhere_AJobThatIsRefused(t *testing.T) {
 	other.Pack = "p2"
 	_, err = tt.stage.RunTeamMember(t.Context(), &teamhost.Job{Team: &other, Member: due})
 	require.ErrorIs(t, err, teamhost.ErrPackChanged)
+	other = *h.team
+	other.Composition = "another"
+	_, err = tt.stage.RunTeamMember(t.Context(), &teamhost.Job{Team: &other, Member: due})
+	require.ErrorIs(t, err, teamhost.ErrOtherComposition)
+	assert.Equal(t, "comp", h.team.Composition)
 	for _, job := range []*teamhost.Job{nil, {}, {Team: &teamhost.Team{}}, {Team: &teamhost.Team{Request: &steps.Request{}}}} {
 		_, err = tt.stage.RunTeamMember(t.Context(), job)
 		require.ErrorContains(t, err, "the job has no team")
@@ -364,6 +383,93 @@ func TestTeamElsewhere_TimesOut(t *testing.T) {
 			assert.Len(t, tt.search.args, 1, "the step for when it is late")
 		})
 	}
+}
+
+const timedTeam = `{"id": "solve", "kind": "team", "goal": "Find the fault.", "roles": ["lead", "worker"],
+	"start": ["lead", "worker"], "output_schema": "s.json", "modifiers": {"timeout": {"seconds": 60, "on_timeout": "late"}}},
+	{"id": "late", "kind": "tool", "tool": "check", "args": {}}`
+
+// However the step comes to time out, its team is ended.
+func TestTeamElsewhere_ATimedOutTeamIsEnded(t *testing.T) {
+	endOf := func(t *testing.T, tt *teamTest, h *teamQueue) team.EndKind {
+		t.Helper()
+		end, err := tt.deps.TeamBoard.Ended(t.Context(), h.team.Request.Key)
+		require.NoError(t, err)
+		require.NotNil(t, end)
+		return end.Kind
+	}
+	t.Run("the host is slow to start it", func(t *testing.T) {
+		now := time.Now()
+		tt, h := elsewhereTest(t, timedTeam, investigate, func(d *CompositionExecutorDeps) { d.Now = func() time.Time { return now } })
+		h.onStart = func() { now = now.Add(time.Hour) }
+		_, err := tt.run(t)
+		require.NoError(t, err)
+		assert.Equal(t, team.EndCanceled, endOf(t, tt, h))
+		assert.Len(t, tt.search.args, 1, "the step for when it is late")
+	})
+	t.Run("an executor answers for itself once it is late", func(t *testing.T) {
+		now := time.Now()
+		tt, h := elsewhereTest(t, timedTeam, investigate, func(d *CompositionExecutorDeps) {
+			d.Now = func() time.Time { return now }
+			d.StepExecutor = stepFunc(func(
+				ctx context.Context, req *steps.Request, here func(context.Context) (*steps.Result, error),
+			) (*steps.Result, error) {
+				if !req.Deadline.IsZero() && now.After(req.Deadline) {
+					return &steps.Result{Status: steps.StatusPending}, nil
+				}
+				return here(ctx)
+			})
+		})
+		_, err := tt.run(t)
+		require.NoError(t, err)
+		now = now.Add(time.Hour)
+		_, err = tt.resume(t)
+		require.NoError(t, err)
+		assert.Equal(t, team.EndCanceled, endOf(t, tt, h))
+		assert.Len(t, tt.search.args, 1, "the step for when it is late")
+	})
+}
+
+// A team that the board could not end as its step timed out is ended when the run is next gone
+// on with.
+func TestTeamElsewhere_TheEndIsTriedAgain(t *testing.T) {
+	run := &compositionRun{ID: "r", Overdue: []string{"solve#1"}}
+	board := &dyingBoard{Board: team.NewBoard(team.NewMemoryJournal()), running: map[string]int{}}
+	require.NoError(t, board.Create(t.Context(), "r/solve#1", &team.Config{
+		Roles: []team.Role{{Name: "lead"}}, Start: []string{"lead"}, MaxMembers: 1}))
+	deps := &CompositionExecutorDeps{TeamBoard: board, TeamHost: &teamQueue{}}
+	_ = board.die()
+	run.endOverdue(t.Context(), deps)
+	assert.Equal(t, []string{"solve#1"}, run.Overdue)
+	board.dead = false
+	run.endOverdue(t.Context(), deps)
+	assert.Empty(t, run.Overdue)
+	end, err := board.Ended(t.Context(), "r/solve#1")
+	require.NoError(t, err)
+	assert.Equal(t, team.EndCanceled, end.Kind)
+}
+
+// A host that runs a foreach itself cannot give a team to a worker: it gives the item to Run,
+// which hands the team over.
+func TestTeamElsewhere_InAHostsForeach(t *testing.T) {
+	each := `{"id": "all", "kind": "foreach", "items": "${input.items}", "as": "it", "reduce": {"strategy": "append", "into": "r"}, "step": ` +
+		strings.Replace(fmt.Sprintf(teamStep, ""), `"id": "solve", `, "", 1) + `}`
+	tt, h := elsewhereTest(t, each, investigate, func(d *CompositionExecutorDeps) {
+		d.StepExecutor = teamsEach{stepFunc: func(
+			ctx context.Context, _ *steps.Request, here func(context.Context) (*steps.Result, error),
+		) (*steps.Result, error) {
+			return here(ctx)
+		}, each: func(ctx context.Context, req *steps.ForeachRequest) (*steps.Result, error) {
+			_, err := req.Requests(0, 1)
+			require.ErrorIs(t, err, steps.ErrUseRun)
+			return req.Run(ctx, 0)
+		}}
+	})
+	_, err := tt.run(t)
+	require.NoError(t, err)
+	require.NotNil(t, h.team)
+	assert.Equal(t, "all[0]", h.team.Request.StepID)
+	assert.Len(t, h.queue, 2)
 }
 
 // What is told to a member's model has no key of the host's.

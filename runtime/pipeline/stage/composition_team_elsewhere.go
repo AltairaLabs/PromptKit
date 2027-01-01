@@ -48,7 +48,7 @@ func (deps *CompositionExecutorDeps) teamElsewhere(
 // handOverTeam gives the host the team, and returns how it ended, or nil while it has not.
 func (r *teamRun) handOverTeam(ctx context.Context, req *steps.Request) (*team.End, error) {
 	if r.attempt.TimeIsUp() {
-		return r.outOfTime(ctx)
+		return r.inTime(ctx)
 	}
 	if err := r.deps.checkTeam(r.attempt); err != nil {
 		return nil, err
@@ -64,7 +64,8 @@ func (r *teamRun) handOverTeam(ctx context.Context, req *steps.Request) (*team.E
 		return nil, err
 	}
 	return nil, r.deps.TeamHost.Start(ctx, &teamhost.Team{
-		Request: req, Pack: r.deps.PackDigest, Variables: r.deps.teamVariables(),
+		Composition: r.deps.composition, Request: req, Pack: r.deps.PackDigest,
+		Variables: r.deps.teamVariables(), TurnIndex: r.deps.ParentTurnState.TurnIndex(),
 	}, membersOf(due))
 }
 
@@ -73,27 +74,44 @@ func membersOf(due []team.Due) []team.Due {
 	return slices.DeleteFunc(slices.Clone(due), func(d team.Due) bool { return d.Member == "" })
 }
 
-// outOfTime ends a team whose step has timed out, and returns how the team ended if it did
-// before that.
-func (r *teamRun) outOfTime(ctx context.Context) (*team.End, error) {
-	res, err := r.board.Apply(ctx, r.id, &team.Command{
-		ID: r.id + "/timeout", Kind: team.DoEnd,
-		End: &team.End{Kind: team.EndCanceled, Reason: engine.ErrStepTimedOut.Error()},
-	})
-	switch {
-	case errors.Is(err, team.ErrEnded):
-		end, endErr := r.board.Ended(ctx, r.id)
-		if end != nil && end.Kind == team.EndCanceled {
-			end = nil // here, before
-		}
-		return end, endErr
-	case errors.Is(err, team.ErrNoTeam):
+// inTime is how a team ended that is asked for after its step's deadline, or nil when it has
+// not: the step times out then, and endOverdue ends the team.
+func (r *teamRun) inTime(ctx context.Context) (*team.End, error) {
+	end, err := r.board.Ended(ctx, r.id)
+	if errors.Is(err, team.ErrNoTeam) {
 		return nil, nil //nolint:nilnil // it never came to one
-	case err != nil:
-		return nil, err
 	}
-	r.signal("stop members", r.deps.TeamHost.Stop(ctx, r.id, res.Stop))
-	return nil, nil //nolint:nilnil // it has not ended in time
+	return end, err
+}
+
+// endOverdue ends the teams whose steps have timed out, and has the host stop their members.
+// One that the board did not take is tried again when the run is next gone on with.
+func (r *compositionRun) endOverdue(ctx context.Context, deps *CompositionExecutorDeps) {
+	r.mu.Lock()
+	overdue := r.Overdue
+	r.Overdue = nil
+	r.mu.Unlock()
+	if deps.TeamHost == nil || deps.TeamBoard == nil {
+		return // the members ran here, and ended with the step
+	}
+	ctx = context.WithoutCancel(ctx)
+	for _, key := range overdue {
+		t := &teamRun{deps: deps, board: deps.TeamBoard, id: r.dispatchKey(key)}
+		res, err := t.board.Apply(ctx, t.id, &team.Command{
+			ID: t.id + "/timeout", Kind: team.DoEnd,
+			End: &team.End{Kind: team.EndCanceled, Reason: engine.ErrStepTimedOut.Error()},
+		})
+		switch {
+		case errors.Is(err, team.ErrEnded), errors.Is(err, team.ErrNoTeam):
+		case err != nil:
+			logger.Warn("a team whose step timed out could not be ended", "team", t.id, "error", err)
+			r.mu.Lock()
+			r.Overdue = append(r.Overdue, key)
+			r.mu.Unlock()
+		case len(res.Stop) > 0:
+			t.signal("stop members", deps.TeamHost.Stop(ctx, t.id, res.Stop))
+		}
+	}
 }
 
 // signal notes that the host did not take a signal. The board still says what is due.
@@ -116,7 +134,9 @@ func (r *teamRun) pass(ctx context.Context, cmd *team.Command, res *team.Result)
 		r.signal("stop members", host.Stop(ctx, r.id, stop))
 	}
 	if res.End != nil {
-		r.signal("go on with the run", host.Ended(ctx, r.id))
+		r.mu.Lock()
+		r.over = true // the host is told once the member has handed over what it said
+		r.mu.Unlock()
 	}
 }
 
@@ -142,9 +162,9 @@ type TeamMemberResult struct {
 // TeamConversations and TeamHost that the team's step had, or that share what those have.
 //
 // Cancel ctx when the host's Stop names this start. With any error the board does not know
-// that the member runs no more, unless the host tells it with team.DoGone: the member is then
-// due again. A member that failed for good, as one whose model cannot be called, is no error:
-// the board has it as lost.
+// that the member runs no more, unless the host tells it with team.DoGone, for the start
+// job.Member.Number+1: the member is then due again. A member that failed for good, as one
+// whose model cannot be called, is no error: the board has it as lost.
 //
 // What a member did is in the result with an error too, if it started.
 func (s *CompositionStage) RunTeamMember(ctx context.Context, job *teamhost.Job) (*TeamMemberResult, error) {
@@ -157,6 +177,9 @@ func (s *CompositionStage) RunTeamMember(ctx context.Context, job *teamhost.Job)
 	m := r.newMember(&job.Member)
 	m.again = "-" + types.NewMessageID() // given to the board twice, a Job starts its member once
 	runErr := r.settleMember(ctx, m, m.run(ctx, job.Member.Number))
+	if r.over {
+		r.signal("go on with the run", deps.TeamHost.Ended(context.WithoutCancel(ctx), r.id))
+	}
 	did := deps.collected.take()
 	result := &TeamMemberResult{
 		Started: m.number > job.Member.Number, Member: team.Member{ID: m.id, Role: m.role, Number: m.number},
@@ -177,10 +200,15 @@ func (deps *CompositionExecutorDeps) teamOfJob(ctx context.Context, job *teamhos
 		return nil, errors.New("the job has no team")
 	case job.Team.Pack != deps.PackDigest:
 		return nil, teamhost.ErrPackChanged
+	case job.Team.Composition != deps.composition:
+		return nil, fmt.Errorf("%w: %q, and this is %q",
+			teamhost.ErrOtherComposition, job.Team.Composition, deps.composition)
 	}
 	req := job.Team.Request
 	own := *deps
-	own.BaseVariables, own.ParentTurnState = job.Team.Variables, nil
+	own.BaseVariables = job.Team.Variables
+	own.ParentTurnState = &TurnState{ConversationID: req.Origin.ConversationID, Variables: job.Team.Variables}
+	own.ParentTurnState.SetTurnIndex(job.Team.TurnIndex)
 	own.Caller, own.CallOrigin = req.Caller, req.Origin
 	own.StepExecutor, own.Events = nil, nil
 	own.HoldRecorder = nil // the board has the calls that wait
@@ -190,6 +218,9 @@ func (deps *CompositionExecutorDeps) teamOfJob(ctx context.Context, job *teamhos
 	run := &compositionRun{ID: req.RunID, spend: core.NewRunSpend(0)}
 	own, _ = own.forAttempt(run, a, nil)
 	own.ApprovalGate, own.ApprovalChecker = deps.ApprovalGate, deps.ApprovalChecker // each member has its own
+	if own.ApprovalChecker != nil {
+		own.ApprovalGate = nil // it records what it holds, and the board has that
+	}
 	if err := own.checkTeam(a); err != nil {
 		return nil, err
 	}

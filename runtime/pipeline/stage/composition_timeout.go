@@ -74,8 +74,12 @@ func (r *compositionRun) End(step string, state engine.TimeoutState) {
 	within := &composition.Composition{Steps: slices.DeleteFunc(slices.Clone(r.comp.Steps),
 		func(s *composition.Step) bool { return s.ID != step })}
 	for key := range r.Deadlines {
-		if composition.StepAt(within, engine.StepOfKey(key)) == nil {
+		of := composition.StepAt(within, engine.StepOfKey(key))
+		if of == nil {
 			continue
+		}
+		if of.Kind == composition.KindTeam && r.Done[key] == nil {
+			r.Overdue = append(r.Overdue, key)
 		}
 		if w := r.Waiting[key]; w != nil {
 			for i := range w.Calls {

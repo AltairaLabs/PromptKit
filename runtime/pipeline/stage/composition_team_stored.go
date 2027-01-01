@@ -76,7 +76,7 @@ func storeError(ctx context.Context, err error) error {
 // lastReplies hands over what members said and the host was not given, once the team has ended
 // as end: they are not started again. They were cut off, with their process or by the end. A
 // message that a member never came to answer has a reply without text, unless the board has
-// told the host that it is unanswered.
+// told the host, in this process, that it is unanswered.
 func (r *teamRun) lastReplies(ctx context.Context, end *team.End) error {
 	members, err := r.board.Members(ctx, r.id)
 	if err != nil {

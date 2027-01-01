@@ -346,7 +346,7 @@ type CompositionExecutorDeps struct {
 	TeamHost teamhost.Host
 
 	// PackDigest tells the pack from another version of it. An instance with another
-	// digest refuses to run a member of a TeamHost's team. Empty is not checked.
+	// digest, or none, refuses to run a member of a TeamHost's team.
 	PackDigest string
 
 	// ToolCallRecorder, when set, is told of every tool call a step runs: a
@@ -370,7 +370,8 @@ type CompositionExecutorDeps struct {
 	// carries of the steps: the files their calls present
 	// (types.MetaPresentedOutputs) and what their model calls cost. Nil in an
 	// executor a host builds with NewCompositionStepExecutor.
-	collected *turnCollector
+	composition string // the name of the composition, in its stage
+	collected   *turnCollector
 
 	// spend, set by the composition stage, is what the conversation has cost, this
 	// run's steps included: ToolPolicy.MaxCostUSD bounds it. Nil in an executor a host

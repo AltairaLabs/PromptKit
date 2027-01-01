@@ -193,7 +193,7 @@ func (s *State) gateCame(m *member, cmd *Command, _ *Result) error {
 		}
 		s.emit(e)
 	case GateError:
-		s.finish(&End{Kind: EndFailed, Reason: cmd.Reason})
+		s.finish(&End{Kind: EndFailed, Reason: cmd.Reason, Cause: cmd.Cause})
 	case GateDenied:
 		s.finish(&End{Kind: EndDenied, Reason: cmd.Reason})
 	default:

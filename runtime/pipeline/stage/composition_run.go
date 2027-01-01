@@ -69,6 +69,8 @@ type compositionRun struct {
 	// Begun are those of Deadlines that were run, or given to the host. The others were
 	// only come to, as when the run had been stopped.
 	Begun map[string]bool `json:"begun,omitempty"`
+	// Overdue are the attempts at teams that timed out, and whose team is still to be ended.
+	Overdue []string `json:"overdue,omitempty"`
 
 	comp    *composition.Composition
 	now     func() time.Time // CompositionExecutorDeps.Now
@@ -402,6 +404,8 @@ func (r *compositionRun) attempt(
 	out, transcript, err := deps.runAttempt(ctx, r, a, answered)
 	var pending *callsPendingError
 	switch {
+	case ctx.Err() != nil && err != nil && !endsRun(err) && !timedOut(ctx, err) && !errors.Is(err, engine.ErrStepPending):
+		// Cut off with the turn: it has no outcome, and a run that is kept has it run again.
 	case !timedOut(ctx, err):
 		r.record(a.Key(), out, transcript, err)
 	case errors.As(err, &pending): // nobody waits for what it came to wait for

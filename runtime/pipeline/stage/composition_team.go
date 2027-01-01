@@ -61,6 +61,7 @@ type teamRun struct {
 	causes  map[string]error         // by the ID of the member that was lost, or "" for the team
 	dropped []string                 // the messages that the board has said are unanswered
 	broken  error                    // why the team cannot be run on
+	over    bool                     // a member that a host has run here ended it
 	record  TeamRecord
 
 	changed chan struct{}
@@ -518,13 +519,14 @@ func (r *teamRun) stopped(ctx context.Context, m *teamMember, err error) {
 	case endsTeam(err):
 		r.cause("", err)
 		r.tell(ctx, err, &team.Command{
-			ID: r.id + "/budget", Kind: team.DoEnd, End: &team.End{Kind: team.EndBudget, Reason: err.Error()},
+			ID: r.id + "/budget", Kind: team.DoEnd,
+			End: &team.End{Kind: team.EndBudget, Reason: err.Error(), Cause: causeOf(err)},
 		})
 	default:
 		r.cause(m.id, err)
 		r.tell(ctx, err, &team.Command{
 			ID: fmt.Sprintf("%s/lost-%s-%d", r.id, m.id, m.number), Kind: team.DoGone,
-			Member: m.id, Number: m.number, Lost: true, Reason: err.Error(),
+			Member: m.id, Number: m.number, Lost: true, Reason: err.Error(), Cause: causeOf(err),
 		})
 	}
 	r.mu.Lock()
@@ -554,6 +556,11 @@ func (r *teamRun) outcome(ctx context.Context, end *team.End) (json.RawMessage, 
 	}) // it only tells the board that it can forget the team
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if len(r.causes) == 0 && end.Cause != nil { // another process had the error
+		r.causes[""] = &recordedFailure{outcome: &stepOutcome{
+			Error: end.Reason, Final: end.Cause.Final, Budget: end.Cause.Budget, Limit: end.Cause.Limit,
+		}}
+	}
 	switch end.Kind { //nolint:exhaustive // EndFailed is the rest
 	case team.EndAccepted:
 		return end.Output, nil
@@ -571,6 +578,15 @@ func (r *teamRun) outcome(ctx context.Context, end *team.End) (json.RawMessage, 
 	default:
 		return nil, &teamFailure{reason: end.Reason, causes: r.failedBy()}
 	}
+}
+
+// causeOf is what of err its words do not say, or nil.
+func causeOf(err error) *team.Cause {
+	failed := outcomeOf(err)
+	if !failed.Final && !failed.Budget && failed.Limit == "" {
+		return nil
+	}
+	return &team.Cause{Final: failed.Final, Budget: failed.Budget, Limit: failed.Limit}
 }
 
 // failedBy are the errors that a failed team can be matched by: that of its gate, or of its

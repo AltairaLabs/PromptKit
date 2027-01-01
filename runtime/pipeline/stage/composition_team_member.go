@@ -382,7 +382,7 @@ func (m *teamMember) judge(ctx context.Context, verdict *gateVerdict, err error)
 		return nil, err
 	case err != nil:
 		r.cause("", err)
-		cmd.Gate, cmd.Reason = team.GateError, err.Error()
+		cmd.Gate, cmd.Reason, cmd.Cause = team.GateError, err.Error(), causeOf(err)
 		if errors.As(err, &final) && final.NonRetryable() {
 			cmd.Gate = team.GateDenied
 		}

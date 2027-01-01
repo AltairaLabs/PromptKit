@@ -347,7 +347,7 @@ sdk.WithTeam(board,                                // a team.Board, or nil for o
 - A host can act on the board while the team runs: give a member a message (`team.DoMessage`), withdraw a post, or decide a held call.
 - With `WithTeamMessages`, the text it returns is in the member's conversation from then on. A host that has to erase a person's words has to erase them there too.
 
-All members run in one process.
+All members run in one process, unless you [run them on many instances](#members-on-many-instances).
 
 #### After a crash
 
@@ -380,18 +380,18 @@ result, err := conv.RunTeamMember(ctx, &teamhost.Job{Team: team, Member: due})
 resp, err = conv.Resume(ctx)
 ```
 
-Your `teamhost.Host` is told of the team (`Start`), of members that are due (`Wake`), of members to cancel (`Stop`) and of the end (`Ended`). Put each due member on a queue as a `Job`, which can be stored as JSON. `Request.Caller` is not in it: set it again before you run the job. Signals can be lost or repeated. `Board.Due` always has what is due, and a job that comes twice runs once.
+Your `teamhost.Host` is told of the team (`Start`), of members that are due (`Wake`), of members to cancel (`Stop`) and of the end (`Ended`). Put each due member on a queue as a `Job`, which can be stored as JSON. `Request.Caller` is not in it: set it again before you run the job. `Wake`, `Stop` and `Ended` tell you what members did. After a command of your own, act on the `Wake`, `Stop` and `End` of its `team.Result`. Signals can be lost or repeated. `Board.Due` always has what is due, and a job that comes twice runs once.
 
 No process holds the team, so these are yours to do:
 
 - **Limit how many members run at once.** `TeamConcurrency` does not apply.
-- **Report a member whose instance is gone** with `team.DoGone`. It is then due again, and goes on from its last stored turn. An instance that was only slow can change nothing any more.
+- **Report a member whose instance is gone** with `team.DoGone` and the number of that start, `job.Member.Number + 1`. Do so before you run its job again, which does nothing otherwise. The member is then due again, and goes on from its last stored turn. An instance that was only slow can change nothing any more.
 - **Resume the run at `Request.Deadline`**, when the step has a timeout. The step then ends the team.
 - **Decide held calls on the board**, with `Board.Held` and `team.DoDecide`. They are not in `PendingTools()`. The `CallKey` of a held call is the one its approval was asked for under.
 - **Pass on people's messages** with `team.DoMessage`. `ForTeamMember` does not reach the team.
 - **End the team of a run you give up** with `team.DoEnd`.
 
-An instance whose pack file differs refuses the job with `teamhost.ErrPackChanged`, and the member stays due. An agent that a member asks cannot wait for an approval there: the member is told that its call failed. `RunTeamMember` returns what the member's start cost. That is not in the cost of the run, and `MaxCostUSD` applies to each start by itself.
+An instance whose pack file differs refuses the job with `teamhost.ErrPackChanged`, and one that opened another composition than `Team.Composition` with `teamhost.ErrOtherComposition`. The member stays due. An agent that a member asks cannot wait for an approval there: the member is told that its call failed. `RunTeamMember` returns what the member's start cost. That is not in the cost of the run, and `MaxCostUSD` applies to each start by itself.
 
 The [team example](https://github.com/AltairaLabs/PromptKit/tree/main/sdk/examples/team) has a lead and two investigators, a gate, and a call that a person asks about before approving it.
 

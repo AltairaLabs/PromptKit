@@ -49,9 +49,9 @@ type ForeachItem struct {
 
 // ErrUseRun is returned by ForeachRequest.Requests for an item that only ForeachRequest.Run can
 // run: one with a tool step, whose call the conversation may have to hold for an approval or
-// count toward a limit, one with an await_event step, whose event the conversation is given, or a
-// parallel with a branch that has a retry of its own. ExecuteStep is then asked about the step as
-// ever, and can still hand it to a worker.
+// count toward a limit, one with an await_event step, whose event the conversation is given, one with
+// a team whose members a teamhost.Host runs, or a parallel with a branch that has a retry of its
+// own. ExecuteStep is then asked about the step as ever, and can still hand it to a worker.
 var ErrUseRun = errors.New("steps: this item has to be run with ForeachRequest.Run")
 
 // ForeachRequest is a foreach step to run. Its methods can be called from several goroutines
