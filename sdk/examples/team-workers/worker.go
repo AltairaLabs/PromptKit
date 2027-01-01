@@ -8,6 +8,8 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamhost"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 	"github.com/AltairaLabs/PromptKit/sdk/v2"
 )
 
@@ -65,11 +67,28 @@ func (w *worker) run(ctx context.Context, atOnce int, stopping <-chan struct{}) 
 func (w *worker) do(ctx context.Context, job *teamhost.Job) {
 	id, m := job.Team.Request.Key, team.Member{ID: job.Member.Member, Number: job.Member.Number + 1}
 	key := lease(id, m.ID, m.Number)
+	token := types.NewMessageID()
+	if first, err := w.queue.db.SetNX(ctx, key, token, leaseFor).Result(); err != nil || !first {
+		return // the job came twice, or the host finds later that the member is still due
+	}
+	_, err := w.runLeased(ctx, job, key, token)
+	ctx = context.WithoutCancel(ctx)
+	// Before anything puts the member on the list again: the next one needs the lease.
+	_ = giveUpIf.Run(ctx, w.queue.db, []string{key}, token).Err() // or it runs out
+	switch {
+	case err == nil:
+	case errors.Is(err, teamhost.ErrHandedBack), errors.Is(err, teamhost.ErrPackChanged),
+		errors.Is(err, teamhost.ErrOtherComposition): // it did not begin: another worker takes it
+		_ = w.queue.Wake(ctx, id, []team.Due{job.Member}) // or the host finds it
+	default:
+		_ = w.queue.gone(ctx, w.board, id, m) // or the host finds it
+	}
+}
+
+// runLeased runs a job until it is done, or the lease is lost: the member may run elsewhere then.
+func (w *worker) runLeased(ctx context.Context, job *teamhost.Job, key, token string) (*stage.TeamMemberResult, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	if first, err := w.queue.db.SetNX(ctx, key, 1, leaseFor).Result(); err != nil || !first {
-		return // the job came twice, or the board says later that the member is still due
-	}
 	w.mu.Lock()
 	w.running[key] = cancel
 	w.mu.Unlock()
@@ -77,19 +96,21 @@ func (w *worker) do(ctx context.Context, job *teamhost.Job) {
 		w.mu.Lock()
 		delete(w.running, key)
 		w.mu.Unlock()
-		w.queue.db.Del(context.WithoutCancel(ctx), key)
 	}()
 	go func() {
-		for ctx.Err() == nil {
-			time.Sleep(leaseFor / 4)
-			w.queue.db.Expire(ctx, key, leaseFor)
+		renewals := time.NewTicker(leaseFor / 4)
+		defer renewals.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-renewals.C:
+				held, err := renewIf.Run(ctx, w.queue.db, []string{key}, token, leaseFor.Milliseconds()).Int()
+				if err == nil && held == 0 {
+					cancel()
+				}
+			}
 		}
 	}()
-	_, err := w.conv.RunTeamMember(ctx, job)
-	switch {
-	case errors.Is(err, teamhost.ErrHandedBack): // it did not begin: another worker takes it
-		_ = w.queue.Wake(context.WithoutCancel(ctx), id, []team.Due{job.Member})
-	case err != nil:
-		_ = w.queue.gone(context.WithoutCancel(ctx), w.board, id, m) // or the lease runs out
-	}
+	return w.conv.RunTeamMember(ctx, job)
 }

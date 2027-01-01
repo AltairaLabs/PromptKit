@@ -11,7 +11,9 @@
 //	go run .                                      # 12 shops on 3 workers
 //	go run . -shops 300 -workers 8 -kill 2s       # a large team
 //
-// The model is scripted: it costs nothing. Redis runs in this process, unless -redis names one.
+//	go run . -shops 20 -model claude-haiku-5-5    # a real model, for some cents
+//
+// Without -model the model is scripted, and costs nothing. Redis runs in this process, unless -redis names one.
 package main
 
 import (
@@ -49,6 +51,8 @@ type config struct {
 	Kills   int           // after which it stops that, 0 for no limit
 	Redis   string        // its address
 	Worker  bool          // this process is one
+	Model   string        // a real one, or empty for the script
+	MaxCost float64       // USD, for the whole team
 }
 
 func flags(args []string) (*config, error) {
@@ -57,16 +61,19 @@ func flags(args []string) (*config, error) {
 	set.IntVar(&c.Shops, "shops", 12, "how many shops to count, with a member for each")
 	set.IntVar(&c.Workers, "workers", 3, "worker processes")
 	set.IntVar(&c.AtOnce, "at-once", 4, "members that run at once in each worker")
-	set.DurationVar(&c.Takes, "takes", 50*time.Millisecond, "time that a call of the scripted model takes")
-	set.DurationVar(&c.Kill, "kill", 700*time.Millisecond, "kill a worker this often, 0 for never")
+	set.DurationVar(&c.Takes, "takes", 150*time.Millisecond, "time that a call of the scripted model takes")
+	set.DurationVar(&c.Kill, "kill", 300*time.Millisecond, "kill a worker this often, 0 for never")
 	set.StringVar(&c.Redis, "redis", "", "address of a Redis; empty runs one in this process")
+	set.StringVar(&c.Model, "model", "", "a real model; its API key comes from the environment. Empty is the script")
+	set.Float64Var(&c.MaxCost, "max-cost", 0.25, "USD that the whole team may cost")
 	set.BoolVar(&c.Worker, "worker", false, "run as a worker (the example starts these itself)")
 	return c, set.Parse(args)
 }
 
 func (c *config) args() []string {
 	return []string{"-worker", "-redis", c.Redis, "-shops", fmt.Sprint(c.Shops),
-		"-at-once", fmt.Sprint(c.AtOnce), "-takes", c.Takes.String()}
+		"-at-once", fmt.Sprint(c.AtOnce), "-takes", c.Takes.String(),
+		"-model", c.Model, "-max-cost", fmt.Sprint(c.MaxCost)}
 }
 
 func main() {
@@ -87,10 +94,13 @@ func main() {
 func (c *config) open() (*sdk.Conversation, store, team.Board, error) {
 	s := store{redis.NewClient(&redis.Options{Addr: c.Redis})}
 	board := team.NewBoard(s)
-	conv, err := sdk.OpenComposition("stocktake.pack.json", "stocktake",
-		sdk.WithProvider(newScripted(c.Shops, c.Takes)),
+	model := sdk.WithProvider(newScripted(c.Shops, c.Takes))
+	if c.Model != "" {
+		model = sdk.WithModel(c.Model)
+	}
+	conv, err := sdk.OpenComposition("stocktake.pack.json", "stocktake", model,
 		sdk.WithLimits(limits.Limits{TeamMembers: c.Shops + 1}),
-		sdk.WithToolPolicy(&pipeline.ToolPolicy{MaxCostUSD: 1}), // for the whole team
+		sdk.WithToolPolicy(&pipeline.ToolPolicy{MaxCostUSD: c.MaxCost}), // for the whole team
 		sdk.WithTeam(board, sdk.WithTeamConversations(conversations{s}),
 			sdk.WithTeamHost(queue{s}), sdk.WithTeamLedger(ledger{s})))
 	if err != nil {
@@ -98,10 +108,13 @@ func (c *config) open() (*sdk.Conversation, store, team.Board, error) {
 	}
 	conv.OnTool("count_stock", func(args map[string]any) (any, error) {
 		shop, _ := args["shop"].(float64)
-		return map[string]int{"stock": stockOf(int(shop))}, s.db.Incr(context.Background(), "stocktake:counts").Err()
+		return map[string]int{"stock": stockOf(int(shop))}, s.db.Incr(context.Background(), countsKey).Err()
 	})
 	return conv, s, board, nil
 }
+
+// countsKey is how often count_stock ran, in the latest run.
+const countsKey = "stocktake:counts"
 
 func stockOf(shop int) int { return 100 + shop }
 
@@ -158,6 +171,9 @@ func stocktake(ctx context.Context, out io.Writer, c *config) (*result, error) {
 		return nil, errors.New("the team does not wait")
 	}
 	id := resp.PendingSteps()[0].Key
+	if err := s.db.Del(ctx, countsKey).Err(); err != nil { // of a run before
+		return nil, err
+	}
 	fmt.Fprintf(out, "The team waits for its workers. %d of them start.\n", c.Workers)
 
 	res := &result{}
@@ -175,18 +191,20 @@ func stocktake(ctx context.Context, out io.Writer, c *config) (*result, error) {
 // supervise keeps the workers going until the team has ended.
 func (c *config) supervise(ctx context.Context, out io.Writer, s store, board team.Board, id string, res *result) error {
 	workers := make([]*exec.Cmd, c.Workers)
+	defer func() {
+		for _, w := range workers {
+			if w != nil {
+				_ = w.Process.Kill()
+				_ = w.Wait()
+			}
+		}
+	}()
 	for i := range workers {
 		var err error
 		if workers[i], err = c.startWorker(ctx); err != nil {
 			return err
 		}
 	}
-	defer func() {
-		for _, w := range workers {
-			_ = w.Process.Kill()
-			_ = w.Wait()
-		}
-	}()
 	looks, kills := time.NewTicker(leaseFor/4), make(<-chan time.Time)
 	defer looks.Stop()
 	if c.Kill > 0 {
@@ -216,6 +234,7 @@ func (c *config) supervise(ctx context.Context, out io.Writer, s store, board te
 				_ = (*w).Process.Signal(syscall.SIGTERM)
 			}
 			_ = (*w).Wait()
+			*w = nil
 			var err error
 			if *w, err = c.startWorker(ctx); err != nil {
 				return err
@@ -233,7 +252,10 @@ func (c *config) startWorker(ctx context.Context) (*exec.Cmd, error) {
 	cmd := exec.CommandContext(ctx, self, c.args()...)
 	cmd.Env = append(os.Environ(), "TEAM_WORKERS_CHILD=1")
 	cmd.Stderr = os.Stderr
-	return cmd, cmd.Start()
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	return cmd, nil
 }
 
 // read completes the result with what the run and the board have.
@@ -259,7 +281,7 @@ func (r *result) read(ctx context.Context, out io.Writer, resp *sdk.Response, s 
 		return err
 	}
 	r.Shops, r.Facts, r.Entries, r.Cost = output.Shops, len(seen), len(entries), resp.Cost()
-	if r.Counts, err = s.db.Get(ctx, "stocktake:counts").Int(); err != nil {
+	if r.Counts, err = s.db.Get(ctx, countsKey).Int(); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "\n%d shops were counted in %s, with %d facts on the board.\n", r.Shops, r.Took, r.Facts)

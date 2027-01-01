@@ -9,7 +9,13 @@ go run .                                   # 12 shops on 3 workers
 go run . -shops 300 -workers 8 -kill 2s    # a large team
 ```
 
-The model is scripted, so a run costs nothing. Redis runs inside the example, unless you name one with `-redis localhost:6379`.
+The model is scripted, so these cost nothing. For a real one, set its API key and name it:
+
+```bash
+go run . -shops 20 -model claude-haiku-5-5 -max-cost 0.25
+```
+
+`-max-cost` is in USD, and bounds the whole team. Redis runs inside the example, unless you name one with `-redis localhost:6379`.
 
 ## What happens
 

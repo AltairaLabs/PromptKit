@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamhost"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamtest"
@@ -85,11 +86,49 @@ func (b *lockedBuffer) Write(p []byte) (int, error) {
 func TestStocktake(t *testing.T) {
 	out := &lockedBuffer{}
 	got, err := stocktake(t.Context(), out, &config{
-		Shops: 16, Workers: 3, AtOnce: 3, Takes: 60 * time.Millisecond, Kill: 300 * time.Millisecond, Kills: 6})
+		Shops: 16, Workers: 3, AtOnce: 3, Takes: 60 * time.Millisecond, Kill: 300 * time.Millisecond, Kills: 6, MaxCost: 1})
 	require.NoError(t, err, out.String())
 	assert.Equal(t, 16, got.Shops)
 	assert.Equal(t, 16, got.Facts)
 	assert.GreaterOrEqual(t, got.Counts, 16)
 	assert.Positive(t, got.Killed)
 	assert.Greater(t, got.Cost, 16*2*perCall, "two calls of each counter's model at least")
+}
+
+// A job that was lost with the worker that took it is put on the list again, however many jobs of
+// other teams wait there. One that waits is not.
+func TestALostJob(t *testing.T) {
+	q := queue{testStore(t)}
+	board := team.NewBoard(q)
+	require.NoError(t, board.Create(t.Context(), "t", &team.Config{
+		Roles: []team.Role{{Name: "lead"}}, Start: []string{"lead"}, MaxMembers: 1}))
+	due := []team.Due{{Member: "lead-1", Role: "lead"}}
+	require.NoError(t, q.Start(t.Context(), &teamhost.Team{Request: &steps.Request{Key: "t"}}, due))
+	jobs := func() int64 {
+		_, err := q.see(t.Context(), board, "t")
+		require.NoError(t, err)
+		n, err := q.db.LLen(t.Context(), queueKey).Result()
+		require.NoError(t, err)
+		return n
+	}
+	assert.EqualValues(t, 1, jobs(), "it waits")
+	require.NoError(t, q.Wake(t.Context(), "another", due))
+	_, err := q.take(t.Context())
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, jobs(), "the other team's, and this one again")
+}
+
+// A worker that lost its lease neither renews nor gives up the one that the next has.
+func TestALeaseIsItsHolders(t *testing.T) {
+	s := testStore(t)
+	require.NoError(t, s.db.Set(t.Context(), "l", "mine", 0).Err())
+	for _, script := range []*redis.Script{renewIf, giveUpIf} {
+		n, err := script.Run(t.Context(), s.db, []string{"l"}, "theirs", 1000).Int()
+		require.NoError(t, err)
+		assert.Zero(t, n)
+	}
+	assert.Equal(t, "mine", s.db.Get(t.Context(), "l").Val())
+	n, err := giveUpIf.Run(t.Context(), s.db, []string{"l"}, "mine").Int()
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
 }

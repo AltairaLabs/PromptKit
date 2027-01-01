@@ -87,14 +87,14 @@ It returns when the member waits, leaves or ends the team. One conversation can 
 
 A job that comes twice runs once. When it returns an error, do one of two things:
 
-- **`teamhost.ErrHandedBack`**: the job did not begin. Put it back on the queue.
+- **`teamhost.ErrHandedBack`, `ErrPackChanged` or `ErrOtherComposition`**: the job did not begin. Put it back on the queue, for an instance that can run it.
 - **Any other error**: report the member as gone, as in the next step.
 
 ### 6. Look after the team
 
 No process holds the team, so check on it from time to time.
 
-**Report members whose instance is gone.** Give each job a lease that its instance renews. When the lease of a running member has run out, tell the board, and queue the members in the result:
+**Report members whose instance is gone.** Give each job a lease that its instance renews, and cancel the member there when the lease is lost. When the lease of a running member has run out, tell the board, and queue the members in the result:
 
 ```go
 res, err := board.Apply(ctx, id, &team.Command{
@@ -106,7 +106,7 @@ res, err := board.Apply(ctx, id, &team.Command{
 
 The member goes on from its last stored turn. An instance that was only slow can change nothing any more.
 
-**Queue what is due.** Signals to your host can be lost. `board.Due` always has what is due.
+**Queue what is due.** Signals to your host can be lost. `board.Due` always has what is due. Look there for each team, whatever else is on the queue.
 
 **Resume the run** once the team has ended, or at `Request.Deadline` when the step has a timeout:
 
@@ -125,7 +125,7 @@ Your host talks to the team through the board:
 | Give a member a person's message | `team.DoMessage`. `ForTeamMember` does not reach the team |
 | End the team of a run you give up | `team.DoEnd` |
 
-After each of these, queue the members in `Result.Wake` and cancel those in `Result.Stop`. Your host's methods are called only for what members do.
+After each of these, queue the members in `Result.Wake`, cancel those in `Result.Stop`, and resume the run when `Result.End` is set. Your host's methods are called only for what members do, and `Stop` also when the step times out.
 
 An approval can come before the board has the call. It is refused then, and stays refused under that command ID, so use another ID when you try again. The `CallKey` of a held call is the one that its approval was asked for under.
 
