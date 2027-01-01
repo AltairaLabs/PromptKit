@@ -308,7 +308,7 @@ flowchart LR
 - **Waiting costs nothing.** A member that waits makes no model calls until something concerns it: a task, an answer, or a task it gave out being closed.
 - **The team ends** when `team__finish` proposes an output that conforms to `output_schema` and the [gate](#exit-gates), if there is one, passes. The others are stopped then.
 - **A member whose model fails, or that reaches its round limit, is lost.** Its tasks are open again and the team goes on. Losing the lead fails the step.
-- **A team in which everybody waits and nothing can wake anyone** fails with `stage.ErrTeamStalled`. Before that, each member that holds a task is told that it is not closed. If that changes nothing, whoever gave out the task is told who holds it, and can go on without it. Each is told once, until the board changes.
+- **A team in which everybody waits and nothing can wake anyone** fails with `stage.ErrTeamStalled`. Before that, each member that holds a task is told that it is not closed. If that changes nothing, whoever gave out the task is told who holds it, and so is the lead in a team that has one. They are told once for each task and holder. The lead can go on without the task, or retire the holder to open it again.
 
 The members' tools (`team__post`, `team__read`, `team__assign`, `team__finish` and others) are the runtime's. A pack does not list them, and cannot have a tool whose name starts with `team__` next to a team.
 

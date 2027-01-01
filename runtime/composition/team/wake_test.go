@@ -268,7 +268,7 @@ func TestWhoeverMadeTheTaskIsToldBeforeTheTeamStalls(t *testing.T) {
 }
 
 func TestWhoGaveOutTheTaskIsToldToo(t *testing.T) {
-	x := started(t, nil)
+	x := started(t, self) // or the lead is told anyway
 	task := x.post("worker-2", Task, "Check the disk.")
 	x.ok(x.as("lead-1", Command{Kind: DoAssign, Target: "worker-1", Task: task}))
 	x.pause("worker-2")
@@ -282,21 +282,47 @@ func TestWhoGaveOutTheTaskIsToldToo(t *testing.T) {
 	}, x.s.Due())
 }
 
-func TestAMakerIsToldAgainOnceTheBoardChanged(t *testing.T) {
+// A maker that asks its holder what it is waiting for does not keep the team going.
+func TestAMakerIsToldOnceWhateverItPosts(t *testing.T) {
 	x, task := unclosed(t, nil, "lead-1")
 	x.pause("worker-1")
 	x.start("lead-1")
 	x.post("lead-1", Question, "What does it take?")
 	x.pause("lead-1")
-	assert.Equal(t, []Event{{Kind: EventUnclosed, Post: task}}, x.start("worker-1").Events, "its holder first")
-	x.pause("worker-1")
-	assert.Equal(t, []Event{{Kind: EventUnclosed, Post: task, Holder: "worker-1"}}, x.start("lead-1").Events)
-	assert.Equal(t, EndStalled, x.pause("lead-1").End.Kind)
+	assert.Equal(t, []Event{{Kind: EventUnclosed, Post: task}}, x.start("worker-1").Events, "the board has changed")
+	assert.Equal(t, EndStalled, x.pause("worker-1").End.Kind)
 }
 
-func TestAMakerThatHoldsTheTaskIsNotToldTwice(t *testing.T) {
-	x, _ := unclosed(t, nil, "worker-1")
-	assert.Equal(t, EndStalled, x.pause("worker-1").End.Kind)
+func TestAMakerIsToldOfTheNextHolder(t *testing.T) {
+	x, task := unclosed(t, nil, "lead-1")
+	x.pause("worker-1")
+	x.start("lead-1")
+	x.ok(x.as("lead-1", Command{Kind: DoRetire, Target: "worker-1"}))
+	x.pause("lead-1")
+	x.start("worker-2")
+	x.ok(x.as("worker-2", Command{Kind: DoClaim, Target: task}))
+	x.pause("worker-2")
+	x.start("worker-2")
+	x.pause("worker-2")
+	assert.Equal(t, []Event{{Kind: EventUnclosed, Post: task, Holder: "worker-2"}}, x.start("lead-1").Events)
+}
+
+func TestAHolderThatMadeTheTask(t *testing.T) {
+	x, task := unclosed(t, nil, "worker-1")
+	x.pause("worker-1")
+	assert.Equal(t, []Event{{Kind: EventUnclosed, Post: task, Holder: "worker-1"}}, x.start("lead-1").Events)
+
+	x, _ = unclosed(t, self, "worker-1")
+	assert.Equal(t, EndStalled, x.pause("worker-1").End.Kind, "there is no lead to tell")
+}
+
+// A worker that made the task can neither retire its holder nor finish: the lead is told too.
+func TestTheLeadIsToldOfATaskAWorkerMade(t *testing.T) {
+	x, task := unclosed(t, nil, "worker-2")
+	x.pause("worker-1")
+	for _, id := range []string{"lead-1", "worker-2"} {
+		assert.Equal(t, []Event{{Kind: EventUnclosed, Post: task, Holder: "worker-1"}}, x.start(id).Events, id)
+	}
 }
 
 func TestTheMakerOfTheTaskHasLeft(t *testing.T) {

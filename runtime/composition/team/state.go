@@ -29,7 +29,7 @@ const (
 	EntryTask        EntryKind = "task"        // Target is now Outcome, held by Member
 	EntryOffered     EntryKind = "offered"     // the task Target, to Member
 	EntryReminded    EntryKind = "reminded"    // Member, of the tasks it holds
-	EntryWarned      EntryKind = "warned"      // Member, of tasks it gave that others hold
+	EntryWarned      EntryKind = "warned"      // Member, of the task Target that its holder has not closed
 	EntryEvent       EntryKind = "event"       // Event, for Member
 	EntryTold        EntryKind = "told"        // Member, of all its events
 	EntryCall        EntryKind = "call"        // Call, by Member
@@ -89,7 +89,6 @@ type member struct {
 	waiting      int      // for decisions on calls it made
 	told         int      // the number of posts there were when it was last told anything
 	reminded     int      // changes when it was last reminded of its tasks, -1 before that
-	warned       int      // and when it was last told of those it gave that others have not closed
 }
 
 func (m *member) due() Due { return Due{Member: m.ID, Role: m.Role, Number: m.Number} }
@@ -112,10 +111,11 @@ func messages(events []Event) []string {
 
 // task is what the rules know of a task post besides its status and holder.
 type task struct {
-	assigners []string        // who gave it to a holder, so far
-	reopened  bool            // its holder left
-	offered   map[string]bool // members told that it is open, since it last was
-	last      string          // the last one of them
+	assigners []string           // who gave it to a holder, so far
+	reopened  bool               // its holder left
+	offered   map[string]bool    // members told that it is open, since it last was
+	last      string             // the last one of them
+	warned    map[[2]string]bool // who was told that who holds it has not closed it
 }
 
 // call is a Call and who made it.
@@ -252,9 +252,9 @@ func (s *State) take(e *Entry) error {
 			tasks: map[string]*task{}, calls: map[string]*call{}, done: map[string]*Done{},
 		}
 	case EntryAdded, EntryStarted, EntryPaused, EntryInterrupted, EntryHandedBack, EntryLeft,
-		EntryEvent, EntryTold, EntryReminded, EntryWarned:
+		EntryEvent, EntryTold, EntryReminded:
 		s.takeMember(e)
-	case EntryPosted, EntryCorrected, EntryWithdrawn, EntryTask, EntryOffered:
+	case EntryPosted, EntryCorrected, EntryWithdrawn, EntryTask, EntryOffered, EntryWarned:
 		s.takeBoard(e)
 	case EntryCall:
 		s.takeCall(e)
@@ -283,7 +283,7 @@ func (s *State) take(e *Entry) error {
 func (s *State) takeMember(e *Entry) {
 	if e.Kind == EntryAdded {
 		s.byRole[e.Role]++
-		m := &member{Member: Member{ID: e.Member, Role: e.Role, Status: MemberDue}, reminded: -1, warned: -1}
+		m := &member{Member: Member{ID: e.Member, Role: e.Role, Status: MemberDue}, reminded: -1}
 		s.members, s.member[m.ID] = append(s.members, m), m
 		return
 	}
@@ -316,8 +316,6 @@ func (s *State) takeMember(e *Entry) {
 		m.events, m.told = nil, len(s.posts)
 	case EntryReminded:
 		m.reminded = s.changes
-	case EntryWarned:
-		m.warned = s.changes
 	}
 }
 
@@ -368,7 +366,7 @@ func (s *State) takeBoard(e *Entry) {
 			m.posts++
 		}
 		if post.Type == Task {
-			s.tasks[post.ID] = &task{offered: map[string]bool{}}
+			s.tasks[post.ID] = &task{offered: map[string]bool{}, warned: map[[2]string]bool{}}
 			s.open = append(s.open, post.ID)
 		}
 	case EntryCorrected:
@@ -384,6 +382,9 @@ func (s *State) takeBoard(e *Entry) {
 		t := s.tasks[e.Target]
 		t.offered[e.Member], t.last = true, e.Member
 		return // the board has not changed
+	case EntryWarned:
+		s.tasks[e.Target].warned[[2]string{e.Member, s.post[e.Target].Holder}] = true
+		return
 	}
 	s.changes++
 }
@@ -401,7 +402,7 @@ func (s *State) takeTask(e *Entry) {
 		m.tasks = append(m.tasks, post.ID)
 	}
 	if e.Outcome == TaskOpen {
-		*t = task{reopened: true, offered: map[string]bool{}, assigners: t.assigners}
+		*t = task{reopened: true, offered: map[string]bool{}, assigners: t.assigners, warned: t.warned}
 		s.open = append(s.open, post.ID)
 	}
 	if e.Author != nil && !slices.Contains(t.assigners, e.Author.ID) {

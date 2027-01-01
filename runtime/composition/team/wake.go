@@ -154,48 +154,36 @@ func (s *State) remind() bool {
 	return told
 }
 
-// warn tells whoever gave a task that its holder, which was reminded, has not closed it, unless
-// the board is as it was when they were last told. They may be able to go on without it.
+// warn tells whoever gave a task, and the lead if there is one, that its holder, which was
+// reminded, has not closed it: once for each task and holder. They may be able to go on without it.
 func (s *State) warn() bool {
 	told := false
-	for _, m := range s.members {
-		left := s.heldFor(m)
-		if m.warned == s.changes || len(left) == 0 {
-			continue
+	for _, holder := range s.members {
+		for _, id := range slices.Clone(holder.tasks) {
+			for _, to := range s.concerned(id) {
+				if to == holder.ID || s.tasks[id].warned[[2]string{to, holder.ID}] {
+					continue
+				}
+				s.emit(&Entry{Kind: EntryWarned, Target: id, Member: to})
+				s.event(to, &Event{Kind: EventUnclosed, Post: id, Holder: holder.ID})
+				told = true
+			}
 		}
-		s.emit(&Entry{Kind: EntryWarned, Member: m.ID})
-		for _, p := range left {
-			s.event(m.ID, &Event{Kind: EventUnclosed, Post: p.ID, Holder: p.Holder})
-		}
-		told = true
 	}
 	return told
 }
 
-// heldFor are the tasks that m gave and others hold.
-func (s *State) heldFor(m *member) []*Post {
-	var held []*Post
-	for _, holder := range s.members {
-		for _, id := range holder.tasks {
-			if holder != m && slices.Contains(s.givers(id), m.ID) {
-				held = append(held, s.post[id])
-			}
-		}
+// concerned are who made a task or gave it out, and the lead, as far as they are in the team.
+func (s *State) concerned(id string) []string {
+	by := append([]string{s.post[id].Author.ID}, s.tasks[id].assigners...)
+	if s.cfg.Organize != OrganizeSelf {
+		by = append(by, s.members[0].ID)
 	}
-	return held
-}
-
-// givers are who made a task or gave it out and are still in the team, or else its lead, if it has
-// one.
-func (s *State) givers(id string) []string {
 	var ids []string
-	for _, by := range append([]string{s.post[id].Author.ID}, s.tasks[id].assigners...) {
-		if m := s.member[by]; m != nil && m.inTeam() {
-			ids = append(ids, by)
+	for _, one := range by {
+		if m := s.member[one]; m != nil && m.inTeam() && !slices.Contains(ids, one) {
+			ids = append(ids, one)
 		}
-	}
-	if len(ids) == 0 && s.cfg.Organize != OrganizeSelf {
-		ids = []string{s.members[0].ID}
 	}
 	return ids
 }
