@@ -368,35 +368,9 @@ Package `teamtest` checks a store of your own with `RunConversations`. Delete a 
 
 #### Members on many instances
 
-With `WithTeamHost`, the members run on instances of your own, and the step holds no process while they work. Each instance opens the same composition of the same pack, with the same board and conversations, or others that share their storage:
+With `sdk.WithTeamHost`, any instance that has the pack can run any member, and the step holds no process while they work. It is in `PendingSteps()`, as a step is that [runs elsewhere](#running-steps-elsewhere), and `Resume` goes on once the team has ended. What an instance needs to run a member comes from the board, the member's stored conversation and the pack, so a member goes on elsewhere when its instance is gone. With `sdk.WithTeamLedger`, `MaxCostUSD` bounds the run with all members, wherever they run.
 
-```go
-conv, err := sdk.OpenComposition("app.pack.json", "investigate",
-    sdk.WithTeam(board, sdk.WithTeamConversations(store), sdk.WithTeamHost(host)))
-
-resp, err := conv.Send(ctx, input) // resp.PendingSteps() has the team
-// on any instance, for each member that host was told is due:
-result, err := conv.RunTeamMember(ctx, &teamhost.Job{Team: team, Member: due})
-// once the team has ended:
-resp, err = conv.Resume(ctx)
-```
-
-Your `teamhost.Host` is told of the team (`Start`), of members that are due (`Wake`), of members to cancel (`Stop`) and of the end (`Ended`). Put each due member on a queue as a `Job`, which can be stored as JSON. `Request.Caller` is not in it: set it again before you run the job. `Wake`, `Stop` and `Ended` tell you what members did. After a command of your own, act on the `Wake`, `Stop` and `End` of its `team.Result`. Signals can be lost or repeated. `Board.Due` always has what is due, and a job that comes twice runs once.
-
-No process holds the team, so these are yours to do:
-
-- **Limit how many members run at once.** `TeamConcurrency` does not apply.
-- **Report a member whose instance is gone** with `team.DoGone` and the number of that start, `job.Member.Number + 1`. Do so before you run its job again, which does nothing otherwise. The member is then due again, and goes on from its last stored turn. An instance that was only slow can change nothing any more.
-- **Resume the run at `Request.Deadline`**, when the step has a timeout. The step then ends the team.
-- **Decide held calls on the board**, with `Board.Held` and `team.DoDecide`. They are not in `PendingTools()`. The `CallKey` of a held call is the one its approval was asked for under.
-- **Pass on people's messages** with `team.DoMessage`. `ForTeamMember` does not reach the team.
-- **End the team of a run you give up** with `team.DoEnd`.
-
-An instance whose pack file differs refuses the job with `teamhost.ErrPackChanged`, and one that opened another composition than `Team.Composition` with `teamhost.ErrOtherComposition`. The member stays due. An agent that a member asks cannot wait for an approval there: the member is told that its call failed.
-
-**Cost.** Add `sdk.WithTeamLedger(ledger)` to share one cost between all instances. `MaxCostUSD` then bounds the run with the members of all its teams, wherever they run, and the run has what its teams cost. Steps that run beside a team count its cost once it has ended. A `teamhost.Ledger` is charged after each model call. When it returns an error that matches `limits.ErrBudgetExhausted`, the team ends, so you can apply a limit of your own there. To pause the team instead, close the `HandBack` channels described below and hand out no more of its jobs until you have decided. Without a ledger, each start of a member has `MaxCostUSD` for itself, and its cost is only in what `RunTeamMember` returns. Package `teamtest` checks a ledger of your own with `RunLedger`.
-
-**Shutdown.** Give each `Job` a `HandBack` channel, and close it when the instance is to stop. The member finishes the round it is in, tool calls included, is stored and is due again. Another instance goes on with it, and nothing is done twice. A member that was given news at that moment, or whose gate runs, takes one more round first. A job that is taken after the channel was closed returns `teamhost.ErrHandedBack`: keep it, because its member is still due. Cancel the context of `RunTeamMember` to cut a member off at once, and report it with `team.DoGone`.
+[Run a team on many instances](/sdk/how-to/interop/run-teams-on-many-instances/) has the steps.
 
 The [team example](https://github.com/AltairaLabs/PromptKit/tree/main/sdk/examples/team) has a lead and two investigators, a gate, and a call that a person asks about before approving it.
 

@@ -1,0 +1,5 @@
+{
+  "type": "object",
+  "required": ["shops"],
+  "properties": { "shops": { "type": "integer", "description": "How many shops were counted." } }
+}
