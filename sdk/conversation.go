@@ -199,6 +199,14 @@ type Conversation struct {
 	// workflow, by every state's conversation (withToolOfferHistory).
 	offerHistory *stage.ToolOfferHistory
 
+	// agentDecisions are the decisions on held calls of agents, by the ID of the call to
+	// the agent. Guarded by agentMu.
+	agentMu        sync.Mutex
+	agentDecisions map[string][]agentDecision
+	agentTurn      int      // counts the turns, for decisions that come after theirs was given up
+	agentDeciding  underWay // the decisions that are being made
+	agentsGoOn     underWay // the calls of continueAgents
+
 	// shared counts who uses the capabilities and the MCP servers: this conversation and its
 	// forks.
 	shared *sharedUse
@@ -1027,6 +1035,7 @@ func (c *Conversation) buildPipelineConfig(
 		SystemPromptSuffix:    c.preloadedSkillInstructions,
 		RequestMessages:       c.requestMessages(),
 		ApprovalGate:          c.newApprovalGate(),
+		KeepHold:              c.keepAgentHold,
 		ApprovalChecker:       c.needsApproval,
 		StepHoldRecorder:      stepHoldRecorder{c},
 		StepExecutor:          c.config.stepExecutor,
@@ -1574,30 +1583,46 @@ func (c *Conversation) splitSuspendedTools(
 ) {
 	for i := range pending {
 		pt := &pending[i]
-		if held, ok := c.heldTool(ctx, pt); ok {
-			resp.pendingTools = append(resp.pendingTools, held)
+		if held, ok := c.heldTools(ctx, pt); ok {
+			resp.pendingTools = append(resp.pendingTools, held...)
 			continue
 		}
 		resp.clientTools = append(resp.clientTools, buildPendingClientToolFromExecution(pt))
 	}
 }
 
-// heldTool reports whether a suspended call is an OnToolAsync approval hold,
-// and the hold as Response.PendingTools reports it.
-func (c *Conversation) heldTool(ctx context.Context, pt *tools.PendingToolExecution) (PendingTool, bool) {
+// heldTools reports whether a suspended call is an OnToolAsync approval hold, or a call to an
+// agent whose own calls are, and the holds as Response.PendingTools reports them.
+func (c *Conversation) heldTools(ctx context.Context, pt *tools.PendingToolExecution) ([]PendingTool, bool) {
+	if hold := agentHoldOf(pt.PendingInfo); hold != nil {
+		held := make([]PendingTool, len(hold.calls)) // keepAgentHold has kept them
+		for i, call := range hold.calls {
+			held[i] = pendingTool(call)
+		}
+		return held, true
+	}
 	held, ok := c.heldApproval(ctx, pt.CallID)
 	if !ok {
-		return PendingTool{}, false
+		return nil, false
 	}
-	return PendingTool{
+	tool := pendingTool(held)
+	tool.Member, tool.Step = pt.Member, pt.Step
+	return []PendingTool{tool}, true
+}
+
+// pendingTool is a held call as Response.PendingTools reports it.
+func pendingTool(held *sdktools.PendingToolCall) PendingTool {
+	tool := PendingTool{
 		ID:        held.ID,
 		Name:      held.Name,
 		Arguments: held.Arguments,
 		Reason:    held.Reason,
 		Message:   held.Message,
-		Member:    pt.Member,
-		Step:      pt.Step,
-	}, true
+	}
+	if held.Agent != nil {
+		tool.Agent, tool.AgentCall = held.Agent.Name, held.Agent.Call
+	}
+	return tool
 }
 
 // heldApproval reports whether callID is a HITL approval hold in the pending
@@ -2295,6 +2320,9 @@ func (c *Conversation) end(complete bool) (bool, error) {
 	// Outside c.mu: both steps wait on work that may call back into the
 	// conversation (a pipeline stage, or a subscriber draining the bus).
 	c.awaitPipelines()
+	if executor := c.agentExecutor(); executor != nil {
+		executor.waiting.forgetCaller(convID)
+	}
 	c.closeAudioMonitor()
 	c.endTrace(convID, busRef != nil && busRef.release())
 	return true, err

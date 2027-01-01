@@ -639,6 +639,11 @@ func (c *Conversation) ResolveToolWithArgs(
 	if !ok {
 		return nil, sdktools.ErrPendingAlreadyResolved
 	}
+	if peek.Agent != nil {
+		return c.decideForAgent(ctx, peek, func(agent *Conversation) (*sdktools.ToolResolution, error) {
+			return agent.ResolveToolWithArgs(ctx, peek.Agent.Held.ID, overrides)
+		})
+	}
 	if awaitErr := c.discardIfNotAwaited(ctx, id); awaitErr != nil {
 		return nil, awaitErr
 	}
@@ -782,10 +787,19 @@ func (c *Conversation) RejectTool(ctx context.Context, id, reason string) (*sdkt
 	if c.pendingStore == nil {
 		return nil, fmt.Errorf("no pending tools")
 	}
-	if err := c.discardIfNotAwaited(ctx, id); err != nil {
+	peek, ok, err := c.pendingStore.Get(ctx, c.ID(), id)
+	if err != nil {
 		return nil, err
 	}
-	_, ok, err := c.pendingStore.Claim(ctx, c.ID(), id)
+	if ok && peek.Agent != nil {
+		return c.decideForAgent(ctx, peek, func(agent *Conversation) (*sdktools.ToolResolution, error) {
+			return agent.RejectTool(ctx, peek.Agent.Held.ID, reason)
+		})
+	}
+	if awaitErr := c.discardIfNotAwaited(ctx, id); awaitErr != nil {
+		return nil, awaitErr
+	}
+	_, ok, err = c.pendingStore.Claim(ctx, c.ID(), id)
 	if err != nil {
 		return nil, err
 	}
@@ -827,6 +841,9 @@ func (c *Conversation) Continue(ctx context.Context) (*Response, error) {
 	history, err := c.settlementHistory(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if waits, agentErr := c.continueAgents(ctx, history, startTime); waits != nil || agentErr != nil {
+		return waits, agentErr
 	}
 	// The continued round's skills selection and tools, as Resume's.
 	c.selectHeldTurnSkills(ctx, history)

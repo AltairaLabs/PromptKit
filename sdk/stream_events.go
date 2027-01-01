@@ -139,8 +139,9 @@ func dispatchStreamEvents(handler StreamEventHandler, chunk *StreamChunk) {
 	case ChunkDone:
 		// A call held for approval leaves the turn paused, not done.
 		if chunk.Message != nil {
-			for _, held := range chunk.Message.PendingTools() {
-				handler(ToolApprovalEvent{Tool: held})
+			held := chunk.Message.PendingTools()
+			for i := range held {
+				handler(ToolApprovalEvent{Tool: held[i]})
 			}
 		}
 		handler(StreamDoneEvent{Response: chunk.Message})

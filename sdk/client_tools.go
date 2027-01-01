@@ -478,6 +478,9 @@ func (c *Conversation) Resume(ctx context.Context) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	if waits, agentErr := c.continueAgents(ctx, history, startTime); waits != nil || agentErr != nil {
+		return waits, agentErr
+	}
 	// The held turn's skills selection, for a conversation reopened on it.
 	c.selectHeldTurnSkills(ctx, history)
 	// The resumed round's tools: any host tool registered since Open, or
@@ -549,12 +552,8 @@ func (c *Conversation) ResumeStream(ctx context.Context) <-chan StreamChunk {
 			sendFinalErrorChunk(ctx, ch, StreamChunk{Error: err})
 			return
 		}
-		c.selectHeldTurnSkills(ctx, history)
-		c.refreshTools()
-		c.renderAgain()
-		toolMsgs, err := c.buildToolResultMessagesFrom(ctx, history)
-		if err != nil {
-			sendFinalErrorChunk(ctx, ch, StreamChunk{Error: err})
+		toolMsgs, ended := c.resumedMessages(ctx, history, startTime, ch)
+		if ended {
 			return
 		}
 
@@ -581,6 +580,24 @@ func (c *Conversation) ResumeStream(ctx context.Context) <-chan StreamChunk {
 	}()
 
 	return ch
+}
+
+// resumedMessages are the results ResumeStream goes on with. ended reports that the stream is
+// over: an agent waits still, or there is nothing to go on with.
+func (c *Conversation) resumedMessages(
+	ctx context.Context, history []types.Message, startTime time.Time, ch chan<- StreamChunk,
+) (toolMsgs []types.Message, ended bool) {
+	if c.streamAgents(ctx, history, startTime, ch) {
+		return nil, true
+	}
+	c.selectHeldTurnSkills(ctx, history)
+	c.refreshTools()
+	c.renderAgain()
+	toolMsgs, err := c.buildToolResultMessagesFrom(ctx, history)
+	if err != nil {
+		sendFinalErrorChunk(ctx, ch, StreamChunk{Error: err})
+	}
+	return toolMsgs, err != nil
 }
 
 // buildToolResultMessagesFrom pops all resolved tool results and builds
@@ -1117,6 +1134,7 @@ func callsOfLastAssistant(history []types.Message) map[string]bool {
 // for calls the current turn never made, or, where a provider reuses call ids
 // (call_0, call_1, ...), in place of the real answer.
 func (c *Conversation) discardAbandonedResolutions() {
+	c.discardAgentHolds()
 	if c.resolvedStore == nil {
 		return
 	}

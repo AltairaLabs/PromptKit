@@ -16,6 +16,7 @@ type LocalAgentExecutor struct {
 	members map[string]Agent
 	calls   *agentCalls // nil when each member has one conversation
 	shared  keyedLocks  // by member, for those
+	waiting waitingAgents
 }
 
 // NewLocalAgentExecutor creates an executor that routes tool calls to local agents.

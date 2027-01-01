@@ -19,7 +19,6 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/mock"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
-	sdktools "github.com/AltairaLabs/PromptKit/sdk/v2/tools"
 )
 
 // agentModel serves every agent of a pack: say answers a request by its agent's system prompt.
@@ -325,29 +324,22 @@ func TestAgentCalls_AWorkflow(t *testing.T) {
 	assert.Equal(t, "three", worker[2][4])
 }
 
-// Until an agent's questions can be passed on, one that waits for an answer fails its call.
-func TestAgentCalls_AnAgentThatWaits(t *testing.T) {
+// An agent that waits for a client to run a tool fails its call: only approvals are passed on.
+func TestAgentCalls_AnAgentThatWaitsForAClient(t *testing.T) {
 	mustEnd(t)
-	model := newAgentModel(func(system string, texts []string) (string, []types.MessageToolCall, error) {
-		switch {
-		case system != "You delegate.":
-			return "", []types.MessageToolCall{{ID: "l", Name: "lookup", Args: json.RawMessage(`{"id":"1"}`)}}, nil
-		case len(texts) == 1:
-			return "", []types.MessageToolCall{asks("a", map[string]any{"query": "one"})}, nil
-		}
-		return "Done.", nil, nil
-	})
-	sess := openAgents(t, model)
-	sess.Members()["worker"].(*Conversation).OnToolAsync("lookup",
-		func(map[string]any) sdktools.PendingResult {
-			return sdktools.PendingResult{Reason: "ask", Message: "May I?"}
-		},
-		func(map[string]any) (any, error) { return "found", nil })
+	pack := strings.Replace(presentingAgentsPackJSON, `"description": "Look up an order",`,
+		`"description": "Look up an order", "mode": "client",`, 1)
+	model := heldAgents([]types.MessageToolCall{asks("a", map[string]any{"query": "one"})},
+		[]types.MessageToolCall{looks("x", "7")})
+	sess, err := OpenMultiAgent(writeWorkflowTestPack(t, pack), WithProvider(model), WithSkipSchemaValidation())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sess.Close() })
+	sess.Members()["worker"].(*Conversation).DeferClientTool("lookup")
 	resp, err := sess.Send(t.Context(), "go")
 	require.NoError(t, err)
 	results := toolResultsOf(resp.TurnMessages())
 	require.Len(t, results, 1)
-	assert.Equal(t, "agent worker waits for an answer to a tool call, which its caller cannot give", results[0].Error)
+	assert.Equal(t, "agent worker waits for an answer to a tool call, which its caller cannot pass on", results[0].Error)
 	assert.InDelta(t, 0.03, resp.Cost(), 1e-9)
 }
 

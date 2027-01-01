@@ -245,8 +245,8 @@ var _ = mxRegister(&mxFeature{
 		assert.Zero(t, rec.approved, "the held call did not run")
 	},
 	notApplicable: map[string]string{
-		"MultiAgentSession.Send, member round": "the call to the agent fails: its caller cannot answer for it " +
-			"(TestAgentCalls_AnAgentThatWaits, sdk/multi_agent_calls_test.go)",
+		"MultiAgentSession.Send, member round": "the conversation that asked the agent has the held call, and " +
+			"decides it (TestAgentApproval, sdk/agent_approvals_test.go)",
 	},
 })
 

@@ -1,6 +1,7 @@
 package agui
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -761,7 +762,8 @@ func (st *runState) runFinished(resp *sdk.Response) *aguievents.RunFinishedEvent
 		return aguievents.NewRunFinishedEventWithOptions(threadID, runID, opts...)
 	}
 	interrupts := make([]aguitypes.Interrupt, len(held), len(held)+len(unfinished))
-	for i, pt := range held {
+	for i := range held {
+		pt := &held[i]
 		reason := pt.Reason
 		if reason == "" {
 			reason = interruptReasonToolCall
@@ -770,7 +772,7 @@ func (st *runState) runFinished(resp *sdk.Response) *aguievents.RunFinishedEvent
 			ID:         pt.ID,
 			Reason:     reason,
 			Message:    pt.Message,
-			ToolCallID: pt.ID,
+			ToolCallID: cmp.Or(pt.AgentCall, pt.ID), // the one the client knows
 		}
 	}
 	for _, step := range unfinished {

@@ -269,6 +269,14 @@ type PendingTool struct {
 	// [ForTeamMember] has a message reach the member before the call is decided.
 	Member string
 	Step   string
+
+	// Agent is the agent that made the call, when it was one the conversation asked in this
+	// process ([OpenMultiAgent]), and empty otherwise. The call is decided like any other, on the
+	// conversation that asked: [Conversation.Continue] then has the agent go on first.
+	Agent string
+
+	// AgentCall is the ID of the conversation's own call to that agent.
+	AgentCall string
 }
 
 // ClientTools returns client tools awaiting fulfillment by the caller.

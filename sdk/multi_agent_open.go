@@ -43,7 +43,7 @@ func OpenMultiAgent(packPath string, opts ...Option) (*MultiAgentSession, error)
 		return nil, fmt.Errorf("failed to open entry agent %q: %w", p.Agents.Entry, err)
 	}
 
-	return &MultiAgentSession{entry: entry, members: members, calls: localExec.calls}, nil
+	return &MultiAgentSession{entry: entry, members: members, calls: localExec.calls, agents: localExec}, nil
 }
 
 // Send sends a message through the entry agent.

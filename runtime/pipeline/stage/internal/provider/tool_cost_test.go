@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -81,4 +82,30 @@ func TestToolCost_OfALoggedCall(t *testing.T) {
 	require.NoError(t, out.Err)
 	assert.NotNil(t, out.Results[0].CostInfo)
 	assert.InDelta(t, 1, tt.CumulativeCost, 1e-9)
+}
+
+// KeepHold is given a call that its executor left pending, and can have it fail instead.
+func TestKeepHold(t *testing.T) {
+	for _, refused := range []error{nil, errors.New("the store is full")} {
+		turn, _ := callingTurn(t, nil, func(context.Context, tools.ToolCall) {})
+		var kept []string
+		turn.r.Config.KeepHold = func(_ context.Context, callID string, info *tools.PendingToolInfo) error {
+			require.NotNil(t, info)
+			kept = append(kept, callID)
+			return refused
+		}
+		out := turn.RunRound(t.Context(), []types.MessageToolCall{
+			{ID: "l", Name: "later", Args: json.RawMessage(`{}`)}, {ID: "k", Name: "lookup", Args: json.RawMessage(`{}`)},
+		}, RoundRef{Round: 1})
+		require.NoError(t, out.Err)
+		assert.Equal(t, []string{"l"}, kept, "only the pending one")
+		if refused == nil {
+			require.Len(t, out.Pending, 1)
+			assert.Len(t, out.Results, 1)
+			continue
+		}
+		assert.Empty(t, out.Pending)
+		require.Len(t, out.Results, 2)
+		assert.Equal(t, "the store is full", out.Results[0].ToolResult.Error)
+	}
 }

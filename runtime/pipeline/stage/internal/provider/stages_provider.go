@@ -345,6 +345,12 @@ type ProviderConfig struct {
 	// about such a call instead of the gate, so that no hold is recorded for it.
 	ApprovalGate tools.ApprovalGate
 
+	// KeepHold, when set, is given each call that its executor left pending, before the
+	// turn ends on it, to keep what has to be decided. A call it returns an error for
+	// has failed with that error, and is not waited for. callID is the one the call is
+	// answered by.
+	KeepHold func(ctx context.Context, callID string, info *tools.PendingToolInfo) error
+
 	// CallRate, when set, is the window ToolPolicy.MaxCallsPerMinute counts
 	// calls in. Share one across the stages of a conversation. The stage
 	// counts each call it runs, immediately before running it. It does not count a
@@ -684,6 +690,7 @@ func (s *ProviderStage) runner() *ToolRunner {
 	if s.config != nil {
 		cfg = ToolRunnerConfig{
 			ApprovalGate:    s.config.ApprovalGate,
+			KeepHold:        s.config.KeepHold,
 			ApprovalChecker: s.config.ApprovalChecker,
 			HeldCallID:      s.config.HeldCallID,
 			Caller:          s.config.Caller,

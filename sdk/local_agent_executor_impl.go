@@ -3,11 +3,10 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"slices"
 	"time"
 
-	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -34,7 +33,7 @@ func (e *LocalAgentExecutor) Execute(
 	if err != nil {
 		return nil, err
 	}
-	return result.Content, nil
+	return result.Content, nil // it never waits: nobody is known who could decide
 }
 
 // ExecuteAsync is ExecuteCallAsync for a caller that is not known: each call begins a
@@ -59,9 +58,11 @@ type agentArgs struct {
 // calling conversation's Response lists them, and its tool result keeps them as metadata.
 // What the member's model calls cost is the call's cost, also when it failed.
 //
-// It implements tools.AsyncCallExecutor, the entry point the tool registry prefers, and never
-// suspends a call: a member that waits for an approval fails it. A result returned with an error
-// has the cost only.
+// It implements tools.AsyncCallExecutor, the entry point the tool registry prefers. When a tool
+// call of the member waits for an approval, so does the call to the member: the calling
+// conversation has the member's call in [Response.PendingTools]. A result returned with an error
+// has the cost only, and nobody has an approval to decide of a caller that is not known, or is a
+// composition: the call fails.
 func (e *LocalAgentExecutor) ExecuteCallAsync(
 	ctx context.Context, descriptor *tools.ToolDescriptor, call tools.ToolCall,
 ) (*tools.ToolExecutionResult, error) {
@@ -81,52 +82,113 @@ func (e *LocalAgentExecutor) ExecuteCallAsync(
 
 	// If the caller's context has no deadline, wrap with a default timeout
 	// to prevent member agent calls from hanging indefinitely.
-	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, defaultAgentSendTimeout)
-		defer cancel()
-	}
+	ctx, cancel := withAgentTimeout(ctx)
+	defer cancel()
 
-	reply := map[string]string{}
-	if hasConversations(agent) {
-		conv, id, done, err := e.conversation(ctx, name, agent, &call.Origin, args.Conversation)
-		if err != nil {
-			return nil, fmt.Errorf("agent %s failed: %w", name, err)
-		}
-		defer done()
-		agent = conv
-		if id != "" {
-			reply[agentConversationID] = id
-		}
+	turn, done, err := e.begin(ctx, name, agent, &call.Origin, args.Conversation, false)
+	if err != nil {
+		return nil, fmt.Errorf("agent %s failed: %w", name, err)
 	}
-	before := len(messagesOf(ctx, agent))
-	resp, err := agent.Send(ctx, args.Query)
+	defer done()
+	before := len(messagesOf(ctx, turn.agent))
+	resp, err := turn.agent.Send(ctx, args.Query)
 	if err != nil {
 		return &tools.ToolExecutionResult{
-			Status: tools.ToolStatusFailed, Error: err.Error(), Cost: failedCost(ctx, agent, before, err),
+			Status: tools.ToolStatusFailed, Error: err.Error(), Cost: failedCost(ctx, turn.agent, before, err),
 		}, fmt.Errorf("agent %s failed: %w", name, err)
 	}
-	if e.calls != nil && len(resp.PendingTools())+len(resp.ClientTools()) > 0 {
-		return &tools.ToolExecutionResult{Status: tools.ToolStatusFailed, Cost: resp.cost()},
-			fmt.Errorf("agent %s waits for an answer to a tool call, which its caller cannot give", name)
+	return turn.result(ctx, resp)
+}
+
+// agentTurn is a turn of an agent for a caller.
+type agentTurn struct {
+	executor *LocalAgentExecutor
+	name     string
+	agent    Agent  // the conversation it runs on
+	id       string // that it can be gone on with by, or empty for the agent's own
+	key      string // of it among those that wait
+	caller   string
+	// passesOn reports whether the caller can be given the agent's calls to decide.
+	passesOn bool
+}
+
+// begin returns a turn of an agent on the conversation a call to it runs on, its alone until
+// done is called. For a decision that is the one the agent waits in. Another call is refused
+// then: it would give up what the agent waits for.
+func (e *LocalAgentExecutor) begin(
+	ctx context.Context, name string, agent Agent, origin *tools.CallOrigin, known string, decision bool,
+) (turn *agentTurn, done func(), err error) {
+	scope := callScope(origin)
+	turn = &agentTurn{executor: e, name: name, agent: agent, caller: scope}
+	// A composition cannot decide for an agent, nor can a caller that is not known.
+	turn.passesOn = scope != "" && origin.StepAttempt == "" && conversationOf(agent) != nil
+	if !hasConversations(agent) {
+		return turn, func() {}, nil
 	}
-	reply[agentToolResultResponse] = resp.Text()
+	var unlock func()
+	turn.key = e.key(scope, name, known)
+	switch open := e.waiting.openAt(turn.key); {
+	case e.calls == nil:
+		unlock, err = e.shared.lock(ctx, name)
+	case decision && open != nil:
+		turn.agent, turn.id = open, known
+		unlock, err = e.calls.busy.lock(ctx, turn.key)
+	default:
+		turn.agent, turn.id, unlock, err = e.calls.begin(ctx, scope, name, agent, known)
+		turn.key = e.key(scope, name, turn.id)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	done = func() {
+		if e.calls != nil && Agent(e.waiting.openAt(turn.key)) != turn.agent {
+			_ = turn.agent.Close() // the call has its answer
+		}
+		unlock()
+	}
+	if !decision && e.waiting.has(turn.key) {
+		done()
+		return nil, nil, errors.New("it waits for an approval in that conversation, and cannot be asked more until then")
+	}
+	return turn, done, nil
+}
+
+// key names the conversation id that a caller has with an agent, or the agent's own, which is
+// the same for all callers.
+func (e *LocalAgentExecutor) key(scope, name, id string) string {
+	if e.calls == nil {
+		return name
+	}
+	return scope + "/" + id
+}
+
+// result is what came of the turn: the agent's answer, or its calls that wait for an approval.
+// An agent that waits for a client fails its call, and so does one that waits for anything when
+// its caller cannot decide.
+func (t *agentTurn) result(ctx context.Context, resp *Response) (*tools.ToolExecutionResult, error) {
+	waits := len(resp.PendingTools()) > 0
+	if len(resp.ClientTools()) > 0 || waits && !t.passesOn {
+		return &tools.ToolExecutionResult{Status: tools.ToolStatusFailed, Cost: resp.cost()},
+			fmt.Errorf("agent %s waits for an answer to a tool call, which its caller cannot pass on", t.name)
+	}
+	if waits {
+		info, err := t.hold(ctx, resp)
+		if err != nil {
+			return &tools.ToolExecutionResult{Status: tools.ToolStatusFailed, Cost: resp.cost()},
+				fmt.Errorf("agent %s failed: %w", t.name, err)
+		}
+		return &tools.ToolExecutionResult{
+			Status: tools.ToolStatusPending, PendingInfo: info, Cost: resp.cost(),
+		}, nil
+	}
+	reply := map[string]string{agentToolResultResponse: resp.Text()}
+	if t.id != "" {
+		reply[agentConversationID] = t.id
+	}
 	content, err := json.Marshal(reply)
 	return &tools.ToolExecutionResult{
 		Status: tools.ToolStatusComplete, Content: content, Outputs: resp.Outputs(), Cost: resp.cost(),
 	}, err
-}
-
-// conversation is the one a call to agent runs on, its alone until done is called, and the ID it
-// can be gone on with by, if any.
-func (e *LocalAgentExecutor) conversation(
-	ctx context.Context, name string, agent Agent, origin *tools.CallOrigin, known string,
-) (conv Agent, id string, done func(), err error) {
-	if e.calls == nil {
-		done, err = e.shared.lock(ctx, name)
-		return agent, "", done, err
-	}
-	return e.calls.begin(ctx, callScope(origin), name, agent, known)
 }
 
 // cost is what the response's model calls cost, or nil for nothing.
@@ -139,11 +201,8 @@ func (r *Response) cost() *types.CostInfo {
 
 // messagesOf are the messages of an agent's conversation, or nil for an agent of the host's own.
 func messagesOf(ctx context.Context, agent Agent) []types.Message {
-	switch a := agent.(type) {
-	case *Conversation:
-		return a.Messages(ctx)
-	case *WorkflowConversation:
-		return a.ActiveConversation().Messages(ctx)
+	if conv := conversationOf(agent); conv != nil {
+		return conv.Messages(ctx)
 	}
 	return nil
 }
@@ -156,10 +215,13 @@ func failedCost(ctx context.Context, agent Agent, before int, err error) *types.
 	for i := min(before, len(left)); i < len(left); i++ {
 		costs = append(costs, left[i].CostInfo)
 	}
-	costs = slices.DeleteFunc(costs, func(c *types.CostInfo) bool { return c == nil })
-	if len(costs) == 0 {
-		return nil
+	return totalCost(costs)
+}
+
+// withAgentTimeout bounds a turn of an agent when ctx does not.
+func withAgentTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	if _, hasDeadline := ctx.Deadline(); hasDeadline {
+		return ctx, func() {}
 	}
-	total := base.AggregateCost(costs...)
-	return &total
+	return context.WithTimeout(ctx, defaultAgentSendTimeout)
 }

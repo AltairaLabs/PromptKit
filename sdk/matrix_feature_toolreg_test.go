@@ -626,6 +626,10 @@ var _ = mxRegister(&mxFeature{
 		_, answered := obs.results["mxreg-gt"]
 		assert.False(t, answered, "the model got no answer for a held call")
 	},
+	notApplicable: map[string]string{
+		"MultiAgentSession.Send, member round": "the store has the call as one of the conversation that asked the " +
+			"agent (TestAgentApproval_InAnotherProcess, sdk/agent_approvals_test.go)",
+	},
 })
 
 // mxRegAssertErr asserts the turn's error matches want, or, through a
