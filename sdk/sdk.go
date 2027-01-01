@@ -93,7 +93,12 @@ func setLoggerOnce(l *slog.Logger) {
 // for the same path do not re-read the file.
 //
 // The promptName must match a prompt ID defined in the pack's "prompts" section.
-func Open(packPath, promptName string, opts ...Option) (*Conversation, error) {
+func Open(packPath, promptName string, opts ...Option) (_ *Conversation, err error) {
+	opts, agents, err := withPackAgents(packPath, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { agents.opened(err) }()
 	conv, prov, err := initConversation(packPath, promptName, opts)
 	if err != nil {
 		logger.Error("conversation open failed",
@@ -103,6 +108,7 @@ func Open(packPath, promptName string, opts ...Option) (*Conversation, error) {
 	if conv, err = completeOpen(context.Background(), conv, prov, false); err != nil {
 		return nil, err
 	}
+	conv.completesAgents = agents != nil
 	logger.Info("conversation opened",
 		"id", conv.ID(), "pack", packPath, "prompt", promptName)
 	return conv, nil
@@ -167,6 +173,9 @@ func OpenDuplex(packPath, promptName string, opts ...Option) (*Conversation, err
 // whole life, so pass a context carrying what tool calls need, not a
 // request-scoped one whose span, logger or transaction ends with the request.
 func OpenDuplexContext(ctx context.Context, packPath, promptName string, opts ...Option) (*Conversation, error) {
+	if err := refuseLocalAgents(opts); err != nil {
+		return nil, err
+	}
 	conv, prov, err := initConversation(packPath, promptName, opts)
 	if err != nil {
 		return nil, err
@@ -427,6 +436,7 @@ func completeOpen(
 		// StateStoreLoad/Save middleware in the pipeline.
 		return conv.failOpen(err)
 	}
+	conv.ownAgents = conv.config.ownAgents.acquire()
 	conv.eventScope = conv.config.busScope
 	conv.eventScope.add(conv.ID())
 
@@ -1625,7 +1635,7 @@ func pinOwnedStateStore(opts []Option, peeked *config) []Option {
 	peeked.stateStoreCloser = nil
 	return append([]Option{func(c *config) error {
 		c.closeBuiltStateStore()
-		c.stateStore, c.stateStoreCloser = store, closer
+		c.stateStore, c.stateStoreCloser, c.stateStorePinned = store, closer, true
 		return nil
 	}}, opts...)
 }

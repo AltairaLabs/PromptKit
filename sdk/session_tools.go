@@ -207,21 +207,13 @@ func (c *A2ACapability) runtimeCapability() *agenttools.Capability {
 }
 
 // a2aExecutor returns the executor the a2a tools of cfg run on. When a local
-// agent executor is set (OpenMultiAgent's entry agent) and the opened prompt
-// calls a pack agent member, the member tools run on it and every other a2a
+// agent executor is set (OpenMultiAgent, WithLocalAgents), the member tools run on it and every other a2a
 // tool — a remote-agent bridge (WithA2ATools, WithA2AAgent) — on the bridge
 // executor. Otherwise every a2a tool runs on the bridge executor, the host's
 // (WithA2AToolExecutor) when it gave one, so pack agents cannot slip past its
 // policy.
 func (c *A2ACapability) a2aExecutor(cfg agenttools.Config) tools.Executor {
 	if c.localExecutor == nil || c.agentResolver == nil {
-		return c.bridgeExecutor()
-	}
-	var promptTools []string
-	if c.prompt != nil {
-		promptTools = c.prompt.Tools
-	}
-	if len(c.agentResolver.ResolveAgentTools(promptTools)) == 0 {
 		return c.bridgeExecutor()
 	}
 	if len(cfg.Bridges) == 0 {

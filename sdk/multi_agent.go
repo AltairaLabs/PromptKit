@@ -112,11 +112,11 @@ func (s *MultiAgentSession) Complete() error {
 	if s.agents != nil {
 		s.agents.waiting.close()
 	}
-	if err := completeAgent(s.entry); err != nil {
-		errs = append(errs, err)
-	}
 	if s.calls != nil {
 		errs = append(errs, s.calls.complete())
+	}
+	if err := completeAgent(s.entry); err != nil {
+		errs = append(errs, err)
 	}
 	for _, m := range s.members {
 		if err := completeAgent(m); err != nil {

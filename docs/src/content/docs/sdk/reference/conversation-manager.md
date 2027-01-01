@@ -261,7 +261,7 @@ Mock response from mock model mock-model
 - [type ClientToolRequest](<#ClientToolRequest>)
 - [type ClientToolRequestEvent](<#ClientToolRequestEvent>)
 - [type Conversation](<#Conversation>)
-  - [func Open\(packPath, promptName string, opts ...Option\) \(\*Conversation, error\)](<#Open>)
+  - [func Open\(packPath, promptName string, opts ...Option\) \(\_ \*Conversation, err error\)](<#Open>)
   - [func OpenComposition\(packPath, name string, opts ...Option\) \(\*Conversation, error\)](<#OpenComposition>)
   - [func OpenDuplex\(packPath, promptName string, opts ...Option\) \(\*Conversation, error\)](<#OpenDuplex>)
   - [func OpenDuplexContext\(ctx context.Context, packPath, promptName string, opts ...Option\) \(\*Conversation, error\)](<#OpenDuplexContext>)
@@ -270,6 +270,7 @@ Mock response from mock model mock-model
   - [func Resume\(conversationID, packPath, promptName string, opts ...Option\) \(\*Conversation, error\)](<#Resume>)
   - [func ResumeDuplex\(conversationID, packPath, promptName string, opts ...Option\) \(\*Conversation, error\)](<#ResumeDuplex>)
   - [func ResumeDuplexContext\(ctx context.Context, conversationID, packPath, promptName string, opts ...Option\) \(\*Conversation, error\)](<#ResumeDuplexContext>)
+  - [func \(c \*Conversation\) Agents\(\) map\[string\]Agent](<#Conversation.Agents>)
   - [func \(c \*Conversation\) AudioMonitor\(\) \<\-chan AudioMonitorFrame](<#Conversation.AudioMonitor>)
   - [func \(c \*Conversation\) Clear\(\) error](<#Conversation.Clear>)
   - [func \(c \*Conversation\) Close\(\) error](<#Conversation.Close>)
@@ -358,6 +359,7 @@ Mock response from mock model mock-model
   - [func \(e \*LocalAgentExecutor\) ExecuteAsync\(ctx context.Context, descriptor \*tools.ToolDescriptor, args json.RawMessage\) \(\*tools.ToolExecutionResult, error\)](<#LocalAgentExecutor.ExecuteAsync>)
   - [func \(e \*LocalAgentExecutor\) ExecuteCallAsync\(ctx context.Context, descriptor \*tools.ToolDescriptor, call tools.ToolCall\) \(\*tools.ToolExecutionResult, error\)](<#LocalAgentExecutor.ExecuteCallAsync>)
   - [func \(e \*LocalAgentExecutor\) Name\(\) string](<#LocalAgentExecutor.Name>)
+  - [func \(e \*LocalAgentExecutor\) Queue\(ctx context.Context, descriptor \*tools.ToolDescriptor, call tools.ToolCall\) \(leave func\(\), err error\)](<#LocalAgentExecutor.Queue>)
   - [func \(e \*LocalAgentExecutor\) ShareConversations\(\) \*LocalAgentExecutor](<#LocalAgentExecutor.ShareConversations>)
 - [type MCPEndpoint](<#MCPEndpoint>)
 - [type MCPEndpointResolver](<#MCPEndpointResolver>)
@@ -451,6 +453,7 @@ Mock response from mock model mock-model
   - [func WithJudgeProvider\(jp handlers.JudgeProvider\) Option](<#WithJudgeProvider>)
   - [func WithLLMProvider\(spec ProviderSpec\) Option](<#WithLLMProvider>)
   - [func WithLimits\(l Limits\) Option](<#WithLimits>)
+  - [func WithLocalAgents\(\) Option](<#WithLocalAgents>)
   - [func WithLogger\(l \*slog.Logger\) Option](<#WithLogger>)
   - [func WithMCP\(name, command string, args ...string\) Option](<#WithMCP>)
   - [func WithMCPAuthorizer\(provider func\(serverName string\) mcp.Authorizer\) Option](<#WithMCPAuthorizer>)
@@ -689,7 +692,7 @@ Mock response from mock model mock-model
   - [func \(w \*WorkflowCapability\) RegisterToolsForState\(registry \*tools.Registry, state \*workflow.State\)](<#WorkflowCapability.RegisterToolsForState>)
 - [type WorkflowConversation](<#WorkflowConversation>)
   - [func OpenWorkflow\(packPath string, opts ...Option\) \(\*WorkflowConversation, error\)](<#OpenWorkflow>)
-  - [func ResumeWorkflow\(workflowID, packPath string, opts ...Option\) \(\_ \*WorkflowConversation, err error\)](<#ResumeWorkflow>)
+  - [func ResumeWorkflow\(workflowID, packPath string, opts ...Option\) \(\*WorkflowConversation, error\)](<#ResumeWorkflow>)
   - [func \(wc \*WorkflowConversation\) ActiveConversation\(\) \*Conversation](<#WorkflowConversation.ActiveConversation>)
   - [func \(wc \*WorkflowConversation\) AvailableEvents\(\) \[\]string](<#WorkflowConversation.AvailableEvents>)
   - [func \(wc \*WorkflowConversation\) Close\(\) error](<#WorkflowConversation.Close>)
@@ -1023,7 +1026,7 @@ So a nil return means "this configuration builds", not "this deployment will ser
 Anything constructed during validation is closed and discarded.
 
 <a name="A2AAgentBuilder"></a>
-## type [A2AAgentBuilder](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2963-L2974>)
+## type [A2AAgentBuilder](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2969-L2980>)
 
 A2AAgentBuilder provides a fluent interface for configuring A2A agent connections.
 
@@ -1034,7 +1037,7 @@ type A2AAgentBuilder struct {
 ```
 
 <a name="NewA2AAgent"></a>
-### func [NewA2AAgent](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2985>)
+### func [NewA2AAgent](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2991>)
 
 ```go
 func NewA2AAgent(agentURL string) *A2AAgentBuilder
@@ -1053,7 +1056,7 @@ conv, _ := sdk.Open("./assistant.pack.json", "assistant",
 ```
 
 <a name="A2AAgentBuilder.Build"></a>
-### func \(\*A2AAgentBuilder\) [Build](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3054>)
+### func \(\*A2AAgentBuilder\) [Build](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3060>)
 
 ```go
 func (b *A2AAgentBuilder) Build() *tools.A2AConfig
@@ -1062,7 +1065,7 @@ func (b *A2AAgentBuilder) Build() *tools.A2AConfig
 Build returns the A2AConfig for this agent.
 
 <a name="A2AAgentBuilder.Required"></a>
-### func \(\*A2AAgentBuilder\) [Required](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3048>)
+### func \(\*A2AAgentBuilder\) [Required](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3054>)
 
 ```go
 func (b *A2AAgentBuilder) Required() *A2AAgentBuilder
@@ -1071,7 +1074,7 @@ func (b *A2AAgentBuilder) Required() *A2AAgentBuilder
 Required makes the agent's discovery a precondition of opening the conversation: if its agent card cannot be fetched, Open fails. Without it a failed discovery is logged and the conversation runs without that agent's tools.
 
 <a name="A2AAgentBuilder.WithAuth"></a>
-### func \(\*A2AAgentBuilder\) [WithAuth](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2993>)
+### func \(\*A2AAgentBuilder\) [WithAuth](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2999>)
 
 ```go
 func (b *A2AAgentBuilder) WithAuth(scheme, token string) *A2AAgentBuilder
@@ -1080,7 +1083,7 @@ func (b *A2AAgentBuilder) WithAuth(scheme, token string) *A2AAgentBuilder
 WithAuth sets authentication credentials for the A2A agent.
 
 <a name="A2AAgentBuilder.WithAuthFromEnv"></a>
-### func \(\*A2AAgentBuilder\) [WithAuthFromEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3000>)
+### func \(\*A2AAgentBuilder\) [WithAuthFromEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3006>)
 
 ```go
 func (b *A2AAgentBuilder) WithAuthFromEnv(scheme, envVar string) *A2AAgentBuilder
@@ -1089,7 +1092,7 @@ func (b *A2AAgentBuilder) WithAuthFromEnv(scheme, envVar string) *A2AAgentBuilde
 WithAuthFromEnv sets authentication using an environment variable for the token.
 
 <a name="A2AAgentBuilder.WithHeader"></a>
-### func \(\*A2AAgentBuilder\) [WithHeader](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3007>)
+### func \(\*A2AAgentBuilder\) [WithHeader](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3013>)
 
 ```go
 func (b *A2AAgentBuilder) WithHeader(key, value string) *A2AAgentBuilder
@@ -1098,7 +1101,7 @@ func (b *A2AAgentBuilder) WithHeader(key, value string) *A2AAgentBuilder
 WithHeader adds a static header to all requests to this agent.
 
 <a name="A2AAgentBuilder.WithHeaderFromEnv"></a>
-### func \(\*A2AAgentBuilder\) [WithHeaderFromEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3014>)
+### func \(\*A2AAgentBuilder\) [WithHeaderFromEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3020>)
 
 ```go
 func (b *A2AAgentBuilder) WithHeaderFromEnv(headerEnv string) *A2AAgentBuilder
@@ -1107,7 +1110,7 @@ func (b *A2AAgentBuilder) WithHeaderFromEnv(headerEnv string) *A2AAgentBuilder
 WithHeaderFromEnv adds a header that reads its value from an environment variable. Format: "Header\-Name=ENV\_VAR\_NAME"
 
 <a name="A2AAgentBuilder.WithRetryPolicy"></a>
-### func \(\*A2AAgentBuilder\) [WithRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3028>)
+### func \(\*A2AAgentBuilder\) [WithRetryPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3034>)
 
 ```go
 func (b *A2AAgentBuilder) WithRetryPolicy(maxRetries, initialDelayMs, maxDelayMs int) *A2AAgentBuilder
@@ -1116,7 +1119,7 @@ func (b *A2AAgentBuilder) WithRetryPolicy(maxRetries, initialDelayMs, maxDelayMs
 WithRetryPolicy sets the retry policy for this agent.
 
 <a name="A2AAgentBuilder.WithSkillFilter"></a>
-### func \(\*A2AAgentBuilder\) [WithSkillFilter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3039>)
+### func \(\*A2AAgentBuilder\) [WithSkillFilter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3045>)
 
 ```go
 func (b *A2AAgentBuilder) WithSkillFilter(filter *tools.A2ASkillFilter) *A2AAgentBuilder
@@ -1125,7 +1128,7 @@ func (b *A2AAgentBuilder) WithSkillFilter(filter *tools.A2ASkillFilter) *A2AAgen
 WithSkillFilter sets a skill filter that controls which skills from this agent are exposed to the LLM.
 
 <a name="A2AAgentBuilder.WithTimeout"></a>
-### func \(\*A2AAgentBuilder\) [WithTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3022>)
+### func \(\*A2AAgentBuilder\) [WithTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3028>)
 
 ```go
 func (b *A2AAgentBuilder) WithTimeout(ms int) *A2AAgentBuilder
@@ -1154,7 +1157,7 @@ func NewA2ACapability() *A2ACapability
 NewA2ACapability creates a new A2ACapability.
 
 <a name="A2ACapability.Close"></a>
-### func \(\*A2ACapability\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_a2a.go#L280>)
+### func \(\*A2ACapability\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_a2a.go#L290>)
 
 ```go
 func (c *A2ACapability) Close() error
@@ -1481,7 +1484,7 @@ type AudioMonitorFrame struct {
 ```
 
 <a name="AudioMonitorMode"></a>
-## type [AudioMonitorMode](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1409>)
+## type [AudioMonitorMode](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1415>)
 
 AudioMonitorMode controls when audio monitoring is active in SDK conversations.
 
@@ -1504,7 +1507,7 @@ const (
 ```
 
 <a name="AudioMonitorOptions"></a>
-## type [AudioMonitorOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1424-L1442>)
+## type [AudioMonitorOptions](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1430-L1448>)
 
 AudioMonitorOptions describes real\-time audio monitoring for duplex SDK conversations: the monitoring mode, the sample rate, and which outputs \(local sink, SSE relay, level meter\) to enable. [WithAudioMonitor](<#WithAudioMonitor>) accepts it.
 
@@ -1775,7 +1778,7 @@ type ClientToolRequestEvent struct {
 ```
 
 <a name="Conversation"></a>
-## type [Conversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L89-L342>)
+## type [Conversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L89-L345>)
 
 Conversation represents an active LLM conversation.
 
@@ -1812,7 +1815,7 @@ type Conversation struct {
 ### func [Open](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L96>)
 
 ```go
-func Open(packPath, promptName string, opts ...Option) (*Conversation, error)
+func Open(packPath, promptName string, opts ...Option) (_ *Conversation, err error)
 ```
 
 Open loads a pack file and creates a new conversation for the specified prompt.
@@ -1893,7 +1896,7 @@ true
 </details>
 
 <a name="OpenComposition"></a>
-### func [OpenComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1545>)
+### func [OpenComposition](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1555>)
 
 ```go
 func OpenComposition(packPath, name string, opts ...Option) (*Conversation, error)
@@ -1921,7 +1924,7 @@ fmt.Println(string(resp.CompositionOutput()))
 ```
 
 <a name="OpenDuplex"></a>
-### func [OpenDuplex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L148>)
+### func [OpenDuplex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L154>)
 
 ```go
 func OpenDuplex(packPath, promptName string, opts ...Option) (*Conversation, error)
@@ -1961,7 +1964,7 @@ Provider requirements depend on how the input side is driven:
 The session runs on a context detached from any caller, so its tool calls see no context values; use [OpenDuplexContext](<#OpenDuplexContext>) to give them the host's. Who the session acts for is set with [WithCaller](<#WithCaller>), never on a context.
 
 <a name="OpenDuplexContext"></a>
-### func [OpenDuplexContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L169>)
+### func [OpenDuplexContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L175>)
 
 ```go
 func OpenDuplexContext(ctx context.Context, packPath, promptName string, opts ...Option) (*Conversation, error)
@@ -2002,7 +2005,7 @@ func OpenVoiceContext(ctx context.Context, packPath, promptName string, opts ...
 OpenVoiceContext is [OpenVoice](<#OpenVoice>) with a base context for the session, as [OpenDuplexContext](<#OpenDuplexContext>): the session's tool calls see ctx's values, which PromptKit does not read; the caller is [WithCaller](<#WithCaller>)'s. ctx bounds the open but not the session: the context passed to [Conversation.Start](<#Conversation.Start>) does that, and canceling it stops the session at once. Start's context does not reach tool calls.
 
 <a name="Resume"></a>
-### func [Resume](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1388>)
+### func [Resume](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1398>)
 
 ```go
 func Resume(conversationID, packPath, promptName string, opts ...Option) (*Conversation, error)
@@ -2030,7 +2033,7 @@ if errors.Is(err, sdk.ErrConversationNotFound) {
 Resume requires a state store to be configured. If no state store is provided, it returns [ErrNoStateStore](<#ErrConversationClosed>).
 
 <a name="ResumeDuplex"></a>
-### func [ResumeDuplex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1510>)
+### func [ResumeDuplex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1520>)
 
 ```go
 func ResumeDuplex(conversationID, packPath, promptName string, opts ...Option) (*Conversation, error)
@@ -2062,13 +2065,22 @@ ResumeDuplex requires a state store to be configured. If no state store is provi
 In a realtime \(ASM\) conversation the new provider session is given the persisted user and assistant turns before the caller's first input, through the provider's own mechanism \(OpenAI Realtime conversation.item.create items, Gemini Live client\_content turns\). A provider that cannot take them \(see \[providers.StreamHistorySupport\]\) makes ResumeDuplex return [ErrResumeHistoryUnsupported](<#ErrConversationClosed>) rather than continue without memory. In VAD mode each turn's request carries the history, as in a unary conversation.
 
 <a name="ResumeDuplexContext"></a>
-### func [ResumeDuplexContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1517-L1519>)
+### func [ResumeDuplexContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/sdk.go#L1527-L1529>)
 
 ```go
 func ResumeDuplexContext(ctx context.Context, conversationID, packPath, promptName string, opts ...Option) (*Conversation, error)
 ```
 
 ResumeDuplexContext is [ResumeDuplex](<#ResumeDuplex>) with a base context for the session, as [OpenDuplexContext](<#OpenDuplexContext>): the resumed session's tool calls see ctx's values, which PromptKit does not read. The caller is [WithCaller](<#WithCaller>)'s.
+
+<a name="Conversation.Agents"></a>
+### func \(\*Conversation\) [Agents](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agents.go#L204>)
+
+```go
+func (c *Conversation) Agents() map[string]Agent
+```
+
+Agents returns the pack's agents that run in this process for the conversation \([WithLocalAgents](<#WithLocalAgents>)\), by name, or nil. Each is a [Conversation](<#Conversation>), or a [WorkflowConversation](<#WorkflowConversation>) for one that is a state of the workflow. Register tool handlers on them before the conversation's first turn: the conversation of each call has those.
 
 <a name="Conversation.AudioMonitor"></a>
 ### func \(\*Conversation\) [AudioMonitor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/audio_monitor.go#L214>)
@@ -2082,7 +2094,7 @@ AudioMonitor returns the channel that carries the conversation's monitored audio
 Delivery never slows the conversation: the channel is buffered, and a frame that finds it full is dropped. Close closes the channel.
 
 <a name="Conversation.Clear"></a>
-### func \(\*Conversation\) [Clear](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1952>)
+### func \(\*Conversation\) [Clear](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1955>)
 
 ```go
 func (c *Conversation) Clear() error
@@ -2097,7 +2109,7 @@ Clearing a turn held on a client tool or an approval clears the held calls with 
 It waits for a running turn to end, so it must not be called from inside one of the conversation's own turns \(a tool handler of the conversation\).
 
 <a name="Conversation.Close"></a>
-### func \(\*Conversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2282>)
+### func \(\*Conversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2286>)
 
 ```go
 func (c *Conversation) Close() error
@@ -2114,7 +2126,7 @@ Close closes the providers in the conversation's pool \(WithProvider's included\
 An event bus the SDK created is closed last, once this conversation and any forks of it are all closed. Before closing it, Close waits up to one second for pipeline executions still in flight, so the events a turn publishes after it returns \(pipeline.completed among them\) reach the bus's subscribers. A bus supplied via [WithEventBus](<#WithEventBus>) is left open for the caller to close.
 
 <a name="Conversation.Complete"></a>
-### func \(\*Conversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2301>)
+### func \(\*Conversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2305>)
 
 ```go
 func (c *Conversation) Complete() error
@@ -2206,7 +2218,7 @@ A nil error means that the event was accepted and is stored with the conversatio
 It can be called while a turn runs. An event that no step of that turn waits for is rejected at once. One that a step does wait for, while others still work, is accepted when the turn ends: DeliverEvent waits for that, or for the end of ctx.
 
 <a name="Conversation.Done"></a>
-### func \(\*Conversation\) [Done](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1804>)
+### func \(\*Conversation\) [Done](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1807>)
 
 ```go
 func (c *Conversation) Done() (<-chan struct{}, error)
@@ -2215,7 +2227,7 @@ func (c *Conversation) Done() (<-chan struct{}, error)
 Done returns a channel that's closed when the duplex session ends. Only available when the conversation was opened with OpenDuplex\(\).
 
 <a name="Conversation.EventBus"></a>
-### func \(\*Conversation\) [EventBus](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2698>)
+### func \(\*Conversation\) [EventBus](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2709>)
 
 ```go
 func (c *Conversation) EventBus() events.Bus
@@ -2245,7 +2257,7 @@ FailClientTool reports that a deferred client tool failed.
 callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) values returned in the [Response](<#Response>). partial, when not nil, is the output the tool produced before failing and must be JSON\-serializable; a [PresentedResult](<#PresentedResult>) also keeps the files the tool presented before it failed. The model is told about the failure, the stored tool result carries err as its Error, and the tool.client.resolved event reports the call as an error. Call [Conversation.Resume](<#Conversation.Resume>) once every pending tool is resolved.
 
 <a name="Conversation.Fork"></a>
-### func \(\*Conversation\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2027>)
+### func \(\*Conversation\) [Fork](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2030>)
 
 ```go
 func (c *Conversation) Fork() (*Conversation, error)
@@ -2362,7 +2374,7 @@ Alice true
 </details>
 
 <a name="Conversation.GetVar"></a>
-### func \(\*Conversation\) [GetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1913>)
+### func \(\*Conversation\) [GetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1916>)
 
 ```go
 func (c *Conversation) GetVar(name string) (string, bool)
@@ -2386,7 +2398,7 @@ Nothing in PromptKit acts on the result. A governance block describes and does n
 The result is a copy; adjusting it does not change the loaded pack.
 
 <a name="Conversation.ID"></a>
-### func \(\*Conversation\) [ID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2684>)
+### func \(\*Conversation\) [ID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2695>)
 
 ```go
 func (c *Conversation) ID() string
@@ -2404,7 +2416,7 @@ func (c *Conversation) MCPTools() []string
 MCPTools returns the names of the tools the conversation's own MCP servers gave it, sorted: for each server, its tools as its first successful listing had them, after the server's ToolFilter. The model is offered those the prompt's tools list selects or an active skill grants. A list a server reports later reaches conversations that open afterwards, not this one.
 
 <a name="Conversation.Messages"></a>
-### func \(\*Conversation\) [Messages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1926>)
+### func \(\*Conversation\) [Messages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1929>)
 
 ```go
 func (c *Conversation) Messages(ctx context.Context) []types.Message
@@ -2839,7 +2851,7 @@ conv.OnTools(map[string]sdk.ToolHandler{
 ```
 
 <a name="Conversation.OwnSubscription"></a>
-### func \(\*Conversation\) [OwnSubscription](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2720>)
+### func \(\*Conversation\) [OwnSubscription](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2731>)
 
 ```go
 func (c *Conversation) OwnSubscription(unsubscribe func())
@@ -2850,7 +2862,7 @@ OwnSubscription ties a subscription on [Conversation.EventBus](<#Conversation.Ev
 The \[hooks\] helpers call it, so their handlers stop with the conversation even on a bus supplied with [WithEventBus](<#WithEventBus>), which outlives it.
 
 <a name="Conversation.OwnsEvent"></a>
-### func \(\*Conversation\) [OwnsEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2710>)
+### func \(\*Conversation\) [OwnsEvent](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L2721>)
 
 ```go
 func (c *Conversation) OwnsEvent(e *events.Event) bool
@@ -3109,7 +3121,7 @@ resp, _ = conv.Continue(ctx)
 ```
 
 <a name="Conversation.Response"></a>
-### func \(\*Conversation\) [Response](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1791>)
+### func \(\*Conversation\) [Response](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1794>)
 
 ```go
 func (c *Conversation) Response() (<-chan providers.StreamChunk, error)
@@ -3162,7 +3174,7 @@ for chunk := range conv.ResumeStream(ctx) {
 As with [Conversation.Stream](<#Conversation.Stream>), drain the channel or cancel ctx: the stream holds the conversation's turn until it ends.
 
 <a name="Conversation.Send"></a>
-### func \(\*Conversation\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L418>)
+### func \(\*Conversation\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L421>)
 
 ```go
 func (c *Conversation) Send(ctx context.Context, message any, opts ...SendOption) (*Response, error)
@@ -3289,7 +3301,7 @@ Mock response from mock model mock-model
 </details>
 
 <a name="Conversation.SendChunk"></a>
-### func \(\*Conversation\) [SendChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1674>)
+### func \(\*Conversation\) [SendChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1677>)
 
 ```go
 func (c *Conversation) SendChunk(ctx context.Context, chunk *providers.StreamChunk) error
@@ -3300,7 +3312,7 @@ SendChunk sends a streaming chunk in duplex mode. Only available when the conver
 Once the session has ended \(Close, the idle timeout, a provider error, the provider closing the session\) it returns at once: with the error that ended the session, as SessionError reports it, else with [ErrSessionClosed](<#ErrSessionClosed>). SendText, SendFrame, SendVideoChunk and TriggerStart do the same.
 
 <a name="Conversation.SendFrame"></a>
-### func \(\*Conversation\) [SendFrame](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1715>)
+### func \(\*Conversation\) [SendFrame](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1718>)
 
 ```go
 func (c *Conversation) SendFrame(ctx context.Context, frame *session.ImageFrame) error
@@ -3320,7 +3332,7 @@ conv.SendFrame(ctx, frame)
 ```
 
 <a name="Conversation.SendText"></a>
-### func \(\*Conversation\) [SendText](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1692>)
+### func \(\*Conversation\) [SendText](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1695>)
 
 ```go
 func (c *Conversation) SendText(ctx context.Context, text string) error
@@ -3357,7 +3369,7 @@ callID must match one of the [PendingClientTool.CallID](<#PendingClientTool>) va
 After all pending tools have been resolved \(via SendToolResult, SendToolResultMultimodal, or RejectClientTool\), call [Conversation.Resume](<#Conversation.Resume>) to continue the pipeline.
 
 <a name="Conversation.SendVideoChunk"></a>
-### func \(\*Conversation\) [SendVideoChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1739>)
+### func \(\*Conversation\) [SendVideoChunk](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1742>)
 
 ```go
 func (c *Conversation) SendVideoChunk(ctx context.Context, chunk *session.VideoChunk) error
@@ -3378,7 +3390,7 @@ conv.SendVideoChunk(ctx, chunk)
 ```
 
 <a name="Conversation.SessionError"></a>
-### func \(\*Conversation\) [SessionError](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1821>)
+### func \(\*Conversation\) [SessionError](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1824>)
 
 ```go
 func (c *Conversation) SessionError() error
@@ -3387,7 +3399,7 @@ func (c *Conversation) SessionError() error
 SessionError returns the error that ended the duplex session \(the idle timeout, a provider error\): nil while the session runs, and nil when it ended without one \(Close, or the provider closing the session\). The error is also delivered on Response\(\) before it closes. Only available when the conversation was opened with OpenDuplex\(\). Note: This is named SessionError to avoid conflict with the Error interface method.
 
 <a name="Conversation.SetVar"></a>
-### func \(\*Conversation\) [SetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1846>)
+### func \(\*Conversation\) [SetVar](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1849>)
 
 ```go
 func (c *Conversation) SetVar(name, value string)
@@ -3406,7 +3418,7 @@ conv.SetVar("customer_name", "Alice")
 A unary conversation renders the system prompt on every Send, so a value changed between sends changes the next prompt. A duplex conversation \(OpenDuplex\) renders it once, when the first input starts the session, and the provider session is created with that render as its system instruction. Set duplex variables before the first SendChunk/SendText; a later SetVar is stored but never reaches the provider, and the first one is logged at Warn.
 
 <a name="Conversation.SetVars"></a>
-### func \(\*Conversation\) [SetVars](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1864>)
+### func \(\*Conversation\) [SetVars](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1867>)
 
 ```go
 func (c *Conversation) SetVars(vars map[string]any)
@@ -3423,7 +3435,7 @@ conv.SetVars(map[string]any{
 ```
 
 <a name="Conversation.SetVarsFromEnv"></a>
-### func \(\*Conversation\) [SetVarsFromEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1886>)
+### func \(\*Conversation\) [SetVarsFromEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1889>)
 
 ```go
 func (c *Conversation) SetVarsFromEnv(prefix string)
@@ -3611,7 +3623,7 @@ for name, desc := range conv.ToolRegistry().GetTools() {
 ```
 
 <a name="Conversation.Tools"></a>
-### func \(\*Conversation\) [Tools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/session_tools.go#L537>)
+### func \(\*Conversation\) [Tools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/session_tools.go#L529>)
 
 ```go
 func (c *Conversation) Tools() OfferedTools
@@ -3626,7 +3638,7 @@ It leaves out result\_\_search \([WithResultSearch](<#WithResultSearch>)\), whic
 Array and Active come from one computation. A conversation that never built a pipeline returns the zero value.
 
 <a name="Conversation.TriggerStart"></a>
-### func \(\*Conversation\) [TriggerStart](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1762>)
+### func \(\*Conversation\) [TriggerStart](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L1765>)
 
 ```go
 func (c *Conversation) TriggerStart(ctx context.Context, message string) error
@@ -3645,7 +3657,7 @@ conv.TriggerStart(ctx, "Please introduce yourself and begin the interview.")
 ```
 
 <a name="CredentialOption"></a>
-## type [CredentialOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L783-L785>)
+## type [CredentialOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L789-L791>)
 
 CredentialOption configures credentials for a provider.
 
@@ -3656,7 +3668,7 @@ type CredentialOption interface {
 ```
 
 <a name="WithCredentialAPIKey"></a>
-### func [WithCredentialAPIKey](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L801>)
+### func [WithCredentialAPIKey](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L807>)
 
 ```go
 func WithCredentialAPIKey(key string) CredentialOption
@@ -3665,7 +3677,7 @@ func WithCredentialAPIKey(key string) CredentialOption
 WithCredentialAPIKey sets an explicit API key.
 
 <a name="WithCredentialEnv"></a>
-### func [WithCredentialEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L815>)
+### func [WithCredentialEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L821>)
 
 ```go
 func WithCredentialEnv(envVar string) CredentialOption
@@ -3674,7 +3686,7 @@ func WithCredentialEnv(envVar string) CredentialOption
 WithCredentialEnv sets an environment variable name for the credential.
 
 <a name="WithCredentialFile"></a>
-### func [WithCredentialFile](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L808>)
+### func [WithCredentialFile](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L814>)
 
 ```go
 func WithCredentialFile(path string) CredentialOption
@@ -3959,7 +3971,7 @@ type InMemoryA2ATaskStore = a2aserver.InMemoryTaskStore
 ```
 
 <a name="IngestionFunc"></a>
-## type [IngestionFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3833>)
+## type [IngestionFunc](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3839>)
 
 IngestionFunc authors a custom upstream stage sub\-graph. It adds stages and edges to the shared builder and returns the name of the node whose output feeds the agent chain. Mutually exclusive with WithVADMode.
 
@@ -4026,7 +4038,7 @@ type Limits = limits.Limits
 ```
 
 <a name="LocalAgentExecutor"></a>
-## type [LocalAgentExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L15-L20>)
+## type [LocalAgentExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L15-L23>)
 
 LocalAgentExecutor routes A2A tool calls to in\-process agents \(single\-prompt Conversations or workflow\-backed members\) instead of making remote HTTP calls. It implements tools.Executor, tools.AsyncToolExecutor and tools.AsyncCallExecutor, which return the files a member's tools presented as the outputs of the call, and what its model calls cost as the call's cost.
 
@@ -4039,7 +4051,7 @@ type LocalAgentExecutor struct {
 ```
 
 <a name="NewLocalAgentExecutor"></a>
-### func [NewLocalAgentExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L23>)
+### func [NewLocalAgentExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L26>)
 
 ```go
 func NewLocalAgentExecutor(members map[string]Agent) *LocalAgentExecutor
@@ -4077,7 +4089,7 @@ ExecuteCallAsync sends the call's query to its member and returns the member's r
 It implements tools.AsyncCallExecutor, the entry point the tool registry prefers. When a tool call of the member waits for an approval, so does the call to the member: the calling conversation has the member's call in [Response.PendingTools](<#Response.PendingTools>). A result returned with an error has the cost only, and nobody has an approval to decide of a caller that is not known, or is a composition: the call fails.
 
 <a name="LocalAgentExecutor.Name"></a>
-### func \(\*LocalAgentExecutor\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L38>)
+### func \(\*LocalAgentExecutor\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L50>)
 
 ```go
 func (e *LocalAgentExecutor) Name() string
@@ -4085,8 +4097,17 @@ func (e *LocalAgentExecutor) Name() string
 
 Name returns the executor name. Must be "a2a" to intercept A2A tool dispatches.
 
+<a name="LocalAgentExecutor.Queue"></a>
+### func \(\*LocalAgentExecutor\) [Queue](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor_impl.go#L180-L182>)
+
+```go
+func (e *LocalAgentExecutor) Queue(ctx context.Context, descriptor *tools.ToolDescriptor, call tools.ToolCall) (leave func(), err error)
+```
+
+Queue waits until one more call can run at the depth of its caller, or ctx ends. It implements tools.QueuingExecutor.
+
 <a name="LocalAgentExecutor.ShareConversations"></a>
-### func \(\*LocalAgentExecutor\) [ShareConversations](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L29>)
+### func \(\*LocalAgentExecutor\) [ShareConversations](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agent_executor.go#L41>)
 
 ```go
 func (e *LocalAgentExecutor) ShareConversations() *LocalAgentExecutor
@@ -4124,7 +4145,7 @@ type MCPEndpointResolver interface {
 ```
 
 <a name="MCPServerBuilder"></a>
-## type [MCPServerBuilder](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2741-L2743>)
+## type [MCPServerBuilder](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2747-L2749>)
 
 MCPServerBuilder provides a fluent interface for configuring MCP servers.
 
@@ -4135,7 +4156,7 @@ type MCPServerBuilder struct {
 ```
 
 <a name="NewMCPServer"></a>
-### func [NewMCPServer](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2753>)
+### func [NewMCPServer](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2759>)
 
 ```go
 func NewMCPServer(name, command string, args ...string) *MCPServerBuilder
@@ -4153,7 +4174,7 @@ conv, _ := sdk.Open("./assistant.pack.json", "assistant",
 ```
 
 <a name="NewMCPServerByName"></a>
-### func [NewMCPServerByName](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2826>)
+### func [NewMCPServerByName](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2832>)
 
 ```go
 func NewMCPServerByName(name string) *MCPServerBuilder
@@ -4169,7 +4190,7 @@ conv, _ := sdk.Open("./assistant.pack.json", "assistant",
 ```
 
 <a name="MCPServerBuilder.Build"></a>
-### func \(\*MCPServerBuilder\) [Build](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2796>)
+### func \(\*MCPServerBuilder\) [Build](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2802>)
 
 ```go
 func (b *MCPServerBuilder) Build() mcp.ServerConfig
@@ -4178,7 +4199,7 @@ func (b *MCPServerBuilder) Build() mcp.ServerConfig
 Build returns the configured server config.
 
 <a name="MCPServerBuilder.WithArgs"></a>
-### func \(\*MCPServerBuilder\) [WithArgs](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2771>)
+### func \(\*MCPServerBuilder\) [WithArgs](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2777>)
 
 ```go
 func (b *MCPServerBuilder) WithArgs(args ...string) *MCPServerBuilder
@@ -4187,7 +4208,7 @@ func (b *MCPServerBuilder) WithArgs(args ...string) *MCPServerBuilder
 WithArgs appends additional arguments to the MCP server command.
 
 <a name="MCPServerBuilder.WithEnv"></a>
-### func \(\*MCPServerBuilder\) [WithEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2765>)
+### func \(\*MCPServerBuilder\) [WithEnv](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2771>)
 
 ```go
 func (b *MCPServerBuilder) WithEnv(key, value string) *MCPServerBuilder
@@ -4196,7 +4217,7 @@ func (b *MCPServerBuilder) WithEnv(key, value string) *MCPServerBuilder
 WithEnv adds an environment variable to the MCP server.
 
 <a name="MCPServerBuilder.WithTimeout"></a>
-### func \(\*MCPServerBuilder\) [WithTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2783>)
+### func \(\*MCPServerBuilder\) [WithTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2789>)
 
 ```go
 func (b *MCPServerBuilder) WithTimeout(ms int) *MCPServerBuilder
@@ -4205,7 +4226,7 @@ func (b *MCPServerBuilder) WithTimeout(ms int) *MCPServerBuilder
 WithTimeout sets the per\-request timeout in milliseconds for the MCP server.
 
 <a name="MCPServerBuilder.WithToolFilter"></a>
-### func \(\*MCPServerBuilder\) [WithToolFilter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2790>)
+### func \(\*MCPServerBuilder\) [WithToolFilter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2796>)
 
 ```go
 func (b *MCPServerBuilder) WithToolFilter(filter *mcp.ToolFilter) *MCPServerBuilder
@@ -4214,7 +4235,7 @@ func (b *MCPServerBuilder) WithToolFilter(filter *mcp.ToolFilter) *MCPServerBuil
 WithToolFilter sets a tool filter that controls which tools from this server are exposed to the LLM. Only tools passing the filter are registered.
 
 <a name="MCPServerBuilder.WithWorkingDir"></a>
-### func \(\*MCPServerBuilder\) [WithWorkingDir](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2777>)
+### func \(\*MCPServerBuilder\) [WithWorkingDir](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2783>)
 
 ```go
 func (b *MCPServerBuilder) WithWorkingDir(dir string) *MCPServerBuilder
@@ -4341,7 +4362,7 @@ func (c *MemoryCapability) WithRetriever(r memory.Retriever) *MemoryCapability
 WithRetriever sets the memory retriever for automatic RAG injection.
 
 <a name="MemoryOption"></a>
-## type [MemoryOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1897>)
+## type [MemoryOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1903>)
 
 MemoryOption configures the memory capability.
 
@@ -4350,7 +4371,7 @@ type MemoryOption func(*MemoryCapability)
 ```
 
 <a name="WithMemoryContextFormatter"></a>
-### func [WithMemoryContextFormatter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1970>)
+### func [WithMemoryContextFormatter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1976>)
 
 ```go
 func WithMemoryContextFormatter(fn memory.ContextFormatter) MemoryOption
@@ -4370,7 +4391,7 @@ conv, _ := sdk.Open(packPath, "chat",
 ```
 
 <a name="WithMemoryExtractor"></a>
-### func [WithMemoryExtractor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1900>)
+### func [WithMemoryExtractor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1906>)
 
 ```go
 func WithMemoryExtractor(e memory.Extractor) MemoryOption
@@ -4379,7 +4400,7 @@ func WithMemoryExtractor(e memory.Extractor) MemoryOption
 WithMemoryExtractor sets an extractor for automatic memory extraction.
 
 <a name="WithMemoryRetriever"></a>
-### func [WithMemoryRetriever](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1907>)
+### func [WithMemoryRetriever](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1913>)
 
 ```go
 func WithMemoryRetriever(r memory.Retriever) MemoryOption
@@ -4388,7 +4409,7 @@ func WithMemoryRetriever(r memory.Retriever) MemoryOption
 WithMemoryRetriever sets a retriever for automatic RAG injection. Like [WithRetriever](<#WithRetriever>), it applies to unary conversations only: [OpenDuplex](<#OpenDuplex>) refuses it.
 
 <a name="WithMemorySubjectKey"></a>
-### func [WithMemorySubjectKey](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1949>)
+### func [WithMemorySubjectKey](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1955>)
 
 ```go
 func WithMemorySubjectKey(key string) MemoryOption
@@ -4409,7 +4430,7 @@ conv, _ := sdk.Open(packPath, "chat",
 Passing "" removes the gate entirely: the tools are always registered and the store decides what an anonymous subject means.
 
 <a name="WithMemoryToolsDisabled"></a>
-### func [WithMemoryToolsDisabled](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1928>)
+### func [WithMemoryToolsDisabled](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1934>)
 
 ```go
 func WithMemoryToolsDisabled() MemoryOption
@@ -4442,7 +4463,7 @@ type MultiAgentSession struct {
 ```
 
 <a name="OpenMultiAgent"></a>
-### func [OpenMultiAgent](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/multi_agent_open.go#L19>)
+### func [OpenMultiAgent](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/multi_agent_open.go#L20>)
 
 ```go
 func OpenMultiAgent(packPath string, opts ...Option) (*MultiAgentSession, error)
@@ -4525,7 +4546,7 @@ func (s *MultiAgentSession) ResolveToolWithArgs(ctx context.Context, id string, 
 ResolveToolWithArgs is ResolveTool with arguments that replace the call's \([Conversation.ResolveToolWithArgs](<#Conversation.ResolveToolWithArgs>)\).
 
 <a name="MultiAgentSession.Send"></a>
-### func \(\*MultiAgentSession\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/multi_agent_open.go#L50-L54>)
+### func \(\*MultiAgentSession\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/multi_agent_open.go#L51-L55>)
 
 ```go
 func (s *MultiAgentSession) Send(ctx context.Context, message any, opts ...SendOption) (*Response, error)
@@ -4552,7 +4573,7 @@ type MultiTrackIngestionConfig struct {
 ```
 
 <a name="OfferedTools"></a>
-## type [OfferedTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/session_tools.go#L508-L517>)
+## type [OfferedTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/session_tools.go#L500-L509>)
 
 OfferedTools is what a conversation offers the model: the tools array its provider is sent, and the names in it the model may call.
 
@@ -4570,7 +4591,7 @@ type OfferedTools struct {
 ```
 
 <a name="Option"></a>
-## type [Option](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L601>)
+## type [Option](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L607>)
 
 Option configures a Conversation.
 
@@ -4579,7 +4600,7 @@ type Option func(*config) error
 ```
 
 <a name="WithA2AAgent"></a>
-### func [WithA2AAgent](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3084>)
+### func [WithA2AAgent](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3090>)
 
 ```go
 func WithA2AAgent(builder *A2AAgentBuilder) Option
@@ -4597,7 +4618,7 @@ conv, _ := sdk.Open("./assistant.pack.json", "assistant",
 ```
 
 <a name="WithA2AToolExecutor"></a>
-### func [WithA2AToolExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2945>)
+### func [WithA2AToolExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2951>)
 
 ```go
 func WithA2AToolExecutor(executor tools.Executor) Option
@@ -4616,7 +4637,7 @@ conv, _ := sdk.Open(packPath, "assistant",
 Whatever name executor reports, it is registered as "a2a", and keeps the entry points it implements: one that implements \[tools.CallExecutor\] or \[tools.AsyncCallExecutor\] is given each whole call, with the provider's call ID and the caller the conversation acts for \([WithCaller](<#WithCaller>)\).
 
 <a name="WithA2ATools"></a>
-### func [WithA2ATools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2917>)
+### func [WithA2ATools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2923>)
 
 ```go
 func WithA2ATools(bridge *a2a.ToolBridge) Option
@@ -4641,7 +4662,7 @@ conv, _ := sdk.Open("./assistant.pack.json", "assistant",
 ```
 
 <a name="WithAPIKey"></a>
-### func [WithAPIKey](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L620>)
+### func [WithAPIKey](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L626>)
 
 ```go
 func WithAPIKey(key string) Option
@@ -4656,7 +4677,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithAgentEndpoints"></a>
-### func [WithAgentEndpoints](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3120>)
+### func [WithAgentEndpoints](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3126>)
 
 ```go
 func WithAgentEndpoints(resolver EndpointResolver) Option
@@ -4690,7 +4711,7 @@ conv, _ := sdk.Open("./multiagent.pack.json", "orchestrator",
 ```
 
 <a name="WithAudioMonitor"></a>
-### func [WithAudioMonitor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1466>)
+### func [WithAudioMonitor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1472>)
 
 ```go
 func WithAudioMonitor(opts AudioMonitorOptions) Option
@@ -4768,7 +4789,7 @@ WithAudioSession binds a duplex voice conversation to an audio.Session — the c
 The device implementation stays outside the pure\-Go SDK \(e.g. the PortAudio helper in sdk/examples/audiohelper, or audio.MemSource/MemSink for tests\), so the SDK itself never links a sound\-card binding. Use with OpenVoice, or with OpenDuplex when you drive Start yourself.
 
 <a name="WithAutoResize"></a>
-### func [WithAutoResize](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3940>)
+### func [WithAutoResize](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3946>)
 
 ```go
 func WithAutoResize(maxWidth, maxHeight int) Option
@@ -4785,7 +4806,7 @@ conv, _ := sdk.Open("./chat.pack.json", "vision-assistant",
 ```
 
 <a name="WithAutoSummarize"></a>
-### func [WithAutoSummarize](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2335>)
+### func [WithAutoSummarize](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2341>)
 
 ```go
 func WithAutoSummarize(provider providers.Provider, threshold, batchSize int) Option
@@ -4806,7 +4827,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithAzure"></a>
-### func [WithAzure](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1056>)
+### func [WithAzure](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1062>)
 
 ```go
 func WithAzure(endpoint, providerType, model string, opts ...PlatformOption) Option
@@ -4838,7 +4859,7 @@ sdk.WithBackchannel(sdk.BackchannelConfig{Phrases: []string{"mm-hm", "uh-huh"}})
 ```
 
 <a name="WithBedrock"></a>
-### func [WithBedrock](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1007>)
+### func [WithBedrock](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1013>)
 
 ```go
 func WithBedrock(region, providerType, model string, opts ...PlatformOption) Option
@@ -4864,7 +4885,7 @@ WithBlockedMessage sets a callback that chooses the text of a blocked message: a
 It is called on the text path \(Send, Stream\), in each prompt and agent step of a composition, in VAD mode and in a realtime session, wherever a guardrail blocks a turn with a message: an input block, a streamed reply cut part\-way, and a completed reply. A length guardrail that truncates a reply, or enforces without changing it, blocks with no message and does not call it. A callback that panics keeps b.Text. On the text path and in VAD mode it runs on the turn's goroutine, so a slow callback holds the turn; in a realtime session it is given at most the cue stage's on\-demand budget \(1.5s\), after which its ctx is canceled and b.Text is used. The firing's validation records the text it chose in Details under "blocked\_message" \(stage.BlockedMessageDetail\). A spoken text that differs from the pack's messages is rendered when first needed, within the cue stage's on\-demand budget; past it the earcon plays, with the text shown, and the clip is kept for the next time.
 
 <a name="WithCaller"></a>
-### func [WithCaller](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2620>)
+### func [WithCaller](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2626>)
 
 ```go
 func WithCaller(caller types.Caller) Option
@@ -4877,7 +4898,7 @@ When exec hooks are configured, the caller's Claims must be JSON\-encodable data
 Passed in the options of [A2AOpener](<#A2AOpener>), WithCaller makes every conversation the opener creates, and so every remote A2A client served, act for that one caller. [A2ACallerOpener](<#A2ACallerOpener>) opens each conversation for the caller of the request that opens it instead.
 
 <a name="WithCapability"></a>
-### func [WithCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2689>)
+### func [WithCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2695>)
 
 ```go
 func WithCapability(capability Capability) Option
@@ -4894,7 +4915,7 @@ conv, _ := sdk.Open("./assistant.pack.json", "chat",
 ```
 
 <a name="WithClassifier"></a>
-### func [WithClassifier](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3353>)
+### func [WithClassifier](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3359>)
 
 ```go
 func WithClassifier(id string, provider any) Option
@@ -4905,7 +4926,7 @@ WithClassifier registers an already\-constructed inference provider under id. Es
 provider must implement inference.Provider; it is typed any only to keep the v2 signature, and anything else is rejected when the option is applied.
 
 <a name="WithCompaction"></a>
-### func [WithCompaction](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1742>)
+### func [WithCompaction](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1748>)
 
 ```go
 func WithCompaction(enabled bool) Option
@@ -4914,7 +4935,7 @@ func WithCompaction(enabled bool) Option
 WithCompaction controls context compaction in tool loops. When enabled \(default\), stale tool results are folded between rounds to prevent context overflow: from 70% of the budget down to 50%. The budget is auto\-detected from the provider's context window or defaults to 128K tokens. Pass false to disable, or use WithCompactionStrategy to change the amounts.
 
 <a name="WithCompactionRules"></a>
-### func [WithCompactionRules](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1792>)
+### func [WithCompactionRules](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1798>)
 
 ```go
 func WithCompactionRules(rules ...stage.CompactionRule) Option
@@ -4923,7 +4944,7 @@ func WithCompactionRules(rules ...stage.CompactionRule) Option
 WithCompactionRules configures the default ContextCompactor with custom rules. Rules are applied in order; first match wins. This replaces the default rules \(FoldToolResults\). This is mutually exclusive with WithCompactionStrategy — the last one set wins.
 
 <a name="WithCompactionStrategy"></a>
-### func [WithCompactionStrategy](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1780>)
+### func [WithCompactionStrategy](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1786>)
 
 ```go
 func WithCompactionStrategy(strategy stage.CompactionStrategy) Option
@@ -4932,7 +4953,7 @@ func WithCompactionStrategy(strategy stage.CompactionStrategy) Option
 WithCompactionStrategy replaces the default context compactor with a custom CompactionStrategy implementation. This is mutually exclusive with WithCompactionRules — the last one set wins.
 
 <a name="WithContextCarryForward"></a>
-### func [WithContextCarryForward](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2672>)
+### func [WithContextCarryForward](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2678>)
 
 ```go
 func WithContextCarryForward() Option
@@ -4951,7 +4972,7 @@ wc, _ := sdk.OpenWorkflow("./support.pack.json",
 ```
 
 <a name="WithContextRetrieval"></a>
-### func [WithContextRetrieval](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2308>)
+### func [WithContextRetrieval](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2314>)
 
 ```go
 func WithContextRetrieval(embeddingProvider providers.EmbeddingProvider, topK int) Option
@@ -4973,7 +4994,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithContextWindow"></a>
-### func [WithContextWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2253>)
+### func [WithContextWindow](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2259>)
 
 ```go
 func WithContextWindow(recentMessages int) Option
@@ -4993,7 +5014,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithConversationID"></a>
-### func [WithConversationID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1135>)
+### func [WithConversationID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1141>)
 
 ```go
 func WithConversationID(id string) Option
@@ -5015,7 +5036,7 @@ Needs somewhere durable to be resumable. Without a state store or an event store
 WithStateStore makes the conversation itself resumable. WithEventStore is enough if the id is only a recording session key: session recordings are stored and replayed by conversation id \(see sdk/examples/session\-recording\).
 
 <a name="WithCredential"></a>
-### func [WithCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L849>)
+### func [WithCredential](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L855>)
 
 ```go
 func WithCredential(opts ...CredentialOption) Option
@@ -5065,7 +5086,7 @@ A clip comes from the first source that can say it: the session's own voice outs
 [WithTTS](<#WithTTS>) does not voice cues: it is the VAD\-mode reply voice.
 
 <a name="WithDefaultEvalSamplePercentage"></a>
-### func [WithDefaultEvalSamplePercentage](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4469>)
+### func [WithDefaultEvalSamplePercentage](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4475>)
 
 ```go
 func WithDefaultEvalSamplePercentage(pct float64) Option
@@ -5084,7 +5105,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithDurableCompositions"></a>
-### func [WithDurableCompositions](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1250>)
+### func [WithDurableCompositions](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1256>)
 
 ```go
 func WithDurableCompositions() Option
@@ -5108,7 +5129,7 @@ PromptKit cannot check the rest, which is the host's to do:
   conv, err := sdk.OpenComposition\("./pack.json", "release", sdk.WithConversationID\("order\-7"\), sdk.WithStepExecutor\(journaled\), sdk.WithDurableCompositions\(\), sdk.WithStateStore\(store\), sdk.WithPendingStore\(pending\), \)
 
 <a name="WithEmbeddingProvider"></a>
-### func [WithEmbeddingProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3563>)
+### func [WithEmbeddingProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3569>)
 
 ```go
 func WithEmbeddingProvider(spec ProviderSpec) Option
@@ -5119,7 +5140,7 @@ WithEmbeddingProvider builds an embedding provider from a spec and sets it as th
 Registering the same ID twice is an error, matching what the declarative path \(a runtime config's embedding\_providers\) does. Silently keeping one provider while listing its ID twice would make the ID list stop being a set.
 
 <a name="WithEvalGroups"></a>
-### func [WithEvalGroups](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4570>)
+### func [WithEvalGroups](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4576>)
 
 ```go
 func WithEvalGroups(groups ...string) Option
@@ -5132,7 +5153,7 @@ Each EvalDef can belong to one or more groups via its Groups field. Evals with n
 A requested group that matches no eval is logged at WARN, naming the group and the groups the pack's evals declare. If none of the requested groups match, no evals run for the conversation, so a typo here disables every eval — including any that back a guardrail.
 
 <a name="WithEvalHook"></a>
-### func [WithEvalHook](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4497>)
+### func [WithEvalHook](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4503>)
 
 ```go
 func WithEvalHook(h evals.EvalHook) Option
@@ -5154,7 +5175,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithEvalRegistry"></a>
-### func [WithEvalRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4447>)
+### func [WithEvalRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4453>)
 
 ```go
 func WithEvalRegistry(r *evals.EvalTypeRegistry) Option
@@ -5165,7 +5186,7 @@ WithEvalRegistry provides a custom eval type registry.
 Use this to register custom eval type handlers beyond the built\-in ones. If not set, the default registry with all built\-in handlers is used.
 
 <a name="WithEvalRunner"></a>
-### func [WithEvalRunner](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4436>)
+### func [WithEvalRunner](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4442>)
 
 ```go
 func WithEvalRunner(r *evals.EvalRunner) Option
@@ -5189,7 +5210,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithEvalTriggers"></a>
-### func [WithEvalTriggers](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4600>)
+### func [WithEvalTriggers](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4606>)
 
 ```go
 func WithEvalTriggers(triggers ...evals.EvalTrigger) Option
@@ -5209,7 +5230,7 @@ conv, _ := sdk.Resume(id, packPath, "assistant",
 Triggers match exactly: a pack whose per\-turn evals use sample\_turns, or a workflow with on\_workflow\_step evals, lists those triggers too. The filter composes with WithEvalGroups: an eval runs only when both admit it. A trigger this runtime does not know \(see evals.ValidTriggers\), or no trigger at all, is an error. Use WithEvalsDisabled to run no evals.
 
 <a name="WithEvalsDisabled"></a>
-### func [WithEvalsDisabled](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4509>)
+### func [WithEvalsDisabled](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4515>)
 
 ```go
 func WithEvalsDisabled() Option
@@ -5218,7 +5239,7 @@ func WithEvalsDisabled() Option
 WithEvalsDisabled disables eval execution even when eval definitions exist in the pack. Use this to temporarily suppress evals without removing definitions.
 
 <a name="WithEventBus"></a>
-### func [WithEventBus](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1308>)
+### func [WithEventBus](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1314>)
 
 ```go
 func WithEventBus(bus events.Bus) Option
@@ -5239,7 +5260,7 @@ conv2, _ := sdk.Open("./chat.pack.json", "assistant", sdk.WithEventBus(bus))
 ```
 
 <a name="WithEventRedactor"></a>
-### func [WithEventRedactor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4845>)
+### func [WithEventRedactor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4851>)
 
 ```go
 func WithEventRedactor(r events.Redactor) Option
@@ -5263,7 +5284,7 @@ sdk.WithEventRedactor(func(field, value string) string {
 ```
 
 <a name="WithEventStore"></a>
-### func [WithEventStore](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1341>)
+### func [WithEventStore](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1347>)
 
 ```go
 func WithEventStore(store events.EventStore) Option
@@ -5293,7 +5314,7 @@ conv, err := sdk.Open("./chat.pack.json", "assistant",
 For production at scale, supply a buffered or sampled EventStore implementation. See runtime/events.EventStore for the interface contract.
 
 <a name="WithExecutionTimeout"></a>
-### func [WithExecutionTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1990>)
+### func [WithExecutionTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1996>)
 
 ```go
 func WithExecutionTimeout(d time.Duration) Option
@@ -5308,7 +5329,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithGuardrail"></a>
-### func [WithGuardrail](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2398>)
+### func [WithGuardrail](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2404>)
 
 ```go
 func WithGuardrail(specs ...guardrails.Spec) Option
@@ -5333,7 +5354,7 @@ Construction errors \(unknown eval type, invalid params\) are returned from Open
 An eval\-backed guardrail resolves its type against the registry supplied by WithEvalRegistry, if any. Resolution happens after every option has been applied, so the two options may be passed in either order.
 
 <a name="WithGuardrailTimeout"></a>
-### func [WithGuardrailTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2034>)
+### func [WithGuardrailTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2040>)
 
 ```go
 func WithGuardrailTimeout(d time.Duration) Option
@@ -5350,7 +5371,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithIdleTimeout"></a>
-### func [WithIdleTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2009>)
+### func [WithIdleTimeout](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2015>)
 
 ```go
 func WithIdleTimeout(d time.Duration) Option
@@ -5367,7 +5388,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithImagePreprocessing"></a>
-### func [WithImagePreprocessing](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3921>)
+### func [WithImagePreprocessing](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3927>)
 
 ```go
 func WithImagePreprocessing(cfg *stage.ImagePreprocessConfig) Option
@@ -5401,7 +5422,7 @@ conv, _ := sdk.Open("./chat.pack.json", "vision-assistant",
 ```
 
 <a name="WithImageProvider"></a>
-### func [WithImageProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3456>)
+### func [WithImageProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3462>)
 
 ```go
 func WithImageProvider(spec ProviderSpec) Option
@@ -5410,7 +5431,7 @@ func WithImageProvider(spec ProviderSpec) Option
 WithImageProvider sets an image\-generation provider as the agent \(completion\) provider. Image providers are Predict\-compatible: the generated image is the turn's response. Wired identically to WithLLMProvider; both target the single agent slot \(last writer wins\).
 
 <a name="WithInferenceProvider"></a>
-### func [WithInferenceProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3325>)
+### func [WithInferenceProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3331>)
 
 ```go
 func WithInferenceProvider(spec ProviderSpec) Option
@@ -5419,7 +5440,7 @@ func WithInferenceProvider(spec ProviderSpec) Option
 WithInferenceProvider registers an inference provider \(role: inference\) that the SDK constructs and credential\-resolves. The type names the vendor API it calls — huggingface, openai, systemone, or nvidia\-topic\-control \(an alias for openai with NemoGuard topic control's model\). The first inference provider registered is the default for checks that name none.
 
 <a name="WithIngestion"></a>
-### func [WithIngestion](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3843>)
+### func [WithIngestion](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3849>)
 
 ```go
 func WithIngestion(fn IngestionFunc) Option
@@ -5430,7 +5451,7 @@ WithIngestion installs a custom ingestion sub\-graph in front of the agent chain
 The caller's answers to held tool calls \(ResolveTool, RejectTool, Continue\) do not pass through the sub\-graph: when it has a single root stage, they go straight to the agent chain, so a graph that only forwards audio or text cannot drop them.
 
 <a name="WithJSONMode"></a>
-### func [WithJSONMode](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4015>)
+### func [WithJSONMode](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4021>)
 
 ```go
 func WithJSONMode() Option
@@ -5449,7 +5470,7 @@ resp, _ := conv.Send(ctx, "List 3 colors as JSON")
 ```
 
 <a name="WithJudgeProvider"></a>
-### func [WithJudgeProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4533>)
+### func [WithJudgeProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4539>)
 
 ```go
 func WithJudgeProvider(jp handlers.JudgeProvider) Option
@@ -5462,7 +5483,7 @@ If not set, a check that names a provider through its "provider" param resolves 
 A judge\-backed guardrail with no judge from either route fails Open\(\) rather than failing per turn.
 
 <a name="WithLLMProvider"></a>
-### func [WithLLMProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3437>)
+### func [WithLLMProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3443>)
 
 ```go
 func WithLLMProvider(spec ProviderSpec) Option
@@ -5473,7 +5494,7 @@ WithLLMProvider sets the conversation's agent \(completion\) provider from a spe
 It sets the AGENT: the last call wins, and a provider registered this way becomes the model the conversation talks to. To bind an ancillary provider a pack names \(a judge, say\), use [WithNamedProvider](<#WithNamedProvider>) instead.
 
 <a name="WithLimits"></a>
-### func [WithLimits](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1730>)
+### func [WithLimits](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1736>)
 
 ```go
 func WithLimits(l Limits) Option
@@ -5490,8 +5511,21 @@ WithLimits sets the resource limits the runtime applies to the conversation's lo
 
 A loop that reaches a round limit ends the turn with an error that matches ErrBudgetExhausted. Without WithLimits the runtime's defaults apply and the pack's caps limit nothing. The value is copied.
 
+<a name="WithLocalAgents"></a>
+### func [WithLocalAgents](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/local_agents.go#L28>)
+
+```go
+func WithLocalAgents() Option
+```
+
+WithLocalAgents runs the agents of the pack in this process: [Open](<#Open>), [Resume](<#Resume>), [OpenComposition](<#OpenComposition>), [OpenWorkflow](<#OpenWorkflow>), [ResumeWorkflow](<#ResumeWorkflow>) and [PackTemplate.Open](<#PackTemplate.Open>) open each member of its agents section, and a prompt that lists one in its tools asks it there. That is so in the steps of compositions, for the members of a team and for the agents themselves, which can ask one another as deep as [WithLimits](<#WithLimits>) has it \(limits.Limits.AgentDepth, and AgentConcurrency for how many run at once\).
+
+Each call has a conversation of its own, as [OpenMultiAgent](<#OpenMultiAgent>) says, and its cost is the caller's. The other options are the agents' too, but not [WithResponseFormat](<#WithResponseFormat>) or [WithJSONMode](<#WithJSONMode>). With [WithA2AToolExecutor](<#WithA2AToolExecutor>), the calls that agents make go to that executor.
+
+[Conversation.Agents](<#Conversation.Agents>) returns the agents, to register their tool handlers on. They close or complete with the conversation, once its forks have closed. A realtime conversation cannot have them.
+
 <a name="WithLogger"></a>
-### func [WithLogger](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1542>)
+### func [WithLogger](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1548>)
 
 ```go
 func WithLogger(l *slog.Logger) Option
@@ -5510,7 +5544,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 Only the first logger set via WithLogger takes effect process\-wide. Later calls with a different logger are ignored.
 
 <a name="WithMCP"></a>
-### func [WithMCP](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2729>)
+### func [WithMCP](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2735>)
 
 ```go
 func WithMCP(name, command string, args ...string) Option
@@ -5552,7 +5586,7 @@ conv, _ := sdk.Open("./assistant.pack.json", "assistant",
 The command and args are executed as a subprocess \(via stdio\-based MCP transport\). Commands are not sandboxed or validated. The caller is responsible for ensuring that command values come from trusted sources. Untrusted input should never be passed as the command or args parameters.
 
 <a name="WithMCPAuthorizer"></a>
-### func [WithMCPAuthorizer](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2880>)
+### func [WithMCPAuthorizer](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2886>)
 
 ```go
 func WithMCPAuthorizer(provider func(serverName string) mcp.Authorizer) Option
@@ -5563,7 +5597,7 @@ WithMCPAuthorizer delegates MCP authorization to the host. For each HTTP MCP ser
 Like [WithMCPEndpoints](<#WithMCPEndpoints>), this keeps provisioning out of the pack: the pack declares servers by name, and the host \(Omnia, or any embedder\) owns how they are reached and authorized.
 
 <a name="WithMCPElicitation"></a>
-### func [WithMCPElicitation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2891>)
+### func [WithMCPElicitation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2897>)
 
 ```go
 func WithMCPElicitation(handler mcp.ElicitationHandler) Option
@@ -5572,7 +5606,7 @@ func WithMCPElicitation(handler mcp.ElicitationHandler) Option
 WithMCPElicitation lets MCP servers ask the user for input during a tool call. PromptKit does not talk to users: handler presents the request and returns the answer. Without it the client does not advertise elicitation, and servers that need it cannot ask.
 
 <a name="WithMCPEndpoints"></a>
-### func [WithMCPEndpoints](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2864>)
+### func [WithMCPEndpoints](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2870>)
 
 ```go
 func WithMCPEndpoints(resolver MCPEndpointResolver) Option
@@ -5612,7 +5646,7 @@ conv, _ := sdk.Open("./assistant.pack.json", "assistant",
 ```
 
 <a name="WithMCPServer"></a>
-### func [WithMCPServer](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2808>)
+### func [WithMCPServer](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2814>)
 
 ```go
 func WithMCPServer(builder *MCPServerBuilder) Option
@@ -5630,7 +5664,7 @@ conv, _ := sdk.Open("./assistant.pack.json", "assistant",
 ```
 
 <a name="WithMaxActiveSkillsOption"></a>
-### func [WithMaxActiveSkillsOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4728>)
+### func [WithMaxActiveSkillsOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4734>)
 
 ```go
 func WithMaxActiveSkillsOption(n int) Option
@@ -5645,7 +5679,7 @@ conv, _ := sdk.Open("./assistant.pack.json", "chat",
 ```
 
 <a name="WithMaxConcurrentEvals"></a>
-### func [WithMaxConcurrentEvals](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4549>)
+### func [WithMaxConcurrentEvals](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4555>)
 
 ```go
 func WithMaxConcurrentEvals(n int) Option
@@ -5656,7 +5690,7 @@ WithMaxConcurrentEvals sets the maximum number of concurrent eval goroutines.
 Each Send\(\) call dispatches turn evals asynchronously. This option limits how many eval goroutines can run concurrently. If the limit is reached, additional eval dispatches are skipped \(non\-blocking\) to prevent unbounded goroutine growth. The default is DefaultMaxConcurrentEvals \(10\).
 
 <a name="WithMaxHistorySize"></a>
-### func [WithMaxHistorySize](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2077>)
+### func [WithMaxHistorySize](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2083>)
 
 ```go
 func WithMaxHistorySize(messages, bytes int) Option
@@ -5665,7 +5699,7 @@ func WithMaxHistorySize(messages, bytes int) Option
 WithMaxHistorySize caps what a history [Conversation.ReplaceHistory](<#Conversation.ReplaceHistory>) and [WithHistory](<#WithHistory>) accept adds to the conversation: at most messages messages it does not already hold, of at most bytes bytes together \(counted as the message size limit counts them\). The stored messages an echo repeats are not counted, so a long thread echoed back is not refused for its length. A history over a limit is refused with [ErrInvalidHistory](<#ErrInvalidHistory>), naming the limit. The defaults are 1000 messages and 16 MiB. Each added message is also held to the conversation's message size limit \(WithMaxMessageSize\).
 
 <a name="WithMaxMessageSize"></a>
-### func [WithMaxMessageSize](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2102>)
+### func [WithMaxMessageSize](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2108>)
 
 ```go
 func WithMaxMessageSize(bytes int) Option
@@ -5682,7 +5716,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithMediaStorage"></a>
-### func [WithMediaStorage](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L665>)
+### func [WithMediaStorage](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L671>)
 
 ```go
 func WithMediaStorage(store storage.MediaStorageService) Option
@@ -5693,7 +5727,7 @@ WithMediaStorage injects a MediaStorageService so MediaContent.StorageReference 
 It is also where mock tools store the files their mock\_outputs name \(tools.MockOutput.File\): it is installed on the conversation's tool registry \(runtime/tools/mockmedia's Install\), and the conversation presents each file as the reference the storage returns. The registry passed to WithToolRegistry is not changed. The conversation's evals and its eval\-backed guardrails read stored media through it too \(evals.EvalContext.MediaStorage\).
 
 <a name="WithMemory"></a>
-### func [WithMemory](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1885>)
+### func [WithMemory](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1891>)
 
 ```go
 func WithMemory(store memory.Store, scope map[string]string, opts ...MemoryOption) Option
@@ -5704,7 +5738,7 @@ WithMemory enables agentic memory — cross\-session knowledge that persists bey
 Optional: pass extractor for automatic memory extraction from conversations, and/or retriever for automatic RAG injection of relevant memories.
 
 <a name="WithMessageLog"></a>
-### func [WithMessageLog](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1815>)
+### func [WithMessageLog](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1821>)
 
 ```go
 func WithMessageLog(log statestore.MessageLog) Option
@@ -5717,7 +5751,7 @@ A duplex session does not write through: the save stage persists each turn as it
 The store must implement \[statestore.MessageLog\]. MemoryStore implements it by default. Pass nil to disable.
 
 <a name="WithMetricRecorder"></a>
-### func [WithMetricRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4634>)
+### func [WithMetricRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4640>)
 
 ```go
 func WithMetricRecorder(r evals.MetricRecorder) Option
@@ -5730,7 +5764,7 @@ When set, eval results are automatically recorded as Prometheus metrics based on
 Deprecated: Use WithMetrics with metrics.NewCollector instead.
 
 <a name="WithMetrics"></a>
-### func [WithMetrics](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1520>)
+### func [WithMetrics](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1526>)
 
 ```go
 func WithMetrics(collector *metrics.Collector, instanceLabels map[string]string) Option
@@ -5757,7 +5791,7 @@ conv, _ := sdk.Open(pack, prompt,
 ```
 
 <a name="WithModel"></a>
-### func [WithModel](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L608>)
+### func [WithModel](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L614>)
 
 ```go
 func WithModel(model string) Option
@@ -5772,7 +5806,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithNamedProvider"></a>
-### func [WithNamedProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3415>)
+### func [WithNamedProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3421>)
 
 ```go
 func WithNamedProvider(spec ProviderSpec) Option
@@ -5790,7 +5824,7 @@ conv, _ := sdk.Open("./chat.pack.json", "chat",
 ```
 
 <a name="WithPendingStore"></a>
-### func [WithPendingStore](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1109>)
+### func [WithPendingStore](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1115>)
 
 ```go
 func WithPendingStore(store sdktools.PendingStore) Option
@@ -5810,7 +5844,7 @@ conv, _ := sdk.Open("./assist.pack.json", "assist",
 A process resolving calls it did not create must re\-register the same [Conversation.OnToolAsync](<#Conversation.OnToolAsync>) handlers, since a persisted call carries no execution closure — the handler is recovered by tool name at resolve time.
 
 <a name="WithPlayoutTracking"></a>
-### func [WithPlayoutTracking](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4868>)
+### func [WithPlayoutTracking](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4874>)
 
 ```go
 func WithPlayoutTracking() Option
@@ -5843,7 +5877,7 @@ conv, _ := sdk.Open("./ops.pack.json", "assistant",
 ```
 
 <a name="WithProvider"></a>
-### func [WithProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L638>)
+### func [WithProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L644>)
 
 ```go
 func WithProvider(p providers.Provider) Option
@@ -5870,7 +5904,7 @@ func WithProviderFile(path string) Option
 WithProviderFile loads a single Arena\-format \*.provider.yaml and routes it into the SDK by its role. Path is resolved relative to the working directory.
 
 <a name="WithProviderHook"></a>
-### func [WithProviderHook](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2368>)
+### func [WithProviderHook](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2374>)
 
 ```go
 func WithProviderHook(h hooks.ProviderHook) Option
@@ -5897,7 +5931,7 @@ func WithProvidersDir(dir string) Option
 WithProvidersDir loads every \*.provider.yaml in dir \(lexically sorted\) and routes each by role. Among multiple llm/image providers the first sorted file becomes the agent; the rest stay in the pool.
 
 <a name="WithRecording"></a>
-### func [WithRecording](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1397>)
+### func [WithRecording](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1403>)
 
 ```go
 func WithRecording(cfg *RecordingConfig) Option
@@ -5928,7 +5962,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithRelevanceTruncation"></a>
-### func [WithRelevanceTruncation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2230>)
+### func [WithRelevanceTruncation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2236>)
 
 ```go
 func WithRelevanceTruncation(cfg *RelevanceConfig) Option
@@ -5965,7 +5999,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithRerankProvider"></a>
-### func [WithRerankProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3636>)
+### func [WithRerankProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3642>)
 
 ```go
 func WithRerankProvider(spec ProviderSpec) Option
@@ -5990,7 +6024,7 @@ out, err := rr.Rerank(ctx, providers.RerankRequest{
 ```
 
 <a name="WithResponseFormat"></a>
-### func [WithResponseFormat](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3972>)
+### func [WithResponseFormat](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3978>)
 
 ```go
 func WithResponseFormat(format *providers.ResponseFormat) Option
@@ -6023,7 +6057,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithResultSearch"></a>
-### func [WithResultSearch](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1758>)
+### func [WithResultSearch](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1764>)
 
 ```go
 func WithResultSearch(enabled bool, opts ...ResultSearchOption) Option
@@ -6034,7 +6068,7 @@ WithResultSearch controls the tool the model searches shortened tool results wit
 While it is offered, a line at the end of the system prompt tells the model to look up what it needs from shortened results; [ResultSearchLine](<#ResultSearchLine>) replaces it. It is not offered to a prompt or workflow state that has no other tool.
 
 <a name="WithRetrievalFormatter"></a>
-### func [WithRetrievalFormatter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1872>)
+### func [WithRetrievalFormatter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1878>)
 
 ```go
 func WithRetrievalFormatter(fn memory.ContextFormatter) Option
@@ -6057,7 +6091,7 @@ sdk.WithRetrievalFormatter(func(items []*memory.Memory) string {
 Applies to the retriever set by [WithRetriever](<#WithRetriever>); the memory capability's equivalent is [WithMemoryContextFormatter](<#WithMemoryContextFormatter>).
 
 <a name="WithRetriever"></a>
-### func [WithRetriever](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1848>)
+### func [WithRetriever](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1854>)
 
 ```go
 func WithRetriever(r memory.Retriever) Option
@@ -6098,7 +6132,7 @@ conv, err := sdk.Open("./agent.pack.json", "chat",
 ```
 
 <a name="WithSTTProvider"></a>
-### func [WithSTTProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3519>)
+### func [WithSTTProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3525>)
 
 ```go
 func WithSTTProvider(spec ProviderSpec) Option
@@ -6107,7 +6141,7 @@ func WithSTTProvider(spec ProviderSpec) Option
 WithSTTProvider builds an STT service from a spec and sets it as the default sttService \(first\-wins; does not overwrite one already set\). Registering the same ID twice is an error, matching the declarative path.
 
 <a name="WithSandboxFactory"></a>
-### func [WithSandboxFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2515>)
+### func [WithSandboxFactory](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2521>)
 
 ```go
 func WithSandboxFactory(mode string, factory sandbox.Factory) Option
@@ -6130,7 +6164,7 @@ The option registers its factory the first time it is applied, and applying the 
 Another registration for a mode already registered returns an error \(as with sandbox.RegisterFactory\), including one by a second WithSandboxFactory call. If a deployment legitimately needs to overwrite an existing factory, use sandbox.ReplaceFactory directly.
 
 <a name="WithSelector"></a>
-### func [WithSelector](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2536>)
+### func [WithSelector](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2542>)
 
 ```go
 func WithSelector(name string, impl selection.Selector) Option
@@ -6141,7 +6175,7 @@ WithSelector registers an in\-process Selector under the given name. The selecto
 A RuntimeConfig skills.selector reference resolves first against WithSelector\-registered names, so programmatic registrations take precedence over exec\-declared selectors of the same name.
 
 <a name="WithSessionHook"></a>
-### func [WithSessionHook](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2634>)
+### func [WithSessionHook](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2640>)
 
 ```go
 func WithSessionHook(h hooks.SessionHook) Option
@@ -6158,7 +6192,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithSessionMetadata"></a>
-### func [WithSessionMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1169>)
+### func [WithSessionMetadata](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1175>)
 
 ```go
 func WithSessionMetadata(metadata map[string]any) Option
@@ -6178,7 +6212,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithSharedAgentConversations"></a>
-### func [WithSharedAgentConversations](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3131>)
+### func [WithSharedAgentConversations](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3137>)
 
 ```go
 func WithSharedAgentConversations() Option
@@ -6187,7 +6221,7 @@ func WithSharedAgentConversations() Option
 WithSharedAgentConversations has each member agent of [OpenMultiAgent](<#OpenMultiAgent>) keep one conversation for the whole session, which every call to it goes on with. Calls to one agent then wait for each other. Without it, each call begins a conversation of its own, unless it names one to go on with.
 
 <a name="WithShutdownManager"></a>
-### func [WithShutdownManager](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4781>)
+### func [WithShutdownManager](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4787>)
 
 ```go
 func WithShutdownManager(mgr *ShutdownManager) Option
@@ -6206,7 +6240,7 @@ defer conv.Close()
 ```
 
 <a name="WithSkillSelectorOption"></a>
-### func [WithSkillSelectorOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4715>)
+### func [WithSkillSelectorOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4721>)
 
 ```go
 func WithSkillSelectorOption(s skills.SkillSelector) Option
@@ -6223,7 +6257,7 @@ conv, _ := sdk.Open("./assistant.pack.json", "chat",
 ```
 
 <a name="WithSkillSource"></a>
-### func [WithSkillSource](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4691>)
+### func [WithSkillSource](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4697>)
 
 ```go
 func WithSkillSource(src skills.SkillSource) Option
@@ -6248,7 +6282,7 @@ conv, _ := sdk.Open("./assistant.pack.json", "chat",
 ```
 
 <a name="WithSkillsDeactivate"></a>
-### func [WithSkillsDeactivate](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4759>)
+### func [WithSkillsDeactivate](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4765>)
 
 ```go
 func WithSkillsDeactivate(mode skills.DeactivateMode) Option
@@ -6265,7 +6299,7 @@ WithSkillsDeactivate sets what skill\_\_deactivate does, as RuntimeConfig's spec
   conv, \_ := sdk.Open\("./assistant.pack.json", "chat", sdk.WithSkillsDeactivate\(skills.DeactivateNoop\), \)
 
 <a name="WithSkillsDir"></a>
-### func [WithSkillsDir](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4656>)
+### func [WithSkillsDir](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4662>)
 
 ```go
 func WithSkillsDir(dir string) Option
@@ -6284,7 +6318,7 @@ conv, _ := sdk.Open("./assistant.pack.json", "chat",
 ```
 
 <a name="WithSkipSchemaValidation"></a>
-### func [WithSkipSchemaValidation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2654>)
+### func [WithSkipSchemaValidation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2660>)
 
 ```go
 func WithSkipSchemaValidation() Option
@@ -6301,7 +6335,7 @@ conv, _ := sdk.Open("./legacy.pack.json", "assistant",
 ```
 
 <a name="WithStateStore"></a>
-### func [WithStateStore](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1085>)
+### func [WithStateStore](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1091>)
 
 ```go
 func WithStateStore(store statestore.Store) Option
@@ -6322,7 +6356,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 The store is the caller's: the conversation never closes it. It replaces a store an earlier [WithRuntimeConfig](<#WithRuntimeConfig>) built, which is closed.
 
 <a name="WithStepExecutor"></a>
-### func [WithStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1212>)
+### func [WithStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1218>)
 
 ```go
 func WithStepExecutor(executor steps.Executor) Option
@@ -6333,7 +6367,7 @@ WithStepExecutor has executor run the steps of the conversation's compositions \
 While steps are unfinished, Send returns with them in [Response.PendingSteps](<#Response.PendingSteps>). Call [Conversation.Resume](<#Conversation.Resume>) once some have an outcome, in this process or, with a state store, after reopening the conversation in another. The conversation stores the run's ID and input, and what a step that waits for a tool call's answer needs to go on.
 
 <a name="WithStreamHold"></a>
-### func [WithStreamHold](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1635>)
+### func [WithStreamHold](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1641>)
 
 ```go
 func WithStreamHold(cfg StreamHoldConfig) Option
@@ -6358,7 +6392,7 @@ WithStreamHold sets how output guardrails with stream\_hold: segment judge a str
   voice, \_ := sdk.OpenDuplex\("./voice.pack.json", "assistant", sdk.WithStreamHold\(sdk.StreamHoldConfig\{Realtime: sdk.RealtimeHoldTurn\}\), \)
 
 <a name="WithStreamReasoning"></a>
-### func [WithStreamReasoning](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2062>)
+### func [WithStreamReasoning](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2068>)
 
 ```go
 func WithStreamReasoning() Option
@@ -6375,7 +6409,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant", sdk.WithStreamReasoning())
 ```
 
 <a name="WithStreamingConfig"></a>
-### func [WithStreamingConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3698>)
+### func [WithStreamingConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3704>)
 
 ```go
 func WithStreamingConfig(streamingConfig *providers.StreamingInputConfig) Option
@@ -6402,7 +6436,7 @@ conv, _ := sdk.OpenDuplex("./assistant.pack.json", "voice-chat",
 ```
 
 <a name="WithStreamingVideo"></a>
-### func [WithStreamingVideo](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4102>)
+### func [WithStreamingVideo](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4108>)
 
 ```go
 func WithStreamingVideo(cfg *VideoStreamConfig) Option
@@ -6494,7 +6528,7 @@ func main() {
 </details>
 
 <a name="WithStructuredOutputMode"></a>
-### func [WithStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3997>)
+### func [WithStructuredOutputMode](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4003>)
 
 ```go
 func WithStructuredOutputMode(mode string) Option
@@ -6513,7 +6547,7 @@ sdk.WithStructuredOutputMode("every_round")
 ```
 
 <a name="WithTTS"></a>
-### func [WithTTS](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3203>)
+### func [WithTTS](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3209>)
 
 ```go
 func WithTTS(service tts.Service) Option
@@ -6524,7 +6558,7 @@ WithTTS sets the text\-to\-speech service that speaks every reply in VAD mode \(
 Four options set the VAD reply service, with one precedence: a service given as an instance \([WithTTS](<#WithTTS>), or [WithVADMode](<#WithVADMode>)'s argument\) always wins, and between those the one applied last decides; a service built from a spec \([WithTTSProvider](<#WithTTSProvider>), or a \`role: tts\` entry in a provider file or runtime config\) is used only when no instance is given, and the first one declared decides.
 
 <a name="WithTTSProvider"></a>
-### func [WithTTSProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3477>)
+### func [WithTTSProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3483>)
 
 ```go
 func WithTTSProvider(spec ProviderSpec) Option
@@ -6546,7 +6580,7 @@ How many members a team can have, and how many run at once, are limits \([WithLi
 The members' own tools, team\_\_post and the others, can be changed as any tool can, with [WithToolDescriptorOverride](<#WithToolDescriptorOverride>). Arguments added that way reach the board \(team.Command.Extras\).
 
 <a name="WithTelemetryContentCapture"></a>
-### func [WithTelemetryContentCapture](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4814>)
+### func [WithTelemetryContentCapture](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4820>)
 
 ```go
 func WithTelemetryContentCapture(enabled bool) Option
@@ -6571,7 +6605,7 @@ sdk.WithEventRedactor(func(field, value string) string {
 ```
 
 <a name="WithTokenBudget"></a>
-### func [WithTokenBudget](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2126>)
+### func [WithTokenBudget](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2132>)
 
 ```go
 func WithTokenBudget(tokens int) Option
@@ -6655,7 +6689,7 @@ bus.Subscribe(events.EventWorkflowTransitioned, func(e *events.Event) {
 ```
 
 <a name="WithToolExecutor"></a>
-### func [WithToolExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1275>)
+### func [WithToolExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1281>)
 
 ```go
 func WithToolExecutor(name string, executor tools.Executor) Option
@@ -6675,7 +6709,7 @@ opener := sdk.A2AOpener(packPath, promptName,
 The tool must be declared in the pack; registering an executor for a name the pack does not define fails when the model calls it, not here. Registering the same name twice keeps the last executor.
 
 <a name="WithToolHook"></a>
-### func [WithToolHook](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2563>)
+### func [WithToolHook](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2569>)
 
 ```go
 func WithToolHook(h hooks.ToolHook) Option
@@ -6703,7 +6737,7 @@ WithToolLoading accepted how the conversation built the tools array it sends the
 Deprecated: the tools array is always the conversation's toolset; remove the option.
 
 <a name="WithToolPolicy"></a>
-### func [WithToolPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1693>)
+### func [WithToolPolicy](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1699>)
 
 ```go
 func WithToolPolicy(policy *rtpipeline.ToolPolicy) Option
@@ -6724,7 +6758,7 @@ A call over the limit does not run, and the model is told the tool's limit is re
 The policy is copied, so changing it afterwards does not affect the conversation. Nil clears a policy set by an earlier option.
 
 <a name="WithToolRegistry"></a>
-### func [WithToolRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1195>)
+### func [WithToolRegistry](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1201>)
 
 ```go
 func WithToolRegistry(registry *tools.Registry) Option
@@ -6764,7 +6798,7 @@ conv, _ := sdk.Open("./ops.pack.json", "assistant",
 It has no effect on a realtime session, which logs a warning.
 
 <a name="WithTracerProvider"></a>
-### func [WithTracerProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1488>)
+### func [WithTracerProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1494>)
 
 ```go
 func WithTracerProvider(tp trace.TracerProvider) Option
@@ -6784,7 +6818,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithTransitionAuthorizer"></a>
-### func [WithTransitionAuthorizer](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2589>)
+### func [WithTransitionAuthorizer](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2595>)
 
 ```go
 func WithTransitionAuthorizer(a workflow.TransitionAuthorizer) Option
@@ -6803,7 +6837,7 @@ conv, _ := sdk.OpenWorkflow("./support.pack.json",
 ```
 
 <a name="WithTruncation"></a>
-### func [WithTruncation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2158>)
+### func [WithTruncation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2164>)
 
 ```go
 func WithTruncation(strategy string) Option
@@ -6834,7 +6868,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithTurnDetector"></a>
-### func [WithTurnDetector](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3219>)
+### func [WithTurnDetector](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3225>)
 
 ```go
 func WithTurnDetector(detector audio.TurnDetector) Option
@@ -6852,7 +6886,7 @@ conv, _ := sdk.OpenDuplex("./assistant.pack.json", "voice",
 ```
 
 <a name="WithUnsafePrivateNetworkMedia"></a>
-### func [WithUnsafePrivateNetworkMedia](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L682>)
+### func [WithUnsafePrivateNetworkMedia](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L688>)
 
 ```go
 func WithUnsafePrivateNetworkMedia() Option
@@ -6863,7 +6897,7 @@ WithUnsafePrivateNetworkMedia lets providers fetch URL media from loopback, priv
 By default they refuse. A media URL can arrive in a message from a remote client \(A2A, AG\-UI\) or in a model's output, and a provider that fetches it from the host would otherwise let that URL reach the host's cloud metadata service or internal network. Use this only when every media URL the conversation sees comes from a source the host trusts, such as a local development server; egress policy in the host's network is the better place to allow specific internal destinations.
 
 <a name="WithUserID"></a>
-### func [WithUserID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1151>)
+### func [WithUserID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1157>)
 
 ```go
 func WithUserID(id string) Option
@@ -6880,7 +6914,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithVAD"></a>
-### func [WithVAD](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3241>)
+### func [WithVAD](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3247>)
 
 ```go
 func WithVAD(vad audio.VADAnalyzer) Option
@@ -6900,7 +6934,7 @@ conv, _ := sdk.OpenDuplex("./assistant.pack.json", "voice",
 ```
 
 <a name="WithVADMode"></a>
-### func [WithVADMode](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3812>)
+### func [WithVADMode](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3818>)
 
 ```go
 func WithVADMode(sttService stt.Service, ttsService tts.Service, cfg *VADModeConfig) Option
@@ -6976,7 +7010,7 @@ func main() {
 </details>
 
 <a name="WithVariableProvider"></a>
-### func [WithVariableProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3156>)
+### func [WithVariableProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3162>)
 
 ```go
 func WithVariableProvider(p variables.Provider) Option
@@ -6994,7 +7028,7 @@ conv, _ := sdk.Open("./assistant.pack.json", "support",
 ```
 
 <a name="WithVariables"></a>
-### func [WithVariables](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3178>)
+### func [WithVariables](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3184>)
 
 ```go
 func WithVariables(vars map[string]string) Option
@@ -7016,7 +7050,7 @@ conv, _ := sdk.Open("./assistant.pack.json", "assistant",
 ```
 
 <a name="WithVertex"></a>
-### func [WithVertex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1031>)
+### func [WithVertex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1037>)
 
 ```go
 func WithVertex(region, project, providerType, model string, opts ...PlatformOption) Option
@@ -7049,7 +7083,7 @@ sdk.WithVoiceObserver(func(c providers.StreamChunk) {
 ```
 
 <a name="WithoutContentValidation"></a>
-### func [WithoutContentValidation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1557>)
+### func [WithoutContentValidation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1563>)
 
 ```go
 func WithoutContentValidation() Option
@@ -7183,7 +7217,7 @@ func (p PackIssue) String() string
 String formats a PackIssue for logging or CLI output.
 
 <a name="PackTemplate"></a>
-## type [PackTemplate](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/template.go#L37-L53>)
+## type [PackTemplate](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/template.go#L38-L58>)
 
 PackTemplate is a pre\-loaded, immutable representation of a pack file.
 
@@ -7217,7 +7251,7 @@ type PackTemplate struct {
 ```
 
 <a name="LoadTemplate"></a>
-### func [LoadTemplate](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/template.go#L68>)
+### func [LoadTemplate](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/template.go#L73>)
 
 ```go
 func LoadTemplate(packPath string, opts ...Option) (*PackTemplate, error)
@@ -7238,7 +7272,7 @@ Options that affect pack loading can be passed:
 - WithSkipSchemaValidation\(\) to skip JSON schema validation
 
 <a name="PackTemplate.Open"></a>
-### func \(\*PackTemplate\) [Open](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/template.go#L108>)
+### func \(\*PackTemplate\) [Open](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/template.go#L115>)
 
 ```go
 func (t *PackTemplate) Open(promptName string, opts ...Option) (*Conversation, error)
@@ -7256,7 +7290,7 @@ Per\-conversation resources are still created fresh:
 - Event bus and hooks
 
 <a name="PackTemplate.OpenDuplex"></a>
-### func \(\*PackTemplate\) [OpenDuplex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/template.go#L115>)
+### func \(\*PackTemplate\) [OpenDuplex](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/template.go#L122>)
 
 ```go
 func (t *PackTemplate) OpenDuplex(promptName string, opts ...Option) (*Conversation, error)
@@ -7267,7 +7301,7 @@ OpenDuplex creates a new duplex streaming conversation from this template.
 This is equivalent to [sdk.OpenDuplex](<#OpenDuplex>) but reuses pre\-loaded pack resources.
 
 <a name="PackTemplate.OpenDuplexContext"></a>
-### func \(\*PackTemplate\) [OpenDuplexContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/template.go#L123-L125>)
+### func \(\*PackTemplate\) [OpenDuplexContext](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/template.go#L130-L132>)
 
 ```go
 func (t *PackTemplate) OpenDuplexContext(ctx context.Context, promptName string, opts ...Option) (*Conversation, error)
@@ -7276,7 +7310,7 @@ func (t *PackTemplate) OpenDuplexContext(ctx context.Context, promptName string,
 OpenDuplexContext is [PackTemplate.OpenDuplex](<#PackTemplate.OpenDuplex>) with a base context for the session, as [sdk.OpenDuplexContext](<#OpenDuplexContext>): tool calls see ctx's values, which PromptKit does not read \(the caller is [sdk.WithCaller](<#WithCaller>)'s\), and canceling ctx after the open does not end the session.
 
 <a name="PackTemplate.Pack"></a>
-### func \(\*PackTemplate\) [Pack](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/template.go#L130>)
+### func \(\*PackTemplate\) [Pack](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/template.go#L137>)
 
 ```go
 func (t *PackTemplate) Pack() *pack.Pack
@@ -7367,7 +7401,7 @@ type PendingTool struct {
 ```
 
 <a name="PlatformOption"></a>
-## type [PlatformOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L861-L863>)
+## type [PlatformOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L867-L869>)
 
 PlatformOption configures a platform for a provider.
 
@@ -7378,7 +7412,7 @@ type PlatformOption interface {
 ```
 
 <a name="WithAWSProfile"></a>
-### func [WithAWSProfile](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L944>)
+### func [WithAWSProfile](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L950>)
 
 ```go
 func WithAWSProfile(profile string) PlatformOption
@@ -7395,7 +7429,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithAWSRoleARN"></a>
-### func [WithAWSRoleARN](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L929>)
+### func [WithAWSRoleARN](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L935>)
 
 ```go
 func WithAWSRoleARN(arn string) PlatformOption
@@ -7412,7 +7446,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithAzureClientSecret"></a>
-### func [WithAzureClientSecret](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L989>)
+### func [WithAzureClientSecret](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L995>)
 
 ```go
 func WithAzureClientSecret(tenantID, clientID, secret string) PlatformOption
@@ -7429,7 +7463,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithAzureManagedIdentity"></a>
-### func [WithAzureManagedIdentity](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L975>)
+### func [WithAzureManagedIdentity](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L981>)
 
 ```go
 func WithAzureManagedIdentity(clientID string) PlatformOption
@@ -7446,7 +7480,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithGCPServiceAccount"></a>
-### func [WithGCPServiceAccount](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L959>)
+### func [WithGCPServiceAccount](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L965>)
 
 ```go
 func WithGCPServiceAccount(keyPath string) PlatformOption
@@ -7463,7 +7497,7 @@ conv, _ := sdk.Open("./chat.pack.json", "assistant",
 ```
 
 <a name="WithPlatformEndpoint"></a>
-### func [WithPlatformEndpoint](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L914>)
+### func [WithPlatformEndpoint](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L920>)
 
 ```go
 func WithPlatformEndpoint(endpoint string) PlatformOption
@@ -7472,7 +7506,7 @@ func WithPlatformEndpoint(endpoint string) PlatformOption
 WithPlatformEndpoint sets a custom endpoint URL.
 
 <a name="WithPlatformProject"></a>
-### func [WithPlatformProject](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L907>)
+### func [WithPlatformProject](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L913>)
 
 ```go
 func WithPlatformProject(project string) PlatformOption
@@ -7481,7 +7515,7 @@ func WithPlatformProject(project string) PlatformOption
 WithPlatformProject sets the cloud project \(for Vertex\).
 
 <a name="WithPlatformRegion"></a>
-### func [WithPlatformRegion](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L900>)
+### func [WithPlatformRegion](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L906>)
 
 ```go
 func WithPlatformRegion(region string) PlatformOption
@@ -7597,7 +7631,7 @@ func (e *ProviderError) Unwrap() error
 Unwrap returns the underlying error.
 
 <a name="ProviderSpec"></a>
-## type [ProviderSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3252-L3310>)
+## type [ProviderSpec](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3258-L3316>)
 
 ProviderSpec is the uniform, SDK\-facing declaration for any capability provider, used by WithInferenceProvider and the WithXProvider option family. Fields mirror runtime base.CapabilitySpec; Credential is an unresolved config that the option resolves before construction.
 
@@ -7656,7 +7690,7 @@ type ProviderSpec struct {
 ```
 
 <a name="RealtimeHold"></a>
-## type [RealtimeHold](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1573>)
+## type [RealtimeHold](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1579>)
 
 RealtimeHold is how a realtime \(OpenDuplex\) session holds a spoken reply for the output guardrails whose stream\_hold holds it \(StreamHoldConfig.Realtime\).
 
@@ -7665,7 +7699,7 @@ type RealtimeHold = stage.RealtimeHold
 ```
 
 <a name="RecordingConfig"></a>
-## type [RecordingConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1351-L1362>)
+## type [RecordingConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1357-L1368>)
 
 RecordingConfig configures session recording via RecordingStage. RecordingStages capture full message content \(including binary data\) and write directly to the EventStore for session replay.
 
@@ -7685,7 +7719,7 @@ type RecordingConfig struct {
 ```
 
 <a name="DefaultRecordingConfig"></a>
-### func [DefaultRecordingConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1365>)
+### func [DefaultRecordingConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1371>)
 
 ```go
 func DefaultRecordingConfig() RecordingConfig
@@ -7694,7 +7728,7 @@ func DefaultRecordingConfig() RecordingConfig
 DefaultRecordingConfig returns a RecordingConfig with sensible defaults.
 
 <a name="RelevanceConfig"></a>
-## type [RelevanceConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2167-L2202>)
+## type [RelevanceConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L2173-L2208>)
 
 RelevanceConfig configures embedding\-based relevance truncation. Used when truncation strategy is "relevance".
 
@@ -8013,7 +8047,7 @@ func WithTurnMessagesForTest(msgs []types.Message) ResponseTestOption
 WithTurnMessagesForTest sets the messages [Response.TurnMessages](<#Response.TurnMessages>) returns.
 
 <a name="ResultSearchOption"></a>
-## type [ResultSearchOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1769>)
+## type [ResultSearchOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1775>)
 
 ResultSearchOption configures [WithResultSearch](<#WithResultSearch>).
 
@@ -8022,7 +8056,7 @@ type ResultSearchOption func(*config)
 ```
 
 <a name="ResultSearchLine"></a>
-### func [ResultSearchLine](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1773>)
+### func [ResultSearchLine](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1779>)
 
 ```go
 func ResultSearchLine(line string) ResultSearchOption
@@ -8031,7 +8065,7 @@ func ResultSearchLine(line string) ResultSearchOption
 ResultSearchLine replaces the line [WithResultSearch](<#WithResultSearch>) adds to the system prompt, \[stage.DefaultResultSearchLine\]. "" adds none: some models then hardly search.
 
 <a name="SendOption"></a>
-## type [SendOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4148>)
+## type [SendOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4154>)
 
 SendOption configures a single Send call.
 
@@ -8049,7 +8083,7 @@ func ForTeamMember(id string) SendOption
 ForTeamMember has a message reach the member with an ID, "worker\-2", of a team that waits for an approval \(RFC 0022\). The member answers, and the approval is still waited for. Without it the message is for the team's lead. When several teams wait, name the step too, as in "find\_cause/worker\-2" \(PendingTool.Step and Member\). It has no effect when no team waits: the message then starts a new run.
 
 <a name="WithAudioData"></a>
-### func [WithAudioData](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4234>)
+### func [WithAudioData](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4240>)
 
 ```go
 func WithAudioData(data []byte, mimeType string) SendOption
@@ -8064,7 +8098,7 @@ resp, _ := conv.Send(ctx, "Transcribe this audio",
 ```
 
 <a name="WithAudioFile"></a>
-### func [WithAudioFile](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4222>)
+### func [WithAudioFile](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4228>)
 
 ```go
 func WithAudioFile(path string) SendOption
@@ -8079,7 +8113,7 @@ resp, _ := conv.Send(ctx, "Transcribe this audio",
 ```
 
 <a name="WithAudioStorageRef"></a>
-### func [WithAudioStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4323>)
+### func [WithAudioStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4329>)
 
 ```go
 func WithAudioStorageRef(ref, mimeType string) SendOption
@@ -8105,7 +8139,7 @@ A tool whose name the conversation already has \(a pack tool, a host or MCP tool
 The tools are offered as given, so offer only what the application executes and accepts the model calling: the model sees each description, which, like any prompt text the client controls, can try to steer it.
 
 <a name="WithCompositionRunID"></a>
-### func [WithCompositionRunID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4159>)
+### func [WithCompositionRunID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4165>)
 
 ```go
 func WithCompositionRunID(id string) SendOption
@@ -8116,7 +8150,7 @@ WithCompositionRunID gives the composition this send runs its run ID, which ever
 A host with a step executor \([WithStepExecutor](<#WithStepExecutor>)\) uses it to make starting a run repeatable. When a process dies before Send returns, open the conversation again and send the same input under the same ID: the executor is asked for the same keys, and its journal answers for the steps that have ended. Use an ID once for each input. It has no effect where no composition runs.
 
 <a name="WithDocumentData"></a>
-### func [WithDocumentData](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4297>)
+### func [WithDocumentData](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4303>)
 
 ```go
 func WithDocumentData(data []byte, mimeType string) SendOption
@@ -8131,7 +8165,7 @@ resp, _ := conv.Send(ctx, "Review this PDF",
 ```
 
 <a name="WithDocumentFile"></a>
-### func [WithDocumentFile](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4285>)
+### func [WithDocumentFile](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4291>)
 
 ```go
 func WithDocumentFile(path string) SendOption
@@ -8146,7 +8180,7 @@ resp, _ := conv.Send(ctx, "Analyze this document",
 ```
 
 <a name="WithFile"></a>
-### func [WithFile](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4273>)
+### func [WithFile](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4279>)
 
 ```go
 func WithFile(name string, data []byte) SendOption
@@ -8163,7 +8197,7 @@ resp, _ := conv.Send(ctx, "Analyze this data",
 ```
 
 <a name="WithFileStorageRef"></a>
-### func [WithFileStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4340>)
+### func [WithFileStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4346>)
 
 ```go
 func WithFileStorageRef(name, ref, mimeType string) SendOption
@@ -8181,7 +8215,7 @@ func WithHistory(msgs []types.Message) SendOption
 WithHistory replaces the conversation's history with msgs before the turn this Send or Stream starts, as [Conversation.ReplaceHistory](<#Conversation.ReplaceHistory>) does, with no other turn able to run between the two. The new message follows msgs. A history it refuses fails the Send before the turn runs, and nothing is replaced.
 
 <a name="WithImageData"></a>
-### func [WithImageData](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4206>)
+### func [WithImageData](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4212>)
 
 ```go
 func WithImageData(data []byte, mimeType string, detail ...*string) SendOption
@@ -8196,7 +8230,7 @@ resp, _ := conv.Send(ctx, "What's in this image?",
 ```
 
 <a name="WithImageFile"></a>
-### func [WithImageFile](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4174>)
+### func [WithImageFile](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4180>)
 
 ```go
 func WithImageFile(path string, detail ...*string) SendOption
@@ -8211,7 +8245,7 @@ resp, _ := conv.Send(ctx, "What's in this image?",
 ```
 
 <a name="WithImageStorageRef"></a>
-### func [WithImageStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4311>)
+### func [WithImageStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4317>)
 
 ```go
 func WithImageStorageRef(ref, mimeType string, detail ...*string) SendOption
@@ -8226,7 +8260,7 @@ resp, _ := conv.Send(ctx, "What's in this image?",
 ```
 
 <a name="WithImageURL"></a>
-### func [WithImageURL](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4190>)
+### func [WithImageURL](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4196>)
 
 ```go
 func WithImageURL(imageURL string, detail ...*string) SendOption
@@ -8281,7 +8315,7 @@ resp, err := conv.Send(ctx, "Align these",
 ```
 
 <a name="WithVideoData"></a>
-### func [WithVideoData](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4258>)
+### func [WithVideoData](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4264>)
 
 ```go
 func WithVideoData(data []byte, mimeType string) SendOption
@@ -8296,7 +8330,7 @@ resp, _ := conv.Send(ctx, "Describe this video",
 ```
 
 <a name="WithVideoFile"></a>
-### func [WithVideoFile](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4246>)
+### func [WithVideoFile](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4252>)
 
 ```go
 func WithVideoFile(path string) SendOption
@@ -8311,7 +8345,7 @@ resp, _ := conv.Send(ctx, "Describe this video",
 ```
 
 <a name="WithVideoStorageRef"></a>
-### func [WithVideoStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4331>)
+### func [WithVideoStorageRef](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4337>)
 
 ```go
 func WithVideoStorageRef(ref, mimeType string) SendOption
@@ -8700,7 +8734,7 @@ type StreamEventHandler func(event StreamEvent)
 ```
 
 <a name="StreamHoldConfig"></a>
-## type [StreamHoldConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1568>)
+## type [StreamHoldConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L1574>)
 
 StreamHoldConfig sizes the segments an output guardrail with stream\_hold: segment judges a streamed reply in, bounds its judging, and chooses how a realtime session holds a spoken reply \(WithStreamHold\). Zero fields keep their defaults.
 
@@ -8937,7 +8971,7 @@ type ToolGroup = stage.ToolGroup
 ```
 
 <a name="ToolHandler"></a>
-## type [ToolHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L378>)
+## type [ToolHandler](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L381>)
 
 ToolHandler is a function that executes a tool call. It receives the parsed arguments from the LLM and returns a result.
 
@@ -8955,7 +8989,7 @@ type ToolHandler func(args map[string]any) (any, error)
 ```
 
 <a name="ToolHandlerCtx"></a>
-## type [ToolHandlerCtx](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L386>)
+## type [ToolHandlerCtx](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/conversation.go#L389>)
 
 ToolHandlerCtx is like [ToolHandler](<#ToolHandler>) but receives a context. Use this when your tool implementation needs context for cancellation or deadlines.
 
@@ -9048,7 +9082,7 @@ sdk.ToolSearchLine(func([]sdk.ToolGroup) string {
 ```
 
 <a name="VADModeConfig"></a>
-## type [VADModeConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3710-L3766>)
+## type [VADModeConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3716-L3772>)
 
 VADModeConfig configures VAD \(Voice Activity Detection\) mode for voice conversations. In VAD mode, the pipeline processes audio through: AudioTurnStage → STTStage → ProviderStage → TTSStage
 
@@ -9115,7 +9149,7 @@ type VADModeConfig struct {
 ```
 
 <a name="DefaultVADModeConfig"></a>
-### func [DefaultVADModeConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3769>)
+### func [DefaultVADModeConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L3775>)
 
 ```go
 func DefaultVADModeConfig() *VADModeConfig
@@ -9255,7 +9289,7 @@ func (e *ValidationError) Unwrap() error
 Unwrap returns the runtime error the SDK wrapped, or nil.
 
 <a name="VideoStreamConfig"></a>
-## type [VideoStreamConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4030-L4054>)
+## type [VideoStreamConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4036-L4060>)
 
 VideoStreamConfig configures realtime video/image streaming for duplex sessions. This enables webcam feeds, screen sharing, and continuous frame analysis.
 
@@ -9290,7 +9324,7 @@ type VideoStreamConfig struct {
 ```
 
 <a name="DefaultVideoStreamConfig"></a>
-### func [DefaultVideoStreamConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4057>)
+### func [DefaultVideoStreamConfig](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/options.go#L4063>)
 
 ```go
 func DefaultVideoStreamConfig() *VideoStreamConfig
@@ -9366,7 +9400,7 @@ RegisterToolsForState registers workflow\_\_transition for a specific state.
 Deprecated: a WorkflowConversation's state conversations offer the state's workflow tools from their toolset, and nothing calls this; use OpenWorkflow.
 
 <a name="WorkflowConversation"></a>
-## type [WorkflowConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L63-L97>)
+## type [WorkflowConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L64-L99>)
 
 WorkflowConversation manages a stateful workflow that transitions between different prompts in a pack based on events.
 
@@ -9395,7 +9429,7 @@ type WorkflowConversation struct {
 ```
 
 <a name="OpenWorkflow"></a>
-### func [OpenWorkflow](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L110>)
+### func [OpenWorkflow](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L112>)
 
 ```go
 func OpenWorkflow(packPath string, opts ...Option) (*WorkflowConversation, error)
@@ -9412,10 +9446,10 @@ wc, err := sdk.OpenWorkflow("./support.pack.json",
 ```
 
 <a name="ResumeWorkflow"></a>
-### func [ResumeWorkflow](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L292>)
+### func [ResumeWorkflow](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L304>)
 
 ```go
-func ResumeWorkflow(workflowID, packPath string, opts ...Option) (_ *WorkflowConversation, err error)
+func ResumeWorkflow(workflowID, packPath string, opts ...Option) (*WorkflowConversation, error)
 ```
 
 ResumeWorkflow restores a WorkflowConversation from a persisted state.
@@ -9429,7 +9463,7 @@ wc, err := sdk.ResumeWorkflow("workflow-123", "./support.pack.json",
 ```
 
 <a name="WorkflowConversation.ActiveConversation"></a>
-### func \(\*WorkflowConversation\) [ActiveConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L917>)
+### func \(\*WorkflowConversation\) [ActiveConversation](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L945>)
 
 ```go
 func (wc *WorkflowConversation) ActiveConversation() *Conversation
@@ -9438,7 +9472,7 @@ func (wc *WorkflowConversation) ActiveConversation() *Conversation
 ActiveConversation returns the current state's Conversation. Use this to access conversation\-specific methods like SetVar, OnTool, etc.
 
 <a name="WorkflowConversation.AvailableEvents"></a>
-### func \(\*WorkflowConversation\) [AvailableEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L884>)
+### func \(\*WorkflowConversation\) [AvailableEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L912>)
 
 ```go
 func (wc *WorkflowConversation) AvailableEvents() []string
@@ -9447,7 +9481,7 @@ func (wc *WorkflowConversation) AvailableEvents() []string
 AvailableEvents returns the events available in the current state, sorted alphabetically.
 
 <a name="WorkflowConversation.Close"></a>
-### func \(\*WorkflowConversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L928>)
+### func \(\*WorkflowConversation\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L956>)
 
 ```go
 func (wc *WorkflowConversation) Close() error
@@ -9456,7 +9490,7 @@ func (wc *WorkflowConversation) Close() error
 Close closes the active conversation and marks the workflow as closed. Like [Conversation.Close](<#Conversation.Close>), it ends a session: the active state's on\_session\_complete evals run, its on\_conversation\_complete evals do not, since the workflow may be resumed in that state. Call [WorkflowConversation.Complete](<#WorkflowConversation.Complete>) when the workflow is finished.
 
 <a name="WorkflowConversation.Complete"></a>
-### func \(\*WorkflowConversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L944>)
+### func \(\*WorkflowConversation\) [Complete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L972>)
 
 ```go
 func (wc *WorkflowConversation) Complete() error
@@ -9467,7 +9501,7 @@ Complete finishes the workflow: it completes the active state's conversation \([
 Complete on a workflow that is already closed or completed runs no evals and returns [ErrWorkflowClosed](<#ErrConversationClosed>).
 
 <a name="WorkflowConversation.Context"></a>
-### func \(\*WorkflowConversation\) [Context](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L892>)
+### func \(\*WorkflowConversation\) [Context](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L920>)
 
 ```go
 func (wc *WorkflowConversation) Context() *workflow.Context
@@ -9476,7 +9510,7 @@ func (wc *WorkflowConversation) Context() *workflow.Context
 Context returns a snapshot of the workflow execution context including transition history and metadata.
 
 <a name="WorkflowConversation.CurrentPromptTask"></a>
-### func \(\*WorkflowConversation\) [CurrentPromptTask](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L870>)
+### func \(\*WorkflowConversation\) [CurrentPromptTask](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L898>)
 
 ```go
 func (wc *WorkflowConversation) CurrentPromptTask() string
@@ -9485,7 +9519,7 @@ func (wc *WorkflowConversation) CurrentPromptTask() string
 CurrentPromptTask returns the prompt\_task for the current state.
 
 <a name="WorkflowConversation.CurrentState"></a>
-### func \(\*WorkflowConversation\) [CurrentState](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L863>)
+### func \(\*WorkflowConversation\) [CurrentState](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L891>)
 
 ```go
 func (wc *WorkflowConversation) CurrentState() string
@@ -9494,7 +9528,7 @@ func (wc *WorkflowConversation) CurrentState() string
 CurrentState returns the current workflow state name.
 
 <a name="WorkflowConversation.IsComplete"></a>
-### func \(\*WorkflowConversation\) [IsComplete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L877>)
+### func \(\*WorkflowConversation\) [IsComplete](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L905>)
 
 ```go
 func (wc *WorkflowConversation) IsComplete() bool
@@ -9503,7 +9537,7 @@ func (wc *WorkflowConversation) IsComplete() bool
 IsComplete returns true if the workflow is in a terminal state \(no outgoing transitions\).
 
 <a name="WorkflowConversation.OrchestrationMode"></a>
-### func \(\*WorkflowConversation\) [OrchestrationMode](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L901>)
+### func \(\*WorkflowConversation\) [OrchestrationMode](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L929>)
 
 ```go
 func (wc *WorkflowConversation) OrchestrationMode() workflow.Orchestration
@@ -9512,7 +9546,7 @@ func (wc *WorkflowConversation) OrchestrationMode() workflow.Orchestration
 OrchestrationMode returns the orchestration mode of the current state. External orchestration means transitions are driven by outside callers \(e.g., HTTP handlers, message queues\) rather than from within the conversation loop.
 
 <a name="WorkflowConversation.Send"></a>
-### func \(\*WorkflowConversation\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L413>)
+### func \(\*WorkflowConversation\) [Send](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L441>)
 
 ```go
 func (wc *WorkflowConversation) Send(ctx context.Context, message any, opts ...SendOption) (*Response, error)
@@ -9526,7 +9560,7 @@ fmt.Println(resp.Text())
 ```
 
 <a name="WorkflowConversation.Transition"></a>
-### func \(\*WorkflowConversation\) [Transition](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L701>)
+### func \(\*WorkflowConversation\) [Transition](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/workflow.go#L729>)
 
 ```go
 func (wc *WorkflowConversation) Transition(event string) (string, error)

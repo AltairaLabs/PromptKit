@@ -34,6 +34,10 @@ const (
 	// this process, and DefaultTeamMembers how many one team can have in all.
 	DefaultTeamConcurrency = 4
 	DefaultTeamMembers     = 10
+	// DefaultAgentDepth is how deep agents that run in this process can ask one another,
+	// and DefaultAgentConcurrency how many run at once at each depth.
+	DefaultAgentDepth       = 3
+	DefaultAgentConcurrency = 4
 )
 
 // Limit names, reported by ExhaustedLimit for the limit a run stopped at.
@@ -74,6 +78,15 @@ type Limits struct {
 	// left included; 0 means DefaultTeamMembers. Reaching it refuses to add one;
 	// it ends no run.
 	TeamMembers int
+	// AgentDepth bounds how deep the pack's agents that run in this process can ask one
+	// another: with 1, only the conversation can ask one. 0 means DefaultAgentDepth. A call
+	// past it fails, and its caller's model is told why; it ends no run.
+	AgentDepth int
+	// AgentConcurrency bounds how many calls to those agents run at once for one
+	// conversation; 0 means DefaultAgentConcurrency. Agents that other agents ask have as
+	// many again at each depth, so that one that waits for another does not keep it from
+	// running. Reaching it delays a call; it ends no run.
+	AgentConcurrency int
 	// WorkflowMaxVisits bounds the total state visits of a workflow run; 0
 	// means DefaultWorkflowMaxVisits.
 	WorkflowMaxVisits int
@@ -122,6 +135,15 @@ func (l Limits) EffectiveTeamConcurrency() int {
 // unset.
 func (l Limits) EffectiveTeamMembers() int {
 	return orDefault(l.TeamMembers, DefaultTeamMembers)
+}
+
+// EffectiveAgentDepth returns AgentDepth, or DefaultAgentDepth when it is unset.
+func (l Limits) EffectiveAgentDepth() int { return orDefault(l.AgentDepth, DefaultAgentDepth) }
+
+// EffectiveAgentConcurrency returns AgentConcurrency, or DefaultAgentConcurrency when it is
+// unset.
+func (l Limits) EffectiveAgentConcurrency() int {
+	return orDefault(l.AgentConcurrency, DefaultAgentConcurrency)
 }
 
 // EffectiveWorkflowMaxVisits returns WorkflowMaxVisits, or

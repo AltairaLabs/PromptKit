@@ -178,6 +178,8 @@ A member agent of `OpenMultiAgent` used to have one conversation for the whole s
 - What a member's model calls cost is now in the entry agent's `Response.Cost()` and counts toward its `MaxCostUSD`. If you added the members' cost yourself, stop doing so.
 - A member's tool call that waits for an approval is now in the entry agent's `Response.PendingTools()`, with the member's name in `Agent`. Decide it on the entry agent, or on the session, and not on the member. Before, the caller was given the placeholder text as the member's answer.
 - A member whose tool call waits for a client now fails its call.
+- A member whose prompt lists other members, or the entry agent, asks them in this process too, at most three deep. Before, those calls went to the endpoints of `sdk.WithAgentEndpoints`. They still go to your executor when you set `sdk.WithA2AToolExecutor`.
+- At most four calls from the entry agent to members run at once, and four more at each depth below. The others wait. Set `AgentConcurrency` and `AgentDepth` in `sdk.WithLimits` to change this. A `LocalAgentExecutor` of your own has neither limit.
 
 An executor of your own can report what a call cost in `tools.ToolExecutionResult.Cost`.
 

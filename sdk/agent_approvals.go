@@ -354,7 +354,16 @@ func (c *Conversation) waitingTurn(ctx context.Context, call *sdktools.AgentCall
 		return nil, nil, markSentinel(fmt.Errorf("no agent %q in this process", call.Name), ErrToolNotRegistered)
 	}
 	origin := &tools.CallOrigin{ConversationID: c.ID()}
-	return executor.begin(ctx, call.Name, executor.members[call.Name], origin, call.Conversation, true)
+	leave, err := executor.nested.queue(ctx, executor.nested.chain(c.ID()))
+	if err != nil {
+		return nil, nil, err
+	}
+	turn, done, err := executor.begin(ctx, call.Name, executor.members[call.Name], origin, call.Conversation, true)
+	if err != nil {
+		leave()
+		return nil, nil, err
+	}
+	return turn, func() { done(); leave() }, nil
 }
 
 // conversationOf is the conversation that an agent's turns run on now, or nil for an agent of a

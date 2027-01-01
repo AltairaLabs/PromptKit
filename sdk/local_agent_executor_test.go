@@ -80,14 +80,19 @@ func TestResolveMemberName(t *testing.T) {
 	assert.Equal(t, "billing", resolveMemberName("a2a__billing"))
 }
 
-func TestCloseAll(t *testing.T) {
+func TestPackAgents_EndClosesThem(t *testing.T) {
 	conv1 := &Conversation{config: &config{}, handlers: make(map[string]ToolHandler)}
 	conv2 := &Conversation{config: &config{}, handlers: make(map[string]ToolHandler)}
 	members := map[string]Agent{
 		"a": conv1,
 		"b": conv2,
 	}
-	closeAll(members)
+	agents := &packAgents{executor: NewLocalAgentExecutor(members)}
+	agents.acquire()
+	agents.acquire()
+	require.NoError(t, agents.release())
+	assert.False(t, conv1.closed, "one still uses them")
+	require.NoError(t, agents.release())
 	assert.True(t, conv1.closed)
 	assert.True(t, conv2.closed)
 }

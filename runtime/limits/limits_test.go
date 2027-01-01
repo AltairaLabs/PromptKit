@@ -36,6 +36,22 @@ func TestLimits_EffectiveWorkflowMaxVisits(t *testing.T) {
 	assert.Equal(t, 12, limits.Limits{WorkflowMaxVisits: 12}.EffectiveWorkflowMaxVisits())
 }
 
+func TestLimits_EffectiveConcurrencyAndTeams(t *testing.T) {
+	var none limits.Limits
+	assert.Equal(t, 4, none.EffectiveForeachConcurrency())
+	assert.Equal(t, 4, none.EffectiveTeamConcurrency())
+	assert.Equal(t, 10, none.EffectiveTeamMembers())
+	assert.Equal(t, 3, none.EffectiveAgentDepth())
+	assert.Equal(t, 4, none.EffectiveAgentConcurrency())
+
+	set := limits.Limits{ForeachConcurrency: 11, TeamConcurrency: 12, TeamMembers: 13, AgentDepth: 14, AgentConcurrency: 15}
+	assert.Equal(t, 11, set.EffectiveForeachConcurrency())
+	assert.Equal(t, 12, set.EffectiveTeamConcurrency())
+	assert.Equal(t, 13, set.EffectiveTeamMembers())
+	assert.Equal(t, 14, set.EffectiveAgentDepth())
+	assert.Equal(t, 15, set.EffectiveAgentConcurrency())
+}
+
 func TestErrorKind(t *testing.T) {
 	cases := []struct {
 		name string

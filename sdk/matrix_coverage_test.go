@@ -4,6 +4,7 @@ package sdk
 // (see matrix_guard_test.go). A "gap" is surface a round can observe that no
 // feature covers yet: each is a feature to write.
 var mxCoverage = map[string]string{
+	"Conversation.Agents":                     "none: returns the agents of WithLocalAgents, to set up; see local_agents_test.go",
 	"Conversation.OwnsEvent":                  "none: a predicate over an event; it runs no round and changes nothing a round sees",
 	"Conversation.AudioMonitor":               "none: an accessor or lifecycle call; it runs no round and changes nothing a round sees",
 	"Conversation.Clear":                      "feature: Clear empties the next round's history",
@@ -211,6 +212,7 @@ var mxCoverage = map[string]string{
 	"WithTokenBudget":                         "feature: WithTokenBudget sliding truncation",
 	"WithToolDescriptorOverride":              "feature: WithToolDescriptorOverride is what is offered",
 	"WithToolExecutor":                        "feature: WithToolExecutor runs the pack tool",
+	"WithLocalAgents":                         "none: which process runs the calls to agents; see local_agents_test.go, for each entry point",
 	"WithSharedAgentConversations":            "none: what a member agent remembers between calls; see multi_agent_calls_test.go",
 	"WithTeam":                                "none: runs team steps of compositions only; see composition_team_test.go",
 	"ForTeamMember":                           "none: reaches a member of a team that waits, and no round of the conversation; see composition_team_test.go",

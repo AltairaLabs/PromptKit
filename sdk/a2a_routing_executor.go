@@ -46,6 +46,16 @@ func (e *a2aRoutingExecutor) target(d *tools.ToolDescriptor) tools.Executor {
 // Name implements tools.Executor.
 func (e *a2aRoutingExecutor) Name() string { return nsA2A }
 
+// Queue implements tools.QueuingExecutor: the target's, when it has one.
+func (e *a2aRoutingExecutor) Queue(
+	ctx context.Context, d *tools.ToolDescriptor, call tools.ToolCall,
+) (func(), error) {
+	if q, ok := e.target(d).(tools.QueuingExecutor); ok {
+		return q.Queue(ctx, d, call)
+	}
+	return func() {}, nil
+}
+
 // Execute implements tools.Executor.
 func (e *a2aRoutingExecutor) Execute(
 	ctx context.Context, d *tools.ToolDescriptor, args json.RawMessage,
