@@ -260,7 +260,7 @@ const mxReqNoBudget = "a token budget is ignored, with a warning, in a duplex se
 // both need a token budget, which a VAD or ingestion duplex session ignores
 // (the WithTokenBudget cells show its turn still runs).
 var mxCtxSeedNA = mxReqNA("kind:composition", mxReqStepInput, "kind:realtime", mxReqNoMessages,
-	"MultiAgentSession.Send, entry round", mxReqNoSeed, "MultiAgentSession.Send, member round", mxReqNoSeed,
+	"MultiAgentSession.Send, entry round", mxReqNoSeed, "kind:member", mxReqNoSeed,
 	"kind:vad", mxReqNoBudget, "kind:ingestion", mxReqNoBudget)
 
 // WithTruncation("summarize") with a token budget replaces the oldest
@@ -319,7 +319,7 @@ var _ = mxRegister(&mxFeature{
 		assert.NotContains(t, asks[0], "old-10", "and not the one after the batch")
 	},
 	notApplicable: mxReqNA("MultiAgentSession.Send, entry round", mxReqNoSeed,
-		"MultiAgentSession.Send, member round", mxReqNoSeed),
+		"kind:member", mxReqNoSeed),
 })
 
 // mxCtxEmbedder embeds the seeded message old-04 and the relevance query
@@ -855,7 +855,7 @@ func newMxCtxMCPServer(t *testing.T, requireToken bool) *mxCtxMCPServer {
 		}
 		handler.ServeHTTP(w, r)
 	}))
-	t.Cleanup(srv.Close)
+	t.Cleanup(func() { closeMCPServer(t, srv) })
 	s.url = srv.URL
 	return s
 }

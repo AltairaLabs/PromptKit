@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	gosdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -59,10 +60,33 @@ func newDocsMCPServer(t *testing.T) *docsMCPServer {
 	srv := httptest.NewServer(gosdk.NewStreamableHTTPHandler(func(*http.Request) *gosdk.Server { return server }, nil))
 	// Registered first so it runs last: the conversations' MCP connections
 	// close before the server waits for them.
-	t.Cleanup(srv.Close)
+	t.Cleanup(func() { closeMCPServer(t, srv) })
 	d.url = srv.URL
 	d.server = server
 	return d
+}
+
+// mcpLeftOpen is set once the SDK has left a connection open: every other server would wait for
+// one too.
+var mcpLeftOpen atomic.Bool
+
+// closeMCPServer closes a server whose clients have all closed. It waits for their connections, so
+// one that the SDK left open fails the test, where it would hang.
+func closeMCPServer(t *testing.T, srv *httptest.Server) {
+	t.Helper()
+	closed := make(chan struct{})
+	go func() { srv.Close(); close(closed) }()
+	wait := 5 * time.Second
+	if mcpLeftOpen.Load() {
+		wait = 50 * time.Millisecond
+	}
+	select {
+	case <-closed:
+	case <-time.After(wait):
+		mcpLeftOpen.Store(true)
+		t.Error("a connection to the MCP server was not closed")
+		srv.CloseClientConnections()
+	}
 }
 
 // addTool adds a tool that answers nothing.

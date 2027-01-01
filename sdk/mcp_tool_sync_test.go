@@ -71,7 +71,7 @@ func TestConversation_MCPToolListChangeIsHeldForLaterSessions(t *testing.T) {
 	}
 	gosdk.AddTool(server, &gosdk.Tool{Name: "first"}, noop)
 	srv := httptest.NewServer(gosdk.NewStreamableHTTPHandler(func(*http.Request) *gosdk.Server { return server }, nil))
-	defer srv.Close()
+	defer closeMCPServer(t, srv)
 
 	conv := newTestConversation()
 	cfg := &config{mcpServers: []mcp.ServerConfig{{Name: "s", URL: srv.URL, TransportName: mcp.TransportStreamableHTTP}}}
@@ -116,9 +116,9 @@ func TestConversation_MCPServerThatFailsToListIsRetried(t *testing.T) {
 		return httptest.NewServer(gosdk.NewStreamableHTTPHandler(func(*http.Request) *gosdk.Server { return s }, nil))
 	}
 	up := newServer("a", false)
-	defer up.Close()
+	defer closeMCPServer(t, up)
 	late := newServer("b", true)
-	defer late.Close()
+	defer closeMCPServer(t, late)
 
 	conv := newTestConversation()
 	cfg := &config{mcpServers: []mcp.ServerConfig{
@@ -191,7 +191,7 @@ func TestMCPSnapshot_RealServerListChangeIsHeldForTheNextSession(t *testing.T) {
 	srv := httptest.NewServer(gosdk.NewStreamableHTTPHandler(func(*http.Request) *gosdk.Server { return server }, nil))
 	// A cleanup, registered first so it runs last: the conversations' MCP
 	// connections close before the server waits for them.
-	t.Cleanup(srv.Close)
+	t.Cleanup(func() { closeMCPServer(t, srv) })
 
 	bus := events.NewEventBus()
 	t.Cleanup(bus.Close)

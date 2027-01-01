@@ -244,6 +244,10 @@ var _ = mxRegister(&mxFeature{
 		assert.Equal(t, []mxRan{{Name: "mxt_refund", Args: `{"n":3}`}}, rec.checked, "the check saw the call")
 		assert.Zero(t, rec.approved, "the held call did not run")
 	},
+	notApplicable: map[string]string{
+		"MultiAgentSession.Send, member round": "the call to the agent fails: its caller cannot answer for it " +
+			"(TestAgentCalls_AnAgentThatWaits, sdk/multi_agent_calls_test.go)",
+	},
 })
 
 var _ = mxRegister(&mxFeature{

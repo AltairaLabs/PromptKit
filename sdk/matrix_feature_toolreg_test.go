@@ -746,7 +746,7 @@ var _ = mxRegister(&mxFeature{
 	late:  func(_ *testing.T, env *mxEnv, _ *Conversation) { mxRegIdleSince.Store(env, time.Now()) },
 	calls: mxGoQuietRound,
 	notApplicable: map[string]string{
-		"MultiAgentSession.Send, member round": "harness limitation, not an exemption: a member's turn error " +
+		"kind:member": "harness limitation, not an exemption: a member's turn error " +
 			"reaches the entry agent's model as the failed call's result (LocalAgentExecutor.send, " +
 			"sdk/local_agent_executor_impl.go), and the session's turn goes on; wantErr reads the session's error",
 	},

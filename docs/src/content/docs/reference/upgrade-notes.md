@@ -167,6 +167,21 @@ Unreleased holds changes that are on `main` and in no release.
 
 ## Unreleased
 
+### Each call to an in-process agent begins a new conversation
+
+A member agent of `OpenMultiAgent` used to have one conversation for the whole session, so each call saw the ones before it, and calls to one agent waited for each other. Now each call begins afresh, with the member's handlers and variables.
+
+- The result of a call has a `conversation_id`. The calling model can give it back to go on with that conversation.
+- To keep one conversation for each member, open the session with `sdk.WithSharedAgentConversations()`, or call `ShareConversations()` on your own `LocalAgentExecutor`.
+- `session.Members()["name"].Messages(ctx)` no longer has what was said in calls. Each is stored under its own ID, `<conversation>/<conversation_id>`.
+- With `sdk.WithConversationID`, a member's own conversation is now stored under `<id>/<member>-0`. Before, the entry agent and every member wrote to the one under `<id>`.
+- What a member's model calls cost is now in the entry agent's `Response.Cost()` and counts toward its `MaxCostUSD`. If you added the members' cost yourself, stop doing so.
+- Without shared conversations, a member whose tool call waits for an approval or a client now fails its call. Before, the caller was given the placeholder text as the member's answer.
+
+An executor of your own can report what a call cost in `tools.ToolExecutionResult.Cost`.
+
+A fork (`Conversation.Fork`) now keeps its MCP servers and capabilities until the original and every fork have closed. Before, the first of them to close closed those for all.
+
 ### Judged guardrails run at the same time
 
 Guardrails that call a model or a service ran one after another on every reply and every input, so each added its own delay. Neighboring ones now run at the same time. The outcome is the same: the first in the prompt's order that fails blocks the turn.

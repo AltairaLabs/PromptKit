@@ -628,6 +628,14 @@ type ToolExecutionResult struct {
 	// sent to the model. A pending result has none.
 	Outputs []types.PresentedOutput `json:"outputs,omitempty"`
 
+	// Cost is what the call's own model calls cost, such as those of an agent it
+	// asked, also when it failed. It counts toward the cost of the turn that made the
+	// call and toward ToolPolicy.MaxCostUSD, and is kept on the tool result message
+	// (types.Message.CostInfo). Nil for a call that made none, or whose cost the
+	// executor does not know. An executor whose call failed can return it in a result
+	// beside the error, of which nothing else is read.
+	Cost *types.CostInfo `json:"cost,omitempty"`
+
 	// Present when Status == ToolStatusPending
 	PendingInfo *PendingToolInfo `json:"pending_info,omitempty"`
 }

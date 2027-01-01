@@ -19,6 +19,7 @@ type Agent interface {
 type MultiAgentSession struct {
 	entry   Agent
 	members map[string]Agent
+	calls   *agentCalls // the conversations of the members' calls, or nil
 }
 
 // Entry returns the entry agent.
@@ -66,6 +67,9 @@ func (s *MultiAgentSession) Complete() error {
 	var errs []error
 	if err := completeAgent(s.entry); err != nil {
 		errs = append(errs, err)
+	}
+	if s.calls != nil {
+		errs = append(errs, s.calls.complete())
 	}
 	for _, m := range s.members {
 		if err := completeAgent(m); err != nil {

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -67,6 +68,7 @@ func (r *ToolRunner) callForTool(
 		return tools.CalledToolResult{MessageToolResult: tools.ErrorResult(call.ID, call.Name, err)}, false
 	}
 	res := r.executeSingleToolCall(ctx, call, rr, decision)
+	round.made.spend(res.message.CostInfo)
 	return called(res), !res.unavailable
 }
 
@@ -92,6 +94,7 @@ type nestedCalls struct {
 	running sync.WaitGroup
 	calls   []types.NestedToolCall
 	outputs []types.PresentedOutput
+	costs   []*types.CostInfo
 	counted int
 }
 
@@ -132,6 +135,13 @@ func (n *nestedCalls) end(
 	}
 }
 
+// spend keeps what a call cost, for the tool's own result.
+func (n *nestedCalls) spend(cost *types.CostInfo) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.costs = append(n.costs, cost)
+}
+
 // none reports whether the tool has made no call.
 func (n *nestedCalls) none() bool {
 	n.mu.Lock()
@@ -152,6 +162,7 @@ func (n *nestedCalls) endInto(result *toolCallResult) {
 		return
 	}
 	result.message.SetNestedToolCalls(n.calls)
+	result.message.CostInfo = core.TotalCost(append(n.costs, result.message.CostInfo)...)
 	result.message.ToolResult.Outputs = append(slices.Clone(result.message.ToolResult.Outputs), n.outputs...)
 }
 

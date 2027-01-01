@@ -29,6 +29,7 @@ const (
 	jsonSchemaTypeString     = "string"
 	agentToolArgQuery        = "query"
 	agentToolResultResponse  = "response"
+	agentConversationID      = "conversation_id"
 )
 
 // EndpointResolver determines the A2A endpoint URL for a given agent member.
@@ -167,8 +168,8 @@ func (r *AgentToolResolver) ResolveAgentTools(toolNames []string) []*tools.ToolD
 		descriptors = append(descriptors, &tools.ToolDescriptor{
 			Name:         tools.QualifyToolName(nsA2A, name),
 			Description:  memberToolDescription(card),
-			InputSchema:  agentInputSchema(),
-			OutputSchema: agentOutputSchema(),
+			InputSchema:  agentInputSchema(nil),
+			OutputSchema: agentOutputSchema(nil),
 			Mode:         toolModeA2A,
 			A2AConfig: &tools.A2AConfig{
 				AgentURL: agentURL,
@@ -194,8 +195,9 @@ func (r *AgentToolResolver) MemberNames() []string {
 }
 
 // agentInputSchema returns the JSON Schema for an agent tool's input.
-// Agent tools accept a "query" string that is forwarded as the A2A message.
-func agentInputSchema() json.RawMessage {
+// Agent tools accept a "query" string that is forwarded as the A2A message, and the
+// string properties in more, described.
+func agentInputSchema(more map[string]string) json.RawMessage {
 	schema := map[string]any{
 		jsonSchemaKeyType: jsonSchemaTypeObject,
 		jsonSchemaKeyProperties: map[string]any{
@@ -206,12 +208,42 @@ func agentInputSchema() json.RawMessage {
 		},
 		"required": []string{agentToolArgQuery},
 	}
+	addStrings(schema, more)
 	data, _ := json.Marshal(schema)
 	return data
 }
 
-// agentOutputSchema returns the JSON Schema for an agent tool's output.
-func agentOutputSchema() json.RawMessage {
+// addStrings adds string properties, described, to an object's schema.
+func addStrings(schema map[string]any, more map[string]string) {
+	properties, _ := schema[jsonSchemaKeyProperties].(map[string]any)
+	for name, description := range more {
+		properties[name] = map[string]any{
+			jsonSchemaKeyType: jsonSchemaTypeString, jsonSchemaKeyDescription: description,
+		}
+	}
+}
+
+// inThisProcess returns the tools of agents whose calls this process runs: a call can go on
+// with the conversation of an earlier one.
+func inThisProcess(descriptors []*tools.ToolDescriptor) []*tools.ToolDescriptor {
+	out := make([]*tools.ToolDescriptor, len(descriptors))
+	for i, d := range descriptors {
+		own := *d
+		own.InputSchema = agentInputSchema(map[string]string{
+			agentConversationID: "Goes on with an earlier conversation with the agent: the " +
+				agentConversationID + " of its result. Without it the agent knows nothing of earlier calls.",
+		})
+		own.OutputSchema = agentOutputSchema(map[string]string{
+			agentConversationID: "Names the conversation, to go on with it",
+		})
+		out[i] = &own
+	}
+	return out
+}
+
+// agentOutputSchema returns the JSON Schema for an agent tool's output, with the string
+// properties in more, described.
+func agentOutputSchema(more map[string]string) json.RawMessage {
 	schema := map[string]any{
 		jsonSchemaKeyType: jsonSchemaTypeObject,
 		jsonSchemaKeyProperties: map[string]any{
@@ -221,6 +253,7 @@ func agentOutputSchema() json.RawMessage {
 			},
 		},
 	}
+	addStrings(schema, more)
 	data, _ := json.Marshal(schema)
 	return data
 }

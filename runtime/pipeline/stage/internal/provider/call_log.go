@@ -78,9 +78,9 @@ func (r *ToolRunner) logEnded(ctx context.Context, ids []string, result *toolCal
 		raw, _ := json.Marshal(map[string]string{"call_id": id}) // of strings
 		answer := *result.message.ToolResult
 		answer.Parts = append([]types.ContentPart{types.NewTextPart(string(raw))}, answer.Parts...)
-		meta := result.message.Meta
+		meta, cost := result.message.Meta, result.message.CostInfo
 		result.message = types.NewToolResultMessage(answer)
-		result.message.Meta = meta
+		result.message.Meta, result.message.CostInfo = meta, cost
 	}
 	return r.Config.CallLog.Ended(ctx, id, end)
 }

@@ -361,6 +361,14 @@ type config struct {
 
 	// Local agent executor for in-process multi-agent routing
 	localAgentExecutor *LocalAgentExecutor
+	// heardBy is the conversation whose bus this one publishes to, and whose listeners hear
+	// it: it has none of its own. Nil for a bus and listeners of its own.
+	heardBy *Conversation
+	// borrows leaves what the host gave (WithProvider, WithCapability) open when the
+	// conversation closes: another one, which outlasts it, has it too.
+	borrows bool
+	// sharedAgentConversations is WithSharedAgentConversations.
+	sharedAgentConversations bool
 
 	// Eval configuration
 	evalRunner         *evals.EvalRunner
@@ -3112,6 +3120,17 @@ func WithA2AAgent(builder *A2AAgentBuilder) Option {
 func WithAgentEndpoints(resolver EndpointResolver) Option {
 	return func(c *config) error {
 		c.agentEndpointResolver = resolver
+		return nil
+	}
+}
+
+// WithSharedAgentConversations has each member agent of [OpenMultiAgent] keep one conversation
+// for the whole session, which every call to it goes on with. Calls to one agent then wait for
+// each other. Without it, each call begins a conversation of its own, unless it names one to go
+// on with.
+func WithSharedAgentConversations() Option {
+	return func(c *config) error {
+		c.sharedAgentConversations = true
 		return nil
 	}
 }

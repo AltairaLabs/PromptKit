@@ -7,6 +7,7 @@ verified:
   commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/packspec/types.go
+    - sdk/agent_calls.go
     - sdk/agent_resolver.go
     - sdk/capability_a2a.go
     - sdk/local_agent_executor.go
@@ -77,6 +78,14 @@ fmt.Println(resp.Text())
 
 The entry agent sees each member listed in its prompt `tools` as an agent tool with a required `query` argument. When it calls one, the SDK sends the query to that member and returns the member's reply as the tool result. The files the member's tools presented while it answered are the outputs of that call: the entry agent's `Response.Outputs()` lists them, and its model is not told of them.
 
+What the member's model calls cost is part of `resp.Cost()` and counts toward the entry agent's `MaxCostUSD`, also when the call fails. The member has its own `MaxCostUSD` for its own conversation.
+
+Each call begins a conversation of its own with the member, which knows nothing of earlier calls. The result names it in `conversation_id`, such as `refunds-1`. The entry agent can give that back with its next call to go on with the same conversation. Only the conversation that began it can. With a state store and a fixed `sdk.WithConversationID`, this works after a restart too. Calls to one member run side by side, but those that go on with the same conversation run one after another.
+
+Set up members before you send: the conversation of a call has the handlers, variables and skills that `session.Members()["refunds"]` has when the call is made. Skills do not carry over to a workflow-backed member that has moved to another state. What you put in the member's own history is not in a call. To have each member keep one conversation for the whole session, open it with `sdk.WithSharedAgentConversations()`. Calls to one member then wait for each other.
+
+A member whose tool call waits for an approval or a client fails its call. With shared conversations, the call returns what the member said so far instead, and the host answers the member itself.
+
 A member is one tool however many skills its card lists. A card with several skills adds a line for each skill to the tool description and leaves the skill ID unset, so the remote agent routes the call. A member whose card lists no skills is not offered.
 
 ## Verify
@@ -91,13 +100,13 @@ Send a message that needs a member. The reply comes from the entry agent and ref
 | `Entry()` | The entry `Agent`. |
 | `Members()` | A copy of the member map, without the entry. |
 | `Close()` | Closes the entry and every member. Close errors are joined with `errors.Join`. |
-| `Complete()` | Completes the entry and every member that can be completed, so their `on_conversation_complete` evals run, and closes the rest. Errors are joined with `errors.Join`. |
+| `Complete()` | Completes the conversations that calls used in this session, the entry and every member that can be completed, so their `on_conversation_complete` evals run, and closes the rest. Errors are joined with `errors.Join`. |
 
 `Agent` is the interface `Send(ctx, message, opts...)` and `Close()`. A single-prompt agent is a `*Conversation`. A state-backed agent is a `*WorkflowConversation`.
 
 ## Route member calls yourself
 
-`LocalAgentExecutor` implements `tools.Executor` and `tools.AsyncToolExecutor` under the name `a2a`, so it takes the calls that would otherwise go to remote A2A agents. A call carries `{"query": "..."}` and the executor returns `{"response": "<member reply>"}`. `ExecuteAsync`, which the tool registry calls, also returns the files the member's tools presented as the call's outputs; `Execute` returns the reply alone.
+`LocalAgentExecutor` implements `tools.Executor` and `tools.AsyncToolExecutor` under the name `a2a`, so it takes the calls that would otherwise go to remote A2A agents. A call carries `{"query": "..."}`, with a `conversation_id` to go on with an earlier one, and the executor returns `{"response": "<member reply>", "conversation_id": "..."}`. `ExecuteCallAsync`, which the tool registry calls, also returns the files the member's tools presented as the call's outputs, and what its model calls cost; `Execute` returns the reply alone. `ShareConversations` has every call go on with the member's own conversation. An `Agent` of a type of your own always does.
 
 The executor finds the member by the bare name at the end of the qualified tool name, so `a2a__refunds` reaches `refunds`. An unknown name returns an error to the model. A call whose context has no deadline gets a five-minute timeout.
 

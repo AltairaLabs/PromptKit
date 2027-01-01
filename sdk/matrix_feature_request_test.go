@@ -47,6 +47,10 @@ const (
 		"there is no held round left to resume"
 )
 
+// mxReqOwnHistory is why history set on a member agent is not in a call's round.
+const mxReqOwnHistory = "each call to an agent begins a conversation of its own (sdk/agent_calls.go): it has " +
+	"the member's handlers and variables, and not its history"
+
 // mxReqNA builds a notApplicable map: every name in each list gets its reason.
 func mxReqNA(groups ...any) map[string]string {
 	out := map[string]string{}
@@ -429,7 +433,8 @@ var _ = mxRegister(&mxFeature{
 		assert.NotContains(t, mxReqTexts(round.messages), "user: hello", "the replaced history is gone")
 	},
 	notApplicable: mxReqNA("kind:realtime", mxReqNoReplace, "kind:vad", mxReqNoReplace,
-		"kind:ingestion", mxReqNoReplace, "kind:resumed", mxReqHeldTurn, "kind:composition", mxReqStepInput),
+		"kind:ingestion", mxReqNoReplace, "kind:resumed", mxReqHeldTurn, "kind:composition", mxReqStepInput,
+		"MultiAgentSession.Send, member round", mxReqOwnHistory),
 })
 
 // A provider's message-metadata template renders each message's metadata
@@ -457,7 +462,8 @@ var _ = mxRegister(&mxFeature{
 			[]string{"user: earlier\n\n[view: map]", "assistant: earlier reply", "user: ada"})
 	},
 	notApplicable: mxReqNA("kind:realtime", mxReqNoReplace, "kind:vad", mxReqNoReplace,
-		"kind:ingestion", mxReqNoReplace, "kind:resumed", mxReqHeldTurn, "kind:composition", mxReqStepInput),
+		"kind:ingestion", mxReqNoReplace, "kind:resumed", mxReqHeldTurn, "kind:composition", mxReqStepInput,
+		"MultiAgentSession.Send, member round", mxReqOwnHistory),
 })
 
 // --- bounding the context ----------------------------------------------------
@@ -543,7 +549,7 @@ var _ = mxRegister(&mxFeature{
 	},
 	check: mxReqBoundedCheck,
 	notApplicable: mxReqNA("kind:composition", mxReqStepInput,
-		"MultiAgentSession.Send, entry round", mxReqNoSeed, "MultiAgentSession.Send, member round", mxReqNoSeed,
+		"MultiAgentSession.Send, entry round", mxReqNoSeed, "kind:member", mxReqNoSeed,
 		// A realtime cell runs: its turn reaches the model with the budget
 		// ignored. A VAD or ingestion turn runs too, unbounded.
 		"kind:vad", mxReqNoBudget, "kind:ingestion", mxReqNoBudget),
@@ -558,7 +564,7 @@ var _ = mxRegister(&mxFeature{
 	},
 	check: mxReqBoundedCheck,
 	notApplicable: mxReqNA("kind:realtime", mxReqNoMessages, "kind:composition", mxReqStepInput,
-		"MultiAgentSession.Send, entry round", mxReqNoSeed, "MultiAgentSession.Send, member round", mxReqNoSeed),
+		"MultiAgentSession.Send, entry round", mxReqNoSeed, "kind:member", mxReqNoSeed),
 })
 
 // mxReqFolder is a compaction strategy that folds every tool result.

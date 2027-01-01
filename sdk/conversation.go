@@ -1,12 +1,14 @@
 package sdk
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -196,6 +198,10 @@ type Conversation struct {
 	// call's tools array against for tool.offer.rebuilt, shared, in a
 	// workflow, by every state's conversation (withToolOfferHistory).
 	offerHistory *stage.ToolOfferHistory
+
+	// shared counts who uses the capabilities and the MCP servers: this conversation and its
+	// forks.
+	shared *sharedUse
 
 	// MCP registry for managing MCP servers
 	mcpRegistry            mcp.Registry
@@ -1981,8 +1987,8 @@ func (c *Conversation) forkObservers(fork *Conversation) {
 // tool the host registers later reaches the fork too. Handlers registered with OnTool, OnToolCtx,
 // OnToolHTTP, OnToolExecutor, OnToolAsync and the client tool handlers are
 // copied, and the fork acts for the same caller (WithCaller). The fork shares the original's
-// providers, MCP servers, hooks and event bus, and the event bus stays open
-// until the original and every fork have closed. So do the providers and the
+// providers, MCP servers, capabilities, hooks and event bus, and the event bus stays open
+// until the original and every fork have closed. So do the MCP servers, the capabilities, the providers and the
 // state store the options built: the last of the original and its forks to
 // close closes them. The fork's session hooks
 // report its own ID as the SessionEvent's ConversationID, as its events and
@@ -1994,6 +2000,24 @@ func (c *Conversation) forkObservers(fork *Conversation) {
 // context the workflow is in: a transition the fork's model makes moves the
 // fork only, and the workflow moving does not move the fork.
 func (c *Conversation) Fork() (*Conversation, error) {
+	return c.fork("", true)
+}
+
+// anew returns a conversation like c, with its tools, handlers and providers, that has the ID id
+// and what the state store has under it: nothing, for a new one. c must be a unary one.
+func (c *Conversation) anew(id string) (*Conversation, error) {
+	own, err := c.fork(id, false)
+	if err != nil {
+		return nil, err
+	}
+	// It counts its own turns. A hook may use c, which fork has let go of.
+	own.sessionHooks.SessionStart(context.Background())
+	return own, nil
+}
+
+// fork is Fork, for a fork named id, or after c when it is empty. Without history the fork
+// starts with what the state store has under id.
+func (c *Conversation) fork(id string, history bool) (*Conversation, error) {
 	// Need write lock because buildPipelineWithParams mutates shared tool registry
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -2027,7 +2051,7 @@ func (c *Conversation) Fork() (*Conversation, error) {
 
 	// Create fork with new ID
 	sess := c.getBaseSession()
-	forkID := sess.ID() + "-fork"
+	forkID := cmp.Or(id, sess.ID()+"-fork")
 
 	// Build a new pipeline for the fork
 	// The fork's pipeline must load and save history in the store the session
@@ -2120,7 +2144,7 @@ func (c *Conversation) Fork() (*Conversation, error) {
 	// Fork the session based on current mode
 	switch c.mode {
 	case UnaryMode:
-		forkSession, err := c.forkUnary(ctx, forkID, pipeline)
+		forkSession, err := c.forkUnary(ctx, forkID, pipeline, history)
 		if err != nil {
 			return nil, fmt.Errorf("fork: failed to fork unary session: %w", err)
 		}
@@ -2154,6 +2178,17 @@ func (c *Conversation) Fork() (*Conversation, error) {
 	// parent and what it was forked from, whose listeners receive them.
 	fork.eventScope = c.eventScope.fork(fork.ID())
 
+	c.shareWith(fork)
+	return fork, nil
+}
+
+// shareWith has fork hold on to what it shares with c: the last of them to close closes it.
+func (c *Conversation) shareWith(fork *Conversation) {
+	if c.shared != nil {
+		c.shared.acquire()
+		fork.shared = c.shared
+	}
+
 	// The fork runs on the parent's providers and stores, so it holds them
 	// too: the last of them to close closes them.
 	if c.owned.acquire() {
@@ -2166,8 +2201,6 @@ func (c *Conversation) Fork() (*Conversation, error) {
 	if c.busRef != nil && c.busRef.acquire() {
 		fork.busRef = c.busRef
 	}
-
-	return fork, nil
 }
 
 // startOTelSession registers (or re-registers) the caller's context with the
@@ -2531,8 +2564,25 @@ var duplexTurnReportTimeout = 5 * time.Second
 func (c *Conversation) releaseResources() []error {
 	errs := c.drainDuplexSession() // drained already on close; a no-op then
 
+	if c.mcpTools != nil {
+		c.mcpTools.untrack(c)
+	}
+	if c.shared.release() {
+		errs = append(errs, c.closeShared()...)
+	}
+	return append(errs, c.closeOwnedServices()...)
+}
+
+// closeShared closes what the conversation shares with its forks, returning the errors.
+// Caller must hold c.mu.
+func (c *Conversation) closeShared() []error {
+	var errs []error
+
 	// Close capabilities
 	for _, cap := range c.capabilities {
+		if c.config != nil && c.config.borrows && slices.Contains(c.config.capabilities, cap) {
+			continue // the host's, which it has given to another conversation too
+		}
 		logger.Debug("closing capability", "capability", cap.Name())
 		if err := cap.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("failed to close capability %q: %w", cap.Name(), err))
@@ -2540,7 +2590,6 @@ func (c *Conversation) releaseResources() []error {
 	}
 
 	if c.mcpTools != nil {
-		c.mcpTools.untrack(c)
 		c.mcpTools.close()
 	}
 
@@ -2550,8 +2599,7 @@ func (c *Conversation) releaseResources() []error {
 			errs = append(errs, fmt.Errorf("failed to close MCP registry: %w", err))
 		}
 	}
-
-	return append(errs, c.closeOwnedServices()...)
+	return errs
 }
 
 // closeOwnedServices closes the provider pool, the server executor and an

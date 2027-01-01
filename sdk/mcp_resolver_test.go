@@ -182,7 +182,7 @@ func TestOpen_NameOnlyMCPWithResolverSucceeds(t *testing.T) {
 		mu.Unlock()
 		handler.ServeHTTP(w, r)
 	}))
-	defer srv.Close()
+	defer closeMCPServer(t, srv)
 
 	conv, err := Open(writeMCPTestPack(t), "main",
 		WithProvider(mock.NewProvider("mock", "mock-model", false)),

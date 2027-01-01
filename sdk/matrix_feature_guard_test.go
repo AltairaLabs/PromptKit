@@ -245,7 +245,7 @@ var mxGuardNoNewInput = map[string]string{
 		"(guardrails/spec.go InputFunc)",
 	"workflow composition, second step": "the step's input is the first step's output, not the caller's input " +
 		"(mxExTwoStepCompositionPack: \"input\": \"${first}\"), so the validator has nothing of the caller's to block",
-	"MultiAgentSession.Send, member round": "the entry agent is given the same input first, and the validator, " +
+	"kind:member": "the entry agent is given the same input first, and the validator, " +
 		"which every prompt of the pack carries, blocks it there: the member is never called",
 }
 
@@ -406,16 +406,16 @@ var mxGuardNotWorkflow = map[string]string{
 	"kind:remote":    mxGuardNoWorkflow,
 	"kind:composition": "a composition agent step is offered no workflow__transition: the composition's " +
 		"workflow state is terminal (no on_event), and OpenComposition runs the composition outside a workflow",
-	"StreamRaw":                                    mxGuardNoWorkflow,
-	"MultiAgentSession.Send, entry round":          mxGuardNoWorkflow,
-	"MultiAgentSession.Send, member round":         mxGuardNoWorkflow,
-	"Send":                                         mxGuardNoWorkflow,
-	"Send, second turn":                            mxGuardNoWorkflow,
-	"Stream":                                       mxGuardNoWorkflow,
-	"StreamWithCallback":                           mxGuardNoWorkflow,
-	"Resume after a client tool":                   mxGuardNoWorkflow,
-	"ResumeStream after a client tool":             mxGuardNoWorkflow,
-	"Resume after an AsyncCallExecutor hold":       mxGuardNoWorkflow,
+	"StreamRaw":                              mxGuardNoWorkflow,
+	"MultiAgentSession.Send, entry round":    mxGuardNoWorkflow,
+	"kind:member":                            mxGuardNoWorkflow,
+	"Send":                                   mxGuardNoWorkflow,
+	"Send, second turn":                      mxGuardNoWorkflow,
+	"Stream":                                 mxGuardNoWorkflow,
+	"StreamWithCallback":                     mxGuardNoWorkflow,
+	"Resume after a client tool":             mxGuardNoWorkflow,
+	"ResumeStream after a client tool":       mxGuardNoWorkflow,
+	"Resume after an AsyncCallExecutor hold": mxGuardNoWorkflow,
 	"ResumeStream after an AsyncCallExecutor hold": mxGuardNoWorkflow,
 	"Resume reopened from the state store":         mxGuardNoWorkflow,
 	"Continue after an approval hold":              mxGuardNoWorkflow,
