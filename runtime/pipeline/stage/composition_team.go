@@ -1,6 +1,7 @@
 package stage
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -27,6 +28,10 @@ var ErrTeamStalled = errors.New("the team stalled")
 // errTeamWaits fails a team in which nobody can go on until a call is decided.
 var errTeamWaits = errors.New("the team waits for a decision on a tool call, which this executor cannot wait for")
 
+// errNoBoard refuses stored conversations of a team whose board ends with the run: they would
+// be of a team that no longer exists.
+var errNoBoard = errors.New("a team whose members' conversations the host keeps needs a board of the host too")
+
 // teamRun runs one execution of a team step in this process: it starts the members that are
 // due, and ends when the board says that the team has.
 type teamRun struct {
@@ -51,9 +56,10 @@ type teamRun struct {
 	ctx     context.Context          //nolint:containedctx // of the run, for those calls
 	joined  []string                 // the IDs of members, in the order they were first due
 	waiting []waitingCall            // for a decision
-	gates   int                      // the calls of the gate so far
+	gates   int                      // the number of the last proposal the board took
 	output  json.RawMessage          // the last proposal the board took
 	causes  map[string]error         // by the ID of the member that was lost, or "" for the team
+	dropped []string                 // the messages that the board has said are unanswered
 	broken  error                    // why the team cannot be run on
 	record  TeamRecord
 
@@ -64,7 +70,11 @@ type teamRun struct {
 func (deps *CompositionExecutorDeps) runTeam(
 	ctx context.Context, run *compositionRun, a *engine.Attempt, answered *waitingCalls,
 ) (json.RawMessage, error) {
-	if err := errors.Join(deps.checkTeamTools(), deps.checkGoal(a)); err != nil {
+	err := errors.Join(deps.checkTeamTools(), deps.checkGoal(a))
+	if deps.TeamConversations != nil && deps.TeamBoard == nil {
+		err = errors.Join(err, errNoBoard)
+	}
+	if err != nil {
 		return nil, &stepInputError{err: err}
 	}
 	r := &teamRun{
@@ -105,6 +115,9 @@ func (r *teamRun) begin(ctx context.Context, answered *waitingCalls) (json.RawMe
 		if err := r.board.Create(ctx, r.id, r.config()); err != nil {
 			return nil, err
 		}
+		if err := r.askAgain(ctx); err != nil {
+			return nil, err
+		}
 		return r.run(ctx)
 	}
 	r.pauses = answered.Pause
@@ -114,6 +127,9 @@ func (r *teamRun) begin(ctx context.Context, answered *waitingCalls) (json.RawMe
 		}
 	}
 	if err := r.restore(ctx, answered); err != nil {
+		return nil, err
+	}
+	if err := r.askAgain(ctx); err != nil {
 		return nil, err
 	}
 	return r.run(ctx)
@@ -224,9 +240,10 @@ func (b *notedBoard) Apply(ctx context.Context, id string, cmd *team.Command) (*
 func (r *teamRun) note(cmd *team.Command, res *team.Result) {
 	r.mu.Lock()
 	if res.Gate {
-		r.output = cmd.Output
+		r.output, r.gates = cmd.Output, res.Proposal
 	}
 	r.record.note(cmd, res)
+	r.dropped = append(r.dropped, res.Unanswered...)
 	if cmd.Kind == team.DoStart && res.Number > 0 {
 		r.numbers[cmd.Member] = max(r.numbers[cmd.Member], res.Number)
 	}
@@ -292,9 +309,7 @@ func (r *teamRun) run(ctx context.Context) (json.RawMessage, error) {
 			return nil, r.abandon(ctx, err)
 		case end != nil:
 			members.Wait() // what they spent counts, and what they did
-			stop()
-			r.work.Wait()
-			if err := r.failure(); err != nil {
+			if err := r.wrapUp(ctx, end, stop); err != nil {
 				return nil, err // the last reply was not handed over
 			}
 			return r.outcome(ctx, end)
@@ -311,6 +326,18 @@ func (r *teamRun) run(ctx context.Context) (json.RawMessage, error) {
 			return nil, r.abandon(ctx, ctx.Err())
 		}
 	}
+}
+
+// wrapUp hands over what is left of a team that ended as end, and has the calls that still run
+// stopped.
+func (r *teamRun) wrapUp(ctx context.Context, end *team.End, stop context.CancelFunc) error {
+	failed := r.failure()
+	if failed == nil {
+		failed = r.lastReplies(ctx, end)
+	}
+	stop()
+	r.work.Wait()
+	return cmp.Or(failed, r.failure())
 }
 
 // ended is how the team ended, or nil, and the error that keeps it from being run on.

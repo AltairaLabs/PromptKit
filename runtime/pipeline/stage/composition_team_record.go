@@ -94,11 +94,15 @@ func (t *TeamRecord) note(cmd *team.Command, res *team.Result) {
 
 // readRecord completes the record of the team with its board, as it ends as end.
 func (r *teamRun) readRecord(ctx context.Context, end *team.End) {
+	members, _ := r.board.Members(context.WithoutCancel(ctx), r.id) // those another process knew of
 	posts, err := r.board.Read(context.WithoutCancel(ctx), r.id, team.Reader{Host: true}, &team.Query{})
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err == nil { // a record without its posts is still one
 		r.record.Posts = teamtools.Posts(posts)
+	}
+	for i := range members {
+		r.record.member(members[i].ID, members[i].Role)
 	}
 	r.record.End = end
 }

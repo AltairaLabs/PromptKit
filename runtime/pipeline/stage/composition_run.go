@@ -1139,6 +1139,8 @@ type stepHolds struct {
 	pause   int // the pause a call held now belongs to
 	emitter *events.Emitter
 
+	place string // of the step's own call that is asked about, stepCall.place
+
 	mu       sync.Mutex
 	approval map[string]bool // the calls (heldCall) the approval check held
 }
@@ -1149,7 +1151,11 @@ func (h *stepHolds) call(providerID, tool string, args map[string]any) string {
 
 // name is the ID a held call is answered by.
 func (h *stepHolds) name(providerID, tool string, args map[string]any) string {
-	return h.run.nameCall(h.call(providerID, tool, args), providerID)
+	call := h.call(providerID, tool, args)
+	if providerID == "" && h.place != "" {
+		call = h.call(h.place, tool, args) // as hold has it
+	}
+	return h.run.nameCall(call, providerID)
 }
 
 // toolStepID is the ID a tool step's call is answered by if it has to wait. No
@@ -1190,7 +1196,7 @@ func (h *stepHolds) hold(pending []tools.PendingToolExecution, own *stepCall) er
 		p := pending[i]
 		providerID, call := p.CallID, h.call(p.CallID, p.ToolName, p.Args)
 		approval, gate := h.approval[call], own != nil && own.gate
-		if gate {
+		if own != nil && own.place != "" {
 			call = h.call(own.place, p.ToolName, p.Args) // as toolStepID has it
 		}
 		p.CallID = h.run.nameCall(call, providerID)

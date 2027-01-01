@@ -2,10 +2,12 @@ package sdk
 
 import (
 	"context"
+	"errors"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamhost"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamtools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
@@ -63,6 +65,9 @@ func WithTeam(board team.Board, opts ...TeamOption) Option {
 		for _, opt := range opts {
 			opt(t)
 		}
+		if board == nil && t.cfg.Conversations != nil {
+			return errors.New("WithTeamConversations: WithTeam needs a board that outlasts the run")
+		}
 		c.capabilities = append(c.capabilities, t)
 		return nil
 	}
@@ -97,6 +102,20 @@ func WithTeamMessages(
 	message func(ctx context.Context, m *stage.TeamMessage) ([]types.ContentPart, error),
 ) TeamOption {
 	return func(t *TeamCapability) { t.cfg.Message = message }
+}
+
+// WithTeamConversations has store keep the conversation of each member after each of its
+// turns, with what it said until the host has it ([WithTeamReplies]). On a board that outlasts
+// the process, a run sent again under its ID ([WithCompositionRunID]) then goes on with members
+// that know what they did. First report those that ran as gone to the board (team.DoGone).
+//
+// It needs a board of the host's own. Once a team has run with it, keep it for as long as that
+// team may wait: the conversation does not have what the store has.
+//
+// Without it their conversations are in this process, and stored with the conversation while
+// the team waits for an approval.
+func WithTeamConversations(store teamhost.Conversations) TeamOption {
+	return func(t *TeamCapability) { t.cfg.Conversations = store }
 }
 
 // ForTeamMember has a message reach the member with an ID, "worker-2", of a team that waits

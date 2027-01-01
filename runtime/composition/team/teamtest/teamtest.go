@@ -268,6 +268,8 @@ var checks = []check{
 		})
 	}},
 	{"a held call keeps its arguments", checkHeldCall},
+	{"who was ever in the team", checkMembers},
+	{"a proposal whose gate was cut off", checkProposal},
 	{"one of many claims a task", checkClaims},
 	{"many start at once", checkManyStart},
 	{"nothing is done after the end", func(t *testing.T, b team.Board) {
@@ -561,4 +563,54 @@ func checkLimit(t *testing.T, b team.Board) {
 	}
 	p.do(team.Command{Kind: team.DoLimit, Count: limit + 1})
 	same(t, "added, with a higher limit", p.do(add).Members, []string{"worker-4"})
+}
+
+// checkMembers checks that members which have left are still listed.
+func checkMembers(t *testing.T, b team.Board) {
+	p := running(t, b, 1)
+	p.do(team.Command{Kind: team.DoAdd, Member: leadID, Role: worker})
+	p.do(team.Command{Kind: team.DoRetire, Member: leadID, Target: workerID})
+	members, err := b.Members(t.Context(), p.id)
+	if err != nil {
+		t.Fatalf("Members: %v", err)
+	}
+	same(t, "members", members, []team.Member{
+		{ID: leadID, Role: lead, Number: 1, Status: team.MemberRunning},
+		{ID: workerID, Role: worker, Number: 1, Status: team.MemberRetired},
+		{ID: secondID, Role: worker, Status: team.MemberDue},
+	})
+}
+
+// checkProposal checks that a member started again has the output it proposed.
+func checkProposal(t *testing.T, b team.Board) {
+	cfg, output := config(lead), json.RawMessage(`{"answer":"disk"}`)
+	cfg.Gated = true
+	p := newPlay(t, b, cfg)
+	same(t, "proposal, before there is one", p.start(leadID).Delivery.Proposal, (*team.Proposal)(nil))
+	res := p.do(team.Command{Kind: team.DoFinish, Member: leadID, Output: output})
+	same(t, "number", res.Proposal, 1)
+	p.do(team.Command{Kind: team.DoGate, Member: leadID, Gate: team.GateFailed})
+	res = p.do(team.Command{Kind: team.DoFinish, Member: leadID, Output: output})
+	same(t, "number of the second", res.Proposal, 1+1)
+	p.do(team.Command{Kind: team.DoGone, Member: leadID, Number: 1})
+	same(t, "proposal", p.start(leadID).Delivery.Proposal, &team.Proposal{Number: 1 + 1, Output: output})
+	p.do(team.Command{Kind: team.DoGate, Member: leadID, Gate: team.GateHeld})
+	held, err := b.Held(t.Context(), p.id)
+	if err != nil {
+		t.Fatalf("Held: %v", err)
+	}
+	same(t, "held", held, []team.HeldCall{{
+		Member: leadID, Call: team.Call{Status: team.CallHeld, Args: output}, Gate: true, Proposal: 1 + 1,
+	}})
+	p.do(team.Command{Kind: team.DoPause, Member: leadID})
+	p.do(team.Command{Kind: team.DoDecide, Decision: &team.Decision{}})
+	var gates []team.Event
+	for _, e := range p.start(leadID).Delivery.Events { //nolint:gocritic // a copy of an event is fine here
+		if e.Kind == team.EventGate {
+			gates = append(gates, e)
+		}
+	}
+	same(t, "told of the gate", gates, []team.Event{
+		{Kind: team.EventGate, Call: &team.Call{Status: team.CallApproved}},
+	})
 }

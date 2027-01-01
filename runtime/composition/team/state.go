@@ -126,6 +126,7 @@ type call struct {
 type proposal struct {
 	member string
 	output json.RawMessage
+	number int
 	held   bool
 }
 
@@ -144,6 +145,7 @@ type State struct {
 	tasks    map[string]*task
 	calls    map[string]*call
 	proposal *proposal
+	proposed int // the proposals so far
 	end      *End
 	resumed  bool
 	done     map[string]*Done // by the ID of the command
@@ -253,7 +255,8 @@ func (s *State) take(e *Entry) error {
 	case EntryCall:
 		s.takeCall(e)
 	case EntryProposed:
-		s.proposal = &proposal{member: e.Member, output: e.Output}
+		s.proposed++
+		s.proposal = &proposal{member: e.Member, output: e.Output, number: s.proposed}
 	case EntryGate:
 		s.takeGate(e)
 	case EntryLimit:
@@ -419,14 +422,20 @@ func (s *State) takeGate(e *Entry) {
 	switch e.Gate { //nolint:exhaustive // the others end the team
 	case GateHeld:
 		s.proposal.held = true
+		s.settled(s.member[s.proposal.member]) // until it is decided
 	case GateFailed:
 		m := s.member[s.proposal.member]
-		m.given = slices.DeleteFunc(m.given, func(e Event) bool { return e.Kind == EventGate && e.Gate == "" }) // settled
+		s.settled(m)
 		m.given = append(m.given, Event{Kind: EventGate, Gate: GateFailed, Output: e.Output})
 		s.proposal = nil
 	case "": // decided, and to be settled by the member
 		s.proposal.held = false
 	}
+}
+
+// settled takes back what asked a member to go on with the gate of its proposal.
+func (*State) settled(m *member) {
+	m.given = slices.DeleteFunc(m.given, func(e Event) bool { return e.Kind == EventGate && e.Gate == "" })
 }
 
 // waits reports whether a member has a call, or the gate of its proposal, held.
@@ -492,6 +501,8 @@ type HeldCall struct {
 	Call   Call   `json:"call"`
 	// Gate marks the gate of Member's proposal. Its Args are the proposal.
 	Gate bool `json:"gate,omitempty"`
+	// Proposal is the number of that proposal, as Result.Proposal has it.
+	Proposal int `json:"proposal,omitempty"`
 }
 
 // Held are the calls that wait for a decision, by ID.
@@ -503,7 +514,9 @@ func (s *State) Held() []HeldCall {
 		}
 	}
 	if p := s.proposal; p != nil && p.held {
-		held = append(held, HeldCall{Member: p.member, Call: Call{Status: CallHeld, Args: p.output}, Gate: true})
+		held = append(held, HeldCall{
+			Member: p.member, Call: Call{Status: CallHeld, Args: p.output}, Gate: true, Proposal: p.number,
+		})
 	}
 	return held
 }

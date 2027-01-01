@@ -14,6 +14,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamhost"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
@@ -1097,6 +1098,7 @@ func buildCompositionStages(cfg *Config, turnState *stage.TurnState) []stage.Sta
 	if t := cfg.Team; t != nil {
 		deps.TeamBoard, deps.TeamPrompt, deps.TeamTools = t.Board, t.Prompt, t.Tools
 		deps.TeamReply, deps.TeamMessage = t.Reply, t.Message
+		deps.TeamConversations = t.Conversations
 	}
 	name := cfg.CompositionName
 	if name == "" {
@@ -1358,4 +1360,6 @@ type TeamConfig struct {
 	Tools   []string
 	Reply   func(ctx context.Context, r *stage.TeamReply) error
 	Message func(ctx context.Context, m *stage.TeamMessage) ([]types.ContentPart, error)
+
+	Conversations teamhost.Conversations
 }

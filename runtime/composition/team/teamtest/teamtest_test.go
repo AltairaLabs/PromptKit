@@ -1,6 +1,7 @@
 package teamtest
 
 import (
+	"context"
 	"encoding/json"
 	"path"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamhost"
 )
 
 func TestDefaultBoard(t *testing.T) {
@@ -17,6 +19,42 @@ func TestDefaultBoard(t *testing.T) {
 		raw, err := fixtures.ReadFile(path.Join(fixtureDir, name+".yaml"))
 		assert.NoError(t, err)
 		assert.Contains(t, string(raw), "description:", "a fixture that is left out has to be there")
+	}
+}
+
+// broken is a store with one thing wrong.
+type broken struct {
+	teamhost.Conversations
+	number func(int) int
+	keep   func(*teamhost.Conversation)
+}
+
+func (b broken) Load(ctx context.Context, id string, m team.Member) (*teamhost.Conversation, error) {
+	m.Number = b.number(m.Number)
+	return b.Conversations.Load(ctx, id, m)
+}
+
+func (b broken) Save(ctx context.Context, id string, m team.Member, c *teamhost.Conversation) error {
+	stored := *c
+	b.keep(&stored)
+	m.Number = b.number(m.Number)
+	return b.Conversations.Save(ctx, id, m, &stored)
+}
+
+func TestConversations(t *testing.T) {
+	RunConversations(t, func(*testing.T) teamhost.Conversations { return teamhost.NewMemoryConversations() })
+
+	same := func(n int) int { return n }
+	all := func(*teamhost.Conversation) {}
+	for name, b := range map[string]broken{
+		"it takes any start":   {number: func(int) int { return 1 }, keep: all},
+		"it drops the reply":   {number: same, keep: func(c *teamhost.Conversation) { c.Reply = nil }},
+		"it drops the results": {number: same, keep: func(c *teamhost.Conversation) { c.Results = nil }},
+	} {
+		assert.NotEmpty(t, checkConversations(t.Context(), func() teamhost.Conversations {
+			b.Conversations = teamhost.NewMemoryConversations()
+			return b
+		}), name)
 	}
 }
 

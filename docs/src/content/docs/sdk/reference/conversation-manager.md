@@ -644,6 +644,7 @@ Mock response from mock model mock-model
   - [func \(\*TeamCapability\) Name\(\) string](<#TeamCapability.Name>)
   - [func \(\*TeamCapability\) RegisterTools\(\_ \*tools.Registry\)](<#TeamCapability.RegisterTools>)
 - [type TeamOption](<#TeamOption>)
+  - [func WithTeamConversations\(store teamhost.Conversations\) TeamOption](<#WithTeamConversations>)
   - [func WithTeamMessages\(message func\(ctx context.Context, m \*stage.TeamMessage\) \(\[\]types.ContentPart, error\)\) TeamOption](<#WithTeamMessages>)
   - [func WithTeamPrompt\(prompt func\(m \*capability.TeamMember\) string\) TeamOption](<#WithTeamPrompt>)
   - [func WithTeamReplies\(reply func\(ctx context.Context, r \*stage.TeamReply\) error\) TeamOption](<#WithTeamReplies>)
@@ -6458,7 +6459,7 @@ func WithTTSProvider(spec ProviderSpec) Option
 WithTTSProvider builds a TTS service from a spec and sets it as the default ttsService \(first\-wins; does not overwrite one already set by WithTTS or a prior WithTTSProvider call\). Registering the same ID twice is an error, matching the declarative path.
 
 <a name="WithTeam"></a>
-### func [WithTeam](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L60>)
+### func [WithTeam](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L62>)
 
 ```go
 func WithTeam(board team.Board, opts ...TeamOption) Option
@@ -7957,7 +7958,7 @@ type SendOption func(*sendConfig) error
 ```
 
 <a name="ForTeamMember"></a>
-### func [ForTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L107>)
+### func [ForTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L126>)
 
 ```go
 func ForTeamMember(id string) SendOption
@@ -8626,7 +8627,7 @@ type StreamHoldConfig = stage.StreamHoldConfig
 ```
 
 <a name="TeamCapability"></a>
-## type [TeamCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L20-L22>)
+## type [TeamCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L22-L24>)
 
 TeamCapability is what the team steps of a pack's compositions run on \(RFC 0022\): the board that a team's members share, and the tools they use on it. It is there for every pack that has such a step. [WithTeam](<#WithTeam>) replaces it.
 
@@ -8637,7 +8638,7 @@ type TeamCapability struct {
 ```
 
 <a name="NewTeamCapability"></a>
-### func [NewTeamCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L27>)
+### func [NewTeamCapability](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L29>)
 
 ```go
 func NewTeamCapability(board team.Board) *TeamCapability
@@ -8646,7 +8647,7 @@ func NewTeamCapability(board team.Board) *TeamCapability
 NewTeamCapability returns a TeamCapability on board. With nil, each team has a board in memory, for as long as it runs; one that waits for an approval is stored with the conversation.
 
 <a name="TeamCapability.Close"></a>
-### func \(\*TeamCapability\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L41>)
+### func \(\*TeamCapability\) [Close](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L43>)
 
 ```go
 func (*TeamCapability) Close() error
@@ -8655,7 +8656,7 @@ func (*TeamCapability) Close() error
 Close implements Capability. The board is the host's to close.
 
 <a name="TeamCapability.Init"></a>
-### func \(\*TeamCapability\) [Init](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L35>)
+### func \(\*TeamCapability\) [Init](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L37>)
 
 ```go
 func (*TeamCapability) Init(_ CapabilityContext) error
@@ -8664,7 +8665,7 @@ func (*TeamCapability) Init(_ CapabilityContext) error
 Init implements Capability.
 
 <a name="TeamCapability.Name"></a>
-### func \(\*TeamCapability\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L32>)
+### func \(\*TeamCapability\) [Name](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L34>)
 
 ```go
 func (*TeamCapability) Name() string
@@ -8673,7 +8674,7 @@ func (*TeamCapability) Name() string
 Name returns the capability identifier.
 
 <a name="TeamCapability.RegisterTools"></a>
-### func \(\*TeamCapability\) [RegisterTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L38>)
+### func \(\*TeamCapability\) [RegisterTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L40>)
 
 ```go
 func (*TeamCapability) RegisterTools(_ *tools.Registry)
@@ -8682,7 +8683,7 @@ func (*TeamCapability) RegisterTools(_ *tools.Registry)
 RegisterTools registers nothing: only the members of a team are offered its tools.
 
 <a name="TeamOption"></a>
-## type [TeamOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L48>)
+## type [TeamOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L50>)
 
 TeamOption configures [WithTeam](<#WithTeam>).
 
@@ -8690,8 +8691,21 @@ TeamOption configures [WithTeam](<#WithTeam>).
 type TeamOption func(*TeamCapability)
 ```
 
+<a name="WithTeamConversations"></a>
+### func [WithTeamConversations](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L117>)
+
+```go
+func WithTeamConversations(store teamhost.Conversations) TeamOption
+```
+
+WithTeamConversations has store keep the conversation of each member after each of its turns, with what it said until the host has it \([WithTeamReplies](<#WithTeamReplies>)\). On a board that outlasts the process, a run sent again under its ID \([WithCompositionRunID](<#WithCompositionRunID>)\) then goes on with members that know what they did. First report those that ran as gone to the board \(team.DoGone\).
+
+It needs a board of the host's own. Once a team has run with it, keep it for as long as that team may wait: the conversation does not have what the store has.
+
+Without it their conversations are in this process, and stored with the conversation while the team waits for an approval.
+
 <a name="WithTeamMessages"></a>
-### func [WithTeamMessages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L96-L98>)
+### func [WithTeamMessages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L101-L103>)
 
 ```go
 func WithTeamMessages(message func(ctx context.Context, m *stage.TeamMessage) ([]types.ContentPart, error)) TeamOption
@@ -8700,7 +8714,7 @@ func WithTeamMessages(message func(ctx context.Context, m *stage.TeamMessage) ([
 WithTeamMessages has message look up what a person's message to a member says, for a host that gives its board only where it keeps the message \(stage.CompositionExecutorDeps.TeamMessage\).
 
 <a name="WithTeamPrompt"></a>
-### func [WithTeamPrompt](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L74>)
+### func [WithTeamPrompt](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L79>)
 
 ```go
 func WithTeamPrompt(prompt func(m *capability.TeamMember) string) TeamOption
@@ -8709,7 +8723,7 @@ func WithTeamPrompt(prompt func(m *capability.TeamMember) string) TeamOption
 WithTeamPrompt sets what the system prompt of each member ends with, after its role's own: how teams work here. Without it, that is \[stage.DefaultTeamPrompt\]. An empty text adds nothing.
 
 <a name="WithTeamReplies"></a>
-### func [WithTeamReplies](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L89>)
+### func [WithTeamReplies](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L94>)
 
 ```go
 func WithTeamReplies(reply func(ctx context.Context, r *stage.TeamReply) error) TeamOption
@@ -8718,7 +8732,7 @@ func WithTeamReplies(reply func(ctx context.Context, r *stage.TeamReply) error) 
 WithTeamReplies has reply given what a member says as it pauses or ends its team, with the IDs of the messages it answers \(stage.CompositionExecutorDeps.TeamReply\). An error fails the step.
 
 <a name="WithTeamTools"></a>
-### func [WithTeamTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L82>)
+### func [WithTeamTools](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L87>)
 
 ```go
 func WithTeamTools(names ...string) TeamOption
