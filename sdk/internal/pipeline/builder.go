@@ -233,6 +233,10 @@ type Config struct {
 	// run. Optional; nil executes normally.
 	ApprovalGate tools.ApprovalGate
 
+	// KeepHold keeps what a call that its executor left pending waits for
+	// (stage.ProviderConfig.KeepHold).
+	KeepHold func(ctx context.Context, callID string, info *tools.PendingToolInfo) error
+
 	// ApprovalChecker says whether a call needs approval, without holding it: for
 	// a call a tool makes (stage.ProviderConfig.ApprovalGate).
 	ApprovalChecker tools.ApprovalChecker
@@ -1177,6 +1181,7 @@ func buildProviderStages(cfg *Config, turnState *stage.TurnState) ([]stage.Stage
 			ResultSearchLine: cfg.ResultSearchLine,
 			Toolset:          cfg.Toolset,
 			RequestMessages:  cfg.RequestMessages,
+			KeepHold:         cfg.KeepHold,
 			ApprovalGate:     cfg.ApprovalGate,
 			ApprovalChecker:  cfg.ApprovalChecker,
 			CallRate:         cfg.CallRate,

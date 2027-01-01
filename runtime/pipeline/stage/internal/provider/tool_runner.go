@@ -31,6 +31,8 @@ import (
 type ToolRunnerConfig struct {
 	ApprovalGate    tools.ApprovalGate
 	ApprovalChecker tools.ApprovalChecker
+	// KeepHold is ProviderConfig.KeepHold.
+	KeepHold func(ctx context.Context, callID string, info *tools.PendingToolInfo) error
 	// HeldCallID is ProviderConfig.HeldCallID.
 	HeldCallID func(providerID, tool string, args map[string]any) string
 	// CallRate is the window ToolPolicy.MaxCallsPerMinute counts calls in:
@@ -752,29 +754,30 @@ func (r *ToolRunner) executeSingleToolCall(
 		r.emitToolFailed(ctx, toolCall, err, startTime, labels, rr)
 		return toolCallResult{message: refusal}
 	}
-	if err != nil {
-		failed := r.toolCallFailed(ctx, toolCall, err, startTime, labels, rr)
+	failed := func(err error) toolCallResult { // with what it cost by then
+		res := r.toolCallFailed(ctx, toolCall, err, startTime, labels, rr)
 		if asyncResult != nil {
-			failed.message.CostInfo = asyncResult.Cost
+			res.message.CostInfo = asyncResult.Cost
 		}
-		return failed
+		return res
+	}
+	if err != nil {
+		return failed(err)
 	}
 
 	if asyncResult.Status == tools.ToolStatusPending {
 		admission.withdraw() // a deferred call is admitted when its result is used
-		if no := cannotDefer(toolCall.Name, rr, refused.made); no != nil {
-			failed := r.toolCallFailed(ctx, toolCall, no, startTime, labels, rr)
-			failed.unavailable = rr.nested // it did not run
-			return failed
+		if no := r.keepHold(ctx, &call, rr, refused.made, asyncResult.PendingInfo); no != nil {
+			res := failed(no)
+			res.unavailable = rr.nested // it did not run
+			return res
 		}
 		return r.buildPendingResult(ctx, toolCall, asyncResult)
 	}
 
 	result, err := r.buildToolResult(toolCall, asyncResult, r.resultRewriter(ctx, toolReq), r.maxResultSize(rr.nested))
 	if err != nil {
-		failed := r.toolCallFailed(ctx, toolCall, err, startTime, labels, rr)
-		failed.message.CostInfo = asyncResult.Cost
-		return failed
+		return failed(err)
 	}
 	if r.Emitter != nil {
 		r.Emitter.ToolCallEventCtx(ctx, events.EventToolCallCompleted, &events.ToolCallEventData{
@@ -799,6 +802,27 @@ func (r *ToolRunner) executeSingleToolCall(
 	r.runAfterToolHooks(ctx, toolReq, result, startTime)
 
 	return toolCallResult{message: resultMsg, json: isJSONValue(asyncResult)}
+}
+
+// keepHold is why a call that its executor left pending cannot wait, or nil once what it waits
+// for is kept (ToolRunnerConfig.KeepHold).
+func (r *ToolRunner) keepHold(
+	ctx context.Context, call *tools.ToolCall, rr RoundRef, made *nestedCalls, info *tools.PendingToolInfo,
+) error {
+	no := cannotDefer(call.Name, rr, made)
+	if no == nil && r.Config.KeepHold != nil {
+		return r.Config.KeepHold(ctx, call.AnswerID, info)
+	}
+	if info == nil {
+		return no
+	}
+	if no == nil {
+		no = info.MustKeep
+	}
+	if no != nil && info.Dropped != nil {
+		info.Dropped()
+	}
+	return no
 }
 
 // execute runs call, admitted by admit: on its toolset entry's executor

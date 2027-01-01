@@ -7,6 +7,7 @@ verified:
   commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
   sources:
     - runtime/packspec/types.go
+    - sdk/agent_approvals.go
     - sdk/agent_calls.go
     - sdk/agent_resolver.go
     - sdk/capability_a2a.go
@@ -84,7 +85,27 @@ Each call begins a conversation of its own with the member, which knows nothing 
 
 Set up members before you send: the conversation of a call has the handlers, variables and skills that `session.Members()["refunds"]` has when the call is made. Skills do not carry over to a workflow-backed member that has moved to another state. What you put in the member's own history is not in a call. To have each member keep one conversation for the whole session, open it with `sdk.WithSharedAgentConversations()`. Calls to one member then wait for each other.
 
-A member whose tool call waits for an approval or a client fails its call. With shared conversations, the call returns what the member said so far instead, and the host answers the member itself.
+#### Approvals
+
+When a member's tool call needs an approval ([how to require one](/sdk/how-to/tools/register-tools/#5-require-approval-before-a-tool-runs)), the turn waits, and the entry agent's response lists the call with the member's name:
+
+```go
+for _, call := range resp.PendingTools() {
+	fmt.Println(call.Agent, "wants to run", call.Name, call.Arguments)
+	if _, err := session.ResolveTool(ctx, call.ID); err != nil { // or RejectTool
+		return err
+	}
+}
+resp, err = session.Continue(ctx)
+```
+
+`ResolveTool` runs the call in the member's conversation. `Continue` has the member go on, and asks the entry agent's model once every member is done. A member can need another approval by then: `Continue` returns with it in `PendingTools()`, so handle it in a loop. With a pending store (`sdk.WithPendingStore`), a state store and a fixed conversation ID, another process can do both. The process that decides is the one that has to call `Continue`. A new message gives the turn up, and what the members wait for with it.
+
+While a member waits, other calls of the same round to that conversation of it fail. What the member has cost by then is counted once it is done.
+
+A realtime conversation ([`OpenDuplex`](/sdk/reference/conversation-manager/)) with a `LocalAgentExecutor` of your own cannot decide for an agent: a call to one that needs an approval fails.
+
+A member whose tool call waits for a client ([client tools](/sdk/how-to/tools/client-tools/)) fails its call.
 
 A member is one tool however many skills its card lists. A card with several skills adds a line for each skill to the tool description and leaves the skill ID unset, so the remote agent routes the call. A member whose card lists no skills is not offered.
 
@@ -98,6 +119,7 @@ Send a message that needs a member. The reply comes from the entry agent and ref
 |---|---|
 | `Send(ctx, message, opts...)` | The entry agent's `*Response`. |
 | `Entry()` | The entry `Agent`. |
+| `ResolveTool(ctx, id)`, `RejectTool(ctx, id, reason)`, `Continue(ctx)` | Decide a call that waits for an approval, and go on. |
 | `Members()` | A copy of the member map, without the entry. |
 | `Close()` | Closes the entry and every member. Close errors are joined with `errors.Join`. |
 | `Complete()` | Completes the conversations that calls used in this session, the entry and every member that can be completed, so their `on_conversation_complete` evals run, and closes the rest. Errors are joined with `errors.Join`. |

@@ -176,7 +176,8 @@ A member agent of `OpenMultiAgent` used to have one conversation for the whole s
 - `session.Members()["name"].Messages(ctx)` no longer has what was said in calls. Each is stored under its own ID, `<conversation>/<conversation_id>`.
 - With `sdk.WithConversationID`, a member's own conversation is now stored under `<id>/<member>-0`. Before, the entry agent and every member wrote to the one under `<id>`.
 - What a member's model calls cost is now in the entry agent's `Response.Cost()` and counts toward its `MaxCostUSD`. If you added the members' cost yourself, stop doing so.
-- Without shared conversations, a member whose tool call waits for an approval or a client now fails its call. Before, the caller was given the placeholder text as the member's answer.
+- A member's tool call that waits for an approval is now in the entry agent's `Response.PendingTools()`, with the member's name in `Agent`. Decide it on the entry agent, or on the session, and not on the member. Before, the caller was given the placeholder text as the member's answer.
+- A member whose tool call waits for a client now fails its call.
 
 An executor of your own can report what a call cost in `tools.ToolExecutionResult.Cost`.
 

@@ -91,17 +91,18 @@ func callScope(origin *tools.CallOrigin) string {
 
 // begin returns a conversation like agent for a call from scope: a new one, or the one the
 // caller knows as name. It is the call's alone until done is called. newName is what the caller
-// can go on with it by, and empty for one that cannot be gone on with.
+// can go on with it by, and empty for one that cannot be gone on with. It is the caller's to
+// close.
 func (a *agentCalls) begin(
 	ctx context.Context, scope, agentName string, agent Agent, name string,
 ) (conv Agent, newName string, done func(), err error) {
 	store, known := a.storeOf(agent), scope != ""
 	switch {
-	case name != "" && (!known || !a.has(ctx, store, scope, agentName, name)):
-		return nil, "", nil, fmt.Errorf("no conversation %q with agent %s", name, agentName)
-	case name == "" && known:
+	case name != "":
+		err = a.find(ctx, store, scope, agentName, name)
+	case known:
 		name, err = a.newName(ctx, store, scope, agentName)
-	case name == "":
+	default:
 		scope, name = "call", uuid.NewString()
 	}
 	if err != nil {
@@ -124,10 +125,7 @@ func (a *agentCalls) begin(
 	if !known {
 		name = ""
 	}
-	return conv, name, func() {
-		_ = conv.Close() // the call has its answer
-		unlock()
-	}, nil
+	return conv, name, unlock, nil
 }
 
 // newName is the next free name for a conversation with an agent.
@@ -148,14 +146,22 @@ func (a *agentCalls) newName(ctx context.Context, store statestore.Store, scope,
 	}
 }
 
-// has reports whether name is a conversation that scope has had with an agent.
-func (*agentCalls) has(ctx context.Context, store statestore.Store, scope, agentName, name string) bool {
+// find returns an error unless name is a conversation that scope has had with an agent. It
+// matches ErrToolCallNotAwaited when there is none: nothing waits there.
+func (*agentCalls) find(ctx context.Context, store statestore.Store, scope, agentName, name string) error {
+	none := markSentinel(fmt.Errorf("no conversation %q with agent %s", name, agentName), ErrToolCallNotAwaited)
 	number, ok := strings.CutPrefix(name, agentName+"-")
-	if n, err := strconv.Atoi(number); !ok || err != nil || n < 1 || strconv.Itoa(n) != number {
-		return false
+	if n, err := strconv.Atoi(number); scope == "" || !ok || err != nil || n < 1 || strconv.Itoa(n) != number {
+		return none
 	}
 	state, err := store.Load(ctx, scope+"/"+name)
-	return err == nil && state != nil && len(state.Messages) > 0
+	switch {
+	case errors.Is(err, statestore.ErrNotFound), err == nil && (state == nil || len(state.Messages) == 0):
+		return none
+	case err != nil:
+		return fmt.Errorf("looking for conversation %q with agent %s: %w", name, agentName, err)
+	}
+	return nil
 }
 
 // complete completes the conversations that calls had here.

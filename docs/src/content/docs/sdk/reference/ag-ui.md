@@ -198,7 +198,7 @@ func ToolsToAGUI(descs []tools.ToolDescriptor) []aguitypes.Tool
 ToolsToAGUI converts a slice of PromptKit ToolDescriptors to AG\-UI Tool definitions.
 
 <a name="AdapterOption"></a>
-## type [AdapterOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L126>)
+## type [AdapterOption](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L127>)
 
 AdapterOption configures an EventAdapter.
 
@@ -246,7 +246,7 @@ WithInputContext sets the RunAgentInput.context entries RunSend gives the model 
 The entries open the user's message, as one text block: a line saying the block is the application's context and not an instruction, then the entries as a JSON array of \{"description", "value"\} objects between \<context\> and \</context\>. JSON encoding escapes "\<" and "\>", so a value cannot close the block early. The context is part of the user's turn, never of the system prompt: the client supplies it, and it carries no more authority than the user's own words. Everything that reads the user's message reads the block as part of it: input guardrails, evals, skill and tool selectors, memory extraction, retrieval, and the message size limit. The block is stored with the message, so later turns see the context the message was sent with; MessageToAGUI and MESSAGES\_SNAPSHOT give the message back without it. No entries, or a run other than RunSend, adds nothing.
 
 <a name="WithMessagesSnapshot"></a>
-### func [WithMessagesSnapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L296>)
+### func [WithMessagesSnapshot](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L297>)
 
 ```go
 func WithMessagesSnapshot(enabled bool) AdapterOption
@@ -257,7 +257,7 @@ WithMessagesSnapshot sets whether each run ends with a MESSAGES\_SNAPSHOT, immed
 The client replaces its messages with the snapshot's. Each message is keyed by its stable id \(types.MetaMessageID\), which a later run's snapshot gives it again: the id the client gave it, for a message that came from the client, or the one the conversation gave it when storing it. A message stored before ids were assigned is keyed by the thread id and its position in the history \("\<thread\>\-0", "\<thread\>\-1", ...\), stable across runs only when the thread id is: set it with [WithThreadID](<#WithThreadID>) from the input's threadId. The messages the run streamed under ids of their own are replaced too. The history keeps no reasoning: with [WithReasoning](<#WithReasoning>) on, the snapshot restates the reasoning of the run's own turns, as reasoning messages before the assistant messages they led to, which AG\-UI reads as the complete set of reasoning messages. A run whose history reads back empty, or shorter than the run's own turn \(a store that failed or does not keep it\), sends no snapshot rather than one that would clear the client. It needs a conversation that exposes its history \(\*sdk.Conversation does\); for any other the option does nothing.
 
 <a name="WithReasoning"></a>
-### func [WithReasoning](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L269>)
+### func [WithReasoning](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L270>)
 
 ```go
 func WithReasoning(enabled bool) AdapterOption
@@ -268,7 +268,7 @@ WithReasoning sets whether the run sends the model's reasoning as AG\-UI REASONI
 Only the reasoning's text is sent. A reply an output guardrail blocks keeps no reasoning, so a settled reply never sends the reasoning behind it. But reasoning that streams \(sdk.WithStreamReasoning\) goes out as the model produces it, before the output guardrails judge the reply it leads to: enable streamed reasoning only for a client that may see what a guardrail would block.
 
 <a name="WithRunID"></a>
-### func [WithRunID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L170>)
+### func [WithRunID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L171>)
 
 ```go
 func WithRunID(id string) AdapterOption
@@ -277,7 +277,7 @@ func WithRunID(id string) AdapterOption
 WithRunID sets the AG\-UI run ID for emitted events. By default the adapter generates one.
 
 <a name="WithRuntimeEvents"></a>
-### func [WithRuntimeEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L247>)
+### func [WithRuntimeEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L248>)
 
 ```go
 func WithRuntimeEvents(eventTypes ...events.EventType) AdapterOption
@@ -288,7 +288,7 @@ WithRuntimeEvents forwards the conversation's runtime events, read from its even
 The bus delivers asynchronously, so a RAW event is not ordered against the run's other events, and only events delivered while the run is open are forwarded: one the bus delivers after the run's RUN\_FINISHED or RUN\_ERROR is not sent. For a workflow conversation the bus is the active conversation's when the run starts. On a bus shared by several conversations \(sdk.WithEventBus\) a run forwards only its own conversation's events and its forks' \(\[sdk.Conversation.OwnsEvent\]\); for a workflow, those of the conversation active when the run starts.
 
 <a name="WithStateAfterEachTool"></a>
-### func [WithStateAfterEachTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L197>)
+### func [WithStateAfterEachTool](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L198>)
 
 ```go
 func WithStateAfterEachTool(enabled bool) AdapterOption
@@ -299,7 +299,7 @@ WithStateAfterEachTool sets whether the run also reads the StateProvider after e
 The turn is still running then: its next tool calls can be executing, so Snapshot is called concurrently with the tools that change the state, and must be safe for that \(guard the state with a lock the tools take too\).
 
 <a name="WithStateProvider"></a>
-### func [WithStateProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L184>)
+### func [WithStateProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L185>)
 
 ```go
 func WithStateProvider(sp StateProvider) AdapterOption
@@ -308,7 +308,7 @@ func WithStateProvider(sp StateProvider) AdapterOption
 WithStateProvider sets a provider of the state the run keeps in sync with the client. The run sends the state as a STATE\_SNAPSHOT at its start, and reads it again once the turn has run, before RUN\_FINISHED, sending the change as a STATE\_DELTA: an RFC 6902 JSON Patch against the state the client holds. A change a patch cannot carry \(one replacing the whole state, or setting a value to null, which the AG\-UI Go SDK cannot encode\) is sent as a new STATE\_SNAPSHOT. Snapshot is never called while the turn runs; see [WithStateAfterEachTool](<#WithStateAfterEachTool>) to send changes as each tool's result arrives.
 
 <a name="WithThreadID"></a>
-### func [WithThreadID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L162>)
+### func [WithThreadID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L163>)
 
 ```go
 func WithThreadID(id string) AdapterOption
@@ -317,7 +317,7 @@ func WithThreadID(id string) AdapterOption
 WithThreadID sets the AG\-UI thread ID for emitted events. By default the adapter generates one.
 
 <a name="WithToolResultProvider"></a>
-### func [WithToolResultProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L227>)
+### func [WithToolResultProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L228>)
 
 ```go
 func WithToolResultProvider(provider ToolResultProvider) AdapterOption
@@ -328,7 +328,7 @@ WithToolResultProvider sets a callback that answers pending client tools on the 
 Use it only for tools the server itself can answer. A frontend tool, one the application advertised in RunAgentInput.tools, must not be answered by the producer: a call to a tool listed in [WithFrontendTools](<#WithFrontendTools>) is never handed to the callback, and the run ends with it pending.
 
 <a name="WithWorkflowSteps"></a>
-### func [WithWorkflowSteps](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L207>)
+### func [WithWorkflowSteps](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L208>)
 
 ```go
 func WithWorkflowSteps(enabled bool) AdapterOption
@@ -337,7 +337,7 @@ func WithWorkflowSteps(enabled bool) AdapterOption
 WithWorkflowSteps enables STEP\_STARTED / STEP\_FINISHED events naming the workflow state a run executes in. It has an effect only when the conversation runs a workflow, as one passed to [NewWorkflowEventAdapter](<#NewWorkflowEventAdapter>) does; [NewWorkflowEventAdapter](<#NewWorkflowEventAdapter>) enables it by default.
 
 <a name="EventAdapter"></a>
-## type [EventAdapter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L306-L314>)
+## type [EventAdapter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L307-L315>)
 
 EventAdapter bridges a PromptKit conversation to an AG\-UI event channel. It runs one conversation turn and translates the turn's messages into AG\-UI protocol events. An adapter carries one run: its channel closes when the run ends.
 
@@ -348,7 +348,7 @@ type EventAdapter struct {
 ```
 
 <a name="NewEventAdapter"></a>
-### func [NewEventAdapter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L319-L323>)
+### func [NewEventAdapter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L320-L324>)
 
 ```go
 func NewEventAdapter(conv interface {
@@ -360,7 +360,7 @@ func NewEventAdapter(conv interface {
 NewEventAdapter creates a new EventAdapter for the given conversation. The conversation must implement both Sender and EventBusProvider. \*sdk.Conversation satisfies both interfaces.
 
 <a name="NewWorkflowEventAdapter"></a>
-### func [NewWorkflowEventAdapter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L334>)
+### func [NewWorkflowEventAdapter](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L335>)
 
 ```go
 func NewWorkflowEventAdapter(wc *sdk.WorkflowConversation, opts ...AdapterOption) *EventAdapter
@@ -371,7 +371,7 @@ NewWorkflowEventAdapter creates an EventAdapter for a workflow conversation. Eac
 Client\-tool results and approval resolutions go to the workflow's active conversation, the one serving the current state.
 
 <a name="EventAdapter.Events"></a>
-### func \(\*EventAdapter\) [Events](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L365>)
+### func \(\*EventAdapter\) [Events](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L366>)
 
 ```go
 func (a *EventAdapter) Events() <-chan aguievents.Event
@@ -382,7 +382,7 @@ Events returns the read\-only channel of AG\-UI events. The channel is closed wh
 Drain it concurrently with RunSend, RunResume or RunContinue, for example from another goroutine. The adapter never drops an event. When the channel's buffer is full it waits for the reader, so a reader that stops reading holds the run until the run's context is canceled; cancel it \(an HTTP handler's request context is canceled when the client disconnects\) to release the run.
 
 <a name="EventAdapter.RunContinue"></a>
-### func \(\*EventAdapter\) [RunContinue](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L496>)
+### func \(\*EventAdapter\) [RunContinue](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L497>)
 
 ```go
 func (a *EventAdapter) RunContinue(ctx context.Context) error
@@ -397,7 +397,7 @@ The held calls' results are emitted as TOOL\_CALL\_RESULT events, since only the
 It returns [ErrContinueUnsupported](<#ErrContinueUnsupported>) \(after a RUN\_ERROR\) when the conversation has no Continue method.
 
 <a name="EventAdapter.RunID"></a>
-### func \(\*EventAdapter\) [RunID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L375>)
+### func \(\*EventAdapter\) [RunID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L376>)
 
 ```go
 func (a *EventAdapter) RunID() string
@@ -406,7 +406,7 @@ func (a *EventAdapter) RunID() string
 RunID returns the run ID used by this adapter.
 
 <a name="EventAdapter.RunResume"></a>
-### func \(\*EventAdapter\) [RunResume](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L472>)
+### func \(\*EventAdapter\) [RunResume](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L473>)
 
 ```go
 func (a *EventAdapter) RunResume(ctx context.Context, results []ToolResult) error
@@ -421,7 +421,7 @@ In AG\-UI the application answers a frontend tool call in the next run's input, 
 A conversation that streams a resumed turn \(sdk.Conversation.ResumeStream\) sends it as RunSend sends a streamed turn.
 
 <a name="EventAdapter.RunSend"></a>
-### func \(\*EventAdapter\) [RunSend](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L442>)
+### func \(\*EventAdapter\) [RunSend](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L443>)
 
 ```go
 func (a *EventAdapter) RunSend(ctx context.Context, msg *types.Message) error
@@ -458,7 +458,7 @@ On error, a RUN\_ERROR ends the run, with the token usage of the model calls mad
 Read Events\(\) concurrently with the run, or cancel ctx: the run waits for the reader once the channel's buffer of 64 events is full, so a caller that lets the run finish before reading blocks there.
 
 <a name="EventAdapter.ThreadID"></a>
-### func \(\*EventAdapter\) [ThreadID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L370>)
+### func \(\*EventAdapter\) [ThreadID](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L371>)
 
 ```go
 func (a *EventAdapter) ThreadID() string
@@ -467,7 +467,7 @@ func (a *EventAdapter) ThreadID() string
 ThreadID returns the thread ID used by this adapter.
 
 <a name="EventBusProvider"></a>
-## type [EventBusProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L114-L116>)
+## type [EventBusProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L115-L117>)
 
 EventBusProvider abstracts access to the conversation's event bus. The adapter reads the bus only for [WithRuntimeEvents](<#WithRuntimeEvents>): the run's messages, tool calls and steps come from the turn itself, which keeps them ordered.
 
@@ -478,7 +478,7 @@ type EventBusProvider interface {
 ```
 
 <a name="Sender"></a>
-## type [Sender](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L40-L45>)
+## type [Sender](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L41-L46>)
 
 Sender abstracts the conversation methods needed by the adapter. In production code, \*sdk.Conversation satisfies this interface.
 
@@ -492,7 +492,7 @@ type Sender interface {
 ```
 
 <a name="StateProvider"></a>
-## type [StateProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L121-L123>)
+## type [StateProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L122-L124>)
 
 StateProvider produces the state the run keeps in sync with the client \(see [WithStateProvider](<#WithStateProvider>)\). If Snapshot returns an error or a nil state, the run sends nothing for that read and carries on.
 
@@ -503,7 +503,7 @@ type StateProvider interface {
 ```
 
 <a name="ToolResult"></a>
-## type [ToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L101-L109>)
+## type [ToolResult](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L102-L110>)
 
 ToolResult carries the caller\-provided outcome for a single client tool call.
 
@@ -533,7 +533,7 @@ The trailing tool messages can include results the agent itself produced in that
 A tool message's content becomes the Result: text that is a JSON document is passed through as JSON, other text as a string, and content parts as \[\]types.ContentPart. Its error becomes Error.
 
 <a name="ToolResultProvider"></a>
-## type [ToolResultProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L98>)
+## type [ToolResultProvider](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/agui/adapter.go#L99>)
 
 ToolResultProvider is a callback the caller implements to supply results for pending client tools. The adapter calls it when the LLM response contains deferred client tools that need fulfillment before the pipeline can continue. It may answer some of the pending calls and leave the rest.
 

@@ -37,6 +37,7 @@ func answerMessage(
 	history []types.Message, res *sdktools.ToolResolution, result types.MessageToolResult,
 ) types.Message {
 	msg := types.NewToolResultMessage(result)
+	msg.CostInfo = res.Cost
 	if !pausedOnComposition(history) {
 		return msg
 	}

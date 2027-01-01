@@ -674,6 +674,12 @@ type PendingToolInfo struct {
 
 	// Arbitrary metadata for custom middleware
 	Metadata map[string]any `json:"metadata,omitempty"`
+
+	// MustKeep, when set, is why the call fails where nothing keeps what it waits for
+	// (stage.ProviderConfig.KeepHold): nobody could ever answer it.
+	MustKeep error `json:"-"`
+	// Dropped, when set, is called when the call is not waited for after all.
+	Dropped func() `json:"-"`
 }
 
 // ValidationError represents a tool validation failure

@@ -114,6 +114,26 @@ type PendingToolCall struct {
 
 	// CallKey is the call's own key in that attempt (sdk.ToolCall.CallKey).
 	CallKey string `json:"call_key,omitempty"`
+
+	// Agent is set for a call that an agent in this process made, which the conversation
+	// that asked the agent decides.
+	Agent *AgentCall `json:"agent,omitempty"`
+}
+
+// AgentCall says which agent made a held call, and where.
+type AgentCall struct {
+	// Name is the agent's.
+	Name string `json:"name"`
+	// Conversation is the conversation_id of the agent's conversation, empty for the agent's
+	// own (sdk.WithSharedAgentConversations).
+	Conversation string `json:"conversation,omitempty"`
+	// Call is the ID of the caller's call to the agent.
+	Call string `json:"call"`
+	// Held is the call as the agent's conversation held it. The caller has it until it is
+	// decided.
+	Held *PendingToolCall `json:"held"`
+	// Cost is what the agent's model calls have cost by then, for its first held call.
+	Cost *types.CostInfo `json:"cost,omitempty"`
 }
 
 // PendingStore persists tool calls awaiting human approval.
@@ -170,6 +190,9 @@ type ToolResolution struct {
 	// Outputs are the files the approved call presented to the person, in
 	// order: the Outputs of the PresentedResult its handler returned.
 	Outputs []types.PresentedOutput
+
+	// Cost is what the call's own model calls cost (tools.ToolExecutionResult.Cost).
+	Cost *types.CostInfo
 
 	// Error if execution failed
 	Error error

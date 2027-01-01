@@ -625,8 +625,8 @@ func (c *Conversation) emitSuspendedTools(
 	ctx context.Context, pending []tools.PendingToolExecution, outCh chan<- StreamChunk, state *streamState,
 ) {
 	for i := range pending {
-		if held, ok := c.heldTool(ctx, &pending[i]); ok {
-			state.heldTools = append(state.heldTools, held)
+		if held, ok := c.heldTools(ctx, &pending[i]); ok {
+			state.heldTools = append(state.heldTools, held...)
 			continue
 		}
 		pct := buildPendingClientToolFromExecution(&pending[i])

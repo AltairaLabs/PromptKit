@@ -17,7 +17,6 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
-	sdktools "github.com/AltairaLabs/PromptKit/sdk/v2/tools"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -118,30 +117,6 @@ func openAgentsNoCleanup(t *testing.T, model *agentModel, opts ...Option) *Multi
 		append([]Option{WithProvider(model), WithSkipSchemaValidation()}, opts...)...)
 	require.NoError(t, err)
 	return sess
-}
-
-func TestAgentCalls_SharedWaits(t *testing.T) {
-	mustEnd(t)
-	model := newAgentModel(func(system string, texts []string) (string, []types.MessageToolCall, error) {
-		switch {
-		case system != "You delegate.":
-			return "", []types.MessageToolCall{{ID: "l", Name: "lookup", Args: json.RawMessage(`{"id":"1"}`)}}, nil
-		case len(texts) == 1:
-			return "", []types.MessageToolCall{asks("a", map[string]any{"query": "one"})}, nil
-		}
-		return "Done.", nil, nil
-	})
-	sess := openAgents(t, model, WithSharedAgentConversations())
-	sess.Members()["worker"].(*Conversation).OnToolAsync("lookup",
-		func(map[string]any) sdktools.PendingResult {
-			return sdktools.PendingResult{Reason: "ask", Message: "May I?"}
-		},
-		func(map[string]any) (any, error) { return "found", nil })
-	resp, err := sess.Send(t.Context(), "go")
-	require.NoError(t, err)
-	r := toolResultsOf(resp.TurnMessages())[0]
-	assert.Empty(t, r.Error, "the host answers the member itself")
-	assert.Equal(t, `{"response":""}`, r.GetTextContent())
 }
 
 // The session is closed while a call runs: its MCP tool still works, and all closes once.
