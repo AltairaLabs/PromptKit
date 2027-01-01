@@ -78,6 +78,14 @@ func NewBoard(j Journal) Board {
 	return &board{journal: j, teams: map[string]*held{}, watchers: map[string][]*watcher{}}
 }
 
+// IsNewBoard reports whether b is one that NewBoard returned, or nil, for one in memory. Such a
+// board takes the size of its teams from what runs them (Config.MaxMembers). A host's own can have
+// a limit of its own.
+func IsNewBoard(b Board) bool {
+	_, ok := b.(*board)
+	return ok || b == nil
+}
+
 type board struct {
 	journal Journal
 	mu      sync.Mutex

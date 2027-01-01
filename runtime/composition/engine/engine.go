@@ -49,6 +49,7 @@ type Engine struct {
 	exec     AttemptExecutor
 	recorder Recorder
 	limits   limits.Limits
+	foreach  ForeachExecutor        // SetForeachExecutor
 	started  func(key string) bool  // SetStarted
 	timeouts Timeouts               // SetTimeouts
 	now      func() time.Time       // SetNow
@@ -209,19 +210,9 @@ func (e *Engine) runStep(
 func (e *Engine) runLeaf(
 	ctx context.Context, step *composition.Step, scope Scope, onFailure func(),
 ) (any, error) {
-	var raw any
-	if step.Kind == composition.KindTool {
-		raw = step.Args
-	} else {
-		raw = composition.StepInputValue(step)
-	}
-	resolved, err := resolveInput(raw, scope)
+	resolvedJSON, err := leafInput(step, scope)
 	if err != nil {
 		return nil, err
-	}
-	resolvedJSON, err := json.Marshal(resolved)
-	if err != nil {
-		return nil, fmt.Errorf("marshaling resolved input: %w", err)
 	}
 	kind := step.Kind
 	if e.recorder != nil {
@@ -242,6 +233,25 @@ func (e *Engine) runLeaf(
 		return nil, execErr
 	}
 	return decodeOutput(out)
+}
+
+// leafInput is a leaf step's resolved input, or a tool step's args.
+func leafInput(step *composition.Step, scope Scope) (json.RawMessage, error) {
+	var raw any
+	if step.Kind == composition.KindTool {
+		raw = step.Args
+	} else {
+		raw = composition.StepInputValue(step)
+	}
+	resolved, err := resolveInput(raw, scope)
+	if err != nil {
+		return nil, err
+	}
+	resolvedJSON, err := json.Marshal(resolved)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling resolved input: %w", err)
+	}
+	return resolvedJSON, nil
 }
 
 // withLimitCause adds to a step's error the runtime limit that ended ctx, such
@@ -287,9 +297,7 @@ func (e *Engine) execWithRetry(
 	number := 1
 	out, _, err := withRetry(ctx, e.retryAttempts(step), func(bool) (json.RawMessage, error) {
 		number = e.attempts.next(step.ID)
-		a := &Attempt{
-			Step: step, Input: input, Number: number, Gate: gate, Deadline: e.deadline, now: e.now, late: e.late,
-		}
+		a := e.attempt(step, input, number, gate)
 		if e.started != nil && a.TimeIsUp() && !e.started(a.Key()) {
 			return nil, ErrStepPending // too late to begin it
 		}
@@ -371,6 +379,13 @@ func (e *Engine) retryAttempts(step *composition.Step) int {
 		attempts = min(attempts, packMax)
 	}
 	return attempts
+}
+
+// attempt is an attempt at a leaf step, or at a foreach that a host runs.
+func (e *Engine) attempt(step *composition.Step, input json.RawMessage, number int, gate *Gate) *Attempt {
+	return &Attempt{
+		Step: step, Input: input, Number: number, Gate: gate, Deadline: e.deadline, now: e.now, late: e.late,
+	}
 }
 
 // decodeOutput turns a step's raw JSON output into a scope value. Empty output and
@@ -503,7 +518,12 @@ func (e *Engine) runBranchStep(
 		branch.Kind == composition.KindForeach:
 		return nil, fmt.Errorf("nested %s not supported in a parallel step", branch.Kind)
 	}
+	return e.runLeaf(ctx, prefixed(branch, identityPrefix), scope, nil)
+}
+
+// prefixed is a branch under the identity it runs by.
+func prefixed(branch *composition.Step, identityPrefix string) *composition.Step {
 	named := *branch
 	named.ID = identityPrefix + branch.ID
-	return e.runLeaf(ctx, &named, scope, nil)
+	return &named
 }

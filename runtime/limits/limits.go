@@ -65,18 +65,21 @@ type Limits struct {
 	// ForeachConcurrency bounds how many iterations of one composition foreach
 	// step run at once (RFC 0018); 0 means DefaultForeachConcurrency. An
 	// iteration whose inner step is a parallel runs all its branches together
-	// and counts once. Reaching it delays an iteration; it ends no run.
+	// and counts once. Reaching it delays an iteration; it ends no run. It is a setting of
+	// PromptKit's own way to run a foreach: a host's steps.ForeachExecutor has limits of its
+	// own.
 	ForeachConcurrency int
 	// TeamConcurrency bounds how many members of one composition team step run
 	// at once (RFC 0022); 0 means DefaultTeamConcurrency. Reaching it delays a
 	// member; it ends no run. The members run in the order they became due, and
 	// those that became due together in the order they joined the team, so with 1
 	// the same replies give the same run of the team every time. Teams in a
-	// foreach still run side by side, as ForeachConcurrency has it.
+	// foreach still run side by side, as ForeachConcurrency has it. It is a setting of what runs
+	// the members in this process.
 	TeamConcurrency int
 	// TeamMembers bounds how many members one team can have in all, those that
-	// left included; 0 means DefaultTeamMembers. Reaching it refuses to add one;
-	// it ends no run.
+	// left included; 0 means DefaultTeamMembers, or for a team.Board of the host's own,
+	// whatever that board allows. Reaching it refuses to add one; it ends no run.
 	TeamMembers int
 	// AgentDepth bounds how deep the pack's agents that run in this process can ask one
 	// another: with 1, only the conversation can ask one. 0 means DefaultAgentDepth. A call

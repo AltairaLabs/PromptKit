@@ -55,8 +55,9 @@ type Config struct {
 	Gated bool `json:"gated,omitempty"`
 	// Pack identifies the pack that every member has to run.
 	Pack string `json:"pack,omitempty"`
-	// MaxMembers is how many members may be started in all, those of Start included.
-	// 0 is no limit.
+	// MaxMembers is how many members may be started in all, those of Start included. A board of
+	// the host's own, one that wraps NewBoard's among them, is given 0 unless the host set
+	// limits.Limits.TeamMembers. 0 is no limit here: such a board has to keep one of its own.
 	MaxMembers int `json:"max_members,omitempty"`
 }
 

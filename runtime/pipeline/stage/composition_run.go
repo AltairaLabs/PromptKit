@@ -89,6 +89,8 @@ type compositionRun struct {
 	// stopped is the first error of the host's executor in this execution. It ends
 	// the execution, not the run: no more steps are given to the host.
 	stopped error
+	// did is what the attempts did that this execution has the outcome of, by step path.
+	did map[string][]steps.Work
 }
 
 // stepOutcome is how an attempt ended.
@@ -490,6 +492,14 @@ func (r *compositionRun) askHost(
 		r.clear(key, true)
 	}
 	r.collectUnkept(here, result, err)
+	return r.askedHost(ctx, here, result, err)
+}
+
+// askedHost is what an attempt has come to when the host's executor returned result and err.
+func (r *compositionRun) askedHost(
+	ctx context.Context, here *inProcessRun, result *steps.Result, err error,
+) (json.RawMessage, error) {
+	a, answered := here.attempt, here.answered
 	switch {
 	case err != nil && errors.Is(err, engine.ErrStepPending):
 		result = &steps.Result{Status: steps.StatusPending}
@@ -739,11 +749,13 @@ type inProcessRun struct {
 	attempt  *engine.Attempt
 	answered *waitingCalls
 
-	ran    bool                // it was called
-	held   error               // what the step waits on, when it does
-	failed error               // what it failed with, when it did
-	ended  *steps.Result       // what it came to, when it ended
-	slot   ToolCallReservation // a tool step's under the workflow's limits, until it is settled
+	ran    bool          // it was called
+	held   error         // what the step waits on, when it does
+	failed error         // what it failed with, when it did
+	ended  *steps.Result // what it came to, when it ended
+	// charged reports that steps of a foreach had a cost that the run did not know of.
+	charged bool
+	slot    ToolCallReservation // a tool step's under the workflow's limits, until it is settled
 }
 
 // settleSlot settles the step's slot, once.
@@ -810,23 +822,81 @@ func (r *compositionRun) settle(here *inProcessRun, result *steps.Result) (charg
 	key, deps := here.attempt.Key(), here.deps
 	r.mu.Lock()
 	delete(r.Waiting, key)
+	delete(r.Awaits, key) // the host may have had its event another way
 	delete(r.handed, key)
-	seen := r.Counted[key] || r.Unkept[key] && here.ended == nil
+	first := r.countLocked(key)
+	if r.Unkept[key] && here.ended == nil {
+		first = false
+	}
+	r.keepWorkLocked(here.attempt, result)
+	r.mu.Unlock()
+	if !first {
+		return here.charged
+	}
+	deps.collected.addRecord(&stepsRecord{outputs: result.Outputs, calls: result.ToolCalls, cost: result.Cost})
+	if !here.ran {
+		charged = r.charge(result) // the loops of a step that ran here have added theirs
+	}
+	if !here.ran && here.attempt.Step.Kind != composition.KindTool {
+		deps.countCalls(result) // a tool step's one call was counted when the host was given it
+	}
+	return charged || here.charged
+}
+
+// keepWorkLocked keeps what an attempt did, for ForeachRequest.Run. The caller holds r.mu.
+func (r *compositionRun) keepWorkLocked(a *engine.Attempt, result *steps.Result) {
+	work := steps.Work{
+		Key: r.dispatchKey(a.Key()), Cost: result.Cost, ToolCalls: result.ToolCalls, Outputs: result.Outputs,
+	}
+	if r.did == nil {
+		r.did = map[string][]steps.Work{}
+	}
+	r.did[a.Step.ID] = append(slices.DeleteFunc(r.did[a.Step.ID], func(w steps.Work) bool {
+		return w.Key == work.Key
+	}), work)
+}
+
+// settleKey is settle for an attempt that this run may not know of, by its key.
+func (r *compositionRun) settleKey(key string, deps *CompositionExecutorDeps, result *steps.Result) (charged bool) {
+	r.mu.Lock()
+	first := r.countLocked(key) && !r.Unkept[key]
+	called := r.Cleared[key] // a tool step's one call was counted when the host was given it
+	r.mu.Unlock()
+	if !first {
+		return false
+	}
+	deps.collected.addRecord(&stepsRecord{outputs: result.Outputs, calls: result.ToolCalls, cost: result.Cost})
+	if !called {
+		deps.countCalls(result)
+	}
+	return r.charge(result)
+}
+
+// countLocked notes that what an attempt did has been counted, and reports whether it had not
+// been. The caller holds r.mu.
+func (r *compositionRun) countLocked(key string) (first bool) {
+	first = !r.Counted[key]
 	if r.Counted == nil {
 		r.Counted = map[string]bool{}
 	}
 	r.Counted[key] = true
-	r.mu.Unlock()
-	if seen {
+	return first
+}
+
+// charge adds what a step that ran elsewhere cost to the run's spend, and reports whether it cost
+// anything.
+func (r *compositionRun) charge(result *steps.Result) bool {
+	if r.spend == nil || result.Cost == nil || result.Cost.TotalCost <= 0 {
 		return false
 	}
-	deps.collected.addRecord(&stepsRecord{outputs: result.Outputs, calls: result.ToolCalls, cost: result.Cost})
-	if !here.ran && r.spend != nil && result.Cost != nil && result.Cost.TotalCost > 0 {
-		r.spend.Add(result.Cost) // the loops of a step that ran here have added theirs
-		charged = true
-	}
-	if deps.ToolCallRecorder == nil || here.ran || here.attempt.Step.Kind == composition.KindTool {
-		return charged // a tool step's one call was counted when the host was given it
+	r.spend.Add(result.Cost)
+	return true
+}
+
+// countCalls counts the tool calls of a step that ran elsewhere toward the workflow's limit.
+func (deps *CompositionExecutorDeps) countCalls(result *steps.Result) {
+	if deps.ToolCallRecorder == nil {
+		return
 	}
 	ran := 0
 	for i := range result.ToolCalls {
@@ -837,7 +907,6 @@ func (r *compositionRun) settle(here *inProcessRun, result *steps.Result) (charg
 	if ran > 0 {
 		deps.ToolCallRecorder.RecordToolCalls(ran)
 	}
-	return charged
 }
 
 // leftWaiting is what a run waits on that was cut short: what it had come to is
@@ -855,6 +924,12 @@ func (r *compositionRun) leftWaiting() *runWaits {
 	}
 	for _, key := range slices.Sorted(maps.Keys(r.handed)) {
 		waits.steps = append(waits.steps, r.handed[key])
+	}
+	for _, key := range slices.Sorted(maps.Keys(r.Awaits)) {
+		path, number := attemptAt(key)
+		if _, handed := r.handed[key]; !handed && r.Done[key] == nil && r.events[path] == nil {
+			waits.steps = append(waits.steps, r.waitingStepLocked(path, number))
+		}
 	}
 	return waits
 }
@@ -895,6 +970,38 @@ func outcomeOf(err error) *stepOutcome {
 	}
 }
 
+// keepWaiting adds to suspended what the run waits for and has not come to in this execution: an
+// executor of the host's failed before, or runs a foreach and did not go through that item. An
+// answer or an event for it would find nothing that waits otherwise.
+func (r *compositionRun) keepWaiting(suspended *engine.SuspendedError) {
+	listed, called := map[string]bool{}, map[string]bool{}
+	for i := range suspended.Waiting {
+		w := &suspended.Waiting[i]
+		listed[w.Key()] = true
+		called[w.Key()] = errors.As(w.Err, new(*callsPendingError))
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	add := func(key string, err error) {
+		if r.Done[key] == nil {
+			path, number := attemptAt(key)
+			suspended.Waiting = append(suspended.Waiting, engine.WaitingStep{StepID: path, Attempt: number, Err: err})
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(r.Waiting)) {
+		// A team can go on with one of its calls answered, and is listed without the others when
+		// the host's executor then fails.
+		if w := r.Waiting[key]; !called[key] {
+			add(key, &callsPendingError{calls: w.Calls, pause: w.Pause, candidate: w.Candidate, team: w.Team})
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(r.Awaits)) {
+		if r.events[engine.StepOfKey(key)] == nil && !listed[key] {
+			add(key, &eventPendingError{event: r.Awaits[key]})
+		}
+	}
+}
+
 // unfinishedSteps are the attempts suspended waits on that wait for an event, or
 // that the host's executor has not finished, in the composition's order.
 func (r *compositionRun) unfinishedSteps(suspended *engine.SuspendedError) []types.WaitingStep {
@@ -909,11 +1016,22 @@ func (r *compositionRun) unfinishedSteps(suspended *engine.SuspendedError) []typ
 	return unfinished
 }
 
+// attemptAt is the step path and the number of the attempt that key names.
+func attemptAt(key string) (path string, number int) {
+	path = engine.StepOfKey(key)
+	number, _ = strconv.Atoi(key[len(path)+1:])
+	return path, number
+}
+
 // waitingStep is an attempt that waits, as the conversation is told of it.
 func (r *compositionRun) waitingStep(step string, attempt int) types.WaitingStep {
-	key := (&engine.WaitingStep{StepID: step, Attempt: attempt}).Key()
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.waitingStepLocked(step, attempt)
+}
+
+func (r *compositionRun) waitingStepLocked(step string, attempt int) types.WaitingStep {
+	key := (&engine.WaitingStep{StepID: step, Attempt: attempt}).Key()
 	return types.WaitingStep{
 		Run: r.ID, Key: r.dispatchKey(key), StepID: step, Attempt: attempt,
 		Event: r.Awaits[key], Deadline: r.Deadlines[key],

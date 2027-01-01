@@ -245,6 +245,12 @@ A composition with a [`team` step](/concepts/compositions/#team) runs in the SDK
 | Read the calls of a composition that failed (`sdk.FailedTurnCalls`) | a call that was cut off before it had a result has an `Error`, and the `ErrorType` `unknown`. It read as a success | nothing |
 | Subscribe to events | those of a composition step's model and tool calls have `Event.MadeBy` | nothing |
 
+### Compositions: an executor that runs a whole `foreach`
+
+An executor given to `sdk.WithStepExecutor` can implement `steps.ForeachExecutor`. It then gets the whole list in one call, and decides itself how many items run at once: `Limits.ForeachConcurrency` does not apply. See [Running a whole foreach](/concepts/compositions/#running-a-whole-foreach). An executor without it is asked about one item at a time, as before.
+
+When a step executor returned an error for a step, approvals and events that later steps waited for were lost. They are kept now.
+
 ### Compositions: exit gates
 
 A composition with an [exit gate](/concepts/compositions/#exit-gates) runs in the SDK. A host with its own way of running compositions has to say that it can.

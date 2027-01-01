@@ -205,7 +205,9 @@ func (r *teamRun) config() *team.Config {
 	step := r.attempt.Step
 	cfg := &team.Config{
 		Goal: r.attempt.Input, Start: step.Start, Gated: r.attempt.Gate != nil,
-		MaxMembers: max(r.deps.Limits.EffectiveTeamMembers(), len(step.Start)),
+	}
+	if r.deps.Limits.TeamMembers > 0 || team.IsNewBoard(r.deps.TeamBoard) { // or else the host's board says
+		cfg.MaxMembers = max(r.deps.Limits.EffectiveTeamMembers(), len(step.Start))
 	}
 	if step.Organize != nil {
 		cfg.Organize = *step.Organize
