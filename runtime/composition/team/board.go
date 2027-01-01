@@ -29,6 +29,8 @@ type Board interface {
 	Due(ctx context.Context, id string) ([]Due, error)
 	// Held are the calls that wait for a decision.
 	Held(ctx context.Context, id string) ([]HeldCall, error)
+	// Members are all that were ever in the team, in the order they joined it.
+	Members(ctx context.Context, id string) ([]Member, error)
 	// Ended is how the team ended, or nil.
 	Ended(ctx context.Context, id string) (*End, error)
 }
@@ -245,6 +247,12 @@ func (b *board) Due(ctx context.Context, id string) (due []Due, err error) {
 func (b *board) Held(ctx context.Context, id string) (calls []HeldCall, err error) {
 	err = b.look(ctx, id, func(s *State) { calls = s.Held() })
 	return calls, err
+}
+
+// Members implements Board.
+func (b *board) Members(ctx context.Context, id string) (members []Member, err error) {
+	err = b.look(ctx, id, func(s *State) { members = s.Members() })
+	return members, err
 }
 
 // Ended implements Board.

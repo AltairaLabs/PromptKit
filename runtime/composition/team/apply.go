@@ -81,6 +81,9 @@ func (s *State) complete(cmd *Command, stored *Result) *Result {
 		}
 	}
 	delivery.Tasks = slices.Clone(s.member[cmd.Member].tasks)
+	if p := s.proposal; p != nil && p.member == cmd.Member {
+		delivery.Proposal = &Proposal{Number: p.number, Output: p.output}
+	}
 	res.Delivery = &delivery
 	return &res
 }

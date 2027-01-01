@@ -167,7 +167,7 @@ func (s *State) propose(m *member, cmd *Command, res *Result) error {
 		return nil
 	}
 	s.emit(&Entry{Kind: EntryProposed, Member: m.ID, Output: cmd.Output})
-	res.Gate = true
+	res.Gate, res.Proposal = true, s.proposal.number
 	return nil
 }
 

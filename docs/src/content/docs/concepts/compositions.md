@@ -336,6 +336,7 @@ sdk.WithTeam(board,                                // a team.Board, or nil for o
     sdk.WithTeamPrompt(howWeWork),                 // what each system prompt ends with
     sdk.WithTeamReplies(deliver),                  // what members answer people
     sdk.WithTeamMessages(lookUp),                  // the text of a message the host keeps itself
+    sdk.WithTeamConversations(store),              // each member's own conversation
 )
 ```
 
@@ -345,6 +346,22 @@ sdk.WithTeam(board,                                // a team.Board, or nil for o
 - With `WithTeamMessages`, the text it returns is in the member's conversation from then on. A host that has to erase a person's words has to erase them there too.
 
 All members run in one process.
+
+#### After a crash
+
+A team outlives its process when the host keeps its board and its members' conversations: a `team.Journal` or `team.Board` of its own, and a `teamhost.Conversations` with `WithTeamConversations`. To go on with it:
+
+1. Report each member that ran as gone, with a `team.DoGone` command that has the number of its start.
+2. Send the same input again with the same `sdk.WithCompositionRunID`.
+
+The members go on with what they had stored, which happens at the end of each turn. This is what becomes of the rest:
+
+- **A turn that was cut off** begins again, unless the member had already done what it was woken for, such as claiming a task. A task it then holds and does not close is brought up once nobody else can go on. The member is told which posts it made in it. A tool call that had returned may be made again. Of one that was under way, the member is told that nobody knows whether it ran.
+- **A call or a gate that waits for a decision** is in `PendingTools()` again. A call that was approved, and has begun to run, is not run again: its member is told what came of it, or that nobody knows. A gate is run again when its answer was lost, with the same call key.
+- **An answer to a person** that was stored and not given to `WithTeamReplies` is given to it now, without another model call. The host can get the same answer twice, with the same message IDs. What a member says in the very turn that ends a team without a gate can be lost: its messages then have a reply without text.
+- **A lost conversation** begins anew, with the goal, the member's tasks and its posts.
+
+Package `teamtest` checks a store of your own with `RunConversations`. Delete a team's conversations once its board has the `team.DoResumed` command, or when you give its run up.
 
 The [team example](https://github.com/AltairaLabs/PromptKit/tree/main/sdk/examples/team) has a lead and two investigators, a gate, and a call that a person asks about before approving it.
 

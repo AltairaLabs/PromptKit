@@ -160,6 +160,9 @@ type Result struct {
 	Delivery *Delivery `json:"delivery,omitempty"`
 	// Gate asks for the gate to be run on the proposal.
 	Gate bool `json:"gate,omitempty"`
+	// Proposal is the number of the proposal the gate is for: 1 for the team's first. It
+	// names the call of the gate, so that one that is made again is known for a repeat.
+	Proposal int `json:"proposal,omitempty"`
 	// Wake are the members that are now due, and Stop those that run and should not.
 	Wake []Due    `json:"wake,omitempty"`
 	Stop []Member `json:"stop,omitempty"`
@@ -184,4 +187,12 @@ type Delivery struct {
 	// Team is what the team was created with, and Members who is in it now.
 	Team    *Config  `json:"team,omitempty"`
 	Members []Member `json:"members,omitempty"`
+	// Proposal is the output the member proposed whose gate has not come to anything yet.
+	Proposal *Proposal `json:"proposal,omitempty"`
+}
+
+// Proposal is an output that a member proposed.
+type Proposal struct {
+	Number int             `json:"number"` // Result.Proposal
+	Output json.RawMessage `json:"output"`
 }

@@ -45,6 +45,7 @@ type pausedMember struct {
 	Number     int             `json:"number"`
 	Transcript []types.Message `json:"transcript,omitempty"`
 	Unanswered []string        `json:"unanswered,omitempty"`
+	Said       string          `json:"said,omitempty"`
 }
 
 // teamSaid is what a person said to a member of a team that waits.
@@ -136,7 +137,7 @@ func (r *teamRun) restore(ctx context.Context, answered *waitingCalls) error {
 	for id, was := range paused.Members {
 		r.members[id] = &teamMember{
 			team: r, id: id, role: was.Role, number: was.Number,
-			transcript: was.Transcript, unanswered: was.Unanswered,
+			transcript: was.Transcript, unanswered: was.Unanswered, said: was.Said,
 		}
 	}
 	for id, was := range paused.Ran {
@@ -243,8 +244,10 @@ func (r *teamRun) pause(ctx context.Context) error {
 		}
 	}
 	for id, m := range r.members {
-		paused.Members[id] = &pausedMember{
-			Role: m.role, Number: m.number, Transcript: types.StripReasoning(m.transcript), Unanswered: m.unanswered,
+		paused.Members[id] = &pausedMember{Role: m.role, Number: m.number}
+		if !m.stored { // or it is there
+			paused.Members[id].Transcript = types.StripReasoning(m.transcript)
+			paused.Members[id].Unanswered, paused.Members[id].Said = m.unanswered, m.said
 		}
 	}
 	if r.journal != nil {
@@ -264,9 +267,7 @@ func (r *teamRun) keepHeld(held []team.HeldCall) {
 	var kept, gone []waitingCall
 	for i := range r.waiting {
 		c := r.waiting[i]
-		if slices.ContainsFunc(held, func(h team.HeldCall) bool {
-			return h.Gate == c.Gate && h.Member == c.Member && h.Call.ID == c.TeamCall
-		}) {
+		if slices.ContainsFunc(held, func(h team.HeldCall) bool { return isHeld(&h, &c) }) {
 			kept = append(kept, c)
 		} else {
 			gone = append(gone, c)
@@ -298,6 +299,9 @@ func (m *teamMember) hold(pending *callsPendingError, calls *memberCalls, transc
 func (r *teamRun) wait(call waitingCall) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.waiting = slices.DeleteFunc(r.waiting, func(c waitingCall) bool { // a gate that waits again
+		return c.Gate && call.Gate && c.Member == call.Member
+	})
 	r.waiting = append(r.waiting, call)
 }
 
@@ -338,6 +342,7 @@ type approvedCall struct {
 	ran    bool
 	logged bool // that it returned
 	told   bool // to its member
+	tool   string
 	output json.RawMessage
 	err    error // that ends the member, or the team
 }
@@ -373,41 +378,66 @@ func (r *teamRun) runDecided(id string) {
 }
 
 // runApproved runs a call of the member that the host approved, unless it has run, and
-// returns its output.
+// returns its output. With a store, the board is told that it returned only once the output is
+// there (finishApproved).
 func (m *teamMember) runApproved(ctx context.Context, call *team.Call) (json.RawMessage, error) {
 	a := m.team.approved(call.ID)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	m.team.mu.Lock()
-	number := m.team.numbers[m.id]
-	m.team.mu.Unlock()
-	log := func(status team.CallStatus) error {
-		res, err := m.team.board.Apply(ctx, m.team.id, &team.Command{
-			ID: fmt.Sprintf("%s/%s/%d/%s-%s", m.team.id, m.id, number, call.ID, status), Kind: team.DoCalls,
-			Member: m.id, Number: number, Calls: []team.Call{{ID: call.ID, Status: status}},
-		})
-		if err == nil && res.Refused != "" {
-			err = fmt.Errorf("%w: %s", errLeft, res.Refused)
-		}
-		return hostError(ctx, err)
-	}
 	if !a.ran {
-		if err := log(team.CallStarted); err != nil {
+		if err := m.logApproved(ctx, call.ID, team.CallStarted); err != nil {
 			return nil, err
 		}
-		a.ran = true
-		a.output, a.err = m.callApproved(ctx, call, number)
+		a.ran, a.tool = true, call.Tool
+		a.output, a.err = m.callApproved(ctx, call, m.lastStart())
 	}
 	if a.err != nil {
 		return nil, a.err
 	}
-	if !a.logged {
-		if err := log(team.CallReturned); err != nil {
+	if m.team.deps.TeamConversations == nil {
+		if err := m.logReturned(ctx, call.ID, a); err != nil {
 			return nil, err
 		}
-		a.logged = true
 	}
 	return a.output, nil
+}
+
+// returned tells the board that an approved call returned, and notes that its member is told.
+func (m *teamMember) returned(ctx context.Context, id string) error {
+	a := m.team.approved(id)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.told = true
+	return m.logReturned(ctx, id, a)
+}
+
+// logReturned tells the board that a returned, once. a is locked.
+func (m *teamMember) logReturned(ctx context.Context, id string, a *approvedCall) error {
+	if a.logged {
+		return nil
+	}
+	err := m.logApproved(ctx, id, team.CallReturned)
+	a.logged = err == nil
+	return err
+}
+
+func (m *teamMember) lastStart() int {
+	m.team.mu.Lock()
+	defer m.team.mu.Unlock()
+	return m.team.numbers[m.id]
+}
+
+// logApproved has the board keep what an approved call has come to.
+func (m *teamMember) logApproved(ctx context.Context, id string, status team.CallStatus) error {
+	number := m.lastStart()
+	res, err := m.team.board.Apply(ctx, m.team.id, &team.Command{
+		ID: fmt.Sprintf("%s/%s/%d/%s-%s", m.team.id, m.id, number, id, status), Kind: team.DoCalls,
+		Member: m.id, Number: number, Calls: []team.Call{{ID: id, Status: status}},
+	})
+	if err == nil && res.Refused != "" {
+		err = fmt.Errorf("%w: %s", errLeft, res.Refused)
+	}
+	return hostError(ctx, err)
 }
 
 // callApproved makes the call itself.
@@ -443,6 +473,9 @@ func (m *teamMember) settle(ctx context.Context, e *team.Event) (feedback *types
 	}
 	m.team.gated = nil
 	m.team.mu.Unlock()
+	if e.Call != nil && e.Call.Status == team.CallUnknown {
+		output = nil // it is the proposal: nobody knows what the gate said
+	}
 	if len(output) == 0 { // it was approved, and not run yet, or cut off
 		return m.gate(ctx, e.Call != nil && e.Call.Status == team.CallApproved)
 	}

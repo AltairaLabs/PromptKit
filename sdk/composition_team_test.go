@@ -12,6 +12,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamhost"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
@@ -138,6 +139,74 @@ func TestTeam_WaitsForAnApprovalAcrossProcesses(t *testing.T) {
 	assert.Equal(t, 1, ran)
 	assert.Len(t, model.asked["solve/lead-1"], 3)
 	assert.Len(t, model.asked["solve/worker-1"], 4)
+}
+
+// lostTouch is a board that a process cannot reach any more once it is dead.
+type lostTouch struct {
+	team.Board
+	dead bool
+	last map[string]int
+}
+
+func (b *lostTouch) Apply(ctx context.Context, id string, cmd *team.Command) (*team.Result, error) {
+	if b.dead {
+		return nil, context.DeadlineExceeded
+	}
+	res, err := b.Board.Apply(ctx, id, cmd)
+	if err == nil && res.Number > 0 {
+		b.last[cmd.Member] = res.Number
+	}
+	return res, err
+}
+
+// A process dies as a member answers. Another one, on the same board and store, is handed the
+// answer, and the member goes on where it was.
+func TestTeam_GoesOnInAnotherProcess(t *testing.T) {
+	model := newTeamScripts(map[string][]mock.Turn{
+		"solve/lead-1": {
+			does("team__assign", map[string]any{"member": "worker-1", "task": "Look."}), does("team__wait", nil),
+			does("team__finish", map[string]any{"output": map[string]any{"answer": "seen"}}),
+		},
+		"solve/worker-1": {
+			does("team__close", map[string]any{"task_id": "lead-1/post-1", "outcome": "done"}), {Content: "I closed it."},
+		},
+	})
+	board := &lostTouch{Board: team.NewBoard(team.NewMemoryJournal()), last: map[string]int{}}
+	store := teamhost.NewMemoryConversations()
+	var id string
+	var replies []string
+	open := func() *Conversation {
+		return openTeam(t, WithProvider(model), WithTeam(board, WithTeamConversations(store),
+			WithTeamReplies(func(_ context.Context, r *stage.TeamReply) error {
+				id, replies = r.Team, append(replies, r.Member+": "+r.Text)
+				if len(replies) == 1 {
+					board.dead = true
+					return context.DeadlineExceeded
+				}
+				return nil
+			})))
+	}
+	_, err := open().Send(t.Context(), `{"goal":"Find it."}`, WithCompositionRunID("run-1"))
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	board.dead = false
+	_, err = board.Apply(t.Context(), id, &team.Command{
+		ID: "gone", Kind: team.DoGone, Member: "worker-1", Number: board.last["worker-1"],
+	})
+	require.NoError(t, err)
+
+	resp, err := open().Send(t.Context(), `{"goal":"Find it."}`, WithCompositionRunID("run-1"))
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"answer":"seen"}`, string(resp.CompositionOutput()))
+	assert.Equal(t, []string{"worker-1: I closed it.", "worker-1: I closed it."}, replies)
+	assert.Len(t, model.asked["solve/worker-1"], 2, "it was not asked again")
+	assert.Len(t, model.asked["solve/lead-1"], 3)
+	assert.Contains(t, model.asked["solve/lead-1"][2].Messages[0].GetContent()+
+		model.asked["solve/lead-1"][2].Messages[1].GetContent(), "Find it.", "the lead has its conversation")
+}
+
+func TestTeam_ConversationsNeedABoard(t *testing.T) {
+	err := WithTeam(nil, WithTeamConversations(teamhost.NewMemoryConversations()))(&config{})
+	require.ErrorContains(t, err, "needs a board that outlasts the run")
 }
 
 // raising is a host's capability with a tool for every member.

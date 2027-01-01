@@ -97,7 +97,7 @@ func (deps *CompositionExecutorDeps) runGate(
 	if err != nil {
 		return nil, err
 	}
-	call := &stepCall{tool: a.Gate.Tool, args: args, place: "gate-" + strconv.Itoa(n), gate: true}
+	call := &stepCall{tool: a.Gate.Tool, args: args, place: gatePlace(n), gate: true}
 	output, text, err := deps.callForStep(ctx, call, holds)
 	var pending *callsPendingError
 	if errors.As(err, &pending) {
@@ -113,6 +113,9 @@ func (deps *CompositionExecutorDeps) runGate(
 	}
 	return &gateVerdict{passed: passed, text: text}, nil
 }
+
+// gatePlace is the stepCall.place of a gate's nth call.
+func gatePlace(n int) string { return "gate-" + strconv.Itoa(n) }
 
 // checkCandidate fails a step whose reply does not conform to its output_schema. A gate
 // that checked it could read what is not there, and without its gate the step must not

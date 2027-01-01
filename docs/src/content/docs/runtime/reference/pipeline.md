@@ -865,7 +865,7 @@ For text embeddings, values typically range from 0.0 to 1.0, with higher values 
 Returns 0.0 if vectors have different lengths, are empty, or have zero magnitude.
 
 <a name="DefaultTeamPrompt"></a>
-## func [DefaultTeamPrompt](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L253>)
+## func [DefaultTeamPrompt](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L275>)
 
 ```go
 func DefaultTeamPrompt(organizes bool) string
@@ -939,7 +939,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L437>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L448>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1822,7 +1822,7 @@ type CompactionStrategy interface {
 ```
 
 <a name="CompositionEvents"></a>
-## type [CompositionEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L115-L125>)
+## type [CompositionEvents](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L116-L126>)
 
 CompositionEvents is a host's side of the events a composition waits for. Package runtime/composition/inbox has the rules for accepting one.
 
@@ -1841,7 +1841,7 @@ type CompositionEvents interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L129-L365>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L130-L376>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -2030,11 +2030,15 @@ type CompositionExecutorDeps struct {
     // (team.DoMessage) it was given since its last reply. A member that is cut off
     // replies nothing: its messages are in team.Result.Unanswered.
     //
-    // It gets a reply again when the instance was cut off before the pause was
-    // recorded: a message ID tells a repeat. An error fails the step, so that no
-    // reply is lost unseen. ctx ends when the member is stopped, as at the end of
-    // the team: a host that is storing a reply then should go on
-    // (context.WithoutCancel).
+    // With TeamConversations, it gets a reply again, with the same text and IDs, when
+    // the process was cut off before the store knew that it had it: one with Messages
+    // can be told by their IDs. Without it, or when the store has lost the
+    // conversation, a member that was cut off is given its messages again and answers
+    // them anew.
+    //
+    // An error fails the step, so that no reply is lost unseen. ctx ends when the
+    // member is stopped, as at the end of the team: a host that is storing a reply
+    // then should go on (context.WithoutCancel).
     TeamReply func(ctx context.Context, r *TeamReply) error
 
     // TeamMessage, when set, returns what a person's message to a member says, for
@@ -2047,6 +2051,12 @@ type CompositionExecutorDeps struct {
     // What it returns is in the member's conversation from then on, and has to be
     // erased there too.
     TeamMessage func(ctx context.Context, m *TeamMessage) ([]types.ContentPart, error)
+
+    // TeamConversations, when set, keeps the conversation of each member of a team
+    // after each of its turns, so that a member that was cut off can go on where it
+    // was, on a TeamBoard that outlasts the process too. Nil keeps them in this
+    // process, and with the run while the team waits for a decision.
+    TeamConversations teamhost.Conversations
 
     // ToolCallRecorder, when set, is told of every tool call a step runs: a
     // tool step's call, and each call an agent step's provider stage counts.
@@ -3609,7 +3619,7 @@ func NewHeardReplies() *HeardReplies
 NewHeardReplies returns an empty HeardReplies.
 
 <a name="HoldRecorder"></a>
-## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L369-L377>)
+## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L380-L388>)
 
 HoldRecorder keeps the calls a composition's steps hold for approval where an approver finds them, as ApprovalGate does those of a tool loop.
 
@@ -7437,7 +7447,7 @@ type TeamMemberRecord struct {
 ```
 
 <a name="TeamMessage"></a>
-## type [TeamMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L39-L47>)
+## type [TeamMessage](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L40-L48>)
 
 TeamMessage is a person's message to a member of a team, as the host gave it to the board \(CompositionExecutorDeps.TeamMessage\).
 
@@ -7490,7 +7500,7 @@ type TeamRecord struct {
 ```
 
 <a name="TeamReply"></a>
-## type [TeamReply](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L25-L35>)
+## type [TeamReply](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_team_member.go#L26-L36>)
 
 TeamReply is what a member of a team replied before it pauses \(CompositionExecutorDeps.TeamReply\).
 

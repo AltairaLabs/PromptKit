@@ -14,6 +14,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/engine"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamhost"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamtools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
@@ -60,6 +61,10 @@ type teamMember struct {
 
 	transcript []types.Message // of its whole life
 	unanswered []string        // the messages it was given since it last replied
+	said       string          // as it proposed an output whose gate has not passed yet
+	results    []team.Event    // of its approved calls, which it is to be told
+	stored     bool            // the host's store has had its conversation
+	recalled   bool            // this start is the first one here
 }
 
 func (r *teamRun) newMember(due *team.Due) *teamMember {
@@ -109,6 +114,9 @@ func (m *teamMember) run(ctx context.Context, after int) error {
 		return err // it has nothing to do any more
 	}
 	m.number = res.Number
+	if err := m.recall(ctx); err != nil {
+		return err
+	}
 	told := res.Delivery
 	for told != nil {
 		news, done, err := m.newsAndGate(ctx, told)
@@ -135,6 +143,11 @@ func (m *teamMember) run(ctx context.Context, after int) error {
 func (m *teamMember) newsAndGate(
 	ctx context.Context, told *team.Delivery,
 ) (news []types.Message, done bool, err error) {
+	if told.Proposal != nil { // another process may have made it
+		m.team.mu.Lock()
+		m.team.output, m.team.gates = told.Proposal.Output, told.Proposal.Number
+		m.team.mu.Unlock()
+	}
 	if news, err = m.news(ctx, told); err != nil {
 		return nil, false, err
 	}
@@ -149,9 +162,9 @@ func (m *teamMember) newsAndGate(
 	case err != nil:
 		return nil, false, err
 	case feedback == nil:
-		return nil, true, m.reply(ctx, nil)
+		return nil, true, m.accepted(ctx)
 	}
-	return append([]types.Message{*feedback}, news...), false, nil
+	return append([]types.Message{*feedback}, news...), false, m.takeBack(ctx)
 }
 
 // untilItWaits runs the member's loop with news, and again for as long as the gate does not
@@ -161,12 +174,18 @@ func (m *teamMember) untilItWaits(ctx context.Context, news []types.Message) (do
 		turn := &memberTurn{member: m, transcript: m.transcript, news: news}
 		reply, err := m.turn(ctx, turn)
 		switch {
-		case err != nil || turn.held && turn.finish == "":
+		case err != nil:
 			return false, err
+		case turn.held && turn.finish == "":
+			return false, m.save(ctx, nil)
 		case turn.finish == "":
-			return false, m.reply(ctx, reply)
+			return false, m.reply(ctx, spoken(reply))
 		case turn.finish != teamtools.StatusChecking:
-			return true, m.reply(ctx, reply)
+			return true, m.reply(ctx, spoken(reply))
+		}
+		m.said = spoken(reply)
+		if saveErr := m.save(ctx, nil); saveErr != nil {
+			return true, saveErr
 		}
 		feedback, err := m.gate(ctx, false)
 		switch {
@@ -175,7 +194,10 @@ func (m *teamMember) untilItWaits(ctx context.Context, news []types.Message) (do
 		case err != nil:
 			return true, err
 		case feedback == nil:
-			return true, m.reply(ctx, reply)
+			return true, m.accepted(ctx)
+		}
+		if saveErr := m.takeBack(ctx); saveErr != nil {
+			return true, saveErr
 		}
 		news = []types.Message{*feedback}
 	}
@@ -191,11 +213,11 @@ func (m *teamMember) turn(ctx context.Context, t *memberTurn) (json.RawMessage, 
 	if errors.As(err, &pending) {
 		t.ends(lastResults(transcript)) // a round with a call that waits does not ask
 		m.hold(pending, t.calls, transcript)
-		t.held = true
+		m.results, t.held = nil, true
 		return nil, nil
 	}
 	if err == nil {
-		m.transcript = transcript
+		m.transcript, m.results = transcript, nil
 	}
 	return reply, err
 }
@@ -257,23 +279,57 @@ func DefaultTeamPrompt(organizes bool) string {
 	return teamPromptAll + teamPromptWorker
 }
 
-// reply hands over what the member said before it pauses.
-func (m *teamMember) reply(ctx context.Context, said json.RawMessage) error {
-	var text string
-	_ = json.Unmarshal(said, &text) // of a step without output_schema, so it is a string
-	if len(m.unanswered) > 0 {
-		m.team.deps.collected.addReply(text)
+// reply hands over what the member said before it pauses. It is stored first, so that the
+// next start can hand it over if this one is cut off.
+func (m *teamMember) reply(ctx context.Context, text string) error {
+	reply := &teamhost.Reply{Text: text, Messages: m.unanswered}
+	m.unanswered = nil
+	if text == "" && len(reply.Messages) == 0 {
+		return m.save(ctx, nil)
 	}
-	hand := m.team.deps.TeamReply
-	if hand != nil && (text != "" || len(m.unanswered) > 0) {
-		if err := hand(ctx, &TeamReply{
-			Team: m.team.id, Member: m.id, Role: m.role, Text: text, Messages: m.unanswered,
+	if err := m.save(ctx, reply); err != nil {
+		return err
+	}
+	return m.handOver(ctx, reply)
+}
+
+// accepted hands over what the member said with the output that ended the team.
+func (m *teamMember) accepted(ctx context.Context) error {
+	said := m.said
+	m.said = ""
+	return m.reply(ctx, said)
+}
+
+// takeBack drops what the member said with an output that its gate did not pass.
+func (m *teamMember) takeBack(ctx context.Context) error {
+	if m.said == "" {
+		return nil
+	}
+	m.said = ""
+	return m.save(ctx, nil)
+}
+
+// spoken is the reply of a step without output_schema, which is a string.
+func spoken(reply json.RawMessage) string {
+	var text string
+	_ = json.Unmarshal(reply, &text) // none is no text
+	return text
+}
+
+// handOver gives the host a reply that is stored.
+func (m *teamMember) handOver(ctx context.Context, reply *teamhost.Reply) error {
+	deps := m.team.deps
+	if len(reply.Messages) > 0 {
+		deps.collected.addReply(reply.Text)
+	}
+	if deps.TeamReply != nil {
+		if err := deps.TeamReply(ctx, &TeamReply{
+			Team: m.team.id, Member: m.id, Role: m.role, Text: reply.Text, Messages: reply.Messages,
 		}); err != nil {
 			return hostError(ctx, fmt.Errorf("handing over a reply: %w", err))
 		}
 	}
-	m.unanswered = nil
-	return nil
+	return m.save(ctx, nil)
 }
 
 // gate puts the output the member proposed, as the board took it, to the step's gate. It
@@ -283,7 +339,6 @@ func (m *teamMember) reply(ctx context.Context, said json.RawMessage) error {
 func (m *teamMember) gate(ctx context.Context, approved bool) (*types.Message, error) {
 	r := m.team
 	r.mu.Lock()
-	r.gates++
 	n, output := r.gates, r.output
 	r.mu.Unlock()
 	deps, holds := r.deps.holding(r.runs, r.attempt.Key(), n)
@@ -371,16 +426,22 @@ func (m *teamMember) news(ctx context.Context, told *team.Delivery) ([]types.Mes
 			people = append(people, *msg)
 		}
 	}
+	if len(people) > 0 { // the board may not list them again once the member ends the team
+		if err := m.save(ctx, nil); err != nil {
+			return nil, err
+		}
+	}
+	news.Events = append(slices.Clone(m.results), news.Events...)
 	first := len(m.transcript) == 0
 	if first {
 		news.You, news.Tasks = m.place(told), told.Tasks
 	}
-	if !first && len(news.Events) == 0 {
-		return people, nil
-	}
 	var err error
 	if news.Posts, err = m.posts(ctx, &news); err != nil {
 		return nil, err
+	}
+	if !first && len(news.Events) == 0 && len(news.Posts) == 0 {
+		return people, nil
 	}
 	return append([]types.Message{{
 		Role: core.RoleUser, Content: jsonText(news), Meta: map[string]any{types.MetaTeamDelivery: true},
@@ -396,16 +457,13 @@ func (m *teamMember) take(ctx context.Context, e *team.Event, news *teamNews) (*
 		return nil, nil //nolint:nilnil // it is no news
 	case e.Kind == team.EventMessage:
 		return m.personal(ctx, e)
+	case e.Call != nil && m.hasResult(e.Call.ID):
+		return nil, m.alreadyRan(ctx, e.Call)
 	case e.Kind == team.EventDecided && e.Call.Status == team.CallApproved:
-		output, err := m.runApproved(ctx, e.Call)
-		if err != nil {
-			return nil, err
-		}
-		a := m.team.approved(e.Call.ID)
-		a.mu.Lock()
-		a.told = true
-		a.mu.Unlock()
-		e.Output, e.Call = output, &team.Call{ID: e.Call.ID, Tool: e.Call.Tool, Status: team.CallReturned}
+		return nil, m.finishApproved(ctx, e)
+	}
+	if e.Kind == team.EventGate { // it did not pass: what was said with the output is void
+		m.said = ""
 	}
 	news.Events = append(news.Events, *e)
 	return nil, nil //nolint:nilnil // it is in news
@@ -415,33 +473,32 @@ func (m *teamMember) take(ctx context.Context, e *team.Event, news *teamNews) (*
 func asksToSettle(e team.Event) bool { return e.Kind == team.EventGate && e.Gate == "" }
 
 // personal is a person's message to the member, or nil when it is gone, or the member has it
-// already: it was cut off after it was given it.
+// already: it was cut off after it was given it. If it has not answered it, it is among
+// unanswered.
 func (m *teamMember) personal(ctx context.Context, e *team.Event) (*types.Message, error) {
 	id := jsonText(e.ID) + "\n"
 	known := slices.ContainsFunc(m.transcript, func(msg types.Message) bool {
 		ids, _ := msg.Meta[metaTeamMessages].(string)
 		return strings.Contains("\n"+ids, "\n"+id)
 	})
+	if known {
+		return nil, nil //nolint:nilnil // it has it
+	}
 	msg := &types.Message{Role: core.RoleUser, Meta: map[string]any{metaTeamMessages: id}}
-	if !known {
-		if look := m.team.deps.TeamMessage; look == nil {
-			msg.Parts = partsOf(e.Message)
-		} else {
-			parts, err := look(ctx, &TeamMessage{Team: m.team.id, Member: m.id, ID: e.ID, Message: e.Message})
-			if err != nil {
-				return nil, hostError(ctx, fmt.Errorf("looking up a message: %w", err))
-			}
-			msg.Parts = parts
+	if look := m.team.deps.TeamMessage; look == nil {
+		msg.Parts = partsOf(e.Message)
+	} else {
+		parts, err := look(ctx, &TeamMessage{Team: m.team.id, Member: m.id, ID: e.ID, Message: e.Message})
+		if err != nil {
+			return nil, hostError(ctx, fmt.Errorf("looking up a message: %w", err))
 		}
-		if len(msg.Parts) == 0 {
-			return nil, nil //nolint:nilnil // it is gone
-		}
+		msg.Parts = parts
+	}
+	if len(msg.Parts) == 0 {
+		return nil, nil //nolint:nilnil // it is gone
 	}
 	if !slices.Contains(m.unanswered, e.ID) {
 		m.unanswered = append(m.unanswered, e.ID)
-	}
-	if known {
-		return nil, nil //nolint:nilnil // it has it
 	}
 	return msg, nil
 }
@@ -457,7 +514,8 @@ func (m *teamMember) place(told *team.Delivery) *teamPlace {
 	return place
 }
 
-// posts are those that news names, so that the member need not read them first.
+// posts are those that news names, so that the member need not read them first, and those of its
+// own that a process which was cut off has left it without.
 func (m *teamMember) posts(ctx context.Context, news *teamNews) ([]teamtools.Post, error) {
 	ids := slices.Clone(news.Tasks)
 	for i := range news.Events {
@@ -465,11 +523,35 @@ func (m *teamMember) posts(ctx context.Context, news *teamNews) ([]teamtools.Pos
 			ids = append(ids, id)
 		}
 	}
-	if len(ids) == 0 {
-		return nil, nil
+	var posts []teamtools.Post
+	var err error
+	if len(ids) > 0 {
+		posts, err = m.read(ctx, &team.Query{IDs: ids})
 	}
-	found, boardErr := m.team.board.Read(
-		ctx, m.team.id, team.Reader{Member: m.id, Number: m.number}, &team.Query{IDs: ids})
+	if err != nil || !m.recalled {
+		return posts, err
+	}
+	m.recalled = false
+	own, err := m.read(ctx, &team.Query{Author: m.id})
+	for i := range own {
+		if !slices.Contains(ids, own[i].ID) && !m.mentions(own[i].ID) {
+			posts = append(posts, own[i])
+		}
+	}
+	return posts, err
+}
+
+// mentions reports whether the member's conversation has a post. One of its own is not there
+// when the turn that wrote it was cut off, or the conversation was lost.
+func (m *teamMember) mentions(post string) bool {
+	return slices.ContainsFunc(m.transcript, func(msg types.Message) bool {
+		return strings.Contains(msg.GetContent(), jsonText(post)) ||
+			msg.ToolResult != nil && strings.Contains(msg.ToolResult.GetTextContent(), jsonText(post))
+	})
+}
+
+func (m *teamMember) read(ctx context.Context, q *team.Query) ([]teamtools.Post, error) {
+	found, boardErr := m.team.board.Read(ctx, m.team.id, team.Reader{Member: m.id, Number: m.number}, q)
 	if err := hostError(ctx, boardErr); err != nil {
 		return nil, err
 	}

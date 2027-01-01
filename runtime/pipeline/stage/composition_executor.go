@@ -19,6 +19,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/inbox"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamhost"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/hooks"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
@@ -310,11 +311,15 @@ type CompositionExecutorDeps struct {
 	// (team.DoMessage) it was given since its last reply. A member that is cut off
 	// replies nothing: its messages are in team.Result.Unanswered.
 	//
-	// It gets a reply again when the instance was cut off before the pause was
-	// recorded: a message ID tells a repeat. An error fails the step, so that no
-	// reply is lost unseen. ctx ends when the member is stopped, as at the end of
-	// the team: a host that is storing a reply then should go on
-	// (context.WithoutCancel).
+	// With TeamConversations, it gets a reply again, with the same text and IDs, when
+	// the process was cut off before the store knew that it had it: one with Messages
+	// can be told by their IDs. Without it, or when the store has lost the
+	// conversation, a member that was cut off is given its messages again and answers
+	// them anew.
+	//
+	// An error fails the step, so that no reply is lost unseen. ctx ends when the
+	// member is stopped, as at the end of the team: a host that is storing a reply
+	// then should go on (context.WithoutCancel).
 	TeamReply func(ctx context.Context, r *TeamReply) error
 
 	// TeamMessage, when set, returns what a person's message to a member says, for
@@ -327,6 +332,12 @@ type CompositionExecutorDeps struct {
 	// What it returns is in the member's conversation from then on, and has to be
 	// erased there too.
 	TeamMessage func(ctx context.Context, m *TeamMessage) ([]types.ContentPart, error)
+
+	// TeamConversations, when set, keeps the conversation of each member of a team
+	// after each of its turns, so that a member that was cut off can go on where it
+	// was, on a TeamBoard that outlasts the process too. Nil keeps them in this
+	// process, and with the run while the team waits for a decision.
+	TeamConversations teamhost.Conversations
 
 	// ToolCallRecorder, when set, is told of every tool call a step runs: a
 	// tool step's call, and each call an agent step's provider stage counts.
@@ -646,6 +657,10 @@ func (deps CompositionExecutorDeps) approveToolStep(
 	var args map[string]any
 	_ = json.Unmarshal(c.args, &args) // the registry reports arguments that are no object
 	var info *tools.PendingToolInfo
+	if holds != nil {
+		holds.place = c.place
+		defer func() { holds.place = "" }()
+	}
 	switch {
 	case deps.ApprovalGate != nil:
 		var err error
