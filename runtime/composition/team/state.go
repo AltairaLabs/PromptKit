@@ -28,7 +28,7 @@ const (
 	EntryWithdrawn   EntryKind = "withdrawn"   // Target, by Author
 	EntryTask        EntryKind = "task"        // Target is now Outcome, held by Member
 	EntryOffered     EntryKind = "offered"     // the task Target, to Member
-	EntryReminded    EntryKind = "reminded"    // Member, of the tasks it holds
+	EntryReported    EntryKind = "reported"    // Target's holder has paused, to its creator
 	EntryEvent       EntryKind = "event"       // Event, for Member
 	EntryTold        EntryKind = "told"        // Member, of all its events
 	EntryCall        EntryKind = "call"        // Call, by Member
@@ -87,7 +87,6 @@ type member struct {
 	tasks        []string // it holds
 	waiting      int      // for decisions on calls it made
 	told         int      // the number of posts there were when it was last told anything
-	reminded     int      // changes when it was last reminded of its tasks, -1 before that
 }
 
 func (m *member) due() Due { return Due{Member: m.ID, Role: m.Role, Number: m.Number} }
@@ -110,10 +109,9 @@ func messages(events []Event) []string {
 
 // task is what the rules know of a task post besides its status and holder.
 type task struct {
-	assigners []string        // who gave it to a holder, so far
-	reopened  bool            // its holder left
-	offered   map[string]bool // members told that it is open, since it last was
-	last      string          // the last one of them
+	offered  map[string]bool // members told that it is open, since it last was
+	last     string          // the last one of them
+	reported bool            // its creator knows that this holder has paused
 }
 
 // call is a Call and who made it.
@@ -136,7 +134,6 @@ type proposal struct {
 type State struct {
 	cfg      Config
 	position int
-	changes  int // to what is on the board, as posts, corrections and tasks
 
 	members  []*member
 	member   map[string]*member
@@ -250,9 +247,9 @@ func (s *State) take(e *Entry) error {
 			tasks: map[string]*task{}, calls: map[string]*call{}, done: map[string]*Done{},
 		}
 	case EntryAdded, EntryStarted, EntryPaused, EntryInterrupted, EntryHandedBack, EntryLeft,
-		EntryEvent, EntryTold, EntryReminded:
+		EntryEvent, EntryTold:
 		s.takeMember(e)
-	case EntryPosted, EntryCorrected, EntryWithdrawn, EntryTask, EntryOffered:
+	case EntryPosted, EntryCorrected, EntryWithdrawn, EntryTask, EntryOffered, EntryReported:
 		s.takeBoard(e)
 	case EntryCall:
 		s.takeCall(e)
@@ -281,7 +278,7 @@ func (s *State) take(e *Entry) error {
 func (s *State) takeMember(e *Entry) {
 	if e.Kind == EntryAdded {
 		s.byRole[e.Role]++
-		m := &member{Member: Member{ID: e.Member, Role: e.Role, Status: MemberDue}, reminded: -1}
+		m := &member{Member: Member{ID: e.Member, Role: e.Role, Status: MemberDue}}
 		s.members, s.member[m.ID] = append(s.members, m), m
 		return
 	}
@@ -312,8 +309,6 @@ func (s *State) takeMember(e *Entry) {
 	case EntryTold:
 		m.given = append(m.given, m.events...)
 		m.events, m.told = nil, len(s.posts)
-	case EntryReminded:
-		m.reminded = s.changes
 	}
 }
 
@@ -343,8 +338,10 @@ func (s *State) outdated(e Event) bool {
 	switch e.Kind { //nolint:exhaustive // the others tell what happened
 	case EventOpenTask:
 		return s.post[e.Post].Status != TaskOpen
-	case EventAssigned, EventUnclosed:
+	case EventAssigned:
 		return s.post[e.Post].Status != TaskClaimed
+	case EventStopped:
+		return e.Reason == "" && s.post[e.Post].Holder != e.Holder
 	case EventDecided:
 		return e.Call.Status == CallApproved && s.calls[e.Call.ID].Status != CallApproved
 	case EventGate:
@@ -366,8 +363,10 @@ func (s *State) takeBoard(e *Entry) {
 			s.tasks[post.ID] = &task{offered: map[string]bool{}}
 			s.open = append(s.open, post.ID)
 		}
+		s.talkedOf(post.Author, post.Cites)
 	case EntryCorrected:
 		post := s.post[e.Target]
+		s.talkedOf(post.Author, e.Post.Cites)
 		post.Body, post.Cites = e.Post.Body, e.Post.Cites
 		post.Revisions++
 	case EntryWithdrawn:
@@ -378,9 +377,18 @@ func (s *State) takeBoard(e *Entry) {
 	case EntryOffered:
 		t := s.tasks[e.Target]
 		t.offered[e.Member], t.last = true, e.Member
-		return // the board has not changed
+	case EntryReported:
+		s.tasks[e.Target].reported = true
 	}
-	s.changes++
+}
+
+// talkedOf has the creator of each task that it cites be told again when the holder pauses.
+func (s *State) talkedOf(by Author, cites []Cite) {
+	for _, cite := range cites {
+		if t := s.tasks[cite.ID]; cite.Kind == CitePost && t != nil && s.post[cite.ID].Author == by {
+			t.reported = false
+		}
+	}
 }
 
 // takeTask is what becomes of a task that changes hands, or ends.
@@ -396,11 +404,8 @@ func (s *State) takeTask(e *Entry) {
 		m.tasks = append(m.tasks, post.ID)
 	}
 	if e.Outcome == TaskOpen {
-		*t = task{reopened: true, offered: map[string]bool{}, assigners: t.assigners}
+		*t = task{offered: map[string]bool{}}
 		s.open = append(s.open, post.ID)
-	}
-	if e.Author != nil && !slices.Contains(t.assigners, e.Author.ID) {
-		t.assigners = append(t.assigners, e.Author.ID)
 	}
 }
 

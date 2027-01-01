@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -58,6 +59,12 @@ func (s *scripted) lead(k *knows) []types.MessageToolCall {
 			tasks[i] = fmt.Sprintf("Count shop %d.", i+1)
 		}
 		return []types.MessageToolCall{asks("team__add", map[string]any{"role": "counter", "tasks": tasks})}
+	case len(k.reported) > 0:
+		var closing []types.MessageToolCall
+		for task := range k.reported {
+			closing = append(closing, asks("team__close", map[string]any{"task_id": task, "outcome": "done"}))
+		}
+		return closing
 	case len(k.closed) < s.shops:
 		return []types.MessageToolCall{asks("team__wait", map[string]any{})}
 	}
@@ -65,20 +72,18 @@ func (s *scripted) lead(k *knows) []types.MessageToolCall {
 }
 
 func (*scripted) counter(k *knows) []types.MessageToolCall {
-	closing := asks("team__close", map[string]any{"task_id": k.task, "outcome": "done"})
 	switch {
 	case k.task == "":
 		return []types.MessageToolCall{asks("team__wait", map[string]any{})}
-	case k.ran["team__close"]:
+	case k.posted: // the lead closes the task
 		return nil
-	case k.posted: // by a start that was cut off before it closed the task
-		return []types.MessageToolCall{closing}
 	case k.count == "":
 		return []types.MessageToolCall{asks("count_stock", map[string]any{"shop": k.shop})}
 	}
-	fact := asks("team__post", map[string]any{"type": "fact", "body": fmt.Sprintf("Shop %d has %s.", k.shop, k.count),
-		"cites": []any{map[string]any{"kind": "call", "id": k.call}}})
-	return []types.MessageToolCall{fact, closing}
+	return []types.MessageToolCall{asks("team__post", map[string]any{
+		"type": "fact", "body": fmt.Sprintf("Shop %d has %s.", k.shop, k.count),
+		"cites": []any{map[string]any{"kind": "call", "id": k.call}, map[string]any{"kind": "post", "id": k.task}},
+	})}
 }
 
 func asks(name string, args map[string]any) types.MessageToolCall {
@@ -88,42 +93,54 @@ func asks(name string, args map[string]any) types.MessageToolCall {
 
 // knows is what a member's conversation says.
 type knows struct {
-	ran    map[string]bool // the tools that returned
-	closed map[string]bool // the tasks that the lead was told are done
-	task   string          // the counter's
-	shop   int
-	count  string // what count_stock said
-	call   string // the ID to cite it by
-	posted bool
+	ran      map[string]bool // the tools that returned
+	reported map[string]bool // the lead's tasks that a fact cites, and that it has to close
+	closed   map[string]bool // those it has closed
+	task     string          // the counter's
+	shop     int
+	count    string // what count_stock said
+	call     string // the ID to cite it by
+	posted   bool
 }
 
 func read(messages []types.Message) *knows {
-	k := &knows{ran: map[string]bool{}, closed: map[string]bool{}}
+	k := &knows{ran: map[string]bool{}, reported: map[string]bool{}, closed: map[string]bool{}}
 	for i := range messages {
+		for _, call := range messages[i].ToolCalls {
+			var args struct {
+				TaskID string `json:"task_id"`
+			}
+			if call.Name == "team__close" && json.Unmarshal(call.Args, &args) == nil {
+				k.closed[args.TaskID] = true
+			}
+		}
 		if r := messages[i].ToolResult; r != nil {
 			k.result(r)
 			continue
 		}
 		var news struct {
-			Tasks  []string
-			Events []struct{ Kind, Post, Outcome string }
-			Posts  []struct{ ID, Type, Body string }
+			Posts []struct {
+				ID, Type, Body, Status string
+				Cites                  []struct{ Kind, ID string }
+			}
 		}
 		if json.Unmarshal([]byte(messages[i].GetContent()), &news) != nil {
 			continue // it is a person's, such as the goal
-		}
-		for _, e := range news.Events {
-			if e.Kind == "closed" && e.Outcome == "done" {
-				k.closed[e.Post] = true
-			}
 		}
 		for _, p := range news.Posts {
 			if n, _ := fmt.Sscanf(p.Body, "Count shop %d.", &k.shop); n == 1 && p.Type == "task" {
 				k.task = p.ID
 			}
+			if p.Status == "done" { // by a start whose conversation was lost
+				k.closed[p.ID] = true
+			}
 			k.posted = k.posted || p.Type == "fact"
+			for _, c := range p.Cites {
+				k.reported[c.ID] = c.Kind == "post"
+			}
 		}
 	}
+	maps.DeleteFunc(k.reported, func(id string, isTask bool) bool { return !isTask || k.closed[id] })
 	return k
 }
 
@@ -132,6 +149,7 @@ func (k *knows) result(r *types.MessageToolResult) {
 		return
 	}
 	k.ran[r.Name] = true
+	k.posted = k.posted || r.Name == "team__post"
 	if r.Name != "count_stock" {
 		return
 	}

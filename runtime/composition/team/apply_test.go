@@ -95,7 +95,7 @@ func TestTasksAndNoticesAreNotRevised(t *testing.T) {
 	x.ok(x.as("worker-1", Command{Kind: DoClaim, Target: task}))
 	x.ok(x.as("lead-1", Command{Kind: DoWithdraw, Target: task}))
 	assert.Equal(t, TaskDropped, x.lookup(task).Status, "nobody is to work on a task that no longer stands")
-	x.refused("not claimed", x.as("worker-1", Command{Kind: DoClose, Target: task, Outcome: TaskDone}))
+	x.refused("is closed", x.as("lead-1", Command{Kind: DoClose, Target: task, Outcome: TaskDone}))
 
 	x.ok(Command{Kind: DoGone, Member: "worker-1", Number: 1, Lost: true})
 	notice := x.s.Posts(&Query{Types: []PostType{Notice}})[0]
@@ -107,7 +107,7 @@ func TestTasksAndNoticesAreNotRevised(t *testing.T) {
 func TestReadingTheBoard(t *testing.T) {
 	x := started(t, nil)
 	a := x.post("lead-1", Question, "Is the DISK full?")
-	b := x.post("worker-1", Task, "Check the network.")
+	b := x.post("worker-1", Question, "Is the network slow?")
 	c := x.post("lead-1", Question, "Which host?")
 	ids := func(q Query) []string {
 		var got []string
@@ -118,7 +118,7 @@ func TestReadingTheBoard(t *testing.T) {
 	}
 	assert.Equal(t, []string{a, b, c}, ids(Query{}))
 	assert.Equal(t, []string{b, c}, ids(Query{After: x.lookup(a).Position}))
-	assert.Equal(t, []string{a, c}, ids(Query{Types: []PostType{Question}}))
+	assert.Equal(t, []string{a, b, c}, ids(Query{Types: []PostType{Question}}))
 	assert.Equal(t, []string{b}, ids(Query{Author: "worker-1"}))
 	assert.Equal(t, []string{a}, ids(Query{Text: "disk"}), "whatever the case")
 	assert.Equal(t, []string{a, b}, ids(Query{Limit: 2}))
@@ -131,12 +131,13 @@ func TestTaskHasOneHolder(t *testing.T) {
 	x := started(t, nil)
 	task := x.post("lead-1", Task, "Check the disk.")
 	x.refused("not a task", x.as("worker-1", Command{Kind: DoClaim, Target: x.post("lead-1", Question, "?")}))
-	x.refused("not claimed", x.as("worker-1", Command{Kind: DoClose, Target: task, Outcome: TaskDone}))
+	x.refused("lead-1 created", x.as("lead-1", Command{Kind: DoClaim, Target: task}))
 	x.ok(x.as("worker-1", Command{Kind: DoClaim, Target: task}))
 	x.refused("worker-1 holds it", x.as("worker-2", Command{Kind: DoClaim, Target: task}))
-	x.refused("worker-1 holds it", x.as("worker-2", Command{Kind: DoClose, Target: task, Outcome: TaskDone}))
-	x.refused("done or dropped", x.as("worker-1", Command{Kind: DoClose, Target: task, Outcome: TaskOpen}))
-	x.ok(x.as("worker-1", Command{Kind: DoClose, Target: task, Outcome: TaskDone}))
+	x.refused("you hold", x.as("worker-1", Command{Kind: DoClose, Target: task, Outcome: TaskDone}))
+	x.refused("only lead-1 closes", x.as("worker-2", Command{Kind: DoClose, Target: task, Outcome: TaskDone}))
+	x.refused("done or dropped", x.as("lead-1", Command{Kind: DoClose, Target: task, Outcome: TaskOpen}))
+	x.ok(x.as("lead-1", Command{Kind: DoClose, Target: task, Outcome: TaskDone}))
 	assert.Equal(t, TaskDone, x.lookup(task).Status)
 	assert.Empty(t, x.lookup(task).Holder)
 	x.refused("not open", x.as("worker-2", Command{Kind: DoClaim, Target: task}))
@@ -152,7 +153,7 @@ func TestOnlyTheLeadOrganizes(t *testing.T) {
 		}
 	}
 	x := started(t, nil)
-	for _, c := range commands(x, x.post("worker-1", Task, "Check.")) {
+	for _, c := range commands(x, x.post("lead-1", Task, "Check.")) {
 		x.refused("only lead-1", x.as("worker-1", c))
 	}
 	x.refused("lead cannot be retired", x.as("lead-1", Command{Kind: DoRetire, Target: "lead-1"}))
@@ -196,7 +197,7 @@ func TestAddGivesOnlyTheTasksThereIsRoomFor(t *testing.T) {
 
 func TestAssign(t *testing.T) {
 	x := started(t, nil)
-	open := x.post("worker-1", Task, "Check the disk.")
+	open := x.post("lead-1", Task, "Check the disk.")
 	x.ok(x.as("lead-1", Command{Kind: DoAssign, Target: "worker-2", Task: open}))
 	assert.Equal(t, "worker-2", x.lookup(open).Holder)
 	x.refused("not open", x.as("lead-1", Command{Kind: DoAssign, Target: "worker-1", Task: open}))
@@ -241,4 +242,35 @@ func TestLostHoldersTaskReopens(t *testing.T) {
 		assert.Equal(t, Author{Kind: ByRuntime}, notices[0].Author)
 	}
 	x.ok(x.as("worker-2", Command{Kind: DoClaim, Target: task}))
+}
+
+func TestWhoCreatesATask(t *testing.T) {
+	task := Command{Kind: DoPost, Post: &NewPost{Type: Task, Body: "Check."}}
+	x := started(t, nil)
+	x.refused("only lead-1 creates tasks", x.as("worker-1", task))
+	x.refused("does not do it", x.as("lead-1", Command{Kind: DoAssign, Target: "lead-1", Post: &NewPost{Body: "Check."}}))
+	x = started(t, self)
+	id := x.ok(x.as("worker-1", task)).Post
+	x.refused("worker-1 created", x.as("lead-1", Command{Kind: DoAssign, Target: "worker-1", Task: id}))
+	assert.Equal(t, TaskOpen, x.lookup(id).Status)
+	assert.Len(t, x.s.Posts(&Query{}), 1, "nothing that was refused is on the board")
+}
+
+// A task that nobody holds can be closed. Once its creator has left, whoever organizes the team
+// can close one, but for its holder.
+func TestWhoClosesATask(t *testing.T) {
+	x := started(t, nil)
+	open := x.post("lead-1", Task, "Check.")
+	x.ok(x.as("lead-1", Command{Kind: DoClose, Target: open, Outcome: TaskDropped}))
+	assert.Equal(t, TaskDropped, x.lookup(open).Status)
+	x.refused("not open", x.as("worker-1", Command{Kind: DoClaim, Target: open}))
+
+	x = started(t, self)
+	id := x.given("worker-2", "worker-1")
+	closing := Command{Kind: DoClose, Target: id, Outcome: TaskDone}
+	x.refused("only worker-2 closes", x.as("lead-1", closing))
+	x.ok(x.as("worker-2", Command{Kind: DoRetire, Target: "worker-2"}))
+	x.refused("you hold", x.as("worker-1", closing))
+	x.ok(x.as("lead-1", closing))
+	assert.Equal(t, []Event{{Kind: EventClosed, Post: id, Outcome: TaskDone}}, x.pause("worker-1").Delivery.Events)
 }

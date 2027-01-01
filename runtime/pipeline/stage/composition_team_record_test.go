@@ -44,7 +44,7 @@ func TestTeam_IsRecorded(t *testing.T) {
         - tool_calls: [{name: search, arguments: {}}]
         - tool_calls:
             - {name: team__post, arguments: {type: fact, body: Full., cites: [{kind: call, id: worker-2/call-1}]}}
-            - {name: team__close, arguments: {task_id: lead-1/post-1, outcome: done}}
+            - {name: team__post, arguments: {type: finding, body: It is done., cites: [{kind: post, id: lead-1/post-1}]}}
         - {type: text, content: Done.}
 `, nil)
 	tt.search.results = []string{`{"lines":3}`, `{"left":1}`, `{"left":0}`}
@@ -60,8 +60,8 @@ func TestTeam_IsRecorded(t *testing.T) {
 		{Member: "lead-1", Output: json.RawMessage(`{"answer":"disk"}`), Gate: team.GateFailed, GateOutput: json.RawMessage(`{"left":1}`)},
 		{Member: "lead-1", Output: json.RawMessage(`{"answer":"network"}`), Gate: team.GatePassed, GateOutput: json.RawMessage(`{"left":0}`)},
 	}, got.Proposals)
-	require.Len(t, got.Posts, 4, "with the notices")
-	assert.Equal(t, team.TaskDone, got.Posts[0].Status)
+	require.Len(t, got.Posts, 5, "with the notices")
+	assert.Equal(t, team.TaskClaimed, got.Posts[0].Status, "nobody closed it")
 	fact := got.Posts[3]
 	assert.Equal(t, []string{"worker-2", "Full.", "worker-2/call-1"}, []string{fact.Author, fact.Body, fact.Cites[0].ID})
 	assert.Equal(t, team.EndAccepted, got.End.Kind)

@@ -1,0 +1,20 @@
+description: The creator is told once that a task's holder paused, not again when that holder is woken for another reason and pauses. Nobody acts, so the team has stalled.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: lead, do: post, type: task, body: "Check the disk.", as: t1 }
+      - { member: w1, do: claim, task: t1 }
+      - { member: lead, do: wait }
+      - { member: w1, do: reply, body: "The disk is full." }
+      - { member: lead, do: reply, woken_by: { stopped: t1 }, body: "I will wait." }
+      - { do: message, target: w1, body: "Is it done?", as: m1 }
+      - { member: w1, do: reply, woken_by: { message: m1 }, body: "Yes." }
+      - { member: w2, do: wait }
+expect:
+  status: failed
+  failed_step: solve
+  started: [solve]

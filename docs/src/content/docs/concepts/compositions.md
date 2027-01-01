@@ -289,15 +289,15 @@ Runs several agents that work on one goal together (RFC 0022). They share a boar
     pass: { path: "${gate.output.fits}", op: equals, value: true }
 ```
 
-Every member runs its own role's prompt, with that prompt's tools, validators and provider, and has one conversation for its whole life. `goal` reaches it as a step's `input` does. The first entry of `start` leads: it alone gives out tasks, adds and retires members, and proposes the output. With `organize: self`, every member can.
+Every member runs its own role's prompt, with that prompt's tools, validators and provider, and has one conversation for its whole life. `goal` reaches it as a step's `input` does. The first entry of `start` leads: it alone creates and closes tasks, adds and retires members, and proposes the output. With `organize: self`, every member can.
 
 ```mermaid
 flowchart LR
     lead["lead-1"] -->|assigns tasks| board[("board")]
     board -->|wakes| w1["investigator-1"]
     board -->|wakes| w2["investigator-2"]
-    w1 -->|facts, task done| board
-    w2 -->|facts, task done| board
+    w1 -->|facts about its task| board
+    w2 -->|facts about its task| board
     board -->|wakes| lead
     lead -->|proposes the output| gate{"gate"}
     gate -->|passes| out["step output"]
@@ -305,7 +305,8 @@ flowchart LR
 ```
 
 - **The board** holds posts: facts, findings, questions and tasks. A fact has to cite the tool call, file or source that shows it, and a finding the posts it follows from. A member can correct or withdraw its own posts, and whoever relied on them is told.
-- **Waiting costs nothing.** A member that waits makes no model calls until something concerns it: a task, an answer, or a task it gave out being closed.
+- **Whoever creates a task closes it,** and never holds it. The member that holds a task reports its result in a post that cites the task, and the creator closes it as done or dropped. The creator is told when a post cites its task, and when the holder stops while it holds the task or leaves the team. The holder is told when another member's post cites the task, and when it is closed or withdrawn.
+- **Waiting costs nothing.** A member that waits makes no model calls until something concerns it: a task, an answer, or news of a task of its own.
 - **The team ends** when `team__finish` proposes an output that conforms to `output_schema` and the [gate](#exit-gates), if there is one, passes. The others are stopped then.
 - **A member whose model fails, or that reaches its round limit, is lost.** Its tasks are open again and the team goes on. Losing the lead fails the step.
 - **A team in which everybody waits and nothing can wake anyone** fails with `stage.ErrTeamStalled`.
@@ -359,7 +360,7 @@ A team outlives its process when the host keeps its board and its members' conve
 
 The members go on with what they had stored, which happens at the end of each turn. This is what becomes of the rest:
 
-- **A turn that was cut off** begins again, unless the member had already done what it was woken for, such as claiming a task. A task it then holds and does not close is brought up once nobody else can go on. The member is told which posts it made in it. A tool call that had returned may be made again. Of one that was under way, the member is told that nobody knows whether it ran.
+- **A turn that was cut off** begins again, unless the member had already done what it was woken for, such as claiming a task. Whoever created a task that it holds is told when it stops. The member is told which posts it made in it. A tool call that had returned may be made again. Of one that was under way, the member is told that nobody knows whether it ran.
 - **A call or a gate that waits for a decision** is in `PendingTools()` again. A call that was approved, and has begun to run, is not run again: its member is told what came of it, or that nobody knows. A gate is run again when its answer was lost, with the same call key.
 - **An answer to a person** that was stored and not given to `WithTeamReplies` is given to it now, without another model call. The host can get the same answer twice, with the same message IDs. What a member says in the very turn that ends a team without a gate can be lost: its messages then have a reply without text.
 - **A lost conversation** begins anew, with the goal, the member's tasks and its posts.

@@ -200,13 +200,15 @@ type EventKind string
 const (
 	EventAssigned  EventKind = "assigned"  // Post is a task it now holds
 	EventOpenTask  EventKind = "open_task" // Post is a task nobody holds
-	EventCited     EventKind = "cited"     // Post cites one of its own
+	EventCited     EventKind = "cited"     // Post cites one of its own, or a task it holds
 	EventRevised   EventKind = "revised"   // Post, which its own rest on, was corrected
 	EventWithdrawn EventKind = "withdrawn" // Post, its own or one they rest on, was withdrawn
-	EventClosed    EventKind = "closed"    // Post, a task it made or gave out, ended as Outcome
-	EventUnclosed  EventKind = "unclosed"  // Post is a task it still holds, and nobody else can go on
-	EventDecided   EventKind = "decided"   // Call was approved, denied or answered
-	EventUnknown   EventKind = "unknown"   // Call was cut off: it may have run
+	EventClosed    EventKind = "closed"    // Post, a task it held, was closed as Outcome
+	// EventStopped is a task it created, Post, whose Holder has paused while it holds it, or has
+	// left the team, as Reason says.
+	EventStopped EventKind = "stopped"
+	EventDecided EventKind = "decided" // Call was approved, denied or answered
+	EventUnknown EventKind = "unknown" // Call was cut off: it may have run
 	// EventGate is about the gate of its proposal. With Gate it did not pass, as Output says.
 	// Otherwise it was decided, as Call says, or cut off: the member is to go on with it.
 	EventGate EventKind = "gate"
@@ -219,6 +221,7 @@ type Event struct {
 	Kind    EventKind  `json:"kind"`
 	Post    string     `json:"post,omitempty"`
 	Outcome TaskStatus `json:"outcome,omitempty"`
+	Holder  string     `json:"holder,omitempty"`
 	// Call is the call that was decided or cut off. An approved one has its Args.
 	Call *Call `json:"call,omitempty"`
 	// Output answers the call, or the gate, that a person or client answered itself.

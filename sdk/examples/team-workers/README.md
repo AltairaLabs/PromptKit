@@ -24,7 +24,7 @@ go run . -shops 20 -model claude-haiku-5-5 -max-cost 0.25
 3. The lead adds one counter for each shop. They are due, so they go on the queue too.
 4. Every so often a worker is killed. The leases of its members run out, the main process reports them as gone, and another worker goes on with them.
 5. Another worker is asked to stop. It closes the `HandBack` channel of its jobs: its members finish their round and go back on the queue.
-6. Once every task is closed, the lead finishes the team. The main process resumes the run, which has the output and the cost of all members.
+6. The lead closes each task once its count is on the board, and then finishes the team. The main process resumes the run, which has the output and the cost of all members.
 
 Each shop has one fact on the board in the end. `count_stock` can run more often than there are shops: nobody knows what a call did whose process was killed during it, so the member is told that and calls again.
 

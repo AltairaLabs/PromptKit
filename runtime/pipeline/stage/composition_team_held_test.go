@@ -75,7 +75,7 @@ const heldSearch = `
         - {type: text, content: To see if the disk is full.}
         - tool_calls:
             - {name: team__post, arguments: {type: fact, body: Full., cites: [{kind: call, id: worker-1/call-1}]}}
-            - {name: team__close, arguments: {task_id: lead-1/post-1, outcome: done}}
+            - {name: team__post, arguments: {type: finding, body: It is done., cites: [{kind: post, id: lead-1/post-1}]}}
         - {type: text, content: Done.}
 `
 
@@ -120,7 +120,7 @@ func TestTeam_HeldCallThatIsRejected(t *testing.T) {
         - tool_calls: [{name: team__finish, arguments: {output: {answer: none}}}]
       solve/worker-1:
         - tool_calls: [{name: search, arguments: {path: /var}}]
-        - tool_calls: [{name: team__close, arguments: {task_id: lead-1/post-1, outcome: dropped}}]
+        - tool_calls: [{name: team__post, arguments: {type: finding, body: It is dropped., cites: [{kind: post, id: lead-1/post-1}]}}]
         - {type: text, content: Done.}
 `, holding("search"))
 	held, _ := tt.turn(t, nil, goMessage())

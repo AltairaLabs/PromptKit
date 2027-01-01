@@ -96,7 +96,7 @@ func TestTeamHost_ManyOnOneConversation(t *testing.T) {
 	}, "solve/worker-1": {{Content: "Idle."}}}
 	for i := 2; i <= 5; i++ {
 		turns[fmt.Sprintf("solve/worker-%d", i)] = []mock.Turn{does("look", nil),
-			does("team__close", map[string]any{"task_id": fmt.Sprintf("lead-1/post-%d", i-1), "outcome": "done"}), {Content: "Done."}}
+			reports(fmt.Sprintf("lead-1/post-%d", i-1)), {Content: "Done."}}
 	}
 	model, q := &lockedModel{teamScripts: newTeamScripts(turns)}, &quiet{}
 	h := newTeamInstances(t, teamPack, nil)

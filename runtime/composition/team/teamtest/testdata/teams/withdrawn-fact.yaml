@@ -11,7 +11,7 @@ team:
       - { member: lead, do: post, type: finding, body: "Logs filled the disk.", cites: [f1], as: g1 }
       - { member: lead, do: wait }
       - { member: w1, do: withdraw, post: f1 }
-      - { member: lead, do: read, sees: [{ post: f1, author: w1, type: fact, withdrawn: true }, { post: g1, author: lead, type: finding }] }
+      - { member: lead, do: read, woken_by: { withdrawn: f1 }, sees: [{ post: f1, author: w1, type: fact, withdrawn: true }, { post: g1, author: lead, type: finding }] }
       - { member: lead, do: finish, output: { answer: unknown } }
 expect:
   status: succeeded

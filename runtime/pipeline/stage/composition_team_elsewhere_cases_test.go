@@ -227,7 +227,7 @@ func TestTeamElsewhere_ManyAtOnce(t *testing.T) {
 		script += fmt.Sprintf(`
       solve/worker-%d:
         - tool_calls: [{name: search, arguments: {path: /var}}]
-        - tool_calls: [{name: team__close, arguments: {task_id: lead-1/post-%d, outcome: done}}]
+        - tool_calls: [{name: team__post, arguments: {type: finding, body: It is done., cites: [{kind: post, id: lead-1/post-%d}]}}]
         - {type: text, content: Done.}`, i, i-1)
 	}
 	script += idleWorker

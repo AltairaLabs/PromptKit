@@ -1,4 +1,4 @@
-description: If the member pauses again and the board has not changed, it is not woken again, and the team has stalled.
+description: A task's holder pauses without reporting. The paused creator is woken and told, and closes the task.
 pack: pack.yaml
 composition: led
 input: { goal: Find the fault. }
@@ -11,8 +11,9 @@ team:
       - { member: w2, do: wait }
       - { member: lead, do: wait }
       - { member: w1, do: reply, body: "The disk is full." }
-      - { member: w1, do: reply, woken_by: { unclosed: t1 }, body: "I said it is full." }
+      - { member: lead, do: close, woken_by: { stopped: t1 }, task: t1, outcome: done }
+      - { member: lead, do: finish, output: { answer: disk } }
 expect:
-  status: failed
-  failed_step: solve
+  status: succeeded
   started: [solve]
+  step_output: { solve: { answer: disk } }

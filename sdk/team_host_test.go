@@ -143,7 +143,7 @@ func lookingTeam() *teamScripts {
 		},
 		"solve/worker-1": {
 			does("look", nil),
-			does("team__close", map[string]any{"task_id": "lead-1/post-1", "outcome": "done"}), {Content: "Done."},
+			reports("lead-1/post-1"), {Content: "Done."},
 		},
 	})
 }

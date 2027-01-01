@@ -431,14 +431,15 @@ func checkResults(t *testing.T, b team.Board) {
 	task := res.Post
 	same(t, "wake", res.Wake, []team.Due{{Member: workerID, Role: worker, Number: 1}})
 	same(t, "tasks", p.start(workerID).Delivery.Tasks, []string{task})
-	res = p.do(team.Command{Kind: team.DoClose, Member: workerID, Target: task, Outcome: team.TaskDone})
+	p.post(workerID, team.Finding, "It is full.", team.Cite{Kind: team.CitePost, ID: task})
+	res = p.do(team.Command{Kind: team.DoClose, Member: leadID, Target: task, Outcome: team.TaskDone})
 	same(t, "wake, of a member that runs", res.Wake, []team.Due{})
 	res = p.do(team.Command{Kind: team.DoPause, Member: leadID})
 	same(t, "after", res.Delivery.After, 0)
 	question := p.post(workerID, team.Question, "Why?")
 	p.do(team.Command{Kind: team.DoPause, Member: leadID})
 	res = p.messaged(leadID)
-	same(t, "after, once told", res.Delivery.After, 1)
+	same(t, "after, once told", res.Delivery.After, 1+1)
 	res = p.do(team.Command{Kind: team.DoRetire, Member: leadID, Target: workerID})
 	same(t, "stop, of a member that runs", res.Stop, []team.Member{
 		{ID: workerID, Role: worker, Status: team.MemberRetired, Number: 2}, //nolint:mnd // its second start
@@ -452,7 +453,7 @@ func checkResults(t *testing.T, b team.Board) {
 func checkReading(t *testing.T, b team.Board) {
 	p := running(t, b, 1)
 	disk := p.post(leadID, team.Question, "Is the DISK full?")
-	task := p.post(workerID, team.Task, "Check the network.")
+	task := p.post(workerID, team.Question, "Is the network slow?")
 	host := p.post(leadID, team.Question, "Which host?")
 	for name, c := range map[string]struct { //nolint:gocritic // a copy of a case is cheap here
 		q    team.Query
@@ -460,7 +461,7 @@ func checkReading(t *testing.T, b team.Board) {
 	}{
 		"everything":       {team.Query{}, []string{disk, task, host}},
 		"after a position": {team.Query{After: 1}, []string{task, host}},
-		"by type":          {team.Query{Types: []team.PostType{team.Question}}, []string{disk, host}},
+		"by type":          {team.Query{Types: []team.PostType{team.Question}}, []string{disk, task, host}},
 		"by author":        {team.Query{Author: workerID}, []string{task}},
 		"by text":          {team.Query{Text: "disk"}, []string{disk}},
 		"by ID":            {team.Query{IDs: []string{host}}, []string{host}},

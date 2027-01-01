@@ -345,14 +345,9 @@ func (p *teamPlay) name(label, id string) {
 
 // rest has the members that still reply pause, until the team has ended.
 func (p *teamPlay) rest() {
-	reminded := map[string]bool{}
 	for !p.ended {
 		for id, ask := range p.asks {
 			delete(p.asks, id)
-			if news := p.told(ask); strings.Contains(news, `"kind":"unclosed"`) {
-				assert.False(p.run.t, reminded[id], "%s was reminded again", id)
-				reminded[id] = true
-			}
 			ask.reply <- mock.Turn{Content: "I wait."}
 		}
 		if p.next("the team to end") == nil {
@@ -434,6 +429,11 @@ func (p *teamPlay) checkWoken(what, news, kind, label, outcome string) {
 		return
 	case "message":
 		want = id // its text
+	case "stopped":
+		if task := p.tasks[id]; task != "" {
+			id = task
+		}
+		want = fmt.Sprintf(`{"kind":"stopped","post":%q`, id)
 	case "closed":
 		if task := p.tasks[id]; task != "" {
 			id = task
@@ -496,9 +496,9 @@ func (p *teamPlay) reply(op *teamOp, id string) mock.Turn {
 	case "claim":
 		args["task_id"] = p.lookup(op.Task)
 	case "close":
-		task := p.tasks[id]
-		if op.Task != "" {
-			task = p.lookup(op.Task)
+		task := p.lookup(op.Task)
+		if added := p.tasks[task]; added != "" {
+			task = added
 		}
 		args = map[string]any{"task_id": task, "outcome": op.Outcome}
 	case "add":
@@ -892,9 +892,6 @@ func TestTeamConformance(t *testing.T) {
 	require.NoError(t, err)
 	for _, file := range files {
 		t.Run(strings.TrimSuffix(filepath.Base(file), ".yaml"), func(t *testing.T) {
-			if filepath.Base(file) == "user-post.yaml" {
-				t.Skip("people do not post on this board")
-			}
 			content, err := os.ReadFile(file)
 			require.NoError(t, err)
 			var fx teamFixture

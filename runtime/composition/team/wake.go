@@ -13,16 +13,19 @@ func (s *State) event(id string, e *Event) {
 	}
 }
 
-// tellCited tells the authors of the posts that one cites, but for those it cited before.
+// tellCited tells the authors of the posts that one cites, and the holders of the tasks among
+// them, but for those it cited before.
 func (s *State) tellCited(by *member, post *Post, before []Cite) {
 	told := []string{by.ID}
 	for _, cite := range post.Cites {
 		if cite.Kind != CitePost || slices.Contains(before, cite) {
 			continue
 		}
-		if author := s.post[cite.ID].Author.ID; !slices.Contains(told, author) {
-			told = append(told, author)
-			s.event(author, &Event{Kind: EventCited, Post: post.ID})
+		for _, id := range []string{s.post[cite.ID].Author.ID, s.post[cite.ID].Holder} {
+			if !slices.Contains(told, id) {
+				told = append(told, id)
+				s.event(id, &Event{Kind: EventCited, Post: post.ID})
+			}
 		}
 	}
 }
@@ -51,25 +54,26 @@ func (s *State) tellReliant(changed *Post, by Author, what *Event, told []string
 	}
 }
 
-// tellClosed tells who made or gave out a task that it has ended, but for by, who ended it.
-func (s *State) tellClosed(post *Post, by string) {
-	told := []string{by}
-	for _, id := range append([]string{post.Author.ID}, s.tasks[post.ID].assigners...) {
-		if !slices.Contains(told, id) {
-			told = append(told, id)
-			s.event(id, &Event{Kind: EventClosed, Post: post.ID, Outcome: post.Status})
+// tellStopped tells the creators of the tasks that a member holds that it has paused: once, until
+// the creator posts about the task or another holds it.
+func (s *State) tellStopped(holder *member) {
+	for _, id := range holder.tasks {
+		if s.tasks[id].reported {
+			continue
 		}
+		s.emit(&Entry{Kind: EntryReported, Target: id, Member: holder.ID})
+		s.event(s.post[id].Author.ID, &Event{Kind: EventStopped, Post: id, Holder: holder.ID})
 	}
 }
 
 // settle does what follows from a command: it offers open tasks to members that could take
-// them, reminds those that forgot one, and ends a team in which nobody can go on.
+// them, and ends a team in which nobody can go on.
 func (s *State) settle() {
 	if s.end != nil {
 		return
 	}
 	s.offerOpen()
-	if s.active() || s.remind() {
+	if s.active() {
 		return
 	}
 	s.finish(&End{Kind: EndStalled, Reason: "every member waits, and nothing can wake one"})
@@ -109,8 +113,7 @@ func (s *State) considered(id string) bool {
 
 // canTake reports whether a member may be offered a task.
 func (s *State) canTake(m *member, p *Post) bool {
-	t := s.tasks[p.ID]
-	return !t.offered[m.ID] && (p.Author.ID != m.ID || t.reopened) && len(m.tasks) == 0
+	return !s.tasks[p.ID].offered[m.ID] && p.Author.ID != m.ID && len(m.tasks) == 0
 }
 
 func (s *State) offer(p *Post, m *member) {
@@ -133,24 +136,6 @@ func (s *State) active() bool {
 	return slices.ContainsFunc(s.members, func(m *member) bool {
 		return m.Status == MemberDue || m.Status == MemberRunning || m.Status == MemberHeld
 	})
-}
-
-// remind tells every member that holds a task that it has not closed it, unless the board is
-// as it was when it was last told.
-func (s *State) remind() bool {
-	told := false
-	for _, m := range s.members {
-		held := slices.Clone(m.tasks)
-		if len(held) == 0 || m.reminded == s.changes {
-			continue
-		}
-		s.emit(&Entry{Kind: EntryReminded, Member: m.ID})
-		for _, id := range held {
-			s.event(m.ID, &Event{Kind: EventUnclosed, Post: id})
-		}
-		told = true
-	}
-	return told
 }
 
 func (s *State) finish(end *End) { s.emit(&Entry{Kind: EntryEnded, End: end}) }

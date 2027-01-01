@@ -210,9 +210,10 @@ func TestTeamStored_ALostConversation(t *testing.T) {
 		}
 	}
 	assert.Equal(t, "lead-1", told.You.ID)
-	require.Len(t, told.Posts, 2)
+	require.Len(t, told.Posts, 3)
 	assert.Equal(t, "Check the disk.", told.Posts[0].Body)
-	assert.Equal(t, "Is it the disk?", told.Posts[1].Body, "no event names it")
+	assert.Equal(t, "It is done.", told.Posts[1].Body)
+	assert.Equal(t, "Is it the disk?", told.Posts[2].Body, "no event names it")
 }
 
 // While a team waits for a decision, the store has its members' conversations, and the run

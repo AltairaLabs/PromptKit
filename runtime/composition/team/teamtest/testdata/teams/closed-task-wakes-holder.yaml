@@ -1,0 +1,21 @@
+description: The creator closes a task. Its paused holder is told how, and nobody can claim the task.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: w1, do: post, type: question, body: "What should I check?", as: q1 }
+      - { member: w1, do: wait }
+      - { member: lead, do: post, type: task, body: "Check the disk.", cites: [q1], as: t1 }
+      - { member: w1, do: claim, task: t1 }
+      - { member: w1, do: reply, body: "The disk is full." }
+      - { member: lead, do: close, task: t1, outcome: dropped }
+      - { member: w1, do: reply, woken_by: { closed: t1, outcome: dropped }, body: "Understood." }
+      - { member: w2, do: claim, task: t1, expect: refused }
+      - { member: lead, do: finish, output: { answer: disk } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: disk } }

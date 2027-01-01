@@ -172,7 +172,7 @@ const investigate = `
         - tool_calls: [{name: search, arguments: {path: /var}}]
         - tool_calls:
             - {name: team__post, arguments: {type: fact, body: The disk is full., cites: [{kind: call, id: worker-1/call-1}]}}
-            - {name: team__close, arguments: {task_id: lead-1/post-1, outcome: done}}
+            - {name: team__post, arguments: {type: finding, body: It is done., cites: [{kind: post, id: lead-1/post-1}]}}
         - content: Done.
           type: text
 `
@@ -192,7 +192,7 @@ func TestTeam_WorksTogether(t *testing.T) {
 		made = append(made, call.MadeBy.Member+" "+call.Name)
 	}
 	assert.Equal(t, []string{"lead-1 team__post", "lead-1 team__wait", "worker-1 team__claim", "worker-1 search",
-		"worker-1 team__post", "worker-1 team__close", "lead-1 team__finish"}, made)
+		"worker-1 team__post", "worker-1 team__post", "lead-1 team__finish"}, made)
 	records := evals.ExtractToolCalls([]types.Message{*tt.reply})
 	require.Len(t, records, 7)
 	assert.Equal(t, &types.CallMaker{Step: "solve", Member: "worker-1", Role: "worker", Call: "worker-1/call-1"}, records[3].MadeBy)
@@ -220,8 +220,10 @@ func TestTeam_WorksTogether(t *testing.T) {
 
 	woken := tt.model.asked[lead][2].Messages
 	assert.Equal(t, "Find the fault.", woken[1].GetContent(), "it goes on with its own conversation")
-	assert.JSONEq(t, `{"events":[{"kind":"closed","post":"lead-1/post-1","outcome":"done"}],"posts":[{"id":"lead-1/post-1",
-		"position":1,"author":"lead-1","type":"task","body":"Check the disk.","status":"done"}]}`, tt.model.last(t, lead, 2))
+	assert.JSONEq(t, `{"events":[{"kind":"cited","post":"worker-1/post-2"},{"kind":"stopped","post":"lead-1/post-1","holder":"worker-1"}],
+		"posts":[{"id":"lead-1/post-1","position":1,"author":"lead-1","type":"task","body":"Check the disk.","status":"claimed",
+		"holder":"worker-1"},{"id":"worker-1/post-2","position":3,"author":"worker-1","type":"finding","body":"It is done.",
+		"cites":[{"kind":"post","id":"lead-1/post-1"}]}]}`, tt.model.last(t, lead, 2))
 	for step, asked := range tt.model.asked {
 		for i := range asked {
 			assert.NotContains(t, asked[i].System, "disk", "no post is in a system prompt: %s", step)
@@ -366,7 +368,7 @@ func TestTeam_LostMembers(t *testing.T) {
 	out, err := tt.run(t)
 	require.NoError(t, err, "the team goes on without a worker")
 	assert.JSONEq(t, `{"answer":"none"}`, out)
-	assert.Contains(t, tt.model.last(t, "solve/lead-1", 2), "open_task", "its task is open again")
+	assert.Contains(t, tt.model.last(t, "solve/lead-1", 2), `"status":"open"`, "its task is open again")
 
 	tt = newTeamTest(t, fmt.Sprintf(teamStep, ""), script, nil)
 	tt.model.fails = "solve/lead-1"
@@ -726,7 +728,7 @@ func TestTeam_CallsAreCountedByTurn(t *testing.T) {
         - tool_calls: [{name: team__wait, arguments: {}}]
         - tool_calls: [{name: team__finish, arguments: {output: {answer: disk}}}]
       solve/worker-1:
-        - tool_calls: [{name: team__close, arguments: {task_id: lead-1/post-1, outcome: done}}]
+        - tool_calls: [{name: team__post, arguments: {type: finding, body: It is done., cites: [{kind: post, id: lead-1/post-1}]}}]
         - {type: text, content: Done.}
 `, func(d *CompositionExecutorDeps) { d.ToolPolicy = &pipeline.ToolPolicy{MaxToolCallsPerTurn: 2} })
 	out, err = tt.run(t)

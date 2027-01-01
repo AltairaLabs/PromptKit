@@ -273,7 +273,8 @@ func (deps CompositionExecutorDeps) teamPrompt() string {
 const teamPromptAll = `You are a member of a team that works on one goal and shares a board. The others see ` +
 	`only what is on the board, not your replies or your tool results.
 - Post what they need to know, once. A fact cites the tool call that shows it, by the call_id its result begins with.
-- When you have a task, do that task and no other. Post what you found, then close it with team__close.
+- When you have a task, do that task and no other. Post your result and cite the task by its post ID. ` +
+	`Whoever created the task is told, and closes it.
 - When you are done, call team__wait. You are told when something concerns you.`
 
 const teamPromptWorker = `
@@ -283,7 +284,9 @@ const teamPromptWorker = `
 const teamPromptOrganizer = `
 - You organize the team. Divide the goal into separate tasks and give each to a member with ` +
 	`team__assign. Members who are in the team already come first; add one only when all have a task. Then call ` +
-	`team__wait: you are told as each task is closed.
+	`team__wait: you are told when a member posts about a task of yours, or stops or leaves with one.
+- Close each task with team__close once its result is on the board, as done, or as dropped if it is not needed any ` +
+	`more. To ask its holder for more, post a question that cites the task.
 - When the board supports an answer, propose it with team__finish. That ends the team.`
 
 // DefaultTeamPrompt is what is added to the system prompt of a member of a team, one that

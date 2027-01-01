@@ -20,8 +20,11 @@ func call(name string, with args) mock.ToolCall { return mock.ToolCall{Name: nam
 
 func says(text string) mock.Turn { return mock.Turn{Type: "text", Content: text} }
 
-func fact(body, from string) mock.ToolCall {
-	return call("team__post", args{"type": "fact", "body": body, "cites": []any{args{"kind": "call", "id": from}}})
+// fact is a fact that a call shows, about a task: whoever created the task is told.
+func fact(body, from, task string) mock.ToolCall {
+	return call("team__post", args{"type": "fact", "body": body, "cites": []any{
+		args{"kind": "call", "id": from}, args{"kind": "post", "id": task},
+	}})
 }
 
 // scripted is a provider that plays an investigation.
@@ -33,28 +36,26 @@ func scripted() providers.Provider {
 				call("team__assign", args{"member": "investigator-1", "task": "Read the logs of checkout and today's deploys."}),
 				call("team__assign", args{"member": "investigator-2", "task": "Count the connections to the database."}),
 			),
-			wait, wait,
+			wait,
+			calls(call("team__close", args{"task_id": "lead-1/post-1", "outcome": "done"})), wait,
+			calls(call("team__close", args{"task_id": "lead-1/post-2", "outcome": "done"})),
 			calls(call("team__finish", args{"output": args{
 				"cause": "Checkout v212 raised its connection pool from 20 to 200, which used up the database's 300 connections.",
 			}})),
 		},
 		"find_cause/investigator-1": {
-			wait,
 			calls(call("read_logs", args{"service": "checkout"}), call("read_deploys", args{})),
 			calls(
-				fact("Since 14:02 checkout gets no database connections: too many clients.", "investigator-1/call-1"),
-				fact("Checkout v212, deployed at 13:57, raised pool_size from 20 to 200.", "investigator-1/call-2"),
-				call("team__close", args{"task_id": "lead-1/post-1", "outcome": "done"}),
+				fact("Since 14:02 checkout gets no database connections: too many clients.", "investigator-1/call-1", "lead-1/post-1"),
+				fact("Checkout v212, deployed at 13:57, raised pool_size from 20 to 200.", "investigator-1/call-2", "lead-1/post-1"),
 			),
 			wait,
 		},
 		"find_cause/investigator-2": {
-			wait,
 			calls(call("count_connections", args{})),
 			says("Only the database knows which service holds its connections, and counting them changes nothing."),
 			calls(
-				fact("The database is at its limit of 300 connections, and checkout holds 281.", "investigator-2/call-1"),
-				call("team__close", args{"task_id": "lead-1/post-2", "outcome": "done"}),
+				fact("The database is at its limit of 300 connections, and checkout holds 281.", "investigator-2/call-1", "lead-1/post-2"),
 			),
 			wait,
 		},

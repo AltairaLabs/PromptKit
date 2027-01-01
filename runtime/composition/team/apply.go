@@ -194,7 +194,7 @@ func init() { //nolint:gochecknoinits // the methods refer to each other
 func organizer(act func(*State, *member, *Command, *Result) error) func(*State, *member, *Command, *Result) error {
 	return func(s *State, m *member, cmd *Command, res *Result) error {
 		if !s.organizes(m) {
-			return refuse("only %s can do this. Post what you need, or a task for anyone to claim", s.members[0].ID)
+			return refuse("only %s can do this. Post what you need", s.members[0].ID)
 		}
 		return act(s, m, cmd, res)
 	}
@@ -251,6 +251,9 @@ func (s *State) pause(m *member, _ *Command, res *Result) error {
 		}
 	}
 	s.emit(&Entry{Kind: EntryPaused, Member: m.ID})
+	if m.Status == MemberPaused { // and is not held for a decision
+		s.tellStopped(m)
+	}
 	return nil
 }
 
@@ -334,6 +337,9 @@ func (s *State) checkPost(p *NewPost, had ...Cite) error {
 func (s *State) write(m *member, cmd *Command, res *Result) error {
 	if cmd.Post == nil {
 		return malformed("it has no post")
+	}
+	if cmd.Post.Type == Task && !s.organizes(m) {
+		return refuse("only %s creates tasks. Post what is to be done as a question or a finding", s.members[0].ID)
 	}
 	if err := s.checkPost(cmd.Post); err != nil {
 		return err
@@ -423,7 +429,6 @@ func (s *State) withdraw(cmd *Command, by Author) error {
 	s.tellReliant(post, by, what, []string{holder})
 	if post.Status == TaskOpen || post.Status == TaskClaimed {
 		s.emit(&Entry{Kind: EntryTask, Target: id, Outcome: TaskDropped})
-		s.tellClosed(post, by.ID)
 	}
 	return nil
 }
@@ -442,8 +447,19 @@ func (s *State) checkOpen(id string) error {
 	return nil
 }
 
+// checkGive refuses to have a member hold a task that is not open, or that it created.
+func (s *State) checkGive(id string, to *member) error {
+	if err := s.checkOpen(id); err != nil {
+		return err
+	}
+	if s.post[id].Author.ID == to.ID {
+		return refuse("%s created %s, so another member has to do it", to.ID, id)
+	}
+	return nil
+}
+
 func (s *State) claim(m *member, cmd *Command, _ *Result) error {
-	if err := s.checkOpen(cmd.Target); err != nil {
+	if err := s.checkGive(cmd.Target, m); err != nil {
 		return err
 	}
 	s.emit(&Entry{Kind: EntryTask, Target: cmd.Target, Outcome: TaskClaimed, Member: m.ID})
@@ -455,16 +471,27 @@ func (s *State) closeTask(m *member, cmd *Command, _ *Result) error {
 	switch {
 	case post == nil || post.Type != Task:
 		return refuse("%q is not a task", cmd.Target)
-	case post.Status != TaskClaimed:
-		return refuse("%s is not claimed: it is %s", post.ID, post.Status)
-	case post.Holder != m.ID:
-		return refuse("you cannot close %s: %s holds it", post.ID, post.Holder)
+	case post.Status != TaskClaimed && post.Status != TaskOpen:
+		return refuse("%s is closed: it is %s", post.ID, post.Status)
+	case post.Holder == m.ID:
+		return refuse("you hold %s, so you cannot close it. Post your result and cite it", post.ID)
+	case !s.closes(m, post):
+		return refuse("only %s closes %s, which it created. Post what you know about it and cite it",
+			post.Author.ID, post.ID)
 	case cmd.Outcome != TaskDone && cmd.Outcome != TaskDropped:
 		return refuse("a task is closed as done or dropped, not %q", cmd.Outcome)
 	}
+	holder := post.Holder
 	s.emit(&Entry{Kind: EntryTask, Target: post.ID, Outcome: cmd.Outcome})
-	s.tellClosed(post, m.ID)
+	s.event(holder, &Event{Kind: EventClosed, Post: post.ID, Outcome: cmd.Outcome})
 	return nil
+}
+
+// closes reports whether m may close a task: as its creator, or when that has left the team. Only
+// a team that organizes itself can lose one, and there any member may.
+func (s *State) closes(m *member, task *Post) bool {
+	creator := s.member[task.Author.ID]
+	return creator == m || !creator.inTeam()
 }
 
 // assign gives a task to a member that is told of it.
@@ -475,6 +502,9 @@ func (s *State) assign(m *member, cmd *Command, res *Result) error {
 	}
 	id := cmd.Task
 	if id == "" {
+		if to == m {
+			return refuse("the member that creates a task does not do it. Give it to another, or do it without a task")
+		}
 		if cmd.Post == nil {
 			return malformed("it has no task")
 		}
@@ -484,7 +514,7 @@ func (s *State) assign(m *member, cmd *Command, res *Result) error {
 		}
 		id = s.addPost(m, task)
 		res.Post = id
-	} else if err := s.checkOpen(id); err != nil {
+	} else if err := s.checkGive(id, to); err != nil {
 		return err
 	}
 	s.give(m, id, to)
@@ -559,6 +589,9 @@ func (s *State) leave(m *member, as MemberStatus, why string) {
 	s.emit(&Entry{Kind: EntryLeft, Member: m.ID, Status: as})
 	for _, id := range slices.Clone(m.tasks) {
 		s.emit(&Entry{Kind: EntryTask, Target: id, Outcome: TaskOpen})
+		if creator := s.post[id].Author.ID; creator != s.by {
+			s.event(creator, &Event{Kind: EventStopped, Post: id, Holder: m.ID, Reason: why})
+		}
 	}
 	if p := s.proposal; p != nil && p.member == m.ID {
 		s.emit(&Entry{Kind: EntryGate, Gate: GateFailed, Reason: why})

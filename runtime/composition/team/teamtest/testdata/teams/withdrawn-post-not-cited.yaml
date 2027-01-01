@@ -1,0 +1,21 @@
+description: A new post of any type that cites a withdrawn post is refused. A finding that cited it before keeps its place on the board.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: w1, do: call, tool: search, as: c1, result: { lines: 3 } }
+      - { member: w1, do: post, type: fact, body: "The disk is full.", cites: [c1], as: f1 }
+      - { member: lead, do: post, type: finding, body: "Logs filled the disk.", cites: [f1], as: g1 }
+      - { member: w1, do: withdraw, post: f1 }
+      - { member: lead, do: post, type: finding, body: "The full disk stopped the service.", cites: [f1], as: g2, expect: refused }
+      - { member: w1, do: post, type: fact, body: "The disk is still full.", cites: [c1, f1], as: f2, expect: refused }
+      - { member: w2, do: post, type: question, body: "Which disk is it?", cites: [f1], as: q1, expect: refused }
+      - { member: lead, do: read, sees: [{ post: f1, author: w1, type: fact, withdrawn: true }, { post: g1, author: lead, type: finding }] }
+      - { member: lead, do: finish, output: { answer: unknown } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: unknown } }

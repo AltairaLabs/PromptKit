@@ -23,7 +23,7 @@ const (
 	workerID = "worker-1"
 )
 
-var forAll = []string{PostTool, ReadTool, SearchTool, ReviseTool, ClaimTool, CloseTool, WaitTool}
+var forAll = []string{PostTool, ReadTool, SearchTool, ReviseTool, ClaimTool, WaitTool}
 
 // fixture is a team on a board, whose members call its tools as a step's tool loop does:
 // from the step's toolset, through a registry that checks the arguments.
@@ -143,14 +143,40 @@ func TestWhoIsOfferedWhat(t *testing.T) {
 		return capability.Names(c.OfferInStep(capability.StepView{Member: m, StepTools: []string{PostTool}}))
 	}
 	assert.Equal(t, forAll, offered(&capability.TeamMember{ID: workerID}))
-	assert.Equal(t, append(append([]string{}, forAll...), AssignTool, AddTool, RetireTool, FinishTool),
-		offered(&capability.TeamMember{ID: leadID, Organizes: true}))
+	assert.Equal(t, []string{PostTool, ReadTool, SearchTool, ReviseTool, ClaimTool, CloseTool, WaitTool, AssignTool, AddTool, RetireTool,
+		FinishTool}, offered(&capability.TeamMember{ID: leadID, Organizes: true}))
 	assert.Empty(t, offered(nil), "a step that is no member's, though it lists one")
 	assert.Empty(t, c.Offer(capability.SessionView{PromptTools: []string{PostTool}}))
 	capabilitytest.Contract(t, c, []capability.SessionView{{}}, []capability.StepView{
 		{}, {Member: &capability.TeamMember{}},
 		{Member: &capability.TeamMember{Organizes: true, OutputSchema: json.RawMessage(`{"type":"object"}`)}},
 	})
+}
+
+// Only a member that organizes the team is shown that it can post a task.
+func TestWhoIsOfferedATask(t *testing.T) {
+	c := NewCapability(CapabilityConfig{})
+	types := func(organizes bool, templates ...*tools.ToolDescriptor) []string {
+		view := capability.StepView{Member: &capability.TeamMember{ID: workerID, Organizes: organizes}}
+		if len(templates) > 0 {
+			view.Templates = func(name string) *tools.ToolDescriptor {
+				if name == templates[0].Name {
+					return templates[0]
+				}
+				return nil
+			}
+		}
+		var in struct {
+			Properties struct{ Type struct{ Enum []string } }
+		}
+		require.NoError(t, json.Unmarshal(c.OfferInStep(view)[0].InputSchema, &in))
+		return in.Properties.Type.Enum
+	}
+	assert.Equal(t, []string{"fact", "finding", "question", "task"}, types(true))
+	assert.Equal(t, []string{"fact", "finding", "question"}, types(false))
+	assert.Equal(t, []string{"fact", "finding", "question", "task"}, types(true), "the one is not the other's")
+	own := &tools.ToolDescriptor{Name: PostTool, InputSchema: json.RawMessage(`{"type":"object"}`)}
+	assert.Empty(t, types(false, own), "a host's own schema")
 }
 
 func TestPostAndRead(t *testing.T) {
@@ -221,8 +247,7 @@ func TestTasks(t *testing.T) {
 	assert.Equal(t, workerID, f.post(id).Holder)
 	read := f.ok(leadID, ReadTool, `{}`)["posts"].([]any)[0].(map[string]any)
 	assert.Equal(t, []any{"claimed", workerID}, []any{read["status"], read["holder"]})
-	f.refused("holds it", leadID, CloseTool, `{"task_id":"`+id+`","outcome":"done"}`)
-	f.ok(workerID, CloseTool, `{"task_id":"`+id+`","outcome":"dropped"}`)
+	f.ok(leadID, CloseTool, `{"task_id":"`+id+`","outcome":"dropped"}`)
 	assert.Equal(t, team.TaskDropped, f.post(id).Status)
 }
 

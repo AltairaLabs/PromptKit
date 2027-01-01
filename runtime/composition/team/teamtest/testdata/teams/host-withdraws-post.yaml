@@ -1,0 +1,23 @@
+description: The host withdraws two posts. Reads show that the host withdrew them. The author of one, and the author of a finding that cites the other, are told even though they are paused.
+pack: pack.yaml
+composition: led
+input: { goal: Find the fault. }
+team:
+  solve:
+    start: [lead, w1, w2]
+    script:
+      - { member: w1, do: call, tool: search, as: c1, result: { lines: 3 } }
+      - { member: w1, do: post, type: fact, body: "The disk is full.", cites: [c1], as: f1 }
+      - { member: lead, do: post, type: finding, body: "Logs filled the disk.", cites: [f1], as: g1 }
+      - { member: lead, do: wait }
+      - { member: w2, do: post, type: question, body: "Which host is it?", as: q1 }
+      - { member: w2, do: wait }
+      - { member: host, do: withdraw, post: q1 }
+      - { member: w2, do: reply, woken_by: { withdrawn: q1 }, body: "Understood." }
+      - { member: host, do: withdraw, post: f1 }
+      - { member: lead, do: read, woken_by: { withdrawn: f1 }, sees: [{ post: f1, author: w1, type: fact, withdrawn: true, withdrawn_by: host }, { post: g1, author: lead, type: finding }, { post: q1, author: w2, type: question, withdrawn: true, withdrawn_by: host }] }
+      - { member: lead, do: finish, output: { answer: unknown } }
+expect:
+  status: succeeded
+  started: [solve]
+  step_output: { solve: { answer: unknown } }

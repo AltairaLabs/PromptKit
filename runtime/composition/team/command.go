@@ -23,7 +23,7 @@ const (
 	// conversation stored. It is due again, and is told what is new, and what it was asked to
 	// do and has not, such as to run a call that was approved.
 	DoHandBack Kind = "hand_back"
-	// DoPost writes Post.
+	// DoPost writes Post. Only a member that organizes the team writes a task.
 	DoPost Kind = "post"
 	// DoCorrect replaces the text, and with Cites the citations, of Target by Post.
 	DoCorrect Kind = "correct"
@@ -31,7 +31,8 @@ const (
 	DoWithdraw Kind = "withdraw"
 	// DoClaim takes the open task Target.
 	DoClaim Kind = "claim"
-	// DoClose ends the task Target, which the member holds, as Outcome.
+	// DoClose ends the task Target, which the member created, as Outcome. Once its creator has left
+	// the team, a member that organizes it can. Who holds the task never does.
 	DoClose Kind = "close"
 	// DoAssign gives the member Target the open task Task, or a new one with Post.Body.
 	DoAssign Kind = "assign"
