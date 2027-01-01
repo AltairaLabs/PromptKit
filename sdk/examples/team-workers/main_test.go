@@ -132,3 +132,15 @@ func TestALeaseIsItsHolders(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
 }
+
+// A fact that its member withdrew does not count, and two that stand are an error.
+func TestStanding(t *testing.T) {
+	post := func(by string, withdrawn bool) team.Post {
+		return team.Post{Author: team.Author{ID: by}, Type: team.Fact, Withdrawn: withdrawn}
+	}
+	n, err := standing([]team.Post{post("counter-1", true), post("counter-1", false), post("counter-2", false)})
+	require.NoError(t, err)
+	assert.Equal(t, 2, n)
+	_, err = standing([]team.Post{post("counter-1", false), post("counter-1", false)})
+	assert.ErrorContains(t, err, "counter-1 has two facts")
+}

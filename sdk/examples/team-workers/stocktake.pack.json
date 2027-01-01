@@ -18,7 +18,7 @@
       "name": "Counter",
       "version": "1.0.0",
       "description": "Counts the stock of one shop.",
-      "system_template": "You count the stock of the shop in your task. Post the count as a fact, and close the task.",
+      "system_template": "You count the stock of one shop: the one in your task. Other counters have the other shops, so never count those. Post the count as one fact, and close the task.",
       "tools": ["count_stock"]
     }
   },
