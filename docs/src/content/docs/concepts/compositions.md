@@ -22,6 +22,7 @@ verified:
     - runtime/packspec/types.go
     - runtime/pipeline/stage/composition_executor.go
     - runtime/composition/team/teamhost/host.go
+    - runtime/composition/team/teamhost/ledger.go
     - runtime/pipeline/stage/composition_team.go
     - runtime/pipeline/stage/composition_team_elsewhere.go
     - runtime/pipeline/stage/composition_team_held.go
@@ -391,7 +392,11 @@ No process holds the team, so these are yours to do:
 - **Pass on people's messages** with `team.DoMessage`. `ForTeamMember` does not reach the team.
 - **End the team of a run you give up** with `team.DoEnd`.
 
-An instance whose pack file differs refuses the job with `teamhost.ErrPackChanged`, and one that opened another composition than `Team.Composition` with `teamhost.ErrOtherComposition`. The member stays due. An agent that a member asks cannot wait for an approval there: the member is told that its call failed. `RunTeamMember` returns what the member's start cost. That is not in the cost of the run, and `MaxCostUSD` applies to each start by itself.
+An instance whose pack file differs refuses the job with `teamhost.ErrPackChanged`, and one that opened another composition than `Team.Composition` with `teamhost.ErrOtherComposition`. The member stays due. An agent that a member asks cannot wait for an approval there: the member is told that its call failed.
+
+**Cost.** Add `sdk.WithTeamLedger(ledger)` to share one cost between all instances. `MaxCostUSD` then bounds the run with every member, wherever it runs, and the run has what its team cost. A `teamhost.Ledger` is charged after each model call. When it returns an error that matches `limits.ErrBudgetExhausted`, the team ends, so you can apply a limit of your own there. Without a ledger, each start of a member has `MaxCostUSD` for itself, and its cost is only in what `RunTeamMember` returns. Package `teamtest` checks a ledger of your own with `RunLedger`.
+
+**Shutdown.** When an instance stops, cancel its members with `teamhost.ErrHandBack` as the cause (`context.WithCancelCause`). A member finishes the tool calls it has begun, is stored and is due again, so another instance goes on with it and nothing is done twice. Canceled in any other way it is cut off, and you report it with `team.DoGone`.
 
 The [team example](https://github.com/AltairaLabs/PromptKit/tree/main/sdk/examples/team) has a lead and two investigators, a gate, and a call that a person asks about before approving it.
 

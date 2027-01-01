@@ -519,6 +519,8 @@ func TestTeamHost_AnAgentCannotWait(t *testing.T) {
 func TestTeamHost_Needs(t *testing.T) {
 	err := WithTeam(team.NewBoard(team.NewMemoryJournal()), WithTeamHost(&teamInstances{}))(&config{})
 	require.ErrorContains(t, err, "needs WithTeamConversations")
+	err = WithTeam(team.NewBoard(team.NewMemoryJournal()), WithTeamLedger(teamhost.NewMemoryLedger()))(&config{})
+	require.ErrorContains(t, err, "needs WithTeamHost")
 	conv := openTeam(t, WithProvider(lookingTeam()))
 	_, err = conv.RunTeamMember(t.Context(), &teamhost.Job{})
 	require.ErrorContains(t, err, "runs no members of teams")

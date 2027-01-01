@@ -270,6 +270,8 @@ var checks = []check{
 	}},
 	{"a held call keeps its arguments", checkHeldCall},
 	{"who was ever in the team", checkMembers},
+	{"why a team failed that lost its lead", checkLostLead},
+	{"why a team failed whose gate could not be called", checkGateError},
 	{"a proposal whose gate was cut off", checkProposal},
 	{"one of many claims a task", checkClaims},
 	{"many start at once", checkManyStart},

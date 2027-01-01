@@ -11,6 +11,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/steps"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamhost"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/logger"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/core"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
@@ -42,6 +43,11 @@ func (deps *CompositionExecutorDeps) teamElsewhere(
 	result := resultOf(r.outcome(ctx, end))
 	result.GatePassed = a.Gate != nil && end.Kind == team.EndAccepted
 	r.keepRecord(ctx)
+	if ledger := deps.TeamLedger; ledger != nil {
+		if result.Cost, err = ledger.Total(ctx, r.id); err != nil {
+			return nil, err
+		}
+	}
 	return result, nil
 }
 
@@ -65,7 +71,7 @@ func (r *teamRun) handOverTeam(ctx context.Context, req *steps.Request) (*team.E
 	}
 	return nil, r.deps.TeamHost.Start(ctx, &teamhost.Team{
 		Composition: r.deps.composition, Request: req, Pack: r.deps.PackDigest,
-		Variables: r.deps.teamVariables(), TurnIndex: r.deps.ParentTurnState.TurnIndex(),
+		SpentUSD: r.runs.spend.Total(), Variables: r.deps.teamVariables(), TurnIndex: r.deps.ParentTurnState.TurnIndex(),
 	}, membersOf(due))
 }
 
@@ -111,7 +117,22 @@ func (r *compositionRun) endOverdue(ctx context.Context, deps *CompositionExecut
 		case len(res.Stop) > 0:
 			t.signal("stop members", deps.TeamHost.Stop(ctx, t.id, res.Stop))
 		}
+		r.countTeam(ctx, deps, key)
 	}
+}
+
+// countTeam counts what a team has cost whose step timed out. What its members spend until they
+// are stopped is in the ledger only.
+func (r *compositionRun) countTeam(ctx context.Context, deps *CompositionExecutorDeps, key string) {
+	if deps.TeamLedger == nil {
+		return
+	}
+	cost, err := deps.TeamLedger.Total(ctx, r.dispatchKey(key))
+	if err != nil {
+		logger.Warn("what a team cost is not known", "team", r.dispatchKey(key), "error", err)
+		return
+	}
+	r.settleKey(key, deps, &steps.Result{Cost: cost})
 }
 
 // signal notes that the host did not take a signal. The board still says what is due.
@@ -161,7 +182,8 @@ type TeamMemberResult struct {
 // waits, leaves, or ends the team. Several may run at once. It needs the TeamBoard,
 // TeamConversations and TeamHost that the team's step had, or that share what those have.
 //
-// Cancel ctx when the host's Stop names this start. With any error the board does not know
+// Cancel ctx when the host's Stop names this start. Cancel it with teamhost.ErrHandBack when the
+// instance is to shut down. With any error the board does not know
 // that the member runs no more, unless the host tells it with team.DoGone, for the start
 // job.Member.Number+1: the member is then due again. A member that failed for good, as one
 // whose model cannot be called, is no error: the board has it as lost.
@@ -170,11 +192,17 @@ type TeamMemberResult struct {
 func (s *CompositionStage) RunTeamMember(ctx context.Context, job *teamhost.Job) (*TeamMemberResult, error) {
 	deps := s.deps
 	deps.collected = &turnCollector{}
+	ctx, handBack, stop := untilCutOff(ctx)
+	defer stop()
 	r, err := deps.teamOfJob(ctx, job)
 	if err != nil {
 		return nil, err
 	}
 	m := r.newMember(&job.Member)
+	if handBack() { // it stays due
+		return &TeamMemberResult{Member: team.Member{ID: m.id, Role: m.role, Number: job.Member.Number}}, nil
+	}
+	m.handBack = handBack
 	m.again = "-" + types.NewMessageID() // given to the board twice, a Job starts its member once
 	runErr := r.settleMember(ctx, m, m.run(ctx, job.Member.Number))
 	if r.over {
@@ -189,6 +217,25 @@ func (s *CompositionStage) RunTeamMember(ctx context.Context, job *teamhost.Job)
 		runErr = r.readMember(ctx, result)
 	}
 	return result, runErr
+}
+
+// untilCutOff is ctx but for a cancel with teamhost.ErrHandBack, which handBack reports instead.
+func untilCutOff(ctx context.Context) (own context.Context, handBack func() bool, stop context.CancelFunc) {
+	own, cut := context.WithCancelCause(context.WithoutCancel(ctx))
+	handBack = func() bool { return errors.Is(context.Cause(ctx), teamhost.ErrHandBack) }
+	end := func() {
+		if !handBack() {
+			cut(context.Cause(ctx))
+		}
+	}
+	unhook := context.AfterFunc(ctx, end)
+	if ctx.Err() != nil {
+		end() // before anything starts
+	}
+	return own, handBack, func() {
+		unhook()
+		cut(context.Canceled)
+	}
 }
 
 // teamOfJob is the team as the instance that runs a job of it has it.
@@ -215,7 +262,7 @@ func (deps *CompositionExecutorDeps) teamOfJob(ctx context.Context, job *teamhos
 	a := &engine.Attempt{
 		Step: req.Step, Input: req.Input, Number: req.Attempt, Deadline: req.Deadline, Gate: req.Gate,
 	}
-	run := &compositionRun{ID: req.RunID, spend: core.NewRunSpend(0)}
+	run := &compositionRun{ID: req.RunID, spend: own.memberSpend(ctx, job)}
 	own, _ = own.forAttempt(run, a, nil)
 	own.ApprovalGate, own.ApprovalChecker = deps.ApprovalGate, deps.ApprovalChecker // each member has its own
 	if own.ApprovalChecker != nil {
@@ -231,6 +278,27 @@ func (deps *CompositionExecutorDeps) teamOfJob(ctx context.Context, job *teamhos
 	}}
 	err := r.equip(own.TeamBoard)
 	return r, err
+}
+
+// memberSpend is what ToolPolicy.MaxCostUSD bounds as a member runs here: with a ledger, the run
+// with its whole team.
+func (deps *CompositionExecutorDeps) memberSpend(ctx context.Context, job *teamhost.Job) *core.RunSpend {
+	if deps.TeamLedger == nil {
+		return core.NewRunSpend(0)
+	}
+	ctx = context.WithoutCancel(ctx) // a member that is stopped has spent it
+	start := types.NewMessageID()
+	m := team.Member{ID: job.Member.Member, Role: job.Member.Role, Number: job.Member.Number + 1}
+	charged := 0
+	return core.NewSharedSpend(func(cost *types.CostInfo) (float64, error) {
+		charged++ // the spend has one call at a time
+		key := fmt.Sprintf("%s/%s/%d", m.ID, start, charged)
+		total, err := deps.TeamLedger.Charge(ctx, job.Team.Request.Key, m, key, cost)
+		if err != nil && !errors.Is(err, limits.ErrBudgetExhausted) {
+			err = &boardError{err: fmt.Errorf("the team's ledger: %w", err)}
+		}
+		return job.Team.SpentUSD + total, err
+	})
 }
 
 // settleMember tells the board of a member that failed for good, and returns the error of one

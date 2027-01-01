@@ -3,6 +3,8 @@ package teamtest
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"path"
 	"testing"
 
@@ -11,6 +13,7 @@ import (
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamhost"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
 
 func TestDefaultBoard(t *testing.T) {
@@ -89,4 +92,51 @@ func TestReplayOfRandomTeams(t *testing.T) {
 	assert.Greater(t, ends[team.EndAccepted], 0, "the random teams get somewhere")
 	assert.Greater(t, ends[team.EndStalled], 0)
 	assert.Greater(t, ends[team.EndFailed], 0)
+}
+
+// brokenLedger is a ledger with something wrong.
+type brokenLedger struct {
+	teamhost.Ledger
+	how string
+	n   int
+}
+
+func (b *brokenLedger) Charge(
+	ctx context.Context, id string, m team.Member, key string, cost *types.CostInfo,
+) (float64, error) {
+	b.n++
+	switch {
+	case b.how == "counts twice":
+		key = fmt.Sprint(key, b.n)
+	case b.how == "one for all teams":
+		id = ""
+	case b.how == "refuses an old start" && m.Number == 1 && key == "b":
+		return 0, team.ErrStale
+	}
+	return b.Ledger.Charge(ctx, id, m, key, cost)
+}
+
+func (b *brokenLedger) Total(ctx context.Context, id string) (*types.CostInfo, error) {
+	switch b.how {
+	case "one for all teams":
+		id = ""
+	case "cannot tell":
+		return nil, errors.New("down")
+	}
+	return b.Ledger.Total(ctx, id)
+}
+
+func TestLedger(t *testing.T) {
+	RunLedger(t, func(*testing.T) teamhost.Ledger { return teamhost.NewMemoryLedger() })
+	for how, want := range map[string]string{
+		"counts twice":         "what every member spent counts once: sent again: got 0.02, want 0.01",
+		"one for all teams":    "each team has its own: Total: got 0.01, want 0",
+		"refuses an old start": "a start that was replaced has spent it too: Charge b: " + team.ErrStale.Error(),
+		"cannot tell":          "nothing was charged: Total: down",
+	} {
+		wrong := checkLedger(t.Context(), func() teamhost.Ledger {
+			return &brokenLedger{Ledger: teamhost.NewMemoryLedger(), how: how}
+		})
+		assert.Contains(t, wrong, want, how)
+	}
 }

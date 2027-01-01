@@ -71,6 +71,9 @@ func WithTeam(board team.Board, opts ...TeamOption) Option {
 		if t.cfg.Host != nil && t.cfg.Conversations == nil {
 			return errors.New("WithTeamHost: WithTeam needs WithTeamConversations too")
 		}
+		if t.cfg.Ledger != nil && t.cfg.Host == nil {
+			return errors.New("WithTeamLedger: WithTeam needs WithTeamHost too")
+		}
 		c.capabilities = append(c.capabilities, t)
 		return nil
 	}
@@ -132,9 +135,17 @@ func WithTeamConversations(store teamhost.Conversations) TeamOption {
 // (team.DoDecide). They are not among [Response.PendingTools]. The host gives the board messages
 // for a member, too: [ForTeamMember] does not reach such a team.
 //
-// What the members cost is in the result of each RunTeamMember, and not in the run's.
+// Without [WithTeamLedger], what the members cost is in the result of each RunTeamMember, and not
+// in the run's.
 func WithTeamHost(host teamhost.Host) TeamOption {
 	return func(t *TeamCapability) { t.cfg.Host = host }
+}
+
+// WithTeamLedger has ledger keep what the teams of [WithTeamHost] cost, on every instance. The run
+// then has the cost of its teams, and pipeline.ToolPolicy.MaxCostUSD bounds the run with every
+// member, wherever it runs. Calls already under way elsewhere can take it further over.
+func WithTeamLedger(ledger teamhost.Ledger) TeamOption {
+	return func(t *TeamCapability) { t.cfg.Ledger = ledger }
 }
 
 // RunTeamMember runs one start of a member of a team, for the host that [WithTeamHost] has:

@@ -28,6 +28,7 @@ import (
 //
 // Since no process holds the team, these are the host's:
 //   - how many members of a team run at once. Due returns all that are due.
+//   - an instance that shuts down. Cancel its members with ErrHandBack.
 //   - a member whose instance is gone. The host tells the board (team.DoGone), and the member is
 //     due again. The command has the number of the start that is gone: Job.Member.Number+1, or
 //     the one in team.Board.Members. With an earlier one it does nothing.
@@ -70,6 +71,9 @@ type Team struct {
 	Pack string `json:"pack,omitempty"`
 	// Variables are those that the prompts of the roles are filled with, beside the goal.
 	Variables map[string]string `json:"variables,omitempty"`
+	// SpentUSD is what the run had cost when the team was started. It counts toward
+	// ToolPolicy.MaxCostUSD with what the team's Ledger has.
+	SpentUSD float64 `json:"spent_usd,omitempty"`
 	// TurnIndex is the turn of the conversation that the step runs in.
 	TurnIndex int `json:"turn_index,omitempty"`
 }
@@ -82,6 +86,12 @@ type Job struct {
 	// that first (team.DoGone), and run the member with what is due then.
 	Member team.Due `json:"member"`
 }
+
+// ErrHandBack is the cause to cancel the ctx of RunTeamMember with (context.WithCancelCause)
+// when an instance is to shut down. The member finishes the tool calls it has begun, is stored,
+// and is due again with nothing lost: any instance goes on with it. Canceled in any other way, it
+// is cut off, and the host reports it with team.DoGone.
+var ErrHandBack = errors.New("teamhost: the instance gives the member back")
 
 // ErrOtherComposition is returned for a Job of a team of another composition than the one that
 // the instance has opened. The member stays due: open Team.Composition for it.

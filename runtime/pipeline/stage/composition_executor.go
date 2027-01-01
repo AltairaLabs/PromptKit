@@ -343,7 +343,14 @@ type CompositionExecutorDeps struct {
 	// (CompositionStage.RunTeamMember). A team step then waits, as a step does that
 	// StepExecutor runs elsewhere, until the team has ended. It needs a TeamBoard and
 	// TeamConversations that the instances share. Nil runs the members in this process.
+	//
+	// A host with an ApprovalGate and an ApprovalChecker has only the checker asked there.
 	TeamHost teamhost.Host
+
+	// TeamLedger, when set, keeps what the teams of a TeamHost cost. ToolPolicy.MaxCostUSD
+	// then bounds the run with every member, and the run has their cost. Without it each
+	// start of a member has the limit for itself, and its cost is in TeamMemberResult only.
+	TeamLedger teamhost.Ledger
 
 	// PackDigest tells the pack from another version of it. An instance with another
 	// digest, or none, refuses to run a member of a TeamHost's team.
@@ -562,6 +569,24 @@ func (deps CompositionExecutorDeps) charge(cost *types.CostInfo) error {
 		return nil
 	}
 	spent := deps.spend.Add(cost)
+	if err := deps.spend.Err(); err != nil {
+		return err
+	}
+	if p := deps.ToolPolicy; p != nil && p.MaxCostUSD > 0 && spent > p.MaxCostUSD {
+		return &limits.CostBudgetError{Spent: spent, Max: p.MaxCostUSD}
+	}
+	return nil
+}
+
+// overBudget is the error of a run that is past ToolPolicy.MaxCostUSD already, or nil.
+func (deps CompositionExecutorDeps) overBudget() error {
+	if deps.spend == nil {
+		return nil
+	}
+	spent := deps.spend.Total()
+	if err := deps.spend.Err(); err != nil {
+		return err
+	}
 	if p := deps.ToolPolicy; p != nil && p.MaxCostUSD > 0 && spent > p.MaxCostUSD {
 		return &limits.CostBudgetError{Spent: spent, Max: p.MaxCostUSD}
 	}

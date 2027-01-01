@@ -45,6 +45,7 @@ func (m *teamMember) adopt(c *teamhost.Conversation) {
 		c = &teamhost.Conversation{}
 	}
 	m.transcript, m.unanswered, m.said, m.results = c.Transcript, c.Unanswered, c.Said, c.Results
+	m.unfinished = c.Unfinished
 }
 
 // save stores the member's conversation, with a reply that is still to be handed over, or nil.
@@ -56,7 +57,7 @@ func (m *teamMember) save(ctx context.Context, reply *teamhost.Reply) error {
 	m.stored = true
 	c := &teamhost.Conversation{
 		Transcript: types.StripReasoning(m.transcript), Unanswered: m.unanswered, Reply: reply,
-		Said: m.said, Results: append(slices.Clone(m.results), m.finished()...),
+		Said: m.said, Unfinished: m.unfinished, Results: append(slices.Clone(m.results), m.finished()...),
 	}
 	if m.said != "" {
 		m.team.mu.Lock()

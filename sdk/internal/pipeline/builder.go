@@ -1109,7 +1109,7 @@ func buildCompositionStages(cfg *Config, turnState *stage.TurnState) []stage.Sta
 	if t := cfg.Team; t != nil {
 		deps.TeamBoard, deps.TeamPrompt, deps.TeamTools = t.Board, t.Prompt, t.Tools
 		deps.TeamReply, deps.TeamMessage = t.Reply, t.Message
-		deps.TeamConversations, deps.TeamHost = t.Conversations, t.Host
+		deps.TeamConversations, deps.TeamHost, deps.TeamLedger = t.Conversations, t.Host, t.Ledger
 	}
 	name := cfg.CompositionName
 	if name == "" {
@@ -1378,4 +1378,5 @@ type TeamConfig struct {
 
 	Conversations teamhost.Conversations
 	Host          teamhost.Host
+	Ledger        teamhost.Ledger
 }
