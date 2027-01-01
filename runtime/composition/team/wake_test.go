@@ -445,3 +445,34 @@ func TestMessagesThatNobodyWillAnswer(t *testing.T) {
 	res := x.ok(Command{Kind: DoGone, Member: "lead-1", Number: 1, Lost: true})
 	assert.Equal(t, []string{"lead's", "told", "new", "other"}, res.Unanswered, "the team ends without its lead")
 }
+
+// What a member was to be told of a task is not told once another member has seen to it.
+func TestAWarningThatNoLongerHolds(t *testing.T) {
+	x, task := unclosed(t, nil, "worker-2")
+	x.ok(Command{ID: "m", Kind: DoMessage, Member: "lead-1", Message: hello})
+	x.pause("worker-1") // the lead is due, so nobody is warned yet
+	x.start("lead-1")
+	x.pause("lead-1")
+	require.Equal(t, MemberDue, x.status("worker-2"))
+	x.ok(Command{ID: "m2", Kind: DoMessage, Member: "lead-1", Message: hello})
+	x.start("lead-1")
+	x.ok(x.as("lead-1", Command{Kind: DoRetire, Target: "worker-1"}))
+	x.ok(x.as("lead-1", Command{Kind: DoClaim, Target: task}))
+	for _, e := range x.start("worker-2").Events {
+		assert.NotEqual(t, EventUnclosed, e.Kind, "worker-1 does not hold it any more")
+	}
+}
+
+// Nor is it told again after a crash.
+func TestAWarningThatNoLongerHoldsAfterACrash(t *testing.T) {
+	x, task := unclosed(t, nil, "lead-1")
+	x.pause("worker-1")
+	require.Len(t, x.start("lead-1").Events, 1)
+	x.ok(x.as("lead-1", Command{Kind: DoRetire, Target: "worker-1"}))
+	x.start("worker-2")
+	x.ok(x.as("worker-2", Command{Kind: DoClaim, Target: task}))
+	x.ok(Command{Kind: DoGone, Member: "lead-1", Number: 2})
+	for _, e := range x.start("lead-1").Events {
+		assert.NotEqual(t, EventUnclosed, e.Kind)
+	}
+}

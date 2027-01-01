@@ -209,7 +209,7 @@ type scripted struct {
 	gates  []any             // the proposals whose gate ran
 	output json.RawMessage   // the last proposal
 
-	reminded map[string]bool // members told that a task is not closed
+	reminded map[string]bool // who was told that a task is not closed, with the task and who holds it
 	over     bool            // the script is: nobody is to be reminded again
 }
 
@@ -295,10 +295,11 @@ func (s *scripted) tell(member string, res *team.Result) {
 			s.t.Fatalf("%s was given the message %s, which is not for it", member, e.Message)
 		}
 		if e.Kind == team.EventUnclosed {
-			if s.over && s.reminded[member] {
+			key := member + " " + e.Post + " " + e.Holder
+			if s.over && s.reminded[key] {
 				s.t.Fatalf("%s was told again that %s is not closed", member, e.Post)
 			}
-			s.reminded[member] = true
+			s.reminded[key] = true
 		}
 		e.ID = "" // which the script does not give
 		s.told[member] = append(s.told[member], told{event: e, after: s.op})

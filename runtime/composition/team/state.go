@@ -348,7 +348,8 @@ func (s *State) outdated(e Event) bool {
 	case EventOpenTask:
 		return s.post[e.Post].Status != TaskOpen
 	case EventAssigned, EventUnclosed:
-		return s.post[e.Post].Status != TaskClaimed
+		p := s.post[e.Post]
+		return p.Status != TaskClaimed || e.Holder != "" && e.Holder != p.Holder
 	case EventDecided:
 		return e.Call.Status == CallApproved && s.calls[e.Call.ID].Status != CallApproved
 	case EventGate:

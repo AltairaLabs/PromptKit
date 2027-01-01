@@ -224,7 +224,10 @@ func (s *State) start(m *member, _ *Command, res *Result) error {
 
 // tell gives a member all it has not been told.
 func (s *State) tell(m *member, res *Result) {
-	res.Delivery = &Delivery{Events: slices.Clone(m.events), After: m.told}
+	events := slices.DeleteFunc(slices.Clone(m.events), func(e Event) bool {
+		return e.Kind == EventUnclosed && s.outdated(e) // others have seen to it since
+	})
+	res.Delivery = &Delivery{Events: events, After: m.told}
 	s.emit(&Entry{Kind: EntryTold, Member: m.ID})
 }
 
