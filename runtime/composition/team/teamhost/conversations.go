@@ -45,7 +45,7 @@ type Conversation struct {
 	Transcript []types.Message `json:"transcript,omitempty"`
 	// Unanswered are the IDs of the messages of people it was given and has not replied to.
 	Unanswered []string `json:"unanswered,omitempty"`
-	// Unfinished is a member that was handed back between two calls of its model (ErrHandBack):
+	// Unfinished is a member that was handed back between two calls of its model (Job.HandBack):
 	// its next start goes on from there, whether or not it has news.
 	Unfinished bool `json:"unfinished,omitempty"`
 	// Reply is what it said and nobody is known to have been handed: the next start hands it

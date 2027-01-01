@@ -66,7 +66,7 @@ type teamMember struct {
 	stored     bool            // the host's store has had its conversation
 	recalled   bool            // this start is the first one here
 	unfinished bool            // it was handed back within a turn, and goes on with it
-	handBack   func() bool     // reports that its instance is to give it up, nil for never
+	handBack   <-chan struct{} // closed when its instance is to give it up, nil for never
 	again      string          // what tells this start from another with the same Job
 }
 
@@ -394,7 +394,7 @@ func (m *teamMember) judge(ctx context.Context, verdict *gateVerdict, err error)
 	}
 	var final engine.NonRetryable
 	switch {
-	case err != nil && (endsTeam(err) || ctx.Err() != nil):
+	case err != nil && (endsTeam(err) || ctx.Err() != nil || errors.As(err, new(*boardError))):
 		return nil, err
 	case err != nil:
 		r.cause("", err)
@@ -636,7 +636,7 @@ func (t *memberTurn) ends(results []types.Message) bool {
 	if waits || t.finish != "" {
 		return true
 	}
-	t.handedBack = t.member.handBack != nil && t.member.handBack()
+	t.handedBack = closed(t.member.handBack)
 	return t.handedBack
 }
 

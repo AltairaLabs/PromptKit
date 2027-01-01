@@ -61,6 +61,7 @@ type teamRun struct {
 	causes  map[string]error         // by the ID of the member that was lost, or "" for the team
 	dropped []string                 // the messages that the board has said are unanswered
 	broken  error                    // why the team cannot be run on
+	bill    *memberBill              // of the member that a host runs here, nil without a ledger
 	over    bool                     // a member that a host has run here ended it
 	record  TeamRecord
 

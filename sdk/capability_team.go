@@ -142,8 +142,9 @@ func WithTeamHost(host teamhost.Host) TeamOption {
 }
 
 // WithTeamLedger has ledger keep what the teams of [WithTeamHost] cost, on every instance. The run
-// then has the cost of its teams, and pipeline.ToolPolicy.MaxCostUSD bounds the run with every
-// member, wherever it runs. Calls already under way elsewhere can take it further over.
+// then has the cost of its teams, and pipeline.ToolPolicy.MaxCostUSD bounds the run with the
+// members of all its teams, wherever they run. Calls already under way elsewhere can take it
+// further over, and steps beside a team count its cost once it has ended.
 func WithTeamLedger(ledger teamhost.Ledger) TeamOption {
 	return func(t *TeamCapability) { t.cfg.Ledger = ledger }
 }

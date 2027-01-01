@@ -3179,7 +3179,7 @@ for chunk := range conv.ResumeStream(ctx) {
 As with [Conversation.Stream](<#Conversation.Stream>), drain the channel or cancel ctx: the stream holds the conversation's turn until it ends.
 
 <a name="Conversation.RunTeamMember"></a>
-### func \(\*Conversation\) [RunTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L155>)
+### func \(\*Conversation\) [RunTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L156>)
 
 ```go
 func (c *Conversation) RunTeamMember(ctx context.Context, job *teamhost.Job) (*stage.TeamMemberResult, error)
@@ -8089,7 +8089,7 @@ type SendOption func(*sendConfig) error
 ```
 
 <a name="ForTeamMember"></a>
-### func [ForTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L173>)
+### func [ForTeamMember](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L174>)
 
 ```go
 func ForTeamMember(id string) SendOption
@@ -8851,13 +8851,13 @@ Calls that wait for a decision are on the board \(team.Board.Held\), where the h
 Without [WithTeamLedger](<#WithTeamLedger>), what the members cost is in the result of each RunTeamMember, and not in the run's.
 
 <a name="WithTeamLedger"></a>
-### func [WithTeamLedger](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L147>)
+### func [WithTeamLedger](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L148>)
 
 ```go
 func WithTeamLedger(ledger teamhost.Ledger) TeamOption
 ```
 
-WithTeamLedger has ledger keep what the teams of [WithTeamHost](<#WithTeamHost>) cost, on every instance. The run then has the cost of its teams, and pipeline.ToolPolicy.MaxCostUSD bounds the run with every member, wherever it runs. Calls already under way elsewhere can take it further over.
+WithTeamLedger has ledger keep what the teams of [WithTeamHost](<#WithTeamHost>) cost, on every instance. The run then has the cost of its teams, and pipeline.ToolPolicy.MaxCostUSD bounds the run with the members of all its teams, wherever they run. Calls already under way elsewhere can take it further over, and steps beside a team count its cost once it has ended.
 
 <a name="WithTeamMessages"></a>
 ### func [WithTeamMessages](<https://github.com/AltairaLabs/PromptKit/blob/main/sdk/capability_team.go#L107-L109>)

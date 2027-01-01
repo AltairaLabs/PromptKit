@@ -71,6 +71,8 @@ type compositionRun struct {
 	Begun map[string]bool `json:"begun,omitempty"`
 	// Overdue are the attempts at teams that timed out, and whose team is still to be ended.
 	Overdue []string `json:"overdue,omitempty"`
+	// TeamsUSD is what of the run's spend its teams have from their ledger.
+	TeamsUSD float64 `json:"teams_usd,omitempty"`
 
 	comp    *composition.Composition
 	now     func() time.Time // CompositionExecutorDeps.Now
@@ -227,7 +229,7 @@ func definitionHash(comp *composition.Composition) (string, error) {
 // the history has the cost and the calls of.
 func (r *compositionRun) takeCounted(held *types.Message) {
 	if before, err := pausedRun(r.comp, held, nil); err == nil && before != nil && before.ID == r.ID {
-		r.Counted, r.Unkept = before.Counted, before.Unkept
+		r.Counted, r.Unkept, r.TeamsUSD = before.Counted, before.Unkept, before.TeamsUSD
 	}
 }
 
@@ -596,7 +598,11 @@ func (r *compositionRun) stillPending(here *inProcessRun) error {
 // then.
 func (r *compositionRun) settleWithinBudget(here *inProcessRun, result *steps.Result) error {
 	policy := here.deps.ToolPolicy
-	if charged := r.settle(here, result); !charged || policy == nil || policy.MaxCostUSD <= 0 {
+	charged := r.settle(here, result)
+	if here.deps.hostsTeam(here.attempt) {
+		return nil // its members were held to the limit as they ran
+	}
+	if !charged || policy == nil || policy.MaxCostUSD <= 0 {
 		return nil
 	}
 	if spent := r.spend.Total(); spent > policy.MaxCostUSD {

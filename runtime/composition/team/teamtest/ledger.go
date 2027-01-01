@@ -33,7 +33,10 @@ func checkLedger(ctx context.Context, newLedger func() teamhost.Ledger) []string
 	return wrong
 }
 
-const cent = 0.01
+const (
+	cent  = 0.01
+	runID = "run-1"
+)
 
 // books is a ledger that is checked.
 type books struct {
@@ -49,13 +52,17 @@ func (b *books) saysf(format string, args ...any) {
 	b.wrong = append(b.wrong, fmt.Sprintf(format, args...))
 }
 
-// charge charges usd, 0 for no cost, and returns the total.
+// charge charges usd, 0 for no cost, to the first team, and returns the run's total.
 func (b *books) charge(m team.Member, key string, usd float64) float64 {
+	return b.chargeTo(teamID, m, key, usd)
+}
+
+func (b *books) chargeTo(id string, m team.Member, key string, usd float64) float64 {
 	var cost *types.CostInfo
 	if usd > 0 {
 		cost = &types.CostInfo{InputTokens: 1, TotalCost: usd}
 	}
-	total, err := b.Charge(b.ctx, teamID, m, key, cost)
+	total, err := b.Charge(b.ctx, &teamhost.Charge{Run: runID, Team: id, Member: m, Key: key, Cost: cost})
 	if err != nil {
 		b.saysf("Charge %s: %v", key, err)
 	}
@@ -70,7 +77,7 @@ func (b *books) same(what string, got, want float64) {
 
 func (b *books) total(id string, want float64) {
 	var got float64
-	total, err := b.Total(b.ctx, id)
+	total, err := b.Total(b.ctx, runID, id)
 	if err != nil {
 		b.saysf("Total: %v", err)
 	}
@@ -101,9 +108,18 @@ var ledgerChecks = []struct {
 		b.charge(start(1), "b", cent)
 		b.total(teamID, cent+cent)
 	}},
-	{"each team has its own", func(b *books) {
+	{"the teams of a run share its total", func(b *books) {
+		const second = teamID + "2"
 		b.charge(start(1), "a", cent)
-		b.total(teamID+"2", 0)
+		b.total(second, 0)
+		b.same("the run", b.chargeTo(second, start(1), "b", cent), cent+cent)
+		b.total(teamID, cent)
+		b.total(second, cent)
+		other, err := b.Charge(b.ctx, &teamhost.Charge{Run: "run-2", Team: "other", Member: start(1), Key: "a"})
+		if err != nil {
+			b.saysf("Charge of another run: %v", err)
+		}
+		b.same("another run", other, 0)
 	}},
 	{"many charge at once", func(b *books) {
 		const members = 20

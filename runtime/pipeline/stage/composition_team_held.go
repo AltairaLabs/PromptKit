@@ -466,7 +466,7 @@ func (m *teamMember) callApproved(ctx context.Context, call *team.Call, number i
 	switch {
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
-	case err != nil && endsTeam(err):
+	case err != nil && (endsTeam(err) || errors.As(err, new(*boardError))): // it may have run
 		return nil, err
 	case err != nil:
 		return failedOutput(err.Error()), nil

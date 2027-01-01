@@ -3,11 +3,12 @@
 package stage
 
 import (
+	"time"
+
 	"github.com/AltairaLabs/PromptKit/runtime/v2/events"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/duplex"
 	duplexpkg "github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage/internal/duplex"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
-	"time"
 )
 
 // NewDuplexCueStage creates the stage that speaks cues for duplex's realtime

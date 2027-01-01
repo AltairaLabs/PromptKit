@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -98,39 +99,43 @@ func TestReplayOfRandomTeams(t *testing.T) {
 type brokenLedger struct {
 	teamhost.Ledger
 	how string
-	n   int
+	n   atomic.Int32
 }
 
-func (b *brokenLedger) Charge(
-	ctx context.Context, id string, m team.Member, key string, cost *types.CostInfo,
-) (float64, error) {
-	b.n++
+func (b *brokenLedger) Charge(ctx context.Context, c *teamhost.Charge) (float64, error) {
+	n := b.n.Add(1)
+	own := *c
 	switch {
 	case b.how == "counts twice":
-		key = fmt.Sprint(key, b.n)
-	case b.how == "one for all teams":
-		id = ""
-	case b.how == "refuses an old start" && m.Number == 1 && key == "b":
+		own.Key = fmt.Sprint(c.Key, n)
+	case b.how == "one for all runs":
+		own.Run = ""
+	case b.how == "only the team's own":
+		own.Run = c.Team
+	case b.how == "refuses an old start" && c.Member.Number == 1 && c.Key == "b":
 		return 0, team.ErrStale
 	}
-	return b.Ledger.Charge(ctx, id, m, key, cost)
+	return b.Ledger.Charge(ctx, &own)
 }
 
-func (b *brokenLedger) Total(ctx context.Context, id string) (*types.CostInfo, error) {
+func (b *brokenLedger) Total(ctx context.Context, run, id string) (*types.CostInfo, error) {
 	switch b.how {
-	case "one for all teams":
-		id = ""
+	case "one for all runs":
+		run = ""
+	case "only the team's own":
+		run = id
 	case "cannot tell":
 		return nil, errors.New("down")
 	}
-	return b.Ledger.Total(ctx, id)
+	return b.Ledger.Total(ctx, run, id)
 }
 
 func TestLedger(t *testing.T) {
 	RunLedger(t, func(*testing.T) teamhost.Ledger { return teamhost.NewMemoryLedger() })
 	for how, want := range map[string]string{
 		"counts twice":         "what every member spent counts once: sent again: got 0.02, want 0.01",
-		"one for all teams":    "each team has its own: Total: got 0.01, want 0",
+		"one for all runs":     "the teams of a run share its total: another run: got 0.02, want 0",
+		"only the team's own":  "the teams of a run share its total: the run: got 0.01, want 0.02",
 		"refuses an old start": "a start that was replaced has spent it too: Charge b: " + team.ErrStale.Error(),
 		"cannot tell":          "nothing was charged: Total: down",
 	} {

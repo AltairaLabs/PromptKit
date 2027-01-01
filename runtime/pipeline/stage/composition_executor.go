@@ -348,7 +348,8 @@ type CompositionExecutorDeps struct {
 	TeamHost teamhost.Host
 
 	// TeamLedger, when set, keeps what the teams of a TeamHost cost. ToolPolicy.MaxCostUSD
-	// then bounds the run with every member, and the run has their cost. Without it each
+	// then bounds the run with the members of all its teams, and the run has their cost;
+	// steps beside a team count it once the team has ended. Without it each
 	// start of a member has the limit for itself, and its cost is in TeamMemberResult only.
 	TeamLedger teamhost.Ledger
 
