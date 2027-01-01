@@ -128,7 +128,7 @@ func (f *foreachItems) Requests(item, attempt int) ([]*steps.Request, error) {
 	requests := make([]*steps.Request, len(attempts))
 	for i, a := range attempts {
 		branch := a.Step.ID != f.foreach.StepID(item)
-		if a.Step.Kind == composition.KindTool || a.Step.Kind == composition.KindAwaitEvent ||
+		if a.Step.Kind == composition.KindTool || a.Step.Kind == composition.KindAwaitEvent || f.deps.hostsTeam(a) ||
 			branch && a.Step.Modifiers != nil && a.Step.Modifiers.Retry != nil {
 			return nil, steps.ErrUseRun
 		}

@@ -128,6 +128,8 @@ type proposal struct {
 	output json.RawMessage
 	number int
 	held   bool
+	// of the gate's call that is held
+	tool, callKey string
 }
 
 // State is a team, as its entries have it. It is not safe for concurrent use.
@@ -422,6 +424,9 @@ func (s *State) takeGate(e *Entry) {
 	switch e.Gate { //nolint:exhaustive // the others end the team
 	case GateHeld:
 		s.proposal.held = true
+		if e.Call != nil {
+			s.proposal.tool, s.proposal.callKey = e.Call.Tool, e.Call.CallKey
+		}
 		s.settled(s.member[s.proposal.member]) // until it is decided
 	case GateFailed:
 		m := s.member[s.proposal.member]
@@ -499,7 +504,8 @@ func (s *State) Due() []Due {
 type HeldCall struct {
 	Member string `json:"member"`
 	Call   Call   `json:"call"`
-	// Gate marks the gate of Member's proposal. Its Args are the proposal.
+	// Gate marks the gate of Member's proposal. Its Args are the proposal. Its Tool and
+	// CallKey are those of the gate's call, when DoGate had them.
 	Gate bool `json:"gate,omitempty"`
 	// Proposal is the number of that proposal, as Result.Proposal has it.
 	Proposal int `json:"proposal,omitempty"`
@@ -515,7 +521,9 @@ func (s *State) Held() []HeldCall {
 	}
 	if p := s.proposal; p != nil && p.held {
 		held = append(held, HeldCall{
-			Member: p.member, Call: Call{Status: CallHeld, Args: p.output}, Gate: true, Proposal: p.number,
+			Member: p.member, Call: Call{
+				Tool: p.tool, CallKey: p.callKey, Status: CallHeld, Args: p.output,
+			}, Gate: true, Proposal: p.number,
 		})
 	}
 	return held

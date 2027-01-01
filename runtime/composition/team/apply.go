@@ -593,7 +593,7 @@ func (s *State) gone(cmd *Command, _ *Result) error {
 		}
 		s.leave(m, MemberLost, why)
 		if m == s.members[0] && s.cfg.Organize != OrganizeSelf {
-			s.finish(&End{Kind: EndFailed, Reason: "the lead, " + why})
+			s.finish(&End{Kind: EndFailed, Reason: "the lead, " + why, Cause: cmd.Cause})
 		}
 		return nil
 	}

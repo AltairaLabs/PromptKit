@@ -70,7 +70,8 @@ const (
 	DoLimit Kind = "limit"
 	// DoEnd ends the team as End, for a limit that was reached or a cancel.
 	DoEnd Kind = "end"
-	// DoResumed records that the composition has gone on from the team's end.
+	// DoResumed records that the composition has gone on from the team's end. Keep that end
+	// until the host has stored the run: one that is cut off before asks for it again.
 	DoResumed Kind = "resumed"
 )
 
@@ -121,6 +122,8 @@ type Command struct {
 	Message json.RawMessage `json:"message,omitempty"`
 	End     *End            `json:"end,omitempty"`
 	Reason  string          `json:"reason,omitempty"`
+	// Cause is that of a DoGone that is Lost, and of a DoGate. If it ends the team, End has it.
+	Cause *Cause `json:"cause,omitempty"`
 	// Extras are arguments that a host added to a team tool. The rules ignore them, and they
 	// are not stored: a board that wants them reads them here.
 	Extras map[string]any `json:"extras,omitempty"`

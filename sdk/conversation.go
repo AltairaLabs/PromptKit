@@ -245,6 +245,10 @@ type Conversation struct {
 	owned        *ownedResources
 	releaseOwned sync.Once
 
+	// compositionStage runs the conversation's composition, and members of its teams
+	// (RunTeamMember). It is nil without a composition.
+	compositionStage *stage.CompositionStage
+
 	// eventsID is the session ID the conversation's tool events carry, set
 	// on the first pipeline build.
 	eventsID string
@@ -1165,6 +1169,10 @@ func (c *Conversation) wireMemoryConfig(pipelineCfg *intpipeline.Config) {
 // wireComposition threads the active RFC 0010 composition into the pipeline.
 func (c *Conversation) wireComposition(pipelineCfg *intpipeline.Config) {
 	pipelineCfg.ActiveComposition = c.config.activeComposition
+	pipelineCfg.OnComposition = func(s *stage.CompositionStage) { c.compositionStage = s }
+	if c.pack != nil {
+		pipelineCfg.PackDigest = c.pack.Digest
+	}
 	pipelineCfg.CompositionName = c.config.compositionName
 	pipelineCfg.Events = conversationEvents{c}
 	pipelineCfg.StepProviderResolver = stepProviderResolver(c.pack, c.config)

@@ -68,6 +68,9 @@ func WithTeam(board team.Board, opts ...TeamOption) Option {
 		if board == nil && t.cfg.Conversations != nil {
 			return errors.New("WithTeamConversations: WithTeam needs a board that outlasts the run")
 		}
+		if t.cfg.Host != nil && t.cfg.Conversations == nil {
+			return errors.New("WithTeamHost: WithTeam needs WithTeamConversations too")
+		}
 		c.capabilities = append(c.capabilities, t)
 		return nil
 	}
@@ -116,6 +119,39 @@ func WithTeamMessages(
 // the team waits for an approval.
 func WithTeamConversations(store teamhost.Conversations) TeamOption {
 	return func(t *TeamCapability) { t.cfg.Conversations = store }
+}
+
+// WithTeamHost has host run the members of the teams on instances of its own, each with
+// [Conversation.RunTeamMember]. The team's step then holds no process: it is among
+// [Response.PendingSteps], and [Conversation.Resume] goes on once the team has ended.
+//
+// It needs a board and [WithTeamConversations], and every instance opens the same composition
+// of the same pack with those, or with others that share their storage.
+//
+// Calls that wait for a decision are on the board (team.Board.Held), where the host decides them
+// (team.DoDecide). They are not among [Response.PendingTools]. The host gives the board messages
+// for a member, too: [ForTeamMember] does not reach such a team.
+//
+// What the members cost is in the result of each RunTeamMember, and not in the run's.
+func WithTeamHost(host teamhost.Host) TeamOption {
+	return func(t *TeamCapability) { t.cfg.Host = host }
+}
+
+// RunTeamMember runs one start of a member of a team, for the host that [WithTeamHost] has:
+// until the member waits, leaves, or ends the team (stage.CompositionStage.RunTeamMember). The
+// conversation is one that [OpenComposition] opened for this, on any instance. It can run
+// several members at once, and keeps nothing of them.
+func (c *Conversation) RunTeamMember(ctx context.Context, job *teamhost.Job) (*stage.TeamMemberResult, error) {
+	c.mu.RLock()
+	closed := c.closed
+	c.mu.RUnlock()
+	if closed {
+		return nil, ErrConversationClosed
+	}
+	if c.compositionStage == nil {
+		return nil, errors.New("RunTeamMember: the conversation runs no composition (OpenComposition)")
+	}
+	return c.compositionStage.RunTeamMember(c.withConversationState(ctx), job)
 }
 
 // ForTeamMember has a message reach the member with an ID, "worker-2", of a team that waits

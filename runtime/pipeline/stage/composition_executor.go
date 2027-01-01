@@ -339,6 +339,16 @@ type CompositionExecutorDeps struct {
 	// process, and with the run while the team waits for a decision.
 	TeamConversations teamhost.Conversations
 
+	// TeamHost, when set, has the members of teams run on instances of its own
+	// (CompositionStage.RunTeamMember). A team step then waits, as a step does that
+	// StepExecutor runs elsewhere, until the team has ended. It needs a TeamBoard and
+	// TeamConversations that the instances share. Nil runs the members in this process.
+	TeamHost teamhost.Host
+
+	// PackDigest tells the pack from another version of it. An instance with another
+	// digest, or none, refuses to run a member of a TeamHost's team.
+	PackDigest string
+
 	// ToolCallRecorder, when set, is told of every tool call a step runs: a
 	// tool step's call, and each call an agent step's provider stage counts.
 	// The enclosing workflow's tool-call limit counts them, as it counts the
@@ -360,7 +370,8 @@ type CompositionExecutorDeps struct {
 	// carries of the steps: the files their calls present
 	// (types.MetaPresentedOutputs) and what their model calls cost. Nil in an
 	// executor a host builds with NewCompositionStepExecutor.
-	collected *turnCollector
+	composition string // the name of the composition, in its stage
+	collected   *turnCollector
 
 	// spend, set by the composition stage, is what the conversation has cost, this
 	// run's steps included: ToolPolicy.MaxCostUSD bounds it. Nil in an executor a host

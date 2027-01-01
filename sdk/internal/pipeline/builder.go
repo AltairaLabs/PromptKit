@@ -476,6 +476,12 @@ type Config struct {
 	// that runs this composition instead of an LLM ProviderStage (RFC 0010).
 	ActiveComposition *composition.Composition
 
+	// OnComposition, when set, is given the stage that runs ActiveComposition.
+	OnComposition func(*stage.CompositionStage)
+
+	// PackDigest tells the pack from another version of it.
+	PackDigest string
+
 	// StepHookRegistry gives each composition prompt/agent step the hooks it
 	// runs for its prompt task: the host's with that prompt's validators
 	// (stage.CompositionExecutorDeps.StepHookRegistry). Nil: HookRegistry.
@@ -1098,17 +1104,21 @@ func buildCompositionStages(cfg *Config, turnState *stage.TurnState) []stage.Sta
 		// A step's provider that goes silent is cut off after the
 		// conversation's idle timeout, as the turn's own would be (#3047).
 		IdleTimeout: cfg.IdleTimeout,
+		PackDigest:  cfg.PackDigest,
 	}
 	if t := cfg.Team; t != nil {
 		deps.TeamBoard, deps.TeamPrompt, deps.TeamTools = t.Board, t.Prompt, t.Tools
 		deps.TeamReply, deps.TeamMessage = t.Reply, t.Message
-		deps.TeamConversations = t.Conversations
+		deps.TeamConversations, deps.TeamHost = t.Conversations, t.Host
 	}
 	name := cfg.CompositionName
 	if name == "" {
 		name = "composition"
 	}
 	cs := stage.NewCompositionStageWithRecorder(name, cfg.ActiveComposition, deps, stage.NewCompositionRecorder())
+	if cfg.OnComposition != nil {
+		cfg.OnComposition(cs)
+	}
 	return []stage.Stage{cs}
 }
 
@@ -1367,4 +1377,5 @@ type TeamConfig struct {
 	Message func(ctx context.Context, m *stage.TeamMessage) ([]types.ContentPart, error)
 
 	Conversations teamhost.Conversations
+	Host          teamhost.Host
 }

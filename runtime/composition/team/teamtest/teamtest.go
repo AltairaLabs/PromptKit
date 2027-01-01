@@ -42,6 +42,7 @@ const (
 	secondID = "worker-2"
 	someTask = "Check the disk."
 	someTool = "remove"
+	callKey  = "key-1" // of a held call
 )
 
 var someMessage = json.RawMessage(`"Check the disk too."`)
@@ -348,7 +349,7 @@ func checkHeldCall(t *testing.T, b team.Board) {
 	p := running(t, b, 1)
 	args := json.RawMessage(`{"path":"/secret"}`)
 	call := p.do(team.Command{Kind: team.DoCalls, Member: workerID, Calls: []team.Call{
-		{Tool: someTool, Status: team.CallHeld, Args: args},
+		{Tool: someTool, Status: team.CallHeld, Args: args, CallKey: callKey},
 	}}).Calls[0]
 	p.do(team.Command{Kind: team.DoPause, Member: workerID})
 	held, err := b.Held(t.Context(), p.id)
@@ -357,6 +358,7 @@ func checkHeldCall(t *testing.T, b team.Board) {
 	}
 	same(t, "held", held[0].Call.ID, call)
 	same(t, "its arguments", string(held[0].Call.Args), string(args))
+	same(t, "its key", held[0].Call.CallKey, callKey)
 	p.do(team.Command{Kind: team.DoDecide, Target: call, Decision: &team.Decision{}})
 	events := p.start(workerID).Delivery.Events
 	if len(events) != 1 || events[0].Call == nil || events[0].Call.Status != team.CallApproved ||
@@ -594,13 +596,16 @@ func checkProposal(t *testing.T, b team.Board) {
 	same(t, "number of the second", res.Proposal, 1+1)
 	p.do(team.Command{Kind: team.DoGone, Member: leadID, Number: 1})
 	same(t, "proposal", p.start(leadID).Delivery.Proposal, &team.Proposal{Number: 1 + 1, Output: output})
-	p.do(team.Command{Kind: team.DoGate, Member: leadID, Gate: team.GateHeld})
+	p.do(team.Command{Kind: team.DoGate, Member: leadID, Gate: team.GateHeld,
+		Calls: []team.Call{{Tool: someTool, CallKey: callKey}}})
 	held, err := b.Held(t.Context(), p.id)
 	if err != nil {
 		t.Fatalf("Held: %v", err)
 	}
 	same(t, "held", held, []team.HeldCall{{
-		Member: leadID, Call: team.Call{Status: team.CallHeld, Args: output}, Gate: true, Proposal: 1 + 1,
+		Member: leadID, Call: team.Call{
+			Tool: someTool, CallKey: callKey, Status: team.CallHeld, Args: output,
+		}, Gate: true, Proposal: 1 + 1,
 	}})
 	p.do(team.Command{Kind: team.DoPause, Member: leadID})
 	p.do(team.Command{Kind: team.DoDecide, Decision: &team.Decision{}})

@@ -38,7 +38,7 @@ type CompositionStage struct {
 // NewCompositionStage builds a CompositionStage from a composition spec and the
 // runtime collaborators its steps need.
 func NewCompositionStage(name string, comp *composition.Composition, deps CompositionExecutorDeps) *CompositionStage {
-	deps.collected = &turnCollector{}
+	deps.collected, deps.composition = &turnCollector{}, name
 	return &CompositionStage{
 		name:      name,
 		comp:      comp,
@@ -74,7 +74,7 @@ func NewCompositionStageWithRecorder(
 		// a nil Recorder: the engine would call it.
 		return NewCompositionStage(name, comp, deps)
 	}
-	deps.collected, deps.recorder = &turnCollector{}, rec
+	deps.collected, deps.recorder, deps.composition = &turnCollector{}, rec, name
 	return &CompositionStage{
 		name:      name,
 		comp:      comp,
@@ -295,6 +295,7 @@ func (t *compositionTurn) execute(run *compositionRun, before []StreamElement) (
 	*compositionRun, []StreamElement, json.RawMessage, *runWaits, error,
 ) {
 	result, waits, err := t.stage.execute(t.ctx, run)
+	run.endOverdue(t.ctx, &t.stage.deps)
 	for err == nil && waits != nil {
 		next, holdErr := t.refuseUnheld(run, waits.calls)
 		if holdErr != nil {
@@ -306,6 +307,7 @@ func (t *compositionTurn) execute(run *compositionRun, before []StreamElement) (
 		before = append(before, run.giveUpCalls(t.ctx, &t.stage.deps, t.held)...)
 		run = next
 		result, waits, err = t.stage.execute(t.ctx, run)
+		run.endOverdue(t.ctx, &t.stage.deps)
 	}
 	return run, before, result, waits, err
 }

@@ -7,6 +7,8 @@
 package pack
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -70,6 +72,8 @@ func Load(path string, opts ...LoadOptions) (*Pack, error) {
 		return nil, err
 	}
 	pack.FilePath = absPath
+	sum := sha256.Sum256(data)
+	pack.Digest = hex.EncodeToString(sum[:])
 
 	// RFC 0019: the schemas of the events its compositions wait for, which are
 	// beside the pack.

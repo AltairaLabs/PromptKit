@@ -65,6 +65,7 @@ type teamMember struct {
 	results    []team.Event    // of its approved calls, which it is to be told
 	stored     bool            // the host's store has had its conversation
 	recalled   bool            // this start is the first one here
+	again      string          // what tells this start from another with the same Job
 }
 
 func (r *teamRun) newMember(due *team.Due) *teamMember {
@@ -109,7 +110,7 @@ func hostError(ctx context.Context, err error) error {
 // team ends.
 func (m *teamMember) run(ctx context.Context, after int) error {
 	m.number, m.turns = after, 0
-	res, err := m.apply(ctx, "start", &team.Command{Kind: team.DoStart})
+	res, err := m.apply(ctx, "start"+m.again, &team.Command{Kind: team.DoStart})
 	if err != nil || res.Refused != "" {
 		return err // it has nothing to do any more
 	}
@@ -352,7 +353,10 @@ func (m *teamMember) gate(ctx context.Context, approved bool) (*types.Message, e
 		call.Member = m.id
 		call.Pending.Member, call.Pending.Step = m.id, r.attempt.Step.ID
 		r.wait(call)
-		if _, err = m.apply(ctx, "gate", &team.Command{Kind: team.DoGate, Gate: team.GateHeld}); err == nil {
+		if _, err = m.apply(ctx, "gate", &team.Command{
+			Kind: team.DoGate, Gate: team.GateHeld,
+			Calls: []team.Call{{Tool: call.Pending.ToolName, CallKey: call.Pending.CallKey}},
+		}); err == nil {
 			err = errGateHeld
 		}
 		return nil, err
@@ -378,7 +382,7 @@ func (m *teamMember) judge(ctx context.Context, verdict *gateVerdict, err error)
 		return nil, err
 	case err != nil:
 		r.cause("", err)
-		cmd.Gate, cmd.Reason = team.GateError, err.Error()
+		cmd.Gate, cmd.Reason, cmd.Cause = team.GateError, err.Error(), causeOf(err)
 		if errors.As(err, &final) && final.NonRetryable() {
 			cmd.Gate = team.GateDenied
 		}
@@ -465,7 +469,12 @@ func (m *teamMember) take(ctx context.Context, e *team.Event, news *teamNews) (*
 	if e.Kind == team.EventGate { // it did not pass: what was said with the output is void
 		m.said = ""
 	}
-	news.Events = append(news.Events, *e)
+	told := *e
+	if told.Call != nil && told.Call.CallKey != "" { // the host's
+		call := *told.Call
+		call.CallKey, told.Call = "", &call
+	}
+	news.Events = append(news.Events, told)
 	return nil, nil //nolint:nilnil // it is in news
 }
 
@@ -724,7 +733,7 @@ func (c *memberCalls) Ended(ctx context.Context, id string, end CallEnd) error {
 		made := c.made[id]
 		c.held = append(c.held, memberHeld{teamCall: id, callID: made.ID, tool: made.Name})
 		c.mu.Unlock()
-		call.Args = types.NormalizeRawMessage(made.Args)
+		call.Args, call.CallKey = types.NormalizeRawMessage(made.Args), made.Origin.CallKey
 	}
 	_, err := c.member.apply(ctx, id+"-"+string(end), &team.Command{Kind: team.DoCalls, Calls: []team.Call{call}})
 	return err

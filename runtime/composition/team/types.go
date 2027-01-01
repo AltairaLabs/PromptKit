@@ -188,6 +188,9 @@ type Call struct {
 	// Args are kept for a held call, which has to run once it is approved. Other members
 	// are not shown them.
 	Args json.RawMessage `json:"args,omitempty"`
+	// CallKey is a held call's tools.CallOrigin.CallKey. A host that raised an approval as
+	// the call was made can match it with the call on the board by this.
+	CallKey string `json:"call_key,omitempty"`
 }
 
 // EventKind is why a member has something waiting.
@@ -246,6 +249,18 @@ type End struct {
 	Kind   EndKind         `json:"kind"`
 	Output json.RawMessage `json:"output,omitempty"`
 	Reason string          `json:"reason,omitempty"`
+	// Cause is what kind of error ended it, when that decides what the step does next.
+	Cause *Cause `json:"cause,omitempty"`
+}
+
+// Cause is what an error was, beside its words, for whoever takes up the team's end: it can be
+// another process than the one that had the error.
+type Cause struct {
+	// Final is an error that another attempt at the step would only repeat.
+	Final bool `json:"final,omitempty"`
+	// Budget is a limit that was reached, and Limit its name.
+	Budget bool   `json:"budget,omitempty"`
+	Limit  string `json:"limit,omitempty"`
 }
 
 // Due is something a host has to see to: start Member, or, with Run, have the composition

@@ -69,6 +69,8 @@ type compositionRun struct {
 	// Begun are those of Deadlines that were run, or given to the host. The others were
 	// only come to, as when the run had been stopped.
 	Begun map[string]bool `json:"begun,omitempty"`
+	// Overdue are the attempts at teams that timed out, and whose team is still to be ended.
+	Overdue []string `json:"overdue,omitempty"`
 
 	comp    *composition.Composition
 	now     func() time.Time // CompositionExecutorDeps.Now
@@ -392,7 +394,7 @@ func (r *compositionRun) attempt(
 	if r.hasOutcome(a, answered) {
 		a.EndedInTime()
 	}
-	if r.host != nil {
+	if r.host != nil || deps.hostsTeam(a) {
 		return r.askHost(ctx, deps, a, answered)
 	}
 	if r.tooLate(a, answered) {
@@ -402,6 +404,8 @@ func (r *compositionRun) attempt(
 	out, transcript, err := deps.runAttempt(ctx, r, a, answered)
 	var pending *callsPendingError
 	switch {
+	case ctx.Err() != nil && err != nil && !endsRun(err) && !timedOut(ctx, err) && !errors.Is(err, engine.ErrStepPending):
+		// Cut off with the turn: it has no outcome, and a run that is kept has it run again.
 	case !timedOut(ctx, err):
 		r.record(a.Key(), out, transcript, err)
 	case errors.As(err, &pending): // nobody waits for what it came to wait for
@@ -470,8 +474,9 @@ func (r *compositionRun) askHost(
 	ctx context.Context, deps *CompositionExecutorDeps, a *engine.Attempt, answered *waitingCalls,
 ) (json.RawMessage, error) {
 	key := a.Key()
-	// Waiting for an event leaves nothing to lose: it always goes on.
-	req := r.request(deps, a, answered != nil || a.Step.Kind == composition.KindAwaitEvent)
+	// Waiting for an event, or for a team that runs elsewhere, leaves nothing to lose: it
+	// always goes on.
+	req := r.request(deps, a, answered != nil || a.Step.Kind == composition.KindAwaitEvent || deps.hostsTeam(a))
 	waiting := r.waitingStep(req.StepID, req.Attempt)
 	if !r.hand(key, &waiting) {
 		return nil, stepPendingError{unknown: true}
@@ -493,7 +498,17 @@ func (r *compositionRun) askHost(
 		}
 	}
 	r.begin(key)
-	result, err := r.host.ExecuteStep(ctx, req, here.do)
+	inProcess := here.do
+	if deps.hostsTeam(a) {
+		inProcess = func(ctx context.Context) (*steps.Result, error) { return deps.teamElsewhere(ctx, r, a, req) }
+	}
+	var result *steps.Result
+	var err error
+	if r.host != nil {
+		result, err = r.host.ExecuteStep(ctx, req, inProcess)
+	} else {
+		result, err = inProcess(ctx)
+	}
 	if here.slot != nil {
 		here.settleSlot(true) // it ran elsewhere, or is queued to
 		r.clear(key, true)
@@ -1146,10 +1161,18 @@ func endsRun(err error) bool {
 		errors.As(err, new(interruptedError))
 }
 
+// elsewhere reports whether the run has steps that do not end with this execution of it: the
+// host runs them, or has a team of it.
+func (r *compositionRun) elsewhere() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.host != nil || len(r.handed) > 0
+}
+
 // cutShort reports whether err ends an attempt of a run whose steps the host runs
 // without an outcome: the turn was cut off before it had one.
 func (r *compositionRun) cutShort(err error) bool {
-	return r != nil && r.host != nil && !endsRun(err) && !errors.Is(err, engine.ErrStepTimedOut) &&
+	return r != nil && r.elsewhere() && !endsRun(err) && !errors.Is(err, engine.ErrStepTimedOut) &&
 		(errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded))
 }
 
