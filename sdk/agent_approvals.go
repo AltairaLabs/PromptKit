@@ -927,7 +927,7 @@ func (c *Conversation) interrupted(
 			on := *decided[0].on
 			left = []agentDecision{{on: &on, res: decided[0].res, err: decided[0].err}}
 		}
-		left[0].on.Cost, left[0].on.Answers = cost, append(agent.answers(), storedAnswers(taken)...)
+		left[0].on.Cost, left[0].on.Answers = cost, agent.answers()
 		return left, why
 	}
 	info := turn.holdCalls(waits, cost)

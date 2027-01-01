@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -474,7 +475,7 @@ func (c *Conversation) Resume(ctx context.Context) (*Response, error) {
 	if err := c.validateSendState(); err != nil {
 		return nil, err
 	}
-	history, err := c.settlementHistory(ctx)
+	history, err := c.heldHistory(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -488,15 +489,16 @@ func (c *Conversation) Resume(ctx context.Context) (*Response, error) {
 	c.refreshTools()
 	c.renderAgain()
 
-	toolMsgs, err := c.buildToolResultMessagesFrom(ctx, history)
+	given, err := c.buildToolResultMessagesFrom(ctx, history)
 	if err != nil {
 		return nil, err
 	}
 
 	// Inject tool results into session history and re-execute
 	c.startingExecution()
-	result, err := c.unarySession.ResumeWithToolResults(c.withConversationState(ctx), toolMsgs)
+	result, err := c.unarySession.ResumeWithToolResults(c.withConversationState(ctx), given.messages)
 	if err != nil {
+		c.giveBack(given)
 		return nil, fmt.Errorf("resume failed: %w", c.wrapTurnError(err))
 	}
 
@@ -547,19 +549,20 @@ func (c *Conversation) ResumeStream(ctx context.Context) <-chan StreamChunk {
 			sendFinalErrorChunk(ctx, ch, StreamChunk{Error: err})
 			return
 		}
-		history, err := c.settlementHistory(ctx)
+		history, err := c.heldHistory(ctx)
 		if err != nil {
 			sendFinalErrorChunk(ctx, ch, StreamChunk{Error: err})
 			return
 		}
-		toolMsgs, ended := c.resumedMessages(ctx, history, startTime, ch)
+		given, ended := c.resumedMessages(ctx, history, startTime, ch)
 		if ended {
 			return
 		}
 
 		c.startingExecution()
-		streamCh, err := c.unarySession.ResumeStreamWithToolResults(c.withConversationState(ctx), toolMsgs)
+		streamCh, err := c.unarySession.ResumeStreamWithToolResults(c.withConversationState(ctx), given.messages)
 		if err != nil {
+			c.giveBack(given)
 			sendFinalErrorChunk(ctx, ch, StreamChunk{Error: fmt.Errorf("resume stream failed: %w", c.wrapTurnError(err))})
 			return
 		}
@@ -568,6 +571,7 @@ func (c *Conversation) ResumeStream(ctx context.Context) <-chan StreamChunk {
 		// before it suspended.
 		state := &streamState{round: turnProviderCalls(history)}
 		if err := c.processAndFinalizeStreamWithState(ctx, streamCh, ch, startTime, state); err != nil {
+			c.giveBack(given)
 			sendFinalErrorChunk(ctx, ch, errorChunk(err))
 			return
 		}
@@ -586,18 +590,18 @@ func (c *Conversation) ResumeStream(ctx context.Context) <-chan StreamChunk {
 // over: an agent waits still, or there is nothing to go on with.
 func (c *Conversation) resumedMessages(
 	ctx context.Context, history []types.Message, startTime time.Time, ch chan<- StreamChunk,
-) (toolMsgs []types.Message, ended bool) {
+) (given givenAnswers, ended bool) {
 	if c.streamAgents(ctx, history, startTime, ch) {
-		return nil, true
+		return given, true
 	}
 	c.selectHeldTurnSkills(ctx, history)
 	c.refreshTools()
 	c.renderAgain()
-	toolMsgs, err := c.buildToolResultMessagesFrom(ctx, history)
+	given, err := c.buildToolResultMessagesFrom(ctx, history)
 	if err != nil {
 		sendFinalErrorChunk(ctx, ch, StreamChunk{Error: err})
 	}
-	return toolMsgs, err != nil
+	return given, err != nil
 }
 
 // buildToolResultMessagesFrom pops all resolved tool results and builds
@@ -606,13 +610,13 @@ func (c *Conversation) resumedMessages(
 // each resolution.
 func (c *Conversation) buildToolResultMessagesFrom(
 	ctx context.Context, history []types.Message,
-) ([]types.Message, error) {
+) (given givenAnswers, err error) {
 	resolutions := c.takeSettlement(history)
 	if len(resolutions) == 0 {
 		if canResumeAsIs(history) {
-			return nil, nil
+			return given, nil
 		}
-		return nil, fmt.Errorf("no resolved tool results to resume with")
+		return given, fmt.Errorf("no resolved tool results to resume with")
 	}
 	defer c.releaseTaken(resolutions)
 	calls := callsIn(history)
@@ -624,18 +628,28 @@ func (c *Conversation) buildToolResultMessagesFrom(
 	for _, res := range resolutions {
 		toolMsgs = append(toolMsgs, answerMessage(history, res, c.resumeResult(ctx, calls, res)))
 	}
+	first := c.givenFirst(resolutions)
 	c.settled(resolutions)
 
-	c.emitClientToolResolvedEvents(resolutions)
+	c.emitClientToolResolvedEvents(first)
 
-	return toolMsgs, nil
+	return givenAnswers{resolutions, toolMsgs}, nil
 }
 
-// canResumeAsIs reports whether the paused composition that history ends in can go on
-// without an answer to a call: it waits for steps, whose events or host are asked again,
-// it was cut short with every call answered, or a step of it has timed out.
+// givenFirst are those of resolutions that no earlier attempt was to give the model.
+func (c *Conversation) givenFirst(resolutions []*sdktools.ToolResolution) []*sdktools.ToolResolution {
+	c.settledMu.Lock()
+	defer c.settledMu.Unlock()
+	return slices.DeleteFunc(slices.Clone(resolutions), func(res *sdktools.ToolResolution) bool {
+		return c.prepared[res].again
+	})
+}
+
+// canResumeAsIs reports whether the turn that history ends in can go on without an answer to a
+// call. It was cut short with every call answered, or it is a paused composition that waits for
+// steps, whose events or host are asked again, or a step of which has timed out.
 func canResumeAsIs(history []types.Message) bool {
-	return pausedOnComposition(history) &&
+	return cutShort(history) || pausedOnComposition(history) &&
 		(len(waitingSteps(history)) > 0 || !unansweredCalls(history) || stepTimedOut(history))
 }
 
@@ -996,7 +1010,7 @@ func unansweredResolutions(
 			logger.Debug("dropping a second answer for a tool call", "call_id", res.ID)
 			continue
 		}
-		if len(made) > 0 && !made[res.ID] {
+		if made != nil && !made[res.ID] {
 			logger.Warn("dropping an answer for a call the suspended turn did not make", "call_id", res.ID)
 			continue
 		}
@@ -1103,6 +1117,16 @@ func (c *Conversation) settlementHistory(ctx context.Context) ([]types.Message, 
 		return nil, fmt.Errorf("failed to read the conversation history: %w", err)
 	}
 	return history, nil
+}
+
+// heldHistory is settlementHistory for a Continue or Resume, without the partial reply of an
+// earlier attempt that was cut short: the model is not shown it, and is asked again.
+func (c *Conversation) heldHistory(ctx context.Context) ([]types.Message, error) {
+	history, err := c.settlementHistory(ctx)
+	for n := len(history); n > 0 && history[n-1].Role == roleAssistant && history[n-1].IsInterrupted(); n-- {
+		history = history[:n-1]
+	}
+	return history, err
 }
 
 // callsIn returns a function that maps each call the last assistant message in

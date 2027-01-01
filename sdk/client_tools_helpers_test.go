@@ -13,5 +13,6 @@ func (c *Conversation) buildToolResultMessages(ctx context.Context) ([]types.Mes
 	if err != nil {
 		return nil, err
 	}
-	return c.buildToolResultMessagesFrom(ctx, history)
+	given, err := c.buildToolResultMessagesFrom(ctx, history)
+	return given.messages, err
 }

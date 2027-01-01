@@ -25,6 +25,9 @@ type preparedAnswer struct {
 	release func()
 	confirm func()
 	taken   bool
+	// again marks the result of an answer that the model was to be given before, in an attempt
+	// that failed (giveBack).
+	again bool
 }
 
 // The AG-UI adapter settles answers through clienttool.SettlerOf, which keeps
