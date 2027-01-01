@@ -15,7 +15,7 @@ The model is scripted, so these cost nothing. For a real one, set its API key an
 go run . -shops 20 -model claude-haiku-5-5 -max-cost 0.25
 ```
 
-`-max-cost` is in USD, and bounds the whole team. Redis runs inside the example, unless you name one with `-redis localhost:6379`.
+`-max-cost` is in USD, and bounds the whole team. This run costs around two cents. Redis runs inside the example, unless you name one with `-redis localhost:6379`.
 
 ## What happens
 

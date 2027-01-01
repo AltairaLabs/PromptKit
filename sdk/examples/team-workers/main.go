@@ -27,7 +27,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -258,6 +257,23 @@ func (c *config) startWorker(ctx context.Context) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
+// standing is how many facts there are but for those that were withdrawn: a model corrects itself.
+// Each counter has one shop, so one with two facts that stand has gone wrong.
+func standing(posts []team.Post) (int, error) {
+	by := map[string]bool{}
+	for i := range posts {
+		who := posts[i].Author.ID
+		switch {
+		case posts[i].Withdrawn:
+			continue
+		case by[who]:
+			return 0, fmt.Errorf("%s has two facts on the board", who)
+		}
+		by[who] = true
+	}
+	return len(by), nil
+}
+
 // read completes the result with what the run and the board have.
 func (r *result) read(ctx context.Context, out io.Writer, resp *sdk.Response, s store, board team.Board, id string) error {
 	var output struct{ Shops int }
@@ -268,19 +284,15 @@ func (r *result) read(ctx context.Context, out io.Writer, resp *sdk.Response, s 
 	if err != nil {
 		return err
 	}
-	seen := map[string]bool{}
-	for i := range posts {
-		shop, _, _ := strings.Cut(posts[i].Body, " has ")
-		if seen[shop] {
-			return fmt.Errorf("%s is on the board twice", shop)
-		}
-		seen[shop] = true
+	facts, err := standing(posts)
+	if err != nil {
+		return err
 	}
 	entries, err := s.Load(ctx, id, 0)
 	if err != nil {
 		return err
 	}
-	r.Shops, r.Facts, r.Entries, r.Cost = output.Shops, len(seen), len(entries), resp.Cost()
+	r.Shops, r.Facts, r.Entries, r.Cost = output.Shops, facts, len(entries), resp.Cost()
 	if r.Counts, err = s.db.Get(ctx, countsKey).Int(); err != nil {
 		return err
 	}
