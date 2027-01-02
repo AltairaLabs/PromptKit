@@ -11,7 +11,8 @@
 //	{"predictions":[{"embeddings":{"values":[…],"statistics":{"token_count":N}}}]}
 //
 // so it needs its own provider type rather than a transport-level rewrite of an
-// OpenAI body (#1301).
+// OpenAI body (#1301). Gemini's embedding models after gemini-embedding-001 have
+// :embedContent in place of :predict, which takes one text.
 //
 // Authentication is a GCP OAuth2 bearer token applied by the HTTP client's
 // transport (see providers.ResolveEmbeddingTransport with platform "vertex"),
@@ -20,6 +21,7 @@ package vertex
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -35,6 +37,9 @@ const (
 	geckoEmbeddingPrefix  = "textembedding-gecko"
 	geminiEmbeddingPrefix = "gemini-embedding"
 )
+
+// geminiEmbedding001 is the one Gemini embedding model served by :predict.
+const geminiEmbedding001 = "gemini-embedding-001"
 
 // DefaultModel is Google's current general-purpose text embedding model.
 const DefaultModel = "text-embedding-005"
@@ -165,11 +170,15 @@ const resourcePrefix = "projects/"
 // POST /v1/{name}:predict on the base URL's host, as Vertex documents for
 // both.
 func (p *EmbeddingProvider) predictURL(model string) string {
+	return p.methodURL(model, ":predict")
+}
+
+func (p *EmbeddingProvider) methodURL(model, method string) string {
 	base := strings.TrimSuffix(p.BaseURL, "/")
 	if strings.HasPrefix(model, resourcePrefix) {
-		return apiRoot(base) + "/" + model + ":predict"
+		return apiRoot(base) + "/" + model + method
 	}
-	return base + "/" + model + ":predict"
+	return base + "/" + model + method
 }
 
 // apiVersionSegment matches a Vertex API version path segment: v1, v1beta1,
@@ -242,6 +251,66 @@ type predictResponse struct {
 	} `json:"predictions"`
 }
 
+type embedContentRequest struct {
+	Content              embedContent `json:"content"`
+	TaskType             string       `json:"taskType,omitempty"`
+	OutputDimensionality int          `json:"outputDimensionality,omitempty"`
+}
+
+type embedContent struct {
+	Parts []embedContentPart `json:"parts"`
+}
+
+type embedContentPart struct {
+	Text string `json:"text"`
+}
+
+type embedContentResponse struct {
+	Embedding struct {
+		Values []float32 `json:"values"`
+	} `json:"embedding"`
+	Usage struct {
+		Tokens int `json:"promptTokenCount"`
+	} `json:"usageMetadata"`
+}
+
+// embedContents embeds each text with a request of its own, all that :embedContent takes.
+func (p *EmbeddingProvider) embedContents(
+	ctx context.Context, texts []string, model string,
+) (providers.EmbeddingResponse, error) {
+	start := time.Now()
+	out := providers.EmbeddingResponse{Model: model, Usage: &providers.EmbeddingUsage{}}
+	for _, text := range texts {
+		request := embedContentRequest{
+			Content: embedContent{Parts: []embedContentPart{{Text: text}}}, TaskType: p.taskType,
+		}
+		if p.dimsExplicit {
+			request.OutputDimensionality = p.Dimensions
+		}
+		body, err := providers.MarshalRequest(request)
+		if err != nil {
+			return providers.EmbeddingResponse{}, err
+		}
+		raw, err := p.DoEmbeddingRequest(ctx, providers.HTTPRequestConfig{
+			URL: p.methodURL(model, ":embedContent"), Body: body,
+		})
+		if err != nil {
+			return providers.EmbeddingResponse{}, err
+		}
+		var resp embedContentResponse
+		if err := providers.UnmarshalResponse(raw, &resp); err != nil {
+			return providers.EmbeddingResponse{}, err
+		}
+		if len(resp.Embedding.Values) == 0 {
+			return providers.EmbeddingResponse{}, errors.New("vertex returned no embedding")
+		}
+		out.Embeddings = append(out.Embeddings, resp.Embedding.Values)
+		out.Usage.TotalTokens += resp.Usage.Tokens
+	}
+	providers.LogEmbeddingRequestWithTokens("Vertex", model, len(texts), out.Usage.TotalTokens, start)
+	return out, nil
+}
+
 // Embed generates embeddings for the given texts.
 func (p *EmbeddingProvider) Embed(
 	ctx context.Context, req providers.EmbeddingRequest,
@@ -254,6 +323,9 @@ func (p *EmbeddingProvider) embedTexts(
 ) (providers.EmbeddingResponse, error) {
 	if err := checkResourceName(model); err != nil {
 		return providers.EmbeddingResponse{}, err
+	}
+	if id := modelID(model); strings.HasPrefix(id, geminiEmbeddingPrefix) && !strings.HasPrefix(id, geminiEmbedding001) {
+		return p.embedContents(ctx, texts, model)
 	}
 	start := time.Now()
 

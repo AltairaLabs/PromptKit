@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
@@ -25,7 +26,7 @@ func TestExplicitCaching_Vertex_Live(t *testing.T) {
 	project := os.Getenv("VERTEX_PROJECT")
 	region := os.Getenv("VERTEX_REGION")
 	if region == "" {
-		region = "us-central1"
+		region = "global"
 	}
 
 	ctx := context.Background()
@@ -35,7 +36,7 @@ func TestExplicitCaching_Vertex_Live(t *testing.T) {
 	}
 
 	provider, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
-		ID: "live-vertex-gemini", Type: "gemini", Model: "gemini-2.5-flash",
+		ID: "live-vertex-gemini", Type: "gemini", Model: "gemini-3.5-flash",
 		Platform:         "vertex",
 		PlatformConfig:   &providers.PlatformConfig{Type: "vertex", Region: region, Project: project},
 		Credential:       cred,
@@ -54,7 +55,7 @@ func TestExplicitCaching_Vertex_Live(t *testing.T) {
 
 	for round := 1; round <= 2; round++ {
 		resp, err := tp.Predict(ctx, providers.PredictionRequest{
-			System:   bigSystem,
+			System:   strings.Repeat(bigSystem, 4), // the model caches from 4096 tokens
 			Messages: []types.Message{{Role: "user", Content: "Reply with the single word OK."}},
 		})
 		if err != nil {
@@ -76,7 +77,7 @@ func TestExplicitCaching_Vertex_Live(t *testing.T) {
 		wantCalls bool
 	}{{"required", true}, {"none", false}} {
 		resp, calls, err := tp.PredictWithTools(ctx, providers.PredictionRequest{
-			System:   bigSystem,
+			System:   strings.Repeat(bigSystem, 4), // the model caches from 4096 tokens
 			Messages: []types.Message{{Role: "user", Content: "Reply with the single word OK."}},
 		}, tools, tc.choice)
 		if err != nil {
@@ -99,7 +100,7 @@ func TestExplicitCaching_Vertex_Live(t *testing.T) {
 		{Name: "get_status", Description: "Get the build status", InputSchema: json.RawMessage(`{"type":"object","properties":{}}`)},
 	})
 	resp, calls, err := tp.PredictWithTools(ctx, providers.PredictionRequest{
-		System:   bigSystem,
+		System:   strings.Repeat(bigSystem, 4), // the model caches from 4096 tokens
 		Messages: []types.Message{{Role: "user", Content: "What is the weather in Paris right now?"}},
 	}, twoTools, "get_status")
 	if err != nil {

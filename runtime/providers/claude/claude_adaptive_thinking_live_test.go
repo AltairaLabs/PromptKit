@@ -33,7 +33,6 @@ func TestClaude_ThinkingShapePerGeneration_Live(t *testing.T) {
 		{"claude-sonnet-5", thinkingTypeAdaptive},
 		{"claude-opus-5", thinkingTypeAdaptive},
 		{"claude-sonnet-4-6", thinkingTypeAdaptive},
-		{"claude-sonnet-4-5", thinkingTypeEnabled},
 		{"claude-haiku-4-5", thinkingTypeEnabled},
 	}
 

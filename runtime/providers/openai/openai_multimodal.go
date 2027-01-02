@@ -124,6 +124,13 @@ func (p *Provider) convertMessageToOpenAI(ctx context.Context, msg types.Message
 		}
 	}
 
+	// One text says the same as a string. Google's server for the open models cuts its reply
+	// short when it is a list.
+	if p.platform == vertexPlatform && len(contentParts) == 1 {
+		if text := getTextFromPart(contentParts[0]); text != "" {
+			return openAIMessage{Role: msg.Role, Content: text}, nil
+		}
+	}
 	return openAIMessage{
 		Role:    msg.Role,
 		Content: contentParts,

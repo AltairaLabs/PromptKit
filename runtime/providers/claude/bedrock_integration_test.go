@@ -31,7 +31,7 @@ func hasAWSCredentials() bool {
 //
 // Configuration via environment variables:
 //   - AWS_REGION: AWS region (default: us-east-1)
-//   - BEDROCK_MODEL: override the Bedrock model ID (default: mapped from claude-3-5-haiku-20241022)
+//   - BEDROCK_MODEL: override the Bedrock model ID (default: the US profile of Haiku 5.5)
 func bedrockTestProvider(t *testing.T) *Provider {
 	t.Helper()
 
@@ -53,12 +53,7 @@ func bedrockTestProvider(t *testing.T) *Provider {
 	// Allow override via BEDROCK_MODEL for accounts that require inference profile IDs
 	bedrockModel := os.Getenv("BEDROCK_MODEL")
 	if bedrockModel == "" {
-		model := "claude-3-5-haiku-20241022"
-		var ok bool
-		bedrockModel, ok = credentials.BedrockModelMapping[model]
-		if !ok {
-			t.Fatalf("model %q not found in BedrockModelMapping", model)
-		}
+		bedrockModel = "us.anthropic.claude-haiku-5-5"
 	}
 
 	baseURL := credentials.BedrockEndpoint(region)

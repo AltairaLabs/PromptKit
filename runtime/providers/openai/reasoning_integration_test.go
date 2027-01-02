@@ -29,7 +29,7 @@ func TestOpenAI_Reasoning_Live(t *testing.T) {
 
 	model := os.Getenv("OPENAI_REASONING_MODEL")
 	if model == "" {
-		model = "o4-mini"
+		model = "gpt-5.4-mini"
 	}
 
 	provider := NewProviderWithConfig(
@@ -94,7 +94,7 @@ func newOpenAIThinkingTool(t *testing.T) *ToolProvider {
 	}
 	model := os.Getenv("OPENAI_REASONING_MODEL")
 	if model == "" {
-		model = "o4-mini"
+		model = "gpt-5.4-mini"
 	}
 	return NewToolProvider("openai-reasoning", model, "https://api.openai.com/v1",
 		providers.ProviderDefaults{MaxTokens: 4096}, false,

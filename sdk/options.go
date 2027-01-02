@@ -928,7 +928,7 @@ func WithPlatformEndpoint(endpoint string) PlatformOption {
 // credential chain.
 //
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
-//	    sdk.WithBedrock("us-west-2", "claude", "claude-sonnet-4-20250514",
+//	    sdk.WithBedrock("us-west-2", "claude", "us.anthropic.claude-sonnet-5-5",
 //	        sdk.WithAWSRoleARN("arn:aws:iam::123456789012:role/BedrockAccess"),
 //	    ),
 //	)
@@ -943,7 +943,7 @@ func WithAWSRoleARN(arn string) PlatformOption {
 // ~/.aws/credentials or ~/.aws/config.
 //
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
-//	    sdk.WithBedrock("us-west-2", "claude", "claude-sonnet-4-20250514",
+//	    sdk.WithBedrock("us-west-2", "claude", "us.anthropic.claude-sonnet-5-5",
 //	        sdk.WithAWSProfile("bedrock-prod"),
 //	    ),
 //	)
@@ -958,7 +958,7 @@ func WithAWSProfile(profile string) PlatformOption {
 // Application Default Credentials.
 //
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
-//	    sdk.WithVertex("us-central1", "my-project", "gemini", "gemini-2.0-flash",
+//	    sdk.WithVertex("global", "my-project", "gemini", "gemini-3.5-flash",
 //	        sdk.WithGCPServiceAccount("/path/to/service-account.json"),
 //	    ),
 //	)
@@ -1004,11 +1004,12 @@ func WithAzureClientSecret(tenantID, clientID, secret string) PlatformOption {
 
 // WithBedrock configures AWS Bedrock as the hosting platform.
 // The providerType specifies the provider factory (e.g., "claude", "openai")
-// and model is the model identifier. This uses the AWS SDK default credential
+// and model is the Bedrock model ID, or the ID of an inference profile, which
+// current Claude models need. This uses the AWS SDK default credential
 // chain (IRSA, instance profile, env vars).
 //
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
-//	    sdk.WithBedrock("us-west-2", "claude", "claude-sonnet-4-20250514"),
+//	    sdk.WithBedrock("us-west-2", "claude", "us.anthropic.claude-sonnet-5-5"),
 //	)
 func WithBedrock(region, providerType, model string, opts ...PlatformOption) Option {
 	return func(c *config) error {
@@ -1032,7 +1033,7 @@ func WithBedrock(region, providerType, model string, opts ...PlatformOption) Opt
 // (Workload Identity, gcloud auth, etc.).
 //
 //	conv, _ := sdk.Open("./chat.pack.json", "assistant",
-//	    sdk.WithVertex("us-central1", "my-project", "gemini", "gemini-2.0-flash"),
+//	    sdk.WithVertex("global", "my-project", "gemini", "gemini-3.5-flash"),
 //	)
 func WithVertex(region, project, providerType, model string, opts ...PlatformOption) Option {
 	return func(c *config) error {

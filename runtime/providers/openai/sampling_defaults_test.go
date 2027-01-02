@@ -31,20 +31,20 @@ func TestFirstRequest_SamplingByModel(t *testing.T) {
 		declared      []string
 		want          map[string]any
 	}{
-		"gpt-5":             {"gpt-5", "", "", nil, nil},
-		"gpt-5 snapshot":    {"gpt-5-2025-08-07", "", "", nil, nil},
-		"gpt-5.1":           {"gpt-5.1", "", "", nil, both},
-		"gpt-5.4-mini":      {"gpt-5.4-mini", "", "", nil, both},
-		"gpt-5.5":           {"gpt-5.5", "", "", nil, nil},
-		"the SDK's default": {"gpt-5.6-terra", "", "", nil, nil},
-		"gpt-6-luna":        {"gpt-6-luna", "", "", nil, nil},
-		"gpt-6.2 snapshot":  {"gpt-6.2-sol-2026-10-01", "", "", nil, nil},
-		"reasoning on":      {"gpt-6-luna", "low", "", nil, nil},
-		"reasoning off":     {"gpt-6-luna", "none", "", nil, both},
-		"reasoning off, chat API, which is not told": {"gpt-6-luna", "none", "completions", nil, nil},
-		"config declares its own":                    {"gpt-6-luna", "", "", []string{"top_p"}, map[string]any{"temperature": 0.5}},
-		"another gpt-6-like name":                    {"gpt-60", "", "", nil, both},
-		"a model it does not know":                   {"gpt-4.1", "", "", nil, both},
+		"gpt-5":                    {"gpt-5", "", "", nil, nil},
+		"gpt-5 snapshot":           {"gpt-5-2025-08-07", "", "", nil, nil},
+		"gpt-5.1":                  {"gpt-5.1", "", "", nil, both},
+		"gpt-5.4-mini":             {"gpt-5.4-mini", "", "", nil, both},
+		"gpt-5.5":                  {"gpt-5.5", "", "", nil, nil},
+		"the SDK's default":        {"gpt-5.6-terra", "", "", nil, nil},
+		"gpt-6-luna":               {"gpt-6-luna", "", "", nil, nil},
+		"gpt-6.2 snapshot":         {"gpt-6.2-sol-2026-10-01", "", "", nil, nil},
+		"reasoning on":             {"gpt-6-luna", "low", "", nil, nil},
+		"reasoning off":            {"gpt-6-luna", "none", "", nil, both},
+		"reasoning off, chat API":  {"gpt-6-luna", "none", "completions", nil, both},
+		"config declares its own":  {"gpt-6-luna", "", "", []string{"top_p"}, map[string]any{"temperature": 0.5}},
+		"another gpt-6-like name":  {"gpt-60", "", "", nil, both},
+		"a model it does not know": {"gpt-4.1", "", "", nil, both},
 	} {
 		t.Run(name, func(t *testing.T) {
 			spec := providers.ProviderSpec{ID: "p", Type: "openai", Model: tc.model, UnsupportedParams: tc.declared,
@@ -81,7 +81,6 @@ func TestFirstRequest_SamplingByModel(t *testing.T) {
 }
 
 // extra_body reaches every request, so reasoning turned off there counts too.
-// It is the only way to say it on Chat Completions.
 func TestSentReasoningEffort(t *testing.T) {
 	off := map[string]any{"reasoning_effort": "none"}
 	offResponses := map[string]any{"reasoning": map[string]any{"effort": "none"}}
@@ -92,7 +91,8 @@ func TestSentReasoningEffort(t *testing.T) {
 		want       string
 	}{
 		"configured":                     {APIModeResponses, "low", nil, "low"},
-		"configured, chat does not send": {APIModeCompletions, "none", nil, ""},
+		"configured, on chat":            {APIModeCompletions, "none", nil, "none"},
+		"extra_body wins on chat":        {APIModeCompletions, "low", off, "none"},
 		"extra_body on chat":             {APIModeCompletions, "", off, "none"},
 		"extra_body on responses":        {APIModeResponses, "", offResponses, "none"},
 		"extra_body wins":                {APIModeResponses, "high", offResponses, "none"},

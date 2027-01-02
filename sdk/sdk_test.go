@@ -685,6 +685,11 @@ func TestPlatformBaseURL(t *testing.T) {
 		assert.Contains(t, url, "publishers/google/models")
 	})
 
+	t.Run("vertex openai", func(t *testing.T) {
+		pc := &platformConfig{platformType: "vertex", region: "global", project: "my-proj"}
+		assert.Equal(t, "https://aiplatform.googleapis.com/v1beta1/projects/my-proj/locations/global/endpoints/openapi",
+			platformBaseURL(pc, "openai"), "the OpenAI-compatible endpoint, as a RuntimeConfig's platform gets")
+	})
 	t.Run("vertex other provider uses generic path", func(t *testing.T) {
 		pc := &platformConfig{platformType: "vertex", region: "us-central1", project: "my-proj"}
 		url := platformBaseURL(pc, "llama")

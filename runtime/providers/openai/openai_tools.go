@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/base"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers/schemaadapt"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -71,10 +72,24 @@ type openAIToolFunction struct {
 	Strict      bool            `json:"strict,omitempty"`
 }
 
+// providerMetaExtraContent is the MessageToolCall.ProviderMetadata key of what an OpenAI-compatible
+// API sent with a tool call and wants back with it, as JSON. Google's put the thought signature
+// of a Gemini call there.
+const providerMetaExtraContent = "openai.extra_content"
+
 type openAIToolCall struct {
 	ID       string             `json:"id"`
 	Type     string             `json:"type"`
 	Function openAIFunctionCall `json:"function"`
+
+	ExtraContent json.RawMessage `json:"extra_content,omitempty"`
+}
+
+// keepExtraContent keeps what came with a tool call, to be sent back with it.
+func keepExtraContent(tc *types.MessageToolCall, extra json.RawMessage) {
+	if len(extra) > 0 && string(extra) != "null" {
+		tc.ProviderMetadata = map[string]string{providerMetaExtraContent: string(extra)}
+	}
 }
 
 type openAIFunctionCall struct {
@@ -355,15 +370,13 @@ func applyStrictToObject(obj map[string]any) {
 }
 
 // useStrictTools returns whether tools should use strict schema mode.
-// Defaults to true; override with additional_config.strict_tools: false.
+// Defaults to true, except on Vertex AI, whose server for open models cuts replies short
+// when a tool is strict. Override with additional_config.strict_tools.
 func (p *ToolProvider) useStrictTools() bool {
-	if p.additionalConfig == nil {
-		return true
-	}
 	if v, ok := p.additionalConfig["strict_tools"].(bool); ok {
 		return v
 	}
-	return true
+	return p.platform != vertexPlatform
 }
 
 // PredictWithTools runs predictWithToolsOnce, retrying without any sampling
@@ -602,8 +615,19 @@ func (p *Provider) convertToolCallsToOpenAI(toolCalls []types.MessageToolCall) [
 				"arguments": replayArgs(tc.Args),
 			},
 		}
+		extra := tc.ProviderMetadata[providerMetaExtraContent]
+		if json.Valid([]byte(extra)) && p.takesExtraContent() {
+			result[i]["extra_content"] = json.RawMessage(extra)
+		}
 	}
 	return result
+}
+
+// takesExtraContent reports whether a tool call may go back with its extra_content. OpenAI's
+// models, wherever they are hosted, refuse a field they do not know, which a conversation
+// begun on another API may hold.
+func (p *Provider) takesExtraContent() bool {
+	return !p.isAzure() && !p.isBedrock() && !base.IsVendorHost(p.baseURL, "openai.com")
 }
 
 // addToolChoiceToRequest adds tool_choice parameter based on the choice string,
@@ -664,6 +688,9 @@ func (p *ToolProvider) parseToolResponse(
 	}
 
 	choice := openaiResp.Choices[0]
+	if reasoning, reply := p.splitReasoning(choice.Message.Content); reply != choice.Message.Content {
+		choice.Message.ReasoningContent, choice.Message.Content = reasoning, reply
+	}
 
 	// Calculate cost breakdown. Route the full wire usage through
 	// costFromUsage (not the CalculateCost wrapper) so reasoning tokens are
@@ -692,11 +719,13 @@ func (p *ToolProvider) parseToolResponse(
 	// Extract tool calls
 	var toolCalls []types.MessageToolCall
 	for _, tc := range choice.Message.ToolCalls {
-		toolCalls = append(toolCalls, types.MessageToolCall{
+		call := types.MessageToolCall{
 			Name: tc.Function.Name,
 			Args: json.RawMessage(tc.Function.Arguments), // Convert string to RawMessage
 			ID:   tc.ID,
-		})
+		}
+		keepExtraContent(&call, tc.ExtraContent)
+		toolCalls = append(toolCalls, call)
 	}
 
 	return resp, toolCalls, nil
@@ -811,17 +840,7 @@ func (p *ToolProvider) predictStreamWithToolsBedrockFallback(
 		close(out)
 		return nil, err
 	}
-	finish := finishStop
-	if len(toolCalls) > 0 {
-		finish = types.FinishReasonToolUse
-	}
-	out <- providers.StreamChunk{
-		Content:      resp.Content,
-		Delta:        resp.Content,
-		ToolCalls:    toolCalls,
-		CostInfo:     resp.CostInfo,
-		FinishReason: &finish,
-	}
+	out <- bedrockChunk(&resp, toolCalls)
 	close(out)
 	return out, nil
 }

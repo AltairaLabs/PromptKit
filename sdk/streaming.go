@@ -547,7 +547,7 @@ func sendFinalErrorChunk(ctx context.Context, ch chan<- StreamChunk, chunk Strea
 // still drain the channel: a normal send while ctx is live, and once it is
 // done one that waits only briefly, so a caller that stopped reading does not
 // leak the goroutine.
-func sendChunkBounded(ctx context.Context, ch chan<- StreamChunk, chunk StreamChunk) {
+func sendChunkBounded[C StreamChunk | streamPkg.Chunk](ctx context.Context, ch chan<- C, chunk C) {
 	if ctx.Err() == nil {
 		select {
 		case ch <- chunk:
@@ -573,8 +573,13 @@ func errorChunk(err error) StreamChunk {
 	return StreamChunk{Error: err}
 }
 
-// sendChunk sends a StreamChunk to outCh, returning immediately if ctx is canceled.
+// sendChunk sends a StreamChunk to outCh, returning immediately if ctx is canceled. Once it
+// is, no chunk is sent: a select takes either way at random, so a caller that reads on would
+// get a reply with pieces missing from its middle.
 func sendChunk(ctx context.Context, outCh chan<- StreamChunk, chunk StreamChunk) {
+	if ctx.Err() != nil {
+		return
+	}
 	select {
 	case outCh <- chunk:
 	case <-ctx.Done():
@@ -841,12 +846,19 @@ func (c *Conversation) StreamRaw(ctx context.Context, message any) (<-chan strea
 				chunk.Done = true
 			}
 
-			select {
-			case ch <- chunk:
-			case <-ctx.Done():
-				// Keep draining Stream so its goroutine sees ctx end and
-				// releases the conversation's turn.
+			switch {
+			case chunk.Error != nil || chunk.Done:
+				// How the stream ended, which a caller that canceled it has to
+				// know too: what it has is not the whole reply.
+				sendChunkBounded(ctx, ch, chunk)
+			case ctx.Err() == nil:
+				select {
+				case ch <- chunk:
+				case <-ctx.Done():
+				}
 			}
+			// Once ctx ends, no other chunk goes out, as in sendChunk. Stream is
+			// drained, so that its goroutine releases the conversation's turn.
 		}
 	}()
 

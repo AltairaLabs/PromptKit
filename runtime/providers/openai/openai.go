@@ -66,6 +66,10 @@ const modelGPT5 = "gpt-5"
 // effortNone is the reasoning_effort that turns reasoning off.
 const effortNone = "none"
 
+// keyReasoningEffort is the effort's name in additional_config, and in a Chat
+// Completions request.
+const keyReasoningEffort = "reasoning_effort"
+
 // samplingNeedsNoReasoning are the GPT families that take temperature and top_p
 // only with reasoning_effort: none. They reason by default, and answer 400 to
 // either parameter when they do. Measured live on 2026-12-23, on both APIs.
@@ -154,7 +158,8 @@ type Provider struct {
 	// When non-nil it is authoritative for multimodal support; when nil the
 	// provider falls back to model-name heuristics.
 	capabilities map[string]bool
-	// reasoningEffort, when non-empty, is sent as reasoning.effort in
+	// reasoningEffort, when non-empty, is sent as reasoning_effort in Chat
+	// Completions requests and as reasoning.effort in
 	// Responses API requests. Accepted values: "minimal", "low", "medium",
 	// "high". Empty means do not emit the field and let OpenAI apply its
 	// model-specific default. Configured via additional_config.reasoning_effort.
@@ -366,6 +371,12 @@ func NewProviderFromConfig(cfg *ProviderConfig) *Provider {
 
 	baseURL := platformBaseURL(cfg)
 	apiMode := getAPIMode(cfg.Model, baseURL, cfg.AdditionalConfig)
+	// Neither Azure OpenAI nor Bedrock OpenAI exposes the Responses API.
+	// Force the legacy Chat Completions path so the request shape matches
+	// what the upstream actually accepts.
+	if cfg.Platform == azurePlatform || cfg.Platform == bedrockPlatform {
+		apiMode = APIModeCompletions
+	}
 	effort := getReasoningEffort(cfg.AdditionalConfig)
 	extraBody := providers.ExtraBody(cfg.ID, cfg.AdditionalConfig)
 	unsupported := defaultUnsupportedParams(cfg, sentReasoningEffort(apiMode, effort, extraBody))
@@ -390,12 +401,6 @@ func NewProviderFromConfig(cfg *ProviderConfig) *Provider {
 		reasoningSummary:  getReasoningSummary(cfg.AdditionalConfig),
 		parallelToolCalls: getParallelToolCalls(cfg.AdditionalConfig),
 	}
-	// Neither Azure OpenAI nor Bedrock OpenAI exposes the Responses API.
-	// Force the legacy Chat Completions path so the request shape matches
-	// what the upstream actually accepts.
-	if p.isAzure() || p.isBedrock() {
-		p.apiMode = APIModeCompletions
-	}
 	p.SetCredential(p.authCredential())
 	return p
 }
@@ -417,8 +422,8 @@ func (p *Provider) supportsAudioInput() bool {
 	return isAudioModel(p.model)
 }
 
-// getReasoningEffort resolves the reasoning.effort setting for the OpenAI
-// Responses API from additional_config. Returns "" when the key is missing,
+// getReasoningEffort resolves the reasoning effort that requests carry, on
+// either API, from additional_config. Returns "" when the key is missing,
 // empty, or an unrecognized value, causing the request to omit the field and
 // fall back to OpenAI's per-model default. Which values a model takes differs:
 // "none", which turns reasoning off, and "xhigh" need a recent one.
@@ -426,7 +431,7 @@ func getReasoningEffort(additionalConfig map[string]any) string {
 	if additionalConfig == nil {
 		return ""
 	}
-	raw, ok := additionalConfig["reasoning_effort"].(string)
+	raw, ok := additionalConfig[keyReasoningEffort].(string)
 	if !ok {
 		return ""
 	}
@@ -441,12 +446,13 @@ func getReasoningEffort(additionalConfig map[string]any) string {
 }
 
 // sentReasoningEffort returns the reasoning effort a request carries in mode, ""
-// when it leaves the choice to the model. Only a Responses request sends the
-// configured one. extra_body is merged into either request and wins.
+// when it leaves the choice to the model. One in extra_body wins.
 func sentReasoningEffort(mode APIMode, configured string, extraBody map[string]any) string {
 	if mode != APIModeResponses {
-		effort, _ := extraBody["reasoning_effort"].(string)
-		return effort
+		if effort, ok := extraBody[keyReasoningEffort].(string); ok {
+			return effort
+		}
+		return configured
 	}
 	reasoning, _ := extraBody["reasoning"].(map[string]any)
 	if effort, ok := reasoning["effort"].(string); ok {
@@ -606,6 +612,9 @@ func (p *Provider) enrichRequest(
 	}
 	if req.ResponseFormat != nil {
 		openAIReq["response_format"] = p.convertResponseFormat(req.ResponseFormat)
+	}
+	if _, own := p.extraBody[keyReasoningEffort]; !own && p.reasoningEffort != "" {
+		openAIReq[keyReasoningEffort] = p.reasoningEffort
 	}
 }
 
@@ -975,16 +984,31 @@ func (p *Provider) predictStreamBedrockFallback(
 		close(out)
 		return nil, err
 	}
-	finish := finishStop
-	out <- providers.StreamChunk{
+	out <- bedrockChunk(&resp, nil)
+	close(out)
+	return out, nil
+}
+
+// bedrockChunk is a whole reply as the one chunk of a stream.
+func bedrockChunk(resp *providers.PredictionResponse, toolCalls []types.MessageToolCall) providers.StreamChunk {
+	finish := resp.FinishReason
+	switch {
+	case len(toolCalls) > 0:
+		finish = types.FinishReasonToolUse
+	case finish == "":
+		finish = finishStop
+	}
+	chunk := providers.StreamChunk{
 		Content:      resp.Content,
 		Delta:        resp.Content,
-		TokenCount:   0,
+		ToolCalls:    toolCalls,
 		CostInfo:     resp.CostInfo,
 		FinishReason: &finish,
 	}
-	close(out)
-	return out, nil
+	if resp.Reasoning != nil {
+		chunk.Reasoning = resp.Reasoning.Text
+	}
+	return chunk
 }
 
 // openAIStreamChunk represents the structure of OpenAI streaming response chunks
@@ -995,24 +1019,16 @@ type openAIStreamChunk struct {
 			// ReasoningContent carries reasoning/thinking tokens streamed by
 			// reasoning models (o-series) before any visible content. Parsing
 			// it lets us emit keepalives that reset the idle timer.
-			ReasoningContent string `json:"reasoning_content"`
-			ToolCalls        []struct {
-				Index    int    `json:"index"`
-				ID       string `json:"id,omitempty"`
-				Type     string `json:"type,omitempty"`
-				Function struct {
-					Name      string `json:"name,omitempty"`
-					Arguments string `json:"arguments,omitempty"`
-				} `json:"function,omitempty"`
-			} `json:"tool_calls,omitempty"`
+			ReasoningContent string                `json:"reasoning_content"`
+			ToolCalls        []openAIToolCallDelta `json:"tool_calls,omitempty"`
 		} `json:"delta"`
 		FinishReason *string `json:"finish_reason"`
 	} `json:"choices"`
 	Usage *openAIUsage `json:"usage,omitempty"`
 }
 
-// processToolCallDeltas accumulates tool call data from streaming deltas
-func processToolCallDeltas(accumulatedToolCalls *[]types.MessageToolCall, toolCallDeltas []struct {
+// openAIToolCallDelta is a piece of a tool call in a stream.
+type openAIToolCallDelta struct {
 	Index    int    `json:"index"`
 	ID       string `json:"id,omitempty"`
 	Type     string `json:"type,omitempty"`
@@ -1020,7 +1036,11 @@ func processToolCallDeltas(accumulatedToolCalls *[]types.MessageToolCall, toolCa
 		Name      string `json:"name,omitempty"`
 		Arguments string `json:"arguments,omitempty"`
 	} `json:"function,omitempty"`
-}) {
+	ExtraContent json.RawMessage `json:"extra_content,omitempty"`
+}
+
+// processToolCallDeltas accumulates tool call data from streaming deltas
+func processToolCallDeltas(accumulatedToolCalls *[]types.MessageToolCall, toolCallDeltas []openAIToolCallDelta) {
 	for _, tcDelta := range toolCallDeltas {
 		// Ensure we have enough slots
 		for len(*accumulatedToolCalls) <= tcDelta.Index {
@@ -1038,6 +1058,7 @@ func processToolCallDeltas(accumulatedToolCalls *[]types.MessageToolCall, toolCa
 		if tcDelta.Function.Arguments != "" {
 			tc.Args = append(tc.Args, []byte(tcDelta.Function.Arguments)...)
 		}
+		keepExtraContent(tc, tcDelta.ExtraContent)
 	}
 }
 
@@ -1172,6 +1193,11 @@ func (p *Provider) handleChatStreamChunk(
 	choice := chunk.Choices[0]
 
 	emitChoiceDeltas(chunk, sb, totalTokens, accumulatedToolCalls, outChan)
+
+	// Some servers keep a choice, with nothing in it, on the chunk that has the usage.
+	if *finishReason != nil && choice.FinishReason == nil {
+		return p.sendFinalIfUsage(chunk, sb.String(), *accumulatedToolCalls, *totalTokens, *finishReason, outChan)
+	}
 
 	// Handle finish reason - don't return yet, wait for usage-only chunk
 	// When stream_options.include_usage is true, usage comes in a separate chunk
@@ -1513,6 +1539,12 @@ func (p *Provider) decodeChatResponse(
 		predictResp.Latency = time.Since(start)
 		predictResp.Raw = respBody
 		return openAIResp, fmt.Errorf("no choices in response")
+	}
+	msg := &openAIResp.Choices[0].Message
+	if text, ok := msg.Content.(string); ok {
+		if reasoning, reply := p.splitReasoning(text); reply != text {
+			msg.ReasoningContent, msg.Content = reasoning, reply
+		}
 	}
 	return openAIResp, nil
 }

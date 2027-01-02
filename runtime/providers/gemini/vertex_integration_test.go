@@ -11,8 +11,8 @@
 //
 //	gcloud auth application-default login
 //	export GCP_PROJECT=<your-project>
-//	export GCP_REGION=us-central1
-//	export VERTEX_GEMINI_MODEL=gemini-2.0-flash-001   # optional
+//	export GCP_REGION=global
+//	export VERTEX_GEMINI_MODEL=gemini-3.5-flash-lite   # optional
 //	go test -tags=integration ./runtime/providers/gemini/... -run Vertex -v
 package gemini
 
@@ -35,14 +35,14 @@ func vertexRegion() string {
 	if r := os.Getenv("GCP_REGION"); r != "" {
 		return r
 	}
-	return "us-central1"
+	return "global"
 }
 
 func vertexModel() string {
 	if m := os.Getenv("VERTEX_GEMINI_MODEL"); m != "" {
 		return m
 	}
-	return "gemini-2.0-flash-001"
+	return "gemini-3.5-flash-lite"
 }
 
 // skipIfNoVertex skips when GCP project/credentials aren't available.
@@ -357,7 +357,7 @@ func TestVertex_LiveSessionAnswers(t *testing.T) {
 func TestVertex_GlobalLocationPredict(t *testing.T) {
 	model := os.Getenv("VERTEX_GLOBAL_MODEL")
 	if model == "" {
-		model = "gemini-2.5-flash"
+		model = "gemini-3.5-flash-lite"
 	}
 	p := vertexProviderAt(t, "global", model)
 	if !strings.HasPrefix(p.baseURL, "https://aiplatform.googleapis.com/") {

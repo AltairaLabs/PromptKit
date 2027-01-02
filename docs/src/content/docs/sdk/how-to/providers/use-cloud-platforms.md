@@ -35,13 +35,17 @@ Each option takes the provider type that handles messages for the model, such as
 
 ```go
 conv, err := sdk.Open("./chat.pack.json", "assistant",
-	sdk.WithBedrock("us-west-2", "claude", "claude-sonnet-4-20250514"),
+	sdk.WithBedrock("us-west-2", "claude", "us.anthropic.claude-sonnet-5-5"),
 )
 if err != nil {
 	return err
 }
 defer conv.Close()
 ```
+
+On Bedrock, the model is a Bedrock model ID, or the ID of an inference profile, such as `us.anthropic.claude-sonnet-5-5`. Current Claude models need a profile. Anthropic's own name for a model is not a Bedrock ID.
+
+On Vertex, the region has to be one that serves the model: many are in `global`, `us` and `eu` only. With the provider type `openai`, the model has its publisher in front, such as `google/gemini-3.5-flash` or `openai/gpt-oss-120b-maas`.
 
 The Azure endpoint is your account host, such as `https://my-resource.openai.azure.com`, or a Microsoft Foundry project endpoint, such as `https://my-account.services.ai.azure.com/api/projects/my-project`. The model is the deployment name.
 
@@ -58,7 +62,7 @@ Pass a platform option as the last arguments when the default chain is not the c
 | Azure | `sdk.WithAzureManagedIdentity(clientID)` | The user-assigned managed identity with that client ID. |
 
 ```go
-sdk.WithBedrock("us-west-2", "claude", "claude-sonnet-4-20250514",
+sdk.WithBedrock("us-west-2", "claude", "us.anthropic.claude-sonnet-5-5",
 	sdk.WithAWSRoleARN("arn:aws:iam::123456789012:role/BedrockAccess"),
 )
 ```
@@ -79,8 +83,11 @@ When you set more than one override for a platform, one wins:
 
 ## Behavior to know
 
-- On Bedrock, a model name that appears in the SDK's Bedrock model mapping is replaced with the Bedrock model ID.
-- Vertex derives a different base URL for `claude`, `gemini` and other provider types.
+- On Bedrock, Claude 3 and 3.5 model names are replaced with their Bedrock model IDs. Any other name goes out as you give it.
+- On Bedrock, `openai` models are called through Chat Completions. GPT-6 models take tools there only with their reasoning off: set `additional_config.reasoning_effort: none` on the provider in a [RuntimeConfig](/sdk/how-to/conversations/use-runtime-config/).
+- On Bedrock and Vertex, hosted models have no built-in price unless the name is one PromptKit knows. Their cost is then 0, with a warning. Set `pricing` on the provider so that `MaxCostUSD` can hold.
+- On Vertex, `openai` tools are not sent in strict mode, because Google's server for open models cuts replies short with it. `additional_config.strict_tools: true` turns it on.
+- Vertex derives a different base URL for `claude`, `gemini` and `openai`. An `openai` provider calls the OpenAI-compatible endpoint.
 - On Azure, the endpoint's path decides the token and the route. An endpoint whose path is `/api/projects/<project>` is a Foundry project: the token is for `https://ai.azure.com/.default`, requests go to `<project endpoint>/openai/v1/...` with the deployment as the request's `model`, and no `api-version` is sent unless the platform config sets `api_version`. Every other endpoint gets a token for `https://cognitiveservices.azure.com/.default`, the `/openai/deployments/<deployment>` route and an `api-version`.
 
 ## Related

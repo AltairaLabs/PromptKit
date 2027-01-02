@@ -25,7 +25,7 @@ func TestClaude_Reasoning_Live(t *testing.T) {
 
 	model := os.Getenv("CLAUDE_THINKING_MODEL")
 	if model == "" {
-		model = "claude-sonnet-4-5"
+		model = "claude-haiku-4-5"
 	}
 
 	tp := NewToolProvider("claude-reasoning", model, "https://api.anthropic.com/v1",
@@ -80,7 +80,7 @@ func newClaudeThinkingProvider(t *testing.T) *ToolProvider {
 	}
 	model := os.Getenv("CLAUDE_THINKING_MODEL")
 	if model == "" {
-		model = "claude-sonnet-4-5"
+		model = "claude-haiku-4-5"
 	}
 	tp := NewToolProvider("claude-reasoning", model, "https://api.anthropic.com/v1",
 		providers.ProviderDefaults{MaxTokens: 4096}, false)

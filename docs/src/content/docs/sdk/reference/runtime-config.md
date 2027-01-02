@@ -317,7 +317,7 @@ Which platforms a provider runs on depends on its role and type:
 | `llm` | `openai`: azure, bedrock, vertex. `claude`: azure, bedrock, vertex. `gemini`: vertex. |
 | `llm`, duplex session | `openai` (Realtime): azure. `gemini` (Live): vertex. |
 | `embedding` | `openai`: azure. `bedrock`: bedrock. `vertex`: vertex. |
-| `tts`, `stt` | `openai`: azure. |
+| `tts`, `stt` | `openai`: azure. `gemini`: vertex. |
 | `image` | `imagen`: none. On `vertex` the provider fails to build. |
 
 On Azure, `model` is the deployment name. Audio requests go to the deployment's `/audio/speech` or `/audio/transcriptions` route with `api-version` from `additional_config.api_version` (default `2024-12-01-preview`), and a Realtime session connects to `/openai/v1/realtime?model=<deployment>`. A Foundry project endpoint (`platform.endpoint` with the path `/api/projects/<project>`) uses the project's `/openai/v1` route for chat and audio, names the deployment in the request, sends no `api-version`, and keeps the project path on the Realtime route. Each request and each session handshake fetches the token from the platform credential.
