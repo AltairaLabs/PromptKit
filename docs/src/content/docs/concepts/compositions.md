@@ -100,7 +100,7 @@ Waiting costs nothing. A member that waits makes no model calls until something 
 
 The team ends when `team__finish` proposes an output that conforms to `output_schema` and the [exit gate](/reference/compositions/#exit-gates), if there is one, passes. The other members are stopped then.
 
-A member whose model fails, or that reaches its round limit, is lost. Its tasks are open again and the team goes on. Losing the lead fails the step, except with `organize: self`, where the team goes on.
+A member is lost when its model fails, when it reaches its round limit, or when it goes on repeating the same call after it was told to stop. Its tasks are open again and the team goes on. Losing the lead fails the step, except with `organize: self`, where the team goes on.
 
 [Run a team](/sdk/how-to/compositions/run-a-team/) covers limits, approvals, your own board and crash recovery.
 

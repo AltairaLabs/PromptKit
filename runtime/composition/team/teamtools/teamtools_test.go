@@ -230,7 +230,9 @@ func TestRevise(t *testing.T) {
 	f.ok(workerID, ReviseTool, `{"post_id":"`+id+`","body":"Which disk?"}`)
 	assert.Equal(t, "Which disk?", f.post(id).Body)
 	f.refused("only its author", leadID, ReviseTool, `{"post_id":"`+id+`","withdraw":true}`)
-	f.refused("body", workerID, ReviseTool, `{"post_id":"`+id+`"}`)
+	// A model that is not told which argument is missing sends the same call again.
+	f.refused("give what the post says now in body, or set withdraw to true to withdraw it",
+		workerID, ReviseTool, `{"post_id":"`+id+`","withdraw":false,"reason":"It names no disk."}`)
 	f.refused("not both", workerID, ReviseTool, `{"post_id":"`+id+`","withdraw":true,"body":"New."}`)
 	f.ok(workerID, ReviseTool, `{"post_id":"`+id+`","withdraw":true,"reason":"Answered."}`)
 	assert.True(t, f.post(id).Withdrawn)
@@ -261,7 +263,7 @@ func TestOrganizing(t *testing.T) {
 		f.ok(leadID, AssignTool, `{"member":"worker-1","task_id":"`+open+`"}`))
 	assert.Equal(t, workerID, f.post(open).Holder)
 	f.refused("not both", leadID, AssignTool, `{"member":"worker-1","task":"x","task_id":"y"}`)
-	f.refused("no task", leadID, AssignTool, `{"member":"worker-1"}`)
+	f.refused("give a new task in task, or the ID of an open one in task_id", leadID, AssignTool, `{"member":"worker-1"}`)
 
 	assert.Equal(t, map[string]any{"members": []any{"worker-2", "worker-3"}},
 		f.ok(leadID, AddTool, `{"role":"worker","count":2,"tasks":["Check the logs."]}`))

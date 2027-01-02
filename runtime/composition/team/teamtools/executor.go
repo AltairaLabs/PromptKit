@@ -27,8 +27,8 @@ var (
 	errNoKey    = errors.New("team tools: the call has no call key, so a repeat of it could not be told")
 	errNoBoard  = errors.New("team tools: there is no board")
 	errBoth     = errors.New("give one of the two, not both")
-	errNoBody   = errors.New("it has no body")
-	errNoTask   = errors.New("it has no task")
+	errNoBody   = errors.New("give what the post says now in body, or set withdraw to true to withdraw it")
+	errNoTask   = errors.New("give a new task in task, or the ID of an open one in task_id")
 )
 
 // executor turns the calls of members into commands for the board. It holds nothing of a
