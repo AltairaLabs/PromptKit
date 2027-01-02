@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/tools"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -89,6 +90,8 @@ func TestTeam_HeldCall(t *testing.T) {
 	require.Len(t, held.ToolCalls, 1)
 	assert.Empty(t, tt.search.args, "it did not run")
 	id := held.ToolCalls[0].ID
+	maker := &types.CallMaker{Step: "solve", Member: "worker-1", Role: "worker", Call: "worker-1/call-1"}
+	assert.Equal(t, maker, held.ToolCalls[0].MadeBy)
 
 	why := &types.Message{Role: "user", Content: "Why do you need that?",
 		Meta: map[string]any{types.MetaTeamMember: "worker-1", types.MetaMessageID: "msg-7"}}
@@ -110,6 +113,17 @@ func TestTeam_HeldCall(t *testing.T) {
 		Call: &team.Call{ID: "worker-1/call-1", Tool: "search", Status: team.CallReturned,
 			Args: json.RawMessage(`{"path":"/var"}`)}}}, news.Events)
 	assert.Len(t, tt.model.order, 7, "nobody was asked anything twice")
+
+	// The conversation has the call once, with who made it and what a post cites it by.
+	answer := approved(id, "search", `{"lines":3}`)
+	var searches []evals.ToolCallRecord
+	for _, r := range evals.ExtractToolCalls([]types.Message{*held, *answer.Message, *done}) {
+		if r.ToolName == "search" {
+			searches = append(searches, r)
+		}
+	}
+	require.Len(t, searches, 1)
+	assert.Equal(t, maker, searches[0].MadeBy)
 }
 
 func TestTeam_HeldCallThatIsRejected(t *testing.T) {
@@ -279,4 +293,42 @@ func (a *announced) Create(ctx context.Context, id string, cfg *team.Config) err
 
 func (a *announced) Watch(id string, seen func(*team.Command, *team.Result)) func() {
 	return a.Board.(team.Watcher).Watch(id, seen)
+}
+
+// A call approved on the host's own board, while the conversation waited for it too, is in the
+// conversation's record once: as it ran.
+func TestTeam_ACallApprovedOnTheBoardIsRecordedOnce(t *testing.T) {
+	ids := make(chan string, 9)
+	board := team.NewBoard(team.NewMemoryJournal())
+	tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), heldSearch, func(d *CompositionExecutorDeps) {
+		holding("search")(d)
+		d.TeamBoard = &announced{Board: board, ids: ids}
+	})
+	held, _ := tt.turn(t, nil, goMessage())
+	_, err := board.Apply(t.Context(), <-ids, &team.Command{
+		ID: "ok", Kind: team.DoDecide, Target: "worker-1/call-1", Decision: &team.Decision{},
+	})
+	require.NoError(t, err)
+	sent, err := process(t, tt.stage, fromHistory(held), NewMessageElement(&types.Message{Role: "user", Content: "Go on.",
+		Meta: map[string]any{types.MetaTeamMember: "worker-1", types.MetaMessageID: "msg-7"}}))
+	require.NoError(t, err)
+	var all []types.Message
+	answered := false
+	for i := range sent {
+		if m := sent[i].Message; m != nil {
+			all = append(all, *m)
+			answered = answered || m.ToolResult != nil && m.ToolResult.ID == held.ToolCalls[0].ID
+		}
+	}
+	assert.True(t, answered, "the history needs a result for every call")
+	var searches []evals.ToolCallRecord
+	for _, r := range evals.ExtractToolCalls(all) {
+		if r.ToolName == "search" {
+			searches = append(searches, r)
+		}
+	}
+	require.Len(t, searches, 1)
+	assert.Empty(t, searches[0].Error)
+	assert.Equal(t, `{"lines":3}`, searches[0].Result)
+	assert.Len(t, tt.search.args, 1)
 }

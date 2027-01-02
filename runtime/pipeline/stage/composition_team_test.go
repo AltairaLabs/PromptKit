@@ -236,6 +236,68 @@ func TestTeam_WorksTogether(t *testing.T) {
 	}
 }
 
+// A member that asks to wait in the round in which another of its calls failed goes on, and is
+// told of the failure. It would wait for what never happened.
+func TestTeam_WaitAfterACallThatFailed(t *testing.T) {
+	for name, c := range map[string]struct{ call, told string }{
+		"a post is refused": {
+			`{name: team__post, arguments: {type: fact, body: Full., cites: [{kind: call, id: worker-1/call-9}]}}`,
+			"cannot be cited",
+		},
+		"a tool of the pack fails": {`{name: search, arguments: {path: /var}}`, "the checker broke"},
+	} {
+		for order, round := range map[string]string{
+			"before": c.call + ", {name: team__wait, arguments: {}}",
+			"after":  "{name: team__wait, arguments: {}}, " + c.call,
+		} {
+			t.Run(name+" "+order, func(t *testing.T) {
+				tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), `
+      solve/lead-1:
+        - tool_calls: [{name: team__assign, arguments: {member: worker-1, task: Look.}}]
+        - tool_calls: [{name: team__wait, arguments: {}}]
+        - tool_calls: [{name: team__finish, arguments: {output: {answer: disk}}}]
+      solve/worker-1:
+        - tool_calls: [`+round+`]
+        - tool_calls:
+            - {name: team__post, arguments: {type: finding, body: Done., cites: [{kind: post, id: lead-1/post-1}]}}
+            - {name: team__wait, arguments: {}}
+`, nil)
+				tt.search.results = []string{"fails"}
+				out, err := tt.run(t)
+				require.NoError(t, err)
+				assert.JSONEq(t, `{"answer":"disk"}`, out)
+				assert.Equal(t, []string{"solve/lead-1", "solve/lead-1", "solve/worker-1", "solve/worker-1", "solve/lead-1"},
+					tt.model.order, "the worker goes on at once, and then waits")
+				var told []string
+				for _, msg := range tt.model.asked["solve/worker-1"][1].Messages {
+					if msg.ToolResult != nil {
+						told = append(told, msg.ToolResult.Error)
+					}
+				}
+				assert.Contains(t, strings.Join(told, "\n"), c.told)
+			})
+		}
+	}
+}
+
+// Without a round left to be told in, it waits as it asked to, and is told when it is woken.
+func TestTeam_WaitAfterACallThatFailedInTheLastRound(t *testing.T) {
+	tt := newTeamTest(t, fmt.Sprintf(teamStep, ""), `
+      solve/lead-1:
+        - tool_calls: [{name: team__assign, arguments: {member: worker-1, task: Look.}}]
+        - tool_calls: [{name: search, arguments: {path: /var}}, {name: team__wait, arguments: {}}]
+        - tool_calls: [{name: team__finish, arguments: {output: {answer: disk}}}]
+      solve/worker-1:
+        - tool_calls: [{name: team__post, arguments: {type: finding, body: Done., cites: [{kind: post, id: lead-1/post-1}]}}]
+        - {type: text, content: Done.}
+`, func(d *CompositionExecutorDeps) { d.Limits.AgentStepMaxRounds = 2 })
+	tt.search.results = []string{"fails"}
+	out, err := tt.run(t)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"answer":"disk"}`, out)
+	assert.Equal(t, []string{"solve/lead-1", "solve/lead-1", "solve/worker-1", "solve/worker-1", "solve/lead-1"}, tt.model.order)
+}
+
 // watched keeps the ID of the last team.
 type watched struct {
 	team.Board

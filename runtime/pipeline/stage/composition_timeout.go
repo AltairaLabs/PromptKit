@@ -250,7 +250,13 @@ func (r *compositionRun) giveUpCalls(
 		if result.Error = call.gaveUp; result.Error == "" {
 			result.Error = ErrStepTimedOut.Error()
 		}
+		if call.ran {
+			result.Error = decidedOnBoard
+		}
 		msg := types.NewToolResultMessage(result)
+		if call.ran {
+			msg.Meta = map[string]any{types.MetaHeldAgain: true}
+		}
 		results = append(results, NewMessageElement(&msg))
 	}
 	r.expired = nil

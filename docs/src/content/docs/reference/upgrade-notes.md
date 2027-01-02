@@ -165,6 +165,20 @@ changes that need you to do something, with what to change and why. Sections
 are grouped by the release that first contained the change, newest first.
 Unreleased holds changes that are on `main` and in no release.
 
+## Unreleased
+
+### Compositions: who made a call that waits
+
+The calls on a message that pauses a composition (`types.MessageToolCall`) now have `MadeBy`: the step that made the call, and in a team the member and the ID that posts cite the call by. So has the `ToolCallRecord` of such a call.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Compare whole `types.MessageToolCall` values | those of a paused composition have `MadeBy` | compare the fields you need |
+
+### Compositions: a team member that waits after a failed call
+
+A member that calls `team__wait` in a round in which another of its calls fails now goes on, and is told of the failure. Before, it stopped without seeing it, which could stall the team. You do not have to change anything.
+
 ## v2.31.0
 
 ### Each call to an in-process agent begins a new conversation

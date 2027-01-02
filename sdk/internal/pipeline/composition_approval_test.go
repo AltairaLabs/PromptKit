@@ -111,6 +111,7 @@ func TestComposition_AgentStepHonorsTheApprovalChecker(t *testing.T) {
 	assert.Equal(t, map[string]any{"city": "Paris"}, pending[0].Args)
 	require.NotNil(t, last)
 	assert.Equal(t, []types.MessageToolCall{
-		{ID: pending[0].CallID, Name: "get_weather", Args: json.RawMessage(`{"city":"Paris"}`)},
-	}, last.ToolCalls, "the turn ends as a held round does")
+		{ID: pending[0].CallID, Name: "get_weather", Args: json.RawMessage(`{"city":"Paris"}`),
+			MadeBy: &types.CallMaker{Step: "s"}},
+	}, last.ToolCalls, "the turn ends as a held round does, and says which step made the call")
 }

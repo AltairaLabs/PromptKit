@@ -158,6 +158,7 @@ type waitingCall struct {
 	TeamCall string `json:"team_call,omitempty"`
 
 	gaveUp string // why nobody waits for it any more, when that is not its step's timeout
+	ran    bool   // it was approved on the team's board and ran: its member has the record
 }
 
 // callAnswer is the answer to a held call.
@@ -1218,9 +1219,10 @@ func (r *compositionRun) heldMessage(open []*waitingCall, unfinished []types.Wai
 		msg.Meta[types.MetaCallDeadlines] = string(list)
 	}
 	var gates []string
+	makers := r.makers()
 	for _, call := range open {
 		msg.ToolCalls = append(msg.ToolCalls, types.MessageToolCall{
-			ID: call.ID, Name: call.Pending.ToolName, Args: call.Pending.RawArgs,
+			ID: call.ID, Name: call.Pending.ToolName, Args: call.Pending.RawArgs, MadeBy: makers[call.ID],
 		})
 		if call.Gate {
 			gates = append(gates, call.ID)
@@ -1228,6 +1230,22 @@ func (r *compositionRun) heldMessage(open []*waitingCall, unfinished []types.Wai
 	}
 	msg.SetGateCalls(gates)
 	return msg, nil
+}
+
+// makers is what made each call the run waits on, by the call's ID.
+func (r *compositionRun) makers() map[string]*types.CallMaker {
+	makers := map[string]*types.CallMaker{}
+	for key, w := range r.Waiting {
+		for i := range w.Calls {
+			c := &w.Calls[i]
+			by := &types.CallMaker{Step: engine.StepOfKey(key)}
+			if c.Member != "" && !c.Gate {
+				by.Member, by.Role, by.Call = c.Member, roleOf(c.Member), c.TeamCall
+			}
+			makers[c.ID] = by
+		}
+	}
+	return makers
 }
 
 // runAttempt runs a leaf step, or goes on with one whose calls were answered.
@@ -1545,6 +1563,9 @@ func (l *llmAttempt) answers() []*types.Message {
 func (l *llmAttempt) goOn(policy *pipeline.ToolPolicy) (*types.Message, error) {
 	if l != nil && l.member != nil && len(l.member.transcript) > 0 {
 		policy.ToolChoice = toolChoiceAuto // each turn of a member has its own rounds
+	}
+	if l != nil && l.member != nil {
+		l.member.rounds = policy.MaxRounds
 	}
 	if l == nil || l.answered == nil {
 		return nil, nil //nolint:nilnil // no reply ends the step: it goes on

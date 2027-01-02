@@ -306,7 +306,7 @@ flowchart LR
 
 - **The board** holds posts: facts, findings, questions and tasks. A fact has to cite the tool call, file or source that shows it, and a finding the posts it follows from. A member can correct or withdraw its own posts, and whoever relied on them is told.
 - **Whoever creates a task closes it,** and never holds it. The member that holds a task reports its result in a post that cites the task, and the creator closes it as done or dropped. The creator is told when a post cites its task, and when the holder stops while it holds the task or leaves the team. The holder is told when another member's post cites the task, and when it is closed or withdrawn.
-- **Waiting costs nothing.** A member that waits makes no model calls until something concerns it: a task, an answer, or news of a task of its own.
+- **Waiting costs nothing.** A member that waits makes no model calls until something concerns it: a task, an answer, or news of a task of its own. A member that asks to wait in a round in which another of its calls failed is told of the failure first.
 - **The team ends** when `team__finish` proposes an output that conforms to `output_schema` and the [gate](#exit-gates), if there is one, passes. The others are stopped then.
 - **A member whose model fails, or that reaches its round limit, is lost.** Its tasks are open again and the team goes on. Losing the lead fails the step.
 - **A team in which everybody waits and nothing can wake anyone** fails with `stage.ErrTeamStalled`.

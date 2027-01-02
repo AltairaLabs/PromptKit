@@ -1141,6 +1141,10 @@ func cloneToolCall(tc *types.MessageToolCall) types.MessageToolCall {
 		clone.ProviderMetadata = make(map[string]string, len(tc.ProviderMetadata))
 		maps.Copy(clone.ProviderMetadata, tc.ProviderMetadata)
 	}
+	if tc.MadeBy != nil {
+		by := *tc.MadeBy
+		clone.MadeBy = &by
+	}
 	return clone
 }
 

@@ -265,7 +265,8 @@ func (m *Message) WaitingSteps() []WaitingStep {
 
 // MetaHeldAgain is the Message.Meta key marking a tool result that stands in for
 // an answer: a paused composition went on without it, and makes the call again in
-// the message that follows. It is no result of the call.
+// the message that follows, or the call ran elsewhere and is among those its steps made
+// (MetaNestedToolCalls). It is no result of the call.
 const MetaHeldAgain = "_held_again"
 
 // MetaCallIgnored is the Message.Meta key marking the result of a call the tool loop
@@ -526,6 +527,10 @@ type MessageToolCall struct {
 	// required for providers like Gemini 3 that emit signed tool-call
 	// parts which must be replayed verbatim to pass server-side validation.
 	ProviderMetadata map[string]string `json:"provider_metadata,omitempty"`
+
+	// MadeBy is what made the call, when that was a composition: it is set on the calls of a
+	// message that pauses one until they are answered.
+	MadeBy *CallMaker `json:"made_by,omitempty"`
 }
 
 // MessageToolResult represents the result of a tool execution in a Message.

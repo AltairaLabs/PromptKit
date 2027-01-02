@@ -1573,6 +1573,8 @@ func (c *Conversation) buildResponse(
 				ID:   tc.ID,
 				Name: tc.Name,
 				Args: tc.Args,
+
+				MadeBy: tc.MadeBy,
 			}
 		}
 	}
