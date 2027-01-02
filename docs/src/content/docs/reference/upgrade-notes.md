@@ -242,6 +242,15 @@ The calls on a message that pauses a composition (`types.MessageToolCall`) now h
 
 A member that calls `team__wait` in a round in which another of its calls fails now goes on, and is told of the failure. Before, it stopped without seeing it, which could stall the team. You do not have to change anything.
 
+### Compositions: a `branch` or `parallel` in a `parallel`
+
+A pack that has one no longer opens: the step could never run. Before, the pack opened, and the run failed when it came to the step.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Nest a `parallel` in a `parallel` | the pack does not open | list all the branches in one `parallel` |
+| Have a `branch` in a `parallel` | the pack does not open | put the `branch` before or after it |
+
 ## v2.31.0
 
 ### Each call to an in-process agent begins a new conversation
