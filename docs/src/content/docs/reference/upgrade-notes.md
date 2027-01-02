@@ -257,6 +257,31 @@ A pack that has one no longer opens: the step could never run. Before, the pack 
 - Gemini TTS on Vertex AI works. Vertex AI refused every request before, because it had no role.
 - An STT request with the MIME type of FLAC, OGG, WebM or MP4 audio sends it as that format. Before, it was sent labeled as raw PCM, which no model can read.
 
+### Providers: models hosted on Bedrock and Vertex AI
+
+These did not work, or worked badly, and do now:
+
+- `gpt-oss` on Bedrock put its reasoning in front of the reply, inside `<reasoning>` tags. It is now the message's `Reasoning`, and the reply alone is the text. Structured output is valid JSON again.
+- A reply from an `openai` provider on Bedrock that was cut off at the output limit said that it had stopped normally. It now has the finish reason `max_output_tokens`.
+- Gemini models behind an `openai` provider on Vertex AI, or on Google's OpenAI-compatible API, failed on the round after a tool call. What came with the call is now sent back with it.
+- `sdk.WithVertex` with the provider type `openai` called an address that does not exist.
+- `gpt-oss` on Vertex AI lost the end of most replies after a tool call, and always their usage. Google's server cuts a reply short for some ways of writing a request, which PromptKit no longer uses. The server still does it now and then, and reports such a reply as complete.
+- The `vertex` embedding provider takes `gemini-embedding-2`, and the `bedrock` one Cohere's `embed-v4` with `embedding_format: cohere`.
+
+| If you... | What happens | Do this |
+|---|---|---|
+| Set `additional_config.reasoning_effort` on an `openai` provider that uses Chat Completions (on a platform, with a `base_url`, or with `api_mode: completions`) | it is sent, where it was ignored. A model that does not reason can refuse it | remove it for such a model |
+| Set `reasoning_effort` in `extra_body` because of that | nothing: it still wins | you can move it to `additional_config` |
+| Use tools with an `openai` provider on Vertex AI | they are not sent in strict mode, because Google's server for open models cuts replies short with it | set `additional_config.strict_tools: true` to have it back |
+
+### Inference: labels of several tokens
+
+An `openai` inference provider that uses chat completions returned no scores when the model answered with a label of several tokens, such as `investing`. It now asks once more for the whole answer, and scores the label if the answer is one.
+
+### Streaming: text after a cancel
+
+`Stream` and `StreamRaw` could drop some chunks and deliver later ones after the caller canceled the context, so a caller that read on got text with pieces missing from its middle. They now deliver no more text once it is canceled. The saved partial reply was always whole. `StreamRaw` now always reports the cancel, so `stream.Process` and `stream.CollectText` no longer return a reply that was cut off without an error.
+
 ## v2.31.0
 
 ### Each call to an in-process agent begins a new conversation
@@ -621,7 +646,7 @@ GPT-5.5, GPT-5.6 and GPT-6 models refuse `temperature` and `top_p` while they re
 To use them, turn reasoning off on a model that allows it:
 
 - On the Responses API, the default on OpenAI, set `additional_config.reasoning_effort: none`.
-- On Chat Completions, which Azure and `api_mode: completions` use, `reasoning_effort` is not sent. Set `additional_config.extra_body: {reasoning_effort: none}`.
+- On Chat Completions, which Azure and `api_mode: completions` use, `reasoning_effort` is not sent in v2.28.0 to v2.31.0. Set `additional_config.extra_body: {reasoning_effort: none}`.
 
 `none`, `xhigh` and `max` used to be ignored as unknown values, and are now sent. If your config has one on a model that does not take it, such as `none` on `gpt-5-mini`, remove it: every request would fail.
 

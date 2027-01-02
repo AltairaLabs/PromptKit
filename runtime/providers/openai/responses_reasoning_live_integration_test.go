@@ -36,7 +36,7 @@ func TestOpenAI_ResponsesStreamingReasoning_Live(t *testing.T) {
 	}
 	model := os.Getenv("OPENAI_REASONING_MODEL")
 	if model == "" {
-		model = "o4-mini"
+		model = "gpt-5.4-mini"
 	}
 
 	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
@@ -93,7 +93,7 @@ func TestOpenAI_ResponsesToolRound_ReasoningIsEmpty_Live(t *testing.T) {
 	}
 	model := os.Getenv("OPENAI_REASONING_MODEL")
 	if model == "" {
-		model = "o4-mini"
+		model = "gpt-5.4-mini"
 	}
 
 	tp := NewToolProvider("openai-live", model, "https://api.openai.com/v1",

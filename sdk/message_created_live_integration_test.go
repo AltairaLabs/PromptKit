@@ -100,7 +100,7 @@ func TestMessageCreated_ReachesTheBusLive(t *testing.T) {
 	}))
 
 	conv, err := Open(packPath, "chat",
-		WithModel("claude-sonnet-4-5-20250929"),
+		WithModel("claude-haiku-5-5"),
 		WithEventBus(bus),
 		WithToolRegistry(reg),
 	)

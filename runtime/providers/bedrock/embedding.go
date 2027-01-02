@@ -20,7 +20,9 @@
 package bedrock
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -32,6 +34,8 @@ import (
 const (
 	titanModelPrefix  = "amazon.titan-embed"
 	cohereModelPrefix = "cohere.embed"
+	// cohereV4Model marks the Cohere model that takes a size.
+	cohereV4Model = "cohere.embed-v4"
 )
 
 // The declarable request formats (additional_config.embedding_format).
@@ -183,6 +187,8 @@ func familyDefaultsByName(model string) (dims, batch int, err error) {
 			return titanV1Dimensions, titanMaxBatch, nil
 		}
 		return titanV2Dimensions, titanMaxBatch, nil
+	case strings.HasPrefix(model, cohereV4Model):
+		return 0, cohereMaxBatch, nil // v4 has several sizes: the first response tells
 	case strings.HasPrefix(model, cohereModelPrefix):
 		return cohereDimensions, cohereMaxBatch, nil
 	default:
@@ -234,10 +240,29 @@ type titanResponse struct {
 type cohereRequest struct {
 	Texts     []string `json:"texts"`
 	InputType string   `json:"input_type"`
+	// OutputDimension is taken by v4 only.
+	OutputDimension int `json:"output_dimension,omitempty"`
 }
 
 type cohereResponse struct {
-	Embeddings [][]float32 `json:"embeddings"`
+	Embeddings cohereVectors `json:"embeddings"`
+}
+
+// cohereVectors are a response's vectors: a list from v3, and from v4 a list for each type,
+// of which float is the one it returns unasked.
+type cohereVectors [][]float32
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (v *cohereVectors) UnmarshalJSON(data []byte) error {
+	if !bytes.HasPrefix(data, []byte("{")) {
+		return json.Unmarshal(data, (*[][]float32)(v))
+	}
+	var byType struct {
+		Float [][]float32 `json:"float"`
+	}
+	err := json.Unmarshal(data, &byType)
+	*v = byType.Float
+	return err
 }
 
 // Embed generates embeddings for the given texts.
@@ -307,7 +332,11 @@ func (p *EmbeddingProvider) embedCohere(
 		inputType = DefaultInputType
 	}
 
-	body, err := providers.MarshalRequest(cohereRequest{Texts: texts, InputType: inputType})
+	request := cohereRequest{Texts: texts, InputType: inputType}
+	if p.dimsExplicit && strings.Contains(model, cohereV4Model) {
+		request.OutputDimension = p.Dimensions
+	}
+	body, err := providers.MarshalRequest(request)
 	if err != nil {
 		return providers.EmbeddingResponse{}, err
 	}
@@ -321,6 +350,11 @@ func (p *EmbeddingProvider) embedCohere(
 	var resp cohereResponse
 	if err := providers.UnmarshalResponse(respBytes, &resp); err != nil {
 		return providers.EmbeddingResponse{}, err
+	}
+
+	if len(resp.Embeddings) != len(texts) {
+		return providers.EmbeddingResponse{}, fmt.Errorf(
+			"bedrock returned %d embeddings for %d texts", len(resp.Embeddings), len(texts))
 	}
 
 	providers.LogEmbeddingRequest("Bedrock Cohere", model, len(texts), start)

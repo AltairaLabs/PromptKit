@@ -217,32 +217,16 @@ func TestProcessToolCallDeltas(t *testing.T) {
 	tests := []struct {
 		name             string
 		initialToolCalls []types.MessageToolCall
-		deltas           []struct {
-			Index    int    `json:"index"`
-			ID       string `json:"id,omitempty"`
-			Type     string `json:"type,omitempty"`
-			Function struct {
-				Name      string `json:"name,omitempty"`
-				Arguments string `json:"arguments,omitempty"`
-			} `json:"function,omitempty"`
-		}
-		expectedCount int
-		checkID       string
-		checkName     string
-		checkArgs     string
+		deltas           []openAIToolCallDelta
+		expectedCount    int
+		checkID          string
+		checkName        string
+		checkArgs        string
 	}{
 		{
 			name:             "Single tool call initialization",
 			initialToolCalls: []types.MessageToolCall{},
-			deltas: []struct {
-				Index    int    `json:"index"`
-				ID       string `json:"id,omitempty"`
-				Type     string `json:"type,omitempty"`
-				Function struct {
-					Name      string `json:"name,omitempty"`
-					Arguments string `json:"arguments,omitempty"`
-				} `json:"function,omitempty"`
-			}{
+			deltas: []openAIToolCallDelta{
 				{
 					Index: 0,
 					ID:    "call_123",
@@ -265,15 +249,7 @@ func TestProcessToolCallDeltas(t *testing.T) {
 			initialToolCalls: []types.MessageToolCall{
 				{ID: "call_123", Name: "get_weather", Args: json.RawMessage(`{"location":`)},
 			},
-			deltas: []struct {
-				Index    int    `json:"index"`
-				ID       string `json:"id,omitempty"`
-				Type     string `json:"type,omitempty"`
-				Function struct {
-					Name      string `json:"name,omitempty"`
-					Arguments string `json:"arguments,omitempty"`
-				} `json:"function,omitempty"`
-			}{
+			deltas: []openAIToolCallDelta{
 				{
 					Index: 0,
 					Function: struct {
@@ -290,15 +266,7 @@ func TestProcessToolCallDeltas(t *testing.T) {
 		{
 			name:             "Multiple tool calls",
 			initialToolCalls: []types.MessageToolCall{},
-			deltas: []struct {
-				Index    int    `json:"index"`
-				ID       string `json:"id,omitempty"`
-				Type     string `json:"type,omitempty"`
-				Function struct {
-					Name      string `json:"name,omitempty"`
-					Arguments string `json:"arguments,omitempty"`
-				} `json:"function,omitempty"`
-			}{
+			deltas: []openAIToolCallDelta{
 				{
 					Index: 0,
 					ID:    "call_1",
@@ -325,15 +293,7 @@ func TestProcessToolCallDeltas(t *testing.T) {
 		{
 			name:             "Expand array for higher index",
 			initialToolCalls: []types.MessageToolCall{},
-			deltas: []struct {
-				Index    int    `json:"index"`
-				ID       string `json:"id,omitempty"`
-				Type     string `json:"type,omitempty"`
-				Function struct {
-					Name      string `json:"name,omitempty"`
-					Arguments string `json:"arguments,omitempty"`
-				} `json:"function,omitempty"`
-			}{
+			deltas: []openAIToolCallDelta{
 				{
 					Index: 3,
 					ID:    "call_high",
@@ -604,15 +564,7 @@ func TestOpenAIHelpers_Integration(t *testing.T) {
 		var accumulated []types.MessageToolCall
 
 		// First delta: ID and name
-		delta1 := []struct {
-			Index    int    `json:"index"`
-			ID       string `json:"id,omitempty"`
-			Type     string `json:"type,omitempty"`
-			Function struct {
-				Name      string `json:"name,omitempty"`
-				Arguments string `json:"arguments,omitempty"`
-			} `json:"function,omitempty"`
-		}{
+		delta1 := []openAIToolCallDelta{
 			{
 				Index: 0,
 				ID:    "call_abc",
@@ -628,15 +580,7 @@ func TestOpenAIHelpers_Integration(t *testing.T) {
 		processToolCallDeltas(&accumulated, delta1)
 
 		// Second delta: more arguments
-		delta2 := []struct {
-			Index    int    `json:"index"`
-			ID       string `json:"id,omitempty"`
-			Type     string `json:"type,omitempty"`
-			Function struct {
-				Name      string `json:"name,omitempty"`
-				Arguments string `json:"arguments,omitempty"`
-			} `json:"function,omitempty"`
-		}{
+		delta2 := []openAIToolCallDelta{
 			{
 				Index: 0,
 				Function: struct {

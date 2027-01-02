@@ -2,6 +2,7 @@ package bedrock_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
@@ -148,5 +149,44 @@ func TestDeclaredBatchSize_ClampedToTheFormatLimit(t *testing.T) {
 		p, err := providers.CreateEmbeddingProviderFromSpec(bedrockSpecAt("http://unused", tc.model, tc.extra))
 		require.NoError(t, err)
 		assert.Equal(t, tc.expect, p.MaxBatchSize(), tc.model)
+	}
+}
+
+// Cohere's v4 replies by type, and takes a size. Its predecessors refuse one.
+func TestCohereV4(t *testing.T) {
+	vectors := func(key string) string {
+		raw, _ := json.Marshal(map[string]any{key: [][]float32{{1, 2}, {3, 4}}})
+		return `{"embeddings":` + string(raw) + `,"response_type":"embeddings_by_type"}`
+	}
+	for name, tt := range map[string]struct {
+		model, reply string
+		extra        map[string]any
+		want         map[string]any
+		err          string
+	}{
+		"a size": {"us.cohere.embed-v4:0", vectors("float"), map[string]any{"embedding_format": "cohere", "dimensions": 2},
+			map[string]any{"texts": []any{"a", "b"}, "input_type": "search_document", "output_dimension": float64(2)}, ""},
+		"no size": {"us.cohere.embed-v4:0", vectors("float"), map[string]any{"embedding_format": "cohere"},
+			map[string]any{"texts": []any{"a", "b"}, "input_type": "search_document"}, ""},
+		"its own ID": {"cohere.embed-v4:0", vectors("float"), nil,
+			map[string]any{"texts": []any{"a", "b"}, "input_type": "search_document"}, ""},
+		"v3 is not told a size": {"cohere.embed-english-v3", `{"embeddings":[[1,2],[3,4]]}`, map[string]any{"dimensions": 2},
+			map[string]any{"texts": []any{"a", "b"}, "input_type": "search_document"}, ""},
+		"another type": {"us.cohere.embed-v4:0", vectors("int8"), map[string]any{"embedding_format": "cohere"}, nil,
+			"bedrock returned 0 embeddings for 2 texts"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, c := fakeBedrock(t, func(int) string { return tt.reply })
+			p, err := providers.CreateEmbeddingProviderFromSpec(bedrockSpecAt(srv.URL, tt.model, tt.extra))
+			require.NoError(t, err)
+			got, err := p.Embed(context.Background(), providers.EmbeddingRequest{Texts: []string{"a", "b"}})
+			if tt.err != "" {
+				require.ErrorContains(t, err, tt.err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, [][]float32{{1, 2}, {3, 4}}, got.Embeddings)
+			assert.Equal(t, tt.want, c.bodies[0])
+		})
 	}
 }

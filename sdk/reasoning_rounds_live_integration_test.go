@@ -401,28 +401,13 @@ func liveReasoningProviders() []liveReasoningProvider {
 	}
 	geminiModel := os.Getenv("GEMINI_THINKING_MODEL")
 	if geminiModel == "" {
-		// DELIBERATELY 2.5, and not swept along with the deprecation
-		// migration (#1844).
-		//
-		// This test exists to prove reasoning survives the pipeline on a
-		// TOOL-CALLING turn. Gemini 3 does not produce thought summaries on
-		// streaming tool rounds at all — a vendor limitation recorded by
-		// TestGemini3_StreamingToolRound_NoReasoning_Live, and unaffected by
-		// the thinkingLevel fix in #1846, which addressed the non-tool
-		// streaming path. Measured here: 3.7-flash gives 0 reasoning.completed
-		// and 0 deltas over a two-round tool loop, with thinking_level "high"
-		// and include_thoughts set.
-		//
-		// So moving this default to 3.x would leave the test green while it
-		// asserted nothing about reasoning — the precise failure #1844 warned
-		// the migration must avoid. 2.5 is the only Gemini generation that
-		// exercises this path, so it stays until a 3.x model supplies thoughts
-		// on tool rounds.
-		geminiModel = "gemini-2.5-flash"
+		// Gemini 3 sends its thoughts on tool-calling rounds too. 2.5 thinks and sends
+		// none of it, with tools or without. Measured on 2027-01-02.
+		geminiModel = "gemini-3.8-flash"
 	}
 	openaiModel := os.Getenv("OPENAI_REASONING_MODEL")
 	if openaiModel == "" {
-		openaiModel = "gpt-5-mini"
+		openaiModel = "gpt-5.4-mini"
 	}
 
 	return []liveReasoningProvider{

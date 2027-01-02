@@ -96,15 +96,7 @@ func jsonCases() []jsonCase {
 					"https://generativelanguage.googleapis.com/v1beta",
 					providers.ProviderDefaults{MaxTokens: 2048}, false)
 			},
-			// Gemini 2.5 rejects function calling combined with a JSON response
-			// mime type, so the provider drops the schema on tool-carrying
-			// rounds and the answer is prose. Not a defect we can fix.
-			conformsInMode: map[string]bool{
-				modeUnary: true, modeStream: true, modeUnaryTools: false, modeStreamTools: false,
-			},
-			why: "on generateContent a schema constrains every turn, so 2.5 returns HTTP 400 " +
-				"for function calling plus responseMimeType application/json. Not a Gemini " +
-				"limitation — the Interactions API handles it (#1851)",
+			conformsInMode: allModes(true),
 		},
 		{
 			name:    "gemini_3",

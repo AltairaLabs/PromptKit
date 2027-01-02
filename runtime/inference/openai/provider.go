@@ -18,7 +18,8 @@
 // answered in its message text is the decision, scored 1.0, with 0 for every
 // other label. That is a decision without a distribution, not a probability.
 // An answer that is not a label returns no scores, as a non-label sampled
-// token does.
+// token does. A token that only begins a label, as "invest" does "investing", is
+// checked by asking once more for the whole answer.
 package openai
 
 import (
@@ -30,6 +31,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -173,11 +175,14 @@ func (p *Provider) Infer(ctx context.Context, req inference.Request) (inference.
 			"inference: at most %d labels are supported (top_logprobs window), got %d", maxLabels, len(req.Labels))
 	}
 
-	out, err := p.complete(ctx, model, req)
+	out, err := p.complete(ctx, model, req, 1)
 	if err != nil {
 		return inference.Response{}, err
 	}
 	top, usage, raw := out.top, out.usage, out.raw
+	if onlyBegins(raw, req.Labels) {
+		return p.wholeAnswer(ctx, model, req, &out)
+	}
 
 	if !out.hasLogprobs {
 		scores, answerErr := answerScores(raw, req.Labels)
@@ -195,7 +200,7 @@ func (p *Provider) Infer(ctx context.Context, req inference.Request) (inference.
 		return inference.Response{Model: model, Usage: usage, Raw: raw}, nil
 	}
 
-	scores, err := distribution(top, req.Labels)
+	scores, err := distribution(top, req.Labels, nil)
 	if err != nil {
 		return inference.Response{}, err
 	}
@@ -301,7 +306,11 @@ func answerScores(answer string, labels []string) ([]inference.LabelScore, error
 // when two labels share a prefix (matching could not tell them apart) or
 // when no label's prefix appears at all — reading that as a uniform guess
 // would invent an answer.
-func distribution(top map[string]float64, labels []string) ([]inference.LabelScore, error) {
+//
+// orElse, when it is given, finds the label of a token that is no label's prefix, or -1.
+func distribution(
+	top map[string]float64, labels []string, orElse func(token string, labels []string) int,
+) ([]inference.LabelScore, error) {
 	prefixes, err := labelPrefixes(labels)
 	if err != nil {
 		return nil, err
@@ -310,13 +319,14 @@ func distribution(top map[string]float64, labels []string) ([]inference.LabelSco
 	probs := make([]float64, len(labels))
 	var total float64
 	for tok, lp := range top {
-		norm := strings.ToLower(strings.TrimSpace(tok))
-		for i, prefix := range prefixes {
-			if norm == prefix {
-				p := math.Exp(lp)
-				probs[i] += p
-				total += p
-			}
+		i := slices.Index(prefixes, strings.ToLower(strings.TrimSpace(tok)))
+		if i < 0 && orElse != nil {
+			i = orElse(tok, labels)
+		}
+		if i >= 0 {
+			p := math.Exp(lp)
+			probs[i] += p
+			total += p
 		}
 	}
 	if total == 0 {
@@ -440,19 +450,20 @@ type completion struct {
 	top map[string]float64
 	// raw is the sampled token, or the message text without logprobs.
 	raw   string
+	text  string // the message's
 	usage inference.Usage
 }
 
-// complete sends the single-token completion request, retrying transient
-// failures, and returns the first (only) sampled position's top_logprobs —
+// complete sends the completion request, for at most maxTokens, retrying
+// transient failures, and returns the first sampled position's top_logprobs —
 // or, when the endpoint returned no logprobs, the answer text.
 func (p *Provider) complete(
-	ctx context.Context, model string, req inference.Request,
+	ctx context.Context, model string, req inference.Request, maxTokens int,
 ) (completion, error) {
 	payload, err := p.post(ctx, chatCompletionsPath, chatRequest{
 		Model:       model,
 		Messages:    p.buildMessages(model, req),
-		MaxTokens:   1,
+		MaxTokens:   maxTokens,
 		Temperature: 0,
 		Logprobs:    true,
 		TopLogprobs: maxTopLogprobs,
@@ -471,7 +482,7 @@ func (p *Provider) complete(
 	choice := decoded.Choices[0]
 	usage := inference.Usage{InputTokens: decoded.Usage.PromptTokens}
 	if len(choice.Logprobs.Content) == 0 {
-		return completion{raw: choice.Message.Content, usage: usage}, nil
+		return completion{raw: choice.Message.Content, text: choice.Message.Content, usage: usage}, nil
 	}
 
 	sampled := choice.Logprobs.Content[0]
@@ -479,7 +490,9 @@ func (p *Provider) complete(
 	for _, t := range sampled.TopLogprobs {
 		top[t.Token] = t.Logprob
 	}
-	return completion{hasLogprobs: true, top: top, raw: sampled.Token, usage: usage}, nil
+	return completion{
+		hasLogprobs: true, top: top, raw: sampled.Token, text: choice.Message.Content, usage: usage,
+	}, nil
 }
 
 // post sends request to path, retrying transient failures, and returns the body

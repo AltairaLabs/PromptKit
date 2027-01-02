@@ -42,7 +42,7 @@ func TestThinkingReplay_Live(t *testing.T) {
 		t.Skip("ANTHROPIC_API_KEY not set")
 	}
 	budget := 1024
-	p := NewToolProvider("live", "claude-sonnet-4-5", "https://api.anthropic.com/v1",
+	p := NewToolProvider("live", "claude-haiku-4-5", "https://api.anthropic.com/v1",
 		providers.ProviderDefaults{MaxTokens: 2048}, false)
 	p.thinkingBudget = &budget
 	tools, err := p.BuildTooling([]*providers.ToolDescriptor{{

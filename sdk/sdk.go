@@ -830,6 +830,8 @@ func vertexBaseURL(pc *platformConfig, provType string) string {
 		return credentials.VertexEndpoint(pc.project, pc.region)
 	case "gemini":
 		return credentials.VertexEmbeddingEndpoint(pc.project, pc.region) // the google publisher's models
+	case "openai":
+		return credentials.VertexOpenAIEndpoint(pc.project, pc.region, "")
 	default:
 		// Generic Vertex endpoint for other providers
 		return credentials.VertexLocationBase(pc.project, pc.region)

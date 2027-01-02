@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/AltairaLabs/PromptKit/runtime/v2/credentials"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/types"
 )
@@ -59,7 +60,8 @@ func TestOpenAI_LearnsResponsesBehindProxy_Live(t *testing.T) {
 	for _, model := range []string{"gpt-5.3-codex", "gpt-5.4-pro-2026-03-05"} {
 		p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 			ID: "proxy-live", Type: "openai", Model: model, BaseURL: srv.URL + "/v1",
-			Defaults: providers.ProviderDefaults{MaxTokens: 2048},
+			Defaults:   providers.ProviderDefaults{MaxTokens: 2048},
+			Credential: credentials.NewAPIKeyCredential(os.Getenv("OPENAI_API_KEY")), // base_url gets no default key
 		})
 		require.NoError(t, err)
 		req := providers.PredictionRequest{
@@ -101,7 +103,8 @@ func TestOpenAI_ToolPathLearnsResponsesBehindProxy_Live(t *testing.T) {
 
 	p, err := providers.CreateProviderFromSpec(providers.ProviderSpec{
 		ID: "proxy-live", Type: "openai", Model: "gpt-5.3-codex", BaseURL: srv.URL + "/v1",
-		Defaults: providers.ProviderDefaults{MaxTokens: 2048},
+		Defaults:   providers.ProviderDefaults{MaxTokens: 2048},
+		Credential: credentials.NewAPIKeyCredential(os.Getenv("OPENAI_API_KEY")),
 	})
 	require.NoError(t, err)
 	tp := p.(providers.ToolSupport)
