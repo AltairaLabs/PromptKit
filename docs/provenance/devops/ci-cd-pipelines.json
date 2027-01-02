@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/devops/ci-cd-pipelines.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -179,7 +179,7 @@
    "verdict": "true",
    "evidence": [
     ".github/workflows/docs.yml:49-130",
-    "Makefile:395-405"
+    "Makefile:413-423"
    ]
   },
   {
@@ -217,10 +217,13 @@
   },
   {
    "id": 26,
-   "claim": "schemas.yml jobs and commands; promptpack check only on push/PR",
+   "claim": "schemas.yml runs daily, on manual dispatch, and on push and pull requests touching the PromptPack schema, the mirrored conformance fixtures, their fetch script, any go.mod or the workflow; check-promptpack-schema (push and pull requests only) runs make promptpack-schema-check and make conformance-fixtures-check; check-packspec (every trigger) runs make packspec-check, module-dep-skew-check, modules-standalone-check and spec-version-check",
    "verdict": "true",
    "evidence": [
-    ".github/workflows/schemas.yml:15-90"
+    ".github/workflows/schemas.yml:15",
+    ".github/workflows/schemas.yml:26",
+    ".github/workflows/schemas.yml:72",
+    "Makefile:374"
    ]
   },
   {
@@ -347,6 +350,15 @@
    "evidence": [
     ".github/workflows/deprecation-gate.yml:9-27",
     "scripts/check-new-deprecations.sh:17-27"
+   ]
+  },
+  {
+   "id": "x1",
+   "claim": "make conformance-fixtures-check: the mirrored conformance fixtures equal the spec's at the pinned commit",
+   "verdict": "true",
+   "evidence": [
+    ".github/workflows/schemas.yml:72",
+    "Makefile:374"
    ]
   }
  ]

@@ -182,6 +182,7 @@ export default defineConfig({
               items: [
                 { label: 'Overview', slug: 'sdk/how-to' },
                 { label: 'Conversations & Config', items: [{ autogenerate: { directory: 'sdk/how-to/conversations' } }] },
+                { label: 'Compositions', items: [{ autogenerate: { directory: 'sdk/how-to/compositions' } }] },
                 { label: 'Tools & MCP', items: [{ autogenerate: { directory: 'sdk/how-to/tools' } }] },
                 { label: 'Hooks', items: [{ autogenerate: { directory: 'sdk/how-to/hooks' } }] },
                 { label: 'Providers', items: [{ autogenerate: { directory: 'sdk/how-to/providers' } }] },

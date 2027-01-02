@@ -1,0 +1,292 @@
+{
+ "page": "docs/src/content/docs/sdk/how-to/compositions/run-steps-elsewhere.md",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
+ "claims": [
+  {
+   "id": 86,
+   "claim": "A host running an agent step on a worker gets the gate in req.Gate",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:106",
+    "runtime/composition/steps/steps.go:162"
+   ]
+  },
+  {
+   "id": 87,
+   "claim": "A result without GatePassed fails the step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:106",
+    "runtime/composition/steps/steps.go:162"
+   ]
+  },
+  {
+   "id": 109,
+   "claim": "A step run by a host elsewhere has the whole resolved input in req.Input",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:106",
+    "runtime/template/renderer.go:103"
+   ]
+  },
+  {
+   "id": 110,
+   "claim": "sdk.WithVariables fills a {{placeholder}} inside a value",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:106",
+    "runtime/template/renderer.go:103"
+   ]
+  },
+  {
+   "id": 1106,
+   "claim": "Continue fails if the composition definition has changed since the pause",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_run.go:237",
+    "runtime/pipeline/stage/composition_run.go:286",
+    "sdk/errors.go:36"
+   ]
+  },
+  {
+   "id": 1127,
+   "claim": "sdk.WithCompositionRunID sets the run ID of a Send",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:4165"
+   ]
+  },
+  {
+   "id": 1129,
+   "claim": "sdk.WithStepExecutor sets a host step executor",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:1218"
+   ]
+  },
+  {
+   "id": 1130,
+   "claim": "The step executor interface is in the runtime/composition/steps package",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:1",
+    "runtime/composition/steps/steps.go:25"
+   ]
+  },
+  {
+   "id": 1131,
+   "claim": "The step executor is called for prompt, agent, tool and await_event steps, each foreach item and each parallel branch",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:17",
+    "runtime/composition/steps/steps.go:18",
+    "runtime/composition/steps/steps.go:19",
+    "sdk/options.go:1218"
+   ]
+  },
+  {
+   "id": 1132,
+   "claim": "ExecuteStep(ctx, *steps.Request, inProcess func(context.Context) (*steps.Result, error)) (*steps.Result, error) is the executor method signature",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:47",
+    "runtime/composition/steps/steps.go:49"
+   ]
+  },
+  {
+   "id": 1133,
+   "claim": "composition.KindTool is the step kind constant for tool steps",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/types.go:16"
+   ]
+  },
+  {
+   "id": 1134,
+   "claim": "steps.StatusPending is a step result status",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:151"
+   ]
+  },
+  {
+   "id": 1147,
+   "claim": "A host that runs a step's tool calls puts req.Origin on each call",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:121",
+    "runtime/composition/steps/steps.go:125"
+   ]
+  },
+  {
+   "id": 1148,
+   "claim": "req.Origin.ForCall(place, tool, args) returns a call origin",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/types.go:541"
+   ]
+  },
+  {
+   "id": 1149,
+   "claim": "Steps handed over as pending do not count toward Limits.ForeachConcurrency",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:134",
+    "runtime/composition/engine/foreach.go:139",
+    "runtime/composition/engine/foreach.go:161"
+   ]
+  },
+  {
+   "id": 1150,
+   "claim": "sdk.ResumeWorkflow reopens a conversation from its state store",
+   "verdict": "true",
+   "evidence": [
+    "sdk/workflow.go:304"
+   ]
+  },
+  {
+   "id": 1151,
+   "claim": "conv.PausedRun(ctx) says what a stored run waits for and until when",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go:989"
+   ]
+  },
+  {
+   "id": 1167,
+   "claim": "Continue and Resume fail with sdk.ErrCompositionChanged when the pack composition has changed since the run started",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_run.go:237",
+    "runtime/pipeline/stage/composition_run.go:286",
+    "sdk/errors.go:36"
+   ]
+  },
+  {
+   "id": 1170,
+   "claim": "steps.ForeachExecutor is an interface the executor value implements to run a whole foreach",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/foreach.go:14",
+    "runtime/composition/steps/foreach.go:18"
+   ]
+  },
+  {
+   "id": 1171,
+   "claim": "ExecuteForeach(ctx, *steps.ForeachRequest) (*steps.Result, error) is the ForeachExecutor method signature",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/foreach.go:38"
+   ]
+  },
+  {
+   "id": 1172,
+   "claim": "A foreach result's Output is the list of item outputs in order",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach_host.go:196",
+    "runtime/composition/engine/foreach_host.go:201",
+    "runtime/composition/steps/foreach.go:23"
+   ]
+  },
+  {
+   "id": 1173,
+   "claim": "req.Requests(i, attempt) returns the requests for one attempt at a foreach item",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/foreach.go:104",
+    "runtime/composition/steps/foreach.go:99"
+   ]
+  },
+  {
+   "id": 1174,
+   "claim": "steps.StatusFailed is a step result status",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:145"
+   ]
+  },
+  {
+   "id": 1192,
+   "claim": "PromptKit refuses a pack with a durable composition when it loads without the host providing durability",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:140",
+    "runtime/composition/validate.go:141",
+    "sdk/internal/pack/validate.go:315",
+    "sdk/internal/pack/validate.go:328",
+    "sdk/options.go:1256"
+   ]
+  },
+  {
+   "id": 1193,
+   "claim": "sdk.OpenComposition is called with sdk.WithConversationID",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:1141"
+   ]
+  },
+  {
+   "id": 1194,
+   "claim": "sdk.WithDurableCompositions enables durable compositions",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:1256"
+   ]
+  },
+  {
+   "id": 1195,
+   "claim": "sdk.WithStateStore sets the state store",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:1091"
+   ]
+  },
+  {
+   "id": 1196,
+   "claim": "sdk.WithPendingStore sets the pending store",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:1115"
+   ]
+  },
+  {
+   "id": 1197,
+   "claim": "conv.Send accepts sdk.WithCompositionRunID as an option",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:4165"
+   ]
+  },
+  {
+   "id": 1198,
+   "claim": "A durable composition conversation does not open without a state store",
+   "verdict": "true",
+   "evidence": [
+    "sdk/sdk.go:513",
+    "sdk/sdk.go:514"
+   ]
+  },
+  {
+   "id": 1199,
+   "claim": "A durable composition conversation does not open with an executor lacking ClockKeeper and OutcomeRecorder",
+   "verdict": "true",
+   "evidence": [
+    "sdk/sdk.go:528",
+    "sdk/sdk.go:529",
+    "sdk/sdk.go:531",
+    "sdk/sdk.go:532"
+   ]
+  },
+  {
+   "id": 1200,
+   "claim": "The sdk/examples/step-executor directory is a complete step executor host example",
+   "verdict": "true",
+   "evidence": [
+    "sdk/examples/step-executor/executor.go:1",
+    "sdk/examples/step-executor/journal.go:1",
+    "sdk/examples/step-executor/worker.go:1"
+   ]
+  }
+ ]
+}

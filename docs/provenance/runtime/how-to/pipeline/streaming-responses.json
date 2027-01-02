@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/pipeline/streaming-responses.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -15,9 +15,9 @@
    "claim": "ProviderStage streams on its own when its provider supports streaming, emitting each fragment as a text element then the complete assistant message",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1427",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1483",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3727"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1494",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1564",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3831"
    ]
   },
   {
@@ -34,7 +34,7 @@
    "claim": "stage.NewMessageElement(&types.Message{...}) builds an input element",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/core_aliases.go:148",
+    "runtime/pipeline/stage/core_aliases.go:172",
     "runtime/pipeline/stage/internal/core/element.go:358"
    ]
   },
@@ -43,8 +43,8 @@
    "claim": "elem.Text carries one fragment; elem.Message carries the complete assistant message with token counts and cost",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1483",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3727",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1564",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3831",
     "runtime/types/message.go:39"
    ]
   },
@@ -53,7 +53,7 @@
    "claim": "Execute returns an error only when the execution cannot start; a failure during the call arrives as an element with Error set",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1451",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1516",
     "runtime/pipeline/stage/pipeline.go:185"
    ]
   },
@@ -111,7 +111,7 @@
     "runtime/pipeline/stage/config.go:101",
     "runtime/pipeline/stage/config.go:150",
     "runtime/pipeline/stage/config.go:156",
-    "runtime/pipeline/stage/provider_aliases.go:69"
+    "runtime/pipeline/stage/provider_aliases.go:83"
    ]
   },
   {
@@ -177,7 +177,7 @@
    "claim": "A provider called directly bypasses the pipeline: idle timeout, history and hooks do not apply",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3141",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3245",
     "runtime/pipeline/stage/pipeline.go:195"
    ]
   },
@@ -186,8 +186,8 @@
    "claim": "With a non-streaming provider no text elements precede the message; elem.Message.Content holds the reply",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1427",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1483"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1494",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1564"
    ]
   },
   {
@@ -195,7 +195,7 @@
    "claim": "Cancelling ctx, or its deadline passing, ends the stream without an error element; the pipeline's own IdleTimeout and ExecutionTimeout deliver one.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1262-1266",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1322-1326",
     "runtime/pipeline/stage/pipeline.go:320-327",
     "runtime/pipeline/stage/pipeline.go:553-562"
    ]

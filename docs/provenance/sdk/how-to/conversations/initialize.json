@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/initialize.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
    "claim": "sdk.Open(packPath, promptName, opts...) returns (*Conversation, error)",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:93"
+    "sdk/sdk.go:96"
    ]
   },
   {
@@ -15,8 +15,8 @@
    "claim": "first argument is a relative or absolute pack path",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:1776",
-    "sdk/sdk.go:1792"
+    "sdk/sdk.go:1880",
+    "sdk/sdk.go:1896"
    ]
   },
   {
@@ -24,7 +24,7 @@
    "claim": "second argument is a prompt name under prompts in the pack",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:563"
+    "sdk/sdk.go:614"
    ]
   },
   {
@@ -32,7 +32,7 @@
    "claim": "sdk.WithModel overrides the pack's model",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:587"
+    "sdk/options.go:614"
    ]
   },
   {
@@ -42,7 +42,7 @@
    "evidence": [
     "runtime/hooks/guardrails/spec.go:57",
     "runtime/hooks/guardrails/spec.go:62",
-    "sdk/options.go:2320"
+    "sdk/options.go:2404"
    ]
   },
   {
@@ -67,8 +67,8 @@
    "claim": "sdk.WithToolHook and sdk.WithSessionHook register hooks",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2485",
-    "sdk/options.go:2556"
+    "sdk/options.go:2569",
+    "sdk/options.go:2640"
    ]
   },
   {
@@ -91,9 +91,9 @@
    "claim": "errors.Is(err, sdk.ErrPackNotFound) matches a missing pack file",
    "verdict": "true",
    "evidence": [
-    "sdk/errors.go:38",
-    "sdk/sdk.go:1780",
-    "sdk/sdk.go:1792"
+    "sdk/errors.go:54",
+    "sdk/sdk.go:1884",
+    "sdk/sdk.go:1896"
    ]
   },
   {
@@ -101,8 +101,8 @@
    "claim": "errors.Is(err, sdk.ErrPromptNotFound) matches a missing prompt",
    "verdict": "true",
    "evidence": [
-    "sdk/errors.go:35",
-    "sdk/sdk.go:563"
+    "sdk/errors.go:51",
+    "sdk/sdk.go:614"
    ]
   },
   {
@@ -110,8 +110,8 @@
    "claim": "errors.Is(err, sdk.ErrProviderNotDetected) matches when no provider is found",
    "verdict": "true",
    "evidence": [
-    "sdk/errors.go:41",
-    "sdk/sdk.go:601"
+    "sdk/errors.go:57",
+    "sdk/sdk.go:652"
    ]
   },
   {
@@ -119,7 +119,7 @@
    "claim": "Always close; conv.Close() releases the conversation",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:2165"
+    "sdk/conversation.go:2334"
    ]
   },
   {
@@ -127,7 +127,7 @@
    "claim": "conv.SetVar(name, value string)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1759"
+    "sdk/conversation.go:1897"
    ]
   },
   {
@@ -135,8 +135,8 @@
    "claim": "conv.Send(ctx, string) returns (*Response, error); resp.Text()",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:399",
-    "sdk/response.go:114"
+    "sdk/conversation.go:430",
+    "sdk/response.go:122"
    ]
   },
   {
@@ -144,9 +144,9 @@
    "claim": "Open error for missing pack: 'failed to load pack <path>: failed to resolve pack path: pack file not found: <path>'",
    "verdict": "true",
    "evidence": [
-    "sdk/errors.go:156",
-    "sdk/sdk.go:1780",
-    "sdk/sdk.go:526"
+    "sdk/errors.go:172",
+    "sdk/sdk.go:1884",
+    "sdk/sdk.go:578"
    ]
   },
   {
@@ -155,7 +155,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/internal/provider/detect.go:54",
-    "sdk/sdk.go:603"
+    "sdk/sdk.go:654"
    ]
   },
   {
@@ -163,7 +163,7 @@
    "claim": "Open error for bad prompt: 'prompt \"x\" not found in pack (available: [...])'",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:563"
+    "sdk/sdk.go:614"
    ]
   },
   {
@@ -171,16 +171,18 @@
    "claim": "An input guardrail that matches blocks the LLM call and returns a canned assistant reply",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2297"
+    "sdk/options.go:2381"
    ]
   },
   {
    "id": 21,
-   "claim": "Open caches each loaded pack by absolute path for the life of the process",
+   "claim": "Open caches each loaded pack by absolute path for the life of the process, so later calls for the same path do not re-read the file.",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:530",
-    "sdk/sdk.go:88"
+    "sdk/sdk.go:544",
+    "sdk/sdk.go:553",
+    "sdk/sdk.go:582",
+    "sdk/sdk.go:597"
    ]
   }
  ]

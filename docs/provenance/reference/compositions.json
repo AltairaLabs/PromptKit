@@ -1,0 +1,3475 @@
+{
+ "page": "docs/src/content/docs/reference/compositions.md",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
+ "claims": [
+  {
+   "id": 11,
+   "claim": "Each composition step has an id and a kind field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/validate.go:168"
+   ]
+  },
+  {
+   "id": 12,
+   "claim": "Steps run in array order",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/validate.go:168"
+   ]
+  },
+  {
+   "id": 13,
+   "claim": "A step runs after the steps listed in its depends_on",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/validate.go:168"
+   ]
+  },
+  {
+   "id": 14,
+   "claim": "A step is skipped when every step it depends on was skipped",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/suspend.go:263"
+   ]
+  },
+  {
+   "id": 15,
+   "claim": "A prompt step runs a sub-pipeline for the named prompt_task with no tool loop",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:414",
+    "runtime/pipeline/stage/composition_executor.go:887"
+   ]
+  },
+  {
+   "id": 16,
+   "claim": "The LLM response of a prompt step is the step output",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:414",
+    "runtime/pipeline/stage/composition_executor.go:887"
+   ]
+  },
+  {
+   "id": 17,
+   "claim": "Step field prompt_task exists (example step with prompt_task doc_classifier)",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:414",
+    "runtime/pipeline/stage/composition_executor.go:887"
+   ]
+  },
+  {
+   "id": 18,
+   "claim": "Step kind value prompt exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:414",
+    "runtime/pipeline/stage/composition_executor.go:887"
+   ]
+  },
+  {
+   "id": 19,
+   "claim": "Step field input accepts a ${input.text} reference",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:414",
+    "runtime/pipeline/stage/composition_executor.go:887"
+   ]
+  },
+  {
+   "id": 20,
+   "claim": "Step field output_schema exists on a prompt step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:414",
+    "runtime/pipeline/stage/composition_executor.go:887"
+   ]
+  },
+  {
+   "id": 21,
+   "claim": "output_schema is a path relative to the pack file to a JSON Schema",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:1135",
+    "runtime/pipeline/stage/composition_executor.go:1182",
+    "runtime/pipeline/stage/internal/provider/schema_resolver.go:18",
+    "sdk/internal/pack/validate.go:356"
+   ]
+  },
+  {
+   "id": 22,
+   "claim": "The runtime sends output_schema to the provider as a strict structured-output format",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:1135",
+    "runtime/pipeline/stage/composition_executor.go:1182",
+    "runtime/pipeline/stage/internal/provider/schema_resolver.go:18",
+    "sdk/internal/pack/validate.go:356"
+   ]
+  },
+  {
+   "id": 23,
+   "claim": "The runtime does not validate the response against output_schema afterwards",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:1135",
+    "runtime/pipeline/stage/composition_executor.go:1182",
+    "runtime/pipeline/stage/internal/provider/schema_resolver.go:18",
+    "sdk/internal/pack/validate.go:356"
+   ]
+  },
+  {
+   "id": 24,
+   "claim": "On the openai provider, a schema OpenAI strict mode cannot express (minProperties, map-typed object) fails the step before the request is sent",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/openai/openai_tools.go:157",
+    "runtime/providers/openai/openai_tools.go:202",
+    "runtime/providers/openai/openai_tools.go:305"
+   ]
+  },
+  {
+   "id": 25,
+   "claim": "The openai strict-schema failure error names the keyword and its JSON path",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/openai/openai_tools.go:157",
+    "runtime/providers/openai/openai_tools.go:202",
+    "runtime/providers/openai/openai_tools.go:305"
+   ]
+  },
+  {
+   "id": 26,
+   "claim": "In the SDK a prompt or agent step runs its prompt_task's validators as guardrails",
+   "verdict": "true",
+   "evidence": [
+    "sdk/blocked_message.go:58",
+    "sdk/composition_validators.go:1",
+    "sdk/composition_validators_test.go:1",
+    "sdk/sdk.go:297"
+   ]
+  },
+  {
+   "id": 27,
+   "claim": "sdk.Open runs the opened prompt's validators alongside host hooks and guardrails",
+   "verdict": "true",
+   "evidence": [
+    "sdk/blocked_message.go:58",
+    "sdk/composition_validators.go:1",
+    "sdk/composition_validators_test.go:1",
+    "sdk/sdk.go:297"
+   ]
+  },
+  {
+   "id": 28,
+   "claim": "A blocking validator replaces the step output with its message",
+   "verdict": "true",
+   "evidence": [
+    "sdk/blocked_message.go:58",
+    "sdk/composition_validators.go:1",
+    "sdk/composition_validators_test.go:1",
+    "sdk/sdk.go:297"
+   ]
+  },
+  {
+   "id": 29,
+   "claim": "sdk.WithBlockedMessage chooses the text a blocking validator returns",
+   "verdict": "true",
+   "evidence": [
+    "sdk/blocked_message.go:58",
+    "sdk/composition_validators.go:1",
+    "sdk/composition_validators_test.go:1",
+    "sdk/sdk.go:297"
+   ]
+  },
+  {
+   "id": 30,
+   "claim": "A validator that cannot be built fails sdk.Open",
+   "verdict": "true",
+   "evidence": [
+    "sdk/blocked_message.go:58",
+    "sdk/composition_validators.go:1",
+    "sdk/composition_validators_test.go:1",
+    "sdk/sdk.go:297"
+   ]
+  },
+  {
+   "id": 31,
+   "claim": "An agent step runs a sub-pipeline with tools and an LLM tool loop",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:1",
+    "runtime/pipeline/stage/composition_executor.go:617",
+    "runtime/pipeline/stage/composition_executor.go:984",
+    "sdk/limits.go:11",
+    "sdk/options.go:1699"
+   ]
+  },
+  {
+   "id": 32,
+   "claim": "The agent step tool loop ends when the model replies without a tool call",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:1",
+    "runtime/pipeline/stage/composition_executor.go:617",
+    "runtime/pipeline/stage/composition_executor.go:984",
+    "sdk/limits.go:11",
+    "sdk/options.go:1699"
+   ]
+  },
+  {
+   "id": 33,
+   "claim": "The agent step tool loop ends when tool_called fires",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:1",
+    "runtime/pipeline/stage/composition_executor.go:617",
+    "runtime/pipeline/stage/composition_executor.go:984",
+    "sdk/limits.go:11",
+    "sdk/options.go:1699"
+   ]
+  },
+  {
+   "id": 34,
+   "claim": "sdk.Limits.AgentStepMaxRounds is the host's agent-step round limit",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:1",
+    "runtime/pipeline/stage/composition_executor.go:617",
+    "runtime/pipeline/stage/composition_executor.go:984",
+    "sdk/limits.go:11",
+    "sdk/options.go:1699"
+   ]
+  },
+  {
+   "id": 35,
+   "claim": "AgentStepMaxRounds defaults to the tool-loop limit sdk.Limits.MaxRounds",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:1",
+    "runtime/pipeline/stage/composition_executor.go:617",
+    "runtime/pipeline/stage/composition_executor.go:984",
+    "sdk/limits.go:11",
+    "sdk/options.go:1699"
+   ]
+  },
+  {
+   "id": 36,
+   "claim": "sdk.Limits.MaxRounds defaults to 50",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:1",
+    "runtime/pipeline/stage/composition_executor.go:617",
+    "runtime/pipeline/stage/composition_executor.go:984",
+    "sdk/limits.go:11",
+    "sdk/options.go:1699"
+   ]
+  },
+  {
+   "id": 37,
+   "claim": "A lower MaxRounds set with sdk.WithToolPolicy wins over the agent-step round limit",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:1",
+    "runtime/pipeline/stage/composition_executor.go:617",
+    "runtime/pipeline/stage/composition_executor.go:984",
+    "sdk/limits.go:11",
+    "sdk/options.go:1699"
+   ]
+  },
+  {
+   "id": 38,
+   "claim": "termination is optional and termination: {} is the same as no termination",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:414",
+    "runtime/packspec/types.go:91"
+   ]
+  },
+  {
+   "id": 41,
+   "claim": "A step ending at tool_called ends with the reply that made the call",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:414",
+    "runtime/packspec/types.go:91"
+   ]
+  },
+  {
+   "id": 42,
+   "claim": "Step kind agent with prompt_task doc_analyzer, input, tools and output_schema is a valid step shape",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:414",
+    "runtime/packspec/types.go:91"
+   ]
+  },
+  {
+   "id": 43,
+   "claim": "Registry tool doc.section_lookup exists",
+   "verdict": "unverified",
+   "evidence": []
+  },
+  {
+   "id": 44,
+   "claim": "Registry tool ref.search exists",
+   "verdict": "unverified",
+   "evidence": []
+  },
+  {
+   "id": 45,
+   "claim": "termination: { max_steps: n } is deprecated under RFC 0020",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:617",
+    "runtime/pipeline/stage/composition_executor.go:984",
+    "runtime/pipeline/stage/internal/core/errors.go:152",
+    "runtime/prompt/schema/promptpack.schema.json:2457"
+   ]
+  },
+  {
+   "id": 46,
+   "claim": "termination max_steps limits nothing unless the host sets UsePackLimits",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:617",
+    "runtime/pipeline/stage/composition_executor.go:984",
+    "runtime/pipeline/stage/internal/core/errors.go:152",
+    "runtime/prompt/schema/promptpack.schema.json:2457"
+   ]
+  },
+  {
+   "id": 47,
+   "claim": "With UsePackLimits, termination max_steps narrows the step's round limit",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:617",
+    "runtime/pipeline/stage/composition_executor.go:984",
+    "runtime/pipeline/stage/internal/core/errors.go:152",
+    "runtime/prompt/schema/promptpack.schema.json:2457"
+   ]
+  },
+  {
+   "id": 48,
+   "claim": "The lowest of the step round limit, termination max_steps and the prompt tool_policy.max_rounds applies",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:617",
+    "runtime/pipeline/stage/composition_executor.go:984",
+    "runtime/pipeline/stage/internal/core/errors.go:152",
+    "runtime/prompt/schema/promptpack.schema.json:2457"
+   ]
+  },
+  {
+   "id": 49,
+   "claim": "Field tool_policy.max_rounds exists on the prompt",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:617",
+    "runtime/pipeline/stage/composition_executor.go:984",
+    "runtime/pipeline/stage/internal/core/errors.go:152",
+    "runtime/prompt/schema/promptpack.schema.json:2457"
+   ]
+  },
+  {
+   "id": 50,
+   "claim": "A step reaching its round limit fails with an error matching sdk.ErrBudgetExhausted",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:617",
+    "runtime/pipeline/stage/composition_executor.go:984",
+    "runtime/pipeline/stage/internal/core/errors.go:152",
+    "runtime/prompt/schema/promptpack.schema.json:2457"
+   ]
+  },
+  {
+   "id": 51,
+   "claim": "An agent step gets exactly the tools on its own tools list, whether or not its prompt lists them",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:46",
+    "runtime/pipeline/stage/composition_executor.go:57",
+    "runtime/pipeline/stage/composition_executor.go:816",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:575"
+   ]
+  },
+  {
+   "id": 52,
+   "claim": "An agent step without a tools list gets the tools its prompt lists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:46",
+    "runtime/pipeline/stage/composition_executor.go:57",
+    "runtime/pipeline/stage/composition_executor.go:816",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:575"
+   ]
+  },
+  {
+   "id": 53,
+   "claim": "An agent step with tools: [] gets no tools",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:46",
+    "runtime/pipeline/stage/composition_executor.go:57",
+    "runtime/pipeline/stage/composition_executor.go:816",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:575"
+   ]
+  },
+  {
+   "id": 54,
+   "claim": "A prompt step never has any tools",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:46",
+    "runtime/pipeline/stage/composition_executor.go:57",
+    "runtime/pipeline/stage/composition_executor.go:816",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:575"
+   ]
+  },
+  {
+   "id": 55,
+   "claim": "Field blocklist exists on the prompt's tool_policy",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:46",
+    "runtime/pipeline/stage/composition_executor.go:57",
+    "runtime/pipeline/stage/composition_executor.go:816",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:575"
+   ]
+  },
+  {
+   "id": 56,
+   "claim": "A tool on the blocklist of the prompt's tool_policy is taken away from the step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:46",
+    "runtime/pipeline/stage/composition_executor.go:57",
+    "runtime/pipeline/stage/composition_executor.go:816",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:575"
+   ]
+  },
+  {
+   "id": 57,
+   "claim": "A tool on the blocklist of the host's policy is taken away from the step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:46",
+    "runtime/pipeline/stage/composition_executor.go:57",
+    "runtime/pipeline/stage/composition_executor.go:816",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:575"
+   ]
+  },
+  {
+   "id": 58,
+   "claim": "A blocklisted tool is not offered to the model and a call to it is refused",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:46",
+    "runtime/pipeline/stage/composition_executor.go:57",
+    "runtime/pipeline/stage/composition_executor.go:816",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:575"
+   ]
+  },
+  {
+   "id": 59,
+   "claim": "termination.gate is the exit gate field (RFC 0021)",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/gate.go:1",
+    "runtime/composition/gate.go:139",
+    "runtime/pipeline/stage/composition_gate.go:25",
+    "runtime/pipeline/stage/composition_gate.go:34"
+   ]
+  },
+  {
+   "id": 60,
+   "claim": "The exit gate is a tool the runtime calls each time the agent step would end",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/gate.go:1",
+    "runtime/composition/gate.go:139",
+    "runtime/pipeline/stage/composition_gate.go:25",
+    "runtime/pipeline/stage/composition_gate.go:34"
+   ]
+  },
+  {
+   "id": 61,
+   "claim": "Gate field tool exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/gate.go:1",
+    "runtime/composition/gate.go:139",
+    "runtime/pipeline/stage/composition_gate.go:25",
+    "runtime/pipeline/stage/composition_gate.go:34"
+   ]
+  },
+  {
+   "id": 62,
+   "claim": "Gate field args exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/gate.go:1",
+    "runtime/composition/gate.go:139",
+    "runtime/pipeline/stage/composition_gate.go:25",
+    "runtime/pipeline/stage/composition_gate.go:34"
+   ]
+  },
+  {
+   "id": 63,
+   "claim": "Gate field pass exists with path, op and value",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/gate.go:1",
+    "runtime/composition/gate.go:139",
+    "runtime/pipeline/stage/composition_gate.go:25",
+    "runtime/pipeline/stage/composition_gate.go:34"
+   ]
+  },
+  {
+   "id": 64,
+   "claim": "The pass op equals is a valid comparison op",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/gate.go:1",
+    "runtime/composition/gate.go:139",
+    "runtime/pipeline/stage/composition_gate.go:25",
+    "runtime/pipeline/stage/composition_gate.go:34"
+   ]
+  },
+  {
+   "id": 65,
+   "claim": "${candidate} is the reply's text, or with output_schema its JSON, whose fields are ${candidate.X}",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/gate.go:1",
+    "runtime/composition/gate.go:139",
+    "runtime/pipeline/stage/composition_gate.go:25",
+    "runtime/pipeline/stage/composition_gate.go:34"
+   ]
+  },
+  {
+   "id": 66,
+   "claim": "args and pass can read the step input, earlier steps and a foreach element",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/gate.go:1",
+    "runtime/composition/gate.go:139",
+    "runtime/pipeline/stage/composition_gate.go:25",
+    "runtime/pipeline/stage/composition_gate.go:34"
+   ]
+  },
+  {
+   "id": 67,
+   "claim": "pass alone can read ${gate.output.X}",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/gate.go:1",
+    "runtime/composition/gate.go:139",
+    "runtime/pipeline/stage/composition_gate.go:25",
+    "runtime/pipeline/stage/composition_gate.go:34"
+   ]
+  },
+  {
+   "id": 68,
+   "claim": "When the gate passes the agent step ends",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/gate.go:1",
+    "runtime/composition/gate.go:139",
+    "runtime/pipeline/stage/composition_gate.go:25",
+    "runtime/pipeline/stage/composition_gate.go:34"
+   ]
+  },
+  {
+   "id": 69,
+   "claim": "When the gate does not pass the model is sent {\"gate\": ..., \"passed\": false, \"output\": ...} and the loop continues",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/gate.go:1",
+    "runtime/composition/gate.go:139",
+    "runtime/pipeline/stage/composition_gate.go:25",
+    "runtime/pipeline/stage/composition_gate.go:34"
+   ]
+  },
+  {
+   "id": 70,
+   "claim": "The model is not offered the gate's tool unless it is on its tools list",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/gate.go:1",
+    "runtime/composition/gate.go:139",
+    "runtime/pipeline/stage/composition_gate.go:25",
+    "runtime/pipeline/stage/composition_gate.go:34"
+   ]
+  },
+  {
+   "id": 71,
+   "claim": "When the gate tool fails the step fails and retry applies",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/gate.go:1",
+    "runtime/composition/gate.go:139",
+    "runtime/pipeline/stage/composition_gate.go:25",
+    "runtime/pipeline/stage/composition_gate.go:34"
+   ]
+  },
+  {
+   "id": 72,
+   "claim": "When pass compares a value the output does not have, the step fails and retry applies",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/gate.go:1",
+    "runtime/composition/gate.go:139",
+    "runtime/pipeline/stage/composition_gate.go:25",
+    "runtime/pipeline/stage/composition_gate.go:34"
+   ]
+  },
+  {
+   "id": 73,
+   "claim": "Field retry exists on a step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_gate.go:123",
+    "runtime/pipeline/stage/composition_run.go:1456",
+    "runtime/pipeline/stage/composition_run.go:1563",
+    "runtime/pipeline/stage/composition_run.go:198"
+   ]
+  },
+  {
+   "id": 74,
+   "claim": "A reply that does not conform to output_schema fails the step when a gate is set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_gate.go:123",
+    "runtime/pipeline/stage/composition_run.go:1456",
+    "runtime/pipeline/stage/composition_run.go:1563",
+    "runtime/pipeline/stage/composition_run.go:198"
+   ]
+  },
+  {
+   "id": 75,
+   "claim": "Gate rounds count toward the step's round limit",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_gate.go:123",
+    "runtime/pipeline/stage/composition_run.go:1456",
+    "runtime/pipeline/stage/composition_run.go:1563",
+    "runtime/pipeline/stage/composition_run.go:198"
+   ]
+  },
+  {
+   "id": 76,
+   "claim": "Gate calls count toward the limits on tool calls",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_gate.go:123",
+    "runtime/pipeline/stage/composition_run.go:1456",
+    "runtime/pipeline/stage/composition_run.go:1563",
+    "runtime/pipeline/stage/composition_run.go:198"
+   ]
+  },
+  {
+   "id": 77,
+   "claim": "A step whose gate never passes fails with an error that has what the gate last said",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_gate.go:123",
+    "runtime/pipeline/stage/composition_run.go:1456",
+    "runtime/pipeline/stage/composition_run.go:1563",
+    "runtime/pipeline/stage/composition_run.go:198"
+   ]
+  },
+  {
+   "id": 78,
+   "claim": "The gate tool is called the same way a tool step's is, and can need an approval that makes the step wait",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_gate.go:123",
+    "runtime/pipeline/stage/composition_run.go:1456",
+    "runtime/pipeline/stage/composition_run.go:1563",
+    "runtime/pipeline/stage/composition_run.go:198"
+   ]
+  },
+  {
+   "id": 79,
+   "claim": "A rejected gate call fails the step and is not retried",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_gate.go:123",
+    "runtime/pipeline/stage/composition_run.go:1456",
+    "runtime/pipeline/stage/composition_run.go:1563",
+    "runtime/pipeline/stage/composition_run.go:198"
+   ]
+  },
+  {
+   "id": 80,
+   "claim": "With tool_called the gate runs after that tool has run",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_gate.go:123",
+    "runtime/pipeline/stage/composition_run.go:1456",
+    "runtime/pipeline/stage/composition_run.go:1563",
+    "runtime/pipeline/stage/composition_run.go:198"
+   ]
+  },
+  {
+   "id": 81,
+   "claim": "${gate.output.X} needs a tool whose output is JSON",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_gate.go:123",
+    "runtime/pipeline/stage/composition_run.go:1456",
+    "runtime/pipeline/stage/composition_run.go:1563",
+    "runtime/pipeline/stage/composition_run.go:198"
+   ]
+  },
+  {
+   "id": 82,
+   "claim": "An MCP server returns JSON output as structuredContent",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/mcp_executor.go:261"
+   ]
+  },
+  {
+   "id": 83,
+   "claim": "NestedToolCall has a Gate field marking the gate's calls",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/context.go:361",
+    "runtime/types/message.go:391",
+    "sdk/failed_turn_calls.go:23"
+   ]
+  },
+  {
+   "id": 84,
+   "claim": "Tool checks leave gate calls out of the turn's tool call record",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/context.go:361",
+    "runtime/types/message.go:391",
+    "sdk/failed_turn_calls.go:23"
+   ]
+  },
+  {
+   "id": 85,
+   "claim": "sdk.FailedTurnCalls(err) returns the tool call record of a failed run",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/context.go:361",
+    "runtime/types/message.go:391",
+    "sdk/failed_turn_calls.go:23"
+   ]
+  },
+  {
+   "id": 88,
+   "claim": "The input of a prompt or agent step goes to one of two places (RFC 0023)",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1",
+    "runtime/pipeline/stage/internal/core/turn_state.go:248",
+    "runtime/prompt/variable_value.go:1"
+   ]
+  },
+  {
+   "id": 89,
+   "claim": "When input is an object, each key naming a declared prompt variable fills that variable with its value",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1",
+    "runtime/pipeline/stage/internal/core/turn_state.go:248",
+    "runtime/prompt/variable_value.go:1"
+   ]
+  },
+  {
+   "id": 90,
+   "claim": "Object input keys that name no variable are sent together as one JSON object user message",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1",
+    "runtime/pipeline/stage/internal/core/turn_state.go:248",
+    "runtime/prompt/variable_value.go:1"
+   ]
+  },
+  {
+   "id": 91,
+   "claim": "A string input is the user message, even when the reference resolves to an object",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1",
+    "runtime/pipeline/stage/internal/core/turn_state.go:248",
+    "runtime/prompt/variable_value.go:1"
+   ]
+  },
+  {
+   "id": 92,
+   "claim": "Example step uses a prompt_task merger that declares the variables verdicts and approver",
+   "verdict": "unverified",
+   "evidence": []
+  },
+  {
+   "id": 93,
+   "claim": "The verdicts value fills the {{verdicts}} variable as JSON",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1",
+    "runtime/pipeline/stage/internal/core/turn_state.go:248",
+    "runtime/prompt/variable_value.go:1"
+   ]
+  },
+  {
+   "id": 94,
+   "claim": "The step's input value wins over the variable's default",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1",
+    "runtime/pipeline/stage/internal/core/turn_state.go:248",
+    "runtime/prompt/variable_value.go:1"
+   ]
+  },
+  {
+   "id": 95,
+   "claim": "The step's input value wins over sdk.WithVariables, SetVar and variable providers",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1",
+    "runtime/pipeline/stage/internal/core/turn_state.go:248",
+    "runtime/prompt/variable_value.go:1"
+   ]
+  },
+  {
+   "id": 96,
+   "claim": "sdk.WithVariables exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:3184"
+   ]
+  },
+  {
+   "id": 97,
+   "claim": "SetVar exists as a variable setter",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:3184"
+   ]
+  },
+  {
+   "id": 98,
+   "claim": "A number is carried with the precision of a 64-bit float in the prompt and the message",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1",
+    "runtime/pipeline/stage/stages_utilities.go:276",
+    "runtime/prompt/variable_value.go:1",
+    "runtime/template/renderer.go:103"
+   ]
+  },
+  {
+   "id": 99,
+   "claim": "A string value goes into the prompt as it is, and any other value goes in as JSON",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1",
+    "runtime/pipeline/stage/stages_utilities.go:276",
+    "runtime/prompt/variable_value.go:1",
+    "runtime/template/renderer.go:103"
+   ]
+  },
+  {
+   "id": 100,
+   "claim": "A {{placeholder}} inside a value is not filled",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1",
+    "runtime/pipeline/stage/stages_utilities.go:276",
+    "runtime/prompt/variable_value.go:1",
+    "runtime/template/renderer.go:103"
+   ]
+  },
+  {
+   "id": 101,
+   "claim": "A value that does not fit the variable's type or validation fails the step before the model is called",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1",
+    "runtime/pipeline/stage/stages_utilities.go:276",
+    "runtime/prompt/variable_value.go:1",
+    "runtime/template/renderer.go:103"
+   ]
+  },
+  {
+   "id": 102,
+   "claim": "A required variable with no value fails the step before the model is called",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1",
+    "runtime/pipeline/stage/stages_utilities.go:276",
+    "runtime/prompt/variable_value.go:1",
+    "runtime/template/renderer.go:103"
+   ]
+  },
+  {
+   "id": 103,
+   "claim": "retry does not repeat a variable value failure",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1",
+    "runtime/pipeline/stage/stages_utilities.go:276",
+    "runtime/prompt/variable_value.go:1",
+    "runtime/template/renderer.go:103"
+   ]
+  },
+  {
+   "id": 104,
+   "claim": "An empty string is a value for a variable",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1",
+    "runtime/pipeline/stage/stages_utilities.go:276",
+    "runtime/prompt/variable_value.go:1",
+    "runtime/template/renderer.go:103"
+   ]
+  },
+  {
+   "id": 105,
+   "claim": "prompt.ErrVariableValue is the error for a value that does not fit",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1",
+    "runtime/pipeline/stage/stages_utilities.go:276",
+    "runtime/prompt/variable_value.go:1",
+    "runtime/template/renderer.go:103"
+   ]
+  },
+  {
+   "id": 106,
+   "claim": "{{input}} has no special meaning and needs a declared variable called input",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go:1012",
+    "sdk/json_input.go:66"
+   ]
+  },
+  {
+   "id": 107,
+   "claim": "A step with no user message starts the model's turn with Begin.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1"
+   ]
+  },
+  {
+   "id": 108,
+   "claim": "Variables filled from step input are placed in the system prompt",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:1"
+   ]
+  },
+  {
+   "id": 111,
+   "claim": "Step kind tool invokes a tool from the registry directly with no LLM",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:490",
+    "runtime/pipeline/stage/composition_executor.go:510"
+   ]
+  },
+  {
+   "id": 112,
+   "claim": "A tool that reports an error fails the tool step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:490",
+    "runtime/pipeline/stage/composition_executor.go:510"
+   ]
+  },
+  {
+   "id": 113,
+   "claim": "Registry tool doc.parse_structure exists",
+   "verdict": "unverified",
+   "evidence": []
+  },
+  {
+   "id": 114,
+   "claim": "Tool step field args exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:490",
+    "runtime/pipeline/stage/composition_executor.go:510"
+   ]
+  },
+  {
+   "id": 115,
+   "claim": "Step kind branch evaluates a predicate and picks then or else",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/predicate.go:95",
+    "runtime/composition/types.go:1",
+    "runtime/composition/validate.go:547"
+   ]
+  },
+  {
+   "id": 116,
+   "claim": "The branch skips the target it did not take and the walk continues in order",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/predicate.go:95",
+    "runtime/composition/types.go:1",
+    "runtime/composition/validate.go:547"
+   ]
+  },
+  {
+   "id": 117,
+   "claim": "else is optional on a branch",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/predicate.go:95",
+    "runtime/composition/types.go:1",
+    "runtime/composition/validate.go:547"
+   ]
+  },
+  {
+   "id": 118,
+   "claim": "With no else and a false predicate the then step is skipped",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/predicate.go:95",
+    "runtime/composition/types.go:1",
+    "runtime/composition/validate.go:547"
+   ]
+  },
+  {
+   "id": 119,
+   "claim": "Branch field predicate exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/predicate.go:95",
+    "runtime/composition/types.go:1",
+    "runtime/composition/validate.go:547"
+   ]
+  },
+  {
+   "id": 120,
+   "claim": "A comparison predicate takes path, op and value fields",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/predicate.go:95",
+    "runtime/composition/types.go:1",
+    "runtime/composition/validate.go:547"
+   ]
+  },
+  {
+   "id": 121,
+   "claim": "Predicate ops are equals, not_equals, in, not_in, less_than, less_than_or_equals, greater_than and greater_than_or_equals",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/predicate.go:95",
+    "runtime/composition/types.go:1",
+    "runtime/composition/validate.go:547"
+   ]
+  },
+  {
+   "id": 122,
+   "claim": "in and not_in take a list as value",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/predicate.go:95",
+    "runtime/composition/types.go:1",
+    "runtime/composition/validate.go:547"
+   ]
+  },
+  {
+   "id": 123,
+   "claim": "The ordered ops need numeric values",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/predicate.go:95",
+    "runtime/composition/types.go:1",
+    "runtime/composition/validate.go:547"
+   ]
+  },
+  {
+   "id": 124,
+   "claim": "A path that does not resolve compares as null and logs a warning",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/predicate.go:95",
+    "runtime/composition/types.go:1",
+    "runtime/composition/validate.go:547"
+   ]
+  },
+  {
+   "id": 125,
+   "claim": "An existence predicate takes a path and exists: true or exists: false",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/predicate.go:95",
+    "runtime/composition/types.go:1",
+    "runtime/composition/validate.go:547"
+   ]
+  },
+  {
+   "id": 126,
+   "claim": "Compound predicates use all_of, any_of and not",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/predicate.go:95",
+    "runtime/composition/types.go:1",
+    "runtime/composition/validate.go:547"
+   ]
+  },
+  {
+   "id": 127,
+   "claim": "A predicate sets exactly one of the comparison, existence or compound forms",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/predicate.go:95",
+    "runtime/composition/types.go:1",
+    "runtime/composition/validate.go:547"
+   ]
+  },
+  {
+   "id": 128,
+   "claim": "Step kind parallel runs two or more steps concurrently and merges their outputs",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/engine/reduce.go:41",
+    "runtime/composition/validate.go:526"
+   ]
+  },
+  {
+   "id": 129,
+   "claim": "parallel runs two or more steps concurrently (prompt, agent, tool, foreach, await_event or team)",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/engine/reduce.go:41",
+    "runtime/composition/validate.go:526"
+   ]
+  },
+  {
+   "id": 130,
+   "claim": "Nesting a branch or parallel inside a parallel is an error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/engine/reduce.go:41",
+    "runtime/composition/validate.go:526"
+   ]
+  },
+  {
+   "id": 131,
+   "claim": "A failed parallel branch does not cancel its sibling branches",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/engine/reduce.go:41",
+    "runtime/composition/validate.go:526"
+   ]
+  },
+  {
+   "id": 132,
+   "claim": "A parallel step fails with every branch error after all branches finish",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/engine/reduce.go:41",
+    "runtime/composition/validate.go:526"
+   ]
+  },
+  {
+   "id": 133,
+   "claim": "Example parallel branches use tool doc.extract_citations",
+   "verdict": "unverified",
+   "evidence": []
+  },
+  {
+   "id": 134,
+   "claim": "The reduce strategy barrier is valid",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/engine/reduce.go:41",
+    "runtime/composition/validate.go:526"
+   ]
+  },
+  {
+   "id": 135,
+   "claim": "reduce field into exists and names the merged output key",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/engine/reduce.go:41",
+    "runtime/composition/validate.go:526"
+   ]
+  },
+  {
+   "id": 136,
+   "claim": "reduce is required on a parallel step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/engine/reduce.go:41",
+    "runtime/composition/validate.go:526"
+   ]
+  },
+  {
+   "id": 137,
+   "claim": "Downstream steps read the merged result as ${meta.output.metadata}",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/engine/reduce.go:41",
+    "runtime/composition/validate.go:526"
+   ]
+  },
+  {
+   "id": 138,
+   "claim": "barrier produces a map of branch id to branch output",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/engine/reduce.go:41",
+    "runtime/composition/validate.go:526"
+   ]
+  },
+  {
+   "id": 139,
+   "claim": "append produces a list of branch outputs in branch order",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/engine/reduce.go:41",
+    "runtime/composition/validate.go:526"
+   ]
+  },
+  {
+   "id": 140,
+   "claim": "An append branch output that is itself a list stays one element",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/engine/reduce.go:41",
+    "runtime/composition/validate.go:526"
+   ]
+  },
+  {
+   "id": 141,
+   "claim": "replace produces the output of the last branch listed, not the one that finished last",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:462",
+    "runtime/composition/engine/reduce.go:41",
+    "runtime/composition/validate.go:526"
+   ]
+  },
+  {
+   "id": 142,
+   "claim": "Step kind foreach runs one inner step once per element of a list and merges the outputs",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 143,
+   "claim": "foreach field items takes a reference to a list",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 144,
+   "claim": "foreach field as names the current element",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 145,
+   "claim": "foreach field key is a per-element name",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 146,
+   "claim": "foreach field max_items exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 147,
+   "claim": "foreach field step holds the inner step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 148,
+   "claim": "Example inner agent step uses tool build_run",
+   "verdict": "unverified",
+   "evidence": []
+  },
+  {
+   "id": 149,
+   "claim": "foreach reduce strategy append is valid",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 150,
+   "claim": "foreach items is read once, when the step starts",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 151,
+   "claim": "Only the inner step and key can read the foreach element named by as",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 152,
+   "claim": "foreach key is optional and must be a non-empty string unique among elements",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 153,
+   "claim": "The barrier strategy requires a foreach key",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 154,
+   "claim": "foreach max_items is optional and a longer list fails the step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 155,
+   "claim": "foreach step kind may be prompt, agent, tool or parallel with no id or depends_on",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 156,
+   "claim": "retry on a foreach runs only the element that failed again",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 157,
+   "claim": "retry on an inner parallel step applies to all its branches",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 158,
+   "claim": "foreach reduce runs in list order and barrier maps each key to its output",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 159,
+   "claim": "A later step reads foreach output as ${builds.output.reports}",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 160,
+   "claim": "The foreach result does not depend on which element finishes first",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 161,
+   "claim": "An empty list gives [] for append, null for replace and {} for barrier",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 162,
+   "claim": "A foreach fails before running anything when items is not a list, is longer than max_items, or has a bad key",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 163,
+   "claim": "When one element fails after retries no further elements start",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 164,
+   "claim": "After a foreach element fails the running elements finish and the step fails with every error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 165,
+   "claim": "Limits.ForeachConcurrency is set by sdk.WithLimits",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 166,
+   "claim": "Limits.ForeachConcurrency defaults to 4",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 167,
+   "claim": "An inner parallel step runs all its branches together and counts once against ForeachConcurrency",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 168,
+   "claim": "Events, step records and errors name each foreach run builds[api] with a key, or builds[0] without one",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 169,
+   "claim": "A branch of an inner parallel adds its id to the name, as builds[api].test",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 170,
+   "claim": "The foreach is reported as a step with the list as input and the merged result as output",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:161",
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/foreach.go:49",
+    "runtime/limits/limits.go:1"
+   ]
+  },
+  {
+   "id": 171,
+   "claim": "Step kind team runs several agents that work on one goal together (RFC 0022)",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:203",
+    "runtime/composition/team_step.go:41",
+    "runtime/pipeline/stage/composition_team_member.go:255"
+   ]
+  },
+  {
+   "id": 172,
+   "claim": "Step kind team is valid",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:203",
+    "runtime/composition/team_step.go:41",
+    "runtime/pipeline/stage/composition_team_member.go:255"
+   ]
+  },
+  {
+   "id": 173,
+   "claim": "Team step field goal exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:203",
+    "runtime/composition/team_step.go:41",
+    "runtime/pipeline/stage/composition_team_member.go:255"
+   ]
+  },
+  {
+   "id": 174,
+   "claim": "Team step field roles lists prompts of the pack",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:203",
+    "runtime/composition/team_step.go:41",
+    "runtime/pipeline/stage/composition_team_member.go:255"
+   ]
+  },
+  {
+   "id": 175,
+   "claim": "Team step field start lists members present from the beginning",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:203",
+    "runtime/composition/team_step.go:41",
+    "runtime/pipeline/stage/composition_team_member.go:255"
+   ]
+  },
+  {
+   "id": 176,
+   "claim": "Team step field output_schema exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:203",
+    "runtime/composition/team_step.go:41",
+    "runtime/pipeline/stage/composition_team_member.go:255"
+   ]
+  },
+  {
+   "id": 177,
+   "claim": "Team step field gate exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:203",
+    "runtime/composition/team_step.go:41",
+    "runtime/pipeline/stage/composition_team_member.go:255"
+   ]
+  },
+  {
+   "id": 178,
+   "claim": "Gate args in a team step can reference ${candidate.cause}",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:203",
+    "runtime/composition/team_step.go:41",
+    "runtime/pipeline/stage/composition_team_member.go:255"
+   ]
+  },
+  {
+   "id": 181,
+   "claim": "The team goal reaches the team as a step's input does",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:203",
+    "runtime/composition/team_step.go:41",
+    "runtime/pipeline/stage/composition_team_member.go:255"
+   ]
+  },
+  {
+   "id": 182,
+   "claim": "The first entry of start is the lead",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:203",
+    "runtime/composition/team_step.go:41",
+    "runtime/pipeline/stage/composition_team_member.go:255"
+   ]
+  },
+  {
+   "id": 185,
+   "claim": "Team field organize exists with value self",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:203",
+    "runtime/composition/team_step.go:41",
+    "runtime/pipeline/stage/composition_team_member.go:255"
+   ]
+  },
+  {
+   "id": 206,
+   "claim": "The tool team__finish exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:629",
+    "runtime/composition/team/wake.go:79",
+    "runtime/pipeline/stage/composition_team.go:26",
+    "runtime/pipeline/stage/composition_team.go:547"
+   ]
+  },
+  {
+   "id": 209,
+   "claim": "A team where everybody waits and nothing can wake anyone fails with stage.ErrTeamStalled",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:629",
+    "runtime/composition/team/wake.go:79",
+    "runtime/pipeline/stage/composition_team.go:26",
+    "runtime/pipeline/stage/composition_team.go:547"
+   ]
+  },
+  {
+   "id": 210,
+   "claim": "team__post is a runtime-provided member tool",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamtools/teamtools.go:1",
+    "runtime/composition/team_step.go:94"
+   ]
+  },
+  {
+   "id": 211,
+   "claim": "team__read is a runtime-provided member tool",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamtools/teamtools.go:1",
+    "runtime/composition/team_step.go:94"
+   ]
+  },
+  {
+   "id": 212,
+   "claim": "team__assign is a runtime-provided member tool",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamtools/teamtools.go:1",
+    "runtime/composition/team_step.go:94"
+   ]
+  },
+  {
+   "id": 213,
+   "claim": "A pack cannot have a tool whose name starts with team__ next to a team",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamtools/teamtools.go:1",
+    "runtime/composition/team_step.go:94"
+   ]
+  },
+  {
+   "id": 214,
+   "claim": "sdk.WithLimits sets TeamMembers",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:84",
+    "runtime/limits/limits.go:1",
+    "runtime/pipeline/stage/composition_team.go:240"
+   ]
+  },
+  {
+   "id": 215,
+   "claim": "TeamMembers defaults to 10",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:84",
+    "runtime/limits/limits.go:1",
+    "runtime/pipeline/stage/composition_team.go:240"
+   ]
+  },
+  {
+   "id": 216,
+   "claim": "TeamConcurrency defaults to 4",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:84",
+    "runtime/limits/limits.go:1",
+    "runtime/pipeline/stage/composition_team.go:240"
+   ]
+  },
+  {
+   "id": 217,
+   "claim": "A host team.Board must limit team size itself unless TeamMembers is set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:84",
+    "runtime/limits/limits.go:1",
+    "runtime/pipeline/stage/composition_team.go:240"
+   ]
+  },
+  {
+   "id": 218,
+   "claim": "Config.MaxMembers is 0 when TeamMembers is unset, including for a board wrapping team.NewBoard",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:84",
+    "runtime/limits/limits.go:1",
+    "runtime/pipeline/stage/composition_team.go:240"
+   ]
+  },
+  {
+   "id": 220,
+   "claim": "MaxCostUSD counts what all team members do together",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_elsewhere.go:326"
+   ]
+  },
+  {
+   "id": 221,
+   "claim": "MaxCostUSD and Limits.WorkflowMaxToolCalls count what all members of a team do together; ToolPolicy.MaxToolCallsPerTurn counts each member from when it was last woken",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_run.go:937",
+    "runtime/pipeline/stage/composition_team_test.go:779"
+   ]
+  },
+  {
+   "id": 222,
+   "claim": "With TeamConcurrency 1 members run in the order they were woken, so the same replies give the same run",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:1",
+    "runtime/pipeline/stage/composition_team.go:514"
+   ]
+  },
+  {
+   "id": 223,
+   "claim": "Teams in a foreach run side by side unless ForeachConcurrency is 1",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:1",
+    "runtime/pipeline/stage/composition_team.go:514"
+   ]
+  },
+  {
+   "id": 278,
+   "claim": "The input field of a step takes a ${...} reference, a string with embedded references, or a literal object",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/scope.go:66",
+    "runtime/composition/validate.go:342"
+   ]
+  },
+  {
+   "id": 279,
+   "claim": "A tool step takes args the same way as input",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/scope.go:66",
+    "runtime/composition/validate.go:342"
+   ]
+  },
+  {
+   "id": 280,
+   "claim": "A reference that does not resolve fails the step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/scope.go:66",
+    "runtime/composition/validate.go:342"
+   ]
+  },
+  {
+   "id": 281,
+   "claim": "${input.X} is field X of the composition input",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/scope.go:66",
+    "runtime/composition/validate.go:342"
+   ]
+  },
+  {
+   "id": 282,
+   "claim": "${stepID.output.X} is field X of step stepID's output",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/scope.go:66",
+    "runtime/composition/validate.go:342"
+   ]
+  },
+  {
+   "id": 283,
+   "claim": "${meta.output.metadata} is the merged output of a parallel step named meta",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/scope.go:66",
+    "runtime/composition/validate.go:342"
+   ]
+  },
+  {
+   "id": 284,
+   "claim": "A value that is the whole field keeps its type",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/scope.go:66",
+    "runtime/composition/validate.go:342"
+   ]
+  },
+  {
+   "id": 285,
+   "claim": "Inside a longer string a string reference is put in as it is and other values as JSON",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/scope.go:66",
+    "runtime/composition/validate.go:342"
+   ]
+  },
+  {
+   "id": 286,
+   "claim": "\"Release: ${input}\" with an object input becomes Release: followed by the input's JSON",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/scope.go:66",
+    "runtime/composition/validate.go:342"
+   ]
+  },
+  {
+   "id": 287,
+   "claim": "A reference to a step id that does not exist is a validation error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/scope.go:66",
+    "runtime/composition/validate.go:342"
+   ]
+  },
+  {
+   "id": 1001,
+   "claim": "A prompt, agent or tool step accepts a modifiers block with a retry setting",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:210",
+    "runtime/composition/engine/engine.go:294",
+    "runtime/packspec/types.go:2754",
+    "runtime/packspec/types.go:2762"
+   ]
+  },
+  {
+   "id": 1002,
+   "claim": "A parallel step inside a foreach accepts a modifiers block with a retry setting",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:205",
+    "runtime/composition/engine/foreach.go:212"
+   ]
+  },
+  {
+   "id": 1003,
+   "claim": "On any other parallel step the modifiers block has no effect",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:176",
+    "runtime/composition/engine/engine.go:462"
+   ]
+  },
+  {
+   "id": 1004,
+   "claim": "The YAML example modifiers: retry: {} is a valid step modifier",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:373",
+    "runtime/packspec/types.go:2759",
+    "runtime/prompt/schema/promptpack.schema.json:2420"
+   ]
+  },
+  {
+   "id": 1005,
+   "claim": "A step with retry gets the attempt count the host runtime sets in Limits.RetryAttempts",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:373",
+    "runtime/limits/limits.go:121",
+    "runtime/limits/limits.go:64"
+   ]
+  },
+  {
+   "id": 1006,
+   "claim": "sdk.WithLimits sets the Limits used for RetryAttempts",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go:1231",
+    "sdk/conversation.go:1244",
+    "sdk/options.go:1736"
+   ]
+  },
+  {
+   "id": 1007,
+   "claim": "stage.CompositionExecutorDeps has a Limits field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:198",
+    "runtime/pipeline/stage/stages_composition.go:56"
+   ]
+  },
+  {
+   "id": 1008,
+   "claim": "The default number of attempts for a retry step is 3",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:375",
+    "runtime/limits/limits.go:122",
+    "runtime/limits/limits.go:28"
+   ]
+  },
+  {
+   "id": 1009,
+   "claim": "A step without retry runs once",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:374"
+   ]
+  },
+  {
+   "id": 1010,
+   "claim": "A step with retry runs again after an error, and when attempts run out the last error is returned",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:322",
+    "runtime/composition/engine/engine.go:336"
+   ]
+  },
+  {
+   "id": 1011,
+   "claim": "An attempt that failed at a resource limit is not retried",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:344",
+    "runtime/composition/engine/engine.go:345",
+    "runtime/composition/engine/retry_limits_test.go:108"
+   ]
+  },
+  {
+   "id": 1012,
+   "claim": "limits.ErrBudgetExhausted is the error matched for resource-limit failures",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:19",
+    "sdk/limits.go:11"
+   ]
+  },
+  {
+   "id": 1013,
+   "claim": "An agent step that reaches its round limit fails with an error matching limits.ErrBudgetExhausted",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:1082",
+    "runtime/pipeline/stage/composition_executor.go:1092",
+    "runtime/pipeline/stage/internal/core/errors.go:167"
+   ]
+  },
+  {
+   "id": 1014,
+   "claim": "A tool call held for approval does not fail the step and uses no retry attempt",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:294",
+    "runtime/composition/engine/engine.go:344",
+    "runtime/pipeline/stage/composition_run.go:385"
+   ]
+  },
+  {
+   "id": 1015,
+   "claim": "Parallel branches retry independently",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:210",
+    "runtime/composition/engine/engine.go:482"
+   ]
+  },
+  {
+   "id": 1016,
+   "claim": "retry.max_attempts is a deprecated pack cap that limits nothing by default",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:370",
+    "runtime/composition/engine/engine.go:378",
+    "runtime/packspec/types.go:3956"
+   ]
+  },
+  {
+   "id": 1017,
+   "claim": "UsePackLimits is a field on Limits and on ToolPolicy",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:105",
+    "runtime/pipeline/types.go:59"
+   ]
+  },
+  {
+   "id": 1018,
+   "claim": "When UsePackLimits is set the host can lower the runtime attempt count but never raise it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:378",
+    "runtime/composition/engine/engine.go:379",
+    "runtime/pipeline/stage/composition_executor.go:628"
+   ]
+  },
+  {
+   "id": 1019,
+   "claim": "A step error is formatted as step \"<id>\": <cause>",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:167",
+    "runtime/composition/engine/engine.go:196"
+   ]
+  },
+  {
+   "id": 1020,
+   "claim": "A parallel branch error is formatted as step \"<parallel id>\": branch \"<id>\": <cause>",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:176",
+    "runtime/composition/engine/engine.go:482"
+   ]
+  },
+  {
+   "id": 1021,
+   "claim": "A foreach error is formatted as step \"builds\": iteration \"builds[api]\": <cause>",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:183",
+    "runtime/composition/engine/foreach.go:142",
+    "sdk/composition_approval_test.go:261"
+   ]
+  },
+  {
+   "id": 1022,
+   "claim": "modifiers.timeout gives a top-level step a time to have an outcome",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/timeout.go:90",
+    "runtime/packspec/types.go:4044",
+    "runtime/packspec/types.go:4050"
+   ]
+  },
+  {
+   "id": 1023,
+   "claim": "modifiers.timeout names the step to run when it has no outcome, through on_timeout",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/suspend.go:263",
+    "runtime/packspec/types.go:4046"
+   ]
+  },
+  {
+   "id": 1024,
+   "claim": "The example step kind await_event takes event, payload_schema and modifiers.timeout with seconds and on_timeout",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:382",
+    "runtime/composition/validate.go:387",
+    "runtime/packspec/types.go:2768"
+   ]
+  },
+  {
+   "id": 1025,
+   "claim": "The timeout clock covers every attempt of the step and the time it waits, and keeps running while the run is paused",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/timeout.go:115",
+    "runtime/composition/engine/timeout.go:25",
+    "runtime/composition/engine/timeout.go:40"
+   ]
+  },
+  {
+   "id": 1026,
+   "claim": "When the timeout runs out the step work is cut off and its later results are discarded",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:302",
+    "runtime/composition/engine/timeout.go:122",
+    "runtime/composition/engine/timeout.go:141"
+   ]
+  },
+  {
+   "id": 1027,
+   "claim": "The on_timeout step runs after a timeout, and otherwise the timed-out step is skipped",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/suspend.go:263",
+    "runtime/composition/engine/suspend.go:266",
+    "runtime/composition/engine/timeout.go:143"
+   ]
+  },
+  {
+   "id": 1028,
+   "claim": "Other steps that depend only on a timed-out step are skipped",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/suspend.go:269",
+    "runtime/composition/engine/suspend.go:270"
+   ]
+  },
+  {
+   "id": 1029,
+   "claim": "A timeout is allowed on foreach and parallel steps but not on an inner step or a branch",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:640",
+    "runtime/composition/validate.go:641",
+    "runtime/composition/validate.go:642"
+   ]
+  },
+  {
+   "id": 1030,
+   "claim": "on_timeout must name a later top-level step that is no branch target and no other step's on_timeout",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:633",
+    "runtime/composition/validate.go:637",
+    "runtime/composition/validate.go:690",
+    "runtime/composition/validate.go:695"
+   ]
+  },
+  {
+   "id": 1031,
+   "claim": "on_timeout must not name a step that reads the output of the timed-out step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:699",
+    "runtime/composition/validate.go:701"
+   ]
+  },
+  {
+   "id": 1032,
+   "claim": "A step that reads output of a timed-out step but does not depend on it alone produces a pack warning",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:663",
+    "runtime/composition/validate.go:665",
+    "runtime/composition/validate.go:670"
+   ]
+  },
+  {
+   "id": 1033,
+   "claim": "A step stopped by a resource limit before its time runs out fails and on_timeout does not run",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/timeout.go:147",
+    "runtime/composition/engine/timeout.go:148",
+    "runtime/composition/engine/timeout_test.go:270",
+    "runtime/composition/engine/timeout_test.go:287"
+   ]
+  },
+  {
+   "id": 1034,
+   "claim": "The step completed event and its report record use the error kind timed_out",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/timeout.go:23",
+    "runtime/events/composition_events.go:70",
+    "runtime/limits/limits.go:180",
+    "runtime/pipeline/stage/composition_recorder.go:145"
+   ]
+  },
+  {
+   "id": 1037,
+   "claim": "DeliverEvent rejects an event after the deadline of the step waiting for it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/inbox/inbox.go:108",
+    "runtime/composition/inbox/inbox.go:56",
+    "sdk/composition_timeouts_test.go:147",
+    "sdk/event_delivery.go:57"
+   ]
+  },
+  {
+   "id": 1038,
+   "claim": "An answer to a step's tool call after the deadline fails with sdk.ErrStepTimedOut and does not run the tool",
+   "verdict": "true",
+   "evidence": [
+    "sdk/client_tools.go:1051",
+    "sdk/client_tools.go:1053",
+    "sdk/composition_timeouts_test.go:202",
+    "sdk/conversation_tools.go:647"
+   ]
+  },
+  {
+   "id": 1039,
+   "claim": "A tool approved in time that is still running at the deadline is not stopped and its result is not used",
+   "verdict": "unverified",
+   "evidence": [
+    "sdk/composition_timeouts_test.go:162",
+    "sdk/composition_timeouts_test.go:195",
+    "sdk/composition_timeouts_test.go:198"
+   ]
+  },
+  {
+   "id": 1040,
+   "claim": "compositions is a top-level block sibling of workflow under spec",
+   "verdict": "unverified",
+   "evidence": [
+    "runtime/packspec/types.go:3451"
+   ]
+  },
+  {
+   "id": 1041,
+   "claim": "A workflow state opts into a composition with orchestration: composition and composition: <name>",
+   "verdict": "true",
+   "evidence": [
+    "runtime/packspec/types.go:3394",
+    "runtime/workflow/types.go:255",
+    "runtime/workflow/validate.go:120",
+    "runtime/workflow/validate.go:242"
+   ]
+  },
+  {
+   "id": 1042,
+   "claim": "A composition workflow state omits prompt_task",
+   "verdict": "true",
+   "evidence": [
+    "runtime/packspec/types.go:3399",
+    "runtime/workflow/validate.go:63",
+    "runtime/workflow/validate.go:75"
+   ]
+  },
+  {
+   "id": 1043,
+   "claim": "The spec.prompt_configs entries take id and file fields",
+   "verdict": "unverified",
+   "evidence": [
+    "runtime/prompt/registry.go:88"
+   ]
+  },
+  {
+   "id": 1044,
+   "claim": "The spec.tools entries take id and file fields",
+   "verdict": "unverified",
+   "evidence": [
+    "runtime/packspec/types.go:3451"
+   ]
+  },
+  {
+   "id": 1045,
+   "claim": "The workflow block takes version, entry and states",
+   "verdict": "true",
+   "evidence": [
+    "runtime/packspec/types.go:3322",
+    "runtime/packspec/types.go:3326",
+    "runtime/packspec/types.go:3328",
+    "runtime/packspec/types.go:3335"
+   ]
+  },
+  {
+   "id": 1046,
+   "claim": "A workflow state accepts terminal: true",
+   "verdict": "true",
+   "evidence": [
+    "runtime/packspec/types.go:3410",
+    "runtime/workflow/validate.go:260"
+   ]
+  },
+  {
+   "id": 1047,
+   "claim": "A composition's output field names the final step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:406",
+    "runtime/composition/validate.go:623",
+    "runtime/packspec/types.go:697"
+   ]
+  },
+  {
+   "id": 1048,
+   "claim": "A composition output defaults to the last output-producing step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:127",
+    "runtime/composition/engine/engine.go:406",
+    "runtime/composition/engine/engine.go:407"
+   ]
+  },
+  {
+   "id": 1049,
+   "claim": "A composition step of kind prompt accepts prompt_task and input",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:374",
+    "runtime/packspec/types.go:2479"
+   ]
+  },
+  {
+   "id": 1050,
+   "claim": "A prompt step accepts output_schema",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:374"
+   ]
+  },
+  {
+   "id": 1051,
+   "claim": "A branch step accepts a predicate with path, op and value, and then and else targets",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:377",
+    "runtime/composition/validate.go:426",
+    "runtime/composition/validate.go:542",
+    "runtime/packspec/types.go:1911"
+   ]
+  },
+  {
+   "id": 1052,
+   "claim": "The predicate op value equals is a valid predicate operator",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/types.go:119"
+   ]
+  },
+  {
+   "id": 1053,
+   "claim": "A parallel step accepts depends_on and branches",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:371",
+    "runtime/composition/validate.go:378"
+   ]
+  },
+  {
+   "id": 1054,
+   "claim": "A parallel step reduce takes a strategy and an into field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:524",
+    "runtime/composition/validate.go:536",
+    "runtime/packspec/types.go:2278"
+   ]
+  },
+  {
+   "id": 1055,
+   "claim": "barrier is a valid reduce strategy",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/types.go:28",
+    "runtime/composition/validate.go:531"
+   ]
+  },
+  {
+   "id": 1056,
+   "claim": "An agent step accepts prompt_task, input, tools and output_schema",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:375"
+   ]
+  },
+  {
+   "id": 1057,
+   "claim": "The step input supports the reference ${meta.output.metadata} to read a parallel step's merged output",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:176",
+    "runtime/composition/engine/engine.go:179",
+    "runtime/composition/engine/engine.go:479"
+   ]
+  },
+  {
+   "id": 1058,
+   "claim": "A prompt or agent step accepts a provider field naming a provider requirement",
+   "verdict": "true",
+   "evidence": [
+    "runtime/packspec/types.go:2563",
+    "runtime/prompt/call_sites.go:23",
+    "sdk/provider_refs.go:38"
+   ]
+  },
+  {
+   "id": 1059,
+   "claim": "Without a step provider the step uses its prompt's provider, then the default agent provider",
+   "verdict": "true",
+   "evidence": [
+    "runtime/prompt/call_sites.go:23",
+    "runtime/prompt/call_sites.go:24",
+    "runtime/prompt/call_sites.go:28",
+    "sdk/provider_refs.go:24",
+    "sdk/provider_refs.go:25"
+   ]
+  },
+  {
+   "id": 1060,
+   "claim": "In a PromptConfig file a prompt's provider key is spec.provider",
+   "verdict": "true",
+   "evidence": [
+    "runtime/prompt/registry.go:140",
+    "runtime/prompt/registry.go:88"
+   ]
+  },
+  {
+   "id": 1061,
+   "claim": "sdk.WithNamedProvider binds a named provider requirement",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:3421"
+   ]
+  },
+  {
+   "id": 1062,
+   "claim": "A workflow state naming a composition that does not exist is a hard error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/prompt/pack.go:1147",
+    "runtime/prompt/pack.go:1148",
+    "sdk/internal/pack/validate.go:328",
+    "sdk/internal/pack/validate.go:329"
+   ]
+  },
+  {
+   "id": 1063,
+   "claim": "A composition no state references produces a validation warning",
+   "verdict": "true",
+   "evidence": [
+    "runtime/prompt/pack.go:1159",
+    "runtime/prompt/pack.go:1161"
+   ]
+  },
+  {
+   "id": 1064,
+   "claim": "A composition defined in a pack with no workflow produces a warning",
+   "verdict": "true",
+   "evidence": [
+    "runtime/prompt/pack.go:1153",
+    "runtime/prompt/pack.go:1156"
+   ]
+  },
+  {
+   "id": 1065,
+   "claim": "A composition version other than 1 is an error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:137"
+   ]
+  },
+  {
+   "id": 1066,
+   "claim": "Step ids must be unique and match ^[a-zA-Z_][a-zA-Z0-9_]*$",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:10",
+    "runtime/composition/validate.go:262",
+    "runtime/composition/validate.go:266"
+   ]
+  },
+  {
+   "id": 1067,
+   "claim": "When a pack opens, a tool or step tools entry the pack does not define is a warning; an undefined prompt_task, modifiers.eval entry or team role is an error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:172",
+    "runtime/composition/validate.go:174",
+    "runtime/composition/validate.go:214",
+    "runtime/composition/validate.go:233",
+    "sdk/internal/pack/validate.go:328"
+   ]
+  },
+  {
+   "id": 1068,
+   "claim": "A ${...} reference must start with input or a step id",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:339",
+    "runtime/composition/validate.go:342"
+   ]
+  },
+  {
+   "id": 1069,
+   "claim": "A step carrying a field its kind does not allow is a validation error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:403",
+    "runtime/composition/validate.go:405"
+   ]
+  },
+  {
+   "id": 1070,
+   "claim": "A parallel step with fewer than two branches is a validation error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:39",
+    "runtime/composition/validate.go:418"
+   ]
+  },
+  {
+   "id": 1071,
+   "claim": "A parallel step without reduce is a validation error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:524",
+    "runtime/composition/validate.go:527"
+   ]
+  },
+  {
+   "id": 1072,
+   "claim": "A branch step without then or without a valid predicate is a validation error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:426",
+    "runtime/composition/validate.go:544",
+    "runtime/composition/validate.go:547"
+   ]
+  },
+  {
+   "id": 1073,
+   "claim": "then, else, depends_on or output naming a nonexistent step is a validation error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:599",
+    "runtime/composition/validate.go:610",
+    "runtime/composition/validate.go:626"
+   ]
+  },
+  {
+   "id": 1074,
+   "claim": "A foreach whose as is input or a step id is a validation error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/foreach.go:62",
+    "runtime/composition/foreach.go:63"
+   ]
+  },
+  {
+   "id": 1075,
+   "claim": "A foreach sitting inside another foreach is a validation error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:184",
+    "runtime/composition/validate.go:185"
+   ]
+  },
+  {
+   "id": 1076,
+   "claim": "A step outside a foreach reading its as name is a validation error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:326",
+    "runtime/composition/validate.go:339",
+    "runtime/composition/validate.go:342"
+   ]
+  },
+  {
+   "id": 1077,
+   "claim": "durable: true on a composition is refused unless the host provides durable compositions",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:140",
+    "sdk/internal/pack/validate.go:315",
+    "sdk/sdk.go:521"
+   ]
+  },
+  {
+   "id": 1078,
+   "claim": "A timeout modifier that breaks the Timeouts rules fails validation",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:147",
+    "runtime/composition/validate.go:679",
+    "runtime/composition/validate.go:684",
+    "runtime/composition/validate.go:687"
+   ]
+  },
+  {
+   "id": 1079,
+   "claim": "An await_event step needs a valid event and a payload_schema",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:434",
+    "runtime/composition/validate.go:435",
+    "runtime/composition/validate.go:438"
+   ]
+  },
+  {
+   "id": 1080,
+   "claim": "A team step needs goal, roles, start and output_schema",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team_step.go:32",
+    "runtime/composition/team_step.go:36"
+   ]
+  },
+  {
+   "id": 1081,
+   "claim": "A team step role must be a prompt of the pack and its start must be among its roles",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team_step.go:51",
+    "runtime/composition/team_step.go:52",
+    "runtime/composition/validate.go:218",
+    "runtime/composition/validate.go:219"
+   ]
+  },
+  {
+   "id": 1082,
+   "claim": "A step graph containing a cycle fails validation",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:707",
+    "runtime/composition/validate.go:718",
+    "runtime/composition/validate.go:727"
+   ]
+  },
+  {
+   "id": 1083,
+   "claim": "A step following a branch or parallel without depends_on produces a warning asking to mark the join point",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:778",
+    "runtime/composition/validate.go:782"
+   ]
+  },
+  {
+   "id": 1118,
+   "claim": "An event that no step of the turn waits for is rejected at once while the turn runs",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/inbox/inbox.go:162",
+    "runtime/composition/inbox/inbox.go:168",
+    "sdk/event_delivery.go:79"
+   ]
+  },
+  {
+   "id": 1121,
+   "claim": "The format keyword of a payload schema is not checked",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/inbox/inbox.go:71",
+    "runtime/tools/json_schema.go:19"
+   ]
+  },
+  {
+   "id": 1122,
+   "claim": "When several steps wait for one event the Step field names one, such as approvals[api]",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/inbox/inbox.go:108",
+    "runtime/composition/inbox/inbox.go:112",
+    "runtime/types/message.go:226",
+    "sdk/event_delivery.go:33"
+   ]
+  },
+  {
+   "id": 1124,
+   "claim": "Sending an accepted event again with the same ID is accepted and does nothing",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/inbox/inbox.go:89",
+    "runtime/composition/inbox/inbox.go:91",
+    "sdk/event_delivery.go:76"
+   ]
+  },
+  {
+   "id": 1135,
+   "claim": "req.Key has the form <run>/builds[api]#2 and names one attempt at one step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/suspend.go:73",
+    "runtime/composition/engine/suspend.go:77",
+    "runtime/composition/steps/steps.go:89",
+    "runtime/composition/steps/steps.go:91"
+   ]
+  },
+  {
+   "id": 1136,
+   "claim": "A handler's ToolCall has StepAttempt and CallKey fields",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go:106",
+    "sdk/conversation_tools.go:254",
+    "sdk/conversation_tools.go:264",
+    "sdk/conversation_tools.go:269"
+   ]
+  },
+  {
+   "id": 1137,
+   "claim": "A tools.CallExecutor's ToolCall.Origin has StepAttempt and CallKey fields",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/types.go:450",
+    "runtime/tools/types.go:455",
+    "runtime/tools/types.go:508",
+    "runtime/tools/types.go:517"
+   ]
+  },
+  {
+   "id": 1138,
+   "claim": "HTTP tools are sent the PromptKit-Step-Attempt header",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/http_executor.go:231",
+    "runtime/tools/http_executor.go:239",
+    "runtime/tools/http_executor.go:257"
+   ]
+  },
+  {
+   "id": 1139,
+   "claim": "HTTP tools are sent the PromptKit-Call-Key header",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/http_executor.go:232",
+    "runtime/tools/http_executor.go:242"
+   ]
+  },
+  {
+   "id": 1140,
+   "claim": "MCP requests carry ai.altairalabs.promptkit/step-attempt in _meta",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/mcp_executor.go:189",
+    "runtime/tools/types.go:576",
+    "runtime/tools/types.go:586"
+   ]
+  },
+  {
+   "id": 1141,
+   "claim": "MCP requests carry ai.altairalabs.promptkit/call-key in _meta",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/mcp_executor.go:189",
+    "runtime/tools/types.go:577",
+    "runtime/tools/types.go:589"
+   ]
+  },
+  {
+   "id": 1142,
+   "claim": "Remote A2A agents receive the same step attempt and call key names in the message metadata",
+   "verdict": "true",
+   "evidence": [
+    "runtime/a2a/executor.go:258",
+    "runtime/tools/types.go:583"
+   ]
+  },
+  {
+   "id": 1143,
+   "claim": "exec and server tools receive step_attempt and call_key next to args",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/exec_executor.go:39",
+    "runtime/tools/exec_executor.go:49",
+    "runtime/tools/server_executor.go:92"
+   ]
+  },
+  {
+   "id": 1144,
+   "claim": "HTTP, MCP and A2A receive the SHA-256 hex of each key rather than the key",
+   "verdict": "true",
+   "evidence": [
+    "runtime/a2a/executor.go:258",
+    "runtime/tools/exec_executor.go:49",
+    "runtime/tools/http_executor.go:239",
+    "runtime/tools/types.go:564",
+    "runtime/tools/types.go:583"
+   ]
+  },
+  {
+   "id": 1145,
+   "claim": "tools.RemoteKey gives the hashed key to a host that has the key",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/types.go:564"
+   ]
+  },
+  {
+   "id": 1146,
+   "claim": "tools.InvokeExecutor sends the keys to PromptKit tools",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/invoke.go:36",
+    "runtime/tools/invoke.go:42"
+   ]
+  },
+  {
+   "id": 1152,
+   "claim": "steps.StatusInterrupted marks work cut off with no outcome",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:147",
+    "runtime/composition/steps/steps.go:149"
+   ]
+  },
+  {
+   "id": 1153,
+   "claim": "A step with retry gets another attempt after StatusInterrupted, and any other step fails",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:322",
+    "runtime/composition/engine/engine.go:344",
+    "runtime/composition/steps/steps.go:148",
+    "runtime/pipeline/stage/composition_run.go:575",
+    "runtime/pipeline/stage/composition_run.go:576"
+   ]
+  },
+  {
+   "id": 1154,
+   "claim": "An error returned by the executor ends the Send or Resume and nothing is retried",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:39",
+    "runtime/pipeline/stage/composition_run.go:535",
+    "runtime/pipeline/stage/composition_run.go:536"
+   ]
+  },
+  {
+   "id": 1155,
+   "claim": "req.Continues tells the executor that PromptKit still has what the step had done",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:107",
+    "runtime/composition/steps/steps.go:113"
+   ]
+  },
+  {
+   "id": 1156,
+   "claim": "req.Deadline is when the step's timeout runs out",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:114",
+    "runtime/composition/steps/steps.go:119"
+   ]
+  },
+  {
+   "id": 1157,
+   "claim": "steps.ClockKeeper is an interface that includes steps.StartedReporter",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:71",
+    "runtime/composition/steps/steps.go:72"
+   ]
+  },
+  {
+   "id": 1158,
+   "claim": "steps.StartedReporter is an interface the executor implements to report whether an attempt started",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:52",
+    "runtime/composition/steps/steps.go:56",
+    "runtime/composition/steps/steps.go:62"
+   ]
+  },
+  {
+   "id": 1159,
+   "claim": "Message.WaitingSteps() lists the steps a stored message waits for",
+   "verdict": "true",
+   "evidence": [
+    "runtime/types/message.go:257"
+   ]
+  },
+  {
+   "id": 1160,
+   "claim": "steps.OutcomeRecorder is an interface for recording a step outcome in the journal",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:78",
+    "runtime/composition/steps/steps.go:80",
+    "runtime/composition/steps/steps.go:84"
+   ]
+  },
+  {
+   "id": 1161,
+   "claim": "A tool step counts toward the workflow tool-call limit when the executor is given it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:180",
+    "runtime/composition/steps/steps.go:184",
+    "runtime/pipeline/stage/composition_run.go:497",
+    "runtime/pipeline/stage/composition_run.go:515",
+    "runtime/pipeline/stage/composition_run.go:665"
+   ]
+  },
+  {
+   "id": 1162,
+   "claim": "Over A2A a task with unfinished steps is in the input-required state",
+   "verdict": "true",
+   "evidence": [
+    "sdk/a2a_server_adapter.go:17",
+    "sdk/a2a_server_adapter.go:213",
+    "server/a2a/server.go:1418",
+    "server/a2a/server.go:1423"
+   ]
+  },
+  {
+   "id": 1163,
+   "claim": "Over AG-UI the run ends with an interrupt for each unfinished step, with reason promptkit:composition_step",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agui/adapter.go:33",
+    "sdk/agui/adapter.go:779"
+   ]
+  },
+  {
+   "id": 1164,
+   "claim": "Package runtime/composition/inbox provides the rules for accepting an event",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/inbox/inbox.go:1",
+    "runtime/composition/inbox/inbox.go:99"
+   ]
+  },
+  {
+   "id": 1165,
+   "claim": "inbox.StepWait makes a wait of a step and reads the schema its PayloadSchema names",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/inbox/inbox.go:58",
+    "runtime/composition/inbox/inbox.go:60",
+    "runtime/composition/inbox/inbox.go:67",
+    "runtime/composition/inbox/inbox.go:75"
+   ]
+  },
+  {
+   "id": 1166,
+   "claim": "inbox.Match takes a wait and a delivery",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/inbox/inbox.go:99"
+   ]
+  },
+  {
+   "id": 1168,
+   "claim": "engine.NewForAttempts builds the engine for a host that runs without the SDK",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/suspend.go:102",
+    "runtime/composition/engine/suspend.go:91"
+   ]
+  },
+  {
+   "id": 1169,
+   "claim": "enginetest.RunHostContract checks a host against the step executor rules",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/enginetest/host_contract.go:63"
+   ]
+  },
+  {
+   "id": 1175,
+   "claim": "PromptKit does not limit how many foreach items run at once",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:72",
+    "runtime/composition/steps/foreach.go:14",
+    "runtime/composition/steps/foreach.go:16",
+    "runtime/limits/limits.go:68"
+   ]
+  },
+  {
+   "id": 1176,
+   "claim": "PromptKit asks the ForeachExecutor once for the whole list, and answers an empty list itself",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:72",
+    "runtime/composition/engine/foreach_host.go:186",
+    "runtime/composition/steps/foreach.go:37"
+   ]
+  },
+  {
+   "id": 1177,
+   "claim": "resp.PendingSteps() lists a foreach while it has not ended",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach_host.go:188",
+    "runtime/composition/engine/foreach_host.go:190",
+    "sdk/response.go:303"
+   ]
+  },
+  {
+   "id": 1178,
+   "claim": "PromptKit checks the foreach list for its type, max_items and keys",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:86",
+    "runtime/composition/engine/foreach.go:92",
+    "runtime/composition/engine/foreach.go:95",
+    "runtime/composition/steps/foreach.go:67"
+   ]
+  },
+  {
+   "id": 1179,
+   "claim": "PromptKit merges foreach outputs by the foreach reduce",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach.go:66",
+    "runtime/composition/engine/foreach.go:77",
+    "runtime/composition/engine/foreach_host.go:199"
+   ]
+  },
+  {
+   "id": 1180,
+   "claim": "req.MaxAttempts is the number of attempts for a foreach item",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach_host.go:83",
+    "runtime/composition/steps/foreach.go:70",
+    "runtime/composition/steps/foreach.go:72"
+   ]
+  },
+  {
+   "id": 1181,
+   "claim": "steps.Result has Cost and ToolCalls fields",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:156",
+    "runtime/composition/steps/steps.go:183",
+    "runtime/composition/steps/steps.go:184"
+   ]
+  },
+  {
+   "id": 1182,
+   "claim": "Cost from the foreach counts toward MaxCostUSD once the foreach has ended",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/foreach.go:73",
+    "runtime/composition/steps/foreach.go:75",
+    "runtime/limits/limits.go:50",
+    "runtime/pipeline/stage/composition_run.go:600",
+    "runtime/pipeline/stage/composition_run.go:602",
+    "runtime/pipeline/types.go:39"
+   ]
+  },
+  {
+   "id": 1183,
+   "claim": "req.CostLeftUSD says what the run can still spend",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/foreach.go:76",
+    "runtime/pipeline/stage/composition_foreach.go:108",
+    "runtime/pipeline/stage/composition_foreach.go:114",
+    "runtime/pipeline/stage/composition_foreach.go:118"
+   ]
+  },
+  {
+   "id": 1184,
+   "claim": "Requests returns one request for each branch of a parallel",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach_host.go:100",
+    "runtime/composition/engine/foreach_host.go:87",
+    "runtime/composition/engine/foreach_host.go:97",
+    "runtime/pipeline/stage/composition_foreach.go:123"
+   ]
+  },
+  {
+   "id": 1185,
+   "claim": "req.Run(ctx, i) tries a foreach item again as its retry has it and holds calls for approval",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/foreach_host.go:115",
+    "runtime/composition/engine/foreach_host.go:117",
+    "runtime/composition/steps/foreach.go:108",
+    "runtime/composition/steps/foreach.go:116"
+   ]
+  },
+  {
+   "id": 1186,
+   "claim": "Result has a Did field holding the Did of each result Run returns",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:176",
+    "runtime/composition/steps/steps.go:178",
+    "runtime/pipeline/stage/composition_foreach.go:150"
+   ]
+  },
+  {
+   "id": 1187,
+   "claim": "An item with a tool or await_event step has to go through req.Run",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/foreach.go:50",
+    "runtime/composition/steps/foreach.go:55",
+    "runtime/pipeline/stage/composition_foreach.go:131",
+    "runtime/pipeline/stage/composition_foreach.go:133"
+   ]
+  },
+  {
+   "id": 1188,
+   "claim": "steps.ErrUseRun is the error Requests returns for an item that needs Run",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/foreach.go:55",
+    "runtime/pipeline/stage/composition_foreach.go:133"
+   ]
+  },
+  {
+   "id": 1189,
+   "claim": "Result.GatePassed marks that every exit gate of a foreach item has passed",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:160",
+    "runtime/composition/steps/steps.go:162",
+    "runtime/pipeline/stage/composition_foreach.go:151"
+   ]
+  },
+  {
+   "id": 1190,
+   "claim": "A foreach fails when its items have exit gates and GatePassed is not set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_foreach.go:48",
+    "runtime/pipeline/stage/composition_foreach.go:50",
+    "runtime/pipeline/stage/composition_foreach.go:58"
+   ]
+  },
+  {
+   "id": 1201,
+   "claim": "The mock provider looks up responses by composition step id under a steps: map",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/mock/mock.go:300",
+    "runtime/providers/mock/mock_repository.go:170",
+    "runtime/providers/mock/mock_repository.go:180",
+    "runtime/providers/mock/mock_repository.go:354"
+   ]
+  },
+  {
+   "id": 1202,
+   "claim": "A steps: entry is a string or a structured turn with content and tool_calls",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/mock/mock_repository.go:180",
+    "runtime/providers/mock/mock_repository.go:384",
+    "runtime/providers/mock/mock_repository.go:388",
+    "runtime/providers/mock/mock_repository.go:449"
+   ]
+  },
+  {
+   "id": 1203,
+   "claim": "The mock-responses.yaml scenarios block takes a steps map keyed by step id",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/mock/mock_repository.go:154",
+    "runtime/providers/mock/mock_repository.go:162",
+    "runtime/providers/mock/mock_repository.go:180"
+   ]
+  },
+  {
+   "id": 1204,
+   "claim": "A steps entry can be a list with one item for each time the step calls the model",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/mock/mock.go:302",
+    "runtime/providers/mock/mock_repository.go:364",
+    "runtime/providers/mock/mock_repository.go:371",
+    "runtime/providers/mock/mock_repository.go:372"
+   ]
+  },
+  {
+   "id": 1205,
+   "claim": "If the step calls the model after the last list item it gets that item once more without its tool_calls",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/mock/mock_repository.go:371",
+    "runtime/providers/mock/mock_repository.go:384",
+    "runtime/providers/mock/mock_repository.go:388"
+   ]
+  },
+  {
+   "id": 1206,
+   "claim": "An item with only tool_calls leaves the reply to turns or the default",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/mock/mock_repository.go:301",
+    "runtime/providers/mock/mock_repository.go:306",
+    "runtime/providers/mock/mock_repository.go:385",
+    "runtime/providers/mock/mock_repository.go:386"
+   ]
+  },
+  {
+   "id": 1207,
+   "claim": "CollapsePairs is a compactor that drops earlier replies",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/compaction_aliases.go:57",
+    "runtime/pipeline/stage/internal/compaction/compactor_pairs.go:18",
+    "runtime/providers/mock/mock.go:302",
+    "runtime/providers/mock/mock_repository.go:178"
+   ]
+  },
+  {
+   "id": 1208,
+   "claim": "A foreach iteration is looked up by its own name such as builds[api]",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:210",
+    "runtime/composition/engine/foreach.go:205",
+    "runtime/pipeline/stage/composition_executor.go:865"
+   ]
+  },
+  {
+   "id": 1209,
+   "claim": "A team member is looked up by step and ID, such as find_cause/investigator-1",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:865",
+    "runtime/pipeline/stage/composition_team_member.go:257"
+   ]
+  },
+  {
+   "id": 1210,
+   "claim": "A step id present in steps: takes priority over any turns: entry",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/mock/mock_repository.go:300",
+    "runtime/providers/mock/mock_repository.go:301",
+    "runtime/providers/mock/mock_repository.go:305",
+    "runtime/providers/mock/mock_step_keying_test.go:22"
+   ]
+  },
+  {
+   "id": 1211,
+   "claim": "With no matching step entry the lookup falls back to the scenario default",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/mock/mock_repository.go:258",
+    "runtime/providers/mock/mock_repository.go:266",
+    "runtime/providers/mock/mock_repository.go:305",
+    "runtime/providers/mock/mock_repository.go:310"
+   ]
+  },
+  {
+   "id": 1212,
+   "claim": "Four composition assertion handlers exist: composition_step_output, composition_branch_taken, composition_parallel_complete and composition_output",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/handlers/composition.go:41",
+    "runtime/evals/handlers/register.go:55",
+    "runtime/evals/handlers/register.go:58"
+   ]
+  },
+  {
+   "id": 1213,
+   "claim": "Used directly in assertions the handlers pass on a truthy result",
+   "verdict": "unverified",
+   "evidence": [
+    "runtime/evals/wrappers.go:12"
+   ]
+  },
+  {
+   "id": 1214,
+   "claim": "composition_step_output takes step and contains params",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/handlers/composition.go:157",
+    "runtime/evals/handlers/composition.go:40",
+    "runtime/evals/handlers/composition.go:56",
+    "runtime/evals/handlers/param_names.go:250"
+   ]
+  },
+  {
+   "id": 1215,
+   "claim": "composition_branch_taken takes branch and expected params",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/handlers/composition.go:77",
+    "runtime/evals/handlers/param_names.go:255",
+    "runtime/evals/handlers/param_names.go:68"
+   ]
+  },
+  {
+   "id": 1216,
+   "claim": "composition_parallel_complete takes a parallel param",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/handlers/composition.go:102",
+    "runtime/evals/handlers/param_names.go:258",
+    "runtime/evals/handlers/param_names.go:74"
+   ]
+  },
+  {
+   "id": 1217,
+   "claim": "conversation_assertions is a key in a scenario",
+   "verdict": "unverified",
+   "evidence": []
+  },
+  {
+   "id": 1218,
+   "claim": "composition_output takes a contains param and is used in conversation_assertions",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/handlers/composition.go:125",
+    "runtime/evals/handlers/composition.go:157",
+    "runtime/evals/handlers/param_names.go:261"
+   ]
+  },
+  {
+   "id": 1219,
+   "claim": "The type: assertion wrapper holds the threshold judgment for composition checks",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/handlers/composition.go:17",
+    "runtime/evals/wrappers.go:12",
+    "runtime/evals/wrappers.go:22"
+   ]
+  },
+  {
+   "id": 1221,
+   "claim": "The step graph is acyclic",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:707",
+    "runtime/composition/validate.go:749"
+   ]
+  },
+  {
+   "id": 1222,
+   "claim": "The step kinds are prompt, agent, tool, branch, parallel, foreach, await_event and team",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/types.go:14",
+    "runtime/composition/types.go:21"
+   ]
+  },
+  {
+   "id": 1223,
+   "claim": "A vendor-namespaced step kind such as omnia.judge is accepted where other kinds fail validation",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:36",
+    "runtime/composition/validate.go:514",
+    "runtime/composition/validate.go:516"
+   ]
+  },
+  {
+   "id": 1224,
+   "claim": "A step tool the pack does not define is a warning rather than a validation error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:172",
+    "runtime/composition/validate.go:174",
+    "runtime/composition/validate.go:214",
+    "sdk/internal/pack/validate.go:328"
+   ]
+  },
+  {
+   "id": 1225,
+   "claim": "A reduce strategy outside append, replace and barrier is a warning",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:530",
+    "runtime/composition/validate.go:533"
+   ]
+  },
+  {
+   "id": 1226,
+   "claim": "Composition checks run when the pack opens and a failure fails the open",
+   "verdict": "true",
+   "evidence": [
+    "sdk/internal/pack/load.go:121",
+    "sdk/internal/pack/validate.go:324",
+    "sdk/internal/pack/validate.go:329",
+    "sdk/internal/pack/validate.go:330"
+   ]
+  },
+  {
+   "id": 1227,
+   "claim": "A branch of a parallel step is a prompt, agent, tool, await_event or foreach step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:505",
+    "runtime/composition/engine/engine.go:517",
+    "runtime/composition/engine/engine.go:519"
+   ]
+  },
+  {
+   "id": 1228,
+   "claim": "The runtime does not validate step output against output_schema",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:1135",
+    "runtime/pipeline/stage/composition_executor.go:1149",
+    "runtime/pipeline/stage/composition_executor.go:1182",
+    "runtime/pipeline/stage/composition_executor.go:1184"
+   ]
+  }
+ ]
+}

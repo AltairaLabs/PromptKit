@@ -1,13 +1,14 @@
 {
  "page": "docs/src/content/docs/sdk/explanation/observability.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": "c1",
-   "claim": "sdk.Open creates an EventBus when none supplied; closes with conversation",
+   "claim": "sdk.Open creates an EventBus when you do not pass one with WithEventBus, and closes it with the conversation; a bus you supply outlives the conversation.",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:788-820"
+    "sdk/sdk.go:846",
+    "sdk/sdk.go:851"
    ]
   },
   {
@@ -15,8 +16,8 @@
    "claim": "MessageBroadcastStage added whenever a bus/emitter is configured",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:748",
-    "sdk/internal/pipeline/builder.go:853"
+    "sdk/internal/pipeline/builder.go:785",
+    "sdk/internal/pipeline/builder.go:890"
    ]
   },
   {
@@ -24,9 +25,9 @@
    "claim": "WithRecording adds input stage after template assembly and output stage before state save; needs EventStore",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:799-802",
-    "sdk/internal/pipeline/builder.go:892-896",
-    "sdk/options.go:1303-1304"
+    "sdk/internal/pipeline/builder.go:836-839",
+    "sdk/internal/pipeline/builder.go:929-933",
+    "sdk/options.go:1385-1386"
    ]
   },
   {
@@ -34,8 +35,8 @@
    "claim": "WithRecording(nil) alone enables recording (original snippet)",
    "verdict": "false",
    "evidence": [
-    "sdk/conversation.go:1026",
-    "sdk/options.go:1303-1304"
+    "sdk/conversation.go:1084",
+    "sdk/options.go:1385-1386"
    ]
   },
   {
@@ -52,26 +53,27 @@
    "claim": "With store+recording, store skips bus message.created",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:827-842"
+    "sdk/sdk.go:884-899"
    ]
   },
   {
    "id": "c15",
-   "claim": "EventBusEvalListener subscribes message.created and triggers evals",
+   "claim": "The SDK runs pack evals through an eval middleware, not a bus listener: turn evals dispatch asynchronously after each assistant turn, session evals run synchronously on close, and results publish as eval.completed or eval.failed.",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:2366",
-    "sdk/eval_middleware.go:518",
-    "sdk/eval_middleware.go:536"
+    "sdk/conversation.go:2574",
+    "sdk/conversation.go:514",
+    "sdk/eval_middleware.go:394"
    ]
   },
   {
    "id": "c16",
-   "claim": "WithEventRedactor covers every bus subscriber",
-   "verdict": "false",
+   "claim": "WithEventRedactor rewrites content before it reaches the event store, the OTel listener and the metrics collector; handlers registered with hooks.On or bus.Subscribe receive the original events.",
+   "verdict": "true",
    "evidence": [
-    "sdk/options.go:4707-4736",
-    "sdk/sdk.go:821-856"
+    "sdk/sdk.go:846",
+    "sdk/sdk.go:899",
+    "sdk/sdk.go:919"
    ]
   },
   {
@@ -79,7 +81,7 @@
    "claim": "WithTelemetryContentCapture OTel spans only, off by default",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:4700-4705"
+    "sdk/options.go:4820-4825"
    ]
   },
   {
@@ -104,7 +106,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/bus.go:128-143",
-    "runtime/events/bus.go:574-604"
+    "runtime/events/bus.go:591-621"
    ]
   },
   {
@@ -128,7 +130,7 @@
    "claim": "Handlers run in a separate goroutine",
    "verdict": "true",
    "evidence": [
-    "runtime/events/bus.go:562-572"
+    "runtime/events/bus.go:570-589"
    ]
   },
   {
@@ -136,7 +138,7 @@
    "claim": "ProviderCallCompletedData has Duration, InputTokens, OutputTokens, Model",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:349-366"
+    "runtime/events/types.go:356-373"
    ]
   },
   {
@@ -145,7 +147,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/events/bus.go:104-109",
-    "runtime/events/bus.go:562-572"
+    "runtime/events/bus.go:570-589"
    ]
   },
   {
@@ -153,7 +155,7 @@
    "claim": "EventStore persisted synchronously before listener dispatch",
    "verdict": "false",
    "evidence": [
-    "sdk/sdk.go:827-843"
+    "sdk/sdk.go:884-900"
    ]
   },
   {
@@ -161,7 +163,7 @@
    "claim": "EventStore interface has 4 methods Append/Query/Stream/Close",
    "verdict": "false",
    "evidence": [
-    "runtime/events/store.go:34-56"
+    "runtime/events/store.go:35-57"
    ]
   },
   {
@@ -178,11 +180,11 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/composition_events.go:15",
-    "runtime/events/types.go:112",
-    "runtime/events/types.go:1334",
-    "runtime/events/types.go:188",
+    "runtime/events/types.go:116",
+    "runtime/events/types.go:1349",
     "runtime/events/types.go:19",
-    "runtime/events/types.go:193"
+    "runtime/events/types.go:192",
+    "runtime/events/types.go:197"
    ]
   },
   {
@@ -190,7 +192,7 @@
    "claim": "Event has RunID field",
    "verdict": "false",
    "evidence": [
-    "runtime/events/types.go:220-230"
+    "runtime/events/types.go:224-237"
    ]
   },
   {
@@ -198,7 +200,7 @@
    "claim": "Pipeline emits MiddlewareStarted in the Send flow",
    "verdict": "dead",
    "evidence": [
-    "runtime/events/emitter.go:170"
+    "runtime/events/emitter.go:183"
    ]
   }
  ]

@@ -1,19 +1,19 @@
 {
  "page": "docs/src/content/docs/sdk/reference/index.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": "c1",
    "claim": "The generated sdk page covers Open, Conversation (Send, Stream, OnTool, Fork, EventBus), Response, StreamChunk, every With* option and the exported error values.",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1940",
-    "sdk/conversation.go:2553",
-    "sdk/conversation.go:399",
-    "sdk/conversation_tools.go:42",
-    "sdk/errors.go:35",
-    "sdk/response.go:32",
-    "sdk/sdk.go:93",
+    "sdk/conversation.go:2078",
+    "sdk/conversation.go:2757",
+    "sdk/conversation.go:430",
+    "sdk/conversation_tools.go:44",
+    "sdk/errors.go:51",
+    "sdk/response.go:35",
+    "sdk/sdk.go:96",
     "sdk/streaming.go:20",
     "sdk/streaming.go:260"
    ]

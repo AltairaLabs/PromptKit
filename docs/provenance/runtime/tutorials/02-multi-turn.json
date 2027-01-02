@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/runtime/tutorials/02-multi-turn.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
    "claim": "StateStoreLoadStage loads saved history and emits it before the new message",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_core.go:205"
+    "runtime/pipeline/stage/stages_core.go:208"
    ]
   },
   {
@@ -15,7 +15,7 @@
    "claim": "stage.NewStateStoreLoadStage(*pipeline.StateStoreConfig)",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_core.go:205"
+    "runtime/pipeline/stage/stages_core.go:208"
    ]
   },
   {
@@ -81,7 +81,7 @@
    "claim": "last message in result.Messages is this turn's assistant reply with CostInfo for the turn",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1733"
+    "runtime/pipeline/stage/pipeline.go:1753"
    ]
   },
   {
@@ -89,7 +89,7 @@
    "claim": "result.CostInfo.TotalCost is the conversation total across history",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1733"
+    "runtime/pipeline/stage/pipeline.go:1753"
    ]
   },
   {

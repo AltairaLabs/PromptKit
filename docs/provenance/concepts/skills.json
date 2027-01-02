@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/concepts/skills.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -53,13 +53,13 @@
    "verdict": "true",
    "evidence": [
     "runtime/skills/executor.go:674",
-    "runtime/toolset/builder.go:267"
+    "runtime/toolset/builder.go:276"
    ]
   },
   {
    "id": 8,
-   "claim": "Prompt level baseline tools: allowed_tools: [get_order, search]",
-   "verdict": "false",
+   "claim": "At the prompt level, baseline tools are listed in `tools: [get_order, search]`.",
+   "verdict": "true",
    "evidence": [
     "runtime/prompt/schema/promptpack.schema.json:363"
    ]
@@ -70,7 +70,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/skills/executor.go:267",
-    "runtime/toolset/builder.go:245",
+    "runtime/toolset/builder.go:254",
     "runtime/toolset/compute.go:115"
    ]
   },
@@ -99,8 +99,8 @@
    "evidence": [
     "runtime/skills/capability.go:88",
     "runtime/skills/executor.go:457",
-    "sdk/conversation.go:583",
-    "sdk/workflow.go:768"
+    "sdk/conversation.go:617",
+    "sdk/workflow.go:817"
    ]
   },
   {
@@ -108,11 +108,11 @@
    "claim": "Workflow state skills filter limits available skills; none disables; omitted means all; applied on open, resume and transition",
    "verdict": "true",
    "evidence": [
-    "runtime/packspec/types.go:2803",
+    "runtime/packspec/types.go:3406",
     "runtime/skills/active_set.go:260",
-    "sdk/conversation.go:583",
-    "sdk/workflow.go:721",
-    "sdk/workflow.go:768"
+    "sdk/conversation.go:617",
+    "sdk/workflow.go:770",
+    "sdk/workflow.go:817"
    ]
   },
   {
@@ -137,8 +137,8 @@
    "claim": "sdk.WithSkillsDir and sdk.WithMaxActiveSkillsOption exist",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:4542",
-    "sdk/options.go:4614"
+    "sdk/options.go:4662",
+    "sdk/options.go:4734"
    ]
   },
   {
@@ -146,8 +146,8 @@
    "claim": "Go snippet compiles against current API",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:4542",
-    "sdk/sdk.go:1572"
+    "sdk/options.go:4662",
+    "sdk/sdk.go:1676"
    ]
   },
   {
@@ -170,7 +170,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/skills/executor.go:208",
-    "sdk/conversation.go:566"
+    "sdk/conversation.go:600"
    ]
   },
   {
@@ -178,7 +178,7 @@
    "claim": "An activation appends its granted tools to the end of the tools array and is reported as tool.offer.rebuilt reason skill_grant; WithToolLoading and spec.tool_loading.mode are deprecated and ignored, and the tools array is the conversation's toolset",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:513",
+    "runtime/events/types.go:520",
     "runtime/pipeline/stage/internal/provider/tool_loading.go:207",
     "runtime/toolset/compute.go:115",
     "sdk/runtime_config.go:345",
@@ -190,8 +190,8 @@
    "claim": "A call to a skill tool before activation is refused with 'Tool <name> was not run: it is not available this turn'; checked every round",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:708",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:85",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:763",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:97",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:234"
    ]
   },
@@ -203,7 +203,7 @@
     "runtime/skills/active_set.go:160",
     "runtime/skills/capability.go:99",
     "runtime/skills/executor.go:159",
-    "sdk/conversation.go:623"
+    "sdk/conversation.go:657"
    ]
   },
   {
@@ -212,7 +212,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/skills/executor.go:239",
-    "runtime/toolset/builder.go:259"
+    "runtime/toolset/builder.go:268"
    ]
   },
   {
@@ -220,7 +220,7 @@
    "claim": "The rest of the array is unchanged by an activation, so only the appended tools differ from the previous call",
    "verdict": "true",
    "evidence": [
-    "runtime/toolset/builder.go:229",
+    "runtime/toolset/builder.go:238",
     "runtime/toolset/compute.go:97"
    ]
   },
@@ -232,7 +232,7 @@
     "runtime/pipeline/stage/internal/provider/tool_search.go:104",
     "runtime/providers/claude/claude_tools.go:173",
     "sdk/runtime_config.go:341",
-    "sdk/session_tools.go:495"
+    "sdk/session_tools.go:498"
    ]
   },
   {
@@ -242,10 +242,10 @@
    "evidence": [
     "runtime/skills/deactivate.go:103",
     "runtime/skills/deactivate.go:53",
-    "runtime/toolset/builder.go:229",
+    "runtime/toolset/builder.go:238",
     "sdk/capability_skills.go:198",
-    "sdk/conversation.go:583",
-    "sdk/conversation.go:995"
+    "sdk/conversation.go:1049",
+    "sdk/conversation.go:617"
    ]
   },
   {

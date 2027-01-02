@@ -4,7 +4,7 @@ description: Wire protocol reference for subprocess tools, evals, and hooks
 sidebar:
   order: 9
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - runtime/evals/exec_hook.go
     - runtime/evals/handlers/exec_handler.go
@@ -115,7 +115,7 @@ A line that is not valid JSON fails every pending call. A response with an `id` 
 
 The `args` object contains the tool arguments as provided by the LLM, matching the tool's input schema.
 
-A call made in a [composition's step](/concepts/compositions/) also has `step_attempt` and `call_key`, which name the attempt and the call. Compare `call_key` to tell a call you have already had:
+A call made in a [composition's step](/reference/compositions/#keys) also has `step_attempt` and `call_key`, which name the attempt and the call. Compare `call_key` to tell a call you have already had:
 
 ```json
 {"args": {"to": "ann"}, "step_attempt": "order-7/pay#1", "call_key": "order-7/pay#1/call-1.1.1-0f5a9c1e2b3d4c5e"}

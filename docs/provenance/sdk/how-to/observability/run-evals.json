@@ -1,24 +1,25 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/observability/run-evals.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
    "claim": "sdk.Evaluate takes EvalDefs, then PackData, then PackPath (in order), with PromptName merging prompt-level evals with pack-level",
    "verdict": "true",
    "evidence": [
-    "sdk/evaluate.go:303",
-    "sdk/evaluate.go:311",
-    "sdk/evaluate.go:335"
+    "sdk/evaluate.go:334",
+    "sdk/evaluate.go:342",
+    "sdk/evaluate.go:366"
    ]
   },
   {
    "id": 2,
-   "claim": "Evaluate returns no results and no error when no definition survives the trigger and group filters",
+   "claim": "Evaluate returns no results and no error when Trigger, EvalGroups, EvalFilter, enabled: false or sampling filter out every definition.",
    "verdict": "true",
    "evidence": [
-    "sdk/evaluate.go:185",
-    "sdk/evaluate.go:187"
+    "sdk/evaluate.go:203",
+    "sdk/evaluate.go:208",
+    "sdk/evaluate.go:388"
    ]
   },
   {
@@ -27,7 +28,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/runner.go:199-270",
-    "sdk/evaluate.go:364-373"
+    "sdk/evaluate.go:395-404"
    ]
   },
   {
@@ -37,7 +38,7 @@
    "evidence": [
     "runtime/evals/runner.go:233-253",
     "runtime/evals/trigger.go:27",
-    "sdk/evaluate.go:369-370"
+    "sdk/evaluate.go:400-401"
    ]
   },
   {
@@ -78,7 +79,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/judge_required.go:59",
-    "sdk/options.go:4406"
+    "sdk/options.go:4526"
    ]
   },
   {
@@ -96,7 +97,7 @@
    "claim": "EvaluateOpts.JudgeTargets keyed by pack logical name with providers.ProviderSpec values resolves a check's provider",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/llm_judge.go:118",
+    "runtime/evals/handlers/llm_judge.go:119",
     "sdk/evaluate_binding.go:22",
     "sdk/evaluate_binding.go:35"
    ]
@@ -115,8 +116,8 @@
    "claim": "sdk.WithNamedProvider registers the grader without replacing the conversation's agent",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3326",
-    "sdk/options.go:3348"
+    "sdk/options.go:3421",
+    "sdk/options.go:3443"
    ]
   },
   {
@@ -124,10 +125,10 @@
    "claim": "Nothing falls back to the conversation's own provider; WithJudgeProvider / EvaluateOpts.JudgeProvider set a default judge; a check that names a provider ignores the default",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/llm_judge.go:118",
+    "runtime/evals/handlers/llm_judge.go:119",
     "sdk/eval_middleware.go:700",
-    "sdk/evaluate.go:69",
-    "sdk/options.go:4406"
+    "sdk/evaluate.go:83",
+    "sdk/options.go:4526"
    ]
   },
   {
@@ -147,7 +148,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/metrics/collector.go:292",
-    "sdk/evaluate.go:282"
+    "sdk/evaluate.go:313"
    ]
   },
   {
@@ -202,10 +203,10 @@
    "claim": "TracerProvider emits span promptkit.eval.{evalID}; Metrics as promptkit.eval.metric.<name> attributes, at most 32 in name order, promptkit.eval.metrics_truncated when dropped",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:761",
-    "runtime/telemetry/listener.go:791",
-    "runtime/telemetry/listener.go:797",
-    "runtime/telemetry/listener.go:800"
+    "runtime/telemetry/listener.go:826",
+    "runtime/telemetry/listener.go:856",
+    "runtime/telemetry/listener.go:862",
+    "runtime/telemetry/listener.go:865"
    ]
   },
   {
@@ -214,8 +215,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/runner.go:641",
-    "runtime/events/types.go:1167",
-    "runtime/events/types.go:1249"
+    "runtime/events/types.go:1182",
+    "runtime/events/types.go:1264"
    ]
   },
   {
@@ -259,9 +260,9 @@
    "claim": "ValidateEvalTypes returns the eval defs whose type has no registered handler; RuntimeConfigPath registers exec handlers",
    "verdict": "true",
    "evidence": [
-    "sdk/evaluate.go:463",
-    "sdk/evaluate.go:481",
-    "sdk/evaluate.go:489"
+    "sdk/evaluate.go:494",
+    "sdk/evaluate.go:512",
+    "sdk/evaluate.go:520"
    ]
   },
   {
@@ -270,7 +271,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/runner.go:19",
-    "sdk/evaluate.go:144"
+    "sdk/evaluate.go:158"
    ]
   },
   {
@@ -279,7 +280,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/audio_emotion.go:284-291",
-    "runtime/evals/handlers/llm_judge.go:55-65",
+    "runtime/evals/handlers/llm_judge.go:56-66",
     "runtime/evals/handlers/rag_helpers.go:157-160",
     "runtime/evals/handlers/rag_helpers.go:194-196"
    ]
@@ -308,8 +309,8 @@
    "evidence": [
     "runtime/evals/handlers/audio_emotion.go:101",
     "runtime/evals/handlers/image_moderation.go:65",
-    "sdk/evaluate.go:202",
-    "sdk/evaluate.go:85-92"
+    "sdk/evaluate.go:223",
+    "sdk/evaluate.go:99-106"
    ]
   },
   {
@@ -334,10 +335,10 @@
   },
   {
    "id": "x1",
-   "claim": "For turn evals, Messages ends with the turn being judged: turn-level tool checks and when conditions count only tool calls from its last user message on.",
+   "claim": "A DefaultSamplePercentage outside 0\u2013100 fails Evaluate.",
    "verdict": "true",
    "evidence": [
-    "sdk/evaluate.go:42-44"
+    "sdk/evaluate.go:194"
    ]
   },
   {
@@ -346,8 +347,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/types.go:527-533",
-    "sdk/evaluate.go:201",
-    "sdk/evaluate.go:77-83"
+    "sdk/evaluate.go:222",
+    "sdk/evaluate.go:91-97"
    ]
   }
  ]

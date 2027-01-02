@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/concepts/ag-ui.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -13,7 +13,7 @@
    "claim": "AG-UI request/response: RunAgentInput POST, SSE stream of typed events",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:437"
+    "sdk/agui/adapter.go:443"
    ]
   },
   {
@@ -27,7 +27,7 @@
    "claim": "tools are frontend tools the application executes",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:222",
+    "sdk/agui/adapter.go:228",
     "sdk/agui/convert.go:282"
    ]
   },
@@ -36,8 +36,8 @@
    "claim": "The example SSE stream and the tool-then-answer sequence show the events a run emits, in order, with text streamed in chunks",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:374-449",
-    "sdk/agui/adapter.go:739-771",
+    "sdk/agui/adapter.go:380-455",
+    "sdk/agui/adapter.go:746-785",
     "sdk/agui/adapter_stream.go:152-173",
     "sdk/agui/adapter_stream.go:40-77"
    ]
@@ -47,8 +47,8 @@
    "claim": "The adapter emits lifecycle, text, reasoning, tool call, state, messages snapshot, step and RAW events only",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:374-449",
-    "sdk/agui/adapter.go:785-811",
+    "sdk/agui/adapter.go:380-455",
+    "sdk/agui/adapter.go:799-825",
     "sdk/agui/adapter_reasoning.go:20-61",
     "sdk/agui/adapter_state.go:32-59"
    ]
@@ -58,7 +58,7 @@
    "claim": "RUN_FINISHED with interrupt outcome",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:768"
+    "sdk/agui/adapter.go:782"
    ]
   },
   {
@@ -66,7 +66,7 @@
    "claim": "sdk/agui converters and EventAdapter",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:301-315",
+    "sdk/agui/adapter.go:307-321",
     "sdk/agui/convert.go:98"
    ]
   },
@@ -83,8 +83,8 @@
    "claim": "The event mapping table lists what each turn activity emits and in what order",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:374-449",
-    "sdk/agui/adapter.go:581-585",
+    "sdk/agui/adapter.go:380-455",
+    "sdk/agui/adapter.go:587-591",
     "sdk/agui/adapter_stream.go:133-173",
     "sdk/agui/adapter_usage.go:93-119"
    ]
@@ -102,7 +102,7 @@
    "claim": "A tool-then-answer turn carries two assistant messages with the call and its result between them",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:785-811",
+    "sdk/agui/adapter.go:799-825",
     "sdk/agui/adapter_stream.go:152-183",
     "sdk/agui/adapter_stream.go:190-211"
    ]
@@ -112,9 +112,9 @@
    "claim": "OpenWorkflow + NewWorkflowEventAdapter steps; WithWorkflowSteps(false)",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:202",
-    "sdk/agui/adapter.go:329",
-    "sdk/workflow.go:109"
+    "sdk/agui/adapter.go:208",
+    "sdk/agui/adapter.go:335",
+    "sdk/workflow.go:112"
    ]
   },
   {
@@ -122,7 +122,7 @@
    "claim": "TOOL_CALL_RESULT never empty",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:909"
+    "sdk/agui/adapter.go:923"
    ]
   },
   {
@@ -130,20 +130,20 @@
    "claim": "frontend tool call ends run unanswered; tool message JSON; error set; RunResume; no echo",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:467",
+    "sdk/agui/adapter.go:473",
     "sdk/agui/convert.go:282"
    ]
   },
   {
    "id": 16,
-   "claim": "An approval hold ends the run with an interrupt outcome; ResolveTool/RejectTool then RunContinue emits TOOL_CALL_RESULT",
+   "claim": "An approval hold ends the run with an interrupt outcome; once ResolveTool/RejectTool settle the calls, RunContinue reports the approved tool's result as a TOOL_CALL_RESULT and carries the model's reply.",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:491-499",
-    "sdk/agui/adapter.go:739-771",
-    "sdk/agui/adapter.go:785-811",
-    "sdk/conversation_tools.go:562",
-    "sdk/conversation_tools.go:763"
+    "sdk/agui/adapter.go:497",
+    "sdk/agui/adapter.go:746",
+    "sdk/agui/adapter.go:799",
+    "sdk/conversation_tools.go:580",
+    "sdk/conversation_tools.go:786"
    ]
   },
   {
@@ -151,7 +151,7 @@
    "claim": "The input fields table describes what the integration does with each RunAgentInput field",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:467-477",
+    "sdk/agui/adapter.go:473-483",
     "sdk/agui/adapter_input.go:72-127",
     "sdk/agui/convert.go:282-296",
     "sdk/agui/convert.go:98-105"
@@ -162,8 +162,8 @@
    "claim": "never drops events; 64 buffer",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:1221",
-    "sdk/agui/adapter.go:22"
+    "sdk/agui/adapter.go:1235",
+    "sdk/agui/adapter.go:23"
    ]
   },
   {
@@ -171,9 +171,9 @@
    "claim": "What the adapter does not do: stream every run, order runtime events, send protocolVersion, reasoning encrypted values, report cost, give every streamed message its stored id, give old messages stable ids, read history/context/tools without options",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:437-449",
-    "sdk/agui/adapter.go:556-561",
-    "sdk/agui/adapter.go:739-783",
+    "sdk/agui/adapter.go:443-455",
+    "sdk/agui/adapter.go:562-567",
+    "sdk/agui/adapter.go:746-797",
     "sdk/agui/adapter_stream.go:133-150",
     "sdk/agui/convert.go:98-105"
    ]
@@ -189,9 +189,9 @@
    "claim": "On a bus shared by several conversations (sdk.WithEventBus), a WithRuntimeEvents run forwards only its own conversation's events and its forks'; for a workflow, those of the conversation active when the run starts.",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:625",
-    "sdk/agui/adapter.go:667",
-    "sdk/conversation.go:2565"
+    "sdk/agui/adapter.go:631",
+    "sdk/agui/adapter.go:673",
+    "sdk/conversation.go:2769"
    ]
   },
   {
@@ -285,7 +285,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/frontend_tools.go:37",
-    "sdk/session_tools.go:299"
+    "sdk/session_tools.go:302"
    ]
   },
   {
@@ -312,7 +312,7 @@
    "evidence": [
     "sdk/frontend_tools.go:124",
     "sdk/frontend_tools.go:125",
-    "sdk/session_tools.go:174"
+    "sdk/session_tools.go:176"
    ]
   },
   {

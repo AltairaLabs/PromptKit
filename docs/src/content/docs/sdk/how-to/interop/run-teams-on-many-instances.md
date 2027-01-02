@@ -4,21 +4,40 @@ description: Run the members of a team step on any instance that has the pack, w
 sidebar:
   order: 4
 verified:
-  commit: c2ba78f92e280b5e350ab270f5635fc45f863a0b
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
+    - runtime/composition/steps/steps.go
     - runtime/composition/team/board.go
     - runtime/composition/team/command.go
+    - runtime/composition/team/state.go
     - runtime/composition/team/teamhost/conversations.go
     - runtime/composition/team/teamhost/host.go
     - runtime/composition/team/teamhost/ledger.go
+    - runtime/composition/team/teamtest/conversations.go
+    - runtime/composition/team/teamtest/ledger.go
+    - runtime/composition/team/teamtest/teamtest.go
+    - runtime/composition/team/teamtest/teamtest_test.go
+    - runtime/composition/team/types.go
+    - runtime/limits/limits.go
+    - runtime/pipeline/stage/composition_team.go
     - runtime/pipeline/stage/composition_team_elsewhere.go
+    - runtime/pipeline/stage/composition_team_held.go
+    - runtime/pipeline/stage/composition_team_member.go
     - sdk/capability_team.go
+    - sdk/client_tools.go
+    - sdk/conversation.go
     - sdk/examples/team-workers/host.go
     - sdk/examples/team-workers/main.go
+    - sdk/examples/team-workers/store.go
     - sdk/examples/team-workers/worker.go
+    - sdk/local_agent_executor_impl.go
+    - sdk/response.go
+    - sdk/sdk.go
+    - sdk/team_host_cases_test.go
+    - sdk/team_host_test.go
 ---
 
-Run each member of a [`team` step](/concepts/compositions/#team) on any instance that has the pack. The step holds no process while the members work, and a member goes on elsewhere when its instance is gone.
+Run each member of a [`team` step](/reference/compositions/#team) on any instance that has the pack. The step holds no process while the members work. What an instance needs to run a member comes from the board, the member's stored conversation and the pack, so a member goes on elsewhere when its instance is gone.
 
 ## Prerequisites
 
@@ -34,7 +53,7 @@ Implement three interfaces on your storage:
 
 | Interface | What it keeps | Check it with |
 |---|---|---|
-| `team.Journal`, for `team.NewBoard` | The team's board, as a list of entries | `teamtest.Run` |
+| `team.Journal`, for `team.NewBoard` | The team's board, as a list of entries | `teamtest.Run`, given `team.NewBoard` on your journal |
 | `teamhost.Conversations` | Each member's own conversation | `teamtest.RunConversations` |
 | `teamhost.Ledger` | What the teams of each run have cost | `teamtest.RunLedger` |
 
@@ -151,5 +170,5 @@ An agent that a member asks cannot wait for an approval. The member is told that
 ## See also
 
 - [Team workers example](https://github.com/AltairaLabs/PromptKit/tree/main/sdk/examples/team-workers): a queue, leases and stores on Redis, with workers that are killed as the team runs. It needs no API key.
-- [The `team` step](/concepts/compositions/#team)
+- [The `team` step](/reference/compositions/#team)
 - [Run a multi-agent pack in process](/sdk/how-to/interop/run-multi-agent-pack/)

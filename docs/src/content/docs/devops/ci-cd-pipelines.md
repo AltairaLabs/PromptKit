@@ -2,7 +2,7 @@
 title: CI/CD pipelines
 description: Every GitHub Actions workflow in the PromptKit repository, what triggers it and what it checks.
 verified:
-  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - .github/workflows/ci.yml
     - .github/workflows/cla.yml
@@ -41,7 +41,7 @@ PromptKit ships four Go modules: `runtime`, `pkg`, `sdk` and `server/a2a`. Sixte
 | `docs-checks.yml` | Pull requests to `main`, manual dispatch | `docs-checks` |
 | `docs-freshness.yml` | Mondays 07:00 UTC, manual dispatch | `report` |
 | `reference-drift.yml` | Push to `main` and pull requests touching Go sources or generated reference pages | `reference-drift` |
-| `schemas.yml` | Daily 06:00 UTC, manual dispatch, push and pull requests touching the PromptPack schema or any `go.mod` | `check-promptpack-schema`, `check-packspec` |
+| `schemas.yml` | Daily 06:00 UTC, manual dispatch, push and pull requests touching the PromptPack schema, the mirrored conformance fixtures, their fetch script, any `go.mod` or the workflow | `check-promptpack-schema`, `check-packspec` |
 | `promptpack-schema-sync.yml` | Daily 06:00 UTC, manual dispatch, `promptpack-release` repository dispatch | `sync` |
 | `mcp-conformance.yml` | Push and pull requests touching the MCP client, manual dispatch | `spec-parity`, `mirror`, `official-suite` |
 | `a2a-conformance.yml` | Push and pull requests touching `runtime/a2a/`, the A2A spec fetch script, the `Makefile` or the workflow; manual dispatch | `spec-parity` |
@@ -197,7 +197,7 @@ The voice and staleness checks are the `docs-kit` tool from the `docs-review` pl
 
 | Job | Runs on | Command |
 |---|---|---|
-| `check-promptpack-schema` | Push and pull requests only | `make promptpack-schema-check`: the embedded schema equals the published PromptPack release |
+| `check-promptpack-schema` | Push and pull requests only | `make promptpack-schema-check`: the embedded schema equals the published PromptPack release. `make conformance-fixtures-check`: the mirrored conformance fixtures equal the spec's at the pinned commit |
 | `check-packspec` | Every trigger | `make packspec-check`, `make module-dep-skew-check`, `make modules-standalone-check`, `make spec-version-check` |
 
 ### PromptPack schema sync (`promptpack-schema-sync.yml`)

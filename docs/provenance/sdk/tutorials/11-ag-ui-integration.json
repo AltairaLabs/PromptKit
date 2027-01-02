@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/11-ag-ui-integration.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -21,29 +21,33 @@
    "claim": "Conversation.DeferClientTool binds a tool on one conversation as a client tool; a call to it suspends the turn until the application answers",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:125",
-    "sdk/client_tools.go:237",
+    "sdk/client_tools.go:126",
+    "sdk/client_tools.go:238",
     "sdk/tool_executors.go:103"
    ]
   },
   {
    "id": 4,
-   "claim": "model offered only tools the pack's prompt declares",
+   "claim": "agui.WithFrontendTools offers the input's tools to the model for one run, as client tools, and a tool named like one the pack declares fails the run.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:56",
-    "sdk/inference_integration_test.go:65"
+    "sdk/agui/adapter_input.go:123",
+    "sdk/agui/adapter_input.go:148",
+    "sdk/frontend_tools.go:19",
+    "sdk/frontend_tools.go:46"
    ]
   },
   {
    "id": 5,
-   "claim": "A resume entry selects RunContinue; trailing tool messages go through ToolResultsFromAGUI and RunResume; otherwise RunSend; repeated server tool results are ignored by the conversation",
+   "claim": "A resume entry selects RunContinue; trailing tool messages go through ToolResultsFromAGUI and RunResume; otherwise RunSend; repeated server tool results are ignored by the conversation.",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:437-477",
-    "sdk/agui/adapter.go:491-499",
-    "sdk/agui/convert.go:282-296",
-    "sdk/client_tools.go:953-964"
+    "sdk/agui/adapter.go:443",
+    "sdk/agui/adapter.go:473",
+    "sdk/agui/adapter.go:497",
+    "sdk/agui/convert.go:282",
+    "sdk/client_tools.go:1010",
+    "sdk/client_tools.go:1018"
    ]
   },
   {
@@ -51,10 +55,10 @@
    "claim": "step snippets and full server compile (NewEventAdapter, WithThreadID, WithRunID, Events, sse.NewSSEWriter, ResolveTool, RejectTool, DeferClientTool)",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:314",
-    "sdk/client_tools.go:125",
-    "sdk/conversation_tools.go:562",
-    "sdk/conversation_tools.go:763"
+    "sdk/agui/adapter.go:320",
+    "sdk/client_tools.go:126",
+    "sdk/conversation_tools.go:580",
+    "sdk/conversation_tools.go:786"
    ]
   },
   {
@@ -62,10 +66,10 @@
    "claim": "Events channel holds 64; run waits when full; channel closes when run ends",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:1221",
-    "sdk/agui/adapter.go:22",
-    "sdk/agui/adapter.go:348",
-    "sdk/agui/adapter.go:534"
+    "sdk/agui/adapter.go:1235",
+    "sdk/agui/adapter.go:23",
+    "sdk/agui/adapter.go:354",
+    "sdk/agui/adapter.go:540"
    ]
   },
   {
@@ -73,8 +77,8 @@
    "claim": "The curl run streams RUN_STARTED, TEXT_MESSAGE_START, a TEXT_MESSAGE_CONTENT per chunk, TEXT_MESSAGE_END, RUN_FINISHED",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:437-449",
-    "sdk/agui/adapter.go:538-542",
+    "sdk/agui/adapter.go:443-455",
+    "sdk/agui/adapter.go:544-548",
     "sdk/agui/adapter_state.go:32-59",
     "sdk/agui/adapter_stream.go:133-150"
    ]
@@ -84,9 +88,9 @@
    "claim": "StateProvider Snapshot(Sender) emits STATE_SNAPSHOT after RUN_STARTED; WithStateProvider",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:116",
-    "sdk/agui/adapter.go:179",
-    "sdk/agui/adapter.go:541"
+    "sdk/agui/adapter.go:122",
+    "sdk/agui/adapter.go:185",
+    "sdk/agui/adapter.go:547"
    ]
   },
   {

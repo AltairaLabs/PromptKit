@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/tools/exec-tools.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": "c1",
    "claim": "exec block in RuntimeConfig binds a pack tool to a subprocess reading JSON on stdin and writing JSON on stdout",
    "verdict": "true",
    "evidence": [
-    "sdk/runtime_config.go:525-540"
+    "sdk/runtime_config.go:594-609"
    ]
   },
   {
@@ -15,8 +15,8 @@
    "claim": "A tools: key matching no tool the conversation holds is skipped with WARN 'toolset: exec binding skipped: no tool of that name' naming the key and the held tools; other entries apply",
    "verdict": "true",
    "evidence": [
-    "runtime/toolset/catalog.go:227",
-    "sdk/session_tools.go:98"
+    "runtime/toolset/catalog.go:247",
+    "sdk/session_tools.go:99"
    ]
   },
   {
@@ -24,7 +24,7 @@
    "claim": "WithToolDescriptorOverride treats an unknown name the same way (skip with warning)",
    "verdict": "true",
    "evidence": [
-    "runtime/toolset/catalog.go:252"
+    "runtime/toolset/catalog.go:272"
    ]
   },
   {
@@ -32,7 +32,7 @@
    "claim": "Server processes are stopped when the conversation closes",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1977-1979"
+    "sdk/conversation.go:2437-2439"
    ]
   },
   {
@@ -40,27 +40,30 @@
    "claim": "Pack tool schema (name, description, parameters) and prompt tools list shape",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:318",
-    "sdk/conversation_tools.go:330"
+    "sdk/conversation_tools.go:342",
+    "sdk/conversation_tools.go:354"
    ]
   },
   {
    "id": "c2",
-   "claim": "One-shot input is {\"args\": {...}}; output is {\"result\": ...} or {\"error\": ...}",
+   "claim": "A one-shot exec tool's request is {\"args\": {...}}, and a call made in a composition's step also carries step_attempt and call_key next to args; it returns {\"result\": ...} or {\"error\": ...}.",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/exec_executor.go:107",
-    "runtime/tools/exec_executor.go:44",
-    "runtime/tools/exec_executor.go:81"
+    "runtime/tools/exec_executor.go:130",
+    "runtime/tools/exec_executor.go:138",
+    "runtime/tools/exec_executor.go:39",
+    "runtime/tools/exec_executor.go:48"
    ]
   },
   {
    "id": "c3",
-   "claim": "runtime: server keeps one process running and speaks JSON-RPC 2.0 over stdio, one JSON object per line, method execute with params.args",
+   "claim": "The runtime: server process speaks JSON-RPC 2.0 over stdio, one JSON object per line, with method execute and params.args.",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/server_executor.go:30-36",
-    "runtime/tools/server_executor.go:305-310"
+    "runtime/tools/server_executor.go:112",
+    "runtime/tools/server_executor.go:126",
+    "runtime/tools/server_executor.go:30",
+    "runtime/tools/server_executor.go:312"
    ]
   },
   {
@@ -68,7 +71,7 @@
    "claim": "Server response is {jsonrpc,id,result}; error object reports failure",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/server_executor.go:373-392"
+    "runtime/tools/server_executor.go:379-398"
    ]
   },
   {
@@ -76,8 +79,8 @@
    "claim": "Only the listed env variable names are forwarded; the subprocess does not inherit the full host environment",
    "verdict": "false",
    "evidence": [
-    "runtime/tools/exec_executor.go:163-173",
-    "runtime/tools/server_executor.go:189-196"
+    "runtime/tools/exec_executor.go:186-196",
+    "runtime/tools/server_executor.go:196-203"
    ]
   },
   {
@@ -85,8 +88,8 @@
    "claim": "env values are read from the host at invocation time",
    "verdict": "false",
    "evidence": [
-    "runtime/tools/exec_executor.go:169",
-    "runtime/tools/server_executor.go:189-196"
+    "runtime/tools/exec_executor.go:192",
+    "runtime/tools/server_executor.go:196-203"
    ]
   },
   {
@@ -94,8 +97,8 @@
    "claim": "On timeout the subprocess is killed and the tool returns an error to the LLM",
    "verdict": "false",
    "evidence": [
-    "runtime/tools/exec_executor.go:152",
-    "runtime/tools/server_executor.go:326-331"
+    "runtime/tools/exec_executor.go:175",
+    "runtime/tools/server_executor.go:332-337"
    ]
   },
   {
@@ -104,7 +107,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/tools/registry.go:29",
-    "runtime/tools/registry.go:439"
+    "runtime/tools/registry.go:473"
    ]
   },
   {
@@ -120,8 +123,17 @@
    "claim": "A WithToolDescriptorOverride for an exec-bound tool applies after the binding; the call still runs the subprocess",
    "verdict": "true",
    "evidence": [
-    "runtime/toolset/catalog.go:190",
-    "runtime/toolset/catalog.go:191"
+    "runtime/toolset/catalog.go:210",
+    "runtime/toolset/catalog.go:211"
+   ]
+  },
+  {
+   "id": "x1",
+   "claim": "A call made in a composition's step also carries step_attempt and call_key next to args.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/exec_executor.go:39",
+    "runtime/tools/exec_executor.go:48"
    ]
   }
  ]

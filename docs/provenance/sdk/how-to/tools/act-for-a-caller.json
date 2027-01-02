@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/tools/act-for-a-caller.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -15,7 +15,7 @@
    "claim": "Step 1 snippet compiles (sdk.Open, sdk.WithCaller)",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2542"
+    "sdk/options.go:2626"
    ]
   },
   {
@@ -23,10 +23,10 @@
    "claim": "WithCaller works on OpenDuplex and OpenWorkflow; Fork copies caller",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1903",
-    "sdk/conversation.go:2005",
-    "sdk/sdk.go:365",
-    "sdk/workflow.go:1179"
+    "sdk/conversation.go:2041",
+    "sdk/conversation.go:2161",
+    "sdk/sdk.go:378",
+    "sdk/workflow.go:1236"
    ]
   },
   {
@@ -56,18 +56,21 @@
   },
   {
    "id": 7,
-   "claim": "OnToolCall handler receives sdk.ToolCall with Caller",
+   "claim": "OnToolCall receives the whole call, caller included.",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go"
+    "sdk/conversation_tools.go:254",
+    "sdk/conversation_tools.go:291",
+    "sdk/conversation_tools.go:296"
    ]
   },
   {
    "id": 8,
-   "claim": "OnTool/OnToolCtx handlers do not receive caller",
+   "claim": "OnTool and OnToolCtx handlers do not receive the caller.",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go"
+    "sdk/conversation_tools.go:44",
+    "sdk/conversation_tools.go:58"
    ]
   },
   {
@@ -75,16 +78,18 @@
    "claim": "OnClientTool handler reads ClientToolRequest.Caller",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:81",
-    "sdk/client_tools.go:845"
+    "sdk/client_tools.go:82",
+    "sdk/client_tools.go:898"
    ]
   },
   {
    "id": 10,
-   "claim": "OnToolAsyncCall check and exec receive whole call incl. caller",
+   "claim": "OnToolAsyncCall takes a check and an execution handler that each receive the whole call, caller included.",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go"
+    "sdk/conversation_tools.go:465",
+    "sdk/conversation_tools.go:474",
+    "sdk/conversation_tools.go:476"
    ]
   },
   {
@@ -92,7 +97,7 @@
    "claim": "ResolveTool runs exec with held call ID and resolving conversation's caller",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:522"
+    "sdk/conversation_tools.go:540"
    ]
   },
   {
@@ -100,8 +105,8 @@
    "claim": "Approved held call always runs this handler despite later registration",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:463",
-    "sdk/conversation_tools.go:522"
+    "sdk/conversation_tools.go:476",
+    "sdk/conversation_tools.go:540"
    ]
   },
   {
@@ -123,17 +128,19 @@
    "claim": "WithToolExecutor and OnToolExecutor register it; WithA2AToolExecutor receives caller",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:129",
-    "sdk/options.go:1199",
-    "sdk/options.go:2867"
+    "sdk/conversation_tools.go:133",
+    "sdk/options.go:1281",
+    "sdk/options.go:2951"
    ]
   },
   {
    "id": 16,
-   "claim": "RepositoryToolExecutor passes whole call to wrapped CallExecutor, else Execute, never suspends",
+   "claim": "tools.RepositoryToolExecutor hands a wrapped CallExecutor the whole call, caller included, runs any other executor through Execute, and never suspends a call.",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/repository_executor.go"
+    "runtime/tools/repository_executor.go:60",
+    "runtime/tools/repository_executor.go:71",
+    "runtime/tools/repository_executor.go:97"
    ]
   },
   {
@@ -141,7 +148,7 @@
    "claim": "AsyncToolExecutor-only executor gets no caller; Async+Call without AsyncCall gets caller sync only",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:627"
+    "runtime/tools/types.go:737"
    ]
   },
   {
@@ -163,7 +170,7 @@
    "claim": "sdk.WithToolHook",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2485"
+    "sdk/options.go:2569"
    ]
   },
   {
@@ -195,7 +202,7 @@
    "claim": "ChunkInterceptor-only hook keeps OnChunk without caller",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/registry.go:203"
+    "runtime/hooks/registry.go:237"
    ]
   },
   {
@@ -314,8 +321,8 @@
    "evidence": [
     "server/a2a/ownership.go:30",
     "server/a2a/ownership.go:75",
-    "server/a2a/server.go:1733",
-    "server/a2a/server.go:1787",
+    "server/a2a/server.go:1738",
+    "server/a2a/server.go:1792",
     "server/a2a/server.go:782",
     "server/a2a/server.go:976"
    ]
@@ -343,8 +350,8 @@
    "verdict": "true",
    "evidence": [
     "sdk/history.go:443",
-    "sdk/options.go:1130",
-    "sdk/options.go:1148"
+    "sdk/options.go:1157",
+    "sdk/options.go:1175"
    ]
   },
   {

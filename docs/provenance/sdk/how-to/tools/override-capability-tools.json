@@ -1,16 +1,16 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/tools/override-capability-tools.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": "c1",
    "claim": "WithToolDescriptorOverride patches a tool's definition in the conversation's catalog, after exec bindings, so it reaches pack, host and capability tools",
    "verdict": "true",
    "evidence": [
-    "runtime/toolset/catalog.go:190",
-    "runtime/toolset/catalog.go:191",
+    "runtime/toolset/catalog.go:210",
+    "runtime/toolset/catalog.go:211",
     "sdk/session_tools.go:100",
-    "sdk/session_tools.go:268"
+    "sdk/session_tools.go:271"
    ]
   },
   {
@@ -26,8 +26,8 @@
    "claim": "Overrides change the descriptor only; the executor stays the one the capability binds",
    "verdict": "true",
    "evidence": [
-    "runtime/toolset/builder.go:295",
-    "runtime/toolset/catalog.go:248"
+    "runtime/toolset/builder.go:304",
+    "runtime/toolset/catalog.go:268"
    ]
   },
   {
@@ -35,8 +35,8 @@
    "claim": "conv.Tools() offers the patched descriptor; conv.ToolRegistry() does not hold capability tools",
    "verdict": "true",
    "evidence": [
-    "sdk/session_tools.go:453",
-    "sdk/session_tools.go:526"
+    "sdk/session_tools.go:456",
+    "sdk/session_tools.go:529"
    ]
   },
   {
@@ -44,8 +44,8 @@
    "claim": "The patch function receives a copy of the tool's definition",
    "verdict": "true",
    "evidence": [
-    "runtime/toolset/catalog.go:248",
-    "runtime/toolset/catalog.go:259"
+    "runtime/toolset/catalog.go:268",
+    "runtime/toolset/catalog.go:279"
    ]
   },
   {
@@ -53,8 +53,8 @@
    "claim": "Overrides for the same tool apply in the order passed; the second sees the first's changes",
    "verdict": "true",
    "evidence": [
-    "runtime/toolset/catalog.go:248",
-    "sdk/session_tools.go:268"
+    "runtime/toolset/catalog.go:268",
+    "sdk/session_tools.go:271"
    ]
   },
   {
@@ -62,7 +62,7 @@
    "claim": "An override naming a tool the catalog does not hold is skipped with WARN 'toolset: descriptor override skipped: no tool of that name' name=...; others still apply",
    "verdict": "true",
    "evidence": [
-    "runtime/toolset/catalog.go:252"
+    "runtime/toolset/catalog.go:272"
    ]
   },
   {
@@ -80,7 +80,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/capability_memory.go:91",
-    "sdk/options.go:1850"
+    "sdk/options.go:1934"
    ]
   },
   {
@@ -88,7 +88,7 @@
    "claim": "WithMemorySubjectKey declares a different subject key",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1871"
+    "sdk/options.go:1955"
    ]
   },
   {
@@ -111,9 +111,9 @@
    "claim": "conv.Tools() leaves out result__search, the tool the model is offered once compaction has shortened a tool result",
    "verdict": "true",
    "evidence": [
-    "sdk/session_tools.go:166",
-    "sdk/session_tools.go:174",
-    "sdk/session_tools.go:526"
+    "sdk/session_tools.go:168",
+    "sdk/session_tools.go:176",
+    "sdk/session_tools.go:529"
    ]
   },
   {
@@ -131,8 +131,8 @@
    "claim": "An executor a capability registers under local, client or mcp does not replace the conversation's own executor of that name",
    "verdict": "true",
    "evidence": [
-    "runtime/toolset/builder.go:295",
-    "sdk/session_tools.go:294"
+    "runtime/toolset/builder.go:304",
+    "sdk/session_tools.go:297"
    ]
   }
  ]

@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/devops/ci-cd-quickref.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -48,7 +48,7 @@
    "claim": "make check-weak-assertions target",
    "verdict": "true",
    "evidence": [
-    "Makefile:583"
+    "Makefile:601"
    ]
   },
   {
@@ -56,7 +56,7 @@
    "claim": "make docs-reference docs-sdk-reference regenerate pages",
    "verdict": "true",
    "evidence": [
-    "Makefile:433-449"
+    "Makefile:451-467"
    ]
   },
   {
@@ -64,7 +64,7 @@
    "claim": "make packspec-check, module-dep-skew-check, modules-standalone-check, spec-version-check, promptpack-schema-check targets",
    "verdict": "true",
    "evidence": [
-    "Makefile:268-379"
+    "Makefile:268-397"
    ]
   },
   {
@@ -80,7 +80,7 @@
    "claim": "make docs-install installs from the lockfile; make docs-voice, docs-scripts-test, docs-serve, docs-build exist",
    "verdict": "true",
    "evidence": [
-    "Makefile:395-405"
+    "Makefile:413-423"
    ]
   },
   {
@@ -88,7 +88,7 @@
    "claim": "make sonar-quick = coverage + sonar-scan, needs SONAR_TOKEN",
    "verdict": "true",
    "evidence": [
-    "Makefile:544-581"
+    "Makefile:562-599"
    ]
   },
   {

@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/index.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -13,8 +13,8 @@
    "claim": "Quick Start, Core API, tool, HTTP tool, streaming snippets compile",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:42",
-    "sdk/sdk.go:93",
+    "sdk/conversation_tools.go:44",
+    "sdk/sdk.go:96",
     "sdk/streaming.go:260",
     "sdk/tools/http.go:60"
    ]
@@ -24,10 +24,10 @@
    "claim": "HITL snippet: OnToolAsync, tools.PendingResult, PendingTools, ResolveTool(pending.ID), RejectTool(pending.ID, reason)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:383",
-    "sdk/conversation_tools.go:562",
-    "sdk/conversation_tools.go:763",
-    "sdk/response.go:237",
+    "sdk/conversation_tools.go:394",
+    "sdk/conversation_tools.go:580",
+    "sdk/conversation_tools.go:786",
+    "sdk/response.go:246",
     "sdk/tools/pending.go:52"
    ]
   },
@@ -46,10 +46,10 @@
    "claim": "error sentinels ErrPackNotFound, ErrPromptNotFound, ErrProviderNotDetected, ErrToolNotRegistered",
    "verdict": "true",
    "evidence": [
-    "sdk/errors.go:35",
-    "sdk/errors.go:38",
-    "sdk/errors.go:41",
-    "sdk/errors.go:48"
+    "sdk/errors.go:51",
+    "sdk/errors.go:54",
+    "sdk/errors.go:57",
+    "sdk/errors.go:64"
    ]
   },
   {
@@ -63,12 +63,12 @@
    "claim": "workflow snippet: OpenWorkflow, Send, Transition, CurrentState, IsComplete, AvailableEvents",
    "verdict": "true",
    "evidence": [
-    "sdk/workflow.go:109",
-    "sdk/workflow.go:415",
-    "sdk/workflow.go:680",
-    "sdk/workflow.go:842",
-    "sdk/workflow.go:856",
-    "sdk/workflow.go:863"
+    "sdk/workflow.go:112",
+    "sdk/workflow.go:441",
+    "sdk/workflow.go:729",
+    "sdk/workflow.go:891",
+    "sdk/workflow.go:905",
+    "sdk/workflow.go:912"
    ]
   },
   {
@@ -77,7 +77,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/workflow/types.go:252",
-    "sdk/workflow.go:880"
+    "sdk/workflow.go:929"
    ]
   },
   {
@@ -85,7 +85,7 @@
    "claim": "WithContextCarryForward(true)",
    "verdict": "false",
    "evidence": [
-    "sdk/options.go:2594"
+    "sdk/options.go:2678"
    ]
   },
   {
@@ -107,8 +107,8 @@
     "runtime/evals/handlers/skill_activated.go:11",
     "runtime/prompt/schema/promptpack.schema.json:1745",
     "runtime/skills/types.go:9",
-    "sdk/options.go:4542",
-    "sdk/options.go:4614"
+    "sdk/options.go:4662",
+    "sdk/options.go:4734"
    ]
   },
   {
@@ -119,23 +119,25 @@
   },
   {
    "id": 13,
-   "claim": "Open returns a *PackError for a missing or invalid pack; Send and Stream return *ProviderError or *ValidationError wrapping the runtime error; ResolveTool returns an error matching ErrToolNotRegistered and sets a *ToolError on a failed handler",
+   "claim": "Open returns a *PackError for a missing, unreadable or invalid pack; Send and Stream return *ProviderError or *ValidationError wrapping the runtime error; ResolveTool returns an error matching ErrToolNotRegistered and sets a *ToolError on a failed handler.",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:629",
-    "sdk/conversation_tools.go:719",
+    "sdk/conversation_tools.go:652",
+    "sdk/conversation_tools.go:653",
+    "sdk/conversation_tools.go:679",
     "sdk/errors_wrap.go:19",
     "sdk/errors_wrap.go:36"
    ]
   },
   {
    "id": "n1",
-   "claim": "ResolveTool, ResolveToolWithArgs, RejectTool and SendToolResult return an error matching ErrToolCallNotAwaited for a call the conversation no longer waits on",
+   "claim": "ResolveTool, ResolveToolWithArgs, RejectTool and SendToolResult return an error matching ErrToolCallNotAwaited for a held call that a later Send has superseded.",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:993",
-    "sdk/conversation_tools.go:744",
-    "sdk/errors.go:75"
+    "sdk/client_tools.go:1043",
+    "sdk/conversation_tools.go:647",
+    "sdk/conversation_tools.go:769",
+    "sdk/errors.go:91"
    ]
   },
   {
@@ -143,7 +145,7 @@
    "claim": "A duplex conversation's input methods return ErrSessionClosed once the session has ended",
    "verdict": "true",
    "evidence": [
-    "sdk/errors.go:15",
+    "sdk/errors.go:16",
     "sdk/session/duplex_session.go:268"
    ]
   },
@@ -152,8 +154,8 @@
    "claim": "ResumeDuplex returns ErrResumeHistoryUnsupported when the realtime provider cannot replay the persisted history",
    "verdict": "true",
    "evidence": [
-    "sdk/errors.go:28",
-    "sdk/sdk.go:1386"
+    "sdk/errors.go:44",
+    "sdk/sdk.go:1488"
    ]
   },
   {
@@ -161,9 +163,41 @@
    "claim": "Close suspends the workflow (session evals only); Complete runs session and conversation evals then closes; Complete on a closed workflow returns ErrWorkflowClosed",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:2385",
-    "sdk/workflow.go:923",
-    "sdk/workflow.go:933"
+    "sdk/conversation.go:2574",
+    "sdk/workflow.go:972",
+    "sdk/workflow.go:982"
+   ]
+  },
+  {
+   "id": "x1",
+   "claim": "An answer to a composition's tool call that arrives after its step's timeout returns an error matching sdk.ErrStepTimedOut.",
+   "verdict": "true",
+   "evidence": [
+    "sdk/client_tools.go:1051",
+    "sdk/client_tools.go:1053",
+    "sdk/errors.go:31",
+    "sdk/settle_client_tool.go:148"
+   ]
+  },
+  {
+   "id": "x2",
+   "claim": "ResumeWorkflow returns an error matching sdk.ErrWorkflowNotStarted for a workflow that has made no transition and paused no turn.",
+   "verdict": "true",
+   "evidence": [
+    "sdk/errors.go:26",
+    "sdk/workflow.go:1143",
+    "sdk/workflow.go:360"
+   ]
+  },
+  {
+   "id": "x3",
+   "claim": "DeliverEvent returns an error matching sdk.ErrCompositionChanged when the pack's composition is not the one the paused run started with.",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_run.go:239",
+    "runtime/pipeline/stage/composition_run.go:250",
+    "sdk/errors.go:36",
+    "sdk/event_delivery.go:51"
    ]
   }
  ]

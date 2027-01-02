@@ -4,7 +4,7 @@ description: Tell a guardrail denial, a provider failure, a pack load failure an
 sidebar:
   order: 8
 verified:
-  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - runtime/evals/validate.go
     - sdk/client_tools.go
@@ -14,8 +14,10 @@ verified:
     - sdk/eval_middleware.go
     - sdk/evaluate.go
     - sdk/multi_agent_open.go
+    - sdk/sdk.go
     - sdk/streaming.go
     - sdk/validate_pack.go
+    - sdk/workflow.go
 ---
 
 Branch on why a call failed: a hook denied the turn, the provider failed, the pack did not load, or a tool handler returned an error.

@@ -1,0 +1,776 @@
+{
+ "page": "docs/src/content/docs/sdk/how-to/interop/run-teams-on-many-instances.md",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
+ "claims": [
+  {
+   "id": 1,
+   "claim": "Runs each member of a team step on any instance that has the pack, with the step holding no process while members work",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_elsewhere.go:27-53",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:69-76",
+    "sdk/team_host_test.go:152"
+   ]
+  },
+  {
+   "id": 2,
+   "claim": "A member goes on elsewhere when its instance is gone",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:67-69",
+    "runtime/composition/team/teamhost/host.go:33-35",
+    "sdk/examples/team-workers/host.go:129-183",
+    "sdk/team_host_test.go:273"
+   ]
+  },
+  {
+   "id": 3,
+   "claim": "A composition can have a team step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_elsewhere.go:20-23",
+    "sdk/capability_team.go:199-206"
+   ]
+  },
+  {
+   "id": 4,
+   "claim": "team.Journal is an interface that team.NewBoard takes",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:60-67",
+    "runtime/composition/team/board.go:77"
+   ]
+  },
+  {
+   "id": 5,
+   "claim": "The board is kept as a list of entries in the Journal",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:166-220",
+    "runtime/composition/team/board.go:60-67"
+   ]
+  },
+  {
+   "id": 6,
+   "claim": "teamtest.Run checks a team.Board, such as team.NewBoard on a host journal",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamtest/teamtest.go:26-27",
+    "runtime/composition/team/teamtest/teamtest_test.go:21"
+   ]
+  },
+  {
+   "id": 7,
+   "claim": "teamhost.Conversations is an interface",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/conversations.go:29-36"
+   ]
+  },
+  {
+   "id": 8,
+   "claim": "teamtest.RunConversations checks a teamhost.Conversations implementation",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/conversations.go:25",
+    "runtime/composition/team/teamtest/conversations.go:18"
+   ]
+  },
+  {
+   "id": 9,
+   "claim": "teamhost.Ledger is an interface that keeps what the teams of each run have cost",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/ledger.go:12-36"
+   ]
+  },
+  {
+   "id": 10,
+   "claim": "teamtest.RunLedger checks a teamhost.Ledger implementation",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/ledger.go:16",
+    "runtime/composition/team/teamtest/ledger.go:16"
+   ]
+  },
+  {
+   "id": 11,
+   "claim": "The package runtime/composition/team/teamtest holds the checks",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamtest/teamtest.go:1-12"
+   ]
+  },
+  {
+   "id": 12,
+   "claim": "teamhost.Host is an interface to implement",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:46-60"
+   ]
+  },
+  {
+   "id": 13,
+   "claim": "Start is given a team and its first members",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:47-52"
+   ]
+  },
+  {
+   "id": 14,
+   "claim": "Wake is given members that are due later",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:53-54"
+   ]
+  },
+  {
+   "id": 15,
+   "claim": "The team is stored once, under t.Request.Key",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:19",
+    "runtime/composition/team/teamhost/host.go:47-49",
+    "sdk/examples/team-workers/host.go:35-44"
+   ]
+  },
+  {
+   "id": 16,
+   "claim": "Host Start signature is func(ctx, t *teamhost.Team, due []team.Due) error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:52"
+   ]
+  },
+  {
+   "id": 17,
+   "claim": "Example Start method body compiles against the current API (storeOnce, Wake, t.Request.Key, team.Due, teamhost.Team)",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:47-52",
+    "runtime/composition/team/types.go:271-277",
+    "sdk/examples/team-workers/host.go:35-44"
+   ]
+  },
+  {
+   "id": 18,
+   "claim": "Team has a Request field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:66"
+   ]
+  },
+  {
+   "id": 19,
+   "claim": "Host has a Stop method that names members to cancel",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:31-34",
+    "runtime/composition/team/teamhost/host.go:55-56"
+   ]
+  },
+  {
+   "id": 20,
+   "claim": "Host has an Ended method, and Ended says the run can be resumed",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:57-59"
+   ]
+  },
+  {
+   "id": 21,
+   "claim": "A Team can be stored as JSON",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:62-80",
+    "sdk/examples/team-workers/host.go:36-39"
+   ]
+  },
+  {
+   "id": 22,
+   "claim": "Team.Request.Caller is excluded from the stored JSON",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:124",
+    "runtime/composition/team/teamhost/host.go:64-66"
+   ]
+  },
+  {
+   "id": 23,
+   "claim": "Request.Caller must be set again before a job runs",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:124",
+    "runtime/composition/team/teamhost/host.go:64-66",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:274"
+   ]
+  },
+  {
+   "id": 24,
+   "claim": "sdk.OpenComposition(path, name, opts...) opens a composition",
+   "verdict": "true",
+   "evidence": [
+    "sdk/sdk.go:1561"
+   ]
+  },
+  {
+   "id": 25,
+   "claim": "sdk.WithTeam option exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_team.go:62-80"
+   ]
+  },
+  {
+   "id": 26,
+   "claim": "team.NewBoard(journal) creates a board from a journal",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:77"
+   ]
+  },
+  {
+   "id": 27,
+   "claim": "sdk.WithTeamConversations option exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_team.go:123-125"
+   ]
+  },
+  {
+   "id": 28,
+   "claim": "sdk.WithTeamLedger option exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_team.go:148-150"
+   ]
+  },
+  {
+   "id": 29,
+   "claim": "sdk.WithTeamHost option exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_team.go:140-142"
+   ]
+  },
+  {
+   "id": 30,
+   "claim": "Every instance needs the same pack file",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_elsewhere.go:263-264"
+   ]
+  },
+  {
+   "id": 31,
+   "claim": "An instance with another pack file refuses a job with teamhost.ErrPackChanged",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:108-111",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:263-264"
+   ]
+  },
+  {
+   "id": 32,
+   "claim": "teamhost.ErrPackChanged exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:111"
+   ]
+  },
+  {
+   "id": 33,
+   "claim": "An instance that opened another composition than Team.Composition refuses a job with teamhost.ErrOtherComposition",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:104-106",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:265-267"
+   ]
+  },
+  {
+   "id": 34,
+   "claim": "teamhost.ErrOtherComposition exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:106"
+   ]
+  },
+  {
+   "id": 35,
+   "claim": "Team has a Composition field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:69"
+   ]
+  },
+  {
+   "id": 36,
+   "claim": "A refused member stays due",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:104-111",
+    "sdk/examples/team-workers/worker.go:80-83"
+   ]
+  },
+  {
+   "id": 37,
+   "claim": "conv.Send(ctx, input) returns a response and an error",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go:430"
+   ]
+  },
+  {
+   "id": 38,
+   "claim": "Response has a PendingSteps() method that lists the steps waiting, including the team",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_elsewhere.go:38",
+    "sdk/examples/team-workers/main.go:169-172",
+    "sdk/response.go:303-305"
+   ]
+  },
+  {
+   "id": 39,
+   "claim": "conv.RunTeamMember(ctx, *teamhost.Job) runs a member and returns a result and an error",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_team.go:156-167"
+   ]
+  },
+  {
+   "id": 40,
+   "claim": "teamhost.Job is a type",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:83-98"
+   ]
+  },
+  {
+   "id": 41,
+   "claim": "Job has a Team field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:84"
+   ]
+  },
+  {
+   "id": 42,
+   "claim": "Job has a Member field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:88"
+   ]
+  },
+  {
+   "id": 43,
+   "claim": "Job has a HandBack field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:97"
+   ]
+  },
+  {
+   "id": 44,
+   "claim": "RunTeamMember returns when the member waits, leaves, or ends the team",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_elsewhere.go:204-206",
+    "sdk/capability_team.go:152-155"
+   ]
+  },
+  {
+   "id": 45,
+   "claim": "One conversation can run several members at once",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_elsewhere.go:204-206",
+    "sdk/capability_team.go:154-155",
+    "sdk/team_host_cases_test.go:93"
+   ]
+  },
+  {
+   "id": 46,
+   "claim": "TeamConcurrency does not apply to RunTeamMember",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:29-31",
+    "runtime/pipeline/stage/composition_team.go:475",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:216-244"
+   ]
+  },
+  {
+   "id": 47,
+   "claim": "A job that comes twice runs once",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_elsewhere.go:189-193",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:229",
+    "sdk/team_host_test.go:176"
+   ]
+  },
+  {
+   "id": 48,
+   "claim": "teamhost.ErrHandedBack exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:102"
+   ]
+  },
+  {
+   "id": 49,
+   "claim": "ErrHandedBack, ErrPackChanged and ErrOtherComposition mean the job did not begin",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:100-111",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:224-227",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:263-268"
+   ]
+  },
+  {
+   "id": 50,
+   "claim": "board.Apply(ctx, id, *team.Command) applies a command to the board",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:179-190",
+    "runtime/composition/team/board.go:24"
+   ]
+  },
+  {
+   "id": 51,
+   "claim": "team.Command is a type",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:97-131"
+   ]
+  },
+  {
+   "id": 52,
+   "claim": "Command has an ID field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:100"
+   ]
+  },
+  {
+   "id": 53,
+   "claim": "Command has a Kind field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:103"
+   ]
+  },
+  {
+   "id": 54,
+   "claim": "Command has a Member field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:104"
+   ]
+  },
+  {
+   "id": 55,
+   "claim": "Command has a Number field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:105"
+   ]
+  },
+  {
+   "id": 56,
+   "claim": "team.DoGone is a command kind",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:69"
+   ]
+  },
+  {
+   "id": 57,
+   "claim": "The result of Apply has a Wake field that names a member that is due again",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:170-171"
+   ]
+  },
+  {
+   "id": 58,
+   "claim": "A member goes on from its last stored turn after it is reported gone",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:67-69",
+    "runtime/composition/team/teamhost/conversations.go:16-24",
+    "sdk/team_host_test.go:273"
+   ]
+  },
+  {
+   "id": 59,
+   "claim": "board.Due method exists and returns what is due",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:248-252",
+    "runtime/composition/team/board.go:29"
+   ]
+  },
+  {
+   "id": 60,
+   "claim": "board.Due always has what is due, whatever else is on the queue",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:28-29",
+    "runtime/composition/team/teamhost/host.go:21-23"
+   ]
+  },
+  {
+   "id": 61,
+   "claim": "Resume happens once the team has ended, or at Request.Deadline when the step has a timeout",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:119",
+    "runtime/composition/team/teamhost/host.go:36-38",
+    "sdk/response.go:307-311"
+   ]
+  },
+  {
+   "id": 62,
+   "claim": "conv.Resume(ctx) returns a response and an error",
+   "verdict": "true",
+   "evidence": [
+    "sdk/client_tools.go:465"
+   ]
+  },
+  {
+   "id": 63,
+   "claim": "Team.Request has a Deadline field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:114-119",
+    "runtime/composition/team/teamhost/host.go:65-66"
+   ]
+  },
+  {
+   "id": 64,
+   "claim": "board.Held lists the calls that wait for an approval",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:254-258",
+    "runtime/composition/team/board.go:30-31"
+   ]
+  },
+  {
+   "id": 65,
+   "claim": "Calls held on the board are not in PendingTools()",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_team.go:134-136",
+    "sdk/team_host_cases_test.go:57-90"
+   ]
+  },
+  {
+   "id": 66,
+   "claim": "team.DoDecide is a command kind that decides one held call",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:64-66"
+   ]
+  },
+  {
+   "id": 67,
+   "claim": "team.DoMessage is a command kind that gives a member a person's message",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:62-63"
+   ]
+  },
+  {
+   "id": 68,
+   "claim": "ForTeamMember is a name in the API",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_team.go:169-179"
+   ]
+  },
+  {
+   "id": 69,
+   "claim": "ForTeamMember does not reach the team",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_elsewhere.go:38",
+    "runtime/pipeline/stage/composition_team_held.go:106-132",
+    "sdk/capability_team.go:134-136"
+   ]
+  },
+  {
+   "id": 70,
+   "claim": "team.DoEnd is a command kind that ends the team of a run",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:72-73",
+    "runtime/composition/team/teamhost/host.go:45"
+   ]
+  },
+  {
+   "id": 71,
+   "claim": "Result has a Wake field, and the host queues the members in it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:170-171",
+    "runtime/composition/team/teamhost/host.go:26-27",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:168-185"
+   ]
+  },
+  {
+   "id": 72,
+   "claim": "Result has a Stop field, and the host cancels the members in it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:172",
+    "runtime/composition/team/teamhost/host.go:26-27",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:175-179"
+   ]
+  },
+  {
+   "id": 73,
+   "claim": "Result has an End field, and the run is resumed when it is set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:181",
+    "runtime/composition/team/teamhost/host.go:26-27",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:180-184",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:231-233"
+   ]
+  },
+  {
+   "id": 74,
+   "claim": "The host's methods are called only for what members do, and Stop is also called when the step times out",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:25-27",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:115-117",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:168-185"
+   ]
+  },
+  {
+   "id": 75,
+   "claim": "An approval that comes before the board has the call is refused, and stays refused under that command ID",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:98-100",
+    "runtime/composition/team/teamhost/host.go:39-41",
+    "runtime/composition/team/teamtest/teamtest.go:351"
+   ]
+  },
+  {
+   "id": 76,
+   "claim": "A held call has a CallKey field, the key its approval was asked for under",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/state.go:527-535",
+    "runtime/composition/team/types.go:191-193"
+   ]
+  },
+  {
+   "id": 77,
+   "claim": "Closing the HandBack channel of a job makes each member finish the round it is in and be due again",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:89-95",
+    "runtime/pipeline/stage/composition_team_member.go:216-221",
+    "runtime/pipeline/stage/composition_team_member.go:651"
+   ]
+  },
+  {
+   "id": 78,
+   "claim": "Cancelling the context of RunTeamMember, then reporting the member with team.DoGone, cuts it off at once",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:96-97",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:208-212"
+   ]
+  },
+  {
+   "id": 79,
+   "claim": "With a ledger, MaxCostUSD bounds the run with the members of all its teams, wherever they run",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/ledger.go:12-15",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:328-347",
+    "sdk/capability_team.go:144-150"
+   ]
+  },
+  {
+   "id": 80,
+   "claim": "Without a ledger, each start of a member has MaxCostUSD for itself",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_elsewhere.go:312-315",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:328-331"
+   ]
+  },
+  {
+   "id": 81,
+   "claim": "Without a ledger, a member's cost is only in what RunTeamMember returns",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_elsewhere.go:187-202",
+    "sdk/capability_team.go:138-139"
+   ]
+  },
+  {
+   "id": 82,
+   "claim": "Ledger has a Charge method that is checked to apply a customer limit",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/ledger.go:29-32"
+   ]
+  },
+  {
+   "id": 83,
+   "claim": "limits.ErrBudgetExhausted exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/ledger.go:29",
+    "runtime/limits/limits.go:19"
+   ]
+  },
+  {
+   "id": 84,
+   "claim": "To pause a team, close the HandBack channels of its jobs and hand out no more of them until decided",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamhost/host.go:89-94",
+    "runtime/composition/team/teamhost/ledger.go:30-31"
+   ]
+  },
+  {
+   "id": 85,
+   "claim": "An agent that a member asks cannot wait for an approval, and the member is told that its call failed",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_elsewhere.go:276",
+    "sdk/local_agent_executor_impl.go:205-211",
+    "sdk/team_host_test.go:484-515"
+   ]
+  },
+  {
+   "id": 86,
+   "claim": "sdk/examples/team-workers is an example that uses a queue, leases and stores on Redis, with workers killed as the team runs",
+   "verdict": "true",
+   "evidence": [
+    "sdk/examples/team-workers/host.go:25-27",
+    "sdk/examples/team-workers/store.go:23-45",
+    "sdk/examples/team-workers/worker.go:88-116"
+   ]
+  },
+  {
+   "id": 87,
+   "claim": "The team-workers example needs no API key",
+   "verdict": "true",
+   "evidence": [
+    "sdk/examples/team-workers/main.go:147",
+    "sdk/examples/team-workers/main.go:66",
+    "sdk/examples/team-workers/main.go:96"
+   ]
+  }
+ ]
+}

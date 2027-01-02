@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/tutorials/01-first-pipeline.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -63,7 +63,7 @@
    "claim": "stage.NewProviderStage(provider, toolRegistry, toolPolicy, *ProviderConfig) with nil registry and policy",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:553"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:601"
    ]
   },
   {
@@ -79,7 +79,7 @@
    "claim": "pipe.Shutdown(ctx) shuts down the pipeline",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1801"
+    "runtime/pipeline/stage/pipeline.go:1821"
    ]
   },
   {
@@ -87,7 +87,7 @@
    "claim": "ExecuteSync(ctx, ...StreamElement) returns (*ExecutionResult, error)",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1669"
+    "runtime/pipeline/stage/pipeline.go:1670"
    ]
   },
   {
@@ -104,7 +104,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/types/message.go:15",
-    "runtime/types/message.go:525"
+    "runtime/types/message.go:724"
    ]
   },
   {
@@ -112,7 +112,7 @@
    "claim": "result.Response.Content holds the reply text",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1706"
+    "runtime/pipeline/stage/pipeline.go:1720"
    ]
   },
   {
@@ -120,8 +120,8 @@
    "claim": "result.CostInfo has InputTokens, OutputTokens, TotalCost",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1733",
-    "runtime/types/message.go:442"
+    "runtime/pipeline/stage/pipeline.go:1753",
+    "runtime/types/message.go:638"
    ]
   },
   {
@@ -129,7 +129,7 @@
    "claim": "example output Response/Tokens/Cost lines",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1669"
+    "runtime/pipeline/stage/pipeline.go:1670"
    ]
   },
   {
@@ -154,7 +154,7 @@
    "claim": "the pipeline handles repeated ExecuteSync calls; each is independent with no history",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1669"
+    "runtime/pipeline/stage/pipeline.go:1670"
    ]
   },
   {
@@ -163,8 +163,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/builder.go:72",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:592",
-    "runtime/pipeline/stage/pipeline.go:1669"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:640",
+    "runtime/pipeline/stage/pipeline.go:1670"
    ]
   }
  ]

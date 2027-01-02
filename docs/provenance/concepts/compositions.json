@@ -1,320 +1,409 @@
 {
  "page": "docs/src/content/docs/concepts/compositions.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
-   "claim": "composition state runs prompt/agent/tool/branch/parallel steps and produces structured output instead of an LLM-driven turn",
+   "claim": "In a composition state the output is structured JSON from the output step",
    "verdict": "true",
    "evidence": [
-    "runtime/composition/types.go:14",
-    "runtime/pipeline/stage/stages_composition.go:98"
+    "runtime/pipeline/stage/stages_composition.go:450",
+    "sdk/internal/pipeline/builder.go:1118"
    ]
   },
   {
    "id": 2,
-   "claim": "CompositionStage replaces ProviderStage; reads the turn's user message as input, walks the DAG, emits output as the turn response",
+   "claim": "A composition state replaces the ProviderStage with a CompositionStage",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_composition.go:97-135",
-    "sdk/workflow.go:262"
+    "runtime/pipeline/stage/stages_composition.go:450",
+    "sdk/internal/pipeline/builder.go:1118"
    ]
   },
   {
    "id": 3,
-   "claim": "state store, events, eval hooks, guardrails remain unchanged",
-   "verdict": "unverified",
-   "evidence": []
+   "claim": "CompositionStage reads the turn's user message as the composition input",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/stages_composition.go:450",
+    "sdk/internal/pipeline/builder.go:1118"
+   ]
   },
   {
    "id": 4,
-   "claim": "Output is validated structured JSON",
-   "verdict": "false",
+   "claim": "CompositionStage emits the output step's result as the turn response",
+   "verdict": "true",
    "evidence": [
-    "runtime/composition/validate.go:283",
-    "runtime/pipeline/stage/composition_executor.go:723"
+    "runtime/pipeline/stage/stages_composition.go:450",
+    "sdk/internal/pipeline/builder.go:1118"
    ]
   },
   {
    "id": 5,
-   "claim": "agent step: tool loop terminates at max_steps or when tool_called fires",
+   "claim": "Normal workflow state diagram edges: input -> PromptAssembly -> ProviderStage -> output",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:370-389"
+    "sdk/internal/pipeline/builder.go:1004",
+    "sdk/internal/pipeline/builder.go:1021",
+    "sdk/internal/pipeline/builder.go:1127"
    ]
   },
   {
    "id": 6,
-   "claim": "an agent step gets exactly the tools on its own tools list, whether or not its prompt lists them",
+   "claim": "Composition state diagram edges: input -> CompositionStage -> output",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:38"
+    "sdk/internal/pipeline/builder.go:1004",
+    "sdk/internal/pipeline/builder.go:1021",
+    "sdk/internal/pipeline/builder.go:1127"
    ]
   },
   {
    "id": 7,
-   "claim": "prompt step runs prompt assembly + one LLM call, no tool loop",
+   "claim": "A message that is a JSON object or array is the composition input as written",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:371-374"
+    "runtime/pipeline/stage/stages_composition.go:541"
    ]
   },
   {
    "id": 8,
-   "claim": "tool step invokes a registry tool directly with args",
+   "claim": "Any other message text is encoded as a JSON string as composition input",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:310"
+    "runtime/pipeline/stage/stages_composition.go:541"
    ]
   },
   {
    "id": 9,
-   "claim": "branch routes to then/else step ids; else optional; if omitted and predicate false, execution skips to next sequential step",
-   "verdict": "false",
+   "claim": "Each prompt and agent step runs as its own sub-pipeline: prompt assembly, template rendering and a provider call",
+   "verdict": "true",
    "evidence": [
-    "runtime/composition/engine/engine.go:144",
-    "runtime/composition/engine/engine.go:317"
+    "runtime/pipeline/stage/composition_executor.go:490",
+    "runtime/pipeline/stage/composition_executor.go:887"
    ]
   },
   {
    "id": 10,
-   "claim": "predicate operators: equals,not_equals,in,not_in,less_than,less_than_or_equals,greater_than,greater_than_or_equals,exists",
-   "verdict": "false",
-   "evidence": [
-    "runtime/composition/engine/predicate.go:32",
-    "runtime/composition/types.go:92"
-   ]
-  },
-  {
-   "id": 11,
-   "claim": "compound predicates use all_of, any_of, not",
+   "claim": "Each tool step calls the tool registry directly",
    "verdict": "true",
    "evidence": [
-    "runtime/composition/engine/predicate.go:21"
+    "runtime/pipeline/stage/composition_executor.go:490",
+    "runtime/pipeline/stage/composition_executor.go:887"
    ]
   },
   {
-   "id": 12,
-   "claim": "parallel runs two or more branch steps concurrently and merges outputs",
+   "id": 39,
+   "claim": "The agent step output is the agent's last reply",
    "verdict": "true",
    "evidence": [
-    "runtime/composition/engine/engine.go:344",
-    "runtime/composition/validate.go:247"
+    "runtime/composition/validate.go:414",
+    "runtime/packspec/types.go:91"
    ]
   },
   {
-   "id": 13,
-   "claim": "reduce.strategy: barrier (wait for all, merge), append (concatenate), replace (last write wins)",
-   "verdict": "false",
-   "evidence": [
-    "runtime/composition/engine/reduce.go:14"
-   ]
-  },
-  {
-   "id": 14,
-   "claim": "reduce.into names the key under which the merged result is available as ${meta.output.metadata}",
+   "id": 40,
+   "claim": "What an agent passes to a tool, and what the tool returns, stay inside the step",
    "verdict": "true",
    "evidence": [
-    "runtime/composition/engine/engine.go:377"
+    "runtime/composition/validate.go:414",
+    "runtime/packspec/types.go:91"
    ]
   },
   {
-   "id": 15,
-   "claim": "${input.X} and ${stepID.output.X} references; literal object mixing references",
+   "id": 179,
+   "claim": "Every team member runs its own role's prompt with that prompt's tools, validators and provider",
    "verdict": "true",
    "evidence": [
-    "runtime/composition/engine/scope.go:75"
+    "runtime/composition/team/apply.go:203",
+    "runtime/composition/team_step.go:41",
+    "runtime/pipeline/stage/composition_team_member.go:255"
    ]
   },
   {
-   "id": 16,
-   "claim": "Both prompt and agent steps accept a modifiers block",
-   "verdict": "false",
-   "evidence": [
-    "runtime/composition/validate.go:236"
-   ]
-  },
-  {
-   "id": 17,
-   "claim": "retry.max_attempts retries the step on transient failure",
+   "id": 180,
+   "claim": "Each team member has one conversation for its whole life",
    "verdict": "true",
    "evidence": [
-    "runtime/composition/engine/engine.go:235-280"
+    "runtime/composition/team/apply.go:203",
+    "runtime/composition/team_step.go:41",
+    "runtime/pipeline/stage/composition_team_member.go:255"
    ]
   },
   {
-   "id": 18,
-   "claim": "modifiers.eval runs the listed pack evals against the step's output; observability only",
-   "verdict": "dead",
-   "evidence": [
-    "runtime/composition/validate.go:157"
-   ]
-  },
-  {
-   "id": 19,
-   "claim": "compositions: top-level under spec, sibling of workflow; state fields orchestration: composition and composition: <name>; prompt_task omitted",
+   "id": 183,
+   "claim": "Only the lead creates and closes tasks, adds and retires members, and proposes the output",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:1115",
-    "runtime/workflow/types.go:255",
-    "sdk/workflow.go:262"
+    "runtime/composition/team/apply.go:203",
+    "runtime/composition/team_step.go:41",
+    "runtime/pipeline/stage/composition_team_member.go:255"
    ]
   },
   {
-   "id": 20,
-   "claim": "composition fields input_schema, output_schema",
-   "verdict": "dead",
-   "evidence": [
-    "runtime/packspec/types.go:590"
-   ]
-  },
-  {
-   "id": 21,
-   "claim": "output: final step id; defaults to last step if omitted",
+   "id": 184,
+   "claim": "With organize: self every member can do the lead's actions",
    "verdict": "true",
    "evidence": [
-    "runtime/composition/engine/engine.go:295"
+    "runtime/composition/team/apply.go:203",
+    "runtime/composition/team_step.go:41",
+    "runtime/pipeline/stage/composition_team_member.go:255"
    ]
   },
   {
-   "id": 22,
-   "claim": "unresolved composition reference is a hard error",
+   "id": 186,
+   "claim": "Diagram edge lead-1 assigns tasks to board",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:1126"
+    "runtime/composition/team/apply.go:341",
+    "runtime/composition/team/wake.go:1"
    ]
   },
   {
-   "id": 23,
-   "claim": "composition no state references produces a warning",
+   "id": 187,
+   "claim": "Diagram edge board wakes investigator-1",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:1136"
+    "runtime/composition/team/apply.go:341",
+    "runtime/composition/team/wake.go:1"
    ]
   },
   {
-   "id": 24,
-   "claim": "depends_on is required on steps that join after a branch or parallel",
-   "verdict": "false",
-   "evidence": [
-    "runtime/composition/validate.go:493"
-   ]
-  },
-  {
-   "id": 25,
-   "claim": "Send on a composition state runs CompositionStage; resp.CompositionOutput() returns the output",
+   "id": 188,
+   "claim": "Diagram edge board wakes investigator-2",
    "verdict": "true",
    "evidence": [
-    "sdk/response.go:102",
-    "sdk/workflow.go:404"
+    "runtime/composition/team/apply.go:341",
+    "runtime/composition/team/wake.go:1"
    ]
   },
   {
-   "id": 26,
-   "claim": "sdk.OpenWorkflow(path, sdk.WithProvider(p)) returns a conversation with Send(ctx, msg)",
+   "id": 189,
+   "claim": "Diagram edge investigator-1 posts facts about its task to board",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:617",
-    "sdk/workflow.go:109",
-    "sdk/workflow.go:415"
+    "runtime/composition/team/apply.go:341",
+    "runtime/composition/team/wake.go:1"
    ]
   },
   {
-   "id": 27,
-   "claim": "OpenComposition(packPath, name, opts...) runs a named composition directly",
+   "id": 190,
+   "claim": "Diagram edge investigator-2 posts facts about its task to board",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:1459"
+    "runtime/composition/team/apply.go:341",
+    "runtime/composition/team/wake.go:1"
    ]
   },
   {
-   "id": 28,
-   "claim": "conv.OnTool(name, func(args map[string]any)(any,error))",
+   "id": 191,
+   "claim": "Diagram edge board wakes lead",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:359",
-    "sdk/conversation_tools.go:42"
+    "runtime/composition/team/apply.go:341",
+    "runtime/composition/team/wake.go:1"
    ]
   },
   {
-   "id": 29,
-   "claim": "Send input: JSON object text is the composition input",
+   "id": 192,
+   "claim": "Diagram edge lead proposes the output to the gate",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_composition.go:198"
+    "runtime/composition/team/apply.go:341",
+    "runtime/composition/team/wake.go:1"
    ]
   },
   {
-   "id": 30,
-   "claim": "mock provider looks up per-step responses by step id from a steps: map next to turns:, steps take priority over turns, fall back to scenario default",
+   "id": 193,
+   "claim": "Diagram edge gate passes to step output",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/mock/mock.go:300",
-    "runtime/providers/mock/mock_repository.go:173",
-    "runtime/providers/mock/mock_repository.go:345"
+    "runtime/composition/team/apply.go:341",
+    "runtime/composition/team/wake.go:1"
    ]
   },
   {
-   "id": 31,
-   "claim": "steps entry keys response and tool_calls (name, arguments)",
+   "id": 194,
+   "claim": "Diagram edge gate not passing returns to lead",
    "verdict": "true",
    "evidence": [
-    "runtime/providers/mock/mock_repository.go:141",
-    "runtime/providers/mock/mock_repository.go:456"
+    "runtime/composition/team/apply.go:341",
+    "runtime/composition/team/wake.go:1"
    ]
   },
   {
-   "id": 32,
-   "claim": "four handlers composition_step_output, composition_branch_taken, composition_parallel_complete, composition_output",
+   "id": 195,
+   "claim": "The board holds posts of kinds facts, findings, questions and tasks",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/composition.go:101",
-    "runtime/evals/handlers/composition.go:126",
-    "runtime/evals/handlers/composition.go:41",
-    "runtime/evals/handlers/composition.go:72"
+    "runtime/composition/team/apply.go:319",
+    "runtime/composition/team/apply.go:476",
+    "runtime/composition/team/wake.go:1",
+    "runtime/pipeline/stage/composition_team_member.go:615"
    ]
   },
   {
-   "id": 33,
-   "claim": "handler params: step+contains; branch+expected; parallel; contains",
+   "id": 196,
+   "claim": "A fact has to cite the tool call, file or source that shows it",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/composition.go:110",
-    "runtime/evals/handlers/composition.go:158",
-    "runtime/evals/handlers/composition.go:50",
-    "runtime/evals/handlers/composition.go:81"
+    "runtime/composition/team/apply.go:319",
+    "runtime/composition/team/apply.go:476",
+    "runtime/composition/team/wake.go:1",
+    "runtime/pipeline/stage/composition_team_member.go:615"
    ]
   },
   {
-   "id": 34,
-   "claim": "threshold judgment lives on the type: assertion wrapper",
-   "verdict": "unverified",
-   "evidence": [
-    "runtime/evals/handlers/composition.go:20"
-   ]
-  },
-  {
-   "id": 35,
-   "claim": "unsupported: loops, kinds judge/refine/subflow/speculate/pause, step timeout/on_error/budget, durable execution, A2A delegation",
+   "id": 197,
+   "claim": "A finding has to cite the posts it follows from",
    "verdict": "true",
    "evidence": [
-    "runtime/composition/validate.go:200",
-    "runtime/composition/validate.go:370"
+    "runtime/composition/team/apply.go:319",
+    "runtime/composition/team/apply.go:476",
+    "runtime/composition/team/wake.go:1",
+    "runtime/pipeline/stage/composition_team_member.go:615"
    ]
   },
   {
-   "id": 36,
-   "claim": "a prompt or agent step runs on the provider named by its provider key, bound with sdk.WithNamedProvider",
+   "id": 198,
+   "claim": "A member can correct or withdraw its own posts and those who relied on them are told",
    "verdict": "true",
    "evidence": [
-    "runtime/packspec/types.go:2114",
-    "sdk/options.go:3326",
-    "sdk/provider_refs.go:48"
+    "runtime/composition/team/apply.go:319",
+    "runtime/composition/team/apply.go:476",
+    "runtime/composition/team/wake.go:1",
+    "runtime/pipeline/stage/composition_team_member.go:615"
    ]
   },
   {
-   "id": 37,
-   "claim": "links: /concepts/state-management/, /reference/checks/#composition-checks",
+   "id": 199,
+   "claim": "Whoever creates a task closes it and never holds it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:319",
+    "runtime/composition/team/apply.go:476",
+    "runtime/composition/team/wake.go:1",
+    "runtime/pipeline/stage/composition_team_member.go:615"
+   ]
+  },
+  {
+   "id": 200,
+   "claim": "The member that holds a task reports its result in a post that cites the task",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:319",
+    "runtime/composition/team/apply.go:476",
+    "runtime/composition/team/wake.go:1",
+    "runtime/pipeline/stage/composition_team_member.go:615"
+   ]
+  },
+  {
+   "id": 201,
+   "claim": "The creator is told when a post cites its task and when the holder stops while holding it or leaves the team",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:319",
+    "runtime/composition/team/apply.go:476",
+    "runtime/composition/team/wake.go:1",
+    "runtime/pipeline/stage/composition_team_member.go:615"
+   ]
+  },
+  {
+   "id": 202,
+   "claim": "The holder is told when another member's post cites the task and when it is closed or withdrawn",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:319",
+    "runtime/composition/team/apply.go:476",
+    "runtime/composition/team/wake.go:1",
+    "runtime/pipeline/stage/composition_team_member.go:615"
+   ]
+  },
+  {
+   "id": 203,
+   "claim": "A waiting member makes no model calls until something concerns it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:319",
+    "runtime/composition/team/apply.go:476",
+    "runtime/composition/team/wake.go:1",
+    "runtime/pipeline/stage/composition_team_member.go:615"
+   ]
+  },
+  {
+   "id": 204,
+   "claim": "A member asking to wait in a round where another of its calls failed is told of the failure first",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:319",
+    "runtime/composition/team/apply.go:476",
+    "runtime/composition/team/wake.go:1",
+    "runtime/pipeline/stage/composition_team_member.go:615"
+   ]
+  },
+  {
+   "id": 205,
+   "claim": "The team ends when team__finish proposes an output that conforms to output_schema and the gate passes",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:629",
+    "runtime/composition/team/wake.go:79",
+    "runtime/pipeline/stage/composition_team.go:26",
+    "runtime/pipeline/stage/composition_team.go:547"
+   ]
+  },
+  {
+   "id": 207,
+   "claim": "A member whose model fails or reaches its round limit is lost and its tasks are open again",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:629",
+    "runtime/composition/team/wake.go:79",
+    "runtime/pipeline/stage/composition_team.go:26",
+    "runtime/pipeline/stage/composition_team.go:547"
+   ]
+  },
+  {
+   "id": 208,
+   "claim": "Losing the lead fails the step, except with organize: self, where the team goes on",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/apply.go:629",
+    "runtime/composition/team/wake.go:79",
+    "runtime/pipeline/stage/composition_team.go:26",
+    "runtime/pipeline/stage/composition_team.go:547"
+   ]
+  },
+  {
+   "id": 1036,
+   "claim": "conv.Resume(ctx) resumes a paused run",
+   "verdict": "true",
+   "evidence": [
+    "sdk/client_tools.go:465"
+   ]
+  },
+  {
+   "id": 1105,
+   "claim": "The paused run is stored with the conversation so another process can continue it",
+   "verdict": "true",
+   "evidence": [
+    "sdk/composition_approval_test.go:265",
+    "sdk/composition_approval_test.go:267",
+    "sdk/options.go:1213"
+   ]
+  },
+  {
+   "id": 1191,
+   "claim": "durable: true on a composition asks for runs that survive a restart",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:140",
+    "runtime/packspec/types.go:680"
+   ]
+  },
+  {
+   "id": 1220,
+   "claim": "The Composition Checks reference section documents composition_step_output, composition_branch_taken, composition_parallel_complete and composition_output",
    "verdict": "true",
    "evidence": []
   }

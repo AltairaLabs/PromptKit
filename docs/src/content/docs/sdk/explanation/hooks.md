@@ -4,7 +4,7 @@ description: The hook contracts, what each can deny or change, the order hooks r
 sidebar:
   order: 20
 verified:
-  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - runtime/evals/handlers/content_excludes.go
     - runtime/evals/handlers/length.go
@@ -12,6 +12,7 @@ verified:
     - runtime/evals/hooks.go
     - runtime/evals/normalize.go
     - runtime/evals/runner.go
+    - runtime/hooks/concurrent.go
     - runtime/hooks/exec_hooks.go
     - runtime/hooks/guardrails/adapter.go
     - runtime/hooks/hooks.go
@@ -19,7 +20,6 @@ verified:
     - runtime/hooks/types.go
     - runtime/pipeline/stage/composition_executor.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go
-    - runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/pipeline/stage/internal/provider/tool_runner.go
     - runtime/pipeline/stage/pipeline.go

@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/tools/call-tools-from-programs.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -74,7 +74,7 @@
    "claim": "A tool returning a non-string JSON value gives the program that value; text gives a string even if JSON; failure or media raises ToolError; call_tool(name, ...) for other names",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_caller.go:76",
+    "runtime/pipeline/stage/internal/provider/tool_caller.go:81",
     "runtime/programs/run.go:186",
     "runtime/programs/runner.py:61",
     "runtime/programs/runner.py:71"
@@ -92,13 +92,13 @@
   },
   {
    "id": 10,
-   "claim": "A program's calls need the prompt to offer the tool; hooks, blocklist, rate limit apply",
+   "claim": "The prompt has to offer the tool. Hooks, the blocklist and the rate limit apply.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_caller.go:45",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:534",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:682",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:704"
+    "runtime/pipeline/stage/internal/provider/tool_caller.go:49",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:572",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:715",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:745"
    ]
   },
   {
@@ -106,9 +106,9 @@
    "claim": "Each call counts toward max_tool_calls_per_turn and the workflow's limits",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_caller.go:188",
-    "runtime/pipeline/stage/internal/provider/tool_caller.go:49",
-    "runtime/pipeline/stage/internal/provider/tool_caller.go:52"
+    "runtime/pipeline/stage/internal/provider/tool_caller.go:207",
+    "runtime/pipeline/stage/internal/provider/tool_caller.go:53",
+    "runtime/pipeline/stage/internal/provider/tool_caller.go:56"
    ]
   },
   {
@@ -116,7 +116,7 @@
    "claim": "A tool needing approval fails in a program",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:583"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:624"
    ]
   },
   {
@@ -126,8 +126,8 @@
    "evidence": [
     "runtime/programs/programs.go:172",
     "runtime/programs/programs.go:99",
-    "runtime/tools/types.go:111",
-    "runtime/tools/types.go:36"
+    "runtime/tools/types.go:114",
+    "runtime/tools/types.go:39"
    ]
   },
   {
@@ -135,7 +135,7 @@
    "claim": "A tool hook gets the call to program__run with the code in its arguments and can deny it",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:682",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:723",
     "runtime/programs/programs.go:134"
    ]
   },
@@ -167,9 +167,9 @@
    "claim": "Nested calls publish tool.call.* events with ParentCallID set to the program call's ID; span attribute promptkit.tool.parent_call_id",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:463",
-    "runtime/pipeline/stage/internal/provider/tool_caller.go:22",
-    "runtime/telemetry/listener.go:530"
+    "runtime/events/types.go:470",
+    "runtime/pipeline/stage/internal/provider/tool_caller.go:23",
+    "runtime/telemetry/listener.go:569"
    ]
   },
   {
@@ -177,19 +177,20 @@
    "claim": "Calls are kept with the program__run result: Message.NestedToolCalls (Name, Args, Error); Response.TurnMessages; snippet compiles",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_caller.go:151",
-    "runtime/types/message.go:204",
-    "runtime/types/message.go:220",
-    "sdk/response.go:64"
+    "runtime/pipeline/stage/internal/provider/tool_caller.go:164",
+    "runtime/types/message.go:377",
+    "runtime/types/message.go:412",
+    "sdk/response.go:72"
    ]
   },
   {
    "id": 19,
-   "claim": "Evals such as tools_not_called see the nested calls",
+   "claim": "Evals such as tools_not_called see these calls as well.",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/context.go:341",
-    "runtime/evals/context.go:347"
+    "runtime/evals/context.go:238",
+    "runtime/evals/context.go:258",
+    "runtime/evals/context.go:353"
    ]
   },
   {

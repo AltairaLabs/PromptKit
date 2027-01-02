@@ -4,7 +4,7 @@ description: What a prompt is, how messages and roles shape a model's behavior, 
 sidebar:
   order: 1
 verified:
-  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - runtime/pipeline/stage/stages_core.go
     - runtime/pipeline/stage/stages_utilities.go

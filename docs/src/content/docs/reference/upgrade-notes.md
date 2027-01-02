@@ -2,29 +2,50 @@
 title: Upgrade Notes
 description: Changes that need action when moving between PromptKit versions.
 verified:
-  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - pkg/config/runtime_config.go
     - runtime/a2a/agenttools/capability.go
     - runtime/a2a/client.go
+    - runtime/a2a/executor.go
     - runtime/a2a/server_request.go
     - runtime/a2a/types.go
     - runtime/composition/engine/engine.go
+    - runtime/composition/engine/reduce.go
+    - runtime/composition/engine/scope.go
+    - runtime/composition/engine/suspend.go
+    - runtime/composition/eventlog/eventlog.go
+    - runtime/composition/foreach.go
+    - runtime/composition/gate.go
+    - runtime/composition/steps/foreach.go
+    - runtime/composition/steps/steps.go
+    - runtime/composition/types.go
     - runtime/composition/validate.go
     - runtime/credentials/azure.go
     - runtime/credentials/credential.go
     - runtime/credentials/gcp.go
+    - runtime/evals/context.go
     - runtime/evals/handlers/a2a_eval.go
+    - runtime/evals/handlers/audio_emotion.go
     - runtime/evals/handlers/content_excludes.go
     - runtime/evals/handlers/cosine_similarity.go
     - runtime/evals/handlers/directional.go
     - runtime/evals/handlers/groups.go
+    - runtime/evals/handlers/guardrail_triggered.go
+    - runtime/evals/handlers/json_path.go
     - runtime/evals/handlers/judge_defaults.go
+    - runtime/evals/handlers/judge_provider.go
     - runtime/evals/handlers/llm_judge.go
+    - runtime/evals/handlers/no_tool_errors.go
     - runtime/evals/handlers/param_names.go
+    - runtime/evals/handlers/rest_eval.go
     - runtime/evals/handlers/sentence_count.go
+    - runtime/evals/handlers/tool_call_count.go
     - runtime/evals/handlers/tool_efficiency.go
     - runtime/evals/handlers/tool_exec.go
+    - runtime/evals/handlers/tool_result_matches.go
+    - runtime/evals/handlers/tools_called.go
+    - runtime/evals/handlers/tools_not_called.go
     - runtime/evals/handlers/topic_policy.go
     - runtime/evals/params.go
     - runtime/evals/registry.go
@@ -32,6 +53,10 @@ verified:
     - runtime/evals/types.go
     - runtime/evals/validate.go
     - runtime/evals/wrappers.go
+    - runtime/events/emitter.go
+    - runtime/events/redact.go
+    - runtime/events/types.go
+    - runtime/hooks/concurrent.go
     - runtime/hooks/guardrails/adapter.go
     - runtime/hooks/hooks.go
     - runtime/hooks/registry.go
@@ -46,30 +71,41 @@ verified:
     - runtime/mediagen/capability.go
     - runtime/memory/capability.go
     - runtime/metrics/collector.go
+    - runtime/packspec/types.go
     - runtime/persistence/common/repository.go
     - runtime/pipeline/stage/builder.go
     - runtime/pipeline/stage/compaction_aliases.go
     - runtime/pipeline/stage/composition_executor.go
+    - runtime/pipeline/stage/composition_foreach.go
+    - runtime/pipeline/stage/composition_outputs.go
+    - runtime/pipeline/stage/composition_run.go
+    - runtime/pipeline/stage/composition_step_input.go
+    - runtime/pipeline/stage/composition_team_member.go
     - runtime/pipeline/stage/config.go
     - runtime/pipeline/stage/core_aliases.go
     - runtime/pipeline/stage/internal/compaction/compactor.go
     - runtime/pipeline/stage/internal/core/errors.go
     - runtime/pipeline/stage/internal/core/idle_timeout.go
+    - runtime/pipeline/stage/internal/cue/cue_sources.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go
     - runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go
     - runtime/pipeline/stage/internal/persist/stages_recording.go
     - runtime/pipeline/stage/internal/provider/stages_provider.go
     - runtime/pipeline/stage/internal/provider/state_handoff.go
+    - runtime/pipeline/stage/internal/provider/structured_output_mode_test.go
     - runtime/pipeline/stage/internal/provider/tool_call_rate.go
     - runtime/pipeline/stage/internal/provider/tool_runner.go
     - runtime/pipeline/stage/internal/provider/toolset_offer.go
     - runtime/pipeline/stage/pipeline.go
+    - runtime/pipeline/stage/pipeline_cause_deadline_test.go
     - runtime/pipeline/stage/stages_composition.go
+    - runtime/pipeline/stage/stages_core.go
     - runtime/pipeline/types.go
     - runtime/prompt/deprecated_fields.go
     - runtime/prompt/pack.go
     - runtime/prompt/registry.go
+    - runtime/prompt/schema/promptpack.schema.json
     - runtime/providers/base/factory.go
     - runtime/providers/base/platform_transport.go
     - runtime/providers/base_embedding.go
@@ -80,6 +116,7 @@ verified:
     - runtime/providers/claude/grammar_fallback.go
     - runtime/providers/claude/schema.go
     - runtime/providers/errors.go
+    - runtime/providers/extra_body.go
     - runtime/providers/gemini/context_window_table.go
     - runtime/providers/gemini/gemini.go
     - runtime/providers/gemini/gemini_tools.go
@@ -89,11 +126,13 @@ verified:
     - runtime/providers/internal/streaming/credential_headers.go
     - runtime/providers/mock/mock_config_check.go
     - runtime/providers/mock/mock_streaming_tools.go
+    - runtime/providers/mock/mock_tool_provider.go
     - runtime/providers/ollama/embedding_register.go
     - runtime/providers/ollama/ollama_tools.go
     - runtime/providers/openai/context_window_table.go
     - runtime/providers/openai/openai.go
     - runtime/providers/openai/openai_multimodal.go
+    - runtime/providers/openai/openai_responses_integration.go
     - runtime/providers/openai/realtime_config.go
     - runtime/providers/openai/realtime_platform.go
     - runtime/providers/openai/realtime_tools_integration.go
@@ -119,41 +158,65 @@ verified:
     - runtime/tokenizer/media.go
     - runtime/tokenizer/tokenizer.go
     - runtime/tools/child_registry.go
+    - runtime/tools/errors.go
     - runtime/tools/exec_executor.go
     - runtime/tools/http_executor.go
     - runtime/tools/http_mapping.go
+    - runtime/tools/invoke.go
+    - runtime/tools/mcp_executor.go
     - runtime/tools/registry.go
     - runtime/tools/result_text.go
+    - runtime/tools/server_executor.go
     - runtime/tools/types.go
     - runtime/toolset/catalog.go
     - runtime/toolset/compute.go
     - runtime/tts/errors.go
     - runtime/tts/http_helpers.go
     - runtime/tts/openai.go
+    - runtime/types/message.go
+    - runtime/types/tool_call_record.go
     - runtime/workflow/artifact_tool.go
     - runtime/workflow/capability.go
     - runtime/workflow/machine.go
     - runtime/workflow/transition_executor.go
     - runtime/workflow/transition_tool.go
     - runtime/workflow/validate.go
+    - sdk/agent_calls.go
     - sdk/agui/adapter.go
     - sdk/audio_monitor.go
     - sdk/azure_platform_integration_test.go
+    - sdk/backchannel.go
     - sdk/capability_skills.go
     - sdk/capability_workflow.go
     - sdk/client_tools.go
+    - sdk/composition_step_executor_test.go
+    - sdk/continue_again_cases_test.go
+    - sdk/continue_again_test.go
     - sdk/conversation.go
+    - sdk/conversation_tools.go
+    - sdk/cue_voice.go
     - sdk/errors.go
+    - sdk/event_delivery.go
+    - sdk/failed_turn_calls.go
+    - sdk/internal/pack/load.go
+    - sdk/internal/pack/validate.go
     - sdk/internal/pipeline/builder.go
     - sdk/internal/pipeline/builder_vad.go
     - sdk/limits.go
+    - sdk/local_agent_executor.go
+    - sdk/local_agent_executor_impl.go
+    - sdk/local_agents.go
+    - sdk/multi_agent.go
+    - sdk/multi_agent_open.go
     - sdk/options.go
     - sdk/provider_refs.go
     - sdk/response.go
     - sdk/runtime_config.go
     - sdk/sdk.go
     - sdk/session_tools.go
+    - sdk/settled_tool_results.go
     - sdk/tool_loading.go
+    - sdk/validate_pack.go
     - sdk/workflow.go
     - sdk/workflow_state_resolver.go
     - server/a2a/ownership.go
@@ -187,7 +250,7 @@ A member agent of `OpenMultiAgent` used to have one conversation for the whole s
 
 - The result of a call has a `conversation_id`. The calling model can give it back to go on with that conversation.
 - To keep one conversation for each member, open the session with `sdk.WithSharedAgentConversations()`, or call `ShareConversations()` on your own `LocalAgentExecutor`.
-- `session.Members()["name"].Messages(ctx)` no longer has what was said in calls. Each is stored under its own ID, `<conversation>/<conversation_id>`.
+- `session.Members()["name"].(*sdk.Conversation).Messages(ctx)` no longer has what was said in calls. Each is stored under its own ID, `<conversation>/<conversation_id>`.
 - With `sdk.WithConversationID`, a member's own conversation is now stored under `<id>/<member>-0`. Before, the entry agent and every member wrote to the one under `<id>`.
 - What a member's model calls cost is now in the entry agent's `Response.Cost()` and counts toward its `MaxCostUSD`. If you added the members' cost yourself, stop doing so.
 - A member's tool call that waits for an approval is now in the entry agent's `Response.PendingTools()`, with the member's name in `Agent`, or the path to it (`billing/refunds`) when another member asked it. Decide it on the entry agent, or on the session, and not on the member. Before, the caller was given the placeholder text as the member's answer.
@@ -236,7 +299,7 @@ An `agent` step with no `tools` list was offered no tools. It now gets the tools
 
 ### Compositions: a step's object input fills its prompt's variables
 
-When a `prompt` or `agent` step's `input` is written as an object, a key that names a variable its prompt declares now fills that variable. All of the object used to be sent as the user message. See [a step's input and its prompt](/concepts/compositions/#a-steps-input-and-its-prompt).
+When a `prompt` or `agent` step's `input` is written as an object, a key that names a variable its prompt declares now fills that variable. All of the object used to be sent as the user message. See [a step's input and its prompt](/reference/compositions/#a-steps-input-and-its-prompt).
 
 | If you... | What happens | Do this |
 |---|---|---|
@@ -246,11 +309,11 @@ When a `prompt` or `agent` step's `input` is written as an object, a key that na
 | Have a tool on the blocklist of a step's prompt, or of the host's policy | the model is no longer offered it. It was, and a call was refused | nothing |
 | Read the warnings of `ValidatePack` | a placeholder with no declared variable in a step's prompt, and a step's tool on its prompt's blocklist, are warned of | declare the variable, or remove the tool |
 
-The embedded schema is now PromptPack v1.12.0. It also defines [exit gates](/concepts/compositions/#exit-gates) (`termination.gate`, RFC 0021) and the [`team` step](/concepts/compositions/#team) (RFC 0022), and PromptKit runs both.
+The embedded schema is now PromptPack v1.12.0. It also defines [exit gates](/reference/compositions/#exit-gates) (`termination.gate`, RFC 0021) and the [`team` step](/reference/compositions/#team) (RFC 0022), and PromptKit runs both.
 
 ### Compositions: teams
 
-A composition with a [`team` step](/concepts/compositions/#team) runs in the SDK.
+A composition with a [`team` step](/reference/compositions/#team) runs in the SDK.
 
 | If you... | What happens | Do this |
 |---|---|---|
@@ -261,13 +324,13 @@ A composition with a [`team` step](/concepts/compositions/#team) runs in the SDK
 
 ### Compositions: an executor that runs a whole `foreach`
 
-An executor given to `sdk.WithStepExecutor` can implement `steps.ForeachExecutor`. It then gets the whole list in one call, and decides itself how many items run at once: `Limits.ForeachConcurrency` does not apply. See [Running a whole foreach](/concepts/compositions/#running-a-whole-foreach). An executor without it is asked about one item at a time, as before.
+An executor given to `sdk.WithStepExecutor` can implement `steps.ForeachExecutor`. It then gets the whole list in one call, and decides itself how many items run at once: `Limits.ForeachConcurrency` does not apply. See [Running a whole foreach](/sdk/how-to/compositions/run-steps-elsewhere/#running-a-whole-foreach). An executor without it is asked about one item at a time, as before.
 
 When a step executor returned an error for a step, approvals and events that later steps waited for were lost. They are kept now.
 
 ### Compositions: exit gates
 
-A composition with an [exit gate](/concepts/compositions/#exit-gates) runs in the SDK. A host with its own way of running compositions has to say that it can.
+A composition with an [exit gate](/reference/compositions/#exit-gates) runs in the SDK. A host with its own way of running compositions has to say that it can.
 
 | If you... | What happens | Do this |
 |---|---|---|
@@ -288,7 +351,7 @@ Each step of a composition had `ToolPolicy.MaxCostUSD` to itself, so a compositi
 
 ### Compositions: tools outside the process are sent the call's keys
 
-An HTTP, MCP, `exec` or `server` tool, or a remote A2A agent, that a composition's step calls is now sent a key of the attempt and a key of the call, to tell a repeat. See [the keys](/concepts/compositions/#running-steps-elsewhere).
+An HTTP, MCP, `exec` or `server` tool, or a remote A2A agent, that a composition's step calls is now sent a key of the attempt and a key of the call, to tell a repeat. See [the keys](/reference/compositions/#keys).
 
 | If you... | What happens | Do this |
 |---|---|---|
@@ -318,11 +381,11 @@ A judge's model calls published no `provider.call.*` events when a conversation 
 
 ### Compositions: `foreach` steps and PromptPack v1.11.0
 
-The embedded schema is now PromptPack v1.11.0. A composition can run one step for each item of a list with a `foreach` step. See [`foreach`](/concepts/compositions/#foreach).
+The embedded schema is now PromptPack v1.11.0. A composition can run one step for each item of a list with a `foreach` step. See [`foreach`](/reference/compositions/#foreach).
 
 `Limits.ForeachConcurrency` sets how many items of one `foreach` run at once. It is 4 unless you set it.
 
-v1.11.0 also defines durable compositions (RFC 0019). PromptKit runs `await_event` steps and `modifiers.timeout`. A composition with `durable: true` is refused when the pack loads, unless the host sets `sdk.WithDurableCompositions`. See [Durable compositions](/concepts/compositions/#durable-compositions).
+v1.11.0 also defines durable compositions (RFC 0019). PromptKit runs `await_event` steps and `modifiers.timeout`. A composition with `durable: true` is refused when the pack loads, unless the host sets `sdk.WithDurableCompositions`. See [Durable compositions](/sdk/how-to/compositions/run-steps-elsewhere/#durable-compositions).
 
 | If you... | What happens | Do this |
 |---|---|---|
@@ -331,7 +394,7 @@ v1.11.0 also defines durable compositions (RFC 0019). PromptKit runs `await_even
 
 ### Mock provider: an `agent` step with tools follows its `steps:` entry
 
-The mock provider ignored the `steps:` map for a composition step that was offered tools, and answered from `turns:`. It now follows the step's entry, which can also be a list with one item per round. See [per-step responses](/concepts/compositions/#mock-responses-per-step-responses).
+The mock provider ignored the `steps:` map for a composition step that was offered tools, and answered from `turns:`. It now follows the step's entry, which can also be a list with one item per round. See [per-step responses](/reference/compositions/#mock-responses-per-step).
 
 | If you... | What happens | Do this |
 |---|---|---|
@@ -365,7 +428,7 @@ A reference inside a longer string, such as `"Release: ${input}"`, put an object
 
 ### Compositions: a tool call in a step waits for its approval
 
-A tool call that needs approval or a client's answer inside a composition now pauses the run, where an `agent` step failed with `stage.ErrCompositionToolNeedsApproval`. See [Tool calls that wait](/concepts/compositions/#tool-calls-that-wait).
+A tool call that needs approval or a client's answer inside a composition now pauses the run, where an `agent` step failed with `stage.ErrCompositionToolNeedsApproval`. See [Tool calls that wait](/sdk/how-to/compositions/run-a-composition/#tool-calls-that-wait).
 
 **A `tool` step now asks for approval.** Before, it ran a tool registered with `OnToolAsync` without calling its check.
 
@@ -384,7 +447,7 @@ Cancelling a `Send` or `Stream` while a composition ran returned an empty reply 
 
 ### Compositions: a step can wait for an event
 
-An `await_event` step waits until the host delivers an event with `Conversation.DeliverEvent`. See [Waiting for an event](/concepts/compositions/#waiting-for-an-event).
+An `await_event` step waits until the host delivers an event with `Conversation.DeliverEvent`. See [Waiting for an event](/sdk/how-to/compositions/run-a-composition/#waiting-for-an-event).
 
 | If you... | What happens | Do this |
 |---|---|---|
@@ -392,7 +455,7 @@ An `await_event` step waits until the host delivers an event with `Conversation.
 
 ### Compositions: a step can have a timeout
 
-`modifiers.timeout` runs another step when a step has no outcome in time. See [Timeouts](/concepts/compositions/#timeouts).
+`modifiers.timeout` runs another step when a step has no outcome in time. See [Timeouts](/reference/compositions/#timeouts).
 
 | If you... | What happens | Do this |
 |---|---|---|
@@ -400,7 +463,7 @@ An `await_event` step waits until the host delivers an event with `Conversation.
 
 ### Compositions: a host can run the steps itself
 
-`sdk.WithStepExecutor` has the host run a composition's steps, on workers of its own for example, and keep their results. A run can then outlast the process. See [Running steps elsewhere](/concepts/compositions/#running-steps-elsewhere).
+`sdk.WithStepExecutor` has the host run a composition's steps, on workers of its own for example, and keep their results. A run can then outlast the process. See [Running steps elsewhere](/sdk/how-to/compositions/run-steps-elsewhere/#running-steps-elsewhere).
 
 A tool called in a step can read which attempt called it (`ToolCall.StepAttempt`) and a key of this one call (`ToolCall.CallKey`), to tell a repeat.
 
@@ -412,7 +475,7 @@ The tool checks and the `when` conditions on tool calls saw none of the calls ma
 
 | If you... | What happens | Do this |
 |---|---|---|
-| Run `tools_not_called`, `no_tool_errors`, `tool_call_count` or `max_calls` over a composition | a check that passed because it saw no calls can now fail | check that the limits allow for the steps' calls |
+| Run `tools_not_called`, `no_tool_errors`, `tool_call_count` or `tools_called` with `max_calls` over a composition | a check that passed because it saw no calls can now fail | check that the limits allow for the steps' calls |
 | Gate an eval on `tool_called`, `any_tool_called` or `min_tool_calls` | it can now run on a composition's turn | none |
 
 ### Voice: a sound of listening while the caller speaks
@@ -425,7 +488,7 @@ OpenAI Realtime sometimes answers a very short text with silence. PromptKit kept
 
 | If you... | What happens | Do this |
 |---|---|---|
-| Keep rendered clips in a store of your own (`CueClipCache`) | a silent clip kept before the upgrade still plays | delete clips shorter than 0.1 seconds |
+| Keep rendered clips in a store of your own (`CueClipCache`) | a silent clip kept before the upgrade still plays | delete clips shorter than 0.08 seconds |
 
 ### Checks: `guardrail_triggered` matches a validator by its `id`
 

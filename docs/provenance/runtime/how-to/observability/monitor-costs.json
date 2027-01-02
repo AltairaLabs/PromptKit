@@ -1,15 +1,15 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/observability/monitor-costs.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
    "claim": "ExecuteSync returns *ExecutionResult whose CostInfo sums every assistant message in Messages, history included",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1669",
-    "runtime/pipeline/stage/pipeline.go:1710",
-    "runtime/pipeline/stage/pipeline.go:1747"
+    "runtime/pipeline/stage/pipeline.go:1670",
+    "runtime/pipeline/stage/pipeline.go:1724",
+    "runtime/pipeline/stage/pipeline.go:1767"
    ]
   },
   {
@@ -17,7 +17,7 @@
    "claim": "CostInfo has InputTokens, OutputTokens, CachedTokens, InputCostUSD, OutputCostUSD, CachedCostUSD, TotalCost, Quantities, Breakdown",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:442-464"
+    "runtime/types/message.go:638-660"
    ]
   },
   {
@@ -45,7 +45,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/base/aggregate.go:92",
-    "runtime/types/message.go:484-491"
+    "runtime/types/message.go:680-687"
    ]
   },
   {
@@ -53,10 +53,10 @@
    "claim": "sdk Response exposes InputTokens(), OutputTokens(), TokensUsed(), Cost()",
    "verdict": "true",
    "evidence": [
-    "sdk/response.go:192",
-    "sdk/response.go:201",
-    "sdk/response.go:210",
-    "sdk/response.go:221"
+    "sdk/response.go:200",
+    "sdk/response.go:209",
+    "sdk/response.go:218",
+    "sdk/response.go:230"
    ]
   },
   {
@@ -72,7 +72,7 @@
    "claim": "Pipeline result aggregates assistant-message cost with AggregateCost",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1745-1749"
+    "runtime/pipeline/stage/pipeline.go:1765-1769"
    ]
   },
   {
@@ -83,7 +83,7 @@
     "runtime/metrics/collector.go:354",
     "runtime/metrics/collector.go:684",
     "runtime/metrics/collector.go:692",
-    "sdk/options.go:1444"
+    "sdk/options.go:1526"
    ]
   },
   {
@@ -91,8 +91,8 @@
    "claim": "OTel listener sets promptkit.provider.cost on provider spans and promptkit.pipeline.cost on the pipeline span",
    "verdict": "true",
    "evidence": [
-    "runtime/telemetry/listener.go:410",
-    "runtime/telemetry/listener.go:499"
+    "runtime/telemetry/listener.go:412",
+    "runtime/telemetry/listener.go:534"
    ]
   },
   {
@@ -134,12 +134,12 @@
    "claim": "The snippets in steps 1-4 use Response.InputTokens, OutputTokens, TokensUsed and Cost, StreamPipeline.ExecuteSync with stage.NewMessageElement, types.CostInfo fields and base.AggregateCost.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/core_aliases.go:148",
-    "runtime/pipeline/stage/pipeline.go:1669",
+    "runtime/pipeline/stage/core_aliases.go:172",
+    "runtime/pipeline/stage/pipeline.go:1670",
     "runtime/providers/base/aggregate.go:53",
-    "runtime/types/message.go:442",
-    "sdk/response.go:201",
-    "sdk/response.go:221"
+    "runtime/types/message.go:638",
+    "sdk/response.go:209",
+    "sdk/response.go:230"
    ]
   },
   {
@@ -147,7 +147,7 @@
    "claim": "Original: result.CostInfo has InputTokens/OutputTokens ('token counts and costs are on CostInfo')",
    "verdict": "true",
    "evidence": [
-    "runtime/types/message.go:442-449"
+    "runtime/types/message.go:638-645"
    ]
   },
   {
@@ -155,7 +155,7 @@
    "claim": "openai.NewProvider takes (id, model, baseURL, defaults, includeRawOutput) and stage.NewProviderStage takes (provider, toolRegistry, toolPolicy, config).",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/provider_aliases.go:69",
+    "runtime/pipeline/stage/provider_aliases.go:83",
     "runtime/providers/openai/openai.go:239"
    ]
   },
@@ -173,6 +173,15 @@
    "verdict": "unverified",
    "evidence": [
     "runtime/providers/base/priceusage.go:21-44"
+   ]
+  },
+  {
+   "id": "x1",
+   "claim": "sdk.FailedTurnCost reads from the error the cost of a failed turn's model calls that no message in the history has, and returns nil when there is none; stage.FailedTurnCost does so for a pipeline",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_outputs.go:91",
+    "sdk/failed_turn_cost.go:30"
    ]
   }
  ]

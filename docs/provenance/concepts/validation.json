@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/concepts/validation.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -30,8 +30,8 @@
    "claim": "Guardrail config in pack validators:, runs during LLM generation",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:206",
-    "runtime/packspec/types.go:1583"
+    "runtime/hooks/guardrails/factory.go:223",
+    "runtime/packspec/types.go:1987"
    ]
   },
   {
@@ -40,7 +40,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/types.go:1",
-    "runtime/packspec/types.go:1536"
+    "runtime/packspec/types.go:1940"
    ]
   },
   {
@@ -57,8 +57,8 @@
    "claim": "Eval handlers produce scores only and never determine pass/fail",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/wrappers.go:329",
-    "runtime/evals/wrappers.go:426"
+    "runtime/evals/wrappers.go:383",
+    "runtime/evals/wrappers.go:482"
    ]
   },
   {
@@ -66,10 +66,10 @@
    "claim": "AssertionEvalHandler applies min_score/max_score; without thresholds a score of 1.0 passes",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/wrappers.go:102",
-    "runtime/evals/wrappers.go:206",
-    "runtime/evals/wrappers.go:336",
-    "runtime/evals/wrappers.go:71"
+    "runtime/evals/wrappers.go:104",
+    "runtime/evals/wrappers.go:260",
+    "runtime/evals/wrappers.go:390",
+    "runtime/evals/wrappers.go:73"
    ]
   },
   {
@@ -78,7 +78,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/registry.go:140",
-    "runtime/hooks/guardrails/adapter.go:372"
+    "runtime/hooks/guardrails/adapter.go:423"
    ]
   },
   {
@@ -101,7 +101,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/registry.go:26",
-    "runtime/hooks/guardrails/adapter.go:461"
+    "runtime/hooks/guardrails/adapter.go:532"
    ]
   },
   {
@@ -109,7 +109,7 @@
    "claim": "fail_on_violation is deprecated as of PromptPack v1.7.0 (RFC 0015) and ignored; stays schema-valid until v2.0.0; a triggered validator rewrites or blocks whatever its value",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/schema/promptpack.schema.json:1045"
+    "runtime/prompt/schema/promptpack.schema.json:1043"
    ]
   },
   {
@@ -117,7 +117,7 @@
    "claim": "enabled: false switches a validator off",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:314"
+    "runtime/hooks/guardrails/factory.go:331"
    ]
   },
   {
@@ -125,7 +125,7 @@
    "claim": "Guardrails run before the call, after it, or both via direction",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/factory.go:406"
+    "runtime/hooks/guardrails/factory.go:418"
    ]
   },
   {
@@ -142,9 +142,9 @@
    "claim": "A triggered guardrail does not return an error; the round loop stops either way; only provider work in the turn's ProviderStage is affected, downstream stages still run",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3553",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3584",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3614"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3969",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:4000",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:4045"
    ]
   },
   {
@@ -152,7 +152,7 @@
    "claim": "content_excludes and banned_words replace the whole response with a policy message",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/adapter.go:602"
+    "runtime/hooks/guardrails/adapter.go:673"
    ]
   },
   {
@@ -160,9 +160,9 @@
    "claim": "max_length or any check with max_characters/max/max_chars truncates to that limit when the response exceeded it",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/adapter.go:608",
-    "runtime/hooks/guardrails/adapter.go:637",
-    "runtime/hooks/guardrails/adapter.go:728"
+    "runtime/hooks/guardrails/adapter.go:679",
+    "runtime/hooks/guardrails/adapter.go:708",
+    "runtime/hooks/guardrails/adapter.go:815"
    ]
   },
   {
@@ -170,7 +170,7 @@
    "claim": "Every other case replaces the response with the policy message; no log-only mode",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/adapter.go:602"
+    "runtime/hooks/guardrails/adapter.go:673"
    ]
   },
   {
@@ -178,10 +178,10 @@
    "claim": "Input guardrails run before the provider call, spend no tokens, return a canned assistant turn whose text is the validator message, else the check replacement, else the default blocked message; evaluated once per user turn",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/guardrails/adapter.go:51",
-    "runtime/hooks/guardrails/adapter.go:647",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3614",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3667"
+    "runtime/hooks/guardrails/adapter.go:56",
+    "runtime/hooks/guardrails/adapter.go:718",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:4045",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:4098"
    ]
   },
   {
@@ -189,8 +189,8 @@
    "claim": "On enforcement the round loop stops; tool calls requested by an enforced output response are dropped",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3553",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3584"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3969",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:4000"
    ]
   },
   {
@@ -198,8 +198,8 @@
    "claim": "All violations recorded in message.Validations and emitted as validation.failed events",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3575",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3752"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3991",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:4183"
    ]
   },
   {
@@ -215,7 +215,7 @@
    "claim": "Exec eval bindings in RuntimeConfig YAML run checks in Python, Node.js or any language",
    "verdict": "true",
    "evidence": [
-    "pkg/config/runtime_config.go:91",
+    "pkg/config/runtime_config.go:93",
     "runtime/evals/handlers/exec_handler.go:1"
    ]
   },
@@ -225,7 +225,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/a2a_eval.go:73",
-    "runtime/evals/handlers/llm_judge.go:295",
+    "runtime/evals/handlers/llm_judge.go:298",
     "runtime/evals/handlers/rest_eval.go:87"
    ]
   },
@@ -242,7 +242,7 @@
    "claim": "Custom LLM judges implement the JudgeProvider interface",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/judge_provider.go:35"
+    "runtime/evals/handlers/judge_provider.go:37"
    ]
   },
   {
@@ -250,7 +250,7 @@
    "claim": "The pack YAML key for guardrails is validators:",
    "verdict": "true",
    "evidence": [
-    "runtime/packspec/types.go:1583"
+    "runtime/packspec/types.go:1987"
    ]
   },
   {
