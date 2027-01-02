@@ -364,6 +364,21 @@ func predicatePaths(p *Predicate) []any {
 	return out
 }
 
+// validateBranches checks how many branches a parallel step has, and that each is of a kind that
+// runs in one.
+func validateBranches(name string, s *Step, r *ValidationResult) {
+	if len(s.Branches) < minParallelBranches {
+		r.Errors = append(r.Errors, fmt.Sprintf(
+			"compositions[%q].steps[%q]: parallel step must have at least two branches", name, s.ID))
+	}
+	for _, b := range s.Branches {
+		if b != nil && (b.Kind == KindBranch || b.Kind == KindParallel) {
+			r.Errors = append(r.Errors, fmt.Sprintf(
+				"compositions[%q].steps[%q]: a %s must not be nested inside a parallel", name, b.ID, b.Kind))
+		}
+	}
+}
+
 // validateKind checks rules 5, 6, 7, 11 for a single step. A vendor-namespaced
 // kind and an unknown reduce strategy go to hostDefined.
 func validateKind(name string, s *Step, supports RuntimeSupport, hostDefined *[]string, r *ValidationResult) {
@@ -415,9 +430,7 @@ func validateKind(name string, s *Step, supports RuntimeSupport, hostDefined *[]
 		// agent step's termination is optional (RFC 0020): without one, or
 		// with termination: {}, it runs to the runtime's agent-step limit.
 	case KindParallel:
-		if len(s.Branches) < minParallelBranches {
-			r.Errors = append(r.Errors, fmt.Sprintf("%s: parallel step must have at least two branches", pfx))
-		}
+		validateBranches(name, s, r)
 		validateReducer(pfx, s, hostDefined, r)
 	case KindForeach:
 		// its other fields are checked by validateForeach

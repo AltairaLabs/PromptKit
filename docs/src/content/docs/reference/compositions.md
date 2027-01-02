@@ -321,7 +321,7 @@ The ops of a comparison are `equals`, `not_equals`, `in`, `not_in`, `less_than`,
 
 ### `parallel`
 
-Runs two or more steps concurrently and merges their outputs. A branch is a `prompt`, `agent`, `tool`, `foreach`, `await_event` or `team` step. A `branch` or `parallel` nested in a `parallel` passes validation and fails when the step runs.
+Runs two or more steps concurrently and merges their outputs. A branch is a `prompt`, `agent`, `tool`, `foreach`, `await_event` or `team` step. A `branch` or `parallel` nested in a `parallel` is an error when the pack opens. A `foreach` in a `parallel` can have a `parallel` as its step.
 
 A failed branch does not cancel its siblings. The step fails with every branch error after all branches finish.
 
@@ -597,6 +597,7 @@ A workflow state whose `composition` names a composition that does not exist is 
 - A step carries a field its kind does not allow, a `parallel` step has fewer than two branches or no `reduce`, or a `branch` has no `then` or no valid predicate.
 - `then`, `else`, `depends_on` or `output` names a step that does not exist.
 - A `foreach` breaks one of the rules above, its `as` is `input` or a step id, or a `foreach` sits inside another.
+- A `branch` or `parallel` is nested in a `parallel`.
 - A step outside a `foreach` reads its `as` name, or any step reads a branch inside a `foreach`.
 - The composition sets `durable: true`, unless the host [provides that](/sdk/how-to/compositions/run-steps-elsewhere/#durable-compositions).
 - A `timeout` modifier breaks one of the rules in [Timeouts](#timeouts).

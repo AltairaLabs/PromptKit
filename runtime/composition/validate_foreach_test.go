@@ -3,6 +3,7 @@ package composition
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -165,6 +166,37 @@ func TestValidate_ForeachBranchesAreHiddenInsideAForeachToo(t *testing.T) {
 			got := strings.Join(Validate("comp", &c, av(nil, []string{"t"}, nil)).Errors, "\n")
 			if got != tt.want {
 				t.Errorf("errors = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// The runtime cannot run these, so a pack that has one must not open. A foreach in between is
+// another matter: its step may be a parallel.
+func TestValidate_WhatAParallelMayHold(t *testing.T) {
+	const (
+		tool    = `{"id":"a","kind":"tool","tool":"t"}`
+		reduce  = `"reduce":{"strategy":"append","into":"o"}`
+		nested  = `{"id":"q","kind":"parallel","branches":[{"id":"b","kind":"tool","tool":"t"},{"id":"c","kind":"tool","tool":"t"}],` + reduce + `}`
+		branch  = `{"id":"q","kind":"branch","predicate":{"path":"${input.x}","exists":true},"then":"a"}`
+		foreach = `{"id":"q","kind":"foreach","items":"${input.l}","as":"x",` + reduce + `,"step":{"kind":"parallel","branches":[
+			{"id":"b","kind":"tool","tool":"t"},{"id":"c","kind":"tool","tool":"t"}],` + reduce + `}}`
+		holder = `{"id":"each","kind":"parallel",` + reduce + `,"branches":[` + tool + `,`
+	)
+	for name, tt := range map[string]struct {
+		step string
+		want []string
+	}{
+		"a parallel": {holder + nested + `]}`,
+			[]string{`compositions["comp"].steps["q"]: a parallel must not be nested inside a parallel`}},
+		"a branch": {holder + branch + `]}`,
+			[]string{`compositions["comp"].steps["q"]: a branch must not be nested inside a parallel`}},
+		"a foreach over a parallel": {holder + foreach + `]}`, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := Validate("comp", foreachComp(t, tt.step), av(nil, []string{"t"}, nil)).Errors
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("errors =\n %q\nwant\n %q", got, tt.want)
 			}
 		})
 	}
