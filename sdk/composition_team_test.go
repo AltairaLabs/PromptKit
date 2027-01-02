@@ -13,6 +13,7 @@ import (
 	"github.com/AltairaLabs/PromptKit/runtime/v2/capability"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/composition/team/teamhost"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/evals"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/limits"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/pipeline/stage"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/providers"
@@ -129,6 +130,9 @@ func TestTeam_WaitsForAnApprovalAcrossProcesses(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, resp.PendingTools(), 1)
 	assert.Equal(t, "worker-1", resp.PendingTools()[0].Member)
+	maker := &types.CallMaker{Step: "solve", Member: "worker-1", Role: "worker", Call: "worker-1/call-1"}
+	require.Len(t, resp.ToolCalls(), 1)
+	assert.Equal(t, maker, resp.ToolCalls()[0].MadeBy)
 
 	resp, err = open().Send(t.Context(), "Why?", ForTeamMember("worker-1"))
 	require.NoError(t, err)
@@ -145,6 +149,16 @@ func TestTeam_WaitsForAnApprovalAcrossProcesses(t *testing.T) {
 	assert.Equal(t, 1, ran)
 	assert.Len(t, model.asked["solve/lead-1"], 3)
 	assert.Len(t, model.asked["solve/worker-1"], 4)
+	stored := conv.Messages(t.Context())
+	var looks []evals.ToolCallRecord
+	for _, r := range evals.ExtractToolCalls(stored) {
+		if r.ToolName == "look" {
+			looks = append(looks, r)
+		}
+	}
+	require.Len(t, looks, 1, "the stored conversation has the call once")
+	assert.Equal(t, maker, looks[0].MadeBy)
+	assert.Empty(t, looks[0].Error)
 }
 
 // lostTouch is a board that a process cannot reach any more once it is dead.

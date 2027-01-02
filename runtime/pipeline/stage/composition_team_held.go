@@ -285,7 +285,21 @@ func (r *teamRun) keepHeld(held []team.HeldCall) {
 		}
 	}
 	r.waiting = kept
-	r.runs.giveUp(gone, "it was decided on the team's board")
+	r.giveUp(gone, decidedOnBoard)
+}
+
+const decidedOnBoard = "it was decided on the team's board"
+
+// giveUp notes calls that the run no longer waits for, and why. Of one that ran, what its
+// member did has the record.
+func (r *teamRun) giveUp(calls []waitingCall, why string) {
+	for i := range calls {
+		c := &calls[i]
+		if a := r.decided[c.TeamCall]; !c.Gate && a != nil && a.ran {
+			c.ran = true
+		}
+	}
+	r.runs.giveUp(calls, why)
 }
 
 // place is where a member stands among those that were started, by when it joined.

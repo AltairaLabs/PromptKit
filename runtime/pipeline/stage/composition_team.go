@@ -93,7 +93,7 @@ func (deps *CompositionExecutorDeps) runTeam(
 	out, err := r.begin(ctx, answered)
 	r.keepRecord(ctx)
 	if !errors.As(err, new(*callsPendingError)) {
-		r.runs.giveUp(r.waiting, "the team ended without it")
+		r.giveUp(r.waiting, "the team ended without it")
 	}
 	return out, err
 }

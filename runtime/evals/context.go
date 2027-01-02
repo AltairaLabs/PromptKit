@@ -324,6 +324,7 @@ func buildToolCallRecord(tc types.MessageToolCall, turnIndex int, resultMsg *typ
 	record := ToolCallRecord{
 		TurnIndex: turnIndex,
 		ToolName:  tc.Name,
+		MadeBy:    tc.MadeBy,
 	}
 	if len(tc.Args) > 0 {
 		record.Arguments = parseJSONArgs(tc.Args)

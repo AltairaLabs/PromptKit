@@ -596,6 +596,7 @@ type memberTurn struct {
 	held       bool   // some of its calls wait for a decision
 	handedBack bool   // its instance gives it up
 	finish     string // the status of the team__finish that ended it, or statusRetired
+	rounds     int    // that its model has left, when there is a limit
 }
 
 // statusRetired is the end of the turn of a member that has retired itself.
@@ -612,10 +613,15 @@ func (t *memberTurn) configure(cfg *ProviderConfig) {
 
 // ends reports whether a round ends the loop: the member waits, or its output was taken.
 func (t *memberTurn) ends(results []types.Message) bool {
-	waits := false
+	t.rounds--
+	waits, failed := false, false
 	for i := range results {
 		res := results[i].ToolResult
-		if res == nil || res.Error != "" {
+		if res == nil {
+			continue
+		}
+		if res.Error != "" {
+			failed = true
 			continue
 		}
 		switch res.Name {
@@ -637,7 +643,9 @@ func (t *memberTurn) ends(results []types.Message) bool {
 			}
 		}
 	}
-	if waits || t.finish != "" {
+	// A member that asked to wait did not know that another of its calls would fail. It waits
+	// all the same if it has no round left to be told in.
+	if waits && (!failed || t.rounds == 0) || t.finish != "" {
 		return true
 	}
 	t.handedBack = closed(t.member.handBack)
