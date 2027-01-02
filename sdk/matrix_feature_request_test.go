@@ -198,8 +198,9 @@ var _ = mxRegister(&mxFeature{
 // carries it. Either way the turn's last request carries it, and the caller
 // gets the re-asked answer.
 var _ = mxRegister(&mxFeature{
-	name: "WithJSONMode final_turn",
-	opts: func(*testing.T, *mxEnv) []Option { return []Option{WithJSONMode()} },
+	name:   "WithJSONMode final_turn",
+	opts:   func(*testing.T, *mxEnv) []Option { return []Option{WithJSONMode()} },
+	reasks: true,
 	check: func(t *testing.T, obs *mxObs) {
 		// The round under test is the turn's last round with tools, or its only
 		// round. A prelude turn is re-asked too, so obs.target, which counts one
