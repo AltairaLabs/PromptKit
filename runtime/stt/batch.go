@@ -183,23 +183,28 @@ func registerAPIKeyFactory(
 	providerType string, newService func(apiKey string, opts ...base.HTTPServiceOption) pricedService,
 ) {
 	RegisterFactory(providerType, func(spec ProviderSpec) (Service, error) {
-		opts := []base.HTTPServiceOption{}
-		if spec.Model != "" {
-			opts = append(opts, base.WithModel(spec.Model))
-		}
-		if spec.BaseURL != "" {
-			opts = append(opts, base.WithBaseURL(spec.BaseURL))
-		}
 		key, err := base.StaticAPIKey(spec.Type, spec.ID, spec.Credential)
 		if err != nil {
 			return nil, err
 		}
-		svc := newService(key, opts...)
+		svc := newService(key, specOptions(&spec)...)
 		if p := PricingFromSpec(spec); p != nil {
 			svc.SetPricing(p)
 		}
 		return svc, nil
 	})
+}
+
+// specOptions are the model and base URL that spec sets.
+func specOptions(spec *ProviderSpec) []base.HTTPServiceOption {
+	opts := []base.HTTPServiceOption{}
+	if spec.Model != "" {
+		opts = append(opts, base.WithModel(spec.Model))
+	}
+	if spec.BaseURL != "" {
+		opts = append(opts, base.WithBaseURL(spec.BaseURL))
+	}
+	return opts
 }
 
 // transcribeBytes runs one transcription for Service.TranscribeBytes and

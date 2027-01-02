@@ -45,6 +45,7 @@ const (
 
 	geminiAPIKeyHeader = "x-goog-api-key" //nolint:gosec // G101: a header name, not a credential
 	geminiModalAudio   = "AUDIO"
+	geminiRoleUser     = "user"
 )
 
 // GeminiService implements TTS with Gemini's speech generation: a
@@ -106,6 +107,7 @@ type geminiTTSRequest struct {
 }
 
 type geminiTTSContent struct {
+	Role  string          `json:"role,omitempty"` // Vertex AI refuses a request without one
 	Parts []geminiTTSPart `json:"parts"`
 }
 
@@ -164,7 +166,7 @@ func (s *GeminiService) Synthesize(ctx context.Context, text string, config Synt
 	}
 
 	body := geminiTTSRequest{
-		Contents: []geminiTTSContent{{Parts: []geminiTTSPart{{Text: text}}}},
+		Contents: []geminiTTSContent{{Role: geminiRoleUser, Parts: []geminiTTSPart{{Text: text}}}},
 		GenerationConfig: geminiTTSGenConfig{
 			ResponseModalities: []string{geminiModalAudio},
 			SpeechConfig:       geminiTTSSpeechConfig{LanguageCode: config.Language},

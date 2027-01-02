@@ -251,6 +251,12 @@ A pack that has one no longer opens: the step could never run. Before, the pack 
 | Nest a `parallel` in a `parallel` | the pack does not open | list all the branches in one `parallel` |
 | Have a `branch` in a `parallel` | the pack does not open | put the `branch` before or after it |
 
+### Speech: Gemini on Vertex AI, and Gemini transcription
+
+- `gemini` is an STT provider type (`stt.NewGemini`, `stt.NewGeminiOnVertex`), on the Gemini API and on Vertex AI.
+- Gemini TTS on Vertex AI works. Vertex AI refused every request before, because it had no role.
+- An STT request with the MIME type of FLAC, OGG, WebM or MP4 audio sends it as that format. Before, it was sent labeled as raw PCM, which no model can read.
+
 ## v2.31.0
 
 ### Each call to an in-process agent begins a new conversation

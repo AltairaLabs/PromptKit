@@ -831,7 +831,7 @@ type Factory = base.Factory[Service]
 ```
 
 <a name="GeminiOption"></a>
-## type [GeminiOption](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L64>)
+## type [GeminiOption](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L65>)
 
 GeminiOption configures the Gemini TTS service. It is base.HTTPServiceOption, so base.WithBaseURL, base.WithClient and base.WithModel apply.
 
@@ -840,7 +840,7 @@ type GeminiOption = base.HTTPServiceOption
 ```
 
 <a name="GeminiService"></a>
-## type [GeminiService](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L53-L60>)
+## type [GeminiService](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L54-L61>)
 
 GeminiService implements TTS with Gemini's speech generation: a generateContent call with AUDIO output, on the Gemini API \(API key\) or on Vertex AI \(platform credential\). It returns 16\-bit mono PCM.
 
@@ -853,7 +853,7 @@ type GeminiService struct {
 ```
 
 <a name="NewGemini"></a>
-### func [NewGemini](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L68>)
+### func [NewGemini](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L69>)
 
 ```go
 func NewGemini(apiKey string, opts ...GeminiOption) *GeminiService
@@ -862,7 +862,7 @@ func NewGemini(apiKey string, opts ...GeminiOption) *GeminiService
 NewGemini creates a Gemini TTS service on the Gemini API, authenticated with apiKey \(sent in the x\-goog\-api\-key header\).
 
 <a name="NewGeminiOnVertex"></a>
-### func [NewGeminiOnVertex](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L84-L86>)
+### func [NewGeminiOnVertex](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L85-L87>)
 
 ```go
 func NewGeminiOnVertex(cred credentials.Credential, project, location string, opts ...GeminiOption) *GeminiService
@@ -871,7 +871,7 @@ func NewGeminiOnVertex(cred credentials.Credential, project, location string, op
 NewGeminiOnVertex creates a Gemini TTS service on Vertex AI in a project and location. Every request carries cred \(a GCP OAuth token\) and no API key. base.WithBaseURL replaces the location's Google publisher models URL. A client passed with base.WithClient keeps its own transport, wrapped so the credential is still applied to every request.
 
 <a name="GeminiService.ImplName"></a>
-### func \(\*GeminiService\) [ImplName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L97>)
+### func \(\*GeminiService\) [ImplName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L98>)
 
 ```go
 func (s *GeminiService) ImplName() string
@@ -880,7 +880,7 @@ func (s *GeminiService) ImplName() string
 ImplName returns the implementation name for cost tracking.
 
 <a name="GeminiService.ModelName"></a>
-### func \(\*GeminiService\) [ModelName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L100>)
+### func \(\*GeminiService\) [ModelName](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L101>)
 
 ```go
 func (s *GeminiService) ModelName() string
@@ -889,7 +889,7 @@ func (s *GeminiService) ModelName() string
 ModelName returns the configured model name for cost tracking.
 
 <a name="GeminiService.SupportedFormats"></a>
-### func \(\*GeminiService\) [SupportedFormats](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L380>)
+### func \(\*GeminiService\) [SupportedFormats](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L382>)
 
 ```go
 func (s *GeminiService) SupportedFormats() []AudioFormat
@@ -898,7 +898,7 @@ func (s *GeminiService) SupportedFormats() []AudioFormat
 SupportedFormats returns the one format Gemini TTS produces: 24 kHz 16\-bit mono PCM \(Synthesize resamples it to Format.SampleRate on request\).
 
 <a name="GeminiService.SupportedVoices"></a>
-### func \(\*GeminiService\) [SupportedVoices](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L370>)
+### func \(\*GeminiService\) [SupportedVoices](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L372>)
 
 ```go
 func (s *GeminiService) SupportedVoices() []Voice
@@ -907,7 +907,7 @@ func (s *GeminiService) SupportedVoices() []Voice
 SupportedVoices returns Gemini's prebuilt voices. The ID is the name a request \(and a Gemini Live session's metadata\["voice"\]\) uses.
 
 <a name="GeminiService.Synthesize"></a>
-### func \(\*GeminiService\) [Synthesize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L149>)
+### func \(\*GeminiService\) [Synthesize](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/tts/gemini.go#L151>)
 
 ```go
 func (s *GeminiService) Synthesize(ctx context.Context, text string, config SynthesisConfig) (io.ReadCloser, error)

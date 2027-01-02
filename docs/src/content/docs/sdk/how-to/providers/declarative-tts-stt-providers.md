@@ -83,6 +83,7 @@ spec:
 | `stt` | `openai` | OpenAI transcription |
 | `stt` | `elevenlabs` | ElevenLabs Scribe |
 | `stt` | `cartesia` | Cartesia Ink |
+| `stt` | `gemini` | Gemini transcription |
 
 An `openai` TTS entry whose `model` starts with `gpt-realtime` speaks through the Realtime API, as PCM or WAV. Any other model uses the speech API, whose models OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) on January 6, 2027. With no `model`, the entry uses `gpt-realtime-2.1-mini` on OpenAI's own API and `tts-1` at another `base_url`. On the Realtime API, `request_timeout` is how long the server may stay silent, and `rate_limit` counts one request per synthesis.
 
@@ -98,7 +99,11 @@ An entry that sets `base_url` and names no `credential` sends no API key to that
 
 An `elevenlabs` or `cartesia` entry reads no default environment variable: name its key with `credential`. Without `model`, an `elevenlabs` STT entry uses `stt.ElevenLabsModelScribeV3` and a `cartesia` one `stt.CartesiaModelInkWhisper`. Both transcribe each finished turn with the vendor's batch endpoint.
 
-A `gemini` entry reads its key from `GEMINI_API_KEY` or `GOOGLE_API_KEY` when it has no `credential` block and no `base_url`. Without `model` it uses `tts.GeminiModelFlashTTS`. It returns PCM and speaks Gemini Live's prebuilt voices:
+A `gemini` entry reads its key from `GEMINI_API_KEY` or `GOOGLE_API_KEY` when it has no `credential` block and no `base_url`. Without `model`, a `tts` entry uses `tts.GeminiModelFlashTTS` and an `stt` entry `stt.GeminiModelTranscribe1`.
+
+A `gemini` STT entry transcribes each finished turn. It sends the configured language as a hint, and the model detects the language without one. Speech in several languages, or from several speakers, comes back as one text. Audio without speech gives an empty text. Usage reports the billed tokens.
+
+A `gemini` TTS entry returns PCM and speaks Gemini Live's prebuilt voices:
 
 ```yaml
     - id: cue-voice
@@ -107,7 +112,7 @@ A `gemini` entry reads its key from `GEMINI_API_KEY` or `GOOGLE_API_KEY` when it
       model: gemini-3.8-flash-tts
 ```
 
-### Host Gemini TTS on Vertex AI
+### Host Gemini TTS or STT on Vertex AI
 
 A `gemini` entry with a `vertex` platform calls the Google publisher model in that project and location:
 
@@ -119,10 +124,17 @@ A `gemini` entry with a `vertex` platform calls the Google publisher model in th
       platform:
         type: vertex
         project: my-project
-        region: us-central1
+        region: us
+    - id: transcriber
+      role: stt
+      type: gemini
+      platform:
+        type: vertex
+        project: my-project
+        region: us
 ```
 
-`platform.project` and `platform.region` are required. The GCP credential chain authenticates each request, and no API key is sent. Requests go to `<region host>/v1/projects/<project>/locations/<region>/publishers/google/models/<model>:generateContent`. `base_url` replaces everything before `/<model>`.
+`platform.project` and `platform.region` are required. A region that does not serve the model answers 404. The `us` multi-region serves the default models of both roles. `gemini-transcribe-1` is not in `global`, where you name `gemini-3.5-transcribe` instead, and the single region `us-central1` has neither speech model. The GCP credential chain authenticates each request, and no API key is sent. Requests go to `<region host>/v1/projects/<project>/locations/<region>/publishers/google/models/<model>:generateContent`. `base_url` replaces everything before `/<model>`.
 
 ### Host OpenAI TTS or STT on Azure
 

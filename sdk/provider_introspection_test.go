@@ -1,11 +1,13 @@
 package sdk
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
 	pkgconfig "github.com/AltairaLabs/PromptKit/pkg/v2/config"
 	"github.com/AltairaLabs/PromptKit/runtime/v2/statestore"
+	"github.com/AltairaLabs/PromptKit/runtime/v2/stt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -30,19 +32,19 @@ func TestRegisteredProviderTypes_CoversEveryRole(t *testing.T) {
 }
 
 // Each role must read its own registry. Asserting a type unique to one
-// capability catches a lister wired to the wrong registry — the TTS and STT
-// sets overlap on "openai", "elevenlabs" and "cartesia", so only "gemini"
-// (TTS only) distinguishes them.
+// capability catches a lister wired to the wrong registry. The SDK links in the
+// same TTS and STT types, so this adds one of its own to STT.
 func TestRegisteredProviderTypes_RolesReadTheirOwnRegistry(t *testing.T) {
+	const onlySTT = "introspectstt"
+	stt.RegisterFactory(onlySTT, func(stt.ProviderSpec) (stt.Service, error) { return nil, errors.New("not built") })
 	got := RegisteredProviderTypes()
 
-	assert.Contains(t, got[pkgconfig.RoleTTS], "gemini")
-	assert.NotContains(t, got[pkgconfig.RoleSTT], "gemini",
-		"STT must not report TTS-only types")
+	assert.Contains(t, got[pkgconfig.RoleSTT], onlySTT)
+	assert.NotContains(t, got[pkgconfig.RoleTTS], onlySTT, "TTS must not report STT-only types")
 	// The registry is process-wide: TestOptions_BuildOnceForEachConversationAnEntryPointOpens
 	// registers a counting STT type, which is not one the SDK links in.
-	stts := slices.DeleteFunc(slices.Clone(got[pkgconfig.RoleSTT]), func(typ string) bool { return typ == "oncestt" })
-	assert.Equal(t, []string{"cartesia", "elevenlabs", "openai"}, stts)
+	stts := slices.DeleteFunc(slices.Clone(got[pkgconfig.RoleSTT]), func(typ string) bool { return typ == "oncestt" || typ == onlySTT })
+	assert.Equal(t, []string{"cartesia", "elevenlabs", "gemini", "openai"}, stts)
 
 	// Registered by the blank imports in runtime_config.go.
 	assert.Contains(t, got[pkgconfig.RoleEmbedding], "voyageai")

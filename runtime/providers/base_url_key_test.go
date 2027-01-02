@@ -211,7 +211,7 @@ func TestNonKeyCredential_IsAppliedOrRefused(t *testing.T) {
 		"embedding": {"gemini", "huggingface", "ollama", "openai", "voyageai"},
 	}
 	refused := map[string][]string{
-		"rerank": {"cohere", "voyageai"}, "stt": {"cartesia", "elevenlabs", "openai"},
+		"rerank": {"cohere", "voyageai"}, "stt": {"cartesia", "elevenlabs", "gemini", "openai"},
 		"tts":       {"cartesia", "elevenlabs", "gemini", "openai"},
 		"inference": {"huggingface", "nvidia-topic-control", "openai", "systemone"},
 		"classify":  {"huggingface", "nvidia-topic-control"},
