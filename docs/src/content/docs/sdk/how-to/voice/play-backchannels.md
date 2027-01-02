@@ -4,15 +4,18 @@ description: Play a short sound of listening at the caller's pauses in a realtim
 sidebar:
   order: 7
 verified:
-  commit: 3f1db869bf51457ae5a8436505f4367522ec0c6e
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - runtime/pipeline/stage/internal/core/cue.go
     - runtime/pipeline/stage/internal/cue/backchannel.go
     - runtime/pipeline/stage/internal/cue/cue_bank.go
     - runtime/pipeline/stage/internal/cue/cue_sources.go
+    - runtime/pipeline/stage/internal/cue/hooks.go
     - runtime/pipeline/stage/internal/cue/stages_cue.go
     - runtime/pipeline/stage/internal/duplex/cue_duplex.go
+    - runtime/pipeline/stage/internal/voice/stages_pacing.go
     - runtime/pipeline/stage/internal/voice/stages_pacing_flush.go
+    - runtime/providers/openai/realtime_out_of_band.go
     - sdk/backchannel.go
     - sdk/cue_voice.go
     - sdk/examples/realtime-showcase/showcase.go

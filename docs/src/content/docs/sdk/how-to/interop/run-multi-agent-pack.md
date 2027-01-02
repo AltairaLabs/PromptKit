@@ -4,26 +4,54 @@ description: Open a pack's agents section with OpenMultiAgent so an entry agent 
 sidebar:
   order: 3
 verified:
-  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
+    - runtime/a2a/agenttools/names.go
+    - runtime/evals/runner.go
+    - runtime/evals/types.go
+    - runtime/limits/limits.go
     - runtime/packspec/types.go
+    - runtime/pipeline/stage/composition_team_held.go
+    - runtime/pipeline/stage/internal/provider/tool_runner.go
+    - runtime/tools/registry.go
+    - runtime/tools/types.go
+    - runtime/types/message.go
+    - sdk/a2a_routing_executor.go
     - sdk/agent_approvals.go
+    - sdk/agent_approvals_nested_test.go
+    - sdk/agent_approvals_races_test.go
+    - sdk/agent_approvals_steps_test.go
+    - sdk/agent_approvals_test.go
     - sdk/agent_calls.go
     - sdk/agent_resolver.go
-    - sdk/capability_a2a.go
+    - sdk/client_tools.go
+    - sdk/conversation.go
+    - sdk/conversation_tools.go
+    - sdk/internal/pack/validate.go
+    - sdk/limits.go
     - sdk/local_agent_executor.go
-    - sdk/local_agents.go
     - sdk/local_agent_executor_impl.go
+    - sdk/local_agents.go
+    - sdk/local_agents_cases_test.go
+    - sdk/local_agents_test.go
     - sdk/multi_agent.go
+    - sdk/multi_agent_calls_lifecycle_test.go
+    - sdk/multi_agent_calls_shared_test.go
+    - sdk/multi_agent_calls_test.go
     - sdk/multi_agent_open.go
+    - sdk/multi_agent_test.go
     - sdk/options.go
+    - sdk/response.go
+    - sdk/sdk.go
+    - sdk/session_tools.go
+    - sdk/workflow.go
 ---
 
 Run an entry agent and its member agents from one pack, with agent-to-agent calls routed in process instead of over HTTP.
 
 ## Prerequisites
 
-- A pack with an `agents` section that names an `entry` and its `members`. Each member key matches a prompt in the pack, or names a workflow `state`.
+- A pack with an `agents` section that names an `entry` and its `members`. Each member key matches a prompt in the pack. A member can also name a workflow state in its `state` field.
 - Provider credentials for the agents' models.
 
 ## Steps
@@ -129,7 +157,7 @@ defer conv.Close() // closes the agents too
 conv.Agents()["refunds"].(*sdk.Conversation).OnTool("issue_refund", issueRefund)
 ```
 
-Any prompt that lists an agent in its `tools` can then ask it: that of a conversation, a workflow state, an `agent` step or a [team](/concepts/compositions/#team) member, and an agent's own. Each step and each team member has conversations of its own with the agents it asks, unless you set `sdk.WithSharedAgentConversations()`.
+Any prompt that lists an agent in its `tools` can then ask it: that of a conversation, a workflow state, an `agent` step or a [team](/reference/compositions/#team) member, and an agent's own. Each step and each team member has conversations of its own with the agents it asks, unless you set `sdk.WithSharedAgentConversations()`.
 
 When an agent needs an approval, what asked it waits, as with [approvals](#approvals) of a member:
 

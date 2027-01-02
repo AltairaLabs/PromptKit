@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/03-tool-integration.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/prompt/schema/promptpack.schema.json:1",
-    "sdk/conversation_tools.go:337"
+    "sdk/conversation_tools.go:348"
    ]
   },
   {
@@ -16,8 +16,8 @@
    "claim": "`OnTool()` registers a handler by tool name",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:359",
-    "sdk/conversation_tools.go:42"
+    "sdk/conversation.go:390",
+    "sdk/conversation_tools.go:44"
    ]
   },
   {
@@ -25,7 +25,7 @@
    "claim": "conv.OnTool(\"get_weather\"",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:42"
+    "sdk/conversation_tools.go:44"
    ]
   },
   {
@@ -41,10 +41,10 @@
    "claim": "The model receives `Tool execution failed: no weather data for \"Atlantis\"` as the tool result",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:992",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:995",
-    "runtime/tools/registry.go:961",
-    "runtime/tools/registry.go:991",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1072",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1075",
+    "runtime/tools/registry.go:1002",
+    "runtime/tools/registry.go:967",
     "sdk/integration/duplex_tool_parity_test.go:510"
    ]
   },

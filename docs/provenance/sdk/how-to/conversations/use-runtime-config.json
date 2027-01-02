@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/use-runtime-config.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -13,7 +13,7 @@
    "claim": "sdk.Open function exists and accepts packPath string and promptName string",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:93"
+    "sdk/sdk.go:96"
    ]
   },
   {
@@ -30,7 +30,7 @@
    "claim": "Conversation type has Close() method",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:2165"
+    "sdk/conversation.go:2334"
    ]
   },
   {
@@ -146,7 +146,7 @@
    "claim": "WithRuntimeConfig is equivalent to calling sdk.WithProvider(...) with same settings",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:615",
+    "sdk/options.go:642",
     "sdk/provider_file.go:54",
     "sdk/provider_file.go:67",
     "sdk/runtime_config.go:182"
@@ -176,7 +176,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/types.go:417",
-    "runtime/toolset/catalog.go:218",
+    "runtime/toolset/catalog.go:238",
     "sdk/exec_tools.go:15",
     "sdk/runtime_config.go:599"
    ]
@@ -445,7 +445,7 @@
     "sdk/runtime_config.go:197",
     "sdk/runtime_config.go:200",
     "sdk/runtime_config.go:89",
-    "sdk/sdk.go:639"
+    "sdk/sdk.go:690"
    ]
   },
   {
@@ -453,9 +453,9 @@
    "claim": "sdk.WithProvider can override YAML provider setting",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:617",
+    "sdk/options.go:644",
     "sdk/provider_file.go:62",
-    "sdk/sdk.go:640"
+    "sdk/sdk.go:691"
    ]
   },
   {

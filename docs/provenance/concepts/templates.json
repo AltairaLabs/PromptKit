@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/concepts/templates.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
    "claim": "A template is a prompt structure with {{placeholders}}",
    "verdict": "true",
    "evidence": [
-    "runtime/template/renderer.go:37"
+    "runtime/template/renderer.go:41"
    ]
   },
   {
@@ -15,7 +15,7 @@
    "claim": "ExecuteTemplate(template, map[string]string) helper",
    "verdict": "false",
    "evidence": [
-    "runtime/template/renderer.go:37"
+    "runtime/template/renderer.go:41"
    ]
   },
   {
@@ -31,7 +31,7 @@
    "claim": "variables as map[string]string passed in Go",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2919"
+    "sdk/options.go:3184"
    ]
   },
   {
@@ -39,7 +39,7 @@
    "claim": "template.NewRegistry, RegisterTemplate, PromptTemplate type",
    "verdict": "false",
    "evidence": [
-    "runtime/template/renderer.go:26"
+    "runtime/template/renderer.go:30"
    ]
   },
   {
@@ -47,7 +47,7 @@
    "claim": "PackC manages templates as .prompt files with name/version/system keys",
    "verdict": "false",
    "evidence": [
-    "runtime/prompt/registry.go:624"
+    "runtime/prompt/registry.go:631"
    ]
   },
   {
@@ -61,7 +61,7 @@
    "claim": "prompt.LoadPack(path) loads a compiled pack",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:950"
+    "runtime/prompt/pack.go:956"
    ]
   },
   {
@@ -69,9 +69,9 @@
    "claim": "sdk.Open(packPath, promptName, opts...) opens a conversation; the page's sdk.WithVariables and SetVar usage compiles.",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1557",
-    "sdk/options.go:2919",
-    "sdk/sdk.go:92"
+    "sdk/conversation.go:1897",
+    "sdk/options.go:3184",
+    "sdk/sdk.go:96"
    ]
   },
   {
@@ -79,7 +79,7 @@
    "claim": "Variable substitution {{name}}",
    "verdict": "true",
    "evidence": [
-    "runtime/template/renderer.go:43"
+    "runtime/template/renderer.go:47"
    ]
   },
   {
@@ -87,8 +87,8 @@
    "claim": "Defaults inside the template with a pipe/default syntax",
    "verdict": "false",
    "evidence": [
-    "runtime/prompt/registry.go:971",
-    "runtime/template/renderer.go:43"
+    "runtime/prompt/registry.go:980",
+    "runtime/template/renderer.go:47"
    ]
   },
   {
@@ -96,7 +96,7 @@
    "claim": "Conditionals in templates",
    "verdict": "dead",
    "evidence": [
-    "runtime/template/renderer.go:37"
+    "runtime/template/renderer.go:41"
    ]
   },
   {
@@ -104,7 +104,7 @@
    "claim": "Loops in templates",
    "verdict": "dead",
    "evidence": [
-    "runtime/template/renderer.go:37"
+    "runtime/template/renderer.go:41"
    ]
   },
   {
@@ -112,7 +112,7 @@
    "claim": "Functions in templates",
    "verdict": "dead",
    "evidence": [
-    "runtime/template/renderer.go:37"
+    "runtime/template/renderer.go:41"
    ]
   },
   {
@@ -120,7 +120,7 @@
    "claim": "templates.Get(...).Render() test API",
    "verdict": "false",
    "evidence": [
-    "runtime/template/renderer.go:37"
+    "runtime/template/renderer.go:41"
    ]
   },
   {
@@ -134,7 +134,7 @@
    "claim": "Nested variables map[string]any with dotted access",
    "verdict": "false",
    "evidence": [
-    "runtime/template/renderer.go:37"
+    "runtime/template/renderer.go:41"
    ]
   },
   {
@@ -142,7 +142,7 @@
    "claim": "Template inheritance with extends: base.prompt",
    "verdict": "dead",
    "evidence": [
-    "runtime/template/renderer.go:37"
+    "runtime/template/renderer.go:41"
    ]
   },
   {
@@ -150,8 +150,10 @@
    "claim": "A placeholder with no value fails the turn with an error matching stage.ErrTemplateUnresolved",
    "verdict": "true",
    "evidence": [
+    "runtime/pipeline/stage/internal/core/errors.go:139",
+    "runtime/pipeline/stage/stages_utilities.go:260",
     "runtime/pipeline/stage/stages_utilities.go:309",
-    "runtime/template/renderer.go:53"
+    "runtime/template/renderer.go:197"
    ]
   },
   {
@@ -159,8 +161,8 @@
    "claim": "Renderer replaces {{name}} by exact match over up to 10 passes",
    "verdict": "true",
    "evidence": [
-    "runtime/template/renderer.go:43",
-    "runtime/template/renderer.go:96"
+    "runtime/template/renderer.go:164",
+    "runtime/template/renderer.go:47"
    ]
   },
   {
@@ -168,7 +170,7 @@
    "claim": "Variables apply to system_template only, not message text",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:237"
+    "runtime/pipeline/stage/stages_utilities.go:244"
    ]
   },
   {
@@ -176,7 +178,7 @@
    "claim": "template_engine block is not read by the runtime to change syntax",
    "verdict": "true",
    "evidence": [
-    "runtime/packspec/types.go:2872"
+    "runtime/packspec/types.go:3492"
    ]
   },
   {
@@ -184,8 +186,8 @@
    "claim": "Variable fields name, type, required, default; string defaults applied for optional variables; required needs a non-empty value",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/registry.go:971",
-    "runtime/template/renderer.go:148"
+    "runtime/prompt/registry.go:980",
+    "runtime/template/renderer.go:216"
    ]
   },
   {
@@ -193,8 +195,8 @@
    "claim": "Render errors on unresolved placeholders; RenderDetailed reports used/unused vars and passes",
    "verdict": "true",
    "evidence": [
-    "runtime/template/renderer.go:71",
-    "runtime/template/renderer.go:79"
+    "runtime/template/renderer.go:75",
+    "runtime/template/renderer.go:83"
    ]
   },
   {
@@ -202,8 +204,8 @@
    "claim": "Unresolved placeholder error text lists variable names, not values",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:311",
-    "runtime/pipeline/stage/stages_utilities.go:350"
+    "runtime/pipeline/stage/stages_utilities.go:309",
+    "runtime/pipeline/stage/stages_utilities.go:352"
    ]
   },
   {
@@ -211,8 +213,8 @@
    "claim": "Variable sources WithVariables, SetVar",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1557",
-    "sdk/options.go:2919"
+    "sdk/conversation.go:1897",
+    "sdk/options.go:3184"
    ]
   },
   {

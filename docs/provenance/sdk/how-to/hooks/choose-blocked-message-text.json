@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/hooks/choose-blocked-message-text.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -15,7 +15,7 @@
    "claim": "BlockedMessage fields ValidatorType, ValidatorID, Direction, Reason, Text, TurnIndex, Caller, ConversationID with stated semantics",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:17",
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:16",
     "sdk/blocked_message.go:12"
    ]
   },
@@ -24,9 +24,9 @@
    "claim": "returned text replaces turn; empty or panic keeps b.Text",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:180",
-    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:74",
-    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:88"
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:176",
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:73",
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:84"
    ]
   },
   {
@@ -34,7 +34,7 @@
    "claim": "Details key blocked_message",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:53"
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:52"
    ]
   },
   {
@@ -51,10 +51,10 @@
    "claim": "call sites: input block, streaming cut, completed reply; Send, Stream, composition steps, VAD, realtime; truncation not called",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:405",
-    "sdk/conversation.go:1000",
-    "sdk/internal/pipeline/builder.go:1049",
+    "runtime/pipeline/stage/composition_executor.go:653",
+    "sdk/conversation.go:1058",
     "sdk/internal/pipeline/builder.go:1088",
+    "sdk/internal/pipeline/builder.go:1142",
     "sdk/internal/pipeline/builder_vad.go:236"
    ]
   },
@@ -63,9 +63,9 @@
    "claim": "1.5s cue on-demand budget, ctx canceled then b.Text used; text/VAD run on turn goroutine",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/stages_cue.go:55",
+    "runtime/pipeline/stage/internal/cue/stages_cue.go:72",
     "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:769",
-    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:153"
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:149"
    ]
   },
   {
@@ -73,7 +73,7 @@
    "claim": "cue stage speaks; pack messages rendered at session start; others on demand, earcon fallback, clip cached",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/cue_bank.go:252",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:257",
     "runtime/pipeline/stage/internal/duplex/cue_duplex.go:77"
    ]
   },
@@ -82,7 +82,7 @@
    "claim": "example snippet: sdk.Open(pack,'chat',WithBlockedMessage); import sdk/v2",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2542"
+    "sdk/options.go:2626"
    ]
   },
   {
@@ -91,8 +91,8 @@
    "verdict": "unverified",
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go:112",
-    "sdk/conversation.go:1839",
-    "sdk/response.go:114"
+    "sdk/conversation.go:1977",
+    "sdk/response.go:122"
    ]
   },
   {
@@ -100,7 +100,7 @@
    "claim": "BlockedMessage.Text is the validator's filled-in message_template, else its message, else the check's replacement, else the default message (already on the page, Text row, and intro links to reference/checks#blocked-message)",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:118",
+    "runtime/pipeline/stage/internal/provider/stages_blocked_message.go:114",
     "sdk/blocked_message.go:25"
    ]
   }

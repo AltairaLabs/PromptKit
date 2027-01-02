@@ -4,7 +4,7 @@ description: Bind a tool to an HTTP API with OnToolHTTP and the HTTPToolConfig b
 sidebar:
   order: 4
 verified:
-  commit: 8489bf3d95c7498f9de0f024769db9399c24e884
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - runtime/tools/http_executor.go
     - sdk/conversation_tools.go

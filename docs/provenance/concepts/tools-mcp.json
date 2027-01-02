@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/concepts/tools-mcp.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
    "claim": "tools.ToolDescriptor has Name, Description, InputSchema (json.RawMessage)",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:168",
-    "runtime/tools/types.go:172"
+    "runtime/tools/types.go:171",
+    "runtime/tools/types.go:175"
    ]
   },
   {
@@ -16,7 +16,7 @@
    "claim": "Executor interface: Name() and Execute(ctx, descriptor, args) (json.RawMessage, error)",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:592"
+    "runtime/tools/types.go:702"
    ]
   },
   {
@@ -34,8 +34,8 @@
    "claim": "The registry routes a call to the executor whose Name() equals the descriptor's Mode; an empty Mode runs as a mock tool",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:909",
-    "runtime/tools/registry.go:934"
+    "runtime/tools/registry.go:914",
+    "runtime/tools/registry.go:939"
    ]
   },
   {
@@ -43,7 +43,7 @@
    "claim": "A prompt's tool_policy in the pack limits tool use in one turn",
    "verdict": "true",
    "evidence": [
-    "runtime/packspec/types.go:2512-2526"
+    "runtime/packspec/types.go:3115-3129"
    ]
   },
   {
@@ -51,7 +51,7 @@
    "claim": "JSON example: tools, tool_policy{max_rounds,max_tool_calls_per_turn,tool_choice,blocklist}",
    "verdict": "true",
    "evidence": [
-    "runtime/packspec/types.go:2512-2526"
+    "runtime/packspec/types.go:3115-3129"
    ]
   },
   {
@@ -59,7 +59,7 @@
    "claim": "max_rounds defaults to 50",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:2141",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2243",
     "runtime/pipeline/stage/internal/provider/stages_provider.go:37"
    ]
   },
@@ -68,8 +68,8 @@
    "claim": "A turn still wanting tools at the limit fails with 'provider stage: max rounds (N) exceeded', matching stage.ErrMaxRoundsExceeded and *stage.MaxRoundsError",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/errors.go:155",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1441"
+    "runtime/pipeline/stage/internal/core/errors.go:159",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1566"
    ]
   },
   {
@@ -85,11 +85,9 @@
    "claim": "max_tool_calls_per_turn: calls over the limit are not run, get an error result, and in the next round the model may call no tool",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:2434",
-    "runtime/pipeline/stage/internal/provider/tool_caller.go:190",
-    "runtime/pipeline/stage/internal/provider/tool_loading.go:188",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1368",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1698"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2538",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1485",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1825"
    ]
   },
   {
@@ -99,7 +97,7 @@
    "evidence": [
     "runtime/pipeline/stage/internal/provider/tool_loading.go:184",
     "runtime/pipeline/stage/internal/provider/tool_loading.go:88",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1966",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:2093",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:156",
     "runtime/prompt/schema/promptpack.schema.json:884"
    ]
@@ -109,8 +107,8 @@
    "claim": "blocklist: tools the prompt may not run even when listed in tools",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1040",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:534"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1120",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:575"
    ]
   },
   {
@@ -126,7 +124,7 @@
    "claim": "A composition agent step's termination.max_steps: step stops at the lower of max_steps and the prompt's max_rounds",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:370-389",
+    "runtime/pipeline/stage/composition_executor.go:617-636",
     "runtime/pipeline/types.go:111-120"
    ]
   },
@@ -135,8 +133,8 @@
    "claim": "workflow.engine.budget has max_tool_calls, max_total_visits, max_wall_time_sec; state max_visits",
    "verdict": "true",
    "evidence": [
-    "runtime/limits/limits.go:56-66",
-    "runtime/packspec/types.go:2701-2707",
+    "runtime/limits/limits.go:95-105",
+    "runtime/packspec/types.go:3304-3310",
     "runtime/workflow/machine.go:440-460"
    ]
   },
@@ -153,7 +151,7 @@
    "claim": "max_steps limits rounds inside one step; composition steps form an acyclic graph; loops use workflow states with max_visits",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:358-366"
+    "runtime/pipeline/stage/composition_executor.go:605-613"
    ]
   },
   {
@@ -161,8 +159,8 @@
    "claim": "MCP provides secure, sandboxed tool execution",
    "verdict": "false",
    "evidence": [
-    "runtime/mcp/client.go:332",
-    "runtime/mcp/types.go:339"
+    "runtime/mcp/client.go:333",
+    "runtime/mcp/types.go:349"
    ]
   },
   {
@@ -187,7 +185,7 @@
    "claim": "tools.ToolDescriptor slice literal for file tools",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:168"
+    "runtime/tools/types.go:171"
    ]
   },
   {
@@ -195,7 +193,7 @@
    "claim": "InputSchema json.RawMessage JSON Schema for query tool",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:172"
+    "runtime/tools/types.go:175"
    ]
   },
   {
@@ -203,7 +201,7 @@
    "claim": "Schema with enum and default in InputSchema",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:172"
+    "runtime/tools/types.go:175"
    ]
   },
   {
@@ -211,7 +209,7 @@
    "claim": "Execute error-handling snippet",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:592"
+    "runtime/tools/types.go:702"
    ]
   },
   {
@@ -219,7 +217,7 @@
    "claim": "Security snippet validates input and returns an error from an executor",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:592"
+    "runtime/tools/types.go:702"
    ]
   },
   {
@@ -227,7 +225,7 @@
    "claim": "Clear-description example is a descriptor Description string",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:168"
+    "runtime/tools/types.go:171"
    ]
   },
   {
@@ -235,7 +233,7 @@
    "claim": "Unit test calls executor.Execute(ctx, descriptor, args) directly",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:592"
+    "runtime/tools/types.go:702"
    ]
   },
   {
@@ -273,7 +271,7 @@
    "claim": "CachedExecutor wraps tools.Executor",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:592"
+    "runtime/tools/types.go:702"
    ]
   },
   {
@@ -288,7 +286,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/tools/mcp_executor.go:41",
-    "runtime/tools/registry.go:940"
+    "runtime/tools/registry.go:945"
    ]
   },
   {
@@ -296,8 +294,8 @@
    "claim": "sdk.WithToolPolicy sets the tool policy for every tool loop the conversation runs (text, VAD voice, realtime duplex sessions, workflow states, composition steps)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1005-1007",
-    "sdk/internal/pipeline/builder.go:1042",
+    "sdk/conversation.go:1063-1065",
+    "sdk/internal/pipeline/builder.go",
     "sdk/internal/pipeline/builder_vad.go:124"
    ]
   },
@@ -307,7 +305,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/types.go:18",
-    "sdk/options.go:1579"
+    "sdk/options.go:1661"
    ]
   },
   {
@@ -317,8 +315,8 @@
    "evidence": [
     "runtime/pipeline/stage/internal/provider/tool_call_rate.go:50",
     "runtime/pipeline/types.go:23",
-    "runtime/tools/registry.go:686",
-    "sdk/options.go:1594"
+    "runtime/tools/registry.go:662",
+    "sdk/options.go:1676"
    ]
   },
   {
@@ -326,8 +324,9 @@
    "claim": "MaxCostUSD sums cost on the history given to the loop; the round that crosses it fails with 'provider stage: cost budget exceeded'",
    "verdict": "true",
    "evidence": [
-    "runtime/limits/limits.go:135-140",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1266-1267"
+    "runtime/limits/limits.go:214",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1354",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1362"
    ]
   },
   {
@@ -337,8 +336,8 @@
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_provider.go:38",
     "runtime/pipeline/stage/internal/provider/stages_provider.go:39",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1123",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:283"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1203",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:295"
    ]
   },
   {
@@ -354,7 +353,7 @@
    "claim": "A composition agent step's termination.tool_called replaces StopOnTool for that step and a prompt step always runs one round",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:371-387"
+    "runtime/pipeline/stage/composition_executor.go:618-634"
    ]
   },
   {
@@ -362,7 +361,7 @@
    "claim": "tool_policy has four keys (blocklist, max_rounds, max_tool_calls_per_turn, tool_choice); with schema validation skipped an unknown key is ignored and logged with the prompt and key",
    "verdict": "true",
    "evidence": [
-    "runtime/packspec/types.go:2511",
+    "runtime/packspec/types.go:3114",
     "sdk/internal/pack/tool_policy_keys.go:46"
    ]
   },
@@ -372,7 +371,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/toolset/compute.go:115",
-    "sdk/session_tools.go:526"
+    "sdk/session_tools.go:529"
    ]
   },
   {
@@ -382,7 +381,7 @@
    "evidence": [
     "sdk/mcp_session_tools.go:15",
     "sdk/mcp_session_tools.go:238",
-    "sdk/mcp_session_tools.go:268"
+    "sdk/mcp_session_tools.go:278"
    ]
   },
   {
@@ -419,7 +418,7 @@
    "claim": "Turn filters (tool selector, repeated-rejection exclusion, tool_choice none, exhausted max_tool_calls_per_turn) narrow only the active set; the stage refuses a call outside the active set, naming the skill for a tool only a deactivated skill granted",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:84",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:96",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:156",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:234"
    ]
@@ -429,10 +428,10 @@
    "claim": "conv.Tools() returns OfferedTools with Array and Active as of the last computation, leaving out result__search",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:942",
+    "sdk/conversation_tools.go:1021",
     "sdk/mcp_session_tools.go:31",
-    "sdk/session_tools.go:344",
-    "sdk/session_tools.go:526"
+    "sdk/session_tools.go:347",
+    "sdk/session_tools.go:529"
    ]
   },
   {

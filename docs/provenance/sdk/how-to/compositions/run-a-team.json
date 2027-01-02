@@ -1,0 +1,444 @@
+{
+ "page": "docs/src/content/docs/sdk/how-to/compositions/run-a-team.md",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
+ "claims": [
+  {
+   "id": 219,
+   "claim": "team.NewBoard is a constructor that wraps a board",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:84",
+    "runtime/limits/limits.go:1",
+    "runtime/pipeline/stage/composition_team.go:240"
+   ]
+  },
+  {
+   "id": 224,
+   "claim": "A call that needs approval holds up only its member",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/state.go:292",
+    "sdk/capability_team.go:62",
+    "sdk/response.go:246"
+   ]
+  },
+  {
+   "id": 225,
+   "claim": "When nobody else can go on, Send returns with the call in PendingTools()",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/state.go:292",
+    "sdk/capability_team.go:62",
+    "sdk/response.go:246"
+   ]
+  },
+  {
+   "id": 226,
+   "claim": "The team is stored with the conversation while it waits for approval",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/state.go:292",
+    "sdk/capability_team.go:62",
+    "sdk/response.go:246"
+   ]
+  },
+  {
+   "id": 227,
+   "claim": "sdk.ForTeamMember is a send option",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_held.go:76",
+    "sdk/capability_team.go:174",
+    "sdk/conversation.go:430",
+    "sdk/conversation_tools.go:580",
+    "sdk/conversation_tools.go:786",
+    "sdk/conversation_tools.go:830",
+    "sdk/response.go:251"
+   ]
+  },
+  {
+   "id": 228,
+   "claim": "PendingTools() returns a slice whose elements have a Member field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_held.go:76",
+    "sdk/capability_team.go:174",
+    "sdk/conversation.go:430",
+    "sdk/conversation_tools.go:580",
+    "sdk/conversation_tools.go:786",
+    "sdk/conversation_tools.go:830",
+    "sdk/response.go:251"
+   ]
+  },
+  {
+   "id": 231,
+   "claim": "The response Text() returns the member's answer",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_held.go:76",
+    "sdk/capability_team.go:174",
+    "sdk/conversation.go:430",
+    "sdk/conversation_tools.go:580",
+    "sdk/conversation_tools.go:786",
+    "sdk/conversation_tools.go:830",
+    "sdk/response.go:251"
+   ]
+  },
+  {
+   "id": 235,
+   "claim": "Without ForTeamMember the message goes to the lead",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_held.go:76",
+    "sdk/capability_team.go:174",
+    "sdk/conversation.go:430",
+    "sdk/conversation_tools.go:580",
+    "sdk/conversation_tools.go:786",
+    "sdk/conversation_tools.go:830",
+    "sdk/response.go:251"
+   ]
+  },
+  {
+   "id": 236,
+   "claim": "The pending tool's Step field exists and is joined with Member as call.Step + \"/\" + call.Member",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_held.go:76",
+    "sdk/capability_team.go:174",
+    "sdk/conversation.go:430",
+    "sdk/conversation_tools.go:580",
+    "sdk/conversation_tools.go:786",
+    "sdk/conversation_tools.go:830",
+    "sdk/response.go:251"
+   ]
+  },
+  {
+   "id": 237,
+   "claim": "Only the approval decides a held call, whatever the member or the person says",
+   "verdict": "unverified",
+   "evidence": []
+  },
+  {
+   "id": 238,
+   "claim": "sdk.WithTeam takes a team.Board, or nil for an in-memory board",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_team.go:62"
+   ]
+  },
+  {
+   "id": 239,
+   "claim": "sdk.WithTeamTools exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_team.go:62"
+   ]
+  },
+  {
+   "id": 240,
+   "claim": "sdk.WithTeamPrompt exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_team.go:62"
+   ]
+  },
+  {
+   "id": 241,
+   "claim": "sdk.WithTeamReplies exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_team.go:62"
+   ]
+  },
+  {
+   "id": 242,
+   "claim": "sdk.WithTeamMessages exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_team.go:62"
+   ]
+  },
+  {
+   "id": 243,
+   "claim": "sdk.WithTeamConversations exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_team.go:62"
+   ]
+  },
+  {
+   "id": 244,
+   "claim": "team.NewBoard builds a board on a team.Journal",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:84",
+    "runtime/composition/team/teamtest/teamtest.go:1"
+   ]
+  },
+  {
+   "id": 245,
+   "claim": "team.Journal is a type in the team package",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:84",
+    "runtime/composition/team/teamtest/teamtest.go:1"
+   ]
+  },
+  {
+   "id": 246,
+   "claim": "team.Board is an interface a host can implement",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:84",
+    "runtime/composition/team/teamtest/teamtest.go:1"
+   ]
+  },
+  {
+   "id": 247,
+   "claim": "Package runtime/composition/team/teamtest checks a board with a test kit",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/board.go:84",
+    "runtime/composition/team/teamtest/teamtest.go:1"
+   ]
+  },
+  {
+   "id": 248,
+   "claim": "A board implementing teamtools.ToolProvider adds tools for every member",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:1",
+    "runtime/composition/team/teamtools/teamtools.go:1",
+    "sdk/capability_team.go:62",
+    "sdk/tool_descriptor_override.go:115"
+   ]
+  },
+  {
+   "id": 249,
+   "claim": "sdk.WithToolDescriptorOverride changes a team__ tool",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:1",
+    "runtime/composition/team/teamtools/teamtools.go:1",
+    "sdk/capability_team.go:62",
+    "sdk/tool_descriptor_override.go:115"
+   ]
+  },
+  {
+   "id": 250,
+   "claim": "Arguments a tool adds reach the board in Command.Extras",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:1",
+    "runtime/composition/team/teamtools/teamtools.go:1",
+    "sdk/capability_team.go:62",
+    "sdk/tool_descriptor_override.go:115"
+   ]
+  },
+  {
+   "id": 251,
+   "claim": "A host can give a member a message with team.DoMessage",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:1",
+    "runtime/composition/team/teamtools/teamtools.go:1",
+    "sdk/capability_team.go:62",
+    "sdk/tool_descriptor_override.go:115"
+   ]
+  },
+  {
+   "id": 252,
+   "claim": "A host can withdraw a post and decide a held call while the team runs",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:1",
+    "runtime/composition/team/teamtools/teamtools.go:1",
+    "sdk/capability_team.go:62",
+    "sdk/tool_descriptor_override.go:115"
+   ]
+  },
+  {
+   "id": 253,
+   "claim": "With WithTeamMessages the returned text is in the member's conversation from then on",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:1",
+    "runtime/composition/team/teamtools/teamtools.go:1",
+    "sdk/capability_team.go:62",
+    "sdk/tool_descriptor_override.go:115"
+   ]
+  },
+  {
+   "id": 254,
+   "claim": "All team members run in one process unless run on many instances",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:1",
+    "sdk/capability_team.go:127"
+   ]
+  },
+  {
+   "id": 255,
+   "claim": "teamhost.Conversations is a type used with WithTeamConversations",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:1",
+    "sdk/capability_team.go:127"
+   ]
+  },
+  {
+   "id": 256,
+   "claim": "team.DoGone is a command that takes the number of the member's start",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/command.go:1",
+    "sdk/capability_team.go:127"
+   ]
+  },
+  {
+   "id": 257,
+   "claim": "sdk.WithCompositionRunID sets the run ID for resuming a composition",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:4165"
+   ]
+  },
+  {
+   "id": 258,
+   "claim": "A turn cut off after a crash begins again unless the member had already done what it was woken for",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/state.go:295",
+    "runtime/composition/team/state.go:321",
+    "runtime/composition/team/wake.go:260",
+    "runtime/pipeline/stage/composition_team_stored.go:153"
+   ]
+  },
+  {
+   "id": 259,
+   "claim": "A member that had claimed a task is told it holds the task after a crash",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/state.go:295",
+    "runtime/composition/team/state.go:321",
+    "runtime/composition/team/wake.go:260",
+    "runtime/pipeline/stage/composition_team_stored.go:153"
+   ]
+  },
+  {
+   "id": 260,
+   "claim": "After a crash the member is told which posts it made in the cut-off turn",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/state.go:295",
+    "runtime/composition/team/state.go:321",
+    "runtime/composition/team/wake.go:260",
+    "runtime/pipeline/stage/composition_team_stored.go:153"
+   ]
+  },
+  {
+   "id": 261,
+   "claim": "A tool call that had returned may be made again after a crash",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/state.go:295",
+    "runtime/composition/team/state.go:321",
+    "runtime/composition/team/wake.go:260",
+    "runtime/pipeline/stage/composition_team_stored.go:153"
+   ]
+  },
+  {
+   "id": 262,
+   "claim": "A tool call under way at a crash is reported to the member as unknown whether it ran",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/state.go:295",
+    "runtime/composition/team/state.go:321",
+    "runtime/composition/team/wake.go:260",
+    "runtime/pipeline/stage/composition_team_stored.go:153"
+   ]
+  },
+  {
+   "id": 263,
+   "claim": "A call waiting for a decision is in PendingTools() again after a crash",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/state.go:295",
+    "runtime/composition/team/state.go:321",
+    "runtime/composition/team/wake.go:260",
+    "runtime/pipeline/stage/composition_team_stored.go:153"
+   ]
+  },
+  {
+   "id": 264,
+   "claim": "An approved call that had begun to run is not run again after a crash",
+   "verdict": "unverified",
+   "evidence": []
+  },
+  {
+   "id": 265,
+   "claim": "A gate is run again after a crash when its answer was lost, with the same call key",
+   "verdict": "unverified",
+   "evidence": []
+  },
+  {
+   "id": 266,
+   "claim": "A stored answer to a person not given to WithTeamReplies is given to it after a crash without another model call",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_stored.go:1"
+   ]
+  },
+  {
+   "id": 267,
+   "claim": "After a crash the host can receive the same answer twice with the same message IDs",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_stored.go:1"
+   ]
+  },
+  {
+   "id": 268,
+   "claim": "A member's words in the turn that ends a team without a gate can be lost",
+   "verdict": "unverified",
+   "evidence": []
+  },
+  {
+   "id": 269,
+   "claim": "A lost conversation begins anew with the goal, the member's tasks and its posts",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_stored.go:1"
+   ]
+  },
+  {
+   "id": 270,
+   "claim": "teamtest.RunConversations checks a conversation store",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamtest/teamtest.go:1",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:22",
+    "sdk/capability_team.go:127"
+   ]
+  },
+  {
+   "id": 271,
+   "claim": "team.DoResumed is a command the board receives",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/team/teamtest/teamtest.go:1",
+    "runtime/pipeline/stage/composition_team_elsewhere.go:22",
+    "sdk/capability_team.go:127"
+   ]
+  },
+  {
+   "id": 277,
+   "claim": "The team example has a lead, two investigators, a gate and a call a person asks about before approving it",
+   "verdict": "true",
+   "evidence": [
+    "sdk/examples/team/main.go:78",
+    "sdk/examples/team/outage.pack.json:56"
+   ]
+  }
+ ]
+}

@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/04-state-management.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
    "claim": "\"system_template\": \"You are a {{role}} at {{company}}",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:1140",
-    "runtime/template/renderer.go:59"
+    "runtime/prompt/pack.go:1293",
+    "runtime/template/renderer.go:63"
    ]
   },
   {
@@ -16,7 +16,7 @@
    "claim": "`SetVar()` sets one variable",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1557"
+    "sdk/conversation.go:1897"
    ]
   },
   {
@@ -24,8 +24,8 @@
    "claim": "sdk.Open(\"./dynamic.pack.json\", \"support\")",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1557",
-    "sdk/sdk.go:92"
+    "sdk/conversation.go:1897",
+    "sdk/sdk.go:96"
    ]
   },
   {
@@ -33,7 +33,7 @@
    "claim": "`SetVars()` sets several variables in one call",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1575"
+    "sdk/conversation.go:1915"
    ]
   },
   {
@@ -41,7 +41,7 @@
    "claim": "`GetVar()` returns a variable's value and whether it is set",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1624"
+    "sdk/conversation.go:1964"
    ]
   },
   {
@@ -49,7 +49,7 @@
    "claim": "`SetVarsFromEnv()` takes a prefix",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1597"
+    "sdk/conversation.go:1937"
    ]
   },
   {
@@ -57,7 +57,7 @@
    "claim": "converts each value with `fmt.Sprintf(\"%v\", value)`",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1584"
+    "sdk/conversation.go:1924"
    ]
   },
   {
@@ -65,7 +65,7 @@
    "claim": "A conversation renders the system prompt on every `Send()`",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1550",
+    "sdk/conversation.go:1890",
     "sdk/session_vars.go:32"
    ]
   },
@@ -74,17 +74,18 @@
    "claim": "Several goroutines can set variables on one conversation",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1557",
-    "sdk/session/unary_session.go:240"
+    "sdk/conversation.go:1897",
+    "sdk/session/unary_session.go:243"
    ]
   },
   {
    "id": 10,
-   "claim": "`Fork()` copies a conversation, including its variables",
+   "claim": "Fork() copies a conversation, including its variables.",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1699",
-    "sdk/session/unary_session.go:279"
+    "sdk/conversation.go:2078",
+    "sdk/conversation.go:2096",
+    "sdk/session/unary_session.go:291"
    ]
   },
   {

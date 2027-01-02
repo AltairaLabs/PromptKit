@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/concepts/a2a.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -74,7 +74,7 @@
    "claim": "sdk.WithUnsafePrivateNetworkMedia() turns the check off",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:651-665"
+    "sdk/options.go:678-692"
    ]
   },
   {
@@ -82,7 +82,7 @@
    "claim": "Blocking SendMessage holds until turn ends; caller disconnect stops waiting, turn runs on; WithMaxBlockingWait caps wait and returns working task",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1363-1396",
+    "server/a2a/server.go:1368-1401",
     "server/a2a/server.go:187-208"
    ]
   },
@@ -92,8 +92,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/a2a/client.go:1049",
-    "runtime/a2a/executor.go:266",
-    "runtime/a2a/executor.go:364-371"
+    "runtime/a2a/executor.go:275",
+    "runtime/a2a/executor.go:373-380"
    ]
   },
   {
@@ -101,7 +101,7 @@
    "claim": "Executor does not resend after a response timeout",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/executor.go:568-576"
+    "runtime/a2a/executor.go:588-596"
    ]
   },
   {
@@ -208,7 +208,7 @@
    "claim": "Streaming caller disconnect closes only its stream; task runs on; subscribers keep receiving; CancelTask stops it",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1555-1597",
+    "server/a2a/server.go:1560-1602",
     "server/a2a/server_stream.go:419-441"
    ]
   },
@@ -226,7 +226,7 @@
    "claim": "CancelTask on finished task -32002; SubscribeToTask on finished task -32004",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1565-1569",
+    "server/a2a/server.go:1570-1574",
     "server/a2a/server_stream.go:459-463"
    ]
   },
@@ -287,7 +287,7 @@
    "claim": "SubscribeToTask streams updates for a running task incl. non-streaming SendMessage; opens with the task as it stands",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server.go:1433-1437",
+    "server/a2a/server.go:1438-1442",
     "server/a2a/server_stream.go:444-491"
    ]
   },
@@ -375,7 +375,7 @@
    "claim": "A2A tool executors discover the card themselves on first use",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/executor.go:355"
+    "runtime/a2a/executor.go:364"
    ]
   },
   {
@@ -412,7 +412,7 @@
    "evidence": [
     "server/a2a/outputs.go:15",
     "server/a2a/outputs.go:30-32",
-    "server/a2a/server.go:1445-1447",
+    "server/a2a/server.go:1450-1452",
     "server/a2a/server_stream.go:205-208"
    ]
   },

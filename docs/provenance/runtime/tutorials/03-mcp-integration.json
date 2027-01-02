@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/tutorials/03-mcp-integration.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -28,8 +28,8 @@
    "evidence": [
     "runtime/tools/mcp_executor.go:106",
     "runtime/tools/mcp_executor.go:42",
-    "runtime/tools/registry.go:177",
-    "runtime/tools/registry.go:420"
+    "runtime/tools/registry.go:192",
+    "runtime/tools/registry.go:435"
    ]
   },
   {
@@ -37,7 +37,7 @@
    "claim": "stage.NewProviderStage(provider, toolReg, &pipeline.ToolPolicy{ToolChoice,MaxRounds}, &ProviderConfig); MaxRounds caps tool rounds",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:496",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:601",
     "runtime/pipeline/types.go:18"
    ]
   },
@@ -46,9 +46,9 @@
    "claim": "mcp.ServerConfig has TimeoutMs and ToolFilter; ToolFilter has Allowlist/Blocklist and Includes; trailing * is a prefix match",
    "verdict": "true",
    "evidence": [
-    "runtime/mcp/types.go:295",
-    "runtime/mcp/types.go:312",
-    "runtime/mcp/types.go:339"
+    "runtime/mcp/types.go:305",
+    "runtime/mcp/types.go:322",
+    "runtime/mcp/types.go:349"
    ]
   },
   {
@@ -57,7 +57,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/mcp/registry.go:428",
-    "runtime/mcp/types.go:359",
+    "runtime/mcp/types.go:369",
     "sdk/mcp_tool_sync.go:185"
    ]
   },
@@ -72,7 +72,7 @@
    "claim": "Tool registry holds one descriptor per name; later registration replaces",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:177"
+    "runtime/tools/registry.go:192"
    ]
   },
   {
@@ -80,10 +80,10 @@
    "claim": "Tutorial 2 pipeline stages NewStateStoreLoadStage and NewIncrementalSaveStage, pipeline.StateStoreConfig, ExecuteSync, result.Response.Content",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/persist/stages_save.go:68",
-    "runtime/pipeline/stage/stages_core.go:203",
-    "runtime/pipeline/stage/stages_core.go:218",
-    "runtime/pipeline/types.go:226"
+    "runtime/pipeline/stage/internal/persist/stages_save.go:70",
+    "runtime/pipeline/stage/stages_core.go:208",
+    "runtime/pipeline/stage/stages_core.go:223",
+    "runtime/pipeline/types.go:230"
    ]
   },
   {

@@ -943,7 +943,7 @@ func ModelContextMask(msgs []types.Message) []bool
 ModelContextMask reports, for each message of msgs, whether ExcludeFromModelContext leaves it out: an interrupted reply \(but not what a caller heard of one, types.Message.IsHeardPrefix\), a message of a blocked input turn, or one marked Meta\[types.MetaExcludedFromModel\]. It returns nil when it leaves none out. A host that rebuilds a history from another copy of it uses the mask to keep what the transcript holds out of model context out of it still.
 
 <a name="NewCompositionStepExecutor"></a>
-## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L468>)
+## func [NewCompositionStepExecutor](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L469>)
 
 ```go
 func NewCompositionStepExecutor(deps CompositionExecutorDeps) engine.StepExecutor
@@ -1854,7 +1854,7 @@ type CompositionEvents interface {
 ```
 
 <a name="CompositionExecutorDeps"></a>
-## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L130-L395>)
+## type [CompositionExecutorDeps](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L130-L396>)
 
 CompositionExecutorDeps carries the runtime collaborators a composition step needs to execute. Injected once; reused for every step of every Execute call.
 
@@ -1978,9 +1978,10 @@ type CompositionExecutorDeps struct {
     // ToolCatalog, when set, is the session's tool catalog (runtime/toolset).
     // Each prompt and agent step is then offered, and may call, only the
     // tools toolset.ComputeStep computes for it: the names on the step's
-    // tools list that its prompt's tools list selects (the session's MCP
-    // tools among them, SessionMCPToolsSource), and each capability's
-    // OfferInStep. A step with no tools list is offered nothing. ToolRegistry's
+    // tools list, whether or not its prompt's tools list has them (the
+    // session's MCP tools among them, SessionMCPToolsSource), and each
+    // capability's OfferInStep. An agent step with no tools list has its
+    // prompt's, and one with an empty list is offered nothing. ToolRegistry's
     // executors run them, ahead of the catalog's. A tool step whose tool the
     // catalog or the session's MCP tools hold runs on that definition; any
     // other runs on ToolRegistry. Nil offers each step the registry's tools.
@@ -3663,7 +3664,7 @@ func NewHeardReplies() *HeardReplies
 NewHeardReplies returns an empty HeardReplies.
 
 <a name="HoldRecorder"></a>
-## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L399-L408>)
+## type [HoldRecorder](<https://github.com/AltairaLabs/PromptKit/blob/main/runtime/pipeline/stage/composition_executor.go#L400-L409>)
 
 HoldRecorder keeps the calls a composition's steps hold for approval where an approver finds them, as ApprovalGate does those of a tool loop.
 

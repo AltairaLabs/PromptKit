@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/hooks/custom-hooks.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -8,18 +8,18 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/errors.go:11",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3889",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3987"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3993",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:4091"
    ]
   },
   {
    "id": 2,
-   "claim": "hooks.Enforced in AfterCall: the hook mutated resp.Message in place and the pipeline continues with the modified response; in BeforeCall it skips the provider call and the reply is req.Replacement or the default blocked message",
+   "claim": "In AfterCall, mutate resp.Message in place and return Enforced: the pipeline continues with the modified response. In BeforeCall, Enforced skips the provider call and the reply is req.Replacement, or the default blocked message when it is empty.",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/registry.go:182",
-    "runtime/hooks/registry.go:195",
-    "runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go:108"
+    "runtime/hooks/registry.go:189",
+    "runtime/hooks/registry.go:229",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:4307"
    ]
   },
   {
@@ -27,7 +27,7 @@
    "claim": "sdk.WithProviderHook",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2290"
+    "sdk/options.go:2374"
    ]
   },
   {
@@ -35,8 +35,8 @@
    "claim": "A hook that also implements ChunkInterceptor gets OnChunk for streaming chunks",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/registry.go:212",
-    "runtime/hooks/registry.go:216"
+    "runtime/hooks/registry.go:246",
+    "runtime/hooks/registry.go:250"
    ]
   },
   {
@@ -46,7 +46,7 @@
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go:101",
     "runtime/pipeline/stage/internal/provider/stages_guardrail_outcome.go:187",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3680"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3784"
    ]
   },
   {
@@ -54,8 +54,8 @@
    "claim": "AfterExecution runs after the result is built so it can't change it; its Decision is ignored",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:753",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:948"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1028",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:802"
    ]
   },
   {
@@ -63,8 +63,8 @@
    "claim": "A denied tool BeforeExecution does not make Send return an error: the model receives an error tool result naming the reason",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:543",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:545"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:584",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:586"
    ]
   },
   {
@@ -72,7 +72,7 @@
    "claim": "sdk.WithToolHook",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2485"
+    "sdk/options.go:2569"
    ]
   },
   {
@@ -80,9 +80,9 @@
    "claim": "The registry passes the text of each successful tool result through RewriteResult before the model sees it",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/registry.go:373",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:730",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:865"
+    "runtime/hooks/registry.go:407",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:778",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:942"
    ]
   },
   {
@@ -90,7 +90,7 @@
    "claim": "Rewriters run in registration order, each on the previous output",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/registry.go:377"
+    "runtime/hooks/registry.go:411"
    ]
   },
   {
@@ -98,7 +98,7 @@
    "claim": "Rewriters see the whole text of a plain result before the size limit; the limit applies to what they return; a multimodal result is rewritten one text part at a time, media parts left; a multimodal result with no text part isn't rewritten",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1003",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1083",
     "runtime/tools/result_text.go:118"
    ]
   },
@@ -107,8 +107,8 @@
    "claim": "The model, the tool.call.completed event and AfterExecution see the rewritten result",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:735",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:753",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:783",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:802",
     "runtime/tools/result_text.go:135"
    ]
   },
@@ -117,9 +117,9 @@
    "claim": "A failed call isn't rewritten; a rewriter error fails the call: error result to the model, tool.call.failed emitted, original text not passed on",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/registry.go:380",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:731",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:989"
+    "runtime/hooks/registry.go:414",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1069",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:779"
    ]
   },
   {
@@ -137,9 +137,9 @@
    "evidence": [
     "runtime/hooks/hooks.go:56",
     "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:281",
-    "sdk/settle_client_tool.go:167",
-    "sdk/settled_tool_results.go:177",
-    "sdk/settled_tool_results.go:53"
+    "sdk/settle_client_tool.go:172",
+    "sdk/settled_tool_results.go:220",
+    "sdk/settled_tool_results.go:96"
    ]
   },
   {
@@ -147,29 +147,30 @@
    "claim": "SessionHook returns plain error; the SDK discards a returned error, so a failing session hook never blocks Open, Send or Close; the registry logs each failure at WARN with the hook's name and runs the remaining session hooks",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/registry.go:413",
-    "runtime/hooks/registry.go:417",
-    "sdk/session_hooks.go:142",
-    "sdk/session_hooks.go:149"
+    "runtime/hooks/registry.go:447",
+    "runtime/hooks/registry.go:451",
+    "sdk/session_hooks.go:152",
+    "sdk/session_hooks.go:159"
    ]
   },
   {
    "id": 17,
-   "claim": "OnSessionStart/Update/End with SessionEvent{SessionID,ConversationID,TurnIndex}",
+   "claim": "SessionHook has OnSessionStart, OnSessionUpdate and OnSessionEnd taking a SessionEvent; TurnIndex counts completed turns, and a turn held on a client tool, an approval or a composition's step counts when it completes.",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/types.go:212",
-    "sdk/conversation.go:2377",
-    "sdk/sdk.go:452"
+    "runtime/hooks/types.go:222",
+    "sdk/conversation.go:2566",
+    "sdk/response.go:349"
    ]
   },
   {
    "id": 18,
-   "claim": "OnSessionUpdate fires after each turn",
+   "claim": "OnSessionUpdate fires after each turn that ends (a held turn fires it when it completes).",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:472",
-    "sdk/conversation.go:480"
+    "sdk/conversation.go:506",
+    "sdk/conversation.go:514",
+    "sdk/conversation.go:516"
    ]
   },
   {
@@ -177,9 +178,9 @@
    "claim": "On end, turns = e.TurnIndex+1",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:480",
-    "sdk/session_hooks.go:124",
-    "sdk/session_hooks.go:156"
+    "sdk/conversation.go:514",
+    "sdk/session_hooks.go:134",
+    "sdk/session_hooks.go:166"
    ]
   },
   {
@@ -187,7 +188,7 @@
    "claim": "sdk.WithSessionHook",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2556"
+    "sdk/options.go:2640"
    ]
   },
   {
@@ -217,7 +218,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/runner.go:576",
-    "sdk/options.go:4383"
+    "sdk/options.go:4503"
    ]
   },
   {
@@ -243,7 +244,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/errors.go:11",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3987"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:4091"
    ]
   },
   {
@@ -261,7 +262,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/mock/mock.go:37",
-    "sdk/options.go:617"
+    "sdk/options.go:644"
    ]
   },
   {
@@ -269,10 +270,10 @@
    "claim": "SessionEvent.Caller is who the conversation acts for, as sdk.WithCaller set it",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/types.go:212",
-    "sdk/conversation.go:1899",
-    "sdk/sdk.go:365",
-    "sdk/session_hooks.go:157"
+    "runtime/hooks/types.go:222",
+    "sdk/conversation.go:2037",
+    "sdk/sdk.go:378",
+    "sdk/session_hooks.go:167"
    ]
   }
  ]

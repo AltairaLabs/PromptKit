@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/06-media-storage.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -40,8 +40,8 @@
    "claim": "Each listener runs on its own goroutine; lines from different handlers can appear in any order",
    "verdict": "true",
    "evidence": [
-    "runtime/events/bus.go:243",
-    "runtime/events/bus.go:559"
+    "runtime/events/bus.go:244",
+    "runtime/events/bus.go:567"
    ]
   },
   {
@@ -65,7 +65,7 @@
    "claim": "A single listener sees events in publish order",
    "verdict": "true",
    "evidence": [
-    "runtime/events/bus.go:243",
+    "runtime/events/bus.go:244",
     "runtime/events/types.go:19",
     "runtime/events/types.go:21"
    ]
@@ -92,10 +92,10 @@
    "claim": "Close waits for handlers to finish the events they were given; a second Close does nothing.",
    "verdict": "true",
    "evidence": [
-    "runtime/events/bus.go:619",
-    "sdk/conversation.go:2165",
-    "sdk/conversation.go:2194",
-    "sdk/conversation.go:2321",
+    "runtime/events/bus.go:636",
+    "sdk/conversation.go:2334",
+    "sdk/conversation.go:2363",
+    "sdk/conversation.go:2513",
     "sdk/event_bus_ref.go:68"
    ]
   },

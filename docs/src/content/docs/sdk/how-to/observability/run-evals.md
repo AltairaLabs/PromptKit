@@ -4,7 +4,7 @@ description: Score a conversation snapshot with sdk.Evaluate(), supply judges, a
 sidebar:
   order: 7
 verified:
-  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - runtime/evals/declared_groups_test.go
     - runtime/evals/handlers/audio_emotion.go
@@ -128,7 +128,7 @@ Score a conversation snapshot against the evals in a pack with `sdk.Evaluate()`.
 
    Explicit `groups` on an eval definition (`"groups": ["safety", "compliance"]`) replace the classification.
 
-4. Apply settings of your own without changing the pack. `EvalFilter` chooses among the evals the groups leave: one it returns false for does not run and has no result. `DefaultSamplePercentage` is the rate for sampled evals that name none, as `sdk.WithDefaultEvalSamplePercentage` is for a conversation:
+4. Apply settings of your own without changing the pack. `EvalFilter` chooses among the evals the groups leave: one it returns false for does not run and has no result. `DefaultSamplePercentage` is the rate for sampled evals that name none, as `sdk.WithDefaultEvalSamplePercentage` is for a conversation. A `DefaultSamplePercentage` outside 0–100 fails `Evaluate`:
 
    ```go
    everyOne := 100.0
@@ -420,7 +420,7 @@ for _, def := range missing {
 
 ## Troubleshoot
 
-- No results and no error: `Trigger`, `EvalGroups`, `enabled: false` or sampling filtered out every definition.
+- No results and no error: `Trigger`, `EvalGroups`, `EvalFilter`, `enabled: false` or sampling filtered out every definition.
 - A judge name does not resolve: the result has score 0, and `Error` and `Explanation` both name the cause. This holds for `llm_judge`, the safety judges (`toxicity`, `bias` and the others) and the RAG judges.
 - An eval stops with a timeout: `Timeout` defaults to 30 seconds per eval; raise it on `EvaluateOpts`.
 

@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/runtime/how-to/pipeline/handle-errors.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
    "claim": "A stage that returns an error ends the turn; ExecuteSync returns it with a result holding what was emitted before the failure, and a nil result only when the pipeline could not start",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1662-1686",
+    "runtime/pipeline/stage/pipeline.go:1662-1700",
     "runtime/pipeline/stage/pipeline.go:96-130"
    ]
   },
@@ -25,9 +25,9 @@
    "claim": "The provider stage emits its own error, so provider failures reach ExecuteSync callers as the provider error, not a *StageError",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1451",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:71",
-    "runtime/pipeline/stage/pipeline.go:110-111"
+    "runtime/pipeline/stage/internal/core/errors.go:198-208",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1516",
+    "runtime/pipeline/stage/pipeline.go:110-113"
    ]
   },
   {
@@ -87,7 +87,7 @@
    "claim": "ExecutionTimeout expiry fails the running stage with context.DeadlineExceeded",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/errors.go:24-30",
+    "runtime/pipeline/stage/internal/core/errors.go:27-33",
     "runtime/pipeline/stage/pipeline.go:564-590"
    ]
   },
@@ -113,7 +113,7 @@
    "claim": "StreamPipeline.Shutdown(ctx) releases in-flight executions",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1801"
+    "runtime/pipeline/stage/pipeline.go:1821"
    ]
   },
   {
@@ -121,7 +121,8 @@
    "claim": "Page snippets (send, classify, sendWithRetry, sendWithFallback, stream) compile and behave as described against mock provider",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1669-1686"
+    "runtime/pipeline/stage/pipeline.go:1217-1220",
+    "runtime/pipeline/stage/pipeline.go:1670-1700"
    ]
   }
  ]

@@ -1,104 +1,1082 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/interop/run-multi-agent-pack.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
-   "claim": "OpenMultiAgent requires an agents section with members and an entry, applies options to every agent, opens members first then the entry, and closes opened members if a later open fails",
+   "claim": "Runs an entry agent and its member agents from one pack, with agent-to-agent calls routed in process instead of over HTTP",
    "verdict": "true",
    "evidence": [
-    "sdk/multi_agent_open.go:18",
-    "sdk/multi_agent_open.go:67",
-    "sdk/multi_agent_open.go:78"
+    "sdk/local_agent_executor_impl.go:89-101",
+    "sdk/multi_agent_open.go:20-48"
    ]
   },
   {
    "id": 2,
-   "claim": "A member with state runs the workflow from that state; otherwise it runs the prompt named by its key",
+   "claim": "A pack has an agents section that names an entry and members",
    "verdict": "true",
    "evidence": [
-    "runtime/packspec/types.go:60",
-    "sdk/multi_agent_open.go:116"
+    "runtime/packspec/types.go:184-190",
+    "sdk/internal/pack/validate.go:198-214"
    ]
   },
   {
    "id": 3,
-   "claim": "Members listed in the agent's prompt tools, bare or a2a-qualified, resolve to agent tools with a required query argument",
+   "claim": "Each member key matches a prompt in the pack; a member can name a workflow state in its state field",
    "verdict": "true",
    "evidence": [
-    "sdk/agent_resolver.go:113",
-    "sdk/capability_a2a.go:91"
+    "runtime/packspec/types.go:188-190",
+    "sdk/internal/pack/validate.go:175-195",
+    "sdk/internal/pack/validate.go:216-221",
+    "sdk/multi_agent_open.go:95-99"
    ]
   },
   {
    "id": 4,
-   "claim": "MultiAgentSession Send, Entry, Members (copy), Close (errors.Join); Agent interface Send and Close",
+   "claim": "Example pack JSON: agents.entry, agents.members, and member description fields",
    "verdict": "true",
    "evidence": [
-    "sdk/multi_agent.go:11",
-    "sdk/multi_agent.go:25",
-    "sdk/multi_agent.go:30",
-    "sdk/multi_agent.go:40",
-    "sdk/multi_agent_open.go:39"
+    "runtime/packspec/types.go:184-190",
+    "runtime/packspec/types.go:39-42"
    ]
   },
   {
    "id": 5,
-   "claim": "LocalAgentExecutor is named a2a; takes {query}, returns {response}; resolves the bare member name; unknown member errors; 5 minute timeout without a deadline",
+   "claim": "A member with a state key runs the pack's workflow from that state",
    "verdict": "true",
    "evidence": [
-    "sdk/local_agent_executor.go:17",
-    "sdk/local_agent_executor_impl.go:22",
-    "sdk/local_agent_executor_impl.go:28",
-    "sdk/local_agent_executor_impl.go:73"
+    "sdk/internal/pack/validate.go:175-195",
+    "sdk/multi_agent_open.go:92-98"
    ]
   },
   {
    "id": 6,
-   "claim": "Only the entry agent receives the local executor; members open with plain options; WithA2AToolExecutor attaches a custom executor registered as a2a",
+   "claim": "Any other member runs the prompt named by its key",
    "verdict": "true",
    "evidence": [
-    "sdk/multi_agent_open.go:109",
-    "sdk/multi_agent_open.go:88",
-    "sdk/options.go:2868"
+    "sdk/multi_agent_open.go:95-99"
    ]
   },
   {
    "id": 7,
-   "claim": "The entry agent gets the LocalAgentExecutor; NewLocalAgentExecutor takes a map of Agents",
+   "claim": "The entry agent's prompt tools list members by member key or by qualified name such as a2a__refunds",
    "verdict": "true",
    "evidence": [
-    "sdk/local_agent_executor.go:12",
-    "sdk/multi_agent_open.go:106"
+    "runtime/a2a/agenttools/names.go:28-36",
+    "sdk/agent_resolver.go:99-119"
    ]
   },
   {
-   "id": "d1",
-   "claim": "Member outputs are the call outputs; LocalAgentExecutor implements AsyncToolExecutor; ExecuteAsync returns outputs, Execute the reply alone",
+   "id": 8,
+   "claim": "Members can list one another in prompt tools, and those calls run in process",
    "verdict": "true",
    "evidence": [
-    "sdk/local_agent_executor.go:3-6",
-    "sdk/local_agent_executor_impl.go:37-53",
-    "sdk/local_agent_executor_impl.go:87-98"
+    "sdk/local_agents.go:170-178",
+    "sdk/local_agents.go:181-196",
+    "sdk/local_agents_cases_test.go:139-147"
    ]
   },
   {
-   "id": "n1",
-   "claim": "A member is one tool however many skills its card lists; several skills add a line each to the description and leave the skill ID unset; a card with no skills is not offered",
+   "id": 9,
+   "claim": "Prompt field prompts.<name>.tools lists the agents the prompt may call",
    "verdict": "true",
    "evidence": [
-    "sdk/agent_resolver.go:160",
-    "sdk/agent_resolver.go:239",
-    "sdk/agent_resolver.go:248"
+    "runtime/packspec/types.go:1982-1984"
    ]
   },
   {
-   "id": "n2",
-   "claim": "MultiAgentSession.Complete completes the entry and every member that can be completed, running on_conversation_complete evals, and closes the rest; errors are joined",
+   "id": 10,
+   "claim": "sdk.OpenMultiAgent(path, opts...) returns a session and an error",
    "verdict": "true",
    "evidence": [
-    "sdk/multi_agent.go:65",
-    "sdk/multi_agent.go:79"
+    "sdk/multi_agent_open.go:20"
+   ]
+  },
+  {
+   "id": 11,
+   "claim": "sdk.WithModel option exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:614"
+   ]
+  },
+  {
+   "id": 12,
+   "claim": "The session has a Close method",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent.go:82-96"
+   ]
+  },
+  {
+   "id": 13,
+   "claim": "OpenMultiAgent applies the options to every agent, entry and members alike",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agents.go:170-190",
+    "sdk/multi_agent_open.go:26-37"
+   ]
+  },
+  {
+   "id": 14,
+   "claim": "sdk.WithA2ATools option exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:2923"
+   ]
+  },
+  {
+   "id": 15,
+   "claim": "sdk.WithA2AAgent option exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:3090"
+   ]
+  },
+  {
+   "id": 16,
+   "claim": "Remote-agent tools from WithA2ATools or WithA2AAgent keep calling remote agents, also from the entry agent; only member tools route in process",
+   "verdict": "true",
+   "evidence": [
+    "sdk/a2a_routing_executor.go:14-55",
+    "sdk/multi_agent_open.go:17-19",
+    "sdk/session_tools.go:209-223"
+   ]
+  },
+  {
+   "id": 17,
+   "claim": "OpenMultiAgent fails when the pack has no agents section, no members, or no entry",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent_open.go:70-72",
+    "sdk/multi_agent_open.go:86-88",
+    "sdk/multi_agent_test.go:23-66"
+   ]
+  },
+  {
+   "id": 18,
+   "claim": "OpenMultiAgent opens the members first and the entry last, and closes any member it opened if a later open fails",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agents.go:158-198",
+    "sdk/multi_agent_open.go:31-41"
+   ]
+  },
+  {
+   "id": 19,
+   "claim": "session.Send(ctx, message) returns a response and an error",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent_open.go:51-57"
+   ]
+  },
+  {
+   "id": 20,
+   "claim": "Response has a Text() method",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:122"
+   ]
+  },
+  {
+   "id": 21,
+   "claim": "The entry agent sees each member listed in its prompt tools as an agent tool with a required query argument",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_resolver.go:168-180",
+    "sdk/agent_resolver.go:200-214"
+   ]
+  },
+  {
+   "id": 22,
+   "claim": "When the entry agent calls a member, the SDK sends the query to that member and returns the member's reply as the tool result",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:225-232",
+    "sdk/local_agent_executor_impl.go:95-101"
+   ]
+  },
+  {
+   "id": 23,
+   "claim": "Response.Outputs() lists the files the member's tools presented during its answer",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/registry.go:997",
+    "sdk/local_agent_executor_impl.go:231",
+    "sdk/response.go:154-166"
+   ]
+  },
+  {
+   "id": 24,
+   "claim": "The entry agent's model is not told of those member-presented files",
+   "verdict": "true",
+   "evidence": [
+    "runtime/types/message.go:548-552",
+    "sdk/local_agent_executor_impl.go:231"
+   ]
+  },
+  {
+   "id": 25,
+   "claim": "Response.Cost() includes the cost of the member's model calls",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:231",
+    "sdk/response.go:225-235"
+   ]
+  },
+  {
+   "id": 26,
+   "claim": "Member cost counts toward the entry agent's MaxCostUSD, including when the call fails",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:797",
+    "sdk/local_agent_executor_impl.go:272-281",
+    "sdk/local_agent_executor_impl.go:96-100",
+    "sdk/multi_agent_calls_test.go:220-254"
+   ]
+  },
+  {
+   "id": 27,
+   "claim": "A member has its own MaxCostUSD for its own conversation",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_calls.go:241-246",
+    "sdk/conversation.go:2084-2092",
+    "sdk/conversation.go:2135-2140"
+   ]
+  },
+  {
+   "id": 28,
+   "claim": "Each call begins a conversation of its own with the member, which knows nothing of earlier calls",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_calls.go:114-147",
+    "sdk/agent_calls.go:149-165"
+   ]
+  },
+  {
+   "id": 29,
+   "claim": "The call result names the conversation in conversation_id, such as refunds-1",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_calls.go:149-165",
+    "sdk/agent_resolver.go:226-242",
+    "sdk/local_agent_executor_impl.go:225-228"
+   ]
+  },
+  {
+   "id": 30,
+   "claim": "The entry agent can give conversation_id back with its next call to continue the same conversation",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_calls.go:167-183",
+    "sdk/local_agent_executor_impl.go:89"
+   ]
+  },
+  {
+   "id": 31,
+   "claim": "Only the conversation that began it can be continued by a given conversation_id",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_calls.go:114-125",
+    "sdk/agent_calls.go:167-183",
+    "sdk/agent_calls.go:99-108"
+   ]
+  },
+  {
+   "id": 32,
+   "claim": "With a state store and a fixed sdk.WithConversationID, continuing a conversation works after a restart",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_calls.go:149-165",
+    "sdk/agent_calls.go:167-183",
+    "sdk/agent_calls.go:254-281",
+    "sdk/conversation.go:2084-2092"
+   ]
+  },
+  {
+   "id": 33,
+   "claim": "sdk.WithConversationID option exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:1141"
+   ]
+  },
+  {
+   "id": 34,
+   "claim": "Calls to one member run side by side, but calls continuing the same conversation run one after another",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_calls.go:129-133",
+    "sdk/multi_agent_calls_shared_test.go:336-350"
+   ]
+  },
+  {
+   "id": 35,
+   "claim": "session.Members() returns the member map",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent.go:33-40"
+   ]
+  },
+  {
+   "id": 36,
+   "claim": "A call's conversation has the handlers, variables and skills that session.Members()[name] has when the call is made",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_calls.go:254-295",
+    "sdk/agent_calls.go:297-318",
+    "sdk/conversation.go:2190-2200"
+   ]
+  },
+  {
+   "id": 37,
+   "claim": "Skills do not carry over to a workflow-backed member that has moved to another state",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_calls.go:279",
+    "sdk/agent_calls.go:285-295",
+    "sdk/multi_agent_calls_lifecycle_test.go:160-190"
+   ]
+  },
+  {
+   "id": 38,
+   "claim": "What is in a member's own history is not part of a call",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_calls.go:129-146",
+    "sdk/local_agent_executor_impl.go:89-95"
+   ]
+  },
+  {
+   "id": 39,
+   "claim": "sdk.WithSharedAgentConversations() option exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:3137-3142"
+   ]
+  },
+  {
+   "id": 40,
+   "claim": "With shared conversations, calls to one member wait for each other, and a member that asks a busy one is told so",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:138",
+    "sdk/local_agent_executor_impl.go:168-180",
+    "sdk/local_agents_test.go:120-121"
+   ]
+  },
+  {
+   "id": 41,
+   "claim": "When a member's tool call needs approval, the turn waits and the entry agent's response lists the call with the member's name",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go:1660-1680",
+    "sdk/local_agent_executor_impl.go:205-224"
+   ]
+  },
+  {
+   "id": 42,
+   "claim": "Response has a PendingTools() method",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:246-248"
+   ]
+  },
+  {
+   "id": 43,
+   "claim": "Pending call has an Agent field",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:277"
+   ]
+  },
+  {
+   "id": 44,
+   "claim": "Pending call has a Name field",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:256"
+   ]
+  },
+  {
+   "id": 45,
+   "claim": "Pending call has an Arguments field",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:259"
+   ]
+  },
+  {
+   "id": 46,
+   "claim": "Pending call has an ID field",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:253"
+   ]
+  },
+  {
+   "id": 47,
+   "claim": "session.ResolveTool(ctx, id) exists and returns two values",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent.go:44-46"
+   ]
+  },
+  {
+   "id": 48,
+   "claim": "session.RejectTool exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent.go:60-67"
+   ]
+  },
+  {
+   "id": 49,
+   "claim": "session.Continue(ctx) returns a response and an error",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent.go:70-76"
+   ]
+  },
+  {
+   "id": 50,
+   "claim": "ResolveTool runs the call in the member's conversation",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_approvals.go:533-562",
+    "sdk/agent_approvals.go:575-604",
+    "sdk/conversation_tools.go:642-646"
+   ]
+  },
+  {
+   "id": 51,
+   "claim": "Continue has the member go on, and asks the entry agent's model once every member is done",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_approvals.go:681-707",
+    "sdk/conversation_tools.go:849-891"
+   ]
+  },
+  {
+   "id": 52,
+   "claim": "Continue returns with a further member approval in PendingTools(), so the caller must loop",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_approvals.go:697-705",
+    "sdk/agent_approvals.go:725-734",
+    "sdk/agent_approvals_test.go:183-215"
+   ]
+  },
+  {
+   "id": 53,
+   "claim": "sdk.WithPendingStore option exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:1115"
+   ]
+  },
+  {
+   "id": 54,
+   "claim": "With a pending store, a state store and a fixed conversation ID, another process can resolve and continue",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_approvals.go:381-415",
+    "sdk/agent_approvals_steps_test.go:42-91",
+    "sdk/agent_approvals_test.go:183-215"
+   ]
+  },
+  {
+   "id": 55,
+   "claim": "The process that decides a call must be the one that calls Continue",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_approvals.go:609-623",
+    "sdk/agent_approvals.go:793-804",
+    "sdk/conversation_tools.go:849"
+   ]
+  },
+  {
+   "id": 56,
+   "claim": "A new message gives up the turn and what the members wait for with it",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_approvals.go:645-669",
+    "sdk/client_tools.go:1167-1169"
+   ]
+  },
+  {
+   "id": 57,
+   "claim": "When a member asked another member that needs approval, both wait and the decision is made in the same place; call.Agent is then a path such as billing/refunds",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_approvals_nested_test.go:195",
+    "sdk/conversation.go:1660-1680"
+   ]
+  },
+  {
+   "id": 58,
+   "claim": "While a member waits, other calls of the same round to that conversation fail",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:157-160"
+   ]
+  },
+  {
+   "id": 59,
+   "claim": "What the member has cost while waiting is counted once it is done",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_approvals.go:946-950",
+    "sdk/multi_agent_calls_shared_test.go:203-240"
+   ]
+  },
+  {
+   "id": 60,
+   "claim": "OpenDuplex exists and opens a realtime conversation",
+   "verdict": "true",
+   "evidence": [
+    "sdk/sdk.go:154"
+   ]
+  },
+  {
+   "id": 61,
+   "claim": "LocalAgentExecutor is a type",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor.go:15"
+   ]
+  },
+  {
+   "id": 62,
+   "claim": "In a realtime conversation with a custom LocalAgentExecutor, a call to an agent that needs approval fails",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:807-826",
+    "sdk/agent_approvals_races_test.go:377-420",
+    "sdk/local_agent_executor_impl.go:129-130",
+    "sdk/local_agent_executor_impl.go:205-211"
+   ]
+  },
+  {
+   "id": 63,
+   "claim": "A member whose tool call waits for a client (client tools) fails its call",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:205-211",
+    "sdk/multi_agent_calls_test.go:328-346"
+   ]
+  },
+  {
+   "id": 64,
+   "claim": "A member is one tool however many skills its card lists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_resolver.go:142-182"
+   ]
+  },
+  {
+   "id": 65,
+   "claim": "A card with several skills adds a line per skill to the tool description and leaves the skill ID unset",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_resolver.go:269-303"
+   ]
+  },
+  {
+   "id": 66,
+   "claim": "A member whose card lists no skills is not offered as a tool",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_resolver.go:161-163"
+   ]
+  },
+  {
+   "id": 67,
+   "claim": "sdk.WithLocalAgents() option exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agents.go:28-33"
+   ]
+  },
+  {
+   "id": 68,
+   "claim": "WithLocalAgents opens the pack's agents for Open, OpenComposition or OpenWorkflow, without an entry agent",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agents.go:129-154",
+    "sdk/local_agents.go:14-33",
+    "sdk/local_agents_test.go:64-103"
+   ]
+  },
+  {
+   "id": 69,
+   "claim": "sdk.OpenComposition(path, name, opts...) returns a conversation and an error",
+   "verdict": "true",
+   "evidence": [
+    "sdk/sdk.go:1561"
+   ]
+  },
+  {
+   "id": 70,
+   "claim": "Closing the composition conversation also closes the agents",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go:2540",
+    "sdk/local_agents.go:47-127"
+   ]
+  },
+  {
+   "id": 71,
+   "claim": "conv.Agents() returns a map keyed by agent name",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agents.go:204-209"
+   ]
+  },
+  {
+   "id": 72,
+   "claim": "An agent in the map can be asserted to *sdk.Conversation",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agents.go:204",
+    "sdk/multi_agent_open.go:95-100"
+   ]
+  },
+  {
+   "id": 73,
+   "claim": "Conversation has an OnTool method",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go:44"
+   ]
+  },
+  {
+   "id": 74,
+   "claim": "Any prompt that lists an agent in its tools can ask it: a conversation, a workflow state, an agent step, a team member, or an agent's own prompt",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_approvals_steps_test.go:21-39",
+    "sdk/local_agents_test.go:164-189",
+    "sdk/local_agents_test.go:64-103"
+   ]
+  },
+  {
+   "id": 75,
+   "claim": "Each step and team member has conversations of its own with the agents it asks, unless WithSharedAgentConversations is set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_held.go:472",
+    "sdk/agent_calls.go:99-108",
+    "sdk/local_agents_test.go:188"
+   ]
+  },
+  {
+   "id": 76,
+   "claim": "When an agent needs an approval, the agent that asked it waits",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:127-130",
+    "sdk/local_agent_executor_impl.go:205-224"
+   ]
+  },
+  {
+   "id": 77,
+   "claim": "A composition pauses when an agent needs approval",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_approvals.go:417-441",
+    "sdk/agent_approvals_steps_test.go:42-91"
+   ]
+  },
+  {
+   "id": 78,
+   "claim": "resp.PendingTools() lists the agent's call with Agent, Step, and in a team Member fields",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_approvals.go:433-435",
+    "sdk/response.go:267-277"
+   ]
+  },
+  {
+   "id": 79,
+   "claim": "The call is decided on the conversation with ResolveTool or RejectTool, then Continue is called",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_approvals_steps_test.go:93-105",
+    "sdk/conversation_tools.go:642-646",
+    "sdk/conversation_tools.go:849"
+   ]
+  },
+  {
+   "id": 80,
+   "claim": "Steps or members that have their answer go on, and the others keep waiting",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_approvals.go:793-827",
+    "sdk/agent_approvals_steps_test.go:107-127"
+   ]
+  },
+  {
+   "id": 81,
+   "claim": "Another process can decide with a state store, a pending store and a fixed conversation ID",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_approvals_steps_test.go:55-91"
+   ]
+  },
+  {
+   "id": 82,
+   "claim": "In a team, the decision is made on the conversation and not on the team's board",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_approvals.go:433-435",
+    "sdk/agent_approvals_steps_test.go:129-175"
+   ]
+  },
+  {
+   "id": 83,
+   "claim": "A call to an agent that is approved on the board asks the agent anew",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_held.go:468-489"
+   ]
+  },
+  {
+   "id": 84,
+   "claim": "sdk.WithLimits option exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:1736"
+   ]
+  },
+  {
+   "id": 85,
+   "claim": "limits.Limits is a type",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:56",
+    "sdk/limits.go:15"
+   ]
+  },
+  {
+   "id": 86,
+   "claim": "Limits has an AgentDepth field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:87"
+   ]
+  },
+  {
+   "id": 87,
+   "claim": "Limits has an AgentConcurrency field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:92"
+   ]
+  },
+  {
+   "id": 88,
+   "claim": "AgentDepth defaults to 3",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:144",
+    "runtime/limits/limits.go:39"
+   ]
+  },
+  {
+   "id": 89,
+   "claim": "AgentConcurrency defaults to 4",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:148-149",
+    "runtime/limits/limits.go:40"
+   ]
+  },
+  {
+   "id": 90,
+   "claim": "A call past the depth limit fails, and the model that made it is told why",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:122-126",
+    "sdk/local_agents.go:259-265",
+    "sdk/local_agents_test.go:116-118"
+   ]
+  },
+  {
+   "id": 91,
+   "claim": "A call over the concurrency limit waits, and that wait does not count toward the call's own timeout",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/registry.go:868-891",
+    "sdk/local_agent_executor_impl.go:182-191",
+    "sdk/local_agents.go:229-241",
+    "sdk/local_agents_cases_test.go:313-338"
+   ]
+  },
+  {
+   "id": 92,
+   "claim": "When an agent made the call, the wait counts toward the timeout of the call that agent is answering",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/registry.go:880-891",
+    "sdk/local_agent_executor_impl.go:84-87",
+    "sdk/local_agents.go:229-241"
+   ]
+  },
+  {
+   "id": 93,
+   "claim": "MaxCostUSD counts an agent's cost and that of the agents it asked toward its caller's",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:219-231",
+    "sdk/multi_agent_calls_test.go:220-228",
+    "sdk/response.go:225-235"
+   ]
+  },
+  {
+   "id": 94,
+   "claim": "sdk.WithA2AToolExecutor option exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:2951"
+   ]
+  },
+  {
+   "id": 95,
+   "claim": "A host executor set with WithA2AToolExecutor receives the calls agents make to one another",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agents.go:170-178",
+    "sdk/local_agents_cases_test.go:157-167",
+    "sdk/session_tools.go:209-223"
+   ]
+  },
+  {
+   "id": 96,
+   "claim": "Send(ctx, message, opts...) returns the entry agent's *Response",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent_open.go:51-57"
+   ]
+  },
+  {
+   "id": 97,
+   "claim": "Entry() returns the entry Agent",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent.go:28-31"
+   ]
+  },
+  {
+   "id": 98,
+   "claim": "ResolveTool(ctx, id), RejectTool(ctx, id, reason) and Continue(ctx) are the methods for deciding approvals",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent.go:44",
+    "sdk/multi_agent.go:61",
+    "sdk/multi_agent.go:70"
+   ]
+  },
+  {
+   "id": 99,
+   "claim": "Members() returns a copy of the member map without the entry",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent.go:33-40",
+    "sdk/multi_agent_open.go:42-46"
+   ]
+  },
+  {
+   "id": 100,
+   "claim": "Close() closes the entry and every member, and joins close errors with errors.Join",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent.go:82-96"
+   ]
+  },
+  {
+   "id": 101,
+   "claim": "Complete() completes the conversations the calls used, so their on_conversation_complete evals run, and closes the rest",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent.go:104-135"
+   ]
+  },
+  {
+   "id": 102,
+   "claim": "on_conversation_complete is a registered eval hook name",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/runner.go:215",
+    "runtime/evals/types.go:56"
+   ]
+  },
+  {
+   "id": 103,
+   "claim": "Agent is an interface with Send(ctx, message, opts...) and Close()",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent.go:13-16"
+   ]
+  },
+  {
+   "id": 104,
+   "claim": "A single-prompt agent is a *Conversation and a state-backed agent is a *WorkflowConversation",
+   "verdict": "true",
+   "evidence": [
+    "sdk/multi_agent_open.go:95-100",
+    "sdk/workflow.go:120"
+   ]
+  },
+  {
+   "id": 105,
+   "claim": "LocalAgentExecutor implements tools.Executor and tools.AsyncToolExecutor under the name a2a",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor.go:3-8",
+    "sdk/local_agent_executor.go:49-52",
+    "sdk/local_agent_executor_impl.go:28-48"
+   ]
+  },
+  {
+   "id": 106,
+   "claim": "A call carries a query argument, with an optional conversation_id to continue an earlier conversation",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:50-54"
+   ]
+  },
+  {
+   "id": 107,
+   "claim": "The executor returns {\"response\": ..., \"conversation_id\": ...}",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_resolver.go:30-32",
+    "sdk/local_agent_executor_impl.go:225-232"
+   ]
+  },
+  {
+   "id": 108,
+   "claim": "ExecuteCallAsync returns the files the member's tools presented as outputs, and the cost of the calls",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:229-232",
+    "sdk/local_agent_executor_impl.go:56-67"
+   ]
+  },
+  {
+   "id": 109,
+   "claim": "Execute returns the member's reply alone",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:26-38"
+   ]
+  },
+  {
+   "id": 110,
+   "claim": "ShareConversations option exists on the executor",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor.go:39-44"
+   ]
+  },
+  {
+   "id": 111,
+   "claim": "With ShareConversations, every call goes on with the member's own conversation",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor.go:41-44",
+    "sdk/local_agent_executor_impl.go:138-139"
+   ]
+  },
+  {
+   "id": 112,
+   "claim": "An Agent of a type of your own always uses its own conversation",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_calls.go:229-249",
+    "sdk/local_agent_executor_impl.go:131-133"
+   ]
+  },
+  {
+   "id": 113,
+   "claim": "The executor finds the member by the bare name at the end of the qualified tool name, so a2a__refunds reaches refunds",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/types.go:74-80",
+    "sdk/local_agent_executor_impl.go:15-20",
+    "sdk/local_agent_executor_impl.go:75-82"
+   ]
+  },
+  {
+   "id": 114,
+   "claim": "An unknown member name returns an error to the model",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:79-82"
+   ]
+  },
+  {
+   "id": 115,
+   "claim": "A call has the timeout of any tool, 30 seconds by default",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/registry.go:29",
+    "runtime/tools/registry.go:745-750"
+   ]
+  },
+  {
+   "id": 116,
+   "claim": "tools.WithDefaultTimeout option exists and sets another tool timeout",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/registry.go:50-55"
+   ]
+  },
+  {
+   "id": 117,
+   "claim": "The call timeout covers the calls the member makes in turn",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/registry.go:880-891",
+    "sdk/local_agent_executor_impl.go:84-87"
+   ]
+  },
+  {
+   "id": 118,
+   "claim": "A call made on the executor with no deadline gets five minutes",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:22-24",
+    "sdk/local_agent_executor_impl.go:283-289"
+   ]
+  },
+  {
+   "id": 119,
+   "claim": "An executor made by the user has no limit on depth or on how many calls run at once",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor.go:25-28",
+    "sdk/local_agents.go:160-164",
+    "sdk/local_agents.go:211-265"
+   ]
+  },
+  {
+   "id": 120,
+   "claim": "sdk.NewLocalAgentExecutor(members) exists and sdk.WithA2AToolExecutor accepts it",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor.go:25-28",
+    "sdk/options.go:2951"
+   ]
+  },
+  {
+   "id": 121,
+   "claim": "members is a map[string]sdk.Agent",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor.go:26"
    ]
   }
  ]

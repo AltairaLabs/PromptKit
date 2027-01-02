@@ -4,7 +4,7 @@ description: Run a tool as an external subprocess in any language that reads and
 sidebar:
   order: 16
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - runtime/tools/exec_executor.go
     - runtime/tools/registry.go
@@ -70,7 +70,7 @@ sentiment = "positive" if score > 0.5 else "negative"
 print(json.dumps({"result": {"sentiment": sentiment, "score": score}}))
 ```
 
-The request is `{"args": {"text": "This product is amazing!"}}`. Return `{"result": ...}` on success or `{"error": "model not loaded"}` on failure. The runtime reports an error response, a non-zero exit or invalid JSON to the model as a tool error.
+The request is `{"args": {"text": "This product is amazing!"}}`. A call made in a [composition's step](/reference/compositions/#keys) also carries `step_attempt` and `call_key` next to `args`; the [exec protocol](/sdk/reference/exec-protocol/) describes them. Return `{"result": ...}` on success or `{"error": "model not loaded"}` on failure. The runtime reports an error response, a non-zero exit or invalid JSON to the model as a tool error.
 
 ## 3. Bind the script in RuntimeConfig
 

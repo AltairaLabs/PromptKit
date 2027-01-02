@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/reference/checks.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": "c1",
@@ -16,9 +16,9 @@
    "claim": "sentence_count takes an optional positive max (max_sentences normalizes to it); a reply within it scores 1 and a longer one max / count; a guardrail blocks and does not truncate",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/param_names.go:434",
+    "runtime/evals/handlers/param_names.go:435",
     "runtime/evals/handlers/sentence_count.go:14-61",
-    "runtime/hooks/guardrails/adapter.go:644-671"
+    "runtime/hooks/guardrails/adapter.go:683-710"
    ]
   },
   {
@@ -46,7 +46,7 @@
    "evidence": [
     "runtime/evals/handlers/json_path.go:35-37",
     "runtime/evals/handlers/json_path.go:77-80",
-    "runtime/evals/handlers/param_names.go:134-138"
+    "runtime/evals/handlers/param_names.go:135-139"
    ]
   },
   {
@@ -72,7 +72,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/evals/handlers/tool_call_chain.go:10-23",
-    "runtime/evals/handlers/tool_call_views.go:199-216"
+    "runtime/evals/handlers/tool_call_views.go:222-239"
    ]
   },
   {
@@ -80,16 +80,18 @@
    "claim": "tool_result_includes/matches/has_media/media_type use param tool (not tool_name); tool_result_media_type uses mime_type; includes/matches have occurrence default 1",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/param_names.go:195-202",
-    "runtime/evals/handlers/tool_result_media.go:147-200"
+    "runtime/evals/handlers/param_names.go:196-203",
+    "runtime/evals/handlers/tool_result_media.go:148-201"
    ]
   },
   {
    "id": "c18",
-   "claim": "tool_calls_with_args params: tool_name, expected_args, args_match, result_includes, result_matches, no_error",
-   "verdict": "false",
+   "claim": "tool_calls_with_args params: tool_name, expected_args, args_match, result_includes, result_matches, no_error, which (last)",
+   "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/tool_calls_with_args.go:26-31"
+    "runtime/evals/handlers/param_names.go:212-214",
+    "runtime/evals/handlers/tool_call_views.go:88-102",
+    "runtime/evals/handlers/tool_calls_with_args.go:33-44"
    ]
   },
   {
@@ -189,7 +191,7 @@
    "evidence": [
     "runtime/evals/handlers/topic_policy.go:273-292",
     "runtime/evals/wrappers.go:270-284",
-    "runtime/hooks/guardrails/adapter.go:676-687"
+    "runtime/hooks/guardrails/adapter.go:715-726"
    ]
   },
   {
@@ -199,7 +201,7 @@
    "evidence": [
     "runtime/evals/handlers/topic_policy.go:111-121",
     "runtime/evals/handlers/topic_policy.go:382-385",
-    "runtime/types/message.go:617-619"
+    "runtime/types/message.go:816-818"
    ]
   },
   {
@@ -246,8 +248,8 @@
    "claim": "llm_judge accepts params criteria, rubric, system_prompt, provider and extra; model is rejected with an error result",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/llm_judge.go:218-232",
-    "runtime/evals/handlers/llm_judge.go:267-276"
+    "runtime/evals/handlers/llm_judge.go:221-235",
+    "runtime/evals/handlers/llm_judge.go:270-279"
    ]
   },
   {
@@ -256,7 +258,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/guardrails/factory.go:192-197",
-    "sdk/sdk.go:1772"
+    "sdk/sdk.go:1876"
    ]
   },
   {
@@ -290,7 +292,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/hooks/guardrails/factory.go:319-347",
-    "sdk/sdk.go:1772"
+    "sdk/sdk.go:1876"
    ]
   },
   {
@@ -341,8 +343,8 @@
    "claim": "guardrail_triggered param is validator_type (alias validator); should_trigger default true; triggered = score < 1.0; direction filter",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/guardrail_triggered.go:195-201",
-    "runtime/evals/handlers/param_names.go:241-243"
+    "runtime/evals/handlers/guardrail_triggered.go:196-202",
+    "runtime/evals/handlers/param_names.go:242-244"
    ]
   },
   {
@@ -412,7 +414,7 @@
    "claim": "threshold params are rejected by eval handlers with an error result; tool_exec and topic_policy reject at load",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/llm_judge.go:295-303"
+    "runtime/evals/handlers/llm_judge.go:298-306"
    ]
   },
   {
@@ -420,7 +422,7 @@
    "claim": "Every built-in handler lists its params (ParamNamer); an unknown param is rejected at load by ValidateEvalTypes, guardrail construction and inside wrapper eval_params; min_score and max_score are never unknown; guardrails also accept direction and message; exec evals are never checked; the error names the valid params",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/param_names.go:92",
+    "runtime/evals/handlers/param_names.go:93",
     "runtime/evals/params.go:21-68",
     "runtime/evals/registry.go:89-103",
     "runtime/evals/wrappers.go:605-626"
@@ -432,7 +434,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/judge_defaults.go:27-63",
-    "runtime/evals/handlers/llm_judge.go:70-76"
+    "runtime/evals/handlers/llm_judge.go:71-77"
    ]
   },
   {

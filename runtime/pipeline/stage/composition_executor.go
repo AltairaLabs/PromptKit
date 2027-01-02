@@ -246,9 +246,10 @@ type CompositionExecutorDeps struct {
 	// ToolCatalog, when set, is the session's tool catalog (runtime/toolset).
 	// Each prompt and agent step is then offered, and may call, only the
 	// tools toolset.ComputeStep computes for it: the names on the step's
-	// tools list that its prompt's tools list selects (the session's MCP
-	// tools among them, SessionMCPToolsSource), and each capability's
-	// OfferInStep. A step with no tools list is offered nothing. ToolRegistry's
+	// tools list, whether or not its prompt's tools list has them (the
+	// session's MCP tools among them, SessionMCPToolsSource), and each
+	// capability's OfferInStep. An agent step with no tools list has its
+	// prompt's, and one with an empty list is offered nothing. ToolRegistry's
 	// executors run them, ahead of the catalog's. A tool step whose tool the
 	// catalog or the session's MCP tools hold runs on that definition; any
 	// other runs on ToolRegistry. Nil offers each step the registry's tools.

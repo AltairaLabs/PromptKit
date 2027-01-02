@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/08-tts-integration.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -44,9 +44,9 @@
    "claim": "sdk.Open, Send, Response.Text",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:399",
-    "sdk/response.go:114",
-    "sdk/sdk.go:93"
+    "sdk/conversation.go:430",
+    "sdk/response.go:122",
+    "sdk/sdk.go:96"
    ]
   },
   {
@@ -54,7 +54,7 @@
    "claim": "VADModeConfig Voice and Speed feed the TTS stage",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3797"
+    "sdk/options.go:3892"
    ]
   }
  ]

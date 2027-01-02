@@ -4,7 +4,7 @@ description: Give the model Go functions to call with OnTool, custom executors a
 sidebar:
   order: 3
 verified:
-  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - runtime/pipeline/stage/internal/provider/tool_call_rate.go
     - runtime/pipeline/types.go
@@ -348,6 +348,7 @@ The reply uses the value your handler returned.
 ## Related
 
 - [Act for a caller](/sdk/how-to/tools/act-for-a-caller/): `OnToolCall`, `OnToolAsyncCall` and `A2ACallerOpener`
+- [Compositions](/reference/compositions/#keys): `ToolCall.StepAttempt` and `ToolCall.CallKey` name a composition's attempt and call
 - [Override capability tool definitions](/sdk/how-to/tools/override-capability-tools/): patch the descriptors the conversation offers
 - [HTTP tools](/sdk/how-to/tools/http-tools/): builder API for HTTP tool handlers
 - [Exec tools](/sdk/how-to/tools/exec-tools/): bind tools to external subprocesses

@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/reference/exec-protocol.md",
- "commit": "a1999de06a05b552f7cf9feb68df56fbec6e8a9c",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": "c1",
@@ -25,9 +25,9 @@
    "claim": "Assertion fails on error then checks min/max, default min 1.0; guardrail triggers via ScoreThresholds.Triggered (nil score, below min default 1.0, above max).",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/wrappers.go:191-203",
-    "runtime/evals/wrappers.go:336-351",
-    "runtime/hooks/guardrails/adapter.go:432"
+    "runtime/evals/wrappers.go:245-257",
+    "runtime/evals/wrappers.go:390-405",
+    "runtime/hooks/guardrails/adapter.go:503"
    ]
   },
   {
@@ -35,8 +35,8 @@
    "claim": "Hook envelope fields are tagged; payload structs have no json tags so Go field names are used; ProviderRequest includes TurnIndex, Prompt, Replacement; ToolRequest includes Declaration.",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/types.go:73",
-    "runtime/hooks/types.go:93"
+    "runtime/hooks/types.go:107",
+    "runtime/hooks/types.go:87"
    ]
   },
   {
@@ -75,13 +75,14 @@
   },
   {
    "id": "c17",
-   "claim": "enforced applies to provider hooks only; on before_call, metadata.replacement supplies the assistant text returned in place of the blocked call.",
+   "claim": "enforced applies to provider hooks only; on before_call, metadata.replacement is the assistant text returned in place of the blocked call.",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/registry.go:159",
-    "runtime/hooks/registry.go:174",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3659",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3869"
+    "runtime/hooks/exec_hooks.go:159",
+    "runtime/hooks/registry.go:160",
+    "runtime/hooks/registry.go:189",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:4090",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:4307"
    ]
   },
   {
@@ -98,9 +99,9 @@
    "claim": "Server tool process restarts on the next call after exit; in-flight calls fail with exit status and stderr.",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/server_executor.go:125-148",
-    "runtime/tools/server_executor.go:273-294",
-    "runtime/tools/server_executor.go:345-356"
+    "runtime/tools/server_executor.go:132-155",
+    "runtime/tools/server_executor.go:280-301",
+    "runtime/tools/server_executor.go:351-362"
    ]
   },
   {
@@ -108,7 +109,7 @@
    "claim": "stderr is not forwarded to the runtime logger; it is appended to the error message on failure.",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/exec_executor.go:124"
+    "runtime/tools/exec_executor.go:147"
    ]
   },
   {
@@ -116,9 +117,9 @@
    "claim": "Server mode is line-delimited, max 10 MB per line, one process per tool started lazily, concurrent calls matched by id.",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/server_executor.go:125-148",
-    "runtime/tools/server_executor.go:224-261",
-    "runtime/tools/server_executor.go:23-24"
+    "runtime/tools/server_executor.go:132-155",
+    "runtime/tools/server_executor.go:23-24",
+    "runtime/tools/server_executor.go:231-268"
    ]
   },
   {
@@ -126,8 +127,8 @@
    "claim": "A JSON-RPC response with neither result nor error returns null; an invalid line fails pending calls; an unmatched id is dropped.",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/server_executor.go:243-261",
-    "runtime/tools/server_executor.go:373-392"
+    "runtime/tools/server_executor.go:250-268",
+    "runtime/tools/server_executor.go:379-398"
    ]
   },
   {
@@ -136,9 +137,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/exec_handler.go:225-233",
-    "runtime/hooks/sandbox/direct/direct.go:93-130",
-    "runtime/tools/exec_executor.go:163-173",
-    "runtime/tools/server_executor.go:189-196"
+    "runtime/hooks/sandbox/direct/direct.go:95-132",
+    "runtime/tools/exec_executor.go:186-196",
+    "runtime/tools/server_executor.go:196-203"
    ]
   },
   {
@@ -158,7 +159,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/exec_handler.go:106-108",
-    "runtime/evals/runner.go:347-361"
+    "runtime/evals/runner.go:463-477"
    ]
   },
   {
@@ -166,8 +167,8 @@
    "claim": "Tool response: error checked first, then result, else raw stdout is returned.",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/exec_executor.go:107",
-    "runtime/tools/exec_executor.go:81"
+    "runtime/tools/exec_executor.go:130",
+    "runtime/tools/exec_executor.go:97"
    ]
   },
   {
@@ -190,7 +191,7 @@
     "runtime/evals/handlers/exec_handler.go:85",
     "runtime/evals/handlers/exec_handler_test.go:326",
     "runtime/types/caller.go:13",
-    "sdk/options.go:2372"
+    "sdk/options.go:2626"
    ]
   }
  ]

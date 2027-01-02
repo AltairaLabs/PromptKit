@@ -1,15 +1,1300 @@
 {
  "page": "docs/src/content/docs/reference/upgrade-notes.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
+  {
+   "id": 9001,
+   "claim": "types.MessageToolCall has a MadeBy field naming the step that made the call",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_run.go:1225",
+    "runtime/types/message.go:397",
+    "runtime/types/message.go:533"
+   ]
+  },
+  {
+   "id": 9002,
+   "claim": "In a team, MadeBy carries the member and the ID that posts cite the call by",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_run.go:1225",
+    "runtime/types/message.go:397"
+   ]
+  },
+  {
+   "id": 9003,
+   "claim": "ToolCallRecord of a paused composition call has MadeBy",
+   "verdict": "true",
+   "evidence": [
+    "runtime/types/tool_call_record.go:44"
+   ]
+  },
+  {
+   "id": 9004,
+   "claim": "A team member calling team__wait in a round where another call fails goes on and is told of the failure",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_member.go:615",
+    "runtime/pipeline/stage/composition_team_member.go:648"
+   ]
+  },
+  {
+   "id": 9005,
+   "claim": "Each call to a member agent of OpenMultiAgent begins a new conversation with the member's handlers and variables",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_calls.go:114",
+    "sdk/local_agent_executor.go:5",
+    "sdk/local_agents.go:13"
+   ]
+  },
+  {
+   "id": 9006,
+   "claim": "The result of a member agent call has a conversation_id field",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:205",
+    "sdk/local_agent_executor_impl.go:53"
+   ]
+  },
+  {
+   "id": 9007,
+   "claim": "sdk.WithSharedAgentConversations() keeps one conversation per member",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agents.go:165",
+    "sdk/options.go:3137"
+   ]
+  },
+  {
+   "id": 9008,
+   "claim": "LocalAgentExecutor has a ShareConversations() method",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor.go:41"
+   ]
+  },
+  {
+   "id": 9009,
+   "claim": "`session.Members()[\"name\"].(*sdk.Conversation).Messages(ctx)` no longer has what was said in calls",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go:1977",
+    "sdk/multi_agent.go:13",
+    "sdk/multi_agent.go:34"
+   ]
+  },
+  {
+   "id": 9010,
+   "claim": "Each member call's messages are stored under <conversation>/<conversation_id>",
+   "verdict": "true",
+   "evidence": [
+    "sdk/agent_calls.go:102",
+    "sdk/agent_calls.go:129",
+    "sdk/agent_calls.go:150"
+   ]
+  },
+  {
+   "id": 9011,
+   "claim": "With sdk.WithConversationID a member's own conversation is stored under <id>/<member>-0",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agents.go:188",
+    "sdk/multi_agent_open.go:31"
+   ]
+  },
+  {
+   "id": 9012,
+   "claim": "Member model-call cost is reported in the entry agent's Response.Cost()",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/types.go:637",
+    "sdk/local_agent_executor_impl.go:231",
+    "sdk/response.go:94"
+   ]
+  },
+  {
+   "id": 9013,
+   "claim": "Member model-call cost counts toward the entry agent's MaxCostUSD",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:41",
+    "runtime/tools/types.go:630"
+   ]
+  },
+  {
+   "id": 9014,
+   "claim": "A member's approval-waiting tool call appears in the entry agent's Response.PendingTools()",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:205",
+    "sdk/response.go:272"
+   ]
+  },
+  {
+   "id": 9015,
+   "claim": "The pending tool carries the member's name in its Agent field",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:277"
+   ]
+  },
+  {
+   "id": 9016,
+   "claim": "When another member asked the call, Agent holds a path such as billing/refunds",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:274"
+   ]
+  },
+  {
+   "id": 9017,
+   "claim": "A member whose tool call waits for a client fails its call",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor_impl.go:205"
+   ]
+  },
+  {
+   "id": 9018,
+   "claim": "A member whose prompt lists other members or the entry agent calls them in-process, at most three deep",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:39",
+    "sdk/local_agents.go:15",
+    "sdk/local_agents.go:261",
+    "sdk/multi_agent_open.go:46"
+   ]
+  },
+  {
+   "id": 9019,
+   "claim": "sdk.WithAgentEndpoints sets endpoints for member calls",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agents.go:176",
+    "sdk/options.go:3126"
+   ]
+  },
+  {
+   "id": 9020,
+   "claim": "sdk.WithA2AToolExecutor sets the executor that member calls go to",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agents.go:176",
+    "sdk/options.go:2951"
+   ]
+  },
+  {
+   "id": 9021,
+   "claim": "At most four calls from the entry agent to members run at once",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:40",
+    "sdk/local_agent_executor.go:32"
+   ]
+  },
+  {
+   "id": 9022,
+   "claim": "At most four more calls run at each depth below the entry agent",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:88",
+    "sdk/local_agent_executor.go:32"
+   ]
+  },
+  {
+   "id": 9023,
+   "claim": "sdk.WithLimits accepts AgentConcurrency and AgentDepth fields",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:87",
+    "runtime/limits/limits.go:92",
+    "sdk/limits.go:15"
+   ]
+  },
+  {
+   "id": 9024,
+   "claim": "A LocalAgentExecutor of one's own has neither the concurrency nor the depth limit",
+   "verdict": "true",
+   "evidence": [
+    "sdk/local_agent_executor.go:26",
+    "sdk/local_agent_executor.go:32"
+   ]
+  },
+  {
+   "id": 9025,
+   "claim": "tools.ToolExecutionResult has a Cost field that an executor can set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/types.go:637"
+   ]
+  },
+  {
+   "id": 9026,
+   "claim": "Conversation.Fork keeps MCP servers and capabilities until the original and every fork have closed",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go:2078"
+   ]
+  },
+  {
+   "id": 9027,
+   "claim": "Continue, Resume and ResumeStream can be called again after a failed or cancelled turn",
+   "verdict": "true",
+   "evidence": [
+    "sdk/client_tools.go:465",
+    "sdk/client_tools.go:528",
+    "sdk/continue_again_test.go:49",
+    "sdk/conversation_tools.go:830"
+   ]
+  },
+  {
+   "id": 9028,
+   "claim": "Continue returns the error 'no resolved tools to continue with' when there are no answers to continue with",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go:863",
+    "sdk/settled_tool_results.go:284"
+   ]
+  },
+  {
+   "id": 9029,
+   "claim": "The first answer to a held call stays when it is answered again",
+   "verdict": "true",
+   "evidence": [
+    "sdk/client_tools.go:1224",
+    "sdk/continue_again_cases_test.go:176",
+    "sdk/continue_again_cases_test.go:195"
+   ]
+  },
+  {
+   "id": 9030,
+   "claim": "A retry after a partial streamed reply keeps the partial reply in history marked as interrupted, and the model does not see it",
+   "verdict": "true",
+   "evidence": [
+    "sdk/client_tools.go:1125",
+    "sdk/continue_again_cases_test.go:84"
+   ]
+  },
+  {
+   "id": 9031,
+   "claim": "sdk.WithMessageLog exists",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:1821"
+   ]
+  },
+  {
+   "id": 9032,
+   "claim": "A turn that reached its round limit gets a new set of rounds when Continue goes on",
+   "verdict": "unverified",
+   "evidence": [
+    "sdk/continue_again_test.go:205",
+    "sdk/settled_tool_results.go:284"
+   ]
+  },
+  {
+   "id": 9033,
+   "claim": "Cancelling a turn while its tools run returns an error that matches the context's error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/pipeline.go:1688",
+    "sdk/composition_step_executor_test.go:891",
+    "sdk/continue_again_cases_test.go:233"
+   ]
+  },
+  {
+   "id": 9034,
+   "claim": "Cancelling a round in which another call waits for approval stores the whole round and the response lists that call",
+   "verdict": "true",
+   "evidence": [
+    "sdk/continue_again_test.go:160"
+   ]
+  },
+  {
+   "id": 9035,
+   "claim": "ExecuteSync on a pipeline cancelled before a reply returns an error matching the context's error and cause",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/pipeline.go:1670",
+    "runtime/pipeline/stage/pipeline.go:1694"
+   ]
+  },
+  {
+   "id": 9036,
+   "claim": "Judged guardrails that are neighbors now run concurrently, and the first failing in prompt order blocks the turn",
+   "verdict": "true",
+   "evidence": [
+    "runtime/hooks/concurrent.go:24",
+    "runtime/hooks/concurrent.go:56",
+    "runtime/hooks/guardrails/adapter.go:231"
+   ]
+  },
+  {
+   "id": 9037,
+   "claim": "sdk.WithJudgeProvider sets the judge provider used by guardrails",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:4539"
+   ]
+  },
+  {
+   "id": 9038,
+   "claim": "A canceled judged guardrail publishes a validation.canceled event",
+   "verdict": "true",
+   "evidence": [
+    "runtime/events/emitter.go:541",
+    "runtime/events/types.go:99"
+   ]
+  },
+  {
+   "id": 9039,
+   "claim": "validation.started carries a ValidationID used to match it with its result",
+   "verdict": "true",
+   "evidence": [
+    "runtime/events/types.go:651"
+   ]
+  },
+  {
+   "id": 9040,
+   "claim": "hooks.IndependentHook is an interface a provider hook can implement to run beside its neighbors",
+   "verdict": "true",
+   "evidence": [
+    "runtime/hooks/concurrent.go:24"
+   ]
+  },
+  {
+   "id": 9041,
+   "claim": "An agent step with no tools list gets the tools its prompt lists, held to the prompt's tool_policy",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:46",
+    "runtime/pipeline/stage/composition_executor.go:816"
+   ]
+  },
+  {
+   "id": 9042,
+   "claim": "A compiled pack keeps an empty tools list as tools: []",
+   "verdict": "true",
+   "evidence": [
+    "runtime/packspec/types.go:2590",
+    "runtime/packspec/types.go:96"
+   ]
+  },
+  {
+   "id": 9043,
+   "claim": "toolset.ComputeStep offers what StepTools lists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/toolset/compute.go:187",
+    "runtime/toolset/compute.go:192"
+   ]
+  },
+  {
+   "id": 9044,
+   "claim": "StepInputs has a UsePromptTools field that offers the prompt's tools",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:807",
+    "runtime/toolset/compute.go:148"
+   ]
+  },
+  {
+   "id": 9045,
+   "claim": "A prompt or agent step's object input key naming a declared prompt variable fills that variable",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:1005",
+    "runtime/pipeline/stage/composition_step_input.go:33"
+   ]
+  },
+  {
+   "id": 9046,
+   "claim": "A variable value wins over the host's value when an object input key names it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:1005",
+    "runtime/pipeline/stage/stages_core.go:169"
+   ]
+  },
+  {
+   "id": 9047,
+   "claim": "A value of the wrong type, or one rejected by validation, fails the step before the model is called",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:1005",
+    "runtime/pipeline/stage/composition_step_input.go:49"
+   ]
+  },
+  {
+   "id": 9048,
+   "claim": "A step with no or empty input is sent Begin. as its message",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_step_input.go:15",
+    "runtime/pipeline/stage/composition_step_input.go:64"
+   ]
+  },
+  {
+   "id": 9049,
+   "claim": "A tool on the blocklist of a step's prompt or the host policy is not offered to the model",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:816"
+   ]
+  },
+  {
+   "id": 9050,
+   "claim": "ValidatePack warns of a placeholder with no declared variable in a step's prompt",
+   "verdict": "true",
+   "evidence": [
+    "runtime/prompt/pack.go:1137",
+    "runtime/prompt/pack.go:1211",
+    "sdk/validate_pack.go:208"
+   ]
+  },
+  {
+   "id": 9051,
+   "claim": "ValidatePack warns of a step's tool that is on its prompt's blocklist",
+   "verdict": "true",
+   "evidence": [
+    "runtime/prompt/pack.go:1211",
+    "sdk/validate_pack.go:208"
+   ]
+  },
+  {
+   "id": 9052,
+   "claim": "The embedded PromptPack schema is version v1.12.0",
+   "verdict": "true",
+   "evidence": [
+    "runtime/prompt/schema/promptpack.schema.json:6"
+   ]
+  },
+  {
+   "id": 9053,
+   "claim": "PromptPack schema defines termination.gate for exit gates (RFC 0021)",
+   "verdict": "true",
+   "evidence": [
+    "runtime/prompt/schema/promptpack.schema.json:2462"
+   ]
+  },
+  {
+   "id": 9054,
+   "claim": "PromptPack schema defines the team step (RFC 0022) and PromptKit runs it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/prompt/schema/promptpack.schema.json:2296",
+    "sdk/internal/pack/validate.go:316"
+   ]
+  },
+  {
+   "id": 9055,
+   "claim": "A composition with a team step runs in the SDK",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:394",
+    "sdk/internal/pack/validate.go:316"
+   ]
+  },
+  {
+   "id": 9056,
+   "claim": "ValidateCompositionsForRuntime refuses a pack with a team",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:394",
+    "runtime/prompt/pack.go:1118"
+   ]
+  },
+  {
+   "id": 9057,
+   "claim": "composition.RuntimeSupport has a Teams field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:77"
+   ]
+  },
+  {
+   "id": 9058,
+   "claim": "stage.CompositionStage runs composition steps",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/stages_composition.go:29"
+   ]
+  },
+  {
+   "id": 9059,
+   "claim": "types.NestedToolCall has a MadeBy field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/types/message.go:393"
+   ]
+  },
+  {
+   "id": 9060,
+   "claim": "ToolCallRecord has a MadeBy field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/types/tool_call_record.go:44"
+   ]
+  },
+  {
+   "id": 9061,
+   "claim": "sdk.FailedTurnCalls returns the calls of a failed composition",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_outputs.go:97",
+    "sdk/failed_turn_calls.go:23"
+   ]
+  },
+  {
+   "id": 9062,
+   "claim": "A call cut off before its result has an Error with ErrorType unknown",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_outputs.go:216",
+    "runtime/types/tool_call_record.go:20"
+   ]
+  },
+  {
+   "id": 9063,
+   "claim": "Events of a composition step's model and tool calls have an Event.MadeBy field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/events/emitter.go:98",
+    "runtime/events/types.go:234"
+   ]
+  },
+  {
+   "id": 9064,
+   "claim": "steps.ForeachExecutor is an interface a step executor can implement to receive the whole foreach list",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/foreach.go:18",
+    "runtime/pipeline/stage/composition_foreach.go:18"
+   ]
+  },
+  {
+   "id": 9065,
+   "claim": "Limits.ForeachConcurrency does not apply to an executor implementing ForeachExecutor",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:69",
+    "runtime/pipeline/stage/composition_foreach.go:18"
+   ]
+  },
+  {
+   "id": 9066,
+   "claim": "sdk.WithStepExecutor sets the step executor",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:1218"
+   ]
+  },
+  {
+   "id": 9067,
+   "claim": "Approvals and events that later steps waited for are kept when a step executor returns an error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_run.go:524"
+   ]
+  },
+  {
+   "id": 9068,
+   "claim": "A composition with an exit gate runs in the SDK",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/gate.go:105",
+    "sdk/internal/pack/validate.go:316"
+   ]
+  },
+  {
+   "id": 9069,
+   "claim": "ValidateCompositionsForRuntime refuses a pack with a gate unless composition.RuntimeSupport.Gates is set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/gate.go:105"
+   ]
+  },
+  {
+   "id": 9070,
+   "claim": "composition.RuntimeSupport has a Gates field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:75"
+   ]
+  },
+  {
+   "id": 9071,
+   "claim": "Attempt.Gate runs the exit gate of an attempt",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/suspend.go:52"
+   ]
+  },
+  {
+   "id": 9072,
+   "claim": "A step request has a Gate field that a step executor runs",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:106"
+   ]
+  },
+  {
+   "id": 9073,
+   "claim": "steps.Result has a GatePassed field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/steps/steps.go:162"
+   ]
+  },
+  {
+   "id": 9074,
+   "claim": "A pack tool declaring no parameters accepts any arguments",
+   "verdict": "true",
+   "evidence": [
+    "sdk/internal/pack/load.go:150",
+    "sdk/internal/pack/load.go:154"
+   ]
+  },
+  {
+   "id": 9075,
+   "claim": "Composition steps share ToolPolicy.MaxCostUSD together with the spend of earlier turns",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/stages_composition.go:150",
+    "runtime/pipeline/stage/stages_composition.go:255"
+   ]
+  },
+  {
+   "id": 9076,
+   "claim": "The step that passes the limit fails with an error matching sdk.ErrBudgetExhausted",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:564",
+    "sdk/limits.go:11"
+   ]
+  },
+  {
+   "id": 9077,
+   "claim": "retry does not repeat a step that fails with budget exhausted",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:1725"
+   ]
+  },
+  {
+   "id": 9078,
+   "claim": "The Cost of each steps.Result counts toward the composition's budget",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_run.go:918",
+    "runtime/pipeline/stage/composition_run.go:921"
+   ]
+  },
+  {
+   "id": 9079,
+   "claim": "stage.NewCompositionStepExecutor gives each step its own MaxCostUSD limit",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:387",
+    "runtime/pipeline/stage/composition_executor.go:468"
+   ]
+  },
+  {
+   "id": 9080,
+   "claim": "stage.RunSpend is a type shared through ProviderConfig.Spend to bound provider stages together",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/core_aliases.go:384",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:367"
+   ]
+  },
+  {
+   "id": 9081,
+   "claim": "HTTP, MCP, exec, server tools and remote A2A agents are sent the attempt and call keys",
+   "verdict": "true",
+   "evidence": [
+    "runtime/a2a/executor.go:258",
+    "runtime/tools/exec_executor.go:49",
+    "runtime/tools/http_executor.go:257",
+    "runtime/tools/invoke.go:41",
+    "runtime/tools/mcp_executor.go:189"
+   ]
+  },
+  {
+   "id": 9082,
+   "claim": "Calls from a composition step carry the headers PromptKit-Step-Attempt and PromptKit-Call-Key",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/http_executor.go:231",
+    "runtime/tools/http_executor.go:257"
+   ]
+  },
+  {
+   "id": 9083,
+   "claim": "HTTP tool executor PreRequest hook can remove headers",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/http_executor.go:257",
+    "runtime/tools/http_executor.go:79"
+   ]
+  },
+  {
+   "id": 9084,
+   "claim": "Requests from a composition step to exec or server tools have step_attempt and call_key next to args",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/exec_executor.go:43",
+    "runtime/tools/server_executor.go:128"
+   ]
+  },
+  {
+   "id": 9085,
+   "claim": "tools.InvokeExecutor hands a call to an embedded tool executor",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/invoke.go:46"
+   ]
+  },
+  {
+   "id": 9086,
+   "claim": "When the pending store cannot record a held call, the call is refused rather than the whole run failing",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/stages_composition.go:344",
+    "runtime/pipeline/stage/stages_composition.go:345"
+   ]
+  },
+  {
+   "id": 9087,
+   "claim": "The error log is 'tool call needs approval but its hold could not be recorded'",
+   "verdict": "true",
+   "evidence": [
+    "sdk/sdk.go:1252"
+   ]
+  },
+  {
+   "id": 9088,
+   "claim": "stage.HoldRecorder is an interface whose returned error text is given to an agent step's model",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:399",
+    "runtime/pipeline/stage/stages_composition.go:345"
+   ]
+  },
+  {
+   "id": 9089,
+   "claim": "Judge model calls publish provider.call.* events with source judge and their cost",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/handlers/judge_provider.go:284",
+    "runtime/evals/handlers/judge_provider.go:328"
+   ]
+  },
+  {
+   "id": 9090,
+   "claim": "events.SourceJudge is the source value of judge model-call events",
+   "verdict": "true",
+   "evidence": [
+    "runtime/events/types.go:331"
+   ]
+  },
+  {
+   "id": 9091,
+   "claim": "Events have a Source field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/handlers/judge_provider.go:284",
+    "runtime/events/types.go:343"
+   ]
+  },
+  {
+   "id": 9092,
+   "claim": "The embedded schema is PromptPack v1.11.0",
+   "verdict": "true",
+   "evidence": [
+    "runtime/prompt/schema/promptpack.schema.json:6"
+   ]
+  },
+  {
+   "id": 9093,
+   "claim": "A composition step kind foreach runs one step per item of a list",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/foreach.go:37",
+    "runtime/composition/types.go:19"
+   ]
+  },
+  {
+   "id": 9094,
+   "claim": "Limits.ForeachConcurrency sets how many foreach items run at once",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:71"
+   ]
+  },
+  {
+   "id": 9095,
+   "claim": "Limits.ForeachConcurrency defaults to 4",
+   "verdict": "true",
+   "evidence": [
+    "runtime/limits/limits.go:32"
+   ]
+  },
+  {
+   "id": 9096,
+   "claim": "PromptKit runs await_event steps and modifiers.timeout",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:387",
+    "runtime/composition/validate.go:390",
+    "sdk/internal/pack/validate.go:316"
+   ]
+  },
+  {
+   "id": 9097,
+   "claim": "A composition with durable: true is refused at pack load unless sdk.WithDurableCompositions is set",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:140",
+    "sdk/options.go:1256",
+    "sdk/sdk.go:539"
+   ]
+  },
+  {
+   "id": 9098,
+   "claim": "composition.StepKind has a KindForeach value",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/types.go:19"
+   ]
+  },
+  {
+   "id": 9099,
+   "claim": "A foreach step's inner step is in Step.Step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/foreach.go:17",
+    "runtime/packspec/types.go:1180"
+   ]
+  },
+  {
+   "id": 9100,
+   "claim": "composition.NestedSteps returns the steps inside a step",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/foreach.go:37"
+   ]
+  },
+  {
+   "id": 9101,
+   "claim": "A parallel step's reduce.strategy accepts append, replace or barrier",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/reduce.go:20",
+    "runtime/composition/validate.go:534"
+   ]
+  },
+  {
+   "id": 9102,
+   "claim": "A parallel step with another reduce.strategy fails before its branches run",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/engine.go:465",
+    "runtime/composition/engine/reduce.go:20"
+   ]
+  },
+  {
+   "id": 9103,
+   "claim": "The mock provider answers an agent step that has tools from its steps: entry",
+   "verdict": "unverified",
+   "evidence": [
+    "runtime/providers/mock/mock_tool_provider.go:202"
+   ]
+  },
+  {
+   "id": 9104,
+   "claim": "A steps: entry can be a list with one item per round",
+   "verdict": "unverified",
+   "evidence": [
+    "runtime/providers/mock/mock_tool_provider.go:202"
+   ]
+  },
+  {
+   "id": 9105,
+   "claim": "An agent step's own tools list alone decides which tools it has",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:46",
+    "runtime/pipeline/stage/composition_executor.go:50"
+   ]
+  },
+  {
+   "id": 9106,
+   "claim": "The prompt's tool_policy still applies to an agent step's tools",
+   "verdict": "true",
+   "evidence": [
+    "runtime/packspec/types.go:96",
+    "runtime/pipeline/stage/composition_executor.go:816"
+   ]
+  },
+  {
+   "id": 9107,
+   "claim": "A composition reply has CostInfo summing its steps' model calls",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_outputs.go:55",
+    "runtime/pipeline/stage/composition_outputs.go:75"
+   ]
+  },
+  {
+   "id": 9108,
+   "claim": "CostInfo names a provider and model only when every step used the same one",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/core/errors.go:250",
+    "runtime/pipeline/stage/internal/core/errors.go:257"
+   ]
+  },
+  {
+   "id": 9109,
+   "claim": "Spend of a failed attempt before a retry counts toward the composition cost",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_outputs.go:138",
+    "runtime/pipeline/stage/composition_outputs.go:20"
+   ]
+  },
+  {
+   "id": 9110,
+   "claim": "A turn with tools and a response format re-asks for the schema answer and its message has the cost of both calls",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:248",
+    "runtime/pipeline/stage/internal/provider/structured_output_mode_test.go:519"
+   ]
+  },
+  {
+   "id": 9111,
+   "claim": "A reference inside a longer string renders objects, lists, null and large numbers as JSON",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/engine/scope.go:91",
+    "runtime/composition/engine/scope.go:98"
+   ]
+  },
+  {
+   "id": 9112,
+   "claim": "stage.ErrCompositionToolNeedsApproval is the error for a composition step tool call that needs approval",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/core_aliases.go:304",
+    "runtime/pipeline/stage/internal/core/errors.go:55"
+   ]
+  },
+  {
+   "id": 9113,
+   "claim": "A tool step asks the OnToolAsync check before running its tool",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:747",
+    "runtime/pipeline/stage/composition_executor.go:748"
+   ]
+  },
+  {
+   "id": 9114,
+   "claim": "A held call is returned in PendingTools() instead of running",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:751",
+    "runtime/pipeline/stage/composition_executor.go:756"
+   ]
+  },
+  {
+   "id": 9115,
+   "claim": "Send succeeds with the held call in PendingTools() rather than returning ErrCompositionToolNeedsApproval",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:751",
+    "runtime/pipeline/stage/composition_executor.go:754"
+   ]
+  },
+  {
+   "id": 9116,
+   "claim": "Cancelling Send or Stream while a composition ran returns the cancellation error",
+   "verdict": "true",
+   "evidence": [
+    "sdk/composition_step_executor_test.go:891"
+   ]
+  },
+  {
+   "id": 9117,
+   "claim": "An await_event step waits until the host delivers an event with Conversation.DeliverEvent",
+   "verdict": "true",
+   "evidence": [
+    "sdk/event_delivery.go:57"
+   ]
+  },
+  {
+   "id": 9118,
+   "claim": "Pack.ValidateCompositions, ValidateCompositionsForLoad and ValidateDetailed refuse await_event compositions in a custom runtime",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/validate.go:390",
+    "runtime/prompt/pack.go:1101"
+   ]
+  },
+  {
+   "id": 9119,
+   "claim": "stage.CompositionEvents is an interface",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:116"
+   ]
+  },
+  {
+   "id": 9120,
+   "claim": "stage.CompositionExecutorDeps has an Events field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:158"
+   ]
+  },
+  {
+   "id": 9121,
+   "claim": "runtime/composition/eventlog exists and has the rules for CompositionEvents",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/eventlog/eventlog.go"
+   ]
+  },
+  {
+   "id": 9122,
+   "claim": "ValidateCompositionsForRuntime and ValidateDetailedForRuntime exist",
+   "verdict": "true",
+   "evidence": [
+    "runtime/prompt/pack.go:1020",
+    "runtime/prompt/pack.go:1118"
+   ]
+  },
+  {
+   "id": 9123,
+   "claim": "Resume can be called at resp.Deadline() to wake a paused timeout",
+   "verdict": "true",
+   "evidence": [
+    "sdk/client_tools.go:465",
+    "sdk/response.go:311"
+   ]
+  },
+  {
+   "id": 9124,
+   "claim": "sdk.WithStepExecutor lets the host run a composition's steps and keep their results",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:1218"
+   ]
+  },
+  {
+   "id": 9125,
+   "claim": "ToolCall has a StepAttempt field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/errors.go:66",
+    "sdk/conversation_tools.go:269"
+   ]
+  },
+  {
+   "id": 9126,
+   "claim": "ToolCall has a CallKey field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/tools/errors.go:68",
+    "sdk/conversation_tools.go:275"
+   ]
+  },
+  {
+   "id": 9127,
+   "claim": "ResumeWorkflow can resume a workflow whose first turn is paused",
+   "verdict": "true",
+   "evidence": [
+    "sdk/workflow.go:1143"
+   ]
+  },
+  {
+   "id": 9128,
+   "claim": "ResumeWorkflow with nothing saved returns an error matching sdk.ErrWorkflowNotStarted",
+   "verdict": "true",
+   "evidence": [
+    "sdk/composition_step_executor_test.go:341",
+    "sdk/errors.go:29",
+    "sdk/workflow.go:1143"
+   ]
+  },
+  {
+   "id": 9129,
+   "claim": "Tool checks and when conditions count tool calls made inside composition steps in the turn the composition ran",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/context.go:353",
+    "runtime/evals/context.go:358"
+   ]
+  },
+  {
+   "id": 9130,
+   "claim": "The tool checks affected over a composition are tools_not_called, no_tool_errors, tool_call_count and tools_called with max_calls",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/handlers/no_tool_errors.go:16",
+    "runtime/evals/handlers/tool_call_count.go:15",
+    "runtime/evals/handlers/tool_efficiency.go:35",
+    "runtime/evals/handlers/tools_called.go:61",
+    "runtime/evals/handlers/tools_not_called.go:17"
+   ]
+  },
+  {
+   "id": 9131,
+   "claim": "tool_called, any_tool_called and min_tool_calls are gating conditions for evals",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/types.go:346",
+    "runtime/evals/types.go:349"
+   ]
+  },
+  {
+   "id": 9132,
+   "claim": "sdk.WithBackchannel plays a short mm-hm while the caller speaks",
+   "verdict": "true",
+   "evidence": [
+    "sdk/backchannel.go:12",
+    "sdk/backchannel.go:28"
+   ]
+  },
+  {
+   "id": 9133,
+   "claim": "Backchannels are off by default",
+   "verdict": "true",
+   "evidence": [
+    "sdk/backchannel.go:28",
+    "sdk/options.go:298"
+   ]
+  },
+  {
+   "id": 9134,
+   "claim": "OpenAI Realtime silence on a guardrail message is re-requested once before falling back to the cue voice or tone",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:269",
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:304"
+   ]
+  },
+  {
+   "id": 9135,
+   "claim": "CueClipCache is a store of rendered clips",
+   "verdict": "true",
+   "evidence": [
+    "sdk/cue_voice.go:30",
+    "sdk/internal/pipeline/builder.go:378"
+   ]
+  },
+  {
+   "id": 9136,
+   "claim": "Silent clips kept in a CueClipCache store are those shorter than 0.08 seconds",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:228",
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:232"
+   ]
+  },
+  {
+   "id": 9137,
+   "claim": "A validator's id is recorded as ValidatorID on ValidationResult",
+   "verdict": "true",
+   "evidence": [
+    "runtime/types/message.go:710"
+   ]
+  },
+  {
+   "id": 9138,
+   "claim": "ValidatorID is serialized as validator_id in JSON",
+   "verdict": "true",
+   "evidence": [
+    "runtime/types/message.go:710"
+   ]
+  },
+  {
+   "id": 9139,
+   "claim": "guardrail_triggered check can name a validator id",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/context.go:413",
+    "runtime/evals/handlers/guardrail_triggered.go:165"
+   ]
+  },
+  {
+   "id": 9140,
+   "claim": "rest_eval, a2a_eval and their session forms set Error when the service fails",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/handlers/a2a_eval.go:123",
+    "runtime/evals/handlers/a2a_eval.go:129",
+    "runtime/evals/handlers/audio_emotion.go:284",
+    "runtime/evals/handlers/rest_eval.go:127",
+    "runtime/evals/handlers/rest_eval.go:138"
+   ]
+  },
+  {
+   "id": 9141,
+   "claim": "json_path expression and tool_result_matches pattern that cannot run set Error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/handlers/json_path.go:68",
+    "runtime/evals/handlers/tool_result_matches.go:55"
+   ]
+  },
+  {
+   "id": 9142,
+   "claim": "sdk.WithEventRedactor passes an eval's Error to the redactor as the field eval.explanation",
+   "verdict": "true",
+   "evidence": [
+    "runtime/events/redact.go:209",
+    "runtime/events/redact.go:40",
+    "sdk/options.go:4851"
+   ]
+  },
+  {
+   "id": 9143,
+   "claim": "A failed eval service is published as eval.failed rather than eval.completed",
+   "verdict": "true",
+   "evidence": [
+    "runtime/evals/runner.go:641",
+    "runtime/events/types.go:177"
+   ]
+  },
+  {
+   "id": 9144,
+   "claim": "The openai provider sends store: false on Responses API calls",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/openai/openai_responses_integration.go:375"
+   ]
+  },
+  {
+   "id": 9145,
+   "claim": "Setting store: true under additional_config.extra_body stores OpenAI calls",
+   "verdict": "true",
+   "evidence": [
+    "runtime/providers/extra_body.go:23",
+    "runtime/providers/openai/openai_responses_integration.go:372"
+   ]
+  },
   {
    "id": "c1",
    "claim": "providers.MediaScoped exists; WithMediaStorage and WithUnsafePrivateNetworkMedia are options",
    "verdict": "true",
    "evidence": [
     "runtime/providers/registry.go:94-100",
-    "sdk/options.go:644",
-    "sdk/options.go:661"
+    "sdk/options.go:671",
+    "sdk/options.go:688"
    ]
   },
   {
@@ -34,8 +1319,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/compaction/compactor.go:170",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1871-1883",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1976"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1970-1982",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2075"
    ]
   },
   {
@@ -44,7 +1329,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/compaction_aliases.go:38-40",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1860-1861",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1959-1960",
     "runtime/pipeline/stage/internal/provider/state_handoff.go:40-45",
     "runtime/pipeline/stage/internal/provider/state_handoff.go:64"
    ]
@@ -54,7 +1339,7 @@
    "claim": "CompositionExecutorDeps.ResolveProvider is optional",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:72-88"
+    "runtime/pipeline/stage/composition_executor.go:132-148"
    ]
   },
   {
@@ -70,7 +1355,7 @@
    "claim": "WithTransitionAuthorizer and the governance validation failed error exist",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2511"
+    "sdk/options.go:2595"
    ]
   },
   {
@@ -79,7 +1364,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/providers/claude/claude.go:759-811",
-    "sdk/sdk.go:721"
+    "sdk/sdk.go:772"
    ]
   },
   {
@@ -90,7 +1375,7 @@
     "runtime/a2a/server_request.go:84-100",
     "runtime/a2a/types.go:39-42",
     "runtime/a2a/types.go:74-91",
-    "server/a2a/server.go:1669-1680",
+    "server/a2a/server.go:1674-1685",
     "server/a2a/server.go:50-55"
    ]
   },
@@ -128,7 +1413,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/runner.go:19",
-    "sdk/options.go:1956"
+    "sdk/options.go:2040"
    ]
   },
   {
@@ -163,7 +1448,7 @@
    "claim": "Checks name their provider via requires; WithNamedProvider exists; EvaluateOpts carries ProviderBinding and JudgeTargets",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3326"
+    "sdk/options.go:3421"
    ]
   },
   {
@@ -171,7 +1456,7 @@
    "claim": "sdk.JudgeProviderKey is gone",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:3326"
+    "sdk/options.go:3421"
    ]
   },
   {
@@ -188,7 +1473,7 @@
    "claim": "Native duplex ran no hooks as of v2.6.0 while VAD passed a registry; the duplex stage takes the hook registry from v2.18.0",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:1076-1108",
+    "sdk/internal/pipeline/builder.go:1130-1162",
     "sdk/internal/pipeline/builder_vad.go:127"
    ]
   },
@@ -213,8 +1498,8 @@
    "claim": "A failing stage ends the turn; Send returns its error; errors.Is(err, stage.ErrTemplateUnresolved) holds for an unresolved system-prompt variable.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/core_aliases.go:331",
-    "runtime/pipeline/stage/internal/core/errors.go:135",
+    "runtime/pipeline/stage/core_aliases.go:356",
+    "runtime/pipeline/stage/internal/core/errors.go:139",
     "runtime/pipeline/stage/pipeline.go:100"
    ]
   },
@@ -317,8 +1602,8 @@
    "claim": "Response.Cost, InputTokens, OutputTokens and TokensUsed cover only the calls made for that response",
    "verdict": "true",
    "evidence": [
-    "sdk/response.go:192",
-    "sdk/response.go:221"
+    "sdk/response.go:200",
+    "sdk/response.go:230"
    ]
   },
   {
@@ -335,8 +1620,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:265-272",
-    "sdk/conversation.go:1005",
-    "sdk/internal/pipeline/builder.go:1097"
+    "sdk/conversation.go:1063",
+    "sdk/internal/pipeline/builder.go:1151"
    ]
   },
   {
@@ -378,7 +1663,7 @@
    "claim": "At a state that declares no artifacts a call to workflow__set_artifact is refused with: Tool workflow__set_artifact was not run: it is not available this turn.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:84-86",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:96-98",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:234-258",
     "runtime/workflow/capability.go:27"
    ]
@@ -397,10 +1682,10 @@
    "claim": "The provider stage sends the toolset array as tools and its active set as PredictionRequest.ActiveTools; within a state the array changes only on skill activation, and the selector, exclusion, max_tool_calls_per_turn, tool_choice none and a revoked skill narrow only the active set; a call outside the active set is refused and counted toward no budget.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:402-438",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:212-214",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:446-480",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:226",
     "runtime/providers/provider.go:90-99",
-    "runtime/toolset/compute.go:155-183"
+    "runtime/toolset/compute.go:101-133"
    ]
   },
   {
@@ -420,9 +1705,9 @@
     "runtime/a2a/agenttools/capability.go:124",
     "runtime/mediagen/capability.go:74",
     "runtime/memory/capability.go:120",
-    "runtime/pipeline/stage/composition_executor.go:167-175",
+    "runtime/pipeline/stage/composition_run.go:937",
     "runtime/skills/capability.go:154",
-    "runtime/toolset/compute.go:155-183",
+    "runtime/toolset/compute.go:155-202",
     "runtime/workflow/capability.go:138"
    ]
   },
@@ -431,9 +1716,10 @@
    "claim": "Host tools registered after Open are offered from the next turn; Fork runs its own workflow copy; exec bindings apply before overrides.",
    "verdict": "true",
    "evidence": [
-    "runtime/toolset/catalog.go:215-262",
-    "sdk/conversation.go:1928-1939",
-    "sdk/session_tools.go:344-361"
+    "runtime/toolset/catalog.go:235-282",
+    "sdk/conversation.go:2063",
+    "sdk/conversation.go:2076",
+    "sdk/session_tools.go:347-364"
    ]
   },
   {
@@ -451,7 +1737,7 @@
    "claim": "limits.Limits fields MaxRounds, AgentStepMaxRounds, RetryAttempts, WorkflowMaxVisits, WorkflowMaxToolCalls, WorkflowMaxWallTime, UsePackLimits; defaults 50 rounds, 3 attempts, 100 visits; agent-step default is MaxRounds; tool-call and wall-time unset",
    "verdict": "true",
    "evidence": [
-    "runtime/limits/limits.go:25-96"
+    "runtime/limits/limits.go:25-162"
    ]
   },
   {
@@ -459,7 +1745,7 @@
    "claim": "A Gemini-style session without SilentToolResponder is closed past a limit with 'duplex provider stage: closing the session: the model called tools past its tool turn's limit, and refusing them would start another reply: <cause>'; SilentToolResponder sessions get SendToolResponsesWithoutReply; MockStreamSession implements it",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:1166-1192",
+    "runtime/pipeline/stage/internal/duplex/stages_duplex_tools.go:1171-1197",
     "runtime/providers/mock/mock_streaming_tools.go:77-85",
     "runtime/providers/streaming_input.go:562"
    ]
@@ -492,7 +1778,7 @@
     "runtime/providers/errors.go",
     "runtime/providers/retry.go:55-59",
     "runtime/providers/stream_retry.go:174-187",
-    "runtime/tools/registry.go:674-734"
+    "runtime/tools/registry.go:650-730"
    ]
   },
   {
@@ -500,7 +1786,7 @@
    "claim": "A tool step held for approval fails with 'a tool step cannot wait for approval'",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:450"
+    "runtime/pipeline/stage/composition_executor.go:712"
    ]
   },
   {
@@ -508,9 +1794,9 @@
    "claim": "sdk.WithLimits applies limits to every pipeline, OpenWorkflow, ResumeWorkflow and forks; WithToolPolicy UsePackLimits also sets it; sdk.Limits and sdk.ErrBudgetExhausted alias the limits package",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1152-1187",
+    "sdk/conversation.go:1213-1248",
     "sdk/limits.go:1-15",
-    "sdk/options.go:1630-1657"
+    "sdk/options.go:1712-1741"
    ]
   },
   {
@@ -526,8 +1812,8 @@
    "claim": "An agent step runs to the lower of AgentStepMaxRounds and ToolPolicy.MaxRounds; max_steps narrows only under UsePackLimits; tool_called replaces StopOnTool; prompt steps one round; CompositionExecutorDeps.ToolPolicy left without ApplyLimits",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/composition_executor.go:118-128",
-    "runtime/pipeline/stage/composition_executor.go:350-389"
+    "runtime/pipeline/stage/composition_executor.go:186-196",
+    "runtime/pipeline/stage/composition_executor.go:597-636"
    ]
   },
   {
@@ -535,10 +1821,11 @@
    "claim": "CompositionEngineLimits(deps) sets UsePackLimits from deps.ToolPolicy; Engine.SetLimits; StateMachine.SetLimits; retry attempts from RetryAttempts, max_attempts lowers only under UsePackLimits, budget_exhausted and NonRetryable attempts not retried",
    "verdict": "true",
    "evidence": [
-    "runtime/composition/engine/engine.go:180-235",
-    "runtime/composition/engine/engine.go:41-60",
-    "runtime/pipeline/stage/stages_composition.go:47-59",
-    "runtime/workflow/machine.go:80-100"
+    "runtime/composition/engine/engine.go:322-344",
+    "runtime/composition/engine/engine.go:373-382",
+    "runtime/composition/engine/engine.go:70",
+    "runtime/pipeline/stage/stages_composition.go:56-62",
+    "runtime/workflow/machine.go:87-91"
    ]
   },
   {
@@ -546,7 +1833,7 @@
    "claim": "Pack.DeprecatedFields lists each deprecated field with path, field and message '... is deprecated (RFC 0020): limits are runtime policy', sorted by path, including parallel branches",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/deprecated_fields.go:35-90"
+    "runtime/prompt/deprecated_fields.go:93"
    ]
   },
   {
@@ -554,7 +1841,7 @@
    "claim": "An agent step's termination is optional in composition validation",
    "verdict": "true",
    "evidence": [
-    "runtime/composition/validate.go:256-260"
+    "runtime/composition/validate.go:408-416"
    ]
   },
   {
@@ -562,10 +1849,10 @@
    "claim": "MaxRoundsError matches ErrMaxRoundsExceeded and ErrBudgetExhausted with limit max_rounds; ErrExecutionTimeout keeps message 'pipeline execution timeout', matches ErrBudgetExhausted with limit max_execution_time; CostBudgetError keeps its message and reports max_cost_usd; limit name constants",
    "verdict": "true",
    "evidence": [
-    "runtime/limits/limits.go:120-145",
-    "runtime/limits/limits.go:32-41",
-    "runtime/pipeline/stage/internal/core/errors.go:136-185",
-    "runtime/pipeline/stage/internal/core/errors.go:24-30"
+    "runtime/limits/limits.go:199-224",
+    "runtime/limits/limits.go:43-52",
+    "runtime/pipeline/stage/internal/core/errors.go:140-189",
+    "runtime/pipeline/stage/internal/core/errors.go:27-33"
    ]
   },
   {
@@ -573,7 +1860,8 @@
    "claim": "A step cut off by a runtime limit gains the limit cause and the context error (withLimitCause)",
    "verdict": "true",
    "evidence": [
-    "runtime/composition/engine/engine.go:195-217"
+    "runtime/composition/engine/engine.go:265-283",
+    "runtime/pipeline/stage/pipeline_cause_deadline_test.go:40"
    ]
   },
   {
@@ -582,7 +1870,7 @@
    "verdict": "false",
    "evidence": [
     "runtime/pipeline/stage/internal/duplex/stages_duplex_tool_offer.go:50-54",
-    "sdk/options.go:1573-1589"
+    "sdk/options.go:1655-1671"
    ]
   },
   {
@@ -592,7 +1880,7 @@
    "evidence": [
     "runtime/evals/handlers/topic_policy.go:273-292",
     "runtime/evals/wrappers.go:270-282",
-    "runtime/hooks/guardrails/adapter.go:678-710"
+    "runtime/hooks/guardrails/adapter.go:717-749"
    ]
   },
   {
@@ -600,11 +1888,11 @@
    "claim": "OnClientTool binds a pack tool as a client tool; DeferClientTool binds without a handler; RejectClientTool uses ConsentDeclinedMessage when a decline strategy is declared.",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/types.go:418-427",
-    "sdk/client_tools.go:125",
-    "sdk/client_tools.go:374",
-    "sdk/client_tools.go:639-666",
-    "sdk/client_tools.go:81"
+    "runtime/tools/types.go:421-430",
+    "sdk/client_tools.go:126",
+    "sdk/client_tools.go:375",
+    "sdk/client_tools.go:692-719",
+    "sdk/client_tools.go:82"
    ]
   },
   {
@@ -612,7 +1900,7 @@
    "claim": "Exec tools that answer pending are held through ExecuteAsync; Execute returns an error for a pending answer",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/exec_executor.go:62-120"
+    "runtime/tools/exec_executor.go:71-143"
    ]
   },
   {
@@ -620,7 +1908,7 @@
    "claim": "SDK typed errors PackError, ProviderError, ValidationError, ToolError and sentinels ErrToolNotRegistered and ErrToolNotInPack",
    "verdict": "true",
    "evidence": [
-    "sdk/errors.go:48-215"
+    "sdk/errors.go:64-231"
    ]
   },
   {
@@ -637,7 +1925,7 @@
    "claim": "ValidatePackWithOptions applies Open's options; a configured retrieval provider defaults top-k to 3; A2A bridges accumulate and duplicate tool names fail Open",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2179-2207"
+    "sdk/options.go:2263-2291"
    ]
   },
   {
@@ -645,7 +1933,7 @@
    "claim": "HTTP tools run PreRequest, render URL templates, apply statics, escape URL values and reject dot segments",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/http_executor.go:329",
+    "runtime/tools/http_executor.go:356",
     "runtime/tools/http_executor.go:75-79",
     "runtime/tools/http_mapping.go:70-80"
    ]
@@ -686,10 +1974,10 @@
    "claim": "MaxCallsPerMinute counts calls at admission in one window per conversation shared across workflow states; a refused call fails with CallRateLimitError; an approval over the limit wraps it.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:342-348",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:354-360",
     "runtime/pipeline/stage/internal/provider/tool_call_rate.go:32-42",
-    "runtime/tools/registry.go:682-691",
-    "sdk/workflow.go:212-219"
+    "runtime/tools/registry.go:658-667",
+    "sdk/workflow.go:224-231"
    ]
   },
   {
@@ -698,8 +1986,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/a2a/client.go:181-184",
-    "runtime/hooks/registry.go:415-429",
-    "sdk/agui/adapter.go:129-242",
+    "runtime/hooks/registry.go:449-463",
+    "sdk/agui/adapter.go:135-248",
     "server/a2a/server.go:180-193"
    ]
   },
@@ -728,10 +2016,10 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/builder.go:150-153",
-    "runtime/pipeline/stage/core_aliases.go:255-348",
-    "runtime/pipeline/stage/internal/core/errors.go:99",
+    "runtime/pipeline/stage/core_aliases.go:279-373",
+    "runtime/pipeline/stage/internal/core/errors.go:103",
     "runtime/pipeline/stage/internal/core/idle_timeout.go:12",
-    "runtime/pipeline/stage/pipeline.go:1832-1851"
+    "runtime/pipeline/stage/pipeline.go:1852-1871"
    ]
   },
   {
@@ -739,7 +2027,7 @@
    "claim": "The provider stage validates request media against the provider's sendable capabilities before each round and fails with UnsupportedContentError; WithoutContentValidation opts out",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1471-1484"
+    "sdk/options.go:1553-1566"
    ]
   },
   {
@@ -768,10 +2056,12 @@
    "evidence": [
     "runtime/evals/handlers/a2a_eval.go:73",
     "runtime/evals/handlers/cosine_similarity.go:32",
-    "runtime/evals/handlers/cosine_similarity.go:83-92",
+    "runtime/evals/handlers/cosine_similarity.go:86-94",
     "runtime/evals/handlers/directional.go:33-37",
-    "runtime/evals/handlers/llm_judge.go:211-225",
-    "runtime/evals/handlers/llm_judge.go:260-269"
+    "runtime/evals/handlers/llm_judge.go:236",
+    "runtime/evals/handlers/llm_judge.go:270-280",
+    "runtime/evals/handlers/llm_judge.go:296-306",
+    "runtime/evals/handlers/rest_eval.go:87"
    ]
   },
   {
@@ -781,7 +2071,7 @@
    "evidence": [
     "runtime/hooks/registry.go:128",
     "runtime/pipeline/stage/internal/duplex/stages_duplex_provider_hooks.go:67-71",
-    "sdk/internal/pipeline/builder.go:1076-1108"
+    "sdk/internal/pipeline/builder.go:1130-1162"
    ]
   },
   {
@@ -845,8 +2135,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/persistence/common/repository.go",
-    "runtime/prompt/pack.go:280-604",
-    "runtime/prompt/pack.go:993",
+    "runtime/prompt/pack.go:285-609",
+    "runtime/prompt/pack.go:998",
     "runtime/prompt/registry.go:581-636"
    ]
   },

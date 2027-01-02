@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/explanation/pipeline-architecture.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -40,7 +40,7 @@
    "claim": "Text-mode order includes recording_input after template and recording_output after provider",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:681-808"
+    "sdk/internal/pipeline/builder.go:709-845"
    ]
   },
   {
@@ -67,7 +67,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/config.go:78-80",
-    "runtime/pipeline/stage/pipeline.go:1793-1857"
+    "runtime/pipeline/stage/pipeline.go:1813-1877"
    ]
   },
   {
@@ -75,7 +75,7 @@
    "claim": "Execute returns ErrPipelineShuttingDown after shutdown",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/pipeline.go:1866-1877"
+    "runtime/pipeline/stage/pipeline.go:1886-1897"
    ]
   },
   {
@@ -100,7 +100,7 @@
    "claim": "A stage error ends the turn without canceling other stages; downstream stages get the error in-band; the caller gets a *StageError unless the stage emitted it as an error element",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/errors.go:106-118",
+    "runtime/pipeline/stage/internal/core/errors.go:110-122",
     "runtime/pipeline/stage/pipeline.go:282-334",
     "runtime/pipeline/stage/pipeline.go:778-821",
     "runtime/pipeline/stage/pipeline.go:844-857"
@@ -132,8 +132,8 @@
     "runtime/pipeline/stage/internal/persist/stages_recording.go:260",
     "runtime/pipeline/stage/internal/persist/stages_recording.go:315",
     "runtime/pipeline/stage/internal/persist/stages_recording.go:335",
-    "runtime/pipeline/stage/internal/persist/stages_recording.go:473",
-    "runtime/pipeline/stage/internal/persist/stages_recording.go:487"
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:474",
+    "runtime/pipeline/stage/internal/persist/stages_recording.go:488"
    ]
   },
   {
@@ -142,7 +142,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/message_created_data.go:30-39",
-    "sdk/internal/pipeline/builder.go:748"
+    "sdk/internal/pipeline/builder.go:785"
    ]
   },
   {
@@ -150,8 +150,8 @@
    "claim": "ProviderStage copies TurnState.ProviderRequestMetadata into the request metadata each call",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:970-972",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:998-1002"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1030-1032",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1058-1062"
    ]
   },
   {
@@ -168,7 +168,7 @@
    "claim": "Load stages copy ConversationID/UserID to TurnState",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_core.go:228-229"
+    "runtime/pipeline/stage/stages_core.go:231-232"
    ]
   },
   {
@@ -199,7 +199,7 @@
    "claim": "Voice chain snippet constructors and signatures",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:553",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:601",
     "runtime/pipeline/stage/internal/voice/stages_speech.go:1053",
     "runtime/pipeline/stage/internal/voice/stages_speech.go:117",
     "runtime/pipeline/stage/internal/voice/stages_speech.go:790"
@@ -260,8 +260,8 @@
    "claim": "The SDK sets ProviderConfig.Toolset to the conversation's SessionToolset on the text provider stage",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:989",
-    "sdk/internal/pipeline/builder.go:1138"
+    "sdk/conversation.go:1043",
+    "sdk/internal/pipeline/builder.go:1192"
    ]
   },
   {
@@ -269,11 +269,10 @@
    "claim": "The toolset's array is the tools sent each call, its active set is what the model may call in a round; the stage refuses other calls without running and runs permitted calls through ExecuteCallWith",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:409-443",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:708-715",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go",
-    "runtime/pipeline/stage/internal/provider/tool_search.go:15-20",
-    "runtime/pipeline/stage/internal/provider/toolset_offer.go:156-174"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:446-480",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:763-772",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:831-842",
+    "runtime/pipeline/stage/internal/provider/toolset_offer.go:39-50"
    ]
   },
   {
@@ -282,8 +281,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_provider.go:308-310",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:405-407",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:651-653"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:442-444",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:706-708"
    ]
   },
   {
@@ -291,10 +290,10 @@
    "claim": "The SDK adds a turn_input stage before provider in VAD mode; it refreshes the toolset as each turn's message arrives and runs the skills selector on a user message",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:632",
-    "sdk/conversation.go:989-990",
+    "sdk/conversation.go:1043-1044",
+    "sdk/conversation.go:666",
     "sdk/internal/pipeline/builder_vad.go:115-150",
-    "sdk/session_tools.go:344-361"
+    "sdk/session_tools.go:347-364"
    ]
   },
   {

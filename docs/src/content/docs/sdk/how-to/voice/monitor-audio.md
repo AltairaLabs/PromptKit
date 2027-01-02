@@ -4,7 +4,7 @@ description: Tap the user's and the agent's audio with WithAudioMonitor and read
 sidebar:
   order: 4
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - sdk/audio_monitor.go
     - sdk/conversation.go

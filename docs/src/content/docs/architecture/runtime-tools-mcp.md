@@ -4,7 +4,7 @@ description: How a model's tool call becomes a result, how MCP servers plug into
 sidebar:
   order: 7
 verified:
-  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - runtime/capability/capability.go
     - runtime/capability/narrow.go
@@ -27,6 +27,7 @@ verified:
     - runtime/tools/exec_executor.go
     - runtime/tools/executors.go
     - runtime/tools/http_executor.go
+    - runtime/tools/invoke.go
     - runtime/tools/mcp_executor.go
     - runtime/tools/registry.go
     - runtime/tools/registry_copy.go

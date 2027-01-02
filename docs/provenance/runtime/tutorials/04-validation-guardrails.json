@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/tutorials/04-validation-guardrails.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -18,7 +18,7 @@
    "evidence": [
     "runtime/hooks/guardrails/factory.go:388",
     "runtime/hooks/guardrails/factory.go:418",
-    "runtime/hooks/types.go:74"
+    "runtime/hooks/types.go:79"
    ]
   },
   {
@@ -28,8 +28,8 @@
    "evidence": [
     "runtime/hooks/registry.go:52",
     "runtime/hooks/registry.go:79",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:578",
-    "runtime/pipeline/stage/provider_aliases.go:83"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:626",
+    "runtime/pipeline/stage/provider_aliases.go:97"
    ]
   },
   {
@@ -37,10 +37,10 @@
    "claim": "Guardrail enforcement does not return an error; the reply message's Validations records the firing.",
    "verdict": "true",
    "evidence": [
-    "runtime/hooks/types.go:63",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3869",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3887",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3986",
+    "runtime/hooks/types.go:68",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3973",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3991",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:4090",
     "runtime/types/message.go:50"
    ]
   },
@@ -59,7 +59,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/length.go:73",
-    "runtime/hooks/guardrails/adapter.go:279"
+    "runtime/hooks/guardrails/adapter.go:298"
    ]
   },
   {
@@ -69,7 +69,7 @@
    "evidence": [
     "runtime/hooks/guardrails/spec.go:33",
     "runtime/hooks/guardrails/spec.go:92",
-    "runtime/hooks/types.go:63"
+    "runtime/hooks/types.go:68"
    ]
   },
   {
@@ -78,10 +78,9 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/errors.go:11",
-    "runtime/hooks/types.go:52",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1451",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:3889",
-    "runtime/pipeline/stage/pipeline.go:1789"
+    "runtime/hooks/hooks.go:10-14",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1516",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:3993"
    ]
   },
   {

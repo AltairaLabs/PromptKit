@@ -4,9 +4,10 @@ description: How a pack's system template substitutes variables, which syntax th
 sidebar:
   order: 2
 verified:
-  commit: a1999de06a05b552f7cf9feb68df56fbec6e8a9c
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - runtime/packspec/types.go
+    - runtime/pipeline/stage/internal/core/errors.go
     - runtime/pipeline/stage/stages_utilities.go
     - runtime/prompt/pack.go
     - runtime/prompt/registry.go

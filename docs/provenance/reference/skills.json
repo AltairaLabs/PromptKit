@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/reference/skills.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": "n1",
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/skills/parser.go:163",
-    "sdk/sdk.go:338"
+    "sdk/sdk.go:351"
    ]
   },
   {
@@ -74,9 +74,9 @@
    "evidence": [
     "runtime/skills/capability.go:88",
     "runtime/skills/executor.go:457",
-    "sdk/conversation.go:583",
-    "sdk/workflow.go:721",
-    "sdk/workflow.go:768"
+    "sdk/conversation.go:617",
+    "sdk/workflow.go:770",
+    "sdk/workflow.go:817"
    ]
   },
   {
@@ -117,7 +117,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/capability_skills.go:76-107",
-    "sdk/sdk.go:1572-1597"
+    "sdk/sdk.go:1676-1701"
    ]
   },
   {
@@ -126,10 +126,10 @@
    "verdict": "true",
    "evidence": [
     "sdk/capability_skills.go:106",
-    "sdk/conversation.go:612",
-    "sdk/conversation.go:622",
-    "sdk/options.go:4586",
-    "sdk/options.go:4614"
+    "sdk/conversation.go:646",
+    "sdk/conversation.go:656",
+    "sdk/options.go:4706",
+    "sdk/options.go:4734"
    ]
   },
   {
@@ -156,8 +156,8 @@
    "claim": "skill_activated min_calls default 1, scores fraction of named skills met, counts only successful activations; skill_not_activated scores 1/0",
    "verdict": "true",
    "evidence": [
-    "runtime/evals/handlers/skill_activated.go:22-84",
-    "runtime/evals/handlers/skill_not_activated.go:19-70"
+    "runtime/evals/handlers/skill_activated.go:22-85",
+    "runtime/evals/handlers/skill_not_activated.go:19-71"
    ]
   },
   {
@@ -192,7 +192,7 @@
    "claim": "default max active skills is 5 (old page)",
    "verdict": "false",
    "evidence": [
-    "sdk/options.go:4608-4614"
+    "sdk/options.go:4728-4734"
    ]
   },
   {
@@ -209,7 +209,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/handlers/register.go:69",
-    "runtime/evals/handlers/skill_activation_order.go:11-112"
+    "runtime/evals/handlers/skill_activation_order.go:11-113"
    ]
   },
   {
@@ -219,7 +219,7 @@
    "evidence": [
     "runtime/skills/executor.go:227",
     "runtime/skills/executor.go:674",
-    "runtime/toolset/builder.go:267"
+    "runtime/toolset/builder.go:276"
    ]
   },
   {
@@ -228,7 +228,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/prompt/schema/promptpack.schema.json:1927-1988",
-    "sdk/capability.go:104-119"
+    "sdk/capability.go:108-123"
    ]
   },
   {
@@ -237,7 +237,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/skills/registry.go:122",
-    "sdk/capability.go:110-116"
+    "sdk/capability.go:114-120"
    ]
   },
   {
@@ -248,7 +248,7 @@
     "runtime/skills/deactivate.go:103",
     "runtime/skills/deactivate.go:53",
     "sdk/capability_skills.go:198",
-    "sdk/conversation.go:676"
+    "sdk/conversation.go:710"
    ]
   },
   {

@@ -4,10 +4,11 @@ description: "The pack-first Go SDK: open a pack, send messages, register tools,
 sidebar:
   order: 0
 verified:
-  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - runtime/evals/handlers/skill_activated.go
     - runtime/events/types.go
+    - runtime/pipeline/stage/composition_run.go
     - runtime/prompt/schema/promptpack.schema.json
     - runtime/skills/types.go
     - runtime/workflow/types.go
@@ -18,11 +19,13 @@ verified:
     - sdk/conversation_tools.go
     - sdk/errors.go
     - sdk/errors_wrap.go
+    - sdk/event_delivery.go
     - sdk/hooks/events.go
     - sdk/options.go
     - sdk/response.go
     - sdk/sdk.go
     - sdk/session/duplex_session.go
+    - sdk/settle_client_tool.go
     - sdk/streaming.go
     - sdk/tools/http.go
     - sdk/tools/pending.go
@@ -279,7 +282,9 @@ if err != nil {
 
 A tool handler approved with `ResolveTool` that fails sets a `*sdk.ToolError` as the resolution's `Error`. `ResolveTool` returns an error matching `sdk.ErrToolNotRegistered` when the held call's tool has no handler.
 
-`ResolveTool`, `ResolveToolWithArgs`, `RejectTool` and `SendToolResult` return an error matching `sdk.ErrToolCallNotAwaited` for a held call that a later `Send` has superseded by starting a new turn. A duplex conversation's input methods return `sdk.ErrSessionClosed` once the session has ended. `ResumeDuplex` returns `sdk.ErrResumeHistoryUnsupported` when the realtime provider cannot replay the persisted history into a new session.
+`ResolveTool`, `ResolveToolWithArgs`, `RejectTool` and `SendToolResult` return an error matching `sdk.ErrToolCallNotAwaited` for a held call that a later `Send` has superseded by starting a new turn. An answer to a composition's tool call that arrives after its step's `timeout` returns an error matching `sdk.ErrStepTimedOut`. A duplex conversation's input methods return `sdk.ErrSessionClosed` once the session has ended. `ResumeDuplex` returns `sdk.ErrResumeHistoryUnsupported` when the realtime provider cannot replay the persisted history into a new session.
+
+`ResumeWorkflow` returns an error matching `sdk.ErrWorkflowNotStarted` for a workflow that has made no transition and paused no turn, so nothing of it is saved to resume from. `DeliverEvent` returns one matching `sdk.ErrCompositionChanged` when the pack's composition is not the one the paused run started with.
 
 ---
 

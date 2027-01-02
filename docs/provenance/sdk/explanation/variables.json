@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/explanation/variables.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -24,8 +24,8 @@
    "verdict": "false",
    "evidence": [
     "runtime/pipeline/stage/stages_utilities.go:246",
-    "sdk/conversation.go:958",
-    "sdk/sdk.go:940",
+    "sdk/conversation.go:1012",
+    "sdk/sdk.go:1005",
     "sdk/session_vars.go:46"
    ]
   },
@@ -54,23 +54,22 @@
   },
   {
    "id": 7,
-   "claim": "An unresolved placeholder fails the send with the stage 'template' (transform) error text shown.",
+   "claim": "A placeholder with no value fails the send with a 'stage 'template' (transform) failed: system prompt has unresolved variables: ...' error.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/core/errors.go:113",
-    "runtime/pipeline/stage/internal/core/errors.go:135",
-    "runtime/pipeline/stage/stages_utilities.go:174",
-    "runtime/pipeline/stage/stages_utilities.go:309",
-    "runtime/template/renderer.go:129"
+    "runtime/pipeline/stage/internal/core/errors.go:117",
+    "runtime/pipeline/stage/stages_utilities.go:307",
+    "runtime/pipeline/stage/stages_utilities.go:310",
+    "runtime/template/renderer.go:197"
    ]
   },
   {
    "id": 8,
-   "claim": "The error lists variable names, not values; ErrTemplateUnresolved is exported from runtime/pipeline/stage.",
+   "claim": "The error lists variable names, never values; errors.Is(err, stage.ErrTemplateUnresolved) detects it (package runtime/pipeline/stage).",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/core_aliases.go:331",
-    "runtime/pipeline/stage/internal/core/errors.go:135",
+    "runtime/pipeline/stage/core_aliases.go:356",
+    "runtime/pipeline/stage/internal/core/errors.go:139",
     "runtime/pipeline/stage/stages_utilities.go:310"
    ]
   },
@@ -79,10 +78,10 @@
    "claim": "EventTemplateRendered, TemplateRenderedData SystemPrompt/VariablesUsed/UnusedVariables; NewEventBus, Subscribe, WithEventBus",
    "verdict": "true",
    "evidence": [
-    "runtime/events/bus.go:562",
-    "runtime/events/types.go:1467",
-    "runtime/events/types.go:198",
-    "sdk/options.go:1232"
+    "runtime/events/bus.go:570",
+    "runtime/events/types.go:1482",
+    "runtime/events/types.go:202",
+    "sdk/options.go:1314"
    ]
   },
   {
@@ -93,8 +92,8 @@
     "runtime/memory/formatter.go:19",
     "runtime/pipeline/stage/internal/persist/stages_memory.go:127",
     "runtime/pipeline/stage/internal/persist/stages_memory.go:90",
-    "sdk/internal/pipeline/builder.go:709",
-    "sdk/internal/pipeline/builder.go:713"
+    "sdk/internal/pipeline/builder.go:737",
+    "sdk/internal/pipeline/builder.go:741"
    ]
   }
  ]

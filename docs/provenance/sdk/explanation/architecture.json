@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/explanation/architecture.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
    "claim": "sdk.Open validates against PromptPack schema unless skipped",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pack/load.go:52"
+    "sdk/internal/pack/load.go:62"
    ]
   },
   {
@@ -15,8 +15,8 @@
    "claim": "Packs cached by absolute path",
    "verdict": "true",
    "evidence": [
-    "sdk/sdk.go:497",
-    "sdk/sdk.go:530"
+    "sdk/sdk.go:544-553",
+    "sdk/sdk.go:575-598"
    ]
   },
   {
@@ -24,7 +24,7 @@
    "claim": "packloader.New().Load(...) snippet / PackLoader component",
    "verdict": "false",
    "evidence": [
-    "sdk/internal/pack/load.go:31"
+    "sdk/internal/pack/load.go:41"
    ]
   },
   {
@@ -32,19 +32,20 @@
    "claim": "Event struct fields (RunID, ...)",
    "verdict": "false",
    "evidence": [
-    "runtime/events/types.go:220"
+    "runtime/events/types.go:224"
    ]
   },
   {
    "id": 5,
-   "claim": "A turn emits pipeline.started, provider.call events, tool.call events, then pipeline.completed or pipeline.failed",
+   "claim": "A turn emits pipeline.started, then provider.call events and tool.call events (alternating for each round of tool calls), then pipeline.completed or pipeline.failed",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:19",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:2638",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:735",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:844",
-    "runtime/pipeline/stage/pipeline.go:1217",
+    "runtime/events/types.go:19-23",
+    "runtime/events/types.go:50-65",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2891",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2922",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:957",
+    "runtime/pipeline/stage/pipeline.go:1217-1220",
     "runtime/pipeline/stage/pipeline.go:275"
    ]
   },
@@ -76,7 +77,7 @@
    "evidence": [
     "runtime/evals/handlers/contains.go:16",
     "runtime/evals/handlers/json_valid.go:16",
-    "runtime/evals/handlers/llm_judge.go:25",
+    "runtime/evals/handlers/llm_judge.go:26",
     "runtime/evals/handlers/regex.go:16",
     "runtime/evals/handlers/tools_called.go:40"
    ]
@@ -95,9 +96,9 @@
    "claim": "Turn evals dispatch asynchronously after Send; session evals run on Close and Complete, conversation evals only on Complete; an empty transcript runs no conversation evals",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:2165",
-    "sdk/conversation.go:2184",
-    "sdk/conversation.go:2385",
+    "sdk/conversation.go:2334",
+    "sdk/conversation.go:2353",
+    "sdk/conversation.go:2574",
     "sdk/eval_middleware.go:394",
     "sdk/eval_middleware.go:531",
     "sdk/eval_middleware.go:536"
@@ -114,7 +115,7 @@
    "claim": "eval.completed / eval.failed events",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:171"
+    "runtime/events/types.go:175"
    ]
   },
   {
@@ -122,7 +123,7 @@
    "claim": "SetVar write lock / GetVar read lock; Conversation safe for concurrent use",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:73",
+    "sdk/conversation.go:76",
     "sdk/session/duplex_session.go:1047"
    ]
   },
@@ -131,8 +132,8 @@
    "claim": "Conversation methods Send Stream SetVar GetVar OnTool Messages Clear Close",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:1865",
-    "sdk/conversation.go:399",
+    "sdk/conversation.go:2003",
+    "sdk/conversation.go:430",
     "sdk/streaming.go:260"
    ]
   },
@@ -141,11 +142,11 @@
    "claim": "OnTool, OnToolAsync, ResolveTool, RejectTool and Continue flow for pending tool calls",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:383",
-    "sdk/conversation_tools.go:562",
-    "sdk/conversation_tools.go:763",
-    "sdk/conversation_tools.go:795",
-    "sdk/response.go:237"
+    "sdk/conversation_tools.go:394",
+    "sdk/conversation_tools.go:580",
+    "sdk/conversation_tools.go:786",
+    "sdk/conversation_tools.go:830",
+    "sdk/response.go:246"
    ]
   },
   {
@@ -154,7 +155,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/stages_utilities.go:248",
-    "sdk/sdk.go:942"
+    "sdk/sdk.go:1007"
    ]
   },
   {
@@ -171,7 +172,7 @@
     "runtime/evals/runner.go:236",
     "runtime/evals/types.go:60",
     "sdk/eval_middleware.go:430",
-    "sdk/workflow.go:538"
+    "sdk/workflow.go:587"
    ]
   },
   {
@@ -179,8 +180,8 @@
    "claim": "conv.Tools() returns Array and Active lists without result__search",
    "verdict": "true",
    "evidence": [
-    "sdk/session_tools.go:521",
-    "sdk/session_tools.go:534"
+    "sdk/session_tools.go:524",
+    "sdk/session_tools.go:537"
    ]
   },
   {
@@ -190,7 +191,7 @@
    "evidence": [
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:156",
     "runtime/pipeline/stage/internal/provider/toolset_offer.go:234",
-    "sdk/session_tools.go:526"
+    "sdk/session_tools.go:529"
    ]
   },
   {
@@ -198,10 +199,10 @@
    "claim": "The toolset recomputes at the start of each turn, at each workflow state change and at each skill activation; a tool registered on conv.ToolRegistry() after Open is offered from the next turn; conv.Tools() returns Array and Active",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:942",
-    "sdk/session_tools.go:344",
-    "sdk/session_tools.go:366",
-    "sdk/session_tools.go:526"
+    "sdk/conversation_tools.go:1021",
+    "sdk/session_tools.go:347",
+    "sdk/session_tools.go:369",
+    "sdk/session_tools.go:529"
    ]
   },
   {
@@ -210,7 +211,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/events/types.go:65",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:844"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:921"
    ]
   },
   {
@@ -218,8 +219,8 @@
    "claim": "The SDK pipeline wires the conversation's toolset (runtime/toolset SessionToolset) beside tools.Registry (layers diagram)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:988",
-    "sdk/conversation.go:991"
+    "sdk/conversation.go:1042",
+    "sdk/conversation.go:1045"
    ]
   },
   {

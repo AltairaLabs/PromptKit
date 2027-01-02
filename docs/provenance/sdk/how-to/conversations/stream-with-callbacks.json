@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/stream-with-callbacks.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -35,7 +35,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/stream_events.go:108",
-    "sdk/stream_events.go:147"
+    "sdk/stream_events.go:148"
    ]
   },
   {
@@ -52,7 +52,7 @@
    "claim": "ToolApprovalEvent{Tool PendingTool} is emitted before StreamDoneEvent for each call an OnToolAsync check holds; resolve with ResolveTool or RejectTool then Continue",
    "verdict": "true",
    "evidence": [
-    "sdk/stream_events.go:139-146",
+    "sdk/stream_events.go:139-147",
     "sdk/stream_events.go:44-52"
    ]
   },
@@ -61,7 +61,7 @@
    "claim": "Tool-call, tool-result, reasoning, media and provider-call-end chunks produce no event",
    "verdict": "false",
    "evidence": [
-    "sdk/stream_events.go:147"
+    "sdk/stream_events.go:148"
    ]
   }
  ]

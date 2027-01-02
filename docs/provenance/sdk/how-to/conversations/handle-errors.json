@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/handle-errors.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -25,7 +25,7 @@
    "claim": "ProviderError Provider falls back to the conversation's provider ID; StatusCode set only for HTTP errors; Cause holds the runtime error",
    "verdict": "true",
    "evidence": [
-    "sdk/errors.go:169",
+    "sdk/errors.go:185",
     "sdk/errors_wrap.go:112",
     "sdk/errors_wrap.go:86"
    ]
@@ -35,21 +35,23 @@
    "claim": "Send, Stream, Resume and Continue apply the wrapping",
    "verdict": "true",
    "evidence": [
-    "sdk/client_tools.go:494",
-    "sdk/conversation.go:1410",
-    "sdk/streaming.go:441"
+    "sdk/client_tools.go:503",
+    "sdk/conversation.go:1495",
+    "sdk/streaming.go:444"
    ]
   },
   {
    "id": 5,
-   "claim": "PackError returned by Open, OpenDuplex, OpenWorkflow, OpenMultiAgent, ValidatePack and Evaluate; errors.Is(ErrPackNotFound) still matches",
+   "claim": "*sdk.PackError is returned by Open, OpenDuplex, OpenWorkflow, OpenMultiAgent, ValidatePack and Evaluate; errors.Is(err, sdk.ErrPackNotFound) still matches.",
    "verdict": "true",
    "evidence": [
-    "sdk/errors.go:146",
+    "sdk/errors.go:162",
     "sdk/errors_wrap.go:19",
-    "sdk/evaluate.go:321",
-    "sdk/multi_agent_open.go:52",
-    "sdk/validate_pack.go:162"
+    "sdk/evaluate.go:352",
+    "sdk/multi_agent_open.go:84",
+    "sdk/sdk.go:592",
+    "sdk/validate_pack.go:166",
+    "sdk/workflow.go:157"
    ]
   },
   {
@@ -57,7 +59,7 @@
    "claim": "ToolError names the tool; the model receives a ToolError's Cause text alone",
    "verdict": "true",
    "evidence": [
-    "sdk/errors.go:200",
+    "sdk/errors.go:216",
     "sdk/errors_wrap.go:133"
    ]
   },
@@ -66,8 +68,8 @@
    "claim": "Sentinel errors and their meanings",
    "verdict": "true",
    "evidence": [
-    "sdk/errors.go:20",
-    "sdk/errors.go:67"
+    "sdk/errors.go:21",
+    "sdk/errors.go:83"
    ]
   },
   {
@@ -75,7 +77,7 @@
    "claim": "AsValidationError returns the *ValidationError and true",
    "verdict": "true",
    "evidence": [
-    "sdk/errors.go:134"
+    "sdk/errors.go:150"
    ]
   },
   {
@@ -88,11 +90,11 @@
   },
   {
    "id": "n1",
-   "claim": "ValidatePack returns an error for a malformed or schema-invalid pack; a semantic problem comes back as a []sdk.PackIssue with Severity \"error\" or \"warning\"",
+   "claim": "ValidatePack returns an error for a malformed or schema-invalid pack; a semantic problem comes back as a []sdk.PackIssue with Severity error or warning.",
    "verdict": "true",
    "evidence": [
-    "sdk/validate_pack.go:199-214",
-    "sdk/validate_pack.go:20-36"
+    "sdk/validate_pack.go:166",
+    "sdk/validate_pack.go:203"
    ]
   },
   {
@@ -102,7 +104,7 @@
    "evidence": [
     "runtime/evals/validate.go:73",
     "sdk/eval_middleware.go:97",
-    "sdk/validate_pack.go:297"
+    "sdk/validate_pack.go:301"
    ]
   }
  ]

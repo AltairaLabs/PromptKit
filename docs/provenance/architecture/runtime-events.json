@@ -1,14 +1,14 @@
 {
  "page": "docs/src/content/docs/architecture/runtime-events.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": "19",
    "claim": "AG-UI adapter WithRuntimeEvents forwards bus events as RAW events with source promptkit while the run is open",
    "verdict": "true",
    "evidence": [
-    "sdk/agui/adapter.go:242",
-    "sdk/agui/adapter.go:640"
+    "sdk/agui/adapter.go:248",
+    "sdk/agui/adapter.go:646"
    ]
   },
   {
@@ -16,7 +16,7 @@
    "claim": "The bus has one dispatcher goroutine and a goroutine per listener; no worker pool",
    "verdict": "true",
    "evidence": [
-    "runtime/events/bus.go:242-250"
+    "runtime/events/bus.go:243-251"
    ]
   },
   {
@@ -41,22 +41,21 @@
    "claim": "MaxEvalValueBytes, ValueOmitted, SetValue; Kind/Passed/TurnIndex semantics (TurnIndex 0-based)",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:1172",
-    "runtime/events/types.go:1225",
-    "runtime/events/types.go:1493",
-    "runtime/events/types.go:1501"
+    "runtime/events/types.go:1187",
+    "runtime/events/types.go:1240",
+    "runtime/events/types.go:1508",
+    "runtime/events/types.go:1516"
    ]
   },
   {
    "id": "c13",
-   "claim": "On a bus shared by several conversations (WithEventBus), hooks.On/OnEvent handlers receive only their own conversation's events and its forks'",
+   "claim": "On a bus shared by several conversations (WithEventBus), hooks.On/OnEvent handlers receive their own conversation's events, its forks', and any event that names no conversation (such as media.retrieved)",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation.go:2565",
-    "sdk/hooks/events.go:41-52",
-    "sdk/hooks/events.go:64-76",
-    "sdk/options.go:1232",
-    "sdk/sdk.go:790-815"
+    "runtime/storage/instrumented.go:146",
+    "sdk/bus_scope.go:66",
+    "sdk/conversation.go:2769",
+    "sdk/hooks/events.go:34"
    ]
   },
   {
@@ -65,8 +64,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/builder.go:47",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:565",
-    "runtime/pipeline/stage/provider_aliases.go:76"
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:613",
+    "runtime/pipeline/stage/provider_aliases.go:90"
    ]
   },
   {
@@ -74,7 +73,7 @@
    "claim": "Arena TUI NewEventAdapter(bus, program)",
    "verdict": "dead",
    "evidence": [
-    "sdk/agui/adapter.go:314"
+    "sdk/agui/adapter.go:320"
    ]
   },
   {
@@ -105,7 +104,7 @@
    "claim": "Publish returns false when dropped (buffer full) or closed",
    "verdict": "true",
    "evidence": [
-    "runtime/events/bus.go:574-604"
+    "runtime/events/bus.go:591-621"
    ]
   },
   {
@@ -113,7 +112,7 @@
    "claim": "Listener panics are recovered",
    "verdict": "true",
    "evidence": [
-    "runtime/events/bus.go:699-702"
+    "runtime/events/bus.go:716-719"
    ]
   },
   {
@@ -121,8 +120,8 @@
    "claim": "Emitter sets Timestamp, ExecutionID, SessionID, ConversationID, UserID; Sequence is set by the bus",
    "verdict": "false",
    "evidence": [
-    "runtime/events/bus.go:586-587",
-    "runtime/events/emitter.go:76-89"
+    "runtime/events/bus.go:603-604",
+    "runtime/events/emitter.go:87-101"
    ]
   },
   {
@@ -130,7 +129,7 @@
    "claim": "NewEmitter(bus, executionID, sessionID, conversationID)",
    "verdict": "true",
    "evidence": [
-    "runtime/events/emitter.go:25"
+    "runtime/events/emitter.go:36"
    ]
   },
   {
@@ -156,7 +155,7 @@
    "claim": "EmitCustom signature (eventType, middlewareName, eventName, data, message)",
    "verdict": "false",
    "evidence": [
-    "runtime/events/emitter.go:627-639"
+    "runtime/events/emitter.go:648-660"
    ]
   },
   {
@@ -164,7 +163,7 @@
    "claim": "DroppedCount counts publish drops and full listener queues; stuck/disabled misses are logged only",
    "verdict": "true",
    "evidence": [
-    "runtime/events/bus.go:606-613"
+    "runtime/events/bus.go:623-630"
    ]
   },
   {
@@ -181,8 +180,8 @@
    "claim": "The SDK emits workflow.transitioned, workflow.completed, workflow.max_visits_exceeded (redirect or stop) and workflow.budget_exhausted with Limit, Current, Max, CurrentState and TransitionCount",
    "verdict": "true",
    "evidence": [
-    "runtime/events/types.go:1430-1446",
-    "runtime/events/types.go:175-185",
+    "runtime/events/types.go:1445-1461",
+    "runtime/events/types.go:179-189",
     "sdk/workflow_events.go:10-90"
    ]
   }

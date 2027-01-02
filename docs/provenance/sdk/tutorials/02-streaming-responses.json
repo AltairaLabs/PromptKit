@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/tutorials/02-streaming-responses.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -49,8 +49,8 @@
    "claim": "Canceling the context ends the stream, and the failure arrives as a chunk with `Error` set",
    "verdict": "true",
    "evidence": [
-    "sdk/streaming.go:539",
-    "sdk/streaming.go:565"
+    "sdk/streaming.go:542",
+    "sdk/streaming.go:568"
    ]
   },
   {
@@ -58,7 +58,7 @@
    "claim": "errors.Is(chunk.Error, context.DeadlineExceeded)",
    "verdict": "true",
    "evidence": [
-    "sdk/streaming.go:539"
+    "sdk/streaming.go:542"
    ]
   },
   {

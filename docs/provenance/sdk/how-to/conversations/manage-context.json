@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/conversations/manage-context.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
    "claim": "sdk.WithTokenBudget(n) sets the max tokens for context",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2048"
+    "sdk/options.go:2132"
    ]
   },
   {
@@ -15,8 +15,8 @@
    "claim": "A duplex session (realtime, VAD, WithIngestion) ignores the token budget and logs a warning; OpenDuplex does not return an error",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:876",
-    "sdk/internal/pipeline/builder.go:903-912"
+    "sdk/internal/pipeline/builder.go:913",
+    "sdk/internal/pipeline/builder.go:940-949"
    ]
   },
   {
@@ -24,8 +24,8 @@
    "claim": "sliding window removes oldest first and is the default strategy",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:1243",
-    "sdk/options.go:2060"
+    "sdk/internal/pipeline/builder.go:1298",
+    "sdk/options.go:2144"
    ]
   },
   {
@@ -33,7 +33,7 @@
    "claim": "sdk.WithTruncation(\"sliding\")",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2080"
+    "sdk/options.go:2164"
    ]
   },
   {
@@ -41,7 +41,7 @@
    "claim": "sdk.WithRelevanceTruncation(&sdk.RelevanceConfig{...}) sets strategy to relevance",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2152"
+    "sdk/options.go:2236"
    ]
   },
   {
@@ -57,8 +57,8 @@
    "claim": "MinRecentMessages default 3",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1289",
-    "sdk/conversation.go:2663"
+    "runtime/pipeline/stage/stages_utilities.go:1318",
+    "sdk/conversation.go:2867"
    ]
   },
   {
@@ -66,7 +66,7 @@
    "claim": "SimilarityThreshold default 0.0",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1524"
+    "runtime/pipeline/stage/stages_utilities.go:1553"
    ]
   },
   {
@@ -74,8 +74,8 @@
    "claim": "AlwaysKeepSystemRole default false",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1399",
-    "sdk/conversation.go:2634"
+    "runtime/pipeline/stage/stages_utilities.go:1428",
+    "sdk/conversation.go:2838"
    ]
   },
   {
@@ -83,8 +83,8 @@
    "claim": "QuerySource values last_user (default), last_n, custom",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1349",
-    "sdk/conversation.go:2655"
+    "runtime/pipeline/stage/stages_utilities.go:1378",
+    "sdk/conversation.go:2859"
    ]
   },
   {
@@ -92,7 +92,7 @@
    "claim": "LastNCount default 3 (for last_n)",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1354"
+    "runtime/pipeline/stage/stages_utilities.go:1383"
    ]
   },
   {
@@ -100,7 +100,7 @@
    "claim": "CustomQuery is the text compared for custom",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1350"
+    "runtime/pipeline/stage/stages_utilities.go:1379"
    ]
   },
   {
@@ -110,7 +110,7 @@
    "evidence": [
     "runtime/pipeline/stage/stages_utilities.go",
     "runtime/pipeline/stage/stages_utilities.go:725",
-    "sdk/conversation.go:2647"
+    "sdk/conversation.go:2851"
    ]
   },
   {
@@ -124,7 +124,7 @@
    "claim": "The SDK batches embedding requests automatically",
    "verdict": "unverified",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1311"
+    "runtime/pipeline/stage/stages_utilities.go:1340"
    ]
   },
   {
@@ -132,7 +132,7 @@
    "claim": "When the embedding call fails relevance truncation falls back to oldest",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1312"
+    "runtime/pipeline/stage/stages_utilities.go:1341"
    ]
   },
   {
@@ -140,8 +140,8 @@
    "claim": "sdk.WithContextWindow(n) requires WithStateStore",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2175",
-    "sdk/sdk.go:483"
+    "sdk/options.go:2259",
+    "sdk/sdk.go:497"
    ]
   },
   {
@@ -149,7 +149,7 @@
    "claim": "Requires WithConversationID",
    "verdict": "false",
    "evidence": [
-    "sdk/sdk.go:483"
+    "sdk/sdk.go:497"
    ]
   },
   {
@@ -161,7 +161,7 @@
     "runtime/statestore/interface.go:79",
     "runtime/statestore/memory.go:408",
     "runtime/statestore/redis.go:970",
-    "sdk/internal/pipeline/builder.go:1125"
+    "sdk/internal/pipeline/builder.go:1179"
    ]
   },
   {
@@ -169,9 +169,9 @@
    "claim": "sdk.WithContextRetrieval(embProvider, topK) requires WithContextWindow and WithStateStore; a declared embedding provider enables retrieval with top-k 3",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2202",
-    "sdk/options.go:2230",
-    "sdk/sdk.go:486"
+    "sdk/options.go:2286",
+    "sdk/options.go:2314",
+    "sdk/sdk.go:500"
    ]
   },
   {
@@ -179,7 +179,7 @@
    "claim": "retrieved messages inserted chronologically between summaries and the hot window",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2216"
+    "sdk/options.go:2300"
    ]
   },
   {
@@ -187,8 +187,8 @@
    "claim": "sdk.WithAutoSummarize(provider, threshold, batchSize) requires WithContextWindow",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2257",
-    "sdk/sdk.go:491"
+    "sdk/options.go:2341",
+    "sdk/sdk.go:505"
    ]
   },
   {
@@ -196,7 +196,7 @@
    "claim": "summaries are prepended to context as system messages",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:2248"
+    "sdk/options.go:2332"
    ]
   },
   {
@@ -213,8 +213,8 @@
    "claim": "compaction is on by default",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:1013-1018",
-    "sdk/options.go:1664"
+    "sdk/internal/pipeline/builder.go:1050-1055",
+    "sdk/options.go:1748"
    ]
   },
   {
@@ -249,9 +249,9 @@
    "claim": "It emits a context.compacted event with the token counts",
    "verdict": "true",
    "evidence": [
-    "runtime/events/emitter.go:769-778",
-    "runtime/events/types.go:193",
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:1895"
+    "runtime/events/emitter.go:790-799",
+    "runtime/events/types.go:197",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:1994"
    ]
   },
   {
@@ -274,8 +274,8 @@
    "claim": "sdk.WithCompaction(false) disables compaction",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pipeline/builder.go:1013-1016",
-    "sdk/options.go:1664"
+    "sdk/internal/pipeline/builder.go:1050-1053",
+    "sdk/options.go:1748"
    ]
   },
   {
@@ -370,10 +370,10 @@
    "claim": "WithTruncation strategies: sliding (default), oldest, summarize (falls back to oldest without WithAutoSummarize), relevance, fail; unrecognized behaves as sliding",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1011",
-    "runtime/pipeline/stage/stages_utilities.go:1206",
-    "sdk/internal/pipeline/builder.go:1243",
-    "sdk/options.go:2080"
+    "runtime/pipeline/stage/stages_utilities.go:1039",
+    "runtime/pipeline/stage/stages_utilities.go:1235",
+    "sdk/internal/pipeline/builder.go:1298",
+    "sdk/options.go:2164"
    ]
   },
   {
@@ -381,8 +381,8 @@
    "claim": "SimilarityThreshold default 0 disables it; unprotected messages scoring below it are dropped",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/stages_utilities.go:1326",
-    "sdk/options.go:2101"
+    "runtime/pipeline/stage/stages_utilities.go:1355",
+    "sdk/options.go:2185"
    ]
   },
   {

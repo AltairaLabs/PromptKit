@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/explanation/runtime-config.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -61,12 +61,12 @@
    "claim": "Options applied after WithRuntimeConfig() take precedence over YAML-declared settings",
    "verdict": "true",
    "evidence": [
-    "sdk/options.go:1064",
-    "sdk/options.go:1466",
-    "sdk/options.go:617",
+    "sdk/options.go:1091",
+    "sdk/options.go:1548",
+    "sdk/options.go:644",
     "sdk/runtime_config.go:240",
     "sdk/runtime_config.go:89",
-    "sdk/sdk.go:640"
+    "sdk/sdk.go:691"
    ]
   },
   {
@@ -75,13 +75,13 @@
    "verdict": "true",
    "evidence": [
     "runtime/evals/registry.go:191",
-    "sdk/options.go:4333",
+    "sdk/options.go:4453",
     "sdk/provider_file.go:62",
     "sdk/runtime_config.go:240",
     "sdk/runtime_config.go:250",
     "sdk/runtime_config.go:595",
     "sdk/runtime_config.go:627",
-    "sdk/sdk.go:640"
+    "sdk/sdk.go:691"
    ]
   },
   {
@@ -90,7 +90,7 @@
    "verdict": "true",
    "evidence": [
     "pkg/config/runtime_config.go:76",
-    "runtime/tools/exec_executor.go:62",
+    "runtime/tools/exec_executor.go:71",
     "sdk/runtime_config.go:203",
     "sdk/runtime_config.go:594"
    ]
@@ -100,7 +100,7 @@
    "claim": "One-shot (exec) mode spawns a new process for each invocation",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/exec_executor.go:152",
+    "runtime/tools/exec_executor.go:175",
     "sdk/exec_tools.go:29"
    ]
   },
@@ -109,8 +109,8 @@
    "claim": "One-shot mode: runtime passes input as JSON on stdin and reads result from stdout",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/exec_executor.go:107",
-    "runtime/tools/exec_executor.go:62"
+    "runtime/tools/exec_executor.go:130",
+    "runtime/tools/exec_executor.go:71"
    ]
   },
   {
@@ -118,10 +118,10 @@
    "claim": "Server mode keeps a long-running process, talks JSON-RPC 2.0 one object per line with method `execute`, matches replies to calls by id, drops a canceled call's late reply, and starts a new process if it exited",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/server_executor.go:131",
-    "runtime/tools/server_executor.go:167",
-    "runtime/tools/server_executor.go:216",
-    "runtime/tools/server_executor.go:307",
+    "runtime/tools/server_executor.go:138",
+    "runtime/tools/server_executor.go:174",
+    "runtime/tools/server_executor.go:223",
+    "runtime/tools/server_executor.go:314",
     "sdk/exec_tools.go:32"
    ]
   },
@@ -130,7 +130,7 @@
    "claim": "Server mode amortizes startup cost and allows subprocess to maintain state between invocations",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/server_executor.go:125",
+    "runtime/tools/server_executor.go:132",
     "runtime/tools/server_executor.go:40"
    ]
   },
@@ -140,8 +140,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/execconfig/execconfig.go:41",
-    "runtime/tools/exec_executor.go:152",
-    "runtime/tools/server_executor.go:167",
+    "runtime/tools/exec_executor.go:175",
+    "runtime/tools/server_executor.go:174",
     "sdk/runtime_config.go:603"
    ]
   },
@@ -161,8 +161,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/execconfig/execconfig.go:47",
-    "runtime/tools/exec_executor.go:107",
-    "runtime/tools/server_executor.go:190"
+    "runtime/tools/exec_executor.go:130",
+    "runtime/tools/server_executor.go:197"
    ]
   },
   {
@@ -170,21 +170,23 @@
    "claim": "An exec tool binding's timeout_ms, when set, overrides the tool descriptor's timeout, which the registry defaults to 30 seconds",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/registry.go:1128",
+    "runtime/tools/registry.go:1139",
     "runtime/tools/registry.go:29",
-    "runtime/tools/registry.go:740",
-    "runtime/toolset/catalog.go:239",
+    "runtime/tools/registry.go:736",
+    "runtime/toolset/catalog.go:259",
     "sdk/runtime_config.go:607"
    ]
   },
   {
    "id": 18,
-   "claim": "Registry wraps each call in a deadline, kills a one-shot process past it, returns a 'tool execution timed out' error to the LLM; in server mode the deadline abandons the call and the process keeps running",
+   "claim": "The registry wraps each call in a context deadline and kills a one-shot process that exceeds it; the tool result carries a 'tool execution timed out' error the LLM sees; in server mode the deadline abandons the call and the process keeps running.",
    "verdict": "true",
    "evidence": [
     "runtime/tools/errors.go:39",
-    "runtime/tools/registry.go:476-493",
-    "runtime/tools/registry.go:603-614"
+    "runtime/tools/exec_executor.go:175",
+    "runtime/tools/registry.go:473",
+    "runtime/tools/registry.go:588",
+    "runtime/tools/server_executor.go:335"
    ]
   },
   {
@@ -198,8 +200,8 @@
    "claim": "A one-shot exec tool can answer {\"pending\": ...}, which holds the call until the host supplies its result",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/exec_executor.go:62",
-    "runtime/tools/exec_executor.go:81"
+    "runtime/tools/exec_executor.go:71",
+    "runtime/tools/exec_executor.go:97"
    ]
   }
  ]

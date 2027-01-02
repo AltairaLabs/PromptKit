@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/voice/prewarm-guardrail-cues.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/cue_voice.go:65",
-    "sdk/sdk.go:145",
+    "sdk/sdk.go:154",
     "sdk/voice.go:56"
    ]
   },
@@ -25,7 +25,7 @@
    "claim": "The cue TTS service must render PCM",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:110",
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:113",
     "sdk/cue_voice.go:44"
    ]
   },
@@ -62,7 +62,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/cue_prewarm.go:70",
-    "sdk/options.go:2320"
+    "sdk/options.go:2404"
    ]
   },
   {
@@ -96,7 +96,7 @@
    "claim": "The voice is matched to the service's voices by ID or name, ignoring case",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:110"
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:113"
    ]
   },
   {
@@ -113,7 +113,7 @@
    "claim": "The refusal error is stage.ErrVoicePrewarmedByAnotherService",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/cue_aliases.go:21",
+    "runtime/pipeline/stage/cue_aliases.go:49",
     "runtime/pipeline/stage/internal/cue/cue_prewarm.go:28"
    ]
   },
@@ -131,8 +131,8 @@
    "claim": "A failed pre-warm does not stop a session working: a message not in the cache is rendered when the session starts",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/cue_bank.go:230",
-    "runtime/pipeline/stage/internal/cue/cue_bank.go:252"
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:235",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:257"
    ]
   },
   {
@@ -159,10 +159,10 @@
    "verdict": "true",
    "evidence": [
     "sdk/cue_prewarm.go:74",
-    "sdk/options.go:2320",
-    "sdk/options.go:2576",
-    "sdk/options.go:4333",
-    "sdk/options.go:4419"
+    "sdk/options.go:2404",
+    "sdk/options.go:2660",
+    "sdk/options.go:4453",
+    "sdk/options.go:4539"
    ]
   },
   {
@@ -189,8 +189,8 @@
    "verdict": "true",
    "evidence": [
     "sdk/cue_voice.go:49",
-    "sdk/options.go:617",
-    "sdk/sdk.go:145"
+    "sdk/options.go:644",
+    "sdk/sdk.go:154"
    ]
   },
   {
@@ -208,7 +208,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/cue/cue_prewarm.go:51",
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:147"
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:150"
    ]
   },
   {
@@ -216,8 +216,8 @@
    "claim": "A session with a TTS service plays a clip when that service rendered it",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/cue_bank.go:246",
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:147"
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:251",
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:150"
    ]
   },
   {
@@ -225,7 +225,7 @@
    "claim": "On OpenAI Realtime the session speaks guardrail messages itself, outside the conversation, in its exact voice",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:242",
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:255",
     "runtime/providers/openai/realtime_out_of_band.go:99"
    ]
   },
@@ -234,9 +234,9 @@
    "claim": "That source comes before the TTS service and the pre-warmed clips",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/cue_bank.go:240",
-    "runtime/pipeline/stage/internal/cue/cue_bank.go:243",
-    "runtime/pipeline/stage/internal/cue/cue_bank.go:250"
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:245",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:248",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:255"
    ]
   },
   {
@@ -244,8 +244,8 @@
    "claim": "OpenAI Realtime plays a pre-warmed clip only for a message its own audio failed to render",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/cue_bank.go:240",
-    "runtime/pipeline/stage/internal/cue/cue_bank.go:252"
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:245",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:257"
    ]
   },
   {
@@ -287,7 +287,7 @@
    "claim": "A session with no cue voice (sdk.WithCueVoice(nil, ...)) plays the clips pre-warmed for its voice and makes no TTS call",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/cue_bank.go:250",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:255",
     "sdk/cue_voice.go:45"
    ]
   },
@@ -296,8 +296,8 @@
    "claim": "A session whose TTS service renders no PCM does not use the pre-warmed clips",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/cue_bank.go:237",
-    "runtime/pipeline/stage/internal/cue/cue_bank.go:250"
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:242",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:255"
    ]
   },
   {
@@ -307,7 +307,7 @@
    "evidence": [
     "runtime/pipeline/stage/internal/cue/cue_prewarm.go:101",
     "runtime/pipeline/stage/internal/cue/cue_prewarm.go:99",
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:116"
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:119"
    ]
   },
   {
@@ -318,7 +318,7 @@
     "runtime/audio/cueclip/dir.go:27",
     "runtime/audio/cueclip/dir.go:49",
     "sdk/cue_voice.go:49",
-    "sdk/sdk.go:145"
+    "sdk/sdk.go:154"
    ]
   },
   {
@@ -326,7 +326,7 @@
    "claim": "A message the directory does not hold plays the earcon, a short tone",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/cue_bank.go:252",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:257",
     "runtime/pipeline/stage/internal/cue/cue_sources.go:72"
    ]
   },
@@ -336,7 +336,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/core/cue.go:8",
-    "sdk/examples/realtime-showcase/eventlog.go:371"
+    "sdk/examples/realtime-showcase/eventlog.go:383"
    ]
   },
   {
@@ -344,7 +344,7 @@
    "claim": "The TTS service is not called after a pre-warm",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/cue_bank.go:130",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:135",
     "runtime/pipeline/stage/internal/cue/cue_prewarm.go:51"
    ]
   },
@@ -371,7 +371,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/cue/cue_prewarm.go:95",
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:103"
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:106"
    ]
   },
   {
@@ -380,7 +380,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/cue/cue_prewarm.go:51",
-    "runtime/pipeline/stage/internal/cue/cue_sources.go:147"
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:150"
    ]
   }
  ]

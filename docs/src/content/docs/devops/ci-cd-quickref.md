@@ -2,7 +2,7 @@
 title: CI/CD quick reference
 description: Commands for running PromptKit's CI checks locally, watching workflow runs and triggering workflows.
 verified:
-  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - .github/workflows/ci.yml
     - .github/workflows/docs.yml

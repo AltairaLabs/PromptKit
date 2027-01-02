@@ -4,7 +4,7 @@ description: Implement each PromptKit hook type in Go and register it with an SD
 sidebar:
   order: 8
 verified:
-  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - runtime/evals/hooks.go
     - runtime/evals/runner.go
@@ -21,6 +21,7 @@ verified:
     - runtime/tools/result_text.go
     - sdk/conversation.go
     - sdk/options.go
+    - sdk/response.go
     - sdk/sdk.go
     - sdk/session_hooks.go
     - sdk/settle_client_tool.go
@@ -162,7 +163,7 @@ func (h *RedactHook) RewriteResult(_ context.Context, req hooks.ToolRequest, con
 
 ## SessionHook
 
-Returns plain Go `error`, with no decision/enforcement distinction. The SDK discards a returned error, so a failing session hook never blocks `Open`, `Send` or `Close`. The registry logs each failure at WARN with the hook's name and still runs the remaining session hooks for that event. `TurnIndex` is the number of turns the conversation has completed, counting the turns already stored when it was opened: a conversation resumed or reopened by ID, a workflow's next state and a fork carry on from the turns they hold. A turn held on a client tool or an approval counts when it completes. A fork's hooks get the fork's own ID as `ConversationID`. `SessionEvent.Caller` is who the conversation acts for, as `sdk.WithCaller` set it.
+Returns plain Go `error`, with no decision/enforcement distinction. The SDK discards a returned error, so a failing session hook never blocks `Open`, `Send` or `Close`. The registry logs each failure at WARN with the hook's name and still runs the remaining session hooks for that event. `TurnIndex` is the number of turns the conversation has completed, counting the turns already stored when it was opened: a conversation resumed or reopened by ID, a workflow's next state and a fork carry on from the turns they hold. A turn held on a client tool, an approval or a composition's step counts when it completes. A fork's hooks get the fork's own ID as `ConversationID`. `SessionEvent.Caller` is who the conversation acts for, as `sdk.WithCaller` set it.
 
 ```go
 type SessionLogger struct {

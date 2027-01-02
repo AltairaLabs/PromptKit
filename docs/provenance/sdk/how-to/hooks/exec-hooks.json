@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/hooks/exec-hooks.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": "c1",
@@ -8,7 +8,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/exec_hooks.go:44-50",
-    "runtime/hooks/types.go:82-85"
+    "runtime/hooks/types.go:87-90"
    ]
   },
   {
@@ -17,7 +17,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/hooks/exec_hooks.go:159-164",
-    "runtime/hooks/types.go:63"
+    "runtime/hooks/types.go:68"
    ]
   },
   {
@@ -74,7 +74,7 @@
    "claim": "Old examples used snake_case keys (messages, name, args, session_id) inside request/event",
    "verdict": "false",
    "evidence": [
-    "runtime/hooks/types.go:82-236"
+    "runtime/hooks/types.go:87-246"
    ]
   },
   {

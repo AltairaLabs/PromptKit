@@ -3,7 +3,7 @@ title: 'Tutorial 5: Human-in-the-loop approval'
 sidebar:
   order: 5
 verified:
-  commit: c8f38448c03d2f4f28f0b3269d95bd5d40662aed
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - sdk/conversation_tools.go
     - sdk/examples/hitl/hitl.pack.json

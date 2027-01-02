@@ -1,49 +1,56 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/voice/play-backchannels.md",
- "commit": "3f1db869bf51457ae5a8436505f4367522ec0c6e",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
-   "claim": "WithBackchannel applies only to a realtime voice session run by Conversation.Start",
+   "claim": "WithBackchannel applies only to a realtime voice session run by Conversation.Start; opening any other session with it is an error.",
    "verdict": "true",
    "evidence": [
-    "sdk/backchannel.go",
-    "sdk/cue_voice.go"
+    "sdk/backchannel.go:28",
+    "sdk/cue_voice.go:81"
    ]
   },
   {
    "id": 2,
-   "claim": "The sound never reaches the model and is in no message",
+   "claim": "The model never hears the sound and it is in no message.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/stages_cue.go",
-    "runtime/pipeline/stage/internal/duplex/cue_duplex.go"
+    "runtime/pipeline/stage/internal/cue/stages_cue.go:242",
+    "runtime/pipeline/stage/internal/cue/stages_cue.go:269",
+    "runtime/pipeline/stage/internal/duplex/cue_duplex.go:62"
    ]
   },
   {
    "id": 3,
-   "claim": "Phrases render at session start: the session out of band (asked again on silence), then the cue voice; one with only a tone is not played",
+   "claim": "Phrases are rendered once at session start: OpenAI Realtime says them itself outside the conversation (asked again when it returns silence), then WithCueVoice says them; Gemini Live only WithCueVoice; a phrase with only a tone is left out with a logged warning and tried again later.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/backchannel.go",
-    "runtime/pipeline/stage/internal/cue/cue_bank.go",
-    "runtime/pipeline/stage/internal/cue/cue_sources.go"
+    "runtime/pipeline/stage/internal/cue/backchannel.go:351",
+    "runtime/pipeline/stage/internal/cue/cue_bank.go:239",
+    "runtime/pipeline/stage/internal/cue/cue_sources.go:233",
+    "runtime/pipeline/stage/internal/cue/hooks.go:75",
+    "runtime/providers/openai/realtime_out_of_band.go"
    ]
   },
   {
    "id": 4,
-   "claim": "Defaults 700ms, 250ms, 2.5s, 0.8, no limit, 0.6; one sound a pause, never the same twice in a row, none while the assistant speaks",
+   "claim": "MinSpeech 700 ms, MinPause 250 ms, Cooldown 2.5 s, Probability 0.8, MaxPerTurn 0 (no limit), Volume 0.6; one sound a pause, never the same one twice in a row with several sounds, none while the assistant speaks.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/cue/backchannel.go"
+    "runtime/pipeline/stage/internal/cue/backchannel.go:176",
+    "runtime/pipeline/stage/internal/cue/backchannel.go:19",
+    "runtime/pipeline/stage/internal/cue/backchannel.go:292",
+    "runtime/pipeline/stage/internal/cue/backchannel.go:309"
    ]
   },
   {
    "id": 5,
-   "claim": "A reply takes a playing sound's place",
+   "claim": "A reply that starts while the sound plays takes its place within about a tenth of a second.",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/voice/stages_pacing_flush.go"
+    "runtime/pipeline/stage/internal/voice/stages_pacing.go:86",
+    "runtime/pipeline/stage/internal/voice/stages_pacing_flush.go:24"
    ]
   },
   {
@@ -57,7 +64,7 @@
   },
   {
    "id": 7,
-   "claim": "realtime-showcase has -backchannel",
+   "claim": "The realtime-showcase example has it behind -backchannel.",
    "verdict": "true",
    "evidence": [
     "sdk/examples/realtime-showcase/showcase.go"

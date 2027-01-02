@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/sdk/how-to/tools/http-tools.md",
- "commit": "8489bf3d95c7498f9de0f024769db9399c24e884",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": "c1",
    "claim": "OnToolHTTP(name, cfg) registers an HTTP-backed tool; cfg.Handler() works with OnTool, cfg.HandlerCtx() with OnToolCtx",
    "verdict": "true",
    "evidence": [
-    "sdk/conversation_tools.go:85",
+    "sdk/conversation_tools.go:97",
     "sdk/tools/http.go:146",
     "sdk/tools/http.go:155"
    ]
@@ -25,8 +25,8 @@
    "claim": "Args become a JSON body for POST/PUT/PATCH and query params otherwise; non-2xx returns an error",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/http_executor.go:264-280",
-    "runtime/tools/http_executor.go:561-563"
+    "runtime/tools/http_executor.go:291-307",
+    "runtime/tools/http_executor.go:588-590"
    ]
   },
   {
@@ -34,8 +34,8 @@
    "claim": "Runtime logs 'HTTP tool call' and 'HTTP tool call completed'",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/http_executor.go:159",
-    "runtime/tools/http_executor.go:188"
+    "runtime/tools/http_executor.go:166",
+    "runtime/tools/http_executor.go:195"
    ]
   },
   {
@@ -60,7 +60,7 @@
    "claim": "WithHeaderFromEnv(\"Header=ENV\") sets the header to the env var's value at runtime",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/http_executor.go:522-535"
+    "runtime/tools/http_executor.go:549-562"
    ]
   },
   {
@@ -68,10 +68,10 @@
    "claim": "WithPreRequest modifies the *http.Request before sending",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/http_executor.go:231",
+    "runtime/tools/http_executor.go:258",
     "runtime/tools/http_executor.go:79",
     "sdk/tools/http.go:118",
-    "sdk/tools/http.go:157"
+    "sdk/tools/http.go:169"
    ]
   },
   {
@@ -79,7 +79,7 @@
    "claim": "WithTransform reshapes arguments before the request",
    "verdict": "true",
    "evidence": [
-    "sdk/tools/http.go:169-175"
+    "sdk/tools/http.go:181-187"
    ]
   },
   {
@@ -87,8 +87,8 @@
    "claim": "WithPostProcess processes raw response bytes",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/http_executor.go:565-568",
-    "sdk/tools/http.go:196-201"
+    "runtime/tools/http_executor.go:592-595",
+    "sdk/tools/http.go:208-213"
    ]
   },
   {
@@ -96,7 +96,7 @@
    "claim": "WithTimeout is milliseconds",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/http_executor.go:151-156",
+    "runtime/tools/http_executor.go:158-163",
     "sdk/tools/http.go:94-98"
    ]
   },
@@ -105,7 +105,7 @@
    "claim": "WithRedact redacts fields from the response",
    "verdict": "true",
    "evidence": [
-    "runtime/tools/http_executor.go:680"
+    "runtime/tools/http_executor.go:715"
    ]
   }
  ]

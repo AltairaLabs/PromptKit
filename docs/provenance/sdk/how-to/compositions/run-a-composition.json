@@ -1,0 +1,437 @@
+{
+ "page": "docs/src/content/docs/sdk/how-to/compositions/run-a-composition.md",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
+ "claims": [
+  {
+   "id": 229,
+   "claim": "PendingTools() returns a slice whose elements have an ID field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_held.go:76",
+    "sdk/capability_team.go:174",
+    "sdk/conversation.go:430",
+    "sdk/conversation_tools.go:580",
+    "sdk/conversation_tools.go:786",
+    "sdk/conversation_tools.go:830",
+    "sdk/response.go:251"
+   ]
+  },
+  {
+   "id": 230,
+   "claim": "Conversation Send accepts a message and options and returns a response with Text()",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_held.go:76",
+    "sdk/capability_team.go:174",
+    "sdk/conversation.go:430",
+    "sdk/conversation_tools.go:580",
+    "sdk/conversation_tools.go:786",
+    "sdk/conversation_tools.go:830",
+    "sdk/response.go:251"
+   ]
+  },
+  {
+   "id": 232,
+   "claim": "Conversation ResolveTool takes a context and a call ID",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_held.go:76",
+    "sdk/capability_team.go:174",
+    "sdk/conversation.go:430",
+    "sdk/conversation_tools.go:580",
+    "sdk/conversation_tools.go:786",
+    "sdk/conversation_tools.go:830",
+    "sdk/response.go:251"
+   ]
+  },
+  {
+   "id": 233,
+   "claim": "Conversation RejectTool exists",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_held.go:76",
+    "sdk/capability_team.go:174",
+    "sdk/conversation.go:430",
+    "sdk/conversation_tools.go:580",
+    "sdk/conversation_tools.go:786",
+    "sdk/conversation_tools.go:830",
+    "sdk/response.go:251"
+   ]
+  },
+  {
+   "id": 234,
+   "claim": "Conversation Continue takes a context and returns a response and error",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_team_held.go:76",
+    "sdk/capability_team.go:174",
+    "sdk/conversation.go:430",
+    "sdk/conversation_tools.go:580",
+    "sdk/conversation_tools.go:786",
+    "sdk/conversation_tools.go:830",
+    "sdk/response.go:251"
+   ]
+  },
+  {
+   "id": 1035,
+   "claim": "resp.Deadline() reports when the first timeout runs out among the steps the run waits for",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:307",
+    "sdk/response.go:311",
+    "sdk/response.go:314"
+   ]
+  },
+  {
+   "id": 1084,
+   "claim": "When Send lands on a composition state the runtime runs the CompositionStage",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/stages_composition.go:40",
+    "runtime/workflow/capability.go:103"
+   ]
+  },
+  {
+   "id": 1085,
+   "claim": "resp.CompositionOutput() returns the composition output",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:110"
+   ]
+  },
+  {
+   "id": 1086,
+   "claim": "sdk.OpenWorkflow(path, options...) opens a pack at a workflow",
+   "verdict": "true",
+   "evidence": [
+    "sdk/workflow.go:112"
+   ]
+  },
+  {
+   "id": 1087,
+   "claim": "sdk.WithProvider sets the provider option",
+   "verdict": "true",
+   "evidence": [
+    "sdk/options.go:644"
+   ]
+  },
+  {
+   "id": 1088,
+   "claim": "conv.Send(ctx, string) sends a string input and returns a response and error",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go:430",
+    "sdk/workflow.go:441"
+   ]
+  },
+  {
+   "id": 1089,
+   "claim": "CompositionOutput returns the composition's output as raw JSON",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:106",
+    "sdk/response.go:114"
+   ]
+  },
+  {
+   "id": 1090,
+   "claim": "conv.Close() closes the conversation",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go:2334",
+    "sdk/workflow.go:956"
+   ]
+  },
+  {
+   "id": 1091,
+   "claim": "sdk.OpenComposition(path, name, options...) runs a named composition directly",
+   "verdict": "true",
+   "evidence": [
+    "sdk/sdk.go:1561"
+   ]
+  },
+  {
+   "id": 1092,
+   "claim": "conv.OnTool(name, func(args map[string]any) (any, error)) registers a tool handler",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation.go:390",
+    "sdk/conversation_tools.go:44"
+   ]
+  },
+  {
+   "id": 1093,
+   "claim": "A tool call in a step can need an approval through OnToolAsync",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go:394"
+   ]
+  },
+  {
+   "id": 1094,
+   "claim": "resp.PendingTools() returns the held tool calls of a paused Send",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:246"
+   ]
+  },
+  {
+   "id": 1095,
+   "claim": "resp.ClientTools() returns client tool calls waiting for an answer",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:289"
+   ]
+  },
+  {
+   "id": 1096,
+   "claim": "conv.ResolveTool(ctx, call.ID) approves a held tool call",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go:580"
+   ]
+  },
+  {
+   "id": 1097,
+   "claim": "conv.RejectTool rejects a held tool call",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go:786"
+   ]
+  },
+  {
+   "id": 1098,
+   "claim": "conv.Continue(ctx) continues a paused run after calls are answered",
+   "verdict": "true",
+   "evidence": [
+    "sdk/conversation_tools.go:830"
+   ]
+  },
+  {
+   "id": 1099,
+   "claim": "Steps that finished do not run again when a paused run continues",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_run.go:376",
+    "runtime/pipeline/stage/composition_run.go:378",
+    "sdk/composition_approval_test.go:131",
+    "sdk/composition_approval_test.go:134"
+   ]
+  },
+  {
+   "id": 1100,
+   "claim": "A caller can answer some held calls and continue, and the others are returned again",
+   "verdict": "true",
+   "evidence": [
+    "sdk/composition_approval_test.go:202",
+    "sdk/composition_approval_test.go:204"
+   ]
+  },
+  {
+   "id": 1101,
+   "claim": "An agent step's model is told about a rejected call and goes on",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_run.go:1448",
+    "runtime/pipeline/stage/composition_run.go:1456",
+    "sdk/composition_approval_test.go:167",
+    "sdk/composition_approval_test.go:175",
+    "sdk/composition_approval_test.go:261"
+   ]
+  },
+  {
+   "id": 1102,
+   "claim": "A tool step fails on a rejected call and retry does not ask again",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_run.go:1453",
+    "runtime/pipeline/stage/composition_run.go:1456",
+    "runtime/pipeline/stage/composition_run.go:198",
+    "sdk/composition_approval_test.go:261"
+   ]
+  },
+  {
+   "id": 1103,
+   "claim": "A call needing approval is refused when the pending store cannot record it",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_run.go:1087",
+    "runtime/pipeline/stage/composition_run.go:1093",
+    "sdk/sdk.go:1170",
+    "sdk/sdk.go:1207",
+    "sdk/sdk.go:1252"
+   ]
+  },
+  {
+   "id": 1104,
+   "claim": "Rounds an agent step ran before a pause count toward its round limit",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:917",
+    "runtime/pipeline/stage/composition_executor.go:918",
+    "runtime/pipeline/stage/composition_executor.go:945"
+   ]
+  },
+  {
+   "id": 1107,
+   "claim": "A new Send abandons the paused run unless it is a team waiting for a message",
+   "verdict": "true",
+   "evidence": [
+    "sdk/capability_team.go:169",
+    "sdk/client_tools.go:1156",
+    "sdk/conversation.go:481"
+   ]
+  },
+  {
+   "id": 1108,
+   "claim": "stage.NewCompositionStepExecutor builds a host step executor with no conversation to hold a call",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:201",
+    "runtime/pipeline/stage/composition_executor.go:468"
+   ]
+  },
+  {
+   "id": 1109,
+   "claim": "stage.ErrCompositionToolNeedsApproval is the error a step fails with when its call needs approval in that executor",
+   "verdict": "true",
+   "evidence": [
+    "runtime/pipeline/stage/composition_executor.go:754",
+    "runtime/pipeline/stage/core_aliases.go:304",
+    "runtime/pipeline/stage/internal/core/errors.go:55"
+   ]
+  },
+  {
+   "id": 1110,
+   "claim": "resp.PendingSteps() lists the await_event steps a paused Send waits for",
+   "verdict": "true",
+   "evidence": [
+    "sdk/response.go:299",
+    "sdk/response.go:303"
+   ]
+  },
+  {
+   "id": 1111,
+   "claim": "A pending await_event step's Event field is the name of the event it waits for",
+   "verdict": "true",
+   "evidence": [
+    "runtime/types/message.go:229",
+    "runtime/types/message.go:232"
+   ]
+  },
+  {
+   "id": 1112,
+   "claim": "sdk.EventDelivery has ID, Event and Payload fields",
+   "verdict": "true",
+   "evidence": [
+    "sdk/event_delivery.go:22",
+    "sdk/event_delivery.go:26",
+    "sdk/event_delivery.go:28",
+    "sdk/event_delivery.go:39"
+   ]
+  },
+  {
+   "id": 1113,
+   "claim": "conv.DeliverEvent(ctx, delivery) delivers an event to a waiting step",
+   "verdict": "true",
+   "evidence": [
+    "sdk/event_delivery.go:57"
+   ]
+  },
+  {
+   "id": 1114,
+   "claim": "sdk.ErrEventRejected is returned when no step takes the delivered event",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/inbox/inbox.go:112",
+    "runtime/composition/inbox/inbox.go:116",
+    "runtime/composition/inbox/inbox.go:20",
+    "sdk/event_delivery.go:19"
+   ]
+  },
+  {
+   "id": 1115,
+   "claim": "conv.Resume(ctx) continues the run after an event is delivered",
+   "verdict": "true",
+   "evidence": [
+    "sdk/client_tools.go:465",
+    "sdk/event_delivery.go:48"
+   ]
+  },
+  {
+   "id": 1116,
+   "claim": "An accepted event is stored with the conversation before DeliverEvent returns",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/eventlog/eventlog.go:134",
+    "sdk/event_delivery.go:91"
+   ]
+  },
+  {
+   "id": 1117,
+   "claim": "A rejected event is not kept, so the sender can send it again later",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/eventlog/eventlog.go:130",
+    "runtime/composition/eventlog/eventlog.go:134"
+   ]
+  },
+  {
+   "id": 1119,
+   "claim": "An event a step waits for while other steps still work is accepted when the turn ends, and DeliverEvent waits for that",
+   "verdict": "true",
+   "evidence": [
+    "sdk/event_delivery.go:54",
+    "sdk/event_delivery.go:56",
+    "sdk/event_delivery.go:82"
+   ]
+  },
+  {
+   "id": 1120,
+   "claim": "An event is rejected when its payload does not conform to payload_schema",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/inbox/inbox.go:121",
+    "runtime/composition/inbox/inbox.go:122"
+   ]
+  },
+  {
+   "id": 1123,
+   "claim": "The pending step has a StepID field",
+   "verdict": "true",
+   "evidence": [
+    "runtime/types/message.go:226"
+   ]
+  },
+  {
+   "id": 1125,
+   "claim": "The Run field of the pending step is the run to send back with an event",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/inbox/inbox.go:108",
+    "runtime/types/message.go:222",
+    "sdk/event_delivery.go:29"
+   ]
+  },
+  {
+   "id": 1126,
+   "claim": "statestore.ListAccessor is the interface a state store must implement for await_event",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/eventlog/eventlog.go:57",
+    "runtime/composition/eventlog/eventlog.go:58",
+    "sdk/sdk.go:1010"
+   ]
+  },
+  {
+   "id": 1128,
+   "claim": "DeliverEvent fails with sdk.ErrCompositionChanged when the composition is not the one the run started with",
+   "verdict": "true",
+   "evidence": [
+    "runtime/composition/eventlog/eventlog.go:174",
+    "runtime/composition/eventlog/eventlog.go:179",
+    "sdk/errors.go:39"
+   ]
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/reference/index.md",
- "commit": "5ee805a206dee2dd394cfbff2c62d3d2994743e9",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -76,7 +76,7 @@
    "claim": "MaxRounds default 50",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/stages_provider.go:2141",
+    "runtime/pipeline/stage/internal/provider/stages_provider.go:2243",
     "runtime/pipeline/stage/internal/provider/stages_provider.go:37"
    ]
   },
@@ -85,8 +85,8 @@
    "claim": "MaxToolCallsPerTurn caps tool calls across all rounds of a turn; 0 is no cap",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1114",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1368",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1194",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1485",
     "runtime/pipeline/types.go:20"
    ]
   },
@@ -96,7 +96,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/pipeline/stage/internal/provider/stages_provider.go:38",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:283"
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:295"
    ]
   },
   {
@@ -104,7 +104,7 @@
    "claim": "MaxCostUSD: the turn fails once cumulative cost exceeds it; 0 is unlimited",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1265",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1354-1366",
     "runtime/pipeline/types.go:39"
    ]
   },
@@ -149,7 +149,7 @@
    "claim": "client.CallTool(ctx, \"read_file\", args) returns (response, err)",
    "verdict": "true",
    "evidence": [
-    "runtime/mcp/types.go:281"
+    "runtime/mcp/types.go:291"
    ]
   },
   {
@@ -175,9 +175,9 @@
    "claim": "MaxIdenticalToolCalls default 3: the call that repeats the same tool and arguments this many times, while each earlier one got the same result, is skipped; a second loop after the nudge fails the turn; a new result, for that call or any other, starts the count again",
    "verdict": "true",
    "evidence": [
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1123-1128",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1555-1574",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1600-1632",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1203-1208",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1680-1699",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1725-1757",
     "runtime/pipeline/types.go:41-50"
    ]
   },
@@ -198,7 +198,7 @@
    "evidence": [
     "runtime/pipeline/stage/internal/provider/tool_call_rate.go:14",
     "runtime/pipeline/stage/internal/provider/tool_call_rate.go:41",
-    "runtime/pipeline/stage/internal/provider/tool_runner.go:1098",
+    "runtime/pipeline/stage/internal/provider/tool_runner.go:1178",
     "runtime/pipeline/types.go:23"
    ]
   }

@@ -1,6 +1,6 @@
 {
  "page": "docs/src/content/docs/runtime/tutorials/07-a2a-client.md",
- "commit": "1bf5ce0d2ad96fc951d14202df00a379d5f52065",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
@@ -13,8 +13,8 @@
    "claim": "a2a.NewClient(baseURL); Discover returns *AgentCard with Name, Description, Skills[].ID/Description",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:272",
-    "runtime/a2a/client.go:339"
+    "runtime/a2a/client.go:273",
+    "runtime/a2a/client.go:340"
    ]
   },
   {
@@ -22,7 +22,7 @@
    "claim": "Client caches the card and uses it to choose where later calls go",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:339"
+    "runtime/a2a/client.go:340"
    ]
   },
   {
@@ -36,7 +36,7 @@
    "claim": "SendMessage with SendMessageRequest{Message{RoleUser, Parts}, Configuration{Blocking}} returns *Task with Status.State and Artifacts; state completed",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:835",
+    "runtime/a2a/client.go:836",
     "runtime/a2a/types.go:413"
    ]
   },
@@ -45,7 +45,7 @@
    "claim": "GetTask(ctx, task.ID) returns the stored *Task",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:1092",
+    "runtime/a2a/client.go:1094",
     "runtime/a2a/types.go:414"
    ]
   },
@@ -54,8 +54,8 @@
    "claim": "SendMessageStream returns a channel of StreamEvent with StatusUpdate and ArtifactUpdate",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:889",
-    "runtime/a2a/client.go:90"
+    "runtime/a2a/client.go:890",
+    "runtime/a2a/client.go:91"
    ]
   },
   {
@@ -63,8 +63,10 @@
    "claim": "A server whose conversation cannot stream sends the reply as artifact events then the completed status",
    "verdict": "true",
    "evidence": [
-    "server/a2a/server_stream.go:531",
-    "server/a2a/server_stream.go:588"
+    "server/a2a/server_stream.go:291-304",
+    "server/a2a/server_stream.go:316-318",
+    "server/a2a/server_stream.go:573-582",
+    "server/a2a/server_stream.go:586-602"
    ]
   },
   {
@@ -72,7 +74,7 @@
    "claim": "Steps 1-4 assemble into a program that compiles",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:835"
+    "runtime/a2a/client.go:836"
    ]
   },
   {
@@ -80,10 +82,10 @@
    "claim": "Client API includes CancelTask, ListTasks, WithAuth, WithHTTPClient",
    "verdict": "true",
    "evidence": [
-    "runtime/a2a/client.go:105",
-    "runtime/a2a/client.go:1105",
-    "runtime/a2a/client.go:111",
-    "runtime/a2a/client.go:1115"
+    "runtime/a2a/client.go:106",
+    "runtime/a2a/client.go:1107",
+    "runtime/a2a/client.go:1117",
+    "runtime/a2a/client.go:112"
    ]
   },
   {

@@ -24,6 +24,12 @@ Task-focused guides for the PromptKit SDK. Each page assumes you have a conversa
 - [Shut down conversations gracefully](/sdk/how-to/conversations/shut-down-gracefully/): close every open conversation on SIGTERM with a `ShutdownManager`
 - [Handle SDK errors](/sdk/how-to/conversations/handle-errors/): match `ValidationError`, `ProviderError`, `PackError` and the sentinel errors
 
+## Compositions
+
+- [Run a composition](/sdk/how-to/compositions/run-a-composition/): open a composition state or a named composition, answer held tool calls and deliver events
+- [Run a team](/sdk/how-to/compositions/run-a-team/): set a team's limits, answer a member's held call, bring your own board and continue after a crash
+- [Run steps elsewhere](/sdk/how-to/compositions/run-steps-elsewhere/): run a composition's steps on your own workers with `WithStepExecutor`, and make runs durable
+
 ## Tools
 
 - [Register Tools](/sdk/how-to/tools/register-tools/): add function calling with `OnTool()`

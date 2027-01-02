@@ -4,7 +4,7 @@ description: How the SDK turns a pack file into a conversation, and how a messag
 sidebar:
   order: 1
 verified:
-  commit: 5ee805a206dee2dd394cfbff2c62d3d2994743e9
+  commit: 21ae237e99ae2c72e6b4dc8d98298d8485f02fc7
   sources:
     - runtime/evals/handlers/contains.go
     - runtime/evals/handlers/json_valid.go
@@ -112,7 +112,7 @@ type Event struct {
 }
 ```
 
-A turn emits events in this order:
+A turn emits events in this order, with steps 2 and 3 alternating for each round of tool calls:
 
 1. `pipeline.started` when the pipeline begins.
 2. `provider.call.started` and `provider.call.completed` around each provider call, or `provider.call.failed`.

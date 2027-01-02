@@ -1,13 +1,13 @@
 {
  "page": "docs/src/content/docs/concepts/governance.md",
- "commit": "c8f38448c03d2f4f28f0b3269d95bd5d40662aed",
+ "commit": "21ae237e99ae2c72e6b4dc8d98298d8485f02fc7",
  "claims": [
   {
    "id": 1,
    "claim": "pack metadata.governance and agents.members.<n>.governance declare governance facts",
    "verdict": "true",
    "evidence": [
-    "runtime/packspec/types.go:962",
+    "runtime/packspec/types.go:1366",
     "runtime/prompt/governance.go:52",
     "runtime/prompt/governance.go:70"
    ]
@@ -18,7 +18,7 @@
    "verdict": "true",
    "evidence": [
     "runtime/prompt/governance.go:11",
-    "runtime/prompt/pack.go:462"
+    "runtime/prompt/pack.go:467"
    ]
   },
   {
@@ -26,7 +26,7 @@
    "claim": "fields intended_purpose, autonomy_level, accountable_owner, requires_ai_disclosure, approved_environments under metadata.governance",
    "verdict": "true",
    "evidence": [
-    "runtime/packspec/types.go:962"
+    "runtime/packspec/types.go:1366"
    ]
   },
   {
@@ -102,7 +102,7 @@
    "claim": "the 15 governance fields listed",
    "verdict": "true",
    "evidence": [
-    "runtime/packspec/types.go:962"
+    "runtime/packspec/types.go:1366"
    ]
   },
   {
@@ -144,7 +144,7 @@
    "claim": "requires_ai_disclosure is a nullable boolean; false overrides pack true",
    "verdict": "true",
    "evidence": [
-    "runtime/packspec/types.go:1017",
+    "runtime/packspec/types.go:1421",
     "runtime/prompt/governance.go:139"
    ]
   },
@@ -153,8 +153,8 @@
    "claim": "sdk.Open rejects a pack whose governance references dangle",
    "verdict": "true",
    "evidence": [
-    "sdk/internal/pack/load.go:91",
-    "sdk/internal/pack/validate.go:278"
+    "sdk/internal/pack/load.go:113",
+    "sdk/internal/pack/validate.go:287"
    ]
   },
   {
@@ -222,8 +222,8 @@
    "verdict": "true",
    "evidence": [
     "runtime/prompt/governance_validate.go:316",
-    "sdk/internal/pack/validate.go:278",
-    "sdk/validate_pack.go:198-199"
+    "sdk/internal/pack/validate.go:287",
+    "sdk/validate_pack.go:202-203"
    ]
   },
   {
@@ -248,7 +248,7 @@
    "claim": "action_scope gates nothing",
    "verdict": "true",
    "evidence": [
-    "runtime/prompt/pack.go:462"
+    "runtime/prompt/pack.go:467"
    ]
   },
   {
@@ -263,7 +263,7 @@
    "verdict": "true",
    "evidence": [
     "sdk/governance.go:31",
-    "sdk/sdk.go:93"
+    "sdk/sdk.go:96"
    ]
   },
   {
