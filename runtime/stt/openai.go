@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"strconv"
@@ -232,13 +233,31 @@ func transcriptionConfigFromRequest(req base.STTRequest) TranscriptionConfig {
 	return cfg
 }
 
+// The MIME types of formats whose name is not their subtype, or that have several.
+const (
+	mimeWAV = "audio/wav"
+	mimeMP3 = "audio/mpeg"
+	mimeM4A = "audio/mp4"
+)
+
 // mimeToFormat maps a MIME type to a format string.
-func mimeToFormat(mime string) string {
-	switch mime {
-	case "audio/wav", "audio/wave", "audio/x-wav":
+func mimeToFormat(mimeType string) string {
+	if bare, _, _ := mime.ParseMediaType(mimeType); bare != "" {
+		mimeType = bare // a recorder names the codec too: audio/webm;codecs=opus
+	}
+	switch mimeType {
+	case mimeWAV, "audio/wave", "audio/x-wav":
 		return FormatWAV
-	case "audio/mpeg", "audio/mp3":
+	case mimeMP3, "audio/mp3":
 		return FormatMP3
+	case "audio/flac", "audio/x-flac":
+		return formatFLAC
+	case mimeM4A, "audio/m4a", "audio/x-m4a":
+		return formatM4A
+	case "audio/ogg":
+		return formatOGG
+	case "audio/webm":
+		return formatWebM
 	case "audio/pcm", "audio/l16":
 		return FormatPCM
 	default:

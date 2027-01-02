@@ -107,7 +107,7 @@ func TestGeminiService_Synthesize_RequestAndPCM(t *testing.T) {
 	assert.Equal(t, "g-key", call.apiKey)
 	assert.Empty(t, call.auth)
 	assert.JSONEq(t, `{
-		"contents":[{"parts":[{"text":"Hello there"}]}],
+		"contents":[{"role":"user","parts":[{"text":"Hello there"}]}],
 		"generationConfig":{"responseModalities":["AUDIO"],
 			"speechConfig":{"voiceConfig":{"prebuiltVoiceConfig":{"voiceName":"Kore"}}}}
 	}`, call.body)
@@ -128,7 +128,7 @@ func TestGeminiService_Synthesize_Defaults(t *testing.T) {
 	call := <-calls
 	assert.Equal(t, "/models/"+GeminiModelFlashTTS+":generateContent", call.path)
 	assert.JSONEq(t, `{
-		"contents":[{"parts":[{"text":"Hi"}]}],
+		"contents":[{"role":"user","parts":[{"text":"Hi"}]}],
 		"generationConfig":{"responseModalities":["AUDIO"],
 			"speechConfig":{"languageCode":"en-GB","voiceConfig":{"prebuiltVoiceConfig":{"voiceName":"Puck"}}}}
 	}`, call.body)
@@ -286,6 +286,7 @@ func TestGeminiService_Vertex(t *testing.T) {
 	assert.Equal(t, "/v1/projects/proj/locations/us-central1/publishers/google/models/vertex-tts:generateContent", call.path)
 	assert.Equal(t, "Bearer gcp-token", call.auth)
 	assert.Empty(t, call.apiKey)
+	assert.Contains(t, call.body, `"role":"user"`, "Vertex refuses contents without a role")
 
 	assert.Equal(t, "https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1/publishers/google/models",
 		NewGeminiOnVertex(bearerCred("t"), "p", "us-central1").BaseURL)

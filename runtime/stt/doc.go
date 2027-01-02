@@ -8,7 +8,7 @@
 // The package provides:
 //   - Service interface (extends base.STTProvider) for STT providers
 //   - TranscriptionConfig for audio format configuration
-//   - Provider implementations for OpenAI, ElevenLabs and Cartesia
+//   - Provider implementations for OpenAI, ElevenLabs, Cartesia and Gemini
 //
 // # Usage
 //
@@ -31,5 +31,6 @@
 //   - OpenAI transcription (NewOpenAI, gpt-transcribe by default)
 //   - ElevenLabs Scribe (NewElevenLabs, scribe_v3 by default)
 //   - Cartesia Ink (NewCartesia, ink-whisper by default)
+//   - Gemini, on the Gemini API or Vertex AI (NewGemini, gemini-transcribe-1 by default)
 //   - More providers can be added following the Service interface
 package stt
