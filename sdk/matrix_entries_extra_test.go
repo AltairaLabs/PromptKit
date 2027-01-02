@@ -94,11 +94,14 @@ var mxExHelperCall = types.MessageToolCall{ID: "mx-help", Name: "a2a__helper", A
 func mxExAudio() []byte { return make([]byte, 3200) }
 
 // mxExAwaitRounds waits until the provider has run the round under test and,
-// when the feature makes calls, the round its answers went to.
+// when the feature makes calls, the round its answers went to, or the one that re-asks.
 func mxExAwaitRounds(c *mxCell, p *mxProvider, target int) {
 	c.t.Helper()
 	want := target + 1
 	if len(c.f.calls) > 0 {
+		want++
+	}
+	if c.f.reasks {
 		want++
 	}
 	require.Eventually(c.t, func() bool { return len(p.recorded()) >= want }, mxWait, mxTick,

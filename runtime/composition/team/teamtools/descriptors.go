@@ -113,7 +113,7 @@ func descriptors() []*tools.ToolDescriptor {
 		tool(ReviseTool, "Correct or withdraw one of your own posts. Members whose posts rest on it are told.",
 			object(schema{
 				argPostID:   text("The ID of the post."),
-				argBody:     text("What it says now."),
+				argBody:     text("What it says now, in full. Required unless you withdraw it."),
 				argCites:    cites,
 				argWithdraw: of("boolean", "True to withdraw it. Do not give a body then."),
 				argReason:   text("Why it is withdrawn."),

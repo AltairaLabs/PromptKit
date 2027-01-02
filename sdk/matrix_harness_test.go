@@ -448,6 +448,8 @@ type mxFeature struct {
 	// skipsRound marks a feature that ends the round under test before the
 	// model is called, such as an input guardrail that blocks it.
 	skipsRound bool
+	// reasks marks a feature whose turn ends by asking the model once more for the answer.
+	reasks bool
 	// wantErr marks a feature that ends the turn of the round under test with
 	// an error: the entry point's call, or a realtime or VAD session's
 	// response stream, must report one, and check reads it in mxObs.err.
